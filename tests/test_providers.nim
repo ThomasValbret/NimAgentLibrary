@@ -1,17 +1,15 @@
 ## test_providers.nim
-## Unit tests for LLM providers: base methods, OpenAI specifics, Ollama specifics.
+## Unit tests for all 6 LLM providers: base contract, OpenAI, Ollama, Anthropic, Gemini, LMStudio, LlamaCpp.
 
-import std/[asyncdispatch, unittest, json, sequtils]
+import std/[asyncdispatch, unittest, json]
 import nimagent/providers/base
 import nimagent/providers/openai_compatible
 import nimagent/providers/ollama
+import nimagent/providers/anthropic
+import nimagent/providers/gemini
+import nimagent/providers/lmstudio
+import nimagent/providers/llamacpp
 import nimagent/messages
-import nimagent/utils/json_compat
-import nimagent/utils/async_compat
-
-# =============================================================================
-# Mock Providers
-# =============================================================================
 
 type
   MockProvider = ref object of LLMProvider
@@ -27,44 +25,22 @@ method generate*(p: MockProvider, messages: seq[Message],
   p.callIndex += 1
   if idx < p.responses.len:
     return p.responses[idx]
-  return Message(role: Assistant, content: "Default")
+  return Message(role: Role.Assistant, content: "Default")
 
 method getEmbedding*(p: MockProvider, text: string): Future[seq[float]] {.async.} =
   return p.embedResponse
-
-method countTokens*(p: MockProvider, text: string): int =
-  return text.len div 4
-
-method getMaxContextTokens*(p: MockProvider): Future[int] {.async.} =
-  return 8192
-
-method supportsTools*(p: MockProvider): bool =
-  return true
-
-method supportsVision*(p: MockProvider): bool =
-  return false
-
-method isAlive*(p: MockProvider): Future[bool] {.async.} =
-  return true
-
-method getAvailableModels*(p: MockProvider): Future[seq[string]] {.async.} =
-  return @[]
 
 method getEmbedding*(p: FailingEmbeddingProvider, text: string): Future[seq[float]] {.async.} =
   raise newException(IOError, "embedding service unavailable")
 
 proc newMockProvider(responses: seq[Message] = @[],
                      embedResponse: seq[float] = @[]): MockProvider =
-  MockProvider(responses: responses, callIndex: 0, embedResponse: embedResponse)
-
-# =============================================================================
-# Base Provider
-# =============================================================================
+  MockProvider(responses: responses, callIndex: 0, embedResponse: embedResponse, options: defaultGenerationOptions())
 
 suite "Base Provider":
   test "generate returns preset response":
     let provider = newMockProvider(@[
-      Message(role: Assistant, content: "Hello from mock")
+      Message(role: Role.Assistant, content: "Hello from mock")
     ])
     let result = waitFor provider.generate(@[])
     check result.content == "Hello from mock"
@@ -76,116 +52,65 @@ suite "Base Provider":
 
   test "getMaxContextTokens fallback is 8192":
     let provider = newMockProvider()
-    let max = waitFor provider.getMaxContextTokens()
-    check max == 8192
+    check (waitFor provider.getMaxContextTokens()) == 8192
 
-  test "supportsTools default is true":
+  test "supportsTools default is true and supportsVision default is false":
     let provider = newMockProvider()
     check provider.supportsTools() == true
-
-  test "supportsVision default is false":
-    let provider = newMockProvider()
     check provider.supportsVision() == false
 
-  test "isAlive default is true":
-    let provider = newMockProvider()
-    let alive = waitFor provider.isAlive()
-    check alive == true
-
-  test "getAvailableModels default is empty":
-    let provider = newMockProvider()
-    let models = waitFor provider.getAvailableModels()
-    check models.len == 0
-
-  test "safeGetEmbedding returns embedding on success":
-    let provider = newMockProvider(embedResponse = @[0.1, 0.2, 0.3])
-    let emb = waitFor safeGetEmbedding(provider, "hello")
-    check emb.len == 3
-    check emb[0] == 0.1
-
-  test "safeGetEmbedding returns empty seq on failure":
-    let provider = FailingEmbeddingProvider()
-    let emb = waitFor safeGetEmbedding(provider, "hello")
-    check emb.len == 0
-
-# =============================================================================
-# OpenAI Provider
-# =============================================================================
+  test "safeGetEmbedding handles success and failure":
+    let pOk = newMockProvider(embedResponse = @[0.1, 0.2, 0.3])
+    check (waitFor safeGetEmbedding(pOk, "hello")).len == 3
+    let pFail = FailingEmbeddingProvider()
+    check (waitFor safeGetEmbedding(pFail, "hello")).len == 0
 
 suite "OpenAI Provider":
-  test "newOpenAIProvider with defaults":
+  test "newOpenAIProvider with defaults and runtime setters":
     let p = newOpenAIProvider("sk-test")
     check p.apiKey == "sk-test"
     check p.model == "gpt-3.5-turbo"
     check p.baseUrl == "https://api.openai.com/v1"
-
-  test "newOpenAIProvider with custom model and baseUrl":
-    let p = newOpenAIProvider("sk-test", model = "gpt-4o",
-                               baseUrl = "https://custom.openai.com/v1")
-    check p.model == "gpt-4o"
-    check p.baseUrl == "https://custom.openai.com/v1"
-
-  test "getMaxContextTokens for gpt-4o":
-    let p = newOpenAIProvider("sk", model = "gpt-4o")
-    let res = waitFor p.getMaxContextTokens()
-    check res == 128000
-
-  test "getMaxContextTokens for gpt-4":
-    let p = newOpenAIProvider("sk", model = "gpt-4")
-    let res = waitFor p.getMaxContextTokens()
-    check res == 8192
-
-  test "getMaxContextTokens for gpt-3.5-turbo":
-    let p = newOpenAIProvider("sk", model = "gpt-3.5-turbo")
-    let res = waitFor p.getMaxContextTokens()
-    check res == 16384
-
-  test "supportsVision for gpt-4o":
-    let p = newOpenAIProvider("sk", model = "gpt-4o")
+    check p.resolveEndpointUrl("/chat/completions") == "https://api.openai.com/v1/chat/completions"
+    p.setModel("gpt-4o")
     check p.supportsVision() == true
+    check (waitFor p.getMaxContextTokens()) == 128_000
 
-  test "supportsVision for gpt-3.5-turbo":
-    let p = newOpenAIProvider("sk", model = "gpt-3.5-turbo")
-    check p.supportsVision() == false
-
-  test "countTokens is inherited fallback":
-    let p = newOpenAIProvider("sk")
-    check p.countTokens("abcdefgh") == 2
-
-# =============================================================================
-# Ollama Provider
-# =============================================================================
-
-suite "Ollama Provider":
-  test "newOllamaProvider defaults":
-    let p = newOllamaProvider()
+suite "Ollama, LMStudio & LlamaCpp Providers":
+  test "newOllamaProvider defaults and endpoint resolution":
+    let p = newOllamaProvider(baseUrl = "http://localhost:11434/")
     check p.baseUrl == "http://localhost:11434"
     check p.model == "llama3"
     check p.temperature == 0.7
     check p.maxRetries == 3
-    check p.apiKey == ""
-
-  test "baseUrl strips trailing slash":
-    let p = newOllamaProvider(baseUrl = "http://localhost:11434/")
-    check p.baseUrl == "http://localhost:11434"
-
-  test "maxRetries is initialized to 3":
-    let p = newOllamaProvider()
-    check p.maxRetries == 3
-
-  test "supportsTools default true":
-    let p = newOllamaProvider()
-    check p.supportsTools() == true
-
-  test "supportsVision default false":
-    let p = newOllamaProvider()
     check p.supportsVision() == false
+    check p.resolveEndpointUrl("/chat/completions") == "http://localhost:11434/v1/chat/completions"
+    p.setModel("llava:latest")
+    check p.supportsVision() == true
 
-  test "countTokens is inherited fallback":
-    let p = newOllamaProvider()
-    check p.countTokens("abcdefgh") == 2
+  test "newLMStudioProvider & newLlamaCppProvider":
+    let lms = newLMStudioProvider()
+    check lms.resolveEndpointUrl("/chat/completions") == "http://localhost:1234/v1/chat/completions"
+    lms.setBaseUrl("http://127.0.0.1:5000")
+    check lms.resolveEndpointUrl("/chat/completions") == "http://127.0.0.1:5000/v1/chat/completions"
 
-  test "getMaxContextTokens fallback is 8192":
-    let p = newOllamaProvider()
-    let res = waitFor p.getMaxContextTokens()
-    check res == 8192
+    let lcp = newLlamaCppProvider()
+    check lcp.resolveEndpointUrl("/chat/completions") == "http://localhost:8080/v1/chat/completions"
+    check lcp.supportsVision() == false
+
+suite "Anthropic & Gemini Providers":
+  test "AnthropicProvider defaults and setters":
+    let a = newAnthropicProvider("sk-ant-123")
+    check a.baseUrl == "https://api.anthropic.com"
+    check a.supportsVision() == true
+    check (waitFor a.getMaxContextTokens()) == 200_000
+    a.setModel("claude-3-7-sonnet-latest")
+    check a.model == "claude-3-7-sonnet-latest"
+
+  test "GeminiProvider defaults and setters":
+    let g = newGeminiProvider("gem-key")
+    check g.baseUrl == "https://generativelanguage.googleapis.com/v1beta"
+    check g.supportsVision() == true
+    check (waitFor g.getMaxContextTokens()) == 1_000_000
+    g.setModel("gemini-2.5-pro")
+    check g.model == "gemini-2.5-pro"

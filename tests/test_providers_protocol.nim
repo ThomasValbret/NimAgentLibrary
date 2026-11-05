@@ -1,0 +1,192 @@
+## Offline Protocol Serialization & SSE Streaming Parser Tests
+## Verifies OpenAI-compatible (Ollama/LMStudio/LlamaCpp), Anthropic, and Gemini wire payloads.
+
+import std/[unittest, json, options]
+import ../src/nimagent/messages
+import ../src/nimagent/utils/http_compat
+import ../src/nimagent/providers/[base, openai_compatible, ollama, lmstudio, llamacpp, anthropic, gemini]
+
+suite "Provider Wire Protocols & SSE Parsing (Offline)":
+
+  test "SSE chunk splitter handles arbitrary TCP frame boundaries and CRLF":
+    var buf = ""
+    let p1 = extractSseDataPayloads(buf, "event: message\r\ndata: {\"part\":1}\r\nda")
+    check p1 == @["{\"part\":1}"]
+    check buf == "da"
+
+    let p2 = extractSseDataPayloads(buf, "ta: {\"part\":2}\n\ndata: [DONE]\n")
+    check p2 == @["{\"part\":2}", "[DONE]"]
+    check buf == ""
+
+  test "Local providers inherit OpenAIProvider and resolve /v1 endpoints cleanly":
+    let ol = newOllamaProvider(baseUrl = "http://127.0.0.1:11434/", model = "qwen2.5:7b")
+    check ol of OpenAIProvider
+    check ol.resolveEndpointUrl("/chat/completions") == "http://127.0.0.1:11434/v1/chat/completions"
+
+    let lms = newLMStudioProvider(baseUrl = "http://localhost:1234/v1/", model = "local-model")
+    check lms of OpenAIProvider
+    check lms.resolveEndpointUrl("/chat/completions") == "http://localhost:1234/v1/chat/completions"
+
+    let lcpp = newLlamaCppProvider(baseUrl = "http://localhost:8080", model = "gguf-model")
+    check lcpp of OpenAIProvider
+    check lcpp.resolveEndpointUrl("/embeddings") == "http://localhost:8080/v1/embeddings"
+
+  test "OpenAI request builder, response parser (inline & string tool args), and SSE delta accumulator":
+    var opts = defaultGenerationOptions()
+    opts.temperature = some(0.2)
+    opts.responseSchema = %*{"type": "object", "properties": {"ok": {"type": "boolean"}}}
+    opts.schemaName = "check_schema"
+
+    let msgs = @[
+      systemMsg("System rule"),
+      userMsg("Hello"),
+      Message(
+        role: Role.Assistant,
+        content: "",
+        toolCalls: @[ToolCall(id: "call_1", name: "echo", arguments: """{"message":"hi"}""")]
+      ),
+      toolMsg("hi", "call_1", "echo")
+    ]
+
+    let reqBody = buildOpenAIRequestBody("gpt-4o-mini", msgs, stream = true, opts = opts)
+    check reqBody["stream"].getBool() == true
+    check reqBody["temperature"].getFloat() == 0.2
+    check reqBody["response_format"]["type"].getStr() == "json_schema"
+    check reqBody["messages"][2]["content"].kind == JNull
+    check reqBody["messages"][3]["tool_call_id"].getStr() == "call_1"
+
+    # Parse response where local server returned object arguments vs string arguments (no double-encoding!)
+    let rawInlineResp = parseJson("""{
+      "choices": [{
+        "message": {
+          "role": "assistant",
+          "content": null,
+          "tool_calls": [{
+            "id": "call_99",
+            "type": "function",
+            "function": {"name": "calculator", "arguments": {"expression": "2+2"}}
+          }]
+        }
+      }],
+      "usage": {"prompt_tokens": 12, "completion_tokens": 8, "total_tokens": 20}
+    }""")
+    let parsedMsg = parseOpenAIChatResponse(rawInlineResp)
+    check parsedMsg.toolCalls.len == 1
+    check parseJson(parsedMsg.toolCalls[0].arguments)["expression"].getStr() == "2+2"
+    check parsedMsg.usage.totalTokens == 20
+
+    # Streamed tool call + content deltas
+    var accContent = ""
+    var accTools: seq[ToolCall] = @[]
+    var accUsage = TokenUsage()
+
+    let d1 = applyOpenAISseDelta("""{"choices":[{"delta":{"content":"Hel"}}]}""", accContent, accTools, accUsage)
+    let d2 = applyOpenAISseDelta("""{"choices":[{"delta":{"content":"lo"}}]}""", accContent, accTools, accUsage)
+    discard applyOpenAISseDelta("""{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"tc_0","function":{"name":"echo","arguments":"{\"mes"}}]}}]}""", accContent, accTools, accUsage)
+    discard applyOpenAISseDelta("""{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"sage\":\"yo\"}"}}]}}],"usage":{"prompt_tokens":5,"completion_tokens":4,"total_tokens":9}}""", accContent, accTools, accUsage)
+
+    check d1 == "Hel" and d2 == "lo"
+    check accContent == "Hello"
+    check accTools.len == 1
+    check accTools[0].id == "tc_0"
+    check accTools[0].name == "echo"
+    check parseJson(accTools[0].arguments)["message"].getStr() == "yo"
+    check accUsage.totalTokens == 9
+
+  test "Anthropic request builder preserves assistant text with tool_use and merges consecutive tool_result":
+    let anth = newAnthropicProvider("sk-ant-test")
+    check anth.baseUrl == "https://api.anthropic.com"
+
+    let msgs = @[
+      systemMsg("Part A"),
+      systemMsg("Part B"),
+      userMsg("Compute two things"),
+      Message(
+        role: Role.Assistant,
+        content: "Let me calculate both.",
+        toolCalls: @[
+          ToolCall(id: "tu_1", name: "calc", arguments: """{"expression":"1+1"}"""),
+          ToolCall(id: "tu_2", name: "calc", arguments: """{"expression":"2+2"}""")
+        ]
+      ),
+      toolMsg("2", "tu_1", "calc"),
+      toolMsg("4", "tu_2", "calc")
+    ]
+
+    let body = buildAnthropicRequestBody("claude-3-5-sonnet-latest", msgs)
+    check body["system"].getStr() == "Part A\n\nPart B"
+    # Expect exactly 3 API messages: user, assistant (text + 2 tool_use), single merged user (2 tool_result)
+    check body["messages"].len == 3
+    check body["messages"][1]["content"].len == 3
+    check body["messages"][1]["content"][0]["type"].getStr() == "text"
+    check body["messages"][1]["content"][1]["type"].getStr() == "tool_use"
+    check body["messages"][2]["role"].getStr() == "user"
+    check body["messages"][2]["content"].len == 2
+    check body["messages"][2]["content"][0]["tool_use_id"].getStr() == "tu_1"
+    check body["messages"][2]["content"][1]["tool_use_id"].getStr() == "tu_2"
+
+    # Anthropic SSE delta parsing
+    var accText = ""
+    var accTools: seq[ToolCall] = @[]
+    var accUsage = TokenUsage()
+    discard applyAnthropicSseEvent("""{"type":"message_start","message":{"usage":{"input_tokens":25,"output_tokens":1}}}""", accText, accTools, accUsage)
+    let chunk = applyAnthropicSseEvent("""{"type":"content_block_delta","delta":{"type":"text_delta","text":"Bonjour"}}""", accText, accTools, accUsage)
+    discard applyAnthropicSseEvent("""{"type":"content_block_start","content_block":{"type":"tool_use","id":"tu_9","name":"echo"}}""", accText, accTools, accUsage)
+    discard applyAnthropicSseEvent("""{"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{\"message\":\"ok\"}"}}""", accText, accTools, accUsage)
+    discard applyAnthropicSseEvent("""{"type":"message_delta","usage":{"output_tokens":15}}""", accText, accTools, accUsage)
+
+    check chunk == "Bonjour"
+    check accText == "Bonjour"
+    check accTools.len == 1 and accTools[0].name == "echo"
+    check parseJson(accTools[0].arguments)["message"].getStr() == "ok"
+    check accUsage.promptTokens == 25 and accUsage.completionTokens == 15 and accUsage.totalTokens == 40
+
+  test "Gemini request builder wraps tools in JArray, resolves real functionResponse name, and concatenates System":
+    let toolsSchema = %*[{
+      "type": "function",
+      "function": {
+        "name": "weatherLookup",
+        "description": "Get weather",
+        "parameters": {"type": "object", "properties": {"city": {"type": "string"}}}
+      }
+    }]
+
+    let msgs = @[
+      systemMsg("Rule 1"),
+      systemMsg("Rule 2"),
+      userMsg("Weather in Paris?"),
+      Message(
+        role: Role.Assistant,
+        content: "",
+        toolCalls: @[ToolCall(id: "gem_call_0", name: "weatherLookup", arguments: """{"city":"Paris"}""")]
+      ),
+      # Even if toolName is omitted, buildGeminiRequestBody resolves it via toolCallId map!
+      Message(role: Role.Tool, content: "Sunny 22C", toolCallId: "gem_call_0")
+    ]
+
+    let body = buildGeminiRequestBody(msgs, toolsSchema = toolsSchema, forceJson = true)
+    check body["tools"].kind == JArray
+    check body["tools"][0]["functionDeclarations"][0]["name"].getStr() == "weatherLookup"
+    check body["systemInstruction"]["parts"][0]["text"].getStr() == "Rule 1\n\nRule 2"
+    check body["generationConfig"]["responseMimeType"].getStr() == "application/json"
+
+    let toolTurn = body["contents"][2]
+    check toolTurn["role"].getStr() == "user"
+    check toolTurn["parts"][0]["functionResponse"]["name"].getStr() == "weatherLookup"
+
+    # Multiple functionCalls in Gemini response get distinct IDs
+    let gemRaw = parseJson("""{
+      "candidates": [{
+        "content": {
+          "parts": [
+            {"functionCall": {"name": "weatherLookup", "args": {"city": "Paris"}}},
+            {"functionCall": {"name": "weatherLookup", "args": {"city": "Lyon"}}}
+          ]
+        }
+      }],
+      "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 6, "totalTokenCount": 16}
+    }""")
+    let parsedGem = parseGeminiResponse(gemRaw)
+    check parsedGem.toolCalls.len == 2
+    check parsedGem.toolCalls[0].id != parsedGem.toolCalls[1].id
+    check parsedGem.usage.totalTokens == 16

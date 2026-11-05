@@ -1,0 +1,35 @@
+# Compiled Nim binaries & build artifacts
+build/
+nimcache/
+*.exe
+*.dll
+*.so
+*.dylib
+*.o
+*.a
+
+# Compiled binaries in root, tests, or examples
+/nimagent
+examples/example_*
+!examples/*.nim
+tests/test_*
+!tests/*.nim
+
+# Runtime outputs & agent state
+logs/
+workspace/
+*_memory.json
+agent_memory.json
+*_vectors.json
+
+# Secrets & local environment
+.env
+.env.*
+*.key
+*.pem
+
+# Editor & OS files
+.DS_Store
+Thumbs.db
+*.swp
+*~

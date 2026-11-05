@@ -1,6 +1,5 @@
 ## nimagent - Runtime Errors
 ## Unified error handling for the framework.
-## Single source of truth for error types.
 
 import std/[strformat, strutils, json]
 import ../utils/async_compat
@@ -10,8 +9,10 @@ type
     ekNone
     ekIO              ## Input/output error
     ekNetwork         ## Network error
+    ekTimeout         ## Request or execution timeout
     ekParse           ## Parsing error
-    ekValidation      ## Validation error
+    ekValidation      ## Schema or argument validation error
+    ekSecurity        ## Security policy or HITL denial
     ekLLM             ## LLM provider error
     ekTool            ## Tool execution error
     ekConfig          ## Configuration error
@@ -30,20 +31,24 @@ proc newAppError*(kind: ErrorKind, message: string, context: string = ""): AppEr
   AppError(kind: kind, message: message, context: context)
 
 proc wrapException*(e: ref Exception, context: string, defaultKind: ErrorKind = ekUnknown): AppError =
-  ## Converts a Nim exception into an AppError.
-  ## Auto-detects certain error categories.
+  ## Converts a Nim exception into an AppError with category detection.
   let msg = e.msg
+  let lower = msg.toLowerAscii()
   var kind = defaultKind
 
-  if "json" in msg.toLowerAscii() or "parse" in msg.toLowerAscii():
+  if "timed out" in lower or "timeout" in lower:
+    kind = ekTimeout
+  elif "security" in lower or "forbidden" in lower or "traversal" in lower or "injection" in lower:
+    kind = ekSecurity
+  elif "json" in lower or "parse" in lower:
     kind = ekParse
-  elif "http" in msg.toLowerAscii() or "connection" in msg.toLowerAscii():
+  elif "http" in lower or "connection" in lower or "network" in lower:
     kind = ekNetwork
-  elif "io" in msg.toLowerAscii() or "file" in msg.toLowerAscii():
+  elif "io" in lower or "file" in lower:
     kind = ekIO
-  elif "embed" in msg.toLowerAscii():
+  elif "embed" in lower:
     kind = ekEmbedding
-  elif "llm" in msg.toLowerAscii() or "api" in msg.toLowerAscii():
+  elif "llm" in lower or "api" in lower:
     kind = ekLLM
 
   AppError(kind: kind, message: fmt"Error in {context}", context: context, sourceError: msg)
@@ -68,7 +73,6 @@ proc raiseConfigError*(message: string) =
 # ── Async-safe wrappers ──
 
 proc catchAsync*(context: string, body: proc(): Future[string] {.async.}): Future[string] {.async.} =
-  ## Catches all exceptions and returns a formatted error string.
   try:
     return await body()
   except Exception as e:
@@ -76,7 +80,6 @@ proc catchAsync*(context: string, body: proc(): Future[string] {.async.}): Futur
     return "Error: " & formatError(err)
 
 proc wrapToolAction*(context: string, impl: proc(): Future[string] {.async.}): Future[string] {.async.} =
-  ## ToolAction-specific wrapper. Guarantees no unhandled exceptions.
   try:
     return await impl()
   except Exception as e:

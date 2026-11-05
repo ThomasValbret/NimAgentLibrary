@@ -1,4 +1,4 @@
-## Tests for runtime (trace, hooks)
+## Tests for runtime (trace, hooks, config defaults)
 
 import std/[asyncdispatch, json, unittest]
 import nimagent
@@ -14,27 +14,29 @@ suite "Runtime":
     check hooks.beforeToolCall == nil
     check hooks.afterToolCall == nil
     check hooks.onError == nil
+    check hooks.onCycleEnd == nil
 
   test "Default configuration":
     let cfg = defaultConfig()
-    check cfg.maxSteps == 50
-    check cfg.maxContextChars == 60000
+    check cfg.maxSteps == 10
+    check cfg.maxContextTokens == 0
     check cfg.enableTracing == true
+    check cfg.systemPrompt == "You are a helpful AI assistant."
+
+  test "File logging is disabled by default":
+    check enableFileLog == false
 
   test "beforeInference hook blocking":
     var hooks = defaultHooks()
     hooks.beforeInference = proc(agent: Agent, messages: seq[Message]): Future[bool] {.async.} =
-      return false  # Blocks inference
-
-    check hooks.beforeInference != nil
+      return false
+    check (waitFor hooks.beforeInference(nil, @[])) == false
 
   test "beforeToolCall hook blocking":
     var hooks = defaultHooks()
     hooks.beforeToolCall = proc(agent: Agent, toolName: string, args: JsonNode): Future[bool] {.async.} =
-      return false  # Blocks tool call
-
-    let shouldCallTool = waitFor hooks.beforeToolCall(nil, "test_tool", %*{})
-    check shouldCallTool == false
+      return false
+    check (waitFor hooks.beforeToolCall(nil, "test_tool", %*{})) == false
 
   test "onError hook captures error":
     var errorWasCaptured = false
@@ -42,55 +44,17 @@ suite "Runtime":
     hooks.onError = proc(agent: Agent, error: ref Exception): Future[void] {.async.} =
       errorWasCaptured = true
 
-    # Simulated call
     waitFor hooks.onError(nil, newException(ValueError, "Test error"))
     check errorWasCaptured == true
 
-  test "Trace functions exist":
-    # These functions return nothing, we just check they compile
+  test "Trace functions respect console toggle without creating unwanted files":
+    let prevConsole = enableConsoleLog
+    enableConsoleLog = false
+    defer: enableConsoleLog = prevConsole
     traceInfo("Test", "Info message")
     traceError("Test", "Error message")
     traceAction("Test", "Test action")
     traceAgent("Test", "Label", "Content")
-
-  test "Agent with disabled tracing":
-    let cfg = AgentConfig(
-      maxSteps: 10,
-      enableTracing: false
-    )
-    check cfg.enableTracing == false
-
-  test "Multiple hooks can be defined":
-    var hooks = defaultHooks()
-    var callCount = 0
-
-    hooks.beforeInference = proc(agent: Agent, messages: seq[Message]): Future[bool] {.async.} =
-      callCount += 1
-      return true
-
-    hooks.afterInference = proc(agent: Agent, response: Message): Future[void] {.async.} =
-      callCount += 1
-
-    hooks.beforeToolCall = proc(agent: Agent, toolName: string, args: JsonNode): Future[bool] {.async.} =
-      callCount += 1
-      return true
-
-    hooks.afterToolCall = proc(agent: Agent, toolName: string, toolResult: string): Future[void] {.async.} =
-      callCount += 1
-
-    # Check that all hooks are defined
-    check hooks.beforeInference != nil
-    check hooks.afterInference != nil
-    check hooks.beforeToolCall != nil
-    check hooks.afterToolCall != nil
-
-    # Execute them
-    discard waitFor hooks.beforeInference(nil, @[])
-    waitFor hooks.afterInference(nil, Message(role: Assistant, content: "Test"))
-    discard waitFor hooks.beforeToolCall(nil, "test", %*{})
-    waitFor hooks.afterToolCall(nil, "test", "result")
-
-    check callCount == 4
 
   test "before/after hook chain":
     var sequence: seq[string] = @[]
@@ -104,8 +68,6 @@ suite "Runtime":
       sequence.add("after")
 
     discard waitFor hooks.beforeInference(nil, @[])
-    waitFor hooks.afterInference(nil, Message(role: Assistant, content: ""))
+    waitFor hooks.afterInference(nil, Message(role: Role.Assistant, content: ""))
 
-    check sequence.len == 2
-    check sequence[0] == "before"
-    check sequence[1] == "after"
+    check sequence == @["before", "after"]

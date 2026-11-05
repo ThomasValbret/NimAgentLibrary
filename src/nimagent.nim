@@ -1,25 +1,34 @@
 ## nimagent - SDK for compiled LLM agents
-## ================================
-## Main export - Stable public API
+## ======================================
+## Main barrel export - Stable public API.
 ##
-## This is the single entry point for the entire framework.
-## Import `nimagent` to get access to everything:
+## Import `nimagent` to access the entire framework:
 ##   import nimagent
 ##
-## Or import submodules for finer control:
+## Or import individual submodules for fine-grained control:
 ##   import nimagent/providers/openai_compatible
-##   import nimagent/memory/basic_memory
+##   import nimagent/memory/vector_memory
 
-# Base types
+# Base types & configuration
 import nimagent/messages
 export messages
 
 import nimagent/config
 export config
 
-# Main agent
+# Memory modules
+import nimagent/memory/basic_memory
+export basic_memory
+
+import nimagent/memory/vector_memory
+export vector_memory
+
+# Main ReAct agent & hooks
 import nimagent/agent
 export agent
+
+import nimagent/runtime/hooks
+export hooks
 
 # Core security
 import nimagent/core/security
@@ -58,7 +67,7 @@ export llamacpp
 import nimagent/providers/gemini
 export gemini
 
-# Tools
+# Tools & Macros
 import nimagent/tools/registry
 export registry
 
@@ -71,11 +80,11 @@ export permissions
 import nimagent/tools/builtin
 export builtin
 
-# Validation
+# JSON Schema Validation & Typed Schemas
 import nimagent/validation/json_schema
 export json_schema
 
-# Utils (compatibility layers)
+# Compatibility utilities
 import nimagent/utils/async_compat
 export async_compat
 

@@ -11,22 +11,23 @@ suite "Basic Memory":
 
   test "Adding a message":
     let mem = newMemoryHistory()
-    mem.addMessage(Message(role: User, content: "Hello"))
+    mem.addMessage(Message(role: Role.User, content: "Hello"))
     check mem.messages.len == 1
     check mem.messages[0].content == "Hello"
 
-  test "Building context":
+  test "Building context avoids duplicating leading System message":
     let mem = newMemoryHistory()
-    mem.addMessage(Message(role: System, content: "You are an assistant"))
-    mem.addMessage(Message(role: User, content: "Say hello"))
-    mem.addMessage(Message(role: Assistant, content: "Hello!"))
+    mem.addMessage(Message(role: Role.System, content: "You are an assistant"))
+    mem.addMessage(Message(role: Role.User, content: "Say hello"))
+    mem.addMessage(Message(role: Role.Assistant, content: "Hello!"))
 
     let context = mem.buildContext()
     check context.len == 3
-    check context[0].role == System
+    check context[0].role == Role.System
+    check context[0].content == "You are an assistant"
 
   test "Message limit":
     let mem = newMemoryHistory(maxMessages = 10)
-    for i in 0..<100:
-      mem.addMessage(Message(role: User, content: "Message " & $i))
-    check mem.messages.len == 10  # Should be limited to 10
+    for i in 0 ..< 100:
+      mem.addMessage(Message(role: Role.User, content: "Message " & $i))
+    check mem.messages.len == 10

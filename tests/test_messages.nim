@@ -1,32 +1,45 @@
 ## Tests for the messages module
 
-import std/unittest
+import std/[unittest, os, strutils]
 import nimagent/messages
 
 suite "Messages":
   test "Creating a user message":
-    let msg = Message(role: User, content: "Hello")
-    check msg.role == User
+    let msg = Message(role: Role.User, content: "Hello")
+    check msg.role == Role.User
     check msg.content == "Hello"
     check msg.toolCalls.len == 0
 
-  test "Creating an assistant message with tool calls":
-    var tc = ToolCall(
-      id: "call_123",
-      name: "read_file",
-      arguments: "{\"path\": \"/tmp/test.txt\"}"
-    )
-    let msg = Message(
-      role: Assistant,
-      content: "I will read the file",
-      toolCalls: @[tc]
-    )
-    check msg.role == Assistant
-    check msg.toolCalls.len == 1
-    check msg.toolCalls[0].name == "read_file"
+  test "Message helper constructors":
+    let s = systemMsg("System rules")
+    let u = userMsg("Hi", @["https://example.com/a.png"])
+    let a = assistantMsg("Calling tool", @[ToolCall(id: "tc1", name: "calc", arguments: "{}")])
+    let t = toolMsg("42", "tc1", "calc")
+    check s.role == Role.System
+    check u.role == Role.User
+    check u.images.len == 1
+    check a.role == Role.Assistant
+    check a.toolCalls.len == 1
+    check t.role == Role.Tool
+    check t.toolCallId == "tc1"
+    check t.toolName == "calc"
 
-  test "Checking roles":
-    check $System == "System"
-    check $User == "User"
-    check $Assistant == "Assistant"
-    check $Tool == "Tool"
+  test "TokenUsage accumulation":
+    var total = TokenUsage(promptTokens: 10, completionTokens: 5, totalTokens: 15)
+    total += TokenUsage(promptTokens: 20, completionTokens: 8, totalTokens: 28)
+    check total.promptTokens == 30
+    check total.completionTokens == 13
+    check total.totalTokens == 43
+
+  test "encodeImageFile encodes PNG to data URI":
+    let tmpImg = getTempDir() / "nimagent_test_pixel.png"
+    writeFile(tmpImg, "\x89PNG\r\n\x1a\n")
+    defer: removeFile(tmpImg)
+    let encoded = encodeImageFile(tmpImg)
+    check encoded.startsWith("data:image/png;base64,")
+
+  test "Checking Role enum stringification":
+    check $Role.System == "System"
+    check $Role.User == "User"
+    check $Role.Assistant == "Assistant"
+    check $Role.Tool == "Tool"

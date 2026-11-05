@@ -1,37 +1,47 @@
 # Package
-version       = "0.1.1"
+version       = "0.2.0"
 author        = "nimagent maintainers"
-description   = "A lightweight Nim SDK for building small, inspectable AI agents."
+description   = "A lightweight Nim SDK for building small, inspectable AI agents that compile to native binaries."
 license       = "Apache-2.0"
 srcDir        = "src"
 
-# Dependencies
-requires "nim >= 2.0.0"
-requires "jsony"
+# Dependencies (pure stdlib by default; jsony & chronos optional via -d:useJsony / -d:useChronos)
+requires "nim >= 1.6.14"
 
-# Optional: Chronos support
-# requires "chronos >= 4.0.0"
+task test, "Run all unit and integration tests":
+  mkDir "build/tests"
+  for testFile in [
+    "test_messages",
+    "test_config",
+    "test_json_serialization",
+    "test_basic_memory",
+    "test_memory",
+    "test_validation",
+    "test_tool_registry",
+    "test_tools",
+    "test_tools_integration",
+    "test_builtin_tools",
+    "test_security",
+    "test_errors",
+    "test_hooks",
+    "test_runtime",
+    "test_providers",
+    "test_providers_protocol",
+    "test_agent",
+    "test_react",
+    "test_end_to_end",
+    "test_phase3_features"
+  ]:
+    exec "nim c -d:ssl --path:src -o:build/tests/" & testFile & " -r tests/" & testFile & ".nim"
 
-task test, "Run tests":
-  exec "nim c --path:src -r tests/test_messages.nim"
-  exec "nim c --path:src -r tests/test_tool_registry.nim"
-  exec "nim c --path:src -r tests/test_basic_memory.nim"
-  exec "nim c --path:src -r tests/test_hooks.nim"
-  exec "nim c --path:src -r tests/test_agent.nim"
-  exec "nim c --path:src -r tests/test_config.nim"
-  exec "nim c --path:src -r tests/test_end_to_end.nim"
-  exec "nim c --path:src -r tests/test_errors.nim"
-  exec "nim c --path:src -r tests/test_json_serialization.nim"
-  exec "nim c --path:src -r tests/test_runtime.nim"
-  exec "nim c --path:src -r tests/test_tools_integration.nim"
-  exec "nim c --path:src -r tests/test_react.nim"
-  exec "nim c --path:src -r tests/test_tools.nim"
-  exec "nim c --path:src -r tests/test_memory.nim"
-  exec "nim c --path:src -r tests/test_providers.nim"
-
-task examples, "Compile examples":
-  exec "nim c --path:src -d:release examples/example_basic_chat.nim"
-  exec "nim c --path:src -d:release examples/example_ollama.nim"
-  exec "nim c --path:src -d:release examples/example_tool_calling.nim"
-  exec "nim c --path:src -d:release examples/example_compiled_binary.nim"
-  exec "nim c --path:src -d:release examples/example_runtime_hooks.nim"
+task examples, "Compile all example binaries":
+  mkDir "build/examples"
+  for exFile in [
+    "example_basic_chat",
+    "example_ollama",
+    "example_tool_calling",
+    "example_compiled_binary",
+    "example_runtime_hooks",
+    "example_advanced_rag_stream"
+  ]:
+    exec "nim c -d:release -d:ssl --path:src -o:build/examples/" & exFile & " examples/" & exFile & ".nim"

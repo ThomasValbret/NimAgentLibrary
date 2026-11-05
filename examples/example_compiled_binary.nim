@@ -1,16 +1,13 @@
 ## Example 4: Agent compiled into standalone binary
-## Compile with: nim c -d:release 04_compiled_agent_binary.nim
-## Run: ./04_compiled_agent_binary
+## Compile with: nim c -d:release -d:ssl --path:src examples/example_compiled_binary.nim
+## Run: ./example_compiled_binary "Summarize system health"
 ##
-## This example shows how to create a compiled agent that requires
-## no runtime dependencies (except network connection for the LLM API).
+## Produces a single native binary with zero external runtime dependencies.
 
 import std/[asyncdispatch, os]
 import nimagent
-import nimagent/providers/ollama
 
 proc main() {.async.} =
-  # Get command line arguments
   let args = commandLineParams()
   let prompt = if args.len > 0: args[0] else: "Say hello"
 
@@ -18,23 +15,24 @@ proc main() {.async.} =
   echo "Prompt: ", prompt
   echo ""
 
-  # Configuration with Ollama (local model)
-  let provider = newOllamaProvider(
-    baseUrl = "http://localhost:11434",
+  var provider = newOllamaProvider(
+    baseUrl = getOllamaHost(),
     model = "llama3.2"
   )
+  # Fast fail / short retry for CLI responsiveness when daemon is offline
+  provider.options.timeoutMs = 5_000
+  provider.options.maxRetries = 0
 
-  # Minimal agent creation
+  var cfg = defaultConfig()
+  cfg.maxSteps = 5
+  cfg.enableTracing = false
+
   let agent = newAgent(
     name = "CompiledAgent",
     provider = provider,
-    config = AgentConfig(
-      maxSteps: 5,
-      enableTracing: false  # Disabled for production
-    )
+    config = cfg
   )
 
-  # Execution
   let response = await agent.run(prompt)
   echo response
 

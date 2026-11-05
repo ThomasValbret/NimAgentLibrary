@@ -1,5 +1,9 @@
+## nimagent - Basic Conversation Memory
+## Sliding-window short-term history with tool-call orphan protection,
+## separate Skills & RAG prompt injection, and JSON disk persistence.
+
 import ../messages
-import std/strutils
+import std/[strutils, json, os]
 
 type
   MemoryHistory* = ref object
@@ -7,49 +11,47 @@ type
     messages*: seq[Message]
     maxTokensOrMessages*: int
 
-proc newMemoryHistory*(systemPrompt: string = "You are a helpful AI assistant.", maxMessages: int = 50): MemoryHistory =
-  ## Creates a new memory with a basic system instruction.
+proc newMemoryHistory*(
+  systemPrompt: string = "You are a helpful AI assistant.",
+  maxMessages: int = 50
+): MemoryHistory =
   MemoryHistory(
-    systemPrompt: systemPrompt, 
-    messages: @[], 
+    systemPrompt: systemPrompt,
+    messages: @[],
     maxTokensOrMessages: maxMessages
   )
 
 proc addMessage*(mem: MemoryHistory, msg: Message) =
-  ## Adds a message to the history. Manages maximum size to avoid context overflow.
-  ## Never orphans Tool calls: an Assistant with toolCalls is always followed by
-  ## its Tool results, and orphaned Tool messages are auto-cleaned.
+  ## Adds a message to history, enforces `maxTokensOrMessages` via sliding window,
+  ## and ensures Assistant `toolCalls` and their `Role.Tool` responses stay paired.
   mem.messages.add(msg)
 
-  # Sliding window: drop oldest while over limit, tracking Assistant+toolCalls
   while mem.messages.len > mem.maxTokensOrMessages:
-    if mem.messages[0].role == System and mem.messages.len > 1:
+    if mem.messages[0].role == Role.System and mem.messages.len > 1:
       let dropped = mem.messages[1]
       mem.messages.delete(1)
-      # If we dropped an Assistant with tool calls, also remove ALL its Tools
-      if dropped.role == Assistant and dropped.toolCalls.len > 0:
-        while mem.messages.len > 1 and mem.messages[1].role == Tool:
+      if dropped.role == Role.Assistant and dropped.toolCalls.len > 0:
+        while mem.messages.len > 1 and mem.messages[1].role == Role.Tool:
           mem.messages.delete(1)
     elif mem.messages.len > 0:
       let dropped = mem.messages[0]
       mem.messages.delete(0)
-      # If we dropped an Assistant with tool calls, also remove ALL its Tools
-      if dropped.role == Assistant and dropped.toolCalls.len > 0:
-        while mem.messages.len > 0 and mem.messages[0].role == Tool:
+      if dropped.role == Role.Assistant and dropped.toolCalls.len > 0:
+        while mem.messages.len > 0 and mem.messages[0].role == Role.Tool:
           mem.messages.delete(0)
     else:
       break
 
-  # Safety sweep: remove any Tool without a preceding Assistant parent
+  # Safety sweep: remove any orphaned Role.Tool message lacking an Assistant parent
   var i = 0
   while i < mem.messages.len:
-    if mem.messages[i].role == Tool:
+    if mem.messages[i].role == Role.Tool:
       var hasParent = false
       if i > 0:
         var j = i - 1
-        while j >= 0 and mem.messages[j].role == Tool:
+        while j >= 0 and mem.messages[j].role == Role.Tool:
           dec j
-        if j >= 0 and mem.messages[j].role == Assistant and mem.messages[j].toolCalls.len > 0:
+        if j >= 0 and mem.messages[j].role == Role.Assistant and mem.messages[j].toolCalls.len > 0:
           hasParent = true
       if not hasParent:
         mem.messages.delete(i)
@@ -57,80 +59,114 @@ proc addMessage*(mem: MemoryHistory, msg: Message) =
     inc i
 
 proc setSystemPrompt*(mem: MemoryHistory, prompt: string) =
-  ## Modifies the main system instruction.
   mem.systemPrompt = prompt
 
-proc buildContext*(mem: MemoryHistory, ragContext: string = ""): seq[Message] =
-  ## Builds the final message array to send to the LLM.
-  ## Dynamically injects RAG information into the system instruction.
-  ## Avoids duplicate system messages if the first message in history is already a System message.
-  var ctx: seq[Message] = @[]
-
-  ## 1. System Prompt Preparation
-  var finalSysPrompt = mem.systemPrompt
-
-  ## If we have RAG context (found documents), inject it here
+proc formatExtraSystemBlocks(ragContext: string, skillsContext: string): string =
+  result = ""
+  if skillsContext.strip() != "":
+    result.add("\n\n" & skillsContext.strip())
   if ragContext.strip() != "":
-    finalSysPrompt &= "\n\n--- CONTEXT INFORMATION (RAG) ---\n"
-    finalSysPrompt &= ragContext
-    finalSysPrompt &= "\n----------------------------------------\n"
-    finalSysPrompt &= "Use this information to answer the user's question."
+    result.add("\n\n--- CONTEXT INFORMATION (RAG) ---\n")
+    result.add(ragContext.strip())
+    result.add("\n----------------------------------------\n")
+    result.add("Use this information when relevant to answer the user's request.")
 
-  ## Only add systemPrompt if it's not empty
-  ## We always add it so the agent doesn't lose its identity after a compaction summary
-  if finalSysPrompt != "":
-    ctx.add(Message(role: System, content: finalSysPrompt))
+proc buildContext*(
+  mem: MemoryHistory,
+  ragContext: string = "",
+  skillsContext: string = ""
+): seq[Message] =
+  ## Builds the message sequence sent to the LLM.
+  ## Avoids duplicate `Role.System` messages when history already starts with an explicit
+  ## primary System message (while preserving `[SUMMARY]` messages produced by compaction).
+  result = @[]
+  let extraBlocks = formatExtraSystemBlocks(ragContext, skillsContext)
 
-  ## 2. Adding message history
-  ctx.add(mem.messages)
-  return ctx
+  let hasLeadingPrimarySystem =
+    mem.messages.len > 0 and
+    mem.messages[0].role == Role.System and
+    not mem.messages[0].content.startsWith("[SUMMARY]")
 
-import std/[json, os]
+  if hasLeadingPrimarySystem:
+    var firstSys = mem.messages[0]
+    if extraBlocks.len > 0:
+      firstSys.content.add(extraBlocks)
+    result.add(firstSys)
+    if mem.messages.len > 1:
+      result.add(mem.messages[1 .. ^1])
+  else:
+    var finalSysPrompt = mem.systemPrompt
+    if extraBlocks.len > 0:
+      finalSysPrompt.add(extraBlocks)
+    if finalSysPrompt.len > 0:
+      result.add(Message(role: Role.System, content: finalSysPrompt))
+    result.add(mem.messages)
 
 proc saveToDisk*(mem: MemoryHistory, filepath: string) =
-  ## Persists short-term memory (History + Procedural) to a JSON file.
+  ## Persists conversation history to a JSON file.
   var jMessages = newJArray()
   for m in mem.messages:
-    var jMsg = %*{ "role": $m.role, "content": m.content, "toolCallId": m.toolCallId }
-    
-    # Sérialisation des images
+    var jMsg = %*{
+      "role": $m.role,
+      "content": m.content,
+      "toolCallId": m.toolCallId,
+      "toolName": m.toolName
+    }
+
     if m.images.len > 0:
       jMsg["images"] = %m.images
-      
+
     var jTc = newJArray()
     for tc in m.toolCalls:
-      jTc.add(%*{ "id": tc.id, "name": tc.name, "arguments": tc.arguments })
+      jTc.add(%*{"id": tc.id, "name": tc.name, "arguments": tc.arguments})
     jMsg["toolCalls"] = jTc
     jMessages.add(jMsg)
-    
+
   let data = %*{
     "systemPrompt": mem.systemPrompt,
     "maxTokensOrMessages": mem.maxTokensOrMessages,
     "messages": jMessages
   }
+  let parent = parentDir(filepath)
+  if parent.len > 0 and not dirExists(parent):
+    createDir(parent)
   writeFile(filepath, data.pretty())
 
 proc loadHistoryFromDisk*(filepath: string): MemoryHistory =
-  ## Restores short-term memory from a JSON file.
-  if not fileExists(filepath): return newMemoryHistory()
+  ## Restores conversation history from a JSON file.
+  if not fileExists(filepath):
+    return newMemoryHistory()
   let data = parseFile(filepath)
-  var mem = newMemoryHistory(data["systemPrompt"].getStr(), data["maxTokensOrMessages"].getInt())
-  for jMsg in data["messages"]:
-    let roleStr = jMsg["role"].getStr()
-    let role = case roleStr:
-      of "System": System
-      of "User": User
-      of "Assistant": Assistant
-      of "Tool": Tool
-      else: User
-    var msg = Message(role: role, content: jMsg["content"].getStr(), toolCallId: jMsg["toolCallId"].getStr())
-    
-    # Désérialisation des images
-    if jMsg.hasKey("images"):
-      for img in jMsg["images"]:
-        msg.images.add(img.getStr())
-        
-    for tc in jMsg["toolCalls"]:
-      msg.toolCalls.add(ToolCall(id: tc["id"].getStr(), name: tc["name"].getStr(), arguments: tc["arguments"].getStr()))
-    mem.messages.add(msg)
+  var mem = newMemoryHistory(
+    data{"systemPrompt"}.getStr("You are a helpful AI assistant."),
+    data{"maxTokensOrMessages"}.getInt(50)
+  )
+  if data.hasKey("messages") and data["messages"].kind == JArray:
+    for jMsg in data["messages"]:
+      let roleStr = jMsg{"role"}.getStr("User")
+      let role = case roleStr
+        of "System": Role.System
+        of "User": Role.User
+        of "Assistant": Role.Assistant
+        of "Tool": Role.Tool
+        else: Role.User
+      var msg = Message(
+        role: role,
+        content: jMsg{"content"}.getStr(""),
+        toolCallId: jMsg{"toolCallId"}.getStr(""),
+        toolName: jMsg{"toolName"}.getStr("")
+      )
+
+      if jMsg.hasKey("images") and jMsg["images"].kind == JArray:
+        for img in jMsg["images"]:
+          msg.images.add(img.getStr())
+
+      if jMsg.hasKey("toolCalls") and jMsg["toolCalls"].kind == JArray:
+        for tc in jMsg["toolCalls"]:
+          msg.toolCalls.add(ToolCall(
+            id: tc{"id"}.getStr(""),
+            name: tc{"name"}.getStr(""),
+            arguments: tc{"arguments"}.getStr("")
+          ))
+      mem.messages.add(msg)
   return mem

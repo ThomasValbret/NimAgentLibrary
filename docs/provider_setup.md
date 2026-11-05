@@ -1,54 +1,75 @@
 # Provider configuration
 
-`nimagent` exposes provider objects that implement a common `LLMProvider` interface.
+`nimagent` exposes provider types inheriting from a unified `LLMProvider` interface supporting `generate`, `generateStream` (SSE), `getEmbedding`, `TokenUsage` tracking, and shared `GenerationOptions` (`temperature`, `maxTokens`, `topP`, `stop`, `timeoutMs`, `maxRetries`, `responseSchema`).
 
-## OpenAI-compatible APIs
+## OpenAI & OpenAI-compatible APIs
 
 ```nim
-import nimagent/providers/openai_compatible
+import std/options
+import nimagent
 
 let provider = newOpenAIProvider(
   apiKey = getApiKey("openai"),
-  model = "gpt-4o-mini"
+  model = "gpt-4o-mini",
+  baseUrl = "https://api.openai.com/v1" # Customizable for Groq, Together, vLLM, OpenRouter, etc.
 )
+provider.options.temperature = some(0.2)
+provider.options.timeoutMs = 45_000
+provider.options.maxRetries = 2
 ```
 
-The current OpenAI-compatible provider targets the OpenAI API endpoint directly. Additional OpenAI-compatible base URLs may be added later as a separate constructor or provider.
+## Anthropic (Claude)
 
-## Anthropic
+Uses the native `/v1/messages` endpoint with automatic consecutive `tool_result` merging and SSE streaming:
 
 ```nim
-import nimagent/providers/anthropic
+import nimagent
 
 let provider = newAnthropicProvider(
   apiKey = getApiKey("anthropic"),
-  model = "claude-3-haiku-20240307"
+  model = "claude-3-5-haiku-latest"
 )
 ```
 
-## Ollama
+> Note: Anthropic does not expose a native public embeddings endpoint. Pair an Anthropic chat agent with OpenAI, Gemini, Ollama, or `llama.cpp` when generating embeddings for `VectorMemory`.
 
-Start a local Ollama server and make sure the chosen model is available.
+## Google Gemini
+
+Uses `v1beta` with `x-goog-api-key` header authentication, native function calling, SSE streaming (`?alt=sse`), and `text-embedding-004` embeddings:
+
+```nim
+import nimagent
+
+let provider = newGeminiProvider(
+  apiKey = getApiKey("gemini"),
+  model = "gemini-2.0-flash"
+)
+```
+
+## Ollama (Local or Cloud)
+
+Inherits full OpenAI-compatible `/v1/chat/completions`, tool calling, SSE streaming, and `/v1/embeddings` support:
 
 ```bash
 ollama run llama3.2
 ```
 
 ```nim
-import nimagent/providers/ollama
+import nimagent
 
 let provider = newOllamaProvider(
-  baseUrl = "http://localhost:11434",
-  model = "llama3.2"
+  baseUrl = getOllamaHost(),
+  model = "llama3.2",
+  temperature = 0.7
 )
 ```
 
 ## LM Studio
 
-Enable the local server in LM Studio, then configure the provider:
+Enable the local server in LM Studio, then configure:
 
 ```nim
-import nimagent/providers/lmstudio
+import nimagent
 
 let provider = newLMStudioProvider(
   baseUrl = "http://localhost:1234/v1",
@@ -56,12 +77,12 @@ let provider = newLMStudioProvider(
 )
 ```
 
-## llama.cpp
+## llama.cpp (`llama-server`)
 
-Run `llama-server` with an OpenAI-compatible endpoint, then configure:
+Inherits OpenAI-compatible chat/tool/streaming/embeddings plus native `/health` (`isAlive`) and `/props` (`getMaxContextTokens`) introspection:
 
 ```nim
-import nimagent/providers/llamacpp
+import nimagent
 
 let provider = newLlamaCppProvider(
   baseUrl = "http://localhost:8080",
@@ -69,21 +90,6 @@ let provider = newLlamaCppProvider(
 )
 ```
 
-## Google Gemini
+## Runtime provider reconfiguration
 
-```nim
-import nimagent/providers/gemini
-
-let provider = newGeminiProvider(
-  apiKey = getApiKey("gemini"),
-  model = "gemini-1.5-flash"
-)
-```
-
-## Choosing a provider
-
-For early development, local providers such as Ollama or LM Studio are convenient because they avoid network API costs.
-
-For higher-quality hosted inference, use a hosted provider and keep keys in environment variables. Do not commit keys, `.env` files, or local configuration files.
-
-For edge-like or offline experiments, llama.cpp is the most direct target.
+When `cfgProvider` or `cfgModel` is enabled in `agent.allowedRuntimeConfigs`, you can switch endpoints or models dynamically via `agent.applyRuntimeConfig(jsonNode)`.

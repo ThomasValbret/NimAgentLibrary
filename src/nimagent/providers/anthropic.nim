@@ -1,9 +1,11 @@
-## LLM Provider for Anthropic (Claude 3)
-## Note: Anthropic does not have a native Embedding API.
+## LLM Provider for Anthropic (Claude 3 / 3.5 / 3.7 / 4)
+## Native Messages API (`/v1/messages`) with tool calling, vision, SSE streaming,
+## consecutive tool_result merging, and token usage tracking.
+
 import ../utils/async_compat
 import ../utils/json_compat
 import ../utils/http_compat
-import std/[strformat, strutils]
+import std/[strformat, strutils, options]
 import ./base
 import ../messages
 
@@ -11,30 +13,49 @@ type
   AnthropicProvider* = ref object of LLMProvider
     apiKey*: string
     model*: string
+    baseUrl*: string
 
-proc newAnthropicProvider*(apiKey: string,
-    model: string = "claude-3-haiku-20240307"): AnthropicProvider =
-  AnthropicProvider(apiKey: apiKey, model: model)
+proc newAnthropicProvider*(
+  apiKey: string,
+  model: string = "claude-3-5-haiku-latest",
+  baseUrl: string = "https://api.anthropic.com"
+): AnthropicProvider =
+  AnthropicProvider(
+    apiKey: apiKey,
+    model: model,
+    baseUrl: baseUrl.strip(chars = {'/'}),
+    options: defaultGenerationOptions()
+  )
 
-method generate*(provider: AnthropicProvider, messages: seq[Message],
-    toolsSchema: JsonNode = nil, forceJson: bool = false): Future[
-    Message] {.async.} =
-  let client = newHttpCompatClient(@[
-    ("x-api-key", provider.apiKey),
-    ("anthropic-version", "2023-06-01"),
-    ("content-type", "application/json")
-  ])
+# =============================================================================
+# Pure Protocol Builders & Parsers (Offline-Testable)
+# =============================================================================
 
+proc buildAnthropicRequestBody*(
+  model: string,
+  messages: seq[Message],
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false,
+  stream: bool = false,
+  opts: GenerationOptions = defaultGenerationOptions()
+): JsonNode =
   var apiMessages = newJArray()
-  var systemPrompt = ""
+  var systemParts: seq[string] = @[]
 
-  for msg in messages:
-    if msg.role == System:
-      systemPrompt &= msg.content & "\n"
-    elif msg.role == User:
+  var i = 0
+  while i < messages.len:
+    let msg = messages[i]
+    case msg.role
+    of Role.System:
+      if msg.content.strip().len > 0:
+        systemParts.add(msg.content)
+      inc i
+
+    of Role.User:
       if msg.images.len > 0:
         var contentArr = newJArray()
-        contentArr.add(%*{"type": "text", "text": msg.content})
+        if msg.content.len > 0:
+          contentArr.add(%*{"type": "text", "text": msg.content})
         for img in msg.images:
           var mediaType = "image/jpeg"
           var base64Data = img
@@ -54,30 +75,71 @@ method generate*(provider: AnthropicProvider, messages: seq[Message],
         apiMessages.add(%*{"role": "user", "content": contentArr})
       else:
         apiMessages.add(%*{"role": "user", "content": msg.content})
-    elif msg.role == Assistant:
+      inc i
+
+    of Role.Assistant:
       if msg.toolCalls.len > 0:
-        var toolUses = newJArray()
+        var blocks = newJArray()
+        if msg.content.len > 0:
+          blocks.add(%*{"type": "text", "text": msg.content})
         for tc in msg.toolCalls:
-          toolUses.add(%*{"type": "tool_use", "id": tc.id, "name": tc.name,
-              "input": parseJson(tc.arguments)})
-        apiMessages.add(%*{"role": "assistant", "content": toolUses})
+          var parsedArgs = newJObject()
+          if tc.arguments.strip().len > 0:
+            try:
+              parsedArgs = parseJson(tc.arguments)
+            except CatchableError:
+              parsedArgs = newJObject()
+          blocks.add(%*{
+            "type": "tool_use",
+            "id": tc.id,
+            "name": tc.name,
+            "input": parsedArgs
+          })
+        apiMessages.add(%*{"role": "assistant", "content": blocks})
       else:
         apiMessages.add(%*{"role": "assistant", "content": msg.content})
-    elif msg.role == Tool:
-      apiMessages.add(%*{"role": "user", "content": [%*{"type": "tool_result",
-          "tool_use_id": msg.toolCallId, "content": msg.content}]})
+      inc i
 
-  let body = %*{
-    "model": provider.model,
-    "max_tokens": 4096,
+    of Role.Tool:
+      # Anthropic requires all consecutive tool results for a turn to be grouped
+      # inside a single `user` message containing multiple `tool_result` blocks.
+      var toolResults = newJArray()
+      while i < messages.len and messages[i].role == Role.Tool:
+        let tm = messages[i]
+        toolResults.add(%*{
+          "type": "tool_result",
+          "tool_use_id": tm.toolCallId,
+          "content": tm.content
+        })
+        inc i
+      apiMessages.add(%*{"role": "user", "content": toolResults})
+
+  if opts.responseSchema != nil:
+    systemParts.add("Respond strictly with valid JSON matching this JSON Schema:\n" & $opts.responseSchema)
+  elif forceJson:
+    systemParts.add("Respond strictly with a valid JSON object and no surrounding markdown.")
+
+  let maxTok = if opts.maxTokens.isSome: opts.maxTokens.get() else: 4096
+  result = %*{
+    "model": model,
+    "max_tokens": maxTok,
     "messages": apiMessages
   }
 
-  if systemPrompt.len > 0:
-    body["system"] = %systemPrompt
+  if stream:
+    result["stream"] = %true
 
-  # Converting OAI schema to Anthropic format
-  if not toolsSchema.isNil and toolsSchema.len > 0:
+  if systemParts.len > 0:
+    result["system"] = %systemParts.join("\n\n")
+
+  if opts.temperature.isSome:
+    result["temperature"] = %opts.temperature.get()
+  if opts.topP.isSome:
+    result["top_p"] = %opts.topP.get()
+  if opts.stop.len > 0:
+    result["stop_sequences"] = %opts.stop
+
+  if not toolsSchema.isNil and toolsSchema.kind == JArray and toolsSchema.len > 0:
     var anthropicTools = newJArray()
     for t in toolsSchema:
       anthropicTools.add(%*{
@@ -85,29 +147,173 @@ method generate*(provider: AnthropicProvider, messages: seq[Message],
         "description": t["function"]["description"],
         "input_schema": t["function"]["parameters"]
       })
-    body["tools"] = anthropicTools
+    result["tools"] = anthropicTools
 
-  try:
-    let response = await client.post("https://api.anthropic.com/../messages",
-        $body, newJsonHeaders())
-    if response.is2xx:
-      let jsonResp = parseJson(response.body)
-      var outMsg = Message(role: Assistant, content: "")
+proc parseAnthropicResponse*(jsonResp: JsonNode): Message =
+  var usage = TokenUsage()
+  if jsonResp.hasKey("usage") and jsonResp["usage"].kind == JObject:
+    let u = jsonResp["usage"]
+    let inTok = if u.hasKey("input_tokens"): u["input_tokens"].getInt() else: 0
+    let outTok = if u.hasKey("output_tokens"): u["output_tokens"].getInt() else: 0
+    usage = TokenUsage(promptTokens: inTok, completionTokens: outTok, totalTokens: inTok + outTok)
 
-      for blockNode in jsonResp["content"]:
-        if blockNode["type"].getStr() == "text":
-          outMsg.content &= blockNode["text"].getStr()
-        elif blockNode["type"].getStr() == "tool_use":
-          outMsg.toolCalls.add(ToolCall(
-            id: blockNode["id"].getStr(),
-            name: blockNode["name"].getStr(),
-            arguments: $blockNode["input"]
-          ))
-      return outMsg
-    else: raise newException(ValueError,
-        fmt"Anthropic Error: HTTP {response.code} - {response.body}")
-  finally: client.close()
+  result = Message(role: Role.Assistant, content: "", usage: usage)
 
-method getEmbedding*(provider: AnthropicProvider, text: string): Future[seq[
-    float]] {.async.} =
-  raise newException(ValueError, "Anthropic does not offer a public embedding model. Use OpenAI or LlamaCpp for RAG vectors.")
+  if jsonResp.hasKey("content") and jsonResp["content"].kind == JArray:
+    for blockNode in jsonResp["content"]:
+      let bType = blockNode{"type"}.getStr("")
+      if bType == "text":
+        result.content.add(blockNode{"text"}.getStr(""))
+      elif bType == "tool_use":
+        let argsStr = if blockNode.hasKey("input"): $blockNode["input"] else: "{}"
+        result.toolCalls.add(ToolCall(
+          id: blockNode{"id"}.getStr(""),
+          name: blockNode{"name"}.getStr(""),
+          arguments: argsStr
+        ))
+
+proc applyAnthropicSseEvent*(
+  payload: string,
+  accContent: var string,
+  accTools: var seq[ToolCall],
+  accUsage: var TokenUsage
+): string =
+  result = ""
+  if payload.len == 0:
+    return
+
+  let ev = parseJson(payload)
+  let evType = ev{"type"}.getStr("")
+
+  case evType
+  of "message_start":
+    if ev.hasKey("message") and ev["message"].hasKey("usage"):
+      let u = ev["message"]["usage"]
+      accUsage.promptTokens = u{"input_tokens"}.getInt(0)
+      accUsage.completionTokens = u{"output_tokens"}.getInt(0)
+      accUsage.totalTokens = accUsage.promptTokens + accUsage.completionTokens
+  of "content_block_start":
+    if ev.hasKey("content_block") and ev["content_block"]{"type"}.getStr("") == "tool_use":
+      let cb = ev["content_block"]
+      accTools.add(ToolCall(
+        id: cb{"id"}.getStr(""),
+        name: cb{"name"}.getStr(""),
+        arguments: ""
+      ))
+  of "content_block_delta":
+    if ev.hasKey("delta"):
+      let d = ev["delta"]
+      let dType = d{"type"}.getStr("")
+      if dType == "text_delta":
+        let chunk = d{"text"}.getStr("")
+        accContent.add(chunk)
+        result = chunk
+      elif dType == "input_json_delta" and accTools.len > 0:
+        accTools[^1].arguments.add(d{"partial_json"}.getStr(""))
+  of "message_delta":
+    if ev.hasKey("usage"):
+      let outTok = ev["usage"]{"output_tokens"}.getInt(accUsage.completionTokens)
+      accUsage.completionTokens = outTok
+      accUsage.totalTokens = accUsage.promptTokens + accUsage.completionTokens
+  else:
+    discard
+
+# =============================================================================
+# Network Methods
+# =============================================================================
+
+proc anthropicHeaders(provider: AnthropicProvider): seq[(string, string)] =
+  @[
+    ("x-api-key", provider.apiKey),
+    ("anthropic-version", "2023-06-01"),
+    ("Content-Type", "application/json")
+  ]
+
+method generate*(
+  provider: AnthropicProvider,
+  messages: seq[Message],
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  let client = newHttpCompatClient()
+  defer: client.close()
+
+  let opts = if provider.options.timeoutMs > 0: provider.options else: defaultGenerationOptions()
+  let body = buildAnthropicRequestBody(provider.model, messages, toolsSchema, forceJson, stream = false, opts = opts)
+  let apiUrl = provider.baseUrl.strip(chars = {'/'}) & "/v1/messages"
+
+  let response = await client.postWithRetry(
+    apiUrl,
+    $body,
+    headers = provider.anthropicHeaders(),
+    timeoutMs = opts.timeoutMs,
+    maxRetries = opts.maxRetries
+  )
+
+  if response.is2xx:
+    return parseAnthropicResponse(parseJson(response.body))
+  else:
+    raise newException(ValueError, fmt"Anthropic Error: HTTP {response.code} - {response.body}")
+
+method generateStream*(
+  provider: AnthropicProvider,
+  messages: seq[Message],
+  onChunk: StreamCallback,
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  let client = newHttpCompatClient()
+  defer: client.close()
+
+  let opts = if provider.options.timeoutMs > 0: provider.options else: defaultGenerationOptions()
+  let body = buildAnthropicRequestBody(provider.model, messages, toolsSchema, forceJson, stream = true, opts = opts)
+  let apiUrl = provider.baseUrl.strip(chars = {'/'}) & "/v1/messages"
+
+  var accContent = ""
+  var accTools: seq[ToolCall] = @[]
+  var accUsage = TokenUsage()
+
+  proc handleEvent(dataPayload: string): Future[void] {.async.} =
+    let deltaText = applyAnthropicSseEvent(dataPayload, accContent, accTools, accUsage)
+    if deltaText.len > 0 and onChunk != nil:
+      await onChunk(deltaText)
+
+  let response = await client.postSseStream(
+    apiUrl,
+    $body,
+    onData = handleEvent,
+    headers = provider.anthropicHeaders(),
+    timeoutMs = max(opts.timeoutMs, 120_000)
+  )
+
+  if not response.is2xx:
+    raise newException(ValueError, fmt"Anthropic Streaming Error: HTTP {response.code} - {response.body}")
+
+  for i in 0 ..< accTools.len:
+    if accTools[i].arguments.strip().len == 0:
+      accTools[i].arguments = "{}"
+
+  return Message(
+    role: Role.Assistant,
+    content: accContent,
+    toolCalls: accTools,
+    usage: accUsage
+  )
+
+method getEmbedding*(provider: AnthropicProvider, text: string): Future[seq[float]] {.async.} =
+  raise newException(ValueError, "Anthropic does not offer a native public embedding endpoint. Use OpenAI, Gemini, Ollama, or LlamaCpp for vector memory.")
+
+method supportsVision*(provider: AnthropicProvider): bool =
+  return true
+
+method getMaxContextTokens*(provider: AnthropicProvider): Future[int] {.async.} =
+  return 200_000
+
+method setBaseUrl*(provider: AnthropicProvider, url: string) =
+  provider.baseUrl = url.strip(chars = {'/'})
+
+method setApiKey*(provider: AnthropicProvider, key: string) =
+  provider.apiKey = key
+
+method setModel*(provider: AnthropicProvider, model: string) =
+  provider.model = model

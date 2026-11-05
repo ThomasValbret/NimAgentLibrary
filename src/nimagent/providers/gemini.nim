@@ -1,8 +1,11 @@
-## LLM Provider for Google Gemini (native API)
+## LLM Provider for Google Gemini (Native Generative Language API v1beta)
+## Supports tool calling, multimodal vision, embeddings, SSE streaming,
+## structured outputs, and header-based API key authentication.
+
 import ../utils/async_compat
 import ../utils/json_compat
 import ../utils/http_compat
-import std/[strformat, strutils]
+import std/[strformat, strutils, tables, options]
 import ./base
 import ../messages
 
@@ -10,20 +13,50 @@ type
   GeminiProvider* = ref object of LLMProvider
     apiKey*: string
     model*: string
+    baseUrl*: string
 
-proc newGeminiProvider*(apiKey: string, model: string = "gemini-1.5-flash-latest"): GeminiProvider =
-  GeminiProvider(apiKey: apiKey, model: model)
+proc newGeminiProvider*(
+  apiKey: string,
+  model: string = "gemini-2.0-flash",
+  baseUrl: string = "https://generativelanguage.googleapis.com/v1beta"
+): GeminiProvider =
+  GeminiProvider(
+    apiKey: apiKey,
+    model: model,
+    baseUrl: baseUrl.strip(chars = {'/'}),
+    options: defaultGenerationOptions()
+  )
 
-method generate*(provider: GeminiProvider, messages: seq[Message], toolsSchema: JsonNode = nil, forceJson: bool = false): Future[Message] {.async.} =
-  let client = newHttpCompatClient(@[("Content-Type", "application/json")])
-  
+# =============================================================================
+# Pure Protocol Builders & Parsers (Offline-Testable)
+# =============================================================================
+
+proc buildGeminiRequestBody*(
+  messages: seq[Message],
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false,
+  opts: GenerationOptions = defaultGenerationOptions()
+): JsonNode =
   var contents = newJArray()
-  var systemInstruction: JsonNode = nil
-  
+  var sysTexts: seq[string] = @[]
+  var toolIdToName = initTable[string, string]()
+
   for msg in messages:
-    if msg.role == System:
-      systemInstruction = %*{"role": "user", "parts": [{"text": msg.content}]}
-    elif msg.role == User:
+    if msg.role == Role.Assistant:
+      for tc in msg.toolCalls:
+        if tc.id.len > 0 and tc.name.len > 0:
+          toolIdToName[tc.id] = tc.name
+
+  var i = 0
+  while i < messages.len:
+    let msg = messages[i]
+    case msg.role
+    of Role.System:
+      if msg.content.strip().len > 0:
+        sysTexts.add(msg.content)
+      inc i
+
+    of Role.User:
       var parts = newJArray()
       parts.add(%*{"text": msg.content})
       for img in msg.images:
@@ -36,66 +69,236 @@ method generate*(provider: GeminiProvider, messages: seq[Message], toolsSchema: 
             b64 = sParts[1].replace("base64,", "")
         parts.add(%*{"inlineData": {"mimeType": mimeType, "data": b64}})
       contents.add(%*{"role": "user", "parts": parts})
-    elif msg.role == Assistant:
+      inc i
+
+    of Role.Assistant:
       var parts = newJArray()
       if msg.content.len > 0:
         parts.add(%*{"text": msg.content})
       for tc in msg.toolCalls:
-        parts.add(%*{"functionCall": {"name": tc.name, "args": parseJson(tc.arguments)}})
+        var parsedArgs = newJObject()
+        if tc.arguments.strip().len > 0:
+          try:
+            parsedArgs = parseJson(tc.arguments)
+          except CatchableError:
+            parsedArgs = newJObject()
+        parts.add(%*{"functionCall": {"name": tc.name, "args": parsedArgs}})
       contents.add(%*{"role": "model", "parts": parts})
-    elif msg.role == Tool:
-      # Gemini API expects tool results to be sent by the user
-      contents.add(%*{"role": "user", "parts": [{"functionResponse": {"name": "tool", "response": {"content": msg.content}}}]})
+      inc i
 
-  let body = %*{ "contents": contents }
-  if systemInstruction != nil: body["systemInstruction"] = systemInstruction
-  if forceJson: body["generationConfig"] = %*{"responseMimeType": "application/json"}
-  
-  # Tool conversion
-  if not toolsSchema.isNil and toolsSchema.len > 0:
+    of Role.Tool:
+      # Group consecutive tool responses into a single `user` turn with matching function names
+      var parts = newJArray()
+      while i < messages.len and messages[i].role == Role.Tool:
+        let tm = messages[i]
+        let resolvedName =
+          if tm.toolName.len > 0: tm.toolName
+          elif toolIdToName.hasKey(tm.toolCallId): toolIdToName[tm.toolCallId]
+          else: "tool"
+        parts.add(%*{
+          "functionResponse": {
+            "name": resolvedName,
+            "response": {"content": tm.content}
+          }
+        })
+        inc i
+      contents.add(%*{"role": "user", "parts": parts})
+
+  result = %*{"contents": contents}
+
+  if sysTexts.len > 0:
+    result["systemInstruction"] = %*{
+      "parts": [{"text": sysTexts.join("\n\n")}]
+    }
+
+  var genConfig = newJObject()
+  if opts.responseSchema != nil:
+    genConfig["responseMimeType"] = %"application/json"
+    genConfig["responseSchema"] = opts.responseSchema
+  elif forceJson:
+    genConfig["responseMimeType"] = %"application/json"
+
+  if opts.temperature.isSome:
+    genConfig["temperature"] = %opts.temperature.get()
+  if opts.maxTokens.isSome:
+    genConfig["maxOutputTokens"] = %opts.maxTokens.get()
+  if opts.topP.isSome:
+    genConfig["topP"] = %opts.topP.get()
+  if opts.stop.len > 0:
+    genConfig["stopSequences"] = %opts.stop
+
+  if genConfig.len > 0:
+    result["generationConfig"] = genConfig
+
+  # Gemini API expects `tools` to be a JSON ARRAY of tool declaration bundles
+  if not toolsSchema.isNil and toolsSchema.kind == JArray and toolsSchema.len > 0:
     var funcDecls = newJArray()
     for t in toolsSchema:
-      # Gemini uses uppercase types for its native schema but accepts basic JSON schema
       funcDecls.add(%*{
         "name": t["function"]["name"],
         "description": t["function"]["description"],
         "parameters": t["function"]["parameters"]
       })
-    body["tools"] = %*{"functionDeclarations": funcDecls}
+    result["tools"] = %*[{"functionDeclarations": funcDecls}]
 
-  let apiUrl = fmt"https://generativelanguage.googleapis.com/v1beta/models/{provider.model}:generateContent?key={provider.apiKey}"
+proc parseGeminiUsage*(jsonResp: JsonNode): TokenUsage =
+  if jsonResp.kind == JObject and jsonResp.hasKey("usageMetadata") and jsonResp["usageMetadata"].kind == JObject:
+    let u = jsonResp["usageMetadata"]
+    let pTok = u{"promptTokenCount"}.getInt(0)
+    let cTok = u{"candidatesTokenCount"}.getInt(0)
+    let tTok = u{"totalTokenCount"}.getInt(pTok + cTok)
+    return TokenUsage(promptTokens: pTok, completionTokens: cTok, totalTokens: tTok)
 
-  try:
-    let response = await client.post(apiUrl, $body, newJsonHeaders())
-    if response.is2xx:
-      let jsonResp = parseJson(response.body)
-      var outMsg = Message(role: Assistant, content: "")
-      
-      if jsonResp.hasKey("candidates") and jsonResp["candidates"].len > 0:
-        let parts = jsonResp["candidates"][0]["content"]["parts"]
-        for p in parts:
-          if p.hasKey("text"): outMsg.content &= p["text"].getStr()
-          if p.hasKey("functionCall"):
-            outMsg.toolCalls.add(ToolCall(
-              id: "gemini_" & p["functionCall"]["name"].getStr(), # Gemini doesn't provide an ID, we simulate it
-              name: p["functionCall"]["name"].getStr(),
-              arguments: $p["functionCall"]["args"]
-            ))
-      return outMsg
-    else: raise newException(ValueError, fmt"Gemini Error: HTTP {response.code} - {response.body}")
-  finally: client.close()
+proc parseGeminiResponse*(jsonResp: JsonNode, toolIndexOffset: int = 0): Message =
+  result = Message(
+    role: Role.Assistant,
+    content: "",
+    usage: parseGeminiUsage(jsonResp)
+  )
+
+  var tcIdx = toolIndexOffset
+  if jsonResp.hasKey("candidates") and jsonResp["candidates"].kind == JArray and jsonResp["candidates"].len > 0:
+    let cand = jsonResp["candidates"][0]
+    if cand.hasKey("content") and cand["content"].hasKey("parts") and cand["content"]["parts"].kind == JArray:
+      for p in cand["content"]["parts"]:
+        if p.hasKey("text") and p["text"].kind == JString:
+          result.content.add(p["text"].getStr())
+        if p.hasKey("functionCall") and p["functionCall"].kind == JObject:
+          let fc = p["functionCall"]
+          let fnName = fc{"name"}.getStr("")
+          let fnArgs = if fc.hasKey("args"): $fc["args"] else: "{}"
+          result.toolCalls.add(ToolCall(
+            id: "gemini_" & $tcIdx & "_" & fnName,
+            name: fnName,
+            arguments: fnArgs
+          ))
+          inc tcIdx
+
+# =============================================================================
+# Network Methods
+# =============================================================================
+
+proc geminiHeaders(provider: GeminiProvider): seq[(string, string)] =
+  @[
+    ("Content-Type", "application/json"),
+    ("x-goog-api-key", provider.apiKey)
+  ]
+
+method generate*(
+  provider: GeminiProvider,
+  messages: seq[Message],
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  let client = newHttpCompatClient()
+  defer: client.close()
+
+  let opts = if provider.options.timeoutMs > 0: provider.options else: defaultGenerationOptions()
+  let body = buildGeminiRequestBody(messages, toolsSchema, forceJson, opts)
+  let cleanBase = provider.baseUrl.strip(chars = {'/'})
+  let apiUrl = fmt"{cleanBase}/models/{provider.model}:generateContent"
+
+  let response = await client.postWithRetry(
+    apiUrl,
+    $body,
+    headers = provider.geminiHeaders(),
+    timeoutMs = opts.timeoutMs,
+    maxRetries = opts.maxRetries
+  )
+
+  if response.is2xx:
+    return parseGeminiResponse(parseJson(response.body))
+  else:
+    raise newException(ValueError, fmt"Gemini Error: HTTP {response.code} - {response.body}")
+
+method generateStream*(
+  provider: GeminiProvider,
+  messages: seq[Message],
+  onChunk: StreamCallback,
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  let client = newHttpCompatClient()
+  defer: client.close()
+
+  let opts = if provider.options.timeoutMs > 0: provider.options else: defaultGenerationOptions()
+  let body = buildGeminiRequestBody(messages, toolsSchema, forceJson, opts)
+  let cleanBase = provider.baseUrl.strip(chars = {'/'})
+  let apiUrl = fmt"{cleanBase}/models/{provider.model}:streamGenerateContent?alt=sse"
+
+  var accContent = ""
+  var accTools: seq[ToolCall] = @[]
+  var accUsage = TokenUsage()
+
+  proc handleEvent(dataPayload: string): Future[void] {.async.} =
+    let partial = parseGeminiResponse(parseJson(dataPayload), toolIndexOffset = accTools.len)
+    if partial.usage.totalTokens > 0:
+      accUsage = partial.usage
+    if partial.content.len > 0:
+      accContent.add(partial.content)
+      if onChunk != nil:
+        await onChunk(partial.content)
+    for tc in partial.toolCalls:
+      accTools.add(tc)
+
+  let response = await client.postSseStream(
+    apiUrl,
+    $body,
+    onData = handleEvent,
+    headers = provider.geminiHeaders(),
+    timeoutMs = max(opts.timeoutMs, 120_000)
+  )
+
+  if not response.is2xx:
+    raise newException(ValueError, fmt"Gemini Streaming Error: HTTP {response.code} - {response.body}")
+
+  return Message(
+    role: Role.Assistant,
+    content: accContent,
+    toolCalls: accTools,
+    usage: accUsage
+  )
 
 method getEmbedding*(provider: GeminiProvider, text: string): Future[seq[float]] {.async.} =
-  let client = newHttpCompatClient(@[("Content-Type", "application/json")])
-  let body = %*{ "model": "models/text-embedding-004", "content": {"parts": [{"text": text}]} }
-  let apiUrl = fmt"https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent?key={provider.apiKey}"
+  let client = newHttpCompatClient()
+  defer: client.close()
 
-  try:
-    let response = await client.post(apiUrl, $body, newJsonHeaders())
-    if response.is2xx:
-      let jsonResp = parseJson(response.body)
-      var embedding: seq[float] = @[]
-      for val in jsonResp["embedding"]["values"]: embedding.add(val.getFloat())
-      return embedding
-    else: raise newException(ValueError, fmt"Gemini Embedding API Error: HTTP {response.code} - {response.body}")
-  finally: client.close()
+  let opts = if provider.options.timeoutMs > 0: provider.options else: defaultGenerationOptions()
+  let body = %*{
+    "model": "models/text-embedding-004",
+    "content": {"parts": [{"text": text}]}
+  }
+  let cleanBase = provider.baseUrl.strip(chars = {'/'})
+  let apiUrl = fmt"{cleanBase}/models/text-embedding-004:embedContent"
+
+  let response = await client.postWithRetry(
+    apiUrl,
+    $body,
+    headers = provider.geminiHeaders(),
+    timeoutMs = opts.timeoutMs,
+    maxRetries = opts.maxRetries
+  )
+
+  if response.is2xx:
+    let jsonResp = parseJson(response.body)
+    var embedding: seq[float] = @[]
+    for val in jsonResp["embedding"]["values"]:
+      embedding.add(val.getFloat())
+    return embedding
+  else:
+    raise newException(ValueError, fmt"Gemini Embedding API Error: HTTP {response.code} - {response.body}")
+
+method supportsVision*(provider: GeminiProvider): bool =
+  return true
+
+method getMaxContextTokens*(provider: GeminiProvider): Future[int] {.async.} =
+  return 1_000_000
+
+method setBaseUrl*(provider: GeminiProvider, url: string) =
+  provider.baseUrl = url.strip(chars = {'/'})
+
+method setApiKey*(provider: GeminiProvider, key: string) =
+  provider.apiKey = key
+
+method setModel*(provider: GeminiProvider, model: string) =
+  provider.model = model

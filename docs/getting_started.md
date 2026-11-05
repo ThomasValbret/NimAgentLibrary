@@ -2,8 +2,9 @@
 
 ## Prerequisites
 
-- Nim 2.0.0 or newer.
-- Either an API key for a hosted provider or a local model server such as Ollama, LM Studio, or llama.cpp.
+- Nim `1.6.14` or newer (fully compatible with Nim `2.0+`).
+- OpenSSL (`libssl`) installed on the host when calling HTTPS cloud providers (`-d:ssl` is enabled automatically inside the repo via `config.nims`; pass `-d:ssl` when compiling external projects).
+- Either an API key for a hosted provider or a local model server such as Ollama, LM Studio, or `llama.cpp`.
 
 ## Installation
 
@@ -18,7 +19,6 @@ Create `hello.nim`:
 ```nim
 import std/asyncdispatch
 import nimagent
-import nimagent/providers/openai_compatible
 
 proc main() {.async.} =
   let provider = newOpenAIProvider(
@@ -46,14 +46,28 @@ export OPENAI_API_KEY="<your-openai-api-key>"
 Compile and run:
 
 ```bash
-nim c -r hello.nim
+nim c -d:ssl -r hello.nim
 ```
 
 Release build:
 
 ```bash
-nim c -d:release hello.nim
+nim c -d:release -d:ssl hello.nim
 ./hello
+```
+
+## Streaming responses
+
+Use `runStream` to print tokens as they arrive over SSE:
+
+```nim
+discard await agent.runStream(
+  "Write a haiku about compiled code.",
+  onChunk = proc(chunk: string): Future[void] {.async.} =
+    stdout.write(chunk)
+    stdout.flushFile()
+)
+echo ""
 ```
 
 ## Local provider example
@@ -61,23 +75,20 @@ nim c -d:release hello.nim
 With Ollama running locally:
 
 ```nim
-import nimagent/providers/ollama
+import nimagent
 
 let provider = newOllamaProvider(
-  baseUrl = "http://localhost:11434",
+  baseUrl = getOllamaHost(),
   model = "llama3.2"
 )
 ```
 
 ## Configuration helpers
 
-`getApiKey("openai")` reads `OPENAI_API_KEY`.
-
-`getApiKey("anthropic")` reads `ANTHROPIC_API_KEY`.
-
-`getApiKey("gemini")` reads `GEMINI_API_KEY`.
-
-`getOllamaHost()` reads `OLLAMA_HOST`, with `http://localhost:11434` as the default.
+- `getApiKey("openai")` reads `OPENAI_API_KEY`.
+- `getApiKey("anthropic")` reads `ANTHROPIC_API_KEY`.
+- `getApiKey("gemini")` reads `GEMINI_API_KEY`.
+- `getOllamaHost()` reads `OLLAMA_HOST`, defaulting to `http://localhost:11434`.
 
 ## Next steps
 

@@ -1,12 +1,12 @@
 # Tools
 
-`nimagent` provides a small tool system for LLM agents. Tools are registered in a `ToolRegistry` and exposed to providers as JSON schemas.
+`nimagent` provides a typed, permission-aware tool system. Tools are registered in a `ToolRegistry`, exported to providers as JSON Schemas, and validated automatically against their JSON Schema on every `callTool` invocation.
 
 ## Built-in tools
 
 ### Echo tool
 
-A side-effect-free tool for testing the tool-calling round trip.
+Side-effect-free diagnostic tool for verifying tool-calling round trips:
 
 ```nim
 import nimagent
@@ -17,97 +17,87 @@ registry.register(echoTool())
 
 ### Calculator tool
 
-A deterministic arithmetic helper for basic expressions.
+Deterministic recursive-descent arithmetic evaluator supporting `+`, `-`, `*`, `/`, `%`, right-associative `^`, unary `+/-`, and nested parentheses:
 
 ```nim
 registry.register(calculatorTool())
+# Direct helper also available: evaluateArithmetic("4 * (2 + 3)") == 20.0
 ```
 
 ### Time tool
 
-Returns the current time in supported formats.
+Returns accurate timestamps in `ISO8601` (default), `RFC2822` (UTC/GMT), `Unix`, `Date`, or `Time`:
 
 ```nim
 registry.register(timeNowTool())
 ```
 
-### Workspace tools
+### Sandboxed workspace tools
 
-Workspace tools provide constrained file operations under a workspace root.
+Constrained file operations bound to a configurable `WorkspaceConfig` root:
 
 ```nim
-registry.register(workspaceListTool())
-registry.register(workspaceReadTool())
-registry.register(workspaceWriteTool())
+var wsCfg = defaultWorkspaceConfig("/tmp/agent_sandbox")
+wsCfg.maxDepth = 3
+wsCfg.maxFiles = 100
+wsCfg.allowOverwrite = false
+
+registry.registerAll(newWorkspaceTools(wsCfg))
+# Registers: workspaceList, workspaceRead, workspaceWrite, workspaceSearch
 ```
 
-Safety rules include:
+Safety guarantees:
+- Relative paths only (absolute paths and `..` traversal rejected);
+- Symlink targets resolved and verified to remain inside `wsCfg.root`;
+- Hidden files/directories rejected by default;
+- Bounded recursion (`maxDepth`, `maxFiles`) and `maxReadBytes` / `maxWriteBytes` limits;
+- Overwrite disabled by default unless `allowOverwrite` is enabled;
+- Write tool carries `defaultWritePermissions()` (`tpRequiresConfirmation`, `tpWriteOnly`).
 
-- absolute paths rejected;
-- path traversal rejected;
-- hidden files rejected by default;
-- read/write byte limits;
-- overwrite disabled by default;
-- no delete, chmod, move, or rename operation.
+### Safe HTTP/HTTPS fetch tool (`httpFetchTool`)
+
+Fetches public web pages or JSON APIs with timeout, byte caps, HTML-to-readable-text extraction, and built-in SSRF protection blocking loopback (`127.0.0.0/8`, `::1`, `localhost`), RFC1918 private networks (`10/8`, `172.16/12`, `192.168/16`), and link-local cloud metadata (`169.254.169.254`, `metadata.google.internal`):
+
+```nim
+registry.register(httpFetchTool(maxBytes = 262_144, timeoutMs = 15_000))
+```
 
 ## Creating custom tools
 
-Use the `llmTool` macro:
+### Using `llmTool` (top-level or local)
+
+`llmTool` inspects sync or async Nim procedures, generates typed JSON Schemas (including `seq[int]` / `seq[string]` array `"items"` and optional defaults), and emits `<procName>Tool()`:
 
 ```nim
-import std/asyncdispatch
+import std/[asyncdispatch, strutils]
 import nimagent
 
-llmTool "Description of what this tool does":
-  proc myTool(param1: string, param2: int = 10): Future[string] {.async.} =
-    return "Result: " & param1 & " " & $param2
+llmTool "Formats a greeting with tags":
+  proc formatGreeting*(name: string, tags: seq[string], excited: bool = true): Future[string] {.async.} =
+    let mark = if excited: "!" else: "."
+    return "Hello " & name & mark & " [" & tags.join(", ") & "]"
+
+# Optional SecurityLevel (`secNone` by default) and/or ToolPermissions overloads:
+llmTool("Reviews sensitive config", secCognitif):
+  proc readConfig*(name: string): string =
+    return "Config " & name
+
+llmTool("Writes deployment marker", secStandard, defaultWritePermissions()):
+  proc writeMarker*(envName: string): string =
+    return "Marked " & envName
 
 let registry = newToolRegistry()
-registry.register(myToolTool())
+registry.register(formatGreetingTool())
+registry.register(writeMarkerTool())
 ```
 
-The generated constructor is named after the procedure plus `Tool`. For `myTool`, the generated constructor is `myToolTool()`.
-
-## Manual tool definition
-
-You can also define a tool manually:
+### Using `agentTool` (inline expression)
 
 ```nim
-import std/[asyncdispatch, json]
-import nimagent
+import nimagent/tools/macros
 
-proc addTool(): Tool =
-  let schema = %*{
-    "type": "object",
-    "properties": {
-      "a": {"type": "integer"},
-      "b": {"type": "integer"}
-    },
-    "required": @["a", "b"]
-  }
-
-  proc action(args: JsonNode): Future[string] {.async.} =
-    return $(args["a"].getInt() + args["b"].getInt())
-
-  Tool(
-    name: "add",
-    description: "Adds two integers",
-    schema: schema,
-    action: action
-  )
+registry.register(
+  agentTool("Multiplies two integers") do:
+    proc multiply(a, b: int): int = a * b
+)
 ```
-
-## Tool registry
-
-```nim
-let registry = newToolRegistry()
-registry.register(echoTool())
-registry.register(calculatorTool())
-
-let schema = registry.getToolsSchema()
-let result = await registry.callTool("calculator", """{"expression":"2 + 2"}""")
-```
-
-## Security note
-
-Tools are code execution boundaries. Keep the initial public tool surface small, explicit, and easy to audit.

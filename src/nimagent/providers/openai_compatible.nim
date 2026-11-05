@@ -1,54 +1,60 @@
+## OpenAI & OpenAI-Compatible Provider
+## Base implementation for OpenAI, Ollama (/v1), LM Studio, llama.cpp, vLLM, Groq, etc.
+
 import ../utils/async_compat
 import ../utils/json_compat
 import ../utils/http_compat
 import ./base
 import ../messages
-import std/[strformat, strutils]
+import std/[strformat, strutils, options]
 
 type
   OpenAIProvider* = ref object of LLMProvider
     apiKey*: string
     model*: string
     baseUrl*: string
-    client: HttpCompatClient
+    endpointPrefix*: string  ## "" when baseUrl already ends with /v1, "/v1" otherwise
+    embeddingModel*: string  ## Specific embedding model, or "" to use `model`
 
-proc newOpenAIProvider*(apiKey: string, model: string = "gpt-3.5-turbo",
-  baseUrl: string = "https://api.openai.com/v1"): OpenAIProvider =
-  return OpenAIProvider(
+proc resolveEndpointUrl*(provider: OpenAIProvider, path: string): string =
+  let cleanBase = provider.baseUrl.strip(chars = {'/'})
+  return cleanBase & provider.endpointPrefix & path
+
+proc newOpenAIProvider*(
+  apiKey: string,
+  model: string = "gpt-3.5-turbo",
+  baseUrl: string = "https://api.openai.com/v1"
+): OpenAIProvider =
+  OpenAIProvider(
     apiKey: apiKey,
     model: model,
-    baseUrl: baseUrl,
-    client: newHttpCompatClient()
+    baseUrl: baseUrl.strip(chars = {'/'}),
+    endpointPrefix: "",
+    embeddingModel: "text-embedding-3-small",
+    options: defaultGenerationOptions()
   )
 
-method generate*(provider: OpenAIProvider, messages: seq[Message],
-    toolsSchema: JsonNode = nil, forceJson: bool = false): Future[
-    Message] {.async.} =
-  let client = provider.client
+# =============================================================================
+# Pure Protocol Serialization & Parsing (Offline-Testable)
+# =============================================================================
 
-  # Configuration des headers
-  let headers = @[
-    ("Content-Type", "application/json"),
-    ("Authorization", "Bearer " & provider.apiKey)
-  ]
-
-  # Construction des messages pour l'API
-  var apiMessages = newJArray()
+proc buildOpenAIMessages*(messages: seq[Message]): JsonNode =
+  result = newJArray()
   for msg in messages:
-    let roleStr = case msg.role:
-      of System: "system"
-      of User: "user"
-      of Assistant: "assistant"
-      of Tool: "tool"
+    let roleStr = case msg.role
+      of Role.System: "system"
+      of Role.User: "user"
+      of Role.Assistant: "assistant"
+      of Role.Tool: "tool"
 
     var msgJson = newJObject()
     msgJson["role"] = %roleStr
-    
+
     if msg.images.len > 0:
       var contentArr = newJArray()
       contentArr.add(%*{"type": "text", "text": msg.content})
       for img in msg.images:
-        let imgUrl = if img.startsWith("http") or img.startsWith("data:image"): img 
+        let imgUrl = if img.startsWith("http") or img.startsWith("data:image"): img
                      else: "data:image/jpeg;base64," & img
         contentArr.add(%*{
           "type": "image_url",
@@ -56,9 +62,12 @@ method generate*(provider: OpenAIProvider, messages: seq[Message],
         })
       msgJson["content"] = contentArr
     else:
-      msgJson["content"] = if msg.content.len > 0: %msg.content else: newJNull()
+      if msg.role == Role.Assistant and msg.content.len == 0 and msg.toolCalls.len > 0:
+        msgJson["content"] = newJNull()
+      else:
+        msgJson["content"] = %msg.content
 
-    if msg.role == Tool:
+    if msg.role == Role.Tool:
       msgJson["tool_call_id"] = %msg.toolCallId
 
     if msg.toolCalls.len > 0:
@@ -74,103 +83,273 @@ method generate*(provider: OpenAIProvider, messages: seq[Message],
         })
       msgJson["tool_calls"] = tcArray
 
-    apiMessages.add(msgJson)
+    result.add(msgJson)
 
-  let body = %*{
-    "model": provider.model,
-    "messages": apiMessages
+proc buildOpenAIRequestBody*(
+  model: string,
+  messages: seq[Message],
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false,
+  stream: bool = false,
+  opts: GenerationOptions = defaultGenerationOptions()
+): JsonNode =
+  result = %*{
+    "model": model,
+    "messages": buildOpenAIMessages(messages)
   }
 
-  if forceJson:
-    body["response_format"] = %*{"type": "json_object"}
+  if stream:
+    result["stream"] = %true
 
-  if not toolsSchema.isNil and toolsSchema.len > 0:
-    body["tools"] = toolsSchema
-    body["tool_choice"] = %"auto"
+  if opts.temperature.isSome:
+    result["temperature"] = %opts.temperature.get()
+  if opts.maxTokens.isSome:
+    result["max_tokens"] = %opts.maxTokens.get()
+  if opts.topP.isSome:
+    result["top_p"] = %opts.topP.get()
+  if opts.stop.len > 0:
+    result["stop"] = %opts.stop
 
-  let apiUrl = provider.baseUrl & "/chat/completions"
+  if opts.responseSchema != nil:
+    result["response_format"] = %*{
+      "type": "json_schema",
+      "json_schema": {
+        "name": (if opts.schemaName.len > 0: opts.schemaName else: "structured_output"),
+        "strict": true,
+        "schema": opts.responseSchema
+      }
+    }
+  elif forceJson:
+    result["response_format"] = %*{"type": "json_object"}
 
-  try:
-    let response = await client.post(apiUrl, $body, headers)
-    let responseBody = response.body
+  if not toolsSchema.isNil and toolsSchema.kind == JArray and toolsSchema.len > 0:
+    result["tools"] = toolsSchema
+    result["tool_choice"] = %"auto"
 
-    if response.is2xx:
-      let jsonResp = parseJson(responseBody)
-      let replyMsg = jsonResp["choices"][0]["message"]
+proc parseOpenAIUsage*(jsonResp: JsonNode): TokenUsage =
+  if jsonResp.kind == JObject and jsonResp.hasKey("usage") and jsonResp["usage"].kind == JObject:
+    let u = jsonResp["usage"]
+    let pTok = if u.hasKey("prompt_tokens"): u["prompt_tokens"].getInt() else: 0
+    let cTok = if u.hasKey("completion_tokens"): u["completion_tokens"].getInt() else: 0
+    let tTok = if u.hasKey("total_tokens"): u["total_tokens"].getInt() else: pTok + cTok
+    return TokenUsage(promptTokens: pTok, completionTokens: cTok, totalTokens: tTok)
 
-      var outMsg = Message(role: Assistant, content: "")
-      if replyMsg.hasKey("content") and replyMsg["content"].kind != JNull:
-        outMsg.content = replyMsg["content"].getStr()
+proc extractToolArgString(argNode: JsonNode): string =
+  ## Safely extracts tool arguments whether the server returned a JSON string (OpenAI spec)
+  ## or an inline JSON object (certain local servers).
+  if argNode == nil or argNode.kind == JNull:
+    return "{}"
+  elif argNode.kind == JString:
+    return argNode.getStr()
+  else:
+    return $argNode
 
-      if replyMsg.hasKey("tool_calls"):
-        for tc in replyMsg["tool_calls"]:
-          outMsg.toolCalls.add(ToolCall(
-            id: tc["id"].getStr(),
-            name: tc["function"]["name"].getStr(),
-            arguments: tc["function"]["arguments"].getStr()
-          ))
+proc parseOpenAIChatResponse*(jsonResp: JsonNode): Message =
+  if jsonResp.hasKey("error") and jsonResp["error"].kind == JObject:
+    let errMsg = jsonResp["error"]{"message"}.getStr($jsonResp["error"])
+    raise newException(ValueError, "OpenAI-compatible API error: " & errMsg)
 
-      return outMsg
-    else:
-      raise newException(ValueError, fmt"API Error: HTTP {response.code} - {responseBody}")
-  except Exception as e:
-    raise e
+  let replyMsg = jsonResp["choices"][0]["message"]
+  result = Message(
+    role: Role.Assistant,
+    content: "",
+    usage: parseOpenAIUsage(jsonResp)
+  )
 
-method getEmbedding*(provider: OpenAIProvider, text: string): Future[seq[
-    float]] {.async.} =
-  let client = provider.client
+  if replyMsg.hasKey("content") and replyMsg["content"].kind == JString:
+    result.content = replyMsg["content"].getStr()
 
-  let headers = @[
-    ("Content-Type", "application/json"),
-    ("Authorization", "Bearer " & provider.apiKey)
-  ]
+  if replyMsg.hasKey("tool_calls") and replyMsg["tool_calls"].kind == JArray:
+    for tc in replyMsg["tool_calls"]:
+      let fnNode = tc["function"]
+      result.toolCalls.add(ToolCall(
+        id: tc{"id"}.getStr(""),
+        name: fnNode{"name"}.getStr(""),
+        arguments: extractToolArgString(fnNode{"arguments"})
+      ))
 
-  # Using OpenAI's high-performance, low-cost model for embeddings
-  let body = %*{
-    "model": "text-embedding-3-small",
-    "input": text
-  }
+proc applyOpenAISseDelta*(
+  payload: string,
+  accContent: var string,
+  accTools: var seq[ToolCall],
+  accUsage: var TokenUsage
+): string =
+  ## Parses one SSE `data:` JSON payload, updates accumulators, and returns any text delta.
+  result = ""
+  if payload.len == 0 or payload == "[DONE]":
+    return
 
-  let apiUrl = provider.baseUrl & "/embeddings"
+  let ev = parseJson(payload)
+  let u = parseOpenAIUsage(ev)
+  if u.totalTokens > 0:
+    accUsage = u
 
-  try:
-    let response = await client.post(apiUrl, $body, headers)
-    let responseBody = response.body
+  if not ev.hasKey("choices") or ev["choices"].kind != JArray or ev["choices"].len == 0:
+    return
 
-    if response.is2xx:
-      let jsonResp = parseJson(responseBody)
-      var embedding: seq[float] = @[]
+  let choice = ev["choices"][0]
+  if not choice.hasKey("delta") or choice["delta"].kind != JObject:
+    return
 
-      # Extracting the float array
-      for val in jsonResp["data"][0]["embedding"]:
-        embedding.add(val.getFloat())
+  let delta = choice["delta"]
+  if delta.hasKey("content") and delta["content"].kind == JString:
+    let chunk = delta["content"].getStr()
+    accContent.add(chunk)
+    result = chunk
 
-      return embedding
-    else:
-      raise newException(ValueError, fmt"Embedding API Error: HTTP {response.code} - {responseBody}")
-  except Exception as e:
-    raise e
+  if delta.hasKey("tool_calls") and delta["tool_calls"].kind == JArray:
+    for tcDelta in delta["tool_calls"]:
+      let idx = if tcDelta.hasKey("index"): tcDelta["index"].getInt() else: 0
+      while accTools.len <= idx:
+        accTools.add(ToolCall(id: "", name: "", arguments: ""))
+
+      if tcDelta.hasKey("id") and tcDelta["id"].kind == JString:
+        accTools[idx].id = tcDelta["id"].getStr()
+
+      if tcDelta.hasKey("function") and tcDelta["function"].kind == JObject:
+        let fn = tcDelta["function"]
+        if fn.hasKey("name") and fn["name"].kind == JString:
+          accTools[idx].name.add(fn["name"].getStr())
+        if fn.hasKey("arguments") and fn["arguments"].kind == JString:
+          accTools[idx].arguments.add(fn["arguments"].getStr())
 
 # =============================================================================
-# Polymorphic Introspection for OpenAI
+# Network Methods
+# =============================================================================
+
+proc authHeaders(provider: OpenAIProvider): seq[(string, string)] =
+  result = @[("Content-Type", "application/json")]
+  if provider.apiKey.len > 0:
+    result.add(("Authorization", "Bearer " & provider.apiKey))
+
+method generate*(
+  provider: OpenAIProvider,
+  messages: seq[Message],
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  let client = newHttpCompatClient()
+  defer: client.close()
+
+  let headers = provider.authHeaders()
+  let opts = if provider.options.timeoutMs > 0: provider.options else: defaultGenerationOptions()
+  let body = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream = false, opts = opts)
+  let apiUrl = provider.resolveEndpointUrl("/chat/completions")
+
+  let response = await client.postWithRetry(
+    apiUrl,
+    $body,
+    headers = headers,
+    timeoutMs = opts.timeoutMs,
+    maxRetries = opts.maxRetries
+  )
+
+  if response.is2xx:
+    let jsonResp = parseJson(response.body)
+    return parseOpenAIChatResponse(jsonResp)
+  else:
+    raise newException(ValueError, fmt"API Error: HTTP {response.code} - {response.body}")
+
+method generateStream*(
+  provider: OpenAIProvider,
+  messages: seq[Message],
+  onChunk: StreamCallback,
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  let client = newHttpCompatClient()
+  defer: client.close()
+
+  let headers = provider.authHeaders()
+  let opts = if provider.options.timeoutMs > 0: provider.options else: defaultGenerationOptions()
+  let body = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream = true, opts = opts)
+  let apiUrl = provider.resolveEndpointUrl("/chat/completions")
+
+  var accContent = ""
+  var accTools: seq[ToolCall] = @[]
+  var accUsage = TokenUsage()
+
+  proc handleEvent(dataPayload: string): Future[void] {.async.} =
+    let textDelta = applyOpenAISseDelta(dataPayload, accContent, accTools, accUsage)
+    if textDelta.len > 0 and onChunk != nil:
+      await onChunk(textDelta)
+
+  let response = await client.postSseStream(
+    apiUrl,
+    $body,
+    onData = handleEvent,
+    headers = headers,
+    timeoutMs = max(opts.timeoutMs, 120_000)
+  )
+
+  if not response.is2xx:
+    raise newException(ValueError, fmt"Streaming API Error: HTTP {response.code} - {response.body}")
+
+  return Message(
+    role: Role.Assistant,
+    content: accContent,
+    toolCalls: accTools,
+    usage: accUsage
+  )
+
+method getEmbedding*(provider: OpenAIProvider, text: string): Future[seq[float]] {.async.} =
+  let client = newHttpCompatClient()
+  defer: client.close()
+
+  let headers = provider.authHeaders()
+  let opts = if provider.options.timeoutMs > 0: provider.options else: defaultGenerationOptions()
+  let embModel = if provider.embeddingModel.len > 0: provider.embeddingModel else: provider.model
+  let body = %*{
+    "model": embModel,
+    "input": text
+  }
+  let apiUrl = provider.resolveEndpointUrl("/embeddings")
+
+  let response = await client.postWithRetry(
+    apiUrl,
+    $body,
+    headers = headers,
+    timeoutMs = opts.timeoutMs,
+    maxRetries = opts.maxRetries
+  )
+
+  if response.is2xx:
+    let jsonResp = parseJson(response.body)
+    var embedding: seq[float] = @[]
+    for val in jsonResp["data"][0]["embedding"]:
+      embedding.add(val.getFloat())
+    return embedding
+  else:
+    raise newException(ValueError, fmt"Embedding API Error: HTTP {response.code} - {response.body}")
+
+# =============================================================================
+# Polymorphic Introspection & Runtime Setters
 # =============================================================================
 
 method isAlive*(provider: OpenAIProvider): Future[bool] {.async.} =
-  let client = provider.client
-  let headers = @[("Authorization", "Bearer " & provider.apiKey)]
+  let client = newHttpCompatClient()
+  defer: client.close()
   try:
-    let response = await client.get(provider.baseUrl & "/models", headers)
+    let response = await client.get(
+      provider.resolveEndpointUrl("/models"),
+      headers = provider.authHeaders(),
+      timeoutMs = 10_000
+    )
     return response.is2xx
   except Exception:
     return false
 
-method getAvailableModels*(provider: OpenAIProvider): Future[seq[
-    string]] {.async.} =
-  let client = provider.client
-  let headers = @[("Authorization", "Bearer " & provider.apiKey)]
+method getAvailableModels*(provider: OpenAIProvider): Future[seq[string]] {.async.} =
+  let client = newHttpCompatClient()
+  defer: client.close()
   try:
-    let response = await client.get(provider.baseUrl & "/models", headers)
-    if not response.is2xx: return @[]
+    let response = await client.get(
+      provider.resolveEndpointUrl("/models"),
+      headers = provider.authHeaders(),
+      timeoutMs = 15_000
+    )
+    if not response.is2xx:
+      return @[]
     let respJson = parseJson(response.body)
     var models: seq[string] = @[]
     for m in respJson["data"]:
@@ -180,19 +359,19 @@ method getAvailableModels*(provider: OpenAIProvider): Future[seq[
     return @[]
 
 method getMaxContextTokens*(provider: OpenAIProvider): Future[int] {.async.} =
-  # OpenAI models have static context limits mapped by name
-  let m = provider.model
-  if m.contains("gpt-4o") or m.contains("gpt-4-turbo"): return 128000
+  let m = provider.model.toLowerAscii()
+  if m.contains("gpt-4.1") or m.contains("o3") or m.contains("o4"): return 200_000
+  if m.contains("gpt-4o") or m.contains("gpt-4-turbo") or m.contains("o1"): return 128_000
   if m.contains("gpt-4"): return 8192
-  if m.contains("gpt-3.5-turbo-16k"): return 16384
-  if m.contains("gpt-3.5-turbo"): return 16384 # 0125 versions
+  if m.contains("gpt-3.5-turbo"): return 16384
   return 8192
 
 method supportsVision*(provider: OpenAIProvider): bool =
-  return provider.model.contains("gpt-4o") or provider.model.contains("vision")
+  let m = provider.model.toLowerAscii()
+  return m.contains("gpt-4o") or m.contains("gpt-4.1") or m.contains("vision") or m.contains("o1") or m.contains("o3")
 
 method setBaseUrl*(provider: OpenAIProvider, url: string) =
-  provider.baseUrl = url
+  provider.baseUrl = url.strip(chars = {'/'})
 
 method setApiKey*(provider: OpenAIProvider, key: string) =
   provider.apiKey = key

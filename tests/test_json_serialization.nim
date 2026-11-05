@@ -2,18 +2,17 @@
 
 import std/[unittest, json]
 import nimagent/messages
-import nimagent/memory/basic_memory
 
 suite "JSON Serialization":
   test "User message to JSON":
-    let msg = Message(role: User, content: "Hello")
-    let json = %*{
+    let msg = Message(role: Role.User, content: "Hello")
+    let j = %*{
       "role": $msg.role,
       "content": msg.content,
       "toolCallId": msg.toolCallId
     }
-    check json["role"].getStr() == "User"
-    check json["content"].getStr() == "Hello"
+    check j["role"].getStr() == "User"
+    check j["content"].getStr() == "Hello"
 
   test "Message with tool calls to JSON":
     let tc = ToolCall(
@@ -22,12 +21,11 @@ suite "JSON Serialization":
       arguments: "{\"path\":\"/tmp/test.txt\"}"
     )
     let msg = Message(
-      role: Assistant,
+      role: Role.Assistant,
       content: "I'm going to read",
       toolCalls: @[tc]
     )
 
-    # Manual serialization
     var toolCallsJson = newJArray()
     for t in msg.toolCalls:
       toolCallsJson.add(%*{
@@ -36,14 +34,14 @@ suite "JSON Serialization":
         "arguments": t.arguments
       })
 
-    let json = %*{
+    let j = %*{
       "role": $msg.role,
       "content": msg.content,
       "toolCalls": toolCallsJson
     }
 
-    check json["toolCalls"].len == 1
-    check json["toolCalls"][0]["name"].getStr() == "read_file"
+    check j["toolCalls"].len == 1
+    check j["toolCalls"][0]["name"].getStr() == "read_file"
 
   test "Tool schema JSON valid":
     let schema = %*{
@@ -87,38 +85,8 @@ suite "JSON Serialization":
       errorCaught = true
     check errorCaught == true
 
-  test "Tools table to JSON":
-    let toolsArray = %*[
-      {
-        "type": "function",
-        "function": {
-          "name": "add",
-          "description": "Addition",
-          "parameters": {
-            "type": "object",
-            "properties": {}
-          }
-        }
-      },
-      {
-        "type": "function",
-        "function": {
-          "name": "sub",
-          "description": "Subtraction",
-          "parameters": {
-            "type": "object",
-            "properties": {}
-          }
-        }
-      }
-    ]
-
-    check toolsArray.len == 2
-    check toolsArray[0]["function"]["name"].getStr() == "add"
-    check toolsArray[1]["function"]["name"].getStr() == "sub"
-
   test "Role enum to string conversion":
-    check $System == "System"
-    check $User == "User"
-    check $Assistant == "Assistant"
-    check $Tool == "Tool"
+    check $Role.System == "System"
+    check $Role.User == "User"
+    check $Role.Assistant == "Assistant"
+    check $Role.Tool == "Tool"

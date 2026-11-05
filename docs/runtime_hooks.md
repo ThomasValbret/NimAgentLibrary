@@ -1,21 +1,22 @@
 # Runtime hooks
 
-Runtime hooks let you observe or gate parts of the agent lifecycle without modifying the core agent loop.
+Runtime hooks let you observe, audit, or gate every phase of the ReAct lifecycle without modifying the core agent loop.
 
 ## Available extension points
 
 | Hook | Runs before/after | Can stop execution? |
 |------|-------------------|---------------------|
-| `beforeInference` | Before an LLM call | Yes, by returning `false` |
-| `afterInference` | After an LLM response | No |
-| `beforeToolCall` | Before a tool call | Yes, by returning `false` |
-| `afterToolCall` | After a tool result | No |
-| `onError` | After a caught error | No |
+| `beforeInference` | Before an LLM `generate` / `generateStream` call | Yes, by returning `false` |
+| `afterInference` | After an LLM response is received | No |
+| `beforeToolCall` | After security/HITL checks, right before tool execution | Yes, by returning `false` (emits a paired `Role.Tool` skip message so conversation history stays valid) |
+| `afterToolCall` | After a tool returns its result string | No |
+| `onCycleEnd` | At the end of each ReAct step (`step`, `response`) | No |
+| `onError` | When a provider exception is caught | No |
 
 ## Basic example
 
 ```nim
-import std/asyncdispatch
+import std/[asyncdispatch, json]
 import nimagent
 
 var hooks = defaultHooks()
@@ -25,7 +26,10 @@ hooks.beforeInference = proc(agent: Agent, messages: seq[Message]): Future[bool]
   return true
 
 hooks.afterInference = proc(agent: Agent, response: Message): Future[void] {.async.} =
-  echo "Response length: ", response.content.len
+  echo "Step tokens: ", response.usage.totalTokens
+
+hooks.onCycleEnd = proc(agent: Agent, step: int, response: string): Future[void] {.async.} =
+  echo "Completed step #", step
 
 let agent = newAgent(
   name = "HookedAgent",
@@ -34,7 +38,9 @@ let agent = newAgent(
 )
 ```
 
-## Tool validation example
+## Tool gating example
+
+When `beforeToolCall` returns `false`, `nimagent` skips executing the tool and automatically records a `Role.Tool` message explaining that the call was blocked—preventing orphaned `tool_calls` errors on subsequent OpenAI, Anthropic, or Gemini turns:
 
 ```nim
 hooks.beforeToolCall = proc(agent: Agent, toolName: string, args: JsonNode): Future[bool] {.async.} =
@@ -43,54 +49,19 @@ hooks.beforeToolCall = proc(agent: Agent, toolName: string, args: JsonNode): Fut
   return true
 ```
 
-## Error logging example
-
-```nim
-hooks.onError = proc(agent: Agent, error: ref Exception): Future[void] {.async.} =
-  echo "Agent error: ", error.msg
-```
-
-## Timing example
-
-```nim
-import std/monotimes
-
-var startTime: MonoTime
-
-hooks.beforeInference = proc(agent: Agent, messages: seq[Message]): Future[bool] {.async.} =
-  startTime = getMonoTime()
-  return true
-
-hooks.afterInference = proc(agent: Agent, response: Message): Future[void] {.async.} =
-  let duration = getMonoTime() - startTime
-  echo "Inference took: ", duration.inMilliseconds, "ms"
-```
-
-## Default behavior
-
-If you do not pass hooks, `newAgent` uses empty default hooks and the agent runs normally.
-
-```nim
-let agent = newAgent(
-  name = "SimpleAgent",
-  provider = provider
-)
-```
-
-## Execution order
+## Execution order per ReAct step
 
 ```text
-1. beforeInference() → true/false
-2. LLM call if allowed
-3. afterInference()
-4. beforeToolCall() → true/false, when tool calls exist
-5. Tool execution if allowed
-6. afterToolCall()
-7. onError(), when a handled error occurs
+1. beforeInference(agent, context) → true/false
+2. provider.generate / provider.generateStream
+3. afterInference(agent, response)
+4. For each ToolCall:
+     a. Technical security check (`secStandard` / `secCognitif`)
+     b. Cognitive LLM supervisor (`secCognitif`)
+     c. Human confirmation callback (`confirmationHandler`)
+     d. beforeToolCall(agent, toolName, args) → true/false
+     e. JSON Schema validation + tool.action(args)
+     f. afterToolCall(agent, toolName, result)
+5. onCycleEnd(agent, step, finalResponse)
+6. onError(agent, error) when an inference exception is caught
 ```
-
-## Limitations
-
-- Hooks run in the same async flow as the agent.
-- Blocking hooks should return quickly.
-- Hooks are for instrumentation and gating, not for replacing the agent loop.

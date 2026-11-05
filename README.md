@@ -4,21 +4,19 @@ A lightweight Nim SDK for building small, inspectable AI agents that compile to 
 
 ## Key features
 
-- **Native binaries**: compile agents to standalone executables with zero runtime dependencies.
-- **Simple ReAct loop**: run an agent with a provider, memory, and optional tools.
-- **Multiple providers**: OpenAI-compatible APIs, Anthropic, Ollama, LM Studio, llama.cpp, and Gemini.
-- **Tool registry**: define and register JSON-schema tools in Nim via the `llmTool` macro.
-- **Runtime hooks**: instrument inference, tool calls, and errors.
-- **Security layer**: configurable security levels with path traversal detection, command injection prevention, and human-in-the-loop validation.
-- **Skills manager**: load domain-specific skills from a directory and inject them into the agent context.
-- **Computer control**: OS automation tools (screenshot, mouse, keyboard, window focus, OCR) via standard system binaries.
-- **JSON Schema validation**: validate tool arguments against JSON Schema subsets.
-- **Runtime provider switching**: change model or provider at runtime when compiled with `cfgProvider` enabled.
-- **No Python/Node runtime required** for compiled agents.
+- **Native binaries**: compile agents to standalone executables with zero mandatory runtime dependencies (Nim >= 1.6.14 and Nim 2.x).
+- **ReAct loop + SSE streaming**: run agents synchronously via `agent.run(...)` or stream live tokens via `agent.runStream(...)` with full tool-calling loops and optional `parallelToolCalls`.
+- **Typed structured outputs**: generate strict JSON Schemas at compile time and deserialize directly into Nim objects via `agent.runStructured(MyType, ...)` (or `runStructured[MyType](agent, ...)`).
+- **Multiple providers**: OpenAI & OpenAI-compatible APIs, Anthropic (`/v1/messages`), Google Gemini (`v1beta`), Ollama, LM Studio, and `llama.cpp` — with timeouts, exponential backoff retries, and cumulative `TokenUsage` tracking.
+- **Local Vector Memory (RAG) & Skills**: zero-dependency chunking, cosine similarity retrieval, JSON disk persistence (`VectorMemory`), and Markdown skill injection (`SkillManager`).
+- **Tool registry & `llmTool` / `agentTool` macros**: define sync or async tools with automatic JSON Schema argument validation and explicit `ToolPermissions`.
+- **Built-in safe tools**: `echoTool`, recursive-descent `calculatorTool`, UTC-accurate `timeNowTool`, symlink-safe sandboxed workspace tools (`workspaceListTool`, `workspaceReadTool`, `workspaceWriteTool`, `workspaceSearchTool`), SSRF-protected `httpFetchTool`, and Linux X11 `computer_control` tools.
+- **Active security & HITL**: context-aware technical validation (`secStandard`), Cognitive LLM Supervisor (`secCognitif`), per-tool overrides (`toolSecurity`), and async `confirmationHandler` callbacks.
+- **Runtime hooks & dynamic config**: instrument inference, tool calls, errors, and cycle ends; selectively unlock runtime updates via `allowedRuntimeConfigs`.
 
 ## Status
 
-`nimagent` is an early public SDK. The API is usable for experiments and small local-first agents, but it may change before `v1.0`.
+`nimagent` `v0.2.0` is an active public SDK suitable for local-first CLI tools, embedded assistants, and lightweight agent workflows.
 
 ## Installation
 
@@ -29,7 +27,7 @@ nimble install nimagent
 Or add it to your `.nimble` file:
 
 ```nim
-requires "nimagent >= 0.1.0"
+requires "nimagent >= 0.2.0"
 ```
 
 ## Quick start
@@ -37,7 +35,6 @@ requires "nimagent >= 0.1.0"
 ```nim
 import std/asyncdispatch
 import nimagent
-import nimagent/providers/openai_compatible
 
 proc main() {.async.} =
   let provider = newOpenAIProvider(
@@ -52,6 +49,7 @@ proc main() {.async.} =
 
   let response = await agent.run("Hello!")
   echo response
+  echo "Total tokens: ", agent.totalUsage.totalTokens
 
 waitFor main()
 ```
@@ -62,87 +60,80 @@ Set your API key first:
 export OPENAI_API_KEY="<your-openai-api-key>"
 ```
 
-## Agent with tools
+## Streaming & Structured Outputs
+
+```nim
+type SummaryCard = object
+  headline*: string
+  keyPoints*: seq[string]
+
+# 1. Real-time SSE token streaming
+discard await agent.runStream("Explain Nim compilation briefly.",
+  onChunk = proc(delta: string): Future[void] {.async.} =
+    stdout.write(delta)
+    stdout.flushFile()
+)
+
+# 2. Compile-time JSON Schema generation + validation + typed deserialization
+let card = await agent.runStructured(SummaryCard, "Summarize Nim benefits.")
+```
+
+## Agent with tools & Vector Memory (RAG)
 
 ```nim
 import std/asyncdispatch
 import nimagent
 
 llmTool "Adds two numbers":
-  proc add(a, b: int): Future[int] {.async.} =
+  proc add*(a, b: int): Future[int] {.async.} =
     return a + b
 
 let tools = newToolRegistry()
 tools.register(addTool())
+tools.register(calculatorTool())
+tools.register(httpFetchTool())
+
+let vm = newVectorMemory()
+discard await vm.ingestText(provider, "Internal runbook content...", sourceId = "runbook")
+
+let agent = newAgent("OpsBot", provider, tools = tools, vectorMemory = vm)
 ```
 
-See [`examples/example_tool_calling.nim`](examples/example_tool_calling.nim) for a complete example.
+See [`examples/example_tool_calling.nim`](examples/example_tool_calling.nim) and [`examples/example_advanced_rag_stream.nim`](examples/example_advanced_rag_stream.nim) for complete examples.
 
-## Security
+## Security & Human-in-the-Loop (HITL)
 
-`nimagent` provides four security levels that can be set at compile time or runtime:
+Each `Tool` declares its own `SecurityLevel` (`secNone` by default in `llmTool`), which is registered in `ToolRegistry` and passed automatically to `Agent` (`security = true` by default):
 
-| Level | Behavior |
-|-------|----------|
-| `secNone` | No validation. Use only in sandboxed environments. |
-| `secStandard` | Technical validation (path traversal, command injection) + HITL on dangerous actions. |
-| `secCognitif` | LLM reflection before action + HITL on dangerous actions. |
-| `secAlways` | Human confirmation required for **all** actions. |
-
-Enable at compile time:
+| Tool Level | Behavior when `agent.security == true` |
+|------------|----------------------------------------|
+| `secNone` | Default when omitted in `llmTool`. No active security gate (JSON Schema validation still applies). |
+| `secStandard` | Context-aware path/shell validation + HITL confirmation on write/dangerous tools. |
+| `secCognitif` | Technical validation + isolated LLM Security Supervisor check + HITL on dangerous tools. |
+| `secAlways` | Human confirmation required before **every** invocation of that tool. |
 
 ```nim
-let agent = newAgent("SecureBot", provider)
-agent.securityLevel = secStandard
-```
+llmTool("Deploys to production", secCognitif):
+  proc deployProd*(envName: string): string =
+    return "Deployed " & envName
 
-Or allow runtime reconfiguration:
-
-```nim
-agent.allowedRuntimeConfigs = {cfgSecurity, cfgModel, cfgProvider}
-# Later: JSON runtime config can update security, model, and provider
+let agent = newAgent(
+  name = "SecureBot",
+  provider = provider,
+  tools = newToolRegistry([echoTool(), deployProdTool()]),
+  security = true, # Default: true (can be toggled dynamically via `agent.security = false`)
+  confirmationHandler = proc(ag: Agent, toolName: string, args: JsonNode, reason: string): Future[bool] {.async.} =
+    echo "Approve ", toolName, "? ", reason
+    return true
+)
 ```
 
 ## Local models
 
-`nimagent` can target local model servers through providers such as Ollama, LM Studio, and llama.cpp.
-
-Example with Ollama:
-
 ```nim
-import nimagent/providers/ollama
-
-let provider = newOllamaProvider(
-  baseUrl = "http://localhost:11434",
-  model = "llama3.2"
-)
+let ollama = newOllamaProvider(baseUrl = "http://localhost:11434", model = "llama3.2")
+let llamaCpp = newLlamaCppProvider(baseUrl = "http://localhost:8080", model = "local-model")
 ```
-
-Example with llama.cpp server:
-
-```nim
-import nimagent/providers/llamacpp
-
-let provider = newLlamaCppProvider(
-  baseUrl = "http://localhost:8080",
-  model = "local-model"
-)
-```
-
-## Computer control (optional)
-
-Agents can interact with the desktop environment when `computer_control` tools are registered:
-
-```nim
-import nimagent/tools/builtin/computer_control
-
-let tools = newToolRegistry()
-tools.register(take_screenshotTool())
-tools.register(mouse_clickTool())
-tools.register(keyboard_typeTool())
-```
-
-Requires `xdotool`, `scrot`, and `tesseract` on the host system.
 
 ## Documentation
 
@@ -152,17 +143,7 @@ Requires `xdotool`, `scrot`, and `tesseract` on the host system.
 - [Tools](docs/tools.md)
 - [Runtime Hooks](docs/runtime_hooks.md)
 
-## Architecture
-
-```text
-Your code
-  ↓
-Agent → Provider → Tools → Memory
-  ↓
-Runtime hooks, tracing, security, async compatibility
-```
-
-## Tests
+## Tests & Examples
 
 ```bash
 nimble test

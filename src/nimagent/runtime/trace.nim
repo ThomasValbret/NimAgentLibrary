@@ -1,6 +1,5 @@
 ## nimagent - Runtime Tracing & Logging
-## Unified tracing module with console display and file persistence.
-## Single source of truth for all logging in the framework.
+## Unified tracing module with optional console display and opt-in file persistence.
 
 import std/[terminal, times, os]
 
@@ -9,24 +8,29 @@ type LogLevel* = enum
 
 var minLogLevel* = lvlInfo
 var logDirectory* = "logs"
-var enableFileLog* = true
+var enableConsoleLog* = true
+var enableFileLog* = false   ## Opt-in only via initLogger(fileLog = true)
 var sessionLogFile*: string = ""
 
 proc initLogger*(dir: string = "logs", fileLog: bool = true) =
   ## Initializes the logging system.
-  ## Creates a `logs/` directory and a unique session file.
+  ## Creates `dir/` and a session log file only when `fileLog == true`.
   logDirectory = dir
   enableFileLog = fileLog
   if enableFileLog:
-    createDir(logDirectory)
-    let timeStr = now().format("yyyy-MM-dd") & "_" & now().format("HH-mm-ss")
-    sessionLogFile = logDirectory / "session_" & timeStr & ".log"
+    try:
+      createDir(logDirectory)
+      let timeStr = now().format("yyyy-MM-dd") & "_" & now().format("HH-mm-ss")
+      sessionLogFile = logDirectory / "session_" & timeStr & ".log"
+    except CatchableError:
+      enableFileLog = false
 
 proc setLogLevel*(level: LogLevel) =
   minLogLevel = level
 
 proc logMessage*(level: LogLevel, agentName, message: string) =
-  if level < minLogLevel: return
+  if level < minLogLevel:
+    return
 
   let timeStr = now().format("HH:mm:ss")
 
@@ -50,18 +54,24 @@ proc logMessage*(level: LogLevel, agentName, message: string) =
       prefix = "[ERROR]"
       color = fgRed
 
-  # Console output
-  styledEcho fgBlack, styleDim, timeStr, " ", color, styleBright, prefix,
-    " [", agentName, "] ", fgDefault, message
+  if enableConsoleLog:
+    try:
+      styledEcho fgBlack, styleDim, timeStr, " ", color, styleBright, prefix,
+        " [", agentName, "] ", fgDefault, message
+    except CatchableError:
+      echo timeStr, " ", prefix, " [", agentName, "] ", message
 
-  # File logging
   if enableFileLog:
-    if sessionLogFile == "":
-      initLogger()
-    let plainLog = timeStr & " " & prefix & " [" & agentName & "] " & message & "\n"
-    let f = open(sessionLogFile, fmAppend)
-    f.write(plainLog)
-    f.close()
+    try:
+      if sessionLogFile == "":
+        initLogger(logDirectory, fileLog = true)
+      if sessionLogFile != "":
+        let plainLog = timeStr & " " & prefix & " [" & agentName & "] " & message & "\n"
+        let f = open(sessionLogFile, fmAppend)
+        defer: f.close()
+        f.write(plainLog)
+    except CatchableError:
+      discard
 
 # ── Public API (short aliases) ──
 
@@ -71,17 +81,18 @@ proc traceAction*(agentName, message: string) = logMessage(lvlAction, agentName,
 proc traceAgent*(agentName, title, content: string) = logMessage(lvlAgent, agentName, title & ": " & content)
 proc traceError*(agentName, message: string) = logMessage(lvlError, agentName, message)
 
-# ── Agent-specific trace files (for debugging prompts/JSON) ──
-
 proc traceAgentToFile*(agentName: string, title: string, content: string) =
-  ## Creates a separate trace file for a specific agent.
-  if not enableFileLog: return
-  if sessionLogFile == "":
-    initLogger()
-
-  let traceFile = logDirectory / agentName & "_trace.md"
-  let f = open(traceFile, fmAppend)
-  let timeStr = now().format("HH:mm:ss")
-  f.write("### " & timeStr & " - " & title & "\n")
-  f.write(content & "\n\n---\n\n")
-  f.close()
+  ## Appends a markdown trace entry for a specific agent when file logging is enabled.
+  if not enableFileLog:
+    return
+  try:
+    if sessionLogFile == "":
+      initLogger(logDirectory, fileLog = true)
+    let traceFile = logDirectory / agentName & "_trace.md"
+    let f = open(traceFile, fmAppend)
+    defer: f.close()
+    let timeStr = now().format("HH:mm:ss")
+    f.write("### " & timeStr & " - " & title & "\n")
+    f.write(content & "\n\n---\n\n")
+  except CatchableError:
+    discard

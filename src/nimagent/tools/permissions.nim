@@ -1,24 +1,26 @@
 ## Tool Permissions Module
-## Defines permission flags for tools in the public SDK
+## Defines fine-grained capability and safety flags for tools.
 
 import std/json
 
 type
   ToolPermission* = enum
-    ## Permission flags for tool safety classification
-    tpSafe           ## Tool is safe to run without confirmation
-    tpDangerous      ## Tool could cause harm (delete, execute, etc.)
-    tpRequiresConfirmation  ## Tool requires explicit user confirmation
-    tpWorkspaceOnly  ## Tool is restricted to workspace directory
-    tpNoNetwork      ## Tool does not make network requests
-    tpReadOnly       ## Tool only reads, never writes
-    tpWriteOnly      ## Tool only writes, never reads
+    tpSafe                  ## Safe to run without confirmation
+    tpDangerous             ## Could cause side effects or harm (delete, OS control, etc.)
+    tpRequiresConfirmation  ## Explicitly requires human/supervisor confirmation
+    tpWorkspaceOnly         ## Restricted to workspace sandbox directory
+    tpNoNetwork             ## Makes no external network requests
+    tpNetwork               ## Performs network I/O
+    tpShell                 ## Spawns OS commands or shell processes
+    tpReadOnly              ## Reads state without mutating
+    tpWriteOnly             ## Writes/mutates state
 
   ToolPermissions* = set[ToolPermission]
 
 proc toJson*(perms: ToolPermissions): JsonNode =
-  ## Convert permissions set to JSON array
   var arr = newJArray()
+  if tpSafe in perms:
+    arr.add(%"safe")
   if tpDangerous in perms:
     arr.add(%"dangerous")
   if tpRequiresConfirmation in perms:
@@ -27,6 +29,10 @@ proc toJson*(perms: ToolPermissions): JsonNode =
     arr.add(%"workspace_only")
   if tpNoNetwork in perms:
     arr.add(%"no_network")
+  if tpNetwork in perms:
+    arr.add(%"network")
+  if tpShell in perms:
+    arr.add(%"shell")
   if tpReadOnly in perms:
     arr.add(%"read_only")
   if tpWriteOnly in perms:
@@ -34,21 +40,25 @@ proc toJson*(perms: ToolPermissions): JsonNode =
   return arr
 
 proc defaultSafePermissions*(): ToolPermissions =
-  ## Default safe permissions (read-only, workspace-only, no network)
-  return {tpSafe, tpWorkspaceOnly, tpNoNetwork, tpReadOnly}
+  {tpSafe, tpWorkspaceOnly, tpNoNetwork, tpReadOnly}
 
 proc defaultWritePermissions*(): ToolPermissions =
-  ## Permissions for write operations (workspace-only, requires confirmation)
-  return {tpWorkspaceOnly, tpNoNetwork, tpRequiresConfirmation}
+  {tpWorkspaceOnly, tpNoNetwork, tpRequiresConfirmation, tpWriteOnly}
+
+proc defaultNetworkReadPermissions*(): ToolPermissions =
+  {tpSafe, tpNetwork, tpReadOnly}
+
+proc defaultShellPermissions*(): ToolPermissions =
+  {tpDangerous, tpRequiresConfirmation, tpNoNetwork, tpShell}
 
 proc isDangerous*(perms: ToolPermissions): bool =
-  ## Check if tool is marked as dangerous
-  return tpDangerous in perms
+  tpDangerous in perms
 
 proc requiresConfirmation*(perms: ToolPermissions): bool =
-  ## Check if tool requires user confirmation
-  return tpRequiresConfirmation in perms or tpDangerous in perms
+  tpRequiresConfirmation in perms or tpDangerous in perms
 
 proc isWorkspaceOnly*(perms: ToolPermissions): bool =
-  ## Check if tool is restricted to workspace
-  return tpWorkspaceOnly in perms
+  tpWorkspaceOnly in perms
+
+proc usesShell*(perms: ToolPermissions): bool =
+  tpShell in perms

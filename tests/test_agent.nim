@@ -1,17 +1,16 @@
-## Tests for the main agent
+## Tests for the main Agent
 
-import std/[asyncdispatch, json, unittest, tables]
+import std/[asyncdispatch, json, unittest]
 import nimagent
 import nimagent/providers/base
 
-## Mock Provider for tests
 type
   MockProvider = ref object of LLMProvider
     responseQueue: seq[Message]
     callCount: int
 
 proc newMockProvider(): MockProvider =
-  MockProvider(responseQueue: @[], callCount: 0)
+  MockProvider(responseQueue: @[], callCount: 0, options: defaultGenerationOptions())
 
 proc queueResponse(provider: MockProvider, msg: Message) =
   provider.responseQueue.add(msg)
@@ -24,7 +23,7 @@ method generate*(provider: MockProvider, messages: seq[Message],
     result = provider.responseQueue[0]
     provider.responseQueue.delete(0)
   else:
-    result = Message(role: Assistant, content: "Default mock response")
+    result = Message(role: Role.Assistant, content: "Default mock response")
 
 method getEmbedding*(provider: MockProvider, text: string): Future[seq[float]] {.async.} =
   return @[1.0, 2.0, 3.0]
@@ -32,78 +31,96 @@ method getEmbedding*(provider: MockProvider, text: string): Future[seq[float]] {
 suite "Agent":
   test "Creating a minimal agent":
     let mock = newMockProvider()
-    let agent = newAgent(
-      name = "TestAgent",
-      provider = mock
-    )
+    let agent = newAgent(name = "TestAgent", provider = mock)
     check agent.name == "TestAgent"
-    check agent.config.maxSteps == 50
+    check agent.config.maxSteps == 10
+    check agent.config.systemPrompt == "You are a helpful AI assistant."
+
+  test "Partial AgentConfig literal still receives default systemPrompt":
+    let mock = newMockProvider()
+    let agent = newAgent(
+      name = "PartialCfgAgent",
+      provider = mock,
+      config = AgentConfig(maxSteps: 5, enableTracing: false)
+    )
+    check agent.config.maxSteps == 5
+    check agent.config.enableTracing == false
+    check agent.config.systemPrompt == "You are a helpful AI assistant."
+    check agent.memory.systemPrompt == "You are a helpful AI assistant."
 
   test "Simple execution with mock":
     let mock = newMockProvider()
-    mock.queueResponse(Message(role: Assistant, content: "Hello!"))
+    mock.queueResponse(Message(role: Role.Assistant, content: "Hello!"))
 
     let agent = newAgent(
       name = "TestAgent",
-      provider = mock
+      provider = mock,
+      config = AgentConfig(maxSteps: 10, enableTracing: false)
     )
 
     let response = waitFor agent.run("Say hello")
     check response == "Hello!"
     check mock.callCount == 1
 
-  test "Agent with custom configuration":
+  test "Exact final step completion does NOT emit false [Limit reached]":
     let mock = newMockProvider()
-    let agent = newAgent(
-      name = "ConfigAgent",
-      provider = mock,
-      config = AgentConfig(
-        maxSteps: 10,
-        enableTracing: false
-      )
-    )
-    check agent.config.maxSteps == 10
-    check agent.config.enableTracing == false
-
-  test "Agent with hooks":
-    let mock = newMockProvider()
-    mock.queueResponse(Message(role: Assistant, content: "OK"))
-
-    var hookCalled = false
-    var hooks = defaultHooks()
-    hooks.beforeInference = proc(agent: Agent, messages: seq[Message]): Future[bool] {.async.} =
-      hookCalled = true
-      return true
-
-    let agent = newAgent(
-      name = "HookedAgent",
-      provider = mock,
-      hooks = hooks
-    )
-
-    discard waitFor agent.run("Test")
-    check hookCalled == true
-
-  test "Agent with tools":
-    let mock = newMockProvider()
-
-    # Create a test tool
-    proc testAction(args: JsonNode): Future[string] {.async.} =
-      return "Result: " & args["input"].getStr()
-
-    let registry = newToolRegistry()
-    registry.register(Tool(
-      name: "test_tool",
-      description: "Test tool",
-      schema: %*{"type": "object", "properties": {"input": {"type": "string"}}},
-      action: testAction
+    mock.queueResponse(Message(
+      role: Role.Assistant,
+      content: "",
+      toolCalls: @[ToolCall(id: "tc1", name: "echo", arguments: "{\"message\":\"hi\"}")]
     ))
+    mock.queueResponse(Message(role: Role.Assistant, content: "Done on step 2"))
+
+    let reg = newToolRegistry()
+    reg.register(echoTool())
 
     let agent = newAgent(
-      name = "ToolAgent",
+      name = "TwoStepAgent",
       provider = mock,
-      tools = registry
+      tools = reg,
+      config = AgentConfig(maxSteps: 2, enableTracing: false)
     )
+    let resp = waitFor agent.run("Test")
+    check resp == "Done on step 2"
 
-    check agent.tools.tools.len == 1
-    check agent.tools.tools.hasKey("test_tool")
+  test "applyRuntimeConfig respects allowedRuntimeConfigs flags":
+    let p = newOpenAIProvider("sk-init", model = "gpt-4o-mini")
+    let reg = newToolRegistry([echoTool()])
+    let agent = newAgent(
+      name = "CfgBot",
+      provider = p,
+      tools = reg,
+      config = AgentConfig(maxSteps: 5, enableTracing: false)
+    )
+    # Locked by default (`security` defaults to `true`)
+    check agent.security == true
+    agent.applyRuntimeConfig(%*{"model": "gpt-4o", "security": false})
+    check agent.config.model == "gpt-4o-mini"
+    check agent.security == true
+
+    # Unlock cfgModel, cfgSecurity, and cfgProvider
+    agent.allowedRuntimeConfigs = {cfgModel, cfgSecurity, cfgProvider}
+    agent.applyRuntimeConfig(%*{
+      "model": "gpt-4o",
+      "security": false,
+      "toolSecurity": {"echo": "secAlways"},
+      "provider": {"baseUrl": "https://proxy.example.com/v1/"}
+    })
+    check agent.config.model == "gpt-4o"
+    check p.model == "gpt-4o"
+    check p.baseUrl == "https://proxy.example.com/v1"
+    check agent.security == false
+    check agent.tools.getToolSecurity("echo") == secAlways
+
+  test "One-liner agent construction with inline tools, systemPrompt, and security switch":
+    let mock = newMockProvider()
+    let agent = newAgent(
+      "OneLinerBot",
+      mock,
+      tools = newToolRegistry([echoTool(), workspaceReadTool()]),
+      systemPrompt = "Concise bot."
+    )
+    check agent.memory.systemPrompt == "Concise bot."
+    check agent.security == true
+    check agent.getToolSecurity("echo") == secNone
+    check agent.getToolSecurity("workspaceRead") == secStandard

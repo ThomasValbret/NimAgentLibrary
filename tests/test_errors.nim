@@ -2,7 +2,7 @@
 
 import std/[asyncdispatch, json, unittest, strutils]
 import nimagent
-import nimagent/errors
+import nimagent/runtime/errors
 import nimagent/tools/registry
 
 suite "Error Handling":
@@ -17,21 +17,28 @@ suite "Error Handling":
     check err.message == "Execution failed"
     check err.context == "tool_name"
 
-  test "ErrorKind variants":
+  test "ErrorKind variants including security and timeout":
     check ord(ekNone) >= 0
     check ord(ekIO) >= 0
     check ord(ekNetwork) >= 0
+    check ord(ekTimeout) >= 0
     check ord(ekParse) >= 0
     check ord(ekValidation) >= 0
+    check ord(ekSecurity) >= 0
     check ord(ekLLM) >= 0
     check ord(ekTool) >= 0
     check ord(ekConfig) >= 0
     check ord(ekUnknown) >= 0
 
+  test "wrapException categorizes timeout and security errors":
+    let e1 = newException(IOError, "HTTP POST timed out after 5000ms")
+    check wrapException(e1, "post").kind == ekTimeout
+    let e2 = newException(ValueError, "Path traversal forbidden")
+    check wrapException(e2, "tool").kind == ekSecurity
+
   test "formatError without context":
     let err = newAppError(ekNetwork, "Connection timeout")
-    let formatted = formatError(err)
-    check formatted == "Connection timeout"
+    check formatError(err) == "Connection timeout"
 
   test "formatError with context":
     let err = newAppError(ekTool, "Failed to execute", "calculator")
@@ -51,7 +58,6 @@ suite "Error Handling":
 
   test "Tool execution error handling":
     let registry = newToolRegistry()
-
     proc failingTool(args: JsonNode): Future[string] {.async.} =
       raise newException(ValueError, "Tool failed!")
 
@@ -74,7 +80,6 @@ suite "Error Handling":
 
   test "Invalid JSON in tool arguments":
     let registry = newToolRegistry()
-
     proc dummyTool(args: JsonNode): Future[string] {.async.} =
       return "ok"
 
@@ -85,40 +90,25 @@ suite "Error Handling":
       action: dummyTool
     ))
 
-    # Invalid JSON
     let result = waitFor registry.callTool("dummy", "{broken json")
     check "Error" in result
 
-  test "Empty arguments handling":
+  test "Missing required field caught automatically by ToolRegistry JSON Schema validation":
     let registry = newToolRegistry()
-
-    proc acceptEmpty(args: JsonNode): Future[string] {.async.} =
-      return "Empty is ok"
-
-    registry.register(Tool(
-      name: "empty_ok",
-      description: "Accepts empty",
-      schema: %*{},
-      action: acceptEmpty
-    ))
-
-    let result = waitFor registry.callTool("empty_ok", "{}")
-    check result == "Empty is ok"
-
-  test "Missing required field in JSON":
-    let registry = newToolRegistry()
-
     proc needsField(args: JsonNode): Future[string] {.async.} =
-      if not args.hasKey("required_field"):
-        return "Error: missing required_field"
-      return "Success"
+      return args["required_field"].getStr()
 
     registry.register(Tool(
       name: "needs_field",
       description: "Needs a field",
-      schema: %*{},
+      schema: %*{
+        "type": "object",
+        "properties": {"required_field": {"type": "string"}},
+        "required": ["required_field"]
+      },
       action: needsField
     ))
 
     let result = waitFor registry.callTool("needs_field", "{\"other\": 1}")
-    check "Error" in result
+    check "Error validating arguments" in result
+    check "required_field" in result

@@ -1,7 +1,15 @@
+## nimagent - Tool Registry & `llmTool` Macro
+## Registers tools, exports OpenAI-compatible function schemas, validates arguments
+## against JSON Schema prior to execution, and provides the `llmTool` macro.
+
 import ../utils/async_compat
 import ../utils/json_compat
+import ../validation/json_schema
+import ../core/security
 import std/[tables, macros, strutils, sequtils]
 import ./permissions
+
+export permissions, security, async_compat, json_compat
 
 when defined(useChronos):
   type
@@ -14,68 +22,134 @@ type
   Tool* = object
     name*: string
     description*: string
-    schema*: JsonNode ## JSON Schema of expected arguments
+    schema*: JsonNode
+    securityLevel*: SecurityLevel
     permissions*: ToolPermissions
     action*: ToolAction
 
   ToolRegistry* = ref object
     tools*: Table[string, Tool]
+    security*: bool
+    toolSecurity*: Table[string, SecurityLevel]
 
 proc newToolRegistry*(): ToolRegistry =
-  ToolRegistry(tools: initTable[string, Tool]())
+  ToolRegistry(
+    tools: initTable[string, Tool](),
+    security: true,
+    toolSecurity: initTable[string, SecurityLevel]()
+  )
 
 proc register*(registry: ToolRegistry, tool: Tool) =
   registry.tools[tool.name] = tool
+  registry.toolSecurity[tool.name] = tool.securityLevel
+
+proc registerAll*(registry: ToolRegistry, tools: openArray[Tool]) =
+  for t in tools:
+    registry.register(t)
+
+proc newToolRegistry*(tools: openArray[Tool]): ToolRegistry =
+  ## One-liner constructor registering an initial array/sequence of tools.
+  result = newToolRegistry()
+  result.registerAll(tools)
+
+proc getToolSecurity*(registry: ToolRegistry, name: string): SecurityLevel =
+  ## Returns the effective SecurityLevel registered for `name` (or `secNone` if registry security is disabled).
+  if registry == nil or not registry.security:
+    return secNone
+  if registry.toolSecurity.hasKey(name):
+    return registry.toolSecurity[name]
+  return secNone
+
+proc setToolSecurity*(registry: ToolRegistry, name: string, level: SecurityLevel) =
+  ## Dynamically updates the SecurityLevel of a specific tool in the registry.
+  if registry == nil:
+    return
+  registry.toolSecurity[name] = level
+  if registry.tools.hasKey(name):
+    var updated = registry.tools[name]
+    updated.securityLevel = level
+    registry.tools[name] = updated
+
+proc hasTool*(registry: ToolRegistry, name: string): bool =
+  registry != nil and registry.tools.hasKey(name)
+
+proc getTool*(registry: ToolRegistry, name: string): Tool =
+  registry.tools[name]
 
 proc getToolsSchema*(registry: ToolRegistry): JsonNode =
-  ## Returns the JSON expected by the OpenAI API to declare available functions.
-  if registry.tools.len == 0: return nil
+  ## Returns the JSON array of function definitions expected by LLM APIs.
+  if registry == nil or registry.tools.len == 0:
+    return nil
 
   var arr = newJArray()
-  for name, tool in registry.tools:
+  for _, tool in registry.tools:
+    let params = if tool.schema != nil and tool.schema.kind == JObject and tool.schema.len > 0:
+                   tool.schema
+                 else:
+                   %*{"type": "object", "properties": {}}
     arr.add(%*{
       "type": "function",
       "function": {
         "name": tool.name,
         "description": tool.description,
-        "parameters": tool.schema
+        "parameters": params
       }
     })
   return arr
 
-proc callTool*(registry: ToolRegistry, name: string, argsStr: string): Future[
-    string] {.async.} =
-  ## Executes the tool with arguments provided as JSON by the LLM.
-  if registry.tools.hasKey(name):
-    let tool = registry.tools[name]
-    try:
-      let argsJson = if argsStr.strip().len > 0: parseJson(argsStr) else: newJObject()
-      return await tool.action(argsJson)
-    except CatchableError as e:
-      return "Error executing tool '" & name & "': " & e.msg
-  else:
+proc callTool*(registry: ToolRegistry, name: string, argsStr: string): Future[string] {.async.} =
+  ## Parses JSON arguments, validates them against `tool.schema`, and invokes `tool.action`.
+  if registry == nil or not registry.tools.hasKey(name):
     return "Error: Tool '" & name & "' does not exist."
 
-macro llmTool*(description: static[string], procDefNode: untyped): untyped =
-  ## Macro that transforms a Nim procedure into a complete LLM Tool.
-  ## Generates a function `procNameTool()` that returns the configured `Tool` object.
+  let tool = registry.tools[name]
+  var argsJson: JsonNode
+  try:
+    argsJson = if argsStr.strip().len > 0: parseJson(argsStr) else: newJObject()
+  except CatchableError as e:
+    return "Error parsing JSON arguments for tool '" & name & "': " & e.msg
+
+  if argsJson.kind != JObject:
+    return "Error validating tool '" & name & "': arguments must be a JSON object."
+
+  if tool.schema != nil and tool.schema.kind == JObject and tool.schema.len > 0:
+    let validationErrors = validateToolArguments(argsJson, tool.schema)
+    if validationErrors.len > 0:
+      return "Error validating arguments for tool '" & name & "': " & validationErrors.join("; ")
+
+  try:
+    return await tool.action(argsJson)
+  except CatchableError as e:
+    return "Error executing tool '" & name & "': " & e.msg
+
+# =============================================================================
+# `llmTool` Macro Implementation
+# =============================================================================
+
+proc buildLlmToolAst(
+  description: string,
+  secExpr: NimNode,
+  permsExpr: NimNode,
+  procDefNode: NimNode
+): NimNode =
   var procDef = procDefNode
   if procDef.kind == nnkStmtList and procDef.len > 0:
     procDef = procDef[0]
 
   procDef.expectKind(nnkProcDef)
 
-  let procName = procDef.name
-  let procNameStr = procName.strVal
+  let rawNameNode = procDef[0]
+  let procNameIdent = procDef.name
+  let procNameStr = procNameIdent.strVal
 
   let formalParams = procDef.params
   let retType = formalParams[0]
-  let isAsync = retType.kind == nnkBracketExpr and retType[0].kind ==
-      nnkIdent and retType[0].strVal == "Future"
+  let isAsync = retType.kind == nnkBracketExpr and
+                retType[0].kind == nnkIdent and
+                retType[0].strVal == "Future"
 
   var actionBody = newNimNode(nnkStmtList)
-  var callNode = newCall(procName)
-
+  var callNode = newCall(procNameIdent)
   var propsStmtList = newNimNode(nnkStmtList)
   var reqAst = newNimNode(nnkBracket)
 
@@ -87,25 +161,44 @@ macro llmTool*(description: static[string], procDefNode: untyped): untyped =
     let paramType = identDefs[^2]
 
     for j in 0 .. identDefs.len - 3:
-      let paramName = identDefs[j]
+      let paramDefNode = identDefs[j]
+      let paramName =
+        if paramDefNode.kind == nnkPostfix: paramDefNode[1]
+        else: paramDefNode
       let paramNameStr = paramName.strVal
 
-      let typeStr = if paramType.kind == nnkIdent: paramType.strVal 
-                    elif paramType.kind == nnkBracketExpr: paramType[0].strVal
-                    else: "string"
-
-      let jsonType = case typeStr
-        of "int": "integer"
-        of "float", "float64", "float32": "number"
-        of "bool": "boolean"
-        of "string": "string"
-        of "seq": "array"
-        of "JsonNode": "object"
+      let typeStr =
+        if paramType.kind == nnkIdent: paramType.strVal
+        elif paramType.kind == nnkBracketExpr: paramType[0].strVal
         else: "string"
 
-      propsStmtList.add(quote do:
-        `propsIdent`[`paramNameStr`] = %*{"type": `jsonType`}
-      )
+      let seqElemType =
+        if typeStr == "seq" and paramType.kind == nnkBracketExpr and paramType.len > 1 and paramType[1].kind == nnkIdent:
+          paramType[1].strVal
+        else:
+          "string"
+
+      if typeStr == "seq":
+        let itemJsonType = case seqElemType
+          of "int": "integer"
+          of "float", "float64", "float32": "number"
+          of "bool": "boolean"
+          of "JsonNode": "object"
+          else: "string"
+        propsStmtList.add(quote do:
+          `propsIdent`[`paramNameStr`] = %*{"type": "array", "items": {"type": `itemJsonType`}}
+        )
+      else:
+        let jsonType = case typeStr
+          of "int": "integer"
+          of "float", "float64", "float32": "number"
+          of "bool": "boolean"
+          of "string": "string"
+          of "JsonNode": "object"
+          else: "string"
+        propsStmtList.add(quote do:
+          `propsIdent`[`paramNameStr`] = %*{"type": `jsonType`}
+        )
 
       let hasDefault = identDefs[^1].kind != nnkEmpty
       if not hasDefault:
@@ -116,14 +209,27 @@ macro llmTool*(description: static[string], procDefNode: untyped): untyped =
         of "float", "float64", "float32": ident("getFloat")
         of "bool": ident("getBool")
         of "string": ident("getStr")
-        of "seq", "JsonNode": ident("identity") # On passe le JsonNode tel quel ou on gère la seq
+        else: ident("getStr")
+
+      let seqElemIdent = ident(seqElemType)
+      let seqGetMethodIdent = case seqElemType
+        of "int": ident("getInt")
+        of "float", "float64", "float32": ident("getFloat")
+        of "bool": ident("getBool")
         else: ident("getStr")
 
       if not hasDefault:
         if typeStr == "seq":
-          actionBody.add(quote do:
-            let `paramName` = `argsJsonIdent`[`paramNameStr`].items.toSeq.mapIt(it.getStr())
-          )
+          if seqElemType == "JsonNode":
+            actionBody.add(quote do:
+              let `paramName` = `argsJsonIdent`[`paramNameStr`].getElems()
+            )
+          else:
+            actionBody.add(quote do:
+              var `paramName`: seq[`seqElemIdent`] = @[]
+              for itemNode in `argsJsonIdent`[`paramNameStr`].items:
+                `paramName`.add(itemNode.`seqGetMethodIdent`())
+            )
         elif typeStr == "JsonNode":
           actionBody.add(quote do:
             let `paramName` = `argsJsonIdent`[`paramNameStr`]
@@ -135,16 +241,35 @@ macro llmTool*(description: static[string], procDefNode: untyped): untyped =
       else:
         let defaultVal = identDefs[^1]
         if typeStr == "seq":
-          actionBody.add(quote do:
-            let `paramName` = if `argsJsonIdent`.hasKey(`paramNameStr`): `argsJsonIdent`[`paramNameStr`].items.toSeq.mapIt(it.getStr()) else: `defaultVal`
-          )
+          if seqElemType == "JsonNode":
+            actionBody.add(quote do:
+              let `paramName` =
+                if `argsJsonIdent`.hasKey(`paramNameStr`): `argsJsonIdent`[`paramNameStr`].getElems()
+                else: `defaultVal`
+            )
+          else:
+            actionBody.add(quote do:
+              let `paramName` =
+                if `argsJsonIdent`.hasKey(`paramNameStr`):
+                  block:
+                    var tmpSeq: seq[`seqElemIdent`] = @[]
+                    for itemNode in `argsJsonIdent`[`paramNameStr`].items:
+                      tmpSeq.add(itemNode.`seqGetMethodIdent`())
+                    tmpSeq
+                else:
+                  `defaultVal`
+            )
         elif typeStr == "JsonNode":
           actionBody.add(quote do:
-            let `paramName` = if `argsJsonIdent`.hasKey(`paramNameStr`): `argsJsonIdent`[`paramNameStr`] else: `defaultVal`
+            let `paramName` =
+              if `argsJsonIdent`.hasKey(`paramNameStr`): `argsJsonIdent`[`paramNameStr`]
+              else: `defaultVal`
           )
         else:
           actionBody.add(quote do:
-            let `paramName` = if `argsJsonIdent`.hasKey(`paramNameStr`): `argsJsonIdent`[`paramNameStr`].`getMethodIdent`() else: `defaultVal`
+            let `paramName` =
+              if `argsJsonIdent`.hasKey(`paramNameStr`): `argsJsonIdent`[`paramNameStr`].`getMethodIdent`()
+              else: `defaultVal`
           )
 
       callNode.add(paramName)
@@ -157,25 +282,79 @@ macro llmTool*(description: static[string], procDefNode: untyped): untyped =
     let dollarCall = newCall(ident("$"), callNode)
     actionBody.add(newTree(nnkReturnStmt, dollarCall))
 
+  let isExported = rawNameNode.kind == nnkPostfix
   let toolGenName = ident(procNameStr & "Tool")
 
-  result = quote do:
-    `procDef`
+  if isExported:
+    result = quote do:
+      `procDef`
 
-    proc `toolGenName`*(): Tool =
-      var `propsIdent` = newJObject()
-      `propsStmtList`
+      proc `toolGenName`*(): Tool =
+        var `propsIdent` = newJObject()
+        `propsStmtList`
 
-      var schema = newJObject()
-      schema["type"] = %"object"
-      schema["properties"] = `propsIdent`
-      schema["required"] = %`reqAst`
+        var schema = newJObject()
+        schema["type"] = %"object"
+        schema["properties"] = `propsIdent`
+        schema["required"] = %`reqAst`
 
-      Tool(
-        name: `procNameStr`,
-        description: `description`,
-        schema: schema,
-        permissions: defaultSafePermissions(),
-        action: proc(`argsJsonIdent`: JsonNode): Future[string] {.async, closure.} =
-        `actionBody`
-      )
+        Tool(
+          name: `procNameStr`,
+          description: `description`,
+          schema: schema,
+          securityLevel: `secExpr`,
+          permissions: `permsExpr`,
+          action: proc(`argsJsonIdent`: JsonNode): Future[string] {.async, closure.} =
+            `actionBody`
+        )
+  else:
+    result = quote do:
+      `procDef`
+
+      proc `toolGenName`(): Tool =
+        var `propsIdent` = newJObject()
+        `propsStmtList`
+
+        var schema = newJObject()
+        schema["type"] = %"object"
+        schema["properties"] = `propsIdent`
+        schema["required"] = %`reqAst`
+
+        Tool(
+          name: `procNameStr`,
+          description: `description`,
+          schema: schema,
+          securityLevel: `secExpr`,
+          permissions: `permsExpr`,
+          action: proc(`argsJsonIdent`: JsonNode): Future[string] {.async, closure.} =
+            `actionBody`
+        )
+
+proc resolveSecExpr*(meta: SecurityLevel): SecurityLevel = meta
+proc resolveSecExpr*(meta: ToolPermissions): SecurityLevel = secNone
+proc resolvePermsExpr*(meta: SecurityLevel): ToolPermissions = defaultSafePermissions()
+proc resolvePermsExpr*(meta: ToolPermissions): ToolPermissions = meta
+
+macro llmTool*(description: static[string], procDefNode: untyped): untyped =
+  ## Transforms a sync or async Nim procedure into a `Tool` constructor `<name>Tool*()`.
+  ## Defaults to `secNone` when no security level is specified, and `defaultSafePermissions()`.
+  let defaultSec = ident("secNone")
+  let defaultPerms = newCall(ident("defaultSafePermissions"))
+  result = buildLlmToolAst(description, defaultSec, defaultPerms, procDefNode)
+
+macro llmTool*(description: static[string], metaExpr: untyped, procDefNode: untyped): untyped =
+  ## Transforms a sync or async Nim procedure into `<name>Tool*()`, accepting either an
+  ## explicit `SecurityLevel` (e.g. `secStandard`, `secCognitif`, `secAlways`) OR `ToolPermissions`.
+  let secCall = newCall(ident("resolveSecExpr"), metaExpr)
+  let permsCall = newCall(ident("resolvePermsExpr"), metaExpr)
+  result = buildLlmToolAst(description, secCall, permsCall, procDefNode)
+
+macro llmTool*(
+  description: static[string],
+  securityExpr: untyped,
+  permissionsExpr: untyped,
+  procDefNode: untyped
+): untyped =
+  ## Transforms a sync or async Nim procedure into `<name>Tool*()` with both
+  ## explicit `SecurityLevel` and explicit `ToolPermissions`.
+  result = buildLlmToolAst(description, securityExpr, permissionsExpr, procDefNode)
