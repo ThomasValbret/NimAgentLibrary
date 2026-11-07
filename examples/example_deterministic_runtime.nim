@@ -162,6 +162,7 @@ proc main() {.async.} =
       "status": $res.status,
       "businessStatus": $res.businessStatus,
       "verifiedSteps": res.state.verifiedSteps,
+      "inferenceAttempts": res.state.budget.inferenceAttempts,
       "inferencesUsed": res.state.budget.inferencesUsed,
       "tokensUsed": res.state.budget.tokensUsed.totalTokens,
       "stepsUsed": res.state.budget.stepsUsed,

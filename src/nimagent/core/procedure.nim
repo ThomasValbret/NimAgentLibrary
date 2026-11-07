@@ -26,6 +26,7 @@ import ../runtime/journal
 
 const
   CurrentTaskCheckpointVersion* = 1
+  NoActiveProviderErrorMsg* = "No active LLM provider available for inference."
 
 type
   TaskOutcomeStatus* = enum
@@ -77,10 +78,11 @@ type
     stepsUsed*: int
     maxToolCalls*: int
     toolCallsUsed*: int
-    maxInferences*: int
-    inferencesUsed*: int
+    maxInferences*: int       ## Ceiling on `generate` invocations (`inferenceAttempts`); 0 = unlimited
+    inferenceAttempts*: int   ## Reserved/invoked `generate` calls (including failed calls)
+    inferencesUsed*: int      ## Successful `generate` responses received
     maxTotalTokens*: int
-    tokensUsed*: TokenUsage
+    tokensUsed*: TokenUsage   ## Tokens reported by successful `generate` responses
 
   TaskArtifactRef* = object
     refId*: string
@@ -370,6 +372,7 @@ proc initTaskBudget*(
     maxToolCalls: max(0, maxToolCalls),
     toolCallsUsed: 0,
     maxInferences: max(0, maxInferences),
+    inferenceAttempts: 0,
     inferencesUsed: 0,
     maxTotalTokens: max(0, maxTotalTokens),
     tokensUsed: TokenUsage()
@@ -1072,6 +1075,7 @@ proc taskStateToCheckpointJson*(
       "maxToolCalls": state.budget.maxToolCalls,
       "toolCallsUsed": state.budget.toolCallsUsed,
       "maxInferences": state.budget.maxInferences,
+      "inferenceAttempts": state.budget.inferenceAttempts,
       "inferencesUsed": state.budget.inferencesUsed,
       "maxTotalTokens": state.budget.maxTotalTokens,
       "tokensUsed": {
@@ -1314,7 +1318,46 @@ proc validateAndLoadCheckpoint*(
         )
       verified.add(stepName)
 
-  # 4. Validate budget strictly (no silent clamping of negative or contradictory counters!)
+  # 4. Parse recordedErrors & suspension before budget validation so legacy checkpoints
+  #    without `budget.inferenceAttempts` can reconstruct prior `generate` attempts without
+  #    ever granting a fresh budget.
+  var recordedErrors: seq[TaskErrorRecord] = @[]
+  if node.hasKey("recordedErrors"):
+    if node["recordedErrors"].kind != JArray:
+      raiseCheckpointError(ckMalformedPackage, "Checkpoint 'recordedErrors' must be a JSON array.")
+    for item in node["recordedErrors"]:
+      if item.kind != JObject:
+        raiseCheckpointError(ckMalformedPackage, "Checkpoint recordedError entry must be a JSON object.")
+      recordedErrors.add(TaskErrorRecord(
+        stepName: item{"stepName"}.getStr(""),
+        kind: parseErrorKindStr(item{"kind"}.getStr("")),
+        message: item{"message"}.getStr(""),
+        policyId: item{"policyId"}.getStr(""),
+        timestampMs: (if item.hasKey("timestampMs"): item["timestampMs"].getBiggestInt() else: 0'i64)
+      ))
+
+  var suspOpt = none(SuspensionInfo)
+  if node.hasKey("suspension") and node["suspension"].kind == JObject:
+    let s = node["suspension"]
+    suspOpt = some(SuspensionInfo(
+      code: s{"code"}.getStr(""),
+      reason: s{"reason"}.getStr(""),
+      stepName: s{"stepName"}.getStr(""),
+      inputRef: s{"inputRef"}.getStr(""),
+      artifactId: s{"artifactId"}.getStr(""),
+      data: (if s.hasKey("data"): s["data"] else: newJObject())
+    ))
+
+  # 5. Validate budget strictly (no silent clamping of negative or contradictory counters!)
+  #    Legacy v1 checkpoints lacking `budget.inferenceAttempts`:
+  #    - Reconstruct `inferenceAttempts = inferencesUsed + legacyFailedInferences`, where
+  #      `legacyFailedInferences` counts `recordedErrors` with `kind in {ekProviderUnavailable, ekLLM}`
+  #      excluding `NoActiveProviderErrorMsg` (where `generate` was never invoked), or `1` when
+  #      `recordedErrors` is empty/absent yet `suspension.code == "provider_unavailable"` (excluding
+  #      `NoActiveProviderErrorMsg`).
+  #    - If error history was omitted externally and no suspension trace exists, `inferenceAttempts`
+  #      defaults to `inferencesUsed` (the verifiable lower bound, so already-used responses are never
+  #      reset to zero; unrecorded failed calls without error/suspension traces cannot be inferred).
   if not node.hasKey("budget") or node["budget"].kind != JObject:
     raiseCheckpointError(ckMalformedPackage, "Checkpoint missing 'budget' JSON object.")
   let bNode = node["budget"]
@@ -1348,6 +1391,33 @@ proc validateAndLoadCheckpoint*(
       ckInconsistentState,
       "Inconsistent inference budget in checkpoint (inferencesUsed=" & $inferencesUsed & ", maxInferences=" & $maxInferences & ")."
     )
+
+  var recordedFailedInferences = 0
+  for er in recordedErrors:
+    if er.kind in {ekProviderUnavailable, ekLLM} and er.message != NoActiveProviderErrorMsg:
+      inc recordedFailedInferences
+  if recordedFailedInferences == 0 and suspOpt.isSome:
+    let sp = suspOpt.get()
+    if sp.code == "provider_unavailable" and NoActiveProviderErrorMsg notin sp.reason:
+      recordedFailedInferences = 1
+  let minHistoricalAttempts = inferencesUsed + recordedFailedInferences
+
+  var inferenceAttempts = 0
+  if bNode.hasKey("inferenceAttempts"):
+    inferenceAttempts = requireBudgetInt(bNode, "inferenceAttempts")
+    let maxAllowedAttempts =
+      if maxInferences > 0: max(maxInferences, minHistoricalAttempts)
+      else: 0
+    if inferenceAttempts < 0 or inferenceAttempts < inferencesUsed or
+       (maxInferences > 0 and inferenceAttempts > maxAllowedAttempts):
+      raiseCheckpointError(
+        ckInconsistentState,
+        "Inconsistent inference attempt budget in checkpoint (inferenceAttempts=" & $inferenceAttempts &
+        ", inferencesUsed=" & $inferencesUsed & ", maxInferences=" & $maxInferences & ")."
+      )
+  else:
+    inferenceAttempts = minHistoricalAttempts
+
   if maxTotalTokens < 0 or promptTokens < 0 or completionTokens < 0 or totalTokens < 0:
     raiseCheckpointError(
       ckInconsistentState,
@@ -1376,6 +1446,7 @@ proc validateAndLoadCheckpoint*(
     maxToolCalls: maxToolCalls,
     toolCallsUsed: toolCallsUsed,
     maxInferences: maxInferences,
+    inferenceAttempts: inferenceAttempts,
     inferencesUsed: inferencesUsed,
     maxTotalTokens: maxTotalTokens,
     tokensUsed: TokenUsage(
@@ -1493,29 +1564,6 @@ proc validateAndLoadCheckpoint*(
       "Budget stepsUsed (" & $restoredBudget.stepsUsed &
       ") is smaller than verified steps (" & $nonReconciledVerifiedSteps & ")."
     )
-
-  var recordedErrors: seq[TaskErrorRecord] = @[]
-  if node.hasKey("recordedErrors") and node["recordedErrors"].kind == JArray:
-    for item in node["recordedErrors"]:
-      recordedErrors.add(TaskErrorRecord(
-        stepName: item{"stepName"}.getStr(""),
-        kind: parseErrorKindStr(item{"kind"}.getStr("")),
-        message: item{"message"}.getStr(""),
-        policyId: item{"policyId"}.getStr(""),
-        timestampMs: (if item.hasKey("timestampMs"): item["timestampMs"].getBiggestInt() else: 0'i64)
-      ))
-
-  var suspOpt = none(SuspensionInfo)
-  if node.hasKey("suspension") and node["suspension"].kind == JObject:
-    let s = node["suspension"]
-    suspOpt = some(SuspensionInfo(
-      code: s{"code"}.getStr(""),
-      reason: s{"reason"}.getStr(""),
-      stepName: s{"stepName"}.getStr(""),
-      inputRef: s{"inputRef"}.getStr(""),
-      artifactId: s{"artifactId"}.getStr(""),
-      data: (if s.hasKey("data"): s["data"] else: newJObject())
-    ))
 
   let obsNode =
     if node.hasKey("observations") and node["observations"].kind == JObject:

@@ -751,14 +751,33 @@ proc runTask*(
         )
 
     of pdkRequestInference:
-      # Check inference & token budgets (never reset across policy switches!)
-      if activeState.budget.maxInferences > 0 and activeState.budget.inferencesUsed >= activeState.budget.maxInferences:
-        let msg = "Task inference budget exhausted (" & $activeState.budget.inferencesUsed & ")."
+      # Check inference ceiling against `generate` attempts (never reset across policy switches!)
+      if activeState.budget.maxInferences > 0 and activeState.budget.inferenceAttempts >= activeState.budget.maxInferences:
+        let msg =
+          "Task inference budget exhausted (" & $activeState.budget.inferenceAttempts &
+          "/" & $activeState.budget.maxInferences & " generate attempts)."
         activeState.status = tosFailed
+        activeState.recordedErrors.add(TaskErrorRecord(
+          stepName: decision.stepName,
+          kind: ekConfig,
+          message: msg,
+          policyId: decision.policyId,
+          timestampMs: nowUnixMs()
+        ))
+        syncTaskStateToSession(agent, activeState)
+        if agent.journal != nil:
+          discard agent.journal.emitEvent(
+            kind = jekRunFailed,
+            runId = runId,
+            durationMs = max(0'i64, nowUnixMs() - runStartMs),
+            message = msg
+          )
         return TaskRunResult(
           taskId: activeState.taskId,
           runId: runId,
           status: tosFailed,
+          businessStatus: activeState.businessStatus,
+          businessDetail: activeState.businessDetail,
           errorKind: ekConfig,
           errorMessage: msg,
           fallbackTriggered: fallbackTriggered,
@@ -779,19 +798,35 @@ proc runTask*(
 
       let infActId = if agent.journal != nil: agent.journal.newActionId("inf") else: "inf_1"
       let infStartMs = nowUnixMs()
-      if agent.journal != nil:
-        discard agent.journal.emitEvent(
-          kind = jekInferenceStarted,
-          runId = runId,
-          actionId = infActId,
-          message = "Policy inference for step '" & decision.stepName & "'"
-        )
 
       var resp: Message
       var inferenceSucceeded = false
+      var generateInvoked = false
       try:
+        # When no model/provider is resolved, `generate` is never invoked -> consume 0 attempts!
         if activeProv == nil:
-          raiseProviderUnavailable("No active LLM provider available for inference.", providerName = "none", statusCode = 503)
+          raiseProviderUnavailable(NoActiveProviderErrorMsg, providerName = "none", statusCode = 503)
+
+        # Reserve attempt in TaskState and persist reservation BEFORE calling `generate`.
+        # With a durable backend, any persistence failure (`StorageError`) aborts before sending!
+        inc activeState.budget.inferenceAttempts
+        syncTaskStateToSession(agent, activeState)
+        if agent.journal != nil:
+          discard agent.journal.emitEvent(
+            kind = jekInferenceStarted,
+            runId = runId,
+            actionId = infActId,
+            message = "Policy inference for step '" & decision.stepName & "'",
+            attributes = %*{
+              "taskId": activeState.taskId,
+              "procedureId": procedure.id,
+              "stepName": decision.stepName,
+              "inferenceAttempt": activeState.budget.inferenceAttempts,
+              "maxInferences": activeState.budget.maxInferences
+            }
+          )
+
+        generateInvoked = true
         resp = await activeProv.generate(
           @[
             systemMsg("You are driving structured procedure '" & procedure.id & "'. Select the next admissible tool or structured action."),
@@ -827,7 +862,10 @@ proc runTask*(
               "taskId": activeState.taskId,
               "procedureId": procedure.id,
               "stepName": decision.stepName,
-              "providerUnavailable": unavailable
+              "providerUnavailable": unavailable,
+              "generateInvoked": generateInvoked,
+              "inferenceAttempts": activeState.budget.inferenceAttempts,
+              "inferencesUsed": activeState.budget.inferencesUsed
             }
           )
 
@@ -856,6 +894,7 @@ proc runTask*(
                 "fallbackPolicyId": effectiveFallback.id,
                 "verifiedSteps": activeState.verifiedSteps,
                 "stepsUsed": activeState.budget.stepsUsed,
+                "inferenceAttempts": activeState.budget.inferenceAttempts,
                 "inferencesUsed": activeState.budget.inferencesUsed,
                 "tokensUsed": activeState.budget.tokensUsed.totalTokens
               }
@@ -909,6 +948,7 @@ proc runTask*(
         inc activeState.budget.stepsUsed
         activeState.budget.tokensUsed += resp.usage
         agent.totalUsage += resp.usage
+        syncTaskStateToSession(agent, activeState)
 
         if agent.journal != nil:
           discard agent.journal.emitEvent(

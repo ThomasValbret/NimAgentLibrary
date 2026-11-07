@@ -40,6 +40,42 @@ method generate*(
     usage: TokenUsage(promptTokens: 10, completionTokens: 5, totalTokens: 15)
   )
 
+type
+  PreSendDiskProbeProvider = ref object of LLMProvider
+    calls*: int
+    recordsPath*: string
+    sawPersistedAttemptBeforeSend*: bool
+    sawStartedEventBeforeSend*: bool
+
+method generate*(
+  p: PreSendDiskProbeProvider,
+  messages: seq[Message],
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  inc p.calls
+  if p.recordsPath.len > 0 and fileExists(p.recordsPath):
+    let raw = readFile(p.recordsPath)
+    for line in raw.splitLines():
+      if line.strip().len == 0:
+        continue
+      let rec = parseJson(line)
+      if rec{"kind"}.getStr("") == "srkWorkingMemory":
+        let tsRaw = rec{"payload"}{"structuredFacts"}{"task_state_json"}.getStr("")
+        if tsRaw.len > 0:
+          let tsNode = parseJson(tsRaw)
+          if tsNode{"budget"}{"inferenceAttempts"}.getInt(0) == p.calls:
+            p.sawPersistedAttemptBeforeSend = true
+      elif rec{"kind"}.getStr("") == "srkJournalEvent":
+        if rec{"payload"}{"kind"}.getStr("") == "jekInferenceStarted" and
+           rec{"payload"}{"attributes"}{"inferenceAttempt"}.getInt(0) == p.calls:
+          p.sawStartedEventBeforeSend = true
+  raiseProviderUnavailable(
+    "HTTP 503 Service Unavailable during probed request",
+    providerName = "disk-probe-llm",
+    statusCode = 503
+  )
+
 proc makeTempWorkdir(tag: string): string =
   result = getTempDir() / ("nimagent_det_" & tag & "_" & $getCurrentProcessId())
   if dirExists(result):
@@ -341,9 +377,11 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     check res.state.policyId == "deterministic"
     check res.state.verifiedSteps == @["read_config", "compare_mode", "write_report", "verify_report"]
 
-    # Budget MUST NOT reset across policy switch!
+    # Budget MUST NOT reset across policy switch: 2 generate attempts (1 success + 1 503), 1 successful response, 63 reported tokens!
+    check res.state.budget.inferenceAttempts == 2
     check res.state.budget.inferencesUsed == 1
     check res.state.budget.tokensUsed.totalTokens == 63
+    check res.state.toView().budget.inferenceAttempts == 2
     check res.state.budget.toolCallsUsed == 3 # 1 LLM read + 1 det write + 1 det verify read (did NOT re-read service.json!)
     check counters.readCalls == 2
     check counters.writeCalls == 1
@@ -381,6 +419,9 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     )
     check ambigRes.fallbackTriggered == true
     check ambigRes.status == tosSuspended
+    check ambigRes.state.budget.inferenceAttempts == 1
+    check ambigRes.state.budget.inferencesUsed == 0
+    check ambigRes.state.budget.tokensUsed.totalTokens == 0
     check ambigRes.state.suspension.isSome
     check ambigRes.state.suspension.get().code == "unknown_service_format"
     check ambigRes.state.suspension.get().inputRef == "service.json"
@@ -1073,11 +1114,22 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     expectInconsistent(badBudgetNeg, "budget_neg")
 
     var badBudgetTokens = baseCp.copy()
+    badBudgetTokens["budget"]["inferenceAttempts"] = %1
     badBudgetTokens["budget"]["inferencesUsed"] = %1
     badBudgetTokens["budget"]["tokensUsed"]["promptTokens"] = %20
     badBudgetTokens["budget"]["tokensUsed"]["completionTokens"] = %10
     badBudgetTokens["budget"]["tokensUsed"]["totalTokens"] = %999
     expectInconsistent(badBudgetTokens, "budget_tokens")
+
+    var badBudgetAttemptsUnder = baseCp.copy()
+    badBudgetAttemptsUnder["budget"]["inferenceAttempts"] = %0
+    badBudgetAttemptsUnder["budget"]["inferencesUsed"] = %1
+    expectInconsistent(badBudgetAttemptsUnder, "budget_attempts_under_used")
+
+    var badBudgetAttemptsOver = baseCp.copy()
+    badBudgetAttemptsOver["budget"]["maxInferences"] = %1
+    badBudgetAttemptsOver["budget"]["inferenceAttempts"] = %2
+    expectInconsistent(badBudgetAttemptsOver, "budget_attempts_over_ceiling")
 
     var badBudgetUnder = baseCp.copy()
     badBudgetUnder["budget"]["stepsUsed"] = %1 # Only 1 step used, yet 3 steps claimed verified!
@@ -1204,6 +1256,7 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     check finalView.getObservationStr("format_status") == "unknown"
 
     # Verify full conservation of consumed budget across policy fallback & suspension
+    check res.state.budget.inferenceAttempts == 2
     check res.state.budget.inferencesUsed == 1
     check res.state.budget.tokensUsed.promptTokens == 42
     check res.state.budget.tokensUsed.completionTokens == 21
@@ -1310,4 +1363,216 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     let parsedAfterClose = parseJson(outThirdAfterClose.strip())
     check parsedAfterClose["acquired"].getBool() == true
     check parsedAfterClose["recordsLoaded"].getInt() == 1
+
+  test "15. [Régression Budget Inférences] Failed generate attempts count toward maxInferences ceiling, persist before send, and survive export/reimport":
+    let workdir = makeTempWorkdir("inference_budget_ceiling")
+    defer:
+      if dirExists(workdir): removeDir(workdir)
+
+    writeFile(workdir / "service.json", pretty(%*{"schemaVersion": 1, "mode": "test"}))
+    var cfg = defaultConfig()
+    cfg.enableTracing = false
+    cfg.workspaceRoot = workdir
+
+    let tools = newToolRegistry(newServiceDiagnosticTools(workdir))
+    let procedure = newServiceDiagnosticProcedure(baseDir = workdir, expectedMode = "test")
+    let llmPolicy = newLLMProcedurePolicy()
+
+    # 15a. maxInferences = 1 + provider always returning 503 (no fallback):
+    #      Run 1 suspends after 1 generate invocation; resuming with same state MUST NOT call generate again!
+    let always503 = ScriptedTaskProvider(failAtCall: 1, options: defaultGenerationOptions())
+    let agent = newAgent("CeilingWorker", provider = always503, tools = tools, config = cfg)
+    let initState = newTaskState(
+      procedure = procedure,
+      policyId = llmPolicy.id,
+      budget = initTaskBudget(maxSteps = 10, maxInferences = 1)
+    )
+
+    let res1 = waitFor agent.runTask(procedure = procedure, policy = llmPolicy, state = initState)
+    check res1.status == tosSuspended
+    check always503.calls == 1
+    check res1.state.budget.inferenceAttempts == 1
+    check res1.state.budget.inferencesUsed == 0
+    check res1.state.budget.tokensUsed.totalTokens == 0
+    check res1.state.toView().budget.inferenceAttempts == 1
+
+    let res2 = waitFor agent.runTask(procedure = procedure, policy = llmPolicy, state = res1.state)
+    check always503.calls == 1
+    check res2.status == tosFailed
+    check res2.errorKind == ekConfig
+    check res2.state.budget.inferenceAttempts == 1
+    check res2.state.budget.inferencesUsed == 0
+
+    # 15b. Export suspended state after 1st failed attempt and reimport in a new agent -> MUST NOT call generate!
+    let fresh503 = ScriptedTaskProvider(failAtCall: 1, options: defaultGenerationOptions())
+    let exporterAgent = newAgent("CeilingExporter", provider = fresh503, tools = tools, config = cfg)
+    let expInit = newTaskState(
+      procedure = procedure,
+      policyId = llmPolicy.id,
+      budget = initTaskBudget(maxSteps = 10, maxInferences = 1)
+    )
+    let suspRes = waitFor exporterAgent.runTask(procedure = procedure, policy = llmPolicy, state = expInit)
+    check suspRes.status == tosSuspended
+    check fresh503.calls == 1
+    check suspRes.state.budget.inferenceAttempts == 1
+    check suspRes.state.budget.inferencesUsed == 0
+
+    let cpPath = workdir / "suspended_after_503.json"
+    exporterAgent.exportTaskCheckpoint(suspRes.state, cpPath)
+    let rawExported = parseFile(cpPath)
+    check rawExported["budget"]["inferenceAttempts"].getInt() == 1
+    check rawExported["budget"]["inferencesUsed"].getInt() == 0
+
+    let resumedProv = ScriptedTaskProvider(failAtCall: 1, options: defaultGenerationOptions())
+    let resumerAgent = newAgent("CeilingResumer", provider = resumedProv, tools = tools, config = cfg)
+    let procReg = newProcedureRegistry([procedure])
+    let cpResumeRes = waitFor resumerAgent.resumeFromCheckpoint(
+      checkpointPath = cpPath,
+      procedures = procReg,
+      resumeBaseDir = workdir,
+      policy = newLLMProcedurePolicy()
+    )
+    check resumedProv.calls == 0
+    check cpResumeRes.status == tosFailed
+    check cpResumeRes.errorKind == ekConfig
+    check cpResumeRes.state.budget.inferenceAttempts == 1
+    check cpResumeRes.state.budget.inferencesUsed == 0
+
+    # 15c. Durable FileStorageBackend persists attempt reservation BEFORE calling generate,
+    #      and a persistence failure (StorageError) aborts BEFORE generate is ever invoked!
+    let durableStore = newFileStorageBackend(workdir / "durable_store", "sess_persist_before_send", syncPolicy = sspFsync)
+    let diskProbeProv = PreSendDiskProbeProvider(
+      recordsPath: durableStore.recordsPath,
+      options: defaultGenerationOptions()
+    )
+    let durableAgent = newAgent("DurableCeilingWorker", provider = diskProbeProv, tools = tools, config = cfg, storage = durableStore)
+    let durableState = newTaskState(
+      procedure = procedure,
+      policyId = llmPolicy.id,
+      budget = initTaskBudget(maxSteps = 10, maxInferences = 1)
+    )
+    let durableRes = waitFor durableAgent.runTask(procedure = procedure, policy = llmPolicy, state = durableState)
+    check durableRes.status == tosSuspended
+    check diskProbeProv.calls == 1
+    check diskProbeProv.sawPersistedAttemptBeforeSend == true
+    check diskProbeProv.sawStartedEventBeforeSend == true
+    durableStore.close()
+
+    # Now close a durable backend BEFORE `runTask` attempts to persist the reservation -> MUST raise StorageError & NOT invoke generate!
+    let closedStore = newFileStorageBackend(workdir / "durable_store", "sess_persist_fail_abort", syncPolicy = sspFsync)
+    let neverCalledProv = ScriptedTaskProvider(failAtCall: 1, options: defaultGenerationOptions())
+    let failPersistAgent = newAgent("AbortBeforeSendWorker", provider = neverCalledProv, tools = tools, config = cfg, storage = closedStore)
+    let abortState = newTaskState(
+      procedure = procedure,
+      policyId = llmPolicy.id,
+      budget = initTaskBudget(maxSteps = 10, maxInferences = 2)
+    )
+    closedStore.close()
+    var raisedStorageErr = false
+    try:
+      discard waitFor failPersistAgent.runTask(procedure = procedure, policy = llmPolicy, state = abortState)
+    except StorageError:
+      raisedStorageErr = true
+    check raisedStorageErr == true
+    check neverCalledProv.calls == 0
+
+    # 15d. Unresolved provider (generate never invoked) consumes ZERO attempts!
+    let nonVisionProv = ScriptedTaskProvider(failAtCall: 1, supportsVisionFlag: false, options: defaultGenerationOptions())
+    let nonMatchingResolver = newStaticProviderResolver([
+      ResolvedProvider(provider: nonVisionProv, backendKind: mbkLocalService, providerId: "text-only")
+    ])
+    let visionReqPolicy = newLLMProcedurePolicy(
+      id = "vision_llm",
+      capabilityReq = CapabilityRequirement(needsTools: true, needsVision: true)
+    )
+    let offlineUnresolvedAgent = newOfflineAgent("UnresolvedProvWorker", tools = tools, config = cfg)
+    let unresolvedInit = newTaskState(
+      procedure = procedure,
+      policyId = visionReqPolicy.id,
+      budget = initTaskBudget(maxSteps = 10, maxInferences = 1)
+    )
+    let unresolvedRes = waitFor offlineUnresolvedAgent.runTask(
+      procedure = procedure,
+      policy = visionReqPolicy,
+      state = unresolvedInit,
+      providerResolver = nonMatchingResolver
+    )
+    check unresolvedRes.status == tosSuspended
+    check nonVisionProv.calls == 0
+    check unresolvedRes.state.budget.inferenceAttempts == 0
+    check unresolvedRes.state.budget.inferencesUsed == 0
+
+    # 15e. Legacy checkpoint import (without `budget.inferenceAttempts`) reconstructs consumed attempts
+    #      and NEVER grants a fresh budget!
+    # Case 1: Legacy v1 checkpoint after 1 failed 503 (`maxInferences = 1`, `inferencesUsed = 0`, 1 recorded error)
+    var legacyAfter503 = rawExported.copy()
+    legacyAfter503["budget"].delete("inferenceAttempts")
+    check not legacyAfter503["budget"].hasKey("inferenceAttempts")
+    let legacy503Path = workdir / "legacy_v1_after_503.json"
+    writeFile(legacy503Path, $legacyAfter503)
+
+    let legacyProv1 = ScriptedTaskProvider(failAtCall: 1, options: defaultGenerationOptions())
+    let legacyResumer1 = newAgent("LegacyResumer1", provider = legacyProv1, tools = tools, config = cfg)
+    let legacyRes1 = waitFor legacyResumer1.resumeFromCheckpoint(
+      checkpointPath = legacy503Path,
+      procedures = procReg,
+      resumeBaseDir = workdir,
+      policy = newLLMProcedurePolicy()
+    )
+    check legacyProv1.calls == 0
+    check legacyRes1.status == tosFailed
+    check legacyRes1.errorKind == ekConfig
+    check legacyRes1.state.budget.inferenceAttempts == 1
+    check legacyRes1.state.budget.inferencesUsed == 0
+
+    # Case 2: Legacy v1 checkpoint without error history (`recordedErrors = []`) but with `inferencesUsed = 2` on `maxInferences = 2`
+    var legacyUsedNoErrors = rawExported.copy()
+    legacyUsedNoErrors["budget"].delete("inferenceAttempts")
+    legacyUsedNoErrors["budget"]["maxInferences"] = %2
+    legacyUsedNoErrors["budget"]["inferencesUsed"] = %2
+    legacyUsedNoErrors["budget"]["stepsUsed"] = %2
+    legacyUsedNoErrors["budget"]["tokensUsed"]["promptTokens"] = %40
+    legacyUsedNoErrors["budget"]["tokensUsed"]["completionTokens"] = %23
+    legacyUsedNoErrors["budget"]["tokensUsed"]["totalTokens"] = %63
+    legacyUsedNoErrors["recordedErrors"] = newJArray()
+    legacyUsedNoErrors["suspension"] = newJNull()
+    let legacyUsedPath = workdir / "legacy_v1_used_no_errors.json"
+    writeFile(legacyUsedPath, $legacyUsedNoErrors)
+
+    let legacyProv2 = ScriptedTaskProvider(failAtCall: 1, options: defaultGenerationOptions())
+    let legacyResumer2 = newAgent("LegacyResumer2", provider = legacyProv2, tools = tools, config = cfg)
+    let legacyRes2 = waitFor legacyResumer2.resumeFromCheckpoint(
+      checkpointPath = legacyUsedPath,
+      procedures = procReg,
+      resumeBaseDir = workdir,
+      policy = newLLMProcedurePolicy()
+    )
+    check legacyProv2.calls == 0
+    check legacyRes2.status == tosFailed
+    check legacyRes2.errorKind == ekConfig
+    check legacyRes2.state.budget.inferenceAttempts == 2
+    check legacyRes2.state.budget.inferencesUsed == 2
+
+    # Case 3: Pre-fix legacy checkpoint that already accumulated 2 failed 503s under `maxInferences = 1`
+    var legacyOverCeiling = legacyAfter503.copy()
+    legacyOverCeiling["recordedErrors"].add(legacyAfter503["recordedErrors"][0].copy())
+    let legacyOverPath = workdir / "legacy_v1_two_503s.json"
+    writeFile(legacyOverPath, $legacyOverCeiling)
+
+    let legacyProv3 = ScriptedTaskProvider(failAtCall: 1, options: defaultGenerationOptions())
+    let legacyResumer3 = newAgent("LegacyResumer3", provider = legacyProv3, tools = tools, config = cfg)
+    let legacyRes3 = waitFor legacyResumer3.resumeFromCheckpoint(
+      checkpointPath = legacyOverPath,
+      procedures = procReg,
+      resumeBaseDir = workdir,
+      policy = newLLMProcedurePolicy()
+    )
+    check legacyProv3.calls == 0
+    check legacyRes3.status == tosFailed
+    check legacyRes3.errorKind == ekConfig
+    check legacyRes3.state.budget.inferenceAttempts == 2
+    check legacyRes3.state.budget.inferencesUsed == 0
+
+
+
 
