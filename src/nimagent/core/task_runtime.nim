@@ -1,0 +1,1271 @@
+## nimagent - Procedural, Hybrid Fallback & Cross-Process Resumable Task Runtime
+## ==============================================================================
+## Executes `Procedure`s driven by any `TaskPolicy` (`DeterministicPolicy`,
+## `LLMProcedurePolicy`, `HybridFallbackPolicy`, or custom/classifier policies):
+## - Routes all tool executions (`dsDeterministic`, `dsLLM`, `dsClassifier`) through
+##   the shared `dispatchToolCall` pipeline in `core/execution.nim` (enforcing the
+##   exact same permissions, security levels, JSON Schema checks, hooks, and journal).
+## - Switches seamlessly from LLM inference to `DeterministicPolicy` on identified
+##   provider unavailability without resetting `TaskBudget`, `verifiedSteps`, or
+##   `observations`.
+## - Inspects `ExecutionJournal` for `asStartedIndeterminate` actions on startup/resume:
+##   reconciles passively when a step provides `reconcile`, or returns
+##   `tosNeedsReconciliation` to prevent blind repetition.
+## - Exports and imports versioned explicit-allowlist checkpoints across OS processes.
+
+import std/[json, options, strutils, tables]
+import ../utils/async_compat
+import ../messages
+import ../providers/base
+import ../storage/backend
+import ../memory/session
+import ../runtime/errors
+import ../runtime/journal
+import ./config
+import ./runtime
+import ./security
+import ./execution
+import ./procedure
+
+export procedure
+
+type
+  TaskRunResult* = object
+    taskId*: string
+    runId*: string
+    status*: TaskOutcomeStatus
+    businessStatus*: BusinessCheckStatus
+    businessDetail*: string
+    summary*: string
+    primaryArtifactRef*: string
+    errorKind*: ErrorKind
+    errorMessage*: string
+    fallbackTriggered*: bool
+    state*: TaskState
+    pendingReconciliationActions*: seq[ActionRecord]
+
+proc syncTaskStateToSession(agent: Agent, state: TaskState) =
+  if agent == nil or agent.session == nil or state == nil:
+    return
+  if state.goal.len > 0 and agent.session.workingMemory.goal != state.goal:
+    agent.session.workingMemory.goal = state.goal
+  agent.session.workingMemory.structuredFacts["task_id"] = state.taskId
+  agent.session.workingMemory.structuredFacts["procedure_id"] = state.procedureId
+  agent.session.workingMemory.structuredFacts["task_status"] = $state.status
+  agent.session.workingMemory.structuredFacts["business_status"] = $state.businessStatus
+  agent.session.workingMemory.structuredFacts["verified_steps"] = state.verifiedSteps.join(",")
+  if state.primaryArtifactRef.len > 0:
+    agent.session.workingMemory.structuredFacts["primary_artifact"] = state.primaryArtifactRef
+  agent.session.persistWorkingMemory()
+
+proc applyStepCheckOutcome(
+  agent: Agent,
+  state: TaskState,
+  stepName: string,
+  outcome: StepCheckOutcome,
+  producerActionId: string = ""
+) =
+  if outcome.observations != nil and outcome.observations.kind == JObject:
+    state.mergeObservations(outcome.observations)
+  for fRef in outcome.fileRefs:
+    state.registerFileArtifact(fRef, producerActionId = producerActionId, required = true)
+  for aId in outcome.artifactIds:
+    state.registerStorageArtifact(aId, producerActionId = producerActionId, required = true)
+    if agent != nil and agent.session != nil:
+      agent.session.registerArtifact(aId)
+  if outcome.businessPassed.isSome:
+    state.businessStatus = if outcome.businessPassed.get(): bcsPassed else: bcsFailed
+    state.businessDetail = outcome.detail
+
+proc markStepVerifiedInState(state: TaskState, stepName: string) =
+  if stepName.len == 0:
+    return
+  for i in 0 ..< state.stepAttempts.len:
+    if state.stepAttempts[i].stepName == stepName and
+       state.stepAttempts[i].state in {asCompleted, asReconciled}:
+      state.stepAttempts[i].verified = true
+  if stepName notin state.verifiedSteps:
+    state.verifiedSteps.add(stepName)
+
+proc matchIndeterminateStep(
+  procedure: Procedure,
+  state: TaskState,
+  act: ActionRecord
+): Option[ProcedureStep] =
+  # 1. Match by explicit actionId recorded in `state.stepAttempts`
+  for att in state.stepAttempts:
+    if att.actionId == act.actionId and att.stepName.len > 0:
+      return procedure.findStep(att.stepName)
+  # 2. Match by unverified step whose `referencedTools` includes `act.toolName`
+  for step in procedure.steps:
+    if step.name notin state.verifiedSteps and act.toolName in step.referencedTools:
+      return some(step)
+  return none(ProcedureStep)
+
+proc parseLlmDecisionPayload(
+  procedure: Procedure,
+  view: TaskStateView,
+  resp: Message,
+  defaultStepName: string,
+  policyId: string
+): PolicyDecision =
+  # 1. Native tool-calling response from provider
+  if resp.toolCalls.len > 0:
+    let tc = resp.toolCalls[0]
+    var argsNode = newJObject()
+    if tc.arguments.strip().len > 0:
+      try:
+        argsNode = parseJson(tc.arguments)
+      except CatchableError as e:
+        return decideFail(
+          ekValidation,
+          "Invalid JSON arguments in LLM tool call '" & tc.name & "': " & e.msg,
+          stepName = defaultStepName,
+          policyId = policyId,
+          source = dsLLM
+        )
+
+    var matchedStep = defaultStepName
+    for step in procedure.steps:
+      if not view.isStepVerified(step.name) and tc.name in step.referencedTools:
+        if step.isApplicable == nil or step.isApplicable(view):
+          matchedStep = step.name
+          break
+
+    return decideExecuteTool(
+      ProposedToolAction(
+        stepName: matchedStep,
+        toolName: tc.name,
+        arguments: argsNode,
+        rationale: resp.content
+      ),
+      policyId = policyId,
+      source = dsLLM
+    )
+
+  # 2. Structured JSON decision in `resp.content`
+  let cleaned = stripJsonCodeFence(resp.content)
+  if cleaned.startsWith("{"):
+    try:
+      let node = parseJson(cleaned)
+      let decStr = node{"decision"}.getStr("").toLowerAscii()
+      let stepStr = node{"step"}.getStr(defaultStepName)
+      case decStr
+      of "execute_tool", "tool":
+        let tName = node{"tool"}.getStr("")
+        let tArgs = if node.hasKey("arguments") and node["arguments"].kind == JObject: node["arguments"] else: newJObject()
+        return decideExecuteTool(
+          ProposedToolAction(
+            stepName: stepStr,
+            toolName: tName,
+            arguments: tArgs,
+            rationale: node{"reason"}.getStr("")
+          ),
+          policyId = policyId,
+          source = dsLLM
+        )
+      of "verify", "verify_result":
+        return decideVerifyResult(stepStr, policyId = policyId, source = dsLLM)
+      of "complete", "propose_complete":
+        return decideProposeComplete(
+          summary = node{"reason"}.getStr("Completed via LLM policy"),
+          primaryArtifactRef = view.getObservationStr("report_ref", ""),
+          policyId = policyId,
+          source = dsLLM
+        )
+      of "suspend":
+        return decideSuspend(
+          code = node{"code"}.getStr("llm_suspended"),
+          reason = node{"reason"}.getStr("Suspended by LLM policy"),
+          stepName = stepStr,
+          policyId = policyId,
+          source = dsLLM
+        )
+      else:
+        discard
+    except CatchableError:
+      discard
+
+  return decideSuspend(
+    code = "uninterpretable_llm_decision",
+    reason = "LLM response did not contain a valid tool call or structured decision: " & resp.content,
+    stepName = defaultStepName,
+    policyId = policyId,
+    source = dsLLM
+  )
+
+proc executeValidatedToolDecision(
+  agent: Agent,
+  procedure: Procedure,
+  state: TaskState,
+  decision: PolicyDecision,
+  runId: string,
+  parentActionId: string = ""
+): Future[tuple[ok: bool, errKind: ErrorKind, errMsg: string]] {.async.} =
+  ## Enforces step preconditions, task tool budget, and delegates execution to the
+  ## shared `dispatchToolCall` pipeline in `core/execution.nim`.
+  let stepName = decision.toolAction.stepName
+  if stepName.len > 0:
+    let stepOpt = procedure.findStep(stepName)
+    if stepOpt.isNone:
+      let msg = "Unknown procedure step '" & stepName & "'."
+      state.recordedErrors.add(TaskErrorRecord(
+        stepName: stepName,
+        kind: ekValidation,
+        message: msg,
+        policyId: decision.policyId,
+        timestampMs: nowUnixMs()
+      ))
+      return (false, ekValidation, msg)
+
+    let step = stepOpt.get()
+    let view = state.toView()
+    if step.isApplicable != nil and not step.isApplicable(view):
+      let msg = "Preconditions for step '" & stepName & "' are not satisfied."
+      state.recordedErrors.add(TaskErrorRecord(
+        stepName: stepName,
+        kind: ekValidation,
+        message: msg,
+        policyId: decision.policyId,
+        timestampMs: nowUnixMs()
+      ))
+      return (false, ekValidation, msg)
+
+  if state.budget.maxToolCalls > 0 and state.budget.toolCallsUsed >= state.budget.maxToolCalls:
+    let msg = "Task tool-call budget exhausted (" & $state.budget.toolCallsUsed & "/" & $state.budget.maxToolCalls & ")."
+    state.recordedErrors.add(TaskErrorRecord(
+      stepName: stepName,
+      kind: ekConfig,
+      message: msg,
+      policyId: decision.policyId,
+      timestampMs: nowUnixMs()
+    ))
+    return (false, ekConfig, msg)
+
+  inc state.budget.toolCallsUsed
+  let argsJson =
+    if decision.toolAction.arguments != nil: $decision.toolAction.arguments
+    else: "{}"
+  let tc = ToolCall(
+    id: "task_tc_" & $state.budget.toolCallsUsed,
+    name: decision.toolAction.toolName,
+    arguments: argsJson
+  )
+
+  # Route through the EXACT shared validation / security / schema / hook / journal pipeline!
+  let dispatched = await dispatchToolCall(
+    agent = agent,
+    tc = tc,
+    userPrompt = state.goal,
+    runId = runId,
+    parentActionId = parentActionId,
+    decisionSource = $decision.source
+  )
+
+  if agent.session != nil:
+    discard agent.session.appendMessage(
+      toolMsg(dispatched.rawOutput, tc.id, tc.name),
+      projectedContent = dispatched.projectedOutput,
+      artifactId = dispatched.artifactId
+    )
+
+  if dispatched.artifactId.len > 0:
+    state.registerStorageArtifact(dispatched.artifactId, producerActionId = dispatched.actionId, required = true)
+
+  var relFile = ""
+  if decision.toolAction.arguments != nil and
+     decision.toolAction.arguments.kind == JObject and
+     decision.toolAction.arguments.hasKey("filePath") and
+     decision.toolAction.arguments["filePath"].kind == JString:
+    relFile = decision.toolAction.arguments["filePath"].getStr("")
+
+  state.stepAttempts.add(StepAttemptRecord(
+    stepName: stepName,
+    actionId: dispatched.actionId,
+    toolCallId: tc.id,
+    toolName: tc.name,
+    arguments: argsJson,
+    decisionSource: decision.source,
+    state: dispatched.state,
+    rawOutput: dispatched.rawOutput,
+    artifactId: dispatched.artifactId,
+    relativePath: relFile,
+    verified: false,
+    timestampMs: nowUnixMs()
+  ))
+
+  if dispatched.state in {asDenied, asFailed}:
+    let kind = if dispatched.errorKind != ekNone: dispatched.errorKind else: ekTool
+    state.recordedErrors.add(TaskErrorRecord(
+      stepName: stepName,
+      kind: kind,
+      message: dispatched.rawOutput,
+      policyId: decision.policyId,
+      timestampMs: nowUnixMs()
+    ))
+    return (false, kind, dispatched.rawOutput)
+
+  return (true, ekNone, "")
+
+proc runTask*(
+  agent: Agent,
+  procedure: Procedure,
+  policy: TaskPolicy = nil,
+  state: TaskState = nil,
+  fallbackPolicy: TaskPolicy = nil,
+  providerResolver: ProviderResolver = nil,
+  stopAfterStep: string = ""
+): Future[TaskRunResult] {.async.} =
+  ## Executes or resumes `procedure` using `policy` (defaulting to `DeterministicPolicy`).
+  ## Preserves budget, verified steps, observations, and journal correlation across
+  ## policy fallbacks and controlled stops.
+  agent.syncTracerConfig()
+  let runStartMs = nowUnixMs()
+  let runId = if agent.journal != nil: agent.journal.newRunId() else: "run_task_1"
+
+  var activePolicy: TaskPolicy =
+    if policy != nil: policy
+    else: newDeterministicPolicy()
+
+  var effectiveFallback: TaskPolicy = fallbackPolicy
+  if activePolicy of HybridFallbackPolicy:
+    let hp = HybridFallbackPolicy(activePolicy)
+    if effectiveFallback == nil:
+      effectiveFallback = hp.fallback
+
+  let defaultMaxSteps = if agent.config.maxSteps > 0: max(12, agent.config.maxSteps) else: 24
+  let activeState =
+    if state != nil: state
+    else: newTaskState(
+      procedure = procedure,
+      policyId = activePolicy.id,
+      budget = initTaskBudget(maxSteps = defaultMaxSteps)
+    )
+
+  activeState.policyId = activePolicy.id
+  activeState.activeSource = activePolicy.source
+  var fallbackTriggered =
+    (activePolicy of HybridFallbackPolicy) and HybridFallbackPolicy(activePolicy).switchedToFallback
+
+  if agent.journal != nil:
+    discard agent.journal.emitEvent(
+      kind = jekRunStarted,
+      runId = runId,
+      message = "Task '" & activeState.taskId & "' (" & procedure.id & ")",
+      attributes = %*{
+        "taskId": activeState.taskId,
+        "procedureId": procedure.id,
+        "policyId": activePolicy.id,
+        "offline": agent.offline
+      }
+    )
+
+  # ── Phase 0: Inspect journal for interrupted `asStartedIndeterminate` external actions ──
+  if agent.journal != nil:
+    let indetList = agent.journal.indeterminateActions()
+    if indetList.len > 0:
+      var unresolvedIndet: seq[ActionRecord] = @[]
+      var stoppedAfterReconcile = false
+      var reconciledStepName = ""
+
+      for act in indetList:
+        let stepOpt = matchIndeterminateStep(procedure, activeState, act)
+        if stepOpt.isSome and stepOpt.get().reconcile != nil:
+          let step = stepOpt.get()
+          let recOutcomeOpt = step.reconcile(activeState.toView(), act)
+          if recOutcomeOpt.isSome and recOutcomeOpt.get().passed:
+            let outcome = recOutcomeOpt.get()
+            applyStepCheckOutcome(agent, activeState, step.name, outcome, producerActionId = act.actionId)
+            var foundAttempt = false
+            for i in 0 ..< activeState.stepAttempts.len:
+              if activeState.stepAttempts[i].actionId == act.actionId:
+                activeState.stepAttempts[i].state = asReconciled
+                activeState.stepAttempts[i].verified = true
+                foundAttempt = true
+            if not foundAttempt:
+              activeState.stepAttempts.add(StepAttemptRecord(
+                stepName: step.name,
+                actionId: act.actionId,
+                toolCallId: act.toolCallId,
+                toolName: act.toolName,
+                arguments: act.arguments,
+                decisionSource: activeState.activeSource,
+                state: asReconciled,
+                rawOutput: outcome.detail,
+                verified: true,
+                timestampMs: nowUnixMs()
+              ))
+            markStepVerifiedInState(activeState, step.name)
+            agent.journal.markActionReconciled(act.actionId, outcome.detail, runId = runId)
+            discard agent.journal.emitEvent(
+              kind = jekStepVerified,
+              runId = runId,
+              actionId = act.actionId,
+              message = "Step '" & step.name & "' verified via indeterminate action reconciliation: " & outcome.detail
+            )
+            if stopAfterStep.len > 0 and step.name == stopAfterStep:
+              stoppedAfterReconcile = true
+              reconciledStepName = step.name
+          else:
+            unresolvedIndet.add(act)
+        else:
+          unresolvedIndet.add(act)
+
+      if unresolvedIndet.len > 0:
+        activeState.status = tosNeedsReconciliation
+        let msg =
+          "Cannot blindly retry indeterminate external action '" &
+          unresolvedIndet[0].actionId & "' (" & unresolvedIndet[0].toolName &
+          "); explicit reconciliation is required."
+        activeState.suspension = some(SuspensionInfo(
+          code: "indeterminate_action_requires_reconciliation",
+          reason: msg,
+          inputRef: unresolvedIndet[0].actionId,
+          data: %*{"actionId": unresolvedIndet[0].actionId, "toolName": unresolvedIndet[0].toolName}
+        ))
+        syncTaskStateToSession(agent, activeState)
+        discard agent.journal.emitEvent(
+          kind = jekTaskSuspended,
+          runId = runId,
+          actionId = unresolvedIndet[0].actionId,
+          message = msg
+        )
+        return TaskRunResult(
+          taskId: activeState.taskId,
+          runId: runId,
+          status: tosNeedsReconciliation,
+          businessStatus: activeState.businessStatus,
+          businessDetail: activeState.businessDetail,
+          summary: msg,
+          primaryArtifactRef: activeState.primaryArtifactRef,
+          errorKind: ekNone,
+          errorMessage: msg,
+          fallbackTriggered: fallbackTriggered,
+          state: activeState,
+          pendingReconciliationActions: unresolvedIndet
+        )
+
+      if stoppedAfterReconcile:
+        activeState.status = tosSuspended
+        activeState.suspension = some(SuspensionInfo(
+          code: "controlled_stop",
+          reason: "Controlled stop after reconciled step '" & reconciledStepName & "'.",
+          stepName: reconciledStepName
+        ))
+        syncTaskStateToSession(agent, activeState)
+        return TaskRunResult(
+          taskId: activeState.taskId,
+          runId: runId,
+          status: tosSuspended,
+          businessStatus: activeState.businessStatus,
+          businessDetail: activeState.businessDetail,
+          summary: "Controlled stop after '" & reconciledStepName & "'.",
+          primaryArtifactRef: activeState.primaryArtifactRef,
+          fallbackTriggered: fallbackTriggered,
+          state: activeState
+        )
+
+  # ── Phase 1: Main Policy -> Runtime Verification & Execution Loop ──
+  while true:
+    if activeState.budget.stepsUsed >= activeState.budget.maxSteps:
+      let msg = "Task step budget exhausted (" & $activeState.budget.stepsUsed & "/" & $activeState.budget.maxSteps & ")."
+      activeState.status = tosFailed
+      activeState.recordedErrors.add(TaskErrorRecord(
+        stepName: "",
+        kind: ekConfig,
+        message: msg,
+        policyId: activePolicy.id,
+        timestampMs: nowUnixMs()
+      ))
+      syncTaskStateToSession(agent, activeState)
+      if agent.journal != nil:
+        discard agent.journal.emitEvent(
+          kind = jekRunFailed,
+          runId = runId,
+          durationMs = max(0'i64, nowUnixMs() - runStartMs),
+          message = msg
+        )
+      return TaskRunResult(
+        taskId: activeState.taskId,
+        runId: runId,
+        status: tosFailed,
+        businessStatus: activeState.businessStatus,
+        businessDetail: activeState.businessDetail,
+        errorKind: ekConfig,
+        errorMessage: msg,
+        fallbackTriggered: fallbackTriggered,
+        state: activeState
+      )
+
+    let view = activeState.toView()
+    let decision = activePolicy.decide(procedure, view)
+    activeState.policyId = decision.policyId
+    activeState.activeSource = decision.source
+    if decision.observations != nil and decision.observations.kind == JObject:
+      activeState.mergeObservations(decision.observations)
+
+    if agent.journal != nil:
+      discard agent.journal.emitEvent(
+        kind = jekPolicyDecision,
+        runId = runId,
+        message = $decision.kind & " (step=" & decision.stepName & ", source=" & $decision.source & ")",
+        attributes = %*{
+          "taskId": activeState.taskId,
+          "policyId": decision.policyId,
+          "source": $decision.source,
+          "decisionKind": $decision.kind,
+          "stepName": decision.stepName
+        }
+      )
+
+    case decision.kind
+    of pdkExecuteTool:
+      inc activeState.budget.stepsUsed
+      let execRes = await executeValidatedToolDecision(agent, procedure, activeState, decision, runId)
+      syncTaskStateToSession(agent, activeState)
+      if not execRes.ok:
+        activeState.status = tosFailed
+        if agent.journal != nil:
+          discard agent.journal.emitEvent(
+            kind = jekRunFailed,
+            runId = runId,
+            durationMs = max(0'i64, nowUnixMs() - runStartMs),
+            message = execRes.errMsg
+          )
+        return TaskRunResult(
+          taskId: activeState.taskId,
+          runId: runId,
+          status: tosFailed,
+          businessStatus: activeState.businessStatus,
+          businessDetail: activeState.businessDetail,
+          errorKind: execRes.errKind,
+          errorMessage: execRes.errMsg,
+          fallbackTriggered: fallbackTriggered,
+          state: activeState
+        )
+
+    of pdkVerifyResult:
+      inc activeState.budget.stepsUsed
+      let stepOpt = procedure.findStep(decision.stepName)
+      if stepOpt.isNone or stepOpt.get().verify == nil:
+        let msg = "Cannot verify step '" & decision.stepName & "': step or verify check missing."
+        activeState.status = tosFailed
+        activeState.recordedErrors.add(TaskErrorRecord(
+          stepName: decision.stepName,
+          kind: ekConfig,
+          message: msg,
+          policyId: decision.policyId,
+          timestampMs: nowUnixMs()
+        ))
+        syncTaskStateToSession(agent, activeState)
+        if agent.journal != nil:
+          discard agent.journal.emitEvent(kind = jekRunFailed, runId = runId, message = msg)
+        return TaskRunResult(
+          taskId: activeState.taskId,
+          runId: runId,
+          status: tosFailed,
+          businessStatus: activeState.businessStatus,
+          businessDetail: activeState.businessDetail,
+          errorKind: ekConfig,
+          errorMessage: msg,
+          fallbackTriggered: fallbackTriggered,
+          state: activeState
+        )
+
+      let step = stepOpt.get()
+      let lastAtt = view.latestUnverifiedAttempt(step.name)
+      let prodActId = if lastAtt.isSome: lastAtt.get().actionId else: ""
+      let outcome = step.verify(view, lastAtt)
+      applyStepCheckOutcome(agent, activeState, step.name, outcome, producerActionId = prodActId)
+
+      # Observation outside deterministic competence -> suspend cleanly with structured reason & reference!
+      if outcome.suspendReason.len > 0:
+        let susp = SuspensionInfo(
+          code: (if outcome.suspendCode.len > 0: outcome.suspendCode else: "observation_out_of_scope"),
+          reason: outcome.suspendReason,
+          stepName: step.name,
+          inputRef: outcome.suspendInputRef,
+          artifactId: (if lastAtt.isSome: lastAtt.get().artifactId else: ""),
+          data: (if outcome.suspendData != nil: outcome.suspendData else: activeState.observations)
+        )
+        activeState.status = tosSuspended
+        activeState.suspension = some(susp)
+        syncTaskStateToSession(agent, activeState)
+        if agent.journal != nil:
+          discard agent.journal.saveCheckpoint(
+            runId = runId,
+            step = activeState.budget.stepsUsed,
+            lastEntryId = (if agent.session != nil and agent.session.entries.len > 0: agent.session.entries[^1].messageId else: ""),
+            lastManifestId = "",
+            summaryVersion = 0
+          )
+          discard agent.journal.emitEvent(
+            kind = jekTaskSuspended,
+            runId = runId,
+            message = susp.reason,
+            attributes = %*{
+              "code": susp.code,
+              "stepName": susp.stepName,
+              "inputRef": susp.inputRef
+            }
+          )
+        return TaskRunResult(
+          taskId: activeState.taskId,
+          runId: runId,
+          status: tosSuspended,
+          businessStatus: activeState.businessStatus,
+          businessDetail: activeState.businessDetail,
+          summary: susp.reason,
+          primaryArtifactRef: susp.inputRef,
+          fallbackTriggered: fallbackTriggered,
+          state: activeState
+        )
+
+      if not outcome.passed:
+        activeState.status = tosFailed
+        activeState.recordedErrors.add(TaskErrorRecord(
+          stepName: step.name,
+          kind: ekValidation,
+          message: outcome.detail,
+          policyId: decision.policyId,
+          timestampMs: nowUnixMs()
+        ))
+        syncTaskStateToSession(agent, activeState)
+        if agent.journal != nil:
+          discard agent.journal.emitEvent(
+            kind = jekRunFailed,
+            runId = runId,
+            durationMs = max(0'i64, nowUnixMs() - runStartMs),
+            message = outcome.detail
+          )
+        return TaskRunResult(
+          taskId: activeState.taskId,
+          runId: runId,
+          status: tosFailed,
+          businessStatus: activeState.businessStatus,
+          businessDetail: activeState.businessDetail,
+          errorKind: ekValidation,
+          errorMessage: outcome.detail,
+          fallbackTriggered: fallbackTriggered,
+          state: activeState
+        )
+
+      markStepVerifiedInState(activeState, step.name)
+      syncTaskStateToSession(agent, activeState)
+
+      if agent.journal != nil:
+        discard agent.journal.emitEvent(
+          kind = jekStepVerified,
+          runId = runId,
+          actionId = prodActId,
+          message = "Step '" & step.name & "' verified: " & outcome.detail,
+          attributes = %*{
+            "stepName": step.name,
+            "businessStatus": $activeState.businessStatus
+          }
+        )
+        discard agent.journal.saveCheckpoint(
+          runId = runId,
+          step = activeState.budget.stepsUsed,
+          lastEntryId = (if agent.session != nil and agent.session.entries.len > 0: agent.session.entries[^1].messageId else: ""),
+          lastManifestId = "",
+          summaryVersion = 0
+        )
+
+      # Optional controlled stop right after a verified step (e.g. "write_report" before "verify_report")
+      if stopAfterStep.len > 0 and step.name == stopAfterStep:
+        let fallbackRef = activeState.toView().getObservationStr(
+          "report_ref",
+          activeState.toView().getObservationStr("config_ref", "")
+        )
+        let susp = SuspensionInfo(
+          code: "controlled_stop",
+          reason: "Controlled stop after verified step '" & step.name & "'.",
+          stepName: step.name,
+          inputRef: fallbackRef,
+          data: activeState.observations
+        )
+        activeState.status = tosSuspended
+        activeState.suspension = some(susp)
+        syncTaskStateToSession(agent, activeState)
+        if agent.journal != nil:
+          discard agent.journal.emitEvent(
+            kind = jekTaskSuspended,
+            runId = runId,
+            message = susp.reason,
+            attributes = %*{"code": susp.code, "stepName": step.name}
+          )
+        return TaskRunResult(
+          taskId: activeState.taskId,
+          runId: runId,
+          status: tosSuspended,
+          businessStatus: activeState.businessStatus,
+          businessDetail: activeState.businessDetail,
+          summary: susp.reason,
+          primaryArtifactRef: activeState.primaryArtifactRef,
+          fallbackTriggered: fallbackTriggered,
+          state: activeState
+        )
+
+    of pdkRequestInference:
+      # Check inference & token budgets (never reset across policy switches!)
+      if activeState.budget.maxInferences > 0 and activeState.budget.inferencesUsed >= activeState.budget.maxInferences:
+        let msg = "Task inference budget exhausted (" & $activeState.budget.inferencesUsed & ")."
+        activeState.status = tosFailed
+        return TaskRunResult(
+          taskId: activeState.taskId,
+          runId: runId,
+          status: tosFailed,
+          errorKind: ekConfig,
+          errorMessage: msg,
+          fallbackTriggered: fallbackTriggered,
+          state: activeState
+        )
+
+      var activeProv = agent.provider
+      if activeProv == nil and providerResolver != nil:
+        let req =
+          if activePolicy of LLMProcedurePolicy: LLMProcedurePolicy(activePolicy).capabilityReq
+          elif (activePolicy of HybridFallbackPolicy) and (HybridFallbackPolicy(activePolicy).primary of LLMProcedurePolicy):
+            LLMProcedurePolicy(HybridFallbackPolicy(activePolicy).primary).capabilityReq
+          else:
+            CapabilityRequirement(needsTools: true)
+        let resolved = providerResolver.selectProvider(req)
+        if resolved.isSome:
+          activeProv = resolved.get().provider
+
+      let infActId = if agent.journal != nil: agent.journal.newActionId("inf") else: "inf_1"
+      let infStartMs = nowUnixMs()
+      if agent.journal != nil:
+        discard agent.journal.emitEvent(
+          kind = jekInferenceStarted,
+          runId = runId,
+          actionId = infActId,
+          message = "Policy inference for step '" & decision.stepName & "'"
+        )
+
+      var resp: Message
+      var inferenceSucceeded = false
+      try:
+        if activeProv == nil:
+          raiseProviderUnavailable("No active LLM provider available for inference.", providerName = "none", statusCode = 503)
+        resp = await activeProv.generate(
+          @[
+            systemMsg("You are driving structured procedure '" & procedure.id & "'. Select the next admissible tool or structured action."),
+            userMsg(decision.inferencePrompt)
+          ],
+          toolsSchema = getEffectiveToolsSchema(agent),
+          forceJson = false
+        )
+        inferenceSucceeded = true
+      except StorageError:
+        raise
+      except Exception as e:
+        let infDur = max(0'i64, nowUnixMs() - infStartMs)
+        let unavailable = isProviderUnavailable(e)
+        let errKind = if unavailable: ekProviderUnavailable else: ekLLM
+
+        # 1. Record inference error with full task context (`taskId`, `procedureId`, `stepName`)
+        activeState.recordedErrors.add(TaskErrorRecord(
+          stepName: decision.stepName,
+          kind: errKind,
+          message: e.msg,
+          policyId: decision.policyId,
+          timestampMs: nowUnixMs()
+        ))
+        if agent.journal != nil:
+          discard agent.journal.emitEvent(
+            kind = jekInferenceFailed,
+            runId = runId,
+            actionId = infActId,
+            durationMs = infDur,
+            message = "Inference failed on task '" & activeState.taskId & "' step '" & decision.stepName & "': " & e.msg,
+            attributes = %*{
+              "taskId": activeState.taskId,
+              "procedureId": procedure.id,
+              "stepName": decision.stepName,
+              "providerUnavailable": unavailable
+            }
+          )
+
+        # 2. Switch to deterministic fallback ONLY on identified provider unavailability!
+        #    Verified steps, observations, and consumed budget remain 100% intact.
+        if unavailable and effectiveFallback != nil:
+          fallbackTriggered = true
+          if activePolicy of HybridFallbackPolicy:
+            let hp = HybridFallbackPolicy(activePolicy)
+            hp.switchedToFallback = true
+            hp.fallbackReason = e.msg
+          else:
+            activePolicy = effectiveFallback
+
+          activeState.policyId = effectiveFallback.id
+          activeState.activeSource = effectiveFallback.source
+          syncTaskStateToSession(agent, activeState)
+
+          if agent.journal != nil:
+            discard agent.journal.emitEvent(
+              kind = jekPolicyFallback,
+              runId = runId,
+              message = "Provider unavailable (" & e.msg & "); switching to fallback policy '" & effectiveFallback.id & "' with preserved budget & verified steps.",
+              attributes = %*{
+                "taskId": activeState.taskId,
+                "fallbackPolicyId": effectiveFallback.id,
+                "verifiedSteps": activeState.verifiedSteps,
+                "stepsUsed": activeState.budget.stepsUsed,
+                "inferencesUsed": activeState.budget.inferencesUsed,
+                "tokensUsed": activeState.budget.tokensUsed.totalTokens
+              }
+            )
+          continue
+
+        if unavailable:
+          let susp = SuspensionInfo(
+            code: "provider_unavailable",
+            reason: "LLM provider unavailable and no fallback policy configured: " & e.msg,
+            stepName: decision.stepName,
+            data: activeState.observations
+          )
+          activeState.status = tosSuspended
+          activeState.suspension = some(susp)
+          syncTaskStateToSession(agent, activeState)
+          if agent.journal != nil:
+            discard agent.journal.emitEvent(kind = jekTaskSuspended, runId = runId, message = susp.reason)
+          return TaskRunResult(
+            taskId: activeState.taskId,
+            runId: runId,
+            status: tosSuspended,
+            businessStatus: activeState.businessStatus,
+            businessDetail: activeState.businessDetail,
+            summary: susp.reason,
+            errorKind: ekProviderUnavailable,
+            errorMessage: e.msg,
+            fallbackTriggered: fallbackTriggered,
+            state: activeState
+          )
+
+        activeState.status = tosFailed
+        syncTaskStateToSession(agent, activeState)
+        if agent.journal != nil:
+          discard agent.journal.emitEvent(kind = jekRunFailed, runId = runId, message = e.msg)
+        return TaskRunResult(
+          taskId: activeState.taskId,
+          runId: runId,
+          status: tosFailed,
+          businessStatus: activeState.businessStatus,
+          businessDetail: activeState.businessDetail,
+          errorKind: ekLLM,
+          errorMessage: e.msg,
+          fallbackTriggered: fallbackTriggered,
+          state: activeState
+        )
+
+      if inferenceSucceeded:
+        let infDur = max(0'i64, nowUnixMs() - infStartMs)
+        inc activeState.budget.inferencesUsed
+        inc activeState.budget.stepsUsed
+        activeState.budget.tokensUsed += resp.usage
+        agent.totalUsage += resp.usage
+
+        if agent.journal != nil:
+          discard agent.journal.emitEvent(
+            kind = jekInferenceCompleted,
+            runId = runId,
+            actionId = infActId,
+            durationMs = infDur,
+            usage = resp.usage,
+            message = resp.content
+          )
+
+        let parsedDecision = parseLlmDecisionPayload(
+          procedure = procedure,
+          view = activeState.toView(),
+          resp = resp,
+          defaultStepName = decision.stepName,
+          policyId = decision.policyId
+        )
+
+        if parsedDecision.kind == pdkExecuteTool:
+          let execRes = await executeValidatedToolDecision(
+            agent = agent,
+            procedure = procedure,
+            state = activeState,
+            decision = parsedDecision,
+            runId = runId,
+            parentActionId = infActId
+          )
+          syncTaskStateToSession(agent, activeState)
+          if not execRes.ok:
+            activeState.status = tosFailed
+            if agent.journal != nil:
+              discard agent.journal.emitEvent(kind = jekRunFailed, runId = runId, message = execRes.errMsg)
+            return TaskRunResult(
+              taskId: activeState.taskId,
+              runId: runId,
+              status: tosFailed,
+              businessStatus: activeState.businessStatus,
+              businessDetail: activeState.businessDetail,
+              errorKind: execRes.errKind,
+              errorMessage: execRes.errMsg,
+              fallbackTriggered: fallbackTriggered,
+              state: activeState
+            )
+        elif parsedDecision.kind == pdkVerifyResult:
+          let vStepOpt = procedure.findStep(parsedDecision.stepName)
+          if vStepOpt.isNone or vStepOpt.get().verify == nil:
+            let msg = "Cannot verify step '" & parsedDecision.stepName & "': step or verify check missing."
+            activeState.status = tosFailed
+            syncTaskStateToSession(agent, activeState)
+            return TaskRunResult(
+              taskId: activeState.taskId,
+              runId: runId,
+              status: tosFailed,
+              businessStatus: activeState.businessStatus,
+              businessDetail: activeState.businessDetail,
+              errorKind: ekConfig,
+              errorMessage: msg,
+              fallbackTriggered: fallbackTriggered,
+              state: activeState
+            )
+          let vStep = vStepOpt.get()
+          let vView = activeState.toView()
+          if vStep.isApplicable != nil and not vStep.isApplicable(vView):
+            let msg = "Preconditions for step '" & vStep.name & "' are not satisfied."
+            activeState.status = tosFailed
+            syncTaskStateToSession(agent, activeState)
+            return TaskRunResult(
+              taskId: activeState.taskId,
+              runId: runId,
+              status: tosFailed,
+              businessStatus: activeState.businessStatus,
+              businessDetail: activeState.businessDetail,
+              errorKind: ekValidation,
+              errorMessage: msg,
+              fallbackTriggered: fallbackTriggered,
+              state: activeState
+            )
+          let vLastAtt = vView.latestUnverifiedAttempt(vStep.name)
+          let vProdActId = if vLastAtt.isSome: vLastAtt.get().actionId else: ""
+          let vOutcome = vStep.verify(vView, vLastAtt)
+          applyStepCheckOutcome(agent, activeState, vStep.name, vOutcome, producerActionId = vProdActId)
+          if vOutcome.suspendReason.len > 0:
+            let susp = SuspensionInfo(
+              code: (if vOutcome.suspendCode.len > 0: vOutcome.suspendCode else: "observation_out_of_scope"),
+              reason: vOutcome.suspendReason,
+              stepName: vStep.name,
+              inputRef: vOutcome.suspendInputRef,
+              data: (if vOutcome.suspendData != nil: vOutcome.suspendData else: activeState.observations)
+            )
+            activeState.status = tosSuspended
+            activeState.suspension = some(susp)
+            syncTaskStateToSession(agent, activeState)
+            return TaskRunResult(
+              taskId: activeState.taskId,
+              runId: runId,
+              status: tosSuspended,
+              businessStatus: activeState.businessStatus,
+              businessDetail: activeState.businessDetail,
+              summary: susp.reason,
+              primaryArtifactRef: susp.inputRef,
+              fallbackTriggered: fallbackTriggered,
+              state: activeState
+            )
+          if not vOutcome.passed:
+            activeState.status = tosFailed
+            syncTaskStateToSession(agent, activeState)
+            return TaskRunResult(
+              taskId: activeState.taskId,
+              runId: runId,
+              status: tosFailed,
+              businessStatus: activeState.businessStatus,
+              businessDetail: activeState.businessDetail,
+              errorKind: ekValidation,
+              errorMessage: vOutcome.detail,
+              fallbackTriggered: fallbackTriggered,
+              state: activeState
+            )
+          markStepVerifiedInState(activeState, vStep.name)
+          syncTaskStateToSession(agent, activeState)
+        elif parsedDecision.kind == pdkSuspend:
+          activeState.status = tosSuspended
+          activeState.suspension = some(parsedDecision.suspension)
+          syncTaskStateToSession(agent, activeState)
+          if agent.journal != nil:
+            discard agent.journal.emitEvent(kind = jekTaskSuspended, runId = runId, message = parsedDecision.suspension.reason)
+          return TaskRunResult(
+            taskId: activeState.taskId,
+            runId: runId,
+            status: tosSuspended,
+            businessStatus: activeState.businessStatus,
+            businessDetail: activeState.businessDetail,
+            summary: parsedDecision.suspension.reason,
+            fallbackTriggered: fallbackTriggered,
+            state: activeState
+          )
+        elif parsedDecision.kind == pdkFail:
+          activeState.status = tosFailed
+          syncTaskStateToSession(agent, activeState)
+          if agent.journal != nil:
+            discard agent.journal.emitEvent(kind = jekRunFailed, runId = runId, message = parsedDecision.failReason)
+          return TaskRunResult(
+            taskId: activeState.taskId,
+            runId: runId,
+            status: tosFailed,
+            businessStatus: activeState.businessStatus,
+            businessDetail: activeState.businessDetail,
+            errorKind: parsedDecision.failErrorKind,
+            errorMessage: parsedDecision.failReason,
+            fallbackTriggered: fallbackTriggered,
+            state: activeState
+          )
+
+    of pdkProposeComplete:
+      # Always run global verification criterion BEFORE accepting completion!
+      if procedure.globalVerify != nil:
+        let gv = procedure.globalVerify(activeState.toView())
+        applyStepCheckOutcome(agent, activeState, "", gv)
+        if not gv.passed:
+          let msg = "Global completion check failed: " & gv.detail
+          activeState.status = tosFailed
+          activeState.recordedErrors.add(TaskErrorRecord(
+            stepName: "",
+            kind: ekValidation,
+            message: msg,
+            policyId: decision.policyId,
+            timestampMs: nowUnixMs()
+          ))
+          syncTaskStateToSession(agent, activeState)
+          if agent.journal != nil:
+            discard agent.journal.emitEvent(
+              kind = jekRunFailed,
+              runId = runId,
+              durationMs = max(0'i64, nowUnixMs() - runStartMs),
+              message = msg
+            )
+          return TaskRunResult(
+            taskId: activeState.taskId,
+            runId: runId,
+            status: tosFailed,
+            businessStatus: activeState.businessStatus,
+            businessDetail: activeState.businessDetail,
+            errorKind: ekValidation,
+            errorMessage: msg,
+            fallbackTriggered: fallbackTriggered,
+            state: activeState
+          )
+
+      activeState.status = tosCompleted
+      activeState.suspension = none(SuspensionInfo)
+      if decision.primaryArtifactRef.len > 0:
+        activeState.primaryArtifactRef = decision.primaryArtifactRef
+      elif activeState.primaryArtifactRef.len == 0:
+        activeState.primaryArtifactRef = activeState.toView().getObservationStr("report_ref", "")
+
+      syncTaskStateToSession(agent, activeState)
+      if agent.journal != nil:
+        discard agent.journal.saveCheckpoint(
+          runId = runId,
+          step = activeState.budget.stepsUsed,
+          lastEntryId = (if agent.session != nil and agent.session.entries.len > 0: agent.session.entries[^1].messageId else: ""),
+          lastManifestId = "",
+          summaryVersion = 0
+        )
+        discard agent.journal.emitEvent(
+          kind = jekRunCompleted,
+          runId = runId,
+          durationMs = max(0'i64, nowUnixMs() - runStartMs),
+          message = decision.summary,
+          attributes = %*{
+            "taskId": activeState.taskId,
+            "businessStatus": $activeState.businessStatus,
+            "primaryArtifactRef": activeState.primaryArtifactRef,
+            "fallbackTriggered": fallbackTriggered
+          }
+        )
+
+      return TaskRunResult(
+        taskId: activeState.taskId,
+        runId: runId,
+        status: tosCompleted,
+        businessStatus: activeState.businessStatus,
+        businessDetail: activeState.businessDetail,
+        summary: decision.summary,
+        primaryArtifactRef: activeState.primaryArtifactRef,
+        fallbackTriggered: fallbackTriggered,
+        state: activeState
+      )
+
+    of pdkSuspend:
+      activeState.status = tosSuspended
+      activeState.suspension = some(decision.suspension)
+      syncTaskStateToSession(agent, activeState)
+      if agent.journal != nil:
+        discard agent.journal.saveCheckpoint(
+          runId = runId,
+          step = activeState.budget.stepsUsed,
+          lastEntryId = (if agent.session != nil and agent.session.entries.len > 0: agent.session.entries[^1].messageId else: ""),
+          lastManifestId = "",
+          summaryVersion = 0
+        )
+        discard agent.journal.emitEvent(
+          kind = jekTaskSuspended,
+          runId = runId,
+          message = decision.suspension.reason,
+          attributes = %*{
+            "code": decision.suspension.code,
+            "stepName": decision.suspension.stepName,
+            "inputRef": decision.suspension.inputRef
+          }
+        )
+      return TaskRunResult(
+        taskId: activeState.taskId,
+        runId: runId,
+        status: tosSuspended,
+        businessStatus: activeState.businessStatus,
+        businessDetail: activeState.businessDetail,
+        summary: decision.suspension.reason,
+        primaryArtifactRef: decision.suspension.inputRef,
+        fallbackTriggered: fallbackTriggered,
+        state: activeState
+      )
+
+    of pdkFail:
+      activeState.status = tosFailed
+      activeState.recordedErrors.add(TaskErrorRecord(
+        stepName: decision.stepName,
+        kind: decision.failErrorKind,
+        message: decision.failReason,
+        policyId: decision.policyId,
+        timestampMs: nowUnixMs()
+      ))
+      syncTaskStateToSession(agent, activeState)
+      if agent.journal != nil:
+        discard agent.journal.emitEvent(
+          kind = jekRunFailed,
+          runId = runId,
+          durationMs = max(0'i64, nowUnixMs() - runStartMs),
+          message = decision.failReason
+        )
+      return TaskRunResult(
+        taskId: activeState.taskId,
+        runId: runId,
+        status: tosFailed,
+        businessStatus: activeState.businessStatus,
+        businessDetail: activeState.businessDetail,
+        errorKind: decision.failErrorKind,
+        errorMessage: decision.failReason,
+        fallbackTriggered: fallbackTriggered,
+        state: activeState
+      )
+
+# ── High-Level Public Entrypoints: `runProcedure`, `exportTaskCheckpoint`, `resumeFromCheckpoint` ──
+
+proc runProcedure*(
+  agent: Agent,
+  procedure: Procedure,
+  policy: TaskPolicy = nil,
+  fallbackPolicy: TaskPolicy = nil,
+  stopAfterStep: string = ""
+): Future[TaskRunResult] {.async.} =
+  ## Convenience entrypoint for running an executable `Procedure` on `agent`
+  ## (defaults to `DeterministicPolicy` and works 100% offline with `newOfflineAgent`).
+  return await agent.runTask(
+    procedure = procedure,
+    policy = policy,
+    fallbackPolicy = fallbackPolicy,
+    stopAfterStep = stopAfterStep
+  )
+
+proc exportTaskCheckpoint*(
+  agent: Agent,
+  state: TaskState,
+  checkpointPath: string
+) =
+  ## Exports a versioned explicit-allowlist checkpoint JSON file for cross-process resumption.
+  exportTaskCheckpointFile(state, (if agent != nil: agent.journal else: nil), checkpointPath)
+  if agent != nil and agent.journal != nil:
+    discard agent.journal.emitEvent(
+      kind = jekCheckpointExported,
+      message = "Exported task checkpoint '" & state.taskId & "' to " & checkpointPath,
+      attributes = %*{
+        "taskId": state.taskId,
+        "procedureId": state.procedureId,
+        "checkpointPath": checkpointPath,
+        "verifiedSteps": state.verifiedSteps
+      }
+    )
+
+proc importTaskCheckpoint*(
+  agent: Agent,
+  checkpointPath: string,
+  procedures: ProcedureRegistry,
+  resumeBaseDir: string
+): tuple[procedure: Procedure, state: TaskState] =
+  ## Validates and imports a checkpoint file into `agent` BEFORE executing any tool.
+  ## Raises `CheckpointCompatibilityError` on unsupported version, malformed payload,
+  ## missing procedure/version, missing registered tool, or inaccessible artifact.
+  var rawJson: JsonNode
+  try:
+    rawJson = parseFile(checkpointPath)
+  except CatchableError as e:
+    raiseCheckpointError(
+      ckMalformedPackage,
+      "Failed to read or parse checkpoint JSON '" & checkpointPath & "': " & e.msg
+    )
+
+  let (procDef, restoredState, importedActions) = validateAndLoadCheckpoint(
+    node = rawJson,
+    procedures = procedures,
+    tools = (if agent != nil: agent.tools else: nil),
+    resumeBaseDir = resumeBaseDir,
+    storage = (if agent != nil: agent.storage else: nil)
+  )
+
+  if agent != nil and agent.journal != nil:
+    for act in importedActions:
+      var boundAct = act
+      boundAct.sessionId = agent.journal.sessionId
+      agent.journal.restoreImportedAction(boundAct)
+
+    discard agent.journal.emitEvent(
+      kind = jekCheckpointImported,
+      message = "Imported task checkpoint '" & restoredState.taskId & "' from " & checkpointPath,
+      attributes = %*{
+        "taskId": restoredState.taskId,
+        "procedureId": procDef.id,
+        "verifiedSteps": restoredState.verifiedSteps,
+        "importedActionsCount": importedActions.len
+      }
+    )
+
+  syncTaskStateToSession(agent, restoredState)
+  return (procDef, restoredState)
+
+proc resumeFromCheckpoint*(
+  agent: Agent,
+  checkpointPath: string,
+  procedures: ProcedureRegistry,
+  resumeBaseDir: string,
+  policy: TaskPolicy = nil,
+  fallbackPolicy: TaskPolicy = nil,
+  stopAfterStep: string = ""
+): Future[TaskRunResult] {.async.} =
+  ## Imports and validates `checkpointPath` against `procedures`, `agent.tools`,
+  ## and `resumeBaseDir` BEFORE executing any tool, then resumes the task to completion.
+  let (procDef, restoredState) = importTaskCheckpoint(
+    agent = agent,
+    checkpointPath = checkpointPath,
+    procedures = procedures,
+    resumeBaseDir = resumeBaseDir
+  )
+  let resumePolicy: TaskPolicy =
+    if policy != nil: policy
+    else: newDeterministicPolicy(id = restoredState.policyId)
+
+  return await agent.runTask(
+    procedure = procDef,
+    policy = resumePolicy,
+    state = restoredState,
+    fallbackPolicy = fallbackPolicy,
+    stopAfterStep = stopAfterStep
+  )

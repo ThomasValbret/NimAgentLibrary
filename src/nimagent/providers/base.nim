@@ -27,6 +27,20 @@ type
   LLMProvider* = ref object of RootObj
     options*: GenerationOptions
 
+var gProviderInstantiationCount {.threadvar.}: int
+
+proc noteProviderInstantiated*() =
+  ## Increments thread-local diagnostic counter whenever a concrete `LLMProvider` is allocated.
+  inc gProviderInstantiationCount
+
+proc providerInstantiationCount*(): int =
+  ## Returns how many `LLMProvider` instances have been allocated in this thread since reset.
+  gProviderInstantiationCount
+
+proc resetProviderInstantiationCount*() =
+  ## Resets the thread-local `LLMProvider` instantiation counter to zero.
+  gProviderInstantiationCount = 0
+
 proc defaultGenerationOptions*(): GenerationOptions =
   GenerationOptions(
     temperature: none(float),

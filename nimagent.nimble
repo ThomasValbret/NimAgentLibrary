@@ -35,7 +35,8 @@ task test, "Run all unit and integration tests":
     "test_storage_and_artifacts",
     "test_session_and_context",
     "test_compaction",
-    "test_journal_and_trace"
+    "test_journal_and_trace",
+    "test_deterministic_runtime"
   ]:
     exec "nim c -d:ssl --path:src -o:build/tests/" & testFile & " -r tests/" & testFile & ".nim"
 
@@ -47,6 +48,7 @@ task examples, "Compile all example binaries":
     "example_tool_calling",
     "example_compiled_binary",
     "example_runtime_hooks",
-    "example_advanced_rag_stream"
+    "example_advanced_rag_stream",
+    "example_deterministic_runtime"
   ]:
     exec "nim c -d:release -d:ssl --path:src -o:build/examples/" & exFile & " examples/" & exFile & ".nim"

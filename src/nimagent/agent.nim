@@ -23,10 +23,12 @@ import ./core/config
 import ./core/runtime
 import ./core/execution
 import ./core/security
+import ./core/procedure
+import ./core/task_runtime
 
 export messages, base, backend, artifacts, session, basic_memory
 export compaction, builder, registry, journal, trace
-export config, runtime, execution, security
+export config, runtime, execution, security, procedure, task_runtime
 
 when NimAgentWithWorkspace:
   import ./core/workspace
@@ -59,9 +61,13 @@ proc buildAgentInternal(
   systemPrompt: string,
   security: bool,
   executionMode: ExecutionMode,
-  runtimeMode: RuntimeMode
+  runtimeMode: RuntimeMode,
+  offline: bool = false
 ): Agent =
-  let activeProvider = if provider != nil: provider else: newOllamaProvider()
+  let activeProvider =
+    if offline: nil
+    elif provider != nil: provider
+    else: newOllamaProvider()
   var finalConfig = normalizeConfigDefaults(config)
   if systemPrompt.len > 0:
     finalConfig.systemPrompt = systemPrompt
@@ -139,6 +145,7 @@ proc buildAgentInternal(
     runtimeMode: runtimeMode,
     executionMode: executionMode,
     running: false,
+    offline: offline,
     provider: activeProvider,
     storage: activeStorage,
     session: activeSession,
@@ -165,7 +172,7 @@ proc buildAgentInternal(
 when NimAgentWithRag and NimAgentWithSkills:
   proc newAgent*(
     name: string,
-    provider: LLMProvider = newOllamaProvider(),
+    provider: LLMProvider = nil,
     memory: MemoryHistory = nil,
     tools: ToolRegistry = nil,
     config: AgentConfig = defaultConfig(),
@@ -180,12 +187,13 @@ when NimAgentWithRag and NimAgentWithSkills:
     executionMode: ExecutionMode = emReAct,
     runtimeMode: RuntimeMode = rtOneShot,
     session: Session = nil,
-    storage: StorageBackend = nil
+    storage: StorageBackend = nil,
+    offline: bool = false
   ): Agent =
     result = buildAgentInternal(
       name, provider, memory, session, storage, tools, config, hooks,
       confirmationHandler, forceJson, autoSave, systemPrompt,
-      security, executionMode, runtimeMode
+      security, executionMode, runtimeMode, offline
     )
     let sk = if skills != nil: skills else: newSkillManager()
     sk.loadSkills()
@@ -193,7 +201,7 @@ when NimAgentWithRag and NimAgentWithSkills:
     result.vectorMemory = vectorMemory
 
   proc newAgent*(
-    provider: LLMProvider = newOllamaProvider(),
+    provider: LLMProvider = nil,
     memory: MemoryHistory = nil,
     tools: ToolRegistry = nil,
     config: AgentConfig = defaultConfig(),
@@ -208,7 +216,8 @@ when NimAgentWithRag and NimAgentWithSkills:
     executionMode: ExecutionMode = emReAct,
     runtimeMode: RuntimeMode = rtOneShot,
     session: Session = nil,
-    storage: StorageBackend = nil
+    storage: StorageBackend = nil,
+    offline: bool = false
   ): Agent =
     ## Zero-name convenience constructor: `newAgent()`, `newAgent(newOpenAIProvider())`, etc.
     newAgent(
@@ -228,12 +237,84 @@ when NimAgentWithRag and NimAgentWithSkills:
       executionMode = executionMode,
       runtimeMode = runtimeMode,
       session = session,
+      storage = storage,
+      offline = offline
+    )
+
+  proc newOfflineAgent*(
+    name: string,
+    memory: MemoryHistory = nil,
+    tools: ToolRegistry = nil,
+    config: AgentConfig = defaultConfig(),
+    hooks: RuntimeHooks = nil,
+    skills: SkillManager = nil,
+    vectorMemory: VectorMemory = nil,
+    confirmationHandler: ConfirmationCallback = nil,
+    autoSave: bool = false,
+    systemPrompt: string = "",
+    security: bool = true,
+    runtimeMode: RuntimeMode = rtOneShot,
+    session: Session = nil,
+    storage: StorageBackend = nil
+  ): Agent =
+    ## Dedicated offline entrypoint: constructs an `Agent` without instantiating any `LLMProvider`.
+    newAgent(
+      name = name,
+      provider = nil,
+      memory = memory,
+      tools = tools,
+      config = config,
+      hooks = hooks,
+      skills = skills,
+      vectorMemory = vectorMemory,
+      confirmationHandler = confirmationHandler,
+      forceJson = false,
+      autoSave = autoSave,
+      systemPrompt = systemPrompt,
+      security = security,
+      executionMode = emDirect,
+      runtimeMode = runtimeMode,
+      session = session,
+      storage = storage,
+      offline = true
+    )
+
+  proc newOfflineAgent*(
+    memory: MemoryHistory = nil,
+    tools: ToolRegistry = nil,
+    config: AgentConfig = defaultConfig(),
+    hooks: RuntimeHooks = nil,
+    skills: SkillManager = nil,
+    vectorMemory: VectorMemory = nil,
+    confirmationHandler: ConfirmationCallback = nil,
+    autoSave: bool = false,
+    systemPrompt: string = "",
+    security: bool = true,
+    runtimeMode: RuntimeMode = rtOneShot,
+    session: Session = nil,
+    storage: StorageBackend = nil
+  ): Agent =
+    ## Zero-name dedicated offline entrypoint: `newOfflineAgent(tools = reg)`.
+    newOfflineAgent(
+      name = "NimAgentOffline",
+      memory = memory,
+      tools = tools,
+      config = config,
+      hooks = hooks,
+      skills = skills,
+      vectorMemory = vectorMemory,
+      confirmationHandler = confirmationHandler,
+      autoSave = autoSave,
+      systemPrompt = systemPrompt,
+      security = security,
+      runtimeMode = runtimeMode,
+      session = session,
       storage = storage
     )
 else:
   proc newAgent*(
     name: string,
-    provider: LLMProvider = newOllamaProvider(),
+    provider: LLMProvider = nil,
     memory: MemoryHistory = nil,
     tools: ToolRegistry = nil,
     config: AgentConfig = defaultConfig(),
@@ -246,12 +327,13 @@ else:
     executionMode: ExecutionMode = emReAct,
     runtimeMode: RuntimeMode = rtOneShot,
     session: Session = nil,
-    storage: StorageBackend = nil
+    storage: StorageBackend = nil,
+    offline: bool = false
   ): Agent =
     result = buildAgentInternal(
       name, provider, memory, session, storage, tools, config, hooks,
       confirmationHandler, forceJson, autoSave, systemPrompt,
-      security, executionMode, runtimeMode
+      security, executionMode, runtimeMode, offline
     )
     when NimAgentWithSkills:
       let sk = newSkillManager()
@@ -259,7 +341,7 @@ else:
       result.skills = sk
 
   proc newAgent*(
-    provider: LLMProvider = newOllamaProvider(),
+    provider: LLMProvider = nil,
     memory: MemoryHistory = nil,
     tools: ToolRegistry = nil,
     config: AgentConfig = defaultConfig(),
@@ -272,7 +354,8 @@ else:
     executionMode: ExecutionMode = emReAct,
     runtimeMode: RuntimeMode = rtOneShot,
     session: Session = nil,
-    storage: StorageBackend = nil
+    storage: StorageBackend = nil,
+    offline: bool = false
   ): Agent =
     newAgent(
       name = "NimAgent",
@@ -287,6 +370,68 @@ else:
       systemPrompt = systemPrompt,
       security = security,
       executionMode = executionMode,
+      runtimeMode = runtimeMode,
+      session = session,
+      storage = storage,
+      offline = offline
+    )
+
+  proc newOfflineAgent*(
+    name: string,
+    memory: MemoryHistory = nil,
+    tools: ToolRegistry = nil,
+    config: AgentConfig = defaultConfig(),
+    hooks: RuntimeHooks = nil,
+    confirmationHandler: ConfirmationCallback = nil,
+    autoSave: bool = false,
+    systemPrompt: string = "",
+    security: bool = true,
+    runtimeMode: RuntimeMode = rtOneShot,
+    session: Session = nil,
+    storage: StorageBackend = nil
+  ): Agent =
+    newAgent(
+      name = name,
+      provider = nil,
+      memory = memory,
+      tools = tools,
+      config = config,
+      hooks = hooks,
+      confirmationHandler = confirmationHandler,
+      forceJson = false,
+      autoSave = autoSave,
+      systemPrompt = systemPrompt,
+      security = security,
+      executionMode = emDirect,
+      runtimeMode = runtimeMode,
+      session = session,
+      storage = storage,
+      offline = true
+    )
+
+  proc newOfflineAgent*(
+    memory: MemoryHistory = nil,
+    tools: ToolRegistry = nil,
+    config: AgentConfig = defaultConfig(),
+    hooks: RuntimeHooks = nil,
+    confirmationHandler: ConfirmationCallback = nil,
+    autoSave: bool = false,
+    systemPrompt: string = "",
+    security: bool = true,
+    runtimeMode: RuntimeMode = rtOneShot,
+    session: Session = nil,
+    storage: StorageBackend = nil
+  ): Agent =
+    newOfflineAgent(
+      name = "NimAgentOffline",
+      memory = memory,
+      tools = tools,
+      config = config,
+      hooks = hooks,
+      confirmationHandler = confirmationHandler,
+      autoSave = autoSave,
+      systemPrompt = systemPrompt,
+      security = security,
       runtimeMode = runtimeMode,
       session = session,
       storage = storage

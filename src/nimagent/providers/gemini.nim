@@ -21,6 +21,7 @@ proc newGeminiProvider*(
   model: string = "gemini-2.0-flash",
   baseUrl: string = "https://generativelanguage.googleapis.com/v1beta"
 ): GeminiProvider =
+  noteProviderInstantiated()
   GeminiProvider(
     apiKey: apiKey,
     model: model,

@@ -275,11 +275,13 @@ proc maybeCompactSession*(
 
   let prevSchema = provider.options.responseSchema
   provider.options.responseSchema = nil
+  var outcome: CompactionOutcome
   try:
     let resp = await provider.generate(summaryMessages, toolsSchema = nil, forceJson = false)
+    provider.options.responseSchema = prevSchema
     let summaryText = resp.content.strip()
     if summaryText.len == 0:
-      return CompactionOutcome(
+      outcome = CompactionOutcome(
         triggered: true,
         succeeded: false,
         fallbackUsed: true,
@@ -287,25 +289,27 @@ proc maybeCompactSession*(
         summary: none(SummaryRecord),
         error: "Summarizer returned empty content"
       )
-
-    let rec = session.recordSummary(
-      content = summaryText,
-      coveredMessageIds = newCoveredMsgIds,
-      coveredTurnIds = newCoveredTurnIds,
-      usage = resp.usage
-    )
-    return CompactionOutcome(
-      triggered: true,
-      succeeded: true,
-      fallbackUsed: false,
-      usage: resp.usage,
-      summary: some(rec),
-      error: ""
-    )
+    else:
+      let rec = session.recordSummary(
+        content = summaryText,
+        coveredMessageIds = newCoveredMsgIds,
+        coveredTurnIds = newCoveredTurnIds,
+        usage = resp.usage
+      )
+      outcome = CompactionOutcome(
+        triggered: true,
+        succeeded: true,
+        fallbackUsed: false,
+        usage: resp.usage,
+        summary: some(rec),
+        error: ""
+      )
   except StorageError:
+    provider.options.responseSchema = prevSchema
     raise
   except CatchableError as e:
-    return CompactionOutcome(
+    provider.options.responseSchema = prevSchema
+    outcome = CompactionOutcome(
       triggered: true,
       succeeded: false,
       fallbackUsed: true,
@@ -313,5 +317,4 @@ proc maybeCompactSession*(
       summary: none(SummaryRecord),
       error: e.msg
     )
-  finally:
-    provider.options.responseSchema = prevSchema
+  return outcome

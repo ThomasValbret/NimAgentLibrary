@@ -68,6 +68,7 @@ type
     runtimeMode*: RuntimeMode
     executionMode*: ExecutionMode
     running*: bool
+    offline*: bool                         ## True when explicitly constructed without any LLM provider
     provider*: LLMProvider
     storage*: StorageBackend               ## Shared backing storage (`MemoryStorageBackend` or `FileStorageBackend`)
     session*: Session                      ## Single source of truth for retained history, working memory & summaries
@@ -285,7 +286,7 @@ proc compactContext*(agent: Agent, force: bool = false): Future[void] {.async.} 
     if outcome.succeeded and outcome.summary.isSome:
       let s = outcome.summary.get()
       if agent.journal != nil:
-        agent.journal.emitEvent(
+        discard agent.journal.emitEvent(
           kind = jekCompactionCompleted,
           usage = outcome.usage,
           message = "Summary v" & $s.version & " covering " & $s.coveredMessageIds.len & " messages",
@@ -298,7 +299,7 @@ proc compactContext*(agent: Agent, force: bool = false): Future[void] {.async.} 
         )
     elif outcome.fallbackUsed:
       if agent.journal != nil:
-        agent.journal.emitEvent(
+        discard agent.journal.emitEvent(
           kind = jekCompactionFallback,
           usage = outcome.usage,
           message = "Compaction fallback activated: " & outcome.error

@@ -22,6 +22,7 @@ proc newLlamaCppProvider*(
 ): LlamaCppProvider =
   let cleanUrl = baseUrl.strip(chars = {'/'})
   let prefix = if cleanUrl.endsWith("/v1"): "" else: "/v1"
+  noteProviderInstantiated()
   LlamaCppProvider(
     baseUrl: cleanUrl,
     model: model,

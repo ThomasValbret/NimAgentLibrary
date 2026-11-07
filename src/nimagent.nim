@@ -55,6 +55,15 @@ export runtime
 import nimagent/core/execution
 export execution
 
+import nimagent/core/procedure
+export procedure
+
+import nimagent/core/task_runtime
+export task_runtime
+
+import nimagent/procedures/service_diagnostic
+export service_diagnostic
+
 import nimagent/agent
 export agent
 

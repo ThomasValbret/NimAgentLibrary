@@ -21,6 +21,7 @@ proc newAnthropicProvider*(
   model: string = "claude-3-5-haiku-latest",
   baseUrl: string = "https://api.anthropic.com"
 ): AnthropicProvider =
+  noteProviderInstantiated()
   AnthropicProvider(
     apiKey: apiKey,
     model: model,

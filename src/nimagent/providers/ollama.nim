@@ -29,6 +29,7 @@ proc newOllamaProvider*(
   var opts = defaultGenerationOptions()
   opts.temperature = some(temperature)
   opts.maxRetries = 3
+  noteProviderInstantiated()
 
   OllamaProvider(
     baseUrl: cleanUrl,

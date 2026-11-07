@@ -37,6 +37,18 @@ when NimAgentWithSkills:
 export ExecutionMode, parseExecutionMode
 
 type
+  ToolDispatchResult* = object
+    actionId*: string
+    toolCallId*: string
+    toolName*: string
+    state*: ActionState       ## asCompleted, asDenied, asFailed
+    errorKind*: ErrorKind     ## ekNone, ekSecurity, ekValidation, ekTool, ekConfig
+    rawOutput*: string
+    projectedOutput*: string
+    artifactId*: string
+    durationMs*: int64
+    toolMessage*: Message
+
   ExecutedToolEntry = object
     rawMsg: Message
     projectedContent: string
@@ -93,28 +105,57 @@ when NimAgentWithSecurity:
     of secAlways:
       return true
 
-proc executeSingleToolCallInternal(
+proc dispatchToolCall*(
   agent: Agent,
   tc: ToolCall,
   userPrompt: string,
   runId: string,
-  parentActionId: string = ""
-): Future[ExecutedToolEntry] {.async.} =
+  parentActionId: string = "",
+  decisionSource: string = "llm"
+): Future[ToolDispatchResult] {.async.} =
+  ## Shared tool validation, security/permission check, JSON Schema check, journaling,
+  ## execution, and dual artifact projection pipeline used identically for LLM,
+  ## deterministic procedure, and classifier tool invocations.
   let actId = if agent.journal != nil: agent.journal.newActionId("act") else: "act_0"
   let reqAttrs = %*{
     "toolCallId": tc.id,
     "toolName": tc.name,
-    "arguments": tc.arguments
+    "arguments": tc.arguments,
+    "decisionSource": decisionSource
   }
 
   if agent.journal != nil:
-    agent.journal.emitEvent(
+    discard agent.journal.emitEvent(
       kind = jekToolRequested,
       runId = runId,
       actionId = actId,
       parentActionId = parentActionId,
-      message = "Tool requested: " & tc.name,
+      message = "Tool requested (" & decisionSource & "): " & tc.name,
       attributes = reqAttrs
+    )
+
+  proc denyTool(errMsg: string, kind: ErrorKind, usage: TokenUsage = TokenUsage()): ToolDispatchResult =
+    if agent.journal != nil:
+      discard agent.journal.emitEvent(
+        kind = jekToolDenied,
+        runId = runId,
+        actionId = actId,
+        parentActionId = parentActionId,
+        usage = usage,
+        message = errMsg,
+        attributes = reqAttrs
+      )
+    return ToolDispatchResult(
+      actionId: actId,
+      toolCallId: tc.id,
+      toolName: tc.name,
+      state: asDenied,
+      errorKind: kind,
+      rawOutput: errMsg,
+      projectedOutput: "",
+      artifactId: "",
+      durationMs: 0,
+      toolMessage: toolMsg(errMsg, tc.id, tc.name)
     )
 
   var argsNode = newJObject()
@@ -122,117 +163,74 @@ proc executeSingleToolCallInternal(
     try:
       argsNode = parseJson(tc.arguments)
     except CatchableError as e:
-      let errReply = "Error: Invalid JSON arguments: " & e.msg
-      if agent.journal != nil:
-        agent.journal.emitEvent(
-          kind = jekToolDenied,
-          runId = runId,
-          actionId = actId,
-          parentActionId = parentActionId,
-          message = errReply,
-          attributes = reqAttrs
-        )
-      return ExecutedToolEntry(rawMsg: toolMsg(errReply, tc.id, tc.name))
+      return denyTool("Error: Invalid JSON arguments: " & e.msg, ekValidation)
+
+  if argsNode.kind != JObject:
+    return denyTool("Error validating tool '" & tc.name & "': arguments must be a JSON object.", ekValidation)
 
   let autoRead = (tc.name == ArtifactReadToolName) and isAutoArtifactReadActive(agent)
+  let toolExists = agent.tools != nil and agent.tools.hasTool(tc.name)
+
+  if not autoRead and not toolExists:
+    return denyTool("Error: Tool '" & tc.name & "' does not exist.", ekValidation)
 
   when NimAgentWithSecurity:
     if not autoRead:
-      let toolExists = agent.tools != nil and agent.tools.hasTool(tc.name)
-      let toolPerms =
-        if toolExists: agent.tools.getTool(tc.name).permissions
-        else: defaultSafePermissions()
-
+      let toolPerms = agent.tools.getTool(tc.name).permissions
       let effLevel = agent.getToolSecurity(tc.name)
 
       # 1. Technical security validation (`secStandard` & `secCognitif`)
       if effLevel in {secStandard, secCognitif}:
         let techRes = agent.validator.validateToolCall(tc.name, toolPerms, argsNode)
         if not techRes.isValid:
-          let msg = "[Security blocked] " & techRes.reason
-          if agent.journal != nil:
-            agent.journal.emitEvent(
-              kind = jekToolDenied,
-              runId = runId,
-              actionId = actId,
-              parentActionId = parentActionId,
-              message = msg,
-              attributes = reqAttrs
-            )
-          return ExecutedToolEntry(rawMsg: toolMsg(msg, tc.id, tc.name))
+          return denyTool("[Security blocked] " & techRes.reason, ekSecurity)
 
       # 2. Cognitive supervisor LLM reflection (`secCognitif`)
       if effLevel == secCognitif:
         let cogRes = await evaluateCognitiveSecurity(agent.provider, userPrompt, tc.name, tc.arguments)
         agent.totalUsage += cogRes.usage
         if not cogRes.isValid:
-          let msg = "[Cognitive security supervisor blocked] " & cogRes.reason
-          if agent.journal != nil:
-            agent.journal.emitEvent(
-              kind = jekToolDenied,
-              runId = runId,
-              actionId = actId,
-              parentActionId = parentActionId,
-              usage = cogRes.usage,
-              message = msg,
-              attributes = reqAttrs
-            )
-          return ExecutedToolEntry(rawMsg: toolMsg(msg, tc.id, tc.name))
+          return denyTool("[Cognitive security supervisor blocked] " & cogRes.reason, ekSecurity, cogRes.usage)
 
       # 3. Human-in-the-loop confirmation
       if requiresHumanConfirmation(effLevel, tc.name, toolPerms):
         if agent.confirmationHandler == nil:
-          let msg = "[Confirmation required] Tool '" & tc.name & "' requires human approval under " & $effLevel & "."
-          if agent.journal != nil:
-            agent.journal.emitEvent(
-              kind = jekToolDenied,
-              runId = runId,
-              actionId = actId,
-              parentActionId = parentActionId,
-              message = msg,
-              attributes = reqAttrs
-            )
-          return ExecutedToolEntry(rawMsg: toolMsg(msg, tc.id, tc.name))
+          return denyTool(
+            "[Confirmation required] Tool '" & tc.name & "' requires human approval under " & $effLevel & ".",
+            ekSecurity
+          )
         let reason = "Confirmation required for tool '" & tc.name & "' (" & $effLevel & ")"
         let approved = await agent.confirmationHandler(agent, tc.name, argsNode, reason)
         if not approved:
-          let msg = "[Denied by user confirmation] Tool '" & tc.name & "' was not approved."
-          if agent.journal != nil:
-            agent.journal.emitEvent(
-              kind = jekToolDenied,
-              runId = runId,
-              actionId = actId,
-              parentActionId = parentActionId,
-              message = msg,
-              attributes = reqAttrs
-            )
-          return ExecutedToolEntry(rawMsg: toolMsg(msg, tc.id, tc.name))
+          return denyTool("[Denied by user confirmation] Tool '" & tc.name & "' was not approved.", ekSecurity)
 
-  # 4. Runtime hook: `beforeToolCall`
+  # 4. JSON Schema argument validation (checked BEFORE starting tool execution!)
+  let targetSchema =
+    if autoRead: artifactReadSchema()
+    else: agent.tools.getTool(tc.name).schema
+  if targetSchema != nil and targetSchema.kind == JObject and targetSchema.len > 0:
+    let validationErrors = validateToolArguments(argsNode, targetSchema)
+    if validationErrors.len > 0:
+      return denyTool(
+        "Error validating arguments for tool '" & tc.name & "': " & validationErrors.join("; "),
+        ekValidation
+      )
+
+  # 5. Runtime hook: `beforeToolCall`
   if agent.hooks.beforeToolCall != nil:
     let shouldCall = await agent.hooks.beforeToolCall(agent, tc.name, argsNode)
     if not shouldCall:
-      let msg = "[Blocked by beforeToolCall hook] Tool '" & tc.name & "' execution skipped."
-      if agent.journal != nil:
-        agent.journal.emitEvent(
-          kind = jekToolDenied,
-          runId = runId,
-          actionId = actId,
-          parentActionId = parentActionId,
-          message = msg,
-          attributes = reqAttrs
-        )
-      return ExecutedToolEntry(rawMsg: toolMsg(msg, tc.id, tc.name))
+      return denyTool("[Blocked by beforeToolCall hook] Tool '" & tc.name & "' execution skipped.", ekSecurity)
 
-  # 5. Mark tool execution started (`asStartedIndeterminate` while in flight!)
+  # 6. Mark tool execution started (`asStartedIndeterminate` while in flight!)
   let tStart = nowUnixMs()
   if agent.journal != nil:
-    agent.journal.emitEvent(
+    discard agent.journal.emitEvent(
       kind = jekToolStarted,
       runId = runId,
       actionId = actId,
       parentActionId = parentActionId,
-      message = "Executing tool: " & tc.name,
+      message = "Executing tool (" & decisionSource & "): " & tc.name,
       attributes = reqAttrs
     )
 
@@ -248,14 +246,15 @@ proc executeSingleToolCallInternal(
         cfg = agent.config.contextBudget.toolProjection
       )
     else:
-      resultStr = await agent.tools.callTool(tc.name, tc.arguments)
+      let targetTool = agent.tools.getTool(tc.name)
+      resultStr = await targetTool.action(argsNode)
   except StorageError:
     raise
   except CatchableError as e:
     let dur = max(0'i64, nowUnixMs() - tStart)
-    resultStr = "Error executing '" & tc.name & "': " & e.msg
+    resultStr = "Error executing tool '" & tc.name & "': " & e.msg
     if agent.journal != nil:
-      agent.journal.emitEvent(
+      discard agent.journal.emitEvent(
         kind = jekToolFailed,
         runId = runId,
         actionId = actId,
@@ -264,11 +263,22 @@ proc executeSingleToolCallInternal(
         message = resultStr,
         attributes = reqAttrs
       )
-    return ExecutedToolEntry(rawMsg: toolMsg(resultStr, tc.id, tc.name))
+    return ToolDispatchResult(
+      actionId: actId,
+      toolCallId: tc.id,
+      toolName: tc.name,
+      state: asFailed,
+      errorKind: ekTool,
+      rawOutput: resultStr,
+      projectedOutput: "",
+      artifactId: "",
+      durationMs: dur,
+      toolMessage: toolMsg(resultStr, tc.id, tc.name)
+    )
 
   let dur = max(0'i64, nowUnixMs() - tStart)
 
-  # 6. Dual representation for oversized tool outputs (except `artifactRead` itself!)
+  # 7. Dual representation for oversized tool outputs (except `artifactRead` itself!)
   var projStr = ""
   var artId = ""
   if tc.name != ArtifactReadToolName:
@@ -290,7 +300,7 @@ proc executeSingleToolCallInternal(
 
   # Artifact (if any) is ALREADY published on disk before `jekToolCompleted` or `SessionEntry` references it!
   if agent.journal != nil:
-    agent.journal.emitEvent(
+    discard agent.journal.emitEvent(
       kind = jekToolCompleted,
       runId = runId,
       actionId = actId,
@@ -301,14 +311,35 @@ proc executeSingleToolCallInternal(
       attributes = reqAttrs
     )
 
-  # 7. Runtime hook: `afterToolCall` (receives full result string)
+  # 8. Runtime hook: `afterToolCall` (receives full result string)
   if agent.hooks.afterToolCall != nil:
     await agent.hooks.afterToolCall(agent, tc.name, resultStr)
 
+  return ToolDispatchResult(
+    actionId: actId,
+    toolCallId: tc.id,
+    toolName: tc.name,
+    state: asCompleted,
+    errorKind: ekNone,
+    rawOutput: resultStr,
+    projectedOutput: projStr,
+    artifactId: artId,
+    durationMs: dur,
+    toolMessage: toolMsg((if projStr.len > 0: projStr else: resultStr), tc.id, tc.name)
+  )
+
+proc executeSingleToolCallInternal(
+  agent: Agent,
+  tc: ToolCall,
+  userPrompt: string,
+  runId: string,
+  parentActionId: string = ""
+): Future[ExecutedToolEntry] {.async.} =
+  let dispatched = await dispatchToolCall(agent, tc, userPrompt, runId, parentActionId, decisionSource = "llm")
   return ExecutedToolEntry(
-    rawMsg: toolMsg(resultStr, tc.id, tc.name),
-    projectedContent: projStr,
-    artifactId: artId
+    rawMsg: toolMsg(dispatched.rawOutput, tc.id, tc.name),
+    projectedContent: dispatched.projectedOutput,
+    artifactId: dispatched.artifactId
   )
 
 proc executeSingleToolCall*(
@@ -385,7 +416,7 @@ proc prepareBudgetedInferenceContext(
   if compOutcome.triggered and agent.journal != nil:
     if compOutcome.succeeded and compOutcome.summary.isSome:
       let s = compOutcome.summary.get()
-      agent.journal.emitEvent(
+      discard agent.journal.emitEvent(
         kind = jekCompactionCompleted,
         runId = runId,
         usage = compOutcome.usage,
@@ -397,7 +428,7 @@ proc prepareBudgetedInferenceContext(
         }
       )
     elif compOutcome.fallbackUsed:
-      agent.journal.emitEvent(
+      discard agent.journal.emitEvent(
         kind = jekCompactionFallback,
         runId = runId,
         usage = compOutcome.usage,
@@ -424,7 +455,7 @@ proc prepareBudgetedInferenceContext(
   agent.lastContextManifest = some(built.manifest)
 
   if agent.journal != nil:
-    agent.journal.emitEvent(
+    discard agent.journal.emitEvent(
       kind = jekContextBuilt,
       runId = runId,
       manifestId = built.manifest.manifestId,
@@ -446,7 +477,7 @@ proc saveEndCheckpoint(agent: Agent, runId: string, step: int) =
   let lastEntryId = if agent.session.entries.len > 0: agent.session.entries[^1].messageId else: ""
   let lastManId = if agent.lastContextManifest.isSome: agent.lastContextManifest.get().manifestId else: ""
   let sumVer = if agent.session.latestSummary().isSome: agent.session.latestSummary().get().version else: 0
-  agent.journal.saveCheckpoint(
+  discard agent.journal.saveCheckpoint(
     runId = runId,
     step = step,
     lastEntryId = lastEntryId,
@@ -462,12 +493,14 @@ proc runDirect*(
   images: seq[string] = @[]
 ): Future[string] {.async.} =
   ## Executes a single-pass LLM inference without exposing or looping over tools.
+  if agent.provider == nil:
+    return "Error: No LLM provider configured (agent is in offline mode; use runProcedure / runTask or attach a provider)."
   agent.syncTracerConfig()
   let runStartMs = nowUnixMs()
   let runId = if agent.journal != nil: agent.journal.newRunId() else: "run_0"
 
   if agent.journal != nil:
-    agent.journal.emitEvent(
+    discard agent.journal.emitEvent(
       kind = jekRunStarted,
       runId = runId,
       message = prompt,
@@ -487,7 +520,7 @@ proc runDirect*(
     if not shouldContinue:
       saveEndCheckpoint(agent, runId, 1)
       if agent.journal != nil:
-        agent.journal.emitEvent(
+        discard agent.journal.emitEvent(
           kind = jekRunCompleted,
           runId = runId,
           durationMs = max(0'i64, nowUnixMs() - runStartMs),
@@ -499,7 +532,7 @@ proc runDirect*(
   let infActId = if agent.journal != nil: agent.journal.newActionId("inf") else: "inf_1"
   let infStartMs = nowUnixMs()
   if agent.journal != nil:
-    agent.journal.emitEvent(
+    discard agent.journal.emitEvent(
       kind = jekInferenceStarted,
       runId = runId,
       actionId = infActId,
@@ -520,7 +553,7 @@ proc runDirect*(
   except CatchableError as e:
     let infDur = max(0'i64, nowUnixMs() - infStartMs)
     if agent.journal != nil:
-      agent.journal.emitEvent(
+      discard agent.journal.emitEvent(
         kind = jekInferenceFailed,
         runId = runId,
         actionId = infActId,
@@ -528,7 +561,7 @@ proc runDirect*(
         manifestId = built.manifest.manifestId,
         message = e.msg
       )
-      agent.journal.emitEvent(
+      discard agent.journal.emitEvent(
         kind = jekRunFailed,
         runId = runId,
         durationMs = max(0'i64, nowUnixMs() - runStartMs),
@@ -540,7 +573,7 @@ proc runDirect*(
 
   let infDur = max(0'i64, nowUnixMs() - infStartMs)
   if agent.journal != nil:
-    agent.journal.emitEvent(
+    discard agent.journal.emitEvent(
       kind = jekInferenceCompleted,
       runId = runId,
       actionId = infActId,
@@ -564,7 +597,7 @@ proc runDirect*(
 
   saveEndCheckpoint(agent, runId, 1)
   if agent.journal != nil:
-    agent.journal.emitEvent(
+    discard agent.journal.emitEvent(
       kind = jekRunCompleted,
       runId = runId,
       durationMs = max(0'i64, nowUnixMs() - runStartMs),
@@ -583,12 +616,14 @@ proc runReActLoop*(
   streaming: bool,
   onChunk: StreamCallback
 ): Future[string] {.async.} =
+  if agent.provider == nil:
+    return "Error: No LLM provider configured (agent is in offline mode; use runProcedure / runTask or attach a provider)."
   agent.syncTracerConfig()
   let runStartMs = nowUnixMs()
   let runId = if agent.journal != nil: agent.journal.newRunId() else: "run_0"
 
   if agent.journal != nil:
-    agent.journal.emitEvent(
+    discard agent.journal.emitEvent(
       kind = jekRunStarted,
       runId = runId,
       message = prompt,
@@ -619,7 +654,7 @@ proc runReActLoop*(
     let infActId = if agent.journal != nil: agent.journal.newActionId("inf") else: "inf_" & $steps
     let infStartMs = nowUnixMs()
     if agent.journal != nil:
-      agent.journal.emitEvent(
+      discard agent.journal.emitEvent(
         kind = jekInferenceStarted,
         runId = runId,
         actionId = infActId,
@@ -648,7 +683,7 @@ proc runReActLoop*(
     except CatchableError as e:
       let infDur = max(0'i64, nowUnixMs() - infStartMs)
       if agent.journal != nil:
-        agent.journal.emitEvent(
+        discard agent.journal.emitEvent(
           kind = jekInferenceFailed,
           runId = runId,
           actionId = infActId,
@@ -656,7 +691,7 @@ proc runReActLoop*(
           manifestId = built.manifest.manifestId,
           message = e.msg
         )
-        agent.journal.emitEvent(
+        discard agent.journal.emitEvent(
           kind = jekRunFailed,
           runId = runId,
           durationMs = max(0'i64, nowUnixMs() - runStartMs),
@@ -672,7 +707,7 @@ proc runReActLoop*(
       traceSummary &= "\nTool: " & tc.name & " Args: " & tc.arguments
 
     if agent.journal != nil:
-      agent.journal.emitEvent(
+      discard agent.journal.emitEvent(
         kind = jekInferenceCompleted,
         runId = runId,
         actionId = infActId,
@@ -716,7 +751,7 @@ proc runReActLoop*(
     agent.memory.saveToDisk(agent.config.autoSavePath)
 
   if agent.journal != nil:
-    agent.journal.emitEvent(
+    discard agent.journal.emitEvent(
       kind = jekRunCompleted,
       runId = runId,
       durationMs = max(0'i64, nowUnixMs() - runStartMs),
@@ -735,6 +770,8 @@ proc runPlanAndExecute*(
   ## Two-phase execution:
   ## 1) Generates a concise step-by-step action plan aware of registered tools.
   ## 2) Executes the plan via the ReAct loop to produce the final answer.
+  if agent.provider == nil:
+    return "Error: No LLM provider configured (agent is in offline mode; use runProcedure / runTask or attach a provider)."
   agent.syncTracerConfig()
   var availableTools: seq[string] = @[]
   if agent.tools != nil:
@@ -797,9 +834,12 @@ proc execute*(
     let prevForce = agent.forceJson
     agent.forceJson = true
     try:
-      return await runReActLoop(agent, prompt, images, streaming = false, onChunk = nil)
-    finally:
+      let structuredOut = await runReActLoop(agent, prompt, images, streaming = false, onChunk = nil)
       agent.forceJson = prevForce
+      return structuredOut
+    except Exception:
+      agent.forceJson = prevForce
+      raise
 
 proc run*(agent: Agent, prompt: string, images: seq[string] = @[]): Future[string] {.async.} =
   ## Executes a complete agent cycle according to `agent.executionMode` (`emReAct` by default).
@@ -844,16 +884,20 @@ proc runStructuredRaw*(
   agent.provider.options.responseSchema = targetSchema
   agent.forceJson = true
   try:
-    result = await runReActLoop(
+    let structuredRes = await runReActLoop(
       agent,
       prompt & "\n\nRespond strictly with valid JSON matching this schema:\n" & $targetSchema,
       images = images,
       streaming = false,
       onChunk = nil
     )
-  finally:
     agent.provider.options.responseSchema = prevSchema
     agent.forceJson = prevForceJson
+    return structuredRes
+  except Exception:
+    agent.provider.options.responseSchema = prevSchema
+    agent.forceJson = prevForceJson
+    raise
 
 proc runStructured*[T](
   agent: Agent,

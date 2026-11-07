@@ -18,12 +18,32 @@ type
     ekConfig          ## Configuration error
     ekEmbedding       ## Embedding error
     ekSearch          ## Vector search error
-    ekMemory          ## Memory management error
-    ekStorage         ## Durable storage or artifact error
+    ekMemory               ## Memory management error
+    ekStorage              ## Durable storage or artifact error
+    ekProviderUnavailable  ## LLM provider unreachable, timed out, or 5xx unavailable
+    ekCheckpoint           ## Incompatible or incomplete task checkpoint package
     ekUnknown
 
   StorageError* = object of IOError
     ## Raised explicitly when durable storage, locking, sync, or recovery fails.
+
+  ProviderUnavailableError* = object of IOError
+    ## Raised when an LLM provider is unreachable, overloaded, or unavailable.
+    providerName*: string
+    statusCode*: int
+
+  CheckpointErrorKind* = enum
+    ckMalformedPackage
+    ckUnsupportedVersion
+    ckUnknownProcedure
+    ckIncompatibleProcedureVersion
+    ckMissingTool
+    ckMissingArtifact
+    ckInvalidArtifactPath
+
+  CheckpointCompatibilityError* = object of ValueError
+    ## Raised prior to any tool execution when importing an incompatible or incomplete checkpoint.
+    kind*: CheckpointErrorKind
 
   AppError* = object
     kind*: ErrorKind
@@ -76,6 +96,46 @@ proc raiseConfigError*(message: string) =
 
 proc raiseStorageError*(message: string) {.noreturn.} =
   raise newException(StorageError, message)
+
+proc raiseProviderUnavailable*(
+  message: string,
+  providerName: string = "",
+  statusCode: int = 503
+) {.noreturn.} =
+  var err = newException(ProviderUnavailableError, message)
+  err.providerName = providerName
+  err.statusCode = statusCode
+  raise err
+
+proc raiseCheckpointError*(kind: CheckpointErrorKind, message: string) {.noreturn.} =
+  var err = newException(CheckpointCompatibilityError, message)
+  err.kind = kind
+  raise err
+
+proc isProviderUnavailable*(e: ref Exception): bool =
+  ## Identifies genuine LLM provider unavailability (distinct from StorageError,
+  ## security/permission denials, argument validation errors, or tool errors).
+  if e == nil or (e of StorageError) or (e of CheckpointCompatibilityError):
+    return false
+  if e of ProviderUnavailableError:
+    return true
+  let lower = e.msg.toLowerAscii()
+  for marker in [
+    "provider unavailable",
+    "service unavailable",
+    "connection refused",
+    "network unreachable",
+    "timed out",
+    "timeout",
+    "502 bad gateway",
+    "503 ",
+    "504 gateway",
+    "529 ",
+    "overloaded"
+  ]:
+    if marker in lower:
+      return true
+  return false
 
 # ── Async-safe wrappers ──
 

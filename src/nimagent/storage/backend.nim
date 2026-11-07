@@ -87,6 +87,7 @@ type
     truncatedIncompleteTail*: bool
     discardedTailBytes*: int
     lastValidSeqNo*: int64
+    recoveredStaleLock*: bool
 
   StorageBackend* = ref object of RootObj
     strictDurable*: bool
@@ -638,9 +639,42 @@ method applyRetention*(b: MemoryStorageBackend, nowMs: int64 = 0) =
 # 2. Durable File Storage Backend (Single-Writer per Session, Atomic + fsync)
 # =============================================================================
 
-proc acquireSingleWriterLock(lockPath, sessionId: string, policy: StorageSyncPolicy) =
+proc isDeadLocalOwnerLock(lockPath: string): bool =
   when defined(posix):
-    let fd = posix.open(cstring(lockPath), O_CREAT or O_EXCL or O_WRONLY, 0o600)
+    if not fileExists(lockPath):
+      return false
+    try:
+      let content = readFile(lockPath)
+      for line in content.splitLines():
+        if line.startsWith("pid="):
+          let ownerPid = parseInt(line[4 .. ^1].strip())
+          if ownerPid <= 0 or ownerPid == getCurrentProcessId():
+            return false
+          let rc = posix.kill(Pid(ownerPid), cint(0))
+          return (rc != 0 and errno == ESRCH)
+    except CatchableError:
+      return false
+  return false
+
+proc acquireSingleWriterLock(
+  lockPath, sessionId: string,
+  policy: StorageSyncPolicy,
+  recoverStaleLock: bool = true
+): bool =
+  ## Acquires single-writer `writer.lock`. Returns `true` if an orphaned lock from a
+  ## terminated local OS process (`ESRCH`) was reclaimed.
+  when defined(posix):
+    var fd = posix.open(cstring(lockPath), O_CREAT or O_EXCL or O_WRONLY, 0o600)
+    var reclaimed = false
+    if fd < 0 and recoverStaleLock and isDeadLocalOwnerLock(lockPath):
+      try:
+        removeFile(lockPath)
+      except CatchableError:
+        discard
+      fd = posix.open(cstring(lockPath), O_CREAT or O_EXCL or O_WRONLY, 0o600)
+      if fd >= 0:
+        reclaimed = true
+
     if fd < 0:
       raiseStorageError(
         "Single-writer lock contention for session '" & sessionId &
@@ -652,6 +686,7 @@ proc acquireSingleWriterLock(lockPath, sessionId: string, policy: StorageSyncPol
       discard posix.fsync(fd)
     discard posix.close(fd)
     syncDirectory(parentDir(lockPath), policy)
+    return reclaimed
   else:
     if fileExists(lockPath):
       raiseStorageError(
@@ -659,6 +694,7 @@ proc acquireSingleWriterLock(lockPath, sessionId: string, policy: StorageSyncPol
         "': lock file already exists at '" & lockPath & "'"
       )
     writeFileAtomicSynced(lockPath, "sessionId=" & sessionId & "\n", policy)
+    return false
 
 proc truncateIncompleteTail(recordsPath: string, validPrefix: string, policy: StorageSyncPolicy) =
   writeFileAtomicSynced(recordsPath, validPrefix, policy)
@@ -787,7 +823,8 @@ proc newFileStorageBackend*(
   baseDir: string,
   sessionId: string,
   syncPolicy: StorageSyncPolicy = sspFsync,
-  retention: RetentionPolicy = defaultRetentionPolicy()
+  retention: RetentionPolicy = defaultRetentionPolicy(),
+  recoverStaleLock: bool = true
 ): FileStorageBackend =
   let cleanSession = sessionId.strip()
   if cleanSession.len == 0 or '/' in cleanSession or '\\' in cleanSession or ".." in cleanSession:
@@ -802,7 +839,7 @@ proc newFileStorageBackend*(
     raiseStorageError("Cannot initialize storage directories at '" & sessDir & "': " & e.msg)
 
   let lockPath = sessDir / "writer.lock"
-  acquireSingleWriterLock(lockPath, cleanSession, syncPolicy)
+  let reclaimedStale = acquireSingleWriterLock(lockPath, cleanSession, syncPolicy, recoverStaleLock)
 
   result = FileStorageBackend(
     strictDurable: true,
@@ -825,6 +862,7 @@ proc newFileStorageBackend*(
 
   try:
     result.lastRecovery = recoverFromDisk(result)
+    result.lastRecovery.recoveredStaleLock = reclaimedStale
   except Exception:
     if result.ownsLock and fileExists(result.lockPath):
       try: removeFile(result.lockPath) except CatchableError: discard

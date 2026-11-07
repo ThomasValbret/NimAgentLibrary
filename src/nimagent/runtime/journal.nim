@@ -31,13 +31,21 @@ type
     jekCheckpointSaved
     jekRunCompleted
     jekRunFailed
+    jekPolicyDecision
+    jekStepVerified
+    jekPolicyFallback
+    jekTaskSuspended
+    jekActionReconciled
+    jekCheckpointExported
+    jekCheckpointImported
 
   ActionState* = enum
-    asRequested             ## Tool requested by LLM, execution not started yet
+    asRequested             ## Tool requested by LLM or policy, execution not started yet
     asStartedIndeterminate  ## Tool execution started (`jekToolStarted`), outcome unknown if interrupted!
     asCompleted             ## Tool finished and returned output
-    asDenied                ## Refused before execution (security / HITL / hook) — guaranteed not executed
+    asDenied                ## Refused before execution (security / HITL / hook / schema) — guaranteed not executed
     asFailed                ## Tool execution raised an exception
+    asReconciled            ## Indeterminate action verified via reconciliation check without re-executing
 
   ActionRecord* = object
     actionId*: string
@@ -241,6 +249,13 @@ proc applyEventToActionTable(j: ExecutionJournal, ev: JournalEvent) =
       rec.durationMs = ev.durationMs
       rec.detail = ev.message
       j.actions[ev.actionId] = rec
+  of jekActionReconciled:
+    if j.actions.hasKey(ev.actionId):
+      var rec = j.actions[ev.actionId]
+      rec.state = asReconciled
+      rec.endedAtMs = ev.timestampMs
+      rec.detail = ev.message
+      j.actions[ev.actionId] = rec
   else:
     discard
 
@@ -313,6 +328,21 @@ proc indeterminateActions*(j: ExecutionJournal): seq[ActionRecord] =
     if rec.state == asStartedIndeterminate:
       result.add(rec)
 
+proc restoreImportedAction*(j: ExecutionJournal, rec: ActionRecord) =
+  ## Restores an `ActionRecord` imported from a cross-process checkpoint and advances
+  ## `nextActionNum` so subsequent action IDs in the new process never collide.
+  if j == nil or rec.actionId.len == 0:
+    return
+  j.actions[rec.actionId] = rec
+  let underscorePos = rec.actionId.rfind('_')
+  if underscorePos >= 0 and underscorePos + 1 < rec.actionId.len:
+    try:
+      let parsedNum = parseInt(rec.actionId[(underscorePos + 1) .. ^1])
+      if parsedNum > j.nextActionNum:
+        j.nextActionNum = parsedNum
+    except ValueError:
+      discard
+
 proc emitEvent*(
   j: ExecutionJournal,
   kind: JournalEventKind,
@@ -368,6 +398,22 @@ proc emitEvent*(
 
   return ev
 
+proc markActionReconciled*(
+  j: ExecutionJournal,
+  actionId: string,
+  detail: string,
+  runId: string = ""
+) =
+  ## Transitions an indeterminate action to `asReconciled` and records `jekActionReconciled`.
+  if j == nil or actionId.len == 0:
+    return
+  discard j.emitEvent(
+    kind = jekActionReconciled,
+    runId = runId,
+    actionId = actionId,
+    message = detail
+  )
+
 proc saveCheckpoint*(
   j: ExecutionJournal,
   runId: string,
@@ -403,7 +449,7 @@ proc saveCheckpoint*(
     discard j.storage.appendRecord(srkCheckpoint, cpId, checkpointToJson(cp), ts)
 
   j.checkpoints.add(cp)
-  j.emitEvent(
+  discard j.emitEvent(
     kind = jekCheckpointSaved,
     runId = runId,
     manifestId = lastManifestId,

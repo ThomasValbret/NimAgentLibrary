@@ -189,6 +189,16 @@ proc handleJournalEvent*(tracer: DiagnosticTracer, ev: JournalEvent) =
       traceAction(tracer.agentName, "[act=" & ev.actionId & "] " & ev.message)
     of jekToolDenied:
       traceInfo(tracer.agentName, "[act=" & ev.actionId & " DENIED] " & ev.message)
+    of jekPolicyDecision:
+      traceDebug(tracer.agentName, "[run=" & ev.runId & " policy] " & ev.message)
+    of jekStepVerified:
+      traceAction(tracer.agentName, "[run=" & ev.runId & " verified] " & ev.message)
+    of jekPolicyFallback:
+      traceError(tracer.agentName, "[run=" & ev.runId & " FALLBACK] " & ev.message)
+    of jekTaskSuspended:
+      traceInfo(tracer.agentName, "[run=" & ev.runId & " SUSPENDED] " & ev.message)
+    of jekActionReconciled:
+      traceAction(tracer.agentName, "[act=" & ev.actionId & " RECONCILED] " & ev.message)
     of jekRunCompleted:
       traceInfo(tracer.agentName, "[run=" & ev.runId & " done in " & $ev.durationMs & "ms] " & ev.message)
     else:

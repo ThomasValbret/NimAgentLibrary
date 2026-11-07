@@ -26,6 +26,7 @@ proc newOpenAIProvider*(
   model: string = "gpt-4o-mini",
   baseUrl: string = "https://api.openai.com/v1"
 ): OpenAIProvider =
+  noteProviderInstantiated()
   OpenAIProvider(
     apiKey: apiKey,
     model: model,
