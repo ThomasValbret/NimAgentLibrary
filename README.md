@@ -4,7 +4,7 @@ A lightweight Nim SDK for building small, inspectable AI agents that compile to 
 
 ## Key features
 
-- **Native binaries**: compile agents to standalone executables with zero mandatory runtime dependencies (Nim >= 1.6.14 and Nim 2.x).
+- **Native binaries**: compile agents to standalone executables with zero mandatory runtime dependencies (Nim >= 2.4.0).
 - **ReAct loop + SSE streaming**: run agents synchronously via `agent.run(...)` or stream live tokens via `agent.runStream(...)` with full tool-calling loops and optional `parallelToolCalls`.
 - **Typed structured outputs**: generate strict JSON Schemas at compile time and deserialize directly into Nim objects via `agent.runStructured(MyType, ...)` (or `runStructured[MyType](agent, ...)`).
 - **Multiple providers**: OpenAI & OpenAI-compatible APIs, Anthropic (`/v1/messages`), Google Gemini (`v1beta`), Ollama, LM Studio, and `llama.cpp` — with timeouts, exponential backoff retries, and cumulative `TokenUsage` tracking.

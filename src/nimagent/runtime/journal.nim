@@ -9,7 +9,7 @@
 ## - Persists events and checkpoints through `StorageBackend` (propagating `StorageError`
 ##   when durable storage fails).
 
-import std/[tables, json, strutils, options]
+import std/[tables, json, strutils]
 export tables
 import ../messages
 import ../storage/backend

@@ -6,7 +6,7 @@ license       = "Apache-2.0"
 srcDir        = "src"
 
 # Dependencies (pure stdlib by default; jsony & chronos optional via -d:useJsony / -d:useChronos)
-requires "nim >= 1.6.14"
+requires "nim >= 2.4.0"
 
 task test, "Run all unit and integration tests":
   mkDir "build/tests"
