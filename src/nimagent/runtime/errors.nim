@@ -40,6 +40,7 @@ type
     ckMissingTool
     ckMissingArtifact
     ckInvalidArtifactPath
+    ckInconsistentState
 
   CheckpointCompatibilityError* = object of ValueError
     ## Raised prior to any tool execution when importing an incompatible or incomplete checkpoint.

@@ -1,7 +1,7 @@
 ## Acceptance & Regression Suite: Offline Procedural Runtime, Provider Outage Fallback,
 ## Indeterminate Action Reconciliation & Cross-Process Checkpoint Recovery
 
-import std/[unittest, asyncdispatch, json, options, os, osproc, strutils, tables]
+import std/[unittest, asyncdispatch, json, options, os, osproc, streams, strutils, tables]
 import ../src/nimagent
 
 type
@@ -10,6 +10,7 @@ type
     calls*: int
     failAtCall*: int
     scriptedMessages*: seq[Message]
+    seenPrompts*: seq[string]
     supportsVisionFlag*: bool
 
 method supportsVision*(p: ScriptedTaskProvider): bool =
@@ -22,6 +23,8 @@ method generate*(
   forceJson: bool = false
 ): Future[Message] {.async.} =
   inc p.calls
+  if messages.len > 0:
+    p.seenPrompts.add(messages[^1].content)
   if p.failAtCall > 0 and p.calls >= p.failAtCall:
     raiseProviderUnavailable(
       "HTTP 503 Service Unavailable: upstream model endpoint unreachable",
@@ -148,10 +151,11 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
 
     let res = waitFor agent.runProcedure(newServiceDiagnosticProcedure(baseDir = workdir))
     check res.status == tosSuspended
+    check res.state.verifiedSteps == @["read_config"]
     check res.state.suspension.isSome
     let susp = res.state.suspension.get()
     check susp.code == "unknown_service_format"
-    check susp.stepName == "read_config"
+    check susp.stepName == "compare_mode"
     check susp.inputRef == "service.json"
     check susp.data != nil and susp.data.hasKey("rawContent")
     check counters.readCalls == 1
@@ -535,23 +539,16 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     )
     check recAgent.journal.indeterminateActions().len == 1
 
-    # Reconstruct pre-crash observations from `service.json` + durable state, or run with passive reconcile enabled
+    # Recover pre-crash TaskState (`taskId`, `verifiedSteps`, `config_sha256`, `budget`) from durable `FileStorageBackend`!
     let recProc = newServiceDiagnosticProcedure(
       baseDir = crashWriteDir,
       expectedMode = "test",
       enablePassiveWriteReconcile = true
     )
-    let recState = newTaskState(recProc)
-    recState.verifiedSteps = @["read_config", "compare_mode"]
-    recState.mergeObservations(%*{
-      "config_ref": "service.json",
-      "format_status": "recognized",
-      "expected_mode": "test",
-      "observed_mode": "test",
-      "mode_matches": true,
-      "comparison_done": true
-    })
-    let recRes = waitFor recAgent.runTask(recProc, state = recState)
+    let recStateOpt = recAgent.recoverTaskState(recProc, crashWriteDir)
+    require recStateOpt.isSome
+    check recStateOpt.get().verifiedSteps == @["read_config", "compare_mode"]
+    let recRes = waitFor recAgent.runProcedure(recProc)
     check recRes.status == tosCompleted
     check recRes.businessStatus == bcsPassed
     check recCounters.writeCalls == 0 # Reconciled passively from disk — did NOT re-write `report.json`!
@@ -759,3 +756,459 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     check res.state.toView().getObservationStr("classifier_tag") == "diag_v1"
     # Preconditions forced exact order despite premature `"verify_report"` recommendation on step 1!
     check res.state.verifiedSteps == @["read_config", "compare_mode", "write_report", "verify_report"]
+
+  test "9. [Revue Point 1 — Portabilité réelle] Relocated package resumes in another directory after origin directory is rendered inaccessible and deleted":
+    let nimExe = getCurrentCompilerExe()
+    let binDir = getCurrentDir() / "build" / "tests"
+    createDir(binDir)
+    let runnerBin = binDir / ("example_portable_runner_" & $getCurrentProcessId())
+    defer:
+      if fileExists(runnerBin): removeFile(runnerBin)
+
+    let (compOut, compCode) = execCmdEx(
+      quoteShell(nimExe) & " c -d:ssl --path:src -o:" &
+      quoteShell(runnerBin) & " examples/example_deterministic_runtime.nim"
+    )
+    if compCode != 0:
+      echo compOut
+    require compCode == 0
+
+    let originDir = makeTempWorkdir("portable_origin")
+    let relocatedDir = makeTempWorkdir("portable_relocated")
+    defer:
+      if dirExists(originDir):
+        try: setFilePermissions(originDir, {fpUserRead, fpUserWrite, fpUserExec}) except CatchableError: discard
+        removeDir(originDir)
+      if dirExists(relocatedDir):
+        removeDir(relocatedDir)
+
+    # 1. Export in `originDir` (Process 1)
+    let (outExport, codeExport) = execCmdEx(
+      quoteShell(runnerBin) & " --parcours=export --workdir=" & quoteShell(originDir)
+    )
+    if codeExport != 0:
+      echo outExport
+    require codeExport == 0
+    let exportJson = parseJson(outExport)
+    check exportJson["status"].getStr() == "tosSuspended"
+    check exportJson["writeCallsInProcess"].getInt() == 1
+
+    # 2. Verify NO absolute path to `originDir` leaked into `checkpoint.json` or `report.json`
+    let rawCp = readFile(originDir / "checkpoint.json")
+    let rawReport = readFile(originDir / "report.json")
+    check originDir notin rawCp
+    check originDir notin rawReport
+
+    # 3. Copy ONLY the portable package (`checkpoint.json`, `service.json`, `report.json`) to `relocatedDir`
+    copyFile(originDir / "checkpoint.json", relocatedDir / "checkpoint.json")
+    copyFile(originDir / "service.json", relocatedDir / "service.json")
+    copyFile(originDir / "report.json", relocatedDir / "report.json")
+
+    # 4. Render `originDir` completely inaccessible (`chmod 000` + delete entirely so even uid=0 cannot read it!)
+    setFilePermissions(originDir, {})
+    setFilePermissions(originDir, {fpUserRead, fpUserWrite, fpUserExec})
+    removeDir(originDir)
+    check not dirExists(originDir)
+
+    # 5. Resume in Process 2 strictly from `relocatedDir`
+    let (outResume, codeResume) = execCmdEx(
+      quoteShell(runnerBin) & " --parcours=resume --workdir=" & quoteShell(relocatedDir)
+    )
+    if codeResume != 0:
+      echo outResume
+    require codeResume == 0
+    let resumeJson = parseJson(outResume)
+    check resumeJson["processId"].getInt() != exportJson["processId"].getInt()
+    check resumeJson["status"].getStr() == "tosCompleted"
+    check resumeJson["businessStatus"].getStr() == "bcsPassed"
+    check resumeJson["writeCallsInProcess"].getInt() == 0
+    check resumeJson["readCallsInProcess"].getInt() == 1
+    check resumeJson["totalWriteActionsInJournal"].getInt() == 1
+    check resumeJson["verifiedSteps"] == %*["read_config", "compare_mode", "write_report", "verify_report"]
+
+  test "10. [Revue Point 2 — Verrou orphelin] Simultaneous multi-process resumers after writer crash allow strictly ONE lock winner":
+    let nimExe = getCurrentCompilerExe()
+    let binDir = getCurrentDir() / "build" / "tests"
+    createDir(binDir)
+    let runnerBin = binDir / ("example_lock_race_" & $getCurrentProcessId())
+    defer:
+      if fileExists(runnerBin): removeFile(runnerBin)
+
+    let (compOut, compCode) = execCmdEx(
+      quoteShell(nimExe) & " c -d:ssl --path:src -o:" &
+      quoteShell(runnerBin) & " examples/example_deterministic_runtime.nim"
+    )
+    if compCode != 0:
+      echo compOut
+    require compCode == 0
+
+    let raceDir = makeTempWorkdir("orphan_lock_race")
+    defer:
+      if dirExists(raceDir): removeDir(raceDir)
+
+    # 1. Crash writer abruptly (`_exit(42)`), leaving `writer.lock` orphaned on disk
+    let (_, crashCode) = execCmdEx(
+      quoteShell(runnerBin) & " --parcours=crash-mid-write --workdir=" & quoteShell(raceDir)
+    )
+    check crashCode == 42
+    check fileExists(raceDir / "durable_store" / "sess_crash_write" / "writer.lock")
+
+    # 2. Launch THREE real OS resumers simultaneously (`startProcess` without waiting between spawns!)
+    const NumConcurrentResumers = 3
+    var procs: array[NumConcurrentResumers, Process]
+    for i in 0 ..< NumConcurrentResumers:
+      procs[i] = startProcess(
+        command = runnerBin,
+        args = @[
+          "--parcours=hold-lock-after-crash",
+          "--workdir=" & raceDir,
+          "--session=sess_crash_write",
+          "--hold-ms=450"
+        ],
+        options = {poUsePath}
+      )
+
+    var winners = 0
+    var rejected = 0
+    for i in 0 ..< NumConcurrentResumers:
+      let outStr = procs[i].outputStream.readAll().strip()
+      let exitCode = procs[i].waitForExit()
+      procs[i].close()
+      let parsed = parseJson(outStr)
+      if exitCode == 0:
+        inc winners
+        check parsed["acquired"].getBool() == true
+        check parsed["recoveredStaleLock"].getBool() == true
+      else:
+        inc rejected
+        check exitCode == 11
+        check parsed["acquired"].getBool() == false
+        check "Single-writer lock contention" in parsed["error"].getStr()
+
+    check winners == 1
+    check rejected == NumConcurrentResumers - 1
+
+  test "11. [Revue Point 3 — Réconciliation d'une écriture] Pre-existing stale report.json is rejected unless report matches current taskId and serviceConfigSha256":
+    let nimExe = getCurrentCompilerExe()
+    let binDir = getCurrentDir() / "build" / "tests"
+    createDir(binDir)
+    let runnerBin = binDir / ("example_reconcile_stale_" & $getCurrentProcessId())
+    defer:
+      if fileExists(runnerBin): removeFile(runnerBin)
+
+    let (compOut, compCode) = execCmdEx(
+      quoteShell(nimExe) & " c -d:ssl --path:src -o:" &
+      quoteShell(runnerBin) & " examples/example_deterministic_runtime.nim"
+    )
+    if compCode != 0:
+      echo compOut
+    require compCode == 0
+
+    # ── Case A: Pre-existing `report.json` + interruption BEFORE write (`_exit(44)`) -> MUST NOT falsely reconcile! ──
+    let staleBeforeDir = makeTempWorkdir("stale_report_before_write")
+    defer:
+      if dirExists(staleBeforeDir): removeDir(staleBeforeDir)
+
+    let currentConfigContent = pretty(%*{
+      "schemaVersion": 1,
+      "service": "code-worker-v2",
+      "mode": "test"
+    })
+    writeFile(staleBeforeDir / "service.json", currentConfigContent)
+
+    # Pre-populate an old `report.json` with identical mode="test", modeMatches=true, but from a prior task & input!
+    writeFile(staleBeforeDir / "report.json", pretty(%*{
+      "schemaVersion": 1,
+      "taskId": "task_stale_previous_0001",
+      "procedureId": ServiceDiagnosticProcedureId,
+      "serviceConfigRef": "service.json",
+      "serviceConfigSha256": sha256Hex("{\"schemaVersion\":1,\"service\":\"old\",\"mode\":\"test\"}"),
+      "expectedMode": "test",
+      "observedMode": "test",
+      "modeMatches": true,
+      "businessCheckPassed": true,
+      "missionStatus": "diagnostic_complete"
+    }))
+
+    let (_, codeBefore) = execCmdEx(
+      quoteShell(runnerBin) & " --parcours=crash-before-write --skip-init --workdir=" & quoteShell(staleBeforeDir)
+    )
+    check codeBefore == 44
+
+    var cfgA = defaultConfig()
+    cfgA.enableTracing = false
+    cfgA.workspaceRoot = staleBeforeDir
+    let storeA = newFileStorageBackend(staleBeforeDir / "durable_store", "sess_crash_write", syncPolicy = sspFsync)
+    let countersA = newServiceDiagnosticCounters()
+    let agentA = newOfflineAgent(
+      "RecoverStaleBeforeWrite",
+      tools = newToolRegistry(newServiceDiagnosticTools(staleBeforeDir, countersA)),
+      config = cfgA,
+      storage = storeA
+    )
+    let procA = newServiceDiagnosticProcedure(
+      baseDir = staleBeforeDir,
+      expectedMode = "test",
+      enablePassiveWriteReconcile = true
+    )
+    let resA = waitFor agentA.runProcedure(procA)
+    # Stale `report.json` MUST be rejected because `taskId` and `serviceConfigSha256` do not match!
+    check resA.status == tosNeedsReconciliation
+    check countersA.writeCalls == 0
+    check countersA.readCalls == 0
+
+    # Also verify that even if `taskId` matched, a mismatched `serviceConfigSha256` alone is rejected!
+    let recoveredTaskId = resA.taskId
+    writeFile(staleBeforeDir / "report.json", pretty(%*{
+      "schemaVersion": 1,
+      "taskId": recoveredTaskId,
+      "procedureId": ServiceDiagnosticProcedureId,
+      "serviceConfigRef": "service.json",
+      "serviceConfigSha256": sha256Hex("{\"schemaVersion\":1,\"service\":\"different-bytes\",\"mode\":\"test\"}"),
+      "expectedMode": "test",
+      "observedMode": "test",
+      "modeMatches": true,
+      "businessCheckPassed": true,
+      "missionStatus": "diagnostic_complete"
+    }))
+    let resWrongHash = waitFor agentA.runTask(procA, state = resA.state)
+    check resWrongHash.status == tosNeedsReconciliation
+    storeA.close()
+
+    # ── Case B: Pre-existing stale `report.json` + interruption AFTER new write landed (`_exit(42)`) -> Reconciles cleanly! ──
+    let staleOverwrittenDir = makeTempWorkdir("stale_report_overwritten")
+    defer:
+      if dirExists(staleOverwrittenDir): removeDir(staleOverwrittenDir)
+
+    writeFile(staleOverwrittenDir / "service.json", currentConfigContent)
+    writeFile(staleOverwrittenDir / "report.json", pretty(%*{
+      "schemaVersion": 1,
+      "taskId": "task_stale_previous_0001",
+      "procedureId": ServiceDiagnosticProcedureId,
+      "serviceConfigRef": "service.json",
+      "serviceConfigSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "expectedMode": "test",
+      "observedMode": "production",
+      "modeMatches": false,
+      "businessCheckPassed": false,
+      "missionStatus": "diagnostic_complete"
+    }))
+
+    let (_, codeMid) = execCmdEx(
+      quoteShell(runnerBin) & " --parcours=crash-mid-write --skip-init --workdir=" & quoteShell(staleOverwrittenDir)
+    )
+    check codeMid == 42
+
+    var cfgB = defaultConfig()
+    cfgB.enableTracing = false
+    cfgB.workspaceRoot = staleOverwrittenDir
+    let storeB = newFileStorageBackend(staleOverwrittenDir / "durable_store", "sess_crash_write", syncPolicy = sspFsync)
+    let countersB = newServiceDiagnosticCounters()
+    let agentB = newOfflineAgent(
+      "RecoverOverwrittenReport",
+      tools = newToolRegistry(newServiceDiagnosticTools(staleOverwrittenDir, countersB)),
+      config = cfgB,
+      storage = storeB
+    )
+    let procB = newServiceDiagnosticProcedure(
+      baseDir = staleOverwrittenDir,
+      expectedMode = "test",
+      enablePassiveWriteReconcile = true
+    )
+    let resB = waitFor agentB.runProcedure(procB)
+    check resB.status == tosCompleted
+    check resB.businessStatus == bcsPassed
+    check countersB.writeCalls == 0
+    check countersB.readCalls == 1
+    let finalDiskReport = parseFile(staleOverwrittenDir / "report.json")
+    check finalDiskReport["taskId"].getStr() == resB.taskId
+    check finalDiskReport["serviceConfigSha256"].getStr() == sha256Hex(currentConfigContent)
+    storeB.close()
+
+  test "12. [Revue Point 4 — Checkpoint importé] Tampered budget, verifiedSteps, or artifacts fail validation and permissions remain strictly local":
+    let workdir = makeTempWorkdir("tampered_checkpoint_review")
+    defer:
+      if dirExists(workdir): removeDir(workdir)
+
+    writeFile(workdir / "service.json", pretty(%*{"schemaVersion": 1, "mode": "test"}))
+    var cfg = defaultConfig()
+    cfg.enableTracing = false
+    cfg.workspaceRoot = workdir
+
+    # Export from a PERMISSIVE agent (`security = false`)
+    let expTools = newToolRegistry(newServiceDiagnosticTools(workdir))
+    let permissiveExporter = newOfflineAgent("PermissiveExporter", tools = expTools, config = cfg, security = false)
+    let procDef = newServiceDiagnosticProcedure(baseDir = workdir)
+    let stopRes = waitFor permissiveExporter.runProcedure(procDef, stopAfterStep = "write_report")
+    let validCpPath = workdir / "valid_cp.json"
+    permissiveExporter.exportTaskCheckpoint(stopRes.state, validCpPath)
+    let baseCp = parseFile(validCpPath)
+
+    let resCounters = newServiceDiagnosticCounters()
+    let resAgent = newOfflineAgent(
+      "TamperValidator",
+      tools = newToolRegistry(newServiceDiagnosticTools(workdir, resCounters)),
+      config = cfg
+    )
+    let procReg = newProcedureRegistry([procDef])
+
+    proc expectInconsistent(mutated: JsonNode, tag: string) =
+      let p = workdir / ("tamper_" & tag & ".json")
+      writeFile(p, $mutated)
+      var kind = ckMalformedPackage
+      var raised = false
+      try:
+        discard waitFor resAgent.resumeFromCheckpoint(p, procReg, workdir)
+      except CheckpointCompatibilityError as e:
+        raised = true
+        kind = e.kind
+      check raised == true
+      check kind == ckInconsistentState
+      check resCounters.readCalls == 0
+      check resCounters.writeCalls == 0
+
+    # 12a. Tampered budget: negative stepsUsed, mismatched token sum, and stepsUsed < verifiedSteps.len
+    var badBudgetNeg = baseCp.copy()
+    badBudgetNeg["budget"]["stepsUsed"] = %(-2)
+    expectInconsistent(badBudgetNeg, "budget_neg")
+
+    var badBudgetTokens = baseCp.copy()
+    badBudgetTokens["budget"]["inferencesUsed"] = %1
+    badBudgetTokens["budget"]["tokensUsed"]["promptTokens"] = %20
+    badBudgetTokens["budget"]["tokensUsed"]["completionTokens"] = %10
+    badBudgetTokens["budget"]["tokensUsed"]["totalTokens"] = %999
+    expectInconsistent(badBudgetTokens, "budget_tokens")
+
+    var badBudgetUnder = baseCp.copy()
+    badBudgetUnder["budget"]["stepsUsed"] = %1 # Only 1 step used, yet 3 steps claimed verified!
+    expectInconsistent(badBudgetUnder, "budget_under_verified")
+
+    # 12b. Tampered verifiedSteps: claiming `verify_report` verified without execution evidence, or skipping prerequisite
+    var badVerifiedExtra = baseCp.copy()
+    badVerifiedExtra["verifiedSteps"].add(%"verify_report")
+    expectInconsistent(badVerifiedExtra, "verified_extra")
+
+    var badVerifiedOrder = baseCp.copy()
+    badVerifiedOrder["verifiedSteps"] = %*["write_report"]
+    expectInconsistent(badVerifiedOrder, "verified_missing_prereq")
+
+    # 12c. Tampered artifact references & input drift on disk
+    var badArtifactsMissingEntry = baseCp.copy()
+    badArtifactsMissingEntry["artifacts"] = newJArray() # Stripped artifact refs while verified attempts reference files!
+    expectInconsistent(badArtifactsMissingEntry, "artifacts_stripped")
+
+    var badArtifactProducer = baseCp.copy()
+    badArtifactProducer["artifacts"][0]["producerActionId"] = %"act_forged_999"
+    expectInconsistent(badArtifactProducer, "artifact_forged_producer")
+
+    # Alter `service.json` on disk after export -> `config_sha256` check catches drift BEFORE any tool runs!
+    let originalServiceContent = readFile(workdir / "service.json")
+    writeFile(workdir / "service.json", pretty(%*{"schemaVersion": 1, "mode": "production"}))
+    expectInconsistent(baseCp, "disk_input_sha256_drift")
+    writeFile(workdir / "service.json", originalServiceContent)
+
+    # 12d. Permissions remain strictly those of the RESUMING environment (never inherited from permissive exporter!)
+    var strictToolsSeq = newServiceDiagnosticTools(workdir, resCounters)
+    for i in 0 ..< strictToolsSeq.len:
+      if strictToolsSeq[i].name == "readDiagnosticFile":
+        strictToolsSeq[i].securityLevel = secAlways
+        strictToolsSeq[i].permissions.incl(tpRequiresConfirmation)
+
+    var confirmPrompted = 0
+    let strictResumer = newOfflineAgent(
+      "StrictSecurityResumer",
+      tools = newToolRegistry(strictToolsSeq),
+      config = cfg,
+      security = true,
+      confirmationHandler = proc(ag: Agent, tName: string, args: JsonNode, reason: string): Future[bool] {.async.} =
+        inc confirmPrompted
+        return false
+    )
+    let deniedResume = waitFor strictResumer.resumeFromCheckpoint(validCpPath, procReg, workdir)
+    check strictResumer.security == true
+    check confirmPrompted == 1
+    check deniedResume.status == tosFailed
+    check deniedResume.errorKind == ekSecurity
+    check resCounters.readCalls == 0
+    check resCounters.writeCalls == 0
+
+  test "13. [Revue Point 5 — Repli hors compétence] Provider outage at the exact moment policy receives unknown format suspends explicitly conserving observation & budget":
+    let workdir = makeTempWorkdir("fallback_on_unknown_format")
+    defer:
+      if dirExists(workdir): removeDir(workdir)
+
+    let unknownPayload = $(%*{
+      "schemaVersion": 2,
+      "legacyProfile": {"modeHint": "custom_alpha"}
+    })
+    writeFile(workdir / "service.json", unknownPayload)
+
+    var cfg = defaultConfig()
+    cfg.enableTracing = false
+    cfg.workspaceRoot = workdir
+
+    let counters = newServiceDiagnosticCounters()
+    let reg = newToolRegistry(newServiceDiagnosticTools(workdir, counters))
+
+    # Call #1 succeeds (`readDiagnosticFile("service.json")`, consuming 1 inference and 63 tokens).
+    # `read_config` records `format_status = "unknown"` + `config_raw` + `config_sha256`.
+    # Call #2 is invoked AT THE EXACT MOMENT `LLMProcedurePolicy` receives the unknown format observation -> fails with 503!
+    let prov = ScriptedTaskProvider(
+      failAtCall: 2,
+      options: defaultGenerationOptions(),
+      scriptedMessages: @[
+        Message(
+          role: Role.Assistant,
+          content: "Read service.json to inspect its schema.",
+          toolCalls: @[
+            ToolCall(
+              id: "llm_unknown_tc_1",
+              name: "readDiagnosticFile",
+              arguments: $(%*{"filePath": "service.json"})
+            )
+          ],
+          usage: TokenUsage(promptTokens: 42, completionTokens: 21, totalTokens: 63)
+        )
+      ]
+    )
+
+    let agent = newAgent("HybridOutOfCompetence", provider = prov, tools = reg, config = cfg)
+    let procedure = newServiceDiagnosticProcedure(baseDir = workdir, expectedMode = "test")
+    let hybrid = newHybridFallbackPolicy(newLLMProcedurePolicy(), newDeterministicPolicy())
+
+    let res = waitFor agent.runTask(procedure = procedure, policy = hybrid)
+
+    # Verify Call #2 literally received the `"format_status":"unknown"` observation before failing!
+    check prov.calls == 2
+    check prov.seenPrompts.len == 2
+    check "\"format_status\":\"unknown\"" in prov.seenPrompts[1]
+
+    # Verify explicit suspension after fallback to `DeterministicPolicy`
+    check res.fallbackTriggered == true
+    check res.status == tosSuspended
+    check res.state.policyId == "deterministic"
+    check res.state.suspension.isSome
+    let susp = res.state.suspension.get()
+    check susp.code == "unknown_service_format"
+    check susp.stepName == "compare_mode"
+    check susp.inputRef == "service.json"
+    check susp.data["rawContent"].getStr() == unknownPayload
+    check susp.data["issue"].getStr() == "unsupported_schema_version"
+
+    # Verify full conservation of acquired observation
+    let finalView = res.state.toView()
+    check res.state.verifiedSteps == @["read_config"]
+    check finalView.getObservationStr("config_ref") == "service.json"
+    check finalView.getObservationStr("config_raw") == unknownPayload
+    check finalView.getObservationStr("config_sha256") == sha256Hex(unknownPayload)
+    check finalView.getObservationStr("format_status") == "unknown"
+
+    # Verify full conservation of consumed budget across policy fallback & suspension
+    check res.state.budget.inferencesUsed == 1
+    check res.state.budget.tokensUsed.promptTokens == 42
+    check res.state.budget.tokensUsed.completionTokens == 21
+    check res.state.budget.tokensUsed.totalTokens == 63
+    check res.state.budget.toolCallsUsed == 1
+    check counters.readCalls == 1
+    check counters.writeCalls == 0
+    check not fileExists(workdir / "report.json")

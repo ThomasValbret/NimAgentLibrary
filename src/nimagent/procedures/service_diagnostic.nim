@@ -10,7 +10,7 @@
 ##      between mission completion (`tosCompleted`) and business check status
 ##      (`bcsPassed` vs `bcsFailed`).
 
-import std/[json, options, os, strutils]
+import std/[json, options, os, pathnorm, strutils, tables]
 import ../utils/async_compat
 import ../core/security
 import ../core/procedure
@@ -42,12 +42,16 @@ proc buildDiagnosticReportPayload*(
   configFile: string = "service.json"
 ): JsonNode =
   let cfgRef = view.getObservationStr("config_ref", configFile)
+  let cfgSha256 = view.getObservationStr("config_sha256", "")
   let expectedMode = view.getObservationStr("expected_mode", "test")
   let observedMode = view.getObservationStr("observed_mode", "")
   let matches = view.getObservationBool("mode_matches", false)
   %*{
     "schemaVersion": 1,
+    "taskId": view.taskId,
+    "procedureId": view.procedureId,
     "serviceConfigRef": cfgRef,
+    "serviceConfigSha256": cfgSha256,
     "expectedMode": expectedMode,
     "observedMode": observedMode,
     "modeMatches": matches,
@@ -55,10 +59,54 @@ proc buildDiagnosticReportPayload*(
     "missionStatus": "diagnostic_complete"
   }
 
+proc reportMatchesCurrentTaskAndInputs*(
+  diskNode: JsonNode,
+  view: TaskStateView,
+  configFile: string,
+  expectedModeDefault: string
+): tuple[ok: bool, reason: string] =
+  if diskNode == nil or diskNode.kind != JObject:
+    return (false, "Report root must be a JSON object.")
+  if diskNode{"schemaVersion"}.getInt(0) != 1:
+    return (false, "Report schemaVersion mismatch.")
+  if view.taskId.len == 0 or diskNode{"taskId"}.getStr("") != view.taskId:
+    return (
+      false,
+      "Report taskId '" & diskNode{"taskId"}.getStr("") &
+      "' does not match current task '" & view.taskId & "'."
+    )
+  if diskNode{"procedureId"}.getStr("") != view.procedureId:
+    return (false, "Report procedureId mismatch.")
+  let expCfg = view.getObservationStr("config_ref", configFile)
+  if diskNode{"serviceConfigRef"}.getStr("") != expCfg:
+    return (false, "Report serviceConfigRef mismatch.")
+  let expSha256 = view.getObservationStr("config_sha256", "")
+  if expSha256.len == 0 or diskNode{"serviceConfigSha256"}.getStr("") != expSha256:
+    return (
+      false,
+      "Report serviceConfigSha256 '" & diskNode{"serviceConfigSha256"}.getStr("") &
+      "' does not match current input fingerprint '" & expSha256 & "'."
+    )
+  let expMode = view.getObservationStr("expected_mode", expectedModeDefault)
+  if diskNode{"expectedMode"}.getStr("") != expMode:
+    return (false, "Report expectedMode mismatch.")
+  let obsMode = view.getObservationStr("observed_mode", "")
+  if diskNode{"observedMode"}.getStr("") != obsMode:
+    return (false, "Report observedMode mismatch.")
+  let obsMatches = view.getObservationBool("mode_matches", false)
+  if not diskNode.hasKey("modeMatches") or diskNode["modeMatches"].kind != JBool or
+     diskNode["modeMatches"].getBool() != obsMatches:
+    return (false, "Report modeMatches mismatch.")
+  if not diskNode.hasKey("businessCheckPassed") or diskNode["businessCheckPassed"].kind != JBool or
+     diskNode["businessCheckPassed"].getBool() != obsMatches:
+    return (false, "Report businessCheckPassed mismatch.")
+  return (true, "")
+
 proc newServiceDiagnosticTools*(
   baseDir: string,
   counters: ServiceDiagnosticCounters = nil,
-  afterWriteStartedHook: proc(absPath: string) {.closure.} = nil
+  afterWriteStartedHook: proc(absPath: string) {.closure.} = nil,
+  beforeWriteDiskHook: proc(absPath: string) {.closure.} = nil
 ): seq[Tool] =
   ## Registers workspace-scoped diagnostic file tools sharing the common security,
   ## permission, JSON Schema, hook, and journal pipeline (`secStandard`).
@@ -132,6 +180,8 @@ proc newServiceDiagnosticTools*(
         inc counters.writeCalls
         counters.writePaths.add(relPath)
       try:
+        if beforeWriteDiskHook != nil:
+          beforeWriteDiskHook(absPath)
         let pDir = parentDir(absPath)
         if pDir.len > 0 and not dirExists(pDir):
           createDir(pDir)
@@ -182,88 +232,64 @@ proc newServiceDiagnosticProcedure*(
       if raw.startsWith("Error:"):
         return failCheckOutcome("Failed to read '" & configFile & "': " & raw)
 
-      var parsed: JsonNode
-      try:
-        parsed = parseJson(raw)
-      except CatchableError as e:
-        return suspendCheckOutcome(
-          code = "unknown_service_format",
-          reason = "Fixture '" & configFile & "' is not valid JSON (" & e.msg & "); deterministic parser cannot interpret it.",
-          inputRef = configFile,
-          observations = %*{
-            "config_ref": configFile,
-            "config_read_action_id": att.actionId,
-            "format_status": "unknown"
-          },
-          data = %*{
-            "inputRef": configFile,
-            "rawContent": raw,
-            "issue": "invalid_json"
-          }
-        )
-
-      if parsed == nil or parsed.kind != JObject:
-        return suspendCheckOutcome(
-          code = "unknown_service_format",
-          reason = "Fixture '" & configFile & "' must be a JSON object containing string field 'mode'.",
-          inputRef = configFile,
-          observations = %*{
-            "config_ref": configFile,
-            "config_read_action_id": att.actionId,
-            "format_status": "unknown"
-          },
-          data = %*{
-            "inputRef": configFile,
-            "rawContent": raw,
-            "issue": "non_object_root"
-          }
-        )
-
-      if parsed.hasKey("schemaVersion"):
-        if parsed["schemaVersion"].kind != JInt or parsed["schemaVersion"].getInt() != 1:
-          return suspendCheckOutcome(
-            code = "unknown_service_format",
-            reason = "Unsupported schemaVersion in '" & configFile & "'; deterministic procedure only supports schemaVersion=1.",
-            inputRef = configFile,
-            observations = %*{
-              "config_ref": configFile,
-              "config_read_action_id": att.actionId,
-              "format_status": "unknown"
-            },
-            data = %*{
-              "inputRef": configFile,
-              "rawContent": raw,
-              "issue": "unsupported_schema_version"
-            }
-          )
-
-      if not parsed.hasKey("mode") or parsed["mode"].kind != JString or parsed["mode"].getStr().strip().len == 0:
-        return suspendCheckOutcome(
-          code = "unknown_service_format",
-          reason = "Fixture '" & configFile & "' lacks a recognized non-empty string 'mode' field; external interpretation required.",
-          inputRef = configFile,
-          observations = %*{
-            "config_ref": configFile,
-            "config_read_action_id": att.actionId,
-            "format_status": "unknown"
-          },
-          data = %*{
-            "inputRef": configFile,
-            "rawContent": raw,
-            "issue": "missing_or_invalid_mode"
-          }
-        )
-
-      let modeVal = parsed["mode"].getStr()
+      let cfgSha256 = sha256Hex(raw)
       var artifactIds: seq[string] = @[]
       if att.artifactId.len > 0:
         artifactIds.add(att.artifactId)
 
+      proc unknownFormatOutcome(issue, reason: string): StepCheckOutcome =
+        passOutcome(
+          detail = "Read '" & configFile & "' (format_status=unknown, issue=" & issue & ").",
+          observations = %*{
+            "config_raw": raw,
+            "config_ref": configFile,
+            "config_sha256": cfgSha256,
+            "config_read_action_id": att.actionId,
+            "config_artifact_id": att.artifactId,
+            "format_status": "unknown",
+            "format_suspend_code": "unknown_service_format",
+            "format_issue": issue,
+            "format_reason": reason
+          },
+          fileRefs = @[configFile],
+          artifactIds = artifactIds
+        )
+
+      var parsed: JsonNode
+      try:
+        parsed = parseJson(raw)
+      except CatchableError as e:
+        return unknownFormatOutcome(
+          "invalid_json",
+          "Fixture '" & configFile & "' is not valid JSON (" & e.msg & "); deterministic parser cannot interpret it."
+        )
+
+      if parsed == nil or parsed.kind != JObject:
+        return unknownFormatOutcome(
+          "non_object_root",
+          "Fixture '" & configFile & "' must be a JSON object containing string field 'mode'."
+        )
+
+      if parsed.hasKey("schemaVersion"):
+        if parsed["schemaVersion"].kind != JInt or parsed["schemaVersion"].getInt() != 1:
+          return unknownFormatOutcome(
+            "unsupported_schema_version",
+            "Unsupported schemaVersion in '" & configFile & "'; deterministic procedure only supports schemaVersion=1."
+          )
+
+      if not parsed.hasKey("mode") or parsed["mode"].kind != JString or parsed["mode"].getStr().strip().len == 0:
+        return unknownFormatOutcome(
+          "missing_or_invalid_mode",
+          "Fixture '" & configFile & "' lacks a recognized non-empty string 'mode' field; external interpretation required."
+        )
+
+      let modeVal = parsed["mode"].getStr()
       passOutcome(
         detail = "Read '" & configFile & "' and extracted mode='" & modeVal & "'.",
         observations = %*{
           "config_raw": raw,
           "config_ref": configFile,
+          "config_sha256": cfgSha256,
           "config_read_action_id": att.actionId,
           "config_artifact_id": att.artifactId,
           "format_status": "recognized",
@@ -314,11 +340,8 @@ proc newServiceDiagnosticProcedure*(
         if not fileExists(absReport):
           return none(StepCheckOutcome)
         let diskNode = parseJson(readFile(absReport))
-        if diskNode.kind == JObject and
-           diskNode{"expectedMode"}.getStr("") == view.getObservationStr("expected_mode", expectedMode) and
-           diskNode{"observedMode"}.getStr("") == view.getObservationStr("observed_mode") and
-           diskNode.hasKey("modeMatches") and
-           diskNode["modeMatches"].getBool() == view.getObservationBool("mode_matches"):
+        let verdict = reportMatchesCurrentTaskAndInputs(diskNode, view, configFile, expectedMode)
+        if verdict.ok:
           return some(passOutcome(
             detail = "Passively reconciled report '" & reportFile & "' from disk after interrupted write action '" & act.actionId & "'.",
             observations = %*{
@@ -397,26 +420,14 @@ proc newServiceDiagnosticProcedure*(
       except CatchableError as e:
         return failCheckOutcome("Report '" & reportFile & "' is not valid JSON: " & e.msg)
 
-      let expCfg = view.getObservationStr("config_ref", configFile)
+      let targetReport = view.getObservationStr("report_ref", reportFile)
+      let verdict = reportMatchesCurrentTaskAndInputs(parsed, view, configFile, expectedMode)
+      if not verdict.ok:
+        return failCheckOutcome("Report '" & targetReport & "' verification failed: " & verdict.reason)
+
       let expMode = view.getObservationStr("expected_mode", expectedMode)
       let obsMode = view.getObservationStr("observed_mode")
       let obsMatches = view.getObservationBool("mode_matches")
-      let targetReport = view.getObservationStr("report_ref", reportFile)
-
-      if parsed.kind != JObject:
-        return failCheckOutcome("Report '" & targetReport & "' root must be a JSON object.")
-      if parsed{"serviceConfigRef"}.getStr("") != expCfg:
-        return failCheckOutcome("Report serviceConfigRef mismatch.")
-      if parsed{"expectedMode"}.getStr("") != expMode:
-        return failCheckOutcome("Report expectedMode mismatch.")
-      if parsed{"observedMode"}.getStr("") != obsMode:
-        return failCheckOutcome("Report observedMode mismatch.")
-      if not parsed.hasKey("modeMatches") or parsed["modeMatches"].kind != JBool or
-         parsed["modeMatches"].getBool() != obsMatches:
-        return failCheckOutcome("Report modeMatches mismatch.")
-      if not parsed.hasKey("businessCheckPassed") or parsed["businessCheckPassed"].kind != JBool or
-         parsed["businessCheckPassed"].getBool() != obsMatches:
-        return failCheckOutcome("Report businessCheckPassed mismatch.")
 
       let detail =
         if obsMatches:
@@ -454,5 +465,55 @@ proc newServiceDiagnosticProcedure*(
       passOutcome(
         detail = "Diagnostic procedure '" & ServiceDiagnosticProcedureId & "' verified with report '" & repRef & "'.",
         businessPassed = some(matches)
-      )
+      ),
+    validateState = proc(view: TaskStateView, resumeDir: string): Option[string] =
+      if view.isStepVerified("verify_report"):
+        for req in ["read_config", "compare_mode", "write_report"]:
+          if not view.isStepVerified(req):
+            return some("Step 'verify_report' is marked verified without prerequisite '" & req & "'.")
+        if not view.getObservationBool("report_verified"):
+          return some("Step 'verify_report' is marked verified, but observation 'report_verified' is false.")
+
+      if view.isStepVerified("write_report"):
+        for req in ["read_config", "compare_mode"]:
+          if not view.isStepVerified(req):
+            return some("Step 'write_report' is marked verified without prerequisite '" & req & "'.")
+        let repRef = view.getObservationStr("report_ref")
+        if repRef.len == 0:
+          return some("Step 'write_report' is marked verified, but 'report_ref' observation is empty.")
+        let repKey = "file:" & normalizePath(repRef)
+        if not view.artifacts.hasKey(repKey) or not view.artifacts[repKey].required:
+          return some("Step 'write_report' is marked verified, but required artifact '" & repKey & "' is missing.")
+
+      if view.isStepVerified("compare_mode"):
+        if not view.isStepVerified("read_config"):
+          return some("Step 'compare_mode' is marked verified without prerequisite 'read_config'.")
+        if view.getObservationStr("format_status") != "recognized":
+          return some("Step 'compare_mode' cannot be verified when format_status != 'recognized'.")
+        if not view.getObservationBool("comparison_done") or view.getObservationStr("observed_mode").len == 0:
+          return some("Step 'compare_mode' is missing comparison observations ('comparison_done' / 'observed_mode').")
+
+      if view.isStepVerified("read_config"):
+        let cfgRef = view.getObservationStr("config_ref")
+        let fmtStatus = view.getObservationStr("format_status")
+        let cfgSha256 = view.getObservationStr("config_sha256")
+        if cfgRef.len == 0 or fmtStatus notin ["recognized", "unknown"] or cfgSha256.len == 0:
+          return some("Step 'read_config' is missing required config_ref / format_status / config_sha256 observations.")
+        let cfgKey = "file:" & normalizePath(cfgRef)
+        if not view.artifacts.hasKey(cfgKey) or not view.artifacts[cfgKey].required:
+          return some("Step 'read_config' is marked verified, but required artifact '" & cfgKey & "' is missing.")
+        if resumeDir.strip().len > 0:
+          try:
+            let absCfg = resolveSafeRelativePath(resumeDir, cfgRef)
+            if fileExists(absCfg):
+              let diskSha256 = sha256Hex(readFile(absCfg))
+              if diskSha256 != cfgSha256:
+                return some(
+                  "Input artifact '" & cfgRef & "' SHA-256 mismatch on resume (checkpoint=" &
+                  cfgSha256 & ", disk=" & diskSha256 & ")."
+                )
+          except CatchableError as e:
+            return some("Failed validating input artifact '" & cfgRef & "': " & e.msg)
+
+      return none(string)
   )

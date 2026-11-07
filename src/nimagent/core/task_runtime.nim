@@ -56,7 +56,40 @@ proc syncTaskStateToSession(agent: Agent, state: TaskState) =
   agent.session.workingMemory.structuredFacts["verified_steps"] = state.verifiedSteps.join(",")
   if state.primaryArtifactRef.len > 0:
     agent.session.workingMemory.structuredFacts["primary_artifact"] = state.primaryArtifactRef
+  agent.session.workingMemory.structuredFacts["task_state_json"] =
+    $taskStateToCheckpointJson(state, (if agent != nil: agent.journal else: nil))
   agent.session.persistWorkingMemory()
+
+proc recoverTaskState*(
+  agent: Agent,
+  procedure: Procedure,
+  baseDir: string = ""
+): Option[TaskState] =
+  ## Recovers the last durably persisted `TaskState` snapshot from `agent.session.workingMemory`
+  ## (e.g. after an abrupt OS crash on `FileStorageBackend`), preserving `taskId`,
+  ## `verifiedSteps`, `observations` (including input fingerprints), and `TaskBudget`.
+  if agent == nil or agent.session == nil or procedure == nil:
+    return none(TaskState)
+  if not agent.session.workingMemory.structuredFacts.hasKey("task_state_json"):
+    return none(TaskState)
+  let raw = agent.session.workingMemory.structuredFacts["task_state_json"]
+  if raw.strip().len == 0:
+    return none(TaskState)
+  try:
+    let node = parseJson(raw)
+    if node{"procedureId"}.getStr("") != procedure.id:
+      return none(TaskState)
+    let reg = newProcedureRegistry([procedure])
+    let (_, restoredState, _) = validateAndLoadCheckpoint(
+      node = node,
+      procedures = reg,
+      tools = agent.tools,
+      resumeBaseDir = baseDir,
+      storage = agent.storage
+    )
+    return some(restoredState)
+  except CatchableError:
+    return none(TaskState)
 
 proc applyStepCheckOutcome(
   agent: Agent,
@@ -334,8 +367,12 @@ proc runTask*(
       effectiveFallback = hp.fallback
 
   let defaultMaxSteps = if agent.config.maxSteps > 0: max(12, agent.config.maxSteps) else: 24
+  var recoveredOpt = none(TaskState)
+  if state == nil and agent.journal != nil and agent.journal.indeterminateActions().len > 0:
+    recoveredOpt = recoverTaskState(agent, procedure, agent.config.workspaceRoot)
   let activeState =
     if state != nil: state
+    elif recoveredOpt.isSome: recoveredOpt.get()
     else: newTaskState(
       procedure = procedure,
       policyId = activePolicy.id,
@@ -383,6 +420,9 @@ proc runTask*(
                 activeState.stepAttempts[i].verified = true
                 foundAttempt = true
             if not foundAttempt:
+              let recRelPath =
+                if outcome.fileRefs.len > 0: outcome.fileRefs[0]
+                else: ""
               activeState.stepAttempts.add(StepAttemptRecord(
                 stepName: step.name,
                 actionId: act.actionId,
@@ -392,9 +432,12 @@ proc runTask*(
                 decisionSource: activeState.activeSource,
                 state: asReconciled,
                 rawOutput: outcome.detail,
+                relativePath: recRelPath,
                 verified: true,
                 timestampMs: nowUnixMs()
               ))
+            if activeState.budget.stepsUsed < activeState.budget.maxSteps:
+              inc activeState.budget.stepsUsed
             markStepVerifiedInState(activeState, step.name)
             agent.journal.markActionReconciled(act.actionId, outcome.detail, runId = runId)
             discard agent.journal.emitEvent(

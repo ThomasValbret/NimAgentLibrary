@@ -76,6 +76,9 @@ proc countWriteActionsInJournal(j: ExecutionJournal): int =
 proc main() {.async.} =
   var parcours = "offline"
   var workdir = getTempDir() / "nimagent_deterministic_demo"
+  var checkpointOverride = ""
+  var sessionId = "sess_crash_write"
+  var holdMs = 350
   var modeVal = "test"
   var unknownFormat = false
   var skipInit = false
@@ -86,6 +89,11 @@ proc main() {.async.} =
       case key.toLowerAscii()
       of "parcours", "p": parcours = val.toLowerAscii()
       of "workdir", "w": workdir = val
+      of "checkpoint", "c": checkpointOverride = val
+      of "session", "s": sessionId = val
+      of "hold-ms":
+        try: holdMs = max(10, parseInt(val))
+        except ValueError: discard
       of "mode-value", "mode": modeVal = val
       of "unknown-format": unknownFormat = (val.len == 0 or val.toLowerAscii() in ["1", "true", "yes"])
       of "skip-init": skipInit = (val.len == 0 or val.toLowerAscii() in ["1", "true", "yes"])
@@ -177,7 +185,7 @@ proc main() {.async.} =
 
     # Stop cleanly right after `write_report` and BEFORE `verify_report`
     let res = await agent.runProcedure(procedure, stopAfterStep = "write_report")
-    let cpPath = workdir / "checkpoint.json"
+    let cpPath = if checkpointOverride.len > 0: checkpointOverride else: workdir / "checkpoint.json"
     agent.exportTaskCheckpoint(res.state, cpPath)
 
     let outJson = %*{
@@ -200,7 +208,7 @@ proc main() {.async.} =
     let agent = newOfflineAgent("DiagResumer", tools = reg, config = cfg)
     let procedure = newServiceDiagnosticProcedure(baseDir = workdir, expectedMode = "test")
     let procReg = newProcedureRegistry([procedure])
-    let cpPath = workdir / "checkpoint.json"
+    let cpPath = if checkpointOverride.len > 0: checkpointOverride else: workdir / "checkpoint.json"
 
     let res = await agent.resumeFromCheckpoint(
       checkpointPath = cpPath,
@@ -227,7 +235,7 @@ proc main() {.async.} =
       if dirExists(workdir): removeDir(workdir)
       writeFixture(workdir, modeVal, false)
 
-    let store = newFileStorageBackend(workdir / "durable_store", "sess_crash_write", syncPolicy = sspFsync)
+    let store = newFileStorageBackend(workdir / "durable_store", sessionId, syncPolicy = sspFsync)
     let counters = newServiceDiagnosticCounters()
     let crashHook = proc(absPath: string) =
       # Crash OS process abruptly right after bytes hit disk, BEFORE `jekToolCompleted` is logged!
@@ -240,6 +248,46 @@ proc main() {.async.} =
       enablePassiveWriteReconcile = true
     )
     discard await agent.runProcedure(procedure)
+
+  of "crash-before-write":
+    if not skipInit:
+      if dirExists(workdir): removeDir(workdir)
+      writeFixture(workdir, modeVal, false)
+
+    let store = newFileStorageBackend(workdir / "durable_store", sessionId, syncPolicy = sspFsync)
+    let counters = newServiceDiagnosticCounters()
+    let crashBeforeHook = proc(absPath: string) =
+      # Crash OS process right after `jekToolStarted` was fsynced, BEFORE overwriting any existing `report.json`!
+      c_exit(44)
+    let reg = newToolRegistry(newServiceDiagnosticTools(workdir, counters, beforeWriteDiskHook = crashBeforeHook))
+    let agent = newOfflineAgent("CrashBeforeWriteWorker", tools = reg, config = cfg, storage = store)
+    let procedure = newServiceDiagnosticProcedure(
+      baseDir = workdir,
+      expectedMode = "test",
+      enablePassiveWriteReconcile = true
+    )
+    discard await agent.runProcedure(procedure)
+
+  of "hold-lock-after-crash":
+    try:
+      let store = newFileStorageBackend(workdir / "durable_store", sessionId, syncPolicy = sspFsync)
+      os.sleep(holdMs)
+      let outJson = %*{
+        "processId": getCurrentProcessId(),
+        "acquired": true,
+        "recoveredStaleLock": store.lastRecovery.recoveredStaleLock,
+        "recordsLoaded": store.lastRecovery.recordsLoaded
+      }
+      store.close()
+      echo($outJson)
+    except StorageError as e:
+      let outJson = %*{
+        "processId": getCurrentProcessId(),
+        "acquired": false,
+        "error": e.msg
+      }
+      echo($outJson)
+      quit(11)
 
   of "crash-mid-unprobeable":
     createDir(workdir)

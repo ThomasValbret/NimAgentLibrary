@@ -186,6 +186,7 @@ type
     goal*: string
     steps*: seq[ProcedureStep]
     globalVerify*: proc(view: TaskStateView): StepCheckOutcome {.closure.}
+    validateState*: proc(view: TaskStateView, baseDir: string): Option[string] {.closure.}
 
   ProcedureRegistry* = ref object
     procedures*: OrderedTable[string, Procedure]
@@ -239,6 +240,83 @@ var globalTaskCounter {.threadvar.}: int
 proc generateTaskId(): string =
   inc globalTaskCounter
   "task_" & $nowUnixMs() & "_" & $globalTaskCounter
+
+const Sha256K: array[64, uint32] = [
+  0x428a2f98'u32, 0x71374491'u32, 0xb5c0fbcf'u32, 0xe9b5dba5'u32,
+  0x3956c25b'u32, 0x59f111f1'u32, 0x923f82a4'u32, 0xab1c5ed5'u32,
+  0xd807aa98'u32, 0x12835b01'u32, 0x243185be'u32, 0x550c7dc3'u32,
+  0x72be5d74'u32, 0x80deb1fe'u32, 0x9bdc06a7'u32, 0xc19bf174'u32,
+  0xe49b69c1'u32, 0xefbe4786'u32, 0x0fc19dc6'u32, 0x240ca1cc'u32,
+  0x2de92c6f'u32, 0x4a7484aa'u32, 0x5cb0a9dc'u32, 0x76f988da'u32,
+  0x983e5152'u32, 0xa831c66d'u32, 0xb00327c8'u32, 0xbf597fc7'u32,
+  0xc6e00bf3'u32, 0xd5a79147'u32, 0x06ca6351'u32, 0x14292967'u32,
+  0x27b70a85'u32, 0x2e1b2138'u32, 0x4d2c6dfc'u32, 0x53380d13'u32,
+  0x650a7354'u32, 0x766a0abb'u32, 0x81c2c92e'u32, 0x92722c85'u32,
+  0xa2bfe8a1'u32, 0xa81a664b'u32, 0xc24b8b70'u32, 0xc76c51a3'u32,
+  0xd192e819'u32, 0xd6990624'u32, 0xf40e3585'u32, 0x106aa070'u32,
+  0x19a4c116'u32, 0x1e376c08'u32, 0x2748774c'u32, 0x34b0bcb5'u32,
+  0x391c0cb3'u32, 0x4ed8aa4a'u32, 0x5b9cca4f'u32, 0x682e6ff3'u32,
+  0x748f82ee'u32, 0x78a5636f'u32, 0x84c87814'u32, 0x8cc70208'u32,
+  0x90befffa'u32, 0xa4506ceb'u32, 0xbef9a3f7'u32, 0xc67178f2'u32
+]
+
+proc rotr32(x: uint32, n: uint32): uint32 {.inline.} =
+  (x shr n) or (x shl (32'u32 - n))
+
+proc sha256Hex*(data: string): string =
+  ## Pure-Nim FIPS 180-4 SHA-256 hex digest for portable artifact/input fingerprinting.
+  var h0 = 0x6a09e667'u32
+  var h1 = 0xbb67ae85'u32
+  var h2 = 0x3c6ef372'u32
+  var h3 = 0xa54ff53a'u32
+  var h4 = 0x510e527f'u32
+  var h5 = 0x9b05688c'u32
+  var h6 = 0x1f83d9ab'u32
+  var h7 = 0x5be0cd19'u32
+
+  let bitLen = uint64(data.len) * 8'u64
+  var msg = newSeq[byte](data.len + 1)
+  for i in 0 ..< data.len:
+    msg[i] = byte(ord(data[i]))
+  msg[data.len] = 0x80'u8
+  while (msg.len mod 64) != 56:
+    msg.add(0'u8)
+  for shift in countdown(56, 0, 8):
+    msg.add(byte((bitLen shr uint64(shift)) and 0xff'u64))
+
+  var w: array[64, uint32]
+  var chunkIdx = 0
+  while chunkIdx < msg.len:
+    for i in 0 ..< 16:
+      let base = chunkIdx + i * 4
+      w[i] = (uint32(msg[base]) shl 24) or
+             (uint32(msg[base + 1]) shl 16) or
+             (uint32(msg[base + 2]) shl 8) or
+             uint32(msg[base + 3])
+    for i in 16 ..< 64:
+      let s0 = rotr32(w[i - 15], 7) xor rotr32(w[i - 15], 18) xor (w[i - 15] shr 3)
+      let s1 = rotr32(w[i - 2], 17) xor rotr32(w[i - 2], 19) xor (w[i - 2] shr 10)
+      w[i] = w[i - 16] + s0 + w[i - 7] + s1
+
+    var a = h0; var b = h1; var c = h2; var d = h3
+    var e = h4; var f = h5; var g = h6; var h = h7
+    for i in 0 ..< 64:
+      let s1 = rotr32(e, 6) xor rotr32(e, 11) xor rotr32(e, 25)
+      let ch = (e and f) xor ((not e) and g)
+      let temp1 = h + s1 + ch + Sha256K[i] + w[i]
+      let s0 = rotr32(a, 2) xor rotr32(a, 13) xor rotr32(a, 22)
+      let maj = (a and b) xor (a and c) xor (b and c)
+      let temp2 = s0 + maj
+      h = g; g = f; f = e; e = d + temp1
+      d = c; c = b; b = a; a = temp1 + temp2
+
+    h0 += a; h1 += b; h2 += c; h3 += d
+    h4 += e; h5 += f; h6 += g; h7 += h
+    chunkIdx += 64
+
+  result = newStringOfCap(64)
+  for word in [h0, h1, h2, h3, h4, h5, h6, h7]:
+    result.add(toHex(BiggestInt(word), 8).toLowerAscii())
 
 # ── ProviderResolver Base & Static Implementation (Section 7 Extension Point) ──
 
@@ -506,14 +584,16 @@ proc newProcedure*(
   goal: string,
   steps: seq[ProcedureStep],
   version: int = 1,
-  globalVerify: proc(view: TaskStateView): StepCheckOutcome {.closure.} = nil
+  globalVerify: proc(view: TaskStateView): StepCheckOutcome {.closure.} = nil,
+  validateState: proc(view: TaskStateView, baseDir: string): Option[string] {.closure.} = nil
 ): Procedure =
   Procedure(
     id: id,
     version: max(1, version),
     goal: goal,
     steps: steps,
-    globalVerify: globalVerify
+    globalVerify: globalVerify,
+    validateState: validateState
   )
 
 proc findStep*(procedure: Procedure, stepName: string): Option[ProcedureStep] =
@@ -730,6 +810,29 @@ method decide*(
       )
 
   # 4. Remaining steps cannot proceed deterministically -> suspend with actionable context!
+  if view.getObservationStr("format_status") == "unknown":
+    let cfgRef = view.getObservationStr("config_ref", "")
+    let rawCfg = view.getObservationStr("config_raw", "")
+    let issue = view.getObservationStr("format_issue", "unknown")
+    let reason = view.getObservationStr(
+      "format_reason",
+      "Observed input format in '" & cfgRef & "' is outside deterministic competence; external interpretation required."
+    )
+    return decideSuspend(
+      code = view.getObservationStr("format_suspend_code", "unknown_service_format"),
+      reason = reason,
+      stepName = (if pendingNames.len > 0: pendingNames[0] else: ""),
+      inputRef = cfgRef,
+      artifactId = view.getObservationStr("config_artifact_id", ""),
+      data = %*{
+        "inputRef": cfgRef,
+        "rawContent": rawCfg,
+        "issue": issue
+      },
+      policyId = policy.id,
+      source = dsDeterministic
+    )
+
   return decideSuspend(
     code = "no_applicable_deterministic_step",
     reason = "Deterministic policy cannot advance remaining steps (" & pendingNames.join(", ") &
@@ -998,35 +1101,43 @@ proc exportTaskCheckpointFile*(
   writeFile(tmpPath, payload.pretty() & "\n")
   moveFile(tmpPath, filepath)
 
-proc parseActionStateStr(s: string): ActionState =
+proc parseActionStateStrict(s: string): ActionState =
   for st in ActionState:
     if $st == s:
       return st
-  return asRequested
+  raiseCheckpointError(ckInconsistentState, "Invalid ActionState '" & s & "' in checkpoint.")
 
-proc parseDecisionSourceStr(s: string): DecisionSource =
+proc parseDecisionSourceStrict(s: string): DecisionSource =
   for ds in DecisionSource:
     if $ds == s:
       return ds
-  return dsDeterministic
+  raiseCheckpointError(ckInconsistentState, "Invalid DecisionSource '" & s & "' in checkpoint.")
 
-proc parseOutcomeStatusStr(s: string): TaskOutcomeStatus =
+proc parseOutcomeStatusStrict(s: string): TaskOutcomeStatus =
   for st in TaskOutcomeStatus:
     if $st == s:
       return st
-  return tosSuspended
+  raiseCheckpointError(ckInconsistentState, "Invalid TaskOutcomeStatus '" & s & "' in checkpoint.")
 
-proc parseBusinessStatusStr(s: string): BusinessCheckStatus =
+proc parseBusinessStatusStrict(s: string): BusinessCheckStatus =
   for bs in BusinessCheckStatus:
     if $bs == s:
       return bs
-  return bcsNotApplicable
+  raiseCheckpointError(ckInconsistentState, "Invalid BusinessCheckStatus '" & s & "' in checkpoint.")
 
 proc parseErrorKindStr(s: string): ErrorKind =
   for ek in ErrorKind:
     if $ek == s:
       return ek
   return ekUnknown
+
+proc requireBudgetInt(node: JsonNode, fieldName: string): int =
+  if node == nil or node.kind != JObject or not node.hasKey(fieldName) or node[fieldName].kind != JInt:
+    raiseCheckpointError(
+      ckInconsistentState,
+      "Checkpoint budget field '" & fieldName & "' must be an explicit integer."
+    )
+  return node[fieldName].getInt()
 
 proc validateAndLoadCheckpoint*(
   node: JsonNode,
@@ -1036,7 +1147,8 @@ proc validateAndLoadCheckpoint*(
   storage: StorageBackend = nil
 ): tuple[procedure: Procedure, state: TaskState, importedActions: seq[ActionRecord]] =
   ## Validates checkpoint version, structure, procedure identity/version, required
-  ## tool registrations, and artifact accessibility BEFORE any tool is executed.
+  ## tool registrations, budget invariants, verified-step evidence, and artifact
+  ## accessibility/correlation BEFORE any tool is executed.
   if node == nil or node.kind != JObject:
     raiseCheckpointError(ckMalformedPackage, "Checkpoint root must be a JSON object.")
 
@@ -1062,7 +1174,9 @@ proc validateAndLoadCheckpoint*(
     )
 
   let procDef = procedures.getProcedure(procId)
-  let procVer = node{"procedureVersion"}.getInt(1)
+  if not node.hasKey("procedureVersion") or node["procedureVersion"].kind != JInt:
+    raiseCheckpointError(ckMalformedPackage, "Checkpoint missing integer 'procedureVersion'.")
+  let procVer = node["procedureVersion"].getInt()
   if procVer != procDef.version:
     raiseCheckpointError(
       ckIncompatibleProcedureVersion,
@@ -1080,13 +1194,49 @@ proc validateAndLoadCheckpoint*(
           "' is not registered in the resuming agent's ToolRegistry."
         )
 
-  # Validate and resolve all artifacts BEFORE restoring execution!
+  # 1. Parse and validate imported journal actions first so artifacts & stepAttempts can cross-check them
+  var importedActions: seq[ActionRecord] = @[]
+  var actionsById = initTable[string, ActionRecord]()
+  if node.hasKey("actions"):
+    if node["actions"].kind != JArray:
+      raiseCheckpointError(ckMalformedPackage, "Checkpoint 'actions' must be a JSON array.")
+    for item in node["actions"]:
+      if item.kind != JObject:
+        raiseCheckpointError(ckMalformedPackage, "Checkpoint action entry must be a JSON object.")
+      let actId = item{"actionId"}.getStr("").strip()
+      if actId.len == 0:
+        raiseCheckpointError(ckInconsistentState, "Checkpoint action entry has empty 'actionId'.")
+      if actionsById.hasKey(actId):
+        raiseCheckpointError(ckInconsistentState, "Duplicate actionId '" & actId & "' in checkpoint 'actions'.")
+      let actRec = ActionRecord(
+        actionId: actId,
+        parentActionId: item{"parentActionId"}.getStr(""),
+        sessionId: "",
+        runId: item{"runId"}.getStr(""),
+        toolCallId: item{"toolCallId"}.getStr(""),
+        toolName: item{"toolName"}.getStr(""),
+        arguments: item{"arguments"}.getStr(""),
+        state: parseActionStateStrict(item{"state"}.getStr("")),
+        artifactId: item{"artifactId"}.getStr(""),
+        startedAtMs: (if item.hasKey("startedAtMs"): item["startedAtMs"].getBiggestInt() else: 0'i64),
+        endedAtMs: (if item.hasKey("endedAtMs"): item["endedAtMs"].getBiggestInt() else: 0'i64),
+        durationMs: (if item.hasKey("durationMs"): item["durationMs"].getBiggestInt() else: 0'i64),
+        detail: item{"detail"}.getStr("")
+      )
+      actionsById[actId] = actRec
+      importedActions.add(actRec)
+
+  # 2. Validate and resolve all artifacts BEFORE restoring execution!
   var loadedArtifacts = initOrderedTable[string, TaskArtifactRef]()
-  if node.hasKey("artifacts") and node["artifacts"].kind == JArray:
+  if node.hasKey("artifacts"):
+    if node["artifacts"].kind != JArray:
+      raiseCheckpointError(ckMalformedPackage, "Checkpoint 'artifacts' must be a JSON array.")
     for item in node["artifacts"]:
+      if item.kind != JObject:
+        raiseCheckpointError(ckMalformedPackage, "Checkpoint artifact entry must be a JSON object.")
       let art = TaskArtifactRef(
         refId: item{"refId"}.getStr(""),
-        kind: item{"kind"}.getStr("file"),
+        kind: item{"kind"}.getStr(""),
         relativePath: item{"relativePath"}.getStr(""),
         artifactId: item{"artifactId"}.getStr(""),
         producerActionId: item{"producerActionId"}.getStr(""),
@@ -1100,80 +1250,249 @@ proc validateAndLoadCheckpoint*(
             "Required file artifact '" & art.relativePath &
             "' is missing or inaccessible at '" & resolvedPath & "'."
           )
+        let expectedRefId = "file:" & normalizePath(art.relativePath)
+        if art.refId != expectedRefId:
+          raiseCheckpointError(
+            ckInconsistentState,
+            "Artifact refId '" & art.refId & "' does not match relativePath '" & art.relativePath & "' (expected '" & expectedRefId & "')."
+          )
       elif art.kind == "storage_artifact":
+        if art.artifactId.strip().len == 0:
+          raiseCheckpointError(ckInconsistentState, "Storage artifact entry has empty 'artifactId'.")
         if art.required and (storage == nil or not storage.hasArtifact(art.artifactId)):
           raiseCheckpointError(
             ckMissingArtifact,
             "Required storage artifact '" & art.artifactId & "' is not accessible in storage backend."
           )
-      if art.refId.len > 0:
-        loadedArtifacts[art.refId] = art
+        let expectedRefId = "art:" & art.artifactId
+        if art.refId != expectedRefId:
+          raiseCheckpointError(
+            ckInconsistentState,
+            "Storage artifact refId '" & art.refId & "' does not match artifactId '" & art.artifactId & "'."
+          )
+      else:
+        raiseCheckpointError(
+          ckInconsistentState,
+          "Unsupported checkpoint artifact kind '" & art.kind & "'."
+        )
 
+      if art.producerActionId.len > 0:
+        if not actionsById.hasKey(art.producerActionId):
+          raiseCheckpointError(
+            ckInconsistentState,
+            "Artifact '" & art.refId & "' references unknown producerActionId '" & art.producerActionId & "'."
+          )
+        if actionsById[art.producerActionId].state notin {asCompleted, asReconciled}:
+          raiseCheckpointError(
+            ckInconsistentState,
+            "Artifact '" & art.refId & "' references non-completed producerActionId '" & art.producerActionId & "'."
+          )
+
+      if loadedArtifacts.hasKey(art.refId):
+        raiseCheckpointError(ckInconsistentState, "Duplicate artifact refId '" & art.refId & "' in checkpoint.")
+      loadedArtifacts[art.refId] = art
+
+  # 3. Validate verifiedSteps (existence in procedure + uniqueness)
   var verified: seq[string] = @[]
-  if node.hasKey("verifiedSteps") and node["verifiedSteps"].kind == JArray:
+  if node.hasKey("verifiedSteps"):
+    if node["verifiedSteps"].kind != JArray:
+      raiseCheckpointError(ckMalformedPackage, "Checkpoint 'verifiedSteps' must be a JSON array.")
     for v in node["verifiedSteps"]:
+      if v.kind != JString:
+        raiseCheckpointError(ckMalformedPackage, "Checkpoint 'verifiedSteps' entries must be strings.")
       let stepName = v.getStr("")
       if procDef.findStep(stepName).isNone:
         raiseCheckpointError(
-          ckMalformedPackage,
+          ckInconsistentState,
           "Checkpoint references unknown verified step '" & stepName &
           "' for procedure '" & procId & "'."
         )
+      if stepName in verified:
+        raiseCheckpointError(
+          ckInconsistentState,
+          "Duplicate verified step '" & stepName & "' in checkpoint."
+        )
       verified.add(stepName)
 
-  let bNode = if node.hasKey("budget") and node["budget"].kind == JObject: node["budget"] else: newJObject()
-  let tNode = if bNode.hasKey("tokensUsed") and bNode["tokensUsed"].kind == JObject: bNode["tokensUsed"] else: newJObject()
+  # 4. Validate budget strictly (no silent clamping of negative or contradictory counters!)
+  if not node.hasKey("budget") or node["budget"].kind != JObject:
+    raiseCheckpointError(ckMalformedPackage, "Checkpoint missing 'budget' JSON object.")
+  let bNode = node["budget"]
+  if not bNode.hasKey("tokensUsed") or bNode["tokensUsed"].kind != JObject:
+    raiseCheckpointError(ckMalformedPackage, "Checkpoint budget missing 'tokensUsed' JSON object.")
+  let tNode = bNode["tokensUsed"]
+
+  let maxSteps = requireBudgetInt(bNode, "maxSteps")
+  let stepsUsed = requireBudgetInt(bNode, "stepsUsed")
+  let maxToolCalls = requireBudgetInt(bNode, "maxToolCalls")
+  let toolCallsUsed = requireBudgetInt(bNode, "toolCallsUsed")
+  let maxInferences = requireBudgetInt(bNode, "maxInferences")
+  let inferencesUsed = requireBudgetInt(bNode, "inferencesUsed")
+  let maxTotalTokens = requireBudgetInt(bNode, "maxTotalTokens")
+  let promptTokens = requireBudgetInt(tNode, "promptTokens")
+  let completionTokens = requireBudgetInt(tNode, "completionTokens")
+  let totalTokens = requireBudgetInt(tNode, "totalTokens")
+
+  if maxSteps <= 0 or maxSteps > 10_000 or stepsUsed < 0 or stepsUsed > maxSteps:
+    raiseCheckpointError(
+      ckInconsistentState,
+      "Inconsistent step budget in checkpoint (stepsUsed=" & $stepsUsed & ", maxSteps=" & $maxSteps & ")."
+    )
+  if maxToolCalls < 0 or toolCallsUsed < 0 or (maxToolCalls > 0 and toolCallsUsed > maxToolCalls):
+    raiseCheckpointError(
+      ckInconsistentState,
+      "Inconsistent tool-call budget in checkpoint (toolCallsUsed=" & $toolCallsUsed & ", maxToolCalls=" & $maxToolCalls & ")."
+    )
+  if maxInferences < 0 or inferencesUsed < 0 or (maxInferences > 0 and inferencesUsed > maxInferences):
+    raiseCheckpointError(
+      ckInconsistentState,
+      "Inconsistent inference budget in checkpoint (inferencesUsed=" & $inferencesUsed & ", maxInferences=" & $maxInferences & ")."
+    )
+  if maxTotalTokens < 0 or promptTokens < 0 or completionTokens < 0 or totalTokens < 0:
+    raiseCheckpointError(
+      ckInconsistentState,
+      "Negative token counters in checkpoint budget."
+    )
+  if promptTokens + completionTokens != totalTokens:
+    raiseCheckpointError(
+      ckInconsistentState,
+      "Token budget mismatch: promptTokens (" & $promptTokens & ") + completionTokens (" &
+      $completionTokens & ") != totalTokens (" & $totalTokens & ")."
+    )
+  if maxTotalTokens > 0 and totalTokens > maxTotalTokens:
+    raiseCheckpointError(
+      ckInconsistentState,
+      "Token budget exceeded in checkpoint (totalTokens=" & $totalTokens & ", maxTotalTokens=" & $maxTotalTokens & ")."
+    )
+  if inferencesUsed == 0 and totalTokens > 0:
+    raiseCheckpointError(
+      ckInconsistentState,
+      "Checkpoint reports totalTokens=" & $totalTokens & " with inferencesUsed=0."
+    )
+
   let restoredBudget = TaskBudget(
-    maxSteps: max(1, bNode{"maxSteps"}.getInt(20)),
-    stepsUsed: max(0, bNode{"stepsUsed"}.getInt(0)),
-    maxToolCalls: max(0, bNode{"maxToolCalls"}.getInt(0)),
-    toolCallsUsed: max(0, bNode{"toolCallsUsed"}.getInt(0)),
-    maxInferences: max(0, bNode{"maxInferences"}.getInt(0)),
-    inferencesUsed: max(0, bNode{"inferencesUsed"}.getInt(0)),
-    maxTotalTokens: max(0, bNode{"maxTotalTokens"}.getInt(0)),
+    maxSteps: maxSteps,
+    stepsUsed: stepsUsed,
+    maxToolCalls: maxToolCalls,
+    toolCallsUsed: toolCallsUsed,
+    maxInferences: maxInferences,
+    inferencesUsed: inferencesUsed,
+    maxTotalTokens: maxTotalTokens,
     tokensUsed: TokenUsage(
-      promptTokens: tNode{"promptTokens"}.getInt(0),
-      completionTokens: tNode{"completionTokens"}.getInt(0),
-      totalTokens: tNode{"totalTokens"}.getInt(0)
+      promptTokens: promptTokens,
+      completionTokens: completionTokens,
+      totalTokens: totalTokens
     )
   )
 
+  # 5. Parse and cross-validate stepAttempts against procedure, actions, budget & artifacts
   var attempts: seq[StepAttemptRecord] = @[]
-  if node.hasKey("stepAttempts") and node["stepAttempts"].kind == JArray:
+  var nonReconciledAttempts = 0
+  if node.hasKey("stepAttempts"):
+    if node["stepAttempts"].kind != JArray:
+      raiseCheckpointError(ckMalformedPackage, "Checkpoint 'stepAttempts' must be a JSON array.")
     for item in node["stepAttempts"]:
-      attempts.add(StepAttemptRecord(
+      if item.kind != JObject:
+        raiseCheckpointError(ckMalformedPackage, "Checkpoint stepAttempt entry must be a JSON object.")
+      let att = StepAttemptRecord(
         stepName: item{"stepName"}.getStr(""),
         actionId: item{"actionId"}.getStr(""),
         toolCallId: item{"toolCallId"}.getStr(""),
         toolName: item{"toolName"}.getStr(""),
         arguments: item{"arguments"}.getStr(""),
-        decisionSource: parseDecisionSourceStr(item{"decisionSource"}.getStr("")),
-        state: parseActionStateStr(item{"state"}.getStr("")),
+        decisionSource: parseDecisionSourceStrict(item{"decisionSource"}.getStr("")),
+        state: parseActionStateStrict(item{"state"}.getStr("")),
         rawOutput: item{"rawOutput"}.getStr(""),
         artifactId: item{"artifactId"}.getStr(""),
         relativePath: item{"relativePath"}.getStr(""),
         verified: item{"verified"}.getBool(false),
         timestampMs: (if item.hasKey("timestampMs"): item["timestampMs"].getBiggestInt() else: 0'i64)
-      ))
+      )
+      if att.stepName.len > 0 and procDef.findStep(att.stepName).isNone:
+        raiseCheckpointError(
+          ckInconsistentState,
+          "StepAttempt references unknown procedure step '" & att.stepName & "'."
+        )
+      if att.actionId.len > 0:
+        if not actionsById.hasKey(att.actionId):
+          raiseCheckpointError(
+            ckInconsistentState,
+            "StepAttempt for '" & att.stepName & "' references missing actionId '" & att.actionId & "'."
+          )
+        let linkedAct = actionsById[att.actionId]
+        if linkedAct.toolName != att.toolName or linkedAct.state != att.state:
+          raiseCheckpointError(
+            ckInconsistentState,
+            "StepAttempt '" & att.actionId & "' mismatches its correlated journal ActionRecord."
+          )
+      if att.verified:
+        if att.state notin {asCompleted, asReconciled}:
+          raiseCheckpointError(
+            ckInconsistentState,
+            "Verified StepAttempt '" & att.actionId & "' cannot have state '" & $att.state & "'."
+          )
+        if att.stepName.len > 0 and att.stepName notin verified:
+          raiseCheckpointError(
+            ckInconsistentState,
+            "Verified StepAttempt for '" & att.stepName & "' is missing from 'verifiedSteps'."
+          )
+        if att.relativePath.len > 0:
+          let expFileRef = "file:" & normalizePath(att.relativePath)
+          if not loadedArtifacts.hasKey(expFileRef):
+            raiseCheckpointError(
+              ckInconsistentState,
+              "Verified StepAttempt '" & att.actionId & "' references file '" & att.relativePath &
+              "' missing from checkpoint 'artifacts'."
+            )
+        if att.artifactId.len > 0:
+          let expArtRef = "art:" & att.artifactId
+          if not loadedArtifacts.hasKey(expArtRef):
+            raiseCheckpointError(
+              ckInconsistentState,
+              "Verified StepAttempt '" & att.actionId & "' references storage artifact '" &
+              att.artifactId & "' missing from checkpoint 'artifacts'."
+            )
+      if att.state != asReconciled:
+        inc nonReconciledAttempts
+      attempts.add(att)
 
-  var importedActions: seq[ActionRecord] = @[]
-  if node.hasKey("actions") and node["actions"].kind == JArray:
-    for item in node["actions"]:
-      importedActions.add(ActionRecord(
-        actionId: item{"actionId"}.getStr(""),
-        parentActionId: item{"parentActionId"}.getStr(""),
-        sessionId: "",
-        runId: item{"runId"}.getStr(""),
-        toolCallId: item{"toolCallId"}.getStr(""),
-        toolName: item{"toolName"}.getStr(""),
-        arguments: item{"arguments"}.getStr(""),
-        state: parseActionStateStr(item{"state"}.getStr("")),
-        artifactId: item{"artifactId"}.getStr(""),
-        startedAtMs: (if item.hasKey("startedAtMs"): item["startedAtMs"].getBiggestInt() else: 0'i64),
-        endedAtMs: (if item.hasKey("endedAtMs"): item["endedAtMs"].getBiggestInt() else: 0'i64),
-        durationMs: (if item.hasKey("durationMs"): item["durationMs"].getBiggestInt() else: 0'i64),
-        detail: item{"detail"}.getStr("")
-      ))
+  if restoredBudget.toolCallsUsed < nonReconciledAttempts:
+    raiseCheckpointError(
+      ckInconsistentState,
+      "Budget toolCallsUsed (" & $restoredBudget.toolCallsUsed &
+      ") is smaller than recorded tool attempts (" & $nonReconciledAttempts & ")."
+    )
+
+  # 6. Every verified tool-backed step MUST have a correlated verified StepAttemptRecord!
+  var nonReconciledVerifiedSteps = 0
+  for vName in verified:
+    let step = procDef.findStep(vName).get()
+    if step.proposeAction != nil or step.referencedTools.len > 0:
+      var foundEvidence = false
+      var wasReconciled = false
+      for att in attempts:
+        if att.stepName == vName and att.verified and att.state in {asCompleted, asReconciled}:
+          if step.referencedTools.len == 0 or att.toolName in step.referencedTools:
+            foundEvidence = true
+            if att.state == asReconciled:
+              wasReconciled = true
+            break
+      if not foundEvidence:
+        raiseCheckpointError(
+          ckInconsistentState,
+          "Verified tool step '" & vName & "' has no correlated verified execution attempt in checkpoint."
+        )
+      if not wasReconciled:
+        inc nonReconciledVerifiedSteps
+    else:
+      inc nonReconciledVerifiedSteps
+
+  if restoredBudget.stepsUsed < nonReconciledVerifiedSteps:
+    raiseCheckpointError(
+      ckInconsistentState,
+      "Budget stepsUsed (" & $restoredBudget.stepsUsed &
+      ") is smaller than verified steps (" & $nonReconciledVerifiedSteps & ")."
+    )
 
   var recordedErrors: seq[TaskErrorRecord] = @[]
   if node.hasKey("recordedErrors") and node["recordedErrors"].kind == JArray:
@@ -1204,17 +1523,30 @@ proc validateAndLoadCheckpoint*(
     else:
       newJObject()
 
+  let taskIdStr = node{"taskId"}.getStr("").strip()
+  if taskIdStr.len == 0:
+    raiseCheckpointError(ckMalformedPackage, "Checkpoint missing non-empty 'taskId'.")
+
+  let primaryRef = node{"primaryArtifactRef"}.getStr("")
+  if primaryRef.len > 0:
+    let expPrimaryRef = "file:" & normalizePath(primaryRef)
+    if not loadedArtifacts.hasKey(expPrimaryRef) and not loadedArtifacts.hasKey("art:" & primaryRef):
+      raiseCheckpointError(
+        ckInconsistentState,
+        "Checkpoint primaryArtifactRef '" & primaryRef & "' is missing from checkpoint 'artifacts'."
+      )
+
   let restoredState = TaskState(
-    taskId: node{"taskId"}.getStr(generateTaskId()),
+    taskId: taskIdStr,
     goal: node{"goal"}.getStr(procDef.goal),
     procedureId: procDef.id,
     procedureVersion: procDef.version,
     policyId: node{"policyId"}.getStr("deterministic"),
-    activeSource: parseDecisionSourceStr(node{"activeSource"}.getStr("dsDeterministic")),
-    status: parseOutcomeStatusStr(node{"status"}.getStr("tosSuspended")),
-    businessStatus: parseBusinessStatusStr(node{"businessStatus"}.getStr("bcsNotApplicable")),
+    activeSource: parseDecisionSourceStrict(node{"activeSource"}.getStr("dsDeterministic")),
+    status: parseOutcomeStatusStrict(node{"status"}.getStr("tosSuspended")),
+    businessStatus: parseBusinessStatusStrict(node{"businessStatus"}.getStr("bcsNotApplicable")),
     businessDetail: node{"businessDetail"}.getStr(""),
-    primaryArtifactRef: node{"primaryArtifactRef"}.getStr(""),
+    primaryArtifactRef: primaryRef,
     observations: obsNode,
     verifiedSteps: verified,
     stepAttempts: attempts,
@@ -1223,5 +1555,11 @@ proc validateAndLoadCheckpoint*(
     suspension: suspOpt,
     recordedErrors: recordedErrors
   )
+
+  # 7. Procedure-specific domain & cross-field invariant check (e.g. step ordering, observation/hash coherence)
+  if procDef.validateState != nil:
+    let stateErrOpt = procDef.validateState(restoredState.toView(), resumeBaseDir)
+    if stateErrOpt.isSome:
+      raiseCheckpointError(ckInconsistentState, stateErrOpt.get())
 
   return (procDef, restoredState, importedActions)
