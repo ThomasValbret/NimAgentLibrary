@@ -1,18 +1,22 @@
-## nimagent - Operational Execution Journal & Recovery Checkpoints
-## ===============================================================
-## Records structured operational events correlated by `sessionId`, `runId`,
-## and `actionId` (plus `parentActionId`).
-## - Completely independent of diagnostic `trace` display toggles.
-## - Tracks explicit `ActionState` lifecycle (`asRequested`, `asStartedIndeterminate`,
-##   `asCompleted`, `asDenied`, `asFailed`) so an interrupted external tool action
-##   whose outcome is unknown is NEVER silently assumed unexecuted on recovery!
-## - Persists events and checkpoints through `StorageBackend` (propagating `StorageError`
-##   when durable storage fails).
+## nimagent - Operational Execution Journal, Polymorphic Sinks & Diagnostics
+## =========================================================================
+## Single source of truth for operational events, tool `ActionState` tracking,
+## recovery checkpoints, canonical JSON serialization, and aggregated metrics.
+##
+## Dependency-inverted sink design:
+## - `ExecutionJournal` defines the lightweight `JournalSink` base type and imports
+##   ZERO SQL drivers, ZERO HTTP clients, and ZERO terminal/file-logger globals.
+## - External outputs live in separate opt-in modules (`nimagent/runtime/trace`,
+##   `nimagent/runtime/journal_sql`, `nimagent/runtime/journal_http`) so an agent
+##   only compiles and links the exact outputs it imports.
 
 import std/[tables, json, strutils]
 export tables
 import ../messages
 import ../storage/backend
+
+const
+  JournalSchemaVersion* = CurrentStorageSchemaVersion
 
 type
   JournalEventKind* = enum
@@ -38,6 +42,8 @@ type
     jekActionReconciled
     jekCheckpointExported
     jekCheckpointImported
+    jekConfigUpdated
+    jekPlanGenerated
 
   ActionState* = enum
     asRequested             ## Tool requested by LLM or policy, execution not started yet
@@ -92,35 +98,94 @@ type
 
   JournalListener* = proc(ev: JournalEvent) {.closure.}
 
+  JournalSinkMode* = enum
+    jsmBestEffort  ## Telemetry/presentation sink: sink failures never interrupt agent execution
+    jsmStrict      ## Operational/audit sink: sink failures propagate immediately (fail-closed)
+
+  JournalSink* = ref object of RootObj
+    name*: string
+    mode*: JournalSinkMode
+    enabled*: bool
+    minKindFilter*: set[JournalEventKind] ## Empty `{}` = accept all event kinds
+
+  DiagnosticSummary* = object
+    totalRuns*: int
+    completedRuns*: int
+    failedRuns*: int
+    totalDurationMs*: int64
+    inferenceCount*: int
+    inferenceDurationMs*: int64
+    toolCallCount*: int
+    toolDurationMs*: int64
+    deniedToolCount*: int
+    failedToolCount*: int
+    indeterminateActionCount*: int
+    compactionCount*: int
+    compactionFallbackCount*: int
+    artifactsCreatedCount*: int
+    totalUsage*: TokenUsage
+    compactionUsage*: TokenUsage
+
   ExecutionJournal* = ref object
     sessionId*: string
     storage*: StorageBackend
     events*: seq[JournalEvent]
     actions*: OrderedTable[string, ActionRecord]
     checkpoints*: seq[RunCheckpoint]
+    sinks*: seq[JournalSink]
     listeners*: seq[JournalListener]
     nextRunNum: int
     nextActionNum: int
     nextEventNum: int
     nextCheckpointNum: int
 
-proc parseEventKind(s: string): JournalEventKind =
+# ── Base Polymorphic Sink Methods ──
+
+method writeEvent*(sink: JournalSink, ev: JournalEvent) {.base.} =
+  discard
+
+method writeCheckpoint*(sink: JournalSink, cp: RunCheckpoint) {.base.} =
+  discard
+
+method flush*(sink: JournalSink) {.base.} =
+  discard
+
+method close*(sink: JournalSink) {.base.} =
+  discard
+
+proc acceptsEvent*(sink: JournalSink, kind: JournalEventKind): bool {.inline.} =
+  sink != nil and sink.enabled and (sink.minKindFilter.len == 0 or kind in sink.minKindFilter)
+
+# ── Single Canonical Event & Checkpoint JSON Serialization ──
+
+proc parseEventKind*(s: string): JournalEventKind =
   for k in JournalEventKind:
     if $k == s:
       return k
   return jekRunStarted
 
 proc eventToJson*(ev: JournalEvent): JsonNode =
+  ## Single canonical JSON representation shared by `StorageBackend`, JSONL files,
+  ## SQL `payload_json`, HTTP control-tower sinks, and OpenTelemetry span consumers.
+  let startMs =
+    if ev.durationMs > 0 and ev.timestampMs >= ev.durationMs: ev.timestampMs - ev.durationMs
+    else: ev.timestampMs
   %*{
     "schemaVersion": ev.schemaVersion,
     "seqNo": ev.seqNo,
     "eventId": ev.eventId,
     "timestampMs": ev.timestampMs,
+    "startTimeUnixMs": startMs,
+    "endTimeUnixMs": ev.timestampMs,
     "sessionId": ev.sessionId,
     "runId": ev.runId,
+    "traceId": (if ev.runId.len > 0: ev.runId else: ev.sessionId),
     "actionId": ev.actionId,
+    "spanId": (if ev.actionId.len > 0: ev.actionId else: ev.eventId),
     "parentActionId": ev.parentActionId,
+    "parentSpanId": ev.parentActionId,
     "kind": $ev.kind,
+    "name": $ev.kind,
     "durationMs": ev.durationMs,
     "usage": {
       "promptTokens": ev.usage.promptTokens,
@@ -142,16 +207,26 @@ proc eventFromJson*(node: JsonNode): JournalEvent =
       completionTokens: u{"completionTokens"}.getInt(0),
       totalTokens: u{"totalTokens"}.getInt(0)
     )
+  let rawKind =
+    if node.hasKey("kind") and node["kind"].kind == JString: node["kind"].getStr("jekRunStarted")
+    else: node{"name"}.getStr("jekRunStarted")
+  let ts =
+    if node.hasKey("timestampMs"): node["timestampMs"].getBiggestInt()
+    elif node.hasKey("endTimeUnixMs"): node["endTimeUnixMs"].getBiggestInt()
+    else: 0'i64
   JournalEvent(
     schemaVersion: node{"schemaVersion"}.getInt(CurrentStorageSchemaVersion),
     seqNo: (if node.hasKey("seqNo"): node["seqNo"].getBiggestInt() else: 0'i64),
     eventId: node{"eventId"}.getStr(""),
-    timestampMs: (if node.hasKey("timestampMs"): node["timestampMs"].getBiggestInt() else: 0'i64),
+    timestampMs: ts,
     sessionId: node{"sessionId"}.getStr(""),
     runId: node{"runId"}.getStr(""),
     actionId: node{"actionId"}.getStr(""),
-    parentActionId: node{"parentActionId"}.getStr(""),
-    kind: parseEventKind(node{"kind"}.getStr("jekRunStarted")),
+    parentActionId: (
+      if node.hasKey("parentActionId"): node["parentActionId"].getStr("")
+      else: node{"parentSpanId"}.getStr("")
+    ),
+    kind: parseEventKind(rawKind),
     durationMs: (if node.hasKey("durationMs"): node["durationMs"].getBiggestInt() else: 0'i64),
     usage: usage,
     manifestId: node{"manifestId"}.getStr(""),
@@ -160,7 +235,7 @@ proc eventFromJson*(node: JsonNode): JournalEvent =
     attributes: (if node.hasKey("attributes"): node["attributes"] else: newJObject())
   )
 
-proc checkpointToJson(cp: RunCheckpoint): JsonNode =
+proc checkpointToJson*(cp: RunCheckpoint): JsonNode =
   %*{
     "checkpointId": cp.checkpointId,
     "sessionId": cp.sessionId,
@@ -173,7 +248,7 @@ proc checkpointToJson(cp: RunCheckpoint): JsonNode =
     "timestampMs": cp.timestampMs
   }
 
-proc checkpointFromJson(node: JsonNode): RunCheckpoint =
+proc checkpointFromJson*(node: JsonNode): RunCheckpoint =
   var unres: seq[string] = @[]
   if node.hasKey("unresolvedActionIds") and node["unresolvedActionIds"].kind == JArray:
     for x in node["unresolvedActionIds"]:
@@ -190,7 +265,7 @@ proc checkpointFromJson(node: JsonNode): RunCheckpoint =
     timestampMs: (if node.hasKey("timestampMs"): node["timestampMs"].getBiggestInt() else: 0'i64)
   )
 
-proc applyEventToActionTable(j: ExecutionJournal, ev: JournalEvent) =
+proc applyEventToActionTable*(j: ExecutionJournal, ev: JournalEvent) =
   if ev.actionId.len == 0:
     return
   let attrs = if ev.attributes != nil and ev.attributes.kind == JObject: ev.attributes else: newJObject()
@@ -259,47 +334,124 @@ proc applyEventToActionTable(j: ExecutionJournal, ev: JournalEvent) =
   else:
     discard
 
-proc newExecutionJournal*(sessionId: string, storage: StorageBackend = nil): ExecutionJournal =
-  ExecutionJournal(
+# ── Constructors, Recovery & Sink Management ──
+
+proc addSink*(j: ExecutionJournal, sink: JournalSink) =
+  if j != nil and sink != nil and sink notin j.sinks:
+    j.sinks.add(sink)
+
+proc addListener*(j: ExecutionJournal, listener: JournalListener) =
+  if j != nil and listener != nil:
+    j.listeners.add(listener)
+
+proc flushSinks*(j: ExecutionJournal) =
+  if j == nil:
+    return
+  for sink in j.sinks:
+    if sink != nil and sink.enabled:
+      if sink.mode == jsmStrict:
+        sink.flush()
+      else:
+        try:
+          sink.flush()
+        except CatchableError:
+          discard
+
+proc closeSinks*(j: ExecutionJournal) =
+  if j == nil:
+    return
+  for sink in j.sinks:
+    if sink != nil:
+      if sink.mode == jsmStrict:
+        sink.close()
+      else:
+        try:
+          sink.close()
+        except CatchableError:
+          discard
+
+proc newExecutionJournal*(
+  sessionId: string = "default",
+  storage: StorageBackend = nil,
+  sinks: openArray[JournalSink] = [],
+  listeners: openArray[JournalListener] = []
+): ExecutionJournal =
+  result = ExecutionJournal(
     sessionId: sessionId,
     storage: storage,
     events: @[],
     actions: initOrderedTable[string, ActionRecord](),
     checkpoints: @[],
+    sinks: @[],
     listeners: @[],
     nextRunNum: 0,
     nextActionNum: 0,
     nextEventNum: 0,
     nextCheckpointNum: 0
   )
+  for s in sinks:
+    result.addSink(s)
+  for l in listeners:
+    result.addListener(l)
 
-proc recoverJournal*(sessionId: string, storage: StorageBackend): ExecutionJournal =
+proc replayHistoricalRecords*(
+  j: ExecutionJournal,
+  events: openArray[JournalEvent],
+  checkpoints: openArray[RunCheckpoint] = []
+) =
+  ## Reconstructs in-memory journal state (`events`, `actions`, `checkpoints`, sequence counters)
+  ## without re-emitting already-recorded historical events to live sinks.
+  if j == nil:
+    return
+  for ev in events:
+    j.events.add(ev)
+    inc j.nextEventNum
+    applyEventToActionTable(j, ev)
+    if ev.runId.startsWith("run_"):
+      try:
+        let n = parseInt(ev.runId[4 .. ^1])
+        if n > j.nextRunNum: j.nextRunNum = n
+      except ValueError:
+        discard
+    if ev.actionId.len > 0:
+      let pos = ev.actionId.rfind('_')
+      if pos >= 0 and pos + 1 < ev.actionId.len:
+        try:
+          let n = parseInt(ev.actionId[(pos + 1) .. ^1])
+          if n > j.nextActionNum: j.nextActionNum = n
+        except ValueError:
+          discard
+  for cp in checkpoints:
+    j.checkpoints.add(cp)
+    inc j.nextCheckpointNum
+
+proc recoverJournal*(
+  sessionId: string,
+  storage: StorageBackend,
+  sinks: openArray[JournalSink] = [],
+  listeners: openArray[JournalListener] = []
+): ExecutionJournal =
   ## Replays persisted `srkJournalEvent` and `srkCheckpoint` records from `storage`.
   ## Any tool action that logged `jekToolStarted` without a terminal event remains in
   ## `asStartedIndeterminate` state — explicitly signaling an unknown external side-effect!
-  result = newExecutionJournal(sessionId, storage)
+  result = newExecutionJournal(sessionId, storage, sinks = sinks, listeners = listeners)
   if storage == nil:
     return
 
+  var evs: seq[JournalEvent] = @[]
+  var cps: seq[RunCheckpoint] = @[]
   let recs = storage.listRecords({srkJournalEvent, srkCheckpoint})
   for r in recs:
     case r.kind
     of srkJournalEvent:
       var ev = eventFromJson(r.payload)
       ev.seqNo = r.seqNo
-      result.events.add(ev)
-      inc result.nextEventNum
-      applyEventToActionTable(result, ev)
+      evs.add(ev)
     of srkCheckpoint:
-      let cp = checkpointFromJson(r.payload)
-      result.checkpoints.add(cp)
-      inc result.nextCheckpointNum
+      cps.add(checkpointFromJson(r.payload))
     else:
       discard
-
-proc addListener*(j: ExecutionJournal, listener: JournalListener) =
-  if j != nil and listener != nil:
-    j.listeners.add(listener)
+  result.replayHistoricalRecords(evs, cps)
 
 proc newRunId*(j: ExecutionJournal): string =
   inc j.nextRunNum
@@ -342,6 +494,34 @@ proc restoreImportedAction*(j: ExecutionJournal, rec: ActionRecord) =
         j.nextActionNum = parsedNum
     except ValueError:
       discard
+
+proc dispatchEventToSinks(j: ExecutionJournal, ev: JournalEvent) =
+  for sink in j.sinks:
+    if sink.acceptsEvent(ev.kind):
+      if sink.mode == jsmStrict:
+        sink.writeEvent(ev)
+      else:
+        try:
+          sink.writeEvent(ev)
+        except CatchableError:
+          discard
+
+  for listener in j.listeners:
+    try:
+      listener(ev)
+    except CatchableError:
+      discard
+
+proc dispatchCheckpointToSinks(j: ExecutionJournal, cp: RunCheckpoint) =
+  for sink in j.sinks:
+    if sink != nil and sink.enabled:
+      if sink.mode == jsmStrict:
+        sink.writeCheckpoint(cp)
+      else:
+        try:
+          sink.writeCheckpoint(cp)
+        except CatchableError:
+          discard
 
 proc emitEvent*(
   j: ExecutionJournal,
@@ -388,14 +568,7 @@ proc emitEvent*(
 
   j.events.add(ev)
   applyEventToActionTable(j, ev)
-
-  # Diagnostic listeners (e.g. `trace.nim`) MUST NOT break operational execution if they fail!
-  for listener in j.listeners:
-    try:
-      listener(ev)
-    except CatchableError:
-      discard
-
+  j.dispatchEventToSinks(ev)
   return ev
 
 proc markActionReconciled*(
@@ -449,6 +622,8 @@ proc saveCheckpoint*(
     discard j.storage.appendRecord(srkCheckpoint, cpId, checkpointToJson(cp), ts)
 
   j.checkpoints.add(cp)
+  j.dispatchCheckpointToSinks(cp)
+
   discard j.emitEvent(
     kind = jekCheckpointSaved,
     runId = runId,
@@ -457,3 +632,43 @@ proc saveCheckpoint*(
     attributes = %*{"checkpointId": cpId, "step": step, "summaryVersion": summaryVersion}
   )
   return cp
+
+proc computeDiagnostics*(journal: ExecutionJournal): DiagnosticSummary =
+  ## Aggregates latencies, token consumption, compactions, artifacts, and indeterminate actions.
+  result = DiagnosticSummary()
+  if journal == nil:
+    return
+
+  for ev in journal.events:
+    case ev.kind
+    of jekRunStarted:
+      inc result.totalRuns
+    of jekRunCompleted:
+      inc result.completedRuns
+      result.totalDurationMs += ev.durationMs
+    of jekRunFailed:
+      inc result.failedRuns
+      result.totalDurationMs += ev.durationMs
+    of jekInferenceCompleted:
+      inc result.inferenceCount
+      result.inferenceDurationMs += ev.durationMs
+      result.totalUsage += ev.usage
+    of jekCompactionCompleted:
+      inc result.compactionCount
+      result.compactionUsage += ev.usage
+      result.totalUsage += ev.usage
+    of jekCompactionFallback:
+      inc result.compactionFallbackCount
+    of jekToolCompleted:
+      inc result.toolCallCount
+      result.toolDurationMs += ev.durationMs
+      if ev.artifactId.len > 0:
+        inc result.artifactsCreatedCount
+    of jekToolDenied:
+      inc result.deniedToolCount
+    of jekToolFailed:
+      inc result.failedToolCount
+    else:
+      discard
+
+  result.indeterminateActionCount = journal.indeterminateActions().len

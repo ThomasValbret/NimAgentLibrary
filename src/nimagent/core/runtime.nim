@@ -73,8 +73,7 @@ type
     storage*: StorageBackend               ## Shared backing storage (`MemoryStorageBackend` or `FileStorageBackend`)
     session*: Session                      ## Single source of truth for retained history, working memory & summaries
     memory*: MemoryHistory                 ## Compatible delegating facade over `session`
-    journal*: ExecutionJournal             ## Operational event, action-state & checkpoint journal
-    tracer*: DiagnosticTracer              ## Diagnostic presenter / JSONL exporter subscribed to `journal`
+    journal*: ExecutionJournal             ## Single operational event, action-state, checkpoint & sink hub
     lastContextManifest*: Option[ContextManifest]
     when NimAgentWithRag:
       vectorMemory*: VectorMemory
@@ -119,29 +118,29 @@ proc parseExecutionMode*(raw: string): ExecutionMode =
     emReAct
 
 proc syncTracerConfig*(agent: Agent) =
-  ## Synchronizes diagnostic tracer presentation settings with `agent.config`
-  ## without ever disabling `agent.journal` or `agent.session`!
-  if agent != nil and agent.tracer != nil:
-    agent.tracer.consoleEnabled = agent.config.enableTracing
-    agent.tracer.jsonlPath = agent.config.diagnosticJsonlPath
+  ## Synchronizes built-in console and JSONL sinks attached to `agent.journal`
+  ## with `agent.config` without ever disabling `agent.journal` or `agent.session`.
+  if agent == nil or agent.journal == nil:
+    return
+  let wantedJsonl = agent.config.diagnosticJsonlPath.strip()
+  var foundJsonl = false
+  for sink in agent.journal.sinks:
+    if sink of ConsoleJournalSink:
+      let cs = ConsoleJournalSink(sink)
+      cs.enabled = agent.config.enableTracing
+      cs.agentName = agent.name
+    elif sink of JsonlJournalSink:
+      let js = JsonlJournalSink(sink)
+      js.filepath = wantedJsonl
+      js.enabled = wantedJsonl.len > 0
+      foundJsonl = true
+  if wantedJsonl.len > 0 and not foundJsonl:
+    agent.journal.addSink(newJsonlSink(wantedJsonl))
 
-# ── Tracing Helpers Respecting `agent.config.enableTracing` ──
-
-proc agentTraceInfo*(agent: Agent, sender, msg: string) =
-  if agent.config.enableTracing:
-    traceInfo(sender, msg)
-
-proc agentTraceAction*(agent: Agent, msg: string) =
-  if agent.config.enableTracing:
-    traceAction(agent.name, msg)
-
-proc agentTraceStep*(agent: Agent, title, content: string) =
-  if agent.config.enableTracing:
-    traceAgent(agent.name, title, content)
-
-proc agentTraceError*(agent: Agent, msg: string) =
-  if agent.config.enableTracing:
-    traceError(agent.name, msg)
+proc emitConfigEvent(agent: Agent, msg: string) =
+  if agent != nil and agent.journal != nil:
+    agent.syncTracerConfig()
+    discard agent.journal.emitEvent(kind = jekConfigUpdated, message = msg)
 
 # ── Workspace & Prompt Runtime Helpers ──
 
@@ -190,7 +189,7 @@ proc applyRuntimeConfig*(agent: Agent, config: JsonNode) =
   if (config.hasKey("security") or config.hasKey("toolSecurity")) and cfgSecurity in agent.allowedRuntimeConfigs:
     if config.hasKey("security") and config["security"].kind == JBool:
       agent.security = config["security"].getBool()
-      agentTraceInfo(agent, "CONFIG", "Global security switch updated: " & $agent.security)
+      emitConfigEvent(agent, "Global security switch updated: " & $agent.security)
     if config.hasKey("toolSecurity") and config["toolSecurity"].kind == JObject and agent.tools != nil:
       for tName, lvlNode in config["toolSecurity"].pairs:
         if lvlNode.kind == JString:
@@ -201,32 +200,32 @@ proc applyRuntimeConfig*(agent: Agent, config: JsonNode) =
             of "secAlways": secAlways
             else: agent.tools.getToolSecurity(tName)
           agent.tools.setToolSecurity(tName, parsedLvl)
-      agentTraceInfo(agent, "CONFIG", "Per-tool security levels updated in ToolRegistry")
+      emitConfigEvent(agent, "Per-tool security levels updated in ToolRegistry")
   elif config.hasKey("security") or config.hasKey("toolSecurity"):
-    agentTraceInfo(agent, "CONFIG", "Security change ignored (cfgSecurity locked)")
+    emitConfigEvent(agent, "Security change ignored (cfgSecurity locked)")
 
   if config.hasKey("enableVision") and cfgVision in agent.allowedRuntimeConfigs:
     let vision = config["enableVision"].getBool()
     if vision: agent.modalities.incl(modVision)
     else: agent.modalities.excl(modVision)
-    agentTraceInfo(agent, "CONFIG", "Vision modality updated: " & $vision)
+    emitConfigEvent(agent, "Vision modality updated: " & $vision)
   elif config.hasKey("enableVision"):
-    agentTraceInfo(agent, "CONFIG", "Vision change ignored (cfgVision locked)")
+    emitConfigEvent(agent, "Vision change ignored (cfgVision locked)")
 
   if config.hasKey("model") and cfgModel in agent.allowedRuntimeConfigs:
     let newModel = config["model"].getStr()
     agent.config.model = newModel
     if not agent.provider.isNil:
       agent.provider.setModel(newModel)
-    agentTraceInfo(agent, "CONFIG", "LLM model updated: " & agent.config.model)
+    emitConfigEvent(agent, "LLM model updated: " & agent.config.model)
   elif config.hasKey("model"):
-    agentTraceInfo(agent, "CONFIG", "Model change ignored (cfgModel locked)")
+    emitConfigEvent(agent, "Model change ignored (cfgModel locked)")
 
   if config.hasKey("heartbeatMs") and cfgHeartbeat in agent.allowedRuntimeConfigs:
     agent.config.heartbeatMs = config["heartbeatMs"].getInt()
-    agentTraceInfo(agent, "CONFIG", "Heartbeat updated: " & $agent.config.heartbeatMs & "ms")
+    emitConfigEvent(agent, "Heartbeat updated: " & $agent.config.heartbeatMs & "ms")
   elif config.hasKey("heartbeatMs"):
-    agentTraceInfo(agent, "CONFIG", "Heartbeat change ignored (cfgHeartbeat locked)")
+    emitConfigEvent(agent, "Heartbeat change ignored (cfgHeartbeat locked)")
 
   if config.hasKey("provider") and cfgProvider in agent.allowedRuntimeConfigs:
     let providerConfig = config["provider"]
@@ -239,24 +238,24 @@ proc applyRuntimeConfig*(agent: Agent, config: JsonNode) =
         let model = providerConfig["model"].getStr()
         agent.provider.setModel(model)
         agent.config.model = model
-      agentTraceInfo(agent, "CONFIG", "Provider runtime parameters updated")
+      emitConfigEvent(agent, "Provider runtime parameters updated")
   elif config.hasKey("provider"):
-    agentTraceInfo(agent, "CONFIG", "Provider change ignored (cfgProvider locked)")
+    emitConfigEvent(agent, "Provider change ignored (cfgProvider locked)")
 
   when NimAgentWithWorkspace:
     if config.hasKey("workspace") and cfgWorkspace in agent.allowedRuntimeConfigs:
       let newWs = config["workspace"].getStr()
       setDefaultWorkspaceRoot(newWs)
       agent.setWorkspace(newWs)
-      agentTraceInfo(agent, "CONFIG", "Workspace root updated: " & agent.getWorkspaceRoot())
+      emitConfigEvent(agent, "Workspace root updated: " & agent.getWorkspaceRoot())
     elif config.hasKey("workspace"):
-      agentTraceInfo(agent, "CONFIG", "Workspace change ignored (cfgWorkspace locked)")
+      emitConfigEvent(agent, "Workspace change ignored (cfgWorkspace locked)")
 
   if config.hasKey("executionMode") and cfgExecution in agent.allowedRuntimeConfigs:
     agent.executionMode = parseExecutionMode(config["executionMode"].getStr())
-    agentTraceInfo(agent, "CONFIG", "Execution mode updated: " & $agent.executionMode)
+    emitConfigEvent(agent, "Execution mode updated: " & $agent.executionMode)
   elif config.hasKey("executionMode"):
-    agentTraceInfo(agent, "CONFIG", "Execution mode change ignored (cfgExecution locked)")
+    emitConfigEvent(agent, "Execution mode change ignored (cfgExecution locked)")
 
 # ── Non-Destructive Context Compaction Entrypoint ──
 

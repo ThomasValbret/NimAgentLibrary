@@ -23,8 +23,11 @@ suite "Runtime":
     check cfg.enableTracing == true
     check cfg.systemPrompt == "You are a helpful AI assistant."
 
-  test "File logging is disabled by default":
-    check enableFileLog == false
+  test "Default journal attaches only ConsoleJournalSink with zero file/SQL/HTTP sinks":
+    let ag = newOfflineAgent("SinkCheckBot")
+    check ag.journal != nil
+    check ag.journal.sinks.len == 1
+    check ag.journal.sinks[0] of ConsoleJournalSink
 
   test "beforeInference hook blocking":
     var hooks = defaultHooks()

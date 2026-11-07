@@ -36,6 +36,7 @@ task test, "Run all unit and integration tests":
     "test_session_and_context",
     "test_compaction",
     "test_journal_and_trace",
+    "test_journal_sinks",
     "test_deterministic_runtime"
   ]:
     exec "nim c -d:ssl --path:src -o:build/tests/" & testFile & " -r tests/" & testFile & ".nim"

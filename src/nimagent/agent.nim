@@ -2,11 +2,11 @@
 ## ==================================
 ## Conditionally imports and assembles core subsystems (`config`, `runtime`, `execution`,
 ## `security`, `workspace`), `Session` + `StorageBackend` + `ContextBuilder` +
-## `ExecutionJournal` + `DiagnosticTracer`, optional capabilities (`vector_memory`,
+## `ExecutionJournal` (with modular `JournalSink`s), optional capabilities (`vector_memory`,
 ## `skill_manager`), and optional CLI (`cli/agentcli` when `-d:withCli` / `-d:nimagentCli`
 ## is set), while keeping agent creation a concise 1-liner.
 
-import std/options
+import std/[options, strutils]
 import ./messages
 import ./providers/base
 import ./providers/ollama
@@ -52,6 +52,8 @@ proc buildAgentInternal(
   memory: MemoryHistory,
   sessionArg: Session,
   storageArg: StorageBackend,
+  journalArg: ExecutionJournal,
+  sinks: openArray[JournalSink],
   tools: ToolRegistry,
   config: AgentConfig,
   hooks: RuntimeHooks,
@@ -120,18 +122,44 @@ proc buildAgentInternal(
     activeSession = newSession(finalConfig.systemPrompt, storage = activeStorage)
     activeMemory = newMemoryHistory(finalConfig.systemPrompt, backingSession = activeSession)
 
-  let activeJournal =
-    if storageArg != nil and storageArg.listRecords({srkJournalEvent, srkCheckpoint}).len > 0:
-      recoverJournal(activeSession.sessionId, activeStorage)
+  var activeJournal: ExecutionJournal
+  if journalArg != nil:
+    activeJournal = journalArg
+    if activeJournal.sessionId.len == 0 or activeJournal.sessionId == "default" or
+       sessionArg != nil or storageArg != nil or memory != nil:
+      activeJournal.sessionId = activeSession.sessionId
     else:
-      newExecutionJournal(activeSession.sessionId, activeStorage)
+      activeSession.sessionId = activeJournal.sessionId
+    if activeJournal.storage == nil:
+      activeJournal.storage = activeStorage
+      if storageArg != nil and activeJournal.events.len == 0 and
+         storageArg.listRecords({srkJournalEvent, srkCheckpoint}).len > 0:
+        let recovered = recoverJournal(activeSession.sessionId, activeStorage)
+        activeJournal.replayHistoricalRecords(recovered.events, recovered.checkpoints)
+  elif storageArg != nil and storageArg.listRecords({srkJournalEvent, srkCheckpoint}).len > 0:
+    activeJournal = recoverJournal(activeSession.sessionId, activeStorage)
+  else:
+    activeJournal = newExecutionJournal(activeSession.sessionId, activeStorage)
 
-  let activeTracer = newDiagnosticTracer(
-    agentName = name,
-    consoleEnabled = finalConfig.enableTracing,
-    jsonlPath = finalConfig.diagnosticJsonlPath
-  )
-  attachTracer(activeJournal, activeTracer)
+  var hasConsoleSink = false
+  for existing in activeJournal.sinks:
+    if existing of ConsoleJournalSink:
+      hasConsoleSink = true
+      break
+  if not hasConsoleSink:
+    activeJournal.addSink(newConsoleSink(agentName = name, enabled = finalConfig.enableTracing))
+
+  if finalConfig.diagnosticJsonlPath.strip().len > 0:
+    var hasJsonlSink = false
+    for existing in activeJournal.sinks:
+      if existing of JsonlJournalSink:
+        hasJsonlSink = true
+        break
+    if not hasJsonlSink:
+      activeJournal.addSink(newJsonlSink(finalConfig.diagnosticJsonlPath))
+
+  for s in sinks:
+    activeJournal.addSink(s)
 
   var initModalities = {modText}
   if activeProvider != nil and activeProvider.supportsVision():
@@ -151,7 +179,6 @@ proc buildAgentInternal(
     session: activeSession,
     memory: activeMemory,
     journal: activeJournal,
-    tracer: activeTracer,
     lastContextManifest: none(ContextManifest),
     tools: reg,
     hooks: if hooks != nil: hooks else: defaultHooks(),
@@ -188,10 +215,12 @@ when NimAgentWithRag and NimAgentWithSkills:
     runtimeMode: RuntimeMode = rtOneShot,
     session: Session = nil,
     storage: StorageBackend = nil,
+    journal: ExecutionJournal = nil,
+    sinks: openArray[JournalSink] = [],
     offline: bool = false
   ): Agent =
     result = buildAgentInternal(
-      name, provider, memory, session, storage, tools, config, hooks,
+      name, provider, memory, session, storage, journal, sinks, tools, config, hooks,
       confirmationHandler, forceJson, autoSave, systemPrompt,
       security, executionMode, runtimeMode, offline
     )
@@ -217,6 +246,8 @@ when NimAgentWithRag and NimAgentWithSkills:
     runtimeMode: RuntimeMode = rtOneShot,
     session: Session = nil,
     storage: StorageBackend = nil,
+    journal: ExecutionJournal = nil,
+    sinks: openArray[JournalSink] = [],
     offline: bool = false
   ): Agent =
     ## Zero-name convenience constructor: `newAgent()`, `newAgent(newOpenAIProvider())`, etc.
@@ -238,6 +269,8 @@ when NimAgentWithRag and NimAgentWithSkills:
       runtimeMode = runtimeMode,
       session = session,
       storage = storage,
+      journal = journal,
+      sinks = sinks,
       offline = offline
     )
 
@@ -255,7 +288,9 @@ when NimAgentWithRag and NimAgentWithSkills:
     security: bool = true,
     runtimeMode: RuntimeMode = rtOneShot,
     session: Session = nil,
-    storage: StorageBackend = nil
+    storage: StorageBackend = nil,
+    journal: ExecutionJournal = nil,
+    sinks: openArray[JournalSink] = []
   ): Agent =
     ## Dedicated offline entrypoint: constructs an `Agent` without instantiating any `LLMProvider`.
     newAgent(
@@ -276,6 +311,8 @@ when NimAgentWithRag and NimAgentWithSkills:
       runtimeMode = runtimeMode,
       session = session,
       storage = storage,
+      journal = journal,
+      sinks = sinks,
       offline = true
     )
 
@@ -292,7 +329,9 @@ when NimAgentWithRag and NimAgentWithSkills:
     security: bool = true,
     runtimeMode: RuntimeMode = rtOneShot,
     session: Session = nil,
-    storage: StorageBackend = nil
+    storage: StorageBackend = nil,
+    journal: ExecutionJournal = nil,
+    sinks: openArray[JournalSink] = []
   ): Agent =
     ## Zero-name dedicated offline entrypoint: `newOfflineAgent(tools = reg)`.
     newOfflineAgent(
@@ -309,7 +348,9 @@ when NimAgentWithRag and NimAgentWithSkills:
       security = security,
       runtimeMode = runtimeMode,
       session = session,
-      storage = storage
+      storage = storage,
+      journal = journal,
+      sinks = sinks
     )
 else:
   proc newAgent*(
@@ -328,10 +369,12 @@ else:
     runtimeMode: RuntimeMode = rtOneShot,
     session: Session = nil,
     storage: StorageBackend = nil,
+    journal: ExecutionJournal = nil,
+    sinks: openArray[JournalSink] = [],
     offline: bool = false
   ): Agent =
     result = buildAgentInternal(
-      name, provider, memory, session, storage, tools, config, hooks,
+      name, provider, memory, session, storage, journal, sinks, tools, config, hooks,
       confirmationHandler, forceJson, autoSave, systemPrompt,
       security, executionMode, runtimeMode, offline
     )
@@ -355,6 +398,8 @@ else:
     runtimeMode: RuntimeMode = rtOneShot,
     session: Session = nil,
     storage: StorageBackend = nil,
+    journal: ExecutionJournal = nil,
+    sinks: openArray[JournalSink] = [],
     offline: bool = false
   ): Agent =
     newAgent(
@@ -373,6 +418,8 @@ else:
       runtimeMode = runtimeMode,
       session = session,
       storage = storage,
+      journal = journal,
+      sinks = sinks,
       offline = offline
     )
 
@@ -388,7 +435,9 @@ else:
     security: bool = true,
     runtimeMode: RuntimeMode = rtOneShot,
     session: Session = nil,
-    storage: StorageBackend = nil
+    storage: StorageBackend = nil,
+    journal: ExecutionJournal = nil,
+    sinks: openArray[JournalSink] = []
   ): Agent =
     newAgent(
       name = name,
@@ -406,6 +455,8 @@ else:
       runtimeMode = runtimeMode,
       session = session,
       storage = storage,
+      journal = journal,
+      sinks = sinks,
       offline = true
     )
 
@@ -420,7 +471,9 @@ else:
     security: bool = true,
     runtimeMode: RuntimeMode = rtOneShot,
     session: Session = nil,
-    storage: StorageBackend = nil
+    storage: StorageBackend = nil,
+    journal: ExecutionJournal = nil,
+    sinks: openArray[JournalSink] = []
   ): Agent =
     newOfflineAgent(
       name = "NimAgentOffline",
@@ -434,5 +487,7 @@ else:
       security = security,
       runtimeMode = runtimeMode,
       session = session,
-      storage = storage
+      storage = storage,
+      journal = journal,
+      sinks = sinks
     )

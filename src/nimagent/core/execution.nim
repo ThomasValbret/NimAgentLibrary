@@ -794,11 +794,20 @@ proc runPlanAndExecute*(
     let planMsg = await agent.provider.generate(planningContext, toolsSchema = nil, forceJson = false)
     agent.totalUsage += planMsg.usage
     planText = planMsg.content.strip()
-    agentTraceStep(agent, "Generated Plan", planText)
+    if agent.journal != nil:
+      discard agent.journal.emitEvent(
+        kind = jekPlanGenerated,
+        usage = planMsg.usage,
+        message = planText
+      )
   except StorageError:
     raise
   except CatchableError as e:
-    agentTraceError(agent, "Planning phase failed: " & e.msg)
+    if agent.journal != nil:
+      discard agent.journal.emitEvent(
+        kind = jekRunFailed,
+        message = "Planning phase failed: " & e.msg
+      )
     if agent.hooks.onError != nil:
       await agent.hooks.onError(agent, e)
     return "Error: " & e.msg
