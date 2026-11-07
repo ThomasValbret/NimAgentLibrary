@@ -1,8 +1,6 @@
 ## nimagent - Runtime Hooks
 ## Extension points for instrumenting the agent cycle.
-##
-## NOTE: RuntimeHooks types are defined in agent.nim (to avoid circular refs).
-## This file re-exports them for convenient `import nimagent/runtime/hooks`.
+## Re-exports `Agent`, `RuntimeHooks`, and `defaultHooks` from `nimagent/core/runtime`.
 
-import ../agent
-export Agent, RuntimeHooks
+import ../core/runtime
+export Agent, RuntimeHooks, defaultHooks

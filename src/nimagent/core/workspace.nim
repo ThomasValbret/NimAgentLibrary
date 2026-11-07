@@ -1,17 +1,28 @@
-## Workspace Tool - Sandboxed File Operations
-## Safe, configurable file list, read, write, and search tools confined to a workspace root.
-## Enforces:
-## - Relative paths only (absolute paths rejected)
-## - `..` traversal and symlink escape prevention
-## - Hidden files rejected by default
-## - Max read/write byte caps & maxDepth / maxFiles recursion bounds
-## - Overwrite disabled by default
+## nimagent - Core Workspace Model & Sandbox Validation
+## ====================================================
+## Manages the agent's default workspace location (`./workspace` by default,
+## dynamically overridable via CLI `--workspace=...` or runtime config),
+## shared `Workspace` handles, path traversal / symlink-escape prevention,
+## and bounded sandboxed file operations.
 
-import ../../utils/async_compat
-import ../../utils/json_compat
-import ../registry
-import ../permissions
+import ../utils/json_compat
 import std/[times, os, strutils]
+
+const
+  DefaultWorkspaceDirName* = "workspace"
+
+var customDefaultWorkspaceRoot {.threadvar.}: string
+
+proc getDefaultWorkspaceRoot*(): string =
+  ## Returns the active default workspace directory.
+  ## Defaults to `<currentDir>/workspace` unless overridden at runtime (e.g., via CLI `--workspace`).
+  if customDefaultWorkspaceRoot.len > 0:
+    return customDefaultWorkspaceRoot
+  return os.getCurrentDir() / DefaultWorkspaceDirName
+
+proc setDefaultWorkspaceRoot*(root: string) =
+  ## Updates the process-wide default workspace directory in RAM (pass `""` to reset).
+  customDefaultWorkspaceRoot = root.strip()
 
 type
   WorkspaceConfig* = object
@@ -23,9 +34,13 @@ type
     maxDepth*: int
     maxFiles*: int
 
+  Workspace* = ref object
+    ## Shared heap handle allowing runtime/CLI updates to propagate immediately to bound tools.
+    config*: WorkspaceConfig
+
 proc defaultWorkspaceConfig*(root: string = ""): WorkspaceConfig =
   WorkspaceConfig(
-    root: (if root.len > 0: root else: os.getCurrentDir() / "workspace"),
+    root: (if root.strip().len > 0: root.strip() else: getDefaultWorkspaceRoot()),
     maxReadBytes: 1024 * 1024,   # 1 MiB
     maxWriteBytes: 1024 * 1024,  # 1 MiB
     allowOverwrite: false,
@@ -34,6 +49,16 @@ proc defaultWorkspaceConfig*(root: string = ""): WorkspaceConfig =
     maxFiles: 100
   )
 
+proc newWorkspace*(root: string = ""): Workspace =
+  Workspace(config: defaultWorkspaceConfig(root))
+
+proc newWorkspace*(config: WorkspaceConfig): Workspace =
+  Workspace(config: config)
+
+proc setRoot*(ws: Workspace, root: string) =
+  if ws != nil:
+    ws.config.root = if root.strip().len > 0: root.strip() else: getDefaultWorkspaceRoot()
+
 proc isWithinRoot(candidateAbs, rootAbs: string): bool =
   let normRoot = rootAbs.strip(trailing = true, chars = {DirSep, AltSep})
   let normCand = candidateAbs.strip(trailing = true, chars = {DirSep, AltSep})
@@ -41,7 +66,7 @@ proc isWithinRoot(candidateAbs, rootAbs: string): bool =
     return true
   return normCand.startsWith(normRoot & $DirSep)
 
-proc resolveSafeRealPath(targetPath: string): string =
+proc resolveSafeRealPath*(targetPath: string): string =
   ## Resolves symlinks on the deepest existing ancestor to prevent symlink escapes.
   var existing = targetPath
   var tailParts: seq[string] = @[]
@@ -59,7 +84,6 @@ proc resolveSafeRealPath(targetPath: string): string =
     except OSError:
       baseReal = absolutePath(existing)
   elif symlinkExists(existing):
-    # Dangling symlink: resolve link target relative to parent
     let linkTarget = expandSymlink(existing)
     baseReal = if isAbsolute(linkTarget): normalizedPath(linkTarget)
                else: normalizedPath(parentDir(existing) / linkTarget)
@@ -118,7 +142,6 @@ proc listDirectoryBounded(
     let entryName = extractFilename(entryPath)
     if not config.allowHidden and entryName.len > 0 and entryName[0] == '.':
       continue
-    # Skip symlinks escaping root
     let realEntry = resolveSafeRealPath(entryPath)
     let realRoot = resolveSafeRealPath(baseRoot)
     if not isWithinRoot(realEntry, realRoot):
@@ -139,16 +162,10 @@ proc listDirectoryBounded(
     if isDir and currentDepth < config.maxDepth and entries.len < config.maxFiles:
       listDirectoryBounded(baseRoot, entryPath, config, currentDepth + 1, entries)
 
-# =============================================================================
-# Configurable Tool Constructors + Default Direct Procedures
-# =============================================================================
-
 proc workspaceListWithConfig*(config: WorkspaceConfig, path: string = ".", includeHidden: bool = false): string =
   try:
     var cfg = config
-    if includeHidden and config.allowHidden:
-      cfg.allowHidden = true
-    elif includeHidden:
+    if includeHidden:
       cfg.allowHidden = true
 
     if not dirExists(cfg.root):
@@ -262,114 +279,3 @@ proc workspaceSearchWithConfig*(config: WorkspaceConfig, query: string, maxResul
     return $(%*matches)
   except CatchableError as e:
     return "Error searching workspace: " & e.msg
-
-proc workspaceList*(path: string = ".", includeHidden: bool = false): Future[string] {.async.} =
-  return workspaceListWithConfig(defaultWorkspaceConfig(), path, includeHidden)
-
-proc workspaceRead*(path: string, maxBytes: int = 1048576): Future[string] {.async.} =
-  return workspaceReadWithConfig(defaultWorkspaceConfig(), path, maxBytes)
-
-proc workspaceWrite*(path: string, content: string, allowOverwrite: bool = false): Future[string] {.async.} =
-  return workspaceWriteWithConfig(defaultWorkspaceConfig(), path, content, allowOverwrite)
-
-proc workspaceSearch*(query: string, maxResults: int = 25): Future[string] {.async.} =
-  return workspaceSearchWithConfig(defaultWorkspaceConfig(), query, maxResults)
-
-proc workspaceListTool*(config: WorkspaceConfig = defaultWorkspaceConfig()): Tool =
-  let cfg = config
-  let schema = %*{
-    "type": "object",
-    "properties": {
-      "path": {"type": "string"},
-      "includeHidden": {"type": "boolean"}
-    },
-    "required": []
-  }
-  Tool(
-    name: "workspaceList",
-    description: "List files in the workspace directory recursively up to maxDepth and maxFiles limits.",
-    schema: schema,
-    securityLevel: secStandard,
-    permissions: defaultSafePermissions(),
-    action: proc(args: JsonNode): Future[string] {.async.} =
-      let p = if args.hasKey("path"): args["path"].getStr() else: "."
-      let h = if args.hasKey("includeHidden"): args["includeHidden"].getBool() else: false
-      return workspaceListWithConfig(cfg, p, h)
-  )
-
-proc workspaceReadTool*(config: WorkspaceConfig = defaultWorkspaceConfig()): Tool =
-  let cfg = config
-  let schema = %*{
-    "type": "object",
-    "properties": {
-      "path": {"type": "string"},
-      "maxBytes": {"type": "integer"}
-    },
-    "required": ["path"]
-  }
-  Tool(
-    name: "workspaceRead",
-    description: "Read a file from the workspace safely within maxReadBytes.",
-    schema: schema,
-    securityLevel: secStandard,
-    permissions: defaultSafePermissions(),
-    action: proc(args: JsonNode): Future[string] {.async.} =
-      let p = args["path"].getStr()
-      let mb = if args.hasKey("maxBytes"): args["maxBytes"].getInt() else: cfg.maxReadBytes
-      return workspaceReadWithConfig(cfg, p, mb)
-  )
-
-proc workspaceWriteTool*(config: WorkspaceConfig = defaultWorkspaceConfig()): Tool =
-  let cfg = config
-  let schema = %*{
-    "type": "object",
-    "properties": {
-      "path": {"type": "string"},
-      "content": {"type": "string"},
-      "allowOverwrite": {"type": "boolean"}
-    },
-    "required": ["path", "content"]
-  }
-  Tool(
-    name: "workspaceWrite",
-    description: "Write content to a file inside the workspace. Overwrite disabled by default.",
-    schema: schema,
-    securityLevel: secStandard,
-    permissions: defaultWritePermissions(),
-    action: proc(args: JsonNode): Future[string] {.async.} =
-      let p = args["path"].getStr()
-      let c = args["content"].getStr()
-      let ov = if args.hasKey("allowOverwrite"): args["allowOverwrite"].getBool() else: false
-      return workspaceWriteWithConfig(cfg, p, c, ov)
-  )
-
-proc workspaceSearchTool*(config: WorkspaceConfig = defaultWorkspaceConfig()): Tool =
-  let cfg = config
-  let schema = %*{
-    "type": "object",
-    "properties": {
-      "query": {"type": "string"},
-      "maxResults": {"type": "integer"}
-    },
-    "required": ["query"]
-  }
-  Tool(
-    name: "workspaceSearch",
-    description: "Search file names and text contents inside the workspace for a query substring.",
-    schema: schema,
-    securityLevel: secStandard,
-    permissions: defaultSafePermissions(),
-    action: proc(args: JsonNode): Future[string] {.async.} =
-      let q = args["query"].getStr()
-      let mr = if args.hasKey("maxResults"): args["maxResults"].getInt() else: 25
-      return workspaceSearchWithConfig(cfg, q, mr)
-  )
-
-proc newWorkspaceTools*(config: WorkspaceConfig = defaultWorkspaceConfig()): seq[Tool] =
-  ## Convenience helper returning all 4 sandboxed workspace tools configured with `config`.
-  @[
-    workspaceListTool(config),
-    workspaceReadTool(config),
-    workspaceWriteTool(config),
-    workspaceSearchTool(config)
-  ]

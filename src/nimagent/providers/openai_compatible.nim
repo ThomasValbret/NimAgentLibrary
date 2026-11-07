@@ -6,6 +6,7 @@ import ../utils/json_compat
 import ../utils/http_compat
 import ./base
 import ../messages
+import ../core/config
 import std/[strformat, strutils, options]
 
 type
@@ -21,8 +22,8 @@ proc resolveEndpointUrl*(provider: OpenAIProvider, path: string): string =
   return cleanBase & provider.endpointPrefix & path
 
 proc newOpenAIProvider*(
-  apiKey: string,
-  model: string = "gpt-3.5-turbo",
+  apiKey: string = getApiKeyOrDefault("openai"),
+  model: string = "gpt-4o-mini",
   baseUrl: string = "https://api.openai.com/v1"
 ): OpenAIProvider =
   OpenAIProvider(

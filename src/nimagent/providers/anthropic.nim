@@ -8,6 +8,7 @@ import ../utils/http_compat
 import std/[strformat, strutils, options]
 import ./base
 import ../messages
+import ../core/config
 
 type
   AnthropicProvider* = ref object of LLMProvider
@@ -16,7 +17,7 @@ type
     baseUrl*: string
 
 proc newAnthropicProvider*(
-  apiKey: string,
+  apiKey: string = getApiKeyOrDefault("anthropic"),
   model: string = "claude-3-5-haiku-latest",
   baseUrl: string = "https://api.anthropic.com"
 ): AnthropicProvider =

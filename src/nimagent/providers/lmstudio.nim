@@ -2,6 +2,7 @@
 ## LM Studio exposes an OpenAI-compatible API (typically on http://localhost:1234/v1).
 
 import std/strutils
+import ../core/config
 import ./base
 import ./openai_compatible
 
@@ -9,7 +10,7 @@ type
   LMStudioProvider* = ref object of OpenAIProvider
 
 proc newLMStudioProvider*(
-  baseUrl: string = "http://localhost:1234/v1",
+  baseUrl: string = getLMStudioHost(),
   model: string = "local-model",
   apiKey: string = ""
 ): LMStudioProvider =

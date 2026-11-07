@@ -8,6 +8,7 @@ A lightweight Nim SDK for building small, inspectable AI agents that compile to 
 - **ReAct loop + SSE streaming**: run agents synchronously via `agent.run(...)` or stream live tokens via `agent.runStream(...)` with full tool-calling loops and optional `parallelToolCalls`.
 - **Typed structured outputs**: generate strict JSON Schemas at compile time and deserialize directly into Nim objects via `agent.runStructured(MyType, ...)` (or `runStructured[MyType](agent, ...)`).
 - **Multiple providers**: OpenAI & OpenAI-compatible APIs, Anthropic (`/v1/messages`), Google Gemini (`v1beta`), Ollama, LM Studio, and `llama.cpp` — with timeouts, exponential backoff retries, and cumulative `TokenUsage` tracking.
+- **Session store, context view & durable storage**: separates retained `Session` history + structured `WorkingMemory` (`agent.session`) from the budgeted turn-coherent LLM prompt view (`ContextBuilder` + `ContextManifest`), non-destructive compaction (`80%` trigger -> `60%` target), dual-representation tool artifacts (`> 4 KiB` externalized with auto session-scoped `artifactRead`), and `ExecutionJournal` recovery (`MemoryStorageBackend` by default or `fsync`-durable `FileStorageBackend`).
 - **Local Vector Memory (RAG) & Skills**: zero-dependency chunking, cosine similarity retrieval, JSON disk persistence (`VectorMemory`), and Markdown skill injection (`SkillManager`).
 - **Tool registry & `llmTool` / `agentTool` macros**: define sync or async tools with automatic JSON Schema argument validation and explicit `ToolPermissions`.
 - **Built-in safe tools**: `echoTool`, recursive-descent `calculatorTool`, UTC-accurate `timeNowTool`, symlink-safe sandboxed workspace tools (`workspaceListTool`, `workspaceReadTool`, `workspaceWriteTool`, `workspaceSearchTool`), SSRF-protected `httpFetchTool`, and Linux X11 `computer_control` tools.
@@ -37,27 +38,32 @@ import std/asyncdispatch
 import nimagent
 
 proc main() {.async.} =
-  let provider = newOpenAIProvider(
-    apiKey = getApiKey("openai"),
-    model = "gpt-4o-mini"
-  )
-
-  let agent = newAgent(
-    name = "Assistant",
-    provider = provider
-  )
-
-  let response = await agent.run("Hello!")
-  echo response
-  echo "Total tokens: ", agent.totalUsage.totalTokens
+  # Reads OPENAI_API_KEY automatically and defaults to "gpt-4o-mini"
+  let agent = newAgent(newOpenAIProvider())
+  echo await agent.run("Hello!")
 
 waitFor main()
 ```
 
-Set your API key first:
+Set your API key first (or use `newAgent()` with zero arguments to connect to local Ollama `llama3.2`):
 
 ```bash
 export OPENAI_API_KEY="<your-openai-api-key>"
+```
+
+## Optional CLI & Minimal Native Binaries
+
+By default, CLI code (`nimagent/cli/agentcli`) is **excluded at compile time** so standalone binaries stay small and fast:
+
+```bash
+# Default build (CLI excluded)
+nim c -d:release -d:ssl examples/example_compiled_binary.nim
+
+# Opt-in native CLI (--workspace, --model, --security, --mode, -i, --help)
+nim c -d:release -d:ssl -d:withCli examples/example_compiled_binary.nim
+
+# Ultra-minimal build (strips RAG, Skills, and Built-in tools at compile time)
+nim c -d:release -d:ssl -d:nimagentMinimal my_agent.nim
 ```
 
 ## Streaming & Structured Outputs
@@ -126,6 +132,23 @@ let agent = newAgent(
     echo "Approve ", toolName, "? ", reason
     return true
 )
+```
+
+## Session Memory, Durable Storage & Recovery
+
+`agent.session` holds the non-destructive conversation store, structured `WorkingMemory`, and artifact references (`agent.memory` remains a compatible delegating facade). For crash-recoverable local sessions, attach a `FileStorageBackend`:
+
+```nim
+let store = newFileStorageBackend("./agent_state", sessionId = "build_session_01", syncPolicy = sspFsync)
+defer: store.close()
+
+let agent = newAgent("BuildBot", provider, storage = store)
+agent.session.setGoal("Fix compilation errors without altering public signatures")
+agent.session.setFact("target_binary", "build/app")
+
+# After an interrupted run, inspect any external tool action whose outcome was indeterminate:
+for act in agent.journal.indeterminateActions():
+  echo "Needs manual verification before retry: ", act.toolName, " (", act.actionId, ")"
 ```
 
 ## Local models

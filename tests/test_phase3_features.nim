@@ -61,7 +61,7 @@ method getEmbedding*(p: Phase3MockProvider, text: string): Future[seq[float]] {.
     return @[0.0, 0.0, 1.0]
 
 method getMaxContextTokens*(p: Phase3MockProvider): Future[int] {.async.} =
-  return 100
+  return 4096
 
 suite "Phase 3 Features: VectorMemory RAG, Skills, Streaming, Structured Output, Parallel Tools":
 

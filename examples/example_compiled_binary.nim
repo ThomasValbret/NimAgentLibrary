@@ -1,25 +1,17 @@
 ## Example 4: Agent compiled into standalone binary
-## Compile with: nim c -d:release -d:ssl --path:src examples/example_compiled_binary.nim
-## Run: ./example_compiled_binary "Summarize system health"
-##
-## Produces a single native binary with zero external runtime dependencies.
+## Minimal default build (no CLI overhead):
+##   nim c -d:release -d:ssl --path:src examples/example_compiled_binary.nim
+## With full optional CLI (`--workspace`, `--model`, `--security`, `-i`, `--help`):
+##   nim c -d:release -d:ssl -d:withCli --path:src examples/example_compiled_binary.nim
 
-import std/[asyncdispatch, os]
+import std/asyncdispatch
 import nimagent
 
+when not NimAgentWithCli:
+  import std/os
+
 proc main() {.async.} =
-  let args = commandLineParams()
-  let prompt = if args.len > 0: args[0] else: "Say hello"
-
-  echo "=== Standalone compiled agent ==="
-  echo "Prompt: ", prompt
-  echo ""
-
-  var provider = newOllamaProvider(
-    baseUrl = getOllamaHost(),
-    model = "llama3.2"
-  )
-  # Fast fail / short retry for CLI responsiveness when daemon is offline
+  var provider = newOllamaProvider()
   provider.options.timeoutMs = 5_000
   provider.options.maxRetries = 0
 
@@ -30,11 +22,17 @@ proc main() {.async.} =
   let agent = newAgent(
     name = "CompiledAgent",
     provider = provider,
+    tools = newToolRegistry(newWorkspaceTools()),
     config = cfg
   )
 
-  let response = await agent.run(prompt)
-  echo response
+  when NimAgentWithCli:
+    discard await agent.runCli()
+  else:
+    let args = commandLineParams()
+    let prompt = if args.len > 0: args[0] else: "Say hello"
+    echo "=== Standalone compiled agent (CLI excluded) ==="
+    echo await agent.run(prompt)
 
 when isMainModule:
   waitFor main()

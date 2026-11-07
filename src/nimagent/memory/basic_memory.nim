@@ -1,67 +1,127 @@
-## nimagent - Basic Conversation Memory
-## Sliding-window short-term history with tool-call orphan protection,
-## separate Skills & RAG prompt injection, and JSON disk persistence.
+## nimagent - Basic Conversation Memory (Compatible Facade over `Session`)
+## =======================================================================
+## `MemoryHistory` delegates all operations directly to `Session` (the single
+## source of truth) without maintaining an independent message list.
+## - `addMessage` appends to `mem.session`.
+## - `messages` is a read-only projected view over `mem.session` honoring
+##   `maxTokensOrMessages` and `Assistant(toolCalls) <-> Tool` pairing without
+##   ever deleting underlying entries from `mem.session`.
 
 import ../messages
-import std/[strutils, json, os]
+import ./session
+import std/[strutils, sets, json, os, options]
+
+export session
 
 type
   MemoryHistory* = ref object
-    systemPrompt*: string
-    messages*: seq[Message]
+    session*: Session
     maxTokensOrMessages*: int
 
 proc newMemoryHistory*(
   systemPrompt: string = "You are a helpful AI assistant.",
-  maxMessages: int = 50
+  maxMessages: int = 50,
+  backingSession: Session = nil
 ): MemoryHistory =
+  let sess =
+    if backingSession != nil: backingSession
+    else: newSession(systemPrompt = systemPrompt)
   MemoryHistory(
-    systemPrompt: systemPrompt,
-    messages: @[],
+    session: sess,
     maxTokensOrMessages: maxMessages
   )
 
+proc systemPrompt*(mem: MemoryHistory): string =
+  if mem == nil or mem.session == nil:
+    return ""
+  return mem.session.systemPrompt
+
+proc `systemPrompt=`*(mem: MemoryHistory, prompt: string) =
+  if mem != nil and mem.session != nil:
+    mem.session.systemPrompt = prompt
+
+proc setSystemPrompt*(mem: MemoryHistory, prompt: string) =
+  if mem != nil and mem.session != nil:
+    mem.session.systemPrompt = prompt
+
 proc addMessage*(mem: MemoryHistory, msg: Message) =
-  ## Adds a message to history, enforces `maxTokensOrMessages` via sliding window,
-  ## and ensures Assistant `toolCalls` and their `Role.Tool` responses stay paired.
-  mem.messages.add(msg)
+  ## Delegates message recording directly to `mem.session` (non-destructive).
+  if mem == nil:
+    return
+  if mem.session == nil:
+    mem.session = newSession()
+  discard mem.session.appendMessage(msg)
 
-  while mem.messages.len > mem.maxTokensOrMessages:
-    if mem.messages[0].role == Role.System and mem.messages.len > 1:
-      let dropped = mem.messages[1]
-      mem.messages.delete(1)
-      if dropped.role == Role.Assistant and dropped.toolCalls.len > 0:
-        while mem.messages.len > 1 and mem.messages[1].role == Role.Tool:
-          mem.messages.delete(1)
-    elif mem.messages.len > 0:
-      let dropped = mem.messages[0]
-      mem.messages.delete(0)
-      if dropped.role == Role.Assistant and dropped.toolCalls.len > 0:
-        while mem.messages.len > 0 and mem.messages[0].role == Role.Tool:
-          mem.messages.delete(0)
-    else:
-      break
+proc clearMessages*(mem: MemoryHistory) =
+  ## Explicit migration helper to reset the underlying session entries.
+  if mem != nil and mem.session != nil:
+    mem.session.clearEntries()
 
-  # Safety sweep: remove any orphaned Role.Tool message lacking an Assistant parent
+proc replaceMessages*(mem: MemoryHistory, msgs: seq[Message]) =
+  ## Explicit migration helper replacing direct `mem.messages = ...` writes.
+  if mem == nil:
+    return
+  if mem.session == nil:
+    mem.session = newSession()
+  mem.session.clearEntries()
+  for m in msgs:
+    discard mem.session.appendMessage(m)
+
+proc applyWindowPairing(raw: seq[Message], maxLimit: int): seq[Message] =
+  result = raw
+  if maxLimit > 0:
+    while result.len > maxLimit:
+      if result[0].role == Role.System and result.len > 1:
+        let dropped = result[1]
+        result.delete(1)
+        if dropped.role == Role.Assistant and dropped.toolCalls.len > 0:
+          while result.len > 1 and result[1].role == Role.Tool:
+            result.delete(1)
+      elif result.len > 0:
+        let dropped = result[0]
+        result.delete(0)
+        if dropped.role == Role.Assistant and dropped.toolCalls.len > 0:
+          while result.len > 0 and result[0].role == Role.Tool:
+            result.delete(0)
+      else:
+        break
+
+  # Orphan sweep: ensure every `Role.Tool` in the projected view has an `Assistant(toolCalls)` parent
   var i = 0
-  while i < mem.messages.len:
-    if mem.messages[i].role == Role.Tool:
+  while i < result.len:
+    if result[i].role == Role.Tool:
       var hasParent = false
       if i > 0:
         var j = i - 1
-        while j >= 0 and mem.messages[j].role == Role.Tool:
+        while j >= 0 and result[j].role == Role.Tool:
           dec j
-        if j >= 0 and mem.messages[j].role == Role.Assistant and mem.messages[j].toolCalls.len > 0:
+        if j >= 0 and result[j].role == Role.Assistant and result[j].toolCalls.len > 0:
           hasParent = true
       if not hasParent:
-        mem.messages.delete(i)
+        result.delete(i)
         continue
     inc i
 
-proc setSystemPrompt*(mem: MemoryHistory, prompt: string) =
-  mem.systemPrompt = prompt
+proc messages*(mem: MemoryHistory): seq[Message] =
+  ## Read-only facade view computed from `mem.session` (never mutates or truncates `mem.session.entries`).
+  if mem == nil or mem.session == nil:
+    return @[]
 
-proc formatExtraSystemBlocks(ragContext: string, skillsContext: string): string =
+  var candidate: seq[Message] = @[]
+  let latestSum = mem.session.latestSummary()
+  let covered = mem.session.coveredMessageIdSet()
+
+  if latestSum.isSome:
+    candidate.add(Message(role: Role.System, content: "[SUMMARY] " & latestSum.get().content))
+
+  for entry in mem.session.entries:
+    if entry.messageId in covered:
+      continue
+    candidate.add(entry.projectedMessage())
+
+  return applyWindowPairing(candidate, mem.maxTokensOrMessages)
+
+proc formatExtraSystemBlocks*(ragContext: string, skillsContext: string): string =
   result = ""
   if skillsContext.strip() != "":
     result.add("\n\n" & skillsContext.strip())
@@ -76,56 +136,61 @@ proc buildContext*(
   ragContext: string = "",
   skillsContext: string = ""
 ): seq[Message] =
-  ## Builds the message sequence sent to the LLM.
-  ## Avoids duplicate `Role.System` messages when history already starts with an explicit
-  ## primary System message (while preserving `[SUMMARY]` messages produced by compaction).
+  ## Compatible context projection over `mem.messages` (used by standalone `MemoryHistory` callers).
   result = @[]
   let extraBlocks = formatExtraSystemBlocks(ragContext, skillsContext)
+  let viewMsgs = mem.messages
 
   let hasLeadingPrimarySystem =
-    mem.messages.len > 0 and
-    mem.messages[0].role == Role.System and
-    not mem.messages[0].content.startsWith("[SUMMARY]")
+    viewMsgs.len > 0 and
+    viewMsgs[0].role == Role.System and
+    not viewMsgs[0].content.startsWith("[SUMMARY]")
 
   if hasLeadingPrimarySystem:
-    var firstSys = mem.messages[0]
+    var firstSys = viewMsgs[0]
     if extraBlocks.len > 0:
       firstSys.content.add(extraBlocks)
     result.add(firstSys)
-    if mem.messages.len > 1:
-      result.add(mem.messages[1 .. ^1])
+    if viewMsgs.len > 1:
+      result.add(viewMsgs[1 .. ^1])
   else:
     var finalSysPrompt = mem.systemPrompt
+    if mem != nil and mem.session != nil:
+      let wmBlock = formatWorkingMemoryBlock(mem.session.workingMemory)
+      if wmBlock.len > 0:
+        finalSysPrompt.add("\n\n" & wmBlock)
     if extraBlocks.len > 0:
       finalSysPrompt.add(extraBlocks)
     if finalSysPrompt.len > 0:
       result.add(Message(role: Role.System, content: finalSysPrompt))
-    result.add(mem.messages)
+    result.add(viewMsgs)
 
 proc saveToDisk*(mem: MemoryHistory, filepath: string) =
-  ## Persists conversation history to a JSON file.
+  ## Persists the session's retained history, summaries, and working memory to a JSON snapshot file.
+  if mem == nil or mem.session == nil:
+    return
+
   var jMessages = newJArray()
-  for m in mem.messages:
-    var jMsg = %*{
-      "role": $m.role,
-      "content": m.content,
-      "toolCallId": m.toolCallId,
-      "toolName": m.toolName
-    }
+  for entry in mem.session.entries:
+    jMessages.add(messageToJson(entry.projectedMessage()))
 
-    if m.images.len > 0:
-      jMsg["images"] = %m.images
-
-    var jTc = newJArray()
-    for tc in m.toolCalls:
-      jTc.add(%*{"id": tc.id, "name": tc.name, "arguments": tc.arguments})
-    jMsg["toolCalls"] = jTc
-    jMessages.add(jMsg)
+  var jSummaries = newJArray()
+  for s in mem.session.summaries:
+    jSummaries.add(%*{
+      "summaryId": s.summaryId,
+      "version": s.version,
+      "content": s.content,
+      "coveredMessageIds": s.coveredMessageIds,
+      "coveredTurnIds": s.coveredTurnIds,
+      "createdAtMs": s.createdAtMs
+    })
 
   let data = %*{
-    "systemPrompt": mem.systemPrompt,
+    "sessionId": mem.session.sessionId,
+    "systemPrompt": mem.session.systemPrompt,
     "maxTokensOrMessages": mem.maxTokensOrMessages,
-    "messages": jMessages
+    "messages": jMessages,
+    "summaries": jSummaries
   }
   let parent = parentDir(filepath)
   if parent.len > 0 and not dirExists(parent):
@@ -133,40 +198,30 @@ proc saveToDisk*(mem: MemoryHistory, filepath: string) =
   writeFile(filepath, data.pretty())
 
 proc loadHistoryFromDisk*(filepath: string): MemoryHistory =
-  ## Restores conversation history from a JSON file.
+  ## Restores a `Session` + `MemoryHistory` facade from a JSON snapshot file.
   if not fileExists(filepath):
     return newMemoryHistory()
   let data = parseFile(filepath)
-  var mem = newMemoryHistory(
-    data{"systemPrompt"}.getStr("You are a helpful AI assistant."),
-    data{"maxTokensOrMessages"}.getInt(50)
+  let sess = newSession(
+    systemPrompt = data{"systemPrompt"}.getStr("You are a helpful AI assistant."),
+    sessionId = data{"sessionId"}.getStr("")
   )
   if data.hasKey("messages") and data["messages"].kind == JArray:
     for jMsg in data["messages"]:
-      let roleStr = jMsg{"role"}.getStr("User")
-      let role = case roleStr
-        of "System": Role.System
-        of "User": Role.User
-        of "Assistant": Role.Assistant
-        of "Tool": Role.Tool
-        else: Role.User
-      var msg = Message(
-        role: role,
-        content: jMsg{"content"}.getStr(""),
-        toolCallId: jMsg{"toolCallId"}.getStr(""),
-        toolName: jMsg{"toolName"}.getStr("")
-      )
+      discard sess.appendMessage(messageFromJson(jMsg))
 
-      if jMsg.hasKey("images") and jMsg["images"].kind == JArray:
-        for img in jMsg["images"]:
-          msg.images.add(img.getStr())
+  if data.hasKey("summaries") and data["summaries"].kind == JArray:
+    for jSum in data["summaries"]:
+      var covM: seq[string] = @[]
+      if jSum.hasKey("coveredMessageIds") and jSum["coveredMessageIds"].kind == JArray:
+        for x in jSum["coveredMessageIds"]: covM.add(x.getStr())
+      var covT: seq[int] = @[]
+      if jSum.hasKey("coveredTurnIds") and jSum["coveredTurnIds"].kind == JArray:
+        for x in jSum["coveredTurnIds"]: covT.add(x.getInt())
+      discard sess.recordSummary(jSum{"content"}.getStr(""), covM, covT)
 
-      if jMsg.hasKey("toolCalls") and jMsg["toolCalls"].kind == JArray:
-        for tc in jMsg["toolCalls"]:
-          msg.toolCalls.add(ToolCall(
-            id: tc{"id"}.getStr(""),
-            name: tc{"name"}.getStr(""),
-            arguments: tc{"arguments"}.getStr("")
-          ))
-      mem.messages.add(msg)
-  return mem
+  return newMemoryHistory(
+    systemPrompt = sess.systemPrompt,
+    maxMessages = data{"maxTokensOrMessages"}.getInt(50),
+    backingSession = sess
+  )

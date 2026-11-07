@@ -66,10 +66,14 @@ suite "Base Provider":
     check (waitFor safeGetEmbedding(pFail, "hello")).len == 0
 
 suite "OpenAI Provider":
-  test "newOpenAIProvider with defaults and runtime setters":
+  test "newOpenAIProvider with zero-arg defaults and runtime setters":
+    let pZero = newOpenAIProvider()
+    check pZero.model == "gpt-4o-mini"
+    check pZero.baseUrl == "https://api.openai.com/v1"
+
     let p = newOpenAIProvider("sk-test")
     check p.apiKey == "sk-test"
-    check p.model == "gpt-3.5-turbo"
+    check p.model == "gpt-4o-mini"
     check p.baseUrl == "https://api.openai.com/v1"
     check p.resolveEndpointUrl("/chat/completions") == "https://api.openai.com/v1/chat/completions"
     p.setModel("gpt-4o")
@@ -78,9 +82,12 @@ suite "OpenAI Provider":
 
 suite "Ollama, LMStudio & LlamaCpp Providers":
   test "newOllamaProvider defaults and endpoint resolution":
+    let pZero = newOllamaProvider()
+    check pZero.model == "llama3.2"
+
     let p = newOllamaProvider(baseUrl = "http://localhost:11434/")
     check p.baseUrl == "http://localhost:11434"
-    check p.model == "llama3"
+    check p.model == "llama3.2"
     check p.temperature == 0.7
     check p.maxRetries == 3
     check p.supportsVision() == false
@@ -99,7 +106,9 @@ suite "Ollama, LMStudio & LlamaCpp Providers":
     check lcp.supportsVision() == false
 
 suite "Anthropic & Gemini Providers":
-  test "AnthropicProvider defaults and setters":
+  test "AnthropicProvider zero-arg defaults and setters":
+    let aZero = newAnthropicProvider()
+    check aZero.model == "claude-3-5-haiku-latest"
     let a = newAnthropicProvider("sk-ant-123")
     check a.baseUrl == "https://api.anthropic.com"
     check a.supportsVision() == true
@@ -107,7 +116,9 @@ suite "Anthropic & Gemini Providers":
     a.setModel("claude-3-7-sonnet-latest")
     check a.model == "claude-3-7-sonnet-latest"
 
-  test "GeminiProvider defaults and setters":
+  test "GeminiProvider zero-arg defaults and setters":
+    let gZero = newGeminiProvider()
+    check gZero.model == "gemini-2.0-flash"
     let g = newGeminiProvider("gem-key")
     check g.baseUrl == "https://generativelanguage.googleapis.com/v1beta"
     check g.supportsVision() == true

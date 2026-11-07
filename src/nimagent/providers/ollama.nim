@@ -5,6 +5,7 @@ import ../utils/async_compat
 import ../utils/json_compat
 import std/[strutils, options]
 import ../messages
+import ../core/config
 import ./base
 import ./openai_compatible
 
@@ -18,8 +19,8 @@ const
   OLLAMA_CLOUD_KEY* = ""
 
 proc newOllamaProvider*(
-  baseUrl: string = "http://localhost:11434",
-  model: string = "llama3",
+  baseUrl: string = getOllamaHost(),
+  model: string = "llama3.2",
   apiKey: string = "",
   temperature: float = 0.7
 ): OllamaProvider =

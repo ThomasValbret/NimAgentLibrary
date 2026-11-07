@@ -6,6 +6,7 @@ import ../utils/async_compat
 import ../utils/json_compat
 import ../utils/http_compat
 import std/strutils
+import ../core/config
 import ./base
 import ./openai_compatible
 
@@ -14,7 +15,7 @@ type
     visionEnabled*: bool
 
 proc newLlamaCppProvider*(
-  baseUrl: string = "http://localhost:8080",
+  baseUrl: string = getLlamaCppHost(),
   model: string = "local-model",
   apiKey: string = "",
   visionEnabled: bool = false

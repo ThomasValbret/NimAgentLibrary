@@ -1,49 +1,77 @@
 ## nimagent - SDK for compiled LLM agents
 ## ======================================
-## Main barrel export - Stable public API.
-##
-## Import `nimagent` to access the entire framework:
-##   import nimagent
-##
-## Or import individual submodules for fine-grained control:
-##   import nimagent/providers/openai_compatible
-##   import nimagent/memory/vector_memory
+## Main barrel export - Stable public API with conditional compile-time modules:
+## - CLI excluded by default; enable via `-d:withCli` (or `-d:nimagentCli`)
+## - Optional compile-time stripping via `-d:nimagentMinimal`, `-d:noRag`, `-d:noSkills`,
+##   `-d:noSecurity`, `-d:noWorkspace`, `-d:noBuiltinTools`
 
-# Base types & configuration
+# Base types & core configuration
 import nimagent/messages
 export messages
 
-import nimagent/config
+import nimagent/core/config
 export config
 
-# Memory modules
+# Storage, Session, Context Builder & Compaction
+import nimagent/storage/backend
+export backend
+
+import nimagent/storage/artifacts
+export artifacts
+
+import nimagent/memory/session
+export session
+
 import nimagent/memory/basic_memory
 export basic_memory
 
-import nimagent/memory/vector_memory
-export vector_memory
+import nimagent/context/compaction
+export compaction
 
-# Main ReAct agent & hooks
+import nimagent/context/builder
+export builder
+
+when NimAgentWithRag:
+  import nimagent/memory/vector_memory
+  export vector_memory
+
+# Core modules (security, workspace, runtime, execution) & Agent assembler
+import nimagent/core/security
+export security
+
+when NimAgentWithWorkspace:
+  import nimagent/core/workspace
+  export workspace
+
+import nimagent/runtime/journal
+export journal
+
+import nimagent/runtime/trace
+export trace
+
+import nimagent/core/runtime
+export runtime
+
+import nimagent/core/execution
+export execution
+
 import nimagent/agent
 export agent
 
 import nimagent/runtime/hooks
 export hooks
 
-# Core security
-import nimagent/core/security
-export security
+when NimAgentWithSkills:
+  import nimagent/skills/skill_manager
+  export skill_manager
 
-# Skills
-import nimagent/skills/skill_manager
-export skill_manager
+when NimAgentWithCli:
+  import nimagent/cli/agentcli
+  export agentcli
 
-# Errors & Tracing
+# Errors
 import nimagent/runtime/errors
 export errors
-
-import nimagent/runtime/trace
-export trace
 
 # LLM Providers
 import nimagent/providers/base
@@ -77,8 +105,9 @@ export macros
 import nimagent/tools/permissions
 export permissions
 
-import nimagent/tools/builtin
-export builtin
+when NimAgentWithBuiltinTools:
+  import nimagent/tools/builtin
+  export builtin
 
 # JSON Schema Validation & Typed Schemas
 import nimagent/validation/json_schema

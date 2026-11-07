@@ -19,7 +19,11 @@ type
     ekEmbedding       ## Embedding error
     ekSearch          ## Vector search error
     ekMemory          ## Memory management error
+    ekStorage         ## Durable storage or artifact error
     ekUnknown
+
+  StorageError* = object of IOError
+    ## Raised explicitly when durable storage, locking, sync, or recovery fails.
 
   AppError* = object
     kind*: ErrorKind
@@ -69,6 +73,9 @@ proc toJsonError*(err: AppError): JsonNode =
 
 proc raiseConfigError*(message: string) =
   raise newException(ValueError, "Configuration: " & message)
+
+proc raiseStorageError*(message: string) {.noreturn.} =
+  raise newException(StorageError, message)
 
 # ── Async-safe wrappers ──
 

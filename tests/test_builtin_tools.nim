@@ -5,7 +5,7 @@ import ../src/nimagent/tools/registry
 import ../src/nimagent/tools/builtin/calculator
 import ../src/nimagent/tools/builtin/echo_tool
 import ../src/nimagent/tools/builtin/time
-import ../src/nimagent/tools/builtin/workspace
+import ../src/nimagent/tools/builtin/workspace_tools
 import ../src/nimagent/tools/builtin/web
 import ../src/nimagent/tools/builtin/computer_control
 

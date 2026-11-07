@@ -8,6 +8,7 @@ import ../utils/http_compat
 import std/[strformat, strutils, tables, options]
 import ./base
 import ../messages
+import ../core/config
 
 type
   GeminiProvider* = ref object of LLMProvider
@@ -16,7 +17,7 @@ type
     baseUrl*: string
 
 proc newGeminiProvider*(
-  apiKey: string,
+  apiKey: string = getApiKeyOrDefault("gemini"),
   model: string = "gemini-2.0-flash",
   baseUrl: string = "https://generativelanguage.googleapis.com/v1beta"
 ): GeminiProvider =

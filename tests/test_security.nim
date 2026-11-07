@@ -4,7 +4,7 @@ import std/[unittest, asyncdispatch, json, tables, strutils]
 import ../src/nimagent/agent
 import ../src/nimagent/core/security
 import ../src/nimagent/tools/permissions
-import ../src/nimagent/tools/builtin/workspace
+import ../src/nimagent/tools/builtin/workspace_tools
 import ../src/nimagent/tools/builtin/echo_tool
 
 type
