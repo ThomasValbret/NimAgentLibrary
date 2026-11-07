@@ -1573,6 +1573,43 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     check legacyRes3.state.budget.inferenceAttempts == 2
     check legacyRes3.state.budget.inferencesUsed == 0
 
+    # End-to-end deterministic resumption on that same over-ceiling (2/1) legacy checkpoint:
+    # LLM remains blocked (`calls == 0`), while all admissible deterministic steps complete
+    # cleanly to `tosCompleted` / `bcsPassed` with `inferenceAttempts == 2` preserved!
+    let legacyDetStore = newFileStorageBackend(
+      workdir / "durable_store",
+      "sess_legacy_over_ceiling_det",
+      syncPolicy = sspFsync
+    )
+    defer: legacyDetStore.close()
+    let legacyDetProv = ScriptedTaskProvider(failAtCall: 1, options: defaultGenerationOptions())
+    let legacyDetResumer = newAgent(
+      "LegacyDetResumer",
+      provider = legacyDetProv,
+      tools = tools,
+      config = cfg,
+      storage = legacyDetStore
+    )
+    let legacyDetRes = waitFor legacyDetResumer.resumeFromCheckpoint(
+      checkpointPath = legacyOverPath,
+      procedures = procReg,
+      resumeBaseDir = workdir
+    )
+    check legacyDetProv.calls == 0
+    check legacyDetRes.status == tosCompleted
+    check legacyDetRes.businessStatus == bcsPassed
+    check legacyDetRes.state.verifiedSteps == @["read_config", "compare_mode", "write_report", "verify_report"]
+    check legacyDetRes.state.budget.maxInferences == 1
+    check legacyDetRes.state.budget.inferenceAttempts == 2
+    check legacyDetRes.state.budget.inferencesUsed == 0
+    check fileExists(workdir / "report.json")
+
+    let recoveredMigrated = legacyDetResumer.recoverTaskState(procedure, baseDir = workdir)
+    check recoveredMigrated.isSome
+    check recoveredMigrated.get().budget.inferenceAttempts == 2
+    check recoveredMigrated.get().status == tosCompleted
+
+
 
 
 
