@@ -1212,3 +1212,102 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     check counters.readCalls == 1
     check counters.writeCalls == 0
     check not fileExists(workdir / "report.json")
+
+  test "14. [Régression Verrou Session — Symlink/Alias] Rejects aliased same-process open while keeping third-party OS process blocked until owner closes":
+    let nimExe = getCurrentCompilerExe()
+    let binDir = getCurrentDir() / "build" / "tests"
+    createDir(binDir)
+    let runnerBin = binDir / ("example_symlink_lock_" & $getCurrentProcessId())
+    let subCacheDir = binDir / ("nimcache_symlink_" & $getCurrentProcessId())
+    defer:
+      if fileExists(runnerBin): removeFile(runnerBin)
+      if dirExists(subCacheDir): removeDir(subCacheDir)
+
+    let (compOut, compCode) = execCmdEx(
+      quoteShell(nimExe) & " c -d:ssl --path:src --nimcache:" & quoteShell(subCacheDir) &
+      " -o:" & quoteShell(runnerBin) & " examples/example_deterministic_runtime.nim"
+    )
+    if compCode != 0:
+      echo compOut
+    require compCode == 0
+
+    let rootDir = makeTempWorkdir("symlink_session_lock")
+    defer:
+      if dirExists(rootDir): removeDir(rootDir)
+
+    # 1. Create real directory and symlink alias pointing to it
+    let realWorkdir = rootDir / "real_workdir"
+    let decoyWorkdir = rootDir / "decoy_workdir"
+    let aliasWorkdir = rootDir / "alias_workdir"
+    createDir(realWorkdir)
+    createDir(decoyWorkdir)
+    createSymlink(realWorkdir, aliasWorkdir)
+
+    # 2. Open Backend A via the real path
+    let storeA = newFileStorageBackend(realWorkdir / "durable_store", "sess_alias_lock", syncPolicy = sspFsync)
+    defer:
+      if not storeA.closed:
+        storeA.close()
+    let fdBefore = storeA.lockFd
+    check fileExists(storeA.lockPath)
+
+    # 3. Verify same-path second open is rejected AND a third-party OS process is blocked
+    expect(StorageError):
+      discard newFileStorageBackend(realWorkdir / "durable_store", "sess_alias_lock", syncPolicy = sspFsync)
+
+    let (outThirdBefore, codeThirdBefore) = execCmdEx(
+      quoteShell(runnerBin) &
+      " --parcours=hold-lock-after-crash --workdir=" & quoteShell(realWorkdir) &
+      " --session=sess_alias_lock --hold-ms=10"
+    )
+    check codeThirdBefore == 11
+    check parseJson(outThirdBefore.strip())["acquired"].getBool() == false
+
+    # 4. Attempt to open Backend B in the same process via symlink alias with the same sessionId
+    var storeB: FileStorageBackend = nil
+    var bRejected = false
+    try:
+      storeB = newFileStorageBackend(aliasWorkdir / "durable_store", "sess_alias_lock", syncPolicy = sspFsync)
+    except StorageError:
+      bRejected = true
+    finally:
+      if storeB != nil:
+        storeB.close()
+        storeB = nil
+
+    GC_fullCollect()
+    check bRejected == true
+    check storeA.lockFd == fdBefore
+    check fileExists(storeA.lockPath)
+
+    # 5. After rejecting & cleaning up B, verify a third-party OS process is STILL blocked while A remains open
+    let (outThirdStillBlocked, codeThirdStillBlocked) = execCmdEx(
+      quoteShell(runnerBin) &
+      " --parcours=hold-lock-after-crash --workdir=" & quoteShell(realWorkdir) &
+      " --session=sess_alias_lock --hold-ms=10"
+    )
+    check codeThirdStillBlocked == 11
+    check parseJson(outThirdStillBlocked.strip())["acquired"].getBool() == false
+
+    # Also verify Backend A remains fully operational after the rejected alias attempt
+    let recA = storeA.appendRecord(srkEntry, "after_rejected_alias", %*{"owner": "A"})
+    check recA.seqNo == 1
+
+    # Retarget symlink before closing A to ensure release uses open-time retained identity
+    removeFile(aliasWorkdir)
+    createSymlink(decoyWorkdir, aliasWorkdir)
+
+    # 6. Close A, then verify the third-party OS process can open the session
+    storeA.close()
+    let (outThirdAfterClose, codeThirdAfterClose) = execCmdEx(
+      quoteShell(runnerBin) &
+      " --parcours=hold-lock-after-crash --workdir=" & quoteShell(realWorkdir) &
+      " --session=sess_alias_lock --hold-ms=10"
+    )
+    if codeThirdAfterClose != 0:
+      echo outThirdAfterClose
+    check codeThirdAfterClose == 0
+    let parsedAfterClose = parseJson(outThirdAfterClose.strip())
+    check parsedAfterClose["acquired"].getBool() == true
+    check parsedAfterClose["recordsLoaded"].getInt() == 1
+

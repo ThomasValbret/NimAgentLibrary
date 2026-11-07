@@ -112,6 +112,7 @@ type
     recordsPath*: string
     artifactsDir*: string
     lockPath*: string
+    lockIdentity*: string
     lockFd*: cint
     ownsLock*: bool
     writeLock: Lock
@@ -122,7 +123,7 @@ type
     lastRecovery*: RecoveryReport
 
 var gFileBackendLockMutex: Lock
-var gActiveLockPaths {.guard: gFileBackendLockMutex.}: seq[string] = @[]
+var gActiveLockIdentities {.guard: gFileBackendLockMutex.}: seq[string] = @[]
 initLock(gFileBackendLockMutex)
 
 proc nowUnixMs*(): int64 =
@@ -678,27 +679,56 @@ when defined(posix):
     flk.l_len = 0
     return posix.fcntl(fd, F_SETLK, addr flk) >= 0
 
+proc resolveSessionPhysicalIdentity(
+  sessDir: string
+): tuple[physicalSessionDir: string, lockIdentity: string] =
+  ## Resolves the canonical physical session directory and its OS identity
+  ## AFTER directory creation and BEFORE lock acquisition so equivalent paths
+  ## (symlinks, chained symlinks, relative paths) map to one physical identity.
+  var physDir = ""
+  try:
+    physDir = expandFilename(sessDir)
+  except CatchableError as e:
+    raiseStorageError("Cannot resolve physical session directory '" & sessDir & "': " & e.msg)
+  if physDir.len == 0:
+    raiseStorageError("Resolved empty physical session directory for '" & sessDir & "'")
+
+  when defined(posix):
+    var st: Stat
+    if posix.stat(cstring(physDir), st) != 0:
+      raiseStorageError(
+        "Cannot stat physical session directory '" & physDir & "' (errno=" & $errno & ")"
+      )
+    let ident = "posix:" & $st.st_dev & ":" & $st.st_ino
+    return (physicalSessionDir: physDir, lockIdentity: ident)
+  else:
+    var norm = physDir
+    normalizePath(norm)
+    when defined(windows) or defined(macosx):
+      norm = norm.toLowerAscii()
+    return (physicalSessionDir: physDir, lockIdentity: "path:" & norm)
+
 proc acquireSingleWriterLock(
-  lockPath, sessionId: string,
+  lockPath, lockIdentity, sessionId: string,
   policy: StorageSyncPolicy,
   recoverStaleLock: bool = true
 ): tuple[reclaimed: bool, lockFd: cint] =
   ## Atomically acquires single-writer `writer.lock` across both threads (`gFileBackendLockMutex`
-  ## + `gActiveLockPaths`) and OS processes (POSIX `.writer.guard` `F_SETLKW` serialization +
+  ## + `gActiveLockIdentities`) and OS processes (POSIX `.writer.guard` `F_SETLKW` serialization +
   ## live `F_SETLK` record lock held open on `lockFd` until `close()`).
-  ## When a previous writer crashed (`_exit` / `SIGKILL`), the OS kernel has released its
-  ## `F_WRLCK` on `writer.lock`, allowing at most ONE concurrent resumer to reclaim it in-place.
-  let absLockPath = absolutePath(lockPath)
+  ## Rejecting a second open in the same process happens strictly BEFORE opening any descriptor
+  ## on `.writer.guard` or `writer.lock`, preserving the first owner's POSIX `F_WRLCK` intact.
   {.gcsafe.}:
     withLock(gFileBackendLockMutex):
-      if absLockPath in gActiveLockPaths:
+      if lockIdentity in gActiveLockIdentities:
         raiseStorageError(
           "Single-writer lock contention for session '" & sessionId &
-          "': lock file already held in current process at '" & lockPath & "'"
+          "': lock file already held in current process at '" & lockPath &
+          "' (identity '" & lockIdentity & "')"
         )
 
       when defined(posix):
-        let guardPath = parentDir(absLockPath) / ".writer.guard"
+        let guardPath = parentDir(lockPath) / ".writer.guard"
         let gfd = lockGuardFileBlocking(guardPath)
         if gfd < 0:
           raiseStorageError("Failed acquiring lock guard for session '" & sessionId & "' at '" & guardPath & "'")
@@ -740,7 +770,7 @@ proc acquireSingleWriterLock(
         if policy == sspFsync:
           discard posix.fsync(fd)
         syncDirectory(parentDir(lockPath), policy)
-        gActiveLockPaths.add(absLockPath)
+        gActiveLockIdentities.add(lockIdentity)
         return (reclaimed: reclaimed, lockFd: fd)
       else:
         if fileExists(lockPath):
@@ -749,17 +779,20 @@ proc acquireSingleWriterLock(
             "': lock file already exists at '" & lockPath & "'"
           )
         writeFileAtomicSynced(lockPath, "sessionId=" & sessionId & "\n", policy)
-        gActiveLockPaths.add(absLockPath)
+        gActiveLockIdentities.add(lockIdentity)
         return (reclaimed: false, lockFd: cint(-1))
 
-proc releaseSingleWriterLock(lockPath: string, lockFd: var cint, ownsLock: var bool) =
+proc releaseSingleWriterLock(
+  lockPath, lockIdentity: string,
+  lockFd: var cint,
+  ownsLock: var bool
+) =
   if not ownsLock:
     return
-  let absLockPath = absolutePath(lockPath)
   {.gcsafe.}:
     withLock(gFileBackendLockMutex):
       when defined(posix):
-        let guardPath = parentDir(absLockPath) / ".writer.guard"
+        let guardPath = parentDir(lockPath) / ".writer.guard"
         let gfd = lockGuardFileBlocking(guardPath)
         defer: unlockGuardFile(gfd)
         if fileExists(lockPath):
@@ -771,9 +804,9 @@ proc releaseSingleWriterLock(lockPath: string, lockFd: var cint, ownsLock: var b
         if fileExists(lockPath):
           try: removeFile(lockPath) except CatchableError: discard
 
-      let idx = gActiveLockPaths.find(absLockPath)
+      let idx = gActiveLockIdentities.find(lockIdentity)
       if idx >= 0:
-        gActiveLockPaths.delete(idx)
+        gActiveLockIdentities.delete(idx)
       ownsLock = false
 
 proc truncateIncompleteTail(recordsPath: string, validPrefix: string, policy: StorageSyncPolicy) =
@@ -910,16 +943,23 @@ proc newFileStorageBackend*(
   if cleanSession.len == 0 or '/' in cleanSession or '\\' in cleanSession or ".." in cleanSession:
     raiseStorageError("Invalid sessionId for FileStorageBackend: '" & sessionId & "'")
 
-  let sessDir = baseDir / cleanSession
-  let artDir = sessDir / "artifacts"
+  let requestedSessDir = baseDir / cleanSession
   try:
-    createDir(sessDir)
-    createDir(artDir)
+    createDir(requestedSessDir)
+    createDir(requestedSessDir / "artifacts")
   except CatchableError as e:
-    raiseStorageError("Cannot initialize storage directories at '" & sessDir & "': " & e.msg)
+    raiseStorageError("Cannot initialize storage directories at '" & requestedSessDir & "': " & e.msg)
 
-  let lockPath = sessDir / "writer.lock"
-  let (reclaimedStale, acquiredFd) = acquireSingleWriterLock(lockPath, cleanSession, syncPolicy, recoverStaleLock)
+  let (physSessDir, lockIdentity) = resolveSessionPhysicalIdentity(requestedSessDir)
+  let artDir = physSessDir / "artifacts"
+  let lockPath = physSessDir / "writer.lock"
+  let (reclaimedStale, acquiredFd) = acquireSingleWriterLock(
+    lockPath = lockPath,
+    lockIdentity = lockIdentity,
+    sessionId = cleanSession,
+    policy = syncPolicy,
+    recoverStaleLock = recoverStaleLock
+  )
 
   result = FileStorageBackend(
     strictDurable: true,
@@ -928,10 +968,11 @@ proc newFileStorageBackend*(
     closed: false,
     baseDir: baseDir,
     sessionId: cleanSession,
-    sessionDir: sessDir,
-    recordsPath: sessDir / "records.jsonl",
+    sessionDir: physSessDir,
+    recordsPath: physSessDir / "records.jsonl",
     artifactsDir: artDir,
     lockPath: lockPath,
+    lockIdentity: lockIdentity,
     lockFd: acquiredFd,
     ownsLock: true,
     nextSeq: 0,
@@ -945,7 +986,7 @@ proc newFileStorageBackend*(
     result.lastRecovery = recoverFromDisk(result)
     result.lastRecovery.recoveredStaleLock = reclaimedStale
   except Exception:
-    releaseSingleWriterLock(result.lockPath, result.lockFd, result.ownsLock)
+    releaseSingleWriterLock(result.lockPath, result.lockIdentity, result.lockFd, result.ownsLock)
     deinitLock(result.writeLock)
     raise
 
@@ -1164,6 +1205,6 @@ method close*(b: FileStorageBackend) =
   acquire(b.writeLock)
   if not b.closed:
     b.closed = true
-    releaseSingleWriterLock(b.lockPath, b.lockFd, b.ownsLock)
+    releaseSingleWriterLock(b.lockPath, b.lockIdentity, b.lockFd, b.ownsLock)
   release(b.writeLock)
   deinitLock(b.writeLock)

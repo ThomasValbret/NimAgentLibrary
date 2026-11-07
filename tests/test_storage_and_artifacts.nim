@@ -342,3 +342,69 @@ suite "Storage Backends, Crash Recovery & Dual-Representation Artifacts":
     check store.listRecords({srkJournalEvent})[0].recordId == "j2"
     check store.hasArtifact(a1.artifactId) == false
     check store.hasArtifact(a2.artifactId) == true
+
+  test "Single-writer lock rejects aliased/symlink paths in same process and retains open identity on close":
+    let rootDir = getTempDir() / ("nimagent_symlink_lock_" & $getCurrentProcessId())
+    if dirExists(rootDir): removeDir(rootDir)
+    createDir(rootDir)
+    defer:
+      if dirExists(rootDir): removeDir(rootDir)
+
+    let realBase = rootDir / "real_store"
+    let decoyBase = rootDir / "decoy_store"
+    createDir(realBase)
+    createDir(decoyBase)
+
+    let alias1 = rootDir / "alias_1"
+    let alias2 = rootDir / "alias_2"
+    createSymlink(realBase, alias1)
+    createSymlink(alias1, alias2)
+
+    let storeA = newFileStorageBackend(realBase, "sess_symlink_unit", syncPolicy = sspFsync)
+    let fdBefore = storeA.lockFd
+    let lockFileBefore = storeA.lockPath
+    check fileExists(lockFileBefore)
+
+    # Attempt second open via direct symlink and chained symlink in the same process
+    var alias1Rejected = false
+    try:
+      let b1 = newFileStorageBackend(alias1, "sess_symlink_unit", syncPolicy = sspFsync)
+      b1.close()
+    except StorageError:
+      alias1Rejected = true
+    check alias1Rejected == true
+
+    var alias2Rejected = false
+    try:
+      let b2 = newFileStorageBackend(alias2, "sess_symlink_unit", syncPolicy = sspFsync)
+      b2.close()
+    except StorageError:
+      alias2Rejected = true
+    check alias2Rejected == true
+
+    GC_fullCollect()
+
+    # Backend A descriptor and lock file must be untouched and still writable
+    check storeA.lockFd == fdBefore
+    check fileExists(lockFileBefore)
+    let rec = storeA.appendRecord(srkEntry, "still_alive", %*{"ok": true})
+    check rec.seqNo == 1
+
+    # Retarget symlink while Backend A is open (and tested also when opened via symlink):
+    # first close A cleanly, reopen via symlink `alias1`, retarget `alias1 -> decoyBase`, then close!
+    storeA.close()
+    check not fileExists(lockFileBefore)
+
+    let storeViaAlias = newFileStorageBackend(alias1, "sess_symlink_unit", syncPolicy = sspFsync)
+    removeFile(alias1)
+    createSymlink(decoyBase, alias1)
+    # Even while `alias1` now points to `decoyBase`, opening `realBase` must STILL be blocked!
+    expect(StorageError):
+      discard newFileStorageBackend(realBase, "sess_symlink_unit", syncPolicy = sspFsync)
+
+    # Closing `storeViaAlias` must release the open-time identity on `realBase`
+    storeViaAlias.close()
+    let reopenedReal = newFileStorageBackend(realBase, "sess_symlink_unit", syncPolicy = sspFsync)
+    check reopenedReal.lastRecovery.recordsLoaded == 1
+    reopenedReal.close()
+
