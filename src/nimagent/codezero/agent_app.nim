@@ -1651,6 +1651,11 @@ proc buildProposalPrompt*(mandate: CodeZeroMandate, view: TaskStateView): string
     sourceContext & "\n" &
     "Call tool `recordPatchProposal` with `declaredFiles`, `rationale`, and a canonical LF `diff --git a/<path> b/<path>` unified diff in `patchContent`."
 
+proc computeDiagnosticCaptureRevision*(rawBytes: string): string =
+  ## Computes a deterministic capture-level revision (`cap:<sha256_16>`) from actual command
+  ## output bytes, distinct from the tested source fingerprint (`subjectRevision`).
+  "cap:" & computeContentSha256(rawBytes)[0 ..< 16]
+
 proc buildCodeZeroProposalContext*(
   policy: CodeZeroPolicy,
   view: TaskStateView
@@ -1682,24 +1687,31 @@ proc buildCodeZeroProposalContext*(
     view.getObservationStr("current_source_fingerprint", "repro_v1")
   )
 
+  let hasBackingArtifact =
+    reproArtId.len > 0 and policy.contextStore.storage != nil and
+    policy.contextStore.storage.hasArtifact(reproArtId)
   var diagRaw = ""
-  if reproArtId.len == 0 or policy.contextStore.storage == nil or
-     not policy.contextStore.storage.hasArtifact(reproArtId):
+  var diagBytesForRev = ""
+  if hasBackingArtifact:
+    diagBytesForRev = policy.contextStore.storage.getArtifactRaw(reproArtId)
+  else:
     if reproLogRel.len > 0 and mandate.runDir.len > 0 and fileExists(mandate.runDir / reproLogRel):
       diagRaw = readFile(mandate.runDir / reproLogRel)
     else:
       diagRaw = reproDiag
+    diagBytesForRev = diagRaw
 
-  if reproArtId.len > 0 or diagRaw.len > 0:
+  if hasBackingArtifact or diagRaw.len > 0:
     let diagMeta = policy.contextStore.putFragment(
       fragmentId = "diag:reproduce_defect",
-      sourceUri = (if reproLogRel.len > 0: reproLogRel else: "diagnostic/reproduce_defect"),
-      revision = (if reproFp.len > 0: reproFp else: "repro_v1"),
+      sourceUri = "diagnostic/reproduce_defect",
+      revision = computeDiagnosticCaptureRevision(diagBytesForRev),
       scope = "diagnostic",
-      content = diagRaw,
+      content = (if hasBackingArtifact: "" else: diagRaw),
       sourceKind = eskDiagnosticLog,
       producerActionId = reproActId,
-      artifactId = reproArtId,
+      artifactId = (if hasBackingArtifact: reproArtId else: ""),
+      subjectRevision = reproFp,
       ledger = policy.evidenceLedger,
       session = policy.session
     )

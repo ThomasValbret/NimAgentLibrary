@@ -842,9 +842,9 @@ block test9CodeZeroDistinctDiagnosticCapturesSameCodeFingerprint:
   defer: removeDir(baseDir)
 
   let fx = createCodeZeroNimFixture(baseDir)
-  let store = newAutonomousContextStore()
-  let ledger = newEvidenceLedger()
   let sess = newSession(systemPrompt = "Code Zero diagnostic revision check")
+  let store = newAutonomousContextStore(defaultSessionId = sess.sessionId)
+  let ledger = newEvidenceLedger()
   let pol = CodeZeroPolicy(
     id: "cz_diag_rev_pol",
     source: dsLLM,
@@ -948,6 +948,8 @@ block test9CodeZeroDistinctDiagnosticCapturesSameCodeFingerprint:
   check(
     ctxReq1.pinnedFragments.len >= 1 and
     diagFrag1.meta.revision != diagFrag2.meta.revision and
+    diagFrag1.meta.subjectRevision == "fp_same_code_001" and
+    diagFrag2.meta.subjectRevision == "fp_same_code_001" and
     histDiag1.status == frsOk and ("RUN_STAMP=1001" in histDiag1.content) and
     diagFrag2.status == frsOk and ("RUN_STAMP=2002" in diagFrag2.content) and
     ledger.conclusions["conc_from_diag_1"].status == csNeedsReverification and
