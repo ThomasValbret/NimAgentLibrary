@@ -678,6 +678,8 @@ echo "DYNAMIC_SUITE_OK"
     out2.taskResult.businessStatus == bcsPassed and
     fpRun1.len > 0 and fpRun1 == fpRun2 and
     diag1.meta.revision != diag2.meta.revision and
+    diag1.meta.subjectRevision == fpRun1 and
+    diag2.meta.subjectRevision == fpRun2 and
     histDiag1.status == frsOk and ("DIAG_CAPTURE_RUN_SEQ=1" in histDiag1.content) and
     diag2.status == frsOk and ("DIAG_CAPTURE_RUN_SEQ=2" in diag2.content) and
     ctxState.ledger.conclusions["conc_bound_to_diag_run1"].status == csNeedsReverification and

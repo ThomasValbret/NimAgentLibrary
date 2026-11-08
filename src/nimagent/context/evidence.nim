@@ -21,10 +21,25 @@
 {.warning[LockLevel]: off.}
 
 import std/[json, strutils, tables]
+import ../runtime/errors
 import ../storage/backend
 import ../memory/session
 
 type
+  EvidenceConflictKind* = enum
+    eckContentMismatch = "content_mismatch"
+    eckMetadataMismatch = "metadata_mismatch"
+    eckArtifactMissing = "artifact_missing"
+    eckArtifactContentMismatch = "artifact_content_mismatch"
+    eckSessionMismatch = "session_mismatch"
+    eckInvalidIdentity = "invalid_identity"
+
+  EvidenceConflictError* = object of StorageError
+    kind*: EvidenceConflictKind
+    fragmentId*: string
+    revision*: string
+    sourceUri*: string
+
   EvidenceSourceKind* = enum
     eskFile = "file"
     eskToolOutput = "tool_output"
@@ -54,6 +69,7 @@ type
     range*: FragmentRange
     contentSha256*: string
     symbols*: seq[string]
+    subjectRevision*: string
     supersededByRevision*: string
     createdAtMs*: int64
 
@@ -153,6 +169,110 @@ proc parseConclusionStatus*(raw: string): ConclusionStatus =
       return st
   return csNeedsReverification
 
+proc raiseEvidenceConflict*(
+  kind: EvidenceConflictKind,
+  fragmentId, revision, sourceUri, message: string
+) {.noreturn.} =
+  var err = newException(EvidenceConflictError, message)
+  err.kind = kind
+  err.fragmentId = fragmentId
+  err.revision = revision
+  err.sourceUri = sourceUri
+  raise err
+
+proc validateFragmentIdentityCompatible*(
+  existing: EvidenceFragmentMeta,
+  candidate: EvidenceFragmentMeta,
+  checkExplicitArtifactId: bool = true
+) =
+  ## Enforces strict immutability of `(fragmentId, revision)` proof references before any mutation:
+  ## - Identical bytes and identity metadata (`sourceUri`, `sourceKind`, `scope`, `dataSubject`,
+  ##   `subjectRevision`, `symbols`, and explicit `artifactId` when supplied) are idempotent.
+  ## - Any byte/hash difference or incompatible identity metadata raises `EvidenceConflictError`.
+  let vKey = fragmentVersionKey(existing.fragmentId, existing.revision)
+  if existing.sourceUri != candidate.sourceUri:
+    raiseEvidenceConflict(
+      eckMetadataMismatch,
+      existing.fragmentId,
+      existing.revision,
+      candidate.sourceUri,
+      "Evidence conflict on '" & vKey & "': sourceUri '" & candidate.sourceUri &
+      "' mismatches existing '" & existing.sourceUri & "'."
+    )
+  if existing.sourceKind != candidate.sourceKind:
+    raiseEvidenceConflict(
+      eckMetadataMismatch,
+      existing.fragmentId,
+      existing.revision,
+      existing.sourceUri,
+      "Evidence conflict on '" & vKey & "': sourceKind '" & $candidate.sourceKind &
+      "' mismatches existing '" & $existing.sourceKind & "'."
+    )
+  if existing.scope != candidate.scope:
+    raiseEvidenceConflict(
+      eckMetadataMismatch,
+      existing.fragmentId,
+      existing.revision,
+      existing.sourceUri,
+      "Evidence conflict on '" & vKey & "': scope '" & candidate.scope &
+      "' mismatches existing '" & existing.scope & "'."
+    )
+  if existing.dataSubject != candidate.dataSubject:
+    raiseEvidenceConflict(
+      eckMetadataMismatch,
+      existing.fragmentId,
+      existing.revision,
+      existing.sourceUri,
+      "Evidence conflict on '" & vKey & "': dataSubject '" & candidate.dataSubject &
+      "' mismatches existing '" & existing.dataSubject & "'."
+    )
+  if existing.subjectRevision != candidate.subjectRevision:
+    raiseEvidenceConflict(
+      eckMetadataMismatch,
+      existing.fragmentId,
+      existing.revision,
+      existing.sourceUri,
+      "Evidence conflict on '" & vKey & "': subjectRevision '" & candidate.subjectRevision &
+      "' mismatches existing '" & existing.subjectRevision & "'."
+    )
+  if existing.symbols != candidate.symbols:
+    raiseEvidenceConflict(
+      eckMetadataMismatch,
+      existing.fragmentId,
+      existing.revision,
+      existing.sourceUri,
+      "Evidence conflict on '" & vKey & "': symbols mismatch existing proof metadata."
+    )
+  if checkExplicitArtifactId and candidate.artifactId.len > 0 and existing.artifactId.len > 0 and
+     existing.artifactId != candidate.artifactId:
+    raiseEvidenceConflict(
+      eckMetadataMismatch,
+      existing.fragmentId,
+      existing.revision,
+      existing.sourceUri,
+      "Evidence conflict on '" & vKey & "': artifactId '" & candidate.artifactId &
+      "' mismatches existing '" & existing.artifactId & "'."
+    )
+  if existing.contentSha256 != candidate.contentSha256:
+    raiseEvidenceConflict(
+      eckContentMismatch,
+      existing.fragmentId,
+      existing.revision,
+      existing.sourceUri,
+      "Evidence conflict on '" & vKey & "': contentSha256 '" & candidate.contentSha256 &
+      "' mismatches existing '" & existing.contentSha256 & "'."
+    )
+  if (existing.range.totalBytes > 0 or candidate.range.totalBytes > 0) and
+     existing.range.totalBytes != candidate.range.totalBytes:
+    raiseEvidenceConflict(
+      eckContentMismatch,
+      existing.fragmentId,
+      existing.revision,
+      existing.sourceUri,
+      "Evidence conflict on '" & vKey & "': byte length " & $candidate.range.totalBytes &
+      " mismatches existing " & $existing.range.totalBytes & "."
+    )
+
 proc isRevisionCurrent*(ledger: EvidenceLedger, sourceUri, revision: string): bool =
   if ledger == nil or sourceUri.len == 0 or revision.len == 0:
     return true
@@ -169,22 +289,50 @@ proc observeSourceRevision*(
   invalidatedConclusionIds: seq[string],
   invalidatedSummaryIds: seq[string]
 ] =
-  ## Registers `meta` in `ledger`, preserves all previous revisions in history,
-  ## marks dependent conclusions as `csNeedsReverification` when `meta.sourceUri`
-  ## changes revision, and invalidates dependent `Session` summaries.
+  ## Registers `meta` in `ledger`, enforces `(fragmentId, revision)` immutability before
+  ## any mutation, preserves all previous revisions in history, and marks dependent
+  ## conclusions (`csNeedsReverification`) and `Session` summaries (`stale`) when
+  ## `meta.sourceUri` advances to a new revision.
   result = (false, @[], @[])
   if ledger == nil:
     return
 
-  let prevRev = ledger.latestRevisions.getOrDefault(meta.sourceUri, "")
-  let revChanged = prevRev.len > 0 and prevRev != meta.revision
-  result.changed = revChanged
-
   var storedMeta = meta
-  if storedMeta.createdAtMs <= 0:
-    storedMeta.createdAtMs = nowUnixMs()
+  storedMeta.fragmentId = storedMeta.fragmentId.strip()
+  storedMeta.sourceUri = storedMeta.sourceUri.strip()
+  storedMeta.revision = storedMeta.revision.strip()
+  storedMeta.scope = storedMeta.scope.strip()
+  storedMeta.dataSubject = storedMeta.dataSubject.strip()
+  storedMeta.subjectRevision = storedMeta.subjectRevision.strip()
+  storedMeta.artifactId = storedMeta.artifactId.strip()
+  storedMeta.contentSha256 = storedMeta.contentSha256.strip()
+
+  if storedMeta.fragmentId.len == 0 or storedMeta.sourceUri.len == 0 or storedMeta.revision.len == 0:
+    raiseEvidenceConflict(
+      eckInvalidIdentity,
+      storedMeta.fragmentId,
+      storedMeta.revision,
+      storedMeta.sourceUri,
+      "Evidence fragment requires non-empty fragmentId, sourceUri, and revision."
+    )
 
   let key = fragmentVersionKey(storedMeta.fragmentId, storedMeta.revision)
+  if ledger.fragmentsByKey.hasKey(key):
+    validateFragmentIdentityCompatible(
+      ledger.fragmentsByKey[key],
+      storedMeta,
+      checkExplicitArtifactId = (storedMeta.artifactId.len > 0)
+    )
+    # Idempotent observation of an already-registered `(fragmentId, revision)` proof:
+    # never overwrite metadata, never move `latestRevisions` backward, and never replay transitions.
+    return (false, @[], @[])
+
+  let prevRev = ledger.latestRevisions.getOrDefault(storedMeta.sourceUri, "")
+  let revChanged = prevRev.len > 0 and prevRev != storedMeta.revision
+  result.changed = revChanged
+
+  if storedMeta.createdAtMs <= 0:
+    storedMeta.createdAtMs = nowUnixMs()
 
   if revChanged and ledger.fragmentHistoryBySource.hasKey(storedMeta.sourceUri):
     for histKey in ledger.fragmentHistoryBySource[storedMeta.sourceUri]:
@@ -409,6 +557,7 @@ proc fragmentMetaToJson*(m: EvidenceFragmentMeta): JsonNode =
     "range": rangeToJson(m.range),
     "contentSha256": m.contentSha256,
     "symbols": m.symbols,
+    "subjectRevision": m.subjectRevision,
     "supersededByRevision": m.supersededByRevision,
     "createdAtMs": m.createdAtMs
   }
@@ -432,6 +581,7 @@ proc fragmentMetaFromJson*(node: JsonNode): EvidenceFragmentMeta =
     range: rangeFromJson(node{"range"}),
     contentSha256: node{"contentSha256"}.getStr(""),
     symbols: syms,
+    subjectRevision: node{"subjectRevision"}.getStr(""),
     supersededByRevision: node{"supersededByRevision"}.getStr(""),
     createdAtMs: (if node.hasKey("createdAtMs"): node["createdAtMs"].getBiggestInt() else: 0'i64)
   )
