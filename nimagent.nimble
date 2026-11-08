@@ -40,7 +40,8 @@ task test, "Run all unit and integration tests":
     "test_deterministic_runtime",
     "test_decision_bench",
     "test_code_zero",
-    "test_task_context_v1"
+    "test_task_context_v1",
+    "test_code_zero_v1"
   ]:
     exec "nim c -d:ssl --path:src -o:build/tests/" & testFile & " -r tests/" & testFile & ".nim"
 
@@ -55,7 +56,8 @@ task examples, "Compile all example binaries":
     "example_advanced_rag_stream",
     "example_deterministic_runtime",
     "example_decision_bench",
-    "code_zero_cli"
+    "code_zero_cli",
+    "code_zero_v1_campaign"
   ]:
     exec "nim c -d:release -d:ssl --path:src -o:build/examples/" & exFile & " examples/" & exFile & ".nim"
 

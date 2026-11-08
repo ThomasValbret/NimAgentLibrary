@@ -18,6 +18,13 @@ import ../core/procedure
 import ./types
 
 type
+  SubprocessSandboxOptions* = object
+    enforceSandboxLimits*: bool
+    umaskOctal*: int
+    disableCoreDump*: bool
+    maxOpenFiles*: int
+    noNewPrivs*: bool
+
   SubprocessRunResult* = object
     exitCode*: int
     output*: string
@@ -25,8 +32,16 @@ type
     launchFailed*: bool
     launchError*: string
     durationMs*: int64
+    sandboxLimitsApplied*: bool
 
   WorktreeLockError* = object of CatchableError
+
+when defined(posix):
+  var c_rlimit_core {.importc: "RLIMIT_CORE", header: "<sys/resource.h>".}: cint
+
+when defined(linux):
+  proc c_prctl(option: cint, arg2, arg3, arg4, arg5: culong): cint {.importc: "prctl", header: "<sys/prctl.h>".}
+  const PR_SET_NO_NEW_PRIVS_CONST = 38.cint
 
 proc elapsedMillis(startMono: MonoTime): int64 =
   inMilliseconds(getMonoTime() - startMono)
@@ -108,7 +123,8 @@ proc runSubprocessArgv*(
   stdinData: string = "",
   env: StringTableRef = nil,
   usePath: bool = true,
-  timeoutMs: int = 30_000
+  timeoutMs: int = 30_000,
+  sandbox: SubprocessSandboxOptions = SubprocessSandboxOptions()
 ): SubprocessRunResult =
   ## Launches `executable` directly with `args` (NEVER via `/bin/sh`) inside its own
   ## dedicated POSIX process group (`setpgid(0, 0)`), feeds `stdinData` without deadlock,
@@ -217,11 +233,30 @@ proc runSubprocessArgv*(
       )
 
     if childPid == 0:
-      # Child: isolate in dedicated process group `pgid = childPid`, wire pipes, close extra FDs, execve
+      # Child: isolate in dedicated process group `pgid = childPid`, apply OS sandbox limits, wire pipes, close extra FDs, execve
       discard setpgid(0, 0)
       discard posix.signal(SIGINT, SIG_DFL)
       discard posix.signal(SIGTERM, SIG_DFL)
       discard posix.signal(SIGPIPE, SIG_DFL)
+
+      if sandbox.enforceSandboxLimits:
+        let um = if sandbox.umaskOctal > 0: Mode(sandbox.umaskOctal) else: Mode(0o077)
+        discard posix.umask(um)
+        if sandbox.disableCoreDump:
+          var zeroCore = RLimit(rlim_cur: 0, rlim_max: 0)
+          discard setrlimit(c_rlimit_core, zeroCore)
+        if sandbox.maxOpenFiles > 16:
+          var curNoFile: RLimit
+          if getrlimit(RLIMIT_NOFILE, curNoFile) == 0:
+            let reqSoft = int(sandbox.maxOpenFiles)
+            if curNoFile.rlim_cur > reqSoft:
+              curNoFile.rlim_cur = reqSoft
+            if curNoFile.rlim_max > reqSoft:
+              curNoFile.rlim_max = reqSoft
+            discard setrlimit(RLIMIT_NOFILE, curNoFile)
+        when defined(linux):
+          if sandbox.noNewPrivs:
+            discard c_prctl(PR_SET_NO_NEW_PRIVS_CONST, 1.culong, 0.culong, 0.culong, 0.culong)
 
       while dup2(inPipe[0], STDIN_FILENO) < 0 and errno == EINTR: discard
       while dup2(outPipe[1], STDOUT_FILENO) < 0 and errno == EINTR: discard
@@ -406,7 +441,8 @@ proc runSubprocessArgv*(
       output: collected,
       timedOut: timedOut,
       launchFailed: false,
-      durationMs: elapsedMillis(startMono)
+      durationMs: elapsedMillis(startMono),
+      sandboxLimitsApplied: sandbox.enforceSandboxLimits
     )
   else:
     var opts: set[ProcessOption] = {poStdErrToStdOut}

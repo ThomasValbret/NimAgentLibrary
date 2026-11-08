@@ -54,7 +54,7 @@ proc parseHunkCounts(header: string): tuple[ok: bool, oldCount: int, newCount: i
     return (false, 0, 0)
   return (true, oldSide.count, newSide.count)
 
-proc hasSymlinkAlongRelPath(worktreePath: string, relPath: string): bool =
+proc hasSymlinkAlongRelPath*(worktreePath: string, relPath: string): bool =
   ## Checks every path component of `relPath` inside `worktreePath` for symbolic links
   ## without following symlinks.
   if symlinkExists(worktreePath):
@@ -68,7 +68,7 @@ proc hasSymlinkAlongRelPath(worktreePath: string, relPath: string): bool =
       return true
   return false
 
-proc lookupBaseTreeMode(worktreePath: string, baseCommit: string, relPath: string): tuple[tracked: bool, mode: string] =
+proc lookupBaseTreeMode*(worktreePath: string, baseCommit: string, relPath: string): tuple[tracked: bool, mode: string] =
   let res = runGit(worktreePath, ["ls-tree", "-z", baseCommit, "--", relPath])
   if res.launchFailed or res.timedOut or res.exitCode != 0:
     return (false, "")

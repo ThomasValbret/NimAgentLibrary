@@ -222,6 +222,7 @@ type
     toolAction*: ProposedToolAction
     observations*: JsonNode
     inferencePrompt*: string
+    relevantToolNames*: seq[string]
     decisionContext*: Option[DecisionContextRequest]
     summary*: string
     primaryArtifactRef*: string
@@ -671,7 +672,8 @@ proc decideVerifyResult*(
 proc decideRequestInference*(
   stepName: string,
   prompt: string,
-  policyId: string = "llm_policy"
+  policyId: string = "llm_policy",
+  relevantToolNames: seq[string] = @[]
 ): PolicyDecision =
   PolicyDecision(
     kind: pdkRequestInference,
@@ -679,6 +681,7 @@ proc decideRequestInference*(
     policyId: policyId,
     stepName: stepName,
     inferencePrompt: prompt,
+    relevantToolNames: relevantToolNames,
     decisionContext: none(DecisionContextRequest)
   )
 

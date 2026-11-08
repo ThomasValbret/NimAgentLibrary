@@ -197,11 +197,31 @@ proc parseLlmDecisionPayload(
       source = dsLLM
     )
 
-  # 2. Structured JSON decision in `resp.content`
-  let cleaned = stripJsonCodeFence(resp.content)
-  if cleaned.startsWith("{"):
+  # 2. Structured JSON decision or inline JSON tool call (`{"name": ..., "arguments": ...}` / `<tool_call>...</tool_call>`) in `resp.content`
+  var candidatePayloads: seq[string] = @[]
+  let rawTrimmed = resp.content.strip()
+  let tagOpen = rawTrimmed.find("<tool_call>")
+  let tagClose = if tagOpen >= 0: rawTrimmed.find("</tool_call>", tagOpen + 11) else: -1
+  if tagOpen >= 0 and tagClose > tagOpen:
+    candidatePayloads.add(stripJsonCodeFence(rawTrimmed[tagOpen + 11 ..< tagClose]))
+  let cleaned = stripJsonCodeFence(rawTrimmed)
+  if cleaned.len > 0:
+    candidatePayloads.add(cleaned)
+  if not cleaned.startsWith("{"):
+    let firstBrace = rawTrimmed.find('{')
+    let lastBrace = rawTrimmed.rfind('}')
+    if firstBrace >= 0 and lastBrace > firstBrace:
+      candidatePayloads.add(rawTrimmed[firstBrace .. lastBrace])
+
+  for cand in candidatePayloads:
+    if not cand.startsWith("{"):
+      continue
     try:
-      let node = parseJson(cleaned)
+      let node = parseJson(cand)
+      if node.kind != JObject:
+        continue
+
+      # 2a. Explicit task-runtime decision envelope (`{"decision": "execute_tool", ...}`)
       let decStr = node{"decision"}.getStr("").toLowerAscii()
       let stepStr = node{"step"}.getStr(defaultStepName)
       case decStr
@@ -237,6 +257,42 @@ proc parseLlmDecisionPayload(
         )
       else:
         discard
+
+      # 2b. Hermes / Qwen / Ollama inline JSON tool call (`{"name": "tool", "arguments": {...}}` or `{"tool_calls": [...]}`)
+      var inlineNode = node
+      if node.hasKey("tool_calls") and node["tool_calls"].kind == JArray and node["tool_calls"].len > 0:
+        let firstTc = node["tool_calls"][0]
+        if firstTc.kind == JObject:
+          inlineNode = if firstTc.hasKey("function") and firstTc["function"].kind == JObject: firstTc["function"] else: firstTc
+
+      let inlineToolName = inlineNode{"name"}.getStr("")
+      if inlineToolName.len > 0 and (inlineNode.hasKey("arguments") or inlineNode.hasKey("parameters")):
+        let rawArgsField =
+          if inlineNode.hasKey("arguments"): inlineNode["arguments"]
+          else: inlineNode["parameters"]
+        var parsedArgs = newJObject()
+        if rawArgsField.kind == JObject:
+          parsedArgs = rawArgsField
+        elif rawArgsField.kind == JString and rawArgsField.getStr().strip().len > 0:
+          parsedArgs = parseJson(rawArgsField.getStr())
+
+        var matchedStep = defaultStepName
+        for step in procedure.steps:
+          if not view.isStepVerified(step.name) and inlineToolName in step.referencedTools:
+            if step.isApplicable == nil or step.isApplicable(view):
+              matchedStep = step.name
+              break
+
+        return decideExecuteTool(
+          ProposedToolAction(
+            stepName: matchedStep,
+            toolName: inlineToolName,
+            arguments: parsedArgs,
+            rationale: ""
+          ),
+          policyId = policyId,
+          source = dsLLM
+        )
     except CatchableError:
       discard
 
@@ -986,12 +1042,18 @@ proc runTask*(
             forceJson = false
           )
         else:
+          let fullSchema = getEffectiveToolsSchema(agent)
+          let effToolsSchema =
+            if decision.relevantToolNames.len > 0:
+              filterToolsSchemaForDecision(fullSchema, decision.relevantToolNames).filteredSchema
+            else:
+              fullSchema
           resp = await activeProv.generate(
             @[
               systemMsg("You are driving structured procedure '" & procedure.id & "'. Select the next admissible tool or structured action."),
               userMsg(decision.inferencePrompt)
             ],
-            toolsSchema = getEffectiveToolsSchema(agent),
+            toolsSchema = effToolsSchema,
             forceJson = false
           )
         inferenceSucceeded = true

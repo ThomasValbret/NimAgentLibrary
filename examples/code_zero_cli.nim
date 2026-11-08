@@ -45,6 +45,7 @@ proc buildProvider(
       model = (if modelName.len > 0: modelName else: "qwen2.5-coder:7b"),
       temperature = 0.0
     )
+    p.options.timeoutMs = 240_000
     p.maxRetries = 1
     return p
   else:

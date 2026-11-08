@@ -10,12 +10,14 @@
 ##   and verifies `preSourceFingerprint == postSourceFingerprint`.
 
 import std/[os, strtabs, strutils, json, options]
+when defined(posix):
+  import std/posix
 import ../storage/backend
 import ./types
 import ./fingerprint
 
 const DefaultSafeEnvAllowlist* = [
-  "PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL"
+  "PATH", "USER", "LOGNAME", "LANG", "LC_ALL"
 ]
 
 proc findApprovedCommand*(mandate: CodeZeroMandate, commandId: string): Option[ApprovedCommandSpec] =
@@ -47,7 +49,7 @@ proc resolveControlledWorkingDir(worktreePath: string, workingDirRel: string): t
     return (false, "", "Working directory escapes worktreePath: " & cur)
   return (true, cur, "")
 
-proc buildSanitizedTestEnv(mandate: CodeZeroMandate, cmd: ApprovedCommandSpec): StringTableRef =
+proc buildSanitizedTestEnv*(mandate: CodeZeroMandate, cmd: ApprovedCommandSpec): StringTableRef =
   result = newStringTable(modeCaseSensitive)
   let allow = if cmd.envAllowlist.len > 0: cmd.envAllowlist else: @DefaultSafeEnvAllowlist
   for key in allow:
@@ -55,8 +57,8 @@ proc buildSanitizedTestEnv(mandate: CodeZeroMandate, cmd: ApprovedCommandSpec): 
     if k.len == 0:
       continue
     let upper = k.toUpperAscii()
-    # Defense-in-depth: never forward secret/credential environment variables even if mislisted
-    if "KEY" in upper or "TOKEN" in upper or "SECRET" in upper or "PASSWORD" in upper:
+    # Defense-in-depth: never forward host HOME or secret/credential environment variables even if listed
+    if upper == "HOME" or "KEY" in upper or "TOKEN" in upper or "SECRET" in upper or "PASSWORD" in upper:
       continue
     let val = getEnv(k)
     if val.len > 0:
@@ -64,12 +66,34 @@ proc buildSanitizedTestEnv(mandate: CodeZeroMandate, cmd: ApprovedCommandSpec): 
 
   let extTmp = mandate.buildRootPath / "tmp"
   let extCache = mandate.buildRootPath / "cache"
+  let isolatedHome = mandate.buildRootPath / "isolated_home"
+  let isolatedConfig = isolatedHome / ".config"
+  let isolatedData = isolatedHome / ".local" / "share"
+  let isolatedNimble = isolatedHome / ".nimble"
+  let isolatedGitCfg = isolatedHome / ".gitconfig"
   createDir(extTmp)
   createDir(extCache)
+  createDir(isolatedHome)
+  createDir(isolatedConfig)
+  createDir(isolatedData)
+  createDir(isolatedNimble)
+  if not fileExists(isolatedGitCfg):
+    writeFile(isolatedGitCfg, "")
+  when defined(posix):
+    discard posix.chmod(isolatedHome.cstring, Mode(0o700))
+    discard posix.chmod(extTmp.cstring, Mode(0o700))
+
+  result["HOME"] = isolatedHome
+  result["XDG_CONFIG_HOME"] = isolatedConfig
+  result["XDG_DATA_HOME"] = isolatedData
+  result["XDG_CACHE_HOME"] = extCache
+  result["NIMBLE_DIR"] = isolatedNimble
+  result["GIT_CONFIG_NOSYSTEM"] = "1"
+  result["GIT_CONFIG_GLOBAL"] = isolatedGitCfg
+  result["GIT_TERMINAL_PROMPT"] = "0"
   result["TMPDIR"] = extTmp
   result["TEMP"] = extTmp
   result["TMP"] = extTmp
-  result["XDG_CACHE_HOME"] = extCache
   result["NIMAGENT_CODEZERO_ISOLATED"] = "1"
 
 proc appendCommandInvocationLog(
@@ -95,7 +119,9 @@ proc appendCommandInvocationLog(
     "durationMs": outcome.durationMs,
     "preSourceFingerprint": outcome.preSourceFingerprint,
     "postSourceFingerprint": outcome.postSourceFingerprint,
-    "worktreeExclusiveVerified": outcome.worktreeExclusiveVerified
+    "worktreeExclusiveVerified": outcome.worktreeExclusiveVerified,
+    "isolatedHome": outcome.isolatedHome,
+    "sandboxLimitsApplied": outcome.sandboxLimitsApplied
   }
   let f = open(logPath, fmAppend)
   try:
@@ -182,7 +208,14 @@ proc executeApprovedCommand*(
       stdinData = "",
       env = sanitizedEnv,
       usePath = true,
-      timeoutMs = cmd.timeoutMs
+      timeoutMs = cmd.timeoutMs,
+      sandbox = SubprocessSandboxOptions(
+        enforceSandboxLimits: true,
+        umaskOctal: 0o077,
+        disableCoreDump: true,
+        maxOpenFiles: 256,
+        noNewPrivs: true
+      )
     )
 
     let postSnap = computeWorktreeSnapshot(mandate)
@@ -204,6 +237,8 @@ proc executeApprovedCommand*(
       combinedOutput: subRes.output,
       preSourceFingerprint: preSnap.sourceFingerprint,
       postSourceFingerprint: postSnap.sourceFingerprint,
-      worktreeExclusiveVerified: immutable
+      worktreeExclusiveVerified: immutable,
+      isolatedHome: sanitizedEnv["HOME"],
+      sandboxLimitsApplied: subRes.sandboxLimitsApplied
     )
     appendCommandInvocationLog(mandate, result, clock)

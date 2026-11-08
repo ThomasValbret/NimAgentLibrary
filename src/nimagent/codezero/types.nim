@@ -19,6 +19,10 @@ type
     acrReproduceTargeted = "reproduce_targeted"
     acrRegressionSuite = "regression_suite"
 
+  CodeZeroPromptMode* = enum
+    czpmUnifiedContextV1 = "context_v1"
+    czpmLegacyRawPromptV0 = "legacy_v0"
+
   ApprovedCommandSpec* = object
     commandId*: string
     role*: ApprovedCommandRole
@@ -38,6 +42,8 @@ type
     buildRootPath*: string
     runDir*: string
     modifiableFiles*: seq[string]
+    readableFiles*: seq[string]
+    readablePrefixes*: seq[string]
     approvedCommands*: seq[ApprovedCommandSpec]
     expiresAtMs*: int64
 
@@ -47,6 +53,12 @@ type
     budget*: TaskBudget
     diagnosticJsonlPath*: string
     enableConsoleTrace*: bool
+    promptMode*: CodeZeroPromptMode
+    enableInvestigationLoop*: bool
+    enableRevisionLoop*: bool
+    maxInvestigationTurns*: int
+    maxPatchAttempts*: int
+    maxContextTokens*: int
 
   DefectReproductionKind* = enum
     drkUnknown = "unknown"
@@ -126,6 +138,8 @@ type
     preSourceFingerprint*: string
     postSourceFingerprint*: string
     worktreeExclusiveVerified*: bool
+    isolatedHome*: string
+    sandboxLimitsApplied*: bool
 
   ValidationEvidenceRecord* = object
     commandId*: string
@@ -162,6 +176,9 @@ type
     applyActionId*: string
     postApplyDriftDetected*: bool
     staleProofsInvalidated*: int
+    patchAttemptsUsed*: int
+    investigationReads*: seq[string]
+    hypothesesCount*: int
     deliveredDiffSha256*: string
     deliveredDiffRelPath*: string
     deliveredDiff*: string
@@ -256,6 +273,13 @@ proc commandSpecDigest*(cmd: ApprovedCommandSpec): string =
   }
   sha256Hex($canonical)
 
+proc parseCodeZeroPromptMode*(raw: string): CodeZeroPromptMode =
+  case raw.strip().toLowerAscii()
+  of "legacy_v0", "v0", "czpmlegacyrawpromptv0":
+    czpmLegacyRawPromptV0
+  else:
+    czpmUnifiedContextV1
+
 proc mandateDigest*(mandate: CodeZeroMandate): string =
   var modSorted: seq[string] = @[]
   for f in mandate.modifiableFiles:
@@ -277,6 +301,18 @@ proc mandateDigest*(mandate: CodeZeroMandate): string =
     "approvedCommands": cmdDigests,
     "expiresAtMs": mandate.expiresAtMs
   }
+  if mandate.readableFiles.len > 0:
+    var readSorted: seq[string] = @[]
+    for rf in mandate.readableFiles:
+      readSorted.add(normalizeRepoRelPath(rf))
+    readSorted.sort()
+    canonical["readableFiles"] = %readSorted
+  if mandate.readablePrefixes.len > 0:
+    var prefSorted: seq[string] = @[]
+    for rp in mandate.readablePrefixes:
+      prefSorted.add(normalizeRepoRelPath(rp))
+    prefSorted.sort()
+    canonical["readablePrefixes"] = %prefSorted
   sha256Hex($canonical)
 
 proc toJson*(mandate: CodeZeroMandate): JsonNode =
@@ -292,6 +328,8 @@ proc toJson*(mandate: CodeZeroMandate): JsonNode =
     "buildRootPath": mandate.buildRootPath,
     "runDir": mandate.runDir,
     "modifiableFiles": mandate.modifiableFiles,
+    "readableFiles": mandate.readableFiles,
+    "readablePrefixes": mandate.readablePrefixes,
     "approvedCommands": cmds,
     "expiresAtMs": mandate.expiresAtMs
   }
@@ -301,6 +339,14 @@ proc mandateFromJson*(node: JsonNode): CodeZeroMandate =
   if node.hasKey("modifiableFiles") and node["modifiableFiles"].kind == JArray:
     for item in node["modifiableFiles"]:
       modSeq.add(normalizeRepoRelPath(item.getStr("")))
+  var readSeq: seq[string] = @[]
+  if node.hasKey("readableFiles") and node["readableFiles"].kind == JArray:
+    for item in node["readableFiles"]:
+      readSeq.add(normalizeRepoRelPath(item.getStr("")))
+  var prefSeq: seq[string] = @[]
+  if node.hasKey("readablePrefixes") and node["readablePrefixes"].kind == JArray:
+    for item in node["readablePrefixes"]:
+      prefSeq.add(normalizeRepoRelPath(item.getStr("")))
   var cmds: seq[ApprovedCommandSpec] = @[]
   if node.hasKey("approvedCommands") and node["approvedCommands"].kind == JArray:
     for item in node["approvedCommands"]:
@@ -314,6 +360,8 @@ proc mandateFromJson*(node: JsonNode): CodeZeroMandate =
     buildRootPath: node{"buildRootPath"}.getStr(""),
     runDir: node{"runDir"}.getStr(""),
     modifiableFiles: modSeq,
+    readableFiles: readSeq,
+    readablePrefixes: prefSeq,
     approvedCommands: cmds,
     expiresAtMs: (if node.hasKey("expiresAtMs"): node["expiresAtMs"].getBiggestInt() else: 0'i64)
   )
@@ -329,7 +377,13 @@ proc toJson*(cfg: CodeZeroTaskConfig): JsonNode =
       "maxTotalTokens": cfg.budget.maxTotalTokens
     },
     "diagnosticJsonlPath": cfg.diagnosticJsonlPath,
-    "enableConsoleTrace": cfg.enableConsoleTrace
+    "enableConsoleTrace": cfg.enableConsoleTrace,
+    "promptMode": $cfg.promptMode,
+    "enableInvestigationLoop": cfg.enableInvestigationLoop,
+    "enableRevisionLoop": cfg.enableRevisionLoop,
+    "maxInvestigationTurns": cfg.maxInvestigationTurns,
+    "maxPatchAttempts": cfg.maxPatchAttempts,
+    "maxContextTokens": cfg.maxContextTokens
   }
 
 proc taskConfigFromJson*(node: JsonNode): CodeZeroTaskConfig =
@@ -344,7 +398,13 @@ proc taskConfigFromJson*(node: JsonNode): CodeZeroTaskConfig =
       maxTotalTokens = b{"maxTotalTokens"}.getInt(64_000)
     ),
     diagnosticJsonlPath: node{"diagnosticJsonlPath"}.getStr(""),
-    enableConsoleTrace: node{"enableConsoleTrace"}.getBool(false)
+    enableConsoleTrace: node{"enableConsoleTrace"}.getBool(false),
+    promptMode: parseCodeZeroPromptMode(node{"promptMode"}.getStr("context_v1")),
+    enableInvestigationLoop: node{"enableInvestigationLoop"}.getBool(false),
+    enableRevisionLoop: node{"enableRevisionLoop"}.getBool(false),
+    maxInvestigationTurns: node{"maxInvestigationTurns"}.getInt(0),
+    maxPatchAttempts: node{"maxPatchAttempts"}.getInt(0),
+    maxContextTokens: node{"maxContextTokens"}.getInt(0)
   )
 
 proc toJson*(prop: PatchProposalRecord): JsonNode =
@@ -465,6 +525,9 @@ proc toJson*(rep: CodeZeroDeliveryReport): JsonNode =
     "applyActionId": rep.applyActionId,
     "postApplyDriftDetected": rep.postApplyDriftDetected,
     "staleProofsInvalidated": rep.staleProofsInvalidated,
+    "patchAttemptsUsed": rep.patchAttemptsUsed,
+    "investigationReads": rep.investigationReads,
+    "hypothesesCount": rep.hypothesesCount,
     "deliveredDiffSha256": rep.deliveredDiffSha256,
     "deliveredDiffRelPath": rep.deliveredDiffRelPath,
     "deliveredDiff": rep.deliveredDiff,

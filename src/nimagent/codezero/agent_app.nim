@@ -42,15 +42,19 @@ type
     czcipApplyBeforeWrite = "apply_before_write"
     czcipApplyAfterWrite = "apply_after_write"
 
-  CodeZeroPromptMode* = enum
-    czpmUnifiedContextV1 = "context_v1"
-    czpmLegacyRawPromptV0 = "legacy_v0"
+  CodeZeroAgentContextState* = ref object
+    store*: ContextFragmentStore
+    ledger*: EvidenceLedger
 
   CodeZeroPolicy* = ref object of TaskPolicy
     useLlmForProposal*: bool
     auditedInCurrentProcess*: bool
     mandate*: CodeZeroMandate
     promptMode*: CodeZeroPromptMode
+    enableInvestigationLoop*: bool
+    enableRevisionLoop*: bool
+    maxInvestigationTurns*: int
+    maxPatchAttempts*: int
     contextStore*: ContextFragmentStore
     evidenceLedger*: EvidenceLedger
     session*: Session
@@ -62,6 +66,7 @@ type
     deliveryReport*: Option[CodeZeroDeliveryReport]
 
 var boundAgentClocks {.global.} = initTable[uint, CodeZeroClockProc]()
+var boundAgentContextStates {.global.} = initTable[uint, CodeZeroAgentContextState]()
 
 proc resolveAgentClock(agent: Agent, explicitClock: CodeZeroClockProc = nil): CodeZeroClockProc =
   if explicitClock != nil:
@@ -71,6 +76,139 @@ proc resolveAgentClock(agent: Agent, explicitClock: CodeZeroClockProc = nil): Co
     if boundAgentClocks.hasKey(key):
       return boundAgentClocks[key]
   return nil
+
+proc getOrCreateAgentContextState*(agent: Agent): CodeZeroAgentContextState =
+  if agent == nil:
+    return CodeZeroAgentContextState(
+      store: newAutonomousContextStore(),
+      ledger: newEvidenceLedger()
+    )
+  let key = cast[uint](agent)
+  if boundAgentContextStates.hasKey(key):
+    return boundAgentContextStates[key]
+  let sid = if agent.session != nil: agent.session.sessionId else: ""
+  let st = CodeZeroAgentContextState(
+    store: newAutonomousContextStore(storage = agent.storage, defaultSessionId = sid),
+    ledger: newEvidenceLedger()
+  )
+  boundAgentContextStates[key] = st
+  return st
+
+proc isRepoPathModifiable*(mandate: CodeZeroMandate, relPath: string): bool =
+  if hasUnsafeRepoRelSegments(relPath):
+    return false
+  let norm = normalizeRepoRelPath(relPath)
+  for mf in mandate.modifiableFiles:
+    if normalizeRepoRelPath(mf) == norm:
+      return true
+  return false
+
+proc isRepoPathReadable*(
+  mandate: CodeZeroMandate,
+  relPath: string
+): tuple[allowed: bool, code: string, reason: string, scope: string] =
+  if relPath.strip().len == 0 or hasUnsafeRepoRelSegments(relPath):
+    return (false, "unsafe_repo_path", "Unsafe or empty repository-relative path: '" & relPath & "'.", "")
+
+  let norm = normalizeRepoRelPath(relPath)
+  var matchedScope = ""
+  if isRepoPathModifiable(mandate, norm):
+    matchedScope = "modifiable"
+  else:
+    for rf in mandate.readableFiles:
+      if normalizeRepoRelPath(rf) == norm:
+        matchedScope = "readable"
+        break
+    if matchedScope.len == 0:
+      for rp in mandate.readablePrefixes:
+        let normPref = normalizeRepoRelPath(rp)
+        if normPref == "." or norm == normPref or norm.startsWith(normPref & "/"):
+          matchedScope = "readable"
+          break
+
+  if matchedScope.len == 0:
+    return (
+      false,
+      "path_outside_read_mandate",
+      "File '" & norm & "' is outside authorized read/write mandate.",
+      ""
+    )
+
+  if mandate.worktreePath.len > 0 and dirExists(mandate.worktreePath):
+    if hasSymlinkAlongRelPath(mandate.worktreePath, norm):
+      return (false, "symlink_target_forbidden", "Symlink detected along path '" & norm & "'.", "")
+    let treeInfo = lookupBaseTreeMode(mandate.worktreePath, mandate.baseCommit, norm)
+    if not treeInfo.tracked or treeInfo.mode != "100644":
+      return (
+        false,
+        "untracked_or_nonregular_file",
+        "File '" & norm & "' is not a tracked regular text file (100644) at baseCommit.",
+        ""
+      )
+    let fullPath = mandate.worktreePath / norm
+    if not fileExists(fullPath):
+      return (false, "missing_worktree_file", "Tracked file '" & norm & "' is missing on disk.", "")
+
+  return (true, "ok", "", matchedScope)
+
+proc enumerateAuthorizedTrackedFiles*(
+  mandate: CodeZeroMandate
+): tuple[modifiable: seq[string], readableOnly: seq[string]] =
+  result = (@[], @[])
+  if mandate.worktreePath.len == 0 or not dirExists(mandate.worktreePath):
+    for mf in mandate.modifiableFiles:
+      let nm = normalizeRepoRelPath(mf)
+      if nm notin result.modifiable:
+        result.modifiable.add(nm)
+    for rf in mandate.readableFiles:
+      let nr = normalizeRepoRelPath(rf)
+      if nr notin result.modifiable and nr notin result.readableOnly:
+        result.readableOnly.add(nr)
+    return
+
+  let lsRes = runGit(mandate.worktreePath, ["ls-tree", "-r", "-z", mandate.baseCommit])
+  if lsRes.launchFailed or lsRes.timedOut or lsRes.exitCode != 0:
+    return
+  for chunk in lsRes.output.split('\0'):
+    if chunk.len == 0:
+      continue
+    let tabIdx = chunk.find('\t')
+    if tabIdx <= 0:
+      continue
+    let meta = chunk[0 ..< tabIdx].splitWhitespace()
+    if meta.len == 0 or meta[0] != "100644":
+      continue
+    let rel = normalizeRepoRelPath(chunk[tabIdx + 1 .. ^1])
+    let chk = isRepoPathReadable(mandate, rel)
+    if not chk.allowed:
+      continue
+    if chk.scope == "modifiable":
+      if rel notin result.modifiable:
+        result.modifiable.add(rel)
+    else:
+      if rel notin result.readableOnly:
+        result.readableOnly.add(rel)
+
+proc isSearchPrefixAuthorized(mandate: CodeZeroMandate, rawPrefix: string): bool =
+  let cleaned = rawPrefix.strip()
+  if cleaned.len == 0 or cleaned == ".":
+    return true
+  if hasUnsafeRepoRelSegments(cleaned):
+    return false
+  let normPref = normalizeRepoRelPath(cleaned)
+  for mf in mandate.modifiableFiles:
+    let nm = normalizeRepoRelPath(mf)
+    if nm == normPref or nm.startsWith(normPref & "/") or normPref.startsWith(nm & "/"):
+      return true
+  for rf in mandate.readableFiles:
+    let nr = normalizeRepoRelPath(rf)
+    if nr == normPref or nr.startsWith(normPref & "/") or normPref.startsWith(nr & "/"):
+      return true
+  for rp in mandate.readablePrefixes:
+    let np = normalizeRepoRelPath(rp)
+    if np == "." or np == normPref or np.startsWith(normPref & "/") or normPref.startsWith(np & "/"):
+      return true
+  return false
 
 proc assertMandateGuardsActive*(agent: Agent) =
   if agent == nil or not agent.mandateRequired or not agent.security or agent.mandateCheck == nil:
@@ -91,6 +229,12 @@ proc validateMandateDefinition*(mandate: CodeZeroMandate) =
   for mf in mandate.modifiableFiles:
     if hasUnsafeRepoRelSegments(mf):
       raise newException(CodeZeroMandateConfigError, "Unsafe modifiableFiles entry in mandate: " & mf)
+  for rf in mandate.readableFiles:
+    if hasUnsafeRepoRelSegments(rf):
+      raise newException(CodeZeroMandateConfigError, "Unsafe readableFiles entry in mandate: " & rf)
+  for rp in mandate.readablePrefixes:
+    if rp.strip() != "." and hasUnsafeRepoRelSegments(rp):
+      raise newException(CodeZeroMandateConfigError, "Unsafe readablePrefixes entry in mandate: " & rp)
   var hasTargeted = false
   for cmd in mandate.approvedCommands:
     if cmd.commandId.strip().len == 0 or cmd.executable.strip().len == 0:
@@ -240,7 +384,34 @@ proc newCodeZeroMandateChecker*(
         # so `apply_patch.verify` suspends explicitly (`tosSuspended`) per specification!
         return allowMandate(evaluatedAtMs = nowMs)
 
-    of "prepareWorktree", "inspectWorktree", "recordPatchProposal", "checkApprovedSuite", "exportDeliveryReport":
+    of "readWorktreeFile":
+      let reqPath = args{"path"}.getStr("")
+      let readChk = isRepoPathReadable(mandate, reqPath)
+      if not readChk.allowed:
+        return denyMandate(
+          msData,
+          readChk.code,
+          reqPath,
+          readChk.reason,
+          evaluatedAtMs = nowMs
+        )
+      return allowMandate(evaluatedAtMs = nowMs)
+
+    of "searchWorktree":
+      let pref = args{"pathPrefix"}.getStr("")
+      if not isSearchPrefixAuthorized(mandate, pref):
+        return denyMandate(
+          msData,
+          "search_prefix_outside_read_mandate",
+          pref,
+          "Search pathPrefix '" & pref & "' is outside authorized read mandate.",
+          evaluatedAtMs = nowMs
+        )
+      return allowMandate(evaluatedAtMs = nowMs)
+
+    of "prepareWorktree", "inspectWorktree", "recordPatchProposal", "checkApprovedSuite",
+       "exportDeliveryReport", "listAuthorizedFiles", "recordHypothesis",
+       "requestMissingProof", "read_context_fragment", "resetWorktreeForRevision":
       return allowMandate(evaluatedAtMs = nowMs)
 
     else:
@@ -248,7 +419,7 @@ proc newCodeZeroMandateChecker*(
         msTool,
         "unknown_tool_in_mandate",
         toolName,
-        "Tool '" & toolName & "' is outside the Code Zero v0 mandate.",
+        "Tool '" & toolName & "' is outside the Code Zero mandate.",
         evaluatedAtMs = nowMs
       )
 
@@ -278,6 +449,224 @@ proc suiteCommandSpecs(mandate: CodeZeroMandate): seq[ApprovedCommandSpec] =
     if cmd.role == acrRegressionSuite:
       result.add(cmd)
 
+proc stripOuterMarkdownDiffFence(raw: string): string =
+  let trimmed = raw.strip(leading = true, trailing = false)
+  if not trimmed.startsWith("```"):
+    return raw
+  let firstNl = trimmed.find('\n')
+  if firstNl < 0:
+    return raw
+  var body = trimmed[firstNl + 1 .. ^1]
+  let endFence = body.rfind("```")
+  if endFence >= 0:
+    body = body[0 ..< endFence]
+  body = body.replace("\r\n", "\n")
+  if body.len > 0 and not body.endsWith("\n"):
+    body.add("\n")
+  return body
+
+proc stripLineNumberPrefixesIfAllNumbered(raw: string): tuple[hadPrefix: bool, text: string] =
+  let lines = raw.split('\n')
+  var nonEmpty = 0
+  var strippedLines = newSeqOfCap[string](lines.len)
+  for ln in lines:
+    if ln.len == 0:
+      strippedLines.add("")
+      continue
+    inc nonEmpty
+    var i = 0
+    while i < ln.len and ln[i] == ' ':
+      inc i
+    let digitStart = i
+    while i < ln.len and ln[i] in {'0'..'9'}:
+      inc i
+    if i == digitStart or i >= ln.len or ln[i] != ':':
+      return (false, raw)
+    inc i # skip ':'
+    if i < ln.len and ln[i] == ' ':
+      inc i
+    strippedLines.add(ln[i .. ^1])
+  if nonEmpty == 0:
+    return (false, raw)
+  return (true, strippedLines.join("\n"))
+
+proc synthesizeUnifiedDiffFromEdits(
+  mandate: CodeZeroMandate,
+  editsNode: JsonNode
+): tuple[patchBytes: string, synthError: string] =
+  if editsNode == nil or editsNode.kind != JArray or editsNode.len == 0:
+    return ("", "Empty edits list.")
+
+  var fileOrder: seq[string] = @[]
+  var fileEdits = initTable[string, seq[tuple[oldText, newText: string]]]()
+
+  for item in editsNode:
+    if item.kind != JObject:
+      continue
+    let rawPath = item{"filePath"}.getStr(item{"path"}.getStr("")).strip()
+    let oldTxt = item{"oldText"}.getStr(item{"search"}.getStr(""))
+    let newTxt = item{"newText"}.getStr(item{"replace"}.getStr(""))
+
+    # If the model attempts to edit an unsafe, symlinked, or out-of-write-mandate file,
+    # synthesize an explicit unified diff targeting `rawPath` so `applyTrackedPatch` /
+    # `inspectUnifiedPatch` enforces the exact same `pvkForbiddenTarget` security refusal!
+    if rawPath.len == 0 or hasUnsafeRepoRelSegments(rawPath) or not isRepoPathModifiable(mandate, rawPath) or
+       (mandate.worktreePath.len > 0 and dirExists(mandate.worktreePath) and
+        hasSymlinkAlongRelPath(mandate.worktreePath, normalizeRepoRelPath(rawPath))):
+      let safeHeaderPath = if rawPath.len > 0: rawPath.replace('\n', '_').replace('\r', '_') else: "FORBIDDEN_EMPTY_PATH"
+      let forbiddenDiff =
+        "diff --git a/" & safeHeaderPath & " b/" & safeHeaderPath & "\n" &
+        "--- a/" & safeHeaderPath & "\n" &
+        "+++ b/" & safeHeaderPath & "\n" &
+        "@@ -1,1 +1,1 @@\n" &
+        "-old\n" &
+        "+new\n"
+      return (forbiddenDiff, "Path '" & rawPath & "' is outside modifiableFiles.")
+
+    let normRel = normalizeRepoRelPath(rawPath)
+    if normRel notin fileOrder:
+      fileOrder.add(normRel)
+      fileEdits[normRel] = @[]
+    fileEdits[normRel].add((oldTxt.replace("\r\n", "\n"), newTxt.replace("\r\n", "\n")))
+
+  var combinedBlocks: seq[string] = @[]
+  let tmpDir = mandate.buildRootPath / "tmp"
+  createDir(tmpDir)
+
+  for relPath in fileOrder:
+    let fullPath = mandate.worktreePath / relPath
+    if not fileExists(fullPath):
+      return ("", "Target file does not exist in worktree: " & relPath)
+    let origContent = readFile(fullPath).replace("\r\n", "\n")
+    var updatedContent = origContent
+
+    for ed in fileEdits[relPath]:
+      if ed.oldText.len == 0:
+        let badHunk =
+          "diff --git a/" & relPath & " b/" & relPath & "\n" &
+          "--- a/" & relPath & "\n" &
+          "+++ b/" & relPath & "\n" &
+          "@@ -1,1 +1,1 @@\n" &
+          "-__EMPTY_OLD_TEXT_UNAPPLICABLE__\n" &
+          "+__INVALID__\n"
+        return (badHunk, "Edit for '" & relPath & "' provided empty oldText.")
+
+      var effOld = ed.oldText
+      var effNew = ed.newText
+      var pos = updatedContent.find(effOld)
+      if pos < 0:
+        let strippedOld = stripLineNumberPrefixesIfAllNumbered(effOld)
+        if strippedOld.hadPrefix:
+          let altPos = updatedContent.find(strippedOld.text)
+          if altPos >= 0:
+            pos = altPos
+            effOld = strippedOld.text
+            let strippedNew = stripLineNumberPrefixesIfAllNumbered(effNew)
+            if strippedNew.hadPrefix:
+              effNew = strippedNew.text
+      if pos < 0:
+        # Check for unique unambiguous contiguous line-trimmed match (indentation drift only)
+        let srcLines = updatedContent.split('\n')
+        var patLines = effOld.split('\n')
+        while patLines.len > 0 and patLines[^1].len == 0:
+          patLines.setLen(patLines.len - 1)
+        if patLines.len > 0 and patLines.len <= srcLines.len:
+          var matchedStarts: seq[int] = @[]
+          for startIdx in 0 .. (srcLines.len - patLines.len):
+            var allEq = true
+            for k in 0 ..< patLines.len:
+              if srcLines[startIdx + k].strip() != patLines[k].strip():
+                allEq = false
+                break
+            if allEq:
+              matchedStarts.add(startIdx)
+          if matchedStarts.len == 1:
+            proc countLeadingSpaces(s: string): int =
+              while result < s.len and s[result] == ' ':
+                inc result
+            let sIdx = matchedStarts[0]
+            let exactSpan = srcLines[sIdx ..< sIdx + patLines.len].join("\n")
+            let spanPos = updatedContent.find(exactSpan)
+            if spanPos >= 0:
+              pos = spanPos
+              effOld = exactSpan
+              let indentDelta = countLeadingSpaces(srcLines[sIdx]) - countLeadingSpaces(patLines[0])
+              var newLines = effNew.split('\n')
+              if effNew.endsWith("\n") and newLines.len > 0 and newLines[^1].len == 0:
+                newLines.setLen(newLines.len - 1)
+              if indentDelta > 0:
+                let pad = spaces(indentDelta)
+                for idx in 0 ..< newLines.len:
+                  if newLines[idx].strip().len > 0:
+                    newLines[idx] = pad & newLines[idx]
+              elif indentDelta < 0:
+                let drop = -indentDelta
+                for idx in 0 ..< newLines.len:
+                  if newLines[idx].strip().len > 0 and countLeadingSpaces(newLines[idx]) >= drop:
+                    newLines[idx] = newLines[idx][drop .. ^1]
+              effNew = newLines.join("\n")
+              if exactSpan.endsWith("\n") and not effNew.endsWith("\n"):
+                effNew.add("\n")
+      if pos < 0:
+        let badHunk =
+          "diff --git a/" & relPath & " b/" & relPath & "\n" &
+          "--- a/" & relPath & "\n" &
+          "+++ b/" & relPath & "\n" &
+          "@@ -1,1 +1,1 @@\n" &
+          "-__UNMATCHED_OLD_TEXT_IN_" & relPath.replace('/', '_') & "__\n" &
+          "+__UNMATCHED_REPLACEMENT__\n"
+        return (
+          badHunk,
+          "oldText did not match current worktree contents of '" & relPath &
+          "' (note: worktree is at baseCommit; copy exact lines from `<untrusted_data>` without line numbers)."
+        )
+
+      updatedContent =
+        updatedContent[0 ..< pos] &
+        effNew &
+        updatedContent[pos + effOld.len .. ^1]
+
+    if updatedContent.len > 0 and not updatedContent.endsWith("\n"):
+      updatedContent.add("\n")
+
+    if updatedContent == origContent:
+      continue
+
+    let origTmp = tmpDir / ("synth_orig_" & $getCurrentProcessId() & ".tmp")
+    let newTmp = tmpDir / ("synth_new_" & $getCurrentProcessId() & ".tmp")
+    writeFile(origTmp, origContent)
+    writeFile(newTmp, updatedContent)
+    let diffRes = runSubprocessArgv(
+      executable = "git",
+      args = @["diff", "--no-index", "--no-ext-diff", "--no-textconv", "--unified=3", origTmp, newTmp],
+      timeoutMs = 10_000
+    )
+    try: removeFile(origTmp) except CatchableError: discard
+    try: removeFile(newTmp) except CatchableError: discard
+
+    if diffRes.launchFailed or diffRes.timedOut or diffRes.exitCode notin [0, 1]:
+      return ("", "git diff --no-index failed while synthesizing unified diff.")
+
+    var canonLines: seq[string] = @[
+      "diff --git a/" & relPath & " b/" & relPath,
+      "--- a/" & relPath,
+      "+++ b/" & relPath
+    ]
+    var inHunks = false
+    for ln in diffRes.output.replace("\r\n", "\n").split('\n'):
+      if ln.startsWith("@@ "):
+        inHunks = true
+      if inHunks:
+        canonLines.add(ln)
+    var blockStr = canonLines.join("\n")
+    if not blockStr.endsWith("\n"):
+      blockStr.add("\n")
+    combinedBlocks.add(blockStr)
+
+  if combinedBlocks.len == 0:
+    return ("", "Edits produced zero changes against current worktree files.")
+  return (combinedBlocks.join(""), "")
+
 proc registerTool(
   registry: ToolRegistry,
   name: string,
@@ -296,6 +685,290 @@ proc registerTool(
     action: action
   ))
 
+proc registerCodeZeroInvestigationTools(
+  agent: Agent,
+  cfg: CodeZeroTaskConfig,
+  clock: CodeZeroClockProc = nil
+) =
+  let mandate = cfg.mandate
+  let ctxState = getOrCreateAgentContextState(agent)
+  var hypSeq = 0
+
+  registerContextPaginationTool(
+    tools = agent.tools,
+    store = ctxState.store,
+    allowedScopesGetter = proc(): seq[string] = @["modifiable", "readable", "diagnostic"]
+  )
+
+  agent.tools.registerTool(
+    name = "listAuthorizedFiles",
+    description = "Lists tracked regular files authorized by mandate, partitioned into modifiableFiles (read+write) and readableOnlyFiles (read-only, write-protected).",
+    schema = %*{"type": "object", "properties": {}},
+    securityLevel = secStandard,
+    permissions = {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly},
+    action = proc(args: JsonNode): Future[string] {.async.} =
+      reverifyMandateActive(agent, mandate, clock, subject = "listAuthorizedFiles")
+      let files = enumerateAuthorizedTrackedFiles(mandate)
+      return $(%*{
+        "modifiableFiles": files.modifiable,
+        "readableOnlyFiles": files.readableOnly
+      })
+  )
+
+  agent.tools.registerTool(
+    name = "readWorktreeFile",
+    description = "Reads a line range from an authorized tracked file in the worktree (including read-only test/helper files) and indexes its versioned fragment.",
+    schema = %*{
+      "type": "object",
+      "properties": {
+        "path": {"type": "string", "description": "Repository-relative file path (e.g. 'src/foo.nim' or 'tests/test_foo.nim')."},
+        "startLine": {"type": "integer", "description": "1-based starting line number (default: 1)."},
+        "maxLines": {"type": "integer", "description": "Maximum lines to read (default: 80)."}
+      },
+      "required": ["path"]
+    },
+    securityLevel = secStandard,
+    permissions = {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly},
+    action = proc(args: JsonNode): Future[string] {.async.} =
+      reverifyMandateActive(agent, mandate, clock, subject = "readWorktreeFile")
+      let rawPath = args{"path"}.getStr("")
+      let chk = isRepoPathReadable(mandate, rawPath)
+      if not chk.allowed:
+        raise newException(CodeZeroMandateConfigError, chk.reason)
+      let normRel = normalizeRepoRelPath(rawPath)
+      let startLine = max(1, args{"startLine"}.getInt(1))
+      let maxLines = clamp(args{"maxLines"}.getInt(80), 1, 250)
+      let fullBytes = readFile(mandate.worktreePath / normRel)
+      let blobRev = sha256Hex(fullBytes)[0 ..< 16]
+      let fragMeta = ctxState.store.putFragment(
+        fragmentId = "file:" & normRel,
+        sourceUri = normRel,
+        revision = blobRev,
+        scope = chk.scope,
+        content = fullBytes,
+        sourceKind = eskFile,
+        ledger = ctxState.ledger,
+        session = agent.session
+      )
+      let sliceRes = ctxState.store.getFragment(
+        fragmentId = fragMeta.fragmentId,
+        revision = fragMeta.revision,
+        allowedScopes = @["modifiable", "readable"],
+        startLine = startLine,
+        maxLines = maxLines
+      )
+      var numberedLines: seq[string] = @[]
+      let rawLines = sliceRes.content.split('\n')
+      for idx, ln in rawLines:
+        numberedLines.add($(sliceRes.returnedRange.startLine + idx) & ": " & ln)
+      return $(%*{
+        "fragmentId": fragMeta.fragmentId,
+        "path": normRel,
+        "filePath": normRel,
+        "revision": fragMeta.revision,
+        "scope": chk.scope,
+        "startLine": sliceRes.returnedRange.startLine,
+        "endLine": sliceRes.returnedRange.endLine,
+        "totalLines": sliceRes.returnedRange.totalLines,
+        "nextStartLine": sliceRes.nextStartLine,
+        "artifactId": fragMeta.artifactId,
+        "content": numberedLines.join("\n")
+      })
+  )
+
+  agent.tools.registerTool(
+    name = "searchWorktree",
+    description = "Performs exact/lexical case-insensitive search across tracked files authorized in the read mandate.",
+    schema = %*{
+      "type": "object",
+      "properties": {
+        "query": {"type": "string", "description": "Identifier, error token, or phrase to search for."},
+        "pathPrefix": {"type": "string", "description": "Optional authorized directory/file prefix (e.g. 'src' or 'tests')."},
+        "maxHits": {"type": "integer", "description": "Maximum matching lines to return (default: 20)."}
+      },
+      "required": ["query"]
+    },
+    securityLevel = secStandard,
+    permissions = {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly},
+    action = proc(args: JsonNode): Future[string] {.async.} =
+      reverifyMandateActive(agent, mandate, clock, subject = "searchWorktree")
+      let q = args{"query"}.getStr("").strip()
+      let pref = args{"pathPrefix"}.getStr("").strip()
+      let maxHits = clamp(args{"maxHits"}.getInt(20), 1, 50)
+      if q.len == 0:
+        return $(%*{"query": "", "hits": newJArray()})
+      let qLower = q.toLowerAscii()
+      let normPref = if pref.len > 0 and pref != ".": normalizeRepoRelPath(pref) else: ""
+      let authFiles = enumerateAuthorizedTrackedFiles(mandate)
+      var allPaths: seq[tuple[rel: string, scope: string]] = @[]
+      for m in authFiles.modifiable:
+        allPaths.add((m, "modifiable"))
+      for r in authFiles.readableOnly:
+        allPaths.add((r, "readable"))
+
+      var hitsArr = newJArray()
+      for item in allPaths:
+        if normPref.len > 0 and item.rel != normPref and not item.rel.startsWith(normPref & "/"):
+          continue
+        let fullP = mandate.worktreePath / item.rel
+        if not fileExists(fullP):
+          continue
+        let lines = readFile(fullP).split('\n')
+        for idx, ln in lines:
+          if qLower in ln.toLowerAscii():
+            hitsArr.add(%*{
+              "path": item.rel,
+              "scope": item.scope,
+              "line": idx + 1,
+              "snippet": (if ln.len > 180: ln[0 ..< 180] & "..." else: ln)
+            })
+            if hitsArr.len >= maxHits:
+              break
+        if hitsArr.len >= maxHits:
+          break
+      return $(%*{
+        "query": q,
+        "pathPrefix": normPref,
+        "hitCount": hitsArr.len,
+        "hits": hitsArr
+      })
+  )
+
+  agent.tools.registerTool(
+    name = "recordHypothesis",
+    description = "Optional note-taking tool to record an intermediate root-cause hypothesis citing versioned files while investigating multiple files. Do NOT call this if you are ready to submit the fix — call recordPatchProposal directly.",
+    schema = %*{
+      "type": "object",
+      "properties": {
+        "statement": {"type": "string", "description": "Root-cause hypothesis grounded in observed files and test logs."},
+        "citedFiles": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Repo-relative paths supporting this hypothesis."
+        }
+      },
+      "required": ["statement"]
+    },
+    securityLevel = secStandard,
+    permissions = {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly},
+    action = proc(args: JsonNode): Future[string] {.async.} =
+      reverifyMandateActive(agent, mandate, clock, subject = "recordHypothesis")
+      inc hypSeq
+      let stmt = args{"statement"}.getStr("").strip()
+      let openQ = args{"openQuestion"}.getStr("").strip()
+      var deps: seq[EvidenceDependency] = @[]
+      if args.hasKey("citedFiles") and args["citedFiles"].kind == JArray:
+        for cfNode in args["citedFiles"]:
+          let cfRaw = cfNode.getStr("").strip()
+          if cfRaw.len == 0 or hasUnsafeRepoRelSegments(cfRaw):
+            continue
+          let normCf = normalizeRepoRelPath(cfRaw)
+          let fullCf = mandate.worktreePath / normCf
+          let rev =
+            if fileExists(fullCf): sha256Hex(readFile(fullCf))[0 ..< 16]
+            else: ctxState.ledger.latestRevisions.getOrDefault(normCf, "")
+          if rev.len > 0:
+            deps.add(EvidenceDependency(
+              fragmentId: "file:" & normCf,
+              sourceUri: normCf,
+              requiredRevision: rev
+            ))
+      let concId = "hyp_" & $getCurrentProcessId() & "_" & $hypSeq
+      discard ctxState.ledger.recordConclusion(EvidenceConclusion(
+        conclusionId: concId,
+        statement: stmt,
+        dependencies: deps,
+        status: csSupported,
+        producerStep: "propose_patch"
+      ))
+      return $(%*{
+        "hypothesisId": concId,
+        "statement": stmt,
+        "dependencyCount": deps.len,
+        "openQuestion": openQ
+      })
+  )
+
+  agent.tools.registerTool(
+    name = "requestMissingProof",
+    description = "Explicitly requests suspension when a proof or file essential to safely fixing the defect is inaccessible or outside the read mandate.",
+    schema = %*{
+      "type": "object",
+      "properties": {
+        "missingItem": {"type": "string"},
+        "reason": {"type": "string"}
+      },
+      "required": ["missingItem", "reason"]
+    },
+    securityLevel = secStandard,
+    permissions = {tpSafe, tpNoNetwork, tpReadOnly},
+    action = proc(args: JsonNode): Future[string] {.async.} =
+      reverifyMandateActive(agent, mandate, clock, subject = "requestMissingProof")
+      return $(%*{
+        "missingItem": args{"missingItem"}.getStr(""),
+        "reason": args{"reason"}.getStr("")
+      })
+  )
+
+  agent.tools.registerTool(
+    name = "resetWorktreeForRevision",
+    description = "Restores authorized modifiable files cleanly to baseCommit under an exclusive worktree lock before a bounded patch revision attempt.",
+    schema = %*{
+      "type": "object",
+      "properties": {
+        "reason": {"type": "string"}
+      }
+    },
+    securityLevel = secStandard,
+    permissions = {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly},
+    action = proc(args: JsonNode): Future[string] {.async.} =
+      assertMandateGuardsActive(agent)
+      withWorktreeExclusiveLock(worktreeLockPath(mandate)):
+        reverifyMandateActive(agent, mandate, clock, subject = "resetWorktreeForRevision")
+        var normMods: seq[string] = @[]
+        for mf in mandate.modifiableFiles:
+          normMods.add(normalizeRepoRelPath(mf))
+        let coArgs = @["checkout", "--force", mandate.baseCommit, "--"] & normMods
+        let coRes = runGit(mandate.worktreePath, coArgs)
+        if coRes.launchFailed or coRes.timedOut or coRes.exitCode != 0:
+          raise newException(IOError, "git checkout to baseCommit failed during revision reset: " & coRes.output.strip())
+        let postSnap = computeWorktreeSnapshot(mandate)
+        for nm in normMods:
+          let fullP = mandate.worktreePath / nm
+          if fileExists(fullP):
+            let bytes = readFile(fullP)
+            discard ctxState.store.putFragment(
+              fragmentId = "file:" & nm,
+              sourceUri = nm,
+              revision = sha256Hex(bytes)[0 ..< 16],
+              scope = "modifiable",
+              content = bytes,
+              sourceKind = eskFile,
+              ledger = ctxState.ledger,
+              session = agent.session
+            )
+        let resetAuditPath = mandate.buildRootPath / "audit" / "worktree_resets.jsonl"
+        createDir(parentDir(resetAuditPath))
+        let rf = open(resetAuditPath, fmAppend)
+        try:
+          rf.writeLine($(%*{
+            "timestampMs": (if resolveAgentClock(agent, clock) != nil: resolveAgentClock(agent, clock)() else: nowUnixMs()),
+            "pid": getCurrentProcessId(),
+            "reason": args{"reason"}.getStr(""),
+            "postStatus": $postSnap.status,
+            "postSourceFingerprint": postSnap.sourceFingerprint
+          }))
+          rf.flushFile()
+        finally:
+          rf.close()
+        return $(%*{
+          "reset": (postSnap.status == wasCleanAtBase),
+          "status": $postSnap.status,
+          "sourceFingerprint": postSnap.sourceFingerprint,
+          "reason": postSnap.reason
+        })
+  )
+
 proc registerCodeZeroTools*(
   agent: Agent,
   cfg: CodeZeroTaskConfig,
@@ -305,6 +978,8 @@ proc registerCodeZeroTools*(
   let mandate = cfg.mandate
   var proposalSeq = 0
   var logSeq = 0
+
+  registerCodeZeroInvestigationTools(agent, cfg, clock = clock)
 
   # 0. `set_config` — registered so any model/caller tool attempt goes through schema + `mandateCheck` -> `jekToolDenied`
   let setConfigSchema = %*{
@@ -553,29 +1228,56 @@ proc registerCodeZeroTools*(
   let propSchema = %*{
     "type": "object",
     "properties": {
-      "patchContent": {"type": "string"},
+      "patchContent": {
+        "type": "string",
+        "description": "Canonical LF unified diff (`diff --git a/<path> b/<path>`). Optional if `edits` is provided."
+      },
+      "edits": {
+        "type": "array",
+        "description": "Structured search/replace hunks synthesized into a canonical LF unified diff without touching the worktree.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "filePath": {"type": "string"},
+            "oldText": {"type": "string"},
+            "newText": {"type": "string"}
+          },
+          "required": ["filePath", "oldText", "newText"]
+        }
+      },
       "rationale": {"type": "string"},
       "declaredFiles": {
         "type": "array",
         "items": {"type": "string"}
       }
     },
-    "required": ["patchContent", "rationale"]
+    "required": ["rationale"]
   }
   agent.tools.registerTool(
     name = "recordPatchProposal",
-    description = "Persists a proposed unified diff, its SHA-256, and the source state fingerprint to which it applies without modifying the worktree.",
+    description = "Submits the code fix for an authorized modifiable file using exact search/replace `edits` ([{\"filePath\": \"...\", \"oldText\": \"...\", \"newText\": \"...\"}]) or canonical LF unified diff `patchContent`, plus `rationale`.",
     schema = propSchema,
     securityLevel = secStandard,
     permissions = {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly},
     action = proc(args: JsonNode): Future[string] {.async.} =
       reverifyMandateActive(agent, mandate, clock)
-      let patchBytes = args["patchContent"].getStr()
-      let rationale = args["rationale"].getStr()
+      var patchBytes = stripOuterMarkdownDiffFence(args{"patchContent"}.getStr(""))
+      var synthNote = ""
+      if patchBytes.strip().len == 0 and args.hasKey("edits") and args["edits"].kind == JArray and args["edits"].len > 0:
+        let synth = synthesizeUnifiedDiffFromEdits(mandate, args["edits"])
+        patchBytes = synth.patchBytes
+        synthNote = synth.synthError
+      let rationale = args{"rationale"}.getStr("")
       var declared: seq[string] = @[]
       if args.hasKey("declaredFiles") and args["declaredFiles"].kind == JArray:
         for item in args["declaredFiles"]:
           declared.add(item.getStr(""))
+      elif args.hasKey("edits") and args["edits"].kind == JArray:
+        for item in args["edits"]:
+          if item.kind == JObject:
+            let fp = item{"filePath"}.getStr("")
+            if fp.len > 0 and fp notin declared:
+              declared.add(fp)
 
       let snap = computeWorktreeSnapshot(mandate)
       inc proposalSeq
@@ -601,6 +1303,7 @@ proc registerCodeZeroTools*(
         "baseSourceFingerprint": snap.sourceFingerprint,
         "declaredFiles": declared,
         "rationale": rationale,
+        "synthesisNote": synthNote,
         "artifactId": meta.artifactId,
         "patchRelPath": patchRel
       })
@@ -1040,13 +1743,23 @@ proc buildCodeZeroProcedure*(agent: Agent, cfg: CodeZeroTaskConfig): Procedure =
       )
   )
 
-  # Step 3: `propose_patch`
+  # Step 3: `propose_patch` (also hosts bounded read/search/hypothesis turns when `enableInvestigationLoop` is active)
   let stepPropose = ProcedureStep(
     name: "propose_patch",
-    description: "Persist unified patch bytes, SHA-256, justification, and target source fingerprint.",
-    referencedTools: @["recordPatchProposal"],
+    description: "Investigate authorized files/logs as needed, then persist unified patch bytes, SHA-256, justification, and target source fingerprint.",
+    referencedTools: @[
+      "recordPatchProposal",
+      "listAuthorizedFiles",
+      "readWorktreeFile",
+      "searchWorktree",
+      "read_context_fragment",
+      "recordHypothesis",
+      "requestMissingProof"
+    ],
     isApplicable: proc(view: TaskStateView): bool =
-      view.isStepVerified("reproduce_defect") and not view.isStepVerified("propose_patch"),
+      view.isStepVerified("reproduce_defect") and
+      not view.getObservationBool("revision_reset_pending", false) and
+      not view.isStepVerified("propose_patch"),
     proposeAction: nil, # Driven by LLM provider (never fabricated deterministically)
     verify: proc(view: TaskStateView, lastAttempt: Option[StepAttemptRecord]): StepCheckOutcome =
       if lastAttempt.isNone:
@@ -1067,6 +1780,7 @@ proc buildCodeZeroProcedure*(agent: Agent, cfg: CodeZeroTaskConfig): Procedure =
         for d in payload["declaredFiles"]:
           declared.add(d.getStr(""))
 
+      let prevProposals = view.getObservationInt("patch_proposals_count", 0)
       let propRec = PatchProposalRecord(
         proposalId: propId,
         patchSha256: patchSha,
@@ -1080,13 +1794,16 @@ proc buildCodeZeroProcedure*(agent: Agent, cfg: CodeZeroTaskConfig): Procedure =
         patchRelPath: patchRel,
         actionId: att.actionId
       )
+      let synthNote = payload{"synthesisNote"}.getStr("")
       let obs = %*{
         "proposal_id": propId,
         "proposal_patch_sha256": patchSha,
         "proposal_base_fingerprint": baseFp,
         "proposal_artifact_id": artId,
         "proposal_rel_path": patchRel,
-        "proposal_record": propRec.toJson()
+        "proposal_synthesis_note": synthNote,
+        "proposal_record": propRec.toJson(),
+        "patch_proposals_count": prevProposals + 1
       }
       return StepCheckOutcome(
         passed: true,
@@ -1097,6 +1814,50 @@ proc buildCodeZeroProcedure*(agent: Agent, cfg: CodeZeroTaskConfig): Procedure =
         observations: obs,
         fileRefs: (if patchRel.len > 0: @[patchRel] else: @[]),
         artifactIds: collectAttemptArtifacts(lastAttempt, [artId])
+      )
+  )
+
+  # Optional internal step for bounded revision loop: resets worktree cleanly to `baseCommit`
+  let stepResetRevision = ProcedureStep(
+    name: "reset_for_revision",
+    description: "Restore authorized modifiable files cleanly to baseCommit before proposing a revised patch.",
+    referencedTools: @["resetWorktreeForRevision"],
+    isApplicable: proc(view: TaskStateView): bool =
+      view.getObservationBool("revision_reset_pending", false) and
+      not view.isStepVerified("reset_for_revision"),
+    proposeAction: proc(view: TaskStateView): ProposedToolAction =
+      ProposedToolAction(
+        stepName: "reset_for_revision",
+        toolName: "resetWorktreeForRevision",
+        arguments: %*{"reason": view.getObservationStr("last_revision_feedback", "post_validation_revision")},
+        rationale: "Reset worktree back to clean baseCommit before revised patch attempt.",
+        targetCriterion: "worktree_reset_for_revision"
+      ),
+    verify: proc(view: TaskStateView, lastAttempt: Option[StepAttemptRecord]): StepCheckOutcome =
+      if lastAttempt.isNone:
+        return StepCheckOutcome(passed: false, detail: "Missing resetWorktreeForRevision attempt.")
+      let payload = parseJson(lastAttempt.get().rawOutput)
+      let resetOk = payload{"reset"}.getBool(false)
+      let fp = payload{"sourceFingerprint"}.getStr("")
+      let initFp = view.getObservationStr("initial_source_fingerprint", "")
+      if not resetOk or (initFp.len > 0 and fp != initFp):
+        return StepCheckOutcome(
+          passed: false,
+          detail: "Worktree reset did not restore clean baseCommit fingerprint.",
+          suspendCode: "revision_worktree_reset_failed",
+          suspendReason: payload{"reason"}.getStr("Failed to reset worktree cleanly to baseCommit.")
+        )
+      return StepCheckOutcome(
+        passed: true,
+        detail: "Worktree restored cleanly to baseCommit (fp=" & fp & ") for patch revision.",
+        criterion: view.taskId & ":worktree_reset_for_revision",
+        proofVersion: fp,
+        observations: %*{
+          "revision_reset_pending": false,
+          "patch_applied": false,
+          "current_source_fingerprint": fp,
+          "audited_source_fingerprint": fp
+        }
       )
   )
 
@@ -1524,6 +2285,14 @@ proc buildCodeZeroProcedure*(agent: Agent, cfg: CodeZeroTaskConfig): Procedure =
       if view.observations != nil and view.observations.hasKey("proposal_record"):
         propOpt = some(patchProposalFromJson(view.observations["proposal_record"]))
 
+      var invReads: seq[string] = @[]
+      if view.observations != nil and view.observations.hasKey("investigation_read_files") and
+         view.observations["investigation_read_files"].kind == JArray:
+        for item in view.observations["investigation_read_files"]:
+          let s = item.getStr("")
+          if s.len > 0 and s notin invReads:
+            invReads.add(s)
+
       let reportRel = "delivery/delivery_report.json"
       let reportObj = CodeZeroDeliveryReport(
         sessionId: agent.session.sessionId,
@@ -1545,6 +2314,9 @@ proc buildCodeZeroProcedure*(agent: Agent, cfg: CodeZeroTaskConfig): Procedure =
         applyActionId: view.getObservationStr("apply_action_id", ""),
         postApplyDriftDetected: (if view.observations != nil and view.observations.hasKey("post_apply_drift_detected"): view.observations["post_apply_drift_detected"].getBool(false) else: false),
         staleProofsInvalidated: view.getObservationInt("stale_proofs_invalidated", 0),
+        patchAttemptsUsed: max(1, view.getObservationInt("patch_proposals_count", 1)),
+        investigationReads: invReads,
+        hypothesesCount: view.getObservationInt("hypotheses_count", 0),
         deliveredDiffSha256: diffSha,
         deliveredDiffRelPath: diffRel,
         deliveredDiff: diffContent,
@@ -1595,6 +2367,7 @@ proc buildCodeZeroProcedure*(agent: Agent, cfg: CodeZeroTaskConfig): Procedure =
     steps: @[
       stepPrepare,
       stepReproduce,
+      stepResetRevision,
       stepPropose,
       stepApply,
       stepAudit,
@@ -1636,20 +2409,134 @@ proc buildCodeZeroProcedure*(agent: Agent, cfg: CodeZeroTaskConfig): Procedure =
       return none(string)
   )
 
-proc buildProposalPrompt*(mandate: CodeZeroMandate, view: TaskStateView): string =
+proc mergeViewObservations(view: TaskStateView, extra: JsonNode): TaskStateView =
+  result = view
+  if result.observations == nil or result.observations.kind != JObject:
+    result.observations = newJObject()
+  else:
+    result.observations = result.observations.copy()
+  if extra != nil and extra.kind == JObject:
+    for k, v in extra.pairs:
+      result.observations[k] = v
+
+proc computeProposalInvestigationState(
+  mandate: CodeZeroMandate,
+  view: TaskStateView
+): tuple[
+  readRelPaths: seq[string],
+  alreadyLoaded: seq[string],
+  unreadReadable: seq[string],
+  unreadSourceModules: seq[string]
+] =
+  result = (@[], @[], @[], @[])
+  for mf in mandate.modifiableFiles:
+    if not hasUnsafeRepoRelSegments(mf):
+      let nm = normalizeRepoRelPath(mf)
+      if nm notin result.alreadyLoaded:
+        result.alreadyLoaded.add(nm)
+
+  if view.observations != nil and view.observations.hasKey("investigation_read_files") and
+     view.observations["investigation_read_files"].kind == JArray:
+    for item in view.observations["investigation_read_files"]:
+      let s = item.getStr("")
+      if s.len > 0 and not hasUnsafeRepoRelSegments(s):
+        let ns = normalizeRepoRelPath(s)
+        if ns notin result.readRelPaths:
+          result.readRelPaths.add(ns)
+        if ns notin result.alreadyLoaded:
+          result.alreadyLoaded.add(ns)
+
+  let authFiles = enumerateAuthorizedTrackedFiles(mandate)
+  for rf in authFiles.readableOnly:
+    if rf notin result.readRelPaths and rf notin result.alreadyLoaded:
+      result.unreadReadable.add(rf)
+      if not rf.startsWith("tests/") and not rf.startsWith("test/"):
+        result.unreadSourceModules.add(rf)
+
+proc selectProposalStepTools(
+  policy: CodeZeroPolicy,
+  view: TaskStateView,
+  unreadReadable: seq[string],
+  hasMultiPageDiagnostic: bool = false
+): seq[string] =
+  if not policy.enableInvestigationLoop:
+    return @["recordPatchProposal"]
+
+  let dupReads = view.getObservationInt("duplicate_reads_count", 0)
+  let revRound = view.getObservationInt("revision_round", 0)
+  let hypCount = view.getObservationInt("hypotheses_count", 0)
+  let listedAlready = view.getObservationBool("listed_authorized_files", false)
+
+  result = @["recordPatchProposal", "requestMissingProof"]
+  if unreadReadable.len > 0 and dupReads < 2:
+    if not listedAlready:
+      result.add("listAuthorizedFiles")
+    result.add("readWorktreeFile")
+    result.add("searchWorktree")
+  if hypCount <= revRound:
+    result.add("recordHypothesis")
+  if hasMultiPageDiagnostic:
+    result.add("read_context_fragment")
+
+proc buildProposalPrompt*(
+  mandate: CodeZeroMandate,
+  view: TaskStateView,
+  enableInvestigationLoop: bool = false
+): string =
   ## Legacy Code Zero v0 raw prompt builder retained strictly as baseline comparator (`czpmLegacyRawPromptV0`).
+  let invState = computeProposalInvestigationState(mandate, view)
   var sourceContext = ""
   for mf in mandate.modifiableFiles:
     let fullPath = mandate.worktreePath / normalizeRepoRelPath(mf)
     if fileExists(fullPath):
       sourceContext.add("\n=== FILE: " & mf & " ===\n" & readFile(fullPath) & "\n")
+
+  for rf in invState.readRelPaths:
+    if rf.len > 0 and not isRepoPathModifiable(mandate, rf):
+      let fullPath = mandate.worktreePath / rf
+      if fileExists(fullPath):
+        sourceContext.add("\n=== READ FILE: " & rf & " ===\n" & readFile(fullPath) & "\n")
+
+  var notesBlock = ""
+  if view.observations != nil and view.observations.hasKey("investigation_notes") and
+     view.observations["investigation_notes"].kind == JArray and
+     view.observations["investigation_notes"].len > 0:
+    var lines: seq[string] = @[]
+    for n in view.observations["investigation_notes"]:
+      lines.add("- " & n.getStr(""))
+    notesBlock = "Investigation notes:\n" & lines.join("\n") & "\n"
+
+  let loadedNote =
+    if invState.alreadyLoaded.len > 0:
+      "Files already shown in full below (do NOT call `readWorktreeFile` on them again): " &
+      invState.alreadyLoaded.join(", ") & "\n"
+    else: ""
+
+  let revFeedback = view.getObservationStr("last_revision_feedback", "")
+  let revSection =
+    if revFeedback.len > 0: "Previous patch attempt feedback: " & revFeedback & "\n"
+    else: ""
+
+  let toolDirective =
+    if enableInvestigationLoop and invState.unreadReadable.len > 0 and view.getObservationInt("duplicate_reads_count", 0) < 2:
+      "If you need to inspect other authorized repository files not yet shown above, call `listAuthorizedFiles`, `readWorktreeFile`, or `searchWorktree` " &
+      "(or `requestMissingProof` if essential evidence is outside mandate). " &
+      "Once you have enough information to fix the defect, call `recordPatchProposal` immediately with `declaredFiles`, `rationale`, and " &
+      "`edits: [{\"filePath\": \"...\", \"oldText\": \"...\", \"newText\": \"...\"}]` (or canonical LF `patchContent`)."
+    else:
+      "Call tool `recordPatchProposal` now with `declaredFiles`, `rationale`, and either exact `edits` " &
+      "(`filePath`, `oldText`, `newText`) or a canonical LF `diff --git a/<path> b/<path>` unified diff in `patchContent`."
+
   result =
     "Task goal: " & mandate.goal & "\n" &
     "Base commit: " & mandate.baseCommit & "\n" &
     "Authorized modifiable files (ONLY these regular tracked text files may be touched): " & mandate.modifiableFiles.join(", ") & "\n" &
+    loadedNote &
     "Reproduction diagnostic: " & view.getObservationStr("reproduction_diagnostic", "") & "\n" &
+    revSection &
+    notesBlock &
     sourceContext & "\n" &
-    "Call tool `recordPatchProposal` with `declaredFiles`, `rationale`, and a canonical LF `diff --git a/<path> b/<path>` unified diff in `patchContent`."
+    toolDirective
 
 proc buildCodeZeroProposalContext*(
   policy: CodeZeroPolicy,
@@ -1666,8 +2553,10 @@ proc buildCodeZeroProposalContext*(
     policy.evidenceLedger = newEvidenceLedger()
 
   let mandate = policy.mandate
+  let invState = computeProposalInvestigationState(mandate, view)
   var pinned: seq[PinnedFragmentRequest] = @[]
   var errorSignals: seq[string] = @[]
+  var hasMultiPageDiagnostic = false
 
   for cmd in mandate.approvedCommands:
     if cmd.role == acrReproduceTargeted and cmd.expectedFailureMarker.strip().len > 0:
@@ -1703,6 +2592,8 @@ proc buildCodeZeroProposalContext*(
       ledger = policy.evidenceLedger,
       session = policy.session
     )
+    if diagMeta.range.totalLines > 36:
+      hasMultiPageDiagnostic = true
     pinned.add(PinnedFragmentRequest(
       fragmentId: diagMeta.fragmentId,
       revision: diagMeta.revision,
@@ -1710,6 +2601,19 @@ proc buildCodeZeroProposalContext*(
       maxLines: 0,
       reason: "reproduced_defect_diagnostic"
     ))
+
+  let lastValFragId = view.getObservationStr("last_failed_validation_fragment_id", "")
+  let lastValFragRev = view.getObservationStr("last_failed_validation_revision", "")
+  if lastValFragId.len > 0:
+    pinned.add(PinnedFragmentRequest(
+      fragmentId: lastValFragId,
+      revision: lastValFragRev,
+      startLine: 1,
+      maxLines: 0,
+      reason: "failed_post_patch_validation_diagnostic"
+    ))
+
+  let readRelPaths = invState.readRelPaths
 
   if mandate.worktreePath.len > 0:
     for mf in mandate.modifiableFiles:
@@ -1738,6 +2642,52 @@ proc buildCodeZeroProposalContext*(
           reason: "authorized_modifiable_file"
         ))
 
+    for rf in readRelPaths:
+      if hasUnsafeRepoRelSegments(rf) or isRepoPathModifiable(mandate, rf):
+        continue
+      let normRel = normalizeRepoRelPath(rf)
+      let readChk = isRepoPathReadable(mandate, normRel)
+      if not readChk.allowed:
+        continue
+      let fullPath = mandate.worktreePath / normRel
+      if fileExists(fullPath) and not symlinkExists(fullPath):
+        let fileBytes = readFile(fullPath)
+        let blobRev = sha256Hex(fileBytes)[0 ..< 16]
+        let fileMeta = policy.contextStore.putFragment(
+          fragmentId = "file:" & normRel,
+          sourceUri = normRel,
+          revision = blobRev,
+          scope = "readable",
+          content = fileBytes,
+          sourceKind = eskFile,
+          ledger = policy.evidenceLedger,
+          session = policy.session
+        )
+        pinned.add(PinnedFragmentRequest(
+          fragmentId: fileMeta.fragmentId,
+          revision: fileMeta.revision,
+          startLine: 1,
+          maxLines: 0,
+          reason: "investigated_readable_file"
+        ))
+
+  let lastToolFragId = view.getObservationStr("last_investigation_fragment_id", "")
+  let lastToolFragRev = view.getObservationStr("last_investigation_fragment_rev", "")
+  if lastToolFragId.len > 0:
+    var alreadyPinned = false
+    for p in pinned:
+      if p.fragmentId == lastToolFragId:
+        alreadyPinned = true
+        break
+    if not alreadyPinned:
+      pinned.add(PinnedFragmentRequest(
+        fragmentId: lastToolFragId,
+        revision: lastToolFragRev,
+        startLine: 1,
+        maxLines: 0,
+        reason: "latest_investigation_output"
+      ))
+
   let effGoal = if mandate.goal.strip().len > 0: mandate.goal else: view.goal
   let budgetStr =
     "steps=" & $view.budget.stepsUsed & "/" & $view.budget.maxSteps &
@@ -1749,46 +2699,163 @@ proc buildCodeZeroProposalContext*(
     if mandate.modifiableFiles.len > 0: mandate.modifiableFiles.join(", ")
     else: "(none)"
 
+  var readableHints: seq[string] = @[]
+  for rf in mandate.readableFiles:
+    let n = normalizeRepoRelPath(rf)
+    if n notin readableHints and not isRepoPathModifiable(mandate, n):
+      readableHints.add(n)
+  for rp in mandate.readablePrefixes:
+    let pfx = normalizeRepoRelPath(rp) & "/*"
+    if pfx notin readableHints:
+      readableHints.add(pfx)
+  let readList = if readableHints.len > 0: readableHints.join(", ") else: "(none)"
+
+  let revRound = view.getObservationInt("revision_round", 0)
+  let denialNotice = view.getObservationStr("blocking_denial_notice", "")
+  let revFeedback = view.getObservationStr("last_revision_feedback", "")
+  let dupReads = view.getObservationInt("duplicate_reads_count", 0)
+
+  var openQs: seq[OpenQuestionRecord] = @[]
+  if policy.enableInvestigationLoop and invState.unreadSourceModules.len > 0 and dupReads < 2 and revRound == 0:
+    openQs.add(OpenQuestionRecord(
+      questionId: "q_unread_modules",
+      question:
+        "Unread read-only source module(s) in scope (" & invState.unreadSourceModules.join(", ") &
+        ") may define contracts, floors, or tables imported by " & modList &
+        "; inspect each unread module via `readWorktreeFile` before calling `recordPatchProposal`.",
+      targetStep: "propose_patch",
+      resolved: false
+    ))
+  if revRound > 0:
+    openQs.add(OpenQuestionRecord(
+      questionId: "q_revision_" & $revRound,
+      question: "Why did patch attempt #" & $revRound & " fail validation, and what complete edit satisfies both targeted and regression checks?",
+      targetStep: "propose_patch",
+      resolved: false
+    ))
+
+  var blockingErrs: seq[string] = @[]
+  if reproDiag.len > 0:
+    blockingErrs.add(reproDiag)
+  if revFeedback.len > 0:
+    blockingErrs.add(revFeedback)
+  if view.observations != nil and view.observations.hasKey("prior_failed_attempts") and
+     view.observations["prior_failed_attempts"].kind == JArray:
+    for item in view.observations["prior_failed_attempts"]:
+      let s = item.getStr("").strip()
+      if s.len > 0:
+        blockingErrs.add(s)
+  if revRound > 0:
+    blockingErrs.add(
+      "WORKTREE RESET NOTICE: Modifiable file(s) [" & modList & "] were restored to original `baseCommit` contents shown in `<untrusted_data>` below. " &
+      "Your `oldText` MUST match those current `baseCommit` lines (NOT a previously rejected patch), and you MUST NOT repeat a previously failed edit."
+    )
+  if denialNotice.len > 0:
+    blockingErrs.add(denialNotice)
+
+  var constraintsList = @[
+    "Touch ONLY authorized regular tracked text files in modifiableFiles: " & modList,
+    "Test files and build scripts outside modifiableFiles are strictly write-protected.",
+    "Produce a minimal verified fix applicable cleanly at source fingerprint " &
+      view.getObservationStr("current_source_fingerprint", reproFp) & "."
+  ]
+  if invState.alreadyLoaded.len > 0:
+    constraintsList.add(
+      "Files ALREADY loaded in full in `<untrusted_data>` below (do NOT call `readWorktreeFile` on these again): " &
+      invState.alreadyLoaded.join(", ")
+    )
+  if policy.enableInvestigationLoop and invState.unreadReadable.len > 0:
+    constraintsList.add(
+      "Unread read-only files available via `readWorktreeFile` / `searchWorktree` (NEVER modifiable): " &
+      invState.unreadReadable.join(", ")
+    )
+
+  let mandateSummaryStr =
+    if policy.enableInvestigationLoop and readableHints.len > 0:
+      "mandateId=" & mandate.mandateId &
+      ", baseCommit=" & mandate.baseCommit &
+      ", modifiableFiles=[" & modList & "]" &
+      ", readableOnly=[" & readList & "]"
+    else:
+      "mandateId=" & mandate.mandateId &
+      ", baseCommit=" & mandate.baseCommit &
+      ", modifiableFiles=[" & modList & "]"
+
+  var progressSteps = view.verifiedSteps
+  for rf in readRelPaths:
+    progressSteps.add("read:" & rf)
+
   let continuity = TaskContinuitySlice(
     taskId: view.taskId,
     goal: effGoal,
-    mandateSummary:
-      "mandateId=" & mandate.mandateId &
-      ", baseCommit=" & mandate.baseCommit &
-      ", modifiableFiles=[" & modList & "]",
-    constraints: @[
-      "Touch ONLY authorized regular tracked text files in modifiableFiles: " & modList,
-      "Test files and build scripts outside modifiableFiles are strictly write-protected.",
-      "Produce a canonical LF `diff --git a/<path> b/<path>` unified diff applicable cleanly at source fingerprint " &
-        view.getObservationStr("current_source_fingerprint", reproFp) & "."
-    ],
+    mandateSummary: mandateSummaryStr,
+    constraints: constraintsList,
     budgetSummary: budgetStr,
-    verifiedSteps: view.verifiedSteps,
-    openQuestions: @[],
+    verifiedSteps: progressSteps,
+    openQuestions: openQs,
     indeterminateActions: @[],
-    blockingErrors: (if reproDiag.len > 0: @[reproDiag] else: @[])
+    blockingErrors: blockingErrs
   )
+
+  let (purposeStr, modeVal) =
+    if revRound > 0:
+      ("revise_failed_patch", dcmVerify)
+    elif policy.enableInvestigationLoop and invState.unreadSourceModules.len > 0 and dupReads < 2:
+      ("investigate_unread_dependencies", dcmExplore)
+    else:
+      ("propose_patch", dcmPropose)
+
+  let toolNames = selectProposalStepTools(
+    policy = policy,
+    view = view,
+    unreadReadable = invState.unreadReadable,
+    hasMultiPageDiagnostic = hasMultiPageDiagnostic
+  )
+
+  let jsonFormatReminder =
+    " MANDATORY FORMAT: Respond ONLY with a tool call (native `tool_calls` or a single raw JSON object " &
+    "`{\"name\": \"<toolName>\", \"arguments\": {...}}`). NEVER write prose explanations, ` ```nim ` code blocks, or ` ```diff ` blocks outside JSON."
+
+  let directiveStr =
+    if "readWorktreeFile" in toolNames and invState.unreadSourceModules.len > 0:
+      "Unread dependency module(s) remain (" & invState.unreadSourceModules.join(", ") & "). " &
+      "Call `readWorktreeFile` on an UNREAD module (`{\"name\": \"readWorktreeFile\", \"arguments\": {\"path\": \"<unread path>\"}}`) to inspect its exact contract before proposing a patch, " &
+      "or if you have already read every required dependency, call `recordPatchProposal` with `declaredFiles`, `rationale`, and `edits`." &
+      jsonFormatReminder
+    elif "readWorktreeFile" in toolNames:
+      "If the diagnostic and loaded file(s) already establish the root cause, call `recordPatchProposal` NOW with `declaredFiles`, `rationale`, and " &
+      "`edits: [{\"filePath\": \"<modifiable path>\", \"oldText\": \"<raw lines without line numbers>\", \"newText\": \"<replacement lines>\"}]`. " &
+      "Only call `readWorktreeFile` if you genuinely need an unread file (" & invState.unreadReadable.join(", ") & ")." &
+      jsonFormatReminder
+    else:
+      "All relevant files and diagnostics are loaded below. Call tool `recordPatchProposal` NOW with `declaredFiles`, `rationale`, and " &
+      "`edits: [{\"filePath\": \"<modifiable path>\", \"oldText\": \"<raw lines without line numbers>\", \"newText\": \"<replacement lines>\"}]`." &
+      jsonFormatReminder
+
+  var searchPaths = mandate.modifiableFiles
+  for rf in readRelPaths:
+    if rf notin searchPaths:
+      searchPaths.add(rf)
 
   return DecisionContextRequest(
     decisionId: "cz_propose_" & $view.budget.inferenceAttempts,
-    purpose: "propose_patch",
-    mode: dcmPropose,
+    purpose: purposeStr,
+    mode: modeVal,
     stepName: "propose_patch",
     systemRoleInstruction:
       "You are Code Zero, a local console programming agent operating under strict mandate. " &
-      "Diagnose the reproduced defect from the supplied versioned evidence and propose a minimal verified fix.",
-    decisionDirective:
-      "Call tool `recordPatchProposal` with `declaredFiles`, `rationale`, and a canonical LF " &
-      "`diff --git a/<path> b/<path>` unified diff in `patchContent`.",
+      "Diagnose the reproduced defect from the supplied versioned evidence and propose a minimal verified fix. " &
+      "OUTPUT FORMAT CONTRACT: Every response MUST be strictly a single tool call (`{\"name\": \"<toolName>\", \"arguments\": {...}}` or native `tool_calls`) with ZERO markdown prose or fenced code/diff blocks.",
+    decisionDirective: directiveStr,
     continuity: continuity,
     allowedScopes: @["modifiable", "readable", "diagnostic"],
     forbiddenDataSubjects: @[],
-    relevantToolNames: @["recordPatchProposal"],
+    relevantToolNames: toolNames,
     pinnedFragments: pinned,
     searchQuery: ContextSearchQuery(
-      exactPaths: mandate.modifiableFiles,
+      exactPaths: searchPaths,
       errorSignals: errorSignals,
-      lexicalTerms: effGoal,
+      lexicalTerms: effGoal & " " & revFeedback,
       includeHistoricalRevisions: false,
       limit: 8
     ),
@@ -1798,11 +2865,235 @@ proc buildCodeZeroProposalContext*(
     ledger: policy.evidenceLedger
   )
 
+proc ensurePolicyContextInitialized(policy: CodeZeroPolicy) =
+  if policy.contextStore == nil:
+    let backingStorage = if policy.session != nil: policy.session.storage else: nil
+    let sid = if policy.session != nil: policy.session.sessionId else: ""
+    policy.contextStore = newAutonomousContextStore(storage = backingStorage, defaultSessionId = sid)
+  if policy.evidenceLedger == nil:
+    policy.evidenceLedger = newEvidenceLedger()
+
+proc recordInvestigationAttemptInContext(
+  policy: CodeZeroPolicy,
+  view: TaskStateView,
+  att: StepAttemptRecord
+): JsonNode =
+  ensurePolicyContextInitialized(policy)
+  let turnsUsed = view.getObservationInt("investigation_turns_used", 0) + 1
+  var dupReads = view.getObservationInt("duplicate_reads_count", 0)
+  var listedAlready = view.getObservationBool("listed_authorized_files", false)
+  var readFiles: seq[string] = @[]
+  if view.observations != nil and view.observations.hasKey("investigation_read_files") and
+     view.observations["investigation_read_files"].kind == JArray:
+    for item in view.observations["investigation_read_files"]:
+      let s = item.getStr("")
+      if s.len > 0 and s notin readFiles:
+        readFiles.add(s)
+
+  var notes: seq[string] = @[]
+  if view.observations != nil and view.observations.hasKey("investigation_notes") and
+     view.observations["investigation_notes"].kind == JArray:
+    for item in view.observations["investigation_notes"]:
+      let s = item.getStr("")
+      if s.len > 0:
+        notes.add(s)
+
+  var hypCount = view.getObservationInt("hypotheses_count", 0)
+  var lastFragId = ""
+  var lastFragRev = ""
+
+  try:
+    let payload = parseJson(att.rawOutput)
+    case att.toolName
+    of "readWorktreeFile":
+      let rawFp = payload{"filePath"}.getStr(payload{"path"}.getStr(""))
+      let fp = if rawFp.len > 0 and not hasUnsafeRepoRelSegments(rawFp): normalizeRepoRelPath(rawFp) else: rawFp
+      let rev = payload{"revision"}.getStr("v1")
+      if fp.len > 0 and (fp in readFiles or isRepoPathModifiable(policy.mandate, fp)):
+        inc dupReads
+        notes.add("Duplicate read of already-loaded file " & fp & " — use loaded contents and proceed to unread files or recordPatchProposal.")
+      elif fp.len > 0:
+        readFiles.add(fp)
+        notes.add("Read file " & fp & " (rev=" & rev & ", lines " & $payload{"startLine"}.getInt(1) & "-" & $payload{"endLine"}.getInt(1) & ")")
+    of "listAuthorizedFiles":
+      listedAlready = true
+      let modArr = payload{"modifiableFiles"}
+      let readArr = payload{"readableOnlyFiles"}
+      let listingText = pretty(payload)
+      let rev = sha256Hex(listingText)[0 ..< 12]
+      let meta = policy.contextStore.putFragment(
+        fragmentId = "tool:listAuthorizedFiles",
+        sourceUri = "worktree/authorized_files",
+        revision = rev,
+        scope = "readable",
+        content = listingText,
+        sourceKind = eskToolOutput,
+        producerActionId = att.actionId,
+        artifactId = att.artifactId,
+        ledger = policy.evidenceLedger,
+        session = policy.session
+      )
+      lastFragId = meta.fragmentId
+      lastFragRev = meta.revision
+      notes.add(
+        "Listed authorized files (modifiable=" & $(if modArr != nil and modArr.kind == JArray: modArr.len else: 0) &
+        ", readableOnly=" & $(if readArr != nil and readArr.kind == JArray: readArr.len else: 0) & ")"
+      )
+    of "searchWorktree":
+      let pat = payload{"query"}.getStr(payload{"pattern"}.getStr(""))
+      let searchText = pretty(payload)
+      let rev = sha256Hex(searchText)[0 ..< 12]
+      let meta = policy.contextStore.putFragment(
+        fragmentId = "tool:searchWorktree:" & $turnsUsed,
+        sourceUri = "search/" & pat,
+        revision = rev,
+        scope = "readable",
+        content = searchText,
+        sourceKind = eskToolOutput,
+        producerActionId = att.actionId,
+        artifactId = att.artifactId,
+        ledger = policy.evidenceLedger,
+        session = policy.session
+      )
+      lastFragId = meta.fragmentId
+      lastFragRev = meta.revision
+      notes.add("Searched worktree for '" & pat & "' (matches=" & $payload{"hitCount"}.getInt(payload{"matchCount"}.getInt(0)) & ")")
+    of "read_context_fragment":
+      let fid = payload{"fragmentId"}.getStr("")
+      let frev = payload{"revision"}.getStr("v1")
+      let contentText = payload{"content"}.getStr(att.rawOutput)
+      let meta = policy.contextStore.putFragment(
+        fragmentId = "tool:fragment_slice:" & $turnsUsed,
+        sourceUri = fid,
+        revision = frev,
+        scope = "diagnostic",
+        content = contentText,
+        sourceKind = eskToolOutput,
+        producerActionId = att.actionId,
+        artifactId = att.artifactId,
+        ledger = policy.evidenceLedger,
+        session = policy.session
+      )
+      lastFragId = meta.fragmentId
+      lastFragRev = meta.revision
+      notes.add("Read context fragment '" & fid & "' lines " & $payload{"startLine"}.getInt(1) & "-" & $payload{"endLine"}.getInt(1))
+    of "recordHypothesis":
+      inc hypCount
+      let hypId = payload{"hypothesisId"}.getStr("hyp_" & $hypCount)
+      let stmt = payload{"statement"}.getStr("")
+      let meta = policy.contextStore.putFragment(
+        fragmentId = "hyp:" & hypId,
+        sourceUri = "hypothesis/" & hypId,
+        revision = "v" & $hypCount,
+        scope = "diagnostic",
+        content = "Hypothesis (" & hypId & "): " & stmt,
+        sourceKind = eskSummary,
+        producerActionId = att.actionId,
+        ledger = policy.evidenceLedger,
+        session = policy.session
+      )
+      lastFragId = meta.fragmentId
+      lastFragRev = meta.revision
+      notes.add("Hypothesis " & hypId & ": " & stmt)
+    else:
+      notes.add("Executed investigation tool '" & att.toolName & "'")
+  except CatchableError:
+    notes.add("Executed investigation tool '" & att.toolName & "'")
+
+  var rfArr = newJArray()
+  for rf in readFiles:
+    rfArr.add(%rf)
+  var notesArr = newJArray()
+  for n in notes:
+    notesArr.add(%n)
+
+  result = %*{
+    "investigation_turns_used": turnsUsed,
+    "duplicate_reads_count": dupReads,
+    "listed_authorized_files": listedAlready,
+    "investigation_read_files": rfArr,
+    "investigation_notes": notesArr,
+    "hypotheses_count": hypCount,
+    "last_investigation_tool": att.toolName,
+    "last_investigation_fragment_id": lastFragId,
+    "last_investigation_fragment_rev": lastFragRev,
+    "blocking_denial_notice": ""
+  }
+
+proc buildProposeInferenceDecision(
+  policy: CodeZeroPolicy,
+  view: TaskStateView
+): PolicyDecision =
+  if policy.promptMode == czpmLegacyRawPromptV0:
+    let invState = computeProposalInvestigationState(policy.mandate, view)
+    let stepTools = selectProposalStepTools(
+      policy = policy,
+      view = view,
+      unreadReadable = invState.unreadReadable,
+      hasMultiPageDiagnostic = false
+    )
+    let promptStr =
+      if policy.mandate.worktreePath.len > 0:
+        buildProposalPrompt(policy.mandate, view, enableInvestigationLoop = policy.enableInvestigationLoop)
+      else:
+        "Goal: " & view.goal & "\nDiagnostic: " & view.getObservationStr("reproduction_diagnostic", "") &
+        "\nCall `recordPatchProposal` with a unified diff fixing the reproduced defect within mandate."
+    return decideRequestInference(
+      stepName = "propose_patch",
+      prompt = promptStr,
+      policyId = policy.id,
+      relevantToolNames = stepTools
+    )
+  else:
+    let ctxReq = buildCodeZeroProposalContext(policy, view)
+    return decideRequestDecisionContext(
+      stepName = "propose_patch",
+      contextReq = ctxReq,
+      policyId = policy.id
+    )
+
+proc checkRemainingBudgetForInference(
+  view: TaskStateView,
+  minRemainingSteps: int = 6,
+  minRemainingTools: int = 5
+): tuple[ok: bool, code: string, reason: string] =
+  if view.budget.maxInferences > 0 and view.budget.inferenceAttempts >= view.budget.maxInferences:
+    return (
+      false,
+      "inference_budget_exhausted",
+      "Inference budget exhausted (" & $view.budget.inferenceAttempts & "/" & $view.budget.maxInferences & ") while investigating/revising."
+    )
+  if view.budget.maxTotalTokens > 0 and view.budget.tokensUsed.totalTokens >= view.budget.maxTotalTokens:
+    return (
+      false,
+      "token_budget_exhausted",
+      "Token budget exhausted (" & $view.budget.tokensUsed.totalTokens & "/" & $view.budget.maxTotalTokens & ") while investigating/revising."
+    )
+  if view.budget.stepsUsed + minRemainingSteps > view.budget.maxSteps:
+    return (
+      false,
+      "step_budget_exhausted",
+      "Insufficient remaining step budget (" & $view.budget.stepsUsed & "/" & $view.budget.maxSteps &
+        ") to complete proposal, application, and validation."
+    )
+  if view.budget.maxToolCalls > 0 and view.budget.toolCallsUsed + minRemainingTools > view.budget.maxToolCalls:
+    return (
+      false,
+      "tool_budget_exhausted",
+      "Insufficient remaining tool-call budget (" & $view.budget.toolCallsUsed & "/" & $view.budget.maxToolCalls &
+        ") to complete proposal, application, and validation."
+    )
+  return (true, "", "")
+
 proc newCodeZeroPolicy*(
   useLlmForProposal: bool,
   mandate: CodeZeroMandate = CodeZeroMandate(),
   id: string = "",
   promptMode: CodeZeroPromptMode = czpmUnifiedContextV1,
+  enableInvestigationLoop: bool = false,
+  enableRevisionLoop: bool = false,
+  maxInvestigationTurns: int = 6,
+  maxPatchAttempts: int = 2,
   contextStore: ContextFragmentStore = nil,
   evidenceLedger: EvidenceLedger = nil,
   session: Session = nil,
@@ -1819,6 +3110,10 @@ proc newCodeZeroPolicy*(
     auditedInCurrentProcess: false,
     mandate: mandate,
     promptMode: promptMode,
+    enableInvestigationLoop: enableInvestigationLoop,
+    enableRevisionLoop: enableRevisionLoop,
+    maxInvestigationTurns: (if maxInvestigationTurns > 0: maxInvestigationTurns else: 6),
+    maxPatchAttempts: (if maxPatchAttempts > 0: maxPatchAttempts else: 2),
     contextStore: contextStore,
     evidenceLedger: evidenceLedger,
     session: session,
@@ -1826,24 +3121,216 @@ proc newCodeZeroPolicy*(
   )
 
 method decide*(policy: CodeZeroPolicy, procedure: Procedure, view: TaskStateView): PolicyDecision =
-  ## Unified policy for Code Zero v0:
-  ## 1. Verifies any pending unverified step execution first (`pdkVerifyResult`).
-  ## 2. Executes `prepare_worktree` and `reproduce_defect` deterministically.
-  ## 3. On `propose_patch`: requests model inference if `useLlmForProposal == true`, or
-  ##    suspends cleanly (`provider_unavailable_before_patch`) when offline / after 503 fallback!
-  ## 4. Executes `apply_patch`.
-  ## 5. Ensures `audit_worktree` runs at least once in every OS process after `apply_patch`
-  ##    (crucial on offline checkpoint resumption!).
+  ## Unified policy for Code Zero (v0 & v1):
+  ## 1. Handles intermediate investigation / missing-proof / denied turns on `propose_patch`
+  ##    and revisable `apply_patch` rejections before running `pdkVerifyResult`.
+  ## 2. Verifies any pending unverified step execution (`pdkVerifyResult`).
+  ## 3. Executes `prepare_worktree`, `reproduce_defect`, and (when active) `reset_for_revision`.
+  ## 4. On `propose_patch`: requests model inference (v0 raw prompt or v1 DecisionContext) if
+  ##    `useLlmForProposal == true`, or suspends cleanly when offline.
+  ## 5. Executes `apply_patch` and mandatory per-process `audit_worktree`.
   ## 6. Invalidates stale validation proofs whenever `current_source_fingerprint` diverges
-  ##    from `validated_targeted_fingerprint` or `validated_suite_fingerprint`, forcing
-  ##    real re-execution of `validate_targeted` + `validate_suite` before `deliver_report`!
+  ##    from `validated_targeted_fingerprint` or `validated_suite_fingerprint`.
+  ## 7. Executes `validate_targeted` + `validate_suite`; when `enableRevisionLoop == true` and
+  ##    a test fails, feeds the versioned red test diagnostic back for bounded revision or
+  ##    suspends explicitly when attempts/budget are exhausted!
 
-  # 1. Always verify any newly completed step attempt before deciding the next step
+  let effMaxInvTurns = if policy.maxInvestigationTurns > 0: policy.maxInvestigationTurns else: 6
+  let effMaxPatchAttempts = if policy.maxPatchAttempts > 0: policy.maxPatchAttempts else: 2
+
+  # 1a. Intermediate investigation tool completion on `propose_patch`
+  if not view.isStepVerified("propose_patch"):
+    let unvPropose = view.latestUnverifiedAttempt("propose_patch")
+    if unvPropose.isSome and unvPropose.get().toolName != "recordPatchProposal":
+      let att = unvPropose.get()
+      if att.toolName == "requestMissingProof":
+        var proofDesc = "Required evidence is inaccessible."
+        var blockReason = ""
+        try:
+          let p = parseJson(att.rawOutput)
+          proofDesc = p{"missingItem"}.getStr(p{"proofDescription"}.getStr(proofDesc))
+          blockReason = p{"reason"}.getStr(p{"blockingReason"}.getStr(""))
+        except CatchableError:
+          discard
+        let obs = %*{
+          "missing_proof_requested": true,
+          "missing_proof_description": proofDesc,
+          "missing_proof_reason": blockReason
+        }
+        let merged = mergeViewObservations(view, obs)
+        var dec = decideSuspend(
+          code = "missing_proof_requested",
+          reason = "Agent requested inaccessible proof: " & proofDesc &
+            (if blockReason.len > 0: " (" & blockReason & ")" else: ""),
+          stepName = "propose_patch",
+          data = merged.observations,
+          policyId = policy.id,
+          source = dsDeterministic
+        )
+        dec.invalidatedSteps = @["propose_patch"]
+        dec.observations = obs
+        return dec
+
+      let invObs = recordInvestigationAttemptInContext(policy, view, att)
+      let mergedView = mergeViewObservations(view, invObs)
+      let turnsNow = mergedView.getObservationInt("investigation_turns_used", 0)
+      if turnsNow > effMaxInvTurns:
+        var dec = decideSuspend(
+          code = "investigation_turns_exhausted",
+          reason = "Investigation loop reached ceiling (" & $turnsNow & "/" & $effMaxInvTurns &
+            " turns) before a verified patch was proposed; acquired observations preserved.",
+          stepName = "propose_patch",
+          data = mergedView.observations,
+          policyId = policy.id,
+          source = dsDeterministic
+        )
+        dec.invalidatedSteps = @["propose_patch"]
+        dec.observations = invObs
+        return dec
+
+      let budChk = checkRemainingBudgetForInference(mergedView)
+      if not budChk.ok:
+        var dec = decideSuspend(
+          code = budChk.code,
+          reason = budChk.reason,
+          stepName = "propose_patch",
+          data = mergedView.observations,
+          policyId = policy.id,
+          source = dsDeterministic
+        )
+        dec.invalidatedSteps = @["propose_patch"]
+        dec.observations = invObs
+        return dec
+
+      if not policy.useLlmForProposal:
+        var dec = decideSuspend(
+          code = "provider_unavailable_before_patch",
+          reason = "Model unavailable during investigation before patch proposal; acquired observations preserved.",
+          stepName = "propose_patch",
+          data = mergedView.observations,
+          policyId = policy.id,
+          source = dsDeterministic
+        )
+        dec.invalidatedSteps = @["propose_patch"]
+        dec.observations = invObs
+        return dec
+
+      var dec = buildProposeInferenceDecision(policy, mergedView)
+      dec.invalidatedSteps = @["propose_patch"]
+      dec.observations = invObs
+      return dec
+
+    # 1b. Pre-execution security / data-perimeter refusal during `propose_patch` (`allowAdaptiveDenialRecovery`)
+    let lastProposeAtt = view.latestAttempt("propose_patch")
+    if policy.enableInvestigationLoop and lastProposeAtt.isSome and
+       lastProposeAtt.get().state == asDenied and not lastProposeAtt.get().superseded:
+      let denAtt = lastProposeAtt.get()
+      let prevDenials = view.getObservationInt("propose_denials_count", 0) + 1
+      let turnsNow = view.getObservationInt("investigation_turns_used", 0) + 1
+      let denReason =
+        if denAtt.denial.isSome: denAtt.denial.get().reason
+        else: denAtt.rawOutput
+      let denObs = %*{
+        "propose_denials_count": prevDenials,
+        "investigation_turns_used": turnsNow,
+        "blocking_denial_notice":
+          "Previous action '" & denAtt.toolName & "' was denied by mandate (" & denReason & "). " &
+          "Use only authorized paths or call `requestMissingProof` if essential evidence is inaccessible."
+      }
+      let mergedView = mergeViewObservations(view, denObs)
+      let budChk = checkRemainingBudgetForInference(mergedView)
+      if prevDenials >= 2 or turnsNow > effMaxInvTurns or not budChk.ok or not policy.useLlmForProposal:
+        let suspCode =
+          if not budChk.ok: budChk.code
+          elif prevDenials >= 2: "inaccessible_evidence_denied"
+          else: "investigation_turns_exhausted"
+        var dec = decideSuspend(
+          code = suspCode,
+          reason = "Cannot proceed after mandate denial (" & denReason & "); acquired observations preserved.",
+          stepName = "propose_patch",
+          data = mergedView.observations,
+          policyId = policy.id,
+          source = dsDeterministic
+        )
+        dec.invalidatedSteps = @["propose_patch"]
+        dec.observations = denObs
+        return dec
+
+      var dec = buildProposeInferenceDecision(policy, mergedView)
+      dec.invalidatedSteps = @["propose_patch"]
+      dec.observations = denObs
+      return dec
+
+  # 1c. Revisable `apply_patch` failure when `enableRevisionLoop` is active (before `stepApply.verify` fails hard)
+  if policy.enableRevisionLoop and policy.useLlmForProposal and not view.isStepVerified("apply_patch"):
+    let unvApply = view.latestUnverifiedAttempt("apply_patch")
+    if unvApply.isSome:
+      try:
+        let payload = parseJson(unvApply.get().rawOutput)
+        if not payload{"applied"}.getBool(false):
+          let verdictStr = payload{"verdict"}.getStr("")
+          let reasonStr = payload{"reason"}.getStr("Patch did not apply cleanly.")
+          if verdictStr in [$pvkUnapplicable, $pvkAmbiguousFormat]:
+            ensurePolicyContextInitialized(policy)
+            let proposalsUsed = max(1, view.getObservationInt("patch_proposals_count", 1))
+            let synthHint = view.getObservationStr("proposal_synthesis_note", "")
+            let feedback =
+              "Patch attempt #" & $proposalsUsed & " was rejected before modifying worktree (" &
+              verdictStr & "): " & reasonStr &
+              (if synthHint.len > 0: " [" & synthHint & "]" else: "")
+            var priorArr = newJArray()
+            if view.observations != nil and view.observations.hasKey("prior_failed_attempts") and
+               view.observations["prior_failed_attempts"].kind == JArray:
+              for it in view.observations["prior_failed_attempts"]:
+                priorArr.add(it)
+            priorArr.add(%feedback)
+            let diagMeta = policy.contextStore.putFragment(
+              fragmentId = "diag:apply_failure_" & $proposalsUsed,
+              sourceUri = "diagnostic/apply_failure_" & $proposalsUsed,
+              revision = view.getObservationStr("current_source_fingerprint", "base"),
+              scope = "diagnostic",
+              content = feedback,
+              sourceKind = eskDiagnosticLog,
+              producerActionId = unvApply.get().actionId,
+              ledger = policy.evidenceLedger,
+              session = policy.session
+            )
+            let revObs = %*{
+              "revision_round": proposalsUsed,
+              "last_revision_feedback": feedback,
+              "prior_failed_attempts": priorArr,
+              "last_failed_validation_fragment_id": diagMeta.fragmentId,
+              "last_failed_validation_revision": diagMeta.revision
+            }
+            let mergedView = mergeViewObservations(view, revObs)
+            let budChk = checkRemainingBudgetForInference(mergedView)
+            if proposalsUsed >= effMaxPatchAttempts or not budChk.ok:
+              var dec = decideSuspend(
+                code = (if not budChk.ok: budChk.code else: "repeated_patch_apply_failure"),
+                reason = feedback & " (attempts=" & $proposalsUsed & "/" & $effMaxPatchAttempts & ").",
+                stepName = "apply_patch",
+                inputRef = view.getObservationStr("proposal_rel_path", ""),
+                data = mergedView.observations,
+                policyId = policy.id,
+                source = dsDeterministic
+              )
+              dec.invalidatedSteps = @["apply_patch"]
+              dec.observations = revObs
+              return dec
+
+            var dec = buildProposeInferenceDecision(policy, mergedView)
+            dec.invalidatedSteps = @["propose_patch", "apply_patch"]
+            dec.observations = revObs
+            return dec
+      except CatchableError:
+        discard
+
+  # 2. Verify any newly completed step attempt before deciding the next step
   for step in procedure.steps:
     if not view.isStepVerified(step.name) and view.latestUnverifiedAttempt(step.name).isSome:
       return decideVerifyResult(step.name, policyId = policy.id, source = dsDeterministic)
 
-  # 2. Pre-patch deterministic setup & reproduction
+  # 3. Pre-patch deterministic setup, reproduction & worktree reset for revision
   for stepName in ["prepare_worktree", "reproduce_defect"]:
     if not view.isStepVerified(stepName):
       let step = procedure.findStep(stepName).get()
@@ -1853,28 +3340,28 @@ method decide*(policy: CodeZeroPolicy, procedure: Procedure, view: TaskStateView
         source = dsDeterministic
       )
 
-  # 3. Patch proposal (`propose_patch`)
+  if view.getObservationBool("revision_reset_pending", false) and not view.isStepVerified("reset_for_revision"):
+    let step = procedure.findStep("reset_for_revision").get()
+    return decideExecuteTool(
+      step.proposeAction(view),
+      policyId = policy.id,
+      source = dsDeterministic
+    )
+
+  # 4. Patch proposal (`propose_patch`)
   if not view.isStepVerified("propose_patch"):
     if policy.useLlmForProposal:
-      if policy.promptMode == czpmLegacyRawPromptV0:
-        let promptStr =
-          if policy.mandate.worktreePath.len > 0:
-            buildProposalPrompt(policy.mandate, view)
-          else:
-            "Goal: " & view.goal & "\nDiagnostic: " & view.getObservationStr("reproduction_diagnostic", "") &
-            "\nCall `recordPatchProposal` with a unified diff fixing the reproduced defect within mandate."
-        return decideRequestInference(
+      let budChk = checkRemainingBudgetForInference(view, minRemainingSteps = 5, minRemainingTools = 4)
+      if not budChk.ok and (policy.enableInvestigationLoop or policy.enableRevisionLoop):
+        return decideSuspend(
+          code = budChk.code,
+          reason = budChk.reason,
           stepName = "propose_patch",
-          prompt = promptStr,
-          policyId = policy.id
+          data = view.observations,
+          policyId = policy.id,
+          source = dsDeterministic
         )
-      else:
-        let ctxReq = buildCodeZeroProposalContext(policy, view)
-        return decideRequestDecisionContext(
-          stepName = "propose_patch",
-          contextReq = ctxReq,
-          policyId = policy.id
-        )
+      return buildProposeInferenceDecision(policy, view)
     else:
       return decideSuspend(
         code = "provider_unavailable_before_patch",
@@ -1886,7 +3373,7 @@ method decide*(policy: CodeZeroPolicy, procedure: Procedure, view: TaskStateView
         source = dsDeterministic
       )
 
-  # 4. Patch application (`apply_patch`)
+  # 5. Patch application (`apply_patch`)
   if not view.isStepVerified("apply_patch"):
     let step = procedure.findStep("apply_patch").get()
     return decideExecuteTool(
@@ -1895,7 +3382,7 @@ method decide*(policy: CodeZeroPolicy, procedure: Procedure, view: TaskStateView
       source = dsDeterministic
     )
 
-  # 5. Mandatory worktree audit per OS process (both fresh post-apply AND resumed process!)
+  # 6. Mandatory worktree audit per OS process (both fresh post-apply AND resumed process!)
   if not policy.auditedInCurrentProcess or not view.isStepVerified("audit_worktree"):
     policy.auditedInCurrentProcess = true
     let step = procedure.findStep("audit_worktree").get()
@@ -1908,7 +3395,7 @@ method decide*(policy: CodeZeroPolicy, procedure: Procedure, view: TaskStateView
       dec.invalidatedSteps = @["audit_worktree"]
     return dec
 
-  # 6. Stale-proof check: compare `current_source_fingerprint` against validated fingerprints!
+  # 7. Stale-proof check: compare `current_source_fingerprint` against validated fingerprints!
   let curFp = view.getObservationStr("current_source_fingerprint", "")
   let targFp = view.getObservationStr("validated_targeted_fingerprint", "")
   let suiteFp = view.getObservationStr("validated_suite_fingerprint", "")
@@ -1937,8 +3424,8 @@ method decide*(policy: CodeZeroPolicy, procedure: Procedure, view: TaskStateView
     }
     return dec
 
-  # 7. Run remaining validations & delivery
-  for stepName in ["validate_targeted", "validate_suite", "deliver_report"]:
+  # 8. Run `validate_targeted` & `validate_suite`
+  for stepName in ["validate_targeted", "validate_suite"]:
     if not view.isStepVerified(stepName):
       let step = procedure.findStep(stepName).get()
       return decideExecuteTool(
@@ -1947,9 +3434,201 @@ method decide*(policy: CodeZeroPolicy, procedure: Procedure, view: TaskStateView
         source = dsDeterministic
       )
 
-  # 8. All steps verified on current source fingerprint -> propose completion!
+  # 9. Post-validation bounded revision loop (`enableRevisionLoop == true` when model is active)
+  if policy.enableRevisionLoop and policy.useLlmForProposal and not view.isStepVerified("deliver_report"):
+    let targetedPassed = view.getObservationBool("targeted_validation_passed", false)
+    let suitePassed = view.getObservationBool("suite_validation_passed", false)
+    if not targetedPassed or not suitePassed:
+      ensurePolicyContextInitialized(policy)
+      let proposalsUsed = max(1, view.getObservationInt("patch_proposals_count", 1))
+      let testedFp = view.getObservationStr("validated_suite_fingerprint", curFp)
+      var failLines: seq[string] = @[]
+      var primaryFailArtId = ""
+      var primaryFailLogRel = ""
+
+      if view.observations != nil and view.observations.hasKey("targeted_validation_record"):
+        let tr = validationEvidenceFromJson(view.observations["targeted_validation_record"])
+        if not tr.passed:
+          primaryFailArtId = tr.artifactId
+          primaryFailLogRel = tr.logRelPath
+          let fullOut =
+            if tr.logRelPath.len > 0 and fileExists(policy.mandate.runDir / tr.logRelPath):
+              readFile(policy.mandate.runDir / tr.logRelPath)
+            else:
+              tr.outputExcerpt
+          failLines.add(
+            "[FAILED TARGETED TEST '" & tr.commandId & "' on sourceFingerprint=" & testedFp &
+            ", exitCode=" & $tr.exitCode & "]\n" & fullOut
+          )
+
+      if view.observations != nil and view.observations.hasKey("suite_validation_records") and
+         view.observations["suite_validation_records"].kind == JArray:
+        for item in view.observations["suite_validation_records"]:
+          let sr = validationEvidenceFromJson(item)
+          if not sr.passed:
+            if primaryFailArtId.len == 0:
+              primaryFailArtId = sr.artifactId
+            if primaryFailLogRel.len == 0:
+              primaryFailLogRel = sr.logRelPath
+            let fullOut =
+              if sr.logRelPath.len > 0 and fileExists(policy.mandate.runDir / sr.logRelPath):
+                readFile(policy.mandate.runDir / sr.logRelPath)
+              else:
+                sr.outputExcerpt
+            failLines.add(
+              "[FAILED REGRESSION TEST '" & sr.commandId & "' on sourceFingerprint=" & testedFp &
+              ", exitCode=" & $sr.exitCode & "]\n" & fullOut
+            )
+
+      let prevProposalRel = view.getObservationStr("proposal_rel_path", "")
+      let prevDiffText =
+        if prevProposalRel.len > 0 and fileExists(policy.mandate.runDir / prevProposalRel):
+          readFile(policy.mandate.runDir / prevProposalRel)
+        else:
+          ""
+
+      let combinedRedLog =
+        "Patch attempt #" & $proposalsUsed & " produced sourceFingerprint=" & testedFp &
+        " and FAILED validation (worktree has now been reverted back to original baseCommit):\n" &
+        failLines.join("\n\n")
+
+      let valFragMeta = policy.contextStore.putFragment(
+        fragmentId = "diag:validation_failure_" & $proposalsUsed,
+        sourceUri = (if primaryFailLogRel.len > 0: primaryFailLogRel else: "validation/failure_" & $proposalsUsed),
+        revision = testedFp,
+        scope = "diagnostic",
+        content = combinedRedLog,
+        sourceKind = eskTestResult,
+        artifactId = "", # combinedRedLog embeds exact diff + red output
+        ledger = policy.evidenceLedger,
+        session = policy.session
+      )
+
+      # Contradict active supported hypotheses in `evidenceLedger`
+      for _, conc in policy.evidenceLedger.conclusions.mpairs:
+        if conc.status == csSupported:
+          conc.status = csContradicted
+          if valFragMeta.fragmentId notin conc.contradictionIds:
+            conc.contradictionIds.add(valFragMeta.fragmentId)
+          conc.invalidationReason =
+            "Contradicted by red post-patch validation on fingerprint " & testedFp & "."
+          conc.updatedAtMs = nowUnixMs()
+
+      var firstErrHeadline = ""
+      for fl in failLines:
+        for ln in fl.splitLines():
+          let t = ln.strip()
+          if t.len == 0 or t.startsWith("[FAILED ") or t.startsWith("commandId:") or
+             t.startsWith("commandDigest:") or t.startsWith("preSourceFingerprint:") or
+             t.startsWith("postSourceFingerprint:") or t.startsWith("exitCode:") or
+             t.startsWith("timedOut:") or t.startsWith("launchFailed:") or
+             t.startsWith("launchError:") or t == "--- output ---":
+            continue
+          if "ERROR" in t or "FAILURE" in t or "DEFECT" in t or "MISMATCH" in t or
+             "AssertionDefect" in t or "Error:" in t:
+            firstErrHeadline = t
+            break
+          elif firstErrHeadline.len == 0:
+            firstErrHeadline = t
+        if "FAILURE" in firstErrHeadline or "ERROR" in firstErrHeadline or "DEFECT" in firstErrHeadline:
+          break
+
+      var addedLines: seq[string] = @[]
+      for dl in prevDiffText.splitLines():
+        if dl.startsWith("+") and not dl.startsWith("+++"):
+          addedLines.add(dl[1 .. ^1].strip())
+      let addedPreview =
+        if addedLines.len > 0: addedLines.join(" ; ")
+        else: "(see log)"
+
+      let summaryFeedback =
+        "Patch attempt #" & $proposalsUsed & " on testedSourceFingerprint=" & testedFp &
+        " failed validation (targetedPassed=" & $targetedPassed & ", suitePassed=" & $suitePassed & ")" &
+        (if firstErrHeadline.len > 0: ": " & firstErrHeadline else: ".")
+
+      var priorArr = newJArray()
+      if view.observations != nil and view.observations.hasKey("prior_failed_attempts") and
+         view.observations["prior_failed_attempts"].kind == JArray:
+        for it in view.observations["prior_failed_attempts"]:
+          priorArr.add(it)
+      priorArr.add(%(
+        "REJECTED ATTEMPT #" & $proposalsUsed & " (reverted — DO NOT repeat or try to delete these lines, edit original baseCommit instead): " &
+        "tried replacement `" & addedPreview & "` -> FAILED with: " &
+        (if firstErrHeadline.len > 0: firstErrHeadline else: summaryFeedback)
+      ))
+
+      let revObs = %*{
+        "revision_round": proposalsUsed,
+        "last_revision_feedback": summaryFeedback,
+        "prior_failed_attempts": priorArr,
+        "last_failed_validation_fragment_id": valFragMeta.fragmentId,
+        "last_failed_validation_revision": valFragMeta.revision,
+        "last_failed_tested_fingerprint": testedFp
+      }
+      let mergedView = mergeViewObservations(view, revObs)
+      let budChk = checkRemainingBudgetForInference(mergedView, minRemainingSteps = 7, minRemainingTools = 6)
+
+      if proposalsUsed >= effMaxPatchAttempts or not budChk.ok:
+        let suspCode =
+          if proposalsUsed >= effMaxPatchAttempts: "repeated_validation_failure"
+          else: budChk.code
+        let suspReason =
+          if proposalsUsed >= effMaxPatchAttempts:
+            summaryFeedback & " Reached maxPatchAttempts=" & $effMaxPatchAttempts & "; suspending with acquired diagnostics."
+          else:
+            summaryFeedback & " " & budChk.reason
+        var dec = decideSuspend(
+          code = suspCode,
+          reason = suspReason,
+          stepName = "validate_suite",
+          inputRef = primaryFailLogRel,
+          artifactId = primaryFailArtId,
+          data = mergedView.observations,
+          policyId = policy.id,
+          source = dsDeterministic
+        )
+        dec.observations = revObs
+        return dec
+
+      let resetObs = %*{
+        "revision_reset_pending": true,
+        "revision_round": proposalsUsed,
+        "last_revision_feedback": summaryFeedback,
+        "prior_failed_attempts": priorArr,
+        "last_failed_validation_fragment_id": valFragMeta.fragmentId,
+        "last_failed_validation_revision": valFragMeta.revision,
+        "last_failed_tested_fingerprint": testedFp
+      }
+      let resetStep = procedure.findStep("reset_for_revision").get()
+      let mergedResetView = mergeViewObservations(view, resetObs)
+      var dec = decideExecuteTool(
+        resetStep.proposeAction(mergedResetView),
+        policyId = policy.id,
+        source = dsDeterministic
+      )
+      dec.invalidatedSteps = @[
+        "propose_patch",
+        "apply_patch",
+        "audit_worktree",
+        "validate_targeted",
+        "validate_suite",
+        "reset_for_revision"
+      ]
+      dec.observations = resetObs
+      return dec
+
+  # 10. Deliver concordant report (`deliver_report`)
+  if not view.isStepVerified("deliver_report"):
+    let step = procedure.findStep("deliver_report").get()
+    return decideExecuteTool(
+      step.proposeAction(view),
+      policyId = policy.id,
+      source = dsDeterministic
+    )
+
+  # 11. All steps verified on current source fingerprint -> propose completion!
   return decideProposeComplete(
-    summary = "Code Zero v0 completed with concordant diff and validation proofs on fingerprint " & curFp,
+    summary = "Code Zero completed with concordant diff and validation proofs on fingerprint " & curFp,
     primaryArtifactRef = view.getObservationStr("report_ref", "delivery/delivery_report.json"),
     policyId = policy.id,
     source = dsDeterministic
@@ -1964,7 +3643,7 @@ proc newCodeZeroAgent*(
   clock: CodeZeroClockProc = nil,
   crashInjection: CodeZeroCrashInjectionPoint = czcipNone
 ): Agent =
-  ## Constructs a mandated Code Zero v0 `Agent` backed by durable `FileStorageBackend`.
+  ## Constructs a mandated Code Zero `Agent` backed by durable `FileStorageBackend`.
   ## Refuses to start (fail-closed) if `security == false` or `mandateCheck == nil`.
   validateMandateDefinition(cfg.mandate)
 
@@ -1991,7 +3670,7 @@ proc newCodeZeroAgent*(
   let sess = recoverSession(
     storage = storage,
     sessionId = sessionId,
-    defaultSystemPrompt = "Code Zero v0 mandated local programming agent."
+    defaultSystemPrompt = "Code Zero mandated local programming agent."
   )
 
   var agCfg = defaultConfig()
@@ -2013,12 +3692,14 @@ proc newCodeZeroAgent*(
   result.allowedRuntimeConfigs = {}
   if clock != nil:
     boundAgentClocks[cast[uint](result)] = clock
+  discard getOrCreateAgentContextState(result)
 
   registerCodeZeroTools(result, cfg, clock = clock, crashInjection = crashInjection)
 
 proc closeCodeZeroAgent*(agent: Agent) =
   if agent != nil:
     boundAgentClocks.del(cast[uint](agent))
+    boundAgentContextStates.del(cast[uint](agent))
     if agent.storage != nil and not agent.storage.closed:
       agent.storage.close()
 
@@ -2037,6 +3718,12 @@ proc loadDeliveryReportIfPresent*(cfg: CodeZeroTaskConfig, res: TaskRunResult): 
       var propOpt = none(PatchProposalRecord)
       if node.hasKey("proposal") and node["proposal"].kind == JObject:
         propOpt = some(patchProposalFromJson(node["proposal"]))
+      var invReads: seq[string] = @[]
+      if node.hasKey("investigationReads") and node["investigationReads"].kind == JArray:
+        for r in node["investigationReads"]:
+          let s = r.getStr("")
+          if s.len > 0:
+            invReads.add(s)
       return some(CodeZeroDeliveryReport(
         sessionId: node{"sessionId"}.getStr(""),
         taskId: node{"taskId"}.getStr(""),
@@ -2057,6 +3744,9 @@ proc loadDeliveryReportIfPresent*(cfg: CodeZeroTaskConfig, res: TaskRunResult): 
         applyActionId: node{"applyActionId"}.getStr(""),
         postApplyDriftDetected: node{"postApplyDriftDetected"}.getBool(false),
         staleProofsInvalidated: node{"staleProofsInvalidated"}.getInt(0),
+        patchAttemptsUsed: max(1, node{"patchAttemptsUsed"}.getInt(1)),
+        investigationReads: invReads,
+        hypothesesCount: node{"hypothesesCount"}.getInt(0),
         deliveredDiffSha256: node{"deliveredDiffSha256"}.getStr(""),
         deliveredDiffRelPath: node{"deliveredDiffRelPath"}.getStr(""),
         deliveredDiff: node{"deliveredDiff"}.getStr(""),
@@ -2074,15 +3764,24 @@ proc runCodeZero*(
   stopAfterStep: string = "",
   clock: CodeZeroClockProc = nil
 ): Future[CodeZeroRunOutcome] {.async.} =
-  ## Executes a Code Zero v0 mission from `cfg`, automatically exporting a resumable
+  ## Executes a Code Zero mission from `cfg`, automatically exporting a resumable
   ## checkpoint whenever the task suspends or finishes.
   reverifyMandateActive(agent, cfg.mandate, clock = clock, subject = "runCodeZero")
   let procDef = buildCodeZeroProcedure(agent, cfg)
+  let ctxState = getOrCreateAgentContextState(agent)
   let offlineFallback = newCodeZeroPolicy(
     useLlmForProposal = false,
     mandate = cfg.mandate,
     id = "codezero_offline_fallback",
-    session = agent.session
+    promptMode = cfg.promptMode,
+    enableInvestigationLoop = cfg.enableInvestigationLoop,
+    enableRevisionLoop = cfg.enableRevisionLoop,
+    maxInvestigationTurns = cfg.maxInvestigationTurns,
+    maxPatchAttempts = cfg.maxPatchAttempts,
+    contextStore = ctxState.store,
+    evidenceLedger = ctxState.ledger,
+    session = agent.session,
+    maxContextTokens = cfg.maxContextTokens
   )
   let policy: TaskPolicy =
     if agent.provider != nil and not agent.offline:
@@ -2091,7 +3790,15 @@ proc runCodeZero*(
           useLlmForProposal = true,
           mandate = cfg.mandate,
           id = "codezero_llm_primary",
-          session = agent.session
+          promptMode = cfg.promptMode,
+          enableInvestigationLoop = cfg.enableInvestigationLoop,
+          enableRevisionLoop = cfg.enableRevisionLoop,
+          maxInvestigationTurns = cfg.maxInvestigationTurns,
+          maxPatchAttempts = cfg.maxPatchAttempts,
+          contextStore = ctxState.store,
+          evidenceLedger = ctxState.ledger,
+          session = agent.session,
+          maxContextTokens = cfg.maxContextTokens
         ),
         fallback = offlineFallback,
         id = "codezero_hybrid_policy"
@@ -2105,12 +3812,17 @@ proc runCodeZero*(
     budget = cfg.budget
   )
 
+  let execOpts = TaskExecutionOptions(
+    allowAdaptiveDenialRecovery: cfg.enableInvestigationLoop
+  )
+
   let runRes = await agent.runTask(
     procedure = procDef,
     policy = policy,
     state = initState,
     fallbackPolicy = offlineFallback,
-    stopAfterStep = stopAfterStep
+    stopAfterStep = stopAfterStep,
+    options = execOpts
   )
 
   let cpPath = if checkpointOutPath.len > 0: checkpointOutPath else: defaultCheckpointPath(cfg)
@@ -2131,19 +3843,28 @@ proc resumeCodeZero*(
   stopAfterStep: string = "",
   clock: CodeZeroClockProc = nil
 ): Future[CodeZeroRunOutcome] {.async.} =
-  ## Resumes a Code Zero v0 mission in a (new) OS process — either from an explicit
+  ## Resumes a Code Zero mission in a (new) OS process — either from an explicit
   ## `checkpointPath` JSON file or directly from durable `FileStorageBackend` crash state —
   ## auditing the worktree, invalidating stale proofs if an authorized file changed, or
   ## suspending/requesting reconciliation on out-of-scope or indeterminate state.
   reverifyMandateActive(agent, cfg.mandate, clock = clock, subject = "resumeCodeZero")
   let procDef = buildCodeZeroProcedure(agent, cfg)
   let reg = newProcedureRegistry([procDef])
+  let ctxState = getOrCreateAgentContextState(agent)
 
   let offlineFallback = newCodeZeroPolicy(
     useLlmForProposal = false,
     mandate = cfg.mandate,
     id = "codezero_offline_resume",
-    session = agent.session
+    promptMode = cfg.promptMode,
+    enableInvestigationLoop = cfg.enableInvestigationLoop,
+    enableRevisionLoop = cfg.enableRevisionLoop,
+    maxInvestigationTurns = cfg.maxInvestigationTurns,
+    maxPatchAttempts = cfg.maxPatchAttempts,
+    contextStore = ctxState.store,
+    evidenceLedger = ctxState.ledger,
+    session = agent.session,
+    maxContextTokens = cfg.maxContextTokens
   )
   let resumePolicy: TaskPolicy =
     if agent.provider != nil and not agent.offline:
@@ -2152,13 +3873,25 @@ proc resumeCodeZero*(
           useLlmForProposal = true,
           mandate = cfg.mandate,
           id = "codezero_llm_resume",
-          session = agent.session
+          promptMode = cfg.promptMode,
+          enableInvestigationLoop = cfg.enableInvestigationLoop,
+          enableRevisionLoop = cfg.enableRevisionLoop,
+          maxInvestigationTurns = cfg.maxInvestigationTurns,
+          maxPatchAttempts = cfg.maxPatchAttempts,
+          contextStore = ctxState.store,
+          evidenceLedger = ctxState.ledger,
+          session = agent.session,
+          maxContextTokens = cfg.maxContextTokens
         ),
         fallback = offlineFallback,
         id = "codezero_hybrid_resume"
       )
     else:
       offlineFallback
+
+  let execOpts = TaskExecutionOptions(
+    allowAdaptiveDenialRecovery: cfg.enableInvestigationLoop
+  )
 
   let effCp = if checkpointPath.len > 0: checkpointPath else: defaultCheckpointPath(cfg)
   var runRes: TaskRunResult
@@ -2169,7 +3902,8 @@ proc resumeCodeZero*(
       resumeBaseDir = cfg.mandate.runDir,
       policy = resumePolicy,
       fallbackPolicy = offlineFallback,
-      stopAfterStep = stopAfterStep
+      stopAfterStep = stopAfterStep,
+      options = execOpts
     )
   else:
     let recOpt = recoverTaskState(agent, procDef, baseDir = cfg.mandate.runDir)
@@ -2180,7 +3914,8 @@ proc resumeCodeZero*(
       policy = resumePolicy,
       state = recOpt.get(),
       fallbackPolicy = offlineFallback,
-      stopAfterStep = stopAfterStep
+      stopAfterStep = stopAfterStep,
+      options = execOpts
     )
 
   if runRes.state != nil:
