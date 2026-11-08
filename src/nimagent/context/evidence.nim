@@ -385,8 +385,12 @@ proc recordConclusion*(
   conclusion: EvidenceConclusion
 ): EvidenceConclusion =
   ## Stores a conclusion linked to explicit `(fragmentId, sourceUri, requiredRevision)` proofs.
-  ## If any cited dependency is already superseded in `ledger.latestRevisions`, or if an open
-  ## contradiction targets the conclusion's criterion/fragments, status is adjusted deterministically.
+  ## Before accepting `csSupported`:
+  ##   1. Requires at least one dependency and verifies that every dependency exists in
+  ##      `ledger.fragmentsByKey` at `requiredRevision` and matches `storedMeta.sourceUri == dep.sourceUri`;
+  ##      missing or mismatched proof references downgrade status to `csInsufficientEvidence`.
+  ##   2. Real superseded dependencies downgrade status to `csNeedsReverification`.
+  ##   3. Open contradictions targeting any dependency downgrade `csSupported` to `csContradicted`.
   if ledger == nil:
     return conclusion
 
@@ -394,18 +398,50 @@ proc recordConclusion*(
   if c.updatedAtMs <= 0:
     c.updatedAtMs = nowUnixMs()
 
-  if c.dependencies.len == 0 and c.status == csSupported:
-    c.status = csInsufficientEvidence
-    c.invalidationReason = "Supported conclusion requires at least one evidence dependency."
+  if c.status == csSupported:
+    if c.dependencies.len == 0:
+      c.status = csInsufficientEvidence
+      c.invalidationReason = "Supported conclusion requires at least one evidence dependency."
+    else:
+      for dep in c.dependencies:
+        if dep.fragmentId.strip().len == 0 or
+           dep.sourceUri.strip().len == 0 or
+           dep.requiredRevision.strip().len == 0:
+          c.status = csInsufficientEvidence
+          c.invalidationReason =
+            "Invalid evidence dependency: fragmentId ('" & dep.fragmentId &
+            "'), sourceUri ('" & dep.sourceUri & "'), and requiredRevision ('" &
+            dep.requiredRevision & "') must all be non-empty."
+          break
 
-  for dep in c.dependencies:
-    let latest = ledger.latestRevisions.getOrDefault(dep.sourceUri, "")
-    if latest.len > 0 and dep.requiredRevision.len > 0 and latest != dep.requiredRevision:
-      c.status = csNeedsReverification
-      c.invalidationReason =
-        "Dependency '" & dep.sourceUri & "' is at revision '" & latest &
-        "' (conclusion cites '" & dep.requiredRevision & "')."
-      break
+        let vKey = fragmentVersionKey(dep.fragmentId, dep.requiredRevision)
+        if not ledger.fragmentsByKey.hasKey(vKey):
+          c.status = csInsufficientEvidence
+          c.invalidationReason =
+            "Missing evidence fragment '" & vKey & "' declared for source '" & dep.sourceUri & "'."
+          break
+
+        let storedMeta = ledger.fragmentsByKey[vKey]
+        if storedMeta.sourceUri != dep.sourceUri:
+          c.status = csInsufficientEvidence
+          c.invalidationReason =
+            "Evidence source mismatch on '" & vKey & "': fragment belongs to source '" &
+            storedMeta.sourceUri & "', but dependency declares '" & dep.sourceUri & "'."
+          break
+
+  if c.status == csSupported:
+    for dep in c.dependencies:
+      let vKey = fragmentVersionKey(dep.fragmentId, dep.requiredRevision)
+      let storedMeta = ledger.fragmentsByKey[vKey]
+      let latest = ledger.latestRevisions.getOrDefault(dep.sourceUri, "")
+      if (latest.len > 0 and dep.requiredRevision.len > 0 and latest != dep.requiredRevision) or
+         storedMeta.supersededByRevision.len > 0:
+        let currentRev = if latest.len > 0: latest else: storedMeta.supersededByRevision
+        c.status = csNeedsReverification
+        c.invalidationReason =
+          "Dependency '" & dep.sourceUri & "' is at revision '" & currentRev &
+          "' (conclusion cites '" & dep.requiredRevision & "')."
+        break
 
   for _, contra in ledger.contradictions.pairs:
     if not contra.isOpen:
