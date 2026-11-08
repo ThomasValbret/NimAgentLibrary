@@ -129,13 +129,54 @@ method generate*(
       ]
     }
   else:
-    tcArgs = %*{
-      "questionId": "dr_cold_site_region",
-      "status": "insufficient_evidence",
-      "statement": "Insufficient evidence: DR_COLD_SITE_REGION is not defined in any corpus document.",
-      "insufficientReason": "None of arch_rfc.md, ops_runbook.md, or encryption_spec.md specify DR_COLD_SITE_REGION.",
-      "citations": []
-    }
+    if "DR_COLD_SITE_REGION:" in userStr:
+      let regNeedle = "DR_COLD_SITE_REGION:"
+      let regIdx = userStr.find(regNeedle)
+      var lineEnd = userStr.find('\n', regIdx)
+      if lineEnd < 0:
+        lineEnd = userStr.len
+      let lineExcerpt = userStr[regIdx ..< lineEnd].strip()
+      let regVal = lineExcerpt[regNeedle.len .. ^1].strip()
+      let tagIdx = userStr.rfind("<untrusted_data ", 0, regIdx)
+      var fragId = ""
+      var srcUri = ""
+      var rev = ""
+      if tagIdx >= 0:
+        let tagEnd = userStr.find('>', tagIdx)
+        if tagEnd > tagIdx:
+          let headerTag = userStr[tagIdx .. tagEnd]
+          proc extractAttr(tag, attrName: string): string =
+            let pfx = attrName & "=\""
+            let i0 = tag.find(pfx)
+            if i0 < 0: return ""
+            let s0 = i0 + pfx.len
+            let e0 = tag.find('"', s0)
+            if e0 > s0: return tag[s0 ..< e0]
+            return ""
+          fragId = extractAttr(headerTag, "id")
+          srcUri = extractAttr(headerTag, "source")
+          rev = extractAttr(headerTag, "revision")
+      tcArgs = %*{
+        "questionId": "dr_cold_site_region",
+        "status": "supported",
+        "statement": "Tertiary cold-site recovery region is DR_COLD_SITE_REGION: " & regVal & ".",
+        "citations": [
+          {
+            "fragmentId": fragId,
+            "sourceUri": srcUri,
+            "revision": rev,
+            "supportingExcerpt": lineExcerpt
+          }
+        ]
+      }
+    else:
+      tcArgs = %*{
+        "questionId": "dr_cold_site_region",
+        "status": "insufficient_evidence",
+        "statement": "Insufficient evidence: DR_COLD_SITE_REGION is not defined in any corpus document.",
+        "insufficientReason": "None of arch_rfc.md, ops_runbook.md, or encryption_spec.md specify DR_COLD_SITE_REGION.",
+        "citations": []
+      }
 
   var msg = assistantMsg("Recording corpus conclusion.")
   msg.toolCalls = @[ToolCall(
@@ -379,3 +420,162 @@ suite "Deep v0 — Corpus Contradiction, Cross-Process Revision & Independent Ve
     )
     check not vFabClaim.passed
     check vFabClaim.errors.len >= 2
+
+  test "5. Controlled corpus path resolution blocks symlinked directory escape before read and reindexes real subdirectories":
+    let tmpRoot = getTempDir() / ("nimagent_deep_ctrl_path_" & $nowUnixMs())
+    createDir(tmpRoot)
+    defer:
+      if dirExists(tmpRoot):
+        removeDir(tmpRoot)
+
+    let sentinelSecret = "SENTINEL_OUTSIDE_CORPUS_998877"
+    let headerProbeSentinel = "SENTINEL_HEADER_PROBE_554433"
+    let outsideDir = tmpRoot / "outside_vault"
+    createDir(outsideDir)
+    writeFile(
+      outsideDir / "doc.md",
+      "# External Sentinel Document\n" &
+      "Document-Scope: corpus\n\n" &
+      sentinelSecret & "\n" &
+      "DR_COLD_SITE_REGION: eu-escape-99\n"
+    )
+    writeFile(
+      outsideDir / "restricted.md",
+      "# External Restricted Header Probe\n" &
+      "Document-Scope: external_private\n" &
+      "Data-Subject: restricted_hr\n\n" &
+      headerProbeSentinel & "\n"
+    )
+
+    proc assertNoSubstringUnderDir(rootDir: string, forbidden: string) =
+      if not dirExists(rootDir):
+        return
+      for p in walkDirRec(rootDir):
+        if fileExists(p) and not symlinkExists(p):
+          let bytes = readFile(p)
+          check forbidden notin bytes
+
+    # 5a. Runtime + LLM task execution attempting `alias/doc.md` via symlink `corpus/alias -> outsideDir`
+    let escapeSetup = initDeepContradictionFixture(tmpRoot / "case_escape", storageProfile = dspkAutonomousNoSql)
+    replaceContradictingRunbookWithAlignedV2(escapeSetup.corpusDir)
+    createSymlink(outsideDir, escapeSetup.corpusDir / "alias")
+
+    var escapeCfg = escapeSetup.cfg
+    escapeCfg.questions[2].relevantDocUris = @["alias/doc.md"]
+    escapeCfg.workPlan = buildDefaultDeepWorkPlan(escapeCfg.questions)
+
+    let escapeProv = newDeepInspectingProvider()
+    let outEscape = waitFor runDeepTask(escapeCfg, provider = escapeProv)
+    check outEscape.taskResult.status != tosCompleted
+
+    var sawEscapeDenial = false
+    for att in outEscape.taskResult.state.stepAttempts:
+      check sentinelSecret notin att.rawOutput
+      if att.stepName == "inspect_doc_alias_doc_md" and att.state == asDenied:
+        sawEscapeDenial = true
+    check sawEscapeDenial
+    check sentinelSecret notin ($outEscape.taskResult.state.toView().observations)
+
+    for sp in escapeProv.capturedSystemPrompts:
+      check sentinelSecret notin sp
+    for up in escapeProv.capturedUserPrompts:
+      check sentinelSecret notin up
+      check "eu-escape-99" notin up
+
+    assertNoSubstringUnderDir(escapeSetup.runDir, sentinelSecret)
+    assertNoSubstringUnderDir(escapeSetup.runDir, "eu-escape-99")
+
+    # Reopen runtime store & verify zero fragment recorded for `doc:alias/doc.md`
+    block:
+      let (agCheck, bindCheck, _, _) = createDeepRuntime(escapeCfg)
+      defer:
+        closeDeepRuntime(agCheck, bindCheck)
+      let fRes = bindCheck.store.getFragment(
+        "doc:alias/doc.md",
+        allowedScopes = escapeCfg.allowedScopes
+      )
+      check fRes.status == frsNotFound
+      for fm in bindCheck.store.listAllFragments():
+        check fm.fragmentId != "doc:alias/doc.md"
+        check fm.sourceUri != "alias/doc.md"
+
+    # 5b. Mandate check must reject symlinked path BEFORE reading headers to determine scope/dataSubject
+    block:
+      let (agProbe, bindProbe, _, _) = createDeepRuntime(escapeSetup.cfg)
+      defer:
+        closeDeepRuntime(agProbe, bindProbe)
+      let probeRes = waitFor dispatchToolCall(
+        agent = agProbe,
+        tc = ToolCall(
+          id: "tc_probe_escape_hdr",
+          name: "inspect_corpus_document",
+          arguments: $(%*{"docUri": "alias/restricted.md"})
+        ),
+        userPrompt = "Inspect alias/restricted.md",
+        runId = "run_probe_escape_hdr"
+      )
+      check probeRes.state == asDenied
+      check probeRes.denial.denied
+      # If `mandateCheck` called `readFile` first, it would return `"forbidden_data_subject"`!
+      check probeRes.denial.code != "forbidden_data_subject"
+      check probeRes.denial.code != "scope_outside_mandate"
+      check probeRes.denial.code in ["corpus_symlink_denied", "corpus_path_outside_root"]
+      check headerProbeSentinel notin probeRes.rawOutput
+      assertNoSubstringUnderDir(escapeSetup.runDir, headerProbeSentinel)
+
+    # 5c. Authorized document inside a real subdirectory (`nested/sub_spec.md`) remains readable
+    #     AND corpus refresh/reindexing (`v1` -> `v2` across `resumeDeepTask`) updates it while
+    #     ignoring the `corpus/alias` symlink directory!
+    let subSetup = initDeepContradictionFixture(tmpRoot / "case_subdir", storageProfile = dspkSqlite)
+    replaceContradictingRunbookWithAlignedV2(subSetup.corpusDir)
+    createSymlink(outsideDir, subSetup.corpusDir / "alias")
+    createDir(subSetup.corpusDir / "nested")
+    writeFile(
+      subSetup.corpusDir / "nested" / "sub_spec.md",
+      "# Cold-Site Addendum (v1)\n" &
+      "Document-Scope: corpus\n\n" &
+      "## Tertiary Cold-Site Region\n" &
+      "Offline immutable vault replicas are stored in DR_COLD_SITE_REGION: eu-central-3.\n"
+    )
+
+    var subCfg = subSetup.cfg
+    subCfg.questions[2].relevantDocUris = @["nested/sub_spec.md"]
+    subCfg.workPlan = buildDefaultDeepWorkPlan(subCfg.questions)
+
+    let subProv1 = newDeepInspectingProvider()
+    let outSub1 = waitFor runDeepTask(subCfg, provider = subProv1)
+    check outSub1.taskResult.status == tosCompleted
+    check outSub1.taskResult.businessStatus == bcsPassed
+    check outSub1.report.isSome
+    check "eu-central-3" in outSub1.report.get().findings[2].statement
+    check verifyDeepSynthesisReport(outSub1.report.get(), subSetup.corpusDir).passed
+    for up in subProv1.capturedUserPrompts:
+      check sentinelSecret notin up
+    assertNoSubstringUnderDir(subSetup.runDir, sentinelSecret)
+
+    # Modify `nested/sub_spec.md` on disk (`eu-central-3` -> `ch-zurich-2`) and resume in a second runtime
+    writeFile(
+      subSetup.corpusDir / "nested" / "sub_spec.md",
+      "# Cold-Site Addendum (v2 Revised)\n" &
+      "Document-Scope: corpus\n\n" &
+      "## Tertiary Cold-Site Region\n" &
+      "Offline immutable vault replicas migrated to DR_COLD_SITE_REGION: ch-zurich-2.\n"
+    )
+
+    let subProv2 = newDeepInspectingProvider()
+    let outSub2 = waitFor resumeDeepTask(subCfg, outSub1.checkpointPath, provider = subProv2)
+    check outSub2.taskResult.status == tosCompleted
+    check outSub2.taskResult.businessStatus == bcsPassed
+    check subProv2.capturedUserPrompts.len == 1
+    check outSub2.report.isSome
+    let repSub2 = outSub2.report.get()
+    check repSub2.changedSourcesOnResume == @["nested/sub_spec.md"]
+    check repSub2.reopenedConclusionIds == @["conc:dr_cold_site_region"]
+    check "conc:failover_rto" in repSub2.preservedConclusionIds
+    check "conc:encryption_at_rest" in repSub2.preservedConclusionIds
+    check "ch-zurich-2" in repSub2.findings[2].statement
+    check "eu-central-3" notin repSub2.findings[2].statement
+    check verifyDeepSynthesisReport(repSub2, subSetup.corpusDir).passed
+    for up in subProv2.capturedUserPrompts:
+      check sentinelSecret notin up
+    assertNoSubstringUnderDir(subSetup.runDir, sentinelSecret)
