@@ -19,6 +19,7 @@
 import std/[json, options, os, strutils, tables]
 import nimagent
 import nimagent/codezero
+import ./support/evidence_immutability_contract
 
 var suitePassed = 0
 var suiteFailed = 0
@@ -819,6 +820,141 @@ block test7DistinctDecisionModes:
     outVerify.manifest.includedFragments[0].endLine == 65 and
     outPropose.manifest.includedFragments[0].endLine == 95,
     "7. Decision modes (explore=40 lines, verify=65 lines, propose=full 95 lines) adapt excerpt projection under budget"
+  )
+
+# ── Test 8: Shared Evidence Immutability Contract on Autonomous No-SQL (RAM & File) ──
+block test8EvidenceImmutabilityContractNoSql:
+  let memStorage = newMemoryStorageBackend()
+  let memStore = newAutonomousContextStore(storage = memStorage, defaultSessionId = "imm_ram_sess")
+  runEvidenceImmutabilityContract(memStore, memStorage, "Autonomous No-SQL RAM", check)
+  memStorage.close()
+
+  let fileDir = makeTempTestDir("imm_file")
+  defer: removeDir(fileDir)
+  let fileStorage = newFileStorageBackend(fileDir / "storage", sessionId = "imm_file_sess")
+  let fileStore = newAutonomousContextStore(storage = fileStorage, defaultSessionId = "imm_file_sess")
+  runEvidenceImmutabilityContract(fileStore, fileStorage, "Autonomous No-SQL File", check)
+  fileStorage.close()
+
+# ── Test 9: Code Zero diagnostic revisions distinguish capture bytes from identical code fingerprint ──
+block test9CodeZeroDistinctDiagnosticCapturesSameCodeFingerprint:
+  let baseDir = makeTempTestDir("cz_diag_captures")
+  defer: removeDir(baseDir)
+
+  let fx = createCodeZeroNimFixture(baseDir)
+  let store = newAutonomousContextStore()
+  let ledger = newEvidenceLedger()
+  let sess = newSession(systemPrompt = "Code Zero diagnostic revision check")
+  let pol = CodeZeroPolicy(
+    id: "cz_diag_rev_pol",
+    source: dsLLM,
+    mandate: fx.taskConfig.mandate,
+    useLlmForProposal: true,
+    maxContextTokens: 4096,
+    contextStore: store,
+    evidenceLedger: ledger,
+    session: sess
+  )
+
+  # Capture 1 on `fp_same_code_001`
+  let art1 = store.storage.putArtifact(
+    sessionId = store.defaultSessionId,
+    runId = "r1",
+    actionId = "act_diag_1",
+    toolName = "checkApprovedCommand",
+    rawContent = "RUN_STAMP=1001\nERROR: TARGETED_QUOTA_DEFECT expected 30 got 70",
+    status = "failed",
+    preferredArtifactId = "art_repro_cap_1"
+  )
+  let state1 = newTaskState(
+    procedure = newProcedure(id = "cz_p", goal = fx.taskConfig.mandate.goal, steps = @[]),
+    policyId = pol.id,
+    goalOverride = fx.taskConfig.mandate.goal,
+    budget = fx.taskConfig.budget,
+    initialObservations = %*{
+      "reproduction_artifact_id": art1.artifactId,
+      "reproduction_action_id": "act_diag_1",
+      "reproduction_log_rel": "logs/repro_1.log",
+      "reproduction_diagnostic": "TARGETED_QUOTA_DEFECT on run 1001",
+      "reproduction_source_fingerprint": "fp_same_code_001",
+      "current_source_fingerprint": "fp_same_code_001"
+    }
+  )
+  let ctxReq1 = buildCodeZeroProposalContext(pol, state1.toView())
+  let diagFrag1 = store.getFragment("diag:reproduce_defect", allowedScopes = @["diagnostic"])
+  discard ledger.recordConclusion(EvidenceConclusion(
+    conclusionId: "conc_from_diag_1",
+    criterion: "repro_diag",
+    statement: "Observed stamp 1001 on fp_same_code_001.",
+    status: csSupported,
+    dependencies: @[
+      EvidenceDependency(
+        fragmentId: diagFrag1.meta.fragmentId,
+        sourceUri: diagFrag1.meta.sourceUri,
+        requiredRevision: diagFrag1.meta.revision
+      )
+    ]
+  ))
+
+  # Capture 2 on the EXACT SAME `sourceFingerprint` (`fp_same_code_001`), with different diagnostic bytes!
+  let art2 = store.storage.putArtifact(
+    sessionId = store.defaultSessionId,
+    runId = "r2",
+    actionId = "act_diag_2",
+    toolName = "checkApprovedCommand",
+    rawContent = "RUN_STAMP=2002\nERROR: TARGETED_QUOTA_DEFECT expected 30 got 70",
+    status = "failed",
+    preferredArtifactId = "art_repro_cap_2"
+  )
+  let state2 = newTaskState(
+    procedure = newProcedure(id = "cz_p", goal = fx.taskConfig.mandate.goal, steps = @[]),
+    policyId = pol.id,
+    goalOverride = fx.taskConfig.mandate.goal,
+    budget = fx.taskConfig.budget,
+    initialObservations = %*{
+      "reproduction_artifact_id": art2.artifactId,
+      "reproduction_action_id": "act_diag_2",
+      "reproduction_log_rel": "logs/repro_2.log",
+      "reproduction_diagnostic": "TARGETED_QUOTA_DEFECT on run 2002",
+      "reproduction_source_fingerprint": "fp_same_code_001",
+      "current_source_fingerprint": "fp_same_code_001"
+    }
+  )
+  let ctxReq2 = buildCodeZeroProposalContext(pol, state2.toView())
+  let diagFrag2 = store.getFragment("diag:reproduce_defect", allowedScopes = @["diagnostic"])
+  let histDiag1 = store.getFragment("diag:reproduce_defect", revision = diagFrag1.meta.revision, allowedScopes = @["diagnostic"])
+
+  # Route ctxReq2 through `runTask` to `InspectingTestProvider` and inspect the actual received prompt!
+  let prov = newInspectingTestProvider(
+    maxCtx = 4096,
+    replyToolName = "recordPatchProposal",
+    replyToolArgs = %*{"note": "inspected"}
+  )
+  let tools = newToolRegistry()
+  tools.register(Tool(
+    name: "recordPatchProposal",
+    description: "Stub proposal tool for provider context inspection.",
+    schema: %*{"type": "object", "properties": {"note": {"type": "string"}}},
+    securityLevel: secStandard,
+    permissions: {tpSafe, tpNoNetwork, tpReadOnly},
+    action: proc(args: JsonNode): Future[string] {.async.} = return """{"ok":true}"""
+  ))
+  let ag = newAgent("CzDiagInspect", provider = prov, tools = tools, session = sess, security = false)
+  let polRun = SingleDecisionTestPolicy(id: "cz_diag_pol", source: dsLLM, ctxReq: ctxReq2)
+  let procRun = buildSingleDecisionProcedure(@["recordPatchProposal"])
+  let runOut = waitFor ag.runTask(procRun, polRun)
+  let prompt2 = if prov.requests.len > 0: combinedPromptText(prov.requests[0]) else: ""
+
+  check(
+    ctxReq1.pinnedFragments.len >= 1 and
+    diagFrag1.meta.revision != diagFrag2.meta.revision and
+    histDiag1.status == frsOk and ("RUN_STAMP=1001" in histDiag1.content) and
+    diagFrag2.status == frsOk and ("RUN_STAMP=2002" in diagFrag2.content) and
+    ledger.conclusions["conc_from_diag_1"].status == csNeedsReverification and
+    runOut.status == tosCompleted and
+    ("RUN_STAMP=2002" in prompt2) and
+    ("RUN_STAMP=1001" notin prompt2),
+    "9. Code Zero distinguishes diagnostic capture revisions from identical sourceFingerprint and delivers latest capture to provider"
   )
 
 echo "\nResults: ", suitePassed, " passed, ", suiteFailed, " failed."
