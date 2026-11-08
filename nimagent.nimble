@@ -38,7 +38,8 @@ task test, "Run all unit and integration tests":
     "test_journal_and_trace",
     "test_journal_sinks",
     "test_deterministic_runtime",
-    "test_decision_bench"
+    "test_decision_bench",
+    "test_code_zero"
   ]:
     exec "nim c -d:ssl --path:src -o:build/tests/" & testFile & " -r tests/" & testFile & ".nim"
 
@@ -52,10 +53,15 @@ task examples, "Compile all example binaries":
     "example_runtime_hooks",
     "example_advanced_rag_stream",
     "example_deterministic_runtime",
-    "example_decision_bench"
+    "example_decision_bench",
+    "code_zero_cli"
   ]:
     exec "nim c -d:release -d:ssl --path:src -o:build/examples/" & exFile & " examples/" & exFile & ".nim"
 
 task decision_bench, "Compile and run the R42 console decision bench":
   mkDir "build/examples"
   exec "nim c -d:release -d:ssl --path:src -o:build/examples/example_decision_bench -r examples/example_decision_bench.nim"
+
+task code_zero, "Compile the Code Zero v0 console agent binary":
+  mkDir "build/examples"
+  exec "nim c -d:release -d:ssl --path:src -o:build/examples/code_zero_cli examples/code_zero_cli.nim"

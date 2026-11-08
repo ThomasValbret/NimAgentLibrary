@@ -1,0 +1,188 @@
+## nimagent/codezero/runner - Controlled Execution Boundary for Pre-Approved Test Commands
+## ======================================================================================
+## Enforces a strict process execution boundary distinct from Git worktree isolation:
+## - Executes ONLY commands pre-approved in `mandate.approvedCommands` (selected by `commandId`).
+## - Uses direct `(executable, args)` vector invocation (never `/bin/sh`).
+## - Enforces working directory confinement inside `mandate.worktreePath`, sanitized
+##   environment variables (`envAllowlist` + external `TMPDIR`/`XDG_CACHE_HOME` under
+##   `mandate.buildRootPath`), and hard wall-clock `timeoutMs`.
+## - Holds `withWorktreeExclusiveLock` across `preSnapshot -> startProcess -> postSnapshot`
+##   and verifies `preSourceFingerprint == postSourceFingerprint`.
+
+import std/[os, strtabs, strutils, json, options]
+import ../storage/backend
+import ./types
+import ./fingerprint
+
+const DefaultSafeEnvAllowlist* = [
+  "PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL"
+]
+
+proc findApprovedCommand*(mandate: CodeZeroMandate, commandId: string): Option[ApprovedCommandSpec] =
+  for cmd in mandate.approvedCommands:
+    if cmd.commandId == commandId:
+      return some(cmd)
+  return none(ApprovedCommandSpec)
+
+proc resolveControlledWorkingDir(worktreePath: string, workingDirRel: string): tuple[ok: bool, dir: string, err: string] =
+  let cleaned = workingDirRel.strip()
+  if cleaned.len == 0 or cleaned == ".":
+    if not dirExists(worktreePath) or symlinkExists(worktreePath):
+      return (false, "", "Worktree root is missing or symlinked: " & worktreePath)
+    return (true, worktreePath, "")
+
+  if hasUnsafeRepoRelSegments(cleaned):
+    return (false, "", "Unsafe workingDirRel segment: " & workingDirRel)
+  let normRel = normalizeRepoRelPath(cleaned)
+  var cur = worktreePath
+  for seg in normRel.split('/'):
+    if seg.len == 0 or seg == ".":
+      continue
+    cur = cur / seg
+    if symlinkExists(cur):
+      return (false, "", "Symlink along controlled working directory: " & cur)
+  if not dirExists(cur):
+    return (false, "", "Controlled working directory does not exist: " & cur)
+  if not isSubpathOf(cur, worktreePath):
+    return (false, "", "Working directory escapes worktreePath: " & cur)
+  return (true, cur, "")
+
+proc buildSanitizedTestEnv(mandate: CodeZeroMandate, cmd: ApprovedCommandSpec): StringTableRef =
+  result = newStringTable(modeCaseSensitive)
+  let allow = if cmd.envAllowlist.len > 0: cmd.envAllowlist else: @DefaultSafeEnvAllowlist
+  for key in allow:
+    let k = key.strip()
+    if k.len == 0:
+      continue
+    let upper = k.toUpperAscii()
+    # Defense-in-depth: never forward secret/credential environment variables even if mislisted
+    if "KEY" in upper or "TOKEN" in upper or "SECRET" in upper or "PASSWORD" in upper:
+      continue
+    let val = getEnv(k)
+    if val.len > 0:
+      result[k] = val
+
+  let extTmp = mandate.buildRootPath / "tmp"
+  let extCache = mandate.buildRootPath / "cache"
+  createDir(extTmp)
+  createDir(extCache)
+  result["TMPDIR"] = extTmp
+  result["TEMP"] = extTmp
+  result["TMP"] = extTmp
+  result["XDG_CACHE_HOME"] = extCache
+  result["NIMAGENT_CODEZERO_ISOLATED"] = "1"
+
+proc appendCommandInvocationLog(mandate: CodeZeroMandate, outcome: CommandExecutionOutcome) =
+  let logPath = mandate.buildRootPath / "audit" / "command_invocations.jsonl"
+  createDir(parentDir(logPath))
+  let entry = %*{
+    "timestampMs": nowUnixMs(),
+    "pid": getCurrentProcessId(),
+    "commandId": outcome.commandId,
+    "commandDigest": outcome.commandDigest,
+    "executable": outcome.executable,
+    "args": outcome.args,
+    "workingDir": outcome.workingDir,
+    "exitCode": outcome.exitCode,
+    "timedOut": outcome.timedOut,
+    "launchFailed": outcome.launchFailed,
+    "launchError": outcome.launchError,
+    "durationMs": outcome.durationMs,
+    "preSourceFingerprint": outcome.preSourceFingerprint,
+    "postSourceFingerprint": outcome.postSourceFingerprint,
+    "worktreeExclusiveVerified": outcome.worktreeExclusiveVerified
+  }
+  let f = open(logPath, fmAppend)
+  try:
+    f.writeLine($entry)
+    f.flushFile()
+  finally:
+    f.close()
+
+proc executeApprovedCommand*(
+  mandate: CodeZeroMandate,
+  commandId: string
+): CommandExecutionOutcome =
+  ## Executes the pre-approved `commandId` under an exclusive worktree lock,
+  ## verifying source-state immutability across the run and logging an OS-level
+  ## invocation audit entry under `mandate.buildRootPath`.
+  let cmdOpt = findApprovedCommand(mandate, commandId)
+  if cmdOpt.isNone:
+    return CommandExecutionOutcome(
+      commandId: commandId,
+      exitCode: -1,
+      launchFailed: true,
+      launchError: "Command '" & commandId & "' is not in mandate.approvedCommands."
+    )
+
+  let cmd = cmdOpt.get()
+  let digest = commandSpecDigest(cmd)
+
+  let wdRes = resolveControlledWorkingDir(mandate.worktreePath, cmd.workingDirRel)
+  if not wdRes.ok:
+    let failedOut = CommandExecutionOutcome(
+      commandId: cmd.commandId,
+      commandDigest: digest,
+      executable: cmd.executable,
+      args: cmd.args,
+      workingDir: cmd.workingDirRel,
+      exitCode: -1,
+      launchFailed: true,
+      launchError: wdRes.err
+    )
+    appendCommandInvocationLog(mandate, failedOut)
+    return failedOut
+
+  let sanitizedEnv = buildSanitizedTestEnv(mandate, cmd)
+
+  withWorktreeExclusiveLock(worktreeLockPath(mandate)):
+    let preSnap = computeWorktreeSnapshot(mandate)
+    if preSnap.status notin {wasCleanAtBase, wasAuthorizedModified}:
+      let blockedOut = CommandExecutionOutcome(
+        commandId: cmd.commandId,
+        commandDigest: digest,
+        executable: cmd.executable,
+        args: cmd.args,
+        workingDir: wdRes.dir,
+        exitCode: -1,
+        launchFailed: true,
+        launchError: "Refusing to run test on invalid worktree state (" & $preSnap.status & "): " & preSnap.reason,
+        preSourceFingerprint: preSnap.sourceFingerprint,
+        postSourceFingerprint: preSnap.sourceFingerprint,
+        worktreeExclusiveVerified: false
+      )
+      appendCommandInvocationLog(mandate, blockedOut)
+      return blockedOut
+
+    let subRes = runSubprocessArgv(
+      executable = cmd.executable,
+      args = cmd.args,
+      workingDir = wdRes.dir,
+      stdinData = "",
+      env = sanitizedEnv,
+      usePath = true,
+      timeoutMs = cmd.timeoutMs
+    )
+
+    let postSnap = computeWorktreeSnapshot(mandate)
+    let immutable =
+      postSnap.status == preSnap.status and
+      postSnap.sourceFingerprint == preSnap.sourceFingerprint
+
+    result = CommandExecutionOutcome(
+      commandId: cmd.commandId,
+      commandDigest: digest,
+      executable: cmd.executable,
+      args: cmd.args,
+      workingDir: wdRes.dir,
+      exitCode: subRes.exitCode,
+      timedOut: subRes.timedOut,
+      launchFailed: subRes.launchFailed,
+      launchError: subRes.launchError,
+      durationMs: subRes.durationMs,
+      combinedOutput: subRes.output,
+      preSourceFingerprint: preSnap.sourceFingerprint,
+      postSourceFingerprint: postSnap.sourceFingerprint,
+      worktreeExclusiveVerified: immutable
+    )
+    appendCommandInvocationLog(mandate, result)
