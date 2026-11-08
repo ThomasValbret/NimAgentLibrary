@@ -212,9 +212,11 @@ proc ensureContextTables(store: SqliteContextStore) =
     )
 
 proc isInMemorySqliteDbPath*(dbPath: string): bool =
-  let trimmed = dbPath.strip()
-  let low = trimmed.toLowerAscii()
-  low == ":memory:" or low.startsWith("file::memory:") or ("mode=memory" in low)
+  ## Recognizes SQLite's ephemeral in-memory database solely by exact equality (`":memory:"`).
+  ## `sqlite3_open` only treats exact case-sensitive `":memory:"` as in-memory; any other string
+  ## (including paths containing `mode=memory`, `file::memory:`, `:MEMORY:`, or surrounding spaces)
+  ## opens a filesystem path and must obey the durable `StorageBackend` contract.
+  dbPath == ":memory:"
 
 proc newSqliteContextStore*(
   dbPath: string = ":memory:",
@@ -225,31 +227,35 @@ proc newSqliteContextStore*(
 ): SqliteContextStore =
   ## Opens or creates an opt-in SQLite context index.
   ## Persistent file-backed SQLite databases require an open durable `StorageBackend`
-  ## (`storage != nil and storage.isDurable()`); `:memory:` remains ephemeral.
+  ## (`storage != nil and storage.isDurable()`); exact `":memory:"` remains ephemeral.
   let cleanPrefix = validateCtxPrefix(tablePrefix)
-  let trimmedDbPath = dbPath.strip()
-  if trimmedDbPath.len == 0:
+  let inMemoryDb = isInMemorySqliteDbPath(dbPath)
+  let effectiveDbPath =
+    if inMemoryDb:
+      ":memory:"
+    else:
+      dbPath
+  if not inMemoryDb and effectiveDbPath.strip().len == 0:
     raise newException(
       StorageError,
       "SqliteContextStore dbPath must not be empty; use ':memory:' for ephemeral mode or a file path paired with a durable StorageBackend."
     )
 
-  let inMemoryDb = isInMemorySqliteDbPath(trimmedDbPath)
   if not inMemoryDb:
     if storage == nil or not storage.isDurable() or storage.closed:
       raise newException(
         StorageError,
-        "Persistent SqliteContextStore ('" & trimmedDbPath &
+        "Persistent SqliteContextStore ('" & effectiveDbPath &
         "') requires an open durable StorageBackend (e.g., FileStorageBackend); use ':memory:' for ephemeral RAM storage."
       )
-    let parent = parentDir(trimmedDbPath)
+    let parent = parentDir(effectiveDbPath)
     if parent.len > 0 and not dirExists(parent):
       createDir(parent)
 
   var db: CtxSqliteDb = nil
-  let rc = sqlite3_open(trimmedDbPath.cstring, addr db)
+  let rc = sqlite3_open(effectiveDbPath.cstring, addr db)
   if rc != SQLITE_OK or db == nil:
-    let msg = sqlErr(db, "Failed to open SqliteContextStore '" & trimmedDbPath & "'")
+    let msg = sqlErr(db, "Failed to open SqliteContextStore '" & effectiveDbPath & "'")
     if db != nil:
       discard sqlite3_close(db)
     raise newException(StorageError, msg)
@@ -263,7 +269,7 @@ proc newSqliteContextStore*(
   result = SqliteContextStore(
     storage: backend,
     defaultSessionId: sid,
-    dbPath: trimmedDbPath,
+    dbPath: effectiveDbPath,
     tablePrefix: cleanPrefix,
     dbHandle: db,
     fts5Enabled: false,
