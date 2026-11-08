@@ -20,6 +20,7 @@ import nimagent
 import nimagent/context/sql_store
 import nimagent/runtime/journal_sql
 import nimagent/codezero/fingerprint
+import ./support/evidence_immutability_contract
 
 var passed = 0
 var failed = 0
@@ -506,8 +507,34 @@ echo "NOSQL_BINARY_OK"
     "Standalone Autonomous No-SQL binary compiles, runs, and links ZERO sqlite symbols/libraries (nimcache + ldd + nm -D)"
   )
 
-# ── 4. Bloquant A on SqliteContextStore — Immutable (fragmentId, revision) contract ──
+# ── 4. Bloquant A on SqliteContextStore — Shared Immutable (fragmentId, revision) contract ──
 block testSqliteEvidenceImmutabilityContract:
+  let dirSharedFts = makeTempDir("sql_shared_imm_fts")
+  defer: removeDir(dirSharedFts)
+  let stSharedFts = newFileStorageBackend(dirSharedFts / "storage", sessionId = "sql_shared_fts_sess")
+  let sqlSharedFts = newSqliteContextStore(
+    dbPath = dirSharedFts / "shared_fts.sqlite",
+    storage = stSharedFts,
+    defaultSessionId = "sql_shared_fts_sess",
+    forceDisableFts5 = false
+  )
+  runEvidenceImmutabilityContract(sqlSharedFts, stSharedFts, "SDK SQLite+FTS5", check)
+  sqlSharedFts.close()
+  stSharedFts.close()
+
+  let dirSharedFb = makeTempDir("sql_shared_imm_fb")
+  defer: removeDir(dirSharedFb)
+  let stSharedFb = newFileStorageBackend(dirSharedFb / "storage", sessionId = "sql_shared_fb_sess")
+  let sqlSharedFb = newSqliteContextStore(
+    dbPath = dirSharedFb / "shared_fb.sqlite",
+    storage = stSharedFb,
+    defaultSessionId = "sql_shared_fb_sess",
+    forceDisableFts5 = true
+  )
+  runEvidenceImmutabilityContract(sqlSharedFb, stSharedFb, "SDK SQLite Lexical Fallback", check)
+  sqlSharedFb.close()
+  stSharedFb.close()
+
   let dirImmSql = makeTempDir("sql_imm_contract")
   defer: removeDir(dirImmSql)
   let stImm = newFileStorageBackend(dirImmSql / "storage", sessionId = "sql_imm_sess")

@@ -513,6 +513,18 @@ proc assembleDecisionContext*(
       let latestOpt = req.store.latestRevision(meta.sourceUri)
       if latestOpt.isSome and latestOpt.get() != meta.revision and vKey notin contradictionNotes:
         recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope, "stale_revision_superseded")
+        continue
+      let probeRead = req.store.getFragment(
+        fragmentId = meta.fragmentId,
+        revision = meta.revision,
+        allowedScopes = req.allowedScopes,
+        forbiddenDataSubjects = req.forbiddenDataSubjects,
+        startLine = 1,
+        maxLines = 1,
+        maxBytes = 64
+      )
+      if probeRead.status == frsContentUnavailable:
+        recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope, "content_unavailable")
 
   workItems.sort(proc(a, b: CandidateWorkItem): int =
     let t = cmp(a.priorityTier, b.priorityTier)
@@ -552,7 +564,13 @@ proc assembleDecisionContext*(
         )
         continue
       elif initialRead.status != frsOk:
-        recordOmissionOnce(item.fragmentId, "", item.revision, "", $initialRead.status)
+        recordOmissionOnce(
+          item.fragmentId,
+          initialRead.meta.sourceUri,
+          (if initialRead.meta.revision.len > 0: initialRead.meta.revision else: item.revision),
+          initialRead.meta.scope,
+          $initialRead.status
+        )
         continue
 
       let meta = initialRead.meta

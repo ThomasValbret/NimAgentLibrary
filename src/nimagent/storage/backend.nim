@@ -444,6 +444,9 @@ method hasStoredState*(b: StorageBackend): bool {.base.} =
 method fixedSessionId*(b: StorageBackend): string {.base.} =
   ""
 
+method isDurable*(b: StorageBackend): bool {.base.} =
+  false
+
 method close*(b: StorageBackend) {.base.} =
   b.closed = true
 
@@ -1249,6 +1252,9 @@ method fixedSessionId*(b: FileStorageBackend): string =
   if b == nil:
     return ""
   return b.sessionId.strip()
+
+method isDurable*(b: FileStorageBackend): bool =
+  b != nil and b.baseDir.strip().len > 0
 
 method close*(b: FileStorageBackend) =
   acquire(b.writeLock)

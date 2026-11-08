@@ -211,6 +211,11 @@ proc ensureContextTables(store: SqliteContextStore) =
       " USING fts5(version_key UNINDEXED, searchable_text, tokenize='unicode61');"
     )
 
+proc isInMemorySqliteDbPath*(dbPath: string): bool =
+  let trimmed = dbPath.strip()
+  let low = trimmed.toLowerAscii()
+  low == ":memory:" or low.startsWith("file::memory:") or ("mode=memory" in low)
+
 proc newSqliteContextStore*(
   dbPath: string = ":memory:",
   storage: StorageBackend = nil,
@@ -218,18 +223,33 @@ proc newSqliteContextStore*(
   tablePrefix: string = "nimagent_",
   forceDisableFts5: bool = false
 ): SqliteContextStore =
-  ## Opens or creates an opt-in SQLite context index backed by `storage` (defaulting to
-  ## `MemoryStorageBackend` when `storage == nil` so artifact semantics match `AutonomousContextStore`).
+  ## Opens or creates an opt-in SQLite context index.
+  ## Persistent file-backed SQLite databases require an open durable `StorageBackend`
+  ## (`storage != nil and storage.isDurable()`); `:memory:` remains ephemeral.
   let cleanPrefix = validateCtxPrefix(tablePrefix)
-  if dbPath != ":memory:" and dbPath.len > 0:
-    let parent = parentDir(dbPath)
+  let trimmedDbPath = dbPath.strip()
+  if trimmedDbPath.len == 0:
+    raise newException(
+      StorageError,
+      "SqliteContextStore dbPath must not be empty; use ':memory:' for ephemeral mode or a file path paired with a durable StorageBackend."
+    )
+
+  let inMemoryDb = isInMemorySqliteDbPath(trimmedDbPath)
+  if not inMemoryDb:
+    if storage == nil or not storage.isDurable() or storage.closed:
+      raise newException(
+        StorageError,
+        "Persistent SqliteContextStore ('" & trimmedDbPath &
+        "') requires an open durable StorageBackend (e.g., FileStorageBackend); use ':memory:' for ephemeral RAM storage."
+      )
+    let parent = parentDir(trimmedDbPath)
     if parent.len > 0 and not dirExists(parent):
       createDir(parent)
 
   var db: CtxSqliteDb = nil
-  let rc = sqlite3_open(dbPath.cstring, addr db)
+  let rc = sqlite3_open(trimmedDbPath.cstring, addr db)
   if rc != SQLITE_OK or db == nil:
-    let msg = sqlErr(db, "Failed to open SqliteContextStore '" & dbPath & "'")
+    let msg = sqlErr(db, "Failed to open SqliteContextStore '" & trimmedDbPath & "'")
     if db != nil:
       discard sqlite3_close(db)
     raise newException(StorageError, msg)
@@ -238,12 +258,12 @@ proc newSqliteContextStore*(
   let sid =
     if defaultSessionId.strip().len > 0: defaultSessionId.strip()
     elif backend != nil and backend.fixedSessionId().len > 0: backend.fixedSessionId()
-    else: "ctx_session"
+    else: ""
 
   result = SqliteContextStore(
     storage: backend,
     defaultSessionId: sid,
-    dbPath: dbPath,
+    dbPath: trimmedDbPath,
     tablePrefix: cleanPrefix,
     dbHandle: db,
     fts5Enabled: false,
@@ -251,7 +271,7 @@ proc newSqliteContextStore*(
     closed: false
   )
 
-  if dbPath != ":memory:":
+  if not inMemoryDb:
     discard tryExecRaw(db, "PRAGMA journal_mode=WAL;")
   discard tryExecRaw(db, "PRAGMA synchronous=NORMAL;")
   ensureContextTables(result)
@@ -267,14 +287,26 @@ proc ensureOpen(store: SqliteContextStore) =
   if store == nil or store.closed or store.dbHandle == nil:
     raise newException(StorageError, "SqliteContextStore is closed or uninitialized.")
 
-proc readPayloadInternal(store: SqliteContextStore, meta: EvidenceFragmentMeta, inlineFallback: string): string =
-  if meta.artifactId.len > 0 and store.storage != nil and store.storage.hasArtifact(meta.artifactId):
-    return store.storage.getArtifactRaw(meta.artifactId)
-  return inlineFallback
+proc tryReadSqlitePayload(
+  store: SqliteContextStore,
+  meta: EvidenceFragmentMeta,
+  inlinePayload: string
+): tuple[ok: bool, content: string, reason: string] =
+  tryReadRawPayload(
+    storage = store.storage,
+    meta = meta,
+    hasInlinePayload = (store.storage == nil),
+    inlinePayload = inlinePayload
+  )
 
-proc syncCatalogArtifactInternal(store: SqliteContextStore) =
+proc syncCatalogArtifactInternal(store: SqliteContextStore, catalogSessionId: string = "") =
   if store.storage == nil:
     return
+  let catSid =
+    if catalogSessionId.len > 0: catalogSessionId
+    elif store.defaultSessionId.len > 0: store.defaultSessionId
+    elif store.storage.fixedSessionId().len > 0: store.storage.fixedSessionId()
+    else: "ctx_session"
   let fragTbl = fragmentsTable(store.tablePrefix)
   let revTbl = revisionsTable(store.tablePrefix)
   let fRows = queryRows(
@@ -307,7 +339,7 @@ proc syncCatalogArtifactInternal(store: SqliteContextStore) =
     "latestKeyBySource": jLatestKey
   }
   discard store.storage.putArtifact(
-    sessionId = store.defaultSessionId,
+    sessionId = catSid,
     runId = "ctx_catalog",
     actionId = "ctx_catalog_sync",
     toolName = "context_catalog",
@@ -319,14 +351,17 @@ proc syncCatalogArtifactInternal(store: SqliteContextStore) =
 proc upsertSqliteIndexRow(
   store: SqliteContextStore,
   meta: EvidenceFragmentMeta,
-  effectiveContent: string
+  effectiveContent: string,
+  contentAvailable: bool = true
 ) =
   let fragTbl = fragmentsTable(store.tablePrefix)
-  let revTbl = revisionsTable(store.tablePrefix)
   let ftsTbl = ftsTable(store.tablePrefix)
   let vKey = fragmentVersionKey(meta.fragmentId, meta.revision)
   let searchable =
-    meta.fragmentId & " " & meta.sourceUri & " " & meta.symbols.join(" ") & "\n" & effectiveContent
+    if contentAvailable:
+      meta.fragmentId & " " & meta.sourceUri & " " & meta.symbols.join(" ") & "\n" & effectiveContent
+    else:
+      ""
   let inlinePayload = if store.storage == nil: effectiveContent else: ""
 
   # Check whether `version_key` already exists so `seq_order` is preserved on update
@@ -376,13 +411,12 @@ proc upsertSqliteIndexRow(
 
   if store.fts5Enabled:
     execPrepared(store.dbHandle, "DELETE FROM " & ftsTbl & " WHERE version_key = ?;", [vKey])
-    execPrepared(
-      store.dbHandle,
-      "INSERT INTO " & ftsTbl & " (version_key, searchable_text) VALUES (?, ?);",
-      [vKey, searchable]
-    )
-
-  discard revTbl
+    if contentAvailable:
+      execPrepared(
+        store.dbHandle,
+        "INSERT INTO " & ftsTbl & " (version_key, searchable_text) VALUES (?, ?);",
+        [vKey, searchable]
+      )
 
 method storeProfileName*(store: SqliteContextStore): string =
   if store != nil and store.fts5Enabled: "sdk_sqlite_fts5"
@@ -400,66 +434,80 @@ method putFragment*(
   artifactId: string = "",
   dataSubject: string = "",
   symbols: seq[string] = @[],
+  subjectRevision: string = "",
   sessionId: string = "",
   ledger: EvidenceLedger = nil,
   session: Session = nil
 ): EvidenceFragmentMeta =
   store.ensureOpen()
-  let cleanFragId = fragmentId.strip()
-  let cleanSource = sourceUri.strip()
-  let digest = computeContentSha256(content)
-  let effRev = if revision.strip().len > 0: revision.strip() else: digest[0 ..< 16]
-  let effSid = if sessionId.strip().len > 0: sessionId.strip() else: store.defaultSessionId
-
-  var effArtifactId = artifactId.strip()
-  var effectiveContent = content
-  if effArtifactId.len > 0 and store.storage != nil and store.storage.hasArtifact(effArtifactId):
-    if effectiveContent.len == 0:
-      effectiveContent = store.storage.getArtifactRaw(effArtifactId)
-  elif store.storage != nil:
-    let prefId =
-      "ctx_" & sanitizeArtifactSlug(cleanFragId) & "_" &
-      sanitizeArtifactSlug(effRev)[0 ..< min(12, sanitizeArtifactSlug(effRev).len)]
-    let artMeta = store.storage.putArtifact(
-      sessionId = effSid,
-      runId = "ctx_store",
-      actionId = (if producerActionId.len > 0: producerActionId else: "ctx_put"),
-      toolName = "context_fragment",
-      rawContent = effectiveContent,
-      status = "ok",
-      preferredArtifactId = prefId
-    )
-    effArtifactId = artMeta.artifactId
-    if session != nil:
-      session.registerArtifact(effArtifactId)
-
-  let lines = splitNormalizedLines(effectiveContent)
-  var meta = EvidenceFragmentMeta(
-    fragmentId: cleanFragId,
-    sourceUri: cleanSource,
-    sourceKind: sourceKind,
-    revision: effRev,
-    scope: scope.strip(),
-    dataSubject: dataSubject.strip(),
-    producerActionId: producerActionId.strip(),
-    artifactId: effArtifactId,
-    range: FragmentRange(
-      startLine: (if lines.len > 0: 1 else: 0),
-      endLine: lines.len,
-      totalLines: lines.len,
-      byteOffset: 0,
-      byteLen: effectiveContent.len,
-      totalBytes: effectiveContent.len,
-      hasMore: false
-    ),
-    contentSha256: computeContentSha256(effectiveContent),
-    symbols: symbols,
-    supersededByRevision: "",
-    createdAtMs: nowUnixMs()
+  let prep = prepareFragmentPutCandidate(
+    store = store,
+    fragmentId = fragmentId,
+    sourceUri = sourceUri,
+    revision = revision,
+    scope = scope,
+    content = content,
+    sourceKind = sourceKind,
+    producerActionId = producerActionId,
+    artifactId = artifactId,
+    dataSubject = dataSubject,
+    symbols = symbols,
+    subjectRevision = subjectRevision,
+    sessionId = sessionId,
+    ledger = ledger,
+    session = session
   )
 
   let fragTbl = fragmentsTable(store.tablePrefix)
   let revTbl = revisionsTable(store.tablePrefix)
+  let existingRows = queryRows(
+    store.dbHandle,
+    "SELECT meta_json, inline_payload FROM " & fragTbl & " WHERE version_key = ?;",
+    [prep.vKey],
+    2
+  )
+  if existingRows.len > 0:
+    let existingMeta = fragmentMetaFromJson(parseJson(existingRows[0][0]))
+    validateFragmentIdentityCompatible(
+      existingMeta,
+      prep.candidateMeta,
+      checkExplicitArtifactId = (prep.explicitArtifactId.len > 0)
+    )
+    let existingPayload = store.tryReadSqlitePayload(existingMeta, existingRows[0][1])
+    if existingPayload.ok and existingPayload.content != prep.effectiveContent:
+      raiseEvidenceConflict(
+        eckContentMismatch,
+        existingMeta.fragmentId,
+        existingMeta.revision,
+        existingMeta.sourceUri,
+        "Evidence conflict on '" & prep.vKey & "': stored payload bytes differ from candidate."
+      )
+    if ledger != nil and not ledger.fragmentsByKey.hasKey(prep.vKey):
+      let curLatest = store.latestRevision(existingMeta.sourceUri)
+      if curLatest.isNone or curLatest.get() == existingMeta.revision:
+        discard ledger.observeSourceRevision(existingMeta, session = session)
+    return existingMeta
+
+  var meta = prep.candidateMeta
+  if meta.artifactId.len == 0 and store.storage != nil:
+    let prefId = buildFragmentArtifactId(meta.fragmentId, meta.revision)
+    let artMeta = store.storage.putArtifact(
+      sessionId = prep.effectiveSessionId,
+      runId = "ctx_store",
+      actionId = (if meta.producerActionId.len > 0: meta.producerActionId else: "ctx_put"),
+      toolName = "context_fragment",
+      rawContent = prep.effectiveContent,
+      status = "ok",
+      preferredArtifactId = prefId
+    )
+    meta.artifactId = artMeta.artifactId
+    if session != nil:
+      session.registerArtifact(meta.artifactId)
+  elif meta.artifactId.len > 0 and session != nil:
+    session.registerArtifact(meta.artifactId)
+
+  let cleanSource = meta.sourceUri
+  let effRev = meta.revision
   let prevRows = queryRows(
     store.dbHandle,
     "SELECT latest_revision FROM " & revTbl & " WHERE source_uri = ?;",
@@ -485,14 +533,15 @@ method putFragment*(
         [effRev, $fragmentMetaToJson(oldMeta), r[0]]
       )
 
-  let vKey = fragmentVersionKey(cleanFragId, effRev)
-  store.upsertSqliteIndexRow(meta, effectiveContent)
+  if store.defaultSessionId.len == 0:
+    store.defaultSessionId = prep.effectiveSessionId
+  store.upsertSqliteIndexRow(meta, prep.effectiveContent, contentAvailable = true)
   execPrepared(
     store.dbHandle,
     "INSERT OR REPLACE INTO " & revTbl & " (source_uri, latest_revision, latest_version_key) VALUES (?, ?, ?);",
-    [cleanSource, effRev, vKey]
+    [cleanSource, effRev, prep.vKey]
   )
-  store.syncCatalogArtifactInternal()
+  store.syncCatalogArtifactInternal(prep.effectiveSessionId)
 
   if ledger != nil:
     discard ledger.observeSourceRevision(meta, session = session)
@@ -588,9 +637,16 @@ method getFragment*(
       denialReason: "Scope '" & meta.scope & "' for '" & meta.sourceUri & "' is outside allowed scopes."
     )
 
-  let raw = store.readPayloadInternal(meta, chosenRow[2])
+  let payloadRes = store.tryReadSqlitePayload(meta, chosenRow[2])
+  if not payloadRes.ok:
+    return FragmentReadResult(
+      status: frsContentUnavailable,
+      meta: meta,
+      denialReason: payloadRes.reason
+    )
+
   let sliced = sliceLinesBounded(
-    fullText = raw,
+    fullText = payloadRes.content,
     startLine = startLine,
     maxLines = maxLines,
     maxBytes = maxBytes
@@ -684,8 +740,10 @@ method searchCandidates*(
     let isCurrent = (meta.revision == latestRev)
     if not isCurrent and not query.includeHistoricalRevisions:
       continue
-    let raw = store.readPayloadInternal(meta, r[2])
-    let hitOpt = scoreFragmentAgainstQuery(meta, raw, query, isCurrent)
+    let payloadRes = store.tryReadSqlitePayload(meta, r[2])
+    if not payloadRes.ok:
+      continue
+    let hitOpt = scoreFragmentAgainstQuery(meta, payloadRes.content, query, isCurrent)
     if hitOpt.isSome:
       result.add(hitOpt.get())
 
@@ -718,8 +776,8 @@ method rebuildIndex*(store: SqliteContextStore) =
       for item in node["fragments"]:
         let m = fragmentMetaFromJson(item)
         if m.fragmentId.len > 0:
-          let raw = store.readPayloadInternal(m, "")
-          store.upsertSqliteIndexRow(m, raw)
+          let payloadRes = store.tryReadSqlitePayload(m, "")
+          store.upsertSqliteIndexRow(m, payloadRes.content, contentAvailable = payloadRes.ok)
 
     if node.hasKey("latestRevBySource") and node["latestRevBySource"].kind == JObject:
       let keyObj =
@@ -746,5 +804,5 @@ method rebuildIndex*(store: SqliteContextStore) =
     )
     for r in rows:
       let m = fragmentMetaFromJson(parseJson(r[0]))
-      let raw = store.readPayloadInternal(m, r[1])
-      store.upsertSqliteIndexRow(m, raw)
+      let payloadRes = store.tryReadSqlitePayload(m, r[1])
+      store.upsertSqliteIndexRow(m, payloadRes.content, contentAvailable = payloadRes.ok)
