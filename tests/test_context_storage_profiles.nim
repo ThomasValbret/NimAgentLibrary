@@ -847,6 +847,155 @@ block testPersistentSqliteDurabilityAndMissingArtifactContract:
     "Bloquant B.4: Genuinely empty fragment returns ok with empty string and empty-bytes SHA-256, strictly distinct from content_unavailable"
   )
 
+# -----------------------------------------------------------------------------
+# 8. Regression: `plain-mode=memory.sqlite` must NOT bypass durable backend rule
+# -----------------------------------------------------------------------------
+block:
+  let dirPlain = makeTempDir("sql_plain_mode_memory")
+  defer: removeDir(dirPlain)
+
+  let plainDbPath = dirPlain / "plain-mode=memory.sqlite"
+  var rejectedNil = false
+  try:
+    let stBad = newSqliteContextStore(dbPath = plainDbPath)
+    stBad.close()
+  except StorageError:
+    rejectedNil = true
+  let noFileAfterNilAttempt = not fileExists(plainDbPath)
+
+  # Clean up if the buggy pre-fix code created `plain-mode=memory.sqlite` so we can also test RAM backend!
+  if fileExists(plainDbPath):
+    removeFile(plainDbPath)
+  for suffix in ["-wal", "-shm"]:
+    if fileExists(plainDbPath & suffix):
+      removeFile(plainDbPath & suffix)
+
+  let ramB = newMemoryStorageBackend()
+  defer: ramB.close()
+  var rejectedRam = false
+  try:
+    let stBadRam = newSqliteContextStore(dbPath = plainDbPath, storage = ramB)
+    stBadRam.close()
+  except StorageError:
+    rejectedRam = true
+  let noFileAfterRamAttempt = not fileExists(plainDbPath)
+
+  if fileExists(plainDbPath):
+    removeFile(plainDbPath)
+  for suffix in ["-wal", "-shm"]:
+    if fileExists(plainDbPath & suffix):
+      removeFile(plainDbPath & suffix)
+
+  # Also reject non-exact `:MEMORY:` and `file::memory:` strings without a durable backend before creating files
+  let prevCwd = getCurrentDir()
+  setCurrentDir(dirPlain)
+  var rejectedUpperMem = false
+  var noFileAfterUpperAttempt = false
+  var rejectedUriPrefix = false
+  var noFileAfterUriAttempt = false
+  try:
+    try:
+      let stUpper = newSqliteContextStore(dbPath = ":MEMORY:")
+      stUpper.close()
+    except StorageError:
+      rejectedUpperMem = true
+    noFileAfterUpperAttempt = not fileExists(dirPlain / ":MEMORY:")
+    if fileExists(dirPlain / ":MEMORY:"):
+      removeFile(dirPlain / ":MEMORY:")
+
+    try:
+      let stUri = newSqliteContextStore(dbPath = "file::memory:?cache=shared")
+      stUri.close()
+    except StorageError:
+      rejectedUriPrefix = true
+    noFileAfterUriAttempt = not fileExists(dirPlain / "file::memory:?cache=shared")
+    if fileExists(dirPlain / "file::memory:?cache=shared"):
+      removeFile(dirPlain / "file::memory:?cache=shared")
+  finally:
+    setCurrentDir(prevCwd)
+
+  check(
+    rejectedNil and
+    noFileAfterNilAttempt and
+    rejectedRam and
+    noFileAfterRamAttempt and
+    rejectedUpperMem and
+    noFileAfterUpperAttempt and
+    rejectedUriPrefix and
+    noFileAfterUriAttempt,
+    "SqliteContextStore rejects 'plain-mode=memory.sqlite' (and non-exact ':memory:') without durable backend BEFORE creating any file"
+  )
+
+  # Verify the 3 preserved guarantees alongside exact `:memory:` classification:
+  # (a) Exact `:memory:` remains usable without durable backend
+  let exactEph = newSqliteContextStore(dbPath = ":memory:")
+  discard exactEph.putFragment(
+    fragmentId = "doc:eph_exact",
+    sourceUri = "eph/exact.md",
+    revision = "v1",
+    scope = "eph",
+    content = "EPHEMERAL_EXACT_OK",
+    sourceKind = eskDocument
+  )
+  let exactEphRead = exactEph.getFragment("doc:eph_exact", allowedScopes = @["eph"])
+  exactEph.close()
+
+  # (b) `plain-mode=memory.sqlite` paired with durable `FileStorageBackend` persists bytes & SHA-256 across reopen
+  let stDur1 = newFileStorageBackend(dirPlain / "storage", sessionId = "plain_mode_dur_sess")
+  let sqlDur1 = newSqliteContextStore(dbPath = plainDbPath, storage = stDur1)
+  let expectedPayload = "PLAIN_MODE_FILE_DURABLE_PAYLOAD=42\nSECOND_LINE=99"
+  let expectedSha = computeContentSha256(expectedPayload)
+  let writtenMeta = sqlDur1.putFragment(
+    fragmentId = "doc:plain_file",
+    sourceUri = "ops/plain_file.md",
+    revision = "rev_p1",
+    scope = "ops",
+    content = expectedPayload,
+    sourceKind = eskDocument
+  )
+  sqlDur1.close()
+  stDur1.close()
+
+  let stDur2 = newFileStorageBackend(dirPlain / "storage", sessionId = "plain_mode_dur_sess")
+  let sqlDur2 = newSqliteContextStore(dbPath = plainDbPath, storage = stDur2)
+  let reopenedRead = sqlDur2.getFragment("doc:plain_file", revision = "rev_p1", allowedScopes = @["ops"])
+  let reopenedArtMeta = stDur2.getArtifactMeta(writtenMeta.artifactId)
+  let rawReopenedBytes =
+    if reopenedArtMeta.isSome and fileExists(reopenedArtMeta.get().filePath):
+      readFile(reopenedArtMeta.get().filePath)
+    else:
+      ""
+  sqlDur2.close()
+  stDur2.close()
+
+  # (c) Missing backing artifact returns `content_unavailable`
+  let stLoss = newFileStorageBackend(dirPlain / "storage", sessionId = "plain_mode_dur_sess")
+  let artMetaOpt = stLoss.getArtifactMeta(writtenMeta.artifactId)
+  if artMetaOpt.isSome:
+    let blobP = artMetaOpt.get().filePath
+    let metaP = parentDir(blobP) / (writtenMeta.artifactId & ".meta.json")
+    if fileExists(blobP): removeFile(blobP)
+    if fileExists(metaP): removeFile(metaP)
+  stLoss.close()
+
+  let stDur3 = newFileStorageBackend(dirPlain / "storage", sessionId = "plain_mode_dur_sess")
+  let sqlDur3 = newSqliteContextStore(dbPath = plainDbPath, storage = stDur3)
+  let missingRead = sqlDur3.getFragment("doc:plain_file", revision = "rev_p1", allowedScopes = @["ops"])
+  sqlDur3.close()
+  stDur3.close()
+
+  check(
+    exactEphRead.status == frsOk and
+    exactEphRead.content == "EPHEMERAL_EXACT_OK" and
+    reopenedRead.status == frsOk and
+    reopenedRead.content == expectedPayload and
+    rawReopenedBytes == expectedPayload and
+    reopenedRead.meta.contentSha256 == expectedSha and
+    missingRead.status == frsContentUnavailable and
+    $missingRead.status == "content_unavailable",
+    "SqliteContextStore preserves ':memory:', durable reopen bytes/SHA-256, and 'content_unavailable' on missing artifact"
+  )
+
 echo "\nResults: ", passed, " passed, ", failed, " failed."
 if failed > 0:
   quit(1)
