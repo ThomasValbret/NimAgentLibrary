@@ -2538,6 +2538,11 @@ proc buildProposalPrompt*(
     sourceContext & "\n" &
     toolDirective
 
+proc computeDiagnosticCaptureRevision*(rawBytes: string): string =
+  ## Computes a deterministic capture-level revision (`cap:<sha256_16>`) from actual command
+  ## output bytes, distinct from the tested source fingerprint (`subjectRevision`).
+  "cap:" & computeContentSha256(rawBytes)[0 ..< 16]
+
 proc buildCodeZeroProposalContext*(
   policy: CodeZeroPolicy,
   view: TaskStateView
@@ -2571,24 +2576,31 @@ proc buildCodeZeroProposalContext*(
     view.getObservationStr("current_source_fingerprint", "repro_v1")
   )
 
+  let hasBackingArtifact =
+    reproArtId.len > 0 and policy.contextStore.storage != nil and
+    policy.contextStore.storage.hasArtifact(reproArtId)
   var diagRaw = ""
-  if reproArtId.len == 0 or policy.contextStore.storage == nil or
-     not policy.contextStore.storage.hasArtifact(reproArtId):
+  var diagBytesForRev = ""
+  if hasBackingArtifact:
+    diagBytesForRev = policy.contextStore.storage.getArtifactRaw(reproArtId)
+  else:
     if reproLogRel.len > 0 and mandate.runDir.len > 0 and fileExists(mandate.runDir / reproLogRel):
       diagRaw = readFile(mandate.runDir / reproLogRel)
     else:
       diagRaw = reproDiag
+    diagBytesForRev = diagRaw
 
-  if reproArtId.len > 0 or diagRaw.len > 0:
+  if hasBackingArtifact or diagRaw.len > 0:
     let diagMeta = policy.contextStore.putFragment(
       fragmentId = "diag:reproduce_defect",
-      sourceUri = (if reproLogRel.len > 0: reproLogRel else: "diagnostic/reproduce_defect"),
-      revision = (if reproFp.len > 0: reproFp else: "repro_v1"),
+      sourceUri = "diagnostic/reproduce_defect",
+      revision = computeDiagnosticCaptureRevision(diagBytesForRev),
       scope = "diagnostic",
-      content = diagRaw,
+      content = (if hasBackingArtifact: "" else: diagRaw),
       sourceKind = eskDiagnosticLog,
       producerActionId = reproActId,
-      artifactId = reproArtId,
+      artifactId = (if hasBackingArtifact: reproArtId else: ""),
+      subjectRevision = reproFp,
       ledger = policy.evidenceLedger,
       session = policy.session
     )
@@ -2919,17 +2931,22 @@ proc recordInvestigationAttemptInContext(
       listedAlready = true
       let modArr = payload{"modifiableFiles"}
       let readArr = payload{"readableOnlyFiles"}
-      let listingText = pretty(payload)
-      let rev = sha256Hex(listingText)[0 ..< 12]
+      let hasArt =
+        att.artifactId.len > 0 and policy.contextStore.storage != nil and
+        policy.contextStore.storage.hasArtifact(att.artifactId)
+      let rawBytes =
+        if hasArt: policy.contextStore.storage.getArtifactRaw(att.artifactId)
+        else: pretty(payload)
       let meta = policy.contextStore.putFragment(
         fragmentId = "tool:listAuthorizedFiles",
         sourceUri = "worktree/authorized_files",
-        revision = rev,
+        revision = computeDiagnosticCaptureRevision(rawBytes),
         scope = "readable",
-        content = listingText,
+        content = (if hasArt: "" else: rawBytes),
         sourceKind = eskToolOutput,
         producerActionId = att.actionId,
-        artifactId = att.artifactId,
+        artifactId = (if hasArt: att.artifactId else: ""),
+        subjectRevision = view.getObservationStr("current_source_fingerprint", ""),
         ledger = policy.evidenceLedger,
         session = policy.session
       )
@@ -2941,17 +2958,22 @@ proc recordInvestigationAttemptInContext(
       )
     of "searchWorktree":
       let pat = payload{"query"}.getStr(payload{"pattern"}.getStr(""))
-      let searchText = pretty(payload)
-      let rev = sha256Hex(searchText)[0 ..< 12]
+      let hasArt =
+        att.artifactId.len > 0 and policy.contextStore.storage != nil and
+        policy.contextStore.storage.hasArtifact(att.artifactId)
+      let rawBytes =
+        if hasArt: policy.contextStore.storage.getArtifactRaw(att.artifactId)
+        else: pretty(payload)
       let meta = policy.contextStore.putFragment(
         fragmentId = "tool:searchWorktree:" & $turnsUsed,
-        sourceUri = "search/" & pat,
-        revision = rev,
+        sourceUri = "search/" & (if pat.strip().len > 0: pat.strip() else: "query"),
+        revision = computeDiagnosticCaptureRevision(rawBytes),
         scope = "readable",
-        content = searchText,
+        content = (if hasArt: "" else: rawBytes),
         sourceKind = eskToolOutput,
         producerActionId = att.actionId,
-        artifactId = att.artifactId,
+        artifactId = (if hasArt: att.artifactId else: ""),
+        subjectRevision = view.getObservationStr("current_source_fingerprint", ""),
         ledger = policy.evidenceLedger,
         session = policy.session
       )
@@ -2964,13 +2986,14 @@ proc recordInvestigationAttemptInContext(
       let contentText = payload{"content"}.getStr(att.rawOutput)
       let meta = policy.contextStore.putFragment(
         fragmentId = "tool:fragment_slice:" & $turnsUsed,
-        sourceUri = fid,
-        revision = frev,
+        sourceUri = "tool/fragment_slice/" & $turnsUsed,
+        revision = computeDiagnosticCaptureRevision(contentText),
         scope = "diagnostic",
         content = contentText,
         sourceKind = eskToolOutput,
         producerActionId = att.actionId,
-        artifactId = att.artifactId,
+        artifactId = "",
+        subjectRevision = frev,
         ledger = policy.evidenceLedger,
         session = policy.session
       )
@@ -3284,14 +3307,16 @@ method decide*(policy: CodeZeroPolicy, procedure: Procedure, view: TaskStateView
               for it in view.observations["prior_failed_attempts"]:
                 priorArr.add(it)
             priorArr.add(%feedback)
+            let applyFp = view.getObservationStr("current_source_fingerprint", "base")
             let diagMeta = policy.contextStore.putFragment(
               fragmentId = "diag:apply_failure_" & $proposalsUsed,
               sourceUri = "diagnostic/apply_failure_" & $proposalsUsed,
-              revision = view.getObservationStr("current_source_fingerprint", "base"),
+              revision = computeDiagnosticCaptureRevision(feedback),
               scope = "diagnostic",
               content = feedback,
               sourceKind = eskDiagnosticLog,
               producerActionId = unvApply.get().actionId,
+              subjectRevision = applyFp,
               ledger = policy.evidenceLedger,
               session = policy.session
             )
@@ -3495,11 +3520,12 @@ method decide*(policy: CodeZeroPolicy, procedure: Procedure, view: TaskStateView
       let valFragMeta = policy.contextStore.putFragment(
         fragmentId = "diag:validation_failure_" & $proposalsUsed,
         sourceUri = (if primaryFailLogRel.len > 0: primaryFailLogRel else: "validation/failure_" & $proposalsUsed),
-        revision = testedFp,
+        revision = computeDiagnosticCaptureRevision(combinedRedLog),
         scope = "diagnostic",
         content = combinedRedLog,
         sourceKind = eskTestResult,
         artifactId = "", # combinedRedLog embeds exact diff + red output
+        subjectRevision = testedFp,
         ledger = policy.evidenceLedger,
         session = policy.session
       )

@@ -35,6 +35,7 @@ type
     frsRevisionMismatch = "revision_mismatch"
     frsForbiddenScope = "forbidden_scope"
     frsForbiddenDataSubject = "forbidden_data_subject"
+    frsContentUnavailable = "content_unavailable"
 
   FragmentReadResult* = object
     status*: FragmentReadStatus
@@ -354,11 +355,12 @@ method putFragment*(
   artifactId: string = "",
   dataSubject: string = "",
   symbols: seq[string] = @[],
+  subjectRevision: string = "",
   sessionId: string = "",
   ledger: EvidenceLedger = nil,
   session: Session = nil
 ): EvidenceFragmentMeta {.base.} =
-  raise newException( Defect, "putFragment not implemented on abstract ContextFragmentStore")
+  raise newException(Defect, "putFragment not implemented on abstract ContextFragmentStore")
 
 method getFragment*(
   store: ContextFragmentStore,
@@ -399,7 +401,7 @@ proc newAutonomousContextStore*(
   let sid =
     if defaultSessionId.strip().len > 0: defaultSessionId.strip()
     elif backend != nil and backend.fixedSessionId().len > 0: backend.fixedSessionId()
-    else: "ctx_session"
+    else: ""
   AutonomousContextStore(
     storage: backend,
     defaultSessionId: sid,
@@ -411,13 +413,230 @@ proc newAutonomousContextStore*(
     invertedIndex: initTable[string, seq[string]]()
   )
 
-proc readRawPayloadInternal(store: AutonomousContextStore, meta: EvidenceFragmentMeta): string =
+type
+  PreparedFragmentCandidate* = object
+    vKey*: string
+    effectiveSessionId*: string
+    explicitArtifactId*: string
+    effectiveContent*: string
+    candidateMeta*: EvidenceFragmentMeta
+
+proc buildFragmentArtifactId*(fragmentId, revision: string): string =
+  let vKey = fragmentVersionKey(fragmentId, revision)
+  let keyHash = computeContentSha256(vKey)[0 ..< 16]
+  let idSlug = sanitizeArtifactSlug(fragmentId)
+  let revSlug = sanitizeArtifactSlug(revision)
+  "ctx_" &
+    idSlug[0 ..< min(24, idSlug.len)] & "_" &
+    revSlug[0 ..< min(12, revSlug.len)] & "_" &
+    keyHash
+
+proc tryReadRawPayload*(
+  storage: StorageBackend,
+  meta: EvidenceFragmentMeta,
+  hasInlinePayload: bool,
+  inlinePayload: string
+): tuple[ok: bool, content: string, reason: string] =
+  ## Distinguishes a genuinely empty fragment (`ok = true, content = ""`, verified by SHA-256)
+  ## from a missing, unreadable, or corrupted backing artifact (`ok = false` -> `frsContentUnavailable`).
+  if meta.artifactId.len > 0:
+    if storage == nil:
+      return (false, "", "Backing storage is unavailable for artifact '" & meta.artifactId & "'.")
+    if not storage.hasArtifact(meta.artifactId):
+      return (false, "", "Referenced artifact '" & meta.artifactId & "' is missing from storage.")
+    var raw = ""
+    try:
+      raw = storage.getArtifactRaw(meta.artifactId)
+    except CatchableError as e:
+      return (false, "", "Referenced artifact '" & meta.artifactId & "' could not be read: " & e.msg)
+    if meta.contentSha256.len > 0 and computeContentSha256(raw) != meta.contentSha256:
+      return (false, "", "Referenced artifact '" & meta.artifactId & "' failed SHA-256 integrity verification.")
+    return (true, raw, "")
+
+  if not hasInlinePayload:
+    return (
+      false,
+      "",
+      "Inline payload is unavailable for fragment '" & meta.fragmentId & "@" & meta.revision & "'."
+    )
+  if meta.contentSha256.len > 0 and computeContentSha256(inlinePayload) != meta.contentSha256:
+    return (
+      false,
+      "",
+      "Inline payload failed SHA-256 integrity verification for '" & meta.fragmentId & "@" & meta.revision & "'."
+    )
+  return (true, inlinePayload, "")
+
+proc prepareFragmentPutCandidate*(
+  store: ContextFragmentStore,
+  fragmentId: string,
+  sourceUri: string,
+  revision: string,
+  scope: string,
+  content: string,
+  sourceKind: EvidenceSourceKind,
+  producerActionId: string,
+  artifactId: string,
+  dataSubject: string,
+  symbols: seq[string],
+  subjectRevision: string,
+  sessionId: string,
+  ledger: EvidenceLedger,
+  session: Session
+): PreparedFragmentCandidate =
+  ## Performs all pre-mutation identity, session-coherence, and existing-artifact validations
+  ## shared across `AutonomousContextStore` and `SqliteContextStore`.
+  let cleanFragId = fragmentId.strip()
+  let cleanSource = sourceUri.strip()
+  let cleanScope = scope.strip()
+  let cleanDataSubject = dataSubject.strip()
+  let cleanSubjRev = subjectRevision.strip()
+  let cleanProducer = producerActionId.strip()
+  let explicitArtId = artifactId.strip()
+  let reqRev = revision.strip()
+
+  if cleanFragId.len == 0 or cleanSource.len == 0 or cleanScope.len == 0:
+    raiseEvidenceConflict(
+      eckInvalidIdentity,
+      cleanFragId,
+      reqRev,
+      cleanSource,
+      "Fragment registration requires non-empty fragmentId, sourceUri, and scope."
+    )
+
+  let reqSid = sessionId.strip()
+  if session != nil and session.sessionId.strip().len > 0 and reqSid.len > 0 and
+     reqSid != session.sessionId.strip():
+    raiseEvidenceConflict(
+      eckSessionMismatch,
+      cleanFragId,
+      reqRev,
+      cleanSource,
+      "Session mismatch between sessionId '" & reqSid & "' and Session '" & session.sessionId & "'."
+    )
+
+  let effSid =
+    if reqSid.len > 0: reqSid
+    elif session != nil and session.sessionId.strip().len > 0: session.sessionId.strip()
+    elif store.defaultSessionId.len > 0: store.defaultSessionId
+    elif store.storage != nil and store.storage.fixedSessionId().len > 0: store.storage.fixedSessionId()
+    else: "ctx_session"
+
+  if store.defaultSessionId.len > 0 and effSid != store.defaultSessionId:
+    raiseEvidenceConflict(
+      eckSessionMismatch,
+      cleanFragId,
+      reqRev,
+      cleanSource,
+      "Session '" & effSid & "' conflicts with ContextFragmentStore defaultSessionId '" & store.defaultSessionId & "'."
+    )
+
+  if store.storage != nil:
+    let fixedSid = store.storage.fixedSessionId()
+    if fixedSid.len > 0 and effSid.len > 0 and fixedSid != effSid:
+      raiseEvidenceConflict(
+        eckSessionMismatch,
+        cleanFragId,
+        reqRev,
+        cleanSource,
+        "Session '" & effSid & "' conflicts with StorageBackend session '" & fixedSid & "'."
+      )
+
+  var effectiveContent = content
+  if explicitArtId.len > 0:
+    if store.storage == nil or not store.storage.hasArtifact(explicitArtId):
+      raiseEvidenceConflict(
+        eckArtifactMissing,
+        cleanFragId,
+        reqRev,
+        cleanSource,
+        "Referenced artifact '" & explicitArtId & "' does not exist in StorageBackend."
+      )
+    let artMetaOpt = store.storage.getArtifactMeta(explicitArtId)
+    if artMetaOpt.isSome:
+      let artSid = artMetaOpt.get().sessionId.strip()
+      if artSid.len > 0 and effSid.len > 0 and artSid != effSid:
+        raiseEvidenceConflict(
+          eckSessionMismatch,
+          cleanFragId,
+          reqRev,
+          cleanSource,
+          "Referenced artifact '" & explicitArtId & "' belongs to session '" &
+          artSid & "' (expected '" & effSid & "')."
+        )
+    var artBytes = ""
+    try:
+      artBytes = store.storage.getArtifactRaw(explicitArtId)
+    except CatchableError as e:
+      raiseEvidenceConflict(
+        eckArtifactMissing,
+        cleanFragId,
+        reqRev,
+        cleanSource,
+        "Referenced artifact '" & explicitArtId & "' could not be read: " & e.msg
+      )
+    if content.len > 0 and content != artBytes:
+      raiseEvidenceConflict(
+        eckArtifactContentMismatch,
+        cleanFragId,
+        reqRev,
+        cleanSource,
+        "Inline content mismatches bytes of referenced artifact '" & explicitArtId & "'."
+      )
+    effectiveContent = artBytes
+
+  let digest = computeContentSha256(effectiveContent)
+  let effRev = if reqRev.len > 0: reqRev else: digest[0 ..< 16]
+  let lines = splitNormalizedLines(effectiveContent)
+  let candidateMeta = EvidenceFragmentMeta(
+    fragmentId: cleanFragId,
+    sourceUri: cleanSource,
+    sourceKind: sourceKind,
+    revision: effRev,
+    scope: cleanScope,
+    dataSubject: cleanDataSubject,
+    producerActionId: cleanProducer,
+    artifactId: explicitArtId,
+    range: FragmentRange(
+      startLine: (if lines.len > 0: 1 else: 0),
+      endLine: lines.len,
+      totalLines: lines.len,
+      byteOffset: 0,
+      byteLen: effectiveContent.len,
+      totalBytes: effectiveContent.len,
+      hasMore: false
+    ),
+    contentSha256: digest,
+    symbols: symbols,
+    subjectRevision: cleanSubjRev,
+    supersededByRevision: "",
+    createdAtMs: nowUnixMs()
+  )
+
+  let vKey = fragmentVersionKey(cleanFragId, effRev)
+  if ledger != nil and ledger.fragmentsByKey.hasKey(vKey):
+    validateFragmentIdentityCompatible(
+      ledger.fragmentsByKey[vKey],
+      candidateMeta,
+      checkExplicitArtifactId = (explicitArtId.len > 0)
+    )
+
+  return PreparedFragmentCandidate(
+    vKey: vKey,
+    effectiveSessionId: effSid,
+    explicitArtifactId: explicitArtId,
+    effectiveContent: effectiveContent,
+    candidateMeta: candidateMeta
+  )
+
+proc tryReadAutonomousPayload(
+  store: AutonomousContextStore,
+  meta: EvidenceFragmentMeta
+): tuple[ok: bool, content: string, reason: string] =
   let key = fragmentVersionKey(meta.fragmentId, meta.revision)
-  if meta.artifactId.len > 0 and store.storage != nil and store.storage.hasArtifact(meta.artifactId):
-    return store.storage.getArtifactRaw(meta.artifactId)
-  if store.inlinePayloads.hasKey(key):
-    return store.inlinePayloads[key]
-  return ""
+  let hasInline = store.inlinePayloads.hasKey(key)
+  let inlineVal = if hasInline: store.inlinePayloads[key] else: ""
+  tryReadRawPayload(store.storage, meta, hasInline, inlineVal)
 
 proc indexFragmentTokensInternal(
   store: AutonomousContextStore,
@@ -433,9 +652,14 @@ proc indexFragmentTokensInternal(
       bucket.add(key)
     store.invertedIndex[tok] = bucket
 
-proc persistCatalogInternal(store: AutonomousContextStore) =
+proc persistCatalogInternal(store: AutonomousContextStore, catalogSessionId: string = "") =
   if store.storage == nil:
     return
+  let catSid =
+    if catalogSessionId.len > 0: catalogSessionId
+    elif store.defaultSessionId.len > 0: store.defaultSessionId
+    elif store.storage.fixedSessionId().len > 0: store.storage.fixedSessionId()
+    else: "ctx_session"
   var jFrags = newJArray()
   for _, m in store.fragmentsByKey.pairs:
     jFrags.add(fragmentMetaToJson(m))
@@ -452,7 +676,7 @@ proc persistCatalogInternal(store: AutonomousContextStore) =
     "latestKeyBySource": jLatestKey
   }
   discard store.storage.putArtifact(
-    sessionId = store.defaultSessionId,
+    sessionId = catSid,
     runId = "ctx_catalog",
     actionId = "ctx_catalog_sync",
     toolName = "context_catalog",
@@ -476,63 +700,71 @@ method putFragment*(
   artifactId: string = "",
   dataSubject: string = "",
   symbols: seq[string] = @[],
+  subjectRevision: string = "",
   sessionId: string = "",
   ledger: EvidenceLedger = nil,
   session: Session = nil
 ): EvidenceFragmentMeta =
-  let cleanFragId = fragmentId.strip()
-  let cleanSource = sourceUri.strip()
-  let digest = computeContentSha256(content)
-  let effRev = if revision.strip().len > 0: revision.strip() else: digest[0 ..< 16]
-  let effSid = if sessionId.strip().len > 0: sessionId.strip() else: store.defaultSessionId
+  let prep = prepareFragmentPutCandidate(
+    store = store,
+    fragmentId = fragmentId,
+    sourceUri = sourceUri,
+    revision = revision,
+    scope = scope,
+    content = content,
+    sourceKind = sourceKind,
+    producerActionId = producerActionId,
+    artifactId = artifactId,
+    dataSubject = dataSubject,
+    symbols = symbols,
+    subjectRevision = subjectRevision,
+    sessionId = sessionId,
+    ledger = ledger,
+    session = session
+  )
 
-  var effArtifactId = artifactId.strip()
-  var effectiveContent = content
-  if effArtifactId.len > 0 and store.storage != nil and store.storage.hasArtifact(effArtifactId):
-    if effectiveContent.len == 0:
-      effectiveContent = store.storage.getArtifactRaw(effArtifactId)
-  elif store.storage != nil:
-    let prefId =
-      "ctx_" & sanitizeArtifactSlug(cleanFragId) & "_" &
-      sanitizeArtifactSlug(effRev)[0 ..< min(12, sanitizeArtifactSlug(effRev).len)]
+  if store.fragmentsByKey.hasKey(prep.vKey):
+    let existingMeta = store.fragmentsByKey[prep.vKey]
+    validateFragmentIdentityCompatible(
+      existingMeta,
+      prep.candidateMeta,
+      checkExplicitArtifactId = (prep.explicitArtifactId.len > 0)
+    )
+    let existingPayload = store.tryReadAutonomousPayload(existingMeta)
+    if existingPayload.ok and existingPayload.content != prep.effectiveContent:
+      raiseEvidenceConflict(
+        eckContentMismatch,
+        existingMeta.fragmentId,
+        existingMeta.revision,
+        existingMeta.sourceUri,
+        "Evidence conflict on '" & prep.vKey & "': stored payload bytes differ from candidate."
+      )
+    if ledger != nil and not ledger.fragmentsByKey.hasKey(prep.vKey):
+      let curLatest = store.latestRevBySource.getOrDefault(existingMeta.sourceUri, "")
+      if curLatest.len == 0 or curLatest == existingMeta.revision:
+        discard ledger.observeSourceRevision(existingMeta, session = session)
+    return existingMeta
+
+  var meta = prep.candidateMeta
+  if meta.artifactId.len == 0 and store.storage != nil:
+    let prefId = buildFragmentArtifactId(meta.fragmentId, meta.revision)
     let artMeta = store.storage.putArtifact(
-      sessionId = effSid,
+      sessionId = prep.effectiveSessionId,
       runId = "ctx_store",
-      actionId = (if producerActionId.len > 0: producerActionId else: "ctx_put"),
+      actionId = (if meta.producerActionId.len > 0: meta.producerActionId else: "ctx_put"),
       toolName = "context_fragment",
-      rawContent = effectiveContent,
+      rawContent = prep.effectiveContent,
       status = "ok",
       preferredArtifactId = prefId
     )
-    effArtifactId = artMeta.artifactId
+    meta.artifactId = artMeta.artifactId
     if session != nil:
-      session.registerArtifact(effArtifactId)
+      session.registerArtifact(meta.artifactId)
+  elif meta.artifactId.len > 0 and session != nil:
+    session.registerArtifact(meta.artifactId)
 
-  let lines = splitNormalizedLines(effectiveContent)
-  var meta = EvidenceFragmentMeta(
-    fragmentId: cleanFragId,
-    sourceUri: cleanSource,
-    sourceKind: sourceKind,
-    revision: effRev,
-    scope: scope.strip(),
-    dataSubject: dataSubject.strip(),
-    producerActionId: producerActionId.strip(),
-    artifactId: effArtifactId,
-    range: FragmentRange(
-      startLine: (if lines.len > 0: 1 else: 0),
-      endLine: lines.len,
-      totalLines: lines.len,
-      byteOffset: 0,
-      byteLen: effectiveContent.len,
-      totalBytes: effectiveContent.len,
-      hasMore: false
-    ),
-    contentSha256: computeContentSha256(effectiveContent),
-    symbols: symbols,
-    supersededByRevision: "",
-    createdAtMs: nowUnixMs()
-  )
-
+  let cleanSource = meta.sourceUri
+  let effRev = meta.revision
   let prevRev = store.latestRevBySource.getOrDefault(cleanSource, "")
   if prevRev.len > 0 and prevRev != effRev:
     var existingKeys: seq[string] = @[]
@@ -544,21 +776,22 @@ method putFragment*(
         oldM.supersededByRevision = effRev
         store.fragmentsByKey[k] = oldM
 
-  let vKey = fragmentVersionKey(cleanFragId, effRev)
-  store.fragmentsByKey[vKey] = meta
+  store.fragmentsByKey[prep.vKey] = meta
   if store.storage == nil:
-    store.inlinePayloads[vKey] = effectiveContent
+    store.inlinePayloads[prep.vKey] = prep.effectiveContent
 
-  var fKeys = store.keysByFragmentId.getOrDefault(cleanFragId, @[])
-  if vKey notin fKeys:
-    fKeys.add(vKey)
-  store.keysByFragmentId[cleanFragId] = fKeys
+  var fKeys = store.keysByFragmentId.getOrDefault(meta.fragmentId, @[])
+  if prep.vKey notin fKeys:
+    fKeys.add(prep.vKey)
+  store.keysByFragmentId[meta.fragmentId] = fKeys
 
   store.latestRevBySource[cleanSource] = effRev
-  store.latestKeyBySource[cleanSource] = vKey
+  store.latestKeyBySource[cleanSource] = prep.vKey
 
-  store.indexFragmentTokensInternal(meta, effectiveContent)
-  store.persistCatalogInternal()
+  if store.defaultSessionId.len == 0:
+    store.defaultSessionId = prep.effectiveSessionId
+  store.indexFragmentTokensInternal(meta, prep.effectiveContent)
+  store.persistCatalogInternal(prep.effectiveSessionId)
 
   if ledger != nil:
     discard ledger.observeSourceRevision(meta, session = session)
@@ -627,9 +860,16 @@ method getFragment*(
       denialReason: "Scope '" & meta.scope & "' for '" & meta.sourceUri & "' is outside allowed scopes."
     )
 
-  let raw = store.readRawPayloadInternal(meta)
+  let payloadRes = store.tryReadAutonomousPayload(meta)
+  if not payloadRes.ok:
+    return FragmentReadResult(
+      status: frsContentUnavailable,
+      meta: meta,
+      denialReason: payloadRes.reason
+    )
+
   let sliced = sliceLinesBounded(
-    fullText = raw,
+    fullText = payloadRes.content,
     startLine = startLine,
     maxLines = maxLines,
     maxBytes = maxBytes
@@ -768,8 +1008,10 @@ method searchCandidates*(
     let isCurrent = (meta.revision == latestRev)
     if not isCurrent and not query.includeHistoricalRevisions:
       continue
-    let raw = store.readRawPayloadInternal(meta)
-    let hitOpt = scoreFragmentAgainstQuery(meta, raw, query, isCurrent)
+    let payloadRes = store.tryReadAutonomousPayload(meta)
+    if not payloadRes.ok:
+      continue
+    let hitOpt = scoreFragmentAgainstQuery(meta, payloadRes.content, query, isCurrent)
     if hitOpt.isSome:
       result.add(hitOpt.get())
 
@@ -814,8 +1056,9 @@ method rebuildIndex*(store: AutonomousContextStore) =
           store.keysByFragmentId[m.fragmentId] = fKeys
 
   for _, meta in store.fragmentsByKey.pairs:
-    let raw = store.readRawPayloadInternal(meta)
-    store.indexFragmentTokensInternal(meta, raw)
+    let payloadRes = store.tryReadAutonomousPayload(meta)
+    if payloadRes.ok:
+      store.indexFragmentTokensInternal(meta, payloadRes.content)
 
 # ── Reusable Pagination Tool Registration (`read_context_fragment`) ──
 

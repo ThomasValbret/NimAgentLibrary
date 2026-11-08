@@ -129,15 +129,16 @@ method generate*(
       ]
     }
   else:
-    if "DR_COLD_SITE_REGION:" in userStr:
-      let regNeedle = "DR_COLD_SITE_REGION:"
-      let regIdx = userStr.find(regNeedle)
+    let firstUntrusted = userStr.find("<untrusted_data ")
+    let regNeedle = "DR_COLD_SITE_REGION:"
+    let regIdx = if firstUntrusted >= 0: userStr.find(regNeedle, firstUntrusted) else: -1
+    if regIdx >= 0:
       var lineEnd = userStr.find('\n', regIdx)
       if lineEnd < 0:
         lineEnd = userStr.len
       let lineExcerpt = userStr[regIdx ..< lineEnd].strip()
       let regVal = lineExcerpt[regNeedle.len .. ^1].strip()
-      let tagIdx = userStr.rfind("<untrusted_data ", 0, regIdx)
+      let tagIdx = userStr.rfind("<untrusted_data ", firstUntrusted, regIdx)
       var fragId = ""
       var srcUri = ""
       var rev = ""

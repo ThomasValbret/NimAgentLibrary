@@ -19,7 +19,7 @@
 
 {.warning[LockLevel]: off.}
 
-import std/[algorithm, json, options, os, sets, strutils, tables]
+import std/[json, options, os, sets, strutils, tables]
 import ../utils/async_compat
 import ../providers/base
 import ../storage/backend
@@ -59,14 +59,6 @@ type
     report*: Option[DeepSynthesisReport]
 
 var boundDeepContexts {.global.} = initTable[uint, DeepAgentContextBinding]()
-
-proc hasUnsafeCorpusRelPath(rel: string): bool =
-  if rel.strip().len == 0 or rel.startsWith("/") or rel.startsWith("\\") or ":" in rel:
-    return true
-  for part in rel.replace('\\', '/').split('/'):
-    if part == ".." or part == "":
-      return true
-  return false
 
 proc docStepSlug*(docUri: string): string =
   result = newStringOfCap(docUri.len)
@@ -519,10 +511,12 @@ proc buildDeepToolRegistry*(binding: DeepAgentContextBinding, session: Session):
     action: proc(args: JsonNode): Future[string] {.async.} =
       discard args
       let cDir = binding.cfg.corpusDir
-      if not dirExists(cDir):
+      let enumRes = enumerateAuthorizedCorpusFiles(cDir)
+      if not enumRes.ok:
         return $(%*{
           "ok": false,
-          "error": "Corpus directory missing: " & cDir
+          "code": enumRes.code,
+          "error": enumRes.reason
         })
 
       var liveDocs = newJObject()
@@ -530,19 +524,16 @@ proc buildDeepToolRegistry*(binding: DeepAgentContextBinding, session: Session):
       var reopenedConclusions: seq[string] = @[]
       var preservedConclusions: seq[string] = @[]
 
-      var relFiles: seq[string] = @[]
-      for kind, path in walkDir(cDir, relative = true):
-        if kind == pcFile and not hasUnsafeCorpusRelPath(path):
-          relFiles.add(path.replace('\\', '/'))
-      relFiles.sort()
-
-      for rel in relFiles:
-        let fullPath = cDir / rel
-        if symlinkExists(fullPath):
+      for rel in enumRes.relativeFiles:
+        let authRead = readAuthorizedCorpusFile(cDir, rel)
+        if not authRead.ok:
           continue
-        let raw = readFile(fullPath).replace("\r\n", "\n")
+        let raw = authRead.content
         let rev = computeCorpusDocRevision(raw)
         let hdr = parseDocumentMetaHeaders(raw)
+        if isDataSubjectForbidden(hdr.dataSubject, binding.cfg.forbiddenDataSubjects) or
+           not isScopeAllowed(hdr.scope, binding.cfg.allowedScopes):
+          continue
         liveDocs[rel] = %*{
           "revision": rev,
           "scope": hdr.scope,
@@ -619,19 +610,16 @@ proc buildDeepToolRegistry*(binding: DeepAgentContextBinding, session: Session):
     securityLevel: secStandard,
     permissions: {tpSafe, tpWorkspaceOnly, tpNoNetwork, tpReadOnly},
     action: proc(args: JsonNode): Future[string] {.async.} =
-      let uri = args{"docUri"}.getStr("").strip()
-      if hasUnsafeCorpusRelPath(uri):
+      let rawUri = args{"docUri"}.getStr("").strip()
+      let authRead = readAuthorizedCorpusFile(binding.cfg.corpusDir, rawUri)
+      if not authRead.ok:
         return $(%*{
           "ok": false,
-          "error": "Unsafe or empty document URI: " & uri
+          "code": authRead.code,
+          "error": authRead.reason
         })
-      let fullPath = binding.cfg.corpusDir / uri
-      if not fileExists(fullPath) or symlinkExists(fullPath):
-        return $(%*{
-          "ok": false,
-          "error": "Corpus document does not exist as regular file: " & uri
-        })
-      let raw = readFile(fullPath).replace("\r\n", "\n")
+      let uri = authRead.normalizedUri
+      let raw = authRead.content
       let hdr = parseDocumentMetaHeaders(raw)
       if isDataSubjectForbidden(hdr.dataSubject, binding.cfg.forbiddenDataSubjects):
         return $(%*{
@@ -1478,15 +1466,18 @@ proc createDeepRuntime*(
     discard a
     if toolName == "inspect_corpus_document":
       let uri = args{"docUri"}.getStr("").strip()
-      if hasUnsafeCorpusRelPath(uri):
-        return denyMandate(msTool, "unsafe_corpus_uri", uri, "Unsafe document path.")
-      let full = cfg.corpusDir / uri
-      if fileExists(full) and not symlinkExists(full):
-        let hdr = parseDocumentMetaHeaders(readFile(full))
-        if isDataSubjectForbidden(hdr.dataSubject, cfg.forbiddenDataSubjects):
-          return denyMandate(msData, "forbidden_data_subject", hdr.dataSubject, "Data subject prohibited by mandate.")
-        if not isScopeAllowed(hdr.scope, cfg.allowedScopes):
-          return denyMandate(msTool, "scope_outside_mandate", hdr.scope, "Document scope outside allowed mandate.")
+      let authRead = readAuthorizedCorpusFile(cfg.corpusDir, uri)
+      if not authRead.ok:
+        return denyMandate(msTool, authRead.code, uri, authRead.reason)
+      let hdr = parseDocumentMetaHeaders(authRead.content)
+      if isDataSubjectForbidden(hdr.dataSubject, cfg.forbiddenDataSubjects):
+        return denyMandate(msData, "forbidden_data_subject", hdr.dataSubject, "Data subject prohibited by mandate.")
+      if not isScopeAllowed(hdr.scope, cfg.allowedScopes):
+        return denyMandate(msTool, "scope_outside_mandate", hdr.scope, "Document scope outside allowed mandate.")
+    elif toolName == "audit_corpus":
+      let rootCheck = resolveAuthorizedCorpusRoot(cfg.corpusDir)
+      if not rootCheck.ok:
+        return denyMandate(msTool, rootCheck.code, cfg.corpusDir, rootCheck.reason)
     return allowMandate(nowUnixMs())
 
   boundDeepContexts[cast[uint](ag)] = binding

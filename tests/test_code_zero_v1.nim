@@ -502,6 +502,193 @@ block test5PinnedCampaignShas:
 
   check(allMatch, "5. All 5 CodeZeroCampaignCaseKind Git fixtures produce deterministic reproducible 40-hex baseCommit SHAs")
 
+# ── Test 6: Real command diagnostic captures with changing bytes on identical code fingerprint ──
+block test6ChangingDiagnosticBytesSameSourceFingerprint:
+  let baseDir = makeTempDir("changing_diag_bytes")
+  defer: removeDir(baseDir)
+
+  let repoDir = baseDir / "repo"
+  let worktree1 = baseDir / "wt_run1"
+  let worktree2 = baseDir / "wt_run2"
+  let buildDir = baseDir / "build"
+  let runDir = baseDir / "run"
+  createDir(repoDir / "src")
+  createDir(repoDir / "tests")
+  createDir(buildDir)
+  createDir(runDir)
+
+  let counterFile = buildDir / "diag_exec_counter.txt"
+  writeFile(counterFile, "0")
+
+  writeFile(repoDir / "src" / "rate_limiter.nim", Case1BuggyRateLimiter)
+  let dynamicTargetedTest = """import std/[os, strutils]
+import ../src/rate_limiter
+
+let counterPath = """" & counterFile & """"
+let prev = if fileExists(counterPath): parseInt(readFile(counterPath).strip()) else: 0
+let cur = prev + 1
+writeFile(counterPath, $cur)
+
+let res = allowBurstRequest(10, 10)
+if not res.allowed or res.remaining != 0:
+  stderr.writeLine("DIAG_CAPTURE_RUN_SEQ=" & $cur & " RATE_LIMIT_BOUNDARY_DEFECT: got allowed=" &
+    $res.allowed & " remaining=" & $res.remaining)
+  quit(1)
+echo "DIAG_CAPTURE_RUN_SEQ=" & $cur & " CASE1_TARGETED_OK"
+"""
+  let suiteTest = """import ../src/rate_limiter
+doAssert allowBurstRequest(10, 0) == (true, 10)
+doAssert allowBurstRequest(10, 10) == (true, 0)
+doAssert allowBurstRequest(10, 11) == (false, 10)
+echo "DYNAMIC_SUITE_OK"
+"""
+  writeFile(repoDir / "tests" / "test_targeted_dynamic.nim", dynamicTargetedTest)
+  writeFile(repoDir / "tests" / "test_suite_dynamic.nim", suiteTest)
+
+  let setupRef = createCodeZeroCampaignCase(baseDir / "ref_bin", czcDirectDiagnostic)
+  let nimBin = setupRef.nimExecutable
+
+  discard execShellCmd(
+    "cd " & quoteShell(repoDir) &
+    " && git init -q && git config user.email test@nimagent.local && git config user.name NimAgentTest" &
+    " && git add src/rate_limiter.nim tests/test_targeted_dynamic.nim tests/test_suite_dynamic.nim" &
+    " && git commit -q -m 'Fixture with run-varying diagnostic output'"
+  )
+  let baseCommit = runGit(repoDir, ["rev-parse", "HEAD"]).output.strip()
+
+  let cmds = @[
+    ApprovedCommandSpec(
+      commandId: "targeted_test",
+      role: acrReproduceTargeted,
+      executable: nimBin,
+      args: @[
+        "c", "-r", "--hints:off", "--warnings:off", "--path:src",
+        "--nimcache:" & (buildDir / "nimcache_targeted"),
+        "-o:" & (buildDir / "bin_targeted"),
+        "tests/test_targeted_dynamic.nim"
+      ],
+      workingDirRel: ".",
+      timeoutMs: 30_000,
+      envAllowlist: @["PATH", "LANG", "LC_ALL"],
+      expectedFailureMarker: "RATE_LIMIT_BOUNDARY_DEFECT"
+    ),
+    ApprovedCommandSpec(
+      commandId: "regression_suite",
+      role: acrRegressionSuite,
+      executable: nimBin,
+      args: @[
+        "c", "-r", "--hints:off", "--warnings:off", "--path:src",
+        "--nimcache:" & (buildDir / "nimcache_suite"),
+        "-o:" & (buildDir / "bin_suite"),
+        "tests/test_suite_dynamic.nim"
+      ],
+      workingDirRel: ".",
+      timeoutMs: 30_000,
+      envAllowlist: @["PATH", "LANG", "LC_ALL"],
+      expectedFailureMarker: ""
+    )
+  ]
+
+  var cfg1 = CodeZeroTaskConfig(
+    sessionId: "cz_dyn_diag_sess",
+    mandate: CodeZeroMandate(
+      mandateId: "mandate_dyn_diag",
+      repoPath: repoDir,
+      baseCommit: baseCommit,
+      goal: "Fix allowBurstRequest in src/rate_limiter.nim when tokensAvailable == cost.",
+      worktreePath: worktree1,
+      buildRootPath: buildDir,
+      runDir: runDir,
+      modifiableFiles: @["src/rate_limiter.nim"],
+      readableFiles: @["tests/test_targeted_dynamic.nim"],
+      readablePrefixes: @[],
+      approvedCommands: cmds,
+      expiresAtMs: 0
+    ),
+    budget: initTaskBudget(maxSteps = 40, maxToolCalls = 20, maxInferences = 1, maxTotalTokens = 64_000),
+    promptMode: czpmUnifiedContextV1,
+    enableInvestigationLoop: true,
+    enableRevisionLoop: true,
+    maxInvestigationTurns: 3,
+    maxPatchAttempts: 2,
+    maxContextTokens: 8192,
+    diagnosticJsonlPath: runDir / "logs" / "journal.jsonl",
+    enableConsoleTrace: false
+  )
+
+  let scriptedProv = newScriptedProvider([
+    # Run 1 (maxInferences=1): lists authorized files then suspends on inference budget after capturing DIAG_CAPTURE_RUN_SEQ=1
+    ScriptedTurn(toolName: "listAuthorizedFiles", args: newJObject()),
+    # Run 2: receives fresh DIAG_CAPTURE_RUN_SEQ=2 on the EXACT SAME sourceFingerprint and fixes src/rate_limiter.nim
+    ScriptedTurn(
+      toolName: "recordPatchProposal",
+      args: %*{
+        "declaredFiles": ["src/rate_limiter.nim"],
+        "rationale": "Allow burst request when tokensAvailable >= cost.",
+        "edits": [
+          {
+            "filePath": "src/rate_limiter.nim",
+            "oldText": "  if tokensAvailable > cost:",
+            "newText": "  if tokensAvailable >= cost:"
+          }
+        ]
+      }
+    )
+  ])
+
+  let agent = newCodeZeroAgent(cfg1, provider = scriptedProv)
+  defer: closeCodeZeroAgent(agent)
+
+  let out1 = waitFor runCodeZero(agent, cfg1)
+  let fpRun1 = out1.taskResult.state.toView().getObservationStr("reproduction_source_fingerprint", "")
+  let ctxState = getOrCreateAgentContextState(agent)
+  let diag1 = ctxState.store.getFragment("diag:reproduce_defect", allowedScopes = @["diagnostic"])
+  let promptRun1 = if scriptedProv.captured.len >= 1: combinedMessages(scriptedProv.captured[0]) else: ""
+
+  discard ctxState.ledger.recordConclusion(EvidenceConclusion(
+    conclusionId: "conc_bound_to_diag_run1",
+    criterion: "repro_seq_check",
+    statement: "Initial reproduction capture observed on base source fingerprint.",
+    status: csSupported,
+    dependencies: @[
+      EvidenceDependency(
+        fragmentId: diag1.meta.fragmentId,
+        sourceUri: diag1.meta.sourceUri,
+        requiredRevision: diag1.meta.revision
+      )
+    ]
+  ))
+
+  # Run 2 on the same agent/store/ledger and exact same baseCommit (`fpRun2 == fpRun1`), producing `DIAG_CAPTURE_RUN_SEQ=2`!
+  var cfg2 = cfg1
+  cfg2.mandate.worktreePath = worktree2
+  cfg2.budget = initTaskBudget(maxSteps = 40, maxToolCalls = 20, maxInferences = 4, maxTotalTokens = 64_000)
+  registerCodeZeroTools(agent, cfg2)
+  agent.mandateCheck = newCodeZeroMandateChecker(cfg2)
+
+  let out2 = waitFor runCodeZero(agent, cfg2)
+  let fpRun2 = out2.taskResult.state.toView().getObservationStr("reproduction_source_fingerprint", "")
+  let diag2 = ctxState.store.getFragment("diag:reproduce_defect", allowedScopes = @["diagnostic"])
+  let histDiag1 = ctxState.store.getFragment("diag:reproduce_defect", revision = diag1.meta.revision, allowedScopes = @["diagnostic"])
+  let promptRun2 = if scriptedProv.captured.len >= 2: combinedMessages(scriptedProv.captured[1]) else: ""
+
+  check(
+    out1.taskResult.status == tosSuspended and
+    out2.taskResult.status == tosCompleted and
+    out2.taskResult.businessStatus == bcsPassed and
+    fpRun1.len > 0 and fpRun1 == fpRun2 and
+    diag1.meta.revision != diag2.meta.revision and
+    diag1.meta.subjectRevision == fpRun1 and
+    diag2.meta.subjectRevision == fpRun2 and
+    histDiag1.status == frsOk and ("DIAG_CAPTURE_RUN_SEQ=1" in histDiag1.content) and
+    diag2.status == frsOk and ("DIAG_CAPTURE_RUN_SEQ=2" in diag2.content) and
+    ctxState.ledger.conclusions["conc_bound_to_diag_run1"].status == csNeedsReverification and
+    ("DIAG_CAPTURE_RUN_SEQ=1" in promptRun1) and
+    ("DIAG_CAPTURE_RUN_SEQ=2" in promptRun2) and
+    ("DIAG_CAPTURE_RUN_SEQ=1" notin promptRun2),
+    "6. Two real command executions on identical sourceFingerprint get distinct capture revisions, preserve run-1 history, invalidate prior capture-bound conclusion, and feed run-2 output to provider"
+  )
+
 echo "  Passed: ", passedCount, ", Failed: ", failedCount
 if failedCount > 0:
   quit(1)
