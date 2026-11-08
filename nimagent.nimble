@@ -41,7 +41,8 @@ task test, "Run all unit and integration tests":
     "test_decision_bench",
     "test_code_zero",
     "test_task_context_v1",
-    "test_code_zero_v1"
+    "test_code_zero_v1",
+    "test_context_storage_profiles"
   ]:
     exec "nim c -d:ssl --path:src -o:build/tests/" & testFile & " -r tests/" & testFile & ".nim"
 
