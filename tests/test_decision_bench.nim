@@ -846,3 +846,374 @@ when isMainModule:
         check oraclePasses[2] == comparedScenarios.len
         check validCompletions[2] > validCompletions[0] # Strictly higher valid completion count than baseline!
         check oraclePasses[2] > oraclePasses[1]         # Strictly beats SimpleAlternativePolicy on stale proof!
+
+      test "11. [Regression — Checkpoint Session Isolation] Prevents cross-session action overwrite while preserving fresh, same-session & legacy imports":
+        let workdir = makeTempBenchDir("checkpoint_session_isolation")
+        defer:
+          if dirExists(workdir): removeDir(workdir)
+
+        let dirA = workdir / "sess_a"
+        let dirB = workdir / "sess_b"
+        let dirCompat = workdir / "sess_compat"
+        let dirSame = workdir / "sess_same"
+        let dirLegacy = workdir / "sess_legacy"
+        for d in [dirA, dirB, dirCompat, dirSame, dirLegacy]:
+          createDir(d)
+
+        # ── 1. Session A produces `act_0001` (`readReleaseManifest`) and exports checkpoint A ──
+        let simA = configureScenarioSimulator(bskNominalConforme)
+        var cfgA = defaultConfig()
+        cfgA.enableTracing = false
+        cfgA.maxSteps = 20
+        cfgA.workspaceRoot = dirA
+        let sessAObj = newSession(cfgA.systemPrompt, sessionId = "sess_alpha")
+        let agA = newOfflineAgent(
+          "SessionAAgent",
+          tools = newToolRegistry(newReleaseBenchTools(simA, dirA)),
+          config = cfgA,
+          session = sessAObj
+        )
+        agA.mandateCheck = newReleaseMandateChecker(simA)
+        let procA = newReleaseDecisionProcedure(dirA)
+        let resA = waitFor agA.runTask(
+          procedure = procA,
+          policy = newAdaptiveProofPolicy(),
+          stopAfterStep = "verify_manifest",
+          options = TaskExecutionOptions(allowAdaptiveDenialRecovery: true)
+        )
+        check resA.status == tosSuspended
+        check agA.journal.actions.hasKey("act_0001")
+        check agA.journal.actions["act_0001"].toolName == "readReleaseManifest"
+        check agA.journal.actions["act_0001"].sessionId == "sess_alpha"
+
+        let cpAPath = workdir / "checkpoint_sess_alpha.json"
+        agA.exportTaskCheckpoint(resA.state, cpAPath)
+
+        # ── Session B produces a DISTINCT action with the SAME `act_0001` (`querySecondaryTests`) ──
+        let simB = configureScenarioSimulator(bskNominalConforme)
+        var cfgB = defaultConfig()
+        cfgB.enableTracing = false
+        cfgB.maxSteps = 20
+        cfgB.workspaceRoot = dirB
+        let storeB = newFileStorageBackend(dirB / "store_b", "sess_beta", syncPolicy = sspFlush)
+        defer: storeB.close()
+        let sinkB = CountingSink(name: "sink_b", mode: jsmBestEffort, enabled: true)
+        let agB = newOfflineAgent(
+          "SessionBAgent",
+          tools = newToolRegistry(newReleaseBenchTools(simB, dirB)),
+          config = cfgB,
+          storage = storeB,
+          sinks = [JournalSink(sinkB)]
+        )
+        agB.mandateCheck = newReleaseMandateChecker(simB)
+        let procOnlyB = newProcedure(
+          id = "session_b_probe",
+          goal = "Distinct mission in session B producing act_0001",
+          steps = @[
+            newProcedureStep(
+              name = "probe_qa_b",
+              description = "Query secondary QA archive in session B",
+              referencedTools = @["querySecondaryTests"],
+              isApplicable = proc(v: TaskStateView): bool = not v.isStepVerified("probe_qa_b"),
+              proposeAction = proc(v: TaskStateView): ProposedToolAction =
+                ProposedToolAction(
+                  stepName: "probe_qa_b",
+                  toolName: "querySecondaryTests",
+                  arguments: %*{"releaseId": DefaultTargetRelease}
+                ),
+              verify = proc(v: TaskStateView, att: Option[StepAttemptRecord]): StepCheckOutcome =
+                passOutcome("verified_b", observations = %*{"b_tag": "intact_beta"})
+            )
+          ]
+        )
+        let resBInit = waitFor agB.runTask(procedure = procOnlyB, policy = newDeterministicPolicy())
+        check resBInit.status == tosCompleted
+        check agB.journal.actions.hasKey("act_0001")
+        check agB.journal.actions["act_0001"].toolName == "querySecondaryTests"
+        check agB.journal.actions["act_0001"].sessionId == "sess_beta"
+
+        # Snapshot every observable state of B BEFORE attempting cross-session import of A!
+        let bSessionIdBefore = agB.session.sessionId
+        let bJournalSessionIdBefore = agB.journal.sessionId
+        let bEventsLenBefore = agB.journal.events.len
+        let bActionsLenBefore = agB.journal.actions.len
+        let bAct1Before = agB.journal.actions["act_0001"]
+        let bSinkEventsBefore = sinkB.receivedEvents.len
+        let bStoredRecordsBefore = storeB.listRecords().len
+        let bWmTaskIdBefore = agB.session.workingMemory.structuredFacts["task_id"]
+        let bSimCallsBefore = simB.counters.callSequence.len
+
+        let regResumeB = newProcedureRegistry([newReleaseDecisionProcedure(dirB), procOnlyB])
+        var rejectedCrossSession = false
+        var crossSessionErrKind = ckMalformedPackage
+        try:
+          discard waitFor agB.resumeFromCheckpoint(
+            checkpointPath = cpAPath,
+            procedures = regResumeB,
+            resumeBaseDir = dirB,
+            policy = newAdaptiveProofPolicy(),
+            options = TaskExecutionOptions(allowAdaptiveDenialRecovery: true)
+          )
+        except CheckpointCompatibilityError as e:
+          rejectedCrossSession = true
+          crossSessionErrKind = e.kind
+
+        check rejectedCrossSession == true
+        check crossSessionErrKind == ckSessionMismatch
+        check agB.session.sessionId == bSessionIdBefore
+        check agB.journal.sessionId == bJournalSessionIdBefore
+        check agB.journal.events.len == bEventsLenBefore
+        check agB.journal.actions.len == bActionsLenBefore
+        check agB.journal.actions["act_0001"] == bAct1Before
+        check agB.journal.actions["act_0001"].toolName == "querySecondaryTests"
+        check agB.journal.actions["act_0001"].sessionId == "sess_beta"
+        check sinkB.receivedEvents.len == bSinkEventsBefore
+        check storeB.listRecords().len == bStoredRecordsBefore
+        check agB.session.workingMemory.structuredFacts["task_id"] == bWmTaskIdBefore
+        check simB.counters.callSequence.len == bSimCallsBefore
+        # Verify B's next action counter was NOT perturbed either: next action ID is `act_0002`
+        check agB.journal.newActionId() == "act_0002"
+
+        # 1b. Empty journal is NOT sufficient if session or durable storage already fixes another identity/state:
+        # Case i: Empty journal, but `session` + `MemoryStorageBackend` already contain a message entry
+        let agBEmptyJournalWithHistory = newOfflineAgent(
+          "BEmptyJournalWithSessionMsg",
+          tools = newToolRegistry(newReleaseBenchTools(simB, dirB)),
+          config = cfgB
+        )
+        let histSid = agBEmptyJournalWithHistory.session.sessionId
+        discard agBEmptyJournalWithHistory.session.appendMessage(userMsg("Existing turn in session B"))
+        check agBEmptyJournalWithHistory.journal.events.len == 0
+        let histRecordsBefore = agBEmptyJournalWithHistory.storage.listRecords().len
+        var rejectedEmptyJournalHist = false
+        var histErrKind = ckMalformedPackage
+        try:
+          discard agBEmptyJournalWithHistory.importTaskCheckpoint(cpAPath, regResumeB, dirB)
+        except CheckpointCompatibilityError as e:
+          rejectedEmptyJournalHist = true
+          histErrKind = e.kind
+        check rejectedEmptyJournalHist == true
+        check histErrKind == ckSessionMismatch
+        check agBEmptyJournalWithHistory.session.sessionId == histSid
+        check agBEmptyJournalWithHistory.journal.sessionId == histSid
+        check agBEmptyJournalWithHistory.journal.events.len == 0
+        check agBEmptyJournalWithHistory.journal.actions.len == 0
+        check agBEmptyJournalWithHistory.storage.listRecords().len == histRecordsBefore
+
+        # Case ii: Completely empty journal/session/records, but durable `FileStorageBackend` fixed to `"sess_gamma"` != `"sess_alpha"`
+        let storeGamma = newFileStorageBackend(dirB / "store_gamma", "sess_gamma", syncPolicy = sspFlush)
+        defer: storeGamma.close()
+        let agGamma = newOfflineAgent(
+          "DurableGammaAgent",
+          tools = newToolRegistry(newReleaseBenchTools(simB, dirB)),
+          config = cfgB,
+          storage = storeGamma
+        )
+        check agGamma.journal.events.len == 0
+        check storeGamma.listRecords().len == 0
+        var rejectedGamma = false
+        var gammaErrKind = ckMalformedPackage
+        try:
+          discard agGamma.importTaskCheckpoint(cpAPath, regResumeB, dirB)
+        except CheckpointCompatibilityError as e:
+          rejectedGamma = true
+          gammaErrKind = e.kind
+        check rejectedGamma == true
+        check gammaErrKind == ckSessionMismatch
+        check agGamma.session.sessionId == "sess_gamma"
+        check agGamma.journal.sessionId == "sess_gamma"
+        check agGamma.journal.events.len == 0
+        check storeGamma.listRecords().len == 0
+
+        # ── 2. Replay of the SAME checkpoint A onto a brand-new compatible agent ──
+        let simCompat = configureScenarioSimulator(bskNominalConforme)
+        var cfgCompat = defaultConfig()
+        cfgCompat.enableTracing = false
+        cfgCompat.maxSteps = 20
+        cfgCompat.workspaceRoot = dirCompat
+        let sinkCompat = CountingSink(name: "sink_compat", mode: jsmBestEffort, enabled: true)
+        let agCompat = newOfflineAgent(
+          "FreshCompatResumer",
+          tools = newToolRegistry(newReleaseBenchTools(simCompat, dirCompat)),
+          config = cfgCompat,
+          sinks = [JournalSink(sinkCompat)]
+        )
+        agCompat.mandateCheck = newReleaseMandateChecker(simCompat)
+        let procCompat = newReleaseDecisionProcedure(dirCompat)
+        let regCompat = newProcedureRegistry([procCompat])
+        let resCompat = waitFor agCompat.resumeFromCheckpoint(
+          checkpointPath = cpAPath,
+          procedures = regCompat,
+          resumeBaseDir = dirCompat,
+          policy = newAdaptiveProofPolicy(),
+          options = TaskExecutionOptions(allowAdaptiveDenialRecovery: true)
+        )
+        check resCompat.status == tosCompleted
+        check agCompat.session.sessionId == "sess_alpha"
+        check agCompat.journal.sessionId == "sess_alpha"
+        check agCompat.journal.actions.hasKey("act_0001")
+        check agCompat.journal.actions["act_0001"].toolName == "readReleaseManifest"
+        check agCompat.journal.actions["act_0001"].sessionId == "sess_alpha"
+        check simCompat.counters.manifestReads == 0 # Step 1 from checkpoint A was NOT re-run!
+        check sinkCompat.receivedEvents.len > 0
+        check sinkCompat.receivedEvents[0].kind == jekCheckpointImported
+        for ev in sinkCompat.receivedEvents:
+          check ev.sessionId == "sess_alpha"
+          # Historical `act_0001` tool events from before export were NEVER republished to live sinks!
+          check not (ev.actionId == "act_0001" and ev.kind in {jekToolRequested, jekToolStarted, jekToolCompleted})
+
+        # ── 3a. Valid resumption within the SAME session (identical `act_0001` reused) ──
+        let simSame = configureScenarioSimulator(bskNominalConforme)
+        var cfgSame = defaultConfig()
+        cfgSame.enableTracing = false
+        cfgSame.maxSteps = 20
+        cfgSame.workspaceRoot = dirSame
+        let agSame = newOfflineAgent(
+          "SameSessionAgent",
+          tools = newToolRegistry(newReleaseBenchTools(simSame, dirSame)),
+          config = cfgSame,
+          session = newSession(cfgSame.systemPrompt, sessionId = "sess_same_1")
+        )
+        agSame.mandateCheck = newReleaseMandateChecker(simSame)
+        let procSame = newReleaseDecisionProcedure(dirSame)
+        let regSame = newProcedureRegistry([procSame])
+        let resSame1 = waitFor agSame.runTask(
+          procedure = procSame,
+          policy = newAdaptiveProofPolicy(),
+          stopAfterStep = "verify_manifest",
+          options = TaskExecutionOptions(allowAdaptiveDenialRecovery: true)
+        )
+        check resSame1.status == tosSuspended
+        let cpSameT1 = workdir / "checkpoint_same_t1.json"
+        agSame.exportTaskCheckpoint(resSame1.state, cpSameT1)
+        let sameAct1Orig = agSame.journal.actions["act_0001"]
+
+        # Valid resume in the SAME session right from `cpSameT1` -> reuses identical `act_0001` and finishes!
+        let resSame2 = waitFor agSame.resumeFromCheckpoint(
+          checkpointPath = cpSameT1,
+          procedures = regSame,
+          resumeBaseDir = dirSame,
+          policy = newAdaptiveProofPolicy(),
+          options = TaskExecutionOptions(allowAdaptiveDenialRecovery: true)
+        )
+        check resSame2.status == tosCompleted
+        check agSame.journal.actions["act_0001"] == sameAct1Orig
+        check simSame.counters.manifestReads == 1
+
+        # 3b. Re-importing `cpSameT1` NOW (when `agSame` has progressed past `cpSameT1` locally!) MUST fail before mutating journal!
+        let sameEventsAfterComplete = agSame.journal.events.len
+        let sameActionsAfterComplete = agSame.journal.actions.len
+        var rejectedOlderCheckpoint = false
+        var olderErrKind = ckMalformedPackage
+        try:
+          discard agSame.importTaskCheckpoint(cpSameT1, regSame, dirSame)
+        except CheckpointCompatibilityError as e:
+          rejectedOlderCheckpoint = true
+          olderErrKind = e.kind
+        check rejectedOlderCheckpoint == true
+        check olderErrKind == ckInconsistentState
+        check agSame.journal.events.len == sameEventsAfterComplete
+        check agSame.journal.actions.len == sameActionsAfterComplete
+
+        # Also check contradictory `ActionRecord` on same `actionId` (with a preceding new action `act_0000`
+        # to prove atomic check BEFORE inserting the first action!)
+        var conflictJson = parseFile(cpAPath)
+        var mutatedActions = newJArray()
+        mutatedActions.add(%*{
+          "actionId": "act_0000",
+          "parentActionId": "",
+          "runId": "run_0001",
+          "toolCallId": "tc_0",
+          "toolName": "readReleaseManifest",
+          "arguments": "{\"releaseId\":\"R42\"}",
+          "state": "asCompleted",
+          "artifactId": "",
+          "startedAtMs": 100,
+          "endedAtMs": 110,
+          "durationMs": 10,
+          "detail": "synthetic_first_action"
+        })
+        var conflictingAct1 = conflictJson["actions"][0].copy()
+        conflictingAct1["detail"] = %"contradictory_mutated_detail"
+        mutatedActions.add(conflictingAct1)
+        conflictJson["actions"] = mutatedActions
+        let cpConflictPath = workdir / "checkpoint_same_conflict.json"
+        writeFile(cpConflictPath, $conflictJson)
+
+        var rejectedConflictingAction = false
+        var conflictErrKind = ckMalformedPackage
+        try:
+          discard agA.importTaskCheckpoint(cpConflictPath, newProcedureRegistry([procA]), dirA)
+        except CheckpointCompatibilityError as e:
+          rejectedConflictingAction = true
+          conflictErrKind = e.kind
+        check rejectedConflictingAction == true
+        check conflictErrKind == ckInconsistentState
+        check not agA.journal.actions.hasKey("act_0000") # Proves `act_0000` was NOT inserted before `act_0001` failed!
+        check agA.journal.actions["act_0001"].detail != "contradictory_mutated_detail"
+
+        # ── 3c. Historical checkpoint WITHOUT `sessionId` ──
+        var legacyJson = parseFile(cpAPath)
+        legacyJson.delete("sessionId")
+        check not legacyJson.hasKey("sessionId")
+        let cpLegacyPath = workdir / "checkpoint_legacy_no_session.json"
+        writeFile(cpLegacyPath, $legacyJson)
+
+        # Valid legacy path on a brand-new destination -> succeeds cleanly!
+        let simLegacy = configureScenarioSimulator(bskNominalConforme)
+        var cfgLegacy = defaultConfig()
+        cfgLegacy.enableTracing = false
+        cfgLegacy.maxSteps = 20
+        cfgLegacy.workspaceRoot = dirLegacy
+        let agLegacyFresh = newOfflineAgent(
+          "LegacyFreshResumer",
+          tools = newToolRegistry(newReleaseBenchTools(simLegacy, dirLegacy)),
+          config = cfgLegacy
+        )
+        let freshLegacySid = agLegacyFresh.session.sessionId
+        agLegacyFresh.mandateCheck = newReleaseMandateChecker(simLegacy)
+        let procLegacy = newReleaseDecisionProcedure(dirLegacy)
+        let resLegacy = waitFor agLegacyFresh.resumeFromCheckpoint(
+          checkpointPath = cpLegacyPath,
+          procedures = newProcedureRegistry([procLegacy]),
+          resumeBaseDir = dirLegacy,
+          policy = newAdaptiveProofPolicy(),
+          options = TaskExecutionOptions(allowAdaptiveDenialRecovery: true)
+        )
+        check resLegacy.status == tosCompleted
+        check agLegacyFresh.session.sessionId == freshLegacySid
+        check agLegacyFresh.journal.sessionId == freshLegacySid
+        check agLegacyFresh.journal.actions["act_0001"].sessionId == freshLegacySid
+
+        # Legacy checkpoint without `sessionId` onto already-used session B -> rejected (uncertain identity never overwrites B)!
+        let bEventsBeforeLegacy = agB.journal.events.len
+        var rejectedLegacyIntoB = false
+        var legacyIntoBErrKind = ckMalformedPackage
+        try:
+          discard agB.importTaskCheckpoint(cpLegacyPath, regResumeB, dirB)
+        except CheckpointCompatibilityError as e:
+          rejectedLegacyIntoB = true
+          legacyIntoBErrKind = e.kind
+        check rejectedLegacyIntoB == true
+        check legacyIntoBErrKind == ckSessionMismatch
+        check agB.journal.events.len == bEventsBeforeLegacy
+        check agB.journal.actions["act_0001"] == bAct1Before
+
+        # Direct `restoreImportedAction` defense-in-depth checks on `agB.journal`:
+        var directMismatchRaised = false
+        try:
+          agB.journal.restoreImportedAction(agA.journal.actions["act_0001"])
+        except CheckpointCompatibilityError as e:
+          directMismatchRaised = (e.kind == ckSessionMismatch)
+        check directMismatchRaised == true
+        check agB.journal.actions["act_0001"] == bAct1Before
+
+        var directUncertainRaised = false
+        var uncertainRec = agA.journal.actions["act_0001"]
+        uncertainRec.sessionId = ""
+        try:
+          agB.journal.restoreImportedAction(uncertainRec)
+        except CheckpointCompatibilityError as e:
+          directUncertainRaised = (e.kind == ckSessionMismatch)
+        check directUncertainRaised == true
+        check agB.journal.actions["act_0001"] == bAct1Before

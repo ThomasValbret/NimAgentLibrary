@@ -1221,9 +1221,19 @@ proc validateAndLoadCheckpoint*(
           "' is not registered in the resuming agent's ToolRegistry."
         )
 
+  var cpSessionId = ""
+  if node.hasKey("sessionId") and node["sessionId"].kind != JNull:
+    if node["sessionId"].kind != JString or node["sessionId"].getStr().strip().len == 0:
+      raiseCheckpointError(
+        ckMalformedPackage,
+        "Checkpoint 'sessionId' must be a non-empty string when present."
+      )
+    cpSessionId = node["sessionId"].getStr().strip()
+
   # 1. Parse and validate imported journal actions first so artifacts & stepAttempts can cross-check them
   var importedActions: seq[ActionRecord] = @[]
   var actionsById = initTable[string, ActionRecord]()
+  var inferredSessionId = ""
   if node.hasKey("actions"):
     if node["actions"].kind != JArray:
       raiseCheckpointError(ckMalformedPackage, "Checkpoint 'actions' must be a JSON array.")
@@ -1235,10 +1245,28 @@ proc validateAndLoadCheckpoint*(
         raiseCheckpointError(ckInconsistentState, "Checkpoint action entry has empty 'actionId'.")
       if actionsById.hasKey(actId):
         raiseCheckpointError(ckInconsistentState, "Duplicate actionId '" & actId & "' in checkpoint 'actions'.")
+      var itemSid = ""
+      if item.hasKey("sessionId") and item["sessionId"].kind != JNull:
+        if item["sessionId"].kind != JString:
+          raiseCheckpointError(ckMalformedPackage, "Checkpoint action 'sessionId' must be a string.")
+        itemSid = item["sessionId"].getStr().strip()
+        if itemSid.len > 0:
+          if cpSessionId.len > 0 and itemSid != cpSessionId:
+            raiseCheckpointError(
+              ckSessionMismatch,
+              "Checkpoint action '" & actId & "' sessionId '" & itemSid &
+              "' mismatches checkpoint sessionId '" & cpSessionId & "'."
+            )
+          if inferredSessionId.len > 0 and inferredSessionId != itemSid:
+            raiseCheckpointError(
+              ckSessionMismatch,
+              "Conflicting action sessionIds '" & inferredSessionId & "' and '" & itemSid & "' in checkpoint."
+            )
+          inferredSessionId = itemSid
       let actRec = ActionRecord(
         actionId: actId,
         parentActionId: item{"parentActionId"}.getStr(""),
-        sessionId: "",
+        sessionId: (if itemSid.len > 0: itemSid else: cpSessionId),
         runId: item{"runId"}.getStr(""),
         toolCallId: item{"toolCallId"}.getStr(""),
         toolName: item{"toolName"}.getStr(""),
@@ -1291,6 +1319,24 @@ proc validateAndLoadCheckpoint*(
             ckMissingArtifact,
             "Required storage artifact '" & art.artifactId & "' is not accessible in storage backend."
           )
+        if storage != nil and storage.hasArtifact(art.artifactId):
+          let metaOpt = storage.getArtifactMeta(art.artifactId)
+          if metaOpt.isSome:
+            let artSid = metaOpt.get().sessionId.strip()
+            if artSid.len > 0:
+              if cpSessionId.len > 0 and artSid != cpSessionId:
+                raiseCheckpointError(
+                  ckSessionMismatch,
+                  "Storage artifact '" & art.artifactId & "' belongs to session '" & artSid &
+                  "', incompatible with checkpoint sessionId '" & cpSessionId & "'."
+                )
+              if inferredSessionId.len > 0 and inferredSessionId != artSid:
+                raiseCheckpointError(
+                  ckSessionMismatch,
+                  "Storage artifact '" & art.artifactId & "' sessionId '" & artSid &
+                  "' conflicts with '" & inferredSessionId & "'."
+                )
+              inferredSessionId = artSid
         let expectedRefId = "art:" & art.artifactId
         if art.refId != expectedRefId:
           raiseCheckpointError(

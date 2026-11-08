@@ -46,6 +46,7 @@ type
 
   Session* = ref object
     sessionId*: string
+    initialAutoSessionId: string
     systemPrompt*: string
     storage*: StorageBackend
     entries*: seq[SessionEntry]
@@ -227,15 +228,51 @@ proc applyWorkingMemoryJson(wm: var WorkingMemory, sysPromptOut: var string, nod
 
 # ── Session Creation & Durable Recovery ──
 
+proc hasWorkingMemoryState*(wm: WorkingMemory): bool =
+  wm.goal.strip().len > 0 or
+  wm.constraints.len > 0 or
+  wm.decisions.len > 0 or
+  wm.openQuestions.len > 0 or
+  wm.structuredFacts.len > 0
+
+proc hasSessionState*(s: Session): bool =
+  s != nil and (
+    s.entries.len > 0 or
+    s.summaries.len > 0 or
+    s.artifactIds.len > 0 or
+    s.nextMsgSeq > 0 or
+    s.currentTurnId > 0 or
+    hasWorkingMemoryState(s.workingMemory)
+  )
+
+proc hasPinnedSessionId*(s: Session): bool =
+  s != nil and s.sessionId.strip().len > 0 and s.sessionId != s.initialAutoSessionId
+
+proc bindImportedSessionId*(s: Session, sid: string) =
+  if s != nil and sid.strip().len > 0:
+    s.sessionId = sid.strip()
+    s.initialAutoSessionId = ""
+
 proc newSession*(
   systemPrompt: string = "You are a helpful AI assistant.",
   sessionId: string = "",
   storage: StorageBackend = nil
 ): Session =
-  let sid = if sessionId.strip().len > 0: sessionId.strip() else: generateSessionId()
   let backend = if storage != nil: storage else: newMemoryStorageBackend()
+  let fixedSid = if backend != nil: backend.fixedSessionId() else: ""
+  var sid = ""
+  var autoSid = ""
+  if sessionId.strip().len > 0:
+    sid = sessionId.strip()
+  elif fixedSid.len > 0:
+    sid = fixedSid
+  else:
+    sid = generateSessionId()
+    if backend == nil or not backend.hasStoredState():
+      autoSid = sid
   Session(
     sessionId: sid,
+    initialAutoSessionId: autoSid,
     systemPrompt: systemPrompt,
     storage: backend,
     entries: @[],
@@ -253,9 +290,10 @@ proc recoverSession*(
 ): Session =
   ## Reconstructs a `Session` (entries, working memory, summaries, and accessible artifactIds)
   ## from `storage` (`FileStorageBackend` or `MemoryStorageBackend`).
+  let fixedSid = if storage != nil: storage.fixedSessionId() else: ""
   var sid =
     if sessionId.strip().len > 0: sessionId.strip()
-    elif storage of FileStorageBackend: FileStorageBackend(storage).sessionId
+    elif fixedSid.len > 0: fixedSid
     else: ""
 
   if sid.len == 0 and storage != nil:
@@ -265,11 +303,15 @@ proc recoverSession*(
         sid = foundSid
         break
 
+  var autoSid = ""
   if sid.len == 0:
     sid = generateSessionId()
+    if storage == nil or not storage.hasStoredState():
+      autoSid = sid
 
   result = Session(
     sessionId: sid,
+    initialAutoSessionId: autoSid,
     systemPrompt: defaultSystemPrompt,
     storage: storage,
     entries: @[],

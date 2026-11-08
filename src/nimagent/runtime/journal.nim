@@ -14,6 +14,7 @@ import std/[tables, json, strutils]
 export tables
 import ../messages
 import ../storage/backend
+import ./errors
 
 const
   JournalSchemaVersion* = CurrentStorageSchemaVersion
@@ -128,6 +129,7 @@ type
 
   ExecutionJournal* = ref object
     sessionId*: string
+    initialAutoSessionId*: string
     storage*: StorageBackend
     events*: seq[JournalEvent]
     actions*: OrderedTable[string, ActionRecord]
@@ -370,14 +372,55 @@ proc closeSinks*(j: ExecutionJournal) =
         except CatchableError:
           discard
 
+proc hasJournalState*(j: ExecutionJournal): bool =
+  j != nil and (
+    j.events.len > 0 or
+    j.actions.len > 0 or
+    j.checkpoints.len > 0 or
+    j.nextRunNum > 0 or
+    j.nextActionNum > 0 or
+    j.nextEventNum > 0 or
+    j.nextCheckpointNum > 0
+  )
+
+proc hasPinnedSessionId*(j: ExecutionJournal): bool =
+  j != nil and j.sessionId.strip().len > 0 and j.sessionId != "default" and
+  j.sessionId != j.initialAutoSessionId
+
+proc bindImportedSessionId*(j: ExecutionJournal, sid: string) =
+  if j != nil and sid.strip().len > 0:
+    j.sessionId = sid.strip()
+    j.initialAutoSessionId = ""
+
+proc sameActionRecord*(a, b: ActionRecord): bool =
+  let sidA = a.sessionId.strip()
+  let sidB = b.sessionId.strip()
+  (sidA.len == 0 or sidB.len == 0 or sidA == sidB) and
+  a.actionId == b.actionId and
+  a.parentActionId == b.parentActionId and
+  a.runId == b.runId and
+  a.toolCallId == b.toolCallId and
+  a.toolName == b.toolName and
+  a.arguments == b.arguments and
+  a.state == b.state and
+  a.artifactId == b.artifactId and
+  a.startedAtMs == b.startedAtMs and
+  a.endedAtMs == b.endedAtMs and
+  a.durationMs == b.durationMs and
+  a.detail == b.detail
+
 proc newExecutionJournal*(
   sessionId: string = "default",
   storage: StorageBackend = nil,
   sinks: openArray[JournalSink] = [],
   listeners: openArray[JournalListener] = []
 ): ExecutionJournal =
+  let autoSid =
+    if sessionId.strip().len == 0 or sessionId == "default": sessionId
+    else: ""
   result = ExecutionJournal(
     sessionId: sessionId,
+    initialAutoSessionId: autoSid,
     storage: storage,
     events: @[],
     actions: initOrderedTable[string, ActionRecord](),
@@ -481,17 +524,62 @@ proc indeterminateActions*(j: ExecutionJournal): seq[ActionRecord] =
       result.add(rec)
 
 proc restoreImportedAction*(j: ExecutionJournal, rec: ActionRecord) =
-  ## Restores an `ActionRecord` imported from a cross-process checkpoint and advances
-  ## `nextActionNum` so subsequent action IDs in the new process never collide.
+  ## Restores an `ActionRecord` imported from a compatible checkpoint and advances
+  ## `nextActionNum` / `nextRunNum` so subsequent IDs never collide.
+  ## Raises `CheckpointCompatibilityError` before modifying `j.actions` on session
+  ## mismatch, uncertain session identity over an existing action, or contradictory record.
   if j == nil or rec.actionId.len == 0:
     return
-  j.actions[rec.actionId] = rec
-  let underscorePos = rec.actionId.rfind('_')
-  if underscorePos >= 0 and underscorePos + 1 < rec.actionId.len:
+  let jSid = j.sessionId.strip()
+  let recSid = rec.sessionId.strip()
+  if recSid.len == 0 and j.actions.hasKey(rec.actionId):
+    raiseCheckpointError(
+      ckSessionMismatch,
+      "Cannot restore action '" & rec.actionId &
+      "' with uncertain session identity over existing journal action."
+    )
+  if recSid.len > 0 and jSid.len > 0 and jSid != "default" and recSid != jSid:
+    raiseCheckpointError(
+      ckSessionMismatch,
+      "Cannot restore action '" & rec.actionId & "' from session '" & recSid &
+      "' into journal bound to session '" & jSid & "'."
+    )
+
+  var boundRec = rec
+  if boundRec.sessionId.strip().len == 0 and jSid.len > 0 and jSid != "default":
+    boundRec.sessionId = jSid
+
+  if j.actions.hasKey(boundRec.actionId):
+    let existing = j.actions[boundRec.actionId]
+    if existing.sessionId.strip().len > 0 and boundRec.sessionId.strip().len > 0 and
+       existing.sessionId.strip() != boundRec.sessionId.strip():
+      raiseCheckpointError(
+        ckSessionMismatch,
+        "Existing journal action '" & boundRec.actionId & "' belongs to session '" &
+        existing.sessionId & "', incompatible with '" & boundRec.sessionId & "'."
+      )
+    if not sameActionRecord(existing, boundRec):
+      raiseCheckpointError(
+        ckInconsistentState,
+        "Imported action '" & boundRec.actionId &
+        "' conflicts with existing ActionRecord in journal for session '" & jSid & "'."
+      )
+  else:
+    j.actions[boundRec.actionId] = boundRec
+
+  let underscorePos = boundRec.actionId.rfind('_')
+  if underscorePos >= 0 and underscorePos + 1 < boundRec.actionId.len:
     try:
-      let parsedNum = parseInt(rec.actionId[(underscorePos + 1) .. ^1])
+      let parsedNum = parseInt(boundRec.actionId[(underscorePos + 1) .. ^1])
       if parsedNum > j.nextActionNum:
         j.nextActionNum = parsedNum
+    except ValueError:
+      discard
+  if boundRec.runId.startsWith("run_"):
+    try:
+      let parsedRun = parseInt(boundRec.runId[4 .. ^1])
+      if parsedRun > j.nextRunNum:
+        j.nextRunNum = parsedRun
     except ValueError:
       discard
 

@@ -140,6 +140,8 @@ proc buildAgentInternal(
     activeJournal = recoverJournal(activeSession.sessionId, activeStorage)
   else:
     activeJournal = newExecutionJournal(activeSession.sessionId, activeStorage)
+    if activeSession != nil and not activeSession.hasPinnedSessionId():
+      activeJournal.initialAutoSessionId = activeSession.sessionId
 
   var hasConsoleSink = false
   for existing in activeJournal.sinks:

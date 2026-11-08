@@ -438,6 +438,12 @@ method readArtifactSlice*(
 method applyRetention*(b: StorageBackend, nowMs: int64 = 0) {.base.} =
   discard
 
+method hasStoredState*(b: StorageBackend): bool {.base.} =
+  b != nil and b.listRecords().len > 0
+
+method fixedSessionId*(b: StorageBackend): string {.base.} =
+  ""
+
 method close*(b: StorageBackend) {.base.} =
   b.closed = true
 
@@ -640,6 +646,37 @@ method readArtifactSlice*(
 
 method applyRetention*(b: MemoryStorageBackend, nowMs: int64 = 0) =
   b.enforceMemoryRetention(nowMs)
+
+method hasStoredState*(b: MemoryStorageBackend): bool =
+  b != nil and (b.records.len > 0 or b.artifacts.len > 0 or b.nextSeq > 0 or b.nextArtifactNum > 0)
+
+method fixedSessionId*(b: MemoryStorageBackend): string =
+  if b == nil:
+    return ""
+  result = ""
+  for r in b.records:
+    if r.kind in {srkJournalEvent, srkCheckpoint} and r.payload != nil and r.payload.kind == JObject:
+      let sid = r.payload{"sessionId"}.getStr("").strip()
+      if sid.len > 0:
+        if result.len == 0:
+          result = sid
+        elif result != sid:
+          raiseCheckpointError(
+            ckSessionMismatch,
+            "MemoryStorageBackend contains records from conflicting sessions '" &
+            result & "' and '" & sid & "'."
+          )
+  for _, item in b.artifacts.pairs:
+    let sid = item.meta.sessionId.strip()
+    if sid.len > 0:
+      if result.len == 0:
+        result = sid
+      elif result != sid:
+        raiseCheckpointError(
+          ckSessionMismatch,
+          "MemoryStorageBackend contains artifacts from conflicting sessions '" &
+          result & "' and '" & sid & "'."
+        )
 
 # =============================================================================
 # 2. Durable File Storage Backend (Single-Writer per Session, Atomic + fsync)
@@ -1200,6 +1237,18 @@ method applyRetention*(b: FileStorageBackend, nowMs: int64 = 0) =
           totalBytes -= b.artifactsIndex[k].byteSize
           removeArtifactFiles(k)
         inc idx
+
+method hasStoredState*(b: FileStorageBackend): bool =
+  if b == nil:
+    return false
+  acquire(b.writeLock)
+  defer: release(b.writeLock)
+  return b.recordsCache.len > 0 or b.artifactsIndex.len > 0 or b.nextSeq > 0 or b.nextArtifactNum > 0
+
+method fixedSessionId*(b: FileStorageBackend): string =
+  if b == nil:
+    return ""
+  return b.sessionId.strip()
 
 method close*(b: FileStorageBackend) =
   acquire(b.writeLock)

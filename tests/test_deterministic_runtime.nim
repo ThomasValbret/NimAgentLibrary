@@ -1506,7 +1506,9 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     #      and NEVER grants a fresh budget!
     # Case 1: Legacy v1 checkpoint after 1 failed 503 (`maxInferences = 1`, `inferencesUsed = 0`, 1 recorded error)
     var legacyAfter503 = rawExported.copy()
+    legacyAfter503.delete("sessionId")
     legacyAfter503["budget"].delete("inferenceAttempts")
+    check not legacyAfter503.hasKey("sessionId")
     check not legacyAfter503["budget"].hasKey("inferenceAttempts")
     let legacy503Path = workdir / "legacy_v1_after_503.json"
     writeFile(legacy503Path, $legacyAfter503)
@@ -1527,6 +1529,7 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
 
     # Case 2: Legacy v1 checkpoint without error history (`recordedErrors = []`) but with `inferencesUsed = 2` on `maxInferences = 2`
     var legacyUsedNoErrors = rawExported.copy()
+    legacyUsedNoErrors.delete("sessionId")
     legacyUsedNoErrors["budget"].delete("inferenceAttempts")
     legacyUsedNoErrors["budget"]["maxInferences"] = %2
     legacyUsedNoErrors["budget"]["inferencesUsed"] = %2
