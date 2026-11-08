@@ -30,6 +30,10 @@ import ./procedure
 export procedure
 
 type
+  TaskExecutionOptions* = object
+    allowAdaptiveDenialRecovery*: bool ## Default false: non-OK tool call fails task; true: pre-execution security/mandate refusal (`asDenied`, `ekSecurity`) continues to next policy turn
+    afterPolicyDecision*: proc(decision: PolicyDecision) {.closure.} ## Optional hook invoked strictly after `policy.decide` and before tool dispatch
+
   TaskRunResult* = object
     taskId*: string
     runId*: string
@@ -115,10 +119,25 @@ proc markStepVerifiedInState(state: TaskState, stepName: string) =
     return
   for i in 0 ..< state.stepAttempts.len:
     if state.stepAttempts[i].stepName == stepName and
+       not state.stepAttempts[i].superseded and
        state.stepAttempts[i].state in {asCompleted, asReconciled}:
       state.stepAttempts[i].verified = true
   if stepName notin state.verifiedSteps:
     state.verifiedSteps.add(stepName)
+
+proc invalidateStepsInState(state: TaskState, stepNames: openArray[string]) =
+  for target in stepNames:
+    if target.len == 0:
+      continue
+    var kept: seq[string] = @[]
+    for s in state.verifiedSteps:
+      if s != target:
+        kept.add(s)
+    state.verifiedSteps = kept
+    for i in 0 ..< state.stepAttempts.len:
+      if state.stepAttempts[i].stepName == target:
+        state.stepAttempts[i].verified = false
+        state.stepAttempts[i].superseded = true
 
 proc matchIndeterminateStep(
   procedure: Procedure,
@@ -234,7 +253,7 @@ proc executeValidatedToolDecision(
   decision: PolicyDecision,
   runId: string,
   parentActionId: string = ""
-): Future[tuple[ok: bool, errKind: ErrorKind, errMsg: string]] {.async.} =
+): Future[tuple[ok: bool, state: ActionState, errKind: ErrorKind, errMsg: string]] {.async.} =
   ## Enforces step preconditions, task tool budget, and delegates execution to the
   ## shared `dispatchToolCall` pipeline in `core/execution.nim`.
   let stepName = decision.toolAction.stepName
@@ -249,7 +268,7 @@ proc executeValidatedToolDecision(
         policyId: decision.policyId,
         timestampMs: nowUnixMs()
       ))
-      return (false, ekValidation, msg)
+      return (false, asDenied, ekValidation, msg)
 
     let step = stepOpt.get()
     let view = state.toView()
@@ -262,7 +281,7 @@ proc executeValidatedToolDecision(
         policyId: decision.policyId,
         timestampMs: nowUnixMs()
       ))
-      return (false, ekValidation, msg)
+      return (false, asDenied, ekValidation, msg)
 
   if state.budget.maxToolCalls > 0 and state.budget.toolCallsUsed >= state.budget.maxToolCalls:
     let msg = "Task tool-call budget exhausted (" & $state.budget.toolCallsUsed & "/" & $state.budget.maxToolCalls & ")."
@@ -273,7 +292,7 @@ proc executeValidatedToolDecision(
       policyId: decision.policyId,
       timestampMs: nowUnixMs()
     ))
-    return (false, ekConfig, msg)
+    return (false, asDenied, ekConfig, msg)
 
   inc state.budget.toolCallsUsed
   let argsJson =
@@ -284,15 +303,19 @@ proc executeValidatedToolDecision(
     name: decision.toolAction.toolName,
     arguments: argsJson
   )
+  let targetCrit =
+    if decision.toolAction.targetCriterion.len > 0: decision.toolAction.targetCriterion
+    else: decision.targetCriterion
 
-  # Route through the EXACT shared validation / security / schema / hook / journal pipeline!
+  # Route through the EXACT shared validation / security / schema / hook / mandate / journal pipeline!
   let dispatched = await dispatchToolCall(
     agent = agent,
     tc = tc,
     userPrompt = state.goal,
     runId = runId,
     parentActionId = parentActionId,
-    decisionSource = $decision.source
+    decisionSource = $decision.source,
+    targetCriterion = targetCrit
   )
 
   if agent.session != nil:
@@ -320,10 +343,12 @@ proc executeValidatedToolDecision(
     arguments: argsJson,
     decisionSource: decision.source,
     state: dispatched.state,
+    denial: (if dispatched.denial.denied: some(dispatched.denial) else: none(ToolDenialInfo)),
     rawOutput: dispatched.rawOutput,
     artifactId: dispatched.artifactId,
     relativePath: relFile,
     verified: false,
+    superseded: false,
     timestampMs: nowUnixMs()
   ))
 
@@ -336,9 +361,9 @@ proc executeValidatedToolDecision(
       policyId: decision.policyId,
       timestampMs: nowUnixMs()
     ))
-    return (false, kind, dispatched.rawOutput)
+    return (false, dispatched.state, kind, dispatched.rawOutput)
 
-  return (true, ekNone, "")
+  return (true, dispatched.state, ekNone, "")
 
 proc runTask*(
   agent: Agent,
@@ -347,7 +372,8 @@ proc runTask*(
   state: TaskState = nil,
   fallbackPolicy: TaskPolicy = nil,
   providerResolver: ProviderResolver = nil,
-  stopAfterStep: string = ""
+  stopAfterStep: string = "",
+  options: TaskExecutionOptions = TaskExecutionOptions()
 ): Future[TaskRunResult] {.async.} =
   ## Executes or resumes `procedure` using `policy` (defaulting to `DeterministicPolicy`).
   ## Preserves budget, verified steps, observations, and journal correlation across
@@ -440,11 +466,23 @@ proc runTask*(
               inc activeState.budget.stepsUsed
             markStepVerifiedInState(activeState, step.name)
             agent.journal.markActionReconciled(act.actionId, outcome.detail, runId = runId)
+            var recVerAttrs = %*{
+              "stepName": step.name,
+              "reconciled": true,
+              "businessStatus": $activeState.businessStatus
+            }
+            if outcome.criterion.len > 0:
+              recVerAttrs["criterion"] = %outcome.criterion
+            if outcome.proofRef.len > 0:
+              recVerAttrs["proofRef"] = %outcome.proofRef
+            if outcome.proofVersion.len > 0:
+              recVerAttrs["proofVersion"] = %outcome.proofVersion
             discard agent.journal.emitEvent(
               kind = jekStepVerified,
               runId = runId,
               actionId = act.actionId,
-              message = "Step '" & step.name & "' verified via indeterminate action reconciliation: " & outcome.detail
+              message = "Step '" & step.name & "' verified via indeterminate action reconciliation: " & outcome.detail,
+              attributes = recVerAttrs
             )
             if stopAfterStep.len > 0 and step.name == stopAfterStep:
               stoppedAfterReconcile = true
@@ -544,22 +582,39 @@ proc runTask*(
     let decision = activePolicy.decide(procedure, view)
     activeState.policyId = decision.policyId
     activeState.activeSource = decision.source
+    if decision.invalidatedSteps.len > 0:
+      invalidateStepsInState(activeState, decision.invalidatedSteps)
     if decision.observations != nil and decision.observations.kind == JObject:
       activeState.mergeObservations(decision.observations)
 
     if agent.journal != nil:
+      var decAttrs = %*{
+        "taskId": activeState.taskId,
+        "policyId": decision.policyId,
+        "source": $decision.source,
+        "decisionKind": $decision.kind,
+        "stepName": decision.stepName
+      }
+      let decCriterion =
+        if decision.targetCriterion.len > 0: decision.targetCriterion
+        else: decision.toolAction.targetCriterion
+      if decCriterion.len > 0:
+        decAttrs["targetCriterion"] = %decCriterion
+      if decision.kind == pdkExecuteTool and decision.toolAction.toolName.len > 0:
+        decAttrs["proposedTool"] = %decision.toolAction.toolName
+      if decision.toolAction.rationale.len > 0:
+        decAttrs["rationale"] = %decision.toolAction.rationale
+      if decision.invalidatedSteps.len > 0:
+        decAttrs["invalidatedSteps"] = %decision.invalidatedSteps
       discard agent.journal.emitEvent(
         kind = jekPolicyDecision,
         runId = runId,
         message = $decision.kind & " (step=" & decision.stepName & ", source=" & $decision.source & ")",
-        attributes = %*{
-          "taskId": activeState.taskId,
-          "policyId": decision.policyId,
-          "source": $decision.source,
-          "decisionKind": $decision.kind,
-          "stepName": decision.stepName
-        }
+        attributes = decAttrs
       )
+
+    if options.afterPolicyDecision != nil:
+      options.afterPolicyDecision(decision)
 
     case decision.kind
     of pdkExecuteTool:
@@ -567,6 +622,10 @@ proc runTask*(
       let execRes = await executeValidatedToolDecision(agent, procedure, activeState, decision, runId)
       syncTaskStateToSession(agent, activeState)
       if not execRes.ok:
+        if options.allowAdaptiveDenialRecovery and
+           execRes.state == asDenied and
+           execRes.errKind == ekSecurity:
+          continue
         activeState.status = tosFailed
         if agent.journal != nil:
           discard agent.journal.emitEvent(
@@ -697,15 +756,22 @@ proc runTask*(
       syncTaskStateToSession(agent, activeState)
 
       if agent.journal != nil:
+        var verAttrs = %*{
+          "stepName": step.name,
+          "businessStatus": $activeState.businessStatus
+        }
+        if outcome.criterion.len > 0:
+          verAttrs["criterion"] = %outcome.criterion
+        if outcome.proofRef.len > 0:
+          verAttrs["proofRef"] = %outcome.proofRef
+        if outcome.proofVersion.len > 0:
+          verAttrs["proofVersion"] = %outcome.proofVersion
         discard agent.journal.emitEvent(
           kind = jekStepVerified,
           runId = runId,
           actionId = prodActId,
           message = "Step '" & step.name & "' verified: " & outcome.detail,
-          attributes = %*{
-            "stepName": step.name,
-            "businessStatus": $activeState.businessStatus
-          }
+          attributes = verAttrs
         )
         discard agent.journal.saveCheckpoint(
           runId = runId,
@@ -979,6 +1045,10 @@ proc runTask*(
           )
           syncTaskStateToSession(agent, activeState)
           if not execRes.ok:
+            if options.allowAdaptiveDenialRecovery and
+               execRes.state == asDenied and
+               execRes.errKind == ekSecurity:
+              continue
             activeState.status = tosFailed
             if agent.journal != nil:
               discard agent.journal.emitEvent(kind = jekRunFailed, runId = runId, message = execRes.errMsg)
@@ -1248,7 +1318,8 @@ proc runProcedure*(
   procedure: Procedure,
   policy: TaskPolicy = nil,
   fallbackPolicy: TaskPolicy = nil,
-  stopAfterStep: string = ""
+  stopAfterStep: string = "",
+  options: TaskExecutionOptions = TaskExecutionOptions()
 ): Future[TaskRunResult] {.async.} =
   ## Convenience entrypoint for running an executable `Procedure` on `agent`
   ## (defaults to `DeterministicPolicy` and works 100% offline with `newOfflineAgent`).
@@ -1256,7 +1327,8 @@ proc runProcedure*(
     procedure = procedure,
     policy = policy,
     fallbackPolicy = fallbackPolicy,
-    stopAfterStep = stopAfterStep
+    stopAfterStep = stopAfterStep,
+    options = options
   )
 
 proc exportTaskCheckpoint*(
@@ -1305,6 +1377,15 @@ proc importTaskCheckpoint*(
   )
 
   if agent != nil and agent.journal != nil:
+    let cpSessionId = rawJson{"sessionId"}.getStr("").strip()
+    if cpSessionId.len > 0 and
+       agent.journal.events.len == 0 and
+       (agent.session == nil or agent.session.entries.len == 0) and
+       not (agent.storage of FileStorageBackend):
+      agent.journal.sessionId = cpSessionId
+      if agent.session != nil:
+        agent.session.sessionId = cpSessionId
+
     for act in importedActions:
       var boundAct = act
       boundAct.sessionId = agent.journal.sessionId
@@ -1331,7 +1412,8 @@ proc resumeFromCheckpoint*(
   resumeBaseDir: string,
   policy: TaskPolicy = nil,
   fallbackPolicy: TaskPolicy = nil,
-  stopAfterStep: string = ""
+  stopAfterStep: string = "",
+  options: TaskExecutionOptions = TaskExecutionOptions()
 ): Future[TaskRunResult] {.async.} =
   ## Imports and validates `checkpointPath` against `procedures`, `agent.tools`,
   ## and `resumeBaseDir` BEFORE executing any tool, then resumes the task to completion.
@@ -1350,5 +1432,6 @@ proc resumeFromCheckpoint*(
     policy = resumePolicy,
     state = restoredState,
     fallbackPolicy = fallbackPolicy,
-    stopAfterStep = stopAfterStep
+    stopAfterStep = stopAfterStep,
+    options = options
   )

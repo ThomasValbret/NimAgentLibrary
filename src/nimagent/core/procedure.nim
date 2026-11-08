@@ -23,6 +23,7 @@ import ../tools/registry
 import ../storage/backend
 import ../runtime/errors
 import ../runtime/journal
+import ./security
 
 const
   CurrentTaskCheckpointVersion* = 1
@@ -100,10 +101,12 @@ type
     arguments*: string
     decisionSource*: DecisionSource
     state*: ActionState
+    denial*: Option[ToolDenialInfo]
     rawOutput*: string
     artifactId*: string
     relativePath*: string
     verified*: bool
+    superseded*: bool
     timestampMs*: int64
 
   SuspensionInfo* = object
@@ -158,6 +161,9 @@ type
   StepCheckOutcome* = object
     passed*: bool
     detail*: string
+    criterion*: string
+    proofRef*: string
+    proofVersion*: string
     observations*: JsonNode
     fileRefs*: seq[string]
     artifactIds*: seq[string]
@@ -172,6 +178,7 @@ type
     toolName*: string
     arguments*: JsonNode
     rationale*: string
+    targetCriterion*: string
 
   ProcedureStep* = object
     name*: string
@@ -209,6 +216,8 @@ type
     source*: DecisionSource
     policyId*: string
     stepName*: string
+    targetCriterion*: string
+    invalidatedSteps*: seq[string]
     toolAction*: ProposedToolAction
     observations*: JsonNode
     inferencePrompt*: string
@@ -506,7 +515,7 @@ proc latestUnverifiedAttempt*(view: TaskStateView, stepName: string): Option[Ste
   for i in countdown(view.stepAttempts.high, 0):
     let a = view.stepAttempts[i]
     if a.stepName == stepName:
-      if not a.verified and a.state in {asCompleted, asReconciled}:
+      if not a.verified and not a.superseded and a.state in {asCompleted, asReconciled}:
         return some(a)
       return none(StepAttemptRecord)
   return none(StepAttemptRecord)
@@ -524,11 +533,17 @@ proc passOutcome*(
   observations: JsonNode = nil,
   fileRefs: seq[string] = @[],
   artifactIds: seq[string] = @[],
-  businessPassed: Option[bool] = none(bool)
+  businessPassed: Option[bool] = none(bool),
+  criterion: string = "",
+  proofRef: string = "",
+  proofVersion: string = ""
 ): StepCheckOutcome =
   StepCheckOutcome(
     passed: true,
     detail: detail,
+    criterion: criterion,
+    proofRef: proofRef,
+    proofVersion: proofVersion,
     observations: observations,
     fileRefs: fileRefs,
     artifactIds: artifactIds,
@@ -635,6 +650,7 @@ proc decideExecuteTool*(
     source: source,
     policyId: policyId,
     stepName: action.stepName,
+    targetCriterion: action.targetCriterion,
     toolAction: action
   )
 
@@ -990,7 +1006,7 @@ proc taskStateToCheckpointJson*(
 
   var attemptsArr = newJArray()
   for att in state.stepAttempts:
-    attemptsArr.add(%*{
+    var attObj = %*{
       "stepName": att.stepName,
       "actionId": att.actionId,
       "toolCallId": att.toolCallId,
@@ -1003,7 +1019,12 @@ proc taskStateToCheckpointJson*(
       "relativePath": att.relativePath,
       "verified": att.verified,
       "timestampMs": att.timestampMs
-    })
+    }
+    if att.denial.isSome and att.denial.get().denied:
+      attObj["denial"] = denialInfoToJson(att.denial.get())
+    if att.superseded:
+      attObj["superseded"] = %true
+    attemptsArr.add(attObj)
     if att.actionId.len > 0 and not seenActionIds.hasKey(att.actionId):
       seenActionIds[att.actionId] = true
       actionsArr.add(%*{
@@ -1091,6 +1112,8 @@ proc taskStateToCheckpointJson*(
     "recordedErrors": errsArr,
     "exportedAtMs": nowUnixMs()
   }
+  if journal != nil and journal.sessionId.strip().len > 0:
+    result["sessionId"] = %journal.sessionId.strip()
 
 proc exportTaskCheckpointFile*(
   state: TaskState,
@@ -1465,6 +1488,11 @@ proc validateAndLoadCheckpoint*(
     for item in node["stepAttempts"]:
       if item.kind != JObject:
         raiseCheckpointError(ckMalformedPackage, "Checkpoint stepAttempt entry must be a JSON object.")
+      var parsedDenial = none(ToolDenialInfo)
+      if item.hasKey("denial") and item["denial"].kind == JObject:
+        let dInfo = denialInfoFromJson(item["denial"])
+        if dInfo.denied:
+          parsedDenial = some(dInfo)
       let att = StepAttemptRecord(
         stepName: item{"stepName"}.getStr(""),
         actionId: item{"actionId"}.getStr(""),
@@ -1473,10 +1501,12 @@ proc validateAndLoadCheckpoint*(
         arguments: item{"arguments"}.getStr(""),
         decisionSource: parseDecisionSourceStrict(item{"decisionSource"}.getStr("")),
         state: parseActionStateStrict(item{"state"}.getStr("")),
+        denial: parsedDenial,
         rawOutput: item{"rawOutput"}.getStr(""),
         artifactId: item{"artifactId"}.getStr(""),
         relativePath: item{"relativePath"}.getStr(""),
         verified: item{"verified"}.getBool(false),
+        superseded: item{"superseded"}.getBool(false),
         timestampMs: (if item.hasKey("timestampMs"): item["timestampMs"].getBiggestInt() else: 0'i64)
       )
       if att.stepName.len > 0 and procDef.findStep(att.stepName).isNone:

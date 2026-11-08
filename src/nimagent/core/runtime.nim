@@ -52,6 +52,12 @@ type
     reason: string
   ): Future[bool] {.closure.}
 
+  MandateCheckCallback* = proc(
+    agent: Agent,
+    toolName: string,
+    args: JsonNode
+  ): MandateCheckResult {.closure.}
+
   HeartbeatCallback* = proc(agent: Agent, tick: int): Future[bool] {.closure.}
 
   RuntimeHooks* = ref object
@@ -88,6 +94,7 @@ type
     when NimAgentWithSecurity:
       validator*: GenericValidator
     confirmationHandler*: ConfirmationCallback
+    mandateCheck*: MandateCheckCallback
     allowedRuntimeConfigs*: set[ConfigFeature]
     forceJson*: bool
     totalUsage*: TokenUsage

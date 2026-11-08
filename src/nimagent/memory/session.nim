@@ -253,10 +253,20 @@ proc recoverSession*(
 ): Session =
   ## Reconstructs a `Session` (entries, working memory, summaries, and accessible artifactIds)
   ## from `storage` (`FileStorageBackend` or `MemoryStorageBackend`).
-  let sid =
+  var sid =
     if sessionId.strip().len > 0: sessionId.strip()
     elif storage of FileStorageBackend: FileStorageBackend(storage).sessionId
-    else: generateSessionId()
+    else: ""
+
+  if sid.len == 0 and storage != nil:
+    for r in storage.listRecords({srkJournalEvent, srkCheckpoint}):
+      let foundSid = r.payload{"sessionId"}.getStr("").strip()
+      if foundSid.len > 0:
+        sid = foundSid
+        break
+
+  if sid.len == 0:
+    sid = generateSessionId()
 
   result = Session(
     sessionId: sid,

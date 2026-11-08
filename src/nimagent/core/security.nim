@@ -22,6 +22,29 @@ type
     secCognitif ## Technical validation + LLM supervisor reflection + HITL on dangerous actions
     secAlways   ## Always require human confirmation for all tool calls
 
+  MandateScope* = enum
+    msNone            ## Allowed (not a denial)
+    msTool            ## Tool/source-local refusal (another authorized source may still be consulted)
+    msData            ## Data/subject prohibition (applies regardless of which tool is proposed)
+    msEffect          ## Side-effect prohibition (applies regardless of which tool is proposed)
+    msMandateExpired  ## Mandate expired at call time
+
+  ToolDenialInfo* = object
+    denied*: bool
+    scope*: MandateScope
+    code*: string
+    subject*: string
+    reason*: string
+    evaluatedAtMs*: int64
+
+  MandateCheckResult* = object
+    allowed*: bool
+    scope*: MandateScope
+    code*: string
+    subject*: string
+    reason*: string
+    evaluatedAtMs*: int64
+
   ValidationResult* = object
     isValid*: bool
     reason*: string
@@ -54,6 +77,71 @@ proc initGenericValidator*(): GenericValidator =
   GenericValidator(
     forbiddenPaths: @DefaultForbiddenPaths,
     dangerousPatterns: @["passwd", "shadow", "sudoers", ".ssh", "id_rsa"]
+  )
+
+proc allowMandate*(evaluatedAtMs: int64 = 0): MandateCheckResult =
+  MandateCheckResult(
+    allowed: true,
+    scope: msNone,
+    evaluatedAtMs: evaluatedAtMs
+  )
+
+proc denyMandate*(
+  scope: MandateScope,
+  code: string,
+  subject: string,
+  reason: string,
+  evaluatedAtMs: int64 = 0
+): MandateCheckResult =
+  MandateCheckResult(
+    allowed: false,
+    scope: (if scope == msNone: msTool else: scope),
+    code: code,
+    subject: subject,
+    reason: reason,
+    evaluatedAtMs: evaluatedAtMs
+  )
+
+proc toDenialInfo*(res: MandateCheckResult): ToolDenialInfo =
+  if res.allowed:
+    return ToolDenialInfo(denied: false, scope: msNone, evaluatedAtMs: res.evaluatedAtMs)
+  ToolDenialInfo(
+    denied: true,
+    scope: (if res.scope == msNone: msTool else: res.scope),
+    code: res.code,
+    subject: res.subject,
+    reason: res.reason,
+    evaluatedAtMs: res.evaluatedAtMs
+  )
+
+proc parseMandateScope*(raw: string): MandateScope =
+  for sc in MandateScope:
+    if $sc == raw:
+      return sc
+  return msTool
+
+proc denialInfoToJson*(info: ToolDenialInfo): JsonNode =
+  if not info.denied:
+    return newJNull()
+  %*{
+    "denied": true,
+    "scope": $info.scope,
+    "code": info.code,
+    "subject": info.subject,
+    "reason": info.reason,
+    "evaluatedAtMs": info.evaluatedAtMs
+  }
+
+proc denialInfoFromJson*(node: JsonNode): ToolDenialInfo =
+  if node == nil or node.kind != JObject or not node{"denied"}.getBool(false):
+    return ToolDenialInfo(denied: false, scope: msNone)
+  ToolDenialInfo(
+    denied: true,
+    scope: parseMandateScope(node{"scope"}.getStr("msTool")),
+    code: node{"code"}.getStr(""),
+    subject: node{"subject"}.getStr(""),
+    reason: node{"reason"}.getStr(""),
+    evaluatedAtMs: (if node.hasKey("evaluatedAtMs"): node["evaluatedAtMs"].getBiggestInt() else: 0'i64)
   )
 
 proc containsPathTraversal*(path: string): bool =

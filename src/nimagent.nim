@@ -64,6 +64,9 @@ export task_runtime
 import nimagent/procedures/service_diagnostic
 export service_diagnostic
 
+import nimagent/procedures/release_decision_bench
+export release_decision_bench
+
 import nimagent/agent
 export agent
 

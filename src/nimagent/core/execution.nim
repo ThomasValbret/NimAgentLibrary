@@ -43,6 +43,7 @@ type
     toolName*: string
     state*: ActionState       ## asCompleted, asDenied, asFailed
     errorKind*: ErrorKind     ## ekNone, ekSecurity, ekValidation, ekTool, ekConfig
+    denial*: ToolDenialInfo   ## Minimal structured denial metadata on security/mandate refusal
     rawOutput*: string
     projectedOutput*: string
     artifactId*: string
@@ -111,18 +112,21 @@ proc dispatchToolCall*(
   userPrompt: string,
   runId: string,
   parentActionId: string = "",
-  decisionSource: string = "llm"
+  decisionSource: string = "llm",
+  targetCriterion: string = ""
 ): Future[ToolDispatchResult] {.async.} =
-  ## Shared tool validation, security/permission check, JSON Schema check, journaling,
-  ## execution, and dual artifact projection pipeline used identically for LLM,
+  ## Shared tool validation, security/permission check, JSON Schema check, call-time mandate check,
+  ## journaling, execution, and dual artifact projection pipeline used identically for LLM,
   ## deterministic procedure, and classifier tool invocations.
   let actId = if agent.journal != nil: agent.journal.newActionId("act") else: "act_0"
-  let reqAttrs = %*{
+  var reqAttrs = %*{
     "toolCallId": tc.id,
     "toolName": tc.name,
     "arguments": tc.arguments,
     "decisionSource": decisionSource
   }
+  if targetCriterion.len > 0:
+    reqAttrs["targetCriterion"] = %targetCriterion
 
   if agent.journal != nil:
     discard agent.journal.emitEvent(
@@ -134,7 +138,31 @@ proc dispatchToolCall*(
       attributes = reqAttrs
     )
 
-  proc denyTool(errMsg: string, kind: ErrorKind, usage: TokenUsage = TokenUsage()): ToolDispatchResult =
+  proc denyTool(
+    errMsg: string,
+    kind: ErrorKind,
+    usage: TokenUsage = TokenUsage(),
+    denial: ToolDenialInfo = ToolDenialInfo()
+  ): ToolDispatchResult =
+    let effDenial =
+      if denial.denied: denial
+      elif kind == ekSecurity:
+        ToolDenialInfo(
+          denied: true,
+          scope: msTool,
+          code: "security_denied",
+          subject: tc.name,
+          reason: errMsg,
+          evaluatedAtMs: nowUnixMs()
+        )
+      else:
+        ToolDenialInfo(denied: false, scope: msNone)
+
+    var denyAttrs = reqAttrs.copy()
+    denyAttrs["errorKind"] = %($kind)
+    if effDenial.denied:
+      denyAttrs["denial"] = denialInfoToJson(effDenial)
+
     if agent.journal != nil:
       discard agent.journal.emitEvent(
         kind = jekToolDenied,
@@ -143,7 +171,7 @@ proc dispatchToolCall*(
         parentActionId = parentActionId,
         usage = usage,
         message = errMsg,
-        attributes = reqAttrs
+        attributes = denyAttrs
       )
     return ToolDispatchResult(
       actionId: actId,
@@ -151,6 +179,7 @@ proc dispatchToolCall*(
       toolName: tc.name,
       state: asDenied,
       errorKind: kind,
+      denial: effDenial,
       rawOutput: errMsg,
       projectedOutput: "",
       artifactId: "",
@@ -221,6 +250,16 @@ proc dispatchToolCall*(
     let shouldCall = await agent.hooks.beforeToolCall(agent, tc.name, argsNode)
     if not shouldCall:
       return denyTool("[Blocked by beforeToolCall hook] Tool '" & tc.name & "' execution skipped.", ekSecurity)
+
+  # 5b. Call-time mandate & permission enforcement (`agent.mandateCheck`, evaluated right before execution!)
+  if agent.security and agent.mandateCheck != nil:
+    let mRes = agent.mandateCheck(agent, tc.name, argsNode)
+    if not mRes.allowed:
+      let dInfo = mRes.toDenialInfo()
+      let prefix =
+        if dInfo.code.len > 0: "[Mandate denied: " & dInfo.code & "] "
+        else: "[Mandate denied] "
+      return denyTool(prefix & dInfo.reason, ekSecurity, denial = dInfo)
 
   # 6. Mark tool execution started (`asStartedIndeterminate` while in flight!)
   let tStart = nowUnixMs()
