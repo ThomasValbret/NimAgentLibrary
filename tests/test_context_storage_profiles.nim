@@ -562,6 +562,16 @@ block testSqliteEvidenceImmutabilityContract:
       EvidenceDependency(fragmentId: "fact", sourceUri: "facts/sql_fact.txt", requiredRevision: "v1")
     ]
   ))
+  discard sqlImm.putFragment(
+    fragmentId = "other",
+    sourceUri = "facts/other.txt",
+    revision = "r1",
+    scope = "facts",
+    content = "independent_sql_fact",
+    sourceKind = eskDocument,
+    ledger = ledger,
+    session = sess
+  )
   discard ledger.recordConclusion(EvidenceConclusion(
     conclusionId: "conc_sql_indep",
     criterion: "other_check",

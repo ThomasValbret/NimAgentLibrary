@@ -959,6 +959,167 @@ block test9CodeZeroDistinctDiagnosticCapturesSameCodeFingerprint:
     "9. Code Zero distinguishes diagnostic capture revisions from identical sourceFingerprint and delivers latest capture to provider"
   )
 
+# -----------------------------------------------------------------------------
+# 10. Regression: `recordConclusion` validates fragment existence & source concordance
+# -----------------------------------------------------------------------------
+block:
+  let store = newAutonomousContextStore(defaultSessionId = "sess_rec_conc_deps")
+  let ledger = newEvidenceLedger()
+
+  discard store.putFragment(
+    fragmentId = "frag-a",
+    sourceUri = "source-a",
+    revision = "v1",
+    scope = "facts",
+    content = "source-a payload v1",
+    sourceKind = eskDocument,
+    ledger = ledger
+  )
+  discard store.putFragment(
+    fragmentId = "frag-b",
+    sourceUri = "source-b",
+    revision = "v1",
+    scope = "facts",
+    content = "source-b payload v1",
+    sourceKind = eskDocument,
+    ledger = ledger
+  )
+
+  # 10a. Non-existent `fragmentId` while `source-a` is at `v1`
+  let recMissing = ledger.recordConclusion(EvidenceConclusion(
+    conclusionId: "conc_missing_frag",
+    criterion: "crit_missing",
+    statement: "Claim citing a non-existent fragmentId on source-a@v1.",
+    status: csSupported,
+    dependencies: @[
+      EvidenceDependency(fragmentId: "frag-nonexistent", sourceUri: "source-a", requiredRevision: "v1")
+    ]
+  ))
+  check(
+    recMissing.status == csInsufficientEvidence and
+    ledger.conclusions["conc_missing_frag"].status == csInsufficientEvidence and
+    recMissing.invalidationReason.len > 0 and
+    ("frag-nonexistent@v1" in recMissing.invalidationReason),
+    "10a. recordConclusion rejects supported conclusion citing a non-existent fragmentId at v1"
+  )
+
+  # 10b. Existing fragment `frag-b@v1` registered for `source-b`, declared under `source-a`
+  let recMismatch = ledger.recordConclusion(EvidenceConclusion(
+    conclusionId: "conc_source_mismatch",
+    criterion: "crit_mismatch",
+    statement: "Claim citing frag-b@v1 as if it belonged to source-a.",
+    status: csSupported,
+    dependencies: @[
+      EvidenceDependency(fragmentId: "frag-b", sourceUri: "source-a", requiredRevision: "v1")
+    ]
+  ))
+  check(
+    recMismatch.status == csInsufficientEvidence and
+    ledger.conclusions["conc_source_mismatch"].status == csInsufficientEvidence and
+    recMismatch.invalidationReason.len > 0 and
+    ("source-b" in recMismatch.invalidationReason) and
+    ("source-a" in recMismatch.invalidationReason),
+    "10b. recordConclusion rejects supported conclusion whose fragment belongs to another source"
+  )
+
+  # 10c. Multi-dependency conclusions where one dependency is valid and one is invalid
+  let recMultiMissing = ledger.recordConclusion(EvidenceConclusion(
+    conclusionId: "conc_multi_one_missing",
+    criterion: "crit_multi_1",
+    statement: "Multi-dependency claim with one valid and one missing fragment.",
+    status: csSupported,
+    dependencies: @[
+      EvidenceDependency(fragmentId: "frag-a", sourceUri: "source-a", requiredRevision: "v1"),
+      EvidenceDependency(fragmentId: "frag-ghost", sourceUri: "source-b", requiredRevision: "v1")
+    ]
+  ))
+  let recMultiMismatch = ledger.recordConclusion(EvidenceConclusion(
+    conclusionId: "conc_multi_one_mismatch",
+    criterion: "crit_multi_2",
+    statement: "Multi-dependency claim with one valid and one cross-source fragment.",
+    status: csSupported,
+    dependencies: @[
+      EvidenceDependency(fragmentId: "frag-a", sourceUri: "source-a", requiredRevision: "v1"),
+      EvidenceDependency(fragmentId: "frag-b", sourceUri: "source-a", requiredRevision: "v1")
+    ]
+  ))
+  check(
+    recMultiMissing.status == csInsufficientEvidence and
+    ledger.conclusions["conc_multi_one_missing"].status == csInsufficientEvidence and
+    recMultiMissing.invalidationReason.len > 0 and
+    recMultiMismatch.status == csInsufficientEvidence and
+    ledger.conclusions["conc_multi_one_mismatch"].status == csInsufficientEvidence and
+    recMultiMismatch.invalidationReason.len > 0,
+    "10c. recordConclusion downgrades multi-dependency supported conclusion when a single dependency is invalid"
+  )
+
+  # 10d & 10e. Advance `source-a` to `v2`: real historical `v1` -> `csNeedsReverification`; valid current `v2` -> `csSupported`
+  discard store.putFragment(
+    fragmentId = "frag-a",
+    sourceUri = "source-a",
+    revision = "v2",
+    scope = "facts",
+    content = "source-a payload v2",
+    sourceKind = eskDocument,
+    ledger = ledger
+  )
+
+  let recOldReal = ledger.recordConclusion(EvidenceConclusion(
+    conclusionId: "conc_old_real_v1",
+    criterion: "crit_stale",
+    statement: "Claim citing superseded real frag-a@v1.",
+    status: csSupported,
+    dependencies: @[
+      EvidenceDependency(fragmentId: "frag-a", sourceUri: "source-a", requiredRevision: "v1")
+    ]
+  ))
+  let recValidCurrent = ledger.recordConclusion(EvidenceConclusion(
+    conclusionId: "conc_valid_current",
+    criterion: "crit_valid",
+    statement: "Claim citing valid current frag-a@v2 and frag-b@v1.",
+    status: csSupported,
+    dependencies: @[
+      EvidenceDependency(fragmentId: "frag-a", sourceUri: "source-a", requiredRevision: "v2"),
+      EvidenceDependency(fragmentId: "frag-b", sourceUri: "source-b", requiredRevision: "v1")
+    ]
+  ))
+  check(
+    recOldReal.status == csNeedsReverification and
+    ledger.conclusions["conc_old_real_v1"].status == csNeedsReverification and
+    recValidCurrent.status == csSupported and
+    ledger.conclusions["conc_valid_current"].status == csSupported and
+    recValidCurrent.invalidationReason == "",
+    "10d-e. recordConclusion preserves csNeedsReverification on superseded real proof and csSupported on valid current proofs"
+  )
+
+  # 10f. Open contradiction handling remains intact on valid current proofs
+  discard ledger.openContradiction(ContradictionEntry(
+    contradictionId: "contra_ab",
+    topic: "crit_contra",
+    leftFragmentId: "frag-a",
+    leftSourceUri: "source-a",
+    leftRevision: "v2",
+    rightFragmentId: "frag-b",
+    rightSourceUri: "source-b",
+    rightRevision: "v1",
+    summary: "source-a@v2 conflicts with source-b@v1"
+  ))
+  let recContra = ledger.recordConclusion(EvidenceConclusion(
+    conclusionId: "conc_with_open_contra",
+    criterion: "crit_contra",
+    statement: "Claim relying on contradicted frag-a@v2.",
+    status: csSupported,
+    dependencies: @[
+      EvidenceDependency(fragmentId: "frag-a", sourceUri: "source-a", requiredRevision: "v2")
+    ]
+  ))
+  check(
+    recContra.status == csContradicted and
+    ledger.conclusions["conc_with_open_contra"].status == csContradicted and
+    ("contra_ab" in recContra.contradictionIds),
+    "10f. recordConclusion preserves csContradicted when an open contradiction targets a valid dependency"
+  )
+
 echo "\nResults: ", suitePassed, " passed, ", suiteFailed, " failed."
 if suiteFailed > 0:
   quit(1)
