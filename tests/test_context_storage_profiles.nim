@@ -389,7 +389,8 @@ block testJournalSqlVsContextSqlSeparation:
   let journal = newExecutionJournal(sessionId = "sep_sess", sinks = @[JournalSink(jSink)])
   discard journal.emitEvent(kind = jekRunStarted, runId = "run_sep_1", message = "Run started")
 
-  let ctxStore = newSqliteContextStore(dbPath = sharedDbPath, tablePrefix = "nimagent_")
+  let sepStorage = newFileStorageBackend(dirSep / "storage", sessionId = "sep_sess")
+  let ctxStore = newSqliteContextStore(dbPath = sharedDbPath, storage = sepStorage, tablePrefix = "nimagent_")
   discard ctxStore.putFragment(
     fragmentId = "doc:arch",
     sourceUri = "docs/arch.md",
@@ -409,6 +410,7 @@ block testJournalSqlVsContextSqlSeparation:
     allowedScopes = @["docs"]
   )
   ctxStore.close()
+  sepStorage.close()
   jSink.close()
 
   check(
@@ -502,6 +504,310 @@ echo "NOSQL_BINARY_OK"
     lddClean and
     nmClean,
     "Standalone Autonomous No-SQL binary compiles, runs, and links ZERO sqlite symbols/libraries (nimcache + ldd + nm -D)"
+  )
+
+# ── 4. Bloquant A on SqliteContextStore — Immutable (fragmentId, revision) contract ──
+block testSqliteEvidenceImmutabilityContract:
+  let dirImmSql = makeTempDir("sql_imm_contract")
+  defer: removeDir(dirImmSql)
+  let stImm = newFileStorageBackend(dirImmSql / "storage", sessionId = "sql_imm_sess")
+  let dbImm = dirImmSql / "imm.sqlite"
+  let sqlImm = newSqliteContextStore(dbPath = dbImm, storage = stImm)
+  let ledger = newEvidenceLedger()
+  let sess = recoverSession(storage = stImm, sessionId = "sql_imm_sess", defaultSystemPrompt = "SQL immutability")
+
+  let mOrig = sqlImm.putFragment(
+    fragmentId = "fact",
+    sourceUri = "facts/sql_fact.txt",
+    revision = "v1",
+    scope = "facts",
+    content = "original",
+    sourceKind = eskDocument,
+    ledger = ledger,
+    session = sess
+  )
+  discard ledger.recordConclusion(EvidenceConclusion(
+    conclusionId: "conc_sql_dep",
+    criterion: "fact_check",
+    statement: "SQL fact at v1 equals original.",
+    status: csSupported,
+    dependencies: @[
+      EvidenceDependency(fragmentId: "fact", sourceUri: "facts/sql_fact.txt", requiredRevision: "v1")
+    ]
+  ))
+  discard ledger.recordConclusion(EvidenceConclusion(
+    conclusionId: "conc_sql_indep",
+    criterion: "other_check",
+    statement: "Independent SQL conclusion.",
+    status: csSupported,
+    dependencies: @[
+      EvidenceDependency(fragmentId: "other", sourceUri: "facts/other.txt", requiredRevision: "r1")
+    ]
+  ))
+
+  let mIdemp = sqlImm.putFragment(
+    fragmentId = "fact",
+    sourceUri = "facts/sql_fact.txt",
+    revision = "v1",
+    scope = "facts",
+    content = "original",
+    sourceKind = eskDocument,
+    ledger = ledger,
+    session = sess
+  )
+
+  var rejectedChangedV1 = false
+  try:
+    discard sqlImm.putFragment(
+      fragmentId = "fact",
+      sourceUri = "facts/sql_fact.txt",
+      revision = "v1",
+      scope = "facts",
+      content = "changed",
+      sourceKind = eskDocument,
+      ledger = ledger,
+      session = sess
+    )
+  except StorageError:
+    rejectedChangedV1 = true
+
+  let readAfterConflict = sqlImm.getFragment("fact", revision = "v1", allowedScopes = @["facts"])
+  let unmutatedOk =
+    mIdemp.contentSha256 == mOrig.contentSha256 and
+    rejectedChangedV1 and
+    readAfterConflict.status == frsOk and
+    readAfterConflict.content == "original" and
+    readAfterConflict.meta.contentSha256 == computeContentSha256("original") and
+    ledger.conclusions["conc_sql_dep"].status == csSupported
+
+  discard sqlImm.putFragment(
+    fragmentId = "fact",
+    sourceUri = "facts/sql_fact.txt",
+    revision = "v2",
+    scope = "facts",
+    content = "changed",
+    sourceKind = eskDocument,
+    ledger = ledger,
+    session = sess
+  )
+  let readHistV1 = sqlImm.getFragment("fact", revision = "v1", allowedScopes = @["facts"])
+  let readCurV2 = sqlImm.getFragment("fact", allowedScopes = @["facts"])
+  let rereadV1KeepsV2Current = (sqlImm.latestRevision("facts/sql_fact.txt") == some("v2"))
+
+  sqlImm.close()
+  stImm.close()
+
+  check(
+    unmutatedOk and
+    readHistV1.status == frsOk and readHistV1.content == "original" and
+    readCurV2.status == frsOk and readCurV2.content == "changed" and readCurV2.meta.revision == "v2" and
+    ledger.conclusions["conc_sql_dep"].status == csNeedsReverification and
+    ledger.conclusions["conc_sql_indep"].status == csSupported and
+    rereadV1KeepsV2Current,
+    "SqliteContextStore enforces immutable (fragmentId, revision) contract, rejects conflicting v1 before mutation, and advances cleanly to v2"
+  )
+
+# ── 5. Bloquant B — Persistent SQLite durability, reopen fidelity, missing artifact vs empty fragment ──
+block testPersistentSqliteDurabilityAndMissingArtifactContract:
+  let dirDur = makeTempDir("sql_durability_b")
+  defer: removeDir(dirDur)
+
+  # Scenario 1: Opening file-backed SQLite without a durable StorageBackend (nil or MemoryStorageBackend)
+  # MUST be explicitly rejected (never silently return ok + "" on reopen!).
+  let riskyDbPath = dirDur / "risky_no_backend.sqlite"
+  var rejectedNilBackend = false
+  try:
+    let riskyStore = newSqliteContextStore(dbPath = riskyDbPath)
+    discard riskyStore.putFragment("f_risky", "docs/risky.md", "v1", "docs", "NON_EMPTY_PAYLOAD")
+    riskyStore.close()
+    let reopenedRisky = newSqliteContextStore(dbPath = riskyDbPath)
+    let r = reopenedRisky.getFragment("f_risky", allowedScopes = @["docs"])
+    reopenedRisky.close()
+    rejectedNilBackend = (r.status == frsOk and r.content == "NON_EMPTY_PAYLOAD")
+  except StorageError:
+    rejectedNilBackend = true
+
+  var rejectedMemBackend = false
+  try:
+    let memB = newMemoryStorageBackend()
+    let riskyMemStore = newSqliteContextStore(dbPath = dirDur / "risky_mem.sqlite", storage = memB)
+    riskyMemStore.close()
+  except StorageError:
+    rejectedMemBackend = true
+
+  # `:memory:` ephemeral mode remains supported without a file backend
+  let ephStore = newSqliteContextStore(dbPath = ":memory:")
+  discard ephStore.putFragment("f_eph", "docs/eph.md", "v1", "docs", "ephemeral_ok")
+  let ephRead = ephStore.getFragment("f_eph", allowedScopes = @["docs"])
+  ephStore.close()
+
+  check(
+    rejectedNilBackend and rejectedMemBackend and
+    ephRead.status == frsOk and ephRead.content == "ephemeral_ok",
+    "Bloquant B.1: File-backed SqliteContextStore rejects nil/RAM StorageBackend explicitly while keeping ':memory:' ephemeral mode"
+  )
+
+  # Scenario 2: Durable FileStorageBackend + file SQLite -> write non-empty fragment, close BOTH, reopen BOTH,
+  # compare exact content, SHA-256, and revision, and verify search after reopen!
+  let durDbPath = dirDur / "durable_ctx.sqlite"
+  let durStoragePath = dirDur / "durable_storage"
+  let stWrite = newFileStorageBackend(durStoragePath, sessionId = "dur_reopen_sess")
+  let sqlWrite = newSqliteContextStore(dbPath = durDbPath, storage = stWrite)
+  let writtenMeta = sqlWrite.putFragment(
+    fragmentId = "doc:runbook",
+    sourceUri = "ops/runbook.md",
+    revision = "rev_2026_11",
+    scope = "ops",
+    content = "DURABLE_EVIDENCE_PAYLOAD_LINE_1\nFAILOVER_QUORUM_NODES=5",
+    sourceKind = eskDocument,
+    symbols = @["FAILOVER_QUORUM_NODES"]
+  )
+  let emptyMeta = sqlWrite.putFragment(
+    fragmentId = "doc:truly_empty",
+    sourceUri = "ops/empty_marker.txt",
+    revision = "rev_empty_1",
+    scope = "ops",
+    content = "",
+    sourceKind = eskDocument
+  )
+  sqlWrite.close()
+  stWrite.close()
+
+  let stReopen = newFileStorageBackend(durStoragePath, sessionId = "dur_reopen_sess")
+  let sqlReopen = newSqliteContextStore(dbPath = durDbPath, storage = stReopen)
+  let reopenedRead = sqlReopen.getFragment("doc:runbook", allowedScopes = @["ops"])
+  let reopenedHits = sqlReopen.searchCandidates(
+    query = ContextSearchQuery(lexicalTerms: "FAILOVER_QUORUM_NODES", limit: 5),
+    allowedScopes = @["ops"]
+  )
+
+  check(
+    reopenedRead.status == frsOk and
+    reopenedRead.content == "DURABLE_EVIDENCE_PAYLOAD_LINE_1\nFAILOVER_QUORUM_NODES=5" and
+    reopenedRead.meta.contentSha256 == writtenMeta.contentSha256 and
+    reopenedRead.meta.revision == "rev_2026_11" and
+    reopenedHits.len == 1 and
+    reopenedHits[0].meta.fragmentId == "doc:runbook",
+    "Bloquant B.2: Reopening durable FileStorageBackend + SqliteContextStore preserves exact content, SHA-256, revision, and FTS5/lexical search"
+  )
+
+  # Scenario 3 & 4: Missing referenced artifact vs genuinely empty fragment
+  let missingMeta = sqlReopen.putFragment(
+    fragmentId = "doc:missing_art",
+    sourceUri = "ops/vanished.md",
+    revision = "rev_vanished_1",
+    scope = "ops",
+    content = "MISSING_ARTIFACT_SENTINEL_TOKEN_7788",
+    sourceKind = eskDocument,
+    symbols = @["MISSING_ARTIFACT_SENTINEL_TOKEN_7788"]
+  )
+  # Simulate missing artifact in storage (`artifactsIndex` + disk) while SQLite metadata & FTS5 index still reference it!
+  let artMetaOpt = stReopen.getArtifactMeta(missingMeta.artifactId)
+  if artMetaOpt.isSome:
+    let blobP = artMetaOpt.get().filePath
+    let metaP = parentDir(blobP) / (missingMeta.artifactId & ".meta.json")
+    if fileExists(blobP): removeFile(blobP)
+    if fileExists(metaP): removeFile(metaP)
+  sqlReopen.close()
+  stReopen.close()
+
+  let stAfterLoss = newFileStorageBackend(durStoragePath, sessionId = "dur_reopen_sess")
+  let sqlAfterLoss = newSqliteContextStore(dbPath = durDbPath, storage = stAfterLoss)
+
+  let readMissing = sqlAfterLoss.getFragment("doc:missing_art", allowedScopes = @["ops"])
+  let readEmpty = sqlAfterLoss.getFragment("doc:truly_empty", allowedScopes = @["ops"])
+
+  let pageTools = newToolRegistry()
+  registerContextPaginationTool(
+    tools = pageTools,
+    store = sqlAfterLoss,
+    allowedScopesGetter = proc(): seq[string] = @["ops"]
+  )
+  let pageMissingJson = parseJson(waitFor pageTools.tools[ContextPaginationToolName].action(%*{
+    "fragmentId": "doc:missing_art",
+    "startLine": 1,
+    "maxLines": 20
+  }))
+  let pageEmptyJson = parseJson(waitFor pageTools.tools[ContextPaginationToolName].action(%*{
+    "fragmentId": "doc:truly_empty",
+    "startLine": 1,
+    "maxLines": 20
+  }))
+
+  let staleIndexHits = sqlAfterLoss.searchCandidates(
+    query = ContextSearchQuery(
+      lexicalTerms: "MISSING_ARTIFACT_SENTINEL_TOKEN_7788",
+      symbols: @["MISSING_ARTIFACT_SENTINEL_TOKEN_7788"],
+      exactPaths: @["ops/vanished.md"],
+      limit: 5
+    ),
+    allowedScopes = @["ops"]
+  )
+
+  let sessPrompt = recoverSession(storage = stAfterLoss, sessionId = "dur_reopen_sess", defaultSystemPrompt = "Missing artifact prompt test")
+  let assembled = assembleDecisionContext(
+    req = DecisionContextRequest(
+      decisionId: "dec_missing_art",
+      purpose: "verify_ops_docs",
+      mode: dcmVerify,
+      stepName: "verify_ops",
+      systemRoleInstruction: "Inspect available ops docs.",
+      decisionDirective: "Report verified quorum.",
+      continuity: TaskContinuitySlice(
+        taskId: "t_missing_art",
+        goal: "Check ops failover quorum",
+        mandateSummary: "scopes=[ops]"
+      ),
+      allowedScopes: @["ops"],
+      pinnedFragments: @[
+        PinnedFragmentRequest(fragmentId: "doc:missing_art", revision: "rev_vanished_1", reason: "pinned_missing_must_be_omitted"),
+        PinnedFragmentRequest(fragmentId: "doc:runbook", revision: "rev_2026_11", reason: "valid_runbook")
+      ],
+      searchQuery: ContextSearchQuery(
+        lexicalTerms: "MISSING_ARTIFACT_SENTINEL_TOKEN_7788 FAILOVER_QUORUM_NODES",
+        limit: 6
+      ),
+      maxContextTokens: 4096,
+      store: sqlAfterLoss,
+      ledger: nil
+    ),
+    session = sessPrompt,
+    provider = nil
+  )
+  var assembledText = ""
+  for m in assembled.messages:
+    assembledText.add(m.content & "\n")
+  var recordedUnavailableOmission = false
+  for om in assembled.manifest.omittedFragments:
+    if om.fragmentId == "doc:missing_art" and om.omissionReason == "content_unavailable":
+      recordedUnavailableOmission = true
+
+  sqlAfterLoss.close()
+  stAfterLoss.close()
+
+  check(
+    $readMissing.status == "content_unavailable" and
+    not pageMissingJson{"ok"}.getBool(true) and
+    pageMissingJson{"status"}.getStr("") == "content_unavailable" and
+    staleIndexHits.len == 0 and
+    assembled.ok and
+    ("id=\"doc:missing_art\"" notin assembledText) and
+    ("MISSING_ARTIFACT_SENTINEL_TOKEN_7788" notin assembledText) and
+    ("FAILOVER_QUORUM_NODES=5" in assembledText) and
+    recordedUnavailableOmission,
+    "Bloquant B.3: Missing referenced artifact returns content_unavailable across getFragment/pagination, is excluded from search, and is omitted from prompt"
+  )
+
+  check(
+    $readEmpty.status == "ok" and
+    readEmpty.content == "" and
+    readEmpty.meta.contentSha256 == emptyMeta.contentSha256 and
+    readEmpty.meta.contentSha256 == computeContentSha256("") and
+    readEmpty.returnedRange.totalBytes == 0 and
+    pageEmptyJson{"ok"}.getBool(false) and
+    pageEmptyJson{"content"}.getStr("non_empty") == "" and
+    $readEmpty.status != $readMissing.status,
+    "Bloquant B.4: Genuinely empty fragment returns ok with empty string and empty-bytes SHA-256, strictly distinct from content_unavailable"
   )
 
 echo "\nResults: ", passed, " passed, ", failed, " failed."
