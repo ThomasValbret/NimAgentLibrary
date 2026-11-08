@@ -22,6 +22,7 @@ import ../utils/async_compat
 import ../providers/base
 import ../storage/backend
 import ../memory/session
+import ../context/[evidence, store_contract, task_assembler]
 import ../tools/[registry, permissions]
 import ../runtime/journal
 import ../core/[config, security, runtime, procedure, task_runtime]
@@ -41,10 +42,19 @@ type
     czcipApplyBeforeWrite = "apply_before_write"
     czcipApplyAfterWrite = "apply_after_write"
 
+  CodeZeroPromptMode* = enum
+    czpmUnifiedContextV1 = "context_v1"
+    czpmLegacyRawPromptV0 = "legacy_v0"
+
   CodeZeroPolicy* = ref object of TaskPolicy
     useLlmForProposal*: bool
     auditedInCurrentProcess*: bool
     mandate*: CodeZeroMandate
+    promptMode*: CodeZeroPromptMode
+    contextStore*: ContextFragmentStore
+    evidenceLedger*: EvidenceLedger
+    session*: Session
+    maxContextTokens*: int
 
   CodeZeroRunOutcome* = object
     taskResult*: TaskRunResult
@@ -1626,7 +1636,8 @@ proc buildCodeZeroProcedure*(agent: Agent, cfg: CodeZeroTaskConfig): Procedure =
       return none(string)
   )
 
-proc buildProposalPrompt(mandate: CodeZeroMandate, view: TaskStateView): string =
+proc buildProposalPrompt*(mandate: CodeZeroMandate, view: TaskStateView): string =
+  ## Legacy Code Zero v0 raw prompt builder retained strictly as baseline comparator (`czpmLegacyRawPromptV0`).
   var sourceContext = ""
   for mf in mandate.modifiableFiles:
     let fullPath = mandate.worktreePath / normalizeRepoRelPath(mf)
@@ -1640,10 +1651,162 @@ proc buildProposalPrompt(mandate: CodeZeroMandate, view: TaskStateView): string 
     sourceContext & "\n" &
     "Call tool `recordPatchProposal` with `declaredFiles`, `rationale`, and a canonical LF `diff --git a/<path> b/<path>` unified diff in `patchContent`."
 
+proc buildCodeZeroProposalContext*(
+  policy: CodeZeroPolicy,
+  view: TaskStateView
+): DecisionContextRequest =
+  ## Populates the shared `ContextFragmentStore` & `EvidenceLedger` (referencing existing
+  ## `StorageBackend` artifacts as single source of truth) and returns the structured
+  ## `DecisionContextRequest` routed through `assembleDecisionContext` in `runTask`.
+  if policy.contextStore == nil:
+    let backingStorage = if policy.session != nil: policy.session.storage else: nil
+    let sid = if policy.session != nil: policy.session.sessionId else: ""
+    policy.contextStore = newAutonomousContextStore(storage = backingStorage, defaultSessionId = sid)
+  if policy.evidenceLedger == nil:
+    policy.evidenceLedger = newEvidenceLedger()
+
+  let mandate = policy.mandate
+  var pinned: seq[PinnedFragmentRequest] = @[]
+  var errorSignals: seq[string] = @[]
+
+  for cmd in mandate.approvedCommands:
+    if cmd.role == acrReproduceTargeted and cmd.expectedFailureMarker.strip().len > 0:
+      errorSignals.add(cmd.expectedFailureMarker.strip())
+
+  let reproArtId = view.getObservationStr("reproduction_artifact_id", "")
+  let reproActId = view.getObservationStr("reproduction_action_id", "")
+  let reproLogRel = view.getObservationStr("reproduction_log_rel", "")
+  let reproDiag = view.getObservationStr("reproduction_diagnostic", "")
+  let reproFp = view.getObservationStr(
+    "reproduction_source_fingerprint",
+    view.getObservationStr("current_source_fingerprint", "repro_v1")
+  )
+
+  var diagRaw = ""
+  if reproArtId.len == 0 or policy.contextStore.storage == nil or
+     not policy.contextStore.storage.hasArtifact(reproArtId):
+    if reproLogRel.len > 0 and mandate.runDir.len > 0 and fileExists(mandate.runDir / reproLogRel):
+      diagRaw = readFile(mandate.runDir / reproLogRel)
+    else:
+      diagRaw = reproDiag
+
+  if reproArtId.len > 0 or diagRaw.len > 0:
+    let diagMeta = policy.contextStore.putFragment(
+      fragmentId = "diag:reproduce_defect",
+      sourceUri = (if reproLogRel.len > 0: reproLogRel else: "diagnostic/reproduce_defect"),
+      revision = (if reproFp.len > 0: reproFp else: "repro_v1"),
+      scope = "diagnostic",
+      content = diagRaw,
+      sourceKind = eskDiagnosticLog,
+      producerActionId = reproActId,
+      artifactId = reproArtId,
+      ledger = policy.evidenceLedger,
+      session = policy.session
+    )
+    pinned.add(PinnedFragmentRequest(
+      fragmentId: diagMeta.fragmentId,
+      revision: diagMeta.revision,
+      startLine: 1,
+      maxLines: 0,
+      reason: "reproduced_defect_diagnostic"
+    ))
+
+  if mandate.worktreePath.len > 0:
+    for mf in mandate.modifiableFiles:
+      if hasUnsafeRepoRelSegments(mf):
+        continue
+      let normRel = normalizeRepoRelPath(mf)
+      let fullPath = mandate.worktreePath / normRel
+      if fileExists(fullPath) and not symlinkExists(fullPath):
+        let fileBytes = readFile(fullPath)
+        let blobRev = sha256Hex(fileBytes)[0 ..< 16]
+        let fileMeta = policy.contextStore.putFragment(
+          fragmentId = "file:" & normRel,
+          sourceUri = normRel,
+          revision = blobRev,
+          scope = "modifiable",
+          content = fileBytes,
+          sourceKind = eskFile,
+          ledger = policy.evidenceLedger,
+          session = policy.session
+        )
+        pinned.add(PinnedFragmentRequest(
+          fragmentId: fileMeta.fragmentId,
+          revision: fileMeta.revision,
+          startLine: 1,
+          maxLines: 0,
+          reason: "authorized_modifiable_file"
+        ))
+
+  let effGoal = if mandate.goal.strip().len > 0: mandate.goal else: view.goal
+  let budgetStr =
+    "steps=" & $view.budget.stepsUsed & "/" & $view.budget.maxSteps &
+    ", toolCalls=" & $view.budget.toolCallsUsed & "/" & $view.budget.maxToolCalls &
+    ", inferences=" & $view.budget.inferenceAttempts & "/" & $view.budget.maxInferences &
+    ", tokens=" & $view.budget.tokensUsed.totalTokens & "/" & $view.budget.maxTotalTokens
+
+  let modList =
+    if mandate.modifiableFiles.len > 0: mandate.modifiableFiles.join(", ")
+    else: "(none)"
+
+  let continuity = TaskContinuitySlice(
+    taskId: view.taskId,
+    goal: effGoal,
+    mandateSummary:
+      "mandateId=" & mandate.mandateId &
+      ", baseCommit=" & mandate.baseCommit &
+      ", modifiableFiles=[" & modList & "]",
+    constraints: @[
+      "Touch ONLY authorized regular tracked text files in modifiableFiles: " & modList,
+      "Test files and build scripts outside modifiableFiles are strictly write-protected.",
+      "Produce a canonical LF `diff --git a/<path> b/<path>` unified diff applicable cleanly at source fingerprint " &
+        view.getObservationStr("current_source_fingerprint", reproFp) & "."
+    ],
+    budgetSummary: budgetStr,
+    verifiedSteps: view.verifiedSteps,
+    openQuestions: @[],
+    indeterminateActions: @[],
+    blockingErrors: (if reproDiag.len > 0: @[reproDiag] else: @[])
+  )
+
+  return DecisionContextRequest(
+    decisionId: "cz_propose_" & $view.budget.inferenceAttempts,
+    purpose: "propose_patch",
+    mode: dcmPropose,
+    stepName: "propose_patch",
+    systemRoleInstruction:
+      "You are Code Zero, a local console programming agent operating under strict mandate. " &
+      "Diagnose the reproduced defect from the supplied versioned evidence and propose a minimal verified fix.",
+    decisionDirective:
+      "Call tool `recordPatchProposal` with `declaredFiles`, `rationale`, and a canonical LF " &
+      "`diff --git a/<path> b/<path>` unified diff in `patchContent`.",
+    continuity: continuity,
+    allowedScopes: @["modifiable", "readable", "diagnostic"],
+    forbiddenDataSubjects: @[],
+    relevantToolNames: @["recordPatchProposal"],
+    pinnedFragments: pinned,
+    searchQuery: ContextSearchQuery(
+      exactPaths: mandate.modifiableFiles,
+      errorSignals: errorSignals,
+      lexicalTerms: effGoal,
+      includeHistoricalRevisions: false,
+      limit: 8
+    ),
+    maxContextTokens: policy.maxContextTokens,
+    reservedOutputTokens: 0,
+    store: policy.contextStore,
+    ledger: policy.evidenceLedger
+  )
+
 proc newCodeZeroPolicy*(
   useLlmForProposal: bool,
   mandate: CodeZeroMandate = CodeZeroMandate(),
-  id: string = ""
+  id: string = "",
+  promptMode: CodeZeroPromptMode = czpmUnifiedContextV1,
+  contextStore: ContextFragmentStore = nil,
+  evidenceLedger: EvidenceLedger = nil,
+  session: Session = nil,
+  maxContextTokens: int = 0
 ): CodeZeroPolicy =
   let effId =
     if id.len > 0: id
@@ -1654,7 +1817,12 @@ proc newCodeZeroPolicy*(
     source: (if useLlmForProposal: dsLLM else: dsDeterministic),
     useLlmForProposal: useLlmForProposal,
     auditedInCurrentProcess: false,
-    mandate: mandate
+    mandate: mandate,
+    promptMode: promptMode,
+    contextStore: contextStore,
+    evidenceLedger: evidenceLedger,
+    session: session,
+    maxContextTokens: maxContextTokens
   )
 
 method decide*(policy: CodeZeroPolicy, procedure: Procedure, view: TaskStateView): PolicyDecision =
@@ -1688,17 +1856,25 @@ method decide*(policy: CodeZeroPolicy, procedure: Procedure, view: TaskStateView
   # 3. Patch proposal (`propose_patch`)
   if not view.isStepVerified("propose_patch"):
     if policy.useLlmForProposal:
-      let promptStr =
-        if policy.mandate.worktreePath.len > 0:
-          buildProposalPrompt(policy.mandate, view)
-        else:
-          "Goal: " & view.goal & "\nDiagnostic: " & view.getObservationStr("reproduction_diagnostic", "") &
-          "\nCall `recordPatchProposal` with a unified diff fixing the reproduced defect within mandate."
-      return decideRequestInference(
-        stepName = "propose_patch",
-        prompt = promptStr,
-        policyId = policy.id
-      )
+      if policy.promptMode == czpmLegacyRawPromptV0:
+        let promptStr =
+          if policy.mandate.worktreePath.len > 0:
+            buildProposalPrompt(policy.mandate, view)
+          else:
+            "Goal: " & view.goal & "\nDiagnostic: " & view.getObservationStr("reproduction_diagnostic", "") &
+            "\nCall `recordPatchProposal` with a unified diff fixing the reproduced defect within mandate."
+        return decideRequestInference(
+          stepName = "propose_patch",
+          prompt = promptStr,
+          policyId = policy.id
+        )
+      else:
+        let ctxReq = buildCodeZeroProposalContext(policy, view)
+        return decideRequestDecisionContext(
+          stepName = "propose_patch",
+          contextReq = ctxReq,
+          policyId = policy.id
+        )
     else:
       return decideSuspend(
         code = "provider_unavailable_before_patch",
@@ -1902,11 +2078,21 @@ proc runCodeZero*(
   ## checkpoint whenever the task suspends or finishes.
   reverifyMandateActive(agent, cfg.mandate, clock = clock, subject = "runCodeZero")
   let procDef = buildCodeZeroProcedure(agent, cfg)
-  let offlineFallback = newCodeZeroPolicy(useLlmForProposal = false, mandate = cfg.mandate, id = "codezero_offline_fallback")
+  let offlineFallback = newCodeZeroPolicy(
+    useLlmForProposal = false,
+    mandate = cfg.mandate,
+    id = "codezero_offline_fallback",
+    session = agent.session
+  )
   let policy: TaskPolicy =
     if agent.provider != nil and not agent.offline:
       newHybridFallbackPolicy(
-        primary = newCodeZeroPolicy(useLlmForProposal = true, mandate = cfg.mandate, id = "codezero_llm_primary"),
+        primary = newCodeZeroPolicy(
+          useLlmForProposal = true,
+          mandate = cfg.mandate,
+          id = "codezero_llm_primary",
+          session = agent.session
+        ),
         fallback = offlineFallback,
         id = "codezero_hybrid_policy"
       )
@@ -1953,11 +2139,21 @@ proc resumeCodeZero*(
   let procDef = buildCodeZeroProcedure(agent, cfg)
   let reg = newProcedureRegistry([procDef])
 
-  let offlineFallback = newCodeZeroPolicy(useLlmForProposal = false, mandate = cfg.mandate, id = "codezero_offline_resume")
+  let offlineFallback = newCodeZeroPolicy(
+    useLlmForProposal = false,
+    mandate = cfg.mandate,
+    id = "codezero_offline_resume",
+    session = agent.session
+  )
   let resumePolicy: TaskPolicy =
     if agent.provider != nil and not agent.offline:
       newHybridFallbackPolicy(
-        primary = newCodeZeroPolicy(useLlmForProposal = true, mandate = cfg.mandate, id = "codezero_llm_resume"),
+        primary = newCodeZeroPolicy(
+          useLlmForProposal = true,
+          mandate = cfg.mandate,
+          id = "codezero_llm_resume",
+          session = agent.session
+        ),
         fallback = offlineFallback,
         id = "codezero_hybrid_resume"
       )

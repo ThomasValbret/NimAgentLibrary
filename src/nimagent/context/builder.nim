@@ -16,21 +16,55 @@ import ../memory/basic_memory
 import ./compaction
 
 type
+  ManifestFragmentRef* = object
+    fragmentId*: string
+    sourceUri*: string
+    revision*: string
+    scope*: string
+    startLine*: int
+    endLine*: int
+    totalLines*: int
+    artifactId*: string
+    selectionReason*: string
+    estimatedTokens*: int
+    isContradiction*: bool
+
+  ManifestOmissionRef* = object
+    fragmentId*: string
+    sourceUri*: string
+    revision*: string
+    scope*: string
+    omissionReason*: string
+    estimatedTokens*: int
+
   ContextManifest* = object
     manifestId*: string
     sessionId*: string
     runId*: string
     step*: int
     model*: string
+    decisionId*: string
+    decisionPurpose*: string
+    decisionMode*: string
+    inferenceActionId*: string
+    policyId*: string
     maxContextTokens*: int
     usableInputBudget*: int
     reservedOutputTokens*: int
     fixedOverheadTokens*: int
+    indispensableTokens*: int
     toolsSchemaTokens*: int
     estimatedPromptTokens*: int
+    budgetFailureCode*: string
     selectedMessageIds*: seq[string]
     selectedTurnIds*: seq[int]
     omittedTurnIds*: seq[int]
+    includedFragments*: seq[ManifestFragmentRef]
+    omittedFragments*: seq[ManifestOmissionRef]
+    selectedToolNames*: seq[string]
+    omittedToolNames*: seq[string]
+    openContradictionIds*: seq[string]
+    staleConclusionIds*: seq[string]
     summaryVersion*: int
     summaryId*: string
     artifactRefs*: seq[string]
@@ -38,6 +72,7 @@ type
     skillNames*: seq[string]
     compactionTriggered*: bool
     compactionFallbackUsed*: bool
+    reportedUsage*: TokenUsage
     timestampMs*: int64
 
   BuiltContext* = object
@@ -46,26 +81,64 @@ type
 
 var globalManifestCounter {.threadvar.}: int
 
-proc nextManifestId(): string =
+proc nextManifestId*(): string =
   inc globalManifestCounter
   "man_" & align($globalManifestCounter, 4, '0')
 
 proc manifestToJson*(m: ContextManifest): JsonNode =
+  var incArr = newJArray()
+  for f in m.includedFragments:
+    incArr.add(%*{
+      "fragmentId": f.fragmentId,
+      "sourceUri": f.sourceUri,
+      "revision": f.revision,
+      "scope": f.scope,
+      "startLine": f.startLine,
+      "endLine": f.endLine,
+      "totalLines": f.totalLines,
+      "artifactId": f.artifactId,
+      "selectionReason": f.selectionReason,
+      "estimatedTokens": f.estimatedTokens,
+      "isContradiction": f.isContradiction
+    })
+  var omArr = newJArray()
+  for o in m.omittedFragments:
+    omArr.add(%*{
+      "fragmentId": o.fragmentId,
+      "sourceUri": o.sourceUri,
+      "revision": o.revision,
+      "scope": o.scope,
+      "omissionReason": o.omissionReason,
+      "estimatedTokens": o.estimatedTokens
+    })
   %*{
     "manifestId": m.manifestId,
     "sessionId": m.sessionId,
     "runId": m.runId,
     "step": m.step,
     "model": m.model,
+    "decisionId": m.decisionId,
+    "decisionPurpose": m.decisionPurpose,
+    "decisionMode": m.decisionMode,
+    "inferenceActionId": m.inferenceActionId,
+    "policyId": m.policyId,
     "maxContextTokens": m.maxContextTokens,
     "usableInputBudget": m.usableInputBudget,
     "reservedOutputTokens": m.reservedOutputTokens,
     "fixedOverheadTokens": m.fixedOverheadTokens,
+    "indispensableTokens": m.indispensableTokens,
     "toolsSchemaTokens": m.toolsSchemaTokens,
     "estimatedPromptTokens": m.estimatedPromptTokens,
+    "budgetFailureCode": m.budgetFailureCode,
     "selectedMessageIds": m.selectedMessageIds,
     "selectedTurnIds": m.selectedTurnIds,
     "omittedTurnIds": m.omittedTurnIds,
+    "includedFragments": incArr,
+    "omittedFragments": omArr,
+    "selectedToolNames": m.selectedToolNames,
+    "omittedToolNames": m.omittedToolNames,
+    "openContradictionIds": m.openContradictionIds,
+    "staleConclusionIds": m.staleConclusionIds,
     "summaryVersion": m.summaryVersion,
     "summaryId": m.summaryId,
     "artifactRefs": m.artifactRefs,
@@ -73,8 +146,102 @@ proc manifestToJson*(m: ContextManifest): JsonNode =
     "skillNames": m.skillNames,
     "compactionTriggered": m.compactionTriggered,
     "compactionFallbackUsed": m.compactionFallbackUsed,
+    "reportedUsage": {
+      "promptTokens": m.reportedUsage.promptTokens,
+      "completionTokens": m.reportedUsage.completionTokens,
+      "totalTokens": m.reportedUsage.totalTokens
+    },
     "timestampMs": m.timestampMs
   }
+
+proc manifestFromJson*(node: JsonNode): ContextManifest =
+  if node == nil or node.kind != JObject:
+    return ContextManifest()
+  var incList: seq[ManifestFragmentRef] = @[]
+  if node.hasKey("includedFragments") and node["includedFragments"].kind == JArray:
+    for f in node["includedFragments"]:
+      if f.kind == JObject:
+        incList.add(ManifestFragmentRef(
+          fragmentId: f{"fragmentId"}.getStr(""),
+          sourceUri: f{"sourceUri"}.getStr(""),
+          revision: f{"revision"}.getStr(""),
+          scope: f{"scope"}.getStr(""),
+          startLine: f{"startLine"}.getInt(0),
+          endLine: f{"endLine"}.getInt(0),
+          totalLines: f{"totalLines"}.getInt(0),
+          artifactId: f{"artifactId"}.getStr(""),
+          selectionReason: f{"selectionReason"}.getStr(""),
+          estimatedTokens: f{"estimatedTokens"}.getInt(0),
+          isContradiction: f{"isContradiction"}.getBool(false)
+        ))
+  var omList: seq[ManifestOmissionRef] = @[]
+  if node.hasKey("omittedFragments") and node["omittedFragments"].kind == JArray:
+    for o in node["omittedFragments"]:
+      if o.kind == JObject:
+        omList.add(ManifestOmissionRef(
+          fragmentId: o{"fragmentId"}.getStr(""),
+          sourceUri: o{"sourceUri"}.getStr(""),
+          revision: o{"revision"}.getStr(""),
+          scope: o{"scope"}.getStr(""),
+          omissionReason: o{"omissionReason"}.getStr(""),
+          estimatedTokens: o{"estimatedTokens"}.getInt(0)
+        ))
+  proc readStrSeq(n: JsonNode, key: string): seq[string] =
+    result = @[]
+    if n.hasKey(key) and n[key].kind == JArray:
+      for x in n[key]: result.add(x.getStr())
+  proc readIntSeq(n: JsonNode, key: string): seq[int] =
+    result = @[]
+    if n.hasKey(key) and n[key].kind == JArray:
+      for x in n[key]: result.add(x.getInt())
+
+  var repUsage = TokenUsage()
+  if node.hasKey("reportedUsage") and node["reportedUsage"].kind == JObject:
+    let u = node["reportedUsage"]
+    repUsage = TokenUsage(
+      promptTokens: u{"promptTokens"}.getInt(0),
+      completionTokens: u{"completionTokens"}.getInt(0),
+      totalTokens: u{"totalTokens"}.getInt(0)
+    )
+
+  ContextManifest(
+    manifestId: node{"manifestId"}.getStr(""),
+    sessionId: node{"sessionId"}.getStr(""),
+    runId: node{"runId"}.getStr(""),
+    step: node{"step"}.getInt(0),
+    model: node{"model"}.getStr(""),
+    decisionId: node{"decisionId"}.getStr(""),
+    decisionPurpose: node{"decisionPurpose"}.getStr(""),
+    decisionMode: node{"decisionMode"}.getStr(""),
+    inferenceActionId: node{"inferenceActionId"}.getStr(""),
+    policyId: node{"policyId"}.getStr(""),
+    maxContextTokens: node{"maxContextTokens"}.getInt(0),
+    usableInputBudget: node{"usableInputBudget"}.getInt(0),
+    reservedOutputTokens: node{"reservedOutputTokens"}.getInt(0),
+    fixedOverheadTokens: node{"fixedOverheadTokens"}.getInt(0),
+    indispensableTokens: node{"indispensableTokens"}.getInt(0),
+    toolsSchemaTokens: node{"toolsSchemaTokens"}.getInt(0),
+    estimatedPromptTokens: node{"estimatedPromptTokens"}.getInt(0),
+    budgetFailureCode: node{"budgetFailureCode"}.getStr(""),
+    selectedMessageIds: readStrSeq(node, "selectedMessageIds"),
+    selectedTurnIds: readIntSeq(node, "selectedTurnIds"),
+    omittedTurnIds: readIntSeq(node, "omittedTurnIds"),
+    includedFragments: incList,
+    omittedFragments: omList,
+    selectedToolNames: readStrSeq(node, "selectedToolNames"),
+    omittedToolNames: readStrSeq(node, "omittedToolNames"),
+    openContradictionIds: readStrSeq(node, "openContradictionIds"),
+    staleConclusionIds: readStrSeq(node, "staleConclusionIds"),
+    summaryVersion: node{"summaryVersion"}.getInt(0),
+    summaryId: node{"summaryId"}.getStr(""),
+    artifactRefs: readStrSeq(node, "artifactRefs"),
+    ragSourceIds: readStrSeq(node, "ragSourceIds"),
+    skillNames: readStrSeq(node, "skillNames"),
+    compactionTriggered: node{"compactionTriggered"}.getBool(false),
+    compactionFallbackUsed: node{"compactionFallbackUsed"}.getBool(false),
+    reportedUsage: repUsage,
+    timestampMs: (if node.hasKey("timestampMs"): node["timestampMs"].getBiggestInt() else: 0'i64)
+  )
 
 proc composeSystemInstructionBlock*(
   session: Session,
@@ -100,7 +267,7 @@ proc composeSystemInstructionBlock*(
     if wmBlock.len > 0:
       parts.add(wmBlock)
 
-    let sumOpt = session.latestSummary()
+    let sumOpt = session.latestValidSummary()
     if sumOpt.isSome:
       let s = sumOpt.get()
       parts.add(
@@ -244,7 +411,7 @@ proc buildContextView*(
   for m in outMsgs:
     finalEstimatedTokens += estimateMessageTokens(provider, m, cfg.imageTokenEstimate)
 
-  let sumOpt = if session != nil: session.latestSummary() else: none(SummaryRecord)
+  let sumOpt = if session != nil: session.latestValidSummary() else: none(SummaryRecord)
   let manId = nextManifestId()
   let ts = nowUnixMs()
 

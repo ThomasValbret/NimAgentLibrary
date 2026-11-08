@@ -39,7 +39,8 @@ task test, "Run all unit and integration tests":
     "test_journal_sinks",
     "test_deterministic_runtime",
     "test_decision_bench",
-    "test_code_zero"
+    "test_code_zero",
+    "test_task_context_v1"
   ]:
     exec "nim c -d:ssl --path:src -o:build/tests/" & testFile & " -r tests/" & testFile & ".nim"
 

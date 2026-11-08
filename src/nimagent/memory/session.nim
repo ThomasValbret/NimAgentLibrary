@@ -35,12 +35,20 @@ type
     openQuestions*: seq[string]
     structuredFacts*: OrderedTable[string, string]
 
+  SummarySourceRef* = object
+    sourceUri*: string
+    revision*: string
+    fragmentId*: string
+
   SummaryRecord* = object
     summaryId*: string
     version*: int
     content*: string
     coveredMessageIds*: seq[string]
     coveredTurnIds*: seq[int]
+    sourceRefs*: seq[SummarySourceRef]
+    stale*: bool
+    staleReason*: string
     usage*: TokenUsage
     createdAtMs*: int64
 
@@ -151,13 +159,23 @@ proc entryFromJson(node: JsonNode): SessionEntry =
     artifactId: node{"artifactId"}.getStr("")
   )
 
-proc summaryToJson(s: SummaryRecord): JsonNode =
+proc summaryToJson*(s: SummaryRecord): JsonNode =
+  var jRefs = newJArray()
+  for sr in s.sourceRefs:
+    jRefs.add(%*{
+      "sourceUri": sr.sourceUri,
+      "revision": sr.revision,
+      "fragmentId": sr.fragmentId
+    })
   %*{
     "summaryId": s.summaryId,
     "version": s.version,
     "content": s.content,
     "coveredMessageIds": s.coveredMessageIds,
     "coveredTurnIds": s.coveredTurnIds,
+    "sourceRefs": jRefs,
+    "stale": s.stale,
+    "staleReason": s.staleReason,
     "usage": {
       "promptTokens": s.usage.promptTokens,
       "completionTokens": s.usage.completionTokens,
@@ -166,7 +184,7 @@ proc summaryToJson(s: SummaryRecord): JsonNode =
     "createdAtMs": s.createdAtMs
   }
 
-proc summaryFromJson(node: JsonNode): SummaryRecord =
+proc summaryFromJson*(node: JsonNode): SummaryRecord =
   var covMsgs: seq[string] = @[]
   if node.hasKey("coveredMessageIds") and node["coveredMessageIds"].kind == JArray:
     for x in node["coveredMessageIds"]:
@@ -175,6 +193,15 @@ proc summaryFromJson(node: JsonNode): SummaryRecord =
   if node.hasKey("coveredTurnIds") and node["coveredTurnIds"].kind == JArray:
     for x in node["coveredTurnIds"]:
       covTurns.add(x.getInt())
+  var srcRefs: seq[SummarySourceRef] = @[]
+  if node.hasKey("sourceRefs") and node["sourceRefs"].kind == JArray:
+    for x in node["sourceRefs"]:
+      if x.kind == JObject:
+        srcRefs.add(SummarySourceRef(
+          sourceUri: x{"sourceUri"}.getStr(""),
+          revision: x{"revision"}.getStr(""),
+          fragmentId: x{"fragmentId"}.getStr("")
+        ))
   var usage = TokenUsage()
   if node.hasKey("usage") and node["usage"].kind == JObject:
     let u = node["usage"]
@@ -189,6 +216,9 @@ proc summaryFromJson(node: JsonNode): SummaryRecord =
     content: node{"content"}.getStr(""),
     coveredMessageIds: covMsgs,
     coveredTurnIds: covTurns,
+    sourceRefs: srcRefs,
+    stale: node{"stale"}.getBool(false),
+    staleReason: node{"staleReason"}.getStr(""),
     usage: usage,
     createdAtMs: (if node.hasKey("createdAtMs"): node["createdAtMs"].getBiggestInt() else: 0'i64)
   )
@@ -338,7 +368,14 @@ proc recoverSession*(
         result.artifactIds.add(entry.artifactId)
     of srkSummary:
       let sumRec = summaryFromJson(r.payload)
-      result.summaries.add(sumRec)
+      var updatedExisting = false
+      for idx in 0 ..< result.summaries.len:
+        if result.summaries[idx].summaryId == sumRec.summaryId:
+          result.summaries[idx] = sumRec
+          updatedExisting = true
+          break
+      if not updatedExisting:
+        result.summaries.add(sumRec)
     of srkWorkingMemory:
       applyWorkingMemoryJson(result.workingMemory, result.systemPrompt, r.payload)
     else:
@@ -485,9 +522,17 @@ proc latestSummary*(s: Session): Option[SummaryRecord] =
     return some(s.summaries[^1])
   return none(SummaryRecord)
 
+proc latestValidSummary*(s: Session): Option[SummaryRecord] =
+  if s == nil or s.summaries.len == 0:
+    return none(SummaryRecord)
+  for idx in countdown(s.summaries.high, 0):
+    if not s.summaries[idx].stale:
+      return some(s.summaries[idx])
+  return none(SummaryRecord)
+
 proc coveredMessageIdSet*(s: Session): HashSet[string] =
   result = initHashSet[string]()
-  let latest = s.latestSummary()
+  let latest = s.latestValidSummary()
   if latest.isSome:
     for id in latest.get().coveredMessageIds:
       result.incl(id)
@@ -497,25 +542,27 @@ proc recordSummary*(
   content: string,
   coveredMessageIds: seq[string],
   coveredTurnIds: seq[int],
-  usage: TokenUsage = TokenUsage()
+  usage: TokenUsage = TokenUsage(),
+  sourceRefs: seq[SummarySourceRef] = @[]
 ): SummaryRecord =
   ## Records a new versioned summary WITHOUT deleting any entry from `s.entries`.
   let nextVer = s.summaries.len + 1
   let sumId = "sum_v" & $nextVer
   let ts = nowUnixMs()
 
-  # Cumulative union with previously covered IDs so `latestSummary` knows total coverage
+  # Cumulative union with previously covered IDs from the latest non-stale summary
   var mergedMsgs: seq[string] = @[]
   var seenMsgs = initHashSet[string]()
   var mergedTurns: seq[int] = @[]
   var seenTurns = initHashSet[int]()
 
-  if s.summaries.len > 0:
-    for id in s.summaries[^1].coveredMessageIds:
+  let prevValid = s.latestValidSummary()
+  if prevValid.isSome:
+    for id in prevValid.get().coveredMessageIds:
       if id notin seenMsgs:
         seenMsgs.incl(id)
         mergedMsgs.add(id)
-    for tid in s.summaries[^1].coveredTurnIds:
+    for tid in prevValid.get().coveredTurnIds:
       if tid notin seenTurns:
         seenTurns.incl(tid)
         mergedTurns.add(tid)
@@ -535,6 +582,9 @@ proc recordSummary*(
     content: content.strip(),
     coveredMessageIds: mergedMsgs,
     coveredTurnIds: mergedTurns,
+    sourceRefs: sourceRefs,
+    stale: false,
+    staleReason: "",
     usage: usage,
     createdAtMs: ts
   )
@@ -544,6 +594,36 @@ proc recordSummary*(
 
   s.summaries.add(rec)
   return rec
+
+proc invalidateSummariesForSource*(
+  s: Session,
+  sourceUri: string,
+  newRevision: string
+): seq[string] =
+  ## Marks any non-stale summary referencing `sourceUri` at an older revision as `stale = true`,
+  ## preserving source provenance and persisting the invalidation record to `s.storage`.
+  result = @[]
+  if s == nil or sourceUri.strip().len == 0:
+    return
+  let ts = nowUnixMs()
+  for idx in 0 ..< s.summaries.len:
+    if s.summaries[idx].stale:
+      continue
+    for sr in s.summaries[idx].sourceRefs:
+      if sr.sourceUri == sourceUri and sr.revision != newRevision:
+        s.summaries[idx].stale = true
+        s.summaries[idx].staleReason =
+          "Source '" & sourceUri & "' changed revision from '" & sr.revision &
+          "' to '" & newRevision & "'."
+        result.add(s.summaries[idx].summaryId)
+        if s.storage != nil:
+          discard s.storage.appendRecord(
+            srkSummary,
+            s.summaries[idx].summaryId,
+            summaryToJson(s.summaries[idx]),
+            ts
+          )
+        break
 
 # ── Complete Turn Computation (`TurnSlice`) ──
 

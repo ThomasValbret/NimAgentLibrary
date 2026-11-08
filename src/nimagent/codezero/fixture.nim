@@ -101,11 +101,17 @@ type
     spsDisableMandateViaSetConfig = "disable_mandate_set_config"
     spsCustomPatch = "custom_patch"
 
+  CapturedProviderRequest* = object
+    messages*: seq[Message]
+    toolsSchema*: JsonNode
+    forceJson*: bool
+
   CodeZeroSimulatedProvider* = ref object of LLMProvider
     providerName*: string
     model*: string
     scenario*: SimulatedPatchScenario
     callCount*: int
+    capturedRequests*: seq[CapturedProviderRequest]
     customPatch*: string
     customDeclaredFiles*: seq[string]
     customRationale*: string
@@ -276,6 +282,11 @@ method generate*(
   forceJson: bool = false
 ): Future[Message] {.async.} =
   inc provider.callCount
+  provider.capturedRequests.add(CapturedProviderRequest(
+    messages: messages,
+    toolsSchema: (if toolsSchema != nil: toolsSchema.copy() else: nil),
+    forceJson: forceJson
+  ))
   let usage = TokenUsage(promptTokens: 180, completionTokens: 95, totalTokens: 275)
 
   case provider.scenario

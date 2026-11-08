@@ -28,8 +28,17 @@ export basic_memory
 import nimagent/context/compaction
 export compaction
 
+import nimagent/context/evidence
+export evidence
+
+import nimagent/context/store_contract
+export store_contract
+
 import nimagent/context/builder
 export builder
+
+import nimagent/context/task_assembler
+export task_assembler
 
 when NimAgentWithRag:
   import nimagent/memory/vector_memory

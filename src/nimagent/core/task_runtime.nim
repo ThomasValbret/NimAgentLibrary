@@ -19,6 +19,8 @@ import ../messages
 import ../providers/base
 import ../storage/backend
 import ../memory/session
+import ../context/builder
+import ../context/task_assembler
 import ../runtime/errors
 import ../runtime/journal
 import ./config
@@ -864,6 +866,84 @@ proc runTask*(
 
       let infActId = if agent.journal != nil: agent.journal.newActionId("inf") else: "inf_1"
       let infStartMs = nowUnixMs()
+      let hasDecisionContext = decision.decisionContext.isSome
+      var assembledOutcome: DecisionContextOutcome
+      var activeManifestId = ""
+
+      if hasDecisionContext:
+        var dcReq = decision.decisionContext.get()
+        if dcReq.maxContextTokens <= 0 and activeProv != nil:
+          dcReq.maxContextTokens = await activeProv.getMaxContextTokens()
+        assembledOutcome = assembleDecisionContext(
+          req = dcReq,
+          session = agent.session,
+          provider = activeProv,
+          fullToolsSchema = getEffectiveToolsSchema(agent),
+          budgetCfg = agent.config.contextBudget,
+          runId = runId,
+          step = activeState.budget.stepsUsed + 1,
+          policyId = decision.policyId,
+          inferenceActionId = infActId,
+          modelName = agent.config.model
+        )
+        activeManifestId = assembledOutcome.manifest.manifestId
+        agent.lastContextManifest = some(assembledOutcome.manifest)
+
+        if agent.journal != nil:
+          discard agent.journal.emitEvent(
+            kind = jekContextBuilt,
+            runId = runId,
+            actionId = infActId,
+            manifestId = activeManifestId,
+            message =
+              "Decision context built for '" & assembledOutcome.manifest.decisionPurpose &
+              "' (" & $assembledOutcome.manifest.estimatedPromptTokens & "/" &
+              $assembledOutcome.manifest.usableInputBudget & " tokens)",
+            attributes = buildManifestJournalAttributes(assembledOutcome.manifest, decision.stepName)
+          )
+
+        if not assembledOutcome.ok:
+          let susp = SuspensionInfo(
+            code: assembledOutcome.failureCode,
+            reason: assembledOutcome.failureReason,
+            stepName: decision.stepName,
+            data: buildManifestJournalAttributes(assembledOutcome.manifest, decision.stepName)
+          )
+          activeState.recordedErrors.add(TaskErrorRecord(
+            stepName: decision.stepName,
+            kind: ekConfig,
+            message: assembledOutcome.failureReason,
+            policyId: decision.policyId,
+            timestampMs: nowUnixMs()
+          ))
+          activeState.status = tosSuspended
+          activeState.suspension = some(susp)
+          syncTaskStateToSession(agent, activeState)
+          if agent.journal != nil:
+            discard agent.journal.emitEvent(
+              kind = jekTaskSuspended,
+              runId = runId,
+              actionId = infActId,
+              manifestId = activeManifestId,
+              message = susp.reason,
+              attributes = %*{
+                "code": susp.code,
+                "stepName": decision.stepName,
+                "decisionPurpose": assembledOutcome.manifest.decisionPurpose
+              }
+            )
+          return TaskRunResult(
+            taskId: activeState.taskId,
+            runId: runId,
+            status: tosSuspended,
+            businessStatus: activeState.businessStatus,
+            businessDetail: activeState.businessDetail,
+            summary: susp.reason,
+            errorKind: ekConfig,
+            errorMessage: assembledOutcome.failureReason,
+            fallbackTriggered: fallbackTriggered,
+            state: activeState
+          )
 
       var resp: Message
       var inferenceSucceeded = false
@@ -878,29 +958,42 @@ proc runTask*(
         inc activeState.budget.inferenceAttempts
         syncTaskStateToSession(agent, activeState)
         if agent.journal != nil:
+          var startAttrs = %*{
+            "taskId": activeState.taskId,
+            "procedureId": procedure.id,
+            "stepName": decision.stepName,
+            "inferenceAttempt": activeState.budget.inferenceAttempts,
+            "maxInferences": activeState.budget.maxInferences
+          }
+          if hasDecisionContext:
+            startAttrs["decisionId"] = %assembledOutcome.manifest.decisionId
+            startAttrs["decisionPurpose"] = %assembledOutcome.manifest.decisionPurpose
+            startAttrs["decisionMode"] = %assembledOutcome.manifest.decisionMode
           discard agent.journal.emitEvent(
             kind = jekInferenceStarted,
             runId = runId,
             actionId = infActId,
+            manifestId = activeManifestId,
             message = "Policy inference for step '" & decision.stepName & "'",
-            attributes = %*{
-              "taskId": activeState.taskId,
-              "procedureId": procedure.id,
-              "stepName": decision.stepName,
-              "inferenceAttempt": activeState.budget.inferenceAttempts,
-              "maxInferences": activeState.budget.maxInferences
-            }
+            attributes = startAttrs
           )
 
         generateInvoked = true
-        resp = await activeProv.generate(
-          @[
-            systemMsg("You are driving structured procedure '" & procedure.id & "'. Select the next admissible tool or structured action."),
-            userMsg(decision.inferencePrompt)
-          ],
-          toolsSchema = getEffectiveToolsSchema(agent),
-          forceJson = false
-        )
+        if hasDecisionContext:
+          resp = await activeProv.generate(
+            assembledOutcome.messages,
+            toolsSchema = assembledOutcome.toolsSchema,
+            forceJson = false
+          )
+        else:
+          resp = await activeProv.generate(
+            @[
+              systemMsg("You are driving structured procedure '" & procedure.id & "'. Select the next admissible tool or structured action."),
+              userMsg(decision.inferencePrompt)
+            ],
+            toolsSchema = getEffectiveToolsSchema(agent),
+            forceJson = false
+          )
         inferenceSucceeded = true
       except StorageError:
         raise
@@ -1016,15 +1109,53 @@ proc runTask*(
         agent.totalUsage += resp.usage
         syncTaskStateToSession(agent, activeState)
 
-        if agent.journal != nil:
-          discard agent.journal.emitEvent(
-            kind = jekInferenceCompleted,
-            runId = runId,
-            actionId = infActId,
-            durationMs = infDur,
-            usage = resp.usage,
-            message = resp.content
-          )
+        if hasDecisionContext:
+          assembledOutcome.manifest.reportedUsage = resp.usage
+          agent.lastContextManifest = some(assembledOutcome.manifest)
+          if agent.session != nil and agent.session.storage != nil:
+            discard agent.session.storage.appendRecord(
+              srkContextManifest,
+              activeManifestId,
+              manifestToJson(assembledOutcome.manifest),
+              nowUnixMs()
+            )
+          if agent.journal != nil:
+            var tcNames: seq[string] = @[]
+            for tc in resp.toolCalls:
+              tcNames.add(tc.name)
+            discard agent.journal.emitEvent(
+              kind = jekInferenceCompleted,
+              runId = runId,
+              actionId = infActId,
+              durationMs = infDur,
+              usage = resp.usage,
+              manifestId = activeManifestId,
+              message =
+                "Decision inference completed for '" & assembledOutcome.manifest.decisionPurpose &
+                "' (toolCalls=" & $resp.toolCalls.len & ")",
+              attributes = %*{
+                "decisionId": assembledOutcome.manifest.decisionId,
+                "decisionPurpose": assembledOutcome.manifest.decisionPurpose,
+                "decisionMode": assembledOutcome.manifest.decisionMode,
+                "policyId": decision.policyId,
+                "toolCalls": tcNames,
+                "reportedUsage": {
+                  "promptTokens": resp.usage.promptTokens,
+                  "completionTokens": resp.usage.completionTokens,
+                  "totalTokens": resp.usage.totalTokens
+                }
+              }
+            )
+        else:
+          if agent.journal != nil:
+            discard agent.journal.emitEvent(
+              kind = jekInferenceCompleted,
+              runId = runId,
+              actionId = infActId,
+              durationMs = infDur,
+              usage = resp.usage,
+              message = resp.content
+            )
 
         let parsedDecision = parseLlmDecisionPayload(
           procedure = procedure,
@@ -1035,6 +1166,100 @@ proc runTask*(
         )
 
         if parsedDecision.kind == pdkExecuteTool:
+          if hasDecisionContext:
+            let allowedForDecision = decision.decisionContext.get().relevantToolNames
+            if allowedForDecision.len > 0 and parsedDecision.toolAction.toolName notin allowedForDecision:
+              let argsNode =
+                if parsedDecision.toolAction.arguments != nil: parsedDecision.toolAction.arguments
+                else: newJObject()
+              var denialInfo = ToolDenialInfo(
+                denied: true,
+                scope: msTool,
+                code: "tool_outside_decision_scope",
+                subject: parsedDecision.toolAction.toolName,
+                reason:
+                  "Tool '" & parsedDecision.toolAction.toolName &
+                  "' is not permitted for decision '" & assembledOutcome.manifest.decisionPurpose &
+                  "' (allowed: " & allowedForDecision.join(", ") & ").",
+                evaluatedAtMs: nowUnixMs()
+              )
+              if agent.mandateCheck != nil:
+                let mcRes = agent.mandateCheck(
+                  agent,
+                  parsedDecision.toolAction.toolName,
+                  argsNode
+                )
+                if not mcRes.allowed:
+                  denialInfo = mcRes.toDenialInfo()
+                  denialInfo.reason = "[Mandate denied: " & mcRes.code & "] " & mcRes.reason
+              let denyMsg = denialInfo.reason
+              inc activeState.budget.toolCallsUsed
+              let denyActId =
+                if agent.journal != nil: agent.journal.newActionId("act")
+                else: "act_denied_" & $activeState.budget.toolCallsUsed
+              if agent.journal != nil:
+                discard agent.journal.emitEvent(
+                  kind = jekToolRequested,
+                  runId = runId,
+                  actionId = denyActId,
+                  parentActionId = infActId,
+                  manifestId = activeManifestId,
+                  message = "Tool requested by LLM outside decision scope",
+                  attributes = %*{
+                    "toolCallId": "decision_guard",
+                    "toolName": parsedDecision.toolAction.toolName,
+                    "arguments": $argsNode
+                  }
+                )
+                discard agent.journal.emitEvent(
+                  kind = jekToolDenied,
+                  runId = runId,
+                  actionId = denyActId,
+                  parentActionId = infActId,
+                  manifestId = activeManifestId,
+                  message = denyMsg,
+                  attributes = %*{
+                    "toolName": parsedDecision.toolAction.toolName,
+                    "denial": denialInfoToJson(denialInfo)
+                  }
+                )
+              activeState.recordedErrors.add(TaskErrorRecord(
+                stepName: decision.stepName,
+                kind: ekSecurity,
+                message: denyMsg,
+                policyId: decision.policyId,
+                timestampMs: nowUnixMs()
+              ))
+              activeState.stepAttempts.add(StepAttemptRecord(
+                stepName: decision.stepName,
+                actionId: denyActId,
+                toolCallId: "decision_guard",
+                toolName: parsedDecision.toolAction.toolName,
+                arguments: $argsNode,
+                decisionSource: dsLLM,
+                state: asDenied,
+                denial: some(denialInfo),
+                rawOutput: denyMsg,
+                verified: false,
+                timestampMs: nowUnixMs()
+              ))
+              syncTaskStateToSession(agent, activeState)
+              if options.allowAdaptiveDenialRecovery:
+                continue
+              activeState.status = tosFailed
+              if agent.journal != nil:
+                discard agent.journal.emitEvent(kind = jekRunFailed, runId = runId, message = denyMsg)
+              return TaskRunResult(
+                taskId: activeState.taskId,
+                runId: runId,
+                status: tosFailed,
+                businessStatus: activeState.businessStatus,
+                businessDetail: activeState.businessDetail,
+                errorKind: ekSecurity,
+                errorMessage: denyMsg,
+                fallbackTriggered: fallbackTriggered,
+                state: activeState
+              )
           let execRes = await executeValidatedToolDecision(
             agent = agent,
             procedure = procedure,

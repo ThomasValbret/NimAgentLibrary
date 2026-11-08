@@ -15,7 +15,10 @@ import ./storage/artifacts
 import ./memory/session
 import ./memory/basic_memory
 import ./context/compaction
+import ./context/evidence
+import ./context/store_contract
 import ./context/builder
+import ./context/task_assembler
 import ./tools/registry
 import ./runtime/journal
 import ./runtime/trace
@@ -27,7 +30,7 @@ import ./core/procedure
 import ./core/task_runtime
 
 export messages, base, backend, artifacts, session, basic_memory
-export compaction, builder, registry, journal, trace
+export compaction, evidence, store_contract, builder, task_assembler, registry, journal, trace
 export config, runtime, execution, security, procedure, task_runtime
 
 when NimAgentWithWorkspace:

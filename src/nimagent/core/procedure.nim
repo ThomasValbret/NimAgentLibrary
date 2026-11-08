@@ -23,6 +23,7 @@ import ../tools/registry
 import ../storage/backend
 import ../runtime/errors
 import ../runtime/journal
+import ../context/task_assembler
 import ./security
 
 const
@@ -221,6 +222,7 @@ type
     toolAction*: ProposedToolAction
     observations*: JsonNode
     inferencePrompt*: string
+    decisionContext*: Option[DecisionContextRequest]
     summary*: string
     primaryArtifactRef*: string
     suspension*: SuspensionInfo
@@ -676,7 +678,23 @@ proc decideRequestInference*(
     source: dsLLM,
     policyId: policyId,
     stepName: stepName,
-    inferencePrompt: prompt
+    inferencePrompt: prompt,
+    decisionContext: none(DecisionContextRequest)
+  )
+
+proc decideRequestDecisionContext*(
+  stepName: string,
+  contextReq: DecisionContextRequest,
+  policyId: string = "llm_policy",
+  fallbackPrompt: string = ""
+): PolicyDecision =
+  PolicyDecision(
+    kind: pdkRequestInference,
+    source: dsLLM,
+    policyId: policyId,
+    stepName: stepName,
+    inferencePrompt: fallbackPrompt,
+    decisionContext: some(contextReq)
   )
 
 proc decideProposeComplete*(
