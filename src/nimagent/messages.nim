@@ -26,6 +26,7 @@ type
     toolName*: string          ## Name of the executed tool (used by Gemini functionResponse)
     toolCalls*: seq[ToolCall]  ## Populated when Role.Assistant requests tool calls
     usage*: TokenUsage         ## Token usage reported by the provider for this turn
+    finishReason*: string      ## Provider completion stop reason (e.g. "stop", "tool_calls", "length")
 
 proc `+`*(a, b: TokenUsage): TokenUsage =
   TokenUsage(

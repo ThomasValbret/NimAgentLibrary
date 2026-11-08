@@ -34,7 +34,24 @@ export procedure
 type
   TaskExecutionOptions* = object
     allowAdaptiveDenialRecovery*: bool ## Default false: non-OK tool call fails task; true: pre-execution security/mandate refusal (`asDenied`, `ekSecurity`) continues to next policy turn
+    maxDecisionFormatRetries*: int ## Default 0: no format retry; 1 in Code Zero: allow at most 1 structured-action reformulation per decision turn
     afterPolicyDecision*: proc(decision: PolicyDecision) {.closure.} ## Optional hook invoked strictly after `policy.decide` and before tool dispatch
+
+  LlmDecisionDecodeKind* = enum
+    lddkValid = "valid_decision"
+    lddkEmptyResponse = "empty_response"
+    lddkProseOnly = "prose_only_response"
+    lddkBareDiff = "bare_diff_or_code_fence"
+    lddkTruncatedOutput = "truncated_output"
+    lddkInvalidJson = "invalid_or_truncated_json"
+    lddkAmbiguousDecision = "ambiguous_decision_payload"
+    lddkInvalidToolArguments = "invalid_tool_arguments"
+
+  LlmDecisionDecodeResult* = object
+    kind*: LlmDecisionDecodeKind
+    recoverableFormatError*: bool
+    shortReason*: string
+    decision*: PolicyDecision
 
   TaskRunResult* = object
     taskId*: string
@@ -156,153 +173,428 @@ proc matchIndeterminateStep(
       return some(step)
   return none(ProcedureStep)
 
-proc parseLlmDecisionPayload(
+proc isKnownProcedureTool(procedure: Procedure, toolName: string): bool =
+  if procedure == nil or toolName.strip().len == 0:
+    return false
+  for step in procedure.steps:
+    if toolName in step.referencedTools:
+      return true
+  return false
+
+proc resolveApplicableStepForTool(
+  procedure: Procedure,
+  view: TaskStateView,
+  toolName: string,
+  defaultStepName: string
+): string =
+  result = defaultStepName
+  if procedure == nil:
+    return
+  for step in procedure.steps:
+    if not view.isStepVerified(step.name) and toolName in step.referencedTools:
+      if step.isApplicable == nil or step.isApplicable(view):
+        return step.name
+
+proc looksLikeBareDiffOrCodeBlock(raw: string): bool =
+  if raw.contains("diff --git ") or
+     (raw.contains("--- a/") and raw.contains("+++ b/")) or
+     raw.startsWith("@@ ") or raw.contains("\n@@ ") or
+     raw.contains("```diff") or raw.contains("```patch") or raw.contains("```nim"):
+    return true
+  return false
+
+proc makeBoundedFormatSuspend(
+  kind: LlmDecisionDecodeKind,
+  shortReason: string,
+  resp: Message,
+  defaultStepName: string,
+  policyId: string
+): PolicyDecision =
+  var preview = resp.content.strip().replace("\n", " ")
+  if preview.len > 160:
+    preview = preview[0 ..< 160] & "..."
+  let reasonMsg =
+    "LLM response did not contain a valid tool call or structured decision [" &
+    $kind & ": " & shortReason & "]" &
+    (if preview.len > 0: " (preview: " & preview & ")" else: "")
+  let dataNode = %*{
+    "decisionDecodeKind": $kind,
+    "decisionDecodeReason": shortReason,
+    "finishReason": resp.finishReason,
+    "stepName": defaultStepName
+  }
+  decideSuspend(
+    code = "uninterpretable_llm_decision",
+    reason = reasonMsg,
+    stepName = defaultStepName,
+    data = dataNode,
+    policyId = policyId,
+    source = dsLLM
+  )
+
+proc decodeLlmDecisionPayload*(
   procedure: Procedure,
   view: TaskStateView,
   resp: Message,
   defaultStepName: string,
   policyId: string
-): PolicyDecision =
+): LlmDecisionDecodeResult =
+  let isTruncatedByLength = resp.finishReason.toLowerAscii() == "length"
+
   # 1. Native tool-calling response from provider
   if resp.toolCalls.len > 0:
+    if resp.toolCalls.len > 1:
+      let sr = "Multiple native tool calls (" & $resp.toolCalls.len & ") returned for a single-action decision"
+      return LlmDecisionDecodeResult(
+        kind: lddkAmbiguousDecision,
+        recoverableFormatError: true,
+        shortReason: sr,
+        decision: makeBoundedFormatSuspend(lddkAmbiguousDecision, sr, resp, defaultStepName, policyId)
+      )
+
     let tc = resp.toolCalls[0]
+    let cleanToolName = tc.name.strip()
+    if cleanToolName.len == 0:
+      let fk = if isTruncatedByLength: lddkTruncatedOutput else: lddkInvalidToolArguments
+      let sr =
+        if isTruncatedByLength: "Native tool call truncated before tool name completed"
+        else: "Native tool call missing non-empty tool name"
+      return LlmDecisionDecodeResult(
+        kind: fk,
+        recoverableFormatError: true,
+        shortReason: sr,
+        decision: makeBoundedFormatSuspend(fk, sr, resp, defaultStepName, policyId)
+      )
+
     var argsNode = newJObject()
     if tc.arguments.strip().len > 0:
       try:
         argsNode = parseJson(tc.arguments)
       except CatchableError as e:
-        return decideFail(
-          ekValidation,
-          "Invalid JSON arguments in LLM tool call '" & tc.name & "': " & e.msg,
-          stepName = defaultStepName,
-          policyId = policyId,
-          source = dsLLM
+        if isTruncatedByLength:
+          let sr = "Native tool call arguments truncated at output token limit (finish_reason=length)"
+          return LlmDecisionDecodeResult(
+            kind: lddkTruncatedOutput,
+            recoverableFormatError: true,
+            shortReason: sr,
+            decision: makeBoundedFormatSuspend(lddkTruncatedOutput, sr, resp, defaultStepName, policyId)
+          )
+        let sr = "Invalid JSON arguments in LLM tool call '" & cleanToolName & "'"
+        return LlmDecisionDecodeResult(
+          kind: lddkInvalidToolArguments,
+          recoverableFormatError: true,
+          shortReason: sr,
+          decision: decideFail(
+            ekValidation,
+            sr & ": " & e.msg,
+            stepName = defaultStepName,
+            policyId = policyId,
+            source = dsLLM
+          )
+        )
+      if argsNode == nil or argsNode.kind != JObject:
+        let sr = "Arguments for native tool call '" & cleanToolName & "' must be a JSON object"
+        return LlmDecisionDecodeResult(
+          kind: lddkInvalidToolArguments,
+          recoverableFormatError: true,
+          shortReason: sr,
+          decision: makeBoundedFormatSuspend(lddkInvalidToolArguments, sr, resp, defaultStepName, policyId)
         )
 
-    var matchedStep = defaultStepName
-    for step in procedure.steps:
-      if not view.isStepVerified(step.name) and tc.name in step.referencedTools:
-        if step.isApplicable == nil or step.isApplicable(view):
-          matchedStep = step.name
-          break
-
-    return decideExecuteTool(
-      ProposedToolAction(
-        stepName: matchedStep,
-        toolName: tc.name,
-        arguments: argsNode,
-        rationale: resp.content
-      ),
-      policyId = policyId,
-      source = dsLLM
+    let matchedStep = resolveApplicableStepForTool(procedure, view, cleanToolName, defaultStepName)
+    return LlmDecisionDecodeResult(
+      kind: lddkValid,
+      recoverableFormatError: false,
+      shortReason: "",
+      decision: decideExecuteTool(
+        ProposedToolAction(
+          stepName: matchedStep,
+          toolName: cleanToolName,
+          arguments: argsNode,
+          rationale: resp.content
+        ),
+        policyId = policyId,
+        source = dsLLM
+      )
     )
 
-  # 2. Structured JSON decision or inline JSON tool call (`{"name": ..., "arguments": ...}` / `<tool_call>...</tool_call>`) in `resp.content`
-  var candidatePayloads: seq[string] = @[]
+  # 2. Text / JSON / `<tool_call>` payload in `resp.content`
   let rawTrimmed = resp.content.strip()
+  if rawTrimmed.len == 0:
+    let fk = if isTruncatedByLength: lddkTruncatedOutput else: lddkEmptyResponse
+    let sr =
+      if isTruncatedByLength: "Assistant output truncated with empty content (finish_reason=length)"
+      else: "Assistant returned an empty response"
+    return LlmDecisionDecodeResult(
+      kind: fk,
+      recoverableFormatError: true,
+      shortReason: sr,
+      decision: makeBoundedFormatSuspend(fk, sr, resp, defaultStepName, policyId)
+    )
+
   let tagOpen = rawTrimmed.find("<tool_call>")
   let tagClose = if tagOpen >= 0: rawTrimmed.find("</tool_call>", tagOpen + 11) else: -1
+  if tagOpen >= 0 and tagClose < 0:
+    let fk = if isTruncatedByLength: lddkTruncatedOutput else: lddkInvalidJson
+    let sr =
+      if isTruncatedByLength: "Unclosed <tool_call> block truncated at output token limit"
+      else: "Unclosed <tool_call> tag without matching </tool_call>"
+    return LlmDecisionDecodeResult(
+      kind: fk,
+      recoverableFormatError: true,
+      shortReason: sr,
+      decision: makeBoundedFormatSuspend(fk, sr, resp, defaultStepName, policyId)
+    )
+  if tagClose > tagOpen and rawTrimmed.find("<tool_call>", tagClose + 12) >= 0:
+    let sr = "Multiple <tool_call> blocks returned for a single-action decision"
+    return LlmDecisionDecodeResult(
+      kind: lddkAmbiguousDecision,
+      recoverableFormatError: true,
+      shortReason: sr,
+      decision: makeBoundedFormatSuspend(lddkAmbiguousDecision, sr, resp, defaultStepName, policyId)
+    )
+
+  var candidatePayloads: seq[string] = @[]
   if tagOpen >= 0 and tagClose > tagOpen:
     candidatePayloads.add(stripJsonCodeFence(rawTrimmed[tagOpen + 11 ..< tagClose]))
   let cleaned = stripJsonCodeFence(rawTrimmed)
+  if cleaned.startsWith("["):
+    try:
+      let arrNode = parseJson(cleaned)
+      if arrNode.kind == JArray:
+        if arrNode.len > 1:
+          let sr = "Multiple actions (" & $arrNode.len & ") in JSON array for a single-action decision"
+          return LlmDecisionDecodeResult(
+            kind: lddkAmbiguousDecision,
+            recoverableFormatError: true,
+            shortReason: sr,
+            decision: makeBoundedFormatSuspend(lddkAmbiguousDecision, sr, resp, defaultStepName, policyId)
+          )
+        elif arrNode.len == 1 and arrNode[0].kind == JObject:
+          candidatePayloads.add($arrNode[0])
+        else:
+          let sr = "JSON array does not contain a valid single tool-call object"
+          return LlmDecisionDecodeResult(
+            kind: lddkAmbiguousDecision,
+            recoverableFormatError: true,
+            shortReason: sr,
+            decision: makeBoundedFormatSuspend(lddkAmbiguousDecision, sr, resp, defaultStepName, policyId)
+          )
+    except CatchableError:
+      let fk = if isTruncatedByLength: lddkTruncatedOutput else: lddkInvalidJson
+      let sr =
+        if isTruncatedByLength: "JSON array truncated at output token limit"
+        else: "Malformed JSON array in assistant decision"
+      return LlmDecisionDecodeResult(
+        kind: fk,
+        recoverableFormatError: true,
+        shortReason: sr,
+        decision: makeBoundedFormatSuspend(fk, sr, resp, defaultStepName, policyId)
+      )
+
   if cleaned.len > 0:
     candidatePayloads.add(cleaned)
-  if not cleaned.startsWith("{"):
+  if not cleaned.startsWith("{") and not looksLikeBareDiffOrCodeBlock(rawTrimmed):
     let firstBrace = rawTrimmed.find('{')
     let lastBrace = rawTrimmed.rfind('}')
     if firstBrace >= 0 and lastBrace > firstBrace:
       candidatePayloads.add(rawTrimmed[firstBrace .. lastBrace])
 
+  var sawJsonCandidate = false
+  var specificKind = lddkProseOnly
+  var specificReason = ""
+
+  proc parseArgsObject(rawField: JsonNode, tName: string): tuple[ok: bool, node: JsonNode, reason: string] =
+    if rawField == nil or rawField.kind == JNull:
+      return (true, newJObject(), "")
+    elif rawField.kind == JObject:
+      return (true, rawField, "")
+    elif rawField.kind == JString:
+      let s = rawField.getStr().strip()
+      if s.len == 0:
+        return (true, newJObject(), "")
+      try:
+        let p = parseJson(s)
+        if p != nil and p.kind == JObject:
+          return (true, p, "")
+        return (false, nil, "Field 'arguments' for tool '" & tName & "' must decode to a JSON object")
+      except CatchableError:
+        return (false, nil, "Malformed JSON string in 'arguments' for tool '" & tName & "'")
+    else:
+      return (false, nil, "Field 'arguments' for tool '" & tName & "' must be a JSON object, got " & $rawField.kind)
+
   for cand in candidatePayloads:
     if not cand.startsWith("{"):
       continue
+    sawJsonCandidate = true
     try:
       let node = parseJson(cand)
       if node.kind != JObject:
         continue
 
       # 2a. Explicit task-runtime decision envelope (`{"decision": "execute_tool", ...}`)
-      let decStr = node{"decision"}.getStr("").toLowerAscii()
-      let stepStr = node{"step"}.getStr(defaultStepName)
-      case decStr
-      of "execute_tool", "tool":
-        let tName = node{"tool"}.getStr("")
-        let tArgs = if node.hasKey("arguments") and node["arguments"].kind == JObject: node["arguments"] else: newJObject()
-        return decideExecuteTool(
-          ProposedToolAction(
-            stepName: stepStr,
-            toolName: tName,
-            arguments: tArgs,
-            rationale: node{"reason"}.getStr("")
-          ),
-          policyId = policyId,
-          source = dsLLM
-        )
-      of "verify", "verify_result":
-        return decideVerifyResult(stepStr, policyId = policyId, source = dsLLM)
-      of "complete", "propose_complete":
-        return decideProposeComplete(
-          summary = node{"reason"}.getStr("Completed via LLM policy"),
-          primaryArtifactRef = view.getObservationStr("report_ref", ""),
-          policyId = policyId,
-          source = dsLLM
-        )
-      of "suspend":
-        return decideSuspend(
-          code = node{"code"}.getStr("llm_suspended"),
-          reason = node{"reason"}.getStr("Suspended by LLM policy"),
-          stepName = stepStr,
-          policyId = policyId,
-          source = dsLLM
-        )
-      else:
-        discard
+      if node.hasKey("decision"):
+        let decStr = node{"decision"}.getStr("").strip().toLowerAscii()
+        let stepStr = node{"step"}.getStr(defaultStepName)
+        case decStr
+        of "execute_tool", "tool":
+          let tName = node{"tool"}.getStr(node{"name"}.getStr("")).strip()
+          if tName.len == 0:
+            specificKind = lddkInvalidToolArguments
+            specificReason = "Missing non-empty 'tool' name in execute_tool decision"
+            continue
+          var tArgs = newJObject()
+          if node.hasKey("arguments"):
+            let argChk = parseArgsObject(node["arguments"], tName)
+            if not argChk.ok:
+              specificKind = lddkInvalidToolArguments
+              specificReason = argChk.reason
+              continue
+            tArgs = argChk.node
+          return LlmDecisionDecodeResult(
+            kind: lddkValid,
+            recoverableFormatError: false,
+            shortReason: "",
+            decision: decideExecuteTool(
+              ProposedToolAction(
+                stepName: stepStr,
+                toolName: tName,
+                arguments: tArgs,
+                rationale: node{"reason"}.getStr("")
+              ),
+              policyId = policyId,
+              source = dsLLM
+            )
+          )
+        of "verify", "verify_result":
+          return LlmDecisionDecodeResult(
+            kind: lddkValid,
+            recoverableFormatError: false,
+            shortReason: "",
+            decision: decideVerifyResult(stepStr, policyId = policyId, source = dsLLM)
+          )
+        of "complete", "propose_complete":
+          return LlmDecisionDecodeResult(
+            kind: lddkValid,
+            recoverableFormatError: false,
+            shortReason: "",
+            decision: decideProposeComplete(
+              summary = node{"reason"}.getStr("Completed via LLM policy"),
+              primaryArtifactRef = view.getObservationStr("report_ref", ""),
+              policyId = policyId,
+              source = dsLLM
+            )
+          )
+        of "suspend":
+          return LlmDecisionDecodeResult(
+            kind: lddkValid,
+            recoverableFormatError: false,
+            shortReason: "",
+            decision: decideSuspend(
+              code = node{"code"}.getStr("llm_suspended"),
+              reason = node{"reason"}.getStr("Suspended by LLM policy"),
+              stepName = stepStr,
+              policyId = policyId,
+              source = dsLLM
+            )
+          )
+        else:
+          specificKind = lddkAmbiguousDecision
+          specificReason = "Unrecognized 'decision' value '" & decStr & "'"
+          continue
 
       # 2b. Hermes / Qwen / Ollama inline JSON tool call (`{"name": "tool", "arguments": {...}}` or `{"tool_calls": [...]}`)
       var inlineNode = node
-      if node.hasKey("tool_calls") and node["tool_calls"].kind == JArray and node["tool_calls"].len > 0:
+      if node.hasKey("tool_calls"):
+        if node["tool_calls"].kind != JArray or node["tool_calls"].len == 0:
+          specificKind = lddkAmbiguousDecision
+          specificReason = "Field 'tool_calls' does not contain a valid tool call entry"
+          continue
+        if node["tool_calls"].len > 1:
+          specificKind = lddkAmbiguousDecision
+          specificReason = "Multiple tool_calls entries (" & $node["tool_calls"].len & ") returned for a single-action decision"
+          continue
         let firstTc = node["tool_calls"][0]
         if firstTc.kind == JObject:
           inlineNode = if firstTc.hasKey("function") and firstTc["function"].kind == JObject: firstTc["function"] else: firstTc
+      elif node.hasKey("function") and node["function"].kind == JObject and not node.hasKey("name"):
+        inlineNode = node["function"]
 
-      let inlineToolName = inlineNode{"name"}.getStr("")
-      if inlineToolName.len > 0 and (inlineNode.hasKey("arguments") or inlineNode.hasKey("parameters")):
-        let rawArgsField =
-          if inlineNode.hasKey("arguments"): inlineNode["arguments"]
-          else: inlineNode["parameters"]
+      let inlineToolName = inlineNode{"name"}.getStr(inlineNode{"tool"}.getStr("")).strip()
+      let hasArgsKey = inlineNode.hasKey("arguments") or inlineNode.hasKey("parameters")
+      if inlineToolName.len > 0 and (hasArgsKey or isKnownProcedureTool(procedure, inlineToolName)):
         var parsedArgs = newJObject()
-        if rawArgsField.kind == JObject:
-          parsedArgs = rawArgsField
-        elif rawArgsField.kind == JString and rawArgsField.getStr().strip().len > 0:
-          parsedArgs = parseJson(rawArgsField.getStr())
+        if hasArgsKey:
+          let rawArgsField =
+            if inlineNode.hasKey("arguments"): inlineNode["arguments"]
+            else: inlineNode["parameters"]
+          let argChk = parseArgsObject(rawArgsField, inlineToolName)
+          if not argChk.ok:
+            specificKind = lddkInvalidToolArguments
+            specificReason = argChk.reason
+            continue
+          parsedArgs = argChk.node
 
-        var matchedStep = defaultStepName
-        for step in procedure.steps:
-          if not view.isStepVerified(step.name) and inlineToolName in step.referencedTools:
-            if step.isApplicable == nil or step.isApplicable(view):
-              matchedStep = step.name
-              break
-
-        return decideExecuteTool(
-          ProposedToolAction(
-            stepName: matchedStep,
-            toolName: inlineToolName,
-            arguments: parsedArgs,
-            rationale: ""
-          ),
-          policyId = policyId,
-          source = dsLLM
+        let matchedStep = resolveApplicableStepForTool(procedure, view, inlineToolName, defaultStepName)
+        return LlmDecisionDecodeResult(
+          kind: lddkValid,
+          recoverableFormatError: false,
+          shortReason: "",
+          decision: decideExecuteTool(
+            ProposedToolAction(
+              stepName: matchedStep,
+              toolName: inlineToolName,
+              arguments: parsedArgs,
+              rationale: ""
+            ),
+            policyId = policyId,
+            source = dsLLM
+          )
         )
-    except CatchableError:
-      discard
 
-  return decideSuspend(
-    code = "uninterpretable_llm_decision",
-    reason = "LLM response did not contain a valid tool call or structured decision: " & resp.content,
-    stepName = defaultStepName,
-    policyId = policyId,
-    source = dsLLM
+      specificKind = lddkAmbiguousDecision
+      specificReason = "JSON object lacks a valid structured tool call ('name' + 'arguments') or decision envelope"
+    except CatchableError:
+      if isTruncatedByLength:
+        specificKind = lddkTruncatedOutput
+        specificReason = "JSON decision truncated at output token limit (finish_reason=length)"
+      elif specificKind == lddkProseOnly:
+        specificKind = lddkInvalidJson
+        specificReason = "Malformed or incomplete JSON decision payload"
+
+  var finalKind = specificKind
+  var finalReason = specificReason
+  if finalKind in {lddkAmbiguousDecision, lddkInvalidToolArguments, lddkTruncatedOutput}:
+    discard
+  elif isTruncatedByLength:
+    finalKind = lddkTruncatedOutput
+    finalReason = "Assistant output truncated at token limit before structured decision completed"
+  elif looksLikeBareDiffOrCodeBlock(rawTrimmed) and not rawTrimmed.startsWith("{") and tagOpen < 0:
+    finalKind = lddkBareDiff
+    finalReason = "Assistant returned a bare diff or fenced code block instead of a structured tool call"
+  elif sawJsonCandidate or rawTrimmed.startsWith("{") or tagOpen >= 0:
+    finalKind = lddkInvalidJson
+    if finalReason.len == 0:
+      finalReason = "Malformed or incomplete JSON decision payload"
+  else:
+    finalKind = lddkProseOnly
+    finalReason = "Assistant returned natural-language prose without any structured tool call"
+
+  return LlmDecisionDecodeResult(
+    kind: finalKind,
+    recoverableFormatError: true,
+    shortReason: finalReason,
+    decision: makeBoundedFormatSuspend(finalKind, finalReason, resp, defaultStepName, policyId)
   )
+
+proc parseLlmDecisionPayload*(
+  procedure: Procedure,
+  view: TaskStateView,
+  resp: Message,
+  defaultStepName: string,
+  policyId: string
+): PolicyDecision =
+  decodeLlmDecisionPayload(procedure, view, resp, defaultStepName, policyId).decision
 
 proc executeValidatedToolDecision(
   agent: Agent,
@@ -1210,22 +1502,232 @@ proc runTask*(
             )
         else:
           if agent.journal != nil:
+            var boundedInfMsg = resp.content.strip()
+            if boundedInfMsg.len > 240:
+              boundedInfMsg = boundedInfMsg[0 ..< 240] & "..."
             discard agent.journal.emitEvent(
               kind = jekInferenceCompleted,
               runId = runId,
               actionId = infActId,
               durationMs = infDur,
               usage = resp.usage,
-              message = resp.content
+              message = boundedInfMsg
             )
 
-        let parsedDecision = parseLlmDecisionPayload(
+        let phaseStr =
+          if hasDecisionContext and assembledOutcome.manifest.decisionPurpose.len > 0:
+            assembledOutcome.manifest.decisionPurpose
+          else:
+            decision.stepName
+
+        let decodeRes = decodeLlmDecisionPayload(
           procedure = procedure,
           view = activeState.toView(),
           resp = resp,
           defaultStepName = decision.stepName,
           policyId = decision.policyId
         )
+
+        if decodeRes.kind != lddkValid:
+          let curView = activeState.toView()
+          let uninterpCount = curView.getObservationInt("uninterpretable_responses_count", 0) + 1
+          let retriesInTurn = curView.getObservationInt("decision_format_retry_attempts_in_turn", 0)
+          let infCeilingHit =
+            activeState.budget.maxInferences > 0 and
+            activeState.budget.inferenceAttempts >= activeState.budget.maxInferences
+          let tokCeilingHit =
+            activeState.budget.maxTotalTokens > 0 and
+            activeState.budget.tokensUsed.totalTokens >= activeState.budget.maxTotalTokens
+          let stepCeilingHit =
+            activeState.budget.maxSteps > 0 and
+            activeState.budget.stepsUsed >= activeState.budget.maxSteps
+          let budgetCeilingHit = infCeilingHit or tokCeilingHit or stepCeilingHit
+
+          if options.maxDecisionFormatRetries > 0 and decodeRes.recoverableFormatError:
+            if retriesInTurn < options.maxDecisionFormatRetries and not budgetCeilingHit:
+              let retriesTotal = curView.getObservationInt("decision_format_retries_total", 0) + 1
+              let allowedList =
+                if hasDecisionContext: decision.decisionContext.get().relevantToolNames
+                else: decision.relevantToolNames
+              var allowedArr = newJArray()
+              for tn in allowedList:
+                allowedArr.add(%tn)
+              activeState.mergeObservations(%*{
+                "uninterpretable_responses_count": uninterpCount,
+                "decision_format_retries_total": retriesTotal,
+                "decision_format_retry_active": true,
+                "decision_format_retry_attempts_in_turn": retriesInTurn + 1,
+                "decision_format_retry_step": decision.stepName,
+                "decision_format_retry_phase": phaseStr,
+                "decision_format_retry_failure_kind": $decodeRes.kind,
+                "decision_format_retry_reason": decodeRes.shortReason,
+                "decision_format_retry_allowed_tools": allowedArr,
+                "last_decision_format_failure_kind": $decodeRes.kind,
+                "last_decision_format_failure_reason": decodeRes.shortReason
+              })
+              activeState.recordedErrors.add(TaskErrorRecord(
+                stepName: decision.stepName,
+                kind: ekValidation,
+                message: "[format:" & $decodeRes.kind & "] " & decodeRes.shortReason,
+                policyId: decision.policyId,
+                timestampMs: nowUnixMs()
+              ))
+              syncTaskStateToSession(agent, activeState)
+              if agent.journal != nil:
+                discard agent.journal.emitEvent(
+                  kind = jekPolicyDecision,
+                  runId = runId,
+                  actionId = infActId,
+                  manifestId = activeManifestId,
+                  message = "Recoverable LLM decision format error (" & $decodeRes.kind & "); scheduling single reformulation retry.",
+                  attributes = %*{
+                    "event": "decision_format_failure",
+                    "failureKind": $decodeRes.kind,
+                    "shortReason": decodeRes.shortReason,
+                    "phase": phaseStr,
+                    "stepName": decision.stepName,
+                    "manifestId": activeManifestId,
+                    "finishReason": resp.finishReason,
+                    "formatRetryScheduled": true,
+                    "retryAttempt": retriesInTurn + 1,
+                    "maxRetries": options.maxDecisionFormatRetries
+                  }
+                )
+              continue
+
+            # Retry cannot proceed: either retry quota for this decision was already consumed or budget ceiling was reached
+            let outcomeLabel =
+              if retriesInTurn >= options.maxDecisionFormatRetries: "retry_exhausted"
+              else: "blocked_by_budget"
+            let suspCode =
+              if retriesInTurn < options.maxDecisionFormatRetries and budgetCeilingHit:
+                if infCeilingHit: "inference_budget_exhausted"
+                elif tokCeilingHit: "token_budget_exhausted"
+                else: "step_budget_exhausted"
+              else:
+                "uninterpretable_llm_decision"
+            let suspReason =
+              if suspCode != "uninterpretable_llm_decision":
+                "Cannot retry uninterpretable LLM decision (" & $decodeRes.kind & ": " & decodeRes.shortReason &
+                ") because " & suspCode & "."
+              else:
+                "Uninterpretable LLM decision after format retry (" & $decodeRes.kind & "): " & decodeRes.shortReason
+
+            activeState.mergeObservations(%*{
+              "uninterpretable_responses_count": uninterpCount,
+              "decision_format_retry_active": false,
+              "last_decision_format_failure_kind": $decodeRes.kind,
+              "last_decision_format_failure_reason": decodeRes.shortReason
+            })
+            var suspData =
+              if activeState.observations != nil and activeState.observations.kind == JObject:
+                activeState.observations.copy()
+              else:
+                newJObject()
+            suspData["decisionDecodeKind"] = %($decodeRes.kind)
+            suspData["decisionDecodeReason"] = %decodeRes.shortReason
+            suspData["finishReason"] = %resp.finishReason
+            suspData["formatRetryOutcome"] = %outcomeLabel
+
+            let susp = SuspensionInfo(
+              code: suspCode,
+              reason: suspReason,
+              stepName: decision.stepName,
+              data: suspData
+            )
+            activeState.recordedErrors.add(TaskErrorRecord(
+              stepName: decision.stepName,
+              kind: ekValidation,
+              message: suspReason,
+              policyId: decision.policyId,
+              timestampMs: nowUnixMs()
+            ))
+            activeState.status = tosSuspended
+            activeState.suspension = some(susp)
+            syncTaskStateToSession(agent, activeState)
+            if agent.journal != nil:
+              discard agent.journal.emitEvent(
+                kind = jekPolicyDecision,
+                runId = runId,
+                actionId = infActId,
+                manifestId = activeManifestId,
+                message = suspReason,
+                attributes = %*{
+                  "event": "decision_format_failure",
+                  "failureKind": $decodeRes.kind,
+                  "shortReason": decodeRes.shortReason,
+                  "phase": phaseStr,
+                  "stepName": decision.stepName,
+                  "manifestId": activeManifestId,
+                  "finishReason": resp.finishReason,
+                  "formatRetryScheduled": false,
+                  "formatRetryOutcome": outcomeLabel
+                }
+              )
+              discard agent.journal.emitEvent(
+                kind = jekTaskSuspended,
+                runId = runId,
+                actionId = infActId,
+                manifestId = activeManifestId,
+                message = suspReason,
+                attributes = %*{
+                  "code": suspCode,
+                  "decisionDecodeKind": $decodeRes.kind,
+                  "formatRetryOutcome": outcomeLabel,
+                  "stepName": decision.stepName
+                }
+              )
+            return TaskRunResult(
+              taskId: activeState.taskId,
+              runId: runId,
+              status: tosSuspended,
+              businessStatus: activeState.businessStatus,
+              businessDetail: activeState.businessDetail,
+              summary: suspReason,
+              fallbackTriggered: fallbackTriggered,
+              state: activeState
+            )
+          else:
+            activeState.mergeObservations(%*{
+              "uninterpretable_responses_count": uninterpCount,
+              "last_decision_format_failure_kind": $decodeRes.kind,
+              "last_decision_format_failure_reason": decodeRes.shortReason
+            })
+            syncTaskStateToSession(agent, activeState)
+
+        let parsedDecision = decodeRes.decision
+        if decodeRes.kind == lddkValid:
+          let curView = activeState.toView()
+          if curView.getObservationInt("decision_format_retry_attempts_in_turn", 0) > 0 or
+             curView.getObservationBool("decision_format_retry_active", false):
+            let prevKind = curView.getObservationStr("decision_format_retry_failure_kind", "")
+            let resolvedTool =
+              if parsedDecision.kind == pdkExecuteTool: parsedDecision.toolAction.toolName
+              else: $parsedDecision.kind
+            activeState.mergeObservations(%*{
+              "decision_format_retry_active": false,
+              "decision_format_retry_attempts_in_turn": 0,
+              "decision_format_retry_reason": "",
+              "decision_format_retry_allowed_tools": newJArray()
+            })
+            syncTaskStateToSession(agent, activeState)
+            if agent.journal != nil:
+              discard agent.journal.emitEvent(
+                kind = jekPolicyDecision,
+                runId = runId,
+                actionId = infActId,
+                manifestId = activeManifestId,
+                message = "Format reformulation retry produced valid structured decision (" & resolvedTool & ").",
+                attributes = %*{
+                  "event": "decision_format_retry_resolved",
+                  "previousFailureKind": prevKind,
+                  "phase": phaseStr,
+                  "stepName": decision.stepName,
+                  "manifestId": activeManifestId,
+                  "resolvedAction": resolvedTool,
+                  "outcome": "recovered_structured_decision"
+                }
+              )
 
         if parsedDecision.kind == pdkExecuteTool:
           if hasDecisionContext:
@@ -1306,7 +1808,7 @@ proc runTask*(
                 timestampMs: nowUnixMs()
               ))
               syncTaskStateToSession(agent, activeState)
-              if options.allowAdaptiveDenialRecovery:
+              if options.allowAdaptiveDenialRecovery and denialInfo.scope != msMandateExpired:
                 continue
               activeState.status = tosFailed
               if agent.journal != nil:
@@ -1332,9 +1834,15 @@ proc runTask*(
           )
           syncTaskStateToSession(agent, activeState)
           if not execRes.ok:
+            var mandateExpiredDenied = false
+            if activeState.stepAttempts.len > 0:
+              let lastAtt = activeState.stepAttempts[^1]
+              if lastAtt.denial.isSome and lastAtt.denial.get().scope == msMandateExpired:
+                mandateExpiredDenied = true
             if options.allowAdaptiveDenialRecovery and
                execRes.state == asDenied and
-               execRes.errKind == ekSecurity:
+               execRes.errKind == ekSecurity and
+               not mandateExpiredDenied:
               continue
             activeState.status = tosFailed
             if agent.journal != nil:

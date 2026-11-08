@@ -2459,6 +2459,19 @@ proc selectProposalStepTools(
   unreadReadable: seq[string],
   hasMultiPageDiagnostic: bool = false
 ): seq[string] =
+  if view.getObservationBool("decision_format_retry_active", false) and
+     view.observations != nil and
+     view.observations.hasKey("decision_format_retry_allowed_tools") and
+     view.observations["decision_format_retry_allowed_tools"].kind == JArray and
+     view.observations["decision_format_retry_allowed_tools"].len > 0:
+    result = @[]
+    for item in view.observations["decision_format_retry_allowed_tools"]:
+      let tn = item.getStr("").strip()
+      if tn.len > 0 and tn notin result:
+        result.add(tn)
+    if result.len > 0:
+      return result
+
   if not policy.enableInvestigationLoop:
     return @["recordPatchProposal"]
 
@@ -2517,6 +2530,15 @@ proc buildProposalPrompt*(
     if revFeedback.len > 0: "Previous patch attempt feedback: " & revFeedback & "\n"
     else: ""
 
+  let formatRetryNote =
+    if view.getObservationBool("decision_format_retry_active", false):
+      "FORMAT REFORMULATION (retry 1/1; previous output rejected as `" &
+      view.getObservationStr("decision_format_retry_failure_kind", "uninterpretable_response") &
+      "` — " & view.getObservationStr("decision_format_retry_reason", "") &
+      "): Respond ONLY with a single structured tool call (`{\"name\": \"<toolName>\", \"arguments\": {...}}` or native `tool_calls`), with zero prose or raw diffs.\n"
+    else:
+      ""
+
   let toolDirective =
     if enableInvestigationLoop and invState.unreadReadable.len > 0 and view.getObservationInt("duplicate_reads_count", 0) < 2:
       "If you need to inspect other authorized repository files not yet shown above, call `listAuthorizedFiles`, `readWorktreeFile`, or `searchWorktree` " &
@@ -2536,12 +2558,28 @@ proc buildProposalPrompt*(
     revSection &
     notesBlock &
     sourceContext & "\n" &
+    formatRetryNote &
     toolDirective
 
 proc computeDiagnosticCaptureRevision*(rawBytes: string): string =
   ## Computes a deterministic capture-level revision (`cap:<sha256_16>`) from actual command
   ## output bytes, distinct from the tested source fingerprint (`subjectRevision`).
   "cap:" & computeContentSha256(rawBytes)[0 ..< 16]
+
+proc compactRejectedDiffSummary(rawDiff: string): string =
+  ## Extracts only file headers, hunk headers, and `-`/`+` changed lines from a unified diff
+  ## so unchanged space-prefixed context lines cannot be mistaken for current worktree source.
+  if rawDiff.strip().len == 0:
+    return "(empty patch diff)"
+  var kept: seq[string] = @[]
+  for dl in rawDiff.splitLines():
+    if dl.startsWith("--- ") or dl.startsWith("+++ ") or dl.startsWith("@@ ") or
+       (dl.startsWith("-") and not dl.startsWith("---")) or
+       (dl.startsWith("+") and not dl.startsWith("+++")):
+      kept.add(dl)
+  if kept.len > 0:
+    return kept.join("\n")
+  rawDiff.strip()
 
 proc buildCodeZeroProposalContext*(
   policy: CodeZeroPolicy,
@@ -2590,6 +2628,18 @@ proc buildCodeZeroProposalContext*(
       diagRaw = reproDiag
     diagBytesForRev = diagRaw
 
+  let lastRejPatchFragId = view.getObservationStr("last_rejected_patch_fragment_id", "")
+  let lastRejPatchFragRev = view.getObservationStr("last_rejected_patch_revision", "")
+  if lastRejPatchFragId.len > 0:
+    pinned.add(PinnedFragmentRequest(
+      fragmentId: lastRejPatchFragId,
+      revision: lastRejPatchFragRev,
+      startLine: 1,
+      maxLines: 0,
+      reason: "rejected_patch_historical",
+      allowHistorical: true
+    ))
+
   if hasBackingArtifact or diagRaw.len > 0:
     let diagMeta = policy.contextStore.putFragment(
       fragmentId = "diag:reproduce_defect",
@@ -2622,7 +2672,8 @@ proc buildCodeZeroProposalContext*(
       revision: lastValFragRev,
       startLine: 1,
       maxLines: 0,
-      reason: "failed_post_patch_validation_diagnostic"
+      reason: "failed_post_patch_validation_diagnostic",
+      allowHistorical: true
     ))
 
   let readRelPaths = invState.readRelPaths
@@ -2746,6 +2797,12 @@ proc buildCodeZeroProposalContext*(
       resolved: false
     ))
 
+  let curWorktreeFp = view.getObservationStr("current_source_fingerprint", reproFp)
+  let lastFailedTestedFp = view.getObservationStr("last_failed_tested_fingerprint", "")
+  let formatRetryActive = view.getObservationBool("decision_format_retry_active", false)
+  let formatFailKind = view.getObservationStr("decision_format_retry_failure_kind", "uninterpretable_response")
+  let formatFailReason = view.getObservationStr("decision_format_retry_reason", "")
+
   var blockingErrs: seq[string] = @[]
   if reproDiag.len > 0:
     blockingErrs.add(reproDiag)
@@ -2768,8 +2825,7 @@ proc buildCodeZeroProposalContext*(
   var constraintsList = @[
     "Touch ONLY authorized regular tracked text files in modifiableFiles: " & modList,
     "Test files and build scripts outside modifiableFiles are strictly write-protected.",
-    "Produce a minimal verified fix applicable cleanly at source fingerprint " &
-      view.getObservationStr("current_source_fingerprint", reproFp) & "."
+    "Produce a minimal verified fix applicable cleanly at source fingerprint " & curWorktreeFp & "."
   ]
   if invState.alreadyLoaded.len > 0:
     constraintsList.add(
@@ -2809,13 +2865,17 @@ proc buildCodeZeroProposalContext*(
     blockingErrors: blockingErrs
   )
 
-  let (purposeStr, modeVal) =
+  let (basePurposeStr, modeVal) =
     if revRound > 0:
       ("revise_failed_patch", dcmVerify)
     elif policy.enableInvestigationLoop and invState.unreadSourceModules.len > 0 and dupReads < 2:
       ("investigate_unread_dependencies", dcmExplore)
     else:
       ("propose_patch", dcmPropose)
+
+  let purposeStr =
+    if formatRetryActive: "reformulate_" & basePurposeStr
+    else: basePurposeStr
 
   let toolNames = selectProposalStepTools(
     policy = policy,
@@ -2828,7 +2888,16 @@ proc buildCodeZeroProposalContext*(
     " MANDATORY FORMAT: Respond ONLY with a tool call (native `tool_calls` or a single raw JSON object " &
     "`{\"name\": \"<toolName>\", \"arguments\": {...}}`). NEVER write prose explanations, ` ```nim ` code blocks, or ` ```diff ` blocks outside JSON."
 
-  let directiveStr =
+  let formatRepairPrefix =
+    if formatRetryActive:
+      "FORMAT REFORMULATION REQUIRED (retry 1/1; previous response rejected: `" & formatFailKind & "`" &
+      (if formatFailReason.len > 0: " — " & formatFailReason else: "") & "). " &
+      "Select ONE authorized structured tool action from [" & toolNames.join(", ") & "] and emit ONLY " &
+      "`{\"name\": \"<toolName>\", \"arguments\": {...}}` (or native `tool_calls`). "
+    else:
+      ""
+
+  let coreDirectiveStr =
     if "readWorktreeFile" in toolNames and invState.unreadSourceModules.len > 0:
       "Unread dependency module(s) remain (" & invState.unreadSourceModules.join(", ") & "). " &
       "Call `readWorktreeFile` on an UNREAD module (`{\"name\": \"readWorktreeFile\", \"arguments\": {\"path\": \"<unread path>\"}}`) to inspect its exact contract before proposing a patch, " &
@@ -2843,6 +2912,8 @@ proc buildCodeZeroProposalContext*(
       "All relevant files and diagnostics are loaded below. Call tool `recordPatchProposal` NOW with `declaredFiles`, `rationale`, and " &
       "`edits: [{\"filePath\": \"<modifiable path>\", \"oldText\": \"<raw lines without line numbers>\", \"newText\": \"<replacement lines>\"}]`." &
       jsonFormatReminder
+
+  let directiveStr = formatRepairPrefix & coreDirectiveStr
 
   var searchPaths = mandate.modifiableFiles
   for rf in readRelPaths:
@@ -3308,6 +3379,32 @@ method decide*(policy: CodeZeroPolicy, procedure: Procedure, view: TaskStateView
                 priorArr.add(it)
             priorArr.add(%feedback)
             let applyFp = view.getObservationStr("current_source_fingerprint", "base")
+            let prevPropRelApply = view.getObservationStr("proposal_rel_path", "")
+            let prevDiffApply =
+              if prevPropRelApply.len > 0 and fileExists(policy.mandate.runDir / prevPropRelApply):
+                readFile(policy.mandate.runDir / prevPropRelApply)
+              else:
+                ""
+            let rejBody =
+              "# Historical unapplicable patch from attempt #" & $proposalsUsed &
+              " (against baseSourceFingerprint=" & applyFp & "):\n" &
+              (if prevDiffApply.strip().len > 0: compactRejectedDiffSummary(prevDiffApply)
+               else: "(empty or zero-change diff rejected before modifying worktree)")
+            let rejMeta = policy.contextStore.putFragment(
+              fragmentId = "patch:rejected_attempt_" & $proposalsUsed,
+              sourceUri = "diagnostic/rejected_patch_history",
+              revision = computeDiagnosticCaptureRevision(rejBody),
+              scope = "diagnostic",
+              content = rejBody,
+              sourceKind = eskToolOutput,
+              producerActionId = unvApply.get().actionId,
+              subjectRevision = applyFp,
+              ledger = policy.evidenceLedger,
+              session = policy.session
+            )
+            let rejPatchIdApply = rejMeta.fragmentId
+            let rejPatchRevApply = rejMeta.revision
+
             let diagMeta = policy.contextStore.putFragment(
               fragmentId = "diag:apply_failure_" & $proposalsUsed,
               sourceUri = "diagnostic/apply_failure_" & $proposalsUsed,
@@ -3325,7 +3422,10 @@ method decide*(policy: CodeZeroPolicy, procedure: Procedure, view: TaskStateView
               "last_revision_feedback": feedback,
               "prior_failed_attempts": priorArr,
               "last_failed_validation_fragment_id": diagMeta.fragmentId,
-              "last_failed_validation_revision": diagMeta.revision
+              "last_failed_validation_revision": diagMeta.revision,
+              "last_rejected_patch_fragment_id": rejPatchIdApply,
+              "last_rejected_patch_revision": rejPatchRevApply,
+              "last_failed_tested_fingerprint": applyFp
             }
             let mergedView = mergeViewObservations(view, revObs)
             let budChk = checkRemainingBudgetForInference(mergedView)
@@ -3512,6 +3612,24 @@ method decide*(policy: CodeZeroPolicy, procedure: Procedure, view: TaskStateView
         else:
           ""
 
+      let rejPatchBody =
+        "# Historical patch from attempt #" & $proposalsUsed &
+        " (testedSourceFingerprint=" & testedFp &
+        ", now reverted so worktree matches baseCommit):\n" &
+        compactRejectedDiffSummary(prevDiffText)
+      let rejPatchMeta = policy.contextStore.putFragment(
+        fragmentId = "patch:rejected_attempt_" & $proposalsUsed,
+        sourceUri = "diagnostic/rejected_patch_history",
+        revision = computeDiagnosticCaptureRevision(rejPatchBody),
+        scope = "diagnostic",
+        content = rejPatchBody,
+        sourceKind = eskToolOutput,
+        artifactId = "",
+        subjectRevision = testedFp,
+        ledger = policy.evidenceLedger,
+        session = policy.session
+      )
+
       let combinedRedLog =
         "Patch attempt #" & $proposalsUsed & " produced sourceFingerprint=" & testedFp &
         " and FAILED validation (worktree has now been reverted back to original baseCommit):\n" &
@@ -3589,6 +3707,8 @@ method decide*(policy: CodeZeroPolicy, procedure: Procedure, view: TaskStateView
         "prior_failed_attempts": priorArr,
         "last_failed_validation_fragment_id": valFragMeta.fragmentId,
         "last_failed_validation_revision": valFragMeta.revision,
+        "last_rejected_patch_fragment_id": rejPatchMeta.fragmentId,
+        "last_rejected_patch_revision": rejPatchMeta.revision,
         "last_failed_tested_fingerprint": testedFp
       }
       let mergedView = mergeViewObservations(view, revObs)
@@ -3623,6 +3743,8 @@ method decide*(policy: CodeZeroPolicy, procedure: Procedure, view: TaskStateView
         "prior_failed_attempts": priorArr,
         "last_failed_validation_fragment_id": valFragMeta.fragmentId,
         "last_failed_validation_revision": valFragMeta.revision,
+        "last_rejected_patch_fragment_id": rejPatchMeta.fragmentId,
+        "last_rejected_patch_revision": rejPatchMeta.revision,
         "last_failed_tested_fingerprint": testedFp
       }
       let resetStep = procedure.findStep("reset_for_revision").get()
@@ -3839,7 +3961,8 @@ proc runCodeZero*(
   )
 
   let execOpts = TaskExecutionOptions(
-    allowAdaptiveDenialRecovery: cfg.enableInvestigationLoop
+    allowAdaptiveDenialRecovery: cfg.enableInvestigationLoop,
+    maxDecisionFormatRetries: 1
   )
 
   let runRes = await agent.runTask(
@@ -3916,7 +4039,8 @@ proc resumeCodeZero*(
       offlineFallback
 
   let execOpts = TaskExecutionOptions(
-    allowAdaptiveDenialRecovery: cfg.enableInvestigationLoop
+    allowAdaptiveDenialRecovery: cfg.enableInvestigationLoop,
+    maxDecisionFormatRetries: 1
   )
 
   let effCp = if checkpointPath.len > 0: checkpointPath else: defaultCheckpointPath(cfg)

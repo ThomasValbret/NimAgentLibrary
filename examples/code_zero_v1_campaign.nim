@@ -29,6 +29,7 @@ type
     transmittedSources*: seq[string]
     responseContent*: string
     responseToolCalls*: seq[string]
+    finishReason*: string
     usage*: TokenUsage
 
   InstrumentingRealProvider* = ref object of LLMProvider
@@ -108,6 +109,7 @@ method generate*(
     transmittedSources: txSources,
     responseContent: (if resp.content.len > 500: resp.content[0 ..< 500] & "..." else: resp.content),
     responseToolCalls: respTools,
+    finishReason: resp.finishReason,
     usage: resp.usage
   ))
   return resp
@@ -274,6 +276,7 @@ proc runSingleVariantCase(
       "selectedSchemaTools": ex.selectedSchemaTools,
       "transmittedSources": ex.transmittedSources,
       "responseToolCalls": ex.responseToolCalls,
+      "finishReason": ex.finishReason,
       "responseContent": ex.responseContent,
       "usage": {
         "promptTokens": ex.usage.promptTokens,
@@ -286,6 +289,15 @@ proc runSingleVariantCase(
     if outcome.deliveryReport.isSome: outcome.deliveryReport.get().patchAttemptsUsed
     elif st != nil: st.toView().getObservationInt("patch_proposals_count", 0)
     else: 0
+  let uninterpCount =
+    if st != nil: st.toView().getObservationInt("uninterpretable_responses_count", 0)
+    else: 0
+  let formatRetries =
+    if st != nil: st.toView().getObservationInt("decision_format_retries_total", 0)
+    else: 0
+  let lastDecodeKind =
+    if st != nil: st.toView().getObservationStr("last_decision_format_failure_kind", "")
+    else: ""
 
   var invReads: seq[string] = @[]
   if outcome.deliveryReport.isSome:
@@ -301,6 +313,8 @@ proc runSingleVariantCase(
     " biz=", $tr.businessStatus,
     " verifiedSuccess=", verifiedSuccess,
     " modelCalls=", (if st != nil: st.budget.inferenceAttempts else: 0),
+    " uninterp=", uninterpCount,
+    " formatRetries=", formatRetries,
     " toolCalls=", (if st != nil: st.budget.toolCallsUsed else: 0),
     " tokens=", (if st != nil: st.budget.tokensUsed.totalTokens else: 0),
     " patchAttempts=", patchAttempts,
@@ -322,6 +336,9 @@ proc runSingleVariantCase(
     "allSourcesTransmitted": allTxSources,
     "investigationReads": invReads,
     "modelCalls": (if st != nil: st.budget.inferenceAttempts else: 0),
+    "uninterpretableResponses": uninterpCount,
+    "formatRetries": formatRetries,
+    "lastDecisionDecodeKind": lastDecodeKind,
     "toolCalls": (if st != nil: st.budget.toolCallsUsed else: 0),
     "stepsUsed": (if st != nil: st.budget.stepsUsed else: 0),
     "promptTokens": (if st != nil: st.budget.tokensUsed.promptTokens else: 0),

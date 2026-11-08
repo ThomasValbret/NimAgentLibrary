@@ -136,7 +136,7 @@ proc parseOpenAIUsage*(jsonResp: JsonNode): TokenUsage =
     let tTok = if u.hasKey("total_tokens"): u["total_tokens"].getInt() else: pTok + cTok
     return TokenUsage(promptTokens: pTok, completionTokens: cTok, totalTokens: tTok)
 
-proc extractToolArgString(argNode: JsonNode): string =
+proc extractToolArgString*(argNode: JsonNode): string =
   ## Safely extracts tool arguments whether the server returned a JSON string (OpenAI spec)
   ## or an inline JSON object (certain local servers).
   if argNode == nil or argNode.kind == JNull:
@@ -151,11 +151,13 @@ proc parseOpenAIChatResponse*(jsonResp: JsonNode): Message =
     let errMsg = jsonResp["error"]{"message"}.getStr($jsonResp["error"])
     raise newException(ValueError, "OpenAI-compatible API error: " & errMsg)
 
-  let replyMsg = jsonResp["choices"][0]["message"]
+  let choice0 = jsonResp["choices"][0]
+  let replyMsg = choice0["message"]
   result = Message(
     role: Role.Assistant,
     content: "",
-    usage: parseOpenAIUsage(jsonResp)
+    usage: parseOpenAIUsage(jsonResp),
+    finishReason: choice0{"finish_reason"}.getStr("")
   )
 
   if replyMsg.hasKey("content") and replyMsg["content"].kind == JString:
