@@ -17,6 +17,11 @@ when defined(useChronos):
   import chronos
   export chronos
 
+elif defined(nimagentNoNetwork):
+  ## Pure local/autonomous mode without HTTP client or network socket imports
+  import std/[asyncdispatch, asyncfutures]
+  export asyncdispatch, asyncfutures
+
 else:
   ## asyncdispatch mode (legacy, during migration)
   import std/[asyncdispatch, asyncnet, httpclient, net]
