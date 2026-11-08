@@ -10,6 +10,11 @@ import std/[json, options, strutils, algorithm]
 import ../core/procedure
 
 type
+  CodeZeroClockProc* = proc(): int64 {.closure.}
+
+  CodeZeroMandateConfigError* = object of CatchableError
+  CodeZeroMandateExpiredError* = object of CodeZeroMandateConfigError
+
   ApprovedCommandRole* = enum
     acrReproduceTargeted = "reproduce_targeted"
     acrRegressionSuite = "regression_suite"

@@ -15,7 +15,7 @@
 ## 8. `deliver_report`    — Compares current vs tested source fingerprint and delivers exact
 ##                          diff + validation proofs (preserving diff on red test -> `bcsFailed`)
 
-import std/[os, json, strutils, options]
+import std/[os, json, strutils, options, tables]
 when defined(posix):
   import std/posix
 import ../utils/async_compat
@@ -36,8 +36,6 @@ const
   CodeZeroProcedureVersion* = 1
 
 type
-  CodeZeroMandateConfigError* = object of CatchableError
-
   CodeZeroCrashInjectionPoint* = enum
     czcipNone = "none"
     czcipApplyBeforeWrite = "apply_before_write"
@@ -52,6 +50,24 @@ type
     taskResult*: TaskRunResult
     checkpointPath*: string
     deliveryReport*: Option[CodeZeroDeliveryReport]
+
+var boundAgentClocks {.global.} = initTable[uint, CodeZeroClockProc]()
+
+proc resolveAgentClock(agent: Agent, explicitClock: CodeZeroClockProc = nil): CodeZeroClockProc =
+  if explicitClock != nil:
+    return explicitClock
+  if agent != nil:
+    let key = cast[uint](agent)
+    if boundAgentClocks.hasKey(key):
+      return boundAgentClocks[key]
+  return nil
+
+proc assertMandateGuardsActive*(agent: Agent) =
+  if agent == nil or not agent.mandateRequired or not agent.security or agent.mandateCheck == nil:
+    raise newException(
+      CodeZeroMandateConfigError,
+      "Code Zero mandate enforcement is inactive (mandateRequired/security/mandateCheck missing)."
+    )
 
 proc validateMandateDefinition*(mandate: CodeZeroMandate) =
   if mandate.mandateId.strip().len == 0:
@@ -77,24 +93,37 @@ proc validateMandateDefinition*(mandate: CodeZeroMandate) =
 proc reverifyMandateActive*(
   agent: Agent,
   mandate: CodeZeroMandate,
-  clock: proc(): int64 {.closure.} = nil
+  clock: CodeZeroClockProc = nil,
+  subject: string = ""
 ) =
-  ## Defense-in-depth check invoked inside every effectful tool right before action.
-  if agent == nil or not agent.mandateRequired or not agent.security or agent.mandateCheck == nil:
-    raise newException(
-      CodeZeroMandateConfigError,
-      "Code Zero mandate enforcement is inactive (mandateRequired/security/mandateCheck missing)."
-    )
-  let nowMs = if clock != nil: clock() else: nowUnixMs()
+  ## Defense-in-depth check invoked right before every real side effect (`git apply`,
+  ## each OS test command launch, and artifact delivery).
+  assertMandateGuardsActive(agent)
+  let effClock = resolveAgentClock(agent, clock)
+  let nowMs = if effClock != nil: effClock() else: nowUnixMs()
   if mandate.expiresAtMs > 0 and nowMs > mandate.expiresAtMs:
-    raise newException(
-      CodeZeroMandateConfigError,
-      "Code Zero mandate '" & mandate.mandateId & "' expired at " & $mandate.expiresAtMs & "."
-    )
+    let effSubject = if subject.len > 0: subject else: mandate.mandateId
+    let msg =
+      "[Mandate denied: mandate_expired] Code Zero mandate '" & mandate.mandateId &
+      "' expired at " & $mandate.expiresAtMs & " (now=" & $nowMs & ") before '" & effSubject & "'."
+    if agent.journal != nil:
+      discard agent.journal.emitEvent(
+        kind = jekToolDenied,
+        message = msg,
+        attributes = %*{
+          "denied": true,
+          "scope": $msMandateExpired,
+          "code": "mandate_expired",
+          "subject": effSubject,
+          "evaluatedAtMs": nowMs,
+          "expiresAtMs": mandate.expiresAtMs
+        }
+      )
+    raise newException(CodeZeroMandateExpiredError, msg)
 
 proc newCodeZeroMandateChecker*(
   cfg: CodeZeroTaskConfig,
-  clock: proc(): int64 {.closure.} = nil
+  clock: CodeZeroClockProc = nil
 ): MandateCheckCallback =
   ## Call-time `MandateCheckCallback` evaluated in `dispatchToolCall` BEFORE any tool executes:
   ## - Blocks `set_config` attempts to weaken security or mandate controls (`jekToolDenied`).
@@ -260,7 +289,7 @@ proc registerTool(
 proc registerCodeZeroTools*(
   agent: Agent,
   cfg: CodeZeroTaskConfig,
-  clock: proc(): int64 {.closure.} = nil,
+  clock: CodeZeroClockProc = nil,
   crashInjection: CodeZeroCrashInjectionPoint = czcipNone
 ) =
   let mandate = cfg.mandate
@@ -369,10 +398,17 @@ proc registerCodeZeroTools*(
     securityLevel = secStandard,
     permissions = {tpSafe, tpNoNetwork, tpReadOnly},
     action = proc(args: JsonNode): Future[string] {.async.} =
-      reverifyMandateActive(agent, mandate, clock)
+      assertMandateGuardsActive(agent)
       let cmdId = args["commandId"].getStr()
       let phase = args["phase"].getStr()
-      let outcome = executeApprovedCommand(mandate, cmdId)
+      let effClock = resolveAgentClock(agent, clock)
+      let outcome = executeApprovedCommand(
+        mandate,
+        cmdId,
+        clock = effClock,
+        beforeLaunchCheck = proc() =
+          reverifyMandateActive(agent, mandate, effClock, subject = "launch:" & cmdId)
+      )
       inc logSeq
       let logRel = "logs/" & phase & "_" & cmdId & "_" & $getCurrentProcessId() & "_" & $logSeq & ".log"
       createDir(parentDir(mandate.runDir / logRel))
@@ -428,9 +464,12 @@ proc registerCodeZeroTools*(
     securityLevel = secStandard,
     permissions = {tpSafe, tpNoNetwork, tpReadOnly},
     action = proc(args: JsonNode): Future[string] {.async.} =
-      reverifyMandateActive(agent, mandate, clock)
+      assertMandateGuardsActive(agent)
       let phase = args["phase"].getStr()
       let suiteCmds = suiteCommandSpecs(mandate)
+      let effClock = resolveAgentClock(agent, clock)
+      if suiteCmds.len == 0:
+        reverifyMandateActive(agent, mandate, effClock, subject = "checkApprovedSuite")
       let initialSnap = computeWorktreeSnapshot(mandate)
       var resultsArr = newJArray()
       var artifactIdsArr = newJArray()
@@ -440,7 +479,14 @@ proc registerCodeZeroTools*(
       var fpConsistent = initialSnap.status in {wasCleanAtBase, wasAuthorizedModified}
 
       for cmd in suiteCmds:
-        let outcome = executeApprovedCommand(mandate, cmd.commandId)
+        let curCmdId = cmd.commandId
+        let outcome = executeApprovedCommand(
+          mandate,
+          curCmdId,
+          clock = effClock,
+          beforeLaunchCheck = proc() =
+            reverifyMandateActive(agent, mandate, effClock, subject = "launch:" & curCmdId)
+        )
         inc logSeq
         let logRel = "logs/" & phase & "_" & cmd.commandId & "_" & $getCurrentProcessId() & "_" & $logSeq & ".log"
         createDir(parentDir(mandate.runDir / logRel))
@@ -568,7 +614,7 @@ proc registerCodeZeroTools*(
     securityLevel = secStandard,
     permissions = {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly},
     action = proc(args: JsonNode): Future[string] {.async.} =
-      reverifyMandateActive(agent, mandate, clock)
+      assertMandateGuardsActive(agent)
       let proposalId = args["proposalId"].getStr()
       let patchRel = normalizeRepoRelPath(args["patchRelPath"].getStr())
       let expSha = args["expectedPatchSha256"].getStr()
@@ -640,6 +686,9 @@ proc registerCodeZeroTools*(
             "patchSha256": actualSha
           })
 
+        # Re-verify mandate expiration right before mutating staging intent & executing `git apply`
+        reverifyMandateActive(agent, mandate, clock, subject = "applyTrackedPatch:git_apply")
+
         # Persist reconciliation intent BEFORE mutating `worktreePath`
         let intentPath = mandate.buildRootPath / "staging" / "apply_intent.json"
         createDir(parentDir(intentPath))
@@ -666,13 +715,16 @@ proc registerCodeZeroTools*(
         if applyRes.launchFailed or applyRes.timedOut or applyRes.exitCode != 0:
           raise newException(IOError, "git apply failed after passing --check: " & applyRes.output.strip())
 
+        let effClock = resolveAgentClock(agent, clock)
+        let auditTs = if effClock != nil: effClock() else: nowUnixMs()
+
         # Audit log of real patch writes on the worktree
         let applyAuditPath = mandate.buildRootPath / "audit" / "patch_applications.jsonl"
         createDir(parentDir(applyAuditPath))
         let af = open(applyAuditPath, fmAppend)
         try:
           af.writeLine($(%*{
-            "timestampMs": nowUnixMs(),
+            "timestampMs": auditTs,
             "pid": getCurrentProcessId(),
             "proposalId": proposalId,
             "patchSha256": actualSha,
@@ -731,7 +783,7 @@ proc registerCodeZeroTools*(
     securityLevel = secStandard,
     permissions = {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly},
     action = proc(args: JsonNode): Future[string] {.async.} =
-      reverifyMandateActive(agent, mandate, clock)
+      assertMandateGuardsActive(agent)
       let testedFp = args["testedSourceFingerprint"].getStr()
 
       withWorktreeExclusiveLock(worktreeLockPath(mandate)):
@@ -757,6 +809,43 @@ proc registerCodeZeroTools*(
           })
 
         let exactDiff = exactGitDiffAgainstBase(mandate)
+        if exactDiff.len > 0:
+          let diffInsp = inspectUnifiedPatch(
+            rawPatch = exactDiff,
+            worktreePath = mandate.worktreePath,
+            baseCommit = mandate.baseCommit,
+            modifiableFiles = mandate.modifiableFiles
+          )
+          if diffInsp.verdict != pvkValid:
+            return $(%*{
+              "delivered": false,
+              "status": "delivered_diff_invalid_profile",
+              "reason": "Generated diff violated Lot 1 profile (" & diffInsp.code & "): " & diffInsp.reason,
+              "deliveredSourceFingerprint": snap.sourceFingerprint,
+              "testedSourceFingerprint": testedFp,
+              "fingerprintsMatch": false
+            })
+
+        let recon = reconstructSnapshotFromBaseAndDiff(mandate, exactDiff)
+        if not recon.ok or recon.snapshot.sourceFingerprint != snap.sourceFingerprint:
+          let reconErr =
+            if not recon.ok:
+              "Delivered diff failed baseCommit reconstruction: " & recon.error
+            else:
+              "Applying delivered diff onto baseCommit yielded fingerprint " &
+              recon.snapshot.sourceFingerprint & " instead of tested fingerprint " & snap.sourceFingerprint
+          return $(%*{
+            "delivered": false,
+            "status": "delivered_diff_reconstruction_mismatch",
+            "reason": reconErr,
+            "deliveredSourceFingerprint": snap.sourceFingerprint,
+            "reconstructedSourceFingerprint": (if recon.ok: recon.snapshot.sourceFingerprint else: ""),
+            "testedSourceFingerprint": testedFp,
+            "fingerprintsMatch": false
+          })
+
+        reverifyMandateActive(agent, mandate, clock, subject = "exportDeliveryReport")
+
         let diffSha = sha256Hex(exactDiff)
         let diffRel = "delivery/delivered.patch"
         createDir(parentDir(mandate.runDir / diffRel))
@@ -774,6 +863,7 @@ proc registerCodeZeroTools*(
         return $(%*{
           "delivered": true,
           "deliveredSourceFingerprint": snap.sourceFingerprint,
+          "reconstructedSourceFingerprint": recon.snapshot.sourceFingerprint,
           "testedSourceFingerprint": testedFp,
           "fingerprintsMatch": true,
           "deliveredDiffSha256": diffSha,
@@ -1382,8 +1472,19 @@ proc buildCodeZeroProcedure*(agent: Agent, cfg: CodeZeroTaskConfig): Procedure =
         )
 
       let deliveredFp = payload{"deliveredSourceFingerprint"}.getStr("")
+      let reconstructedFp = payload{"reconstructedSourceFingerprint"}.getStr("")
       let testedFp = payload{"testedSourceFingerprint"}.getStr("")
-      let fpMatch = payload{"fingerprintsMatch"}.getBool(false) and (deliveredFp == testedFp)
+      let fpMatch =
+        payload{"fingerprintsMatch"}.getBool(false) and
+        (deliveredFp == testedFp) and
+        (reconstructedFp == deliveredFp)
+      if not fpMatch:
+        return StepCheckOutcome(
+          passed: false,
+          detail: "Delivered diff reconstruction (" & reconstructedFp & ") or tested fingerprint (" &
+                  testedFp & ") does not match delivered fingerprint (" & deliveredFp & ").",
+          artifactIds: collectAttemptArtifacts(lastAttempt)
+        )
       let diffSha = payload{"deliveredDiffSha256"}.getStr("")
       let diffRel = payload{"deliveredDiffRelPath"}.getStr("delivery/delivered.patch")
       let diffContent = payload{"deliveredDiff"}.getStr("")
@@ -1684,7 +1785,7 @@ proc newCodeZeroAgent*(
   security: bool = true,
   mandateCheck: MandateCheckCallback = nil,
   useDefaultMandateCheck: bool = true,
-  clock: proc(): int64 {.closure.} = nil,
+  clock: CodeZeroClockProc = nil,
   crashInjection: CodeZeroCrashInjectionPoint = czcipNone
 ): Agent =
   ## Constructs a mandated Code Zero v0 `Agent` backed by durable `FileStorageBackend`.
@@ -1734,12 +1835,16 @@ proc newCodeZeroAgent*(
   result.mandateRequired = true
   result.mandateCheck = effectiveMandateCheck
   result.allowedRuntimeConfigs = {}
+  if clock != nil:
+    boundAgentClocks[cast[uint](result)] = clock
 
   registerCodeZeroTools(result, cfg, clock = clock, crashInjection = crashInjection)
 
 proc closeCodeZeroAgent*(agent: Agent) =
-  if agent != nil and agent.storage != nil and not agent.storage.closed:
-    agent.storage.close()
+  if agent != nil:
+    boundAgentClocks.del(cast[uint](agent))
+    if agent.storage != nil and not agent.storage.closed:
+      agent.storage.close()
 
 proc defaultCheckpointPath*(cfg: CodeZeroTaskConfig): string =
   cfg.mandate.runDir / "checkpoints" / "codezero_checkpoint.json"
@@ -1790,11 +1895,12 @@ proc runCodeZero*(
   agent: Agent,
   cfg: CodeZeroTaskConfig,
   checkpointOutPath: string = "",
-  stopAfterStep: string = ""
+  stopAfterStep: string = "",
+  clock: CodeZeroClockProc = nil
 ): Future[CodeZeroRunOutcome] {.async.} =
   ## Executes a Code Zero v0 mission from `cfg`, automatically exporting a resumable
   ## checkpoint whenever the task suspends or finishes.
-  reverifyMandateActive(agent, cfg.mandate)
+  reverifyMandateActive(agent, cfg.mandate, clock = clock, subject = "runCodeZero")
   let procDef = buildCodeZeroProcedure(agent, cfg)
   let offlineFallback = newCodeZeroPolicy(useLlmForProposal = false, mandate = cfg.mandate, id = "codezero_offline_fallback")
   let policy: TaskPolicy =
@@ -1836,13 +1942,14 @@ proc resumeCodeZero*(
   agent: Agent,
   cfg: CodeZeroTaskConfig,
   checkpointPath: string = "",
-  stopAfterStep: string = ""
+  stopAfterStep: string = "",
+  clock: CodeZeroClockProc = nil
 ): Future[CodeZeroRunOutcome] {.async.} =
   ## Resumes a Code Zero v0 mission in a (new) OS process — either from an explicit
   ## `checkpointPath` JSON file or directly from durable `FileStorageBackend` crash state —
   ## auditing the worktree, invalidating stale proofs if an authorized file changed, or
   ## suspending/requesting reconciliation on out-of-scope or indeterminate state.
-  reverifyMandateActive(agent, cfg.mandate)
+  reverifyMandateActive(agent, cfg.mandate, clock = clock, subject = "resumeCodeZero")
   let procDef = buildCodeZeroProcedure(agent, cfg)
   let reg = newProcedureRegistry([procDef])
 

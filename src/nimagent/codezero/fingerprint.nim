@@ -9,9 +9,11 @@
 ##   tracked source/test/config file's on-disk SHA-256, with explicit rejection of
 ##   untracked/ignored entries, symlinks, index drift, and out-of-mandate edits.
 
-import std/[os, osproc, streams, strtabs, strutils, monotimes, times, algorithm, sets, json]
+import std/[os, strtabs, strutils, monotimes, times, algorithm, sets]
 when defined(posix):
   import std/posix
+else:
+  import std/[osproc, streams]
 import ../core/procedure
 import ./types
 
@@ -29,6 +31,76 @@ type
 proc elapsedMillis(startMono: MonoTime): int64 =
   inMilliseconds(getMonoTime() - startMono)
 
+when defined(posix):
+  proc resolveExecutablePathPosix(
+    executable: string,
+    env: StringTableRef,
+    usePath: bool
+  ): tuple[ok: bool, path: string, err: string] =
+    let hasDirSep = ('/' in executable) or ('\\' in executable)
+    if hasDirSep:
+      if not fileExists(executable) or dirExists(executable):
+        return (false, "", "Executable file does not exist: " & executable)
+      if posix.access(executable.cstring, X_OK) != 0:
+        return (false, "", "Executable lacks execute permission: " & executable)
+      return (true, executable, "")
+
+    if usePath:
+      let pathEnv =
+        if env != nil and env.hasKey("PATH"): env["PATH"]
+        else: getEnv("PATH")
+      for dir in pathEnv.split(PathSep):
+        if dir.len == 0:
+          continue
+        let cand = dir / executable
+        if fileExists(cand) and not dirExists(cand) and posix.access(cand.cstring, X_OK) == 0:
+          return (true, cand, "")
+      return (false, "", "Executable not found in PATH: " & executable)
+
+    if fileExists(executable) and not dirExists(executable) and posix.access(executable.cstring, X_OK) == 0:
+      return (true, executable, "")
+    return (false, "", "Executable not found: " & executable)
+
+  proc hasLiveProcessInGroup(pgid: Pid): bool =
+    ## Returns true if any non-zombie process still belongs to process group `pgid`.
+    if pgid <= 0:
+      return false
+    if posix.kill(-pgid, 0) != 0 and errno == ESRCH:
+      return false
+    when defined(linux):
+      if dirExists("/proc"):
+        for kind, entryPath in walkDir("/proc", relative = true):
+          if kind != pcDir or entryPath.len == 0:
+            continue
+          var allDigits = true
+          for ch in entryPath:
+            if ch notin {'0' .. '9'}:
+              allDigits = false
+              break
+          if not allDigits:
+            continue
+          var statText = ""
+          try:
+            statText = readFile("/proc" / entryPath / "stat")
+          except CatchableError:
+            continue
+          let closeParen = statText.rfind(')')
+          if closeParen < 0 or closeParen + 2 >= statText.len:
+            continue
+          let fields = statText[closeParen + 2 .. ^1].splitWhitespace()
+          # `/proc/<pid>/stat` fields after `(comm)`: [0]=state, [1]=ppid, [2]=pgrp
+          if fields.len >= 3:
+            let stChar = if fields[0].len > 0: fields[0][0] else: '?'
+            var parsedPgrp = -1
+            try:
+              parsedPgrp = parseInt(fields[2])
+            except ValueError:
+              parsedPgrp = -1
+            if parsedPgrp == int(pgid) and stChar notin {'Z', 'X', 'x'}:
+              return true
+        return false
+    return posix.kill(-pgid, 0) == 0 or errno != ESRCH
+
 proc runSubprocessArgv*(
   executable: string,
   args: openArray[string],
@@ -38,9 +110,10 @@ proc runSubprocessArgv*(
   usePath: bool = true,
   timeoutMs: int = 30_000
 ): SubprocessRunResult =
-  ## Launches `executable` directly with `args` (NEVER via `/bin/sh`), optionally feeds
-  ## `stdinData` and closes stdin, drains combined stdout+stderr without deadlocking,
-  ## and kills the child if `timeoutMs` expires.
+  ## Launches `executable` directly with `args` (NEVER via `/bin/sh`) inside its own
+  ## dedicated POSIX process group (`setpgid(0, 0)`), feeds `stdinData` without deadlock,
+  ## drains combined stdout+stderr, and terminates + waits for the ENTIRE process group
+  ## (`-pgid`) on timeout or leader exit so no descendant can produce late side effects.
   let startMono = getMonoTime()
   if executable.strip().len == 0:
     return SubprocessRunResult(
@@ -57,72 +130,175 @@ proc runSubprocessArgv*(
       durationMs: 0
     )
 
-  # Pre-check executable resolution and preserve host process CWD across `osproc.startProcess`
-  # (Nim's POSIX `startProcess` changes parent CWD before `posix_spawn` when `workingDir != ""`).
-  let hasDirSep = ('/' in executable) or ('\\' in executable)
-  if hasDirSep and not fileExists(executable):
-    return SubprocessRunResult(
-      exitCode: -1,
-      launchFailed: true,
-      launchError: "Executable file does not exist: " & executable,
-      durationMs: elapsedMillis(startMono)
-    )
-  if not hasDirSep and usePath and findExe(executable).len == 0:
-    return SubprocessRunResult(
-      exitCode: -1,
-      launchFailed: true,
-      launchError: "Executable not found in PATH: " & executable,
-      durationMs: elapsedMillis(startMono)
-    )
-
-  var opts: set[ProcessOption] = {poStdErrToStdOut}
-  if usePath:
-    opts.incl(poUsePath)
-
-  let savedCwd =
-    try: getCurrentDir()
-    except CatchableError: ""
-
-  var procObj: Process = nil
-  try:
-    procObj = startProcess(
-      command = executable,
-      workingDir = workingDir,
-      args = args,
-      env = env,
-      options = opts
-    )
-  except CatchableError as e:
-    if savedCwd.len > 0 and dirExists(savedCwd):
-      try: setCurrentDir(savedCwd) except CatchableError: discard
-    return SubprocessRunResult(
-      exitCode: -1,
-      launchFailed: true,
-      launchError: e.msg,
-      durationMs: elapsedMillis(startMono)
-    )
-  if savedCwd.len > 0 and dirExists(savedCwd):
-    try: setCurrentDir(savedCwd) except CatchableError: discard
-
-  try:
-    let inStream = procObj.inputStream()
-    if stdinData.len > 0:
-      inStream.write(stdinData)
-      inStream.flush()
-    inStream.close()
-  except CatchableError:
-    discard
-
-  var collected = newStringOfCap(4096)
-  var timedOut = false
   let effectiveTimeout = if timeoutMs > 0: int64(timeoutMs) else: 30_000'i64
 
   when defined(posix):
-    let outFd = cint(procObj.outputHandle())
-    let curFlags = fcntl(outFd, F_GETFL, 0)
-    if curFlags >= 0:
-      discard fcntl(outFd, F_SETFL, curFlags or O_NONBLOCK)
+    let execRes = resolveExecutablePathPosix(executable, env, usePath)
+    if not execRes.ok:
+      return SubprocessRunResult(
+        exitCode: -1,
+        launchFailed: true,
+        launchError: execRes.err,
+        durationMs: elapsedMillis(startMono)
+      )
 
+    var inPipe: array[0 .. 1, cint]
+    var outPipe: array[0 .. 1, cint]
+    var errPipe: array[0 .. 1, cint]
+    if posix.pipe(inPipe) != 0:
+      return SubprocessRunResult(
+        exitCode: -1,
+        launchFailed: true,
+        launchError: "pipe(stdin) failed: " & $strerror(errno),
+        durationMs: elapsedMillis(startMono)
+      )
+    if posix.pipe(outPipe) != 0:
+      discard posix.close(inPipe[0])
+      discard posix.close(inPipe[1])
+      return SubprocessRunResult(
+        exitCode: -1,
+        launchFailed: true,
+        launchError: "pipe(stdout) failed: " & $strerror(errno),
+        durationMs: elapsedMillis(startMono)
+      )
+    if posix.pipe(errPipe) != 0:
+      discard posix.close(inPipe[0])
+      discard posix.close(inPipe[1])
+      discard posix.close(outPipe[0])
+      discard posix.close(outPipe[1])
+      return SubprocessRunResult(
+        exitCode: -1,
+        launchFailed: true,
+        launchError: "pipe(execerr) failed: " & $strerror(errno),
+        durationMs: elapsedMillis(startMono)
+      )
+
+    let epFlags = fcntl(errPipe[1], F_GETFD, 0)
+    if epFlags >= 0:
+      discard fcntl(errPipe[1], F_SETFD, epFlags or FD_CLOEXEC)
+
+    # Pre-allocate all C arrays before fork() so child uses zero Nim heap allocations
+    var argvSeq = newSeqOfCap[string](args.len + 1)
+    argvSeq.add(execRes.path)
+    for a in args:
+      argvSeq.add(a)
+    let cArgv = allocCStringArray(argvSeq)
+
+    var envSeq: seq[string] = @[]
+    if env != nil:
+      for k, v in env.pairs:
+        envSeq.add(k & "=" & v)
+    else:
+      for k, v in envPairs():
+        envSeq.add(k & "=" & v)
+    let cEnv = allocCStringArray(envSeq)
+
+    let cExec = execRes.path.cstring
+    let hasWd = workingDir.len > 0
+    let cWd = workingDir.cstring
+    let sysMaxFd = sysconf(SC_OPEN_MAX)
+    let maxFd: cint =
+      if sysMaxFd > 3 and sysMaxFd <= 4096: cint(sysMaxFd)
+      else: 1024.cint
+
+    let childPid = posix.fork()
+    if childPid < 0:
+      let forkErr = errno
+      deallocCStringArray(cArgv)
+      deallocCStringArray(cEnv)
+      discard posix.close(inPipe[0]); discard posix.close(inPipe[1])
+      discard posix.close(outPipe[0]); discard posix.close(outPipe[1])
+      discard posix.close(errPipe[0]); discard posix.close(errPipe[1])
+      return SubprocessRunResult(
+        exitCode: -1,
+        launchFailed: true,
+        launchError: "fork() failed: " & $strerror(forkErr),
+        durationMs: elapsedMillis(startMono)
+      )
+
+    if childPid == 0:
+      # Child: isolate in dedicated process group `pgid = childPid`, wire pipes, close extra FDs, execve
+      discard setpgid(0, 0)
+      discard posix.signal(SIGINT, SIG_DFL)
+      discard posix.signal(SIGTERM, SIG_DFL)
+      discard posix.signal(SIGPIPE, SIG_DFL)
+
+      while dup2(inPipe[0], STDIN_FILENO) < 0 and errno == EINTR: discard
+      while dup2(outPipe[1], STDOUT_FILENO) < 0 and errno == EINTR: discard
+      while dup2(outPipe[1], STDERR_FILENO) < 0 and errno == EINTR: discard
+
+      discard posix.close(inPipe[0])
+      discard posix.close(inPipe[1])
+      discard posix.close(outPipe[0])
+      discard posix.close(outPipe[1])
+      discard posix.close(errPipe[0])
+
+      for fd in 3.cint ..< maxFd:
+        if fd != errPipe[1]:
+          discard posix.close(fd)
+
+      if hasWd:
+        if posix.chdir(cWd) != 0:
+          var ec: cint = errno
+          discard posix.write(errPipe[1], addr ec, sizeof(cint))
+          discard posix.close(errPipe[1])
+          posix.exitnow(127)
+
+      discard posix.execve(cExec, cArgv, cEnv)
+      var ec: cint = errno
+      discard posix.write(errPipe[1], addr ec, sizeof(cint))
+      discard posix.close(errPipe[1])
+      posix.exitnow(127)
+
+    # Parent
+    deallocCStringArray(cArgv)
+    deallocCStringArray(cEnv)
+    discard setpgid(childPid, childPid)
+    discard posix.close(inPipe[0])
+    discard posix.close(outPipe[1])
+    discard posix.close(errPipe[1])
+
+    var childExecErr: cint = 0
+    var errRead = 0
+    while true:
+      let r = posix.read(errPipe[0], addr childExecErr, sizeof(cint))
+      if r < 0 and errno == EINTR:
+        continue
+      if r > 0:
+        errRead = int(r)
+      break
+    discard posix.close(errPipe[0])
+
+    if errRead > 0:
+      var dummyStatus: cint = 0
+      while waitpid(childPid, dummyStatus, 0) < 0 and errno == EINTR:
+        discard
+      discard posix.close(inPipe[1])
+      discard posix.close(outPipe[0])
+      return SubprocessRunResult(
+        exitCode: -1,
+        launchFailed: true,
+        launchError: "execve failed: " & $strerror(childExecErr),
+        durationMs: elapsedMillis(startMono)
+      )
+
+    let outFd = outPipe[0]
+    let curOutFlags = fcntl(outFd, F_GETFL, 0)
+    if curOutFlags >= 0:
+      discard fcntl(outFd, F_SETFL, curOutFlags or O_NONBLOCK)
+
+    var inFd = inPipe[1]
+    var inClosed = false
+    var stdinOffset = 0
+    if stdinData.len == 0:
+      discard posix.close(inFd)
+      inClosed = true
+    else:
+      let curInFlags = fcntl(inFd, F_GETFL, 0)
+      if curInFlags >= 0:
+        discard fcntl(inFd, F_SETFL, curInFlags or O_NONBLOCK)
+
+    var collected = newStringOfCap(4096)
     var buf: array[4096, char]
     proc drainAvailable() =
       while true:
@@ -131,43 +307,138 @@ proc runSubprocessArgv*(
           let oldLen = collected.len
           collected.setLen(oldLen + n)
           copyMem(addr collected[oldLen], addr buf[0], n)
+        elif n < 0 and errno == EINTR:
+          continue
         else:
           break
 
-    while procObj.running():
+    proc pumpStdin() =
+      if inClosed:
+        return
+      while stdinOffset < stdinData.len:
+        let rem = stdinData.len - stdinOffset
+        let w = posix.write(inFd, unsafeAddr stdinData[stdinOffset], rem)
+        if w > 0:
+          stdinOffset += int(w)
+        elif w < 0 and errno == EINTR:
+          continue
+        elif w < 0 and (errno == EAGAIN or errno == EWOULDBLOCK):
+          return
+        else:
+          # Broken pipe or write failure: stop feeding stdin
+          stdinOffset = stdinData.len
+          break
+      if stdinOffset >= stdinData.len and not inClosed:
+        discard posix.close(inFd)
+        inClosed = true
+
+    var timedOut = false
+    var leaderReaped = false
+    var rawStatus: cint = 0
+
+    while true:
+      pumpStdin()
       drainAvailable()
+
+      while true:
+        let wpid = waitpid(childPid, rawStatus, WNOHANG)
+        if wpid == childPid:
+          leaderReaped = true
+          break
+        elif wpid < 0 and errno == EINTR:
+          continue
+        else:
+          break
+
+      if leaderReaped:
+        break
+
       if elapsedMillis(startMono) >= effectiveTimeout:
         timedOut = true
-        try:
-          procObj.terminate()
-        except CatchableError:
-          discard
-        sleep(25)
-        if procObj.running():
-          try:
-            procObj.kill()
-          except CatchableError:
-            discard
         break
-      sleep(5)
+
+      sleep(2)
+
+    if not inClosed:
+      discard posix.close(inFd)
+      inClosed = true
+
+    if timedOut:
+      discard posix.kill(-childPid, SIGTERM)
+      for _ in 0 ..< 5:
+        drainAvailable()
+        if not leaderReaped:
+          let wpid = waitpid(childPid, rawStatus, WNOHANG)
+          if wpid == childPid:
+            leaderReaped = true
+        if leaderReaped and not hasLiveProcessInGroup(childPid):
+          break
+        sleep(5)
+
+    # Guarantee the ENTIRE process group (`-childPid`) is dead before returning
+    if (not leaderReaped) or hasLiveProcessInGroup(childPid):
+      discard posix.kill(-childPid, SIGKILL)
+      if not leaderReaped:
+        while waitpid(childPid, rawStatus, 0) < 0 and errno == EINTR:
+          discard
+        leaderReaped = true
+      let killDeadline = getMonoTime()
+      while hasLiveProcessInGroup(childPid) and inMilliseconds(getMonoTime() - killDeadline) < 2_000:
+        discard posix.kill(-childPid, SIGKILL)
+        drainAvailable()
+        sleep(2)
 
     drainAvailable()
-    let code =
-      try: procObj.waitForExit()
-      except CatchableError: -1
-    try:
-      procObj.close()
-    except CatchableError:
-      discard
+    discard posix.close(outFd)
+
+    let finalCode =
+      if timedOut:
+        -1
+      elif WIFEXITED(rawStatus):
+        int(WEXITSTATUS(rawStatus))
+      elif WIFSIGNALED(rawStatus):
+        128 + int(WTERMSIG(rawStatus))
+      else:
+        -1
+
     return SubprocessRunResult(
-      exitCode: (if timedOut and code == 0: -1 else: code),
+      exitCode: finalCode,
       output: collected,
       timedOut: timedOut,
       launchFailed: false,
       durationMs: elapsedMillis(startMono)
     )
   else:
+    var opts: set[ProcessOption] = {poStdErrToStdOut}
+    if usePath:
+      opts.incl(poUsePath)
+    var procObj: Process = nil
+    try:
+      procObj = startProcess(
+        command = executable,
+        workingDir = workingDir,
+        args = args,
+        env = env,
+        options = opts
+      )
+    except CatchableError as e:
+      return SubprocessRunResult(
+        exitCode: -1,
+        launchFailed: true,
+        launchError: e.msg,
+        durationMs: elapsedMillis(startMono)
+      )
+    try:
+      let inStream = procObj.inputStream()
+      if stdinData.len > 0:
+        inStream.write(stdinData)
+        inStream.flush()
+      inStream.close()
+    except CatchableError:
+      discard
     let outStream = procObj.outputStream()
+    var collected = ""
+    var timedOut = false
     while procObj.running():
       if elapsedMillis(startMono) >= effectiveTimeout:
         timedOut = true
@@ -219,9 +490,12 @@ template withWorktreeExclusiveLock*(lockFilePath: string, body: untyped) =
   ## worktree operations (patch application and validation test execution).
   createDir(parentDir(lockFilePath))
   when defined(posix):
-    let lockFd = posix.open(lockFilePath.cstring, O_CREAT or O_RDWR, 0o600)
+    let lockFd = posix.open(lockFilePath.cstring, O_CREAT or O_RDWR or O_CLOEXEC, 0o600)
     if lockFd < 0:
       raise newException(WorktreeLockError, "Failed to open worktree lock file: " & lockFilePath)
+    let lockFlags = fcntl(lockFd, F_GETFD, 0)
+    if lockFlags >= 0:
+      discard fcntl(lockFd, F_SETFD, lockFlags or FD_CLOEXEC)
     var fl: Tflock
     fl.l_type = cshort(F_WRLCK)
     fl.l_whence = cshort(SEEK_SET)
@@ -596,10 +870,27 @@ proc computeWorktreeSnapshot*(mandate: CodeZeroMandate): WorktreeSnapshot =
     result.reason = "Worktree is clean at baseCommit " & result.baseCommit
 
 proc exactGitDiffAgainstBase*(mandate: CodeZeroMandate): string =
-  ## Produces the exact unified diff between `mandate.baseCommit` and `mandate.worktreePath`.
+  ## Produces the exact canonical unified diff between `mandate.baseCommit` and
+  ## `mandate.worktreePath`, bypassing repo/user `textconv`, `ext-diff`, custom
+  ## prefixes, rename heuristics, and path quoting so the returned diff always
+  ## reconstructs the exact tested source state from `baseCommit`.
   let res = runGit(
     mandate.worktreePath,
-    ["-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-color", mandate.baseCommit, "--"]
+    [
+      "-c", "core.quotepath=false",
+      "-c", "diff.noprefix=false",
+      "-c", "diff.mnemonicPrefix=false",
+      "diff",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--no-color",
+      "--no-renames",
+      "--src-prefix=a/",
+      "--dst-prefix=b/",
+      "--full-index",
+      mandate.baseCommit,
+      "--"
+    ]
   )
   if res.launchFailed or res.timedOut or res.exitCode != 0:
     raise newException(IOError, "Failed to compute exact git diff against baseCommit: " & res.output)
@@ -641,6 +932,12 @@ proc prepareDedicatedWorktree*(mandate: CodeZeroMandate): WorktreeSnapshot =
 
   result = computeWorktreeSnapshot(mandate)
 
+var scratchDirSeq {.global.} = 0
+
+proc nextScratchSuffix(): string =
+  inc scratchDirSeq
+  $getMonoTime().ticks & "_" & $getCurrentProcessId() & "_" & $scratchDirSeq
+
 proc computeExpectedPostPatchFingerprint*(
   mandate: CodeZeroMandate,
   patchBytes: string
@@ -648,7 +945,7 @@ proc computeExpectedPostPatchFingerprint*(
   ## Computes the exact deterministic `sourceFingerprint` that results from applying
   ## `patchBytes` to the current `mandate.worktreePath` state inside an ephemeral
   ## scratch worktree under `mandate.buildRootPath` (never mutating `mandate.worktreePath`!).
-  let scratchRoot = mandate.buildRootPath / "scratch_preview_" & $getTime().toUnix() & "_" & $getCurrentProcessId()
+  let scratchRoot = mandate.buildRootPath / ("scratch_preview_" & nextScratchSuffix())
   let scratchWt = scratchRoot / "wt"
   createDir(scratchRoot)
   defer:
@@ -684,3 +981,40 @@ proc computeExpectedPostPatchFingerprint*(
   if snap.status notin {wasCleanAtBase, wasAuthorizedModified}:
     return (false, "", "Post-patch state violates Lot 1 profile: " & snap.reason)
   return (true, snap.sourceFingerprint, "")
+
+proc reconstructSnapshotFromBaseAndDiff*(
+  mandate: CodeZeroMandate,
+  diffBytes: string
+): tuple[ok: bool, snapshot: WorktreeSnapshot, error: string] =
+  ## Applies `diffBytes` onto a clean detached worktree at `mandate.baseCommit` and
+  ## computes the resulting `WorktreeSnapshot`. Proves at delivery time that the
+  ## delivered diff actually reconstructs the exact tested source fingerprint from `baseCommit`.
+  let scratchRoot = mandate.buildRootPath / ("scratch_reconstruct_" & nextScratchSuffix())
+  let scratchWt = scratchRoot / "wt"
+  createDir(scratchRoot)
+  defer:
+    discard runGit(mandate.repoPath, ["worktree", "remove", "--force", "--", scratchWt])
+    try: removeDir(scratchRoot) except CatchableError: discard
+
+  let addRes = runGit(
+    mandate.repoPath,
+    ["worktree", "add", "--detach", "--", scratchWt, mandate.baseCommit]
+  )
+  if addRes.exitCode != 0:
+    return (false, WorktreeSnapshot(), "Failed to create base reconstruction worktree: " & addRes.output.strip())
+
+  if diffBytes.len > 0:
+    let applyRes = runGit(
+      scratchWt,
+      ["apply", "--whitespace=nowarn", "-"],
+      stdinData = diffBytes
+    )
+    if applyRes.exitCode != 0:
+      return (false, WorktreeSnapshot(), "Delivered diff failed git apply onto baseCommit: " & applyRes.output.strip())
+
+  var scratchMandate = mandate
+  scratchMandate.worktreePath = scratchWt
+  let snap = computeWorktreeSnapshot(scratchMandate)
+  if snap.status notin {wasCleanAtBase, wasAuthorizedModified}:
+    return (false, snap, "Reconstructed state violates Lot 1 profile: " & snap.reason)
+  return (true, snap, "")

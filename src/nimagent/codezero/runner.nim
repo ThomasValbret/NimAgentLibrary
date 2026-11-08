@@ -72,11 +72,16 @@ proc buildSanitizedTestEnv(mandate: CodeZeroMandate, cmd: ApprovedCommandSpec): 
   result["XDG_CACHE_HOME"] = extCache
   result["NIMAGENT_CODEZERO_ISOLATED"] = "1"
 
-proc appendCommandInvocationLog(mandate: CodeZeroMandate, outcome: CommandExecutionOutcome) =
+proc appendCommandInvocationLog(
+  mandate: CodeZeroMandate,
+  outcome: CommandExecutionOutcome,
+  clock: CodeZeroClockProc = nil
+) =
   let logPath = mandate.buildRootPath / "audit" / "command_invocations.jsonl"
   createDir(parentDir(logPath))
+  let ts = if clock != nil: clock() else: nowUnixMs()
   let entry = %*{
-    "timestampMs": nowUnixMs(),
+    "timestampMs": ts,
     "pid": getCurrentProcessId(),
     "commandId": outcome.commandId,
     "commandDigest": outcome.commandDigest,
@@ -101,10 +106,13 @@ proc appendCommandInvocationLog(mandate: CodeZeroMandate, outcome: CommandExecut
 
 proc executeApprovedCommand*(
   mandate: CodeZeroMandate,
-  commandId: string
+  commandId: string,
+  clock: CodeZeroClockProc = nil,
+  beforeLaunchCheck: proc() {.closure.} = nil
 ): CommandExecutionOutcome =
   ## Executes the pre-approved `commandId` under an exclusive worktree lock,
-  ## verifying source-state immutability across the run and logging an OS-level
+  ## re-verifying mandate validity immediately before spawning the OS process,
+  ## verifying source-state immutability across the run, and logging an OS-level
   ## invocation audit entry under `mandate.buildRootPath`.
   let cmdOpt = findApprovedCommand(mandate, commandId)
   if cmdOpt.isNone:
@@ -130,7 +138,7 @@ proc executeApprovedCommand*(
       launchFailed: true,
       launchError: wdRes.err
     )
-    appendCommandInvocationLog(mandate, failedOut)
+    appendCommandInvocationLog(mandate, failedOut, clock)
     return failedOut
 
   let sanitizedEnv = buildSanitizedTestEnv(mandate, cmd)
@@ -151,8 +159,21 @@ proc executeApprovedCommand*(
         postSourceFingerprint: preSnap.sourceFingerprint,
         worktreeExclusiveVerified: false
       )
-      appendCommandInvocationLog(mandate, blockedOut)
+      appendCommandInvocationLog(mandate, blockedOut, clock)
       return blockedOut
+
+    # Re-verify mandate expiration immediately before spawning the test process
+    if beforeLaunchCheck != nil:
+      beforeLaunchCheck()
+    else:
+      let launchNowMs = if clock != nil: clock() else: nowUnixMs()
+      if mandate.expiresAtMs > 0 and launchNowMs > mandate.expiresAtMs:
+        raise newException(
+          CodeZeroMandateExpiredError,
+          "[Mandate denied: mandate_expired] Operator mandate '" & mandate.mandateId &
+          "' expired at " & $mandate.expiresAtMs & " (now=" & $launchNowMs &
+          ") before launching command '" & cmd.commandId & "'."
+        )
 
     let subRes = runSubprocessArgv(
       executable = cmd.executable,
@@ -185,4 +206,4 @@ proc executeApprovedCommand*(
       postSourceFingerprint: postSnap.sourceFingerprint,
       worktreeExclusiveVerified: immutable
     )
-    appendCommandInvocationLog(mandate, result)
+    appendCommandInvocationLog(mandate, result, clock)

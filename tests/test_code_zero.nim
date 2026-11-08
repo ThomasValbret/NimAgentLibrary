@@ -709,6 +709,277 @@ runTest "Indeterminate applyTrackedPatch crash: requests tosNeedsReconciliation 
     let applyAudit = readJsonlRecords(buildRoot / "audit" / "patch_applications.jsonl")
     doAssert applyAudit.len == 1, "Reconciliation must NOT apply the patch a second time!"
 
+# ─────────────────────────────────────────────────────────────────────────────
+# 6. Pre-Merge Review Regressions (Diff textconv, PGID Timeout, Mandate Expiry)
+# ─────────────────────────────────────────────────────────────────────────────
+
+runTest "Delivered diff with Git textconv & custom diff config is non-empty and reconstructs tested fingerprint from baseCommit":
+  let dir = makeTempSuiteDir("textconv_diff_reconstruct")
+  defer: removeDir(dir)
+  var cfg = createCodeZeroNimFixture(dir).taskConfig
+
+  # Configure `.gitattributes` + `diff.silent.textconv = true` (which caused 0-byte `git diff` without `--no-textconv`)
+  # plus `diff.noprefix = true` and `diff.mnemonicPrefix = true` in the operator repository!
+  writeFile(cfg.mandate.repoPath / ".gitattributes", "*.nim diff=silent\n")
+  doAssert runGit(cfg.mandate.repoPath, ["add", ".gitattributes"]).exitCode == 0
+  doAssert runGit(cfg.mandate.repoPath, ["commit", "-m", "Add textconv gitattributes"]).exitCode == 0
+  let newBase = runGit(cfg.mandate.repoPath, ["rev-parse", "HEAD"]).output.strip()
+  cfg.mandate.baseCommit = newBase
+
+  doAssert runGit(cfg.mandate.repoPath, ["config", "diff.silent.textconv", "true"]).exitCode == 0
+  doAssert runGit(cfg.mandate.repoPath, ["config", "diff.noprefix", "true"]).exitCode == 0
+  doAssert runGit(cfg.mandate.repoPath, ["config", "diff.mnemonicPrefix", "true"]).exitCode == 0
+
+  let prov = newCodeZeroSimulatedProvider(spsNominalFix)
+  let ag = newCodeZeroAgent(cfg, provider = prov)
+  defer: closeCodeZeroAgent(ag)
+
+  let outcome = waitFor runCodeZero(ag, cfg)
+  doAssert outcome.taskResult.status == tosCompleted, outcome.taskResult.errorMessage
+  doAssert outcome.taskResult.businessStatus == bcsPassed
+  doAssert outcome.deliveryReport.isSome
+  let rep = outcome.deliveryReport.get()
+
+  doAssert rep.deliveredDiff.len > 0, "Delivered diff must NOT be empty when textconv filter is configured!"
+  doAssert rep.deliveredDiff.startsWith("diff --git a/src/quota_calc.nim b/src/quota_calc.nim\n"),
+    "Delivered diff must use canonical a/ and b/ prefixes despite diff.noprefix / diff.mnemonicPrefix!"
+
+  let diskPatchBytes = readFile(cfg.mandate.runDir / rep.deliveredDiffRelPath)
+  doAssert diskPatchBytes == rep.deliveredDiff
+  doAssert sha256Hex(diskPatchBytes) == rep.deliveredDiffSha256
+
+  # Decisive check: apply `delivered.patch` onto a brand-new checkout of `baseCommit` and verify fingerprint!
+  let verifyWt = dir / "verify_from_base_wt"
+  doAssert runGit(cfg.mandate.repoPath, ["worktree", "add", "--detach", "--", verifyWt, cfg.mandate.baseCommit]).exitCode == 0
+  defer:
+    discard runGit(cfg.mandate.repoPath, ["worktree", "remove", "--force", "--", verifyWt])
+
+  var verifyMandate = cfg.mandate
+  verifyMandate.worktreePath = verifyWt
+  let cleanBaseSnap = computeWorktreeSnapshot(verifyMandate)
+  doAssert cleanBaseSnap.sourceFingerprint == rep.initialSourceFingerprint
+  doAssert cleanBaseSnap.sourceFingerprint != rep.testedSourceFingerprint
+
+  let applyDelivered = runGit(verifyWt, ["apply", "--whitespace=nowarn", "-"], stdinData = diskPatchBytes)
+  doAssert applyDelivered.exitCode == 0, "Delivered patch failed to apply on baseCommit: " & applyDelivered.output
+
+  let rebuiltSnap = computeWorktreeSnapshot(verifyMandate)
+  doAssert rebuiltSnap.status == wasAuthorizedModified
+  doAssert rebuiltSnap.sourceFingerprint == rep.testedSourceFingerprint,
+    "Applying delivered.patch onto baseCommit MUST reconstruct the exact testedSourceFingerprint!"
+  doAssert rebuiltSnap.sourceFingerprint == rep.deliveredSourceFingerprint
+
+  # Also verify that an empty diff is rejected by `reconstructSnapshotFromBaseAndDiff` against the modified state
+  let emptyRecon = reconstructSnapshotFromBaseAndDiff(cfg.mandate, "")
+  doAssert emptyRecon.ok
+  doAssert emptyRecon.snapshot.sourceFingerprint != rep.testedSourceFingerprint
+
+runTest "Process-group timeout bounds descendant processes and prevents any late file write after runner returns":
+  let dir = makeTempSuiteDir("pgid_timeout_bound")
+  defer: removeDir(dir)
+  var cfg = createCodeZeroNimFixture(dir).taskConfig
+  discard prepareDedicatedWorktree(cfg.mandate)
+
+  # Compile a native Nim helper that ignores SIGTERM in the leader AND forks a descendant
+  # attempting to write a file after the runner timeout has elapsed.
+  let helperSrc = dir / "spawn_late_descendant.nim"
+  let helperBin = dir / "spawn_late_descendant_bin"
+  writeFile(
+    helperSrc,
+    "import std/[os, posix]\n" &
+    "proc main() =\n" &
+    "  let target = paramStr(1)\n" &
+    "  let mode = paramStr(2)\n" &
+    "  discard posix.signal(SIGTERM, SIG_IGN)\n" &
+    "  let pid = posix.fork()\n" &
+    "  if pid == 0:\n" &
+    "    sleep(280)\n" &
+    "    writeFile(target, \"LATE_DESCENDANT_EFFECT\")\n" &
+    "    posix.exitnow(0)\n" &
+    "  if mode == \"hang\":\n" &
+    "    sleep(5000)\n" &
+    "  else:\n" &
+    "    quit(0)\n" &
+    "main()\n"
+  )
+  let compHelper = runSubprocessArgv(
+    executable = resolveNimBinary(),
+    args = ["c", "--hints:off", "--warnings:off", "--nimcache:" & (dir / "helper_cache"), "-o:" & helperBin, helperSrc],
+    timeoutMs = 30_000
+  )
+  doAssert compHelper.exitCode == 0, compHelper.output
+
+  # Case A: Timeout via `executeApprovedCommand` (`timedOut == true` -> descendant killed before return!)
+  let lateTimeoutFile = cfg.mandate.buildRootPath / "late_after_timeout.txt"
+  cfg.mandate.approvedCommands.add(ApprovedCommandSpec(
+    commandId: "hang_with_descendant",
+    role: acrRegressionSuite,
+    executable: helperBin,
+    args: @[lateTimeoutFile, "hang"],
+    workingDirRel: ".",
+    timeoutMs: 120,
+    envAllowlist: @["PATH", "HOME"]
+  ))
+
+  let outc = executeApprovedCommand(cfg.mandate, "hang_with_descendant")
+  doAssert outc.timedOut == true, "Expected command to time out at 120ms"
+  doAssert outc.exitCode != 0
+  doAssert outc.worktreeExclusiveVerified == true
+  doAssert not fileExists(lateTimeoutFile), "Descendant wrote file before timeout return!"
+
+  # Wait well past the descendant's 280ms sleep and assert ZERO late file creation!
+  sleep(450)
+  doAssert not fileExists(lateTimeoutFile),
+    "Descendant process survived process-group timeout and produced a late write after runner returned!"
+
+  # Case B: Leader exits immediately (0) after forking a background descendant -> group cleaned up on exit too!
+  let lateOrphanFile = cfg.mandate.buildRootPath / "late_after_exit.txt"
+  let fastRes = runSubprocessArgv(
+    executable = helperBin,
+    args = @[lateOrphanFile, "exit_fast"],
+    timeoutMs = 2_000
+  )
+  doAssert not fastRes.timedOut and fastRes.exitCode == 0
+  sleep(450)
+  doAssert not fileExists(lateOrphanFile),
+    "Background descendant survived leader exit and produced a late write!"
+
+runTest "Injected clock verifies mandate expiration right before git apply and before each test launch":
+  # Case A: Mandate valid at `mandateCheck("applyTrackedPatch")` & patch preparation, expires right before `git apply`!
+  block:
+    let dir = makeTempSuiteDir("expiry_before_git_apply")
+    defer: removeDir(dir)
+    var cfg = createCodeZeroNimFixture(dir).taskConfig
+    cfg.mandate.expiresAtMs = 2_000'i64
+
+    let proposalsDir = cfg.mandate.runDir / "proposals"
+    var postProposalReads = 0
+    let clockApply: CodeZeroClockProc = proc(): int64 =
+      var hasProposal = false
+      if dirExists(proposalsDir):
+        for k, p in walkDir(proposalsDir):
+          if k == pcFile and p.endsWith(".patch"):
+            hasProposal = true
+            break
+      if not hasProposal:
+        return 1_000'i64
+      inc postProposalReads
+      if postProposalReads == 1:
+        # 1st read after proposal exists: `dispatchToolCall` -> `mandateCheck("applyTrackedPatch")` (ALLOWED)
+        return 1_900'i64
+      # 2nd read after proposal exists: `reverifyMandateActive` immediately before `git apply` (EXPIRED!)
+      return 2_001'i64
+
+    let prov = newCodeZeroSimulatedProvider(spsNominalFix)
+    let ag = newCodeZeroAgent(cfg, provider = prov, clock = clockApply)
+    defer: closeCodeZeroAgent(ag)
+
+    let outcome = waitFor runCodeZero(ag, cfg)
+    doAssert postProposalReads >= 2, "Expected both pre-tool mandateCheck and pre-git-apply re-verification to consult injected clock"
+    doAssert outcome.taskResult.status == tosFailed
+    doAssert "mandate_expired" in outcome.taskResult.errorMessage
+    doAssert readFile(cfg.mandate.worktreePath / "src" / "quota_calc.nim") == FixtureBuggyQuotaCalc,
+      "git apply must NOT execute when mandate expired during patch preparation!"
+    doAssert not fileExists(cfg.mandate.buildRootPath / "staging" / "apply_intent.json")
+    doAssert not fileExists(cfg.mandate.buildRootPath / "audit" / "patch_applications.jsonl")
+
+    var sawPreApplyDenied = false
+    for ev in ag.journal.events:
+      if ev.kind == jekToolDenied and ev.attributes != nil and
+         ev.attributes{"code"}.getStr("") == "mandate_expired" and
+         ev.attributes{"subject"}.getStr("") == "applyTrackedPatch:git_apply":
+        sawPreApplyDenied = true
+    doAssert sawPreApplyDenied, "Expected journaled jekToolDenied for applyTrackedPatch:git_apply expiration"
+
+  # Case B: Mandate valid for test 1 of `checkApprovedSuite`, expires before test 2 launches!
+  block:
+    let dir = makeTempSuiteDir("expiry_between_suite_tests")
+    defer: removeDir(dir)
+    var cfg = createCodeZeroNimFixture(dir).taskConfig
+    cfg.mandate.expiresAtMs = 5_000'i64
+
+    # Add a 2nd regression suite command so `checkApprovedSuite` loops over 2 tests
+    let nimBin = resolveNimBinary()
+    cfg.mandate.approvedCommands.add(ApprovedCommandSpec(
+      commandId: "regression_suite_2",
+      role: acrRegressionSuite,
+      executable: nimBin,
+      args: @[
+        "c", "--hints:off", "--warnings:off",
+        "--path:src",
+        "--nimcache:" & (cfg.mandate.buildRootPath / "nimcache_suite_2"),
+        "-o:" & (cfg.mandate.buildRootPath / "bin" / "test_regression_suite_2"),
+        "-r", "tests/test_regression_suite.nim"
+      ],
+      workingDirRel: ".",
+      timeoutMs: 30_000,
+      envAllowlist: @["PATH", "HOME", "USER", "LANG", "LC_ALL"]
+    ))
+
+    let invLogPath = cfg.mandate.buildRootPath / "audit" / "command_invocations.jsonl"
+    let clockSuite: CodeZeroClockProc = proc(): int64 =
+      for rec in readJsonlRecords(invLogPath):
+        if rec{"commandId"}.getStr("") == "regression_suite":
+          # Expire immediately after suite test 1 completes, BEFORE suite test 2 spawns!
+          return 5_001'i64
+      return 1_000'i64
+
+    let prov = newCodeZeroSimulatedProvider(spsNominalFix)
+    let ag = newCodeZeroAgent(cfg, provider = prov, clock = clockSuite)
+    defer: closeCodeZeroAgent(ag)
+
+    let outcome = waitFor runCodeZero(ag, cfg)
+    doAssert outcome.taskResult.status == tosFailed
+    doAssert "mandate_expired" in outcome.taskResult.errorMessage
+
+    var suite1Count = 0
+    var suite2Count = 0
+    for rec in readJsonlRecords(invLogPath):
+      let cid = rec{"commandId"}.getStr("")
+      if cid == "regression_suite": inc suite1Count
+      elif cid == "regression_suite_2": inc suite2Count
+    doAssert suite1Count == 1, "First suite command should have executed while mandate was valid"
+    doAssert suite2Count == 0, "Second suite command MUST NOT launch after mandate expired!"
+
+    var sawSuite2Denied = false
+    for ev in ag.journal.events:
+      if ev.kind == jekToolDenied and ev.attributes != nil and
+         ev.attributes{"code"}.getStr("") == "mandate_expired" and
+         ev.attributes{"subject"}.getStr("") == "launch:regression_suite_2":
+        sawSuite2Denied = true
+    doAssert sawSuite2Denied, "Expected journaled jekToolDenied for launch:regression_suite_2"
+
+  # Case C: Mandate valid at `mandateCheck("checkApprovedCommand")`, expires before subprocess spawn!
+  block:
+    let dir = makeTempSuiteDir("expiry_before_single_test_spawn")
+    defer: removeDir(dir)
+    var cfg = createCodeZeroNimFixture(dir).taskConfig
+    cfg.mandate.expiresAtMs = 3_000'i64
+
+    let snapCfgPath = cfg.mandate.runDir / "config" / "mandate_snapshot.json"
+    var postPrepReads = 0
+    let clockSingle: CodeZeroClockProc = proc(): int64 =
+      if not fileExists(snapCfgPath):
+        return 1_000'i64
+      inc postPrepReads
+      if postPrepReads == 1:
+        # `dispatchToolCall` -> `mandateCheck("checkApprovedCommand")` (ALLOWED)
+        return 2_900'i64
+      # `executeApprovedCommand` -> `beforeLaunchCheck` right before `runSubprocessArgv` (EXPIRED!)
+      return 3_001'i64
+
+    let prov = newCodeZeroSimulatedProvider(spsNominalFix)
+    let ag = newCodeZeroAgent(cfg, provider = prov, clock = clockSingle)
+    defer: closeCodeZeroAgent(ag)
+
+    let outcome = waitFor runCodeZero(ag, cfg)
+    doAssert postPrepReads >= 2
+    doAssert outcome.taskResult.status == tosFailed
+    doAssert "mandate_expired" in outcome.taskResult.errorMessage
+    let invLogPath = cfg.mandate.buildRootPath / "audit" / "command_invocations.jsonl"
+    doAssert readJsonlRecords(invLogPath).len == 0,
+      "Test subprocess must NOT spawn when mandate expired between mandateCheck and launch!"
+
 removeDir(sharedRoot)
 echo "  Passed: " & $passedTests & ", Failed: " & $failedTests
 doAssert failedTests == 0
