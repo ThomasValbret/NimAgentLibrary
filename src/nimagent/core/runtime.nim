@@ -91,6 +91,7 @@ type
       workspace*: Workspace
     modalities*: set[AgentModality]
     security*: bool  ## Active security switch (true by default); per-tool levels come from ToolRegistry
+    mandateRequired*: bool ## Fail-closed profile: requires `security == true` and `mandateCheck != nil` before any tool runs
     when NimAgentWithSecurity:
       validator*: GenericValidator
     confirmationHandler*: ConfirmationCallback
@@ -175,8 +176,24 @@ proc setSystemPrompt*(agent: Agent, prompt: string) =
     agent.memory.setSystemPrompt(prompt)
   agent.config.systemPrompt = prompt
 
+proc emitConfigRefusalEvent(agent: Agent, msg: string, attrs: JsonNode) =
+  if agent != nil and agent.journal != nil:
+    agent.syncTracerConfig()
+    discard agent.journal.emitEvent(
+      kind = jekConfigUpdated,
+      message = msg,
+      attributes = attrs
+    )
+
 proc setToolSecurity*(agent: Agent, toolName: string, level: SecurityLevel) =
   ## Dynamically updates the security level of a tool inside the agent's ToolRegistry.
+  if agent != nil and agent.mandateRequired and level == secNone:
+    emitConfigRefusalEvent(
+      agent,
+      "Refused to downgrade tool '" & toolName & "' to secNone in mandateRequired profile",
+      %*{"refused": true, "code": "mandate_security_locked", "tool": toolName, "requested": "secNone"}
+    )
+    return
   if agent.tools != nil:
     agent.tools.setToolSecurity(toolName, level)
 
@@ -193,23 +210,47 @@ proc applyRuntimeConfig*(agent: Agent, config: JsonNode) =
   if config == nil or config.kind != JObject:
     return
 
-  if (config.hasKey("security") or config.hasKey("toolSecurity")) and cfgSecurity in agent.allowedRuntimeConfigs:
+  if config.hasKey("security") or config.hasKey("toolSecurity"):
+    var secAllowed = cfgSecurity in agent.allowedRuntimeConfigs
     if config.hasKey("security") and config["security"].kind == JBool:
-      agent.security = config["security"].getBool()
-      emitConfigEvent(agent, "Global security switch updated: " & $agent.security)
-    if config.hasKey("toolSecurity") and config["toolSecurity"].kind == JObject and agent.tools != nil:
-      for tName, lvlNode in config["toolSecurity"].pairs:
-        if lvlNode.kind == JString:
-          let parsedLvl = case lvlNode.getStr()
-            of "secNone": secNone
-            of "secStandard": secStandard
-            of "secCognitif": secCognitif
-            of "secAlways": secAlways
-            else: agent.tools.getToolSecurity(tName)
-          agent.tools.setToolSecurity(tName, parsedLvl)
-      emitConfigEvent(agent, "Per-tool security levels updated in ToolRegistry")
-  elif config.hasKey("security") or config.hasKey("toolSecurity"):
-    emitConfigEvent(agent, "Security change ignored (cfgSecurity locked)")
+      let wantedSec = config["security"].getBool()
+      if agent.mandateRequired and not wantedSec:
+        emitConfigRefusalEvent(
+          agent,
+          "Refused to disable global security in mandateRequired profile",
+          %*{"refused": true, "code": "mandate_security_locked", "field": "security", "requested": false}
+        )
+      elif secAllowed:
+        agent.security = wantedSec
+        emitConfigEvent(agent, "Global security switch updated: " & $agent.security)
+      else:
+        emitConfigEvent(agent, "Security change ignored (cfgSecurity locked)")
+    if config.hasKey("toolSecurity") and config["toolSecurity"].kind == JObject:
+      if not secAllowed:
+        if not config.hasKey("security"):
+          emitConfigEvent(agent, "Security change ignored (cfgSecurity locked)")
+      elif agent.tools != nil:
+        var updatedAny = false
+        for tName, lvlNode in config["toolSecurity"].pairs:
+          if lvlNode.kind == JString:
+            let rawLvl = lvlNode.getStr()
+            if agent.mandateRequired and rawLvl == "secNone":
+              emitConfigRefusalEvent(
+                agent,
+                "Refused to downgrade tool '" & tName & "' to secNone in mandateRequired profile",
+                %*{"refused": true, "code": "mandate_security_locked", "tool": tName, "requested": "secNone"}
+              )
+              continue
+            let parsedLvl = case rawLvl
+              of "secNone": secNone
+              of "secStandard": secStandard
+              of "secCognitif": secCognitif
+              of "secAlways": secAlways
+              else: agent.tools.getToolSecurity(tName)
+            agent.tools.setToolSecurity(tName, parsedLvl)
+            updatedAny = true
+        if updatedAny:
+          emitConfigEvent(agent, "Per-tool security levels updated in ToolRegistry")
 
   if config.hasKey("enableVision") and cfgVision in agent.allowedRuntimeConfigs:
     let vision = config["enableVision"].getBool()

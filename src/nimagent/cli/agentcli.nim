@@ -150,8 +150,17 @@ proc applyCliOptions*(agent: Agent, opts: CliOptions, respectLocks: bool = false
     if agent.provider != nil:
       agent.provider.setBaseUrl(opts.baseUrl)
 
-  if opts.security.isSome and (not respectLocks or cfgSecurity in agent.allowedRuntimeConfigs):
-    agent.security = opts.security.get()
+  if opts.security.isSome:
+    let wantedSec = opts.security.get()
+    if agent.mandateRequired and not wantedSec:
+      if agent.journal != nil:
+        discard agent.journal.emitEvent(
+          kind = jekConfigUpdated,
+          message = "Refused CLI attempt to disable security in mandateRequired profile",
+          attributes = %*{"refused": true, "code": "mandate_security_locked", "source": "cli", "requested": false}
+        )
+    elif not respectLocks or cfgSecurity in agent.allowedRuntimeConfigs:
+      agent.security = wantedSec
 
   if opts.executionMode.isSome and (not respectLocks or cfgExecution in agent.allowedRuntimeConfigs):
     agent.executionMode = opts.executionMode.get()

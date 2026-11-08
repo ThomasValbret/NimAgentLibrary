@@ -186,6 +186,7 @@ proc buildAgentInternal(
     hooks: if hooks != nil: hooks else: defaultHooks(),
     modalities: initModalities,
     security: security,
+    mandateRequired: false,
     confirmationHandler: confirmationHandler,
     allowedRuntimeConfigs: {},
     forceJson: forceJson,

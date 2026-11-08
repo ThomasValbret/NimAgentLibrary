@@ -252,6 +252,24 @@ proc dispatchToolCall*(
       return denyTool("[Blocked by beforeToolCall hook] Tool '" & tc.name & "' execution skipped.", ekSecurity)
 
   # 5b. Call-time mandate & permission enforcement (`agent.mandateCheck`, evaluated right before execution!)
+  if agent.mandateRequired and (not agent.security or agent.mandateCheck == nil):
+    let reason =
+      if not agent.security and agent.mandateCheck == nil:
+        "Mandated profile requires active security and a mandateCheck callback, both are disabled."
+      elif not agent.security:
+        "Mandated profile requires active security (agent.security == false)."
+      else:
+        "Mandated profile requires a non-nil mandateCheck callback."
+    let dInfo = ToolDenialInfo(
+      denied: true,
+      scope: msEffect,
+      code: "mandate_enforcement_disabled",
+      subject: tc.name,
+      reason: reason,
+      evaluatedAtMs: nowUnixMs()
+    )
+    return denyTool("[Mandate denied: mandate_enforcement_disabled] " & reason, ekSecurity, denial = dInfo)
+
   if agent.security and agent.mandateCheck != nil:
     let mRes = agent.mandateCheck(agent, tc.name, argsNode)
     if not mRes.allowed:
