@@ -23,6 +23,7 @@ import std/[asyncdispatch, asynchttpserver, json, net, options, os, strutils]
 import nimagent
 import nimagent/codezero
 import nimagent/providers/[ollama, openai_compatible]
+import nimagent/core/task_runtime
 
 var passedCount = 0
 var failedCount = 0
@@ -723,6 +724,8 @@ block scenario6RevisionContextAndOllamaWire:
       "Scenario 6b: OllamaProvider routes chat generation to native /api/chat so options.num_ctx is honored")
     check(capturedBody != nil and capturedBody{"options"}{"num_ctx"}.getInt(0) == 8192,
       "Scenario 6b: OllamaProvider sends options.num_ctx == 8192 matching getMaxContextTokens()")
+    check(capturedBody != nil and capturedBody.hasKey("stream") and not capturedBody{"stream"}.getBool(true),
+      "Scenario 6b: /api/chat request is non-streaming (stream == false)")
     check(resp1Ok and resp1.toolCalls.len == 1 and resp1.toolCalls[0].name == "recordPatchProposal",
       "Scenario 6b: OllamaProvider decodes native tool_calls with JObject arguments without loss")
     check(resp1Ok and resp1.usage.promptTokens == 3120 and resp1.usage.completionTokens == 48,
@@ -754,6 +757,148 @@ block scenario6RevisionContextAndOllamaWire:
         "Scenario 6b: parseOpenAIChatResponse preserves choices[0].finish_reason='length'")
     else:
       check(false, "Scenario 6b: parseOpenAIChatResponse finishReason missing before fix")
+
+# ── Scenario 7: reservation contract of the single reformulation (in-process) ──
+proc countJournalEvent(agent: Agent, name: string): int =
+  for ev in agent.journal.events:
+    if ev.attributes != nil and ev.attributes.kind == JObject and
+       ev.attributes{"event"}.getStr("") == name:
+      inc result
+
+proc journalEventsNamed(agent: Agent, name: string): seq[JournalEvent] =
+  for ev in agent.journal.events:
+    if ev.attributes != nil and ev.attributes.kind == JObject and
+       ev.attributes{"event"}.getStr("") == name:
+      result.add(ev)
+
+block scenario7ReservationContract:
+  # 7a. Replay of the captured invalid response then a deterministic corrected one:
+  #     2 provider calls, 1 reservation (distinct from the receipt), 1 reformulation.
+  block:
+    let dir = makeTempDir("scen7a_replay")
+    defer: removeDir(dir)
+    let setup = createCodeZeroCampaignCase(
+      rootDir = dir, kind = czcDirectDiagnostic, promptMode = czpmUnifiedContextV1,
+      enableInvestigationLoop = true, enableRevisionLoop = true, maxPatchAttempts = 2,
+      sessionId = "cz_scen7a"
+    )
+    let prov = newReplayProvider([
+      makeRawReply(content = SanitizedObservedCase1Prose, promptTokens = 600, completionTokens = 140),
+      makeRawReply(content = validCase1ProposalJson(), promptTokens = 650, completionTokens = 95)
+    ])
+    let agent = newCodeZeroAgent(setup.taskConfig, provider = prov)
+    defer: closeCodeZeroAgent(agent)
+    let outcome = waitFor runCodeZero(agent, setup.taskConfig)
+    let st = outcome.taskResult.state
+    check(prov.callCount == 2 and st.budget.inferenceAttempts == 2,
+      "Scenario 7a: exactly 2 provider calls / 2 inference attempts")
+    check(st.toView().getObservationInt("decision_format_retries_total", 0) == 1,
+      "Scenario 7a: exactly 1 reformulation")
+    check(countJournalEvent(agent, "decision_format_retry_planned") == 1 and
+          countJournalEvent(agent, "decision_format_retry_reserved") == 1 and
+          countJournalEvent(agent, "decision_format_retry_response_received") == 1,
+      "Scenario 7a: journal distinguishes planned / reserved / response received (1 each)")
+    let reserved = journalEventsNamed(agent, "decision_format_retry_reserved")
+    var startedIds: seq[string] = @[]
+    for ev in agent.journal.events:
+      if ev.kind == jekInferenceStarted: startedIds.add(ev.actionId)
+    check(reserved.len == 1 and startedIds.len == 2 and reserved[0].actionId == startedIds[1],
+      "Scenario 7a: reservation is correlated with the 2nd inference action id")
+    check(st.toView().getObservationStr("decision_format_retry_state", "x") == "",
+      "Scenario 7a: reformulation lifecycle cleared after the valid answer")
+    check(outcome.taskResult.status == tosCompleted and
+          outcome.deliveryReport.isSome and
+          verifyDeliveredDiffOnFreshClone(setup, outcome.deliveryReport.get()),
+      "Scenario 7a: delivered patch re-applied on a fresh checkout of baseCommit passes (runtime validation on these inputs)")
+
+  # 7b. Persistence failure at reservation time: NO provider call; planned state survives and is sendable.
+  block:
+    let dir = makeTempDir("scen7b_persist_fail")
+    defer: removeDir(dir)
+    let setup = createCodeZeroCampaignCase(
+      rootDir = dir, kind = czcDirectDiagnostic, promptMode = czpmUnifiedContextV1,
+      enableInvestigationLoop = true, enableRevisionLoop = true, maxPatchAttempts = 2,
+      sessionId = "cz_scen7b"
+    )
+    let prov1 = newReplayProvider([
+      makeRawReply(content = SanitizedObservedCase1Prose),
+      makeRawReply(content = validCase1ProposalJson())
+    ])
+    let agent1 = newCodeZeroAgent(setup.taskConfig, provider = prov1)
+    let recordsPath = FileStorageBackend(agent1.storage).recordsPath
+    var sabotaged = false
+    agent1.journal.addListener(proc(ev: JournalEvent) =
+      if not sabotaged and ev.attributes != nil and ev.attributes.kind == JObject and
+         ev.attributes{"event"}.getStr("") == "decision_format_retry_planned":
+        sabotaged = true
+        moveFile(recordsPath, recordsPath & ".bak")
+        createDir(recordsPath)  # any further durable append now fails
+    )
+    var persistenceFailed = false
+    try:
+      discard waitFor runCodeZero(agent1, setup.taskConfig)
+    except CatchableError:
+      persistenceFailed = true
+    check(sabotaged and persistenceFailed,
+      "Scenario 7b: durable persistence failure at reservation aborts the run")
+    check(prov1.callCount == 1,
+      "Scenario 7b: no provider call leaves when the reservation cannot be persisted (calls=" & $prov1.callCount & ")")
+    if dirExists(recordsPath): removeDir(recordsPath)
+    moveFile(recordsPath & ".bak", recordsPath)
+    try: closeCodeZeroAgent(agent1) except CatchableError: discard
+
+    let prov2 = newReplayProvider([makeRawReply(content = validCase1ProposalJson())])
+    let agent2 = newCodeZeroAgent(setup.taskConfig, provider = prov2)
+    defer: closeCodeZeroAgent(agent2)
+    let out2 = waitFor resumeCodeZero(agent2, setup.taskConfig)
+    let st2 = out2.taskResult.state
+    check(prov2.callCount == 1 and out2.taskResult.status == tosCompleted,
+      "Scenario 7b: the merely planned reformulation (no durable reservation) is sent once on resume")
+    check(st2.budget.inferenceAttempts == 2 and
+          st2.toView().getObservationInt("decision_format_retries_total", 0) == 1,
+      "Scenario 7b: 2 attempts / 1 reformulation in total")
+
+  # 7c. A later independent decision gets its own reformulation right.
+  block:
+    let dir = makeTempDir("scen7c_independent")
+    defer: removeDir(dir)
+    let setup = createCodeZeroCampaignCase(
+      rootDir = dir, kind = czcDirectDiagnostic, promptMode = czpmUnifiedContextV1,
+      enableInvestigationLoop = true, enableRevisionLoop = true, maxPatchAttempts = 2,
+      sessionId = "cz_scen7c"
+    )
+    let badAttemptJson = $(%*{
+      "name": "recordPatchProposal",
+      "arguments": {
+        "declaredFiles": ["src/rate_limiter.nim"],
+        "rationale": "Wrong attempt replacing fallback return.",
+        "edits": [{
+          "filePath": "src/rate_limiter.nim",
+          "oldText": "  return (false, tokensAvailable)",
+          "newText": "  return (true, tokensAvailable - cost)"
+        }]
+      }
+    })
+    let prov = newReplayProvider([
+      makeRawReply(content = SanitizedObservedCase1Prose),   # decision A: invalid
+      makeRawReply(content = badAttemptJson),                # decision A: its own reformulation -> red patch
+      makeRawReply(content = SanitizedObservedCase1Prose),   # decision B (revision): invalid
+      makeRawReply(content = validCase1ProposalJson())       # decision B: its own reformulation
+    ])
+    let agent = newCodeZeroAgent(setup.taskConfig, provider = prov)
+    defer: closeCodeZeroAgent(agent)
+    let outcome = waitFor runCodeZero(agent, setup.taskConfig)
+    let st = outcome.taskResult.state
+    check(prov.callCount == 4 and st.budget.inferenceAttempts == 4,
+      "Scenario 7c: 4 provider calls (each independent decision has its own reformulation)")
+    check(st.toView().getObservationInt("decision_format_retries_total", 0) == 2,
+      "Scenario 7c: 2 reformulations in total, 1 per decision")
+    let reservedEvs = journalEventsNamed(agent, "decision_format_retry_reserved")
+    check(reservedEvs.len == 2 and
+          reservedEvs[0].attributes{"decisionKey"}.getStr("") != reservedEvs[1].attributes{"decisionKey"}.getStr(""),
+      "Scenario 7c: the two reservations carry distinct stable decision keys")
+    check(outcome.taskResult.status == tosCompleted and outcome.taskResult.businessStatus == bcsPassed,
+      "Scenario 7c: revision completes after the second decision's reformulation")
 
 echo "\n  Passed: ", passedCount, ", Failed: ", failedCount
 doAssert failedCount == 0, "Code Zero decision-recovery suite had " & $failedCount & " failure(s)!"

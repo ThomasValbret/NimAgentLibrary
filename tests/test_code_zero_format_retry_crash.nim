@@ -396,5 +396,23 @@ block t1eLegacyAmbiguousState:
   check(s{"suspensionCode"}.getStr("") == "format_retry_reservation_unresolved",
     "T1e: explicit suspension for the legacy ambiguous state (got " & s{"suspensionCode"}.getStr("") & ")")
 
+# ── T1f: after the explicit suspension, an explicit second resume proceeds as an ORDINARY decision ──
+block t1fSecondResumeIsOrdinary:
+  let h = newCase("t1f")
+  defer: removeDir(h.dir)
+  let crash = runChild("--child-crash=during:" & quoteShell(h.dir))
+  check(crash.exitCode == 42, "T1f: child exits with code 42")
+  let first = parseSummary(runChild("--child-resume=" & quoteShell(h.dir)).output)
+  check(first{"suspensionCode"}.getStr("") == "format_retry_reservation_unresolved" and
+        first{"providerCalls"}.getInt(-1) == 0,
+    "T1f: first resume suspends explicitly without any call")
+  let second = parseSummary(runChild("--child-resume=" & quoteShell(h.dir)).output)
+  check(second{"providerCalls"}.getInt(-1) == 1,
+    "T1f: the second explicit resume makes exactly 1 ordinary call under ordinary budgets (got " & $second{"providerCalls"}.getInt(-1) & ")")
+  check(second{"retriesTotal"}.getInt(-1) == 1,
+    "T1f: no further reformulation is granted for this decision (retries_total stays 1)")
+  check(second{"inferenceAttempts"}.getInt(-1) == 3,
+    "T1f: global attempts count the ordinary call (3), never hidden")
+
 echo "\n  Passed: ", passedCount, ", Failed: ", failedCount
 doAssert failedCount == 0, "Code Zero format-retry crash suite had " & $failedCount & " failure(s)!"

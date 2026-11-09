@@ -2,6 +2,15 @@
 ## Uses native `/api/chat` for non-streaming chat/tool generation so `options.num_ctx`
 ## matches `getMaxContextTokens()` (preventing silent 4096-token front truncation on `/v1`),
 ## while preserving `OpenAIProvider` inheritance for embeddings, `/v1` resolution, and SSE streaming.
+##
+## Scope of `numCtx` (default `DEFAULT_OLLAMA_NUM_CTX` = 8192):
+##   - Applied ONLY to non-streaming `generate`, sent as `"options": {"num_ctx": numCtx}` with
+##     `"stream": false` on the native `/api/chat` route; `done_reason` is exposed as
+##     `Message.finishReason`.
+##   - NOT applied to the inherited streaming path (`generateStream`) nor to embeddings: those use the
+##     OpenAI-compatible `/v1` routes, which ignore `options.num_ctx`; the server-side context
+##     (4096 by default) then applies and may truncate the front of a long prompt silently. Do not
+##     rely on `numCtx` for streamed calls (`getMaxContextTokens()` still reports `numCtx`).
 
 import ../utils/async_compat
 import ../utils/json_compat
