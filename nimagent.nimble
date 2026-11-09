@@ -43,6 +43,7 @@ task test, "Run all unit and integration tests":
     "test_task_context_v1",
     "test_code_zero_v1",
     "test_code_zero_decision_recovery",
+    "test_code_zero_format_retry_crash",
     "test_context_storage_profiles",
     "test_deep_v0",
     "test_nimred_lab"
