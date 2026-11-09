@@ -147,9 +147,10 @@ proc runCrashChild(mode, dir: string) =
   )
   let agent = newCodeZeroAgent(cfg, provider = prov)
   prov.agent = agent
-  if mode == "afterReserve" or mode == "planned" or mode == "plannedcp":
+  if mode == "afterReserve" or mode == "planned" or mode == "plannedcp" or mode == "afterReceipt":
     let wanted =
       if mode == "afterReserve": "decision_format_retry_reserved"
+      elif mode == "afterReceipt": "decision_format_retry_response_received"
       else: "decision_format_retry_planned"
     agent.journal.addListener(proc(ev: JournalEvent) =
       if ev.attributes != nil and ev.attributes.kind == JObject and
@@ -450,6 +451,33 @@ block t1gPlannedStaysSubjectToBudget:
     "T1g: no reservation event journaled")
   check(s{"suspensionCode"}.getStr("") != "format_retry_reservation_unresolved",
     "T1g: budget refusal stays distinct from the unresolved-reservation suspension")
+
+# ── T1h: crash right after the reformulation's response receipt is recorded, before it is decoded ──
+block t1hCrashAfterReceiptBeforeDecode:
+  let h = newCase("t1h")
+  defer: removeDir(h.dir)
+  let crash = runChild("--child-crash=afterReceipt:" & quoteShell(h.dir))
+  check(crash.exitCode == 42, "T1h: child stops after the receipt of the reformulation response is recorded (got " & $crash.exitCode & ")")
+  check(countLines(h.dir / "proc1_calls.log") == 2,
+    "T1h: process 1 reached exactly 2 provider invocations (the reformulation answered)")
+  let res = runChild("--child-resume=" & quoteShell(h.dir))
+  check(res.exitCode == 0, "T1h: resume process exits cleanly (got " & $res.exitCode & ")")
+  let s = parseSummary(res.output)
+  check(s{"providerCalls"}.getInt(-1) == 0,
+    "T1h: ZERO provider invocations at resume: the received response cannot be recovered, the prompt is NOT re-sent (got " & $s{"providerCalls"}.getInt(-1) & ")")
+  check(s{"inferenceAttempts"}.getInt(-1) == 2 and s{"retriesTotal"}.getInt(-1) == 1,
+    "T1h: exactly 2 attempts and 1 reformulation accounted (got " & $s{"inferenceAttempts"}.getInt(-1) & " attempts)")
+  check(s{"status"}.getStr("") == "tosSuspended" and s{"suspensionCode"}.getStr("").len > 0 and
+        s{"suspensionCode"}.getStr("") != "uninterpretable_llm_decision",
+    "T1h: explicit suspension for the unrecoverable received response (got " & s{"suspensionCode"}.getStr("") & ")")
+  check(s{"proposals"}.getInt(-1) == 0 and not s{"patchApplied"}.getBool(true) and worktreeUntouched(h),
+    "T1h: no tool effect linked to this decision")
+  check(s{"initialFingerprintLen"}.getInt(0) == 64 and s{"verifiedSteps"}.getInt(0) >= 1,
+    "T1h: proofs are preserved")
+  let evs = readJournal(h)
+  check(countKind(evs, "InferenceStarted") == 2, "T1h: journal shows exactly 2 inference starts across both processes")
+  check(countRetryEvents(evs, "decision_format_retry_reserved") == 1,
+    "T1h: journal shows exactly 1 reservation")
 
 echo "\n  Passed: ", passedCount, ", Failed: ", failedCount
 doAssert failedCount == 0, "Code Zero format-retry crash suite had " & $failedCount & " failure(s)!"
