@@ -118,6 +118,7 @@ type
   ResumeCountingProvider = ref object of LLMProvider
     dir: string
     calls: int
+    invalidReply: bool ## reproduces a duplicate: any call at resume answers with an invalid decision
 
 method getMaxContextTokens*(p: ResumeCountingProvider): Future[int] {.async.} =
   return 8192
@@ -130,6 +131,11 @@ method generate*(
 ): Future[Message] {.async.} =
   inc p.calls
   appendLine(p.dir / "resume_calls.log", "call " & $p.calls)
+  if p.invalidReply:
+    return assistantMsg(
+      SanitizedObservedCase1Prose, @[],
+      TokenUsage(promptTokens: 610, completionTokens: 120, totalTokens: 730)
+    )
   return assistantMsg(
     validCase1ProposalJson(), @[],
     TokenUsage(promptTokens: 650, completionTokens: 95, totalTokens: 745)
@@ -147,10 +153,12 @@ proc runCrashChild(mode, dir: string) =
   )
   let agent = newCodeZeroAgent(cfg, provider = prov)
   prov.agent = agent
-  if mode == "afterReserve" or mode == "planned" or mode == "plannedcp" or mode == "afterReceipt":
+  if mode == "afterReserve" or mode == "planned" or mode == "plannedcp" or mode == "afterReceipt" or
+     mode == "afterResolved":
     let wanted =
       if mode == "afterReserve": "decision_format_retry_reserved"
       elif mode == "afterReceipt": "decision_format_retry_response_received"
+      elif mode == "afterResolved": "decision_format_retry_resolved"
       else: "decision_format_retry_planned"
     agent.journal.addListener(proc(ev: JournalEvent) =
       if ev.attributes != nil and ev.attributes.kind == JObject and
@@ -165,9 +173,10 @@ proc runCrashChild(mode, dir: string) =
     )
   discard waitFor runCodeZero(agent, cfg)
 
-proc runResumeChild(dir, checkpointPath: string, relaunch: bool) =
+proc runResumeChild(dir, checkpointPath: string, relaunch: bool, invalidReply: bool) =
   let cfg = loadCfg(dir)
-  let prov = ResumeCountingProvider(options: defaultGenerationOptions(), dir: dir, calls: 0)
+  let prov = ResumeCountingProvider(
+    options: defaultGenerationOptions(), dir: dir, calls: 0, invalidReply: invalidReply)
   let agent = newCodeZeroAgent(cfg, provider = prov)
   let outcome = waitFor resumeCodeZero(
     agent, cfg, checkpointPath = checkpointPath, relaunchUnresolvedFormatRetry = relaunch)
@@ -199,6 +208,7 @@ when isMainModule:
   var resumeDir = ""
   var resumeCp = ""
   var resumeRelaunch = false
+  var resumeInvalid = false
   for arg in commandLineParams():
     if arg.startsWith("--child-crash="):
       let spec = arg["--child-crash=".len .. ^1]
@@ -211,8 +221,10 @@ when isMainModule:
       resumeCp = arg["--cp=".len .. ^1]
     elif arg == "--relaunch":
       resumeRelaunch = true
+    elif arg == "--resume-invalid":
+      resumeInvalid = true
   if resumeDir.len > 0:
-    runResumeChild(resumeDir, resumeCp, resumeRelaunch)
+    runResumeChild(resumeDir, resumeCp, resumeRelaunch, resumeInvalid)
     childHandled = true
   if childHandled:
     quit(0)
@@ -501,6 +513,34 @@ block t1hCrashAfterReceiptBeforeDecode:
   check(countKind(evs, "InferenceStarted") == 2, "T1h: journal shows exactly 2 inference starts across both processes")
   check(countRetryEvents(evs, "decision_format_retry_reserved") == 1,
     "T1h: journal shows exactly 1 reservation")
+
+# ── T1j: crash on decision_format_retry_resolved (valid reformulation decoded), before the tool runs ──
+block t1jCrashAfterResolvedBeforeTool:
+  let h = newCase("t1j")
+  defer: removeDir(h.dir)
+  let crash = runChild("--child-crash=afterResolved:" & quoteShell(h.dir))
+  check(crash.exitCode == 42, "T1j: child stops on decision_format_retry_resolved (got " & $crash.exitCode & ")")
+  check(fileExists(h.dir / "decision_format_retry_resolved.marker"),
+    "T1j: the resolved event was reached (valid reformulation decoded)")
+  check(countLines(h.dir / "proc1_calls.log") == 2, "T1j: process 1 reached exactly 2 provider invocations")
+  # The resume provider answers INVALID if it is ever called: this reproduces the duplicate.
+  for round in 1 .. 2:
+    let res = runChild("--child-resume=" & quoteShell(h.dir) & " --resume-invalid")
+    check(res.exitCode == 0, "T1j: ordinary resume #" & $round & " exits cleanly (got " & $res.exitCode & ")")
+    let s = parseSummary(res.output)
+    check(s{"providerCalls"}.getInt(-1) == 0,
+      "T1j: ordinary resume #" & $round & ": ZERO provider invocations (got " & $s{"providerCalls"}.getInt(-1) & ")")
+    check(s{"status"}.getStr("") == "tosSuspended" and
+          s{"suspensionCode"}.getStr("") == "format_retry_response_unrecoverable",
+      "T1j: ordinary resume #" & $round & ": suspends with format_retry_response_unrecoverable (got " & s{"suspensionCode"}.getStr("") & ")")
+    check(s{"inferenceAttempts"}.getInt(-1) == 2,
+      "T1j: ordinary resume #" & $round & ": 2 global attempts (got " & $s{"inferenceAttempts"}.getInt(-1) & ")")
+    check(s{"retriesTotal"}.getInt(-1) == 1, "T1j: ordinary resume #" & $round & ": 1 reformulation counted")
+    check(s{"proposals"}.getInt(-1) == 0 and not s{"patchApplied"}.getBool(true) and worktreeUntouched(h),
+      "T1j: ordinary resume #" & $round & ": worktree intact, no tool effect")
+  check(countLines(h.dir / "resume_calls.log") == 0, "T1j: the resume provider log stays empty")
+  check(countRetryEvents(readJournal(h), "decision_format_retry_reserved") == 1,
+    "T1j: exactly 1 reformulation reservation across all processes")
 
 echo "\n  Passed: ", passedCount, ", Failed: ", failedCount
 doAssert failedCount == 0, "Code Zero format-retry crash suite had " & $failedCount & " failure(s)!"
