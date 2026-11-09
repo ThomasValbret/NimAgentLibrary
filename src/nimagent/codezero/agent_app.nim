@@ -3990,8 +3990,13 @@ proc resumeCodeZero*(
   cfg: CodeZeroTaskConfig,
   checkpointPath: string = "",
   stopAfterStep: string = "",
-  clock: CodeZeroClockProc = nil
+  clock: CodeZeroClockProc = nil,
+  relaunchUnresolvedFormatRetry: bool = false
 ): Future[CodeZeroRunOutcome] {.async.} =
+  ## `relaunchUnresolvedFormatRetry` is a distinct, explicit operator action: ordinary resume always
+  ## suspends when a decision-format reformulation (or its received-but-undecoded response) cannot be
+  ## resolved; with `true`, the reformulation right is consumed and the decision proceeds as an ordinary
+  ## call under ordinary budgets, permissions and mandate.
   ## Resumes a Code Zero mission in a (new) OS process — either from an explicit
   ## `checkpointPath` JSON file or directly from durable `FileStorageBackend` crash state —
   ## auditing the worktree, invalidating stale proofs if an authorized file changed, or
@@ -4040,7 +4045,8 @@ proc resumeCodeZero*(
 
   let execOpts = TaskExecutionOptions(
     allowAdaptiveDenialRecovery: cfg.enableInvestigationLoop,
-    maxDecisionFormatRetries: 1
+    maxDecisionFormatRetries: 1,
+    relaunchUnresolvedFormatRetry: relaunchUnresolvedFormatRetry
   )
 
   let effCp = if checkpointPath.len > 0: checkpointPath else: defaultCheckpointPath(cfg)

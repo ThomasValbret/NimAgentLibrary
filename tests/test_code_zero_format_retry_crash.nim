@@ -165,11 +165,12 @@ proc runCrashChild(mode, dir: string) =
     )
   discard waitFor runCodeZero(agent, cfg)
 
-proc runResumeChild(dir, checkpointPath: string) =
+proc runResumeChild(dir, checkpointPath: string, relaunch: bool) =
   let cfg = loadCfg(dir)
   let prov = ResumeCountingProvider(options: defaultGenerationOptions(), dir: dir, calls: 0)
   let agent = newCodeZeroAgent(cfg, provider = prov)
-  let outcome = waitFor resumeCodeZero(agent, cfg, checkpointPath = checkpointPath)
+  let outcome = waitFor resumeCodeZero(
+    agent, cfg, checkpointPath = checkpointPath, relaunchUnresolvedFormatRetry = relaunch)
   let st = outcome.taskResult.state
   let view = st.toView()
   let suspCode = if st.suspension.isSome: st.suspension.get().code else: ""
@@ -197,6 +198,7 @@ when isMainModule:
   var childHandled = false
   var resumeDir = ""
   var resumeCp = ""
+  var resumeRelaunch = false
   for arg in commandLineParams():
     if arg.startsWith("--child-crash="):
       let spec = arg["--child-crash=".len .. ^1]
@@ -207,8 +209,10 @@ when isMainModule:
       resumeDir = arg["--child-resume=".len .. ^1]
     elif arg.startsWith("--cp="):
       resumeCp = arg["--cp=".len .. ^1]
+    elif arg == "--relaunch":
+      resumeRelaunch = true
   if resumeDir.len > 0:
-    runResumeChild(resumeDir, resumeCp)
+    runResumeChild(resumeDir, resumeCp, resumeRelaunch)
     childHandled = true
   if childHandled:
     quit(0)
@@ -402,23 +406,42 @@ block t1eLegacyAmbiguousState:
   check(s{"suspensionCode"}.getStr("") == "format_retry_reservation_unresolved",
     "T1e: explicit suspension for the legacy ambiguous state (got " & s{"suspensionCode"}.getStr("") & ")")
 
-# ── T1f: after the explicit suspension, an explicit second resume proceeds as an ORDINARY decision ──
-block t1fSecondResumeIsOrdinary:
+# ── T1f: ordinary resume ALWAYS suspends; relaunch is a distinct explicit action ──
+block t1fRelaunchIsDistinctFromResume:
   let h = newCase("t1f")
   defer: removeDir(h.dir)
   let crash = runChild("--child-crash=during:" & quoteShell(h.dir))
   check(crash.exitCode == 42, "T1f: child exits with code 42")
-  let first = parseSummary(runChild("--child-resume=" & quoteShell(h.dir)).output)
-  check(first{"suspensionCode"}.getStr("") == "format_retry_reservation_unresolved" and
-        first{"providerCalls"}.getInt(-1) == 0,
-    "T1f: first resume suspends explicitly without any call")
-  let second = parseSummary(runChild("--child-resume=" & quoteShell(h.dir)).output)
-  check(second{"providerCalls"}.getInt(-1) == 1,
-    "T1f: the second explicit resume makes exactly 1 ordinary call under ordinary budgets (got " & $second{"providerCalls"}.getInt(-1) & ")")
-  check(second{"retriesTotal"}.getInt(-1) == 1,
+  for round in 1 .. 2:
+    let r = parseSummary(runChild("--child-resume=" & quoteShell(h.dir)).output)
+    check(r{"suspensionCode"}.getStr("") == "format_retry_reservation_unresolved" and
+          r{"providerCalls"}.getInt(-1) == 0 and r{"inferenceAttempts"}.getInt(-1) == 2,
+      "T1f: ordinary resume #" & $round & " suspends again, 0 call, 2 attempts (never relaunches by itself)")
+  let rel = parseSummary(runChild("--child-resume=" & quoteShell(h.dir) & " --relaunch").output)
+  check(rel{"providerCalls"}.getInt(-1) == 1,
+    "T1f: the explicit relaunch makes exactly 1 ordinary call under ordinary budgets (got " & $rel{"providerCalls"}.getInt(-1) & ")")
+  check(rel{"retriesTotal"}.getInt(-1) == 1,
     "T1f: no further reformulation is granted for this decision (retries_total stays 1)")
-  check(second{"inferenceAttempts"}.getInt(-1) == 3,
-    "T1f: global attempts count the ordinary call (3), never hidden")
+  check(rel{"inferenceAttempts"}.getInt(-1) == 3,
+    "T1f: global attempts count the relaunched call (3), never hidden")
+  check(countRetryEvents(readJournal(h), "decision_format_retry_relaunch_acknowledged") == 1,
+    "T1f: journal records the explicit relaunch acknowledgement")
+
+# ── T1i: same distinction for the unrecoverable received response ──
+block t1iRelaunchAfterUnrecoverableReceipt:
+  let h = newCase("t1i")
+  defer: removeDir(h.dir)
+  let crash = runChild("--child-crash=afterReceipt:" & quoteShell(h.dir))
+  check(crash.exitCode == 42, "T1i: child stops after the receipt is recorded")
+  for round in 1 .. 2:
+    let r = parseSummary(runChild("--child-resume=" & quoteShell(h.dir)).output)
+    check(r{"suspensionCode"}.getStr("") == "format_retry_response_unrecoverable" and
+          r{"providerCalls"}.getInt(-1) == 0,
+      "T1i: ordinary resume #" & $round & " suspends again with 0 call")
+  let rel = parseSummary(runChild("--child-resume=" & quoteShell(h.dir) & " --relaunch").output)
+  check(rel{"providerCalls"}.getInt(-1) == 1 and rel{"inferenceAttempts"}.getInt(-1) == 3 and
+        rel{"retriesTotal"}.getInt(-1) == 1,
+    "T1i: the explicit relaunch makes 1 ordinary call (3 attempts, still 1 reformulation)")
 
 # ── T1g: a merely planned reformulation stays subject to ORDINARY budgets (no reservation) ──
 block t1gPlannedStaysSubjectToBudget:
@@ -467,9 +490,9 @@ block t1hCrashAfterReceiptBeforeDecode:
     "T1h: ZERO provider invocations at resume: the received response cannot be recovered, the prompt is NOT re-sent (got " & $s{"providerCalls"}.getInt(-1) & ")")
   check(s{"inferenceAttempts"}.getInt(-1) == 2 and s{"retriesTotal"}.getInt(-1) == 1,
     "T1h: exactly 2 attempts and 1 reformulation accounted (got " & $s{"inferenceAttempts"}.getInt(-1) & " attempts)")
-  check(s{"status"}.getStr("") == "tosSuspended" and s{"suspensionCode"}.getStr("").len > 0 and
-        s{"suspensionCode"}.getStr("") != "uninterpretable_llm_decision",
-    "T1h: explicit suspension for the unrecoverable received response (got " & s{"suspensionCode"}.getStr("") & ")")
+  check(s{"status"}.getStr("") == "tosSuspended" and
+        s{"suspensionCode"}.getStr("") == "format_retry_response_unrecoverable",
+    "T1h: explicit suspension format_retry_response_unrecoverable (got " & s{"suspensionCode"}.getStr("") & ")")
   check(s{"proposals"}.getInt(-1) == 0 and not s{"patchApplied"}.getBool(true) and worktreeUntouched(h),
     "T1h: no tool effect linked to this decision")
   check(s{"initialFingerprintLen"}.getInt(0) == 64 and s{"verifiedSteps"}.getInt(0) >= 1,

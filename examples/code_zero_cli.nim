@@ -10,7 +10,9 @@
 ##                     [--trace] [--json]
 ##   code_zero_cli resume --config=<path> [--provider=none|simulated|ollama]
 ##                        [--checkpoint=<path>] [--stop-after=<step>]
-##                        [--trace] [--json]
+##                        [--relaunch-unresolved-format-retry] [--trace] [--json]
+##     `--relaunch-unresolved-format-retry` is a distinct, explicit action: without it, resume always
+##     suspends when a decision-format reformulation cannot be resolved (never re-sends it).
 
 import std/[os, json, strutils, options, asyncdispatch]
 import nimagent
@@ -129,6 +131,7 @@ proc main() =
   var stopAfter = ""
   var checkpointPath = ""
   var crashPointStr = "none"
+  var relaunchUnresolved = false
   var enableTrace = false
   var jsonOut = false
 
@@ -157,6 +160,8 @@ proc main() =
       stopAfter = arg["--stop-after=".len .. ^1]
     elif arg.startsWith("--checkpoint="):
       checkpointPath = arg["--checkpoint=".len .. ^1]
+    elif arg == "--relaunch-unresolved-format-retry":
+      relaunchUnresolved = true
     elif arg.startsWith("--crash-point="):
       crashPointStr = arg["--crash-point=".len .. ^1]
     else:
@@ -234,7 +239,8 @@ proc main() =
       agent = agent,
       cfg = cfg,
       checkpointPath = checkpointPath,
-      stopAfterStep = stopAfter
+      stopAfterStep = stopAfter,
+      relaunchUnresolvedFormatRetry = relaunchUnresolved
     )
     if jsonOut:
       echo $(outcomeToSummaryJson(outcome))

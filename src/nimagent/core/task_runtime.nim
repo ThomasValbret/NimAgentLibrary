@@ -35,6 +35,7 @@ type
   TaskExecutionOptions* = object
     allowAdaptiveDenialRecovery*: bool ## Default false: non-OK tool call fails task; true: pre-execution security/mandate refusal (`asDenied`, `ekSecurity`) continues to next policy turn
     maxDecisionFormatRetries*: int ## Default 0: no format retry; 1 in Code Zero: allow at most 1 structured-action reformulation per decision turn
+    relaunchUnresolvedFormatRetry*: bool ## Default false: ordinary resume ALWAYS suspends when a reformulation reservation (or its received-but-undecoded response) cannot be resolved; true = distinct, explicit operator action that consumes the right and lets the decision proceed as an ordinary call under ordinary budgets
     afterPolicyDecision*: proc(decision: PolicyDecision) {.closure.} ## Optional hook invoked strictly after `policy.decide` and before tool dispatch
 
   LlmDecisionDecodeKind* = enum
@@ -600,13 +601,17 @@ const
   ## Durable lifecycle of the single decision-format reformulation (`decision_format_retry_state`):
   ##   planned  - scheduled after an invalid response; NO reservation established, nothing sent
   ##   reserved - reservation persisted together with the global inference reservation, BEFORE `generate`
-  ##   answered - the provider returned (a response was recorded)
-  ##   consumed - a reservation without a recorded response was found on resume (right consumed)
+  ##   answered - the provider returned and receipt was persisted; the decode outcome is NOT yet persisted
+  ##              (the response body is never stored, so it cannot be recovered after a crash)
+  ##   decoded  - the response was decoded in this process; its outcome is persisted by the branch taken
+  ##   consumed - the operator explicitly relaunched after an unresolved reformulation (right consumed)
   FormatRetryStatePlanned* = "planned"
   FormatRetryStateReserved* = "reserved"
   FormatRetryStateAnswered* = "answered"
+  FormatRetryStateDecoded* = "decoded"
   FormatRetryStateConsumed* = "consumed"
   FormatRetryUnresolvedCode* = "format_retry_reservation_unresolved"
+  FormatRetryResponseUnrecoverableCode* = "format_retry_response_unrecoverable"
 
 proc formatRetryDecisionKey*(stepName: string, toolCallsUsed: int): string =
   ## Stable logical identity of a decision across invalid responses, reformulations and resumes.
@@ -614,21 +619,27 @@ proc formatRetryDecisionKey*(stepName: string, toolCallsUsed: int): string =
   ## (executed or refused) has been recorded, i.e. for a later independent decision.
   stepName & "@tc" & $toolCallsUsed
 
-proc formatRetryUnresolved(view: TaskStateView, toolCallsUsed: int): bool =
-  ## True when a previous process may have sent the reformulation without recording a response:
-  ##   - a durable reservation without a recorded response for this very decision (no tool
-  ##     action recorded since the reservation), or
-  ##   - a legacy (pre-reservation) active retry whose sent/not-sent status cannot be established.
+proc formatRetryUnresolvedReason(view: TaskStateView, toolCallsUsed: int): string =
+  ## Non-empty when a previous process may have sent the reformulation without its outcome being
+  ## persisted, so that sending it again could duplicate it:
+  ##   "reservation_without_response"  - durable reservation, no recorded response
+  ##   "response_received_not_decoded" - response receipt persisted but its decode outcome was not
+  ##                                     (the body is not stored: unrecoverable)
+  ##   "legacy_active_retry"           - pre-reservation state with an active retry (sent or not: unknown)
   ## A stale reservation followed by later tool actions belongs to an older decision: not unresolved.
   let st = view.getObservationStr("decision_format_retry_state", "")
-  if st == FormatRetryStateReserved:
+  if st == FormatRetryStateReserved or st == FormatRetryStateAnswered:
     let reservation = view.getObservation("decision_format_retry_reservation")
-    if reservation.kind != JObject or not reservation.hasKey("toolCallsUsed"):
-      return true
-    return reservation{"toolCallsUsed"}.getInt(-1) == toolCallsUsed
+    let sameDecision =
+      reservation.kind != JObject or not reservation.hasKey("toolCallsUsed") or
+      reservation{"toolCallsUsed"}.getInt(-1) == toolCallsUsed
+    if sameDecision:
+      return (if st == FormatRetryStateAnswered: "response_received_not_decoded"
+              else: "reservation_without_response")
+    return ""
   if st.len == 0 and view.getObservationBool("decision_format_retry_active", false):
-    return true
-  false
+    return "legacy_active_retry"
+  ""
 
 proc executeValidatedToolDecision(
   agent: Agent,
@@ -1209,7 +1220,8 @@ proc runTask*(
       block unresolvedReformulationGuard:
         let guardView = activeState.toView()
         let guardKey = formatRetryDecisionKey(decision.stepName, activeState.budget.toolCallsUsed)
-        if formatRetryUnresolved(guardView, activeState.budget.toolCallsUsed):
+        let unresolvedReason = formatRetryUnresolvedReason(guardView, activeState.budget.toolCallsUsed)
+        if unresolvedReason.len > 0:
           let reservation = guardView.getObservation("decision_format_retry_reservation")
           let reservedActionId =
             if reservation.kind == JObject: reservation{"actionId"}.getStr("") else: ""
@@ -1217,87 +1229,120 @@ proc runTask*(
             if reservation.kind == JObject: reservation{"inferenceAttempt"}.getInt(0) else: 0
           let reservedManifestId =
             if reservation.kind == JObject: reservation{"manifestId"}.getStr("") else: ""
-          let legacy = guardView.getObservationStr("decision_format_retry_state", "").len == 0
-          let suspReason =
-            "Single decision-format reformulation for step '" & decision.stepName &
-            "' was " & (if legacy: "active in a legacy state" else: "durably reserved") &
-            " (inference attempt " & $reservedAttempt & ") but no response was recorded; " &
-            "whether the request reached the provider cannot be established, so the right to " &
-            "reformulate is consumed and no new call is made."
-          activeState.mergeObservations(%*{
-            "decision_format_retry_state": FormatRetryStateConsumed,
-            "decision_format_retry_active": false,
-            "decision_format_retry_decision_key": guardKey,
-            "decision_format_retry_unresolved_total":
-              guardView.getObservationInt("decision_format_retry_unresolved_total", 0) + 1,
-            "last_decision_format_failure_kind": "reformulation_reservation_unresolved",
-            "last_decision_format_failure_reason":
-              (if legacy: "legacy_active_retry_without_reservation_record"
-               else: "reservation_without_recorded_response")
-          })
-          var suspData =
-            if activeState.observations != nil and activeState.observations.kind == JObject:
-              activeState.observations.copy()
-            else:
-              newJObject()
-          suspData["decision_format_retry_reservation"] = reservation
-          suspData["formatRetryOutcome"] = %"reservation_unresolved"
-          let susp = SuspensionInfo(
-            code: FormatRetryUnresolvedCode,
-            reason: suspReason,
-            stepName: decision.stepName,
-            data: suspData
-          )
-          activeState.recordedErrors.add(TaskErrorRecord(
-            stepName: decision.stepName,
-            kind: ekValidation,
-            message: suspReason,
-            policyId: decision.policyId,
-            timestampMs: nowUnixMs()
-          ))
-          activeState.status = tosSuspended
-          activeState.suspension = some(susp)
-          syncTaskStateToSession(agent, activeState)
-          if agent.journal != nil:
-            discard agent.journal.emitEvent(
-              kind = jekPolicyDecision,
-              runId = runId,
-              actionId = reservedActionId,
-              manifestId = reservedManifestId,
-              message = suspReason,
-              attributes = %*{
-                "event": "decision_format_retry_unresolved",
-                "decisionKey": guardKey,
-                "stepName": decision.stepName,
-                "reservedActionId": reservedActionId,
-                "reservedInferenceAttempt": reservedAttempt,
-                "legacyState": legacy,
-                "providerInvoked": false
-              }
+          let suspCode =
+            if unresolvedReason == "response_received_not_decoded": FormatRetryResponseUnrecoverableCode
+            else: FormatRetryUnresolvedCode
+
+          if options.relaunchUnresolvedFormatRetry:
+            # Distinct, explicit operator action: consume the right and proceed as an ORDINARY
+            # decision (ordinary budgets, permissions and mandate); no further reformulation.
+            activeState.mergeObservations(%*{
+              "decision_format_retry_state": FormatRetryStateConsumed,
+              "decision_format_retry_active": false,
+              "decision_format_retry_decision_key": guardKey,
+              "decision_format_retry_unresolved_total":
+                guardView.getObservationInt("decision_format_retry_unresolved_total", 0) + 1
+            })
+            syncTaskStateToSession(agent, activeState)
+            if agent.journal != nil:
+              discard agent.journal.emitEvent(
+                kind = jekPolicyDecision,
+                runId = runId,
+                actionId = reservedActionId,
+                manifestId = reservedManifestId,
+                message =
+                  "Operator relaunch acknowledged for step '" & decision.stepName &
+                  "' (" & unresolvedReason & "): reformulation right consumed, continuing as an ordinary decision.",
+                attributes = %*{
+                  "event": "decision_format_retry_relaunch_acknowledged",
+                  "decisionKey": guardKey,
+                  "stepName": decision.stepName,
+                  "reason": unresolvedReason,
+                  "reservedActionId": reservedActionId,
+                  "reservedInferenceAttempt": reservedAttempt
+                }
+              )
+          else:
+            let suspReason =
+              case unresolvedReason
+              of "response_received_not_decoded":
+                "The reformulation response for step '" & decision.stepName & "' (inference attempt " &
+                $reservedAttempt & ") was received but its decode outcome was never persisted; the " &
+                "response body is not stored and cannot be recovered, so the reformulation is NOT re-sent. " &
+                "An explicit relaunch is a distinct action from ordinary resume."
+              of "legacy_active_retry":
+                "Single decision-format reformulation for step '" & decision.stepName &
+                "' was active in a legacy state; whether it was sent cannot be established, so no new call is made. " &
+                "An explicit relaunch is a distinct action from ordinary resume."
+              else:
+                "Single decision-format reformulation for step '" & decision.stepName &
+                "' was durably reserved (inference attempt " & $reservedAttempt & ") but no response was recorded; " &
+                "whether the request reached the provider cannot be established, so no new call is made. " &
+                "An explicit relaunch is a distinct action from ordinary resume."
+            var suspData =
+              if activeState.observations != nil and activeState.observations.kind == JObject:
+                activeState.observations.copy()
+              else:
+                newJObject()
+            suspData["decision_format_retry_reservation"] = reservation
+            suspData["formatRetryOutcome"] = %unresolvedReason
+            let susp = SuspensionInfo(
+              code: suspCode,
+              reason: suspReason,
+              stepName: decision.stepName,
+              data: suspData
             )
-            discard agent.journal.emitEvent(
-              kind = jekTaskSuspended,
-              runId = runId,
-              actionId = reservedActionId,
-              manifestId = reservedManifestId,
-              message = suspReason,
-              attributes = %*{
-                "code": FormatRetryUnresolvedCode,
-                "formatRetryOutcome": "reservation_unresolved",
-                "stepName": decision.stepName,
-                "decisionKey": guardKey
-              }
+            activeState.recordedErrors.add(TaskErrorRecord(
+              stepName: decision.stepName,
+              kind: ekValidation,
+              message: suspReason,
+              policyId: decision.policyId,
+              timestampMs: nowUnixMs()
+            ))
+            activeState.status = tosSuspended
+            activeState.suspension = some(susp)
+            syncTaskStateToSession(agent, activeState)
+            if agent.journal != nil:
+              discard agent.journal.emitEvent(
+                kind = jekPolicyDecision,
+                runId = runId,
+                actionId = reservedActionId,
+                manifestId = reservedManifestId,
+                message = suspReason,
+                attributes = %*{
+                  "event": "decision_format_retry_unresolved",
+                  "decisionKey": guardKey,
+                  "stepName": decision.stepName,
+                  "reason": unresolvedReason,
+                  "reservedActionId": reservedActionId,
+                  "reservedInferenceAttempt": reservedAttempt,
+                  "legacyState": unresolvedReason == "legacy_active_retry",
+                  "providerInvoked": false
+                }
+              )
+              discard agent.journal.emitEvent(
+                kind = jekTaskSuspended,
+                runId = runId,
+                actionId = reservedActionId,
+                manifestId = reservedManifestId,
+                message = suspReason,
+                attributes = %*{
+                  "code": suspCode,
+                  "formatRetryOutcome": unresolvedReason,
+                  "stepName": decision.stepName,
+                  "decisionKey": guardKey
+                }
+              )
+            return TaskRunResult(
+              taskId: activeState.taskId,
+              runId: runId,
+              status: tosSuspended,
+              businessStatus: activeState.businessStatus,
+              businessDetail: activeState.businessDetail,
+              summary: suspReason,
+              fallbackTriggered: fallbackTriggered,
+              state: activeState
             )
-          return TaskRunResult(
-            taskId: activeState.taskId,
-            runId: runId,
-            status: tosSuspended,
-            businessStatus: activeState.businessStatus,
-            businessDetail: activeState.businessDetail,
-            summary: suspReason,
-            fallbackTriggered: fallbackTriggered,
-            state: activeState
-          )
 
       # Check inference ceiling against `generate` attempts (never reset across policy switches!)
       if activeState.budget.maxInferences > 0 and activeState.budget.inferenceAttempts >= activeState.budget.maxInferences:
@@ -1726,6 +1771,10 @@ proc runTask*(
         )
 
         let currentDecisionKey = formatRetryDecisionKey(decision.stepName, activeState.budget.toolCallsUsed)
+        if respondedToReservation:
+          # Decoded in this process: from here on the outcome is persisted by the branch taken
+          # (exhausted suspension, valid-decision reset, or non-recoverable suspension).
+          activeState.mergeObservations(%*{"decision_format_retry_state": FormatRetryStateDecoded})
         if respondedToReservation and agent.journal != nil:
           # Effective receipt of the reserved reformulation's response (bounded: no raw content).
           discard agent.journal.emitEvent(
