@@ -758,6 +758,26 @@ block scenario6RevisionContextAndOllamaWire:
     else:
       check(false, "Scenario 6b: parseOpenAIChatResponse finishReason missing before fix")
 
+type
+  OutageOnReformulationProvider = ref object of LLMProvider
+    calls*: int
+    failFrom*: int
+    firstReply*: string
+
+method getMaxContextTokens*(p: OutageOnReformulationProvider): Future[int] {.async.} =
+  return 8192
+
+method generate*(
+  p: OutageOnReformulationProvider,
+  messages: seq[Message],
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  inc p.calls
+  if p.calls >= p.failFrom:
+    raiseProviderUnavailable("Simulated outage during reformulation", providerName = "sim", statusCode = 503)
+  return assistantMsg(p.firstReply, @[], TokenUsage(promptTokens: 600, completionTokens: 140, totalTokens: 740))
+
 # ── Scenario 7: reservation contract of the single reformulation (in-process) ──
 proc countJournalEvent(agent: Agent, name: string): int =
   for ev in agent.journal.events:
@@ -899,6 +919,44 @@ block scenario7ReservationContract:
       "Scenario 7c: the two reservations carry distinct stable decision keys")
     check(outcome.taskResult.status == tosCompleted and outcome.taskResult.businessStatus == bcsPassed,
       "Scenario 7c: revision completes after the second decision's reformulation")
+
+  # 7d. Provider outage AFTER the reservation (known in-process failure): the right stays consumed;
+  #     resume never re-sends the reformulation, outage keeps its own code.
+  block:
+    let dir = makeTempDir("scen7d_outage")
+    defer: removeDir(dir)
+    let setup = createCodeZeroCampaignCase(
+      rootDir = dir, kind = czcDirectDiagnostic, promptMode = czpmUnifiedContextV1,
+      enableInvestigationLoop = true, enableRevisionLoop = true, maxPatchAttempts = 2,
+      sessionId = "cz_scen7d"
+    )
+    let prov1 = OutageOnReformulationProvider(
+      options: defaultGenerationOptions(), failFrom: 2, firstReply: SanitizedObservedCase1Prose)
+    let agent1 = newCodeZeroAgent(setup.taskConfig, provider = prov1)
+    let out1 = waitFor runCodeZero(agent1, setup.taskConfig)
+    let st1 = out1.taskResult.state
+    check(out1.taskResult.status == tosSuspended and
+          st1.suspension.isSome and st1.suspension.get().code == "provider_unavailable_before_patch",
+      "Scenario 7d: the outage keeps its own distinct suspension code (not a format failure)")
+    check(st1.toView().getObservationStr("decision_format_retry_state", "") == "reserved",
+      "Scenario 7d: durable reservation stays recorded without a response")
+    check(prov1.calls == 2, "Scenario 7d: exactly 2 provider invocations before the outage (1 initial + 1 reformulation)")
+    check(countJournalEvent(agent1, "decision_format_retry_reserved") == 1 and
+          countJournalEvent(agent1, "decision_format_retry_response_received") == 0,
+      "Scenario 7d: reservation journaled, NO response received")
+    try: closeCodeZeroAgent(agent1) except CatchableError: discard
+
+    let prov2 = newReplayProvider([makeRawReply(content = validCase1ProposalJson())])
+    let agent2 = newCodeZeroAgent(setup.taskConfig, provider = prov2)
+    defer: closeCodeZeroAgent(agent2)
+    let out2 = waitFor resumeCodeZero(agent2, setup.taskConfig)
+    let st2 = out2.taskResult.state
+    check(prov2.callCount == 0 and out2.taskResult.status == tosSuspended and
+          st2.suspension.isSome and st2.suspension.get().code == "format_retry_reservation_unresolved",
+      "Scenario 7d: resume never re-sends the reformulation (0 calls, explicit unresolved suspension)")
+    check(st2.budget.inferenceAttempts == 2, "Scenario 7d: attempts stay at 2 (no hidden call)")
+    check(st2.toView().getObservationInt("decision_format_retries_total", 0) == 1,
+      "Scenario 7d: still exactly 1 reformulation counted after resume")
 
 echo "\n  Passed: ", passedCount, ", Failed: ", failedCount
 doAssert failedCount == 0, "Code Zero decision-recovery suite had " & $failedCount & " failure(s)!"

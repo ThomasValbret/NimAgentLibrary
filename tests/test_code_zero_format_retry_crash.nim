@@ -147,7 +147,7 @@ proc runCrashChild(mode, dir: string) =
   )
   let agent = newCodeZeroAgent(cfg, provider = prov)
   prov.agent = agent
-  if mode == "afterReserve" or mode == "planned":
+  if mode == "afterReserve" or mode == "planned" or mode == "plannedcp":
     let wanted =
       if mode == "afterReserve": "decision_format_retry_reserved"
       else: "decision_format_retry_planned"
@@ -155,6 +155,11 @@ proc runCrashChild(mode, dir: string) =
       if ev.attributes != nil and ev.attributes.kind == JObject and
          ev.attributes{"event"}.getStr("") == wanted:
         writeFile(dir / (wanted & ".marker"), "seen")
+        if mode == "plannedcp":
+          let procDef = buildCodeZeroProcedure(agent, cfg)
+          let st = recoverTaskState(agent, procDef, baseDir = cfg.mandate.runDir)
+          if st.isSome:
+            exportTaskCheckpoint(agent, st.get(), dir / "planned_checkpoint.json")
         crashExit(42)
     )
   discard waitFor runCodeZero(agent, cfg)
@@ -413,6 +418,38 @@ block t1fSecondResumeIsOrdinary:
     "T1f: no further reformulation is granted for this decision (retries_total stays 1)")
   check(second{"inferenceAttempts"}.getInt(-1) == 3,
     "T1f: global attempts count the ordinary call (3), never hidden")
+
+# ── T1g: a merely planned reformulation stays subject to ORDINARY budgets (no reservation) ──
+block t1gPlannedStaysSubjectToBudget:
+  let h = newCase("t1g")
+  defer: removeDir(h.dir)
+  let crash = runChild("--child-crash=plannedcp:" & quoteShell(h.dir))
+  check(crash.exitCode == 42, "T1g: child stops right after the planning persistence")
+  let cp = h.dir / "planned_checkpoint.json"
+  check(fileExists(cp), "T1g: checkpoint exported from the planned state")
+  var cpJson = parseFile(cp)
+  var patched = false
+  proc capInferences(n: JsonNode) =
+    if n.kind == JObject:
+      if n.hasKey("maxInferences") and n.hasKey("inferenceAttempts"):
+        n["maxInferences"] = %1
+        patched = true
+      for _, v in n.pairs: capInferences(v)
+    elif n.kind == JArray:
+      for v in n.items: capInferences(v)
+  capInferences(cpJson)
+  writeFile(cp, pretty(cpJson))
+  check(patched, "T1g: inference ceiling lowered to 1 in the checkpoint budget")
+  let res = runChild("--child-resume=" & quoteShell(h.dir) & " --cp=" & quoteShell(cp))
+  let s = parseSummary(res.output)
+  check(s{"providerCalls"}.getInt(-1) == 0,
+    "T1g: ordinary inference budget blocks the planned reformulation: ZERO provider invocations")
+  check(s{"inferenceAttempts"}.getInt(-1) == 1,
+    "T1g: no reservation consumed an attempt (still 1)")
+  check(countRetryEvents(readJournal(h), "decision_format_retry_reserved") == 0,
+    "T1g: no reservation event journaled")
+  check(s{"suspensionCode"}.getStr("") != "format_retry_reservation_unresolved",
+    "T1g: budget refusal stays distinct from the unresolved-reservation suspension")
 
 echo "\n  Passed: ", passedCount, ", Failed: ", failedCount
 doAssert failedCount == 0, "Code Zero format-retry crash suite had " & $failedCount & " failure(s)!"
