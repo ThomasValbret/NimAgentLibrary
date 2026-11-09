@@ -2012,7 +2012,10 @@ proc runTask*(
               "decision_format_retry_response_received": false,
               "decision_format_retry_reservation": newJNull()
             })
-            syncTaskStateToSession(agent, activeState)
+            # NO immediate durable write here: the reset stays in memory and is made durable by the
+            # existing write that records this decision's outcome (tool execution/denial, completion
+            # or suspension). Until then a crash must still find the consumed reservation durably
+            # recorded, so resume suspends instead of asking the provider again.
             if agent.journal != nil:
               discard agent.journal.emitEvent(
                 kind = jekPolicyDecision,
