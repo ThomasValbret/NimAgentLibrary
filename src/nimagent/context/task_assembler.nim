@@ -29,8 +29,10 @@ import ./evidence
 import ./store_contract
 import ./builder
 import ./passages
+import ./relations
 
 export passages
+export relations
 
 const
   IndispensableBudgetExceededCode* = "indispensable_context_exceeds_budget"
@@ -69,6 +71,9 @@ type
     store*: ContextFragmentStore
     ledger*: EvidenceLedger
     selectionPolicy*: ContextSelectionPolicy ## Default `cspHeadWindow` (legacy); `cspTargetedPassages` centres windows on the evidence
+    linkRegistry*: LinkRegistry              ## Observed relations (nil = none); links say where to look, never what is true
+    linkMaxHops*: int                        ## 0 (default) = no traversal; clamped to `MaxLinkHops` (2)
+    linkMaxItems*: int                       ## Bound on linked targets (default `DefaultMaxLinkedItems`)
 
   DecisionContextOutcome* = object
     ok*: bool
@@ -589,6 +594,68 @@ proc assembleDecisionContext*(
           isContradictionSide: false,
           allowHistorical: req.searchQuery.includeHistoricalRevisions
         ))
+
+    # Bounded link traversal (variant D): targets discovered from OBSERVED links become ordinary
+    # candidates, so scope / data-subject / revision checks and the budget apply unchanged. Only seeds
+    # that this decision may actually read are expanded (no relationship is followed from, or
+    # revealed about, a forbidden fragment).
+    if req.linkRegistry != nil and req.linkMaxHops > 0:
+      var seeds: seq[tuple[fragmentId, revision: string]] = @[]
+      var seenSeed = initHashSet[string]()
+      for wi in workItems:
+        # Seeds are what the decision explicitly depends on (pins, contradiction sides on topic);
+        # weak lexical hits are not expanded.
+        if wi.priorityTier > 1 and not (wi.isContradictionSide and wi.priorityTier == 0):
+          continue
+        if wi.fragmentId in seenSeed:
+          continue
+        let probe = req.store.getFragment(
+          fragmentId = wi.fragmentId, revision = wi.revision,
+          allowedScopes = req.allowedScopes,
+          forbiddenDataSubjects = req.forbiddenDataSubjects,
+          startLine = 1, maxLines = 1, maxBytes = 64
+        )
+        if probe.status == frsOk:
+          seenSeed.incl(wi.fragmentId)
+          seeds.add((wi.fragmentId, probe.meta.revision))
+      let maxItems = if req.linkMaxItems > 0: req.linkMaxItems else: DefaultMaxLinkedItems
+      var linkIdx = 0
+      for hop in expandLinks(req.linkRegistry, seeds, req.linkMaxHops, maxItems):
+        let l = hop.link
+        # A link only says where to look: the target is always read at its CURRENT revision.
+        let lKey = fragmentVersionKey(l.toFragmentId, "")
+        if lKey in queuedVersionKeys:
+          continue
+        # Target already queued (e.g. as a lexical hit): enrich its passage selection with the
+        # link anchor instead of spending budget on a second window of the same fragment.
+        var merged = false
+        for wi in workItems.mitems:
+          if wi.fragmentId == l.toFragmentId and not wi.requiredRange:
+            wi.extraTerms.add(l.anchor)
+            wi.reason = wi.reason & "+linked:" & $l.kind & ":hop" & $hop.hop
+            # Observed dependency: rank above ordinary lexical hits and drop the narrow hit window.
+            wi.score = max(wi.score, 80.0 - 10.0 * float(hop.hop))
+            if wi.priorityTier > 2: wi.priorityTier = 2
+            wi.startLine = 1
+            wi.maxLines = 0
+            merged = true
+            break
+        if merged:
+          continue
+        queuedVersionKeys.incl(lKey)
+        workItems.add(CandidateWorkItem(
+          priorityTier: 2,
+          score: 60.0 - 10.0 * float(hop.hop) - float(linkIdx),
+          fragmentId: l.toFragmentId,
+          revision: "",
+          startLine: max(1, l.toStartLine),
+          maxLines: 0,
+          reason: "linked:" & $l.kind & ":hop" & $hop.hop & ":from=" & hop.viaFragmentId & ":" & l.origin,
+          isContradictionSide: false,
+          allowHistorical: false,
+          extraTerms: @[l.anchor]
+        ))
+        inc linkIdx
 
     # Audit store fragments that were excluded by scope/data-subject/superseded revision so
     # the manifest explicitly explains why they were NOT sent.

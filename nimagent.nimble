@@ -48,7 +48,8 @@ task test, "Run all unit and integration tests":
     "test_deep_v0",
     "test_nimred_lab",
     "test_context_selection_deep",
-    "test_code_zero_experience_cards"
+    "test_code_zero_experience_cards",
+    "test_context_relations"
   ]:
     exec "nim c -d:ssl --path:src -o:build/tests/" & testFile & " -r tests/" & testFile & ".nim"
 
