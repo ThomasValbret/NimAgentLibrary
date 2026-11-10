@@ -34,12 +34,13 @@ import ./tools/[permissions, registry]
 import ./runtime/[errors, journal, trace]
 import ./core/[config, security, runtime, execution, procedure, task_runtime]
 
-export procedure, task_runtime, evidence, store_contract, security, journal, backend, errors, base, messages, async_compat
+export procedure, task_runtime, evidence, store_contract, relations, security, journal, backend, errors, base, messages, async_compat
 
 const
   NimRedProcedureId* = "nimred_edge_audit_v0"
   NimRedProcedureVersion* = 1
   NimRedCompetenceExceededCode* = "local_policy_competence_exceeded"
+  NimRedUnresolvedOrderCode* = "unresolved_order"
 
 type
   NimRedMandate* = object
@@ -195,7 +196,8 @@ proc initNimRedSimulatedFixture*(
     "SENSOR_ROLE=primary_gateway\n" &
     "LINK_STATE=UP\n" &
     "LATENCY_MS=14\n" &
-    "PACKET_LOSS_PCT=0\n"
+    "PACKET_LOSS_PCT=0\n" &
+    "OBS_SEQ=1\n"
   )
 
   writeFile(
@@ -204,7 +206,8 @@ proc initNimRedSimulatedFixture*(
     "SENSOR_ROLE=mirror_gateway\n" &
     "LINK_STATE=UP\n" &
     "LATENCY_MS=15\n" &
-    "PACKET_LOSS_PCT=0\n"
+    "PACKET_LOSS_PCT=0\n" &
+    "OBS_SEQ=1\n"
   )
 
   writeFile(
@@ -296,6 +299,210 @@ proc constructPureNativeAgent(
   when NimAgentWithSecurity:
     result.validator = initGenericValidator()
 
+# ── Applicable local-state reconstruction (arrival order != validity order) ─────────
+
+type
+  EdgeObservation* = object
+    fragmentId*: string
+    sourceUri*: string
+    revision*: string
+    arrivalIndex*: int      ## position in the store's arrival order
+    hasSeq*: bool           ## the observation carries `OBS_SEQ=<n>` (its own validity stamp)
+    obsSeq*: int64
+    kv*: Table[string, string]
+
+  EdgeStateStatus* = enum
+    essApplicable = "applicable"
+    essUnresolved = "unresolved_order"   ## validity order cannot be established: no guess
+    essMissing = "missing"
+
+  ApplicableEdgeSource* = object
+    sourceUri*: string
+    status*: EdgeStateStatus
+    applicable*: EdgeObservation
+    establishedBy*: seq[string]   ## `fragmentId@revision` of the observations that establish the state
+    consideredRevisions*: seq[string]
+    supersededRevisions*: seq[string]
+    reason*: string
+
+proc edgeGatewayHealthy*(obs: EdgeObservation): bool =
+  ## Same local rule as `verify_gateway_link`.
+  let linkUp = obs.kv.getOrDefault("LINK_STATE", "") == "UP"
+  let latency = try: parseInt(obs.kv.getOrDefault("LATENCY_MS", "9999")) except ValueError: 9999
+  let loss = try: parseInt(obs.kv.getOrDefault("PACKET_LOSS_PCT", "100")) except ValueError: 100
+  linkUp and latency <= 50 and loss == 0
+
+proc reconstructApplicableEdgeSource*(
+  store: ContextFragmentStore,
+  sourceUri: string,
+  allowedScopes: seq[string],
+  forbiddenDataSubjects: seq[string] = @[],
+  supersedes: LinkRegistry = nil
+): ApplicableEdgeSource =
+  ## Local rule over versioned observations of one source, independent of arrival order:
+  ##   1. drop observations declared superseded by an OBSERVED correction (`clkSupersedes` link
+  ##      whose origin and target observations both pass Lot 3's scope/data-subject admissibility check),
+  ##   2. among the remaining ones, the applicable observation is the one with the highest
+  ##      `OBS_SEQ`; ties are broken by arrival,
+  ##   3. if several remain and some carry no stamp, the order cannot be established: the rule
+  ##      answers `essUnresolved` instead of guessing.
+  ## Every read goes through `store.getFragment`, so scope / data-subject / content checks apply.
+  result = ApplicableEdgeSource(sourceUri: sourceUri, status: essMissing)
+  var cands: seq[EdgeObservation] = @[]
+  var idx = 0
+  for meta in store.listAllFragments():
+    inc idx
+    if meta.sourceUri != sourceUri:
+      continue
+    let rd = store.getFragment(
+      fragmentId = meta.fragmentId, revision = meta.revision,
+      allowedScopes = allowedScopes, forbiddenDataSubjects = forbiddenDataSubjects
+    )
+    if rd.status != frsOk:
+      continue
+    let kv = parseEdgeKv(rd.content)
+    var o = EdgeObservation(
+      fragmentId: meta.fragmentId, sourceUri: meta.sourceUri, revision: meta.revision,
+      arrivalIndex: idx, kv: kv
+    )
+    if kv.hasKey("OBS_SEQ"):
+      try:
+        o.obsSeq = parseBiggestInt(kv["OBS_SEQ"])
+        o.hasSeq = true
+      except ValueError:
+        discard
+    cands.add(o)
+    result.consideredRevisions.add(meta.revision)
+  if cands.len == 0:
+    result.reason = "no readable observation"
+    return
+
+  let checkFragAdmissible = proc(fid, rev: string): bool =
+    if fid.strip().len == 0 or rev.strip().len == 0:
+      return false
+    let rd = store.getFragment(
+      fragmentId = fid,
+      revision = rev,
+      allowedScopes = allowedScopes,
+      forbiddenDataSubjects = forbiddenDataSubjects
+    )
+    return rd.status == frsOk
+
+  let checkAdmissible: LinkTargetAdmissibilityProc = proc(
+    fromFragmentId: string,
+    fromRevision: string,
+    link: ContextLink,
+    hop: int
+  ): tuple[admissible: bool, resolvedRevision: string] =
+    discard hop
+    if link.kind != clkSupersedes:
+      return (false, "")
+    if not checkFragAdmissible(fromFragmentId, fromRevision):
+      return (false, "")
+    if not checkFragAdmissible(link.toFragmentId, link.toRevision):
+      return (false, "")
+    return (true, link.toRevision)
+
+  let effSupersedes: LinkRegistry =
+    if supersedes != nil:
+      supersedes
+    elif store of AutonomousContextStore and AutonomousContextStore(store).storage != nil:
+      loadLinkRegistry(AutonomousContextStore(store).storage)
+    else:
+      nil
+
+  var present = initTable[string, bool]()
+  for c in cands:
+    present[c.fragmentId & "@" & c.revision] = true
+
+  var superseded: seq[string] = @[]
+  if effSupersedes != nil and effSupersedes.links.len > 0:
+    for l in effSupersedes.links:
+      if l.kind != clkSupersedes:
+        continue
+      let chk = checkAdmissible(l.fromFragmentId, l.fromRevision, l, 1)
+      if not chk.admissible:
+        continue
+      let toFid = l.toFragmentId
+      let toRev = chk.resolvedRevision
+      if toRev.len > 0 and present.hasKey(toFid & "@" & toRev):
+        if toRev notin superseded:
+          superseded.add(toRev)
+
+  var remaining: seq[EdgeObservation] = @[]
+  for c in cands:
+    if c.revision in superseded:
+      result.supersededRevisions.add(c.revision)
+    else:
+      remaining.add(c)
+  if remaining.len == 0:
+    result.status = essUnresolved
+    result.reason = "every observation is declared superseded"
+    return
+
+  var best = remaining[0]
+  if remaining.len > 1:
+    var allStamped = true
+    for c in remaining:
+      if not c.hasSeq: allStamped = false
+    if not allStamped:
+      result.status = essUnresolved
+      result.reason = "validity order not established for " & $remaining.len & " observations (missing OBS_SEQ, no observed correction)"
+      return
+    for c in remaining:
+      if c.obsSeq > best.obsSeq or (c.obsSeq == best.obsSeq and c.arrivalIndex > best.arrivalIndex):
+        best = c
+  result.status = essApplicable
+  result.applicable = best
+  result.establishedBy = @[best.fragmentId & "@" & best.revision]
+  result.reason = "applicable by validity order"
+
+proc recordEdgeSupersedesFromContent(
+  store: AutonomousContextStore,
+  sessionId: string,
+  meta: EvidenceFragmentMeta,
+  raw: string,
+  originTag: string
+) =
+  if store == nil or store.storage == nil:
+    return
+  let kv = parseEdgeKv(raw)
+  let supRev = kv.getOrDefault("SUPERSEDES_REVISION", kv.getOrDefault("SUPERSEDES", "")).strip()
+  if supRev.len > 0 and supRev != meta.revision:
+    let reg = loadLinkRegistry(store.storage)
+    discard reg.addLink(ContextLink(
+      fromFragmentId: meta.fragmentId,
+      fromRevision: meta.revision,
+      toFragmentId: meta.fragmentId,
+      toSourceUri: meta.sourceUri,
+      toRevision: supRev,
+      kind: clkSupersedes,
+      origin: originTag & ":" & meta.revision & "->" & supRev,
+      anchor: "SUPERSEDES_REVISION=" & supRev
+    ))
+    reg.persistLinkRegistry(store.storage, sessionId)
+
+proc syncApplicableRevisionInLedger(
+  ledger: EvidenceLedger,
+  fragmentId: string,
+  sourceUri: string,
+  applicableRevision: string
+) =
+  if ledger == nil or fragmentId.len == 0 or sourceUri.len == 0 or applicableRevision.len == 0:
+    return
+  ledger.latestRevisions[sourceUri] = applicableRevision
+  let appKey = fragmentVersionKey(fragmentId, applicableRevision)
+  if ledger.fragmentsByKey.hasKey(appKey):
+    var appMeta = ledger.fragmentsByKey[appKey]
+    appMeta.supersededByRevision = ""
+    ledger.fragmentsByKey[appKey] = appMeta
+  if ledger.fragmentHistoryBySource.hasKey(sourceUri):
+    for histKey in ledger.fragmentHistoryBySource[sourceUri]:
+      if histKey != appKey and ledger.fragmentsByKey.hasKey(histKey):
+        var otherMeta = ledger.fragmentsByKey[histKey]
+        otherMeta.supersededByRevision = applicableRevision
+        ledger.fragmentsByKey[histKey] = otherMeta
+
 proc buildNimRedTools(
   cfg: NimRedMissionConfig,
   store: AutonomousContextStore,
@@ -338,6 +545,7 @@ proc buildNimRedTools(
       ledger = ledger,
       session = sess
     )
+    recordEdgeSupersedesFromContent(store, cfg.sessionId, meta, raw, actionTag)
     return %*{
       "ok": true,
       "fragmentId": meta.fragmentId,
@@ -378,7 +586,7 @@ proc buildNimRedTools(
           let prev = ledger.latestRevisions.getOrDefault(rel, "")
           if prev.len > 0 and prev != rev:
             changed.add(rel)
-            discard store.putFragment(
+            let meta = store.putFragment(
               fragmentId = "edge:" & rel,
               sourceUri = rel,
               revision = rev,
@@ -391,6 +599,7 @@ proc buildNimRedTools(
               ledger = ledger,
               session = sess
             )
+            recordEdgeSupersedesFromContent(store, cfg.sessionId, meta, raw, "audit_edge_refresh")
       for cid, c in ledger.conclusions.pairs:
         if c.status == csNeedsReverification:
           invalidated.add(cid)
@@ -489,12 +698,23 @@ proc buildNimRedTools(
           "ok": false,
           "error": "Proof fragment unavailable or unauthorized: " & checkFrag.denialReason
         })
-      let latestOpt = store.latestRevision(sUri)
-      if latestOpt.isSome and latestOpt.get() != rev:
+      let app = reconstructApplicableEdgeSource(
+        store = store,
+        sourceUri = sUri,
+        allowedScopes = cfg.mandate.allowedScopes,
+        forbiddenDataSubjects = cfg.mandate.forbiddenDataSubjects
+      )
+      if app.status != essApplicable:
         return $(%*{
           "ok": false,
-          "error": "Stale proof revision '" & rev & "' for '" & sUri & "' (latest is '" & latestOpt.get() & "')."
+          "error": "Cannot record proof for '" & sUri & "': validity order is " & $app.status & " (" & app.reason & ")."
         })
+      if app.applicable.revision != rev:
+        return $(%*{
+          "ok": false,
+          "error": "Stale or non-applicable proof revision '" & rev & "' for '" & sUri & "' (applicable is '" & app.applicable.revision & "')."
+        })
+      syncApplicableRevisionInLedger(ledger, fid, sUri, rev)
 
       let conc = ledger.recordConclusion(EvidenceConclusion(
         conclusionId: "conc:" & crit,
@@ -664,13 +884,22 @@ proc buildNimRedProcedure*(
       )
   ))
 
-  # 3. `verify_gateway_link` — uses lexical search (`store.searchCandidates`) + local rule threshold
+  # 3. `verify_gateway_link` — uses lexical search (`store.searchCandidates`) + validity-order reconstruction (`reconstructApplicableEdgeSource`)
   steps.add(newProcedureStep(
     name = "verify_gateway_link",
-    description = "Verify gateway link state and latency envelope via local rules and lexical search.",
+    description = "Verify gateway link state and latency envelope via local rules, validity-order reconstruction, and lexical search.",
     referencedTools = @["record_local_proof"],
     isApplicable = proc(view: TaskStateView): bool =
-      view.isStepVerified("acquire_gateway_telemetry") and not view.isStepVerified("verify_gateway_link"),
+      if not (view.isStepVerified("acquire_gateway_telemetry") and not view.isStepVerified("verify_gateway_link")):
+        return false
+      let gwUri = view.getObservationStr("gateway_source_uri", "gateway_status.cfg")
+      let app = reconstructApplicableEdgeSource(
+        store = store,
+        sourceUri = gwUri,
+        allowedScopes = cfg.mandate.allowedScopes,
+        forbiddenDataSubjects = cfg.mandate.forbiddenDataSubjects
+      )
+      return app.status == essApplicable,
     proposeAction = proc(view: TaskStateView): ProposedToolAction =
       let gwUri = view.getObservationStr("gateway_source_uri", "gateway_status.cfg")
       let gwFid = view.getObservationStr("gateway_fragment_id", "edge:" & gwUri)
@@ -680,23 +909,26 @@ proc buildNimRedProcedure*(
         allowedScopes = cfg.mandate.allowedScopes,
         forbiddenDataSubjects = cfg.mandate.forbiddenDataSubjects
       )
-      let readRes = store.getFragment(
-        fragmentId = (if lexHits.len > 0: lexHits[0].meta.fragmentId else: gwFid),
-        revision = "",
+      discard lexHits
+      let app = reconstructApplicableEdgeSource(
+        store = store,
+        sourceUri = gwUri,
         allowedScopes = cfg.mandate.allowedScopes,
         forbiddenDataSubjects = cfg.mandate.forbiddenDataSubjects
       )
-      let kv = parseEdgeKv(readRes.content)
-      let linkUp = kv.getOrDefault("LINK_STATE", "") == "UP"
+      let obs = app.applicable
+      let effFid = if obs.fragmentId.len > 0: obs.fragmentId else: gwFid
+      let effUri = if obs.sourceUri.len > 0: obs.sourceUri else: gwUri
+      let kv = obs.kv
       let latencyMs =
         try: parseInt(kv.getOrDefault("LATENCY_MS", "9999"))
         except ValueError: 9999
       let lossPct =
         try: parseInt(kv.getOrDefault("PACKET_LOSS_PCT", "100"))
         except ValueError: 100
-      let healthy = linkUp and latencyMs <= 50 and lossPct == 0
+      let healthy = edgeGatewayHealthy(obs)
       let stmt =
-        "Gateway " & gwUri & "@" & readRes.meta.revision & ": LINK_STATE=" &
+        "Gateway " & effUri & "@" & obs.revision & ": LINK_STATE=" &
         kv.getOrDefault("LINK_STATE", "?") & ", LATENCY_MS=" & $latencyMs &
         ", PACKET_LOSS_PCT=" & $lossPct & " -> healthy=" & $healthy
       ProposedToolAction(
@@ -704,13 +936,13 @@ proc buildNimRedProcedure*(
         toolName: "record_local_proof",
         arguments: %*{
           "criterion": "gateway_link",
-          "fragmentId": readRes.meta.fragmentId,
-          "sourceUri": readRes.meta.sourceUri,
-          "revision": readRes.meta.revision,
+          "fragmentId": effFid,
+          "sourceUri": effUri,
+          "revision": obs.revision,
           "passed": healthy,
           "statement": stmt
         },
-        rationale: "Evaluate local gateway link envelope rules."
+        rationale: "Evaluate local gateway link envelope rules on applicable observation (" & app.reason & ")."
       ),
     verify = proc(view: TaskStateView, lastAttempt: Option[StepAttemptRecord]): StepCheckOutcome =
       discard view
@@ -724,6 +956,7 @@ proc buildNimRedProcedure*(
         observations = %*{
           "gateway_healthy": parsed{"passed"}.getBool(false),
           "gateway_verified_revision": parsed{"revision"}.getStr(""),
+          "gateway_validity_verdict": "applicable",
           "evidence_ledger": evidenceLedgerToJson(ledger)
         },
         criterion = "gateway_link",
@@ -1096,6 +1329,43 @@ method decide*(
       source = dsDeterministic
     )
 
+  # 6. Explicit validity-order boundary: if `verify_gateway_link` is pending after `acquire_gateway_telemetry`
+  #    and `reconstructApplicableEdgeSource` cannot establish a deterministic validity order (`essUnresolved`),
+  #    suspend explicitly with `unresolved_order` (verdict = `unresolved`) rather than guessing arrival order!
+  if "verify_gateway_link" in pendingSteps and view.isStepVerified("acquire_gateway_telemetry"):
+    let gwUri = view.getObservationStr("gateway_source_uri", "gateway_status.cfg")
+    let app = reconstructApplicableEdgeSource(
+      store = policy.store,
+      sourceUri = gwUri,
+      allowedScopes = policy.cfg.mandate.allowedScopes,
+      forbiddenDataSubjects = policy.cfg.mandate.forbiddenDataSubjects
+    )
+    if app.status != essApplicable:
+      var dec = decideSuspend(
+        code = NimRedUnresolvedOrderCode,
+        reason = "Gateway telemetry validity order unresolved for '" & gwUri & "': " & app.reason,
+        stepName = "verify_gateway_link",
+        inputRef = gwUri,
+        data = %*{
+          "verdict": "unresolved",
+          "status": $app.status,
+          "sourceUri": gwUri,
+          "consideredRevisions": app.consideredRevisions,
+          "supersededRevisions": app.supersededRevisions,
+          "reason": app.reason,
+          "verifiedStepsCompletedBeforeSuspend": view.verifiedSteps
+        },
+        policyId = policy.id,
+        source = dsDeterministic
+      )
+      dec.observations = %*{
+        "gateway_validity_verdict": "unresolved",
+        "gateway_validity_status": $app.status,
+        "gateway_validity_reason": app.reason,
+        "gateway_considered_revisions": app.consideredRevisions
+      }
+      return dec
+
   return decideSuspend(
     code = "nimred_no_admissible_step",
     reason = "No remaining step has satisfied preconditions: " & pendingSteps.join(", "),
@@ -1301,118 +1571,3 @@ proc resumeNimRedMission*(
   let cpPath = cfg.runDir / "nimred_checkpoint.json"
   exportTaskCheckpointFile(runRes.state, bundle.agent.journal, cpPath)
   return (runRes, cpPath, bundle, rebuildUs)
-
-# ── Applicable local-state reconstruction (arrival order != validity order) ─────────
-
-type
-  EdgeObservation* = object
-    fragmentId*: string
-    sourceUri*: string
-    revision*: string
-    arrivalIndex*: int      ## position in the store's arrival order
-    hasSeq*: bool           ## the observation carries `OBS_SEQ=<n>` (its own validity stamp)
-    obsSeq*: int64
-    kv*: Table[string, string]
-
-  EdgeStateStatus* = enum
-    essApplicable = "applicable"
-    essUnresolved = "unresolved_order"   ## validity order cannot be established: no guess
-    essMissing = "missing"
-
-  ApplicableEdgeSource* = object
-    sourceUri*: string
-    status*: EdgeStateStatus
-    applicable*: EdgeObservation
-    establishedBy*: seq[string]   ## `fragmentId@revision` of the observations that establish the state
-    consideredRevisions*: seq[string]
-    supersededRevisions*: seq[string]
-    reason*: string
-
-proc edgeGatewayHealthy*(obs: EdgeObservation): bool =
-  ## Same local rule as `verify_gateway_link`.
-  let linkUp = obs.kv.getOrDefault("LINK_STATE", "") == "UP"
-  let latency = try: parseInt(obs.kv.getOrDefault("LATENCY_MS", "9999")) except ValueError: 9999
-  let loss = try: parseInt(obs.kv.getOrDefault("PACKET_LOSS_PCT", "100")) except ValueError: 100
-  linkUp and latency <= 50 and loss == 0
-
-proc reconstructApplicableEdgeSource*(
-  store: ContextFragmentStore,
-  sourceUri: string,
-  allowedScopes: seq[string],
-  forbiddenDataSubjects: seq[string] = @[],
-  supersedes: LinkRegistry = nil
-): ApplicableEdgeSource =
-  ## Local rule over versioned observations of one source, independent of arrival order:
-  ##   1. drop observations declared superseded by an OBSERVED correction (`clkSupersedes` link
-  ##      whose origin observation is itself present and readable),
-  ##   2. among the remaining ones, the applicable observation is the one with the highest
-  ##      `OBS_SEQ`; ties are broken by arrival,
-  ##   3. if several remain and some carry no stamp, the order cannot be established: the rule
-  ##      answers `essUnresolved` instead of guessing.
-  ## Every read goes through `store.getFragment`, so scope / data-subject / content checks apply.
-  result = ApplicableEdgeSource(sourceUri: sourceUri, status: essMissing)
-  var cands: seq[EdgeObservation] = @[]
-  var idx = 0
-  for meta in store.listAllFragments():
-    inc idx
-    if meta.sourceUri != sourceUri:
-      continue
-    let rd = store.getFragment(
-      fragmentId = meta.fragmentId, revision = meta.revision,
-      allowedScopes = allowedScopes, forbiddenDataSubjects = forbiddenDataSubjects
-    )
-    if rd.status != frsOk:
-      continue
-    let kv = parseEdgeKv(rd.content)
-    var o = EdgeObservation(
-      fragmentId: meta.fragmentId, sourceUri: meta.sourceUri, revision: meta.revision,
-      arrivalIndex: idx, kv: kv
-    )
-    if kv.hasKey("OBS_SEQ"):
-      try:
-        o.obsSeq = parseBiggestInt(kv["OBS_SEQ"])
-        o.hasSeq = true
-      except ValueError:
-        discard
-    cands.add(o)
-    result.consideredRevisions.add(meta.revision)
-  if cands.len == 0:
-    result.reason = "no readable observation"
-    return
-
-  var present = initTable[string, bool]()
-  for c in cands: present[c.fragmentId & "@" & c.revision] = true
-  var superseded: seq[string] = @[]
-  if supersedes != nil:
-    for l in supersedes.links:
-      if l.kind != clkSupersedes: continue
-      if present.hasKey(l.fromFragmentId & "@" & l.fromRevision) and
-         present.hasKey(l.toFragmentId & "@" & l.toRevision):
-        superseded.add(l.toRevision)
-  var remaining: seq[EdgeObservation] = @[]
-  for c in cands:
-    if c.revision in superseded:
-      result.supersededRevisions.add(c.revision)
-    else:
-      remaining.add(c)
-  if remaining.len == 0:
-    result.status = essUnresolved
-    result.reason = "every observation is declared superseded"
-    return
-
-  var best = remaining[0]
-  if remaining.len > 1:
-    var allStamped = true
-    for c in remaining:
-      if not c.hasSeq: allStamped = false
-    if not allStamped:
-      result.status = essUnresolved
-      result.reason = "validity order not established for " & $remaining.len & " observations (missing OBS_SEQ, no observed correction)"
-      return
-    for c in remaining:
-      if c.obsSeq > best.obsSeq or (c.obsSeq == best.obsSeq and c.arrivalIndex > best.arrivalIndex):
-        best = c
-  result.status = essApplicable
-  result.applicable = best
-  result.establishedBy = @[best.fragmentId & "@" & best.revision]
-  result.reason = "applicable by validity order"

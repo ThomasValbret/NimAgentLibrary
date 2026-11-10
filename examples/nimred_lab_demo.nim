@@ -130,7 +130,8 @@ proc main() =
     "SENSOR_ROLE=mirror_gateway\n" &
     "LINK_STATE=UP\n" &
     "LATENCY_MS=92\n" &
-    "PACKET_LOSS_PCT=0\n"
+    "PACKET_LOSS_PCT=0\n" &
+    "OBS_SEQ=2\n"
   )
 
   let cpFile = p1Json["checkpointPath"].getStr()

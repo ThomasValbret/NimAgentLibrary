@@ -141,13 +141,14 @@ Profiles worth naming (documentation only, no new API): **evidence** (Deep: `sel
 - **Lot 1 — Targeted Passages for Deep (`fix/context-selection-deep`)**: Integrates `src/nimagent/context/passages.nim`, `DecisionContextRequest.selectionPolicy`, and `DeepTaskConfig.selectionPolicy` (default `head_window`, explicit `targeted_passages`), plus exact required-range coverage (`20..39` + `25..44` preserves `40..44`) and explicit missing-range / post-compaction manifest reporting (`tests/test_context_selection_deep.nim`).
 - **Lot 2 — Code Zero Experience Cards (`feat/code-zero-experience-cards`)**: Integrates `src/nimagent/context/experience.nim` and `CodeZeroTaskConfig.experienceDir` with per-decision applicability re-evaluation (file revisions + validation command digests) and strict mandate-scope visibility filtering (`tests/test_code_zero_experience_cards.nim`).
 - **Lot 3 — Bounded Relation Traversal (`feat/context-relations`)**: Integrates `src/nimagent/context/relations.nim` and hop-by-hop scope/data-subject/revision enforcement in `assembleDecisionContext`, halting traversal on forbidden targets or forbidden intermediates with zero metadata leakage (`tests/test_context_relations.nim`).
-- **Lot 4 — NimRed Lab Validity Ordering (`feat/nimred-validity-order`)**: Integrates `reconstructApplicableEdgeSource` directly into the real `verify_gateway_link` mission step and `NimRedLocalPolicy.decide` (`runNimRedMission` + `resumeNimRedMission`), ordering stamped observations by `OBS_SEQ`, suspending explicitly (`local_observation_order_unresolved`) when validity order is indeterminate, and supporting `supersedes` links under Lot 3's admissibility checks (`tests/test_nimred_validity_order.nim`).
+- **Lot 4 — NimRed Lab Validity Ordering (`feat/nimred-validity-order`)**: Integrates `reconstructApplicableEdgeSource` directly into the real `verify_gateway_link` mission step, `record_local_proof`, and `NimRedLocalPolicy.decide` (`runNimRedMission` + `resumeNimRedMission` across storage close/reopen), ordering stamped observations by `OBS_SEQ`, suspending explicitly (`code = "unresolved_order"`, `verdict = "unresolved"`) when validity order is indeterminate, and supporting `supersedes` (`clkSupersedes` / `SUPERSEDES_REVISION`) under Lot 3's scope and data-subject admissibility checks with zero SQL, zero network, and zero LLM (`tests/test_nimred_validity_order.nim`).
 
 ```bash
 export PATH=<nim-2.4.0>/bin:$PATH
 nim c -d:ssl --path:src -r tests/test_context_selection_deep.nim                           # Lot 1 suite
 nim c -d:ssl --path:src -r tests/test_code_zero_experience_cards.nim                       # Lot 2 suite
 nim c -d:ssl --path:src -r tests/test_context_relations.nim                                # Lot 3 suite
+nim c -d:ssl --path:src -r tests/test_nimred_validity_order.nim                            # Lot 4 suite
 nimble test -Y && nimble examples -Y
 ```
 

@@ -92,7 +92,8 @@ suite "NimRed Simulated Lab — Autonomous No-SQL Profile, Competence Boundary &
       "SENSOR_ROLE=mirror_gateway\n" &
       "LINK_STATE=UP\n" &
       "LATENCY_MS=95\n" &
-      "PACKET_LOSS_PCT=0\n"
+      "PACKET_LOSS_PCT=0\n" &
+      "OBS_SEQ=2\n"
     )
 
     # Resume with unavailable provider: cumulative budget preserved, `verify_firewall_policy` NOT re-run,
