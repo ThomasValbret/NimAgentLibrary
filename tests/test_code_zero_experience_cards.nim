@@ -17,7 +17,7 @@ import nimagent
 import nimagent/utils/async_compat
 import nimagent/messages
 import nimagent/providers/base
-import nimagent/context/[evidence, store_contract, task_assembler, experience]
+import nimagent/context/[task_assembler, experience]
 import nimagent/codezero
 import nimagent/core/[procedure, task_runtime]
 

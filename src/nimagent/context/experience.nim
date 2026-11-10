@@ -2,21 +2,27 @@
 ## =================================================================
 ## A card records ONE verified trial: the repository identity, the base revision, the symptom as
 ## observed by the runtime (failing test output), the trial (compact diff summary + hash), the
-## verified outcome and the applicability conditions (revision of every file the verdict depended
-## on). Cards are derived from verifiable traces only - never from agent hypotheses - and live as
-## ordinary fragments (scope `experience`) in an `AutonomousContextStore` backed by a repo-level
-## `StorageBackend`, so they are versioned, scope-checked and rebuildable like any other fragment.
+## verified outcome and the applicability conditions (revision of every file and digest of every
+## validation command the verdict depended on). Cards are derived from verifiable traces only -
+## never from agent hypotheses - and live as ordinary fragments (scope `experience`) in an
+## `AutonomousContextStore` backed by a repo-level `StorageBackend`, so they are versioned,
+## scope-checked and rebuildable like any other fragment.
 ##
-## Applicability is computed by the runtime at read time against the CURRENT checkout:
-##   APPLICABLE            same repository, every file revision recorded in the card is unchanged
-##   OBSOLETE_REVALIDATE   same repository but a file the verdict depended on changed
-##   FOREIGN_REPO          another repository (never shown)
-## A card tells where to look and what already failed; the proof stays the test result it cites.
-##
-## Handoff: a bounded, versioned (schema + content hashes), read-only bundle of cards; the recipient
-## re-reads it under ITS OWN scopes and re-assesses applicability on ITS checkout.
+## Visibility (right to see a card) is strictly separated from applicability (right to rely on its
+## prior verdict):
+##   - Visibility: every source file referenced by the card (`files_at_trial`, diff headers, and
+##     diagnostic text) must be verifiable and authorized by the recipient's current mandate
+##     (`modifiableFiles`, `readableFiles`, `readablePrefixes`). Unverifiable or out-of-mandate
+##     cards are discarded before context assembly or handoff delivery.
+##   - Applicability: computed live by the runtime at each decision projection against the CURRENT
+##     checkout, dependencies, and validation commands:
+##       APPLICABLE            same repository, every recorded file revision and validation command
+##                             digest is unchanged and verified
+##       OBSOLETE_REVALIDATE   same repository, but a file, dependency, or validation command
+##                             changed (or cannot be verified with certainty)
+##       FOREIGN_REPO          another repository (never shown)
 
-import std/[algorithm, json, options, os, sets, strutils, tables, times]
+import std/[algorithm, json, options, os, sets, strutils, tables]
 import ../storage/backend
 import ./evidence
 import ./store_contract
@@ -33,17 +39,22 @@ type
     path*: string
     revision*: string
 
+  CardCommandRef* = object
+    commandId*: string
+    digest*: string
+
   ExperienceCard* = object
     cardId*: string
     repoId*: string
     baseCommit*: string
     sessionId*: string
-    symptom*: string            ## failing-output headline observed by the runtime
-    errorSignals*: seq[string]  ## exact markers (e.g. expected failure marker of the targeted test)
-    files*: seq[CardFileRef]    ## applicability conditions
-    attemptSummary*: string     ## compact `---`/`+++`/`+`/`-` lines of the rejected diff
+    symptom*: string               ## failing-output headline observed by the runtime (mandate-sanitized)
+    errorSignals*: seq[string]     ## exact markers (e.g. expected failure marker of the targeted test)
+    files*: seq[CardFileRef]       ## file revision applicability conditions (mandate-authorized)
+    commands*: seq[CardCommandRef] ## validation command digests the verdict depended on
+    attemptSummary*: string        ## compact `---`/`+++`/`+`/`-` lines of the rejected diff
     attemptSha256*: string
-    result*: string             ## verified outcome, e.g. "FAILED validation (targeted=false, suite=true): ..."
+    result*: string                ## verified outcome, e.g. "FAILED validation (targeted=false, suite=true): ..."
     testedFingerprint*: string
     createdAtMs*: int64
 
@@ -72,6 +83,141 @@ proc bounded(s: string, n: int): string =
   let t = s.strip().replace("\n", " ")
   if t.len > n: t[0 ..< n] & "..." else: t
 
+proc normalizeCardRelPath*(raw: string): string =
+  var s = raw.strip().replace('\\', '/')
+  while s.startsWith("./"):
+    s = s[2 .. ^1]
+  while s.len > 1 and s.endsWith("/"):
+    s = s[0 ..< s.len - 1]
+  var parts: seq[string] = @[]
+  for p in s.split('/'):
+    if p.len == 0 or p == ".":
+      continue
+    parts.add(p)
+  parts.join("/")
+
+proc hasUnsafeCardRelPath*(raw: string): bool =
+  let s = raw.strip().replace('\\', '/')
+  if s.len == 0 or s.startsWith("/"):
+    return true
+  for p in s.split('/'):
+    if p == "..":
+      return true
+  false
+
+proc isPathAllowedByMandate*(
+  relPath: string,
+  allowedFiles: openArray[string],
+  allowedPrefixes: openArray[string] = []
+): bool =
+  if hasUnsafeCardRelPath(relPath):
+    return false
+  let norm = normalizeCardRelPath(relPath)
+  if norm.len == 0:
+    return false
+  for af in allowedFiles:
+    if normalizeCardRelPath(af) == norm:
+      return true
+  for ap in allowedPrefixes:
+    let np = normalizeCardRelPath(ap)
+    if np == "." or norm == np or norm.startsWith(np & "/"):
+      return true
+  false
+
+proc extractPathTokensFromText(text: string): seq[string] =
+  for rawTok in text.splitWhitespace():
+    var tok = rawTok.strip(chars = {'\'', '"', '`', ',', ';', ':', '[', ']', '{', '}'})
+    let paren = tok.find('(')
+    if paren > 0:
+      tok = tok[0 ..< paren]
+    if tok.startsWith("a/") or tok.startsWith("b/"):
+      tok = tok[2 .. ^1]
+    if tok.endsWith(".nim") or tok.endsWith(".nims") or tok.endsWith(".cfg"):
+      if tok notin result:
+        result.add(tok)
+
+proc extractCardReferencedPaths*(c: ExperienceCard): tuple[verifiable: bool, paths: seq[string]] =
+  ## Extracts every file path associated with a card (`files_at_trial`, diff headers in
+  ## `attempt_summary`, and source path tokens in `symptom`/`result`).
+  ## If the card has no recorded files or contains unverifiable/unsafe path references,
+  ## returns `verifiable = false` so the caller discards the card.
+  if c.files.len == 0 or c.attemptSummary.strip().len == 0:
+    return (false, @[])
+  var paths: seq[string] = @[]
+  for f in c.files:
+    if f.revision.strip().len == 0 or hasUnsafeCardRelPath(f.path):
+      return (false, @[])
+    let norm = normalizeCardRelPath(f.path)
+    if norm.len == 0:
+      return (false, @[])
+    if norm notin paths:
+      paths.add(norm)
+
+  for ln in c.attemptSummary.splitLines():
+    let s = ln.strip()
+    var rawHeader = ""
+    if s.startsWith("--- "):
+      rawHeader = s[4 .. ^1].strip()
+    elif s.startsWith("+++ "):
+      rawHeader = s[4 .. ^1].strip()
+    if rawHeader.len > 0:
+      let tabIdx = rawHeader.find('\t')
+      if tabIdx > 0:
+        rawHeader = rawHeader[0 ..< tabIdx].strip()
+      if rawHeader == "/dev/null":
+        continue
+      if rawHeader.startsWith("a/") or rawHeader.startsWith("b/"):
+        rawHeader = rawHeader[2 .. ^1]
+      if hasUnsafeCardRelPath(rawHeader):
+        return (false, @[])
+      let normH = normalizeCardRelPath(rawHeader)
+      if normH.len == 0:
+        return (false, @[])
+      if normH notin paths:
+        paths.add(normH)
+
+  for tok in extractPathTokensFromText(c.symptom & "\n" & c.result & "\n" & c.attemptSummary):
+    if tok.startsWith("/"):
+      # Absolute host paths in symptom/result are unverifiable unless their suffix matches a declared card file
+      var matchedDeclared = false
+      for kp in paths:
+        if tok.endsWith("/" & kp):
+          matchedDeclared = true
+          break
+      if not matchedDeclared:
+        return (false, @[])
+    else:
+      if hasUnsafeCardRelPath(tok):
+        return (false, @[])
+      let normTok = normalizeCardRelPath(tok)
+      var matchedDeclared = false
+      for kp in paths:
+        if kp == normTok or kp.endsWith("/" & normTok):
+          matchedDeclared = true
+          break
+      if not matchedDeclared:
+        paths.add(normTok)
+
+  (true, paths)
+
+proc isCardAuthorizedForMandate*(
+  c: ExperienceCard,
+  allowedFiles: openArray[string] = [],
+  allowedPrefixes: openArray[string] = [],
+  enforceMandate: bool = false
+): bool =
+  ## Separates the right to SEE a card from the right to rely on its verdict.
+  ## A card may enter a decision context or handoff only if its sources are verifiable and every
+  ## file it references is authorized by the recipient's mandate (`allowedFiles` / `allowedPrefixes`).
+  let (verifiable, paths) = extractCardReferencedPaths(c)
+  if not verifiable or paths.len == 0:
+    return false
+  if enforceMandate or allowedFiles.len > 0 or allowedPrefixes.len > 0:
+    for p in paths:
+      if not isPathAllowedByMandate(p, allowedFiles, allowedPrefixes):
+        return false
+  true
+
 proc experienceRepoId*(canonicalRepoPath: string): string =
   ## Stable repository identity used to scope cards (hash of the canonical repository path).
   computeContentSha256("repo:" & canonicalRepoPath.strip())[0 ..< 16]
@@ -93,6 +239,10 @@ proc cardToText*(c: ExperienceCard): string =
   ]
   for f in c.files:
     lines.add("  - " & f.path & " revision=" & f.revision)
+  if c.commands.len > 0:
+    lines.add("validation_commands:")
+    for cmd in c.commands:
+      lines.add("  - " & cmd.commandId & " digest=" & cmd.digest)
   lines.add("attempt_sha256: " & c.attemptSha256)
   lines.add("attempt_summary:")
   var n = 0
@@ -104,12 +254,13 @@ proc cardToText*(c: ExperienceCard): string =
   lines.add("result: " & bounded(c.result, MaxCardFieldChars))
   lines.add("tested_fingerprint: " & c.testedFingerprint)
   lines.add("created_at_ms: " & $c.createdAtMs)
-  lines.add("applicability: valid only while every file listed above keeps its listed revision")
+  lines.add("applicability: valid only while every file and validation command listed above keeps its listed revision/digest")
   lines.join("\n") & "\n"
 
 proc cardFromText*(text: string): Option[ExperienceCard] =
   var c = ExperienceCard()
   var inFiles = false
+  var inCommands = false
   var inAttempt = false
   var attempt: seq[string] = @[]
   for raw in text.splitLines():
@@ -119,17 +270,37 @@ proc cardFromText*(text: string): Option[ExperienceCard] =
       let rest = raw["origin: runtime-observed trace of session ".len .. ^1]
       let semi = rest.find(';')
       c.sessionId = (if semi > 0: rest[0 ..< semi] else: rest).strip()
-    elif raw.startsWith("repo: "): c.repoId = raw[6 .. ^1].strip(); inFiles = false; inAttempt = false
+    elif raw.startsWith("repo: "):
+      c.repoId = raw[6 .. ^1].strip()
+      inFiles = false
+      inCommands = false
+      inAttempt = false
     elif raw.startsWith("base_commit: "): c.baseCommit = raw[13 .. ^1].strip()
     elif raw.startsWith("symptom: "): c.symptom = raw[9 .. ^1].strip()
     elif raw.startsWith("error_signals: "):
       for p in raw[15 .. ^1].split(';'):
         if p.strip().len > 0: c.errorSignals.add(p.strip())
-    elif raw.startsWith("files_at_trial:"): inFiles = true; inAttempt = false
+    elif raw.startsWith("files_at_trial:"):
+      inFiles = true
+      inCommands = false
+      inAttempt = false
+    elif raw.startsWith("validation_commands:"):
+      inCommands = true
+      inFiles = false
+      inAttempt = false
     elif raw.startsWith("attempt_sha256: "):
-      c.attemptSha256 = raw[16 .. ^1].strip(); inFiles = false
-    elif raw.startsWith("attempt_summary:"): inAttempt = true; inFiles = false
-    elif raw.startsWith("result: "): c.result = raw[8 .. ^1].strip(); inAttempt = false
+      c.attemptSha256 = raw[16 .. ^1].strip()
+      inFiles = false
+      inCommands = false
+    elif raw.startsWith("attempt_summary:"):
+      inAttempt = true
+      inFiles = false
+      inCommands = false
+    elif raw.startsWith("result: "):
+      c.result = raw[8 .. ^1].strip()
+      inAttempt = false
+      inFiles = false
+      inCommands = false
     elif raw.startsWith("tested_fingerprint: "): c.testedFingerprint = raw[20 .. ^1].strip()
     elif raw.startsWith("created_at_ms: "):
       try: c.createdAtMs = parseBiggestInt(raw[15 .. ^1].strip())
@@ -139,6 +310,11 @@ proc cardFromText*(text: string): Option[ExperienceCard] =
       let rp = body.rfind(" revision=")
       if rp > 0:
         c.files.add(CardFileRef(path: body[0 ..< rp].strip(), revision: body[rp + 10 .. ^1].strip()))
+    elif inCommands and raw.startsWith("  - "):
+      let body = raw[4 .. ^1]
+      let dp = body.rfind(" digest=")
+      if dp > 0:
+        c.commands.add(CardCommandRef(commandId: body[0 ..< dp].strip(), digest: body[dp + 8 .. ^1].strip()))
     elif inAttempt and raw.startsWith("  | "):
       attempt.add(raw[4 .. ^1])
   c.attemptSummary = attempt.join("\n")
@@ -149,19 +325,61 @@ proc cardFromText*(text: string): Option[ExperienceCard] =
 proc assessCard*(
   c: ExperienceCard,
   repoId: string,
-  currentFiles: Table[string, string]   # path -> current revision in the CURRENT checkout
+  currentFiles: Table[string, string],   # path -> current revision in the CURRENT checkout
+  currentCommands: Table[string, string] = initTable[string, string]() # commandId -> current validation digest
 ): CardAssessment =
+  ## Evaluates whether a card's prior verdict is still applicable or must be revalidated.
+  ## If any file dependency, validation command, or source revision is missing, changed, or
+  ## uncertain, returns `caObsolete` (`OBSOLETE_REVALIDATE`).
   if c.repoId != repoId:
     return CardAssessment(status: caForeignRepo, reasons: @["card belongs to another repository"])
+  if c.files.len == 0:
+    return CardAssessment(
+      status: caObsolete,
+      reasons: @["card records no file revisions; applicability uncertain"]
+    )
   var changed: seq[string] = @[]
   for f in c.files:
-    if not currentFiles.hasKey(f.path):
+    if f.path.strip().len == 0 or f.revision.strip().len == 0 or not currentFiles.hasKey(f.path) or
+       currentFiles[f.path].strip().len == 0:
       changed.add(f.path & " (missing now; card revision " & f.revision & ")")
     elif currentFiles[f.path] != f.revision:
       changed.add(f.path & " (card revision " & f.revision & ", current " & currentFiles[f.path] & ")")
-  if changed.len > 0:
-    return CardAssessment(status: caObsolete, reasons: @["file(s) the verdict depended on changed: " & changed.join("; ")])
-  CardAssessment(status: caApplicable, reasons: @["all " & $c.files.len & " recorded file revision(s) unchanged"])
+
+  var cmdChanged: seq[string] = @[]
+  if c.commands.len > 0 or currentCommands.len > 0:
+    if c.commands.len > 0 and currentCommands.len == 0:
+      cmdChanged.add("current validation commands not provided; cannot verify " & $c.commands.len & " recorded command(s)")
+    elif c.commands.len == 0 and currentCommands.len > 0:
+      cmdChanged.add("card records no validation command digests while current mandate defines " & $currentCommands.len)
+    else:
+      for cmd in c.commands:
+        if cmd.commandId.strip().len == 0 or cmd.digest.strip().len == 0 or
+           not currentCommands.hasKey(cmd.commandId):
+          cmdChanged.add(cmd.commandId & " (missing now; card digest " & cmd.digest & ")")
+        elif currentCommands[cmd.commandId] != cmd.digest:
+          cmdChanged.add(cmd.commandId & " (card digest " & cmd.digest & ", current " & currentCommands[cmd.commandId] & ")")
+      for curId in currentCommands.keys:
+        var found = false
+        for cmd in c.commands:
+          if cmd.commandId == curId:
+            found = true
+            break
+        if not found:
+          cmdChanged.add(curId & " (new validation command not present at trial)")
+
+  if changed.len > 0 or cmdChanged.len > 0:
+    var reasons: seq[string] = @[]
+    if changed.len > 0:
+      reasons.add("file(s) the verdict depended on changed: " & changed.join("; "))
+    if cmdChanged.len > 0:
+      reasons.add("validation command(s) changed: " & cmdChanged.join("; "))
+    return CardAssessment(status: caObsolete, reasons: reasons)
+
+  var okReasons = @["all " & $c.files.len & " recorded file revision(s) unchanged"]
+  if c.commands.len > 0:
+    okReasons.add("all " & $c.commands.len & " validation command digest(s) unchanged")
+  CardAssessment(status: caApplicable, reasons: okReasons)
 
 # ── Store ───────────────────────────────────────────────────────────────────────
 
@@ -204,10 +422,16 @@ proc retrieveExperience*(
   errorSignals: seq[string],
   lexicalTerms: string,
   currentFiles: Table[string, string],
-  limit: int = 3
+  limit: int = 3,
+  currentCommands: Table[string, string] = initTable[string, string](),
+  allowedFiles: seq[string] = @[],
+  allowedPrefixes: seq[string] = @[],
+  enforceMandate: bool = false
 ): seq[RetrievedCard] =
   ## Exact signals (error markers, file paths) and lexical terms select cards; the runtime then
-  ## assesses each one against the current checkout. Foreign-repository cards are dropped.
+  ## verifies mandate visibility (`isCardAuthorizedForMandate`) and assesses applicability live
+  ## against the current checkout and validation commands. Foreign-repo, unverifiable, and
+  ## out-of-mandate cards are dropped before returning.
   let hits = es.store.searchCandidates(
     query = ContextSearchQuery(
       exactPaths: @[], errorSignals: errorSignals, symbols: exactPaths,
@@ -223,9 +447,12 @@ proc retrieveExperience*(
     if rd.status != frsOk: continue
     let cOpt = cardFromText(rd.content)
     if cOpt.isNone: continue
-    let a = assessCard(cOpt.get(), repoId, currentFiles)
+    let card = cOpt.get()
+    if not isCardAuthorizedForMandate(card, allowedFiles, allowedPrefixes, enforceMandate):
+      continue
+    let a = assessCard(card, repoId, currentFiles, currentCommands)
     if a.status == caForeignRepo: continue
-    result.add(RetrievedCard(card: cOpt.get(), assessment: a, score: h.score, matchReason: h.matchReason))
+    result.add(RetrievedCard(card: card, assessment: a, score: h.score, matchReason: h.matchReason))
   result.sort(proc(a, b: RetrievedCard): int =
     # applicable first, then by score
     let sa = if a.assessment.status == caApplicable: 0 else: 1
@@ -261,15 +488,20 @@ proc exportExperienceHandoff*(
   es: ExperienceStore,
   cardIds: seq[string],
   maxCards: int = 5,
-  maxBytes: int = 12_000
+  maxBytes: int = 12_000,
+  allowedFiles: seq[string] = @[],
+  allowedPrefixes: seq[string] = @[],
+  enforceMandate: bool = false
 ): JsonNode =
-  ## Versioned, bounded, read-only snapshot. Contains only card text + hashes; no store handles.
+  ## Versioned, bounded, read-only snapshot. Contains only verifiable card text + hashes; no store handles.
   var arr = newJArray()
   var total = 0
   var wanted = initHashSet[string]()
   for id in cardIds: wanted.incl(id)
   for c in es.listExperienceCards():
     if wanted.len > 0 and c.cardId notin wanted: continue
+    if not isCardAuthorizedForMandate(c, allowedFiles, allowedPrefixes, enforceMandate):
+      continue
     let text = cardToText(c)
     if arr.len >= maxCards or total + text.len > maxBytes: break
     total += text.len
@@ -285,10 +517,15 @@ proc readExperienceHandoff*(
   bundle: JsonNode,
   recipientScopes: seq[string],
   recipientRepoId: string,
-  currentFiles: Table[string, string]
+  currentFiles: Table[string, string],
+  currentCommands: Table[string, string] = initTable[string, string](),
+  allowedFiles: seq[string] = @[],
+  allowedPrefixes: seq[string] = @[],
+  enforceMandate: bool = false
 ): tuple[ok: bool, error: string, cards: seq[RetrievedCard]] =
   ## The recipient reads under ITS OWN rights: without the `experience` scope nothing is returned;
-  ## hashes are verified; applicability is re-assessed on the recipient's checkout.
+  ## hashes are verified; cards with unverifiable or out-of-mandate sources are discarded;
+  ## applicability is re-assessed on the recipient's checkout and validation commands.
   if bundle == nil or bundle.kind != JObject or bundle{"schemaVersion"}.getInt(0) != ExperienceSchemaVersion or
      bundle{"kind"}.getStr("") != "experience_handoff":
     return (false, "unsupported handoff schema/kind", @[])
@@ -309,7 +546,10 @@ proc readExperienceHandoff*(
   for it in bundle{"cards"}:
     let cOpt = cardFromText(it{"text"}.getStr(""))
     if cOpt.isNone: continue
-    let a = assessCard(cOpt.get(), recipientRepoId, currentFiles)
+    let card = cOpt.get()
+    if not isCardAuthorizedForMandate(card, allowedFiles, allowedPrefixes, enforceMandate):
+      continue
+    let a = assessCard(card, recipientRepoId, currentFiles, currentCommands)
     if a.status == caForeignRepo: continue
-    cards.add(RetrievedCard(card: cOpt.get(), assessment: a, matchReason: "handoff"))
+    cards.add(RetrievedCard(card: card, assessment: a, matchReason: "handoff"))
   (true, "", cards)

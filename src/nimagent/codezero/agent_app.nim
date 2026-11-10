@@ -15,7 +15,7 @@
 ## 8. `deliver_report`    — Compares current vs tested source fingerprint and delivers exact
 ##                          diff + validation proofs (preserving diff on red test -> `bcsFailed`)
 
-import std/[os, json, strutils, options, tables, sets]
+import std/[os, json, strutils, options, tables, sets, algorithm]
 when defined(posix):
   import std/posix
 import ../utils/async_compat
@@ -60,8 +60,6 @@ type
     session*: Session
     maxContextTokens*: int
     experienceDir*: string ## repo-level card store ("" = off)
-    experienceCache*: seq[RetrievedCard]
-    experienceLoaded*: bool
 
   CodeZeroRunOutcome* = object
     taskResult*: TaskRunResult
@@ -2585,22 +2583,120 @@ proc compactRejectedDiffSummary(rawDiff: string): string =
   rawDiff.strip()
 
 proc codeZeroExperiencePaths(mandate: CodeZeroMandate): seq[string] =
-  ## Files the verdict of a trial depends on: modifiable files, readable files and any existing
-  ## worktree file named by an approved test command (the tests themselves).
+  ## Files authorized by the current mandate (`modifiableFiles`, `readableFiles`, and tracked files
+  ## under `readablePrefixes`) whose revisions govern trial applicability.
+  ## Files outside the mandate (e.g. unexposed regression test scripts) are NEVER listed here so
+  ## no out-of-mandate file reference can enter the card or prompt; their revisions are folded into
+  ## the opaque `validation_commands` digests instead.
   var seen = initHashSet[string]()
-  proc addPath(acc: var seq[string], seen: var HashSet[string], rel: string) =
+  proc addAuthorizedPath(acc: var seq[string], seen: var HashSet[string], mandate: CodeZeroMandate, rel: string) =
     let norm = normalizeRepoRelPath(rel)
-    if norm.len > 0 and not hasUnsafeRepoRelSegments(norm) and norm notin seen:
+    if norm.len == 0 or hasUnsafeRepoRelSegments(norm) or norm in seen:
+      return
+    if isRepoPathModifiable(mandate, norm) or isRepoPathReadable(mandate, norm).allowed:
       seen.incl(norm)
       acc.add(norm)
-  for f in mandate.modifiableFiles: addPath(result, seen, f)
-  for f in mandate.readableFiles: addPath(result, seen, f)
+  for f in mandate.modifiableFiles: addAuthorizedPath(result, seen, mandate, f)
+  for f in mandate.readableFiles: addAuthorizedPath(result, seen, mandate, f)
+  let enumFiles = enumerateAuthorizedTrackedFiles(mandate)
+  for f in enumFiles.modifiable: addAuthorizedPath(result, seen, mandate, f)
+  for f in enumFiles.readableOnly: addAuthorizedPath(result, seen, mandate, f)
+
+proc normalizeScratchPathsInArg(raw: string, mandate: CodeZeroMandate): string =
+  result = raw
+  if mandate.buildRootPath.len > 0:
+    result = result.replace(mandate.buildRootPath, "<BUILD_ROOT>")
   if mandate.worktreePath.len > 0:
-    for cmd in mandate.approvedCommands:
-      for a in cmd.args:
-        if a.endsWith(".nim") and not a.startsWith("-") and not hasUnsafeRepoRelSegments(a) and
-           fileExists(mandate.worktreePath / a):
-          addPath(result, seen, a)
+    result = result.replace(mandate.worktreePath, "<WORKTREE>")
+  if mandate.runDir.len > 0:
+    result = result.replace(mandate.runDir, "<RUN_DIR>")
+
+proc codeZeroValidationCommandDigest(cmd: ApprovedCommandSpec, mandate: CodeZeroMandate): string =
+  ## Computes an opaque digest for a validation command (`ApprovedCommandSpec`) normalized across
+  ## scratch directories (`buildRootPath`, `worktreePath`, `runDir`), plus the content digest of any
+  ## worktree script/test file referenced in `cmd.args`.
+  var envSorted = cmd.envAllowlist
+  envSorted.sort()
+  var normArgs = newJArray()
+  var argFileRevs = newJArray()
+  for a in cmd.args:
+    normArgs.add(%normalizeScratchPathsInArg(a, mandate))
+    if mandate.worktreePath.len > 0 and not a.startsWith("-") and not hasUnsafeRepoRelSegments(a):
+      let normRel = normalizeRepoRelPath(a)
+      let full = mandate.worktreePath / normRel
+      if normRel.len > 0 and fileExists(full) and not symlinkExists(full):
+        argFileRevs.add(%*{
+          "path": normRel,
+          "rev": sha256Hex(readFile(full))[0 ..< 16]
+        })
+  let canonical = %*{
+    "commandId": cmd.commandId,
+    "role": $cmd.role,
+    "executable": normalizeScratchPathsInArg(cmd.executable, mandate),
+    "args": normArgs,
+    "argFileRevs": argFileRevs,
+    "workingDirRel": normalizeRepoRelPath(cmd.workingDirRel),
+    "timeoutMs": cmd.timeoutMs,
+    "envAllowlist": envSorted,
+    "expectedFailureMarker": cmd.expectedFailureMarker
+  }
+  sha256Hex($canonical)[0 ..< 16]
+
+proc codeZeroCurrentCommandDigests(mandate: CodeZeroMandate): Table[string, string] =
+  result = initTable[string, string]()
+  for cmd in mandate.approvedCommands:
+    if cmd.commandId.strip().len > 0:
+      result[cmd.commandId] = codeZeroValidationCommandDigest(cmd, mandate)
+
+proc sanitizeTextForMandate(raw: string, mandate: CodeZeroMandate): string =
+  ## Strips scratch host prefixes and redacts any source path/filename token not authorized by
+  ## `mandate` so out-of-mandate paths (such as unexposed suite files) never enter a card or prompt.
+  var cleaned = raw
+  for pref in [mandate.worktreePath, mandate.repoPath, mandate.buildRootPath, mandate.runDir]:
+    if pref.len > 0:
+      cleaned = cleaned.replace(pref & "/", "")
+      cleaned = cleaned.replace(pref, "")
+  let authPaths = codeZeroExperiencePaths(mandate)
+  var outTokens: seq[string] = @[]
+  for rawTok in cleaned.splitWhitespace():
+    var core = rawTok.strip(chars = {'\'', '"', '`', ',', ';', ':', '[', ']', '{', '}'})
+    var suffix = ""
+    let paren = core.find('(')
+    if paren > 0:
+      suffix = core[paren .. ^1]
+      core = core[0 ..< paren]
+    if core.endsWith(".nim") or core.endsWith(".nims") or core.endsWith(".cfg"):
+      let normCore = normalizeRepoRelPath(core)
+      var allowed = false
+      if normCore.len > 0 and not hasUnsafeRepoRelSegments(normCore):
+        if isRepoPathModifiable(mandate, normCore) or isRepoPathReadable(mandate, normCore).allowed:
+          allowed = true
+        else:
+          for ap in authPaths:
+            if ap == normCore or ap.endsWith("/" & normCore):
+              allowed = true
+              break
+      if not allowed:
+        outTokens.add("<redacted_validation_source>" & suffix)
+        continue
+    outTokens.add(rawTok)
+  outTokens.join(" ")
+
+proc isCardAuthorizedByCodeZeroMandate(c: ExperienceCard, mandate: CodeZeroMandate): bool =
+  let (verifiable, paths) = extractCardReferencedPaths(c)
+  if not verifiable or paths.len == 0:
+    return false
+  let authPaths = codeZeroExperiencePaths(mandate)
+  for p in paths:
+    var ok = isRepoPathModifiable(mandate, p) or isRepoPathReadable(mandate, p).allowed
+    if not ok:
+      for ap in authPaths:
+        if ap == p:
+          ok = true
+          break
+    if not ok:
+      return false
+  true
 
 proc codeZeroCurrentFileRevisions(mandate: CodeZeroMandate): Table[string, string] =
   result = initTable[string, string]()
@@ -2616,11 +2712,22 @@ proc recordCodeZeroExperience(
   targetedPassed, suitePassed: bool
 ) =
   ## Best-effort: derives ONE flat card from the verified red trial (never from a hypothesis).
-  ## The base-state revision of each file comes from the context store (fragments put BEFORE the
-  ## patch was applied); files not loaded in context fall back to the (unmodified) worktree.
+  ## Only mandate-authorized files are named in `files_at_trial`; validation commands and their
+  ## target scripts are captured via opaque `validation_commands` digests, and `symptom`/`result`
+  ## are sanitized against the current mandate.
   let mandate = policy.mandate
   if policy.experienceDir.len == 0 or mandate.repoPath.len == 0:
     return
+  let sanitizedSummary = compactRejectedDiffSummary(diffText)
+  for ln in sanitizedSummary.splitLines():
+    let s = ln.strip()
+    var rawH = ""
+    if s.startsWith("--- "): rawH = s[4 .. ^1].strip()
+    elif s.startsWith("+++ "): rawH = s[4 .. ^1].strip()
+    if rawH.len > 0 and rawH != "/dev/null":
+      if rawH.startsWith("a/") or rawH.startsWith("b/"): rawH = rawH[2 .. ^1]
+      if not isRepoPathModifiable(mandate, rawH) and not isRepoPathReadable(mandate, rawH).allowed:
+        return
   let repoId = experienceRepoId(resolveCanonicalGitCommonDir(mandate.repoPath))
   var files: seq[CardFileRef] = @[]
   let worktreeRevs = codeZeroCurrentFileRevisions(mandate)
@@ -2633,12 +2740,24 @@ proc recordCodeZeroExperience(
       rev = worktreeRevs[rel]
     if rev.len > 0:
       files.add(CardFileRef(path: rel, revision: rev))
+  if files.len == 0:
+    return
+  var commands: seq[CardCommandRef] = @[]
+  for cmd in mandate.approvedCommands:
+    if cmd.commandId.strip().len > 0:
+      commands.add(CardCommandRef(
+        commandId: cmd.commandId,
+        digest: codeZeroValidationCommandDigest(cmd, mandate)
+      ))
+  let safeHeadline = sanitizeTextForMandate(headline, mandate)
   var signals: seq[string] = @[]
   for cmd in mandate.approvedCommands:
     let m = cmd.expectedFailureMarker.strip()
     if cmd.role == acrReproduceTargeted and m.len > 0 and m notin signals:
       signals.add(m)
-  for ident in identifierSignals(headline):
+  for ident in identifierSignals(safeHeadline):
+    if ident == "redacted_validation_source":
+      continue
     if ident.len >= 8 and ident notin signals and signals.len < 6:
       signals.add(ident)
   let attemptSha = sha256Hex(diffText)
@@ -2646,12 +2765,14 @@ proc recordCodeZeroExperience(
   let card = ExperienceCard(
     cardId: newCardId(repoId, mandate.baseCommit, attemptSha, testedFp),
     repoId: repoId, baseCommit: mandate.baseCommit, sessionId: sid,
-    symptom: headline, errorSignals: signals, files: files,
-    attemptSummary: compactRejectedDiffSummary(diffText), attemptSha256: attemptSha,
+    symptom: safeHeadline, errorSignals: signals, files: files, commands: commands,
+    attemptSummary: sanitizedSummary, attemptSha256: attemptSha,
     result: "FAILED validation (targetedPassed=" & $targetedPassed & ", suitePassed=" & $suitePassed & ")" &
-      (if headline.len > 0: ": " & headline else: ""),
+      (if safeHeadline.len > 0: ": " & safeHeadline else: ""),
     testedFingerprint: testedFp, createdAtMs: nowUnixMs()
   )
+  if not isCardAuthorizedByCodeZeroMandate(card, mandate):
+    return
   let es = openExperienceStore(policy.experienceDir, repoId)
   try:
     discard es.recordExperienceCard(card)
@@ -2997,25 +3118,39 @@ proc buildCodeZeroProposalContext*(
     if rf notin searchPaths:
       searchPaths.add(rf)
 
-  # Cross-session experience (variant C): flat cards from verified earlier trials of THIS repository,
-  # each with a runtime-computed applicability status against the current checkout.
+  # Cross-session experience (variant C): flat cards from verified earlier trials of THIS repository.
+  # Visibility (mandate scope) and applicability (file revisions + validation command digests) are
+  # re-evaluated live at every decision projection — never cached across decisions of a session.
   var requestScopes = @["modifiable", "readable", "diagnostic"]
   if policy.experienceDir.len > 0 and mandate.repoPath.len > 0:
-    if not policy.experienceLoaded:
-      policy.experienceLoaded = true
+    var liveCards: seq[RetrievedCard] = @[]
+    try:
+      let repoId = experienceRepoId(resolveCanonicalGitCommonDir(mandate.repoPath))
+      let authPaths = codeZeroExperiencePaths(mandate)
+      let currentFiles = codeZeroCurrentFileRevisions(mandate)
+      let currentCommands = codeZeroCurrentCommandDigests(mandate)
+      let es = openExperienceStore(policy.experienceDir, repoId)
       try:
-        let repoId = experienceRepoId(resolveCanonicalGitCommonDir(mandate.repoPath))
-        let es = openExperienceStore(policy.experienceDir, repoId)
-        try:
-          policy.experienceCache = es.retrieveExperience(
-            repoId = repoId, exactPaths = codeZeroExperiencePaths(mandate), errorSignals = errorSignals,
-            lexicalTerms = "", currentFiles = codeZeroCurrentFileRevisions(mandate), limit = 3
-          )
-        finally:
-          es.closeExperienceStore()
-      except CatchableError:
-        policy.experienceCache = @[]
-    for rc in policy.experienceCache:
+        let rawRetrieved = es.retrieveExperience(
+          repoId = repoId,
+          exactPaths = authPaths,
+          errorSignals = errorSignals,
+          lexicalTerms = "",
+          currentFiles = currentFiles,
+          limit = 3,
+          currentCommands = currentCommands,
+          allowedFiles = authPaths,
+          allowedPrefixes = mandate.readablePrefixes,
+          enforceMandate = true
+        )
+        for rc in rawRetrieved:
+          if isCardAuthorizedByCodeZeroMandate(rc.card, mandate):
+            liveCards.add(rc)
+      finally:
+        es.closeExperienceStore()
+    except CatchableError:
+      liveCards = @[]
+    for rc in liveCards:
       let text = renderCardForContext(rc)
       let meta = policy.contextStore.putFragment(
         fragmentId = "exp:" & rc.card.cardId,
@@ -3031,7 +3166,7 @@ proc buildCodeZeroProposalContext*(
         fragmentId: meta.fragmentId, revision: meta.revision, startLine: 1, maxLines: 0,
         reason: "experience_card_" & toLowerAscii($rc.assessment.status), allowHistorical: false
       ))
-    if policy.experienceCache.len > 0:
+    if liveCards.len > 0:
       requestScopes.add(ExperienceScope)
 
   return DecisionContextRequest(
