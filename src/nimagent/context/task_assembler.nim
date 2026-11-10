@@ -596,9 +596,10 @@ proc assembleDecisionContext*(
         ))
 
     # Bounded link traversal (variant D): targets discovered from OBSERVED links become ordinary
-    # candidates, so scope / data-subject / revision checks and the budget apply unchanged. Only seeds
-    # that this decision may actually read are expanded (no relationship is followed from, or
-    # revealed about, a forbidden fragment).
+    # candidates, so scope / data-subject / revision checks and the budget apply unchanged.
+    # Every seed and every intermediate/target node is verified for scope, data-subject, and valid
+    # current revision BEFORE continuing traversal from it, boosting an existing candidate, or
+    # exposing metadata in `selectionReason`.
     if req.linkRegistry != nil and req.linkMaxHops > 0:
       var seeds: seq[tuple[fragmentId, revision: string]] = @[]
       var seenSeed = initHashSet[string]()
@@ -616,13 +617,50 @@ proc assembleDecisionContext*(
           startLine = 1, maxLines = 1, maxBytes = 64
         )
         if probe.status == frsOk:
-          seenSeed.incl(wi.fragmentId)
-          seeds.add((wi.fragmentId, probe.meta.revision))
+          let latestSeedOpt = req.store.latestRevision(probe.meta.sourceUri)
+          let seedIsLatest = latestSeedOpt.isNone or latestSeedOpt.get() == probe.meta.revision
+          if seedIsLatest or wi.isContradictionSide or wi.allowHistorical:
+            seenSeed.incl(wi.fragmentId)
+            seeds.add((wi.fragmentId, probe.meta.revision))
       let maxItems = if req.linkMaxItems > 0: req.linkMaxItems else: DefaultMaxLinkedItems
+      let checkAdmissibleTarget: LinkTargetAdmissibilityProc = proc(
+        fromFragmentId, fromRevision: string,
+        l: ContextLink,
+        hop: int
+      ): tuple[admissible: bool, resolvedRevision: string] =
+        let originProbe = req.store.getFragment(
+          fragmentId = fromFragmentId,
+          revision = fromRevision,
+          allowedScopes = req.allowedScopes,
+          forbiddenDataSubjects = req.forbiddenDataSubjects,
+          startLine = 1,
+          maxLines = 1,
+          maxBytes = 64
+        )
+        if originProbe.status != frsOk:
+          return (false, "")
+        let targetProbe = req.store.getFragment(
+          fragmentId = l.toFragmentId,
+          revision = "",
+          allowedScopes = req.allowedScopes,
+          forbiddenDataSubjects = req.forbiddenDataSubjects,
+          startLine = 1,
+          maxLines = 1,
+          maxBytes = 64
+        )
+        if targetProbe.status != frsOk:
+          return (false, "")
+        let latestTargetOpt = req.store.latestRevision(targetProbe.meta.sourceUri)
+        if latestTargetOpt.isSome and latestTargetOpt.get() != targetProbe.meta.revision:
+          return (false, "")
+        if l.kind != clkCoDependency and l.toRevision.len > 0 and l.toRevision != targetProbe.meta.revision:
+          return (false, "")
+        (true, targetProbe.meta.revision)
+
       var linkIdx = 0
-      for hop in expandLinks(req.linkRegistry, seeds, req.linkMaxHops, maxItems):
+      for hop in expandLinks(req.linkRegistry, seeds, req.linkMaxHops, maxItems, checkTarget = checkAdmissibleTarget):
         let l = hop.link
-        # A link only says where to look: the target is always read at its CURRENT revision.
+        # A link only says where to look: the target is always read at its verified current revision.
         let lKey = fragmentVersionKey(l.toFragmentId, "")
         if lKey in queuedVersionKeys:
           continue

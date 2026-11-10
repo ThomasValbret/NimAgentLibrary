@@ -45,6 +45,12 @@ type
     hop*: int
     viaFragmentId*: string
 
+  LinkTargetAdmissibilityProc* = proc(
+    fromFragmentId, fromRevision: string,
+    link: ContextLink,
+    hop: int
+  ): tuple[admissible: bool, resolvedRevision: string] {.closure.}
+
 proc newLinkRegistry*(): LinkRegistry =
   LinkRegistry(links: @[])
 
@@ -112,10 +118,13 @@ proc expandLinks*(
   reg: LinkRegistry,
   seeds: openArray[tuple[fragmentId, revision: string]],
   maxHops: int,
-  maxItems: int = DefaultMaxLinkedItems
+  maxItems: int = DefaultMaxLinkedItems,
+  checkTarget: LinkTargetAdmissibilityProc = nil
 ): seq[LinkHop] =
   ## Breadth-first, bounded: at most `min(maxHops, MaxLinkHops)` hops and `maxItems` distinct targets.
-  ## Seeds themselves are never returned.
+  ## Seeds themselves are never returned. When `checkTarget` is supplied, every candidate hop is
+  ## verified for scope, data-subject, and valid revision BEFORE being accepted, counted toward
+  ## `maxItems`, or expanded further into `nextFrontier`.
   if reg == nil or maxHops <= 0:
     return @[]
   let hops = min(maxHops, MaxLinkHops)
@@ -138,9 +147,15 @@ proc expandLinks*(
           continue
         if l.toFragmentId in visited:
           continue
+        var nextRev = l.toRevision
+        if checkTarget != nil:
+          let chk = checkTarget(f.fragmentId, f.revision, l, h)
+          if not chk.admissible:
+            continue
+          nextRev = chk.resolvedRevision
         visited.incl(l.toFragmentId)
         result.add(LinkHop(link: l, hop: h, viaFragmentId: f.fragmentId))
-        nextFrontier.add((l.toFragmentId, l.toRevision))
+        nextFrontier.add((l.toFragmentId, nextRev))
         if result.len >= maxItems:
           return
     frontier = nextFrontier

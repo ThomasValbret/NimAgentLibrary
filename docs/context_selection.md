@@ -147,6 +147,7 @@ Profiles worth naming (documentation only, no new API): **evidence** (Deep: `sel
 export PATH=<nim-2.4.0>/bin:$PATH
 nim c -d:ssl --path:src -r tests/test_context_selection_deep.nim                           # Lot 1 suite
 nim c -d:ssl --path:src -r tests/test_code_zero_experience_cards.nim                       # Lot 2 suite
+nim c -d:ssl --path:src -r tests/test_context_relations.nim                                # Lot 3 suite
 nimble test -Y && nimble examples -Y
 ```
 
