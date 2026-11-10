@@ -13,6 +13,10 @@
 ##        - `audit_corpus` detects exact content-revision changes on disk;
 ##        - updates `ContextFragmentStore` & `EvidenceLedger`, automatically marking
 ##          dependent conclusions `csNeedsReverification`;
+##        - for discovery questions (empty `relevantDocUris`), compares the bounded
+##          decision-time source+revision snapshot to the live discovery selection and
+##          reopens when sources appear, disappear, or change revision;
+##        - older checkpoints without a snapshot prudently reopen discovery conclusions;
 ##        - preserves independent conclusions that remain valid without re-evaluating them;
 ##        - re-runs only the reopened document inspection, dependent question verification,
 ##          and final sourced synthesis.
@@ -37,11 +41,18 @@ const
   DeepProcedureVersion* = 1
 
 type
+  DeepDecisionSourcePin* = object
+    ## One source retained by discovery/authorization at the moment a question was decided.
+    sourceUri*: string
+    revision*: string
+
   DeepAgentContextBinding* = ref object
     cfg*: DeepTaskConfig
     store*: ContextFragmentStore
     sqlStore*: SqliteContextStore
     ledger*: EvidenceLedger
+    ## Per discovery question (`relevantDocUris` empty): bounded source+revision pins at decision time.
+    decisionSourceSnapshots*: OrderedTable[string, seq[DeepDecisionSourcePin]]
 
   DeepPolicy* = ref object of TaskPolicy
     cfg*: DeepTaskConfig
@@ -429,6 +440,81 @@ proc resolveQuestionSourceUris*(
     uris.add(d.sourceUri)
   (uris, discovered, true)
 
+proc captureDecisionSourceSnapshot*(
+  q: DeepQuestionSpec,
+  corpusDir: string,
+  allowedScopes: seq[string],
+  forbiddenDataSubjects: seq[string] = @[],
+  limit: int = 6
+): seq[DeepDecisionSourcePin] =
+  ## Bounded live selection under the same discovery/authorization rules used at evaluate time.
+  ## Explicit `relevantDocUris` questions do not use this path (revision audit already covers them).
+  result = @[]
+  if q.relevantDocUris.len > 0:
+    return
+  let resolved = resolveQuestionSourceUris(
+    q = q,
+    corpusDir = corpusDir,
+    allowedScopes = allowedScopes,
+    forbiddenDataSubjects = forbiddenDataSubjects,
+    limit = limit
+  )
+  for uri in resolved.uris:
+    let authRead = readAuthorizedCorpusFile(corpusDir, uri)
+    if not authRead.ok:
+      continue
+    result.add(DeepDecisionSourcePin(
+      sourceUri: authRead.normalizedUri,
+      revision: computeCorpusDocRevision(authRead.content)
+    ))
+
+proc decisionSourcePinsEqual*(
+  a, b: openArray[DeepDecisionSourcePin]
+): bool =
+  if a.len != b.len:
+    return false
+  var left = newSeq[string](a.len)
+  var right = newSeq[string](b.len)
+  for i, p in a:
+    left[i] = p.sourceUri & "@" & p.revision
+  for i, p in b:
+    right[i] = p.sourceUri & "@" & p.revision
+  left.sort()
+  right.sort()
+  left == right
+
+proc decisionSourceSnapshotsToJson*(
+  snaps: OrderedTable[string, seq[DeepDecisionSourcePin]]
+): JsonNode =
+  result = newJObject()
+  for qId, pins in snaps.pairs:
+    var arr = newJArray()
+    for p in pins:
+      arr.add(%*{
+        "sourceUri": p.sourceUri,
+        "revision": p.revision
+      })
+    result[qId] = arr
+
+proc decisionSourceSnapshotsFromJson*(
+  node: JsonNode
+): OrderedTable[string, seq[DeepDecisionSourcePin]] =
+  result = initOrderedTable[string, seq[DeepDecisionSourcePin]]()
+  if node == nil or node.kind != JObject:
+    return
+  for qId, arr in node.pairs:
+    if arr.kind != JArray:
+      continue
+    var pins: seq[DeepDecisionSourcePin] = @[]
+    for item in arr:
+      if item.kind != JObject:
+        continue
+      let uri = item{"sourceUri"}.getStr("").strip()
+      let rev = item{"revision"}.getStr("").strip()
+      if uri.len > 0:
+        pins.add(DeepDecisionSourcePin(sourceUri: uri, revision: rev))
+    result[qId] = pins
+
 proc syncQuestionsInLedger(ledger: EvidenceLedger, questions: openArray[DeepQuestionSpec]) =
   if ledger == nil:
     return
@@ -747,9 +833,92 @@ proc buildDeepToolRegistry*(binding: DeepAgentContextBinding, session: Session):
                 resolvedByFragmentId = "doc:" & rel
               )
 
+      # Discovery questions: compare decision-time retained sources to the live selection.
+      # Covers proof that appears after insufficient_evidence (no citations) and proof that
+      # disappears after a supported conclusion. Explicit relevantDocUris stay on the revision path above.
+      for q in binding.cfg.questions:
+        if q.relevantDocUris.len > 0:
+          continue
+        let cid = "conc:" & q.questionId
+        if not binding.ledger.conclusions.hasKey(cid):
+          continue
+        var conc = binding.ledger.conclusions[cid]
+        if conc.status notin {csSupported, csInsufficientEvidence, csContradicted}:
+          continue
+        let hasSnapshot = binding.decisionSourceSnapshots.hasKey(q.questionId)
+        let livePins = captureDecisionSourceSnapshot(
+          q = q,
+          corpusDir = cDir,
+          allowedScopes = binding.cfg.allowedScopes,
+          forbiddenDataSubjects = binding.cfg.forbiddenDataSubjects,
+          limit = 6
+        )
+        var selectionChanged = false
+        var reason = ""
+        if not hasSnapshot:
+          # Older checkpoints cannot prove freshness of a discovery conclusion.
+          selectionChanged = true
+          reason = "Missing decision-time source snapshot for discovery question; re-verification required."
+        else:
+          let priorPins = binding.decisionSourceSnapshots[q.questionId]
+          if conc.status == csInsufficientEvidence or conc.dependencies.len == 0:
+            # No cited proof: reopen when the live discovery selection gains, loses, or
+            # revises retained sources relative to the decision-time pins.
+            for old in priorPins:
+              var liveRev = ""
+              var stillPresent = false
+              for p in livePins:
+                if p.sourceUri == old.sourceUri:
+                  stillPresent = true
+                  liveRev = p.revision
+                  break
+              if not stillPresent or liveRev != old.revision:
+                selectionChanged = true
+                if old.sourceUri notin changedSources:
+                  changedSources.add(old.sourceUri)
+            for p in livePins:
+              var inPrior = false
+              for old in priorPins:
+                if old.sourceUri == p.sourceUri:
+                  inPrior = true
+                  break
+              if not inPrior:
+                selectionChanged = true
+                if p.sourceUri notin changedSources:
+                  changedSources.add(p.sourceUri)
+          else:
+            # Supported/contradicted: reopen only when a cited dependency disappeared from
+            # disk or changed revision. Uncited discovery candidates may come and go.
+            for dep in conc.dependencies:
+              let authRead = readAuthorizedCorpusFile(cDir, dep.sourceUri)
+              if not authRead.ok:
+                selectionChanged = true
+                if dep.sourceUri notin changedSources:
+                  changedSources.add(dep.sourceUri)
+              else:
+                let liveRev = computeCorpusDocRevision(authRead.content)
+                if liveRev != dep.requiredRevision:
+                  selectionChanged = true
+                  if dep.sourceUri notin changedSources:
+                    changedSources.add(dep.sourceUri)
+          if selectionChanged:
+            reason = "Discovery selection or cited proof for '" & q.questionId &
+                     "' changed between decision time and live corpus."
+        if selectionChanged:
+          conc.status = csNeedsReverification
+          conc.invalidationReason = reason
+          conc.updatedAtMs = nowUnixMs()
+          binding.ledger.conclusions[cid] = conc
+          if binding.ledger.openQuestions.hasKey(q.questionId):
+            var oq = binding.ledger.openQuestions[q.questionId]
+            oq.resolved = false
+            oq.resolutionRef = ""
+            binding.ledger.upsertOpenQuestion(oq)
+
       for cid, conc in binding.ledger.conclusions.pairs:
         if conc.status == csNeedsReverification:
-          reopenedConclusions.add(cid)
+          if cid notin reopenedConclusions:
+            reopenedConclusions.add(cid)
           # Reopen the corresponding question in `openQuestions`
           let qId = if cid.startsWith("conc:"): cid["conc:".len .. ^1] else: conc.criterion
           if binding.ledger.openQuestions.hasKey(qId):
@@ -1016,6 +1185,24 @@ proc buildDeepToolRegistry*(binding: DeepAgentContextBinding, session: Session):
       if st in {csSupported, csContradicted, csInsufficientEvidence}:
         binding.ledger.markQuestionResolved(qId, concId)
 
+      var decisionPins: seq[DeepDecisionSourcePin] = @[]
+      var qSpecForSnap = DeepQuestionSpec()
+      var foundQ = false
+      for qSpec in binding.cfg.questions:
+        if qSpec.questionId == qId:
+          qSpecForSnap = qSpec
+          foundQ = true
+          break
+      if foundQ and qSpecForSnap.relevantDocUris.len == 0:
+        decisionPins = captureDecisionSourceSnapshot(
+          q = qSpecForSnap,
+          corpusDir = binding.cfg.corpusDir,
+          allowedScopes = binding.cfg.allowedScopes,
+          forbiddenDataSubjects = binding.cfg.forbiddenDataSubjects,
+          limit = 6
+        )
+        binding.decisionSourceSnapshots[qId] = decisionPins
+
       let finding = DeepSynthesisFinding(
         questionId: qId,
         topic: topicStr,
@@ -1026,11 +1213,18 @@ proc buildDeepToolRegistry*(binding: DeepAgentContextBinding, session: Session):
         openContradictionId: openContraId,
         insufficientReason: insuffReason
       )
+      var pinArr = newJArray()
+      for p in decisionPins:
+        pinArr.add(%*{
+          "sourceUri": p.sourceUri,
+          "revision": p.revision
+        })
       return $(%*{
         "ok": true,
         "conclusionId": rec.conclusionId,
         "status": $rec.status,
-        "finding": finding.toJson()
+        "finding": finding.toJson(),
+        "decisionSources": pinArr
       })
   ))
 
@@ -1104,9 +1298,12 @@ proc buildDeepProcedure*(binding: DeepAgentContextBinding): Procedure =
       var obs = %*{
         "live_docs": parsed{"liveDocs"},
         "work_plan": workPlanToJson(plan),
-        "evidence_ledger": evidenceLedgerToJson(binding.ledger)
+        "evidence_ledger": evidenceLedgerToJson(binding.ledger),
+        "decision_source_snapshots": decisionSourceSnapshotsToJson(binding.decisionSourceSnapshots)
       }
-      if changedSeq.len > 0:
+      if changedSeq.len > 0 or
+         (parsed.hasKey("reopenedConclusionIds") and parsed["reopenedConclusionIds"].kind == JArray and
+          parsed["reopenedConclusionIds"].len > 0):
         obs["changed_sources_on_resume"] = parsed["changedSources"]
         obs["reopened_conclusion_ids"] = parsed{"reopenedConclusionIds"}
         obs["preserved_conclusion_ids"] = parsed{"preservedConclusionIds"}
@@ -1228,6 +1425,17 @@ proc buildDeepProcedure*(binding: DeepAgentContextBinding): Procedure =
             newJObject()
         findingsMap[qSpec.questionId] = parsed["finding"]
 
+        if parsed.hasKey("decisionSources") and parsed["decisionSources"].kind == JArray:
+          var pins: seq[DeepDecisionSourcePin] = @[]
+          for item in parsed["decisionSources"]:
+            if item.kind != JObject:
+              continue
+            let uri = item{"sourceUri"}.getStr("").strip()
+            let rev = item{"revision"}.getStr("").strip()
+            if uri.len > 0:
+              pins.add(DeepDecisionSourcePin(sourceUri: uri, revision: rev))
+          binding.decisionSourceSnapshots[qSpec.questionId] = pins
+
         var plan = readWorkPlanFromView(view, binding.cfg.workPlan)
         updateWorkItemStatus(plan, stepName, dwisVerified)
 
@@ -1235,6 +1443,7 @@ proc buildDeepProcedure*(binding: DeepAgentContextBinding): Procedure =
           detail = "Question '" & qSpec.questionId & "' verified with status " & parsed{"status"}.getStr(""),
           observations = %*{
             "findings_by_question": findingsMap,
+            "decision_source_snapshots": decisionSourceSnapshotsToJson(binding.decisionSourceSnapshots),
             "work_plan": workPlanToJson(plan),
             "evidence_ledger": evidenceLedgerToJson(binding.ledger)
           },
@@ -1526,13 +1735,14 @@ method decide*(
           let reverifyNotice =
             if isReverify:
               "\nIMPORTANT RE-VERIFICATION NOTICE: A previous conclusion for '" & targetQ.questionId &
-              "' is obsolete because a source document changed revision on disk. Compare the values in the live `<untrusted_data>` blocks above from scratch: if the live documents now agree on the same value, you MUST set status=\"supported\" (do NOT repeat the invalidated contradiction)."
+              "' is obsolete because the live corpus selection or a cited revision changed. Compare the values in the live `<untrusted_data>` blocks above from scratch; do NOT reuse withdrawn citations."
             else:
               ""
 
           # Explicit missions keep exactPaths = relevantDocUris. Discovery missions pin the
-          # bounded direct-search hits and search with identifier symbols + lexical terms
-          # (exactPaths empty so title-only docs are not forced).
+          # bounded direct-search hits; searchQuery terms still drive targeted passage
+          # selection on those pins, but store-wide search is excluded so a removed proof
+          # that remains only in the audit/store catalog cannot re-enter the projection.
           let searchQ =
             if resolved.usedDiscovery:
               deepQuestionSearchQuery(
@@ -1548,6 +1758,8 @@ method decide*(
                 exactPaths = targetQ.relevantDocUris,
                 limit = 6
               )
+          let discoverySearchExclude =
+            if resolved.usedDiscovery: @["*"] else: @[]
 
           let ctxReq = DecisionContextRequest(
             decisionId: "deep_eval_" & targetQ.questionId & "_" & $(priorStepCalls + 1),
@@ -1569,6 +1781,7 @@ method decide*(
             relevantToolNames: @["record_question_conclusion"],
             pinnedFragments: pinned,
             searchQuery: searchQ,
+            searchExcludedScopes: discoverySearchExclude,
             maxContextTokens: policy.cfg.maxContextTokens,
             reservedOutputTokens: 768,
             store: policy.store,
@@ -1640,6 +1853,7 @@ proc createDeepRuntime*(
   syncQuestionsInLedger(ledger, cfg.questions)
 
   let binding = DeepAgentContextBinding(
+    decisionSourceSnapshots: initOrderedTable[string, seq[DeepDecisionSourcePin]](),
     cfg: cfg,
     store: ctxStore,
     sqlStore: sqlAdapter,
@@ -1815,6 +2029,10 @@ proc resumeDeepTask*(
     binding.ledger.conclusions = restoredLedger.conclusions
     binding.ledger.contradictions = restoredLedger.contradictions
     binding.ledger.openQuestions = restoredLedger.openQuestions
+  # Restore discovery decision-time source pins so audit can detect add/remove of retained sources.
+  let savedSnapNode = restoredState.toView().getObservation("decision_source_snapshots")
+  if savedSnapNode != nil and savedSnapNode.kind == JObject:
+    binding.decisionSourceSnapshots = decisionSourceSnapshotsFromJson(savedSnapNode)
   syncQuestionsInLedger(binding.ledger, cfg.questions)
 
   let fallbackPol: TaskPolicy =
