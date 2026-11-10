@@ -483,3 +483,150 @@ suite "Lot 2 - Code Zero Experience Cards: Mandate Scope, Live Applicability, an
       cfg2.mandate, out2b.deliveryReport.get()
     )
     closeCodeZeroAgent(agent2b)
+
+  test "6. Prior projected experience card outside current selection is absent; stale revision does not reappear":
+    ## Invariant: for a Code Zero decision, only (fragmentId, revision) pairs from cards retained
+    ## and re-evaluated under the CURRENT mandate may enter the rendered context or its manifest.
+    ## A card projected earlier then dropped from selection must not re-enter via generic search
+    ## over the session store once any other experience card keeps the `experience` scope open.
+    let base = getTempDir() / ("lot2_projection_isolation_" & $getCurrentProcessId())
+    createDir(base)
+    defer: removeDir(base)
+    let expDir = base / "experience"
+
+    var s1 = createCodeZeroCampaignCase(
+      rootDir = base / "s1", kind = czcDirectDiagnostic, promptMode = czpmUnifiedContextV1,
+      enableInvestigationLoop = true, enableRevisionLoop = true, maxPatchAttempts = 1,
+      sessionId = "cz_lot2_proj_s1"
+    )
+    # Extra mandate-authorized readable dependency so we can later DROP it from the mandate
+    # and thereby remove one synthetic card from the live selection while keeping another.
+    writeFile(s1.repoPath / "src" / "audit_probe.nim", "const AUDIT_PROBE_VERSION* = 1\n")
+    let baseCommit = runDeterministicGitCommit(
+      s1.repoPath,
+      @["src/rate_limiter.nim", "src/audit_probe.nim", "tests/test_targeted_burst.nim", "tests/test_rate_suite.nim"],
+      "Add audit_probe.nim"
+    )
+    s1.baseCommit = baseCommit
+    s1.taskConfig.mandate.baseCommit = baseCommit
+    s1.taskConfig.mandate.readableFiles.add("src/audit_probe.nim")
+    s1.taskConfig.experienceDir = expDir
+
+    var cfg = cloneSessionConfig(s1, base, "proj_isolation", experienceDir = expDir)
+    cfg.mandate.readableFiles.add("src/audit_probe.nim")
+    prepareSessionWorktree(cfg)
+
+    let repoId = experienceRepoId(resolveCanonicalGitCommonDir(cfg.mandate.repoPath))
+    let revLimiter = sha256Hex(readFile(cfg.mandate.worktreePath / "src" / "rate_limiter.nim"))[0 ..< 16]
+    let revProbe = sha256Hex(readFile(cfg.mandate.worktreePath / "src" / "audit_probe.nim"))[0 ..< 16]
+    let marker = "RATE_LIMIT_BOUNDARY_DEFECT"
+    let cardPrevId = "xp_proj_prev_card"
+    let cardCurrId = "xp_proj_curr_card"
+
+    block:
+      let es = openExperienceStore(expDir, repoId)
+      defer: es.closeExperienceStore()
+      discard es.recordExperienceCard(ExperienceCard(
+        cardId: cardPrevId,
+        repoId: repoId,
+        baseCommit: baseCommit,
+        sessionId: "synthetic_prev",
+        symptom: marker & " previously projected card",
+        errorSignals: @[marker],
+        files: @[
+          CardFileRef(path: "src/rate_limiter.nim", revision: revLimiter),
+          CardFileRef(path: "src/audit_probe.nim", revision: revProbe)
+        ],
+        attemptSummary: "--- a/src/rate_limiter.nim\n+++ b/src/rate_limiter.nim\n-  if tokensAvailable > cost:\n+  if tokensAvailable >= cost:\n",
+        attemptSha256: "sha_proj_prev",
+        result: "FAILED validation (synthetic prev)",
+        testedFingerprint: "fp_proj_prev",
+        createdAtMs: 10
+      ))
+      discard es.recordExperienceCard(ExperienceCard(
+        cardId: cardCurrId,
+        repoId: repoId,
+        baseCommit: baseCommit,
+        sessionId: "synthetic_curr",
+        symptom: marker & " currently retained card",
+        errorSignals: @[marker],
+        files: @[
+          CardFileRef(path: "src/rate_limiter.nim", revision: revLimiter)
+        ],
+        attemptSummary: "--- a/src/rate_limiter.nim\n+++ b/src/rate_limiter.nim\n-  return (false, tokensAvailable)\n+  return (true, tokensAvailable - cost)\n",
+        attemptSha256: "sha_proj_curr",
+        result: "FAILED validation (synthetic curr)",
+        testedFingerprint: "fp_proj_curr",
+        createdAtMs: 11
+      ))
+
+    let policy = newCodeZeroPolicy(
+      useLlmForProposal = true,
+      mandate = cfg.mandate,
+      experienceDir = expDir
+    )
+
+    # Decision 1: both cards authorized -> both projected into session store + context
+    let req1 = buildCodeZeroProposalContext(policy, makeProposalView(cfg, 0))
+    let built1 = assembleDecisionContext(req1, nil, nil)
+    check built1.ok
+    let prompt1 = userPromptText(built1.messages)
+    check cardPrevId in prompt1
+    check cardCurrId in prompt1
+    var prevRevAtD1 = ""
+    var currRevAtD1 = ""
+    for inc in built1.manifest.includedFragments:
+      if inc.fragmentId == "exp:" & cardPrevId:
+        prevRevAtD1 = inc.revision
+      elif inc.fragmentId == "exp:" & cardCurrId:
+        currRevAtD1 = inc.revision
+    check prevRevAtD1.len > 0
+    check currRevAtD1.len > 0
+
+    # Decision 2 on the SAME policy/session store: drop audit_probe from the mandate so the
+    # previously projected card leaves the live selection while the current card remains.
+    cfg.mandate.readableFiles = @["tests/test_targeted_burst.nim"]
+    policy.mandate = cfg.mandate
+    let req2 = buildCodeZeroProposalContext(policy, makeProposalView(cfg, 1))
+    let built2 = assembleDecisionContext(req2, nil, nil)
+    check built2.ok
+    let prompt2 = userPromptText(built2.messages)
+    check cardCurrId in prompt2
+    check cardPrevId notin prompt2
+    check ("exp:" & cardPrevId) notin prompt2
+    var sawCurrInManifest = false
+    for inc in built2.manifest.includedFragments:
+      check inc.fragmentId != "exp:" & cardPrevId
+      if inc.fragmentId == "exp:" & cardCurrId:
+        sawCurrInManifest = true
+    check sawCurrInManifest
+    for o in built2.manifest.omittedFragments:
+      # A previously projected card must not be re-admitted under a search/match reason.
+      if o.fragmentId == "exp:" & cardPrevId:
+        check not o.omissionReason.startsWith("search:")
+
+    # Decision 3: mutate a file dependency so the retained card is re-evaluated live as
+    # OBSOLETE_REVALIDATE with a new rendered revision; the prior revision must not reappear.
+    let limiterPath = cfg.mandate.worktreePath / "src" / "rate_limiter.nim"
+    let origLimiter = readFile(limiterPath)
+    writeFile(limiterPath, "# touched between decision 2 and 3\n" & origLimiter)
+    let req3 = buildCodeZeroProposalContext(policy, makeProposalView(cfg, 2))
+    let built3 = assembleDecisionContext(req3, nil, nil)
+    check built3.ok
+    let prompt3 = userPromptText(built3.messages)
+    check cardCurrId in prompt3
+    check "[EXPERIENCE CARD STATUS: OBSOLETE_REVALIDATE" in prompt3
+    check cardPrevId notin prompt3
+    var currRevAtD3 = ""
+    for inc in built3.manifest.includedFragments:
+      check inc.fragmentId != "exp:" & cardPrevId
+      if inc.fragmentId == "exp:" & cardCurrId:
+        currRevAtD3 = inc.revision
+        check inc.revision != currRevAtD1
+    check currRevAtD3.len > 0
+    check currRevAtD3 != currRevAtD1
+    # Prior rendered revision of the retained card must be absent from the included manifest.
+    for inc in built3.manifest.includedFragments:
+      if inc.fragmentId == "exp:" & cardCurrId:
+        check inc.revision == currRevAtD3
+      check not (inc.fragmentId == "exp:" & cardCurrId and inc.revision == currRevAtD1)

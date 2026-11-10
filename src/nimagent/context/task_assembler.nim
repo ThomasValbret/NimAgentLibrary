@@ -62,6 +62,10 @@ type
     decisionDirective*: string
     continuity*: TaskContinuitySlice
     allowedScopes*: seq[string]
+    ## Scopes omitted from generic `searchCandidates` only (applied before ranking/limit).
+    ## Pinned fragment reads and contradiction sides still use `allowedScopes` unchanged.
+    ## Empty (default) preserves prior SDK behaviour: search uses the full `allowedScopes` set.
+    searchExcludedScopes*: seq[string]
     forbiddenDataSubjects*: seq[string]
     relevantToolNames*: seq[string]
     pinnedFragments*: seq[PinnedFragmentRequest]
@@ -574,9 +578,23 @@ proc assembleDecisionContext*(
       ))
 
   if req.store != nil:
+    # Exclude pin-only scopes from generic search before ranking and the result limit so an
+    # older out-of-selection fragment cannot crowd out a valid candidate or re-enter via search.
+    var searchScopes: seq[string] = @[]
+    if req.searchExcludedScopes.len == 0:
+      searchScopes = req.allowedScopes
+    else:
+      for sc in req.allowedScopes:
+        var excluded = false
+        for ex in req.searchExcludedScopes:
+          if ex == "*" or ex == sc:
+            excluded = true
+            break
+        if not excluded:
+          searchScopes.add(sc)
     let hits = req.store.searchCandidates(
       query = req.searchQuery,
-      allowedScopes = req.allowedScopes,
+      allowedScopes = searchScopes,
       forbiddenDataSubjects = req.forbiddenDataSubjects
     )
     for hit in hits:

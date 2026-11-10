@@ -3121,7 +3121,11 @@ proc buildCodeZeroProposalContext*(
   # Cross-session experience (variant C): flat cards from verified earlier trials of THIS repository.
   # Visibility (mandate scope) and applicability (file revisions + validation command digests) are
   # re-evaluated live at every decision projection — never cached across decisions of a session.
+  # Current cards are pinned for explicit read. The `experience` scope is admitted for those pin
+  # reads when at least one card is retained, but is excluded from generic assembler search so a
+  # previously projected card left out of the current selection cannot re-enter via the session store.
   var requestScopes = @["modifiable", "readable", "diagnostic"]
+  var searchExcludedScopes: seq[string] = @[]
   if policy.experienceDir.len > 0 and mandate.repoPath.len > 0:
     var liveCards: seq[RetrievedCard] = @[]
     try:
@@ -3168,6 +3172,9 @@ proc buildCodeZeroProposalContext*(
       ))
     if liveCards.len > 0:
       requestScopes.add(ExperienceScope)
+      # Pin-only: keep `experience` readable for the retained cards above, never for generic search.
+      searchExcludedScopes.add(ExperienceScope)
+    # Empty selection: do not admit `experience` at all — no pin, no search, no projection.
 
   return DecisionContextRequest(
     decisionId: "cz_propose_" & $view.budget.inferenceAttempts,
@@ -3181,6 +3188,7 @@ proc buildCodeZeroProposalContext*(
     decisionDirective: directiveStr,
     continuity: continuity,
     allowedScopes: requestScopes,
+    searchExcludedScopes: searchExcludedScopes,
     forbiddenDataSubjects: @[],
     relevantToolNames: toolNames,
     pinnedFragments: pinned,
