@@ -15,14 +15,14 @@
 ## 8. `deliver_report`    — Compares current vs tested source fingerprint and delivers exact
 ##                          diff + validation proofs (preserving diff on red test -> `bcsFailed`)
 
-import std/[os, json, strutils, options, tables]
+import std/[os, json, strutils, options, tables, sets]
 when defined(posix):
   import std/posix
 import ../utils/async_compat
 import ../providers/base
 import ../storage/backend
 import ../memory/session
-import ../context/[evidence, store_contract, task_assembler]
+import ../context/[evidence, store_contract, task_assembler, experience]
 import ../tools/[registry, permissions]
 import ../runtime/journal
 import ../core/[config, security, runtime, procedure, task_runtime]
@@ -59,6 +59,9 @@ type
     evidenceLedger*: EvidenceLedger
     session*: Session
     maxContextTokens*: int
+    experienceDir*: string ## repo-level card store ("" = off)
+    experienceCache*: seq[RetrievedCard]
+    experienceLoaded*: bool
 
   CodeZeroRunOutcome* = object
     taskResult*: TaskRunResult
@@ -2581,6 +2584,80 @@ proc compactRejectedDiffSummary(rawDiff: string): string =
     return kept.join("\n")
   rawDiff.strip()
 
+proc codeZeroExperiencePaths(mandate: CodeZeroMandate): seq[string] =
+  ## Files the verdict of a trial depends on: modifiable files, readable files and any existing
+  ## worktree file named by an approved test command (the tests themselves).
+  var seen = initHashSet[string]()
+  proc addPath(acc: var seq[string], seen: var HashSet[string], rel: string) =
+    let norm = normalizeRepoRelPath(rel)
+    if norm.len > 0 and not hasUnsafeRepoRelSegments(norm) and norm notin seen:
+      seen.incl(norm)
+      acc.add(norm)
+  for f in mandate.modifiableFiles: addPath(result, seen, f)
+  for f in mandate.readableFiles: addPath(result, seen, f)
+  if mandate.worktreePath.len > 0:
+    for cmd in mandate.approvedCommands:
+      for a in cmd.args:
+        if a.endsWith(".nim") and not a.startsWith("-") and not hasUnsafeRepoRelSegments(a) and
+           fileExists(mandate.worktreePath / a):
+          addPath(result, seen, a)
+
+proc codeZeroCurrentFileRevisions(mandate: CodeZeroMandate): Table[string, string] =
+  result = initTable[string, string]()
+  if mandate.worktreePath.len == 0: return
+  for rel in codeZeroExperiencePaths(mandate):
+    let full = mandate.worktreePath / rel
+    if fileExists(full) and not symlinkExists(full):
+      result[rel] = sha256Hex(readFile(full))[0 ..< 16]
+
+proc recordCodeZeroExperience(
+  policy: CodeZeroPolicy,
+  testedFp, diffText, headline: string,
+  targetedPassed, suitePassed: bool
+) =
+  ## Best-effort: derives ONE flat card from the verified red trial (never from a hypothesis).
+  ## The base-state revision of each file comes from the context store (fragments put BEFORE the
+  ## patch was applied); files not loaded in context fall back to the (unmodified) worktree.
+  let mandate = policy.mandate
+  if policy.experienceDir.len == 0 or mandate.repoPath.len == 0:
+    return
+  let repoId = experienceRepoId(resolveCanonicalGitCommonDir(mandate.repoPath))
+  var files: seq[CardFileRef] = @[]
+  let worktreeRevs = codeZeroCurrentFileRevisions(mandate)
+  for rel in codeZeroExperiencePaths(mandate):
+    var rev = ""
+    if policy.contextStore != nil:
+      let lr = policy.contextStore.latestRevision(rel)
+      if lr.isSome: rev = lr.get()
+    if rev.len == 0 and worktreeRevs.hasKey(rel):
+      rev = worktreeRevs[rel]
+    if rev.len > 0:
+      files.add(CardFileRef(path: rel, revision: rev))
+  var signals: seq[string] = @[]
+  for cmd in mandate.approvedCommands:
+    let m = cmd.expectedFailureMarker.strip()
+    if cmd.role == acrReproduceTargeted and m.len > 0 and m notin signals:
+      signals.add(m)
+  for ident in identifierSignals(headline):
+    if ident.len >= 8 and ident notin signals and signals.len < 6:
+      signals.add(ident)
+  let attemptSha = sha256Hex(diffText)
+  let sid = if policy.session != nil: policy.session.sessionId else: ""
+  let card = ExperienceCard(
+    cardId: newCardId(repoId, mandate.baseCommit, attemptSha, testedFp),
+    repoId: repoId, baseCommit: mandate.baseCommit, sessionId: sid,
+    symptom: headline, errorSignals: signals, files: files,
+    attemptSummary: compactRejectedDiffSummary(diffText), attemptSha256: attemptSha,
+    result: "FAILED validation (targetedPassed=" & $targetedPassed & ", suitePassed=" & $suitePassed & ")" &
+      (if headline.len > 0: ": " & headline else: ""),
+    testedFingerprint: testedFp, createdAtMs: nowUnixMs()
+  )
+  let es = openExperienceStore(policy.experienceDir, repoId)
+  try:
+    discard es.recordExperienceCard(card)
+  finally:
+    es.closeExperienceStore()
+
 proc buildCodeZeroProposalContext*(
   policy: CodeZeroPolicy,
   view: TaskStateView
@@ -2920,6 +2997,43 @@ proc buildCodeZeroProposalContext*(
     if rf notin searchPaths:
       searchPaths.add(rf)
 
+  # Cross-session experience (variant C): flat cards from verified earlier trials of THIS repository,
+  # each with a runtime-computed applicability status against the current checkout.
+  var requestScopes = @["modifiable", "readable", "diagnostic"]
+  if policy.experienceDir.len > 0 and mandate.repoPath.len > 0:
+    if not policy.experienceLoaded:
+      policy.experienceLoaded = true
+      try:
+        let repoId = experienceRepoId(resolveCanonicalGitCommonDir(mandate.repoPath))
+        let es = openExperienceStore(policy.experienceDir, repoId)
+        try:
+          policy.experienceCache = es.retrieveExperience(
+            repoId = repoId, exactPaths = codeZeroExperiencePaths(mandate), errorSignals = errorSignals,
+            lexicalTerms = "", currentFiles = codeZeroCurrentFileRevisions(mandate), limit = 3
+          )
+        finally:
+          es.closeExperienceStore()
+      except CatchableError:
+        policy.experienceCache = @[]
+    for rc in policy.experienceCache:
+      let text = renderCardForContext(rc)
+      let meta = policy.contextStore.putFragment(
+        fragmentId = "exp:" & rc.card.cardId,
+        sourceUri = "experience/" & rc.card.cardId,
+        revision = computeDiagnosticCaptureRevision(text),
+        scope = ExperienceScope,
+        content = text,
+        sourceKind = eskDocument,
+        ledger = policy.evidenceLedger,
+        session = policy.session
+      )
+      pinned.add(PinnedFragmentRequest(
+        fragmentId: meta.fragmentId, revision: meta.revision, startLine: 1, maxLines: 0,
+        reason: "experience_card_" & toLowerAscii($rc.assessment.status), allowHistorical: false
+      ))
+    if policy.experienceCache.len > 0:
+      requestScopes.add(ExperienceScope)
+
   return DecisionContextRequest(
     decisionId: "cz_propose_" & $view.budget.inferenceAttempts,
     purpose: purposeStr,
@@ -2931,7 +3045,7 @@ proc buildCodeZeroProposalContext*(
       "OUTPUT FORMAT CONTRACT: Every response MUST be strictly a single tool call (`{\"name\": \"<toolName>\", \"arguments\": {...}}` or native `tool_calls`) with ZERO markdown prose or fenced code/diff blocks.",
     decisionDirective: directiveStr,
     continuity: continuity,
-    allowedScopes: @["modifiable", "readable", "diagnostic"],
+    allowedScopes: requestScopes,
     forbiddenDataSubjects: @[],
     relevantToolNames: toolNames,
     pinnedFragments: pinned,
@@ -3191,7 +3305,8 @@ proc newCodeZeroPolicy*(
   contextStore: ContextFragmentStore = nil,
   evidenceLedger: EvidenceLedger = nil,
   session: Session = nil,
-  maxContextTokens: int = 0
+  maxContextTokens: int = 0,
+  experienceDir: string = ""
 ): CodeZeroPolicy =
   let effId =
     if id.len > 0: id
@@ -3211,7 +3326,8 @@ proc newCodeZeroPolicy*(
     contextStore: contextStore,
     evidenceLedger: evidenceLedger,
     session: session,
-    maxContextTokens: maxContextTokens
+    maxContextTokens: maxContextTokens,
+    experienceDir: experienceDir
   )
 
 method decide*(policy: CodeZeroPolicy, procedure: Procedure, view: TaskStateView): PolicyDecision =
@@ -3685,6 +3801,12 @@ method decide*(policy: CodeZeroPolicy, procedure: Procedure, view: TaskStateView
         if addedLines.len > 0: addedLines.join(" ; ")
         else: "(see log)"
 
+      if policy.experienceDir.len > 0:
+        try:
+          recordCodeZeroExperience(policy, testedFp, prevDiffText, firstErrHeadline, targetedPassed, suitePassed)
+        except CatchableError as e:
+          stderr.writeLine("[experience] record failed: " & e.msg)  # best-effort: never blocks the mission
+
       let summaryFeedback =
         "Patch attempt #" & $proposalsUsed & " on testedSourceFingerprint=" & testedFp &
         " failed validation (targetedPassed=" & $targetedPassed & ", suitePassed=" & $suitePassed & ")" &
@@ -3929,7 +4051,8 @@ proc runCodeZero*(
     contextStore = ctxState.store,
     evidenceLedger = ctxState.ledger,
     session = agent.session,
-    maxContextTokens = cfg.maxContextTokens
+    maxContextTokens = cfg.maxContextTokens,
+    experienceDir = cfg.experienceDir
   )
   let policy: TaskPolicy =
     if agent.provider != nil and not agent.offline:
@@ -3946,7 +4069,8 @@ proc runCodeZero*(
           contextStore = ctxState.store,
           evidenceLedger = ctxState.ledger,
           session = agent.session,
-          maxContextTokens = cfg.maxContextTokens
+          maxContextTokens = cfg.maxContextTokens,
+    experienceDir = cfg.experienceDir
         ),
         fallback = offlineFallback,
         id = "codezero_hybrid_policy"
@@ -4018,7 +4142,8 @@ proc resumeCodeZero*(
     contextStore = ctxState.store,
     evidenceLedger = ctxState.ledger,
     session = agent.session,
-    maxContextTokens = cfg.maxContextTokens
+    maxContextTokens = cfg.maxContextTokens,
+    experienceDir = cfg.experienceDir
   )
   let resumePolicy: TaskPolicy =
     if agent.provider != nil and not agent.offline:
@@ -4035,7 +4160,8 @@ proc resumeCodeZero*(
           contextStore = ctxState.store,
           evidenceLedger = ctxState.ledger,
           session = agent.session,
-          maxContextTokens = cfg.maxContextTokens
+          maxContextTokens = cfg.maxContextTokens,
+    experienceDir = cfg.experienceDir
         ),
         fallback = offlineFallback,
         id = "codezero_hybrid_resume"

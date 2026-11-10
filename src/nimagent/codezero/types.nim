@@ -59,6 +59,7 @@ type
     maxInvestigationTurns*: int
     maxPatchAttempts*: int
     maxContextTokens*: int
+    experienceDir*: string ## "" (default) = no cross-session experience; else repo-level card store directory
 
   DefectReproductionKind* = enum
     drkUnknown = "unknown"
@@ -383,7 +384,8 @@ proc toJson*(cfg: CodeZeroTaskConfig): JsonNode =
     "enableRevisionLoop": cfg.enableRevisionLoop,
     "maxInvestigationTurns": cfg.maxInvestigationTurns,
     "maxPatchAttempts": cfg.maxPatchAttempts,
-    "maxContextTokens": cfg.maxContextTokens
+    "maxContextTokens": cfg.maxContextTokens,
+    "experienceDir": cfg.experienceDir
   }
 
 proc taskConfigFromJson*(node: JsonNode): CodeZeroTaskConfig =
@@ -404,7 +406,8 @@ proc taskConfigFromJson*(node: JsonNode): CodeZeroTaskConfig =
     enableRevisionLoop: node{"enableRevisionLoop"}.getBool(false),
     maxInvestigationTurns: node{"maxInvestigationTurns"}.getInt(0),
     maxPatchAttempts: node{"maxPatchAttempts"}.getInt(0),
-    maxContextTokens: node{"maxContextTokens"}.getInt(0)
+    maxContextTokens: node{"maxContextTokens"}.getInt(0),
+    experienceDir: node{"experienceDir"}.getStr("")
   )
 
 proc toJson*(prop: PatchProposalRecord): JsonNode =

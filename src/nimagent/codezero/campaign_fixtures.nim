@@ -295,7 +295,7 @@ doAssert computeBackoffMs(0, 3, 1000) == 0
 echo "CASE5_SUITE_OK"
 """
 
-proc runDeterministicGitCommit(repoDir: string, filesToAdd: openArray[string], commitMsg: string): string =
+proc runDeterministicGitCommit*(repoDir: string, filesToAdd: openArray[string], commitMsg: string): string =
   let initRes = runGit(repoDir, ["init", "-q"])
   if initRes.exitCode != 0:
     raise newException(IOError, "git init failed: " & initRes.output)
