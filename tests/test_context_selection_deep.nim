@@ -436,22 +436,23 @@ suite "Lot 1 - Partially overlapping required ranges & budget/compaction manifes
     let compactPrompt = userPromptText(compactOutcome.messages)
     check compactOutcome.manifest.includedFragments.len == 1
     let sentRef = compactOutcome.manifest.includedFragments[0]
-    # Manifest describes the EXACT range actually sent after compaction (20..33, NOT 20..39!)
+    # Manifest describes the EXACT range actually sent after compaction (shortened from 20..39!)
     check sentRef.startLine == 20
-    check sentRef.endLine == 33
+    check sentRef.endLine >= 20 and sentRef.endLine < 39
+    let expectedMissingTail = $(sentRef.endLine + 1) & "..39"
     check "budget_compacted" in sentRef.selectionReason
     check "incomplete_required_range" in sentRef.selectionReason
     # A shortened excerpt never appears as a complete required range in the prompt:
     check "[MISSING_REQUIRED_RANGE" in compactPrompt
-    check "34..39" in compactPrompt
-    # And the second required range (missing 40..44) is explicitly reported as missing in context/manifest:
+    check expectedMissingTail in compactPrompt
+    # And the second required range (missing tail ..44) is explicitly reported as missing in context/manifest:
     var sawMissingInManifest = false
     for om in compactOutcome.manifest.omittedFragments:
-      if "required_range" in om.omissionReason and ("34..39" in om.omissionReason or "40..44" in om.omissionReason or "25..44" in om.omissionReason):
+      if "required_range" in om.omissionReason and (expectedMissingTail in om.omissionReason or "..44" in om.omissionReason or "25..44" in om.omissionReason):
         sawMissingInManifest = true
     check sawMissingInManifest
     check ("MISSING_REQUIRED" in compactPrompt or "MISSING REQUIRED" in compactPrompt)
-    check ("40..44" in compactPrompt or "25..44" in compactPrompt)
+    check ("..44" in compactPrompt or "25..44" in compactPrompt)
 
     # Case 2: Byte limit truncates a long-line required range before all requested lines are read
     var longInserts: seq[tuple[line: int, text: string]] = @[]

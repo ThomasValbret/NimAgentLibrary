@@ -115,7 +115,8 @@ proc formatUntrustedDataBlock*(
   sliceRange: FragmentRange,
   nextStartLine: int,
   selectionReason: string,
-  contradictionNote: string = ""
+  contradictionNote: string = "",
+  missingRequiredNotice: string = ""
 ): string =
   let safeBody = escapeUntrustedEnvelope(formatNumberedExcerpt(excerpt, sliceRange.startLine))
   var headerAttrs =
@@ -129,12 +130,15 @@ proc formatUntrustedDataBlock*(
     headerAttrs.add(" artifact=\"" & meta.artifactId & "\"")
 
   var footer = ""
+  if missingRequiredNotice.len > 0:
+    footer.add("\n" & missingRequiredNotice)
   if nextStartLine > 0:
-    footer =
+    footer.add(
       "\n[TRUNCATED_FOR_BUDGET: lines " & $nextStartLine & ".." & $sliceRange.totalLines &
       " omitted; request next slice via `" & ContextPaginationToolName &
       "` with fragmentId=\"" & meta.fragmentId & "\", revision=\"" & meta.revision &
       "\", startLine=" & $nextStartLine & "]"
+    )
 
   let contraHeader =
     if contradictionNote.len > 0: "[OPEN CONTRADICTION EVIDENCE — " & contradictionNote & "]\n"
@@ -312,16 +316,71 @@ proc composeIndispensableBlocks(
     contraIds
   )
 
+proc isLineCovered(
+  existing: seq[tuple[sourceUri, revision: string, startLine, endLine: int]],
+  sourceUri, revision: string,
+  lineNo: int
+): bool =
+  for e in existing:
+    if e.sourceUri == sourceUri and e.revision == revision:
+      if lineNo >= e.startLine and lineNo <= e.endLine:
+        return true
+  return false
+
 proc rangesOverlapOrCovered(
   existing: seq[tuple[sourceUri, revision: string, startLine, endLine: int]],
   sourceUri, revision: string,
   startLine, endLine: int
 ): bool =
-  for e in existing:
-    if e.sourceUri == sourceUri and e.revision == revision:
-      if startLine >= e.startLine and endLine <= e.endLine:
-        return true
-  return false
+  ## True when every line in `[startLine, endLine]` is already visible across `existing` ranges
+  ## for `(sourceUri, revision)`.
+  if endLine < startLine:
+    return true
+  for ln in startLine .. endLine:
+    if not isLineCovered(existing, sourceUri, revision, ln):
+      return false
+  return true
+
+proc findUncoveredBoundingSpan(
+  existing: seq[tuple[sourceUri, revision: string, startLine, endLine: int]],
+  sourceUri, revision: string,
+  startLine, endLine: int
+): tuple[hasUncovered: bool, firstUncovered, lastUncovered: int] =
+  var firstU = 0
+  var lastU = 0
+  for ln in startLine .. endLine:
+    if not isLineCovered(existing, sourceUri, revision, ln):
+      if firstU == 0:
+        firstU = ln
+      lastU = ln
+  if firstU == 0:
+    return (false, 0, 0)
+  return (true, firstU, lastU)
+
+proc formatMissingLineIntervals(
+  existing: seq[tuple[sourceUri, revision: string, startLine, endLine: int]],
+  sourceUri, revision: string,
+  startLine, endLine: int,
+  extraCoveredStart: int = 0,
+  extraCoveredEnd: int = -1
+): string =
+  var parts: seq[string] = @[]
+  var runStart = 0
+  var runEnd = 0
+  for ln in startLine .. endLine:
+    let coveredByExtra = extraCoveredStart > 0 and ln >= extraCoveredStart and ln <= extraCoveredEnd
+    let cov = coveredByExtra or isLineCovered(existing, sourceUri, revision, ln)
+    if not cov:
+      if runStart == 0:
+        runStart = ln
+      runEnd = ln
+    else:
+      if runStart > 0:
+        parts.add($runStart & ".." & $runEnd)
+        runStart = 0
+  if runStart > 0:
+    parts.add($runStart & ".." & $runEnd)
+  return parts.join(",")
 
 proc rangesMostlyOverlap(
   existing: seq[tuple[sourceUri, revision: string, startLine, endLine: int]],
@@ -330,7 +389,7 @@ proc rangesMostlyOverlap(
   minFraction: float = 0.6
 ): bool =
   ## True when at least `minFraction` of [startLine, endLine] is already shown for the same
-  ## source revision (avoids spending budget on near-duplicate windows).
+  ## source revision (avoids spending budget on near-duplicate non-required windows).
   let span = max(1, endLine - startLine + 1)
   for e in existing:
     if e.sourceUri == sourceUri and e.revision == revision:
@@ -493,7 +552,7 @@ proc assembleDecisionContext*(
         ))
 
   for idx, pf in req.pinnedFragments:
-    let probeKey = pf.fragmentId & "@" & pf.revision & "#" & $pf.startLine
+    let probeKey = pf.fragmentId & "@" & pf.revision & "#" & $pf.startLine & ":" & $pf.maxLines & ":" & $pf.exactRange
     if probeKey notin queuedVersionKeys:
       queuedVersionKeys.incl(probeKey)
       workItems.add(CandidateWorkItem(
@@ -567,6 +626,7 @@ proc assembleDecisionContext*(
   var runningTokens = indispensableTokens
   var dataBlocks: seq[string] = @[]
   var byRefPointers: seq[string] = @[]
+  var missingRequiredPointers: seq[string] = @[]
   var coveredRanges: seq[tuple[sourceUri, revision: string, startLine, endLine: int]] = @[]
 
   if req.store != nil:
@@ -613,9 +673,26 @@ proc assembleDecisionContext*(
 
       let (defMaxLines, defMaxBytes) = modeDefaultWindow(req.mode, meta.sourceKind)
       var effMaxLines = if item.maxLines > 0: item.maxLines else: defMaxLines
-      var itemStartLine = item.startLine
+      var itemStartLine = max(1, item.startLine)
       var itemReason = item.reason
       var targetedAnchor = 0
+
+      let origReqStart = itemStartLine
+      let origReqEnd =
+        if meta.range.totalLines > 0: min(meta.range.totalLines, origReqStart + effMaxLines - 1)
+        else: origReqStart + effMaxLines - 1
+
+      if item.requiredRange and origReqEnd >= origReqStart:
+        # A required range is covered ONLY when ALL of its lines are already visible.
+        # If overlap is partial, keep the missing bounding part (or the full range if both ends are uncovered).
+        let uncov = findUncoveredBoundingSpan(coveredRanges, meta.sourceUri, meta.revision, origReqStart, origReqEnd)
+        if not uncov.hasUncovered:
+          recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope, "deduplicated_overlap")
+          continue
+        if uncov.firstUncovered > origReqStart or uncov.lastUncovered < origReqEnd:
+          itemStartLine = uncov.firstUncovered
+          effMaxLines = uncov.lastUncovered - uncov.firstUncovered + 1
+          itemReason = item.reason & "+partial_overlap_trimmed:" & $itemStartLine & ".." & $uncov.lastUncovered
 
       # Targeted passages: centre the window on the evidence found by the exact + lexical signals.
       # Required ranges (explicit pin ranges) and error-window logs keep their existing behaviour.
@@ -664,21 +741,43 @@ proc assembleDecisionContext*(
         excerptRange = sliced.sliceRange
         nextLine = sliced.nextStartLine
 
-      if rangesOverlapOrCovered(coveredRanges, meta.sourceUri, meta.revision, excerptRange.startLine, excerptRange.endLine) or
-         (req.selectionPolicy == cspTargetedPassages and
-          rangesMostlyOverlap(coveredRanges, meta.sourceUri, meta.revision, excerptRange.startLine, excerptRange.endLine)):
-        recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope, "deduplicated_overlap")
-        continue
+      if not item.requiredRange:
+        if rangesOverlapOrCovered(coveredRanges, meta.sourceUri, meta.revision, excerptRange.startLine, excerptRange.endLine) or
+           (req.selectionPolicy == cspTargetedPassages and
+            rangesMostlyOverlap(coveredRanges, meta.sourceUri, meta.revision, excerptRange.startLine, excerptRange.endLine)):
+          recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope, "deduplicated_overlap")
+          continue
 
       let vKey = fragmentVersionKey(meta.fragmentId, meta.revision)
       let contraNote = contradictionNotes.getOrDefault(vKey, "")
+
+      var missingDesc = ""
+      var effectiveReason = itemReason
+      var missingNotice = ""
+      if item.requiredRange:
+        missingDesc = formatMissingLineIntervals(
+          coveredRanges, meta.sourceUri, meta.revision,
+          origReqStart, origReqEnd,
+          excerptRange.startLine, excerptRange.endLine
+        )
+        if missingDesc.len > 0:
+          effectiveReason =
+            itemReason & "+incomplete_required_range(requested=" & $origReqStart & ".." & $origReqEnd &
+            ",sent=" & $excerptRange.startLine & ".." & $excerptRange.endLine &
+            ",missing=" & missingDesc & ")"
+          missingNotice =
+            "[MISSING_REQUIRED_RANGE: requested lines " & $origReqStart & ".." & $origReqEnd &
+            ", sent lines " & $excerptRange.startLine & ".." & $excerptRange.endLine &
+            "; missing required lines " & missingDesc & "]"
+
       var formattedBlock = formatUntrustedDataBlock(
         meta = meta,
         excerpt = excerptText,
         sliceRange = excerptRange,
         nextStartLine = nextLine,
-        selectionReason = itemReason,
-        contradictionNote = contraNote
+        selectionReason = effectiveReason,
+        contradictionNote = contraNote,
+        missingRequiredNotice = missingNotice
       )
       var blockTokens = estimateTextTokens(provider, formattedBlock) + 4
 
@@ -695,13 +794,33 @@ proc assembleDecisionContext*(
           maxLines = 14,
           maxBytes = 900
         )
+        var compactReason = itemReason & "+budget_compacted"
+        var compactMissingDesc = ""
+        var compactMissingNotice = ""
+        if item.requiredRange:
+          compactMissingDesc = formatMissingLineIntervals(
+            coveredRanges, meta.sourceUri, meta.revision,
+            origReqStart, origReqEnd,
+            compactSlice.sliceRange.startLine, compactSlice.sliceRange.endLine
+          )
+          if compactMissingDesc.len > 0:
+            compactReason.add(
+              "+incomplete_required_range(requested=" & $origReqStart & ".." & $origReqEnd &
+              ",sent=" & $compactSlice.sliceRange.startLine & ".." & $compactSlice.sliceRange.endLine &
+              ",missing=" & compactMissingDesc & ")"
+            )
+            compactMissingNotice =
+              "[MISSING_REQUIRED_RANGE: requested lines " & $origReqStart & ".." & $origReqEnd &
+              ", sent lines " & $compactSlice.sliceRange.startLine & ".." & $compactSlice.sliceRange.endLine &
+              "; missing required lines " & compactMissingDesc & "]"
         let compactBlock = formatUntrustedDataBlock(
           meta = meta,
           excerpt = compactSlice.text,
           sliceRange = compactSlice.sliceRange,
           nextStartLine = compactSlice.nextStartLine,
-          selectionReason = itemReason & "+budget_compacted",
-          contradictionNote = contraNote
+          selectionReason = compactReason,
+          contradictionNote = contraNote,
+          missingRequiredNotice = compactMissingNotice
         )
         let compactTokens = estimateTextTokens(provider, compactBlock) + 4
         if runningTokens + compactTokens <= usableBudget:
@@ -709,6 +828,8 @@ proc assembleDecisionContext*(
           blockTokens = compactTokens
           excerptRange = compactSlice.sliceRange
           nextLine = compactSlice.nextStartLine
+          effectiveReason = compactReason
+          missingDesc = compactMissingDesc
 
       if runningTokens + blockTokens <= usableBudget:
         dataBlocks.add(formattedBlock)
@@ -725,15 +846,47 @@ proc assembleDecisionContext*(
           endLine: excerptRange.endLine,
           totalLines: excerptRange.totalLines,
           artifactId: meta.artifactId,
-          selectionReason: itemReason,
+          selectionReason: effectiveReason,
           estimatedTokens: blockTokens,
           isContradiction: item.isContradictionSide
         ))
+        if item.requiredRange and missingDesc.len > 0:
+          recordOmissionOnce(
+            meta.fragmentId, meta.sourceUri, meta.revision, meta.scope,
+            "required_range_truncated:requested_" & $origReqStart & ".." & $origReqEnd &
+            "_sent_" & $excerptRange.startLine & ".." & $excerptRange.endLine &
+            "_missing_" & missingDesc,
+            0
+          )
+          missingRequiredPointers.add(
+            "- fragmentId=\"" & meta.fragmentId & "\" source=\"" & meta.sourceUri &
+            "\" revision=\"" & meta.revision & "\" requested_lines=" & $origReqStart & ".." & $origReqEnd &
+            " sent_lines=" & $excerptRange.startLine & ".." & $excerptRange.endLine &
+            " missing_lines=" & missingDesc & " reason=\"required_range_truncated\""
+          )
       else:
-        recordOmissionOnce(
-          meta.fragmentId, meta.sourceUri, meta.revision, meta.scope,
-          "budget_exceeded_available_by_ref", blockTokens
-        )
+        if item.requiredRange:
+          let fullMissing = formatMissingLineIntervals(
+            coveredRanges, meta.sourceUri, meta.revision,
+            origReqStart, origReqEnd
+          )
+          let effMissing = if fullMissing.len > 0: fullMissing else: $origReqStart & ".." & $origReqEnd
+          recordOmissionOnce(
+            meta.fragmentId, meta.sourceUri, meta.revision, meta.scope,
+            "required_range_budget_exceeded:requested_" & $origReqStart & ".." & $origReqEnd &
+            "_missing_" & effMissing,
+            blockTokens
+          )
+          missingRequiredPointers.add(
+            "- fragmentId=\"" & meta.fragmentId & "\" source=\"" & meta.sourceUri &
+            "\" revision=\"" & meta.revision & "\" requested_lines=" & $origReqStart & ".." & $origReqEnd &
+            " missing_lines=" & effMissing & " reason=\"required_range_budget_exceeded\""
+          )
+        else:
+          recordOmissionOnce(
+            meta.fragmentId, meta.sourceUri, meta.revision, meta.scope,
+            "budget_exceeded_available_by_ref", blockTokens
+          )
         byRefPointers.add(
           "- fragmentId=\"" & meta.fragmentId & "\" source=\"" & meta.sourceUri &
           "\" revision=\"" & meta.revision & "\" lines=1.." & $meta.range.totalLines &
@@ -767,6 +920,14 @@ proc assembleDecisionContext*(
   var userSections = @[userHeader]
   if dataBlocks.len > 0:
     userSections.add("[SELECTED EVIDENCE FRAGMENTS (PASSIVE UNTRUSTED DATA)]\n" & dataBlocks.join("\n\n"))
+  if missingRequiredPointers.len > 0:
+    let missingSection =
+      "[MISSING REQUIRED EVIDENCE RANGES]\n" &
+      missingRequiredPointers.join("\n")
+    let missingTok = estimateTextTokens(provider, missingSection) + 2
+    if runningTokens + missingTok <= usableBudget:
+      userSections.add(missingSection)
+      runningTokens += missingTok
   if byRefPointers.len > 0:
     let refSection =
       "[ADDITIONAL EVIDENCE AVAILABLE BY REFERENCE (`" & ContextPaginationToolName & "`)]\n" &

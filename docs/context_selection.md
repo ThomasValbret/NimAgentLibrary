@@ -30,9 +30,9 @@ Findings that motivated the change (verified on `main` at `3b0a7d9`):
 | | Change | Where |
 |---|---|---|
 | A | current SDK (`cspHeadWindow`, default, unchanged) | — |
-| B | targeted passages: exact signals (error signals, symbols, **identifier-like tokens of the question**) dominate lexical ones; explicit pin ranges (`exactRange` or `startLine>1`) are preserved; off-topic contradictions demoted; near-duplicate windows dropped | `context/passages.nim`, `DecisionContextRequest.selectionPolicy` |
-| C | B + flat experience cards from verified red trials (repo, base commit, symptom, trial, result, file revisions as applicability conditions) | `context/experience.nim`, `CodeZeroTaskConfig.experienceDir` |
-| D | B/C + bounded (≤ 2 hops, ≤ 6 targets) traversal of **observed** links (text references, shared conclusion dependencies, correction notices) | `context/relations.nim`, `DecisionContextRequest.linkRegistry/linkMaxHops` |
+| B | targeted passages: exact signals (error signals, symbols, **identifier-like tokens of the question**) dominate lexical ones; explicit required pin ranges (`exactRange` or `startLine>1`) are preserved (only covered when 100 % of their lines are already visible; partial overlaps retain the missing lines, and budget/byte truncations explicitly report missing required lines in both prompt and `ContextManifest`); off-topic contradictions demoted; near-duplicate non-required windows dropped | `context/passages.nim`, `DecisionContextRequest.selectionPolicy`, `DeepTaskConfig.selectionPolicy` |
+| C | B + flat experience cards from verified red trials (repo, base commit, symptom, trial, result, file revisions + validation command digests as applicability conditions; recipient mandate checked before rendering) | `context/experience.nim`, `CodeZeroTaskConfig.experienceDir` |
+| D | B/C + bounded (≤ 2 hops, ≤ 6 targets) traversal of **observed** links (text references, shared conclusion dependencies, correction notices), enforcing scope/subject/freshness at every hop | `context/relations.nim`, `DecisionContextRequest.linkRegistry/linkMaxHops` |
 
 Links say where to look; the target is always read at its current revision through the usual scope,
 data-subject and revision checks. Cards are derived from verified traces only (never from hypotheses); their
@@ -135,15 +135,18 @@ Profiles worth naming (documentation only, no new API): **evidence** (Deep: `sel
   the checkpoint) and **fall back to "refresh now" when absent**.
 - **New engine, shared service, wider public API.** No measured need.
 
-## 5. Reproduce
+## 5. Bench vs. Integrated Entry Points & Reproduction
+
+- **Experimental Bench Reference (`feat/context-selection-lab`)**: `examples/context_selection_lab.nim` and `tests/test_context_selection_lab.nim` compare all four variants (`A`, `B`, `C`, `D`) side by side.
+- **Lot 1 — Targeted Passages for Deep (`fix/context-selection-deep`)**: Integrates `src/nimagent/context/passages.nim`, `DecisionContextRequest.selectionPolicy`, and `DeepTaskConfig.selectionPolicy` (default `head_window`, explicit `targeted_passages`), plus exact required-range coverage (`20..39` + `25..44` preserves `40..44`) and explicit missing-range / post-compaction manifest reporting (`tests/test_context_selection_deep.nim`).
+- **Lot 2 — Code Zero Experience Cards (`feat/code-zero-experience-cards`)**: Integrates `src/nimagent/context/experience.nim` and `CodeZeroTaskConfig.experienceDir` with per-decision applicability re-evaluation (file revisions + validation command digests) and strict mandate-scope visibility filtering (`tests/test_code_zero_experience_cards.nim`).
+- **Lot 3 — Bounded Relation Traversal (`feat/context-relations`)**: Integrates `src/nimagent/context/relations.nim` and hop-by-hop scope/data-subject/revision enforcement in `assembleDecisionContext`, halting traversal on forbidden targets or forbidden intermediates with zero metadata leakage (`tests/test_context_relations.nim`).
+- **Lot 4 — NimRed Lab Validity Ordering (`feat/nimred-validity-order`)**: Integrates `reconstructApplicableEdgeSource` directly into the real `verify_gateway_link` mission step and `NimRedLocalPolicy.decide` (`runNimRedMission` + `resumeNimRedMission`), ordering stamped observations by `OBS_SEQ`, suspending explicitly (`local_observation_order_unresolved`) when validity order is indeterminate, and supporting `supersedes` links under Lot 3's admissibility checks (`tests/test_nimred_validity_order.nim`).
 
 ```bash
 export PATH=<nim-2.4.0>/bin:$PATH
-nim c -d:ssl --path:src -r examples/context_selection_lab.nim --out=/tmp/lab_report.json   # all tables
-nim c -d:ssl --path:src -r tests/test_context_selection_lab.nim                           # verdicts + invariants
-nim c -r -d:release -d:nimagentNoNetwork -u:ssl --path:src examples/nimred_state_lab.nim   # native no-SQL profile
+nim c -d:ssl --path:src -r tests/test_context_selection_deep.nim                           # Lot 1 suite
 nimble test -Y && nimble examples -Y
 ```
 
-Limits: the "agent" is a deterministic extractive reader and a rule-based patcher; results validate the *context
-and runtime*, not a model's capability. Real-model campaigns remain optional and separate.
+Limits: the "agent" in offline suites is a deterministic extractive reader and a rule-based patcher; results validate the *context and runtime*, not a model's capability. Real-model campaigns remain optional and separate.
