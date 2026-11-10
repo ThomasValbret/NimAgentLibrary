@@ -28,6 +28,9 @@ import ./compaction
 import ./evidence
 import ./store_contract
 import ./builder
+import ./passages
+
+export passages
 
 const
   IndispensableBudgetExceededCode* = "indispensable_context_exceeds_budget"
@@ -46,6 +49,7 @@ type
     maxLines*: int
     reason*: string
     allowHistorical*: bool
+    exactRange*: bool ## true: `startLine`/`maxLines` are a REQUIRED range, never re-windowed by `cspTargetedPassages`
 
   DecisionContextRequest* = object
     decisionId*: string
@@ -64,6 +68,7 @@ type
     reservedOutputTokens*: int
     store*: ContextFragmentStore
     ledger*: EvidenceLedger
+    selectionPolicy*: ContextSelectionPolicy ## Default `cspHeadWindow` (legacy); `cspTargetedPassages` centres windows on the evidence
 
   DecisionContextOutcome* = object
     ok*: bool
@@ -84,6 +89,8 @@ type
     isContradictionSide: bool
     contradictionId: string
     allowHistorical: bool
+    requiredRange: bool ## Pin with an explicit range: preserved verbatim, never re-windowed
+    extraTerms: seq[string] ## Additional lexical hints for passage selection
 
 proc escapeUntrustedEnvelope*(raw: string): string =
   ## Prevents any untrusted file/log content from closing or forging `<untrusted_data>` tags.
@@ -316,6 +323,23 @@ proc rangesOverlapOrCovered(
         return true
   return false
 
+proc rangesMostlyOverlap(
+  existing: seq[tuple[sourceUri, revision: string, startLine, endLine: int]],
+  sourceUri, revision: string,
+  startLine, endLine: int,
+  minFraction: float = 0.6
+): bool =
+  ## True when at least `minFraction` of [startLine, endLine] is already shown for the same
+  ## source revision (avoids spending budget on near-duplicate windows).
+  let span = max(1, endLine - startLine + 1)
+  for e in existing:
+    if e.sourceUri == sourceUri and e.revision == revision:
+      let lo = max(startLine, e.startLine)
+      let hi = min(endLine, e.endLine)
+      if hi >= lo and float(hi - lo + 1) / float(span) >= minFraction:
+        return true
+  return false
+
 proc assembleDecisionContext*(
   req: DecisionContextRequest,
   session: Session,
@@ -433,10 +457,16 @@ proc assembleDecisionContext*(
       let rightKey = fragmentVersionKey(ct.rightFragmentId, ct.rightRevision)
       contradictionNotes[leftKey] = ct.contradictionId & " (" & ct.topic & ", side=left)"
       contradictionNotes[rightKey] = ct.contradictionId & " (" & ct.topic & ", side=right)"
+      # Targeted policy: contradictions linked to the decision stay first; off-topic ones are
+      # demoted behind pinned items and search hits (still listed in the header, still available).
+      let contraTier =
+        if req.selectionPolicy == cspTargetedPassages and
+           contradictionRelevance(ct.topic & " " & ct.summary, req.searchQuery) == 0: 3
+        else: 0
       if leftKey notin queuedVersionKeys:
         queuedVersionKeys.incl(leftKey)
         workItems.add(CandidateWorkItem(
-          priorityTier: 0,
+          priorityTier: contraTier,
           score: 1000.0,
           fragmentId: ct.leftFragmentId,
           revision: ct.leftRevision,
@@ -450,7 +480,7 @@ proc assembleDecisionContext*(
       if rightKey notin queuedVersionKeys:
         queuedVersionKeys.incl(rightKey)
         workItems.add(CandidateWorkItem(
-          priorityTier: 0,
+          priorityTier: contraTier,
           score: 999.0,
           fragmentId: ct.rightFragmentId,
           revision: ct.rightRevision,
@@ -475,7 +505,8 @@ proc assembleDecisionContext*(
         maxLines: pf.maxLines,
         reason: (if pf.reason.len > 0: pf.reason else: "pinned_for_decision"),
         isContradictionSide: false,
-        allowHistorical: pf.allowHistorical
+        allowHistorical: pf.allowHistorical,
+        requiredRange: pf.startLine > 1 or pf.exactRange
       ))
 
   if req.store != nil:
@@ -581,7 +612,21 @@ proc assembleDecisionContext*(
         continue
 
       let (defMaxLines, defMaxBytes) = modeDefaultWindow(req.mode, meta.sourceKind)
-      let effMaxLines = if item.maxLines > 0: item.maxLines else: defMaxLines
+      var effMaxLines = if item.maxLines > 0: item.maxLines else: defMaxLines
+      var itemStartLine = item.startLine
+      var itemReason = item.reason
+      var targetedAnchor = 0
+
+      # Targeted passages: centre the window on the evidence found by the exact + lexical signals.
+      # Required ranges (explicit pin ranges) and error-window logs keep their existing behaviour.
+      if req.selectionPolicy == cspTargetedPassages and not item.requiredRange and
+         meta.sourceKind notin {eskDiagnosticLog, eskTestResult}:
+        let sel = selectBestPassage(initialRead.content, req.searchQuery, effMaxLines, item.extraTerms)
+        if sel.found:
+          itemStartLine = sel.startLine
+          effMaxLines = sel.lineCount
+          targetedAnchor = sel.anchorLine
+          itemReason = item.reason & "+targeted_passage"
 
       var excerptText = ""
       var excerptRange = FragmentRange()
@@ -611,7 +656,7 @@ proc assembleDecisionContext*(
       else:
         let sliced = sliceLinesBounded(
           fullText = initialRead.content,
-          startLine = max(1, item.startLine),
+          startLine = max(1, itemStartLine),
           maxLines = effMaxLines,
           maxBytes = defMaxBytes
         )
@@ -619,7 +664,9 @@ proc assembleDecisionContext*(
         excerptRange = sliced.sliceRange
         nextLine = sliced.nextStartLine
 
-      if rangesOverlapOrCovered(coveredRanges, meta.sourceUri, meta.revision, excerptRange.startLine, excerptRange.endLine):
+      if rangesOverlapOrCovered(coveredRanges, meta.sourceUri, meta.revision, excerptRange.startLine, excerptRange.endLine) or
+         (req.selectionPolicy == cspTargetedPassages and
+          rangesMostlyOverlap(coveredRanges, meta.sourceUri, meta.revision, excerptRange.startLine, excerptRange.endLine)):
         recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope, "deduplicated_overlap")
         continue
 
@@ -630,16 +677,21 @@ proc assembleDecisionContext*(
         excerpt = excerptText,
         sliceRange = excerptRange,
         nextStartLine = nextLine,
-        selectionReason = item.reason,
+        selectionReason = itemReason,
         contradictionNote = contraNote
       )
       var blockTokens = estimateTextTokens(provider, formattedBlock) + 4
 
       # If full mode window exceeds remaining budget, attempt a tighter 14-line focal excerpt before omitting
       if runningTokens + blockTokens > usableBudget and excerptRange.endLine - excerptRange.startLine >= 14:
+        let compactStart =
+          if targetedAnchor > 0:
+            clamp(targetedAnchor - 3, excerptRange.startLine, max(excerptRange.startLine, excerptRange.endLine - 13))
+          else:
+            excerptRange.startLine
         let compactSlice = sliceLinesBounded(
           fullText = initialRead.content,
-          startLine = excerptRange.startLine,
+          startLine = compactStart,
           maxLines = 14,
           maxBytes = 900
         )
@@ -648,7 +700,7 @@ proc assembleDecisionContext*(
           excerpt = compactSlice.text,
           sliceRange = compactSlice.sliceRange,
           nextStartLine = compactSlice.nextStartLine,
-          selectionReason = item.reason & "+budget_compacted",
+          selectionReason = itemReason & "+budget_compacted",
           contradictionNote = contraNote
         )
         let compactTokens = estimateTextTokens(provider, compactBlock) + 4
@@ -673,7 +725,7 @@ proc assembleDecisionContext*(
           endLine: excerptRange.endLine,
           totalLines: excerptRange.totalLines,
           artifactId: meta.artifactId,
-          selectionReason: item.reason,
+          selectionReason: itemReason,
           estimatedTokens: blockTokens,
           isContradiction: item.isContradictionSide
         ))

@@ -1352,7 +1352,8 @@ method decide*(
             maxContextTokens: policy.cfg.maxContextTokens,
             reservedOutputTokens: 768,
             store: policy.store,
-            ledger: policy.ledger
+            ledger: policy.ledger,
+            selectionPolicy: policy.cfg.selectionPolicy
           )
           return decideRequestDecisionContext(
             stepName = step.name,

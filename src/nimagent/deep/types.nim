@@ -6,6 +6,7 @@
 import std/[json, strutils]
 import ../core/procedure
 import ../context/evidence
+import ../context/passages
 
 type
   DeepStorageProfileKind* = enum
@@ -82,6 +83,13 @@ type
     sqliteDbPath*: string
     budget*: TaskBudget
     maxContextTokens*: int
+    selectionPolicy*: ContextSelectionPolicy ## default `cspHeadWindow` (current behaviour); `cspTargetedPassages` centres the 60-line window on the evidence
+
+proc parseSelectionPolicy*(raw: string): ContextSelectionPolicy =
+  for k in ContextSelectionPolicy:
+    if $k == raw.strip():
+      return k
+  return cspHeadWindow
 
 proc parseStorageProfileKind*(raw: string): DeepStorageProfileKind =
   for k in DeepStorageProfileKind:
@@ -288,7 +296,8 @@ proc toJson*(cfg: DeepTaskConfig): JsonNode =
       "maxInferences": cfg.budget.maxInferences,
       "maxTotalTokens": cfg.budget.maxTotalTokens
     },
-    "maxContextTokens": cfg.maxContextTokens
+    "maxContextTokens": cfg.maxContextTokens,
+    "selectionPolicy": $cfg.selectionPolicy
   }
 
 proc deepConfigFromJson*(node: JsonNode): DeepTaskConfig =
@@ -329,5 +338,6 @@ proc deepConfigFromJson*(node: JsonNode): DeepTaskConfig =
     storageProfile: parseStorageProfileKind(node{"storageProfile"}.getStr("autonomous_nosql")),
     sqliteDbPath: node{"sqliteDbPath"}.getStr(""),
     budget: bud,
-    maxContextTokens: node{"maxContextTokens"}.getInt(8192)
+    maxContextTokens: node{"maxContextTokens"}.getInt(8192),
+    selectionPolicy: parseSelectionPolicy(node{"selectionPolicy"}.getStr(""))
   )
