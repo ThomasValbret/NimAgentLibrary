@@ -19,12 +19,12 @@
 
 {.warning[LockLevel]: off.}
 
-import std/[json, options, os, sets, strutils, tables]
+import std/[algorithm, json, options, os, sets, strutils, tables]
 import ../utils/async_compat
 import ../providers/base
 import ../storage/backend
 import ../memory/session
-import ../context/[evidence, store_contract, sql_store, task_assembler]
+import ../context/[evidence, store_contract, sql_store, task_assembler, passages]
 import ../tools/[permissions, registry]
 import ../runtime/[journal, trace]
 import ../core/[config, security, runtime, procedure, task_runtime]
@@ -57,6 +57,14 @@ type
     reportPath*: string
     markdownPath*: string
     report*: Option[DeepSynthesisReport]
+
+  DeepDiscoveredSource* = object
+    ## One authorized corpus URI retained by bounded direct search (identifiers + lexical terms).
+    sourceUri*: string
+    revision*: string
+    score*: float
+    matchReason*: string
+    matchedTerms*: seq[string]
 
 var boundDeepContexts {.global.} = initTable[uint, DeepAgentContextBinding]()
 
@@ -279,6 +287,148 @@ proc extractKeyedLineValue(rawContent: string, keyMarker: string): tuple[found: 
       return (true, valTok, ln.strip())
   return (false, "", "")
 
+proc deepQuestionSearchQuery*(question: string, topic: string = "", exactPaths: seq[string] = @[], limit: int = 6): ContextSearchQuery =
+  ## Builds the bounded direct-search query reused by discovery and by `assembleDecisionContext`.
+  ## Identifier-like tokens (e.g. `RTO_SECONDS`) become `symbols` (exact signals); remaining
+  ## content terms stay in `lexicalTerms`. Explicit `exactPaths` preserve the preset-doc path.
+  var symbols: seq[string] = @[]
+  var seen = initHashSet[string]()
+  for ident in identifierSignals(question & "\n" & topic):
+    if ident notin seen:
+      seen.incl(ident)
+      symbols.add(ident)
+  ContextSearchQuery(
+    exactPaths: exactPaths,
+    symbols: symbols,
+    lexicalTerms: question,
+    limit: max(1, limit)
+  )
+
+proc discoverCorpusSourcesByDirectSearch*(
+  corpusDir: string,
+  question: string,
+  topic: string = "",
+  allowedScopes: seq[string],
+  forbiddenDataSubjects: seq[string] = @[],
+  limit: int = 6
+): seq[DeepDiscoveredSource] =
+  ## Bounded direct search over authorized on-disk corpus files (no preset `relevantDocUris`).
+  ## Scores each in-scope document with the same identifier + lexical signals as store search,
+  ## without requiring prior indexing. Out-of-scope / forbidden subjects are skipped entirely.
+  result = @[]
+  let enumRes = enumerateAuthorizedCorpusFiles(corpusDir)
+  if not enumRes.ok:
+    return
+  let query = deepQuestionSearchQuery(question, topic, exactPaths = @[], limit = limit)
+  var scored: seq[DeepDiscoveredSource] = @[]
+  for rel in enumRes.relativeFiles:
+    let authRead = readAuthorizedCorpusFile(corpusDir, rel)
+    if not authRead.ok:
+      continue
+    let raw = authRead.content
+    let hdr = parseDocumentMetaHeaders(raw)
+    if isDataSubjectForbidden(hdr.dataSubject, forbiddenDataSubjects) or
+       not isScopeAllowed(hdr.scope, allowedScopes):
+      continue
+    let rev = computeCorpusDocRevision(raw)
+    let meta = EvidenceFragmentMeta(
+      fragmentId: "doc:" & rel,
+      sourceUri: rel,
+      revision: rev,
+      scope: hdr.scope,
+      dataSubject: hdr.dataSubject,
+      sourceKind: eskDocument,
+      range: FragmentRange(
+        startLine: 1,
+        endLine: max(1, raw.split('\n').len),
+        totalLines: raw.split('\n').len,
+        totalBytes: raw.len
+      )
+    )
+    let hitOpt = scoreFragmentAgainstQuery(meta, raw, query, isCurrentRev = true)
+    if hitOpt.isSome:
+      let hit = hitOpt.get()
+      scored.add(DeepDiscoveredSource(
+        sourceUri: rel,
+        revision: rev,
+        score: hit.score,
+        matchReason: hit.matchReason,
+        matchedTerms: hit.matchedTerms
+      ))
+  scored.sort(proc(a, b: DeepDiscoveredSource): int =
+    if a.score == b.score: return cmp(a.sourceUri, b.sourceUri)
+    if a.score > b.score: return -1
+    return 1
+  )
+  let cap = max(1, limit)
+  for i, s in scored:
+    if i >= cap: break
+    result.add(s)
+
+proc ensureCorpusSourcesIndexed*(
+  store: ContextFragmentStore,
+  ledger: EvidenceLedger,
+  corpusDir: string,
+  sourceUris: openArray[string],
+  allowedScopes: seq[string],
+  forbiddenDataSubjects: seq[string] = @[],
+  sessionId: string = "",
+  session: Session = nil,
+  producerActionId: string = "discover_direct_search"
+): seq[string] =
+  ## Indexes discovered (or explicit) authorized corpus URIs into the fragment store.
+  ## Returns the URIs successfully indexed. Forbidden / out-of-scope sources are omitted.
+  result = @[]
+  if store == nil:
+    return
+  for uri in sourceUris:
+    let authRead = readAuthorizedCorpusFile(corpusDir, uri)
+    if not authRead.ok:
+      continue
+    let raw = authRead.content
+    let hdr = parseDocumentMetaHeaders(raw)
+    if isDataSubjectForbidden(hdr.dataSubject, forbiddenDataSubjects) or
+       not isScopeAllowed(hdr.scope, allowedScopes):
+      continue
+    let rev = computeCorpusDocRevision(raw)
+    discard store.putFragment(
+      fragmentId = "doc:" & authRead.normalizedUri,
+      sourceUri = authRead.normalizedUri,
+      revision = rev,
+      scope = hdr.scope,
+      content = raw,
+      sourceKind = eskDocument,
+      producerActionId = producerActionId,
+      dataSubject = hdr.dataSubject,
+      sessionId = sessionId,
+      ledger = ledger,
+      session = session
+    )
+    result.add(authRead.normalizedUri)
+
+proc resolveQuestionSourceUris*(
+  q: DeepQuestionSpec,
+  corpusDir: string,
+  allowedScopes: seq[string],
+  forbiddenDataSubjects: seq[string] = @[],
+  limit: int = 6
+): tuple[uris: seq[string], discovered: seq[DeepDiscoveredSource], usedDiscovery: bool] =
+  ## Explicit `relevantDocUris` win unchanged. When empty, fall back to bounded direct search.
+  if q.relevantDocUris.len > 0:
+    return (q.relevantDocUris, @[], false)
+  let discovered = discoverCorpusSourcesByDirectSearch(
+    corpusDir = corpusDir,
+    question = q.question,
+    topic = q.topic,
+    allowedScopes = allowedScopes,
+    forbiddenDataSubjects = forbiddenDataSubjects,
+    limit = limit
+  )
+  var uris: seq[string] = @[]
+  for d in discovered:
+    uris.add(d.sourceUri)
+  (uris, discovered, true)
+
 proc syncQuestionsInLedger(ledger: EvidenceLedger, questions: openArray[DeepQuestionSpec]) =
   if ledger == nil:
     return
@@ -301,20 +451,44 @@ proc evaluateQuestionDeterministically(
   store: ContextFragmentStore,
   ledger: EvidenceLedger,
   allowedScopes: seq[string],
-  forbiddenDataSubjects: seq[string]
+  forbiddenDataSubjects: seq[string],
+  corpusDir: string = "",
+  sessionId: string = "",
+  session: Session = nil
 ): JsonNode =
   ## Deterministic corpus fact evaluator used when `useLlm == false` (and as ground-truth
   ## structure reference): reads authorized versioned fragments from `store`, checks for
   ## multi-document value contradictions or missing evidence, and returns tool arguments
   ## for `record_question_conclusion`.
+  ## When `relevantDocUris` is empty and `corpusDir` is set, resolves sources via bounded
+  ## direct search (identifiers + lexical terms) and indexes only those candidates.
   type DocFact = object
     uri: string
     fragId: string
     rev: string
     content: string
 
+  let resolved = resolveQuestionSourceUris(
+    q = q,
+    corpusDir = corpusDir,
+    allowedScopes = allowedScopes,
+    forbiddenDataSubjects = forbiddenDataSubjects,
+    limit = 6
+  )
+  if resolved.usedDiscovery and corpusDir.len > 0 and resolved.uris.len > 0:
+    discard ensureCorpusSourcesIndexed(
+      store = store,
+      ledger = ledger,
+      corpusDir = corpusDir,
+      sourceUris = resolved.uris,
+      allowedScopes = allowedScopes,
+      forbiddenDataSubjects = forbiddenDataSubjects,
+      sessionId = sessionId,
+      session = session
+    )
+
   var docs: seq[DocFact] = @[]
-  for uri in q.relevantDocUris:
+  for uri in resolved.uris:
     let fid = "doc:" & uri
     let readRes = store.getFragment(
       fragmentId = fid,
@@ -352,7 +526,7 @@ proc evaluateQuestionDeterministically(
         "statement": "Insufficient corpus evidence to determine " & keyMarker[0 ..< keyMarker.len - 1] &
                      ": none of the inspected authorized documents specify this parameter.",
         "insufficientReason": "Checked " & $docs.len & " authorized corpus document(s) (" &
-                              q.relevantDocUris.join(", ") & "); parameter '" &
+                              resolved.uris.join(", ") & "); parameter '" &
                               keyMarker[0 ..< keyMarker.len - 1] & "' is absent.",
         "citations": newJArray()
       }
@@ -1021,7 +1195,9 @@ proc buildDeepProcedure*(binding: DeepAgentContextBinding): Procedure =
           store = binding.store,
           ledger = binding.ledger,
           allowedScopes = binding.cfg.allowedScopes,
-          forbiddenDataSubjects = binding.cfg.forbiddenDataSubjects
+          forbiddenDataSubjects = binding.cfg.forbiddenDataSubjects,
+          corpusDir = binding.cfg.corpusDir,
+          sessionId = binding.cfg.sessionId
         )
         ProposedToolAction(
           stepName: stepName,
@@ -1285,14 +1461,43 @@ method decide*(
             inc priorStepCalls
 
         if targetQ.questionId.len > 0 and priorStepCalls < 2:
+          let resolved = resolveQuestionSourceUris(
+            q = targetQ,
+            corpusDir = policy.cfg.corpusDir,
+            allowedScopes = policy.cfg.allowedScopes,
+            forbiddenDataSubjects = policy.cfg.forbiddenDataSubjects,
+            limit = 6
+          )
+          if resolved.usedDiscovery and resolved.uris.len > 0:
+            discard ensureCorpusSourcesIndexed(
+              store = policy.store,
+              ledger = policy.ledger,
+              corpusDir = policy.cfg.corpusDir,
+              sourceUris = resolved.uris,
+              allowedScopes = policy.cfg.allowedScopes,
+              forbiddenDataSubjects = policy.cfg.forbiddenDataSubjects,
+              sessionId = policy.cfg.sessionId,
+              session = policy.session
+            )
+
           var pinned: seq[PinnedFragmentRequest] = @[]
-          for u in targetQ.relevantDocUris:
+          let pinReasonPrefix =
+            if resolved.usedDiscovery: "discovered_corpus_doc_for_"
+            else: "relevant_corpus_doc_for_"
+          for u in resolved.uris:
+            # Pin the live revision when known so search cannot enqueue a second window on the
+            # same fragmentVersionKey (which would conflate discovery with passage selection).
+            var liveRev = ""
+            if policy.store != nil:
+              let liveOpt = policy.store.latestRevision(u)
+              if liveOpt.isSome:
+                liveRev = liveOpt.get()
             pinned.add(PinnedFragmentRequest(
               fragmentId: "doc:" & u,
-              revision: "",
+              revision: liveRev,
               startLine: 1,
               maxLines: 60,
-              reason: "relevant_corpus_doc_for_" & targetQ.questionId
+              reason: pinReasonPrefix & targetQ.questionId
             ))
 
           let continuity = TaskContinuitySlice(
@@ -1325,6 +1530,25 @@ method decide*(
             else:
               ""
 
+          # Explicit missions keep exactPaths = relevantDocUris. Discovery missions pin the
+          # bounded direct-search hits and search with identifier symbols + lexical terms
+          # (exactPaths empty so title-only docs are not forced).
+          let searchQ =
+            if resolved.usedDiscovery:
+              deepQuestionSearchQuery(
+                question = targetQ.question,
+                topic = targetQ.topic,
+                exactPaths = @[],
+                limit = 6
+              )
+            else:
+              deepQuestionSearchQuery(
+                question = targetQ.question,
+                topic = targetQ.topic,
+                exactPaths = targetQ.relevantDocUris,
+                limit = 6
+              )
+
           let ctxReq = DecisionContextRequest(
             decisionId: "deep_eval_" & targetQ.questionId & "_" & $(priorStepCalls + 1),
             purpose: "Evaluate corpus question '" & targetQ.questionId & "' (" & targetQ.topic & ") from versioned technical documents",
@@ -1344,11 +1568,7 @@ method decide*(
             forbiddenDataSubjects: policy.cfg.forbiddenDataSubjects,
             relevantToolNames: @["record_question_conclusion"],
             pinnedFragments: pinned,
-            searchQuery: ContextSearchQuery(
-              exactPaths: targetQ.relevantDocUris,
-              lexicalTerms: targetQ.question,
-              limit: 6
-            ),
+            searchQuery: searchQ,
             maxContextTokens: policy.cfg.maxContextTokens,
             reservedOutputTokens: 768,
             store: policy.store,

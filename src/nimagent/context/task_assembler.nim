@@ -599,7 +599,18 @@ proc assembleDecisionContext*(
     )
     for hit in hits:
       let vKey = fragmentVersionKey(hit.meta.fragmentId, hit.meta.revision)
-      if vKey notin queuedVersionKeys:
+      # Skip search hits already covered by a pin/contradiction on the same fragment version
+      # (including pins with empty revision that will resolve to the live revision). Otherwise
+      # search would enqueue a second window and conflate discovery with passage selection.
+      var alreadyQueued = vKey in queuedVersionKeys
+      if not alreadyQueued:
+        for wi in workItems:
+          if wi.fragmentId == hit.meta.fragmentId and
+             (wi.revision.len == 0 or hit.meta.revision.len == 0 or
+              wi.revision == hit.meta.revision):
+            alreadyQueued = true
+            break
+      if not alreadyQueued:
         queuedVersionKeys.incl(vKey)
         workItems.add(CandidateWorkItem(
           priorityTier: 2,
