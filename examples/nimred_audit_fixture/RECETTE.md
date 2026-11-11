@@ -24,6 +24,10 @@ nim c -d:release -d:nimagentNoNetwork -u:ssl --path:src \
 | 3b. Reprise propre | Identique à une exécution continue (verdicts + empreintes) |
 | 4. Verify négatif | Modification `logging_policy.json` → `verify` invalide avec motif d’empreinte |
 | 5. CLI offline | `init-fixture --run` + `--verify` OK |
+| 5b. Resume seuil 90→180 (même id/version) | Rétention 120 j → `non_conforme` / seuil `180 days` ; `verify` OK |
+| 5b2. Resume propre | Constats réutilisés ; `verify` intégrée OK |
+| 5c/5d. Verify négatif CLI | Preuve ou constat altéré → `passed: false`, exit ≠ 0 |
+| 5e. Sans `reference.json` | Fallback sur `reference` embarqué ; fichier corrompu → diagnostic explicite |
 
 Rapport d’exemple versionné : `sample_report/findings.json` et `sample_report/report.md`.
 
@@ -37,5 +41,5 @@ Séparé de la recette fixtures : aucun export autorisé et anonymisé fourni da
 - CI `nimble examples` : indentation de la boucle `for exFile` rétablie.
 - `verify` compare le constat entier (verdict, observé, seuil, chemin, emplacement, empreinte, motif si indéterminé) + identité/version/`asOfDate` du référentiel.
 - `run` / `resume` / `verify` partagent `readAuthorizedCorpusFile` (Deep) via `nimred_audit/io`.
-- Résolution unique du référentiel (`resolveEffectiveReference` ← `reference.json` admis) ; l’effectif est persisté dans le checkpoint (`effective_reference`). Un changement à la reprise réouvre les évaluations avant publication du rapport.
-- Toute commande dont `independentVerification.passed` est `false` sort en code non nul (recette CLI 5b/5c).
+- Résolution unique (`resolveEffectiveReference`) : `reference.json` admis fait foi ; s’il est absent, fallback sur `reference` embarqué utilisable ; lecture impossible → erreur explicite (pas de fallback silencieux). L’effectif runtime circule jusqu’à la vérif intégrée (`AuditRunOutcome.effectiveReference`) et est persisté dans le checkpoint (`effective_reference`). Un changement de paramètre à la reprise (même id/version) réouvre les évaluations avant publication.
+- Toute commande dont `independentVerification.passed` est `false` sort en code non nul (recette CLI 5b/5c/5d). Un arrêt volontaire sans rapport conserve exit 0.

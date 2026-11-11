@@ -481,8 +481,9 @@ proc createAuditRuntime*(
   let ledger = newEvidenceLedger()
   let manifest = loadInputManifest(cfg.inputDir)
   var effectiveCfg = cfg
-  # Same resolution as resume/verify: admitted reference.json wins.
-  effectiveCfg.reference = resolveEffectiveReference(cfg.inputDir)
+  # Same resolution as resume/verify: admitted reference.json wins;
+  # usable embedded config is fallback only when the file is absent.
+  effectiveCfg.reference = resolveEffectiveReference(cfg.inputDir, cfg.reference)
   let binding = AuditBinding(
     cfg: effectiveCfg,
     store: autoStore,
@@ -590,7 +591,8 @@ proc runAuditTask*(
     checkpointPath: cpPath,
     findingsPath: findingsPath,
     reportPath: reportPath,
-    report: repOpt
+    report: repOpt,
+    effectiveReference: binding.cfg.reference
   )
 
 proc resumeAuditTask*(
@@ -689,7 +691,8 @@ proc resumeAuditTask*(
     checkpointPath: cpPath,
     findingsPath: findingsPath,
     reportPath: reportPath,
-    report: repOpt
+    report: repOpt,
+    effectiveReference: binding.cfg.reference
   )
 
 proc initAuditFixture*(

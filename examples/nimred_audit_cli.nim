@@ -15,8 +15,8 @@
 ##       re-evaluates if the admitted reference.json changed).
 ##
 ##   --config=<...> --verify[=<findings.json>]
-##       Relit admitted sources + the same effective reference as run/resume;
-##       fail if a source or finding diverges.
+##       Relit admitted sources + the same effective reference resolution as
+##       run/resume; fail if a source or finding diverges.
 ##
 ## Exit codes:
 ##   0  success and independentVerification.passed == true (when applicable)
@@ -121,7 +121,8 @@ proc main() =
     try:
       let report = reportFromJson(parseFile(findingsFile))
       let manifest = loadInputManifest(cfg.inputDir)
-      let reference = resolveEffectiveReference(cfg.inputDir)
+      # Standalone verify resolves live with the same rule as run/resume.
+      let reference = resolveEffectiveReference(cfg.inputDir, cfg.reference)
       let verdict = verifyAuditReport(report, cfg.inputDir, manifest, reference)
       let indep = %*{
         "passed": verdict.passed,
@@ -168,8 +169,9 @@ proc main() =
     })
     quit(1)
 
+  # Circulate the exact reference applied by the runtime into integrated verify.
+  let effectiveRef = outcome.effectiveReference
   var verifyJson = newJNull()
-  let effectiveRef = resolveEffectiveReference(cfg.inputDir)
   if outcome.report.isSome:
     let manifest = loadInputManifest(cfg.inputDir)
     let v = verifyAuditReport(

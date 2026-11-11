@@ -70,6 +70,8 @@ type
     findingsPath*: string
     reportPath*: string
     report*: Option[AuditReport]
+    ## Exact reference identity/thresholds applied by run/resume (for integrated verify).
+    effectiveReference*: AuditReference
 
 proc parseAuditVerdict*(raw: string): AuditVerdict =
   let s = raw.strip().toLowerAscii()
@@ -189,12 +191,20 @@ proc auditConfigToJson*(cfg: AuditTaskConfig): JsonNode =
   }
 
 proc auditConfigFromJson*(node: JsonNode): AuditTaskConfig =
+  ## `reference` may be omitted entirely: resolution then requires admitted
+  ## `reference.json`, or fails with an explicit migration diagnostic.
+  let embedded =
+    if node.hasKey("reference") and node["reference"] != nil and
+       node["reference"].kind == JObject:
+      referenceFromJson(node["reference"])
+    else:
+      AuditReference()
   AuditTaskConfig(
     sessionId: node{"sessionId"}.getStr("nimred_audit_session"),
     goal: node{"goal"}.getStr("Audit configuration exports against an explicit reference."),
     inputDir: node{"inputDir"}.getStr(""),
     runDir: node{"runDir"}.getStr(""),
-    reference: referenceFromJson(node{"reference"}),
+    reference: embedded,
     budgetMaxSteps: node{"budgetMaxSteps"}.getInt(32),
     budgetMaxToolCalls: node{"budgetMaxToolCalls"}.getInt(24)
   )

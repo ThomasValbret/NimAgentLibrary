@@ -43,9 +43,11 @@ suite "NimRed Audit Pilot — fixture recipe (offline, Autonomous No-SQL)":
     check fileExists(outcome.reportPath)
 
     let manifest = loadInputManifest(setup.inputDir)
-    let v = verifyAuditReport(rep, setup.inputDir, manifest, setup.cfg.reference)
+    let v = verifyAuditReport(rep, setup.inputDir, manifest, outcome.effectiveReference)
     check v.passed
     check v.checkedFindings == 3
+    check outcome.effectiveReference.referenceId == setup.cfg.reference.referenceId
+    check outcome.effectiveReference.logRetentionDaysMin == 90
 
   test "2. Before/after correction: MFA and backup change with proof":
     let root = getTempDir() / ("nimred_audit_before_after_" & $nowUnixMs())
@@ -134,7 +136,7 @@ suite "NimRed Audit Pilot — fixture recipe (offline, Autonomous No-SQL)":
     check retSplit.observedValue == findingByRule(contRep, $aridLogRetention).get().observedValue
 
     let manifest = loadInputManifest(split.inputDir)
-    let v = verifyAuditReport(splitRep, split.inputDir, manifest, split.cfg.reference)
+    let v = verifyAuditReport(splitRep, split.inputDir, manifest, part2.effectiveReference)
     check v.passed
 
   test "3b. Clean resume without mutation matches continuous findings":
@@ -183,7 +185,7 @@ suite "NimRed Audit Pilot — fixture recipe (offline, Autonomous No-SQL)":
       $(%*{"retentionDays": 30, "destinations": ["siem-primary"]}) & "\n"
     )
     let manifest = loadInputManifest(setup.inputDir)
-    let v = verifyAuditReport(rep, setup.inputDir, manifest, setup.cfg.reference)
+    let v = verifyAuditReport(rep, setup.inputDir, manifest, outcome.effectiveReference)
     check v.passed == false
     check v.errors.len > 0
     var sawFp = false
@@ -238,7 +240,7 @@ suite "NimRed Audit Pilot — fixture recipe (offline, Autonomous No-SQL)":
     check verifyJson{"passed"}.getBool(false)
     check verifyJson{"independentVerification"}{"passed"}.getBool(false)
 
-  test "5b. CLI: reference change on resume re-evaluates before report":
+  test "5b. CLI: retention threshold 90→180 (same id/version) re-evaluates":
     let repoRoot = getCurrentDir()
     let bin = repoRoot / "build" / "tests" / "nimred_audit_cli_testbin"
     if not fileExists(bin):
@@ -270,10 +272,12 @@ suite "NimRed Audit Pilot — fixture recipe (offline, Autonomous No-SQL)":
     let cp = demo / "run" / "audit_checkpoint.json"
     check fileExists(cp)
 
-    # Mutate admitted reference.json (shared resolution source) between processes.
+    # Same referenceId/version; only the retention threshold changes (90 → 180).
+    # Nominal logging_policy has 120 days → must become non_conforme under 180.
     var refNode = parseFile(demo / "input" / "reference.json")
-    refNode["logRetentionDaysMin"] = %30
-    refNode["referenceVersion"] = %"2026-11-11-rev2"
+    let keptId = refNode{"referenceId"}.getStr("")
+    let keptVersion = refNode{"referenceVersion"}.getStr("")
+    refNode["logRetentionDaysMin"] = %180
     writeFile(demo / "input" / "reference.json", refNode.pretty() & "\n")
 
     let part2 = execCmdEx(
@@ -284,15 +288,74 @@ suite "NimRed Audit Pilot — fixture recipe (offline, Autonomous No-SQL)":
     let resumeJson = lastJsonObject(part2.output)
     check resumeJson{"status"}.getStr("") == "tosCompleted"
     check resumeJson{"independentVerification"}{"passed"}.getBool(false)
-    check resumeJson{"effectiveReference"}{"referenceVersion"}.getStr("") == "2026-11-11-rev2"
-    check resumeJson{"effectiveReference"}{"logRetentionDaysMin"}.getInt(0) == 30
-    var sawRetentionThreshold = false
+    check resumeJson{"effectiveReference"}{"referenceId"}.getStr("") == keptId
+    check resumeJson{"effectiveReference"}{"referenceVersion"}.getStr("") == keptVersion
+    check resumeJson{"effectiveReference"}{"logRetentionDaysMin"}.getInt(0) == 180
+    var sawRetention = false
     if resumeJson.hasKey("findings") and resumeJson["findings"].kind == JArray:
       for f in resumeJson["findings"]:
         if f{"ruleId"}.getStr("") == $aridLogRetention:
-          check f{"expectedThreshold"}.getStr("") == "30 days"
-          sawRetentionThreshold = true
-    check sawRetentionThreshold
+          check f{"verdict"}.getStr("") == "non_conforme"
+          check f{"expectedThreshold"}.getStr("") == "180 days"
+          check f{"observedValue"}.getStr("") == "120"
+          sawRetention = true
+    check sawRetention
+
+    let verifyOut = execCmdEx(
+      quoteShell(bin) & " --config=" & quoteShell(demo / "audit_task_config.json") & " --verify"
+    )
+    check verifyOut.exitCode == 0
+    let verifyJson = lastJsonObject(verifyOut.output)
+    check verifyJson{"independentVerification"}{"passed"}.getBool(false)
+    check verifyJson{"effectiveReference"}{"logRetentionDaysMin"}.getInt(0) == 180
+
+  test "5b2. CLI: clean resume reuses verified findings":
+    let repoRoot = getCurrentDir()
+    let bin = repoRoot / "build" / "tests" / "nimred_audit_cli_testbin"
+    if not fileExists(bin):
+      let compile = execCmdEx(
+        "nim c -d:nimagentNoNetwork -u:ssl --path:src -o:" & quoteShell(bin) &
+        " " & quoteShell(repoRoot / "examples" / "nimred_audit_cli.nim")
+      )
+      check compile.exitCode == 0
+
+    proc lastJsonObject(raw: string): JsonNode =
+      var last = newJNull()
+      for line in raw.splitLines():
+        let s = line.strip()
+        if s.startsWith("{") and s.endsWith("}"):
+          try: last = parseJson(s)
+          except CatchableError: discard
+      last
+
+    let demo = getTempDir() / ("nimred_audit_cli_clean_resume_" & $nowUnixMs())
+    if dirExists(demo): removeDir(demo)
+    defer:
+      if dirExists(demo): removeDir(demo)
+
+    let part1 = execCmdEx(
+      quoteShell(bin) & " --init-fixture=" & quoteShell(demo) &
+      " --run --stop-after=evaluate_admin_mfa_required"
+    )
+    check part1.exitCode == 0
+    let cp = demo / "run" / "audit_checkpoint.json"
+    let part2 = execCmdEx(
+      quoteShell(bin) & " --config=" & quoteShell(demo / "audit_task_config.json") &
+      " --resume=" & quoteShell(cp)
+    )
+    check part2.exitCode == 0
+    let resumeJson = lastJsonObject(part2.output)
+    check resumeJson{"status"}.getStr("") == "tosCompleted"
+    check resumeJson{"independentVerification"}{"passed"}.getBool(false)
+    check resumeJson{"effectiveReference"}{"logRetentionDaysMin"}.getInt(0) == 90
+    var sawRetentionOk = false
+    if resumeJson.hasKey("findings") and resumeJson["findings"].kind == JArray:
+      for f in resumeJson["findings"]:
+        if f{"ruleId"}.getStr("") == $aridLogRetention:
+          check f{"verdict"}.getStr("") == "conforme"
+          check f{"expectedThreshold"}.getStr("") == "90 days"
+          sawRetentionOk = true
+    check sawRetentionOk
 
   test "5c. CLI: independentVerification.passed false exits nonzero":
     let repoRoot = getCurrentDir()
@@ -339,6 +402,101 @@ suite "NimRed Audit Pilot — fixture recipe (offline, Autonomous No-SQL)":
     check verifyJson{"independentVerification"}{"passed"}.getBool(true) == false
     check verifyJson{"passed"}.getBool(true) == false
 
+  test "5d. CLI: proof source change → verify passed:false, nonzero exit":
+    let repoRoot = getCurrentDir()
+    let bin = repoRoot / "build" / "tests" / "nimred_audit_cli_testbin"
+    if not fileExists(bin):
+      let compile = execCmdEx(
+        "nim c -d:nimagentNoNetwork -u:ssl --path:src -o:" & quoteShell(bin) &
+        " " & quoteShell(repoRoot / "examples" / "nimred_audit_cli.nim")
+      )
+      check compile.exitCode == 0
+
+    proc lastJsonObject(raw: string): JsonNode =
+      var last = newJNull()
+      for line in raw.splitLines():
+        let s = line.strip()
+        if s.startsWith("{") and s.endsWith("}"):
+          try: last = parseJson(s)
+          except CatchableError: discard
+      last
+
+    let demo = getTempDir() / ("nimred_audit_cli_proof_change_" & $nowUnixMs())
+    if dirExists(demo): removeDir(demo)
+    defer:
+      if dirExists(demo): removeDir(demo)
+
+    let runOut = execCmdEx(
+      quoteShell(bin) & " --init-fixture=" & quoteShell(demo) & " --run"
+    )
+    check runOut.exitCode == 0
+
+    writeFile(
+      demo / "input" / "exports" / "logging_policy.json",
+      $(%*{"retentionDays": 30, "destinations": ["siem-primary"]}) & "\n"
+    )
+    let verifyOut = execCmdEx(
+      quoteShell(bin) & " --config=" & quoteShell(demo / "audit_task_config.json") & " --verify"
+    )
+    check verifyOut.exitCode != 0
+    let verifyJson = lastJsonObject(verifyOut.output)
+    check verifyJson{"independentVerification"}{"passed"}.getBool(true) == false
+    check verifyJson{"passed"}.getBool(true) == false
+    var sawReason = false
+    if verifyJson.hasKey("errors") and verifyJson["errors"].kind == JArray:
+      for e in verifyJson["errors"]:
+        let s = e.getStr("")
+        if "modifiée" in s or "divergente" in s or "différent" in s or "empreinte" in s.toLowerAscii():
+          sawReason = true
+    if verifyJson.hasKey("independentVerification") and
+       verifyJson["independentVerification"].hasKey("errors"):
+      for e in verifyJson["independentVerification"]["errors"]:
+        let s = e.getStr("")
+        if s.len > 0: sawReason = true
+    check sawReason
+
+  test "5e. omitted reference.json falls back to embedded config reference":
+    let root = getTempDir() / ("nimred_audit_embedded_ref_" & $nowUnixMs())
+    createDir(root)
+    defer:
+      if dirExists(root): removeDir(root)
+
+    let setup = initAuditFixture(root, variant = "nominal")
+    removeFile(setup.inputDir / "reference.json")
+    check not fileExists(setup.inputDir / "reference.json")
+
+    let outcome = waitFor runAuditTask(setup.cfg)
+    check outcome.status == "tosCompleted"
+    check outcome.report.isSome
+    check outcome.effectiveReference.referenceId == setup.cfg.reference.referenceId
+    check outcome.effectiveReference.logRetentionDaysMin == 90
+    let ret = findingByRule(outcome.report.get(), $aridLogRetention).get()
+    check ret.verdict == avConforme
+    check ret.expectedThreshold == "90 days"
+
+    # Standalone resolution with empty embed and no file → explicit migration error.
+    var raised = false
+    var msg = ""
+    try:
+      discard resolveEffectiveReference(setup.inputDir, AuditReference())
+    except CatchableError as e:
+      raised = true
+      msg = e.msg
+    check raised
+    check "Référentiel manquant" in msg or "Migrez" in msg
+
+    # Present-but-corrupt file must not silently fall back.
+    writeFile(setup.inputDir / "reference.json", "{not-json\n")
+    var raisedCorrupt = false
+    var corruptMsg = ""
+    try:
+      discard resolveEffectiveReference(setup.inputDir, setup.cfg.reference)
+    except CatchableError as e:
+      raisedCorrupt = true
+      corruptMsg = e.msg
+    check raisedCorrupt
+    check "illisible" in corruptMsg
+
   test "6. verify detects threshold/value/reference drift with identical verdict":
     let root = getTempDir() / ("nimred_audit_verify_fields_" & $nowUnixMs())
     createDir(root)
@@ -349,13 +507,14 @@ suite "NimRed Audit Pilot — fixture recipe (offline, Autonomous No-SQL)":
     let outcome = waitFor runAuditTask(setup.cfg)
     var rep = outcome.report.get()
     let manifest = loadInputManifest(setup.inputDir)
+    let effectiveRef = outcome.effectiveReference
 
     # Seuil altéré alors que le verdict recalculé reste conforme (120 >= 90 et >= 30).
     var repThreshold = rep
     for i in 0 ..< repThreshold.findings.len:
       if repThreshold.findings[i].ruleId == $aridLogRetention:
         repThreshold.findings[i].expectedThreshold = "30 days"
-    let vThreshold = verifyAuditReport(repThreshold, setup.inputDir, manifest, setup.cfg.reference)
+    let vThreshold = verifyAuditReport(repThreshold, setup.inputDir, manifest, effectiveRef)
     check vThreshold.passed == false
     var sawThreshold = false
     for e in vThreshold.errors:
@@ -367,7 +526,7 @@ suite "NimRed Audit Pilot — fixture recipe (offline, Autonomous No-SQL)":
     for i in 0 ..< repValue.findings.len:
       if repValue.findings[i].ruleId == $aridLogRetention:
         repValue.findings[i].observedValue = "999"
-    let vValue = verifyAuditReport(repValue, setup.inputDir, manifest, setup.cfg.reference)
+    let vValue = verifyAuditReport(repValue, setup.inputDir, manifest, effectiveRef)
     check vValue.passed == false
     var sawValue = false
     for e in vValue.errors:
@@ -375,7 +534,7 @@ suite "NimRed Audit Pilot — fixture recipe (offline, Autonomous No-SQL)":
     check sawValue
 
     # Référentiel divergente sans toucher aux sources.
-    var altRef = setup.cfg.reference
+    var altRef = effectiveRef
     altRef.referenceVersion = "tampered-version"
     let vRef = verifyAuditReport(rep, setup.inputDir, manifest, altRef)
     check vRef.passed == false
@@ -443,7 +602,7 @@ suite "NimRed Audit Pilot — fixture recipe (offline, Autonomous No-SQL)":
       if rep.findings[i].ruleId == $aridAdminMfa:
         rep.findings[i].sourceFile = "../outside.json"
     let manifest = loadInputManifest(setup.inputDir)
-    let v = verifyAuditReport(rep, setup.inputDir, manifest, setup.cfg.reference)
+    let v = verifyAuditReport(rep, setup.inputDir, manifest, outcome.effectiveReference)
     check v.passed == false
     var sawPath = false
     for e in v.errors:

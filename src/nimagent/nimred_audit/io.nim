@@ -151,11 +151,37 @@ proc referencesEqual*(a, b: AuditReference): bool =
   a.backupMaxAgeDays == b.backupMaxAgeDays and
   a.asOfDate == b.asOfDate
 
-proc resolveEffectiveReference*(inputDir: string): AuditReference =
-  ## Single resolution for run / resume / verify: the admitted `reference.json`
-  ## under the authorized input root (bounded reader). Config embeds are not
-  ## authoritative when this file is present.
-  loadInputReference(inputDir)
+proc hasUsableEmbeddedReference*(r: AuditReference): bool =
+  ## Embedded config reference is usable only when it carries a real identity.
+  r.referenceId.strip().len > 0
+
+proc resolveEffectiveReference*(
+  inputDir: string,
+  embedded: AuditReference = AuditReference()
+): AuditReference =
+  ## Single resolution for run / resume / verify.
+  ## 1. Admitted `reference.json` under the authorized input root wins when present.
+  ## 2. If the file is entirely absent, fall back to a usable embedded config reference
+  ##    (legacy callers). Prefer migrating to `reference.json`.
+  ## 3. Present-but-unreadable files raise an explicit diagnostic (no silent fallback).
+  let loaded = loadAdmittedJson(inputDir, "reference.json")
+  if loaded.ok:
+    return referenceFromJson(loaded.node)
+  if loaded.code == "corpus_file_not_found":
+    if hasUsableEmbeddedReference(embedded):
+      return embedded
+    raise newException(
+      CatchableError,
+      "Référentiel manquant: aucun reference.json sous " & inputDir &
+      " et la configuration n'embarque pas de référence utilisable " &
+      "(référenceId vide). Migrez vers un reference.json admis, ou fournissez " &
+      "un bloc \"reference\" dans audit_task_config.json."
+    )
+  raise newException(
+    CatchableError,
+    "reference.json illisible sous " & inputDir & ": " & loaded.reason &
+    " (code=" & loaded.code & ")"
+  )
 
 proc describeReference*(r: AuditReference): string =
   r.referenceId & "@" & r.referenceVersion &
