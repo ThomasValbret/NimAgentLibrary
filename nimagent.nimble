@@ -72,7 +72,7 @@ task examples, "Compile all example binaries":
     "code_zero_v1_campaign",
     "deep_cli"
   ]:
-  exec "nim c -d:release -d:ssl --path:src -o:build/examples/" & exFile & " examples/" & exFile & ".nim"
+    exec "nim c -d:release -d:ssl --path:src -o:build/examples/" & exFile & " examples/" & exFile & ".nim"
   exec "nim c -d:release -d:nimagentNoNetwork -u:ssl --path:src -o:build/examples/nimred_lab_demo examples/nimred_lab_demo.nim"
   exec "nim c -d:release -d:nimagentNoNetwork -u:ssl --path:src -o:build/examples/nimred_audit_cli examples/nimred_audit_cli.nim"
 

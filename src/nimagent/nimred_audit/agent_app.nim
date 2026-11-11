@@ -18,9 +18,10 @@ import ../core/[config, security, runtime, procedure, task_runtime]
 import ../agent
 import ./types
 import ./rules
+import ./io
 import ./verifier
 
-export types, rules, verifier
+export types, rules, io, verifier
 
 const
   AuditProcedureId* = "nimred_config_audit_v0"
@@ -39,26 +40,6 @@ type
     cfg*: AuditTaskConfig
     binding*: AuditBinding
     auditedInProcess*: bool
-
-proc hasUnsafeRel(rel: string): bool =
-  if rel.strip().len == 0 or rel.startsWith("/") or rel.startsWith("\\") or ":" in rel:
-    return true
-  for p in rel.replace('\\', '/').split('/'):
-    if p == ".." or p == "":
-      return true
-  false
-
-proc loadInputManifest*(inputDir: string): AuditManifest =
-  let path = inputDir / "manifest.json"
-  if not fileExists(path):
-    raise newException(CatchableError, "manifest.json manquant dans " & inputDir)
-  auditManifestFromJson(parseFile(path))
-
-proc loadInputReference*(inputDir: string): AuditReference =
-  let path = inputDir / "reference.json"
-  if not fileExists(path):
-    raise newException(CatchableError, "reference.json manquant dans " & inputDir)
-  referenceFromJson(parseFile(path))
 
 proc saveAuditConfig*(cfg: AuditTaskConfig, filepath: string) =
   let parent = parentDir(filepath)
@@ -136,17 +117,19 @@ proc buildAuditTools*(binding: AuditBinding, session: Session): ToolRegistry =
       var indexed: seq[string] = @[]
       var changed: seq[string] = @[]
       binding.fingerprints = initOrderedTable[string, string]()
+      let gate = validateAdmittedManifest(binding.cfg.inputDir, binding.manifest)
+      if not gate.ok:
+        return $(%*{"ok": false, "error": gate.errors.join("; ")})
       for entry in binding.manifest.admittedFiles:
-        if hasUnsafeRel(entry.relativePath):
-          return $(%*{"ok": false, "error": "Chemin non admis: " & entry.relativePath})
-        let full = binding.cfg.inputDir / entry.relativePath
-        if not fileExists(full) or symlinkExists(full):
-          return $(%*{"ok": false, "error": "Fichier manquant: " & entry.relativePath})
-        let raw = readFile(full).replace("\r\n", "\n")
-        let rev = computeContentSha256(raw)[0 ..< 16]
-        let prev = binding.ledger.latestRevisions.getOrDefault(entry.relativePath, "")
+        let loaded = readAdmittedBytes(binding.cfg.inputDir, entry.relativePath)
+        if not loaded.ok:
+          return $(%*{"ok": false, "error": loaded.reason, "code": loaded.code,
+                      "path": entry.relativePath})
+        let raw = loaded.content
+        let rev = loaded.fingerprint
+        let prev = binding.ledger.latestRevisions.getOrDefault(loaded.relativePath, "")
         if prev.len > 0 and prev != rev:
-          changed.add(entry.relativePath)
+          changed.add(loaded.relativePath)
           let rid =
             if entry.role == "iam_admins": $aridAdminMfa
             elif entry.role == "logging_policy": $aridLogRetention
@@ -156,15 +139,15 @@ proc buildAuditTools*(binding: AuditBinding, session: Session): ToolRegistry =
           if cid.len > 0 and binding.ledger.conclusions.hasKey(cid):
             var conc = binding.ledger.conclusions[cid]
             conc.status = csNeedsReverification
-            conc.invalidationReason = "Source '" & entry.relativePath & "' révisée (" &
+            conc.invalidationReason = "Source '" & loaded.relativePath & "' révisée (" &
                                       prev & " -> " & rev & ")."
             conc.updatedAtMs = nowUnixMs()
             binding.ledger.conclusions[cid] = conc
           if rid.len > 0 and binding.findings.hasKey(rid):
             binding.findings.del(rid)
         discard binding.store.putFragment(
-          fragmentId = "audit:" & entry.relativePath,
-          sourceUri = entry.relativePath,
+          fragmentId = "audit:" & loaded.relativePath,
+          sourceUri = loaded.relativePath,
           revision = rev,
           scope = "audit_export",
           content = raw,
@@ -175,8 +158,8 @@ proc buildAuditTools*(binding: AuditBinding, session: Session): ToolRegistry =
           ledger = binding.ledger,
           session = session
         )
-        binding.fingerprints[entry.relativePath] = rev
-        indexed.add(entry.relativePath)
+        binding.fingerprints[loaded.relativePath] = rev
+        indexed.add(loaded.relativePath)
       return $(%*{
         "ok": true,
         "indexed": indexed,
@@ -187,18 +170,26 @@ proc buildAuditTools*(binding: AuditBinding, session: Session): ToolRegistry =
 
   proc evaluateRole(ruleId: string, role: string): Future[string] {.async.} =
     let path = findRolePath(binding.manifest, role)
+    if path.len == 0:
+      return $(%*{"ok": false, "error": "Rôle requis absent du manifeste: " & role})
     let loaded = loadAdmittedJson(binding.cfg.inputDir, path)
+    if not loaded.ok:
+      return $(%*{
+        "ok": false,
+        "error": loaded.reason,
+        "code": loaded.code,
+        "path": path
+      })
     let finding =
       case ruleId
       of $aridAdminMfa:
-        evaluateAdminMfa(loaded.node, path, loaded.fingerprint, binding.cfg.reference)
+        evaluateAdminMfa(loaded.node, loaded.relativePath, loaded.fingerprint, binding.cfg.reference)
       of $aridLogRetention:
-        evaluateLogRetention(loaded.node, path, loaded.fingerprint, binding.cfg.reference)
+        evaluateLogRetention(loaded.node, loaded.relativePath, loaded.fingerprint, binding.cfg.reference)
       else:
-        evaluateBackupFreshness(loaded.node, path, loaded.fingerprint, binding.cfg.reference)
+        evaluateBackupFreshness(loaded.node, loaded.relativePath, loaded.fingerprint, binding.cfg.reference)
     binding.findings[ruleId] = finding
-    if loaded.fingerprint.len > 0:
-      binding.fingerprints[path] = loaded.fingerprint
+    binding.fingerprints[loaded.relativePath] = loaded.fingerprint
     let status =
       case finding.verdict
       of avConforme: csSupported

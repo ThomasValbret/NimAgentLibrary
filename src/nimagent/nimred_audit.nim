@@ -8,7 +8,8 @@ import ./utils/async_compat
 import ./storage/backend
 import ./nimred_audit/types
 import ./nimred_audit/rules
+import ./nimred_audit/io
 import ./nimred_audit/verifier
 import ./nimred_audit/agent_app
 
-export async_compat, backend, types, rules, verifier, agent_app
+export async_compat, backend, types, rules, io, verifier, agent_app

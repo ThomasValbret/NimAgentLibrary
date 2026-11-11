@@ -236,3 +236,115 @@ suite "NimRed Audit Pilot — fixture recipe (offline, Autonomous No-SQL)":
     let verifyJson = lastJsonObject(verifyOut.output)
     check verifyJson.kind == JObject
     check verifyJson{"passed"}.getBool(false)
+
+  test "6. verify detects threshold/value/reference drift with identical verdict":
+    let root = getTempDir() / ("nimred_audit_verify_fields_" & $nowUnixMs())
+    createDir(root)
+    defer:
+      if dirExists(root): removeDir(root)
+
+    let setup = initAuditFixture(root, variant = "corrected")
+    let outcome = waitFor runAuditTask(setup.cfg)
+    var rep = outcome.report.get()
+    let manifest = loadInputManifest(setup.inputDir)
+
+    # Seuil altéré alors que le verdict recalculé reste conforme (120 >= 90 et >= 30).
+    var repThreshold = rep
+    for i in 0 ..< repThreshold.findings.len:
+      if repThreshold.findings[i].ruleId == $aridLogRetention:
+        repThreshold.findings[i].expectedThreshold = "30 days"
+    let vThreshold = verifyAuditReport(repThreshold, setup.inputDir, manifest, setup.cfg.reference)
+    check vThreshold.passed == false
+    var sawThreshold = false
+    for e in vThreshold.errors:
+      if "Seuil attendu divergent" in e: sawThreshold = true
+    check sawThreshold
+
+    # Valeur observée altérée, verdict toujours conforme.
+    var repValue = rep
+    for i in 0 ..< repValue.findings.len:
+      if repValue.findings[i].ruleId == $aridLogRetention:
+        repValue.findings[i].observedValue = "999"
+    let vValue = verifyAuditReport(repValue, setup.inputDir, manifest, setup.cfg.reference)
+    check vValue.passed == false
+    var sawValue = false
+    for e in vValue.errors:
+      if "Valeur observée divergente" in e: sawValue = true
+    check sawValue
+
+    # Référentiel divergente sans toucher aux sources.
+    var altRef = setup.cfg.reference
+    altRef.referenceVersion = "tampered-version"
+    let vRef = verifyAuditReport(rep, setup.inputDir, manifest, altRef)
+    check vRef.passed == false
+    var sawRef = false
+    for e in vRef.errors:
+      if "Version de référentiel divergente" in e: sawRef = true
+    check sawRef
+
+  test "7. rejected path fails the shared read gate for run and verify":
+    let root = getTempDir() / ("nimred_audit_path_gate_" & $nowUnixMs())
+    createDir(root)
+    defer:
+      if dirExists(root): removeDir(root)
+
+    let setup = initAuditFixture(root, variant = "nominal")
+    # Inject a path escape into the admitted manifest.
+    writeFile(
+      setup.inputDir / "manifest.json",
+      $(%*{
+        "manifestId": "audit_manifest_escape",
+        "inputLabel": "escape",
+        "admittedFiles": [
+          {
+            "relativePath": "../outside.json",
+            "role": "iam_admins",
+            "description": "path escape"
+          },
+          {
+            "relativePath": "exports/logging_policy.json",
+            "role": "logging_policy",
+            "description": "ok"
+          },
+          {
+            "relativePath": "exports/backup_status.json",
+            "role": "backup_status",
+            "description": "ok"
+          }
+        ]
+      }) & "\n"
+    )
+
+    var raised = false
+    try:
+      discard loadInputManifest(setup.inputDir)
+    except CatchableError:
+      raised = true
+    check raised
+
+    # Restore a valid run first, then verify must also reject escaped report paths.
+    writeFile(
+      setup.inputDir / "manifest.json",
+      $(%*{
+        "manifestId": "audit_manifest_v1",
+        "inputLabel": "nominal",
+        "admittedFiles": [
+          {"relativePath": "exports/iam_admins.json", "role": "iam_admins", "description": "iam"},
+          {"relativePath": "exports/logging_policy.json", "role": "logging_policy", "description": "logs"},
+          {"relativePath": "exports/backup_status.json", "role": "backup_status", "description": "backup"}
+        ]
+      }) & "\n"
+    )
+    let outcome = waitFor runAuditTask(setup.cfg)
+    var rep = outcome.report.get()
+    for i in 0 ..< rep.findings.len:
+      if rep.findings[i].ruleId == $aridAdminMfa:
+        rep.findings[i].sourceFile = "../outside.json"
+    let manifest = loadInputManifest(setup.inputDir)
+    let v = verifyAuditReport(rep, setup.inputDir, manifest, setup.cfg.reference)
+    check v.passed == false
+    var sawPath = false
+    for e in v.errors:
+      if "Chemin de preuve divergent" in e or "hors manifeste" in e or "absente" in e:
+        sawPath = true
+    check sawPath

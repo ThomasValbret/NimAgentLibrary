@@ -105,31 +105,43 @@ proc main() =
     if not fileExists(findingsFile):
       stderr.writeLine("findings.json introuvable: " & findingsFile)
       quit(1)
-    let report = reportFromJson(parseFile(findingsFile))
-    let manifest = loadInputManifest(cfg.inputDir)
-    let reference =
-      if cfg.reference.referenceId.len > 0: cfg.reference
-      else: loadInputReference(cfg.inputDir)
-    let verdict = verifyAuditReport(report, cfg.inputDir, manifest, reference)
-    echo $(%*{
-      "command": "verify",
-      "passed": verdict.passed,
-      "checkedFindings": verdict.checkedFindings,
-      "errors": verdict.errors,
-      "findingsPath": findingsFile
-    })
-    if not verdict.passed:
+    try:
+      let report = reportFromJson(parseFile(findingsFile))
+      let manifest = loadInputManifest(cfg.inputDir)
+      let reference =
+        if cfg.reference.referenceId.len > 0: cfg.reference
+        else: loadInputReference(cfg.inputDir)
+      let verdict = verifyAuditReport(report, cfg.inputDir, manifest, reference)
+      echo $(%*{
+        "command": "verify",
+        "passed": verdict.passed,
+        "checkedFindings": verdict.checkedFindings,
+        "errors": verdict.errors,
+        "findingsPath": findingsFile
+      })
+      if not verdict.passed:
+        quit(1)
+    except CatchableError as e:
+      stderr.writeLine("verify refusé: " & e.msg)
+      echo $(%*{"command": "verify", "passed": false, "errors": [e.msg]})
       quit(1)
     return
 
   let outcome =
-    if resumePath.len > 0:
-      waitFor resumeAuditTask(cfg, resumePath, stopAfterStep = stopAfter)
-    elif doRun:
-      waitFor runAuditTask(cfg, stopAfterStep = stopAfter)
-    else:
-      usage()
-      quit(2)
+    try:
+      if resumePath.len > 0:
+        waitFor resumeAuditTask(cfg, resumePath, stopAfterStep = stopAfter)
+      elif doRun:
+        waitFor runAuditTask(cfg, stopAfterStep = stopAfter)
+      else:
+        usage()
+        quit(2)
+        AuditRunOutcome()
+    except CatchableError as e:
+      stderr.writeLine("exécution refusée: " & e.msg)
+      echo $(%*{"ok": false, "error": e.msg})
+      quit(1)
+      AuditRunOutcome()
 
   var verifyJson = newJNull()
   if outcome.report.isSome:

@@ -1,36 +1,23 @@
 ## nimagent/nimred_audit/verifier - Independent re-check of audit findings
 ## ======================================================================
+## Relit les sources admises via le même lecteur borné que run/resume, recalcule
+## les constats complets et compare chaque champ matériel au rapport.
 
-import std/[json, os, strutils, tables]
-import ../context/store_contract
+import std/[json, strutils, tables]
 import ./types
 import ./rules
+import ./io
+
+export io.loadAdmittedJson
+export io.findRolePath
+export io.readAdmittedBytes
+export io.validateAdmittedManifest
 
 type
   AuditVerifyResult* = object
     passed*: bool
     checkedFindings*: int
     errors*: seq[string]
-
-proc loadAdmittedJson*(
-  inputDir: string,
-  relativePath: string
-): tuple[ok: bool, node: JsonNode, fingerprint: string, reason: string] =
-  let full = inputDir / relativePath
-  if not fileExists(full) or symlinkExists(full):
-    return (false, nil, "", "Fichier source absent ou symlink: " & relativePath)
-  let raw = readFile(full).replace("\r\n", "\n")
-  let fp = computeContentSha256(raw)[0 ..< 16]
-  try:
-    return (true, parseJson(raw), fp, "")
-  except CatchableError as e:
-    return (false, nil, fp, "JSON invalide (" & e.msg & ")")
-
-proc findRolePath*(manifest: AuditManifest, role: string): string =
-  for e in manifest.admittedFiles:
-    if e.role == role:
-      return e.relativePath
-  ""
 
 proc evaluateAllRules*(
   inputDir: string,
@@ -41,29 +28,88 @@ proc evaluateAllRules*(
   result.fingerprints = initOrderedTable[string, string]()
   result.errors = @[]
 
+  let gate = validateAdmittedManifest(inputDir, manifest)
+  for e in gate.errors:
+    result.errors.add(e)
+  if not gate.ok:
+    return
+
   for entry in manifest.admittedFiles:
-    let loaded = loadAdmittedJson(inputDir, entry.relativePath)
+    let loaded = readAdmittedBytes(inputDir, entry.relativePath)
     if loaded.ok:
-      result.fingerprints[entry.relativePath] = loaded.fingerprint
+      result.fingerprints[loaded.relativePath] = loaded.fingerprint
     else:
       result.errors.add(entry.relativePath & ": " & loaded.reason)
-      result.fingerprints[entry.relativePath] = loaded.fingerprint
 
-  proc sourceFor(role: string): tuple[path: string, node: JsonNode, fp: string] =
+  # Nested helper cannot mutate outer `result`; collect errors via side channel.
+  var roleErrors: seq[string] = @[]
+  proc sourceForRole(role: string): tuple[path: string, node: JsonNode, fp: string] =
     let path = findRolePath(manifest, role)
     if path.len == 0:
+      roleErrors.add("Rôle requis absent du manifeste: " & role)
       return ("", nil, "")
     let loaded = loadAdmittedJson(inputDir, path)
     if not loaded.ok:
-      return (path, nil, loaded.fingerprint)
-    (path, loaded.node, loaded.fingerprint)
+      roleErrors.add(path & ": " & loaded.reason)
+      return (loaded.relativePath, nil, loaded.fingerprint)
+    (loaded.relativePath, loaded.node, loaded.fingerprint)
 
-  let iam = sourceFor("iam_admins")
+  let iam = sourceForRole("iam_admins")
   result.findings.add(evaluateAdminMfa(iam.node, iam.path, iam.fp, reference))
-  let logs = sourceFor("logging_policy")
+  let logs = sourceForRole("logging_policy")
   result.findings.add(evaluateLogRetention(logs.node, logs.path, logs.fp, reference))
-  let bak = sourceFor("backup_status")
+  let bak = sourceForRole("backup_status")
   result.findings.add(evaluateBackupFreshness(bak.node, bak.path, bak.fp, reference))
+  for e in roleErrors:
+    result.errors.add(e)
+
+proc compareFindingFields(
+  reported, live: AuditFinding,
+  errors: var seq[string]
+) =
+  if reported.ruleId != live.ruleId:
+    errors.add(
+      "Identifiant de règle divergent: rapport=" & reported.ruleId &
+      " live=" & live.ruleId & "."
+    )
+    return
+  let rid = reported.ruleId
+  if reported.verdict != live.verdict:
+    errors.add(
+      "Verdict recalculé différent pour " & rid & ": rapport=" & $reported.verdict &
+      " live=" & $live.verdict & "."
+    )
+  if reported.observedValue != live.observedValue:
+    errors.add(
+      "Valeur observée divergente pour " & rid & ": rapport=" &
+      reported.observedValue & " live=" & live.observedValue & "."
+    )
+  if reported.expectedThreshold != live.expectedThreshold:
+    errors.add(
+      "Seuil attendu divergent pour " & rid & ": rapport=" &
+      reported.expectedThreshold & " live=" & live.expectedThreshold & "."
+    )
+  if reported.sourceFile != live.sourceFile:
+    errors.add(
+      "Chemin de preuve divergent pour " & rid & ": rapport=" &
+      reported.sourceFile & " live=" & live.sourceFile & "."
+    )
+  if reported.evidenceLocation != live.evidenceLocation:
+    errors.add(
+      "Emplacement de preuve divergent pour " & rid & ": rapport=" &
+      reported.evidenceLocation & " live=" & live.evidenceLocation & "."
+    )
+  if reported.sourceFingerprint != live.sourceFingerprint:
+    errors.add(
+      "Empreinte de preuve divergente pour " & rid & ": rapport=" &
+      reported.sourceFingerprint & " live=" & live.sourceFingerprint & "."
+    )
+  if reported.verdict == avIndetermine or live.verdict == avIndetermine:
+    if reported.reason != live.reason:
+      errors.add(
+        "Motif indéterminé divergent pour " & rid & ": rapport=" &
+        reported.reason & " live=" & live.reason & "."
+      )
 
 proc verifyAuditReport*(
   report: AuditReport,
@@ -71,24 +117,62 @@ proc verifyAuditReport*(
   manifest: AuditManifest,
   reference: AuditReference
 ): AuditVerifyResult =
-  ## Relit les sources admises, recalcule empreintes et verdicts.
-  ## Une source modifiée ou un verdict divergent invalide la vérification.
+  ## Relit les sources admises, recalcule empreintes et constats complets.
+  ## Toute différence matérielle, preuve absente ou référentiel divergent
+  ## invalide la vérification (`passed = false`).
   result = AuditVerifyResult(passed: true, checkedFindings: 0, errors: @[])
+
+  if report.referenceId != reference.referenceId:
+    result.errors.add(
+      "Identifiant de référentiel divergent: rapport=" & report.referenceId &
+      " effectif=" & reference.referenceId & "."
+    )
+    result.passed = false
+  if report.referenceVersion != reference.referenceVersion:
+    result.errors.add(
+      "Version de référentiel divergente: rapport=" & report.referenceVersion &
+      " effectif=" & reference.referenceVersion & "."
+    )
+    result.passed = false
+  if report.asOfDate != reference.asOfDate:
+    result.errors.add(
+      "asOfDate divergent: rapport=" & report.asOfDate &
+      " effectif=" & reference.asOfDate & "."
+    )
+    result.passed = false
+
   let live = evaluateAllRules(inputDir, manifest, reference)
   for e in live.errors:
     result.errors.add(e)
     result.passed = false
 
-  for path, expectedFp in report.sourceFingerprints.pairs:
+  # Concordance bilatérale des empreintes de sources admises.
+  for entry in manifest.admittedFiles:
+    let path = entry.relativePath.strip().replace('\\', '/')
     let liveFp = live.fingerprints.getOrDefault(path, "")
+    let reportFp = report.sourceFingerprints.getOrDefault(path, "")
     if liveFp.len == 0:
-      result.errors.add("Source '" & path & "' absente lors de verify (empreinte attendue " &
-                        expectedFp & ").")
+      result.errors.add(
+        "Preuve obligatoire absente à la relecture: '" & path & "'."
+      )
       result.passed = false
-    elif liveFp != expectedFp:
+    elif reportFp.len == 0:
+      result.errors.add(
+        "Source admise '" & path & "' absente des empreintes du rapport."
+      )
+      result.passed = false
+    elif liveFp != reportFp:
       result.errors.add(
         "Source '" & path & "' modifiée: empreinte live=" & liveFp &
-        " != rapport=" & expectedFp & "."
+        " != rapport=" & reportFp & "."
+      )
+      result.passed = false
+
+  for path, expectedFp in report.sourceFingerprints.pairs:
+    if not live.fingerprints.hasKey(path):
+      result.errors.add(
+        "Empreinte rapportée pour '" & path & "' hors manifeste admis " &
+        "(attendu " & expectedFp & ")."
       )
       result.passed = false
 
@@ -100,27 +184,15 @@ proc verifyAuditReport*(
     result.passed = false
 
   let n = min(report.findings.len, live.findings.len)
+  var fieldErrors: seq[string] = @[]
   for i in 0 ..< n:
     inc result.checkedFindings
-    let a = report.findings[i]
-    let b = live.findings[i]
-    if a.ruleId != b.ruleId:
-      result.errors.add("Ordre/identifiant de règle divergent à l'index " & $i & ".")
+    let before = fieldErrors.len
+    compareFindingFields(report.findings[i], live.findings[i], fieldErrors)
+    if fieldErrors.len > before:
       result.passed = false
-      continue
-    if a.verdict != b.verdict:
-      result.errors.add(
-        "Verdict recalculé différent pour " & a.ruleId & ": rapport=" & $a.verdict &
-        " live=" & $b.verdict & "."
-      )
-      result.passed = false
-    if a.sourceFingerprint.len > 0 and b.sourceFingerprint.len > 0 and
-       a.sourceFingerprint != b.sourceFingerprint:
-      result.errors.add(
-        "Empreinte de preuve divergente pour " & a.ruleId & ": rapport=" &
-        a.sourceFingerprint & " live=" & b.sourceFingerprint & "."
-      )
-      result.passed = false
+  for e in fieldErrors:
+    result.errors.add(e)
 
   if result.errors.len == 0 and result.checkedFindings == 0:
     result.errors.add("Aucun constat à vérifier.")

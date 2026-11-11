@@ -29,5 +29,11 @@ Rapport d’exemple versionné : `sample_report/findings.json` et `sample_report
 
 ## Essai sur dossier réel
 
-Aucun export autorisé et anonymisé fourni dans cet environnement. Non exécuté.
+Séparé de la recette fixtures : aucun export autorisé et anonymisé fourni dans cet environnement. Non exécuté.
 À noter pour un prochain essai : temps de préparation (manifeste + mapping des champs), écarts de schéma vs `admins[]` / `retentionDays` / `lastVerifiedDate`, et données à normaliser avant admission.
+
+## Corrections de revue
+
+- CI `nimble examples` : indentation de la boucle `for exFile` rétablie.
+- `verify` compare le constat entier (verdict, observé, seuil, chemin, emplacement, empreinte, motif si indéterminé) + identité/version/`asOfDate` du référentiel.
+- `run` / `resume` / `verify` partagent `readAuthorizedCorpusFile` (Deep) via `nimred_audit/io`.
