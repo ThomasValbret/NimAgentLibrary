@@ -545,6 +545,167 @@ suite "NimRed Audit Pilot — fixture recipe (offline, Autonomous No-SQL)":
     check raisedCorrupt
     check "illisible" in corruptMsg
 
+  test "5e1. empty/invalid reference.json rejected even with valid embedded config":
+    let root = getTempDir() / ("nimred_audit_empty_ref_api_" & $nowUnixMs())
+    createDir(root)
+    defer:
+      if dirExists(root): removeDir(root)
+
+    let setup = initAuditFixture(root, variant = "nominal")
+    writeFile(setup.inputDir / "reference.json", "{}\n")
+    var raised = false
+    var msg = ""
+    try:
+      discard waitFor runAuditTask(setup.cfg)
+    except CatchableError as e:
+      raised = true
+      msg = e.msg
+    check raised
+    check "reference.json" in msg
+    check(
+      "referenceId" in msg or "champ" in msg.toLowerAscii() or
+      "manquant" in msg.toLowerAscii()
+    )
+    check not fileExists(setup.cfg.runDir / "findings.json")
+
+    writeFile(
+      setup.inputDir / "reference.json",
+      $(%*{
+        "referenceId": "org_security_baseline",
+        "referenceVersion": "2026-11-11",
+        "adminMfaRequired": true,
+        "logRetentionDaysMin": "ninety",
+        "backupMaxAgeDays": 7,
+        "asOfDate": "2026-11-11"
+      }) & "\n"
+    )
+    raised = false
+    msg = ""
+    try:
+      discard waitFor runAuditTask(setup.cfg)
+    except CatchableError as e:
+      raised = true
+      msg = e.msg
+    check raised
+    check "logRetentionDaysMin" in msg
+
+  test "5e2. valid file wins over divergent embedded; incomplete embedded alone fails":
+    let root = getTempDir() / ("nimred_audit_file_vs_embed_" & $nowUnixMs())
+    createDir(root)
+    defer:
+      if dirExists(root): removeDir(root)
+
+    let setup = initAuditFixture(root, variant = "nominal")
+    var divergent = setup.cfg
+    divergent.reference.logRetentionDaysMin = 999
+    divergent.referenceNode = %*{
+      "referenceId": "embedded_only",
+      "referenceVersion": "embed-1",
+      "adminMfaRequired": true,
+      "logRetentionDaysMin": 999,
+      "backupMaxAgeDays": 7,
+      "asOfDate": "2026-11-11"
+    }
+    let outcome = waitFor runAuditTask(divergent)
+    check outcome.status == "tosCompleted"
+    check outcome.effectiveReference.referenceId == "org_security_baseline"
+    check outcome.effectiveReference.logRetentionDaysMin == 90
+
+    removeFile(setup.inputDir / "reference.json")
+    var incomplete = setup.cfg
+    incomplete.reference = AuditReference()
+    incomplete.referenceNode = %*{
+      "referenceId": "partial",
+      "referenceVersion": "1"
+    }
+    var raised = false
+    var msg = ""
+    try:
+      discard waitFor runAuditTask(incomplete)
+    except CatchableError as e:
+      raised = true
+      msg = e.msg
+    check raised
+    check "adminMfaRequired" in msg or "logRetentionDaysMin" in msg or "asOfDate" in msg
+
+    # Complete embedded (file still absent) must pass the same contract.
+    var completeEmbed = setup.cfg
+    completeEmbed.reference = AuditReference()
+    completeEmbed.referenceNode = %*{
+      "referenceId": "embedded_ok",
+      "referenceVersion": "e1",
+      "adminMfaRequired": false,
+      "logRetentionDaysMin": 90,
+      "backupMaxAgeDays": 7,
+      "asOfDate": "2026-11-11"
+    }
+    let embedOut = waitFor runAuditTask(completeEmbed)
+    check embedOut.status == "tosCompleted"
+    check embedOut.effectiveReference.referenceId == "embedded_ok"
+    check embedOut.effectiveReference.adminMfaRequired == false
+
+  test "5e3. resume rejects when live reference becomes invalid; verify alone too":
+    let repoRoot = getCurrentDir()
+    let bin = repoRoot / "build" / "tests" / "nimred_audit_cli_testbin"
+    if not fileExists(bin):
+      let compile = execCmdEx(
+        "nim c -d:nimagentNoNetwork -u:ssl --path:src -o:" & quoteShell(bin) &
+        " " & quoteShell(repoRoot / "examples" / "nimred_audit_cli.nim")
+      )
+      check compile.exitCode == 0
+
+    proc lastJsonObject(raw: string): JsonNode =
+      var last = newJNull()
+      for line in raw.splitLines():
+        let s = line.strip()
+        if s.startsWith("{") and s.endsWith("}"):
+          try: last = parseJson(s)
+          except CatchableError: discard
+      last
+
+    let demo = getTempDir() / ("nimred_audit_cli_ref_invalid_resume_" & $nowUnixMs())
+    if dirExists(demo): removeDir(demo)
+    defer:
+      if dirExists(demo): removeDir(demo)
+
+    let part1 = execCmdEx(
+      quoteShell(bin) & " --init-fixture=" & quoteShell(demo) &
+      " --run --stop-after=evaluate_admin_mfa_required"
+    )
+    check part1.exitCode == 0
+    let cp = demo / "run" / "audit_checkpoint.json"
+    writeFile(demo / "input" / "reference.json", "{}\n")
+    let part2 = execCmdEx(
+      quoteShell(bin) & " --config=" & quoteShell(demo / "audit_task_config.json") &
+      " --resume=" & quoteShell(cp)
+    )
+    check part2.exitCode != 0
+    let resumeJson = lastJsonObject(part2.output)
+    check resumeJson{"independentVerification"}{"passed"}.getBool(true) == false
+
+    writeFile(
+      demo / "input" / "reference.json",
+      $(%*{
+        "referenceId": "org_security_baseline",
+        "referenceVersion": "2026-11-11",
+        "adminMfaRequired": true,
+        "logRetentionDaysMin": 90,
+        "backupMaxAgeDays": 7,
+        "asOfDate": "2026-11-11"
+      }) & "\n"
+    )
+    let full = execCmdEx(
+      quoteShell(bin) & " --config=" & quoteShell(demo / "audit_task_config.json") & " --run"
+    )
+    check full.exitCode == 0
+    writeFile(demo / "input" / "reference.json", "{}\n")
+    let verifyOut = execCmdEx(
+      quoteShell(bin) & " --config=" & quoteShell(demo / "audit_task_config.json") & " --verify"
+    )
+    check verifyOut.exitCode != 0
+    let verifyJson = lastJsonObject(verifyOut.output)
+    check verifyJson{"independentVerification"}{"passed"}.getBool(true) == false
+
   test "6. verify detects threshold/value/reference drift with identical verdict":
     let root = getTempDir() / ("nimred_audit_verify_fields_" & $nowUnixMs())
     createDir(root)

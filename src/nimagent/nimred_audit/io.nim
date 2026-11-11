@@ -4,10 +4,11 @@
 ## fingerprints) are resolved under the same authorized input root for every
 ## command. Manifest validation rejects unsafe or unreadable entries up front.
 
-import std/[json, strutils, tables]
+import std/[json, options, strutils, tables]
 import ../context/store_contract
 import ../deep/verifier as deepVerifier
 import ./types
+import ./rules
 
 export deepVerifier.ControlledCorpusReadResult
 export deepVerifier.readAuthorizedCorpusFile
@@ -134,6 +135,140 @@ proc loadInputManifest*(inputDir: string): AuditManifest =
       "Manifeste refusé: " & gate.errors.join("; ")
     )
 
+proc requireObjectField(node: JsonNode, field, source: string): JsonNode =
+  if node == nil or node.kind != JObject:
+    raise newException(
+      CatchableError,
+      "Référentiel invalide (" & source & "): un objet JSON est exigé."
+    )
+  if not node.hasKey(field) or node[field] == nil or node[field].kind == JNull:
+    raise newException(
+      CatchableError,
+      "Référentiel invalide (" & source & "): champ manquant `" & field & "`."
+    )
+  node[field]
+
+proc admitReferenceFromJson*(node: JsonNode, source: string): AuditReference =
+  ## Operator-supplied reference contract. Fields must be explicit; parser
+  ## defaults must not invent identity or thresholds.
+  if node == nil or node.kind != JObject:
+    raise newException(
+      CatchableError,
+      "Référentiel invalide (" & source & "): un objet JSON est exigé."
+    )
+  let idNode = requireObjectField(node, "referenceId", source)
+  if idNode.kind != JString or idNode.getStr("").strip().len == 0:
+    raise newException(
+      CatchableError,
+      "Référentiel invalide (" & source & "): champ `referenceId` doit être " &
+      "une chaîne non vide."
+    )
+  let verNode = requireObjectField(node, "referenceVersion", source)
+  if verNode.kind != JString or verNode.getStr("").strip().len == 0:
+    raise newException(
+      CatchableError,
+      "Référentiel invalide (" & source & "): champ `referenceVersion` doit être " &
+      "une chaîne non vide."
+    )
+  let mfaNode = requireObjectField(node, "adminMfaRequired", source)
+  if mfaNode.kind != JBool:
+    raise newException(
+      CatchableError,
+      "Référentiel invalide (" & source & "): champ `adminMfaRequired` doit être " &
+      "un booléen explicite."
+    )
+  let retNode = requireObjectField(node, "logRetentionDaysMin", source)
+  if retNode.kind != JInt:
+    raise newException(
+      CatchableError,
+      "Référentiel invalide (" & source & "): champ `logRetentionDaysMin` doit être " &
+      "un entier admissible."
+    )
+  let retVal = retNode.getInt()
+  if retVal < 0:
+    raise newException(
+      CatchableError,
+      "Référentiel invalide (" & source & "): champ `logRetentionDaysMin` doit être " &
+      ">= 0."
+    )
+  let bakNode = requireObjectField(node, "backupMaxAgeDays", source)
+  if bakNode.kind != JInt:
+    raise newException(
+      CatchableError,
+      "Référentiel invalide (" & source & "): champ `backupMaxAgeDays` doit être " &
+      "un entier admissible."
+    )
+  let bakVal = bakNode.getInt()
+  if bakVal < 0:
+    raise newException(
+      CatchableError,
+      "Référentiel invalide (" & source & "): champ `backupMaxAgeDays` doit être " &
+      ">= 0."
+    )
+  let asOfNode = requireObjectField(node, "asOfDate", source)
+  if asOfNode.kind != JString:
+    raise newException(
+      CatchableError,
+      "Référentiel invalide (" & source & "): champ `asOfDate` doit être une " &
+      "chaîne calendaire YYYY-MM-DD."
+    )
+  let asOf = asOfNode.getStr("").strip()
+  if parseIsoDate(asOf).isNone:
+    raise newException(
+      CatchableError,
+      "Référentiel invalide (" & source & "): champ `asOfDate` invalide (" &
+      asOf & "); format attendu YYYY-MM-DD."
+    )
+  AuditReference(
+    referenceId: idNode.getStr("").strip(),
+    referenceVersion: verNode.getStr("").strip(),
+    adminMfaRequired: mfaNode.getBool(),
+    logRetentionDaysMin: retVal,
+    backupMaxAgeDays: bakVal,
+    asOfDate: asOf
+  )
+
+proc admitReferenceValues*(r: AuditReference, source: string): AuditReference =
+  ## Same contract for a programmatically supplied reference (no JSON defaults).
+  if r.referenceId.strip().len == 0:
+    raise newException(
+      CatchableError,
+      "Référentiel invalide (" & source & "): champ `referenceId` doit être " &
+      "une chaîne non vide."
+    )
+  if r.referenceVersion.strip().len == 0:
+    raise newException(
+      CatchableError,
+      "Référentiel invalide (" & source & "): champ `referenceVersion` doit être " &
+      "une chaîne non vide."
+    )
+  if r.logRetentionDaysMin < 0:
+    raise newException(
+      CatchableError,
+      "Référentiel invalide (" & source & "): champ `logRetentionDaysMin` doit être " &
+      ">= 0."
+    )
+  if r.backupMaxAgeDays < 0:
+    raise newException(
+      CatchableError,
+      "Référentiel invalide (" & source & "): champ `backupMaxAgeDays` doit être " &
+      ">= 0."
+    )
+  if parseIsoDate(r.asOfDate).isNone:
+    raise newException(
+      CatchableError,
+      "Référentiel invalide (" & source & "): champ `asOfDate` invalide (" &
+      r.asOfDate & "); format attendu YYYY-MM-DD."
+    )
+  AuditReference(
+    referenceId: r.referenceId.strip(),
+    referenceVersion: r.referenceVersion.strip(),
+    adminMfaRequired: r.adminMfaRequired,
+    logRetentionDaysMin: r.logRetentionDaysMin,
+    backupMaxAgeDays: r.backupMaxAgeDays,
+    asOfDate: r.asOfDate.strip()
+  )
+
 proc loadInputReference*(inputDir: string): AuditReference =
   let loaded = loadAdmittedJson(inputDir, "reference.json")
   if not loaded.ok:
@@ -141,7 +276,7 @@ proc loadInputReference*(inputDir: string): AuditReference =
       CatchableError,
       "reference.json illisible sous " & inputDir & ": " & loaded.reason
     )
-  referenceFromJson(loaded.node)
+  admitReferenceFromJson(loaded.node, "reference.json")
 
 proc referencesEqual*(a, b: AuditReference): bool =
   a.referenceId == b.referenceId and
@@ -151,31 +286,36 @@ proc referencesEqual*(a, b: AuditReference): bool =
   a.backupMaxAgeDays == b.backupMaxAgeDays and
   a.asOfDate == b.asOfDate
 
-proc hasUsableEmbeddedReference*(r: AuditReference): bool =
-  ## Embedded config reference is usable only when it carries a real identity.
-  r.referenceId.strip().len > 0
-
 proc resolveEffectiveReference*(
   inputDir: string,
-  embedded: AuditReference = AuditReference()
+  embedded: AuditReference = AuditReference(),
+  embeddedNode: JsonNode = nil
 ): AuditReference =
   ## Single resolution for run / resume / verify.
-  ## 1. Admitted `reference.json` under the authorized input root wins when present.
-  ## 2. If the file is entirely absent, fall back to a usable embedded config reference
-  ##    (legacy callers). Prefer migrating to `reference.json`.
-  ## 3. Present-but-unreadable files raise an explicit diagnostic (no silent fallback).
+  ## 1. Present + readable `reference.json` is admitted under the operator contract
+  ##    (wins even if an embedded config block is incomplete or divergent).
+  ## 2. Present but invalid/unreadable file → explicit rejection (no embedded fallback).
+  ## 3. Absent file → admit embedded JSON node if provided, else a complete
+  ##    programmatic `embedded` value; otherwise raise a migration diagnostic.
   let loaded = loadAdmittedJson(inputDir, "reference.json")
   if loaded.ok:
-    return referenceFromJson(loaded.node)
+    return admitReferenceFromJson(loaded.node, "reference.json")
   if loaded.code == "corpus_file_not_found":
-    if hasUsableEmbeddedReference(embedded):
-      return embedded
+    if embeddedNode != nil and embeddedNode.kind == JObject:
+      return admitReferenceFromJson(
+        embeddedNode,
+        "audit_task_config.json:reference"
+      )
+    if embedded.referenceId.strip().len > 0 or
+       embedded.referenceVersion.strip().len > 0 or
+       embedded.asOfDate.strip().len > 0:
+      return admitReferenceValues(embedded, "audit_task_config.json:reference")
     raise newException(
       CatchableError,
       "Référentiel manquant: aucun reference.json sous " & inputDir &
       " et la configuration n'embarque pas de référence utilisable " &
       "(référenceId vide). Migrez vers un reference.json admis, ou fournissez " &
-      "un bloc \"reference\" dans audit_task_config.json."
+      "un bloc \"reference\" complet dans audit_task_config.json."
     )
   raise newException(
     CatchableError,

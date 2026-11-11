@@ -467,6 +467,18 @@ method decide*(
 proc createAuditRuntime*(
   cfg: AuditTaskConfig
 ): tuple[agent: Agent, binding: AuditBinding, procedure: Procedure, policy: AuditPolicy] =
+  # Admit operator inputs before acquiring durable storage locks.
+  let manifest = loadInputManifest(cfg.inputDir)
+  var effectiveCfg = cfg
+  # Same resolution as resume/verify: admitted reference.json wins;
+  # usable embedded config is fallback only when the file is absent.
+  effectiveCfg.reference = resolveEffectiveReference(
+    cfg.inputDir,
+    cfg.reference,
+    cfg.referenceNode
+  )
+  effectiveCfg.referenceNode = referenceToJson(effectiveCfg.reference)
+
   createDir(cfg.runDir)
   let storageDir = cfg.runDir / "storage"
   let journalPath = cfg.runDir / "journal.jsonl"
@@ -479,11 +491,6 @@ proc createAuditRuntime*(
   let autoStore = newAutonomousContextStore(storage = storageBackend, defaultSessionId = cfg.sessionId)
   autoStore.rebuildIndex()
   let ledger = newEvidenceLedger()
-  let manifest = loadInputManifest(cfg.inputDir)
-  var effectiveCfg = cfg
-  # Same resolution as resume/verify: admitted reference.json wins;
-  # usable embedded config is fallback only when the file is absent.
-  effectiveCfg.reference = resolveEffectiveReference(cfg.inputDir, cfg.reference)
   let binding = AuditBinding(
     cfg: effectiveCfg,
     store: autoStore,
@@ -781,6 +788,7 @@ proc initAuditFixture*(
     inputDir: inputDir,
     runDir: runDir,
     reference: reference,
+    referenceNode: referenceToJson(reference),
     budgetMaxSteps: 32,
     budgetMaxToolCalls: 24
   )

@@ -60,6 +60,10 @@ type
     inputDir*: string
     runDir*: string
     reference*: AuditReference
+    ## Raw embedded `reference` object from config, if any. Validated only when
+    ## used as fallback (absent `reference.json`); unused incomplete blocks must
+    ## not fail a valid file-based resolution.
+    referenceNode*: JsonNode
     budgetMaxSteps*: int
     budgetMaxToolCalls*: int
 
@@ -155,12 +159,16 @@ proc referenceToJson*(r: AuditReference): JsonNode =
   }
 
 proc referenceFromJson*(node: JsonNode): AuditReference =
+  ## Lenient decode for already-persisted internal artifacts (checkpoints /
+  ## reports). Operator-supplied JSON must go through `admitReferenceFromJson`.
+  if node == nil or node.kind != JObject:
+    return AuditReference()
   AuditReference(
-    referenceId: node{"referenceId"}.getStr("ref_default"),
-    referenceVersion: node{"referenceVersion"}.getStr("1"),
-    adminMfaRequired: node{"adminMfaRequired"}.getBool(true),
-    logRetentionDaysMin: node{"logRetentionDaysMin"}.getInt(90),
-    backupMaxAgeDays: node{"backupMaxAgeDays"}.getInt(7),
+    referenceId: node{"referenceId"}.getStr(""),
+    referenceVersion: node{"referenceVersion"}.getStr(""),
+    adminMfaRequired: node{"adminMfaRequired"}.getBool(false),
+    logRetentionDaysMin: node{"logRetentionDaysMin"}.getInt(0),
+    backupMaxAgeDays: node{"backupMaxAgeDays"}.getInt(0),
     asOfDate: node{"asOfDate"}.getStr("")
   )
 
@@ -193,18 +201,19 @@ proc auditConfigToJson*(cfg: AuditTaskConfig): JsonNode =
 proc auditConfigFromJson*(node: JsonNode): AuditTaskConfig =
   ## `reference` may be omitted entirely: resolution then requires admitted
   ## `reference.json`, or fails with an explicit migration diagnostic.
-  let embedded =
-    if node.hasKey("reference") and node["reference"] != nil and
-       node["reference"].kind == JObject:
-      referenceFromJson(node["reference"])
-    else:
-      AuditReference()
+  ## The embedded object is kept raw (`referenceNode`) so parser defaults cannot
+  ## mask omissions before `resolveEffectiveReference` admits it.
+  var embeddedNode: JsonNode = nil
+  if node.hasKey("reference") and node["reference"] != nil and
+     node["reference"].kind == JObject:
+    embeddedNode = node["reference"]
   AuditTaskConfig(
     sessionId: node{"sessionId"}.getStr("nimred_audit_session"),
     goal: node{"goal"}.getStr("Audit configuration exports against an explicit reference."),
     inputDir: node{"inputDir"}.getStr(""),
     runDir: node{"runDir"}.getStr(""),
-    reference: embedded,
+    reference: AuditReference(),
+    referenceNode: embeddedNode,
     budgetMaxSteps: node{"budgetMaxSteps"}.getInt(32),
     budgetMaxToolCalls: node{"budgetMaxToolCalls"}.getInt(24)
   )

@@ -122,7 +122,11 @@ proc main() =
       let report = reportFromJson(parseFile(findingsFile))
       let manifest = loadInputManifest(cfg.inputDir)
       # Standalone verify resolves live with the same rule as run/resume.
-      let reference = resolveEffectiveReference(cfg.inputDir, cfg.reference)
+      let reference = resolveEffectiveReference(
+        cfg.inputDir,
+        cfg.reference,
+        cfg.referenceNode
+      )
       let verdict = verifyAuditReport(report, cfg.inputDir, manifest, reference)
       let indep = %*{
         "passed": verdict.passed,
