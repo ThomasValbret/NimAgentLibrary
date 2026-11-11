@@ -52,7 +52,8 @@ task test, "Run all unit and integration tests":
     "test_deep_resume_corpus_changes",
     "test_code_zero_experience_cards",
     "test_context_relations",
-    "test_nimred_validity_order"
+    "test_nimred_validity_order",
+    "test_nimred_audit_pilot"
   ]:
     exec "nim c -d:ssl --path:src -o:build/tests/" & testFile & " -r tests/" & testFile & ".nim"
 
@@ -71,8 +72,9 @@ task examples, "Compile all example binaries":
     "code_zero_v1_campaign",
     "deep_cli"
   ]:
-    exec "nim c -d:release -d:ssl --path:src -o:build/examples/" & exFile & " examples/" & exFile & ".nim"
+  exec "nim c -d:release -d:ssl --path:src -o:build/examples/" & exFile & " examples/" & exFile & ".nim"
   exec "nim c -d:release -d:nimagentNoNetwork -u:ssl --path:src -o:build/examples/nimred_lab_demo examples/nimred_lab_demo.nim"
+  exec "nim c -d:release -d:nimagentNoNetwork -u:ssl --path:src -o:build/examples/nimred_audit_cli examples/nimred_audit_cli.nim"
 
 task decision_bench, "Compile and run the R42 console decision bench":
   mkDir "build/examples"

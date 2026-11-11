@@ -1,0 +1,238 @@
+## tests/test_nimred_audit_pilot.nim - Offline recipe for NimRed audit pilot
+## ========================================================================
+## 1. Nominal fixture → conforme / non_conforme / indetermine + verify
+## 2. Before/after corrected export (MFA + backup)
+## 3. Cross-process resume after first finding; stale proof when source mutates
+## 4. CLI compile + subprocess smoke (no network)
+
+import std/[json, options, os, osproc, strutils, unittest]
+import nimagent/nimred_audit
+
+proc findingByRule(rep: AuditReport, ruleId: string): Option[AuditFinding] =
+  for f in rep.findings:
+    if f.ruleId == ruleId:
+      return some(f)
+  none(AuditFinding)
+
+suite "NimRed Audit Pilot — fixture recipe (offline, Autonomous No-SQL)":
+
+  test "1. Nominal: three verdicts + verify fingerprints":
+    let root = getTempDir() / ("nimred_audit_nominal_" & $nowUnixMs())
+    createDir(root)
+    defer:
+      if dirExists(root): removeDir(root)
+
+    let setup = initAuditFixture(root, variant = "nominal")
+    let outcome = waitFor runAuditTask(setup.cfg)
+    check outcome.status == "tosCompleted"
+    check outcome.report.isSome
+    let rep = outcome.report.get()
+    check rep.findings.len == 3
+
+    let mfa = findingByRule(rep, $aridAdminMfa).get()
+    let ret = findingByRule(rep, $aridLogRetention).get()
+    let bak = findingByRule(rep, $aridBackupFreshness).get()
+    check mfa.verdict == avNonConforme
+    check ret.verdict == avConforme
+    check bak.verdict == avIndetermine
+    check "absente" in bak.reason.toLowerAscii() or "manquante" in bak.reason.toLowerAscii() or
+          "absent" in bak.reason.toLowerAscii()
+    check mfa.sourceFingerprint.len == 16
+    check ret.sourceFingerprint.len == 16
+    check fileExists(outcome.findingsPath)
+    check fileExists(outcome.reportPath)
+
+    let manifest = loadInputManifest(setup.inputDir)
+    let v = verifyAuditReport(rep, setup.inputDir, manifest, setup.cfg.reference)
+    check v.passed
+    check v.checkedFindings == 3
+
+  test "2. Before/after correction: MFA and backup change with proof":
+    let root = getTempDir() / ("nimred_audit_before_after_" & $nowUnixMs())
+    createDir(root)
+    defer:
+      if dirExists(root): removeDir(root)
+
+    let beforeRoot = root / "before"
+    let afterRoot = root / "after"
+    let before = initAuditFixture(beforeRoot, variant = "nominal")
+    let after = initAuditFixture(afterRoot, variant = "corrected")
+
+    let outBefore = waitFor runAuditTask(before.cfg)
+    let outAfter = waitFor runAuditTask(after.cfg)
+    let rb = outBefore.report.get()
+    let ra = outAfter.report.get()
+
+    let mfaB = findingByRule(rb, $aridAdminMfa).get()
+    let mfaA = findingByRule(ra, $aridAdminMfa).get()
+    check mfaB.verdict == avNonConforme
+    check mfaA.verdict == avConforme
+    check mfaB.sourceFingerprint != mfaA.sourceFingerprint
+    check mfaB.sourceFile == mfaA.sourceFile
+
+    let bakB = findingByRule(rb, $aridBackupFreshness).get()
+    let bakA = findingByRule(ra, $aridBackupFreshness).get()
+    check bakB.verdict == avIndetermine
+    check bakA.verdict == avConforme
+    check bakB.sourceFingerprint != bakA.sourceFingerprint
+
+    let retB = findingByRule(rb, $aridLogRetention).get()
+    let retA = findingByRule(ra, $aridLogRetention).get()
+    check retB.verdict == avConforme
+    check retA.verdict == avConforme
+    check retB.observedValue == retA.observedValue
+
+  test "3. Resume after first finding matches continuous; stale source invalidates":
+    let root = getTempDir() / ("nimred_audit_resume_" & $nowUnixMs())
+    createDir(root)
+    defer:
+      if dirExists(root): removeDir(root)
+
+    let contRoot = root / "continuous"
+    let splitRoot = root / "split"
+    let cont = initAuditFixture(contRoot, variant = "nominal")
+    let split = initAuditFixture(splitRoot, variant = "nominal")
+
+    let continuous = waitFor runAuditTask(cont.cfg)
+    check continuous.status == "tosCompleted"
+    let contRep = continuous.report.get()
+
+    let part1 = waitFor runAuditTask(
+      split.cfg,
+      stopAfterStep = "evaluate_admin_mfa_required"
+    )
+    check part1.status in ["tosSuspended", "tosCompleted"]
+    check fileExists(split.cfg.runDir / "audit_checkpoint.json")
+
+    # Mutate IAM export between processes → MFA proof must reopen.
+    writeFile(
+      split.inputDir / "exports" / "iam_admins.json",
+      $(%*{
+        "admins": [
+          {"id": "admin-1", "username": "alice", "mfaEnabled": true},
+          {"id": "admin-2", "username": "bob", "mfaEnabled": true}
+        ]
+      }) & "\n"
+    )
+
+    let part2 = waitFor resumeAuditTask(
+      split.cfg,
+      split.cfg.runDir / "audit_checkpoint.json"
+    )
+    check part2.status == "tosCompleted"
+    check part2.report.isSome
+    let splitRep = part2.report.get()
+    let mfaSplit = findingByRule(splitRep, $aridAdminMfa).get()
+    check mfaSplit.verdict == avConforme
+    # Continuous still had non_conforme; resumed run must not present that as current.
+    let mfaCont = findingByRule(contRep, $aridAdminMfa).get()
+    check mfaCont.verdict == avNonConforme
+    check mfaSplit.sourceFingerprint != mfaCont.sourceFingerprint
+
+    let retSplit = findingByRule(splitRep, $aridLogRetention).get()
+    check retSplit.verdict == avConforme
+    check retSplit.observedValue == findingByRule(contRep, $aridLogRetention).get().observedValue
+
+    let manifest = loadInputManifest(split.inputDir)
+    let v = verifyAuditReport(splitRep, split.inputDir, manifest, split.cfg.reference)
+    check v.passed
+
+  test "3b. Clean resume without mutation matches continuous findings":
+    let root = getTempDir() / ("nimred_audit_resume_clean_" & $nowUnixMs())
+    createDir(root)
+    defer:
+      if dirExists(root): removeDir(root)
+
+    let contRoot = root / "continuous"
+    let splitRoot = root / "split"
+    let cont = initAuditFixture(contRoot, variant = "nominal")
+    let split = initAuditFixture(splitRoot, variant = "nominal")
+
+    let continuous = waitFor runAuditTask(cont.cfg)
+    let part1 = waitFor runAuditTask(
+      split.cfg,
+      stopAfterStep = "evaluate_admin_mfa_required"
+    )
+    discard part1
+    let part2 = waitFor resumeAuditTask(
+      split.cfg,
+      split.cfg.runDir / "audit_checkpoint.json"
+    )
+    check part2.status == "tosCompleted"
+    let a = continuous.report.get()
+    let b = part2.report.get()
+    check a.findings.len == b.findings.len
+    for i in 0 ..< a.findings.len:
+      check a.findings[i].ruleId == b.findings[i].ruleId
+      check a.findings[i].verdict == b.findings[i].verdict
+      check a.findings[i].observedValue == b.findings[i].observedValue
+      check a.findings[i].sourceFingerprint == b.findings[i].sourceFingerprint
+
+  test "4. verify fails when source is modified after report":
+    let root = getTempDir() / ("nimred_audit_verify_fail_" & $nowUnixMs())
+    createDir(root)
+    defer:
+      if dirExists(root): removeDir(root)
+
+    let setup = initAuditFixture(root, variant = "nominal")
+    let outcome = waitFor runAuditTask(setup.cfg)
+    let rep = outcome.report.get()
+
+    writeFile(
+      setup.inputDir / "exports" / "logging_policy.json",
+      $(%*{"retentionDays": 30, "destinations": ["siem-primary"]}) & "\n"
+    )
+    let manifest = loadInputManifest(setup.inputDir)
+    let v = verifyAuditReport(rep, setup.inputDir, manifest, setup.cfg.reference)
+    check v.passed == false
+    check v.errors.len > 0
+    var sawFp = false
+    for e in v.errors:
+      if "modifiée" in e or "divergente" in e or "différent" in e:
+        sawFp = true
+    check sawFp
+
+  test "5. CLI compiles offline and runs init+run+verify":
+    let repoRoot = getCurrentDir()
+    let binDir = repoRoot / "build" / "tests"
+    createDir(binDir)
+    let bin = binDir / "nimred_audit_cli_testbin"
+    let compile = execCmdEx(
+      "nim c -d:nimagentNoNetwork -u:ssl --path:src -o:" & quoteShell(bin) &
+      " " & quoteShell(repoRoot / "examples" / "nimred_audit_cli.nim")
+    )
+    check compile.exitCode == 0
+    check fileExists(bin)
+
+    let demo = getTempDir() / ("nimred_audit_cli_demo_" & $nowUnixMs())
+    if dirExists(demo): removeDir(demo)
+    defer:
+      if dirExists(demo): removeDir(demo)
+
+    proc lastJsonObject(raw: string): JsonNode =
+      var last = newJNull()
+      for line in raw.splitLines():
+        let s = line.strip()
+        if s.startsWith("{") and s.endsWith("}"):
+          try:
+            last = parseJson(s)
+          except CatchableError:
+            discard
+      last
+
+    let runOut = execCmdEx(
+      quoteShell(bin) & " --init-fixture=" & quoteShell(demo) & " --run"
+    )
+    check runOut.exitCode == 0
+    let runJson = lastJsonObject(runOut.output)
+    check runJson.kind == JObject
+    check runJson{"status"}.getStr("") == "tosCompleted"
+    check runJson{"independentVerification"}{"passed"}.getBool(false)
+
+    let verifyOut = execCmdEx(
+      quoteShell(bin) & " --config=" & quoteShell(demo / "audit_task_config.json") & " --verify"
+    )
+    check verifyOut.exitCode == 0
+    let verifyJson = lastJsonObject(verifyOut.output)
+    check verifyJson.kind == JObject
+    check verifyJson{"passed"}.getBool(false)

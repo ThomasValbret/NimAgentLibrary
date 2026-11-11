@@ -1,0 +1,8 @@
+{
+  "referenceId": "org_security_baseline",
+  "referenceVersion": "2026-11-11",
+  "adminMfaRequired": true,
+  "logRetentionDaysMin": 90,
+  "backupMaxAgeDays": 7,
+  "asOfDate": "2026-11-11"
+}

@@ -1,0 +1,14 @@
+## nimagent/nimred_audit - Opt-In NimRed Configuration Audit Pilot
+## ================================================================
+## Explicit opt-in barrel (`import nimagent/nimred_audit`). Offline Autonomous
+## No-SQL profile: admitted read-only exports + versioned reference thresholds →
+## findings.json / report.md with run / resume / verify.
+
+import ./utils/async_compat
+import ./storage/backend
+import ./nimred_audit/types
+import ./nimred_audit/rules
+import ./nimred_audit/verifier
+import ./nimred_audit/agent_app
+
+export async_compat, backend, types, rules, verifier, agent_app
