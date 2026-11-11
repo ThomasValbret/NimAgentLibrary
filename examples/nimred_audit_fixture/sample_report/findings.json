@@ -1,7 +1,7 @@
 {
-  "taskId": "task_1794380650635_1",
+  "taskId": "task_1794386790098_1",
   "sessionId": "nimred_audit_nominal",
-  "inputDir": "/tmp/nimred_audit_regen/input",
+  "inputDir": "/tmp/nimred_audit_regen2/input",
   "referenceId": "org_security_baseline",
   "referenceVersion": "2026-11-11",
   "asOfDate": "2026-11-11",
@@ -42,5 +42,5 @@
     "exports/logging_policy.json": "d39c920192106fe6",
     "exports/backup_status.json": "507d2414ef7b7b7d"
   },
-  "generatedAtUnixMs": 1794380650711
+  "generatedAtUnixMs": 1794386790156
 }

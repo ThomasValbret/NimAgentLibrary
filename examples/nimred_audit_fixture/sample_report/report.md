@@ -1,8 +1,8 @@
 # NimRed Audit Pilot — Rapport
 
-- **Task**: `task_1794380650635_1`
+- **Task**: `task_1794386790098_1`
 - **Session**: `nimred_audit_nominal`
-- **Entrée**: `/tmp/nimred_audit_regen/input`
+- **Entrée**: `/tmp/nimred_audit_regen2/input`
 - **Référentiel**: `org_security_baseline` @ `2026-11-11`
 - **asOfDate**: `2026-11-11`
 

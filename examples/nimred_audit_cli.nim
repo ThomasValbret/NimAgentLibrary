@@ -11,11 +11,17 @@
 ##       Run the three deterministic controls from scratch.
 ##
 ##   --config=<...> --resume=<checkpoint.json> [--stop-after=<step>]
-##       Resume in a new process (re-audits live sources; reopens stale proofs).
+##       Resume in a new process (re-audits live sources; reopens stale proofs;
+##       re-evaluates if the admitted reference.json changed).
 ##
 ##   --config=<...> --verify[=<findings.json>]
-##       Relit admitted sources, recalculate verdicts/fingerprints; fail if a
-##       source changed or a finding diverges.
+##       Relit admitted sources + the same effective reference as run/resume;
+##       fail if a source or finding diverges.
+##
+## Exit codes:
+##   0  success and independentVerification.passed == true (when applicable)
+##   1  refused input, failed task, or independentVerification.passed == false
+##   2  usage error
 ##
 ## Reproduction (from repo root, Nim 2.4.0):
 ##   nim c -d:release -d:nimagentNoNetwork -u:ssl --path:src \
@@ -23,7 +29,7 @@
 ##   ./build/examples/nimred_audit_cli --init-fixture=/tmp/nimred_audit_demo --run
 ##   ./build/examples/nimred_audit_cli --config=/tmp/nimred_audit_demo/audit_task_config.json --verify
 
-import std/[json, options, os, parseopt, strutils]
+import std/[json, options, os, parseopt]
 import nimagent/utils/async_compat
 import nimagent/nimred_audit
 
@@ -35,6 +41,13 @@ Usage:
   nimred_audit_cli --config=<...> --resume=<checkpoint.json> [--stop-after=<step>]
   nimred_audit_cli --config=<...> --verify[=<findings.json>]
 """)
+
+proc quitIfVerifyFailed(verifyJson: JsonNode) =
+  ## Any command envelope with independentVerification.passed == false exits nonzero.
+  if verifyJson.isNil or verifyJson.kind != JObject:
+    return
+  if verifyJson.hasKey("passed") and not verifyJson{"passed"}.getBool(false):
+    quit(1)
 
 proc main() =
   var initDir = ""
@@ -108,22 +121,34 @@ proc main() =
     try:
       let report = reportFromJson(parseFile(findingsFile))
       let manifest = loadInputManifest(cfg.inputDir)
-      let reference =
-        if cfg.reference.referenceId.len > 0: cfg.reference
-        else: loadInputReference(cfg.inputDir)
+      let reference = resolveEffectiveReference(cfg.inputDir)
       let verdict = verifyAuditReport(report, cfg.inputDir, manifest, reference)
+      let indep = %*{
+        "passed": verdict.passed,
+        "checkedFindings": verdict.checkedFindings,
+        "errors": verdict.errors
+      }
       echo $(%*{
         "command": "verify",
         "passed": verdict.passed,
         "checkedFindings": verdict.checkedFindings,
         "errors": verdict.errors,
-        "findingsPath": findingsFile
+        "findingsPath": findingsFile,
+        "effectiveReference": referenceToJson(reference),
+        "independentVerification": indep
       })
+      quitIfVerifyFailed(indep)
       if not verdict.passed:
         quit(1)
     except CatchableError as e:
       stderr.writeLine("verify refusé: " & e.msg)
-      echo $(%*{"command": "verify", "passed": false, "errors": [e.msg]})
+      let indep = %*{"passed": false, "errors": [e.msg]}
+      echo $(%*{
+        "command": "verify",
+        "passed": false,
+        "errors": [e.msg],
+        "independentVerification": indep
+      })
       quit(1)
     return
 
@@ -139,18 +164,23 @@ proc main() =
         AuditRunOutcome()
     except CatchableError as e:
       stderr.writeLine("exécution refusée: " & e.msg)
-      echo $(%*{"ok": false, "error": e.msg})
+      echo $(%*{
+        "ok": false,
+        "error": e.msg,
+        "independentVerification": {"passed": false, "errors": [e.msg]}
+      })
       quit(1)
       AuditRunOutcome()
 
   var verifyJson = newJNull()
+  let effectiveRef = resolveEffectiveReference(cfg.inputDir)
   if outcome.report.isSome:
     let manifest = loadInputManifest(cfg.inputDir)
     let v = verifyAuditReport(
       outcome.report.get(),
       cfg.inputDir,
       manifest,
-      cfg.reference
+      effectiveRef
     )
     verifyJson = %*{
       "passed": v.passed,
@@ -177,12 +207,14 @@ proc main() =
     "checkpointPath": outcome.checkpointPath,
     "findingsPath": outcome.findingsPath,
     "reportPath": outcome.reportPath,
+    "effectiveReference": referenceToJson(effectiveRef),
     "findings": findingsSummary,
     "independentVerification": verifyJson
   })
 
   if outcome.status == "tosFailed":
     quit(1)
+  quitIfVerifyFailed(verifyJson)
 
 when isMainModule:
   main()

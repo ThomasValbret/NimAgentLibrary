@@ -291,6 +291,7 @@ proc buildAuditProcedure*(binding: AuditBinding): Procedure =
         reopen.add("compose_report")
       var obs = %*{
         "evidence_ledger": evidenceLedgerToJson(binding.ledger),
+        "effective_reference": referenceToJson(binding.cfg.reference),
         "source_fingerprints": block:
           var o = newJObject()
           for k, v in binding.fingerprints.pairs: o[k] = %v
@@ -332,7 +333,8 @@ proc buildAuditProcedure*(binding: AuditBinding): Procedure =
           "Rule " & ruleId & " recorded.",
           observations = %*{
             "findings_by_rule": findingsMap,
-            "evidence_ledger": evidenceLedgerToJson(binding.ledger)
+            "evidence_ledger": evidenceLedgerToJson(binding.ledger),
+            "effective_reference": referenceToJson(binding.cfg.reference)
           },
           criterion = ruleId,
           proofRef = "conc:" & ruleId
@@ -367,6 +369,7 @@ proc buildAuditProcedure*(binding: AuditBinding): Procedure =
         "Report written (" & $rep.findings.len & " findings).",
         observations = %*{
           "report_ref": binding.cfg.runDir / "findings.json",
+          "effective_reference": referenceToJson(binding.cfg.reference),
           "findings_by_rule": block:
             var o = newJObject()
             for k, f in binding.findings.pairs: o[k] = findingToJson(f)
@@ -478,8 +481,8 @@ proc createAuditRuntime*(
   let ledger = newEvidenceLedger()
   let manifest = loadInputManifest(cfg.inputDir)
   var effectiveCfg = cfg
-  if effectiveCfg.reference.referenceId.len == 0 or effectiveCfg.reference.asOfDate.len == 0:
-    effectiveCfg.reference = loadInputReference(cfg.inputDir)
+  # Same resolution as resume/verify: admitted reference.json wins.
+  effectiveCfg.reference = resolveEffectiveReference(cfg.inputDir)
   let binding = AuditBinding(
     cfg: effectiveCfg,
     store: autoStore,
@@ -532,6 +535,21 @@ proc closeAuditRuntime*(ag: Agent) =
     if ag.storage != nil:
       ag.storage.close()
 
+proc dropVerifiedAuditSteps(state: TaskState, stepNames: openArray[string]) =
+  ## Local mirror of task_runtime invalidation for resume-time reference changes.
+  var drop = initOrderedTable[string, bool]()
+  for n in stepNames:
+    if n.len > 0: drop[n] = true
+  var kept: seq[string] = @[]
+  for s in state.verifiedSteps:
+    if not drop.hasKey(s):
+      kept.add(s)
+  state.verifiedSteps = kept
+  for i in 0 ..< state.stepAttempts.len:
+    if drop.hasKey(state.stepAttempts[i].stepName):
+      state.stepAttempts[i].verified = false
+      state.stepAttempts[i].superseded = true
+
 proc runAuditTask*(
   cfg: AuditTaskConfig,
   stopAfterStep: string = ""
@@ -548,7 +566,10 @@ proc runAuditTask*(
       maxInferences = 0,
       maxTotalTokens = 0
     ),
-    initialObservations = %*{"manifest_id": binding.manifest.manifestId}
+    initialObservations = %*{
+      "manifest_id": binding.manifest.manifestId,
+      "effective_reference": referenceToJson(binding.cfg.reference)
+    }
   )
   let runRes = await ag.runTask(
     procedure = procDef,
@@ -586,10 +607,19 @@ proc resumeAuditTask*(
     procedures = reg,
     resumeBaseDir = cfg.runDir
   )
-  let savedFindings = restoredState.toView().getObservation("findings_by_rule")
-  if savedFindings != nil and savedFindings.kind == JObject:
-    for k, v in savedFindings.pairs:
-      binding.findings[k] = findingFromJson(v)
+  let liveRef = binding.cfg.reference
+  let savedRefNode = restoredState.toView().getObservation("effective_reference")
+  var savedRef = AuditReference()
+  var haveSavedRef = false
+  var referenceChanged = false
+  if savedRefNode != nil and savedRefNode.kind == JObject:
+    savedRef = referenceFromJson(savedRefNode)
+    haveSavedRef = true
+    referenceChanged = not referencesEqual(savedRef, liveRef)
+  else:
+    # Legacy checkpoint without effective_reference: reopen evals under live ref.
+    referenceChanged = true
+
   let savedFp = restoredState.toView().getObservation("source_fingerprints")
   if savedFp != nil and savedFp.kind == JObject:
     for k, v in savedFp.pairs:
@@ -603,6 +633,43 @@ proc resumeAuditTask*(
     binding.ledger.conclusions = restoredLedger.conclusions
     binding.ledger.contradictions = restoredLedger.contradictions
     binding.ledger.openQuestions = restoredLedger.openQuestions
+
+  if referenceChanged:
+    dropVerifiedAuditSteps(restoredState, [
+      "evaluate_admin_mfa_required",
+      "evaluate_log_retention_days",
+      "evaluate_backup_last_verified",
+      "compose_report"
+    ])
+    binding.findings = initOrderedTable[string, AuditFinding]()
+    let reason =
+      if haveSavedRef:
+        "Référentiel effectif modifié: " & describeReference(savedRef) &
+        " -> " & describeReference(liveRef) & "."
+      else:
+        "Checkpoint sans effective_reference; réévaluation sous " &
+        describeReference(liveRef) & "."
+    for cid in ["conc:" & $aridAdminMfa, "conc:" & $aridLogRetention,
+                "conc:" & $aridBackupFreshness]:
+      if binding.ledger.conclusions.hasKey(cid):
+        var conc = binding.ledger.conclusions[cid]
+        conc.status = csNeedsReverification
+        conc.invalidationReason = reason
+        conc.updatedAtMs = nowUnixMs()
+        binding.ledger.conclusions[cid] = conc
+  else:
+    let savedFindings = restoredState.toView().getObservation("findings_by_rule")
+    if savedFindings != nil and savedFindings.kind == JObject:
+      for k, v in savedFindings.pairs:
+        binding.findings[k] = findingFromJson(v)
+
+  # Persist the live effective reference into resumed observations / checkpoint.
+  if restoredState.observations == nil or restoredState.observations.kind != JObject:
+    restoredState.observations = newJObject()
+  restoredState.observations["effective_reference"] = referenceToJson(liveRef)
+  if referenceChanged:
+    restoredState.observations["reference_reevaluated"] = %true
+
   let runRes = await ag.runTask(
     procedure = importedProc,
     policy = pol,

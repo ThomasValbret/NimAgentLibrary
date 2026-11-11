@@ -142,3 +142,24 @@ proc loadInputReference*(inputDir: string): AuditReference =
       "reference.json illisible sous " & inputDir & ": " & loaded.reason
     )
   referenceFromJson(loaded.node)
+
+proc referencesEqual*(a, b: AuditReference): bool =
+  a.referenceId == b.referenceId and
+  a.referenceVersion == b.referenceVersion and
+  a.adminMfaRequired == b.adminMfaRequired and
+  a.logRetentionDaysMin == b.logRetentionDaysMin and
+  a.backupMaxAgeDays == b.backupMaxAgeDays and
+  a.asOfDate == b.asOfDate
+
+proc resolveEffectiveReference*(inputDir: string): AuditReference =
+  ## Single resolution for run / resume / verify: the admitted `reference.json`
+  ## under the authorized input root (bounded reader). Config embeds are not
+  ## authoritative when this file is present.
+  loadInputReference(inputDir)
+
+proc describeReference*(r: AuditReference): string =
+  r.referenceId & "@" & r.referenceVersion &
+  " (mfa=" & $r.adminMfaRequired &
+  ", retention>=" & $r.logRetentionDaysMin &
+  ", backupMaxAge=" & $r.backupMaxAgeDays &
+  ", asOf=" & r.asOfDate & ")"

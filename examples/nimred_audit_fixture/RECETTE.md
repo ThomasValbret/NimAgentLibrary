@@ -37,3 +37,5 @@ Séparé de la recette fixtures : aucun export autorisé et anonymisé fourni da
 - CI `nimble examples` : indentation de la boucle `for exFile` rétablie.
 - `verify` compare le constat entier (verdict, observé, seuil, chemin, emplacement, empreinte, motif si indéterminé) + identité/version/`asOfDate` du référentiel.
 - `run` / `resume` / `verify` partagent `readAuthorizedCorpusFile` (Deep) via `nimred_audit/io`.
+- Résolution unique du référentiel (`resolveEffectiveReference` ← `reference.json` admis) ; l’effectif est persisté dans le checkpoint (`effective_reference`). Un changement à la reprise réouvre les évaluations avant publication du rapport.
+- Toute commande dont `independentVerification.passed` est `false` sort en code non nul (recette CLI 5b/5c).

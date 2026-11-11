@@ -236,6 +236,108 @@ suite "NimRed Audit Pilot — fixture recipe (offline, Autonomous No-SQL)":
     let verifyJson = lastJsonObject(verifyOut.output)
     check verifyJson.kind == JObject
     check verifyJson{"passed"}.getBool(false)
+    check verifyJson{"independentVerification"}{"passed"}.getBool(false)
+
+  test "5b. CLI: reference change on resume re-evaluates before report":
+    let repoRoot = getCurrentDir()
+    let bin = repoRoot / "build" / "tests" / "nimred_audit_cli_testbin"
+    if not fileExists(bin):
+      let compile = execCmdEx(
+        "nim c -d:nimagentNoNetwork -u:ssl --path:src -o:" & quoteShell(bin) &
+        " " & quoteShell(repoRoot / "examples" / "nimred_audit_cli.nim")
+      )
+      check compile.exitCode == 0
+
+    proc lastJsonObject(raw: string): JsonNode =
+      var last = newJNull()
+      for line in raw.splitLines():
+        let s = line.strip()
+        if s.startsWith("{") and s.endsWith("}"):
+          try: last = parseJson(s)
+          except CatchableError: discard
+      last
+
+    let demo = getTempDir() / ("nimred_audit_cli_refchange_" & $nowUnixMs())
+    if dirExists(demo): removeDir(demo)
+    defer:
+      if dirExists(demo): removeDir(demo)
+
+    let part1 = execCmdEx(
+      quoteShell(bin) & " --init-fixture=" & quoteShell(demo) &
+      " --run --stop-after=evaluate_admin_mfa_required"
+    )
+    check part1.exitCode == 0
+    let cp = demo / "run" / "audit_checkpoint.json"
+    check fileExists(cp)
+
+    # Mutate admitted reference.json (shared resolution source) between processes.
+    var refNode = parseFile(demo / "input" / "reference.json")
+    refNode["logRetentionDaysMin"] = %30
+    refNode["referenceVersion"] = %"2026-11-11-rev2"
+    writeFile(demo / "input" / "reference.json", refNode.pretty() & "\n")
+
+    let part2 = execCmdEx(
+      quoteShell(bin) & " --config=" & quoteShell(demo / "audit_task_config.json") &
+      " --resume=" & quoteShell(cp)
+    )
+    check part2.exitCode == 0
+    let resumeJson = lastJsonObject(part2.output)
+    check resumeJson{"status"}.getStr("") == "tosCompleted"
+    check resumeJson{"independentVerification"}{"passed"}.getBool(false)
+    check resumeJson{"effectiveReference"}{"referenceVersion"}.getStr("") == "2026-11-11-rev2"
+    check resumeJson{"effectiveReference"}{"logRetentionDaysMin"}.getInt(0) == 30
+    var sawRetentionThreshold = false
+    if resumeJson.hasKey("findings") and resumeJson["findings"].kind == JArray:
+      for f in resumeJson["findings"]:
+        if f{"ruleId"}.getStr("") == $aridLogRetention:
+          check f{"expectedThreshold"}.getStr("") == "30 days"
+          sawRetentionThreshold = true
+    check sawRetentionThreshold
+
+  test "5c. CLI: independentVerification.passed false exits nonzero":
+    let repoRoot = getCurrentDir()
+    let bin = repoRoot / "build" / "tests" / "nimred_audit_cli_testbin"
+    if not fileExists(bin):
+      let compile = execCmdEx(
+        "nim c -d:nimagentNoNetwork -u:ssl --path:src -o:" & quoteShell(bin) &
+        " " & quoteShell(repoRoot / "examples" / "nimred_audit_cli.nim")
+      )
+      check compile.exitCode == 0
+
+    proc lastJsonObject(raw: string): JsonNode =
+      var last = newJNull()
+      for line in raw.splitLines():
+        let s = line.strip()
+        if s.startsWith("{") and s.endsWith("}"):
+          try: last = parseJson(s)
+          except CatchableError: discard
+      last
+
+    let demo = getTempDir() / ("nimred_audit_cli_indep_fail_" & $nowUnixMs())
+    if dirExists(demo): removeDir(demo)
+    defer:
+      if dirExists(demo): removeDir(demo)
+
+    let runOut = execCmdEx(
+      quoteShell(bin) & " --init-fixture=" & quoteShell(demo) & " --run"
+    )
+    check runOut.exitCode == 0
+
+    # Tamper a finding field while leaving sources untouched → verify fails.
+    var findings = parseFile(demo / "run" / "findings.json")
+    check findings["findings"].kind == JArray
+    for i in 0 ..< findings["findings"].len:
+      if findings["findings"][i]{"ruleId"}.getStr("") == $aridLogRetention:
+        findings["findings"][i]["observedValue"] = %"999"
+    writeFile(demo / "run" / "findings.json", findings.pretty() & "\n")
+
+    let verifyOut = execCmdEx(
+      quoteShell(bin) & " --config=" & quoteShell(demo / "audit_task_config.json") & " --verify"
+    )
+    check verifyOut.exitCode != 0
+    let verifyJson = lastJsonObject(verifyOut.output)
+    check verifyJson{"independentVerification"}{"passed"}.getBool(true) == false
+    check verifyJson{"passed"}.getBool(true) == false
 
   test "6. verify detects threshold/value/reference drift with identical verdict":
     let root = getTempDir() / ("nimred_audit_verify_fields_" & $nowUnixMs())
