@@ -5,14 +5,29 @@ import std/[json, options, strutils, times]
 import ./types
 
 proc parseIsoDate*(raw: string): Option[DateTime] =
+  ## Strict calendar date `YYYY-MM-DD` (exact length, `-` separators, valid day).
+  ## Shared by reference admission and backup `lastVerifiedDate` exports.
   let s = raw.strip()
-  if s.len < 10:
+  if s.len != 10:
     return none(DateTime)
+  if s[4] != '-' or s[7] != '-':
+    return none(DateTime)
+  for i in 0 .. 9:
+    if i == 4 or i == 7:
+      continue
+    if s[i] notin {'0'..'9'}:
+      return none(DateTime)
   try:
     let y = parseInt(s[0 .. 3])
     let m = parseInt(s[5 .. 6])
     let d = parseInt(s[8 .. 9])
-    return some(dateTime(y, m.Month, d, 0, 0, 0, 0, utc()))
+    if y < 1 or m < 1 or m > 12:
+      return none(DateTime)
+    let month = Month(m)
+    let maxDay = getDaysInMonth(month, y)
+    if d < 1 or d > maxDay:
+      return none(DateTime)
+    return some(dateTime(y, month, d, 0, 0, 0, 0, utc()))
   except CatchableError:
     return none(DateTime)
 
@@ -62,6 +77,8 @@ proc evaluateAdminMfa*(
     )
   var missingIdx = -1
   var failingId = ""
+  var enabledCount = 0
+  var totalCount = 0
   for i in 0 ..< source["admins"].len:
     let admin = source["admins"][i]
     if admin.kind != JObject:
@@ -78,7 +95,10 @@ proc evaluateAdminMfa*(
     if not admin.hasKey("mfaEnabled") or admin["mfaEnabled"].kind != JBool:
       missingIdx = i
       break
-    if reference.adminMfaRequired and not admin["mfaEnabled"].getBool(false):
+    inc totalCount
+    if admin["mfaEnabled"].getBool(false):
+      inc enabledCount
+    elif reference.adminMfaRequired:
       failingId = admin{"id"}.getStr(admin{"username"}.getStr("admin_" & $i))
       missingIdx = i
       break
@@ -103,6 +123,18 @@ proc evaluateAdminMfa*(
       evidenceLocation: "admins[" & $missingIdx & "].mfaEnabled",
       sourceFingerprint: fingerprint,
       reason: "Compte administrateur '" & failingId & "' sans MFA alors que le référentiel l'exige."
+    )
+  if not reference.adminMfaRequired:
+    let mixed = $enabledCount & "/" & $totalCount & " comptes sous MFA"
+    return AuditFinding(
+      ruleId: $aridAdminMfa,
+      verdict: avConforme,
+      observedValue: mixed,
+      expectedThreshold: expected,
+      sourceFile: sourceFile,
+      evidenceLocation: "admins[*].mfaEnabled",
+      sourceFingerprint: fingerprint,
+      reason: "MFA facultative selon le référentiel; état observé: " & mixed & "."
     )
   AuditFinding(
     ruleId: $aridAdminMfa,

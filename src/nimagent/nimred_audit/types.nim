@@ -188,15 +188,22 @@ proc auditManifestFromJson*(node: JsonNode): AuditManifest =
   )
 
 proc auditConfigToJson*(cfg: AuditTaskConfig): JsonNode =
-  %*{
+  ## Symmetric with `auditConfigFromJson`:
+  ## - preserve a present embedded `reference` object via `referenceNode`;
+  ## - omit the key when the external file is the sole source;
+  ## - serialize a Nim-built typed reference when no raw node is attached.
+  result = %*{
     "sessionId": cfg.sessionId,
     "goal": cfg.goal,
     "inputDir": cfg.inputDir,
     "runDir": cfg.runDir,
-    "reference": referenceToJson(cfg.reference),
     "budgetMaxSteps": cfg.budgetMaxSteps,
     "budgetMaxToolCalls": cfg.budgetMaxToolCalls
   }
+  if cfg.referenceNode != nil and cfg.referenceNode.kind == JObject:
+    result["reference"] = parseJson($cfg.referenceNode)
+  elif cfg.reference.referenceId.strip().len > 0:
+    result["reference"] = referenceToJson(cfg.reference)
 
 proc auditConfigFromJson*(node: JsonNode): AuditTaskConfig =
   ## `reference` may be omitted entirely: resolution then requires admitted
