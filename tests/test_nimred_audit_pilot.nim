@@ -455,6 +455,54 @@ suite "NimRed Audit Pilot — fixture recipe (offline, Autonomous No-SQL)":
         if s.len > 0: sawReason = true
     check sawReason
 
+  test "5e0. CLI: reference.json {} must be rejected (no parser defaults)":
+    ## Red reproduction (pre-fix): empty object was admitted via referenceFromJson
+    ## defaults (ref_default / retention 90) with exit 0 and independentVerification.passed.
+    let repoRoot = getCurrentDir()
+    let bin = repoRoot / "build" / "tests" / "nimred_audit_cli_testbin"
+    if not fileExists(bin):
+      let compile = execCmdEx(
+        "nim c -d:nimagentNoNetwork -u:ssl --path:src -o:" & quoteShell(bin) &
+        " " & quoteShell(repoRoot / "examples" / "nimred_audit_cli.nim")
+      )
+      check compile.exitCode == 0
+
+    proc lastJsonObject(raw: string): JsonNode =
+      var last = newJNull()
+      for line in raw.splitLines():
+        let s = line.strip()
+        if s.startsWith("{") and s.endsWith("}"):
+          try: last = parseJson(s)
+          except CatchableError: discard
+      last
+
+    let demo = getTempDir() / ("nimred_audit_cli_empty_ref_" & $nowUnixMs())
+    if dirExists(demo): removeDir(demo)
+    defer:
+      if dirExists(demo): removeDir(demo)
+
+    discard execCmdEx(
+      quoteShell(bin) & " --init-fixture=" & quoteShell(demo)
+    )
+    writeFile(demo / "input" / "reference.json", "{}\n")
+
+    let runOut = execCmdEx(
+      quoteShell(bin) & " --config=" & quoteShell(demo / "audit_task_config.json") & " --run"
+    )
+    check runOut.exitCode != 0
+    let runJson = lastJsonObject(runOut.output)
+    check runJson.kind == JObject
+    check runJson{"independentVerification"}{"passed"}.getBool(true) == false
+    let errText = (runOut.output & "\n" & runJson.pretty()).toLowerAscii()
+    check(
+      "reference.json" in errText or
+      "référentiel" in errText or
+      "referentiel" in errText or
+      "champ" in errText
+    )
+    check runJson{"effectiveReference"}{"referenceId"}.getStr("") != "ref_default"
+    check runJson{"status"}.getStr("") != "tosCompleted"
+
   test "5e. omitted reference.json falls back to embedded config reference":
     let root = getTempDir() / ("nimred_audit_embedded_ref_" & $nowUnixMs())
     createDir(root)
