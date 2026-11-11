@@ -818,3 +818,189 @@ suite "NimRed Audit Pilot — fixture recipe (offline, Autonomous No-SQL)":
       if "Chemin de preuve divergent" in e or "hors manifeste" in e or "absente" in e:
         sawPath = true
     check sawPath
+
+  test "8. asOfDate requires exact valid YYYY-MM-DD (no slash/trailing/invalid day)":
+    proc tryAsOf(asOf: string): tuple[ok: bool, msg: string] =
+      var n = %*{
+        "referenceId": "org_security_baseline",
+        "referenceVersion": "2026-11-11",
+        "adminMfaRequired": true,
+        "logRetentionDaysMin": 90,
+        "backupMaxAgeDays": 7,
+        "asOfDate": asOf
+      }
+      try:
+        discard admitReferenceFromJson(n, "reference.json")
+        (true, "")
+      except CatchableError as e:
+        (false, e.msg)
+      except Defect as e:
+        (false, e.msg)
+
+    for bad in ["2026/11/11", "2026-11-11trailing", "2026-02-31", "2026-13-01"]:
+      let r = tryAsOf(bad)
+      check r.ok == false
+      check "asOfDate" in r.msg
+
+    let leap = tryAsOf("2024-02-29")
+    check leap.ok
+    let ok = tryAsOf("2026-11-11")
+    check ok.ok
+
+    # Typed path uses the same contract.
+    var typed = AuditReference(
+      referenceId: "org_security_baseline",
+      referenceVersion: "1",
+      adminMfaRequired: true,
+      logRetentionDaysMin: 90,
+      backupMaxAgeDays: 7,
+      asOfDate: "2026/11/11"
+    )
+    var typedRaised = false
+    try:
+      discard admitReferenceValues(typed, "typed")
+    except CatchableError:
+      typedRaised = true
+    check typedRaised
+
+    let repoRoot = getCurrentDir()
+    let bin = repoRoot / "build" / "tests" / "nimred_audit_cli_testbin"
+    if not fileExists(bin):
+      let compile = execCmdEx(
+        "nim c -d:nimagentNoNetwork -u:ssl --path:src -o:" & quoteShell(bin) &
+        " " & quoteShell(repoRoot / "examples" / "nimred_audit_cli.nim")
+      )
+      check compile.exitCode == 0
+    let demo = getTempDir() / ("nimred_audit_cli_badasof_" & $nowUnixMs())
+    if dirExists(demo): removeDir(demo)
+    defer:
+      if dirExists(demo): removeDir(demo)
+    discard execCmdEx(quoteShell(bin) & " --init-fixture=" & quoteShell(demo))
+    var refNode = parseFile(demo / "input" / "reference.json")
+    refNode["asOfDate"] = %"2026-02-31"
+    writeFile(demo / "input" / "reference.json", refNode.pretty() & "\n")
+    let runOut = execCmdEx(
+      quoteShell(bin) & " --config=" & quoteShell(demo / "audit_task_config.json") & " --run"
+    )
+    check runOut.exitCode != 0
+    check "asOfDate" in runOut.output
+    check not fileExists(demo / "run" / "findings.json")
+
+  test "9. auditConfig load/save roundtrip preserves embedded reference":
+    let root = getTempDir() / ("nimred_audit_cfg_roundtrip_" & $nowUnixMs())
+    createDir(root)
+    defer:
+      if dirExists(root): removeDir(root)
+
+    let setup = initAuditFixture(root, variant = "nominal")
+    removeFile(setup.inputDir / "reference.json")
+    var loaded = loadAuditConfig(setup.configPath)
+    check loaded.referenceNode != nil
+    check loaded.referenceNode{"referenceId"}.getStr("") == "org_security_baseline"
+    check loaded.reference.referenceId.len == 0
+
+    let copyPath = root / "audit_task_config_copy.json"
+    saveAuditConfig(loaded, copyPath)
+    let saved = parseFile(copyPath)
+    check saved.hasKey("reference")
+    check saved["reference"]{"referenceId"}.getStr("") == "org_security_baseline"
+    check saved["reference"]{"referenceVersion"}.getStr("") == "2026-11-11"
+    check saved["reference"]{"adminMfaRequired"}.getBool(false) == true
+    check saved["reference"]{"logRetentionDaysMin"}.getInt(0) == 90
+    check saved["reference"]{"backupMaxAgeDays"}.getInt(0) == 7
+    check saved["reference"]{"asOfDate"}.getStr("") == "2026-11-11"
+
+    var reloaded = loadAuditConfig(copyPath)
+    let outcome = waitFor runAuditTask(reloaded)
+    check outcome.status == "tosCompleted"
+    check outcome.effectiveReference.referenceId == "org_security_baseline"
+    check outcome.effectiveReference.logRetentionDaysMin == 90
+    check outcome.effectiveReference.asOfDate == "2026-11-11"
+
+    # File-only config: omit reference on save.
+    var fileOnly = AuditTaskConfig(
+      sessionId: "file_only",
+      goal: setup.cfg.goal,
+      inputDir: setup.inputDir,
+      runDir: setup.runDir / "file_only_run",
+      reference: AuditReference(),
+      referenceNode: nil,
+      budgetMaxSteps: 32,
+      budgetMaxToolCalls: 24
+    )
+    writeFile(
+      setup.inputDir / "reference.json",
+      $(%*{
+        "referenceId": "org_security_baseline",
+        "referenceVersion": "2026-11-11",
+        "adminMfaRequired": true,
+        "logRetentionDaysMin": 90,
+        "backupMaxAgeDays": 7,
+        "asOfDate": "2026-11-11"
+      }) & "\n"
+    )
+    let fileOnlyPath = root / "file_only_config.json"
+    saveAuditConfig(fileOnly, fileOnlyPath)
+    check parseFile(fileOnlyPath).hasKey("reference") == false
+
+    # Incomplete embedded remains rejected after save/load.
+    var incomplete = loaded
+    incomplete.referenceNode = %*{
+      "referenceId": "partial",
+      "referenceVersion": "1"
+    }
+    removeFile(setup.inputDir / "reference.json")
+    let incPath = root / "incomplete_config.json"
+    saveAuditConfig(incomplete, incPath)
+    var incLoaded = loadAuditConfig(incPath)
+    var raised = false
+    try:
+      discard waitFor runAuditTask(incLoaded)
+    except CatchableError:
+      raised = true
+    check raised
+
+  test "10. optional MFA: mixed accounts are conforme with faithful observed mix":
+    let root = getTempDir() / ("nimred_audit_optional_mfa_" & $nowUnixMs())
+    createDir(root)
+    defer:
+      if dirExists(root): removeDir(root)
+
+    let setup = initAuditFixture(root, variant = "nominal")
+    var refNode = parseFile(setup.inputDir / "reference.json")
+    refNode["adminMfaRequired"] = %false
+    writeFile(setup.inputDir / "reference.json", refNode.pretty() & "\n")
+    # Nominal IAM already has one true + one false.
+    let outcome = waitFor runAuditTask(setup.cfg)
+    check outcome.status == "tosCompleted"
+    let mfa = findingByRule(outcome.report.get(), $aridAdminMfa).get()
+    check mfa.verdict == avConforme
+    check mfa.expectedThreshold == "false"
+    check "1/2" in mfa.observedValue
+    check "facultative" in mfa.reason.toLowerAscii() or "facultatif" in mfa.reason.toLowerAscii()
+
+    let manifest = loadInputManifest(setup.inputDir)
+    let vOk = verifyAuditReport(outcome.report.get(), setup.inputDir, manifest, outcome.effectiveReference)
+    check vOk.passed
+
+    var tampered = outcome.report.get()
+    for i in 0 ..< tampered.findings.len:
+      if tampered.findings[i].ruleId == $aridAdminMfa:
+        tampered.findings[i].observedValue = "true"
+    let vBad = verifyAuditReport(tampered, setup.inputDir, manifest, outcome.effectiveReference)
+    check vBad.passed == false
+    var sawObs = false
+    for e in vBad.errors:
+      if "Valeur observée divergente" in e: sawObs = true
+    check sawObs
+
+    # Required MFA still flags the false account.
+    refNode["adminMfaRequired"] = %true
+    writeFile(setup.inputDir / "reference.json", refNode.pretty() & "\n")
+    createDir(setup.cfg.runDir / "required_run")
+    var requiredCfg = setup.cfg
+    requiredCfg.runDir = setup.cfg.runDir / "required_run"
+    requiredCfg.sessionId = setup.cfg.sessionId & "_required"
+    let reqOut = waitFor runAuditTask(requiredCfg)
+    let mfaReq = findingByRule(reqOut.report.get(), $aridAdminMfa).get()
+    check mfaReq.verdict == avNonConforme
