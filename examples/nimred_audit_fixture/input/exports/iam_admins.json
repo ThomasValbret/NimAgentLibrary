@@ -1,0 +1,1 @@
+{"admins":[{"id":"admin-1","username":"alice","mfaEnabled":true},{"id":"admin-2","username":"bob","mfaEnabled":false}]}
