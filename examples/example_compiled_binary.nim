@@ -3,12 +3,21 @@
 ##   nim c -d:release -d:ssl --path:src examples/example_compiled_binary.nim
 ## With full optional CLI (`--workspace`, `--model`, `--security`, `-i`, `--help`):
 ##   nim c -d:release -d:ssl -d:withCli --path:src examples/example_compiled_binary.nim
+## Ultra-minimal (no built-in tools / RAG / skills):
+##   nim c -d:release -d:ssl -d:nimagentMinimal --path:src examples/example_compiled_binary.nim
 
 import std/asyncdispatch
 import nimagent
 
 when not NimAgentWithCli:
   import std/os
+
+proc buildTools(): ToolRegistry =
+  ## Workspace tools are part of the built-in set excluded by `nimagentMinimal`.
+  when NimAgentWithBuiltinTools:
+    newToolRegistry(newWorkspaceTools())
+  else:
+    newToolRegistry()
 
 proc main() {.async.} =
   var provider = newOllamaProvider()
@@ -22,7 +31,7 @@ proc main() {.async.} =
   let agent = newAgent(
     name = "CompiledAgent",
     provider = provider,
-    tools = newToolRegistry(newWorkspaceTools()),
+    tools = buildTools(),
     config = cfg
   )
 

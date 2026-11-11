@@ -32,3 +32,9 @@ jobs:
 
       - name: Compile examples
         run: nimble examples
+
+      - name: Compile native example (minimal profile)
+        run: |
+          mkdir -p build/profiles
+          nim c -d:release -d:ssl -d:nimagentMinimal --path:src \
+            -o:build/profiles/example-minimal examples/example_compiled_binary.nim
