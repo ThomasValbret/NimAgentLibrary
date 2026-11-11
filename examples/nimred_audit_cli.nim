@@ -138,8 +138,6 @@ proc main() =
         "independentVerification": indep
       })
       quitIfVerifyFailed(indep)
-      if not verdict.passed:
-        quit(1)
     except CatchableError as e:
       stderr.writeLine("verify refusé: " & e.msg)
       let indep = %*{"passed": false, "errors": [e.msg]}
@@ -152,25 +150,23 @@ proc main() =
       quit(1)
     return
 
-  let outcome =
-    try:
-      if resumePath.len > 0:
-        waitFor resumeAuditTask(cfg, resumePath, stopAfterStep = stopAfter)
-      elif doRun:
-        waitFor runAuditTask(cfg, stopAfterStep = stopAfter)
-      else:
-        usage()
-        quit(2)
-        AuditRunOutcome()
-    except CatchableError as e:
-      stderr.writeLine("exécution refusée: " & e.msg)
-      echo $(%*{
-        "ok": false,
-        "error": e.msg,
-        "independentVerification": {"passed": false, "errors": [e.msg]}
-      })
-      quit(1)
-      AuditRunOutcome()
+  var outcome: AuditRunOutcome
+  try:
+    if resumePath.len > 0:
+      outcome = waitFor resumeAuditTask(cfg, resumePath, stopAfterStep = stopAfter)
+    elif doRun:
+      outcome = waitFor runAuditTask(cfg, stopAfterStep = stopAfter)
+    else:
+      usage()
+      quit(2)
+  except CatchableError as e:
+    stderr.writeLine("exécution refusée: " & e.msg)
+    echo $(%*{
+      "ok": false,
+      "error": e.msg,
+      "independentVerification": {"passed": false, "errors": [e.msg]}
+    })
+    quit(1)
 
   var verifyJson = newJNull()
   let effectiveRef = resolveEffectiveReference(cfg.inputDir)
