@@ -6,7 +6,11 @@
 ##   2. Remove addendum that justified supported -> re-evaluate Q1 to insufficient;
 ##      withdrawn citation absent from resume context and current report.
 ##   3. Unchanged corpus -> verified conclusions reused; no new model calls for either question.
-## In all three, Q2 stays verified with intact conclusion/refs and no new inference.
+##   4. Mid-flight addendum (after Q1 context prep, before simulated answer) must not be
+##      attributed to Q1's accepted insufficient_evidence; resume re-evaluates Q1 only.
+##   5. Legacy c7919a7 array snapshots (no attempt provenance) reopen prudently; after a
+##      successful re-eval, a second resume on a stable corpus reuses the conclusion.
+## In all scenarios, Q2 stays verified with intact conclusion/refs and no new inference.
 ## Distinguishes true re-evaluation (reopened + new evaluate attempts) from merely
 ## refusing to publish a stale synthesis report.
 
@@ -525,3 +529,254 @@ suite "Deep resume — corpus source add/remove on the same mission":
     check prov2.callsByQuestion.getOrDefault("failover_rto", 0) == 0
     check prov2.callsByQuestion.getOrDefault("encryption_at_rest", 0) == 0
     check prov2.calls == 0
+
+type
+  MidFlightAddendumProvider = ref object of MultiCallProvider
+    ## Writes the decisive addendum only after Q1's prepared context is observed and before
+    ## returning the simulated answer — reproducing the mid-flight provenance race.
+    corpusDir*: string
+    addendumWritten*: bool
+    q1ContextHadAddendum*: bool
+
+method generate*(
+  p: MidFlightAddendumProvider,
+  messages: seq[Message],
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  discard toolsSchema
+  discard forceJson
+  inc p.calls
+  let user = userPromptText(messages)
+  let blocks = parseVisibleBlocks(user)
+  var chosenQ = ""
+  for qId in p.markers.keys:
+    if ("questionId=\"" & qId & "\"") in user or ("Answer question '" & qId & "'") in user or
+       ("\"questionId\": \"" & qId & "\"") in user:
+      chosenQ = qId
+      break
+  if chosenQ.len == 0:
+    for qId in p.markers.keys:
+      chosenQ = qId
+      break
+  let chosenMarker = p.markers[chosenQ]
+  p.callsByQuestion[chosenQ] = p.callsByQuestion.getOrDefault(chosenQ, 0) + 1
+  p.lastPromptByQuestion[chosenQ] = user
+
+  if chosenQ == "failover_rto":
+    p.q1ContextHadAddendum =
+      untrustedMentions(user, AddendumUri) or untrustedMentions(user, "RTO_SECONDS: 45")
+    if not p.addendumWritten:
+      writeResumeCorpus(p.corpusDir, includeAddendum = true)
+      p.addendumWritten = true
+      doAssert fileExists(p.corpusDir / AddendumUri)
+
+  var args: JsonNode
+  var found = false
+  for b in blocks:
+    for ln in b.lines:
+      let idx = ln.text.find(chosenMarker)
+      if idx >= 0 and not found:
+        found = true
+        args = %*{
+          "questionId": chosenQ,
+          "status": "supported",
+          "statement": "Authoritative value from live context: " & ln.text.strip(),
+          "citations": [{
+            "fragmentId": b.fragmentId,
+            "sourceUri": b.source,
+            "revision": b.revision,
+            "supportingExcerpt": ln.text.strip()
+          }]
+        }
+  if not found:
+    args = %*{
+      "questionId": chosenQ,
+      "status": "insufficient_evidence",
+      "statement": "Insufficient evidence: marker not visible in supplied passages.",
+      "insufficientReason": "No supplied passage contains the authoritative marker.",
+      "citations": []
+    }
+  var msg = assistantMsg("Recording corpus conclusion.")
+  msg.toolCalls = @[ToolCall(id: "deep_mid_" & $p.calls, name: "record_question_conclusion", arguments: $args)]
+  msg.usage = TokenUsage(promptTokens: 240, completionTokens: 50, totalTokens: 290)
+  return msg
+
+suite "Deep resume — mid-flight addendum and legacy snapshot provenance":
+  test "4. Mid-flight addendum after Q1 context -> resume re-evaluates Q1 only; Q2 preserved":
+    let root = getTempDir() / ("deep_resume_midflight_" & $getCurrentProcessId())
+    createDir(root)
+    defer: removeDir(root)
+
+    let cfg = makeResumeCfg(root, includeAddendum = false)
+    var markers = initTable[string, string]()
+    markers["failover_rto"] = RtoMarker
+    markers["encryption_at_rest"] = EncMarker
+    let prov1 = MidFlightAddendumProvider(
+      options: defaultGenerationOptions(),
+      markers: markers,
+      callsByQuestion: initTable[string, int](),
+      lastPromptByQuestion: initTable[string, string](),
+      corpusDir: cfg.corpusDir,
+      addendumWritten: false,
+      q1ContextHadAddendum: true # fail closed if generate never observes Q1
+    )
+    let stopStep = "evaluate_encryption_at_rest"
+    let out1 = waitFor runDeepTask(cfg, provider = prov1, stopAfterStep = stopStep)
+    check out1.taskResult.status == tosSuspended
+    check prov1.addendumWritten
+    check not prov1.q1ContextHadAddendum
+    check findingStatusFromState(out1.taskResult.state, "failover_rto") == csInsufficientEvidence
+    check findingStatusFromState(out1.taskResult.state, "encryption_at_rest") == csSupported
+    check fileExists(cfg.corpusDir / AddendumUri)
+    let addendumRev = computeCorpusDocRevision(readFile(cfg.corpusDir / AddendumUri))
+    let q1Before = countEvaluateAttempts(out1.taskResult.state, "evaluate_failover_rto")
+    let q2Before = countEvaluateAttempts(out1.taskResult.state, "evaluate_encryption_at_rest")
+    check q1Before >= 1 and q2Before >= 1
+
+    # Snapshot must reflect the selection that prepared Q1 (no addendum), not a post-hoc rescan.
+    let snapNode = out1.taskResult.state.observations{"decision_source_snapshots"}
+    check snapNode != nil and snapNode.kind == JObject
+    check snapNode.hasKey("failover_rto")
+    let q1Snap = snapNode["failover_rto"]
+    check q1Snap.kind == JObject
+    check q1Snap{"provenance"}.getStr("") == DeepDecisionSourceProvenanceAttemptSelection
+    check q1Snap.hasKey("sources") and q1Snap["sources"].kind == JArray
+    for item in q1Snap["sources"]:
+      check item{"sourceUri"}.getStr("") != AddendumUri
+
+    let prov2 = newResumeProvider()
+    let out2 = waitFor resumeDeepTask(cfg, out1.checkpointPath, provider = prov2)
+    check out2.taskResult.status == tosCompleted
+    check out2.report.isSome
+    let rep = out2.report.get()
+    check "conc:failover_rto" in rep.reopenedConclusionIds
+    check "conc:encryption_at_rest" notin rep.reopenedConclusionIds
+
+    let f1 = findingById(rep, "failover_rto")
+    let f2 = findingById(rep, "encryption_at_rest")
+    check f1.status == csSupported
+    check f1.citations.len >= 1
+    check f1.citations[0].sourceUri == AddendumUri
+    check f1.citations[0].revision == addendumRev
+    check "45" in f1.statement or "45" in f1.citations[0].supportingExcerpt
+    check f2.status == csSupported
+    check f2.citations.len >= 1
+    check f2.citations[0].sourceUri == EncUri
+    check EncMarker in f2.citations[0].supportingExcerpt or "AES-256-GCM" in f2.statement
+
+    let truth = [
+      DeepExpectedQuestionTruth(
+        questionId: "failover_rto",
+        expectedStatus: csSupported,
+        requiredStatementSubstrings: @["45"],
+        requiredSourceUris: @[AddendumUri]
+      ),
+      DeepExpectedQuestionTruth(
+        questionId: "encryption_at_rest",
+        expectedStatus: csSupported,
+        requiredStatementSubstrings: @["AES-256-GCM"],
+        requiredSourceUris: @[EncUri]
+      )
+    ]
+    check verifyDeepSynthesisReport(rep, cfg.corpusDir, truth).passed
+
+    let q1After = countEvaluateAttempts(out2.taskResult.state, "evaluate_failover_rto")
+    let q2After = countEvaluateAttempts(out2.taskResult.state, "evaluate_encryption_at_rest")
+    check q1After > q1Before
+    check q2After == q2Before
+    check prov2.callsByQuestion.getOrDefault("failover_rto", 0) >= 1
+    check prov2.callsByQuestion.getOrDefault("encryption_at_rest", 0) == 0
+
+    # Second resume on a stable corpus must reuse the attempt-bound conclusion (no new Q1 call).
+    # The synthesis file may still document the prior reopen; reuse is proven by zero new calls.
+    let q1Stable = countEvaluateAttempts(out2.taskResult.state, "evaluate_failover_rto")
+    let q2Stable = countEvaluateAttempts(out2.taskResult.state, "evaluate_encryption_at_rest")
+    let prov3 = newResumeProvider()
+    let out3 = waitFor resumeDeepTask(cfg, out2.checkpointPath, provider = prov3)
+    check out3.taskResult.status == tosCompleted
+    check out3.report.isSome
+    check findingById(out3.report.get(), "failover_rto").status == csSupported
+    check findingById(out3.report.get(), "encryption_at_rest").status == csSupported
+    check countEvaluateAttempts(out3.taskResult.state, "evaluate_failover_rto") == q1Stable
+    check countEvaluateAttempts(out3.taskResult.state, "evaluate_encryption_at_rest") == q2Stable
+    check prov3.callsByQuestion.getOrDefault("failover_rto", 0) == 0
+    check prov3.callsByQuestion.getOrDefault("encryption_at_rest", 0) == 0
+    check prov3.calls == 0
+
+  test "5. Legacy array snapshot without provenance reopens Q1; Q2 preserved":
+    let root = getTempDir() / ("deep_resume_legacy_snap_" & $getCurrentProcessId())
+    createDir(root)
+    defer: removeDir(root)
+
+    let cfg = makeResumeCfg(root, includeAddendum = false)
+    let prov1 = newResumeProvider()
+    let stopStep = "evaluate_encryption_at_rest"
+    let out1 = waitFor runDeepTask(cfg, provider = prov1, stopAfterStep = stopStep)
+    check out1.taskResult.status == tosSuspended
+    check findingStatusFromState(out1.taskResult.state, "failover_rto") == csInsufficientEvidence
+    check findingStatusFromState(out1.taskResult.state, "encryption_at_rest") == csSupported
+    let q1Before = countEvaluateAttempts(out1.taskResult.state, "evaluate_failover_rto")
+    let q2Before = countEvaluateAttempts(out1.taskResult.state, "evaluate_encryption_at_rest")
+
+    # Between stop and resume: add addendum AND rewrite the checkpoint snapshot into the
+    # legacy c7919a7 array form that incorrectly includes the new file (second-scan pins).
+    writeResumeCorpus(cfg.corpusDir, includeAddendum = true)
+    let addendumRev = computeCorpusDocRevision(readFile(cfg.corpusDir / AddendumUri))
+    var cp = parseFile(out1.checkpointPath)
+    var legacyPins = newJArray()
+    let priorSnap = cp{"observations"}{"decision_source_snapshots"}{"failover_rto"}
+    if priorSnap != nil and priorSnap.kind == JObject and priorSnap.hasKey("sources"):
+      for item in priorSnap["sources"]:
+        legacyPins.add(item)
+    elif priorSnap != nil and priorSnap.kind == JArray:
+      for item in priorSnap:
+        legacyPins.add(item)
+    legacyPins.add(%*{
+      "sourceUri": AddendumUri,
+      "revision": addendumRev
+    })
+    if not cp.hasKey("observations") or cp["observations"].kind != JObject:
+      cp["observations"] = newJObject()
+    if not cp["observations"].hasKey("decision_source_snapshots") or
+       cp["observations"]["decision_source_snapshots"].kind != JObject:
+      cp["observations"]["decision_source_snapshots"] = newJObject()
+    cp["observations"]["decision_source_snapshots"]["failover_rto"] = legacyPins
+    writeFile(out1.checkpointPath, cp.pretty)
+
+    let loaded = decisionSourceSnapshotsFromJson(
+      parseFile(out1.checkpointPath){"observations"}{"decision_source_snapshots"}
+    )
+    check loaded.hasKey("failover_rto")
+    check not loaded["failover_rto"].hasProvenance
+
+    let prov2 = newResumeProvider()
+    let out2 = waitFor resumeDeepTask(cfg, out1.checkpointPath, provider = prov2)
+    check out2.taskResult.status == tosCompleted
+    check out2.report.isSome
+    let rep = out2.report.get()
+    check "conc:failover_rto" in rep.reopenedConclusionIds
+    check "conc:encryption_at_rest" notin rep.reopenedConclusionIds
+    let f1 = findingById(rep, "failover_rto")
+    check f1.status == csSupported
+    check f1.citations[0].sourceUri == AddendumUri
+    check f1.citations[0].revision == addendumRev
+    check findingById(rep, "encryption_at_rest").status == csSupported
+    check countEvaluateAttempts(out2.taskResult.state, "evaluate_failover_rto") > q1Before
+    check countEvaluateAttempts(out2.taskResult.state, "evaluate_encryption_at_rest") == q2Before
+    check prov2.callsByQuestion.getOrDefault("encryption_at_rest", 0) == 0
+
+    # Updated checkpoint must carry attempt provenance so a stable second resume reuses Q1.
+    let snapAfter = out2.taskResult.state.observations{"decision_source_snapshots"}{"failover_rto"}
+    check snapAfter != nil and snapAfter.kind == JObject
+    check snapAfter{"provenance"}.getStr("") == DeepDecisionSourceProvenanceAttemptSelection
+    let q1Stable = countEvaluateAttempts(out2.taskResult.state, "evaluate_failover_rto")
+    let q2Stable = countEvaluateAttempts(out2.taskResult.state, "evaluate_encryption_at_rest")
+    let prov3 = newResumeProvider()
+    let out3 = waitFor resumeDeepTask(cfg, out2.checkpointPath, provider = prov3)
+    check out3.taskResult.status == tosCompleted
+    check findingById(out3.report.get(), "failover_rto").status == csSupported
+    check findingById(out3.report.get(), "encryption_at_rest").status == csSupported
+    check countEvaluateAttempts(out3.taskResult.state, "evaluate_failover_rto") == q1Stable
+    check countEvaluateAttempts(out3.taskResult.state, "evaluate_encryption_at_rest") == q2Stable
+    check prov3.calls == 0
