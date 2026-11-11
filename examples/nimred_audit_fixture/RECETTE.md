@@ -1,7 +1,7 @@
 # Recette — NimRed Audit Pilot
 
-**Branche:** `feat/nimred-audit-pilot`  
-**Base SHA testé:** `e133064d08933676311943e37133168b77054cd4` (`origin/main` post-Deep)  
+**Branche:** `feat/nimred-audit-pilot`
+**Base SHA testé:** `e133064d08933676311943e37133168b77054cd4` (`origin/main` post-Deep)
 **Nim:** 2.4.0 · profil Autonomous No-SQL · `-d:nimagentNoNetwork -u:ssl`
 
 ## Reproduction
