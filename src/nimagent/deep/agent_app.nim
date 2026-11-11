@@ -97,6 +97,9 @@ type
     matchedTerms*: seq[string]
 
 var boundDeepContexts {.global.} = initTable[uint, DeepAgentContextBinding]()
+## Test-only hook: invoked after discovery resolves URIs and before fragments are indexed/read.
+## Used to reproduce mid-evaluation corpus races on the deterministic path.
+var deepAfterDiscoveryBeforeReadHook*: proc(questionId, corpusDir: string) {.gcsafe.} = nil
 
 proc docStepSlug*(docUri: string): string =
   result = newStringOfCap(docUri.len)
@@ -651,7 +654,8 @@ proc evaluateQuestionDeterministically(
   forbiddenDataSubjects: seq[string],
   corpusDir: string = "",
   sessionId: string = "",
-  session: Session = nil
+  session: Session = nil,
+  evaluatedPins: var seq[DeepDecisionSourcePin]
 ): JsonNode =
   ## Deterministic corpus fact evaluator used when `useLlm == false` (and as ground-truth
   ## structure reference): reads authorized versioned fragments from `store`, checks for
@@ -659,12 +663,15 @@ proc evaluateQuestionDeterministically(
   ## for `record_question_conclusion`.
   ## When `relevantDocUris` is empty and `corpusDir` is set, resolves sources via bounded
   ## direct search (identifiers + lexical terms) and indexes only those candidates.
+  ## `evaluatedPins` receives the `(sourceUri, revision)` pairs of fragments actually read
+  ## for this evaluation — that set is the attempt-prep selection for provenance.
   type DocFact = object
     uri: string
     fragId: string
     rev: string
     content: string
 
+  evaluatedPins = @[]
   let resolved = resolveQuestionSourceUris(
     q = q,
     corpusDir = corpusDir,
@@ -672,6 +679,8 @@ proc evaluateQuestionDeterministically(
     forbiddenDataSubjects = forbiddenDataSubjects,
     limit = 6
   )
+  if deepAfterDiscoveryBeforeReadHook != nil and corpusDir.len > 0:
+    deepAfterDiscoveryBeforeReadHook(q.questionId, corpusDir)
   if resolved.usedDiscovery and corpusDir.len > 0 and resolved.uris.len > 0:
     discard ensureCorpusSourcesIndexed(
       store = store,
@@ -699,6 +708,10 @@ proc evaluateQuestionDeterministically(
         fragId: fid,
         rev: readRes.meta.revision,
         content: readRes.content
+      ))
+      evaluatedPins.add(DeepDecisionSourcePin(
+        sourceUri: uri,
+        revision: readRes.meta.revision
       ))
 
   # Identify the domain key marker queried by the question (`RTO_SECONDS:`, `ENCRYPTION_AT_REST:`, `DR_COLD_SITE_REGION:`)
@@ -803,6 +816,11 @@ proc evaluateQuestionDeterministically(
     startLine = top.recommendedStartLine,
     maxLines = 3
   )
+  # Lexical path: provenance is the fragment actually read for the conclusion.
+  evaluatedPins = @[DeepDecisionSourcePin(
+    sourceUri: top.meta.sourceUri,
+    revision: top.meta.revision
+  )]
   let firstLine =
     if readTop.content.strip().len > 0: readTop.content.strip().split('\n')[0].strip()
     else: ""
@@ -1518,32 +1536,9 @@ proc buildDeepProcedure*(binding: DeepAgentContextBinding): Procedure =
         return true,
       proposeAction = proc(view: TaskStateView): ProposedToolAction =
         discard view
-        # Capture the versioned selection that this deterministic attempt will evaluate,
-        # before recording, so mid-flight corpus edits cannot rewrite provenance.
-        if qSpec.relevantDocUris.len == 0:
-          let resolved = resolveQuestionSourceUris(
-            q = qSpec,
-            corpusDir = binding.cfg.corpusDir,
-            allowedScopes = binding.cfg.allowedScopes,
-            forbiddenDataSubjects = binding.cfg.forbiddenDataSubjects,
-            limit = 6
-          )
-          if resolved.usedDiscovery and resolved.uris.len > 0:
-            discard ensureCorpusSourcesIndexed(
-              store = binding.store,
-              ledger = binding.ledger,
-              corpusDir = binding.cfg.corpusDir,
-              sourceUris = resolved.uris,
-              allowedScopes = binding.cfg.allowedScopes,
-              forbiddenDataSubjects = binding.cfg.forbiddenDataSubjects,
-              sessionId = binding.cfg.sessionId,
-              session = nil
-            )
-          rememberPendingAttemptSelection(
-            binding,
-            qSpec.questionId,
-            pinsFromResolvedSourceUris(resolved.uris, binding.cfg.corpusDir, binding.store)
-          )
+        # One evaluation pass: snapshot pins come from fragments actually read here,
+        # never from a separate pre-resolve that can diverge mid-flight.
+        var evaluatedPins: seq[DeepDecisionSourcePin] = @[]
         let evalArgs = evaluateQuestionDeterministically(
           q = qSpec,
           store = binding.store,
@@ -1551,8 +1546,11 @@ proc buildDeepProcedure*(binding: DeepAgentContextBinding): Procedure =
           allowedScopes = binding.cfg.allowedScopes,
           forbiddenDataSubjects = binding.cfg.forbiddenDataSubjects,
           corpusDir = binding.cfg.corpusDir,
-          sessionId = binding.cfg.sessionId
+          sessionId = binding.cfg.sessionId,
+          evaluatedPins = evaluatedPins
         )
+        if qSpec.relevantDocUris.len == 0:
+          rememberPendingAttemptSelection(binding, qSpec.questionId, evaluatedPins)
         ProposedToolAction(
           stepName: stepName,
           toolName: "record_question_conclusion",

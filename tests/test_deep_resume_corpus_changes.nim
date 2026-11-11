@@ -10,6 +10,8 @@
 ##      attributed to Q1's accepted insufficient_evidence; resume re-evaluates Q1 only.
 ##   5. Legacy c7919a7 array snapshots (no attempt provenance) reopen prudently; after a
 ##      successful re-eval, a second resume on a stable corpus reuses the conclusion.
+##   6. Deterministic path: remove addendum between discovery and fragment read; snapshot
+##      must exclude it so resume reopens Q1 when the file is restored.
 ## In all scenarios, Q2 stays verified with intact conclusion/refs and no new inference.
 ## Distinguishes true re-evaluation (reopened + new evaluate attempts) from merely
 ## refusing to publish a stale synthesis report.
@@ -337,6 +339,8 @@ proc findingById(rep: DeepSynthesisReport, qId: string): DeepSynthesisFinding =
     if f.questionId == qId:
       return f
   DeepSynthesisFinding(questionId: qId, status: csNeedsReverification)
+
+var deterministicMidEvalRemovedAddendum = false
 
 suite "Deep resume — corpus source add/remove on the same mission":
   test "1. Add addendum after insufficient_evidence -> Q1 re-evaluated to supported; Q2 preserved":
@@ -780,3 +784,80 @@ suite "Deep resume — mid-flight addendum and legacy snapshot provenance":
     check countEvaluateAttempts(out3.taskResult.state, "evaluate_failover_rto") == q1Stable
     check countEvaluateAttempts(out3.taskResult.state, "evaluate_encryption_at_rest") == q2Stable
     check prov3.calls == 0
+
+  test "6. Deterministic: remove addendum between discovery and read -> snapshot excludes it; resume reopens Q1":
+    ## Reproduces the deferred-merge race: a separate pre-resolve snapshot could retain the
+    ## addendum while evaluation (second resolve/read) saw it gone. Snapshot must bind to
+    ## fragments actually read by the deterministic evaluator.
+    let root = getTempDir() / ("deep_resume_det_mid_" & $getCurrentProcessId())
+    createDir(root)
+    defer: removeDir(root)
+
+    let cfg = makeResumeCfg(root, includeAddendum = true)
+    deterministicMidEvalRemovedAddendum = false
+    deepAfterDiscoveryBeforeReadHook = proc(questionId, corpusDir: string) {.gcsafe.} =
+      {.cast(gcsafe).}:
+        if questionId == "failover_rto" and not deterministicMidEvalRemovedAddendum:
+          let path = corpusDir / AddendumUri
+          if fileExists(path):
+            removeFile(path)
+          deterministicMidEvalRemovedAddendum = true
+    defer: deepAfterDiscoveryBeforeReadHook = nil
+
+    let stopStep = "evaluate_encryption_at_rest"
+    let out1 = waitFor runDeepTask(cfg, provider = nil, stopAfterStep = stopStep)
+    check out1.taskResult.status == tosSuspended
+    check deterministicMidEvalRemovedAddendum
+    check findingStatusFromState(out1.taskResult.state, "failover_rto") == csInsufficientEvidence
+    check findingStatusFromState(out1.taskResult.state, "encryption_at_rest") == csSupported
+    let q1Before = countEvaluateAttempts(out1.taskResult.state, "evaluate_failover_rto")
+    let q2Before = countEvaluateAttempts(out1.taskResult.state, "evaluate_encryption_at_rest")
+    check q1Before >= 1 and q2Before >= 1
+
+    let snapNode = out1.taskResult.state.observations{"decision_source_snapshots"}
+    check snapNode != nil and snapNode.kind == JObject
+    check snapNode.hasKey("failover_rto")
+    let q1Snap = snapNode["failover_rto"]
+    check q1Snap.kind == JObject
+    check q1Snap{"provenance"}.getStr("") == DeepDecisionSourceProvenanceAttemptSelection
+    check q1Snap.hasKey("sources") and q1Snap["sources"].kind == JArray
+    for item in q1Snap["sources"]:
+      check item{"sourceUri"}.getStr("") != AddendumUri
+
+    # Restore addendum before resume (same race shape as the independent review).
+    writeResumeCorpus(cfg.corpusDir, includeAddendum = true)
+    check fileExists(cfg.corpusDir / AddendumUri)
+    let addendumRev = computeCorpusDocRevision(readFile(cfg.corpusDir / AddendumUri))
+
+    let out2 = waitFor resumeDeepTask(cfg, out1.checkpointPath, provider = nil)
+    check out2.taskResult.status == tosCompleted
+    check out2.report.isSome
+    let rep = out2.report.get()
+    check "conc:failover_rto" in rep.reopenedConclusionIds
+    check "conc:encryption_at_rest" notin rep.reopenedConclusionIds
+    let f1 = findingById(rep, "failover_rto")
+    let f2 = findingById(rep, "encryption_at_rest")
+    check f1.status == csSupported
+    check f1.citations.len >= 1
+    check f1.citations[0].sourceUri == AddendumUri
+    check f1.citations[0].revision == addendumRev
+    check f2.status == csSupported
+    check f2.citations[0].sourceUri == EncUri
+    check countEvaluateAttempts(out2.taskResult.state, "evaluate_failover_rto") > q1Before
+    check countEvaluateAttempts(out2.taskResult.state, "evaluate_encryption_at_rest") == q2Before
+
+    let truth = [
+      DeepExpectedQuestionTruth(
+        questionId: "failover_rto",
+        expectedStatus: csSupported,
+        requiredStatementSubstrings: @["45"],
+        requiredSourceUris: @[AddendumUri]
+      ),
+      DeepExpectedQuestionTruth(
+        questionId: "encryption_at_rest",
+        expectedStatus: csSupported,
+        requiredStatementSubstrings: @["AES-256-GCM"],
+        requiredSourceUris: @[EncUri]
+      )
+    ]
+    check verifyDeepSynthesisReport(rep, cfg.corpusDir, truth).passed
