@@ -106,11 +106,16 @@ proc buildOpenAIRequestBody*(
   if opts.temperature.isSome:
     result["temperature"] = %opts.temperature.get()
   if opts.maxTokens.isSome:
-    result["max_tokens"] = %opts.maxTokens.get()
+    if opts.useMaxCompletionTokens:
+      result["max_completion_tokens"] = %opts.maxTokens.get()
+    else:
+      result["max_tokens"] = %opts.maxTokens.get()
   if opts.topP.isSome:
     result["top_p"] = %opts.topP.get()
   if opts.stop.len > 0:
     result["stop"] = %opts.stop
+  if opts.reasoningEffort.len > 0:
+    result["reasoning_effort"] = %opts.reasoningEffort
 
   if opts.responseSchema != nil:
     result["response_format"] = %*{

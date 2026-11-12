@@ -2,17 +2,23 @@
 ## =============================================================
 ## Commands:
 ##   code_zero_cli init-fixture --root=<dir> [--session=<id>] [--already-fixed] [--json]
-##   code_zero_cli run --config=<path> [--provider=simulated|ollama|none]
+##   code_zero_cli run --config=<path> [--provider=simulated|ollama|openai-compatible|none]
 ##                     [--scenario=nominal_fix|outage_503|forbidden_test_patch|...]
-##                     [--model=<name>] [--ollama-url=<url>]
+##                     [--model=<name>] [--ollama-url=<url>] [--base-url=<url>]
+##                     [--reasoning-effort=<none|low|medium|...>]
+##                     [--max-completion-tokens=<n>]
 ##                     [--stop-after=<step>] [--checkpoint=<path>]
 ##                     [--crash-point=none|apply_before_write|apply_after_write]
 ##                     [--trace] [--json]
-##   code_zero_cli resume --config=<path> [--provider=none|simulated|ollama]
+##   code_zero_cli resume --config=<path> [--provider=none|simulated|ollama|openai-compatible]
 ##                        [--checkpoint=<path>] [--stop-after=<step>]
 ##                        [--relaunch-unresolved-format-retry] [--trace] [--json]
 ##     `--relaunch-unresolved-format-retry` is a distinct, explicit action: without it, resume always
 ##     suspends when a decision-format reformulation cannot be resolved (never re-sends it).
+##
+## OpenAI-compatible credentials are read only from the process environment (`OPENAI_API_KEY`),
+## optionally primed via local `.envkey` / `.envskeys` / `.env` files. The key is never accepted
+## as a CLI argument and must not be written into mission config, journals, or checkpoints.
 
 import std/[os, json, strutils, options, asyncdispatch]
 import nimagent
@@ -30,11 +36,47 @@ proc parseCrashPoint(raw: string): CodeZeroCrashInjectionPoint =
       return cp
   raise newException(ValueError, "Unknown crash point: " & raw)
 
+proc looksLikeLunaModel(modelName: string): bool =
+  "luna" in modelName.strip().toLowerAscii()
+
+proc buildOpenAICompatibleProvider*(
+  modelName: string,
+  baseUrl: string,
+  reasoningEffort: string,
+  maxCompletionTokens: int
+): LLMProvider =
+  ## Builds an `OpenAIProvider` for Code Zero. API key comes from `OPENAI_API_KEY` only.
+  let key = getApiKey("openai")
+  let model = if modelName.len > 0: modelName else: "gpt-5.6-luna"
+  let url = if baseUrl.len > 0: baseUrl else: "https://api.openai.com/v1"
+  let p = newOpenAIProvider(apiKey = key, model = model, baseUrl = url)
+  p.options.timeoutMs = 240_000
+  p.options.maxRetries = 1
+  # Leave temperature unset: several OpenAI reasoning models (gpt-5*) reject non-default values.
+
+  var effort = reasoningEffort.strip()
+  # Luna + tools path (Code Zero always exposes tools): require reasoning_effort=none unless overridden.
+  if effort.len == 0 and looksLikeLunaModel(model):
+    effort = "none"
+  if effort.len > 0:
+    p.options.reasoningEffort = effort
+
+  var outCap = maxCompletionTokens
+  if outCap <= 0 and (looksLikeLunaModel(model) or effort.len > 0):
+    outCap = 2048
+  if outCap > 0:
+    p.options.maxTokens = some(outCap)
+    p.options.useMaxCompletionTokens = true
+  return p
+
 proc buildProvider(
   providerKind: string,
   scenario: SimulatedPatchScenario,
   modelName: string,
-  ollamaUrl: string
+  ollamaUrl: string,
+  baseUrl: string,
+  reasoningEffort: string,
+  maxCompletionTokens: int
 ): LLMProvider =
   case providerKind.strip().toLowerAscii()
   of "none", "offline", "":
@@ -50,8 +92,19 @@ proc buildProvider(
     p.options.timeoutMs = 240_000
     p.maxRetries = 1
     return p
+  of "openai-compatible", "openai_compatible", "openai":
+    return buildOpenAICompatibleProvider(
+      modelName = modelName,
+      baseUrl = baseUrl,
+      reasoningEffort = reasoningEffort,
+      maxCompletionTokens = maxCompletionTokens
+    )
   else:
-    raise newException(ValueError, "Unsupported --provider='" & providerKind & "' (expected simulated|ollama|none).")
+    raise newException(
+      ValueError,
+      "Unsupported --provider='" & providerKind &
+      "' (expected simulated|ollama|openai-compatible|none)."
+    )
 
 proc outcomeToSummaryJson(outcome: CodeZeroRunOutcome): JsonNode =
   let tr = outcome.taskResult
@@ -107,13 +160,20 @@ proc printHumanOutcome(mode: string, outcome: CodeZeroRunOutcome) =
 proc printUsage() =
   echo """Usage:
   code_zero_cli init-fixture --root=<dir> [--session=<id>] [--already-fixed] [--json]
-  code_zero_cli run --config=<task_config.json> [--provider=simulated|ollama|none]
+  code_zero_cli run --config=<task_config.json> [--provider=simulated|ollama|openai-compatible|none]
                     [--scenario=nominal_fix|outage_503|forbidden_test_patch|...]
+                    [--model=<name>] [--base-url=<url>] [--ollama-url=<url>]
+                    [--reasoning-effort=none|low|medium|...] [--max-completion-tokens=<n>]
                     [--stop-after=<step>] [--checkpoint=<path>] [--trace] [--json]
-  code_zero_cli resume --config=<task_config.json> [--provider=none|simulated|ollama]
-                       [--checkpoint=<path>] [--stop-after=<step>] [--trace] [--json]"""
+  code_zero_cli resume --config=<task_config.json> [--provider=none|simulated|ollama|openai-compatible]
+                       [--checkpoint=<path>] [--stop-after=<step>] [--trace] [--json]
+
+OPENAI_API_KEY is read from the environment (optionally loaded from local .envkey).
+Never pass the API key on the command line."""
 
 proc main() =
+  discard loadDefaultLocalSecrets()
+
   let params = commandLineParams()
   if params.len == 0 or params[0] in ["-h", "--help", "help"]:
     printUsage()
@@ -128,6 +188,9 @@ proc main() =
   var scenarioStr = "nominal_fix"
   var modelName = ""
   var ollamaUrl = ""
+  var baseUrl = ""
+  var reasoningEffort = ""
+  var maxCompletionTokens = 0
   var stopAfter = ""
   var checkpointPath = ""
   var crashPointStr = "none"
@@ -156,6 +219,12 @@ proc main() =
       modelName = arg["--model=".len .. ^1]
     elif arg.startsWith("--ollama-url="):
       ollamaUrl = arg["--ollama-url=".len .. ^1]
+    elif arg.startsWith("--base-url="):
+      baseUrl = arg["--base-url=".len .. ^1]
+    elif arg.startsWith("--reasoning-effort="):
+      reasoningEffort = arg["--reasoning-effort=".len .. ^1]
+    elif arg.startsWith("--max-completion-tokens="):
+      maxCompletionTokens = parseInt(arg["--max-completion-tokens=".len .. ^1])
     elif arg.startsWith("--stop-after="):
       stopAfter = arg["--stop-after=".len .. ^1]
     elif arg.startsWith("--checkpoint="):
@@ -164,6 +233,9 @@ proc main() =
       relaunchUnresolved = true
     elif arg.startsWith("--crash-point="):
       crashPointStr = arg["--crash-point=".len .. ^1]
+    elif arg.startsWith("--api-key=") or arg.startsWith("--openai-key="):
+      stderr.writeLine("Refusing API key CLI flags; set OPENAI_API_KEY in the environment or a local .envkey file.")
+      quit(2)
     else:
       stderr.writeLine("Unknown flag: " & arg)
       quit(2)
@@ -202,7 +274,10 @@ proc main() =
     if enableTrace:
       cfg.enableConsoleTrace = true
     let effProvider = if providerKind.len > 0: providerKind else: "simulated"
-    let prov = buildProvider(effProvider, parseScenario(scenarioStr), modelName, ollamaUrl)
+    let prov = buildProvider(
+      effProvider, parseScenario(scenarioStr), modelName, ollamaUrl, baseUrl,
+      reasoningEffort, maxCompletionTokens
+    )
     let agent = newCodeZeroAgent(
       cfg = cfg,
       provider = prov,
@@ -230,7 +305,10 @@ proc main() =
     if enableTrace:
       cfg.enableConsoleTrace = true
     let effProvider = if providerKind.len > 0: providerKind else: "none"
-    let prov = buildProvider(effProvider, parseScenario(scenarioStr), modelName, ollamaUrl)
+    let prov = buildProvider(
+      effProvider, parseScenario(scenarioStr), modelName, ollamaUrl, baseUrl,
+      reasoningEffort, maxCompletionTokens
+    )
     let agent = newCodeZeroAgent(cfg = cfg, provider = prov)
     defer:
       closeCodeZeroAgent(agent)

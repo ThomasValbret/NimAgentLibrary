@@ -23,6 +23,8 @@ type
     maxRetries*: int          ## Automatic retries on transient errors / 429 / 5xx (default: 2)
     responseSchema*: JsonNode ## Optional strict JSON Schema for Structured Outputs
     schemaName*: string       ## Schema identifier when responseSchema is set
+    reasoningEffort*: string  ## "" = omit; OpenAI-compatible Chat Completions `reasoning_effort`
+    useMaxCompletionTokens*: bool ## when true with maxTokens, emit `max_completion_tokens` instead of `max_tokens`
 
   LLMProvider* = ref object of RootObj
     options*: GenerationOptions
@@ -50,7 +52,9 @@ proc defaultGenerationOptions*(): GenerationOptions =
     timeoutMs: 60_000,
     maxRetries: 2,
     responseSchema: nil,
-    schemaName: "structured_output"
+    schemaName: "structured_output",
+    reasoningEffort: "",
+    useMaxCompletionTokens: false
   )
 
 method generate*(
