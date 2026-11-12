@@ -3,7 +3,7 @@
 ## Attaches a `CostsEmitter` to the OpenAI-compatible provider, binds `step_id`
 ## from each policy decision, and at recipe end posts one batch per `run_id`
 ## (Markdown report + attempt usage/prompt/response). Interrupted runs send
-## recorded attempts with `incomplete=true`. Layout is owned by Chiasme.
+## recorded attempts with status=incomplete. Layout is owned by Chiasme.
 
 import std/[os, strutils]
 import ../providers/base

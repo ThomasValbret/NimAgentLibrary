@@ -20,9 +20,10 @@
 ## optionally primed via local `.envkey` / `.envskeys` / `.env` files. The key is never accepted
 ## as a CLI argument and must not be written into mission config, journals, or checkpoints.
 ##
-## Recipe costs (Chiasme): when `--provider=openai-compatible`, attempts are queued under
-## `<runDir>/chiasme_costs` and one batch per run_id is posted to `CHIASME_COSTS_ENDPOINT`
-## with `CHIASME_COSTS_WRITE_TOKEN`. Drain pending batches with:
+## Recipe costs (Chiasme lot 2): when `--provider=openai-compatible`, attempts are queued
+## under `<runDir>/chiasme_costs` and one batch per run_id is posted to
+## `CHIASME_AI_COST_INGEST_URL` (default https://api.chiasme.art/api/ai-costs/ingest)
+## with `CHIASME_AI_COST_WRITE_TOKEN` for project `nimagnet`. Drain with:
 ##   code_zero_cli drain-costs [--queue-dir=<path>]
 
 import std/[os, json, strutils, options, asyncdispatch]
@@ -179,9 +180,10 @@ proc printUsage() =
 OPENAI_API_KEY is read from the environment (optionally loaded from local .envkey).
 Never pass the API key on the command line.
 
-CHIASME_COSTS_ENDPOINT / CHIASME_COSTS_WRITE_TOKEN control recipe-cost batch upload.
-Pending batches stay under <runDir>/chiasme_costs (or CHIASME_COSTS_QUEUE_DIR) until ACK.
-Drain command: code_zero_cli drain-costs [--queue-dir=<path>]"""
+CHIASME_AI_COST_INGEST_URL / CHIASME_AI_COST_WRITE_TOKEN control recipe-cost upload
+(project nimagnet). Optional: CHIASME_AI_COST_SERVER_ID, CHIASME_AI_COST_QUEUE_PATH.
+Pending batches stay under <runDir>/chiasme_costs until ACK.
+Drain: code_zero_cli drain-costs [--queue-dir=<path>]"""
 
 proc attachCostsIfNeeded(
   prov: LLMProvider,

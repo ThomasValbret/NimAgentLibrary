@@ -1,26 +1,34 @@
-## nimagent - Chiasme recipe-costs emitter (persist-before-send)
-## ============================================================
-## Opt-in module (`import nimagent/runtime/chiasme_costs`). Records one JSON
-## attempt event per provider call, then at recipe end posts a single batch per
-## `run_id` (scrubbed Markdown report + attempts) to `CHIASME_COSTS_ENDPOINT`
-## with `CHIASME_COSTS_WRITE_TOKEN`. Batches stay on disk until ACK; resends
-## reuse the same `batch_id` / `attempt_id` so the collector can dedupe.
+## nimagent - Chiasme AI-cost emitter (schema lot 2, persist-before-send)
+## =====================================================================
+## Opt-in module. Records provider attempts, then posts one versioned run batch
+## per `run_id` to `CHIASME_AI_COST_INGEST_URL` with `CHIASME_AI_COST_WRITE_TOKEN`.
 ##
-## Includes recipe prompts and model responses (layout is handled by Chiasme).
-## Still excludes API keys, standalone source documents, and developer-assistant
-## (Codex/Cursor) consumption.
+## Contract: docs/eloise_autonomy/ai_costs_registry_lot2.md
+##   POST https://api.chiasme.art/api/ai-costs/ingest
+##   project_id = nimagnet (alias nimagent accepted by server)
+##
+## Includes recipe prompts/responses (Chiasme layouts them). Redacts API keys.
+## Excludes Codex/Cursor consumption. OpenAI key never leaves the VPS.
 
 import std/[os, json, strutils, times, random]
 
 import ../messages
 
 const
-  CostsSchemaVersion* = 1
-  EnvCostsEndpoint* = "CHIASME_COSTS_ENDPOINT"
-  EnvCostsWriteToken* = "CHIASME_COSTS_WRITE_TOKEN"
-  EnvCostsQueueDir* = "CHIASME_COSTS_QUEUE_DIR"
-  EnvCostsProject* = "CHIASME_COSTS_PROJECT"
-  DefaultCostsProject* = "nimagent"
+  CostsSchemaVersion* = "2"
+  DefaultIngestUrl* = "https://api.chiasme.art/api/ai-costs/ingest"
+  EnvCostsIngestUrl* = "CHIASME_AI_COST_INGEST_URL"
+  EnvCostsWriteToken* = "CHIASME_AI_COST_WRITE_TOKEN"
+  EnvCostsQueuePath* = "CHIASME_AI_COST_QUEUE_PATH"
+  EnvCostsQueueDir* = "CHIASME_AI_COST_QUEUE_DIR" ## optional dir override (legacy)
+  EnvCostsServerId* = "CHIASME_AI_COST_SERVER_ID"
+  EnvCostsRunnerId* = "CHIASME_AI_COST_RUNNER_ID"
+  EnvCostsProject* = "CHIASME_AI_COST_PROJECT"
+  ## Legacy aliases from early Nim emitter draft
+  EnvLegacyEndpoint* = "CHIASME_COSTS_ENDPOINT"
+  EnvLegacyToken* = "CHIASME_COSTS_WRITE_TOKEN"
+  EnvLegacyQueueDir* = "CHIASME_COSTS_QUEUE_DIR"
+  DefaultCostsProject* = "nimagnet"
   DefaultRunnerId* = "code_zero"
 
 type
@@ -32,40 +40,38 @@ type
   ): tuple[code: int, body: string] {.closure.}
 
   CostsAttemptEvent* = object
-    schemaVersion*: int
-    project*: string
-    runnerId*: string
-    runId*: string
     attemptId*: string
     occurredAt*: string
     scenario*: string
     role*: string
     stepId*: string
+    stepLabel*: string
     provider*: string
     model*: string
     mode*: string
     status*: string
-    providerRequestId*: string
-    usage*: TokenUsage       ## when `usage.isReported` is false, JSON emits null
-    customId*: string        ## Batch API custom_id when applicable
-    prompt*: JsonNode        ## Request messages / prompt payload (secrets redacted)
-    response*: JsonNode      ## Model response payload (secrets redacted)
+    requestId*: string
+    customId*: string
+    usage*: TokenUsage
+    prompt*: JsonNode
+    response*: JsonNode
 
   CostsRecipeBatch* = object
-    schemaVersion*: int
-    kind*: string
-    project*: string
-    runnerId*: string
+    schemaVersion*: string
+    projectId*: string
     runId*: string
-    batchId*: string
-    occurredAt*: string
-    incomplete*: bool
+    runner*: string
+    server*: string
+    status*: string          ## complete | incomplete
     reportMarkdown*: string
+    isolationMarker*: string
     attempts*: seq[CostsAttemptEvent]
+    batchId*: string         ## local persistence key (= run_id typically)
 
   CostsEmitter* = ref object
-    project*: string
+    projectId*: string
     runnerId*: string
+    serverId*: string
     runId*: string
     scenario*: string
     queueDir*: string
@@ -95,24 +101,39 @@ proc ensureCostsRng() =
     costsIdSeeded = true
 
 proc newCostsAttemptId*(): string =
-  ## Opaque id unique per provider attempt (not reused across new attempts).
   ensureCostsRng()
   let ms = toUnix(getTime()) * 1000
   result = (
+    "nimagnet:" &
     toHex(ms, 16) &
     toHex(rand(high(int)), 16) &
     toHex(getCurrentProcessId(), 8)
   ).toLowerAscii()
 
 proc newCostsBatchId*(runId: string): string =
+  ## Local file key; wire `run_id` is the idempotency key for Chiasme.
+  if runId.strip().len > 0:
+    return runId.strip()
   ensureCostsRng()
-  let stamp = toHex(toUnix(getTime()) * 1000, 16)
-  let salt = toHex(rand(high(int)), 8)
-  let prefix = if runId.len > 0: runId else: "run"
-  result = ("batch_" & prefix & "_" & stamp & salt).toLowerAscii()
+  result = "batch_" & toHex(toUnix(getTime()) * 1000, 16) & toHex(rand(high(int)), 8)
+
+proc envOrLegacy(primary, legacy: string): string =
+  let a = getEnv(primary).strip()
+  if a.len > 0: return a
+  return getEnv(legacy).strip()
+
+proc defaultCostsServerId*(): string =
+  let fromEnv = getEnv(EnvCostsServerId).strip()
+  if fromEnv.len > 0: return fromEnv
+  let host = getEnv("HOSTNAME").strip()
+  if host.len > 0: return host
+  return "local"
 
 proc defaultCostsQueueDir*(runDir: string = ""): string =
-  let fromEnv = getEnv(EnvCostsQueueDir).strip()
+  let queueFile = envOrLegacy(EnvCostsQueuePath, "")
+  if queueFile.len > 0:
+    return parentDir(queueFile)
+  let fromEnv = envOrLegacy(EnvCostsQueueDir, EnvLegacyQueueDir)
   if fromEnv.len > 0:
     return fromEnv
   if runDir.strip().len > 0:
@@ -122,21 +143,30 @@ proc defaultCostsQueueDir*(runDir: string = ""): string =
     return home / ".local" / "share" / "nimagent" / "chiasme_costs"
   return getTempDir() / "nimagent_chiasme_costs"
 
-proc usageToCostsJson*(usage: TokenUsage): JsonNode =
-  ## Emits Chiasme usage counters, or JSON null when the provider omitted usage.
-  if not usage.isReported:
-    return newJNull()
-  result = %*{
-    "input_tokens": usage.promptTokens,
-    "cache_tokens": usage.cacheTokens,
-    "output_tokens": usage.completionTokens,
-    "reasoning_tokens": usage.reasoningTokens
-  }
+proc defaultCostsIngestUrl*(): string =
+  let fromEnv = envOrLegacy(EnvCostsIngestUrl, EnvLegacyEndpoint)
+  if fromEnv.len > 0: return fromEnv
+  return DefaultIngestUrl
+
+proc defaultCostsWriteToken*(): string =
+  envOrLegacy(EnvCostsWriteToken, EnvLegacyToken)
+
+proc normalizeProjectId*(raw: string): string =
+  let p = raw.strip().toLowerAscii()
+  if p in ["nimagent", "nimagnet"]:
+    return "nimagnet"
+  if p.len > 0: return p
+  return DefaultCostsProject
+
+proc jsonNodeToText*(node: JsonNode): string =
+  if node.isNil or node.kind == JNull:
+    return ""
+  if node.kind == JString:
+    return node.getStr()
+  return $node
 
 proc redactSecretsInText*(text: string): string =
-  ## Redacts credential material in place; keeps prompt/response wording intact.
   result = text
-  # Strip Authorization bearer headers if pasted into notes/prompts.
   var lower = result.toLowerAscii()
   var idx = lower.find("authorization: bearer ")
   while idx >= 0:
@@ -146,7 +176,6 @@ proc redactSecretsInText*(text: string): string =
     result = result[0 ..< idx] & "Authorization: Bearer <redacted>" & result[endIdx .. ^1]
     lower = result.toLowerAscii()
     idx = lower.find("authorization: bearer ", idx + 1)
-  # Conservative OpenAI-style secret prefixes (sk-... / sk-proj-...).
   var cleaned = newStringOfCap(result.len)
   var i = 0
   while i < result.len:
@@ -186,32 +215,56 @@ proc redactSecretsInJson*(node: JsonNode): JsonNode =
   else:
     result = node
 
+proc scrubSecretLines*(text: string): string =
+  redactSecretsInText(text)
+
 proc attemptToJson*(ev: CostsAttemptEvent): JsonNode =
+  ## Lot-2 attempt fields expected by Chiasme ingest.
   result = %*{
-    "schema_version": ev.schemaVersion,
-    "project": ev.project,
-    "runner_id": ev.runnerId,
-    "run_id": ev.runId,
     "attempt_id": ev.attemptId,
-    "occurred_at": ev.occurredAt,
     "scenario": ev.scenario,
     "role": ev.role,
     "step_id": ev.stepId,
+    "step_label": (if ev.stepLabel.len > 0: ev.stepLabel else: ev.stepId),
     "provider": ev.provider,
     "model": ev.model,
     "mode": ev.mode,
     "status": ev.status,
-    "provider_request_id": ev.providerRequestId,
-    "usage": usageToCostsJson(ev.usage),
-    "prompt": (if ev.prompt.isNil: newJNull() else: ev.prompt),
-    "response": (if ev.response.isNil: newJNull() else: ev.response)
+    "request_id": ev.requestId,
+    "created_at_utc": ev.occurredAt
   }
   if ev.customId.len > 0:
     result["custom_id"] = %ev.customId
+  if ev.usage.isReported:
+    result["prompt_tokens"] = %ev.usage.promptTokens
+    result["completion_tokens"] = %ev.usage.completionTokens
+    result["usage_unknown"] = %false
+    if ev.usage.cacheTokens > 0:
+      result["cache_tokens"] = %ev.usage.cacheTokens
+    if ev.usage.reasoningTokens > 0:
+      result["reasoning_tokens"] = %ev.usage.reasoningTokens
+  else:
+    result["usage_unknown"] = %true
+  let promptText = redactSecretsInText(jsonNodeToText(ev.prompt))
+  let responseText = redactSecretsInText(jsonNodeToText(ev.response))
+  if promptText.len > 0:
+    result["prompt"] = %promptText
+  if responseText.len > 0:
+    result["response"] = %responseText
 
 proc attemptFromJson*(node: JsonNode): CostsAttemptEvent =
   var usage = TokenUsage()
-  if node.hasKey("usage") and node["usage"].kind == JObject:
+  let usageUnknown = node{"usage_unknown"}.getBool(false)
+  if node.hasKey("prompt_tokens") or node.hasKey("completion_tokens"):
+    usage = TokenUsage(
+      promptTokens: node{"prompt_tokens"}.getInt(0),
+      completionTokens: node{"completion_tokens"}.getInt(0),
+      totalTokens: node{"prompt_tokens"}.getInt(0) + node{"completion_tokens"}.getInt(0),
+      cacheTokens: node{"cache_tokens"}.getInt(0),
+      reasoningTokens: node{"reasoning_tokens"}.getInt(0),
+      isReported: not usageUnknown
+    )
+  elif node.hasKey("usage") and node["usage"].kind == JObject:
     let u = node["usage"]
     usage = TokenUsage(
       promptTokens: u{"input_tokens"}.getInt(u{"promptTokens"}.getInt(0)),
@@ -222,65 +275,73 @@ proc attemptFromJson*(node: JsonNode): CostsAttemptEvent =
       isReported: true
     )
   let promptNode =
-    if node.hasKey("prompt"): node["prompt"]
+    if node.hasKey("prompt"):
+      if node["prompt"].kind == JString: node["prompt"]
+      else: node["prompt"]
     else: newJNull()
   let responseNode =
     if node.hasKey("response"): node["response"]
     else: newJNull()
   result = CostsAttemptEvent(
-    schemaVersion: node{"schema_version"}.getInt(CostsSchemaVersion),
-    project: node{"project"}.getStr(""),
-    runnerId: node{"runner_id"}.getStr(""),
-    runId: node{"run_id"}.getStr(""),
     attemptId: node{"attempt_id"}.getStr(""),
-    occurredAt: node{"occurred_at"}.getStr(""),
+    occurredAt: node{"created_at_utc"}.getStr(node{"occurred_at"}.getStr("")),
     scenario: node{"scenario"}.getStr(""),
     role: node{"role"}.getStr(""),
     stepId: node{"step_id"}.getStr(""),
+    stepLabel: node{"step_label"}.getStr(""),
     provider: node{"provider"}.getStr(""),
     model: node{"model"}.getStr(""),
     mode: node{"mode"}.getStr(""),
     status: node{"status"}.getStr(""),
-    providerRequestId: node{"provider_request_id"}.getStr(""),
-    usage: usage,
+    requestId: node{"request_id"}.getStr(node{"provider_request_id"}.getStr("")),
     customId: node{"custom_id"}.getStr(""),
+    usage: usage,
     prompt: promptNode,
     response: responseNode
   )
 
 proc batchToJson*(batch: CostsRecipeBatch): JsonNode =
+  ## Lot-2 run_batch payload for POST /api/ai-costs/ingest.
   var arr = newJArray()
   for a in batch.attempts:
     arr.add(attemptToJson(a))
   result = %*{
-    "schema_version": batch.schemaVersion,
-    "kind": batch.kind,
-    "project": batch.project,
-    "runner_id": batch.runnerId,
+    "schema_version": CostsSchemaVersion,
+    "project_id": normalizeProjectId(batch.projectId),
     "run_id": batch.runId,
-    "batch_id": batch.batchId,
-    "occurred_at": batch.occurredAt,
-    "incomplete": batch.incomplete,
+    "runner": batch.runner,
+    "server": batch.server,
+    "status": batch.status,
     "report_markdown": batch.reportMarkdown,
     "attempts": arr
   }
+  if batch.isolationMarker.len > 0:
+    result["isolation_marker"] = %batch.isolationMarker
 
 proc batchFromJson*(node: JsonNode): CostsRecipeBatch =
   var attempts: seq[CostsAttemptEvent] = @[]
   if node.hasKey("attempts") and node["attempts"].kind == JArray:
     for item in node["attempts"]:
       attempts.add(attemptFromJson(item))
+  let incomplete =
+    if node.hasKey("incomplete"): node{"incomplete"}.getBool(false)
+    else: node{"status"}.getStr("") == "incomplete"
+  let status =
+    if node{"status"}.getStr("").len > 0: node{"status"}.getStr("")
+    elif incomplete: "incomplete"
+    else: "complete"
+  let runId = node{"run_id"}.getStr("")
   result = CostsRecipeBatch(
-    schemaVersion: node{"schema_version"}.getInt(CostsSchemaVersion),
-    kind: node{"kind"}.getStr("recipe_batch"),
-    project: node{"project"}.getStr(""),
-    runnerId: node{"runner_id"}.getStr(""),
-    runId: node{"run_id"}.getStr(""),
-    batchId: node{"batch_id"}.getStr(""),
-    occurredAt: node{"occurred_at"}.getStr(""),
-    incomplete: node{"incomplete"}.getBool(false),
+    schemaVersion: node{"schema_version"}.getStr(CostsSchemaVersion),
+    projectId: normalizeProjectId(node{"project_id"}.getStr(node{"project"}.getStr(""))),
+    runId: runId,
+    runner: node{"runner"}.getStr(node{"runner_id"}.getStr("")),
+    server: node{"server"}.getStr(node{"server_id"}.getStr("")),
+    status: status,
     reportMarkdown: node{"report_markdown"}.getStr(""),
-    attempts: attempts
+    isolationMarker: node{"isolation_marker"}.getStr(""),
+    attempts: attempts,
+    batchId: node{"batch_id"}.getStr(runId)
   )
 
 proc ensureQueueLayout*(queueDir: string) =
@@ -294,7 +355,6 @@ proc queueEndpointPath*(queueDir: string): string =
   queueDir / "endpoint.txt"
 
 proc rememberQueueEndpoint*(queueDir, endpoint: string) =
-  ## Persist the collector URL next to the queue (never the write token).
   let url = endpoint.strip()
   if url.len == 0:
     return
@@ -308,43 +368,45 @@ proc loadQueueEndpoint*(queueDir: string): string =
   return ""
 
 proc attemptPath*(queueDir, attemptId: string): string =
-  queueDir / "attempts" / (attemptId & ".json")
+  let safe = attemptId.replace('/', '_').replace(':', '_')
+  queueDir / "attempts" / (safe & ".json")
 
 proc batchPath*(queueDir, batchId: string): string =
-  queueDir / "batches" / (batchId & ".json")
+  let safe = batchId.replace('/', '_').replace(':', '_')
+  queueDir / "batches" / (safe & ".json")
 
 proc pendingBatchPath*(queueDir, batchId: string): string =
-  queueDir / "pending" / (batchId & ".json")
+  let safe = batchId.replace('/', '_').replace(':', '_')
+  queueDir / "pending" / (safe & ".json")
 
 proc ackedBatchPath*(queueDir, batchId: string): string =
-  queueDir / "acked" / (batchId & ".json")
+  let safe = batchId.replace('/', '_').replace(':', '_')
+  queueDir / "acked" / (safe & ".json")
 
 proc persistAttempt*(queueDir: string, ev: CostsAttemptEvent) =
-  ## Disk-first: write the attempt event before any HTTPS post.
   ensureQueueLayout(queueDir)
-  let path = attemptPath(queueDir, ev.attemptId)
-  writeFile(path, pretty(attemptToJson(ev)))
+  writeFile(attemptPath(queueDir, ev.attemptId), pretty(attemptToJson(ev)))
 
 proc persistBatch*(queueDir: string, batch: CostsRecipeBatch) =
-  ## Disk-first: keep the full recipe batch until ACK.
   ensureQueueLayout(queueDir)
+  let key = if batch.batchId.len > 0: batch.batchId else: batch.runId
   let payload = pretty(batchToJson(batch))
-  writeFile(batchPath(queueDir, batch.batchId), payload)
-  writeFile(pendingBatchPath(queueDir, batch.batchId), payload)
+  writeFile(batchPath(queueDir, key), payload)
+  writeFile(pendingBatchPath(queueDir, key), payload)
 
 proc markBatchAcked*(queueDir, batchId: string) =
   ensureQueueLayout(queueDir)
   let src = pendingBatchPath(queueDir, batchId)
   let dst = ackedBatchPath(queueDir, batchId)
   if fileExists(src):
-    let body = readFile(src)
-    writeFile(dst, body)
+    writeFile(dst, readFile(src))
     removeFile(src)
   elif fileExists(batchPath(queueDir, batchId)):
     writeFile(dst, readFile(batchPath(queueDir, batchId)))
 
 proc isAckResponse*(code: int, body: string): bool =
-  if code < 200 or code >= 300:
+  ## 200/201 with ok, or duplicated replay, counts as ACK (lot stays until then).
+  if code != 200 and code != 201:
     return false
   let trimmed = body.strip()
   if trimmed.len == 0:
@@ -352,12 +414,12 @@ proc isAckResponse*(code: int, body: string): bool =
   try:
     let node = parseJson(trimmed)
     if node.kind == JObject:
-      if node.hasKey("acked") and node["acked"].kind == JBool:
-        return node["acked"].getBool()
+      if node.hasKey("duplicated") and node["duplicated"].getBool(false):
+        return true
       if node.hasKey("ok") and node["ok"].kind == JBool:
         return node["ok"].getBool()
-      if node.hasKey("duplicate") and node["duplicate"].getBool(false):
-        return true
+      if node.hasKey("acked") and node["acked"].kind == JBool:
+        return node["acked"].getBool()
   except CatchableError:
     discard
   return true
@@ -393,13 +455,13 @@ proc sendBatch*(
   timeoutMs: int = 10_000,
   transport: CostsTransport = nil
 ): tuple[code: int, body: string, acked: bool] =
-  ## Persist then POST. On ACK, move pending → acked. Resend keeps the same ids.
   persistBatch(queueDir, batch)
   rememberQueueEndpoint(queueDir, endpoint)
   let payload = $batchToJson(batch)
   result = postCostsPayload(endpoint, writeToken, payload, timeoutMs, transport)
+  let key = if batch.batchId.len > 0: batch.batchId else: batch.runId
   if result.acked:
-    markBatchAcked(queueDir, batch.batchId)
+    markBatchAcked(queueDir, key)
 
 proc listPendingBatchIds*(queueDir: string): seq[string] =
   result = @[]
@@ -413,10 +475,13 @@ proc listPendingBatchIds*(queueDir: string): seq[string] =
 proc resolveCostsEndpoint*(queueDir: string, endpoint: string = ""): string =
   if endpoint.strip().len > 0:
     return endpoint.strip()
-  let fromEnv = getEnv(EnvCostsEndpoint).strip()
-  if fromEnv.len > 0:
+  let fromEnv = defaultCostsIngestUrl()
+  if fromEnv.len > 0 and fromEnv != DefaultIngestUrl:
     return fromEnv
-  return loadQueueEndpoint(queueDir)
+  let remembered = loadQueueEndpoint(queueDir)
+  if remembered.len > 0:
+    return remembered
+  return DefaultIngestUrl
 
 proc drainCostsQueue*(
   queueDir: string,
@@ -425,10 +490,9 @@ proc drainCostsQueue*(
   timeoutMs: int = 10_000,
   transport: CostsTransport = nil
 ): tuple[sent: int, acked: int, failed: int] =
-  ## Resend every pending batch. Same `batch_id` / `attempt_id` → collector dedupe.
   ensureQueueLayout(queueDir)
   let url = resolveCostsEndpoint(queueDir, endpoint)
-  let token = if writeToken.strip().len > 0: writeToken.strip() else: getEnv(EnvCostsWriteToken).strip()
+  let token = if writeToken.strip().len > 0: writeToken.strip() else: defaultCostsWriteToken()
   var sent = 0
   var acked = 0
   var failed = 0
@@ -436,13 +500,13 @@ proc drainCostsQueue*(
     let path = pendingBatchPath(queueDir, batchId)
     if not fileExists(path):
       continue
-    let batch = batchFromJson(parseFile(path))
+    var batch = batchFromJson(parseFile(path))
+    if batch.batchId.len == 0:
+      batch.batchId = batchId
     let res = sendBatch(queueDir, batch, url, token, timeoutMs, transport)
     inc sent
-    if res.acked:
-      inc acked
-    else:
-      inc failed
+    if res.acked: inc acked
+    else: inc failed
   return (sent, acked, failed)
 
 proc roleForStepId*(stepId: string): string =
@@ -482,24 +546,30 @@ proc newCostsEmitter*(
   writeToken: string = "",
   timeoutMs: int = 10_000,
   transport: CostsTransport = nil,
-  batchId: string = ""
+  batchId: string = "",
+  serverId: string = ""
 ): CostsEmitter =
   let proj =
-    if project.strip().len > 0: project.strip()
-    elif getEnv(EnvCostsProject).strip().len > 0: getEnv(EnvCostsProject).strip()
+    if project.strip().len > 0: normalizeProjectId(project)
+    elif getEnv(EnvCostsProject).strip().len > 0: normalizeProjectId(getEnv(EnvCostsProject))
     else: DefaultCostsProject
   let qdir = if queueDir.strip().len > 0: queueDir.strip() else: defaultCostsQueueDir()
   ensureQueueLayout(qdir)
+  let rid = if runnerId.strip().len > 0: runnerId.strip()
+            elif getEnv(EnvCostsRunnerId).strip().len > 0: getEnv(EnvCostsRunnerId).strip()
+            else: DefaultRunnerId
+  let sid = if serverId.strip().len > 0: serverId.strip() else: defaultCostsServerId()
   let bid = if batchId.strip().len > 0: batchId.strip() else: newCostsBatchId(runId)
   result = CostsEmitter(
-    project: proj,
-    runnerId: (if runnerId.strip().len > 0: runnerId.strip() else: DefaultRunnerId),
+    projectId: proj,
+    runnerId: rid,
+    serverId: sid,
     runId: runId,
     scenario: scenario,
     queueDir: qdir,
     batchId: bid,
-    endpoint: (if endpoint.strip().len > 0: endpoint.strip() else: getEnv(EnvCostsEndpoint).strip()),
-    writeToken: (if writeToken.strip().len > 0: writeToken.strip() else: getEnv(EnvCostsWriteToken).strip()),
+    endpoint: (if endpoint.strip().len > 0: endpoint.strip() else: defaultCostsIngestUrl()),
+    writeToken: (if writeToken.strip().len > 0: writeToken.strip() else: defaultCostsWriteToken()),
     timeoutMs: timeoutMs,
     transport: transport,
     currentStepId: "",
@@ -527,8 +597,6 @@ proc recordProviderAttempt*(
   prompt: JsonNode = nil,
   response: JsonNode = nil
 ): CostsAttemptEvent =
-  ## Persist one attempt event immediately (before any batch HTTPS send).
-  ## Prompt/response are kept (Chiasme layouts them); only secrets are redacted.
   if emitter == nil:
     return CostsAttemptEvent()
   let id = if attemptId.len > 0: attemptId else: newCostsAttemptId()
@@ -536,31 +604,24 @@ proc recordProviderAttempt*(
   let r = if role.len > 0: role elif emitter.currentRole.len > 0: emitter.currentRole else: roleForStepId(sid)
   let cid = if customId.len > 0: customId else: emitter.currentCustomId
   result = CostsAttemptEvent(
-    schemaVersion: CostsSchemaVersion,
-    project: emitter.project,
-    runnerId: emitter.runnerId,
-    runId: emitter.runId,
     attemptId: id,
     occurredAt: isoUtcNow(),
     scenario: emitter.scenario,
     role: r,
     stepId: sid,
+    stepLabel: sid,
     provider: provider,
     model: model,
     mode: mode,
     status: status,
-    providerRequestId: providerRequestId,
-    usage: usage,
+    requestId: providerRequestId,
     customId: cid,
+    usage: usage,
     prompt: redactSecretsInJson(prompt),
     response: redactSecretsInJson(response)
   )
   persistAttempt(emitter.queueDir, result)
   emitter.attempts.add(result)
-
-proc scrubSecretLines*(text: string): string =
-  ## Redact credential lines/tokens; keep recipe narrative including prompts.
-  redactSecretsInText(text)
 
 proc buildScrubbedRecipeMarkdown*(
   runId: string,
@@ -601,8 +662,8 @@ proc buildScrubbedRecipeMarkdown*(
       lines.add("- model: `" & a.model & "`")
       lines.add("- mode: `" & a.mode & "`")
       lines.add("- status: `" & a.status & "`")
-      if a.providerRequestId.len > 0:
-        lines.add("- provider_request_id: `" & a.providerRequestId & "`")
+      if a.requestId.len > 0:
+        lines.add("- request_id: `" & a.requestId & "`")
       if a.usage.isReported:
         lines.add(
           "- usage: input=" & $a.usage.promptTokens &
@@ -611,7 +672,7 @@ proc buildScrubbedRecipeMarkdown*(
           " reasoning=" & $a.usage.reasoningTokens
         )
       else:
-        lines.add("- usage: `null`")
+        lines.add("- usage: unknown")
       lines.add("")
   if extraNotes.strip().len > 0:
     lines.add("## Notes")
@@ -624,20 +685,19 @@ proc finalizeRecipeBatch*(
   incomplete: bool,
   sendNow: bool = true
 ): CostsRecipeBatch =
-  ## Build the single lot for this `run_id`, persist it, optionally POST.
   if emitter == nil:
     return CostsRecipeBatch()
   result = CostsRecipeBatch(
     schemaVersion: CostsSchemaVersion,
-    kind: "recipe_batch",
-    project: emitter.project,
-    runnerId: emitter.runnerId,
+    projectId: emitter.projectId,
     runId: emitter.runId,
-    batchId: emitter.batchId,
-    occurredAt: isoUtcNow(),
-    incomplete: incomplete,
+    runner: emitter.runnerId,
+    server: emitter.serverId,
+    status: (if incomplete: "incomplete" else: "complete"),
     reportMarkdown: scrubSecretLines(reportMarkdown),
-    attempts: emitter.attempts
+    isolationMarker: "",
+    attempts: emitter.attempts,
+    batchId: emitter.batchId
   )
   persistBatch(emitter.queueDir, result)
   rememberQueueEndpoint(emitter.queueDir, emitter.endpoint)
@@ -658,10 +718,20 @@ proc finalizeRecipeBatch*(
     emitter.lastAcked = false
 
 proc drainCostsQueueCli*(queueDir: string = ""): int =
-  ## Returns process exit code: 0 if all pending batches acked (or none), 1 on failures.
   let q = if queueDir.strip().len > 0: queueDir.strip() else: defaultCostsQueueDir()
   let (sent, acked, failed) = drainCostsQueue(q)
   echo "chiasme_costs drain: queue=" & q & " sent=" & $sent & " acked=" & $acked & " failed=" & $failed
   if failed > 0:
     return 1
   return 0
+
+# Back-compat aliases used by earlier draft wiring
+proc usageToCostsJson*(usage: TokenUsage): JsonNode =
+  if not usage.isReported:
+    return newJNull()
+  result = %*{
+    "input_tokens": usage.promptTokens,
+    "cache_tokens": usage.cacheTokens,
+    "output_tokens": usage.completionTokens,
+    "reasoning_tokens": usage.reasoningTokens
+  }
