@@ -235,9 +235,11 @@ proc runSubprocessArgv*(
     if childPid == 0:
       # Child: isolate in dedicated process group `pgid = childPid`, apply OS sandbox limits, wire pipes, close extra FDs, execve
       discard setpgid(0, 0)
-      discard posix.signal(SIGINT, SIG_DFL)
-      discard posix.signal(SIGTERM, SIG_DFL)
-      discard posix.signal(SIGPIPE, SIG_DFL)
+      # Use importc `signal` — `posix.signal` is ambiguous when `httpclient` is linked in the same binary.
+      proc c_signal(sig: cint, handler: pointer): pointer {.importc: "signal", header: "<signal.h>".}
+      discard c_signal(SIGINT, cast[pointer](SIG_DFL))
+      discard c_signal(SIGTERM, cast[pointer](SIG_DFL))
+      discard c_signal(SIGPIPE, cast[pointer](SIG_DFL))
 
       if sandbox.enforceSandboxLimits:
         let um = if sandbox.umaskOctal > 0: Mode(sandbox.umaskOctal) else: Mode(0o077)

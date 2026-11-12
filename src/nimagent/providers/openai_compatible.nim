@@ -7,6 +7,7 @@ import ../utils/http_compat
 import ./base
 import ../messages
 import ../core/config
+import ../runtime/chiasme_costs
 import std/[strformat, strutils, options]
 
 type
@@ -16,6 +17,7 @@ type
     baseUrl*: string
     endpointPrefix*: string  ## "" when baseUrl already ends with /v1, "/v1" otherwise
     embeddingModel*: string  ## Specific embedding model, or "" to use `model`
+    costs*: CostsEmitter     ## Optional Chiasme recipe-costs emitter (TokenUsage path)
 
 proc resolveEndpointUrl*(provider: OpenAIProvider, path: string): string =
   let cleanBase = provider.baseUrl.strip(chars = {'/'})
@@ -139,7 +141,59 @@ proc parseOpenAIUsage*(jsonResp: JsonNode): TokenUsage =
     let pTok = if u.hasKey("prompt_tokens"): u["prompt_tokens"].getInt() else: 0
     let cTok = if u.hasKey("completion_tokens"): u["completion_tokens"].getInt() else: 0
     let tTok = if u.hasKey("total_tokens"): u["total_tokens"].getInt() else: pTok + cTok
-    return TokenUsage(promptTokens: pTok, completionTokens: cTok, totalTokens: tTok)
+    var cacheTok = 0
+    var reasoningTok = 0
+    if u.hasKey("prompt_tokens_details") and u["prompt_tokens_details"].kind == JObject:
+      cacheTok = u["prompt_tokens_details"]{"cached_tokens"}.getInt(0)
+    if u.hasKey("completion_tokens_details") and u["completion_tokens_details"].kind == JObject:
+      reasoningTok = u["completion_tokens_details"]{"reasoning_tokens"}.getInt(0)
+    if u.hasKey("cache_tokens"):
+      cacheTok = u["cache_tokens"].getInt(cacheTok)
+    if u.hasKey("reasoning_tokens"):
+      reasoningTok = u["reasoning_tokens"].getInt(reasoningTok)
+    return TokenUsage(
+      promptTokens: pTok,
+      completionTokens: cTok,
+      totalTokens: tTok,
+      cacheTokens: cacheTok,
+      reasoningTokens: reasoningTok,
+      isReported: true
+    )
+
+proc parseOpenAIRequestId*(jsonResp: JsonNode): string =
+  if jsonResp.kind == JObject:
+    return jsonResp{"id"}.getStr("")
+  return ""
+
+proc parseOpenAIEffectiveModel*(jsonResp: JsonNode, fallback: string): string =
+  if jsonResp.kind == JObject:
+    let m = jsonResp{"model"}.getStr("")
+    if m.len > 0:
+      return m
+  return fallback
+
+proc emitOpenAICostsAttempt(
+  provider: OpenAIProvider,
+  status: string,
+  usage: TokenUsage,
+  providerRequestId: string,
+  effectiveModel: string
+) =
+  if provider == nil or provider.costs == nil:
+    return
+  let mode = effectiveProviderMode(
+    provider.options.reasoningEffort,
+    provider.options.useMaxCompletionTokens
+  )
+  discard recordProviderAttempt(
+    provider.costs,
+    provider = "openai-compatible",
+    model = effectiveModel,
+    mode = mode,
+    status = status,
+    providerRequestId = providerRequestId,
+    usage = usage
+  )
 
 proc extractToolArgString*(argNode: JsonNode): string =
   ## Safely extracts tool arguments whether the server returned a JSON string (OpenAI spec)
@@ -245,19 +299,48 @@ method generate*(
   let body = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream = false, opts = opts)
   let apiUrl = provider.resolveEndpointUrl("/chat/completions")
 
-  let response = await client.postWithRetry(
-    apiUrl,
-    $body,
-    headers = headers,
-    timeoutMs = opts.timeoutMs,
-    maxRetries = opts.maxRetries
-  )
+  var recorded = false
+  try:
+    let response = await client.postWithRetry(
+      apiUrl,
+      $body,
+      headers = headers,
+      timeoutMs = opts.timeoutMs,
+      maxRetries = opts.maxRetries
+    )
 
-  if response.is2xx:
-    let jsonResp = parseJson(response.body)
-    return parseOpenAIChatResponse(jsonResp)
-  else:
-    raise newException(ValueError, fmt"API Error: HTTP {response.code} - {response.body}")
+    if response.is2xx:
+      let jsonResp = parseJson(response.body)
+      let msg = parseOpenAIChatResponse(jsonResp)
+      emitOpenAICostsAttempt(
+        provider,
+        status = "ok",
+        usage = msg.usage,
+        providerRequestId = parseOpenAIRequestId(jsonResp),
+        effectiveModel = parseOpenAIEffectiveModel(jsonResp, provider.model)
+      )
+      recorded = true
+      return msg
+    else:
+      emitOpenAICostsAttempt(
+        provider,
+        status = "error",
+        usage = TokenUsage(),
+        providerRequestId = "",
+        effectiveModel = provider.model
+      )
+      recorded = true
+      raise newException(ValueError, fmt"API Error: HTTP {response.code} - {response.body}")
+  except CatchableError:
+    if not recorded:
+      emitOpenAICostsAttempt(
+        provider,
+        status = "error",
+        usage = TokenUsage(),
+        providerRequestId = "",
+        effectiveModel = provider.model
+      )
+    raise
 
 method generateStream*(
   provider: OpenAIProvider,
@@ -292,14 +375,29 @@ method generateStream*(
   )
 
   if not response.is2xx:
+    emitOpenAICostsAttempt(
+      provider,
+      status = "error",
+      usage = TokenUsage(),
+      providerRequestId = "",
+      effectiveModel = provider.model
+    )
     raise newException(ValueError, fmt"Streaming API Error: HTTP {response.code} - {response.body}")
 
-  return Message(
+  let msg = Message(
     role: Role.Assistant,
     content: accContent,
     toolCalls: accTools,
     usage: accUsage
   )
+  emitOpenAICostsAttempt(
+    provider,
+    status = "ok",
+    usage = accUsage,
+    providerRequestId = "",
+    effectiveModel = provider.model
+  )
+  return msg
 
 method getEmbedding*(provider: OpenAIProvider, text: string): Future[seq[float]] {.async.} =
   let client = newHttpCompatClient()

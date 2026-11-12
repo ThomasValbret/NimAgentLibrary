@@ -19,10 +19,17 @@
 ## OpenAI-compatible credentials are read only from the process environment (`OPENAI_API_KEY`),
 ## optionally primed via local `.envkey` / `.envskeys` / `.env` files. The key is never accepted
 ## as a CLI argument and must not be written into mission config, journals, or checkpoints.
+##
+## Recipe costs (Chiasme): when `--provider=openai-compatible`, attempts are queued under
+## `<runDir>/chiasme_costs` and one batch per run_id is posted to `CHIASME_COSTS_ENDPOINT`
+## with `CHIASME_COSTS_WRITE_TOKEN`. Drain pending batches with:
+##   code_zero_cli drain-costs [--queue-dir=<path>]
 
 import std/[os, json, strutils, options, asyncdispatch]
 import nimagent
 import nimagent/codezero
+import nimagent/runtime/chiasme_costs_http
+# nowUnixMs via nimagent storage backend export
 
 proc parseScenario(raw: string): SimulatedPatchScenario =
   for sc in SimulatedPatchScenario:
@@ -167,9 +174,30 @@ proc printUsage() =
                     [--stop-after=<step>] [--checkpoint=<path>] [--trace] [--json]
   code_zero_cli resume --config=<task_config.json> [--provider=none|simulated|ollama|openai-compatible]
                        [--checkpoint=<path>] [--stop-after=<step>] [--trace] [--json]
+  code_zero_cli drain-costs [--queue-dir=<path>]
 
 OPENAI_API_KEY is read from the environment (optionally loaded from local .envkey).
-Never pass the API key on the command line."""
+Never pass the API key on the command line.
+
+CHIASME_COSTS_ENDPOINT / CHIASME_COSTS_WRITE_TOKEN control recipe-cost batch upload.
+Pending batches stay under <runDir>/chiasme_costs (or CHIASME_COSTS_QUEUE_DIR) until ACK.
+Drain command: code_zero_cli drain-costs [--queue-dir=<path>]"""
+
+proc attachCostsIfNeeded(
+  prov: LLMProvider,
+  cfg: CodeZeroTaskConfig,
+  scenario: string
+): CostsEmitter =
+  if prov == nil:
+    return nil
+  let runId = "cz_" & cfg.sessionId & "_" & $nowUnixMs()
+  result = attachCodeZeroCostsEmitter(
+    provider = prov,
+    cfg = cfg,
+    runId = runId,
+    scenario = scenario,
+    transport = httpCostsTransport
+  )
 
 proc main() =
   discard loadDefaultLocalSecrets()
@@ -197,6 +225,7 @@ proc main() =
   var relaunchUnresolved = false
   var enableTrace = false
   var jsonOut = false
+  var queueDir = ""
 
   for arg in params[1 .. ^1]:
     if arg == "--already-fixed":
@@ -229,6 +258,8 @@ proc main() =
       stopAfter = arg["--stop-after=".len .. ^1]
     elif arg.startsWith("--checkpoint="):
       checkpointPath = arg["--checkpoint=".len .. ^1]
+    elif arg.startsWith("--queue-dir="):
+      queueDir = arg["--queue-dir=".len .. ^1]
     elif arg == "--relaunch-unresolved-format-retry":
       relaunchUnresolved = true
     elif arg.startsWith("--crash-point="):
@@ -278,6 +309,7 @@ proc main() =
       effProvider, parseScenario(scenarioStr), modelName, ollamaUrl, baseUrl,
       reasoningEffort, maxCompletionTokens
     )
+    discard attachCostsIfNeeded(prov, cfg, scenarioStr)
     let agent = newCodeZeroAgent(
       cfg = cfg,
       provider = prov,
@@ -309,6 +341,7 @@ proc main() =
       effProvider, parseScenario(scenarioStr), modelName, ollamaUrl, baseUrl,
       reasoningEffort, maxCompletionTokens
     )
+    discard attachCostsIfNeeded(prov, cfg, scenarioStr)
     let agent = newCodeZeroAgent(cfg = cfg, provider = prov)
     defer:
       closeCodeZeroAgent(agent)
@@ -324,6 +357,10 @@ proc main() =
       echo $(outcomeToSummaryJson(outcome))
     else:
       printHumanOutcome("resume", outcome)
+
+  of "drain-costs":
+    let q = if queueDir.strip().len > 0: queueDir.strip() else: defaultCostsQueueDir()
+    quit(drainCostsQueueHttpCli(q))
 
   else:
     stderr.writeLine("Unknown subcommand: " & subcmd)

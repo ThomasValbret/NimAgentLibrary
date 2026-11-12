@@ -31,6 +31,7 @@ import ./types
 import ./fingerprint
 import ./patch_guard
 import ./runner
+import ./costs_recipe
 
 const
   CodeZeroProcedureId* = "code_zero_v0"
@@ -4227,10 +4228,13 @@ proc runCodeZero*(
     budget = cfg.budget
   )
 
-  let execOpts = TaskExecutionOptions(
+  var execOpts = TaskExecutionOptions(
     allowAdaptiveDenialRecovery: cfg.enableInvestigationLoop,
     maxDecisionFormatRetries: 1
   )
+  let costsEmitter = costsEmitterFromProvider(agent.provider)
+  if costsEmitter != nil:
+    execOpts.afterPolicyDecision = costsAfterPolicyDecision(costsEmitter)
 
   let runRes = await agent.runTask(
     procedure = procDef,
@@ -4246,11 +4250,24 @@ proc runCodeZero*(
     createDir(parentDir(cpPath))
     exportTaskCheckpoint(agent, runRes.state, cpPath)
 
-  return CodeZeroRunOutcome(
+  result = CodeZeroRunOutcome(
     taskResult: runRes,
     checkpointPath: cpPath,
     deliveryReport: loadDeliveryReportIfPresent(cfg, runRes)
   )
+  if costsEmitter != nil:
+    var verdict = ""
+    if result.deliveryReport.isSome:
+      verdict = result.deliveryReport.get().businessVerdict
+    discard finalizeCodeZeroCosts(
+      costsEmitter,
+      cfg,
+      runRes,
+      checkpointPath = cpPath,
+      businessVerdict = verdict,
+      sendNow = true
+    )
+  return result
 
 proc resumeCodeZero*(
   agent: Agent,
@@ -4312,11 +4329,14 @@ proc resumeCodeZero*(
     else:
       offlineFallback
 
-  let execOpts = TaskExecutionOptions(
+  var execOpts = TaskExecutionOptions(
     allowAdaptiveDenialRecovery: cfg.enableInvestigationLoop,
     maxDecisionFormatRetries: 1,
     relaunchUnresolvedFormatRetry: relaunchUnresolvedFormatRetry
   )
+  let costsEmitter = costsEmitterFromProvider(agent.provider)
+  if costsEmitter != nil:
+    execOpts.afterPolicyDecision = costsAfterPolicyDecision(costsEmitter)
 
   let effCp = if checkpointPath.len > 0: checkpointPath else: defaultCheckpointPath(cfg)
   var runRes: TaskRunResult
@@ -4347,8 +4367,21 @@ proc resumeCodeZero*(
     createDir(parentDir(effCp))
     exportTaskCheckpoint(agent, runRes.state, effCp)
 
-  return CodeZeroRunOutcome(
+  result = CodeZeroRunOutcome(
     taskResult: runRes,
     checkpointPath: effCp,
     deliveryReport: loadDeliveryReportIfPresent(cfg, runRes)
   )
+  if costsEmitter != nil:
+    var verdict = ""
+    if result.deliveryReport.isSome:
+      verdict = result.deliveryReport.get().businessVerdict
+    discard finalizeCodeZeroCosts(
+      costsEmitter,
+      cfg,
+      runRes,
+      checkpointPath = effCp,
+      businessVerdict = verdict,
+      sendNow = true
+    )
+  return result
