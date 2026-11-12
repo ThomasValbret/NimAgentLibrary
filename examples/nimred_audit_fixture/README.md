@@ -34,3 +34,6 @@ nim c -d:release -d:nimagentNoNetwork -u:ssl --path:src \
 ./build/examples/nimred_audit_cli --init-fixture=./tmp/audit_demo --variant=nominal --run
 ./build/examples/nimred_audit_cli --config=./tmp/audit_demo/audit_task_config.json --verify
 ```
+
+Pour une préparation manuelle (exports au schéma étranger, sans `--init-fixture`),
+suivre `RECETTE.md` § « Préparation manuelle ».
