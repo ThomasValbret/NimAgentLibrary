@@ -232,14 +232,29 @@ block:
   check(uniqueAttempts[att2.attemptId] == 2, "attempt_2 resent with same id")
   check(listPendingBatchIds(qdir).len == 0, "Queue empty after successful resend ACK")
 
-# ── 3. Scrub: no API keys / prompts in batch payload ─────────────────────────
+# ── 3. Secrets redacted; prompts/responses kept for Chiasme layout ────────────
 block:
   let qdir = makeTempDir("scrub")
   defer: removeDir(qdir)
   let emitter = newCostsEmitter(runId = "run_scrub", queueDir = qdir, endpoint = "", writeToken = "")
+  let prompt = %*[
+    {"role": "system", "content": "Fix the defect"},
+    {"role": "user", "content": "Authorization: Bearer sk-secret-in-prompt\nlook at main.nim"}
+  ]
+  let response = %*{
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [{
+      "id": "call_1",
+      "type": "function",
+      "function": {"name": "recordPatchProposal", "arguments": "{\"path\":\"main.nim\"}"}
+    }]
+  }
   discard recordProviderAttempt(
     emitter, "openai-compatible", "gpt-5.6-luna", "none", "ok",
-    usage = TokenUsage(isReported: false)
+    usage = TokenUsage(isReported: false),
+    prompt = prompt,
+    response = response
   )
   let dirty = """# notes
 Authorization: Bearer sk-secret-should-not-leak
@@ -262,12 +277,17 @@ safe checkpoint note
     sendNow = false
   )
   let payload = $batchToJson(batch)
-  check("sk-secret" notin payload, "Scrub removes bearer secrets")
-  check("OPENAI_API_KEY" notin payload, "Scrub removes API key lines")
+  check("sk-secret" notin payload, "Secrets redacted from notes and prompts")
+  check("sk-<redacted>" in payload, "Secret placeholders retained")
+  check("Fix the defect" in payload, "Prompt content is sent")
+  check("look at main.nim" in payload, "User prompt wording is sent")
+  check("recordPatchProposal" in payload, "Model response/tool call is sent")
   check("safe checkpoint note" in payload, "Non-secret notes kept")
-  check("report_markdown" in payload, "Batch carries scrubbed markdown report")
+  check("report_markdown" in payload, "Batch carries markdown report")
   check(batch.attempts[0].usage.isReported == false, "Null usage preserved on attempt")
   check(batchToJson(batch)["attempts"][0]{"usage"}.kind == JNull, "JSON usage is null when unreported")
+  check(batchToJson(batch)["attempts"][0].hasKey("prompt"), "Attempt includes prompt field")
+  check(batchToJson(batch)["attempts"][0].hasKey("response"), "Attempt includes response field")
 
 # ── 4. Drain CLI helper reports empty queue ───────────────────────────────────
 block:

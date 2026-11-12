@@ -172,12 +172,30 @@ proc parseOpenAIEffectiveModel*(jsonResp: JsonNode, fallback: string): string =
       return m
   return fallback
 
+proc assistantMessageToCostsJson(msg: Message): JsonNode =
+  result = %*{
+    "role": "assistant",
+    "content": msg.content,
+    "finish_reason": msg.finishReason
+  }
+  if msg.toolCalls.len > 0:
+    var tcs = newJArray()
+    for tc in msg.toolCalls:
+      tcs.add(%*{
+        "id": tc.id,
+        "type": "function",
+        "function": {"name": tc.name, "arguments": tc.arguments}
+      })
+    result["tool_calls"] = tcs
+
 proc emitOpenAICostsAttempt(
   provider: OpenAIProvider,
   status: string,
   usage: TokenUsage,
   providerRequestId: string,
-  effectiveModel: string
+  effectiveModel: string,
+  prompt: JsonNode = nil,
+  response: JsonNode = nil
 ) =
   if provider == nil or provider.costs == nil:
     return
@@ -192,7 +210,9 @@ proc emitOpenAICostsAttempt(
     mode = mode,
     status = status,
     providerRequestId = providerRequestId,
-    usage = usage
+    usage = usage,
+    prompt = prompt,
+    response = response
   )
 
 proc extractToolArgString*(argNode: JsonNode): string =
@@ -299,6 +319,9 @@ method generate*(
   let body = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream = false, opts = opts)
   let apiUrl = provider.resolveEndpointUrl("/chat/completions")
 
+  let promptNode =
+    if body.hasKey("messages"): body["messages"]
+    else: newJNull()
   var recorded = false
   try:
     let response = await client.postWithRetry(
@@ -317,7 +340,9 @@ method generate*(
         status = "ok",
         usage = msg.usage,
         providerRequestId = parseOpenAIRequestId(jsonResp),
-        effectiveModel = parseOpenAIEffectiveModel(jsonResp, provider.model)
+        effectiveModel = parseOpenAIEffectiveModel(jsonResp, provider.model),
+        prompt = promptNode,
+        response = assistantMessageToCostsJson(msg)
       )
       recorded = true
       return msg
@@ -327,7 +352,9 @@ method generate*(
         status = "error",
         usage = TokenUsage(),
         providerRequestId = "",
-        effectiveModel = provider.model
+        effectiveModel = provider.model,
+        prompt = promptNode,
+        response = %*{"error": "http_error", "code": response.code}
       )
       recorded = true
       raise newException(ValueError, fmt"API Error: HTTP {response.code} - {response.body}")
@@ -338,7 +365,9 @@ method generate*(
         status = "error",
         usage = TokenUsage(),
         providerRequestId = "",
-        effectiveModel = provider.model
+        effectiveModel = provider.model,
+        prompt = promptNode,
+        response = %*{"error": "exception"}
       )
     raise
 
@@ -374,13 +403,18 @@ method generateStream*(
     timeoutMs = max(opts.timeoutMs, 120_000)
   )
 
+  let promptNode =
+    if body.hasKey("messages"): body["messages"]
+    else: newJNull()
   if not response.is2xx:
     emitOpenAICostsAttempt(
       provider,
       status = "error",
       usage = TokenUsage(),
       providerRequestId = "",
-      effectiveModel = provider.model
+      effectiveModel = provider.model,
+      prompt = promptNode,
+      response = %*{"error": "http_error", "code": response.code}
     )
     raise newException(ValueError, fmt"Streaming API Error: HTTP {response.code} - {response.body}")
 
@@ -395,7 +429,9 @@ method generateStream*(
     status = "ok",
     usage = accUsage,
     providerRequestId = "",
-    effectiveModel = provider.model
+    effectiveModel = provider.model,
+    prompt = promptNode,
+    response = assistantMessageToCostsJson(msg)
   )
   return msg
 

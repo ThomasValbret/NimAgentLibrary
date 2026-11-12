@@ -6,8 +6,9 @@
 ## with `CHIASME_COSTS_WRITE_TOKEN`. Batches stay on disk until ACK; resends
 ## reuse the same `batch_id` / `attempt_id` so the collector can dedupe.
 ##
-## Never includes API keys, prompts, raw model responses, source documents, or
-## developer-assistant (Codex/Cursor) consumption.
+## Includes recipe prompts and model responses (layout is handled by Chiasme).
+## Still excludes API keys, standalone source documents, and developer-assistant
+## (Codex/Cursor) consumption.
 
 import std/[os, json, strutils, times, random]
 
@@ -47,6 +48,8 @@ type
     providerRequestId*: string
     usage*: TokenUsage       ## when `usage.isReported` is false, JSON emits null
     customId*: string        ## Batch API custom_id when applicable
+    prompt*: JsonNode        ## Request messages / prompt payload (secrets redacted)
+    response*: JsonNode      ## Model response payload (secrets redacted)
 
   CostsRecipeBatch* = object
     schemaVersion*: int
@@ -130,6 +133,59 @@ proc usageToCostsJson*(usage: TokenUsage): JsonNode =
     "reasoning_tokens": usage.reasoningTokens
   }
 
+proc redactSecretsInText*(text: string): string =
+  ## Redacts credential material in place; keeps prompt/response wording intact.
+  result = text
+  # Strip Authorization bearer headers if pasted into notes/prompts.
+  var lower = result.toLowerAscii()
+  var idx = lower.find("authorization: bearer ")
+  while idx >= 0:
+    var endIdx = idx + "authorization: bearer ".len
+    while endIdx < result.len and result[endIdx] notin {'\n', '\r', ' ', '\t', '"', '\'', ','}:
+      inc endIdx
+    result = result[0 ..< idx] & "Authorization: Bearer <redacted>" & result[endIdx .. ^1]
+    lower = result.toLowerAscii()
+    idx = lower.find("authorization: bearer ", idx + 1)
+  # Conservative OpenAI-style secret prefixes (sk-... / sk-proj-...).
+  var cleaned = newStringOfCap(result.len)
+  var i = 0
+  while i < result.len:
+    if i + 3 <= result.len and result[i] == 's' and result[i+1] == 'k' and result[i+2] == '-':
+      cleaned.add("sk-<redacted>")
+      i += 3
+      while i < result.len:
+        let c = result[i]
+        if (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or
+           (c >= '0' and c <= '9') or c == '-' or c == '_':
+          inc i
+        else:
+          break
+    else:
+      cleaned.add(result[i])
+      inc i
+  result = cleaned
+
+proc redactSecretsInJson*(node: JsonNode): JsonNode =
+  if node.isNil:
+    return newJNull()
+  case node.kind
+  of JString:
+    result = %redactSecretsInText(node.getStr())
+  of JArray:
+    result = newJArray()
+    for item in node:
+      result.add(redactSecretsInJson(item))
+  of JObject:
+    result = newJObject()
+    for key, val in node.pairs:
+      let lower = key.toLowerAscii()
+      if lower in ["api_key", "apikey", "authorization", "openai_api_key", "write_token"]:
+        result[key] = %"<redacted>"
+      else:
+        result[key] = redactSecretsInJson(val)
+  else:
+    result = node
+
 proc attemptToJson*(ev: CostsAttemptEvent): JsonNode =
   result = %*{
     "schema_version": ev.schemaVersion,
@@ -146,7 +202,9 @@ proc attemptToJson*(ev: CostsAttemptEvent): JsonNode =
     "mode": ev.mode,
     "status": ev.status,
     "provider_request_id": ev.providerRequestId,
-    "usage": usageToCostsJson(ev.usage)
+    "usage": usageToCostsJson(ev.usage),
+    "prompt": (if ev.prompt.isNil: newJNull() else: ev.prompt),
+    "response": (if ev.response.isNil: newJNull() else: ev.response)
   }
   if ev.customId.len > 0:
     result["custom_id"] = %ev.customId
@@ -163,6 +221,12 @@ proc attemptFromJson*(node: JsonNode): CostsAttemptEvent =
       reasoningTokens: u{"reasoning_tokens"}.getInt(0),
       isReported: true
     )
+  let promptNode =
+    if node.hasKey("prompt"): node["prompt"]
+    else: newJNull()
+  let responseNode =
+    if node.hasKey("response"): node["response"]
+    else: newJNull()
   result = CostsAttemptEvent(
     schemaVersion: node{"schema_version"}.getInt(CostsSchemaVersion),
     project: node{"project"}.getStr(""),
@@ -179,7 +243,9 @@ proc attemptFromJson*(node: JsonNode): CostsAttemptEvent =
     status: node{"status"}.getStr(""),
     providerRequestId: node{"provider_request_id"}.getStr(""),
     usage: usage,
-    customId: node{"custom_id"}.getStr("")
+    customId: node{"custom_id"}.getStr(""),
+    prompt: promptNode,
+    response: responseNode
   )
 
 proc batchToJson*(batch: CostsRecipeBatch): JsonNode =
@@ -457,9 +523,12 @@ proc recordProviderAttempt*(
   attemptId: string = "",
   customId: string = "",
   stepId: string = "",
-  role: string = ""
+  role: string = "",
+  prompt: JsonNode = nil,
+  response: JsonNode = nil
 ): CostsAttemptEvent =
   ## Persist one attempt event immediately (before any batch HTTPS send).
+  ## Prompt/response are kept (Chiasme layouts them); only secrets are redacted.
   if emitter == nil:
     return CostsAttemptEvent()
   let id = if attemptId.len > 0: attemptId else: newCostsAttemptId()
@@ -482,21 +551,16 @@ proc recordProviderAttempt*(
     status: status,
     providerRequestId: providerRequestId,
     usage: usage,
-    customId: cid
+    customId: cid,
+    prompt: redactSecretsInJson(prompt),
+    response: redactSecretsInJson(response)
   )
   persistAttempt(emitter.queueDir, result)
   emitter.attempts.add(result)
 
 proc scrubSecretLines*(text: string): string =
-  ## Drop lines that look like credentials; keep recipe metadata only.
-  var kept: seq[string] = @[]
-  for line in text.splitLines():
-    let lower = line.toLowerAscii()
-    if "api_key" in lower or "authorization:" in lower or "bearer " in lower or
-       "openai" in lower and "key" in lower or "sk-" in line:
-      continue
-    kept.add(line)
-  result = kept.join("\n")
+  ## Redact credential lines/tokens; keep recipe narrative including prompts.
+  redactSecretsInText(text)
 
 proc buildScrubbedRecipeMarkdown*(
   runId: string,
