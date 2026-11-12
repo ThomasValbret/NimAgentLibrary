@@ -1,6 +1,6 @@
 # Recette — NimRed Audit Pilot
 
-**SHA documenté:** `703e453c752a5f15cb65bb6e5ef0cad888f7d407` (`origin/main`)  
+**SHA documenté:** `703e453c752a5f15cb65bb6e5ef0cad888f7d407` (`origin/main`)
 **Nim:** 2.4.0 · profil Autonomous No-SQL · `-d:nimagentNoNetwork -u:ssl`
 
 ## Compilation
@@ -113,7 +113,7 @@ AUDIT_CONFIG=/chemin/absolu/audit_task_config.json
 
 ## Essai sur dossier réel
 
-**EN ATTENTE D’EXPORTS AUTORISÉS ET ANONYMISÉS.**  
+**EN ATTENTE D’EXPORTS AUTORISÉS ET ANONYMISÉS.**
 Procédure : suivi de la section « Préparation manuelle », puis run / verify / copie / tamper ci-dessus.
 
 ## Corrections de revue (contrat)
