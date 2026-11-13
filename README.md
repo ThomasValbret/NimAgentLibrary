@@ -165,6 +165,7 @@ let llamaCpp = newLlamaCppProvider(baseUrl = "http://localhost:8080", model = "l
 - [Provider Configuration](docs/provider_setup.md)
 - [Tools](docs/tools.md)
 - [Runtime Hooks](docs/runtime_hooks.md)
+- [QA audit & provisional user manual (FR)](docs/qa/README.md)
 
 ## Tests & Examples
 

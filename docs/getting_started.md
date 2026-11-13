@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Nim `1.6.14` or newer (fully compatible with Nim `2.0+`).
+- Nim `2.4.0` (required by the package and CI; older toolchains are unsupported for this tree).
 - OpenSSL (`libssl`) installed on the host when calling HTTPS cloud providers (`-d:ssl` is enabled automatically inside the repo via `config.nims`; pass `-d:ssl` when compiling external projects).
 - Either an API key for a hosted provider or a local model server such as Ollama, LM Studio, or `llama.cpp`.
 
