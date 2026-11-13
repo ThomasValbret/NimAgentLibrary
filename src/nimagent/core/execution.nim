@@ -24,7 +24,7 @@ import ./config
 import ./runtime
 import ./security
 import ./run_result
-import std/[strutils, tables, options]
+import std/[strutils, tables, options, json]
 
 export run_result
 
@@ -531,6 +531,34 @@ proc prepareBudgetedInferenceContext(
 
   return built
 
+
+proc makeAgentRequestOptions*(
+  agent: Agent,
+  responseSchema: JsonNode = nil,
+  clearSchema: bool = false,
+  schemaName: string = ""
+): GenerationOptions =
+  ## Snapshot of provider defaults for one request; never mutates shared `provider.options`.
+  if agent == nil or agent.provider == nil:
+    result = defaultGenerationOptions()
+  else:
+    result = snapshotGenerationOptions(agent.provider.options)
+  if clearSchema:
+    result.responseSchema = nil
+  elif responseSchema != nil:
+    result.responseSchema = copy(responseSchema)
+    if schemaName.len > 0:
+      result.schemaName = schemaName
+
+proc inferenceWireAttrs*(agent: Agent, extra: JsonNode = nil): JsonNode =
+  result = %*{
+    "model": (if agent != nil and agent.provider != nil: agent.provider.resolvedModel() else: ""),
+    "provider": (if agent != nil and agent.provider != nil: agent.provider.providerKind() else: "")
+  }
+  if extra != nil and extra.kind == JObject:
+    for k, v in extra.pairs:
+      result[k] = v
+
 proc saveEndCheckpoint(agent: Agent, runId: string, step: int): string =
   ## Persists an end-of-step checkpoint and returns its id (empty if unavailable).
   if agent.journal == nil or agent.session == nil:
@@ -610,10 +638,29 @@ proc finalizeRunResult(
 proc runDirectResult*(
   agent: Agent,
   prompt: string,
-  images: seq[string] = @[]
+  images: seq[string] = @[],
+  requestOptions: GenerationOptions = defaultGenerationOptions(),
+  forceJsonOverride: bool = false,
+  hasRequestOptions: bool = false,
+  sessionOwner: string = ""
 ): Future[RunResult] {.async.} =
   ## Typed single-pass LLM inference without tool looping.
   var runUsage = TokenUsage()
+  let acquiredHere = sessionOwner.len == 0
+  var lockOwner = sessionOwner
+  var holdSession = false
+  if acquiredHere:
+    lockOwner = agent.name & ":direct:" & $nowUnixMs()
+    if not tryAcquireSessionRun(agent.session, lockOwner):
+      return blockedRun(
+        runId = "run_0",
+        code = RunCodeSessionBusy,
+        message = "Session is busy with another run."
+      )
+    holdSession = true
+  defer:
+    if holdSession:
+      releaseSessionRun(agent.session, lockOwner)
   if agent.provider == nil:
     var missing = failedRun(
       RunCodeProviderMissing,
@@ -624,6 +671,9 @@ proc runDirectResult*(
   agent.syncTracerConfig()
   let runStartMs = nowUnixMs()
   let runId = if agent.journal != nil: agent.journal.newRunId() else: "run_0"
+  let reqOpts = if hasRequestOptions: snapshotGenerationOptions(requestOptions)
+                else: makeAgentRequestOptions(agent)
+  let forceJson = forceJsonOverride or agent.forceJson
 
   if agent.journal != nil:
     discard agent.journal.emitEvent(
@@ -684,12 +734,22 @@ proc runDirectResult*(
     response = await agent.provider.generate(
       built.messages,
       toolsSchema = nil,
-      forceJson = agent.forceJson
+      forceJson = forceJson,
+      requestOptions = reqOpts
     )
     agent.totalUsage += response.usage
     runUsage += response.usage
   except StorageError:
     raise
+  except RequestOptionsUnsupportedError as e:
+    var failed = failedRun(
+      RunCodeRequestOptionsUnsupported,
+      e.msg,
+      runId = runId,
+      manifestId = built.manifest.manifestId,
+      usage = runUsage
+    )
+    return finalizeRunResult(agent, failed, runStartMs, 1)
   except ProviderSendExhaustedError as e:
     let infDur = max(0'i64, nowUnixMs() - infStartMs)
     if agent.journal != nil:
@@ -799,9 +859,31 @@ proc runReActLoopResult*(
   onChunk: StreamCallback,
   existingRunId: string = "",
   priorUsage: TokenUsage = TokenUsage(),
-  priorProviderSends: int = 0
+  priorProviderSends: int = 0,
+  requestOptions: GenerationOptions = defaultGenerationOptions(),
+  forceJsonOverride: bool = false,
+  hasRequestOptions: bool = false,
+  sessionOwner: string = ""
 ): Future[RunResult] {.async.} =
   var runUsage = priorUsage
+  let acquiredHere = sessionOwner.len == 0
+  var lockOwner = sessionOwner
+  var holdSession = false
+  if acquiredHere:
+    lockOwner = agent.name & ":react:" & $nowUnixMs()
+    if not tryAcquireSessionRun(agent.session, lockOwner):
+      return blockedRun(
+        runId = (if existingRunId.len > 0: existingRunId else: "run_0"),
+        code = RunCodeSessionBusy,
+        message = "Session is busy with another run."
+      )
+    holdSession = true
+  defer:
+    if holdSession:
+      releaseSessionRun(agent.session, lockOwner)
+  let reqOpts = if hasRequestOptions: snapshotGenerationOptions(requestOptions)
+                else: makeAgentRequestOptions(agent)
+  let forceJson = forceJsonOverride or agent.forceJson
   if agent.provider == nil:
     return failedRun(
       RunCodeProviderMissing,
@@ -891,7 +973,7 @@ proc runReActLoopResult*(
         actionId = infActId,
         manifestId = built.manifest.manifestId,
         message = "ReAct inference step " & $steps,
-        attributes = %*{"providerSend": providerSends}
+        attributes = inferenceWireAttrs(agent, %*{"providerSend": providerSends})
       )
 
     var response: Message
@@ -901,18 +983,30 @@ proc runReActLoopResult*(
           built.messages,
           onChunk = onChunk,
           toolsSchema = toolsSchema,
-          forceJson = agent.forceJson
+          forceJson = forceJson,
+          requestOptions = reqOpts
         )
       else:
         response = await agent.provider.generate(
           built.messages,
           toolsSchema = toolsSchema,
-          forceJson = agent.forceJson
+          forceJson = forceJson,
+          requestOptions = reqOpts
         )
       agent.totalUsage += response.usage
       runUsage += response.usage
     except StorageError:
       raise
+    except RequestOptionsUnsupportedError as e:
+      var failed = failedRun(
+        RunCodeRequestOptionsUnsupported,
+        e.msg,
+        runId = runId,
+        text = finalResponse,
+        manifestId = built.manifest.manifestId,
+        usage = runUsage
+      )
+      return finalizeRunResult(agent, failed, runStartMs, steps)
     except ProviderSendExhaustedError as e:
       let infDur = max(0'i64, nowUnixMs() - infStartMs)
       if agent.journal != nil:
@@ -1065,10 +1159,31 @@ proc runReActLoop*(
 proc runPlanAndExecuteResult*(
   agent: Agent,
   prompt: string,
-  images: seq[string] = @[]
+  images: seq[string] = @[],
+  requestOptions: GenerationOptions = defaultGenerationOptions(),
+  forceJsonOverride: bool = false,
+  hasRequestOptions: bool = false,
+  sessionOwner: string = ""
 ): Future[RunResult] {.async.} =
   ## Two-phase execution with a shared `runId`. Truncated/failed planning skips ReAct.
   var runUsage = TokenUsage()
+  let acquiredHere = sessionOwner.len == 0
+  var lockOwner = sessionOwner
+  var holdSession = false
+  if acquiredHere:
+    lockOwner = agent.name & ":plan:" & $nowUnixMs()
+    if not tryAcquireSessionRun(agent.session, lockOwner):
+      return blockedRun(
+        runId = "run_0",
+        code = RunCodeSessionBusy,
+        message = "Session is busy with another run."
+      )
+    holdSession = true
+  defer:
+    if holdSession:
+      releaseSessionRun(agent.session, lockOwner)
+  let planOpts = if hasRequestOptions: snapshotGenerationOptions(requestOptions)
+                 else: makeAgentRequestOptions(agent, clearSchema = true)
   if agent.provider == nil:
     return failedRun(
       RunCodeProviderMissing,
@@ -1106,7 +1221,8 @@ proc runPlanAndExecuteResult*(
   var planText = ""
   var planMsg: Message
   try:
-    planMsg = await agent.provider.generate(planningContext, toolsSchema = nil, forceJson = false)
+    planMsg = await agent.provider.generate(
+      planningContext, toolsSchema = nil, forceJson = false, requestOptions = planOpts)
     agent.totalUsage += planMsg.usage
     runUsage += planMsg.usage
     planText = planMsg.content.strip()
@@ -1160,7 +1276,11 @@ proc runPlanAndExecuteResult*(
     streaming = false, onChunk = nil,
     existingRunId = runId,
     priorUsage = runUsage,
-    priorProviderSends = 1
+    priorProviderSends = 1,
+    requestOptions = (if hasRequestOptions: requestOptions else: makeAgentRequestOptions(agent)),
+    forceJsonOverride = forceJsonOverride,
+    hasRequestOptions = true,
+    sessionOwner = lockOwner
   )
 
 proc runPlanAndExecute*(
@@ -1178,27 +1298,55 @@ proc executeResult*(
   prompt: string,
   mode: ExecutionMode,
   images: seq[string] = @[],
-  onChunk: StreamCallback = nil
+  onChunk: StreamCallback = nil,
+  requestOptions: GenerationOptions = defaultGenerationOptions(),
+  forceJsonOverride: bool = false,
+  hasRequestOptions: bool = false,
+  sessionOwner: string = ""
 ): Future[RunResult] {.async.} =
+  let acquiredHere = sessionOwner.len == 0
+  var lockOwner = sessionOwner
+  var holdSession = false
+  if acquiredHere:
+    lockOwner = agent.name & ":exec:" & $nowUnixMs()
+    if not tryAcquireSessionRun(agent.session, lockOwner):
+      return blockedRun(
+        runId = "run_0",
+        code = RunCodeSessionBusy,
+        message = "Session is busy with another run."
+      )
+    holdSession = true
+  defer:
+    if holdSession:
+      releaseSessionRun(agent.session, lockOwner)
+  let reqOpts = if hasRequestOptions: snapshotGenerationOptions(requestOptions)
+                else: makeAgentRequestOptions(agent)
   case mode
   of emReAct:
-    return await runReActLoopResult(agent, prompt, images, streaming = false, onChunk = nil)
+    return await runReActLoopResult(
+      agent, prompt, images, streaming = false, onChunk = nil,
+      requestOptions = reqOpts, forceJsonOverride = forceJsonOverride,
+      hasRequestOptions = true, sessionOwner = lockOwner)
   of emDirect:
-    return await runDirectResult(agent, prompt, images)
+    return await runDirectResult(
+      agent, prompt, images, requestOptions = reqOpts,
+      forceJsonOverride = forceJsonOverride, hasRequestOptions = true,
+      sessionOwner = lockOwner)
   of emPlanAndExecute:
-    return await runPlanAndExecuteResult(agent, prompt, images)
+    return await runPlanAndExecuteResult(
+      agent, prompt, images, requestOptions = reqOpts,
+      forceJsonOverride = forceJsonOverride, hasRequestOptions = true,
+      sessionOwner = lockOwner)
   of emStream:
-    return await runReActLoopResult(agent, prompt, images, streaming = true, onChunk = onChunk)
+    return await runReActLoopResult(
+      agent, prompt, images, streaming = true, onChunk = onChunk,
+      requestOptions = reqOpts, forceJsonOverride = forceJsonOverride,
+      hasRequestOptions = true, sessionOwner = lockOwner)
   of emStructured:
-    let prevForce = agent.forceJson
-    agent.forceJson = true
-    try:
-      let structuredOut = await runReActLoopResult(agent, prompt, images, streaming = false, onChunk = nil)
-      agent.forceJson = prevForce
-      return structuredOut
-    except Exception:
-      agent.forceJson = prevForce
-      raise
+    return await runReActLoopResult(
+      agent, prompt, images, streaming = false, onChunk = nil,
+      requestOptions = reqOpts, forceJsonOverride = true,
+      hasRequestOptions = true, sessionOwner = lockOwner)
 
 proc execute*(
   agent: Agent,
@@ -1261,30 +1409,30 @@ proc runStructuredRaw*(
   targetSchema: JsonNode,
   images: seq[string] = @[]
 ): Future[string] {.async.} =
-  let prevSchema = agent.provider.options.responseSchema
-  let prevForceJson = agent.forceJson
-
-  agent.provider.options.responseSchema = targetSchema
-  agent.forceJson = true
-  try:
-    let structuredRes = await runReActLoopResult(
-      agent,
-      prompt & "\n\nRespond strictly with valid JSON matching this schema:\n" & $targetSchema,
-      images = images,
-      streaming = false,
-      onChunk = nil
-    )
-    agent.provider.options.responseSchema = prevSchema
-    agent.forceJson = prevForceJson
-    if structuredRes.status == rsPartial:
-      raise newException(ValueError, "Structured output truncated (finish_reason=length)")
-    if structuredRes.status != rsCompleted:
-      raise newException(ValueError, runResultToLegacyString(structuredRes))
-    return structuredRes.text
-  except Exception:
-    agent.provider.options.responseSchema = prevSchema
-    agent.forceJson = prevForceJson
-    raise
+  let lockOwner = agent.name & ":structured:" & $nowUnixMs()
+  if not tryAcquireSessionRun(agent.session, lockOwner):
+    raise newException(ValueError, "Session is busy with another run.")
+  defer: releaseSessionRun(agent.session, lockOwner)
+  let reqOpts = makeAgentRequestOptions(
+    agent, responseSchema = targetSchema, schemaName = "structured_output")
+  let structuredRes = await runReActLoopResult(
+    agent,
+    prompt & "\n\nRespond strictly with valid JSON matching this schema:\n" & $targetSchema,
+    images = images,
+    streaming = false,
+    onChunk = nil,
+    requestOptions = reqOpts,
+    forceJsonOverride = true,
+    hasRequestOptions = true,
+    sessionOwner = lockOwner
+  )
+  if structuredRes.status == rsPartial:
+    raise newException(ValueError, "Structured output truncated (finish_reason=length)")
+  if structuredRes.status == rsBlocked and structuredRes.code == RunCodeSessionBusy:
+    raise newException(ValueError, structuredRes.message)
+  if structuredRes.status != rsCompleted:
+    raise newException(ValueError, runResultToLegacyString(structuredRes))
+  return structuredRes.text
 
 proc runStructured*[T](
   agent: Agent,

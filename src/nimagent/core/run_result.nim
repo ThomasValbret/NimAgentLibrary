@@ -20,6 +20,8 @@ const
   RunCodeProviderMissing* = "provider_missing"
   RunCodeProviderError* = "provider_error"
   RunCodeProviderUnavailable* = "provider_unavailable"
+  RunCodeSessionBusy* = "session_busy"
+  RunCodeRequestOptionsUnsupported* = "request_options_unsupported"
 
 type
   RunStatus* = enum

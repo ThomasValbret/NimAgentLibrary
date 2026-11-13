@@ -294,12 +294,16 @@ proc maybeCompactSession*(
     userMsg(bounded.text)
   ]
 
-  let prevSchema = provider.options.responseSchema
-  provider.options.responseSchema = nil
+  var compactOpts = snapshotGenerationOptions(provider.options)
+  compactOpts.responseSchema = nil
   var outcome: CompactionOutcome
   try:
-    let resp = await provider.generate(summaryMessages, toolsSchema = nil, forceJson = false)
-    provider.options.responseSchema = prevSchema
+    let resp = await provider.generate(
+      summaryMessages,
+      toolsSchema = nil,
+      forceJson = false,
+      requestOptions = compactOpts
+    )
     let summaryText = resp.content.strip()
     if summaryText.len == 0:
       outcome = CompactionOutcome(
@@ -326,10 +330,8 @@ proc maybeCompactSession*(
         error: ""
       )
   except StorageError:
-    provider.options.responseSchema = prevSchema
     raise
   except CatchableError as e:
-    provider.options.responseSchema = prevSchema
     outcome = CompactionOutcome(
       triggered: true,
       succeeded: false,

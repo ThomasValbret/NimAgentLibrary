@@ -231,16 +231,23 @@ proc anthropicHeaders(provider: AnthropicProvider): seq[(string, string)] =
     ("Content-Type", "application/json")
   ]
 
+method resolvedModel*(provider: AnthropicProvider): string =
+  provider.model
+
+method providerKind*(provider: AnthropicProvider): string =
+  "Anthropic"
+
 method generate*(
   provider: AnthropicProvider,
   messages: seq[Message],
-  toolsSchema: JsonNode = nil,
-  forceJson: bool = false
+  toolsSchema: JsonNode,
+  forceJson: bool,
+  requestOptions: GenerationOptions
 ): Future[Message] {.async.} =
   let client = newHttpCompatClient()
   defer: client.close()
 
-  let opts = if provider.options.timeoutMs > 0: provider.options else: defaultGenerationOptions()
+  let opts = snapshotGenerationOptions(requestOptions)
   let body = buildAnthropicRequestBody(provider.model, messages, toolsSchema, forceJson, stream = false, opts = opts)
   let apiUrl = provider.baseUrl.strip(chars = {'/'}) & "/v1/messages"
 
@@ -259,17 +266,27 @@ method generate*(
   else:
     raise newException(ValueError, fmt"Anthropic Error: HTTP {response.code} - {response.body}")
 
+method generate*(
+  provider: AnthropicProvider,
+  messages: seq[Message],
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  let opts = snapshotGenerationOptions(provider.options)
+  return await generate(provider, messages, toolsSchema, forceJson, opts)
+
 method generateStream*(
   provider: AnthropicProvider,
   messages: seq[Message],
   onChunk: StreamCallback,
-  toolsSchema: JsonNode = nil,
-  forceJson: bool = false
+  toolsSchema: JsonNode,
+  forceJson: bool,
+  requestOptions: GenerationOptions
 ): Future[Message] {.async.} =
   let client = newHttpCompatClient()
   defer: client.close()
 
-  let opts = if provider.options.timeoutMs > 0: provider.options else: defaultGenerationOptions()
+  let opts = snapshotGenerationOptions(requestOptions)
   let body = buildAnthropicRequestBody(provider.model, messages, toolsSchema, forceJson, stream = true, opts = opts)
   let apiUrl = provider.baseUrl.strip(chars = {'/'}) & "/v1/messages"
 
@@ -303,6 +320,16 @@ method generateStream*(
     toolCalls: accTools,
     usage: accUsage
   )
+
+method generateStream*(
+  provider: AnthropicProvider,
+  messages: seq[Message],
+  onChunk: StreamCallback,
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  let opts = snapshotGenerationOptions(provider.options)
+  return await generateStream(provider, messages, onChunk, toolsSchema, forceJson, opts)
 
 method getEmbedding*(provider: AnthropicProvider, text: string): Future[seq[float]] {.async.} =
   raise newException(ValueError, "Anthropic does not offer a native public embedding endpoint. Use OpenAI, Gemini, Ollama, or LlamaCpp for vector memory.")

@@ -38,6 +38,16 @@ method generate*(
     usage: TokenUsage(promptTokens: 1, completionTokens: 1, totalTokens: 2, isReported: true)
   )
 
+method generate*(
+  p: ScriptedProvider,
+  messages: seq[Message],
+  toolsSchema: JsonNode,
+  forceJson: bool,
+  requestOptions: GenerationOptions
+): Future[Message] {.async.} =
+  discard requestOptions
+  return await p.generate(messages, toolsSchema, forceJson)
+
 method generateStream*(
   p: ScriptedProvider,
   messages: seq[Message],
@@ -50,6 +60,17 @@ method generateStream*(
     await onChunk(msg.content)
   return msg
 
+method generateStream*(
+  p: ScriptedProvider,
+  messages: seq[Message],
+  onChunk: StreamCallback,
+  toolsSchema: JsonNode,
+  forceJson: bool,
+  requestOptions: GenerationOptions
+): Future[Message] {.async.} =
+  discard requestOptions
+  return await p.generateStream(messages, onChunk, toolsSchema, forceJson)
+
 method generate*(
   p: FailingProvider,
   messages: seq[Message],
@@ -57,6 +78,16 @@ method generate*(
   forceJson: bool = false
 ): Future[Message] {.async.} =
   raise newException(IOError, "provider unavailable")
+
+method generate*(
+  p: FailingProvider,
+  messages: seq[Message],
+  toolsSchema: JsonNode,
+  forceJson: bool,
+  requestOptions: GenerationOptions
+): Future[Message] {.async.} =
+  discard requestOptions
+  return await p.generate(messages, toolsSchema, forceJson)
 
 proc silentConfig(): AgentConfig =
   result = defaultConfig()

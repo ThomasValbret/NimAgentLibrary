@@ -776,6 +776,29 @@ proc runTask*(
   agent.syncTracerConfig()
   let runStartMs = nowUnixMs()
   let runId = if agent.journal != nil: agent.journal.newRunId() else: "run_task_1"
+  let sessionOwner = "task:" & runId
+  if not tryAcquireSessionRun(agent.session, sessionOwner):
+    var busyState = state
+    if busyState == nil:
+      busyState = newTaskState(procedure = procedure, goalOverride = procedure.id)
+    busyState.status = tosSuspended
+    busyState.suspension = some(SuspensionInfo(
+      code: "session_busy",
+      reason: "Session is busy with another run.",
+      stepName: "",
+      inputRef: "",
+      artifactId: "",
+      data: newJObject()
+    ))
+    return TaskRunResult(
+      taskId: busyState.taskId,
+      runId: runId,
+      status: tosSuspended,
+      summary: "session_busy",
+      errorMessage: "Session is busy with another run.",
+      state: busyState
+    )
+  defer: releaseSessionRun(agent.session, sessionOwner)
 
   var activePolicy: TaskPolicy =
     if policy != nil: policy
@@ -1560,11 +1583,13 @@ proc runTask*(
           )
 
         generateInvoked = true
+        let taskReqOpts = snapshotGenerationOptions(activeProv.options)
         if hasDecisionContext:
           resp = await activeProv.generate(
             assembledOutcome.messages,
             toolsSchema = assembledOutcome.toolsSchema,
-            forceJson = false
+            forceJson = false,
+            requestOptions = taskReqOpts
           )
         else:
           let fullSchema = getEffectiveToolsSchema(agent)
@@ -1579,7 +1604,8 @@ proc runTask*(
               userMsg(decision.inferencePrompt)
             ],
             toolsSchema = effToolsSchema,
-            forceJson = false
+            forceJson = false,
+            requestOptions = taskReqOpts
           )
         inferenceSucceeded = true
       except StorageError:

@@ -1,11 +1,18 @@
 ## nimagent - Base LLM Provider Interface
 ## Polymorphic contract shared by all hosted and local model providers.
+##
+## Per-request isolation: first-party adapters accept an explicit
+## `GenerationOptions` snapshot via `generate`/`generateStream` overloads.
+## Historical adapters that only implement the classic four-argument forms
+## keep compiling for ordinary calls. When a classic adapter cannot honor a
+## per-request `responseSchema` without mutating shared `provider.options`,
+## the overload raises `RequestOptionsUnsupportedError`.
 
 import ../utils/async_compat
 import ../utils/json_compat
 import ../utils/provider_send_registry
 import ../messages
-import std/options
+import std/[options, json]
 
 export options, provider_send_registry
 
@@ -28,6 +35,9 @@ type
   LLMProvider* = ref object of RootObj
     options*: GenerationOptions
     sendRegistry*: ProviderSendRegistry ## Shared durable POST ceiling (nil = unlimited)
+
+  RequestOptionsUnsupportedError* = object of CatchableError
+    ## Raised when a historical provider cannot apply per-request options safely.
 
 var gProviderInstantiationCount {.threadvar.}: int
 
@@ -55,14 +65,48 @@ proc defaultGenerationOptions*(): GenerationOptions =
     schemaName: "structured_output"
   )
 
+proc snapshotGenerationOptions*(opts: GenerationOptions): GenerationOptions =
+  ## Deep-enough copy for concurrent request isolation (schema + stop list).
+  result = opts
+  result.stop = @(opts.stop)
+  if opts.responseSchema != nil:
+    result.responseSchema = copy(opts.responseSchema)
+  else:
+    result.responseSchema = nil
+
+method resolvedModel*(provider: LLMProvider): string {.base.} =
+  ## Model id that will be sent on the wire for this provider instance.
+  ""
+
+method providerKind*(provider: LLMProvider): string {.base.} =
+  ## Stable provider family label for journal / diagnostics metadata.
+  "LLMProvider"
+
 method generate*(
   provider: LLMProvider,
   messages: seq[Message],
   toolsSchema: JsonNode = nil,
   forceJson: bool = false
 ): Future[Message] {.base, async.} =
-  ## Base non-streaming generation method implemented by concrete providers.
+  ## Classic non-streaming generation (historical signature).
   raise newException(CatchableError, "generate() not implemented for this provider.")
+
+method generate*(
+  provider: LLMProvider,
+  messages: seq[Message],
+  toolsSchema: JsonNode,
+  forceJson: bool,
+  requestOptions: GenerationOptions
+): Future[Message] {.base, async.} =
+  ## Per-request options overload. Historical providers that do not override this
+  ## reject an explicit `responseSchema` (cannot apply without shared mutation)
+  ## and otherwise fall back to the classic `generate` entry.
+  if requestOptions.responseSchema != nil:
+    raise newException(
+      RequestOptionsUnsupportedError,
+      "Provider does not support per-request responseSchema without mutating shared options."
+    )
+  return await provider.generate(messages, toolsSchema, forceJson)
 
 method generateStream*(
   provider: LLMProvider,
@@ -71,9 +115,23 @@ method generateStream*(
   toolsSchema: JsonNode = nil,
   forceJson: bool = false
 ): Future[Message] {.base, async.} =
-  ## Streaming generation method. Emits incremental text tokens via `onChunk`
-  ## and returns the complete assembled `Message` (including toolCalls and usage).
+  ## Classic streaming generation (historical signature).
   raise newException(CatchableError, "Streaming not implemented for this provider.")
+
+method generateStream*(
+  provider: LLMProvider,
+  messages: seq[Message],
+  onChunk: StreamCallback,
+  toolsSchema: JsonNode,
+  forceJson: bool,
+  requestOptions: GenerationOptions
+): Future[Message] {.base, async.} =
+  if requestOptions.responseSchema != nil:
+    raise newException(
+      RequestOptionsUnsupportedError,
+      "Provider does not support per-request responseSchema without mutating shared options."
+    )
+  return await provider.generateStream(messages, onChunk, toolsSchema, forceJson)
 
 method getEmbedding*(provider: LLMProvider, text: string): Future[seq[float]] {.base, async.} =
   ## Transforms text into a dense float vector for semantic search / RAG.

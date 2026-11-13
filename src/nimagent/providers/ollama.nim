@@ -220,17 +220,24 @@ proc ollamaAuthHeaders(provider: OllamaProvider): seq[(string, string)] =
   if provider.apiKey.len > 0:
     result.add(("Authorization", "Bearer " & provider.apiKey))
 
+method resolvedModel*(provider: OllamaProvider): string =
+  provider.model
+
+method providerKind*(provider: OllamaProvider): string =
+  "Ollama"
+
 method generate*(
   provider: OllamaProvider,
   messages: seq[Message],
-  toolsSchema: JsonNode = nil,
-  forceJson: bool = false
+  toolsSchema: JsonNode,
+  forceJson: bool,
+  requestOptions: GenerationOptions
 ): Future[Message] {.async.} =
   provider.syncOllamaOptions()
   let client = newHttpCompatClient()
   defer: client.close()
 
-  let opts = if provider.options.timeoutMs > 0: provider.options else: defaultGenerationOptions()
+  let opts = snapshotGenerationOptions(requestOptions)
   let body = buildOllamaChatRequestBody(
     model = provider.model,
     messages = messages,
@@ -256,6 +263,27 @@ method generate*(
   else:
     raise newException(ValueError, fmt"API Error: HTTP {response.code} - {response.body}")
 
+method generate*(
+  provider: OllamaProvider,
+  messages: seq[Message],
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  provider.syncOllamaOptions()
+  let opts = snapshotGenerationOptions(provider.options)
+  return await generate(provider, messages, toolsSchema, forceJson, opts)
+
+method generateStream*(
+  provider: OllamaProvider,
+  messages: seq[Message],
+  onChunk: StreamCallback,
+  toolsSchema: JsonNode,
+  forceJson: bool,
+  requestOptions: GenerationOptions
+): Future[Message] {.async.} =
+  provider.syncOllamaOptions()
+  return await procCall generateStream(OpenAIProvider(provider), messages, onChunk, toolsSchema, forceJson, requestOptions)
+
 method generateStream*(
   provider: OllamaProvider,
   messages: seq[Message],
@@ -264,7 +292,8 @@ method generateStream*(
   forceJson: bool = false
 ): Future[Message] {.async.} =
   provider.syncOllamaOptions()
-  return await procCall generateStream(OpenAIProvider(provider), messages, onChunk, toolsSchema, forceJson)
+  let opts = snapshotGenerationOptions(provider.options)
+  return await generateStream(provider, messages, onChunk, toolsSchema, forceJson, opts)
 
 method supportsVision*(provider: OllamaProvider): bool =
   let m = provider.model.toLowerAscii()

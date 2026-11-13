@@ -8,7 +8,7 @@
 ## - `summaries`: Versioned `SummaryRecord` items stored SEPARATELY from `entries`
 ##   with explicit `coveredMessageIds` and `coveredTurnIds`.
 
-import std/[tables, sets, options, json, strutils, times]
+import std/[tables, sets, options, json, strutils, times, locks]
 import ../messages
 import ../storage/backend
 
@@ -63,6 +63,10 @@ type
     artifactIds*: seq[string]
     nextMsgSeq: int
     currentTurnId: int
+    runLock: Lock
+    runBusy: bool
+    runOwner: string
+    runDepth: int
 
 var globalSessionCounter {.threadvar.}: int
 
@@ -300,7 +304,7 @@ proc newSession*(
     sid = generateSessionId()
     if backend == nil or not backend.hasStoredState():
       autoSid = sid
-  Session(
+  result = Session(
     sessionId: sid,
     initialAutoSessionId: autoSid,
     systemPrompt: systemPrompt,
@@ -310,8 +314,50 @@ proc newSession*(
     summaries: @[],
     artifactIds: @[],
     nextMsgSeq: 0,
-    currentTurnId: 0
+    currentTurnId: 0,
+    runBusy: false,
+    runOwner: "",
+    runDepth: 0
   )
+  initLock(result.runLock)
+
+proc tryAcquireSessionRun*(s: Session, owner: string): bool =
+  ## Reentrant per-owner run guard. Distinct owners sharing the same `Session`
+  ## instance are refused so concurrent mutations cannot interleave.
+  if s == nil:
+    return true
+  let oid = owner.strip()
+  if oid.len == 0:
+    return false
+  withLock s.runLock:
+    if s.runBusy and s.runOwner != oid:
+      return false
+    s.runBusy = true
+    s.runOwner = oid
+    inc s.runDepth
+    return true
+
+proc releaseSessionRun*(s: Session, owner: string) =
+  if s == nil:
+    return
+  let oid = owner.strip()
+  withLock s.runLock:
+    if not s.runBusy:
+      return
+    if oid.len > 0 and s.runOwner != oid:
+      return
+    if s.runDepth > 0:
+      dec s.runDepth
+    if s.runDepth <= 0:
+      s.runDepth = 0
+      s.runBusy = false
+      s.runOwner = ""
+
+proc isSessionRunBusy*(s: Session): bool =
+  if s == nil:
+    return false
+  withLock s.runLock:
+    return s.runBusy
 
 proc recoverSession*(
   storage: StorageBackend,
@@ -349,8 +395,12 @@ proc recoverSession*(
     summaries: @[],
     artifactIds: @[],
     nextMsgSeq: 0,
-    currentTurnId: 0
+    currentTurnId: 0,
+    runBusy: false,
+    runOwner: "",
+    runDepth: 0
   )
+  initLock(result.runLock)
 
   if storage == nil:
     return

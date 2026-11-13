@@ -186,16 +186,23 @@ proc geminiHeaders(provider: GeminiProvider): seq[(string, string)] =
     ("x-goog-api-key", provider.apiKey)
   ]
 
+method resolvedModel*(provider: GeminiProvider): string =
+  provider.model
+
+method providerKind*(provider: GeminiProvider): string =
+  "Gemini"
+
 method generate*(
   provider: GeminiProvider,
   messages: seq[Message],
-  toolsSchema: JsonNode = nil,
-  forceJson: bool = false
+  toolsSchema: JsonNode,
+  forceJson: bool,
+  requestOptions: GenerationOptions
 ): Future[Message] {.async.} =
   let client = newHttpCompatClient()
   defer: client.close()
 
-  let opts = if provider.options.timeoutMs > 0: provider.options else: defaultGenerationOptions()
+  let opts = snapshotGenerationOptions(requestOptions)
   let body = buildGeminiRequestBody(messages, toolsSchema, forceJson, opts)
   let cleanBase = provider.baseUrl.strip(chars = {'/'})
   let apiUrl = fmt"{cleanBase}/models/{provider.model}:generateContent"
@@ -215,17 +222,27 @@ method generate*(
   else:
     raise newException(ValueError, fmt"Gemini Error: HTTP {response.code} - {response.body}")
 
+method generate*(
+  provider: GeminiProvider,
+  messages: seq[Message],
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  let opts = snapshotGenerationOptions(provider.options)
+  return await generate(provider, messages, toolsSchema, forceJson, opts)
+
 method generateStream*(
   provider: GeminiProvider,
   messages: seq[Message],
   onChunk: StreamCallback,
-  toolsSchema: JsonNode = nil,
-  forceJson: bool = false
+  toolsSchema: JsonNode,
+  forceJson: bool,
+  requestOptions: GenerationOptions
 ): Future[Message] {.async.} =
   let client = newHttpCompatClient()
   defer: client.close()
 
-  let opts = if provider.options.timeoutMs > 0: provider.options else: defaultGenerationOptions()
+  let opts = snapshotGenerationOptions(requestOptions)
   let body = buildGeminiRequestBody(messages, toolsSchema, forceJson, opts)
   let cleanBase = provider.baseUrl.strip(chars = {'/'})
   let apiUrl = fmt"{cleanBase}/models/{provider.model}:streamGenerateContent?alt=sse"
@@ -262,6 +279,16 @@ method generateStream*(
     toolCalls: accTools,
     usage: accUsage
   )
+
+method generateStream*(
+  provider: GeminiProvider,
+  messages: seq[Message],
+  onChunk: StreamCallback,
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  let opts = snapshotGenerationOptions(provider.options)
+  return await generateStream(provider, messages, onChunk, toolsSchema, forceJson, opts)
 
 method getEmbedding*(provider: GeminiProvider, text: string): Future[seq[float]] {.async.} =
   let client = newHttpCompatClient()

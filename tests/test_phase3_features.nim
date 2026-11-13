@@ -34,6 +34,17 @@ method generate*(
       usage: TokenUsage(promptTokens: 5, completionTokens: 5, totalTokens: 10)
     )
 
+method generate*(
+  p: Phase3MockProvider,
+  messages: seq[Message],
+  toolsSchema: JsonNode,
+  forceJson: bool,
+  requestOptions: GenerationOptions
+): Future[Message] {.async.} =
+  ## Per-request overload: mock consumes the snapshot without touching shared options.
+  discard requestOptions
+  return await p.generate(messages, toolsSchema, forceJson)
+
 method generateStream*(
   p: Phase3MockProvider,
   messages: seq[Message],
@@ -50,6 +61,17 @@ method generateStream*(
     if mid < msg.content.len:
       await onChunk(msg.content[mid .. ^1])
   return msg
+
+method generateStream*(
+  p: Phase3MockProvider,
+  messages: seq[Message],
+  onChunk: StreamCallback,
+  toolsSchema: JsonNode,
+  forceJson: bool,
+  requestOptions: GenerationOptions
+): Future[Message] {.async.} =
+  discard requestOptions
+  return await p.generateStream(messages, onChunk, toolsSchema, forceJson)
 
 method getEmbedding*(p: Phase3MockProvider, text: string): Future[seq[float]] {.async.} =
   let lowTxt = text.toLowerAscii()

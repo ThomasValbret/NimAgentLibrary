@@ -245,17 +245,24 @@ proc authHeaders(provider: OpenAIProvider): seq[(string, string)] =
   if provider.apiKey.len > 0:
     result.add(("Authorization", "Bearer " & provider.apiKey))
 
+method resolvedModel*(provider: OpenAIProvider): string =
+  provider.model
+
+method providerKind*(provider: OpenAIProvider): string =
+  "OpenAICompatible"
+
 method generate*(
   provider: OpenAIProvider,
   messages: seq[Message],
-  toolsSchema: JsonNode = nil,
-  forceJson: bool = false
+  toolsSchema: JsonNode,
+  forceJson: bool,
+  requestOptions: GenerationOptions
 ): Future[Message] {.async.} =
   let client = newHttpCompatClient()
   defer: client.close()
 
+  let opts = snapshotGenerationOptions(requestOptions)
   let headers = provider.authHeaders()
-  let opts = if provider.options.timeoutMs > 0: provider.options else: defaultGenerationOptions()
   let body = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream = false, opts = opts)
   let apiUrl = provider.resolveEndpointUrl("/chat/completions")
 
@@ -276,18 +283,28 @@ method generate*(
   else:
     raise newException(ValueError, fmt"API Error: HTTP {response.code} - {response.body}")
 
+method generate*(
+  provider: OpenAIProvider,
+  messages: seq[Message],
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  let opts = snapshotGenerationOptions(provider.options)
+  return await generate(provider, messages, toolsSchema, forceJson, opts)
+
 method generateStream*(
   provider: OpenAIProvider,
   messages: seq[Message],
   onChunk: StreamCallback,
-  toolsSchema: JsonNode = nil,
-  forceJson: bool = false
+  toolsSchema: JsonNode,
+  forceJson: bool,
+  requestOptions: GenerationOptions
 ): Future[Message] {.async.} =
   let client = newHttpCompatClient()
   defer: client.close()
 
+  let opts = snapshotGenerationOptions(requestOptions)
   let headers = provider.authHeaders()
-  let opts = if provider.options.timeoutMs > 0: provider.options else: defaultGenerationOptions()
   let body = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream = true, opts = opts)
   let apiUrl = provider.resolveEndpointUrl("/chat/completions")
 
@@ -328,6 +345,16 @@ method generateStream*(
     usage: accUsage,
     finishReason: accFinishReason
   )
+
+method generateStream*(
+  provider: OpenAIProvider,
+  messages: seq[Message],
+  onChunk: StreamCallback,
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  let opts = snapshotGenerationOptions(provider.options)
+  return await generateStream(provider, messages, onChunk, toolsSchema, forceJson, opts)
 
 method getEmbedding*(provider: OpenAIProvider, text: string): Future[seq[float]] {.async.} =
   let client = newHttpCompatClient()
