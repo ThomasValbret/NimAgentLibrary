@@ -29,7 +29,8 @@ method generate*(
 suite "Modular ExecutionJournal Sinks (SQL, HTTP & Zero-Bloat Module Isolation)":
 
   test "1. ExecutionJournal accepts sinks as arguments and captures 100% of events (including config & planning)":
-    let sqlMem = newSqliteJournalSink(":memory:", mode = jsmStrict)
+    # demFull: operational SQL audit keeps plan/config text for this regression.
+    let sqlMem = newSqliteJournalSink(":memory:", mode = jsmStrict, exportMode = demFull)
     defer: sqlMem.close()
 
     let customJournal = newExecutionJournal("sess_unified_hub", sinks = [JournalSink(sqlMem)])
@@ -85,7 +86,8 @@ suite "Modular ExecutionJournal Sinks (SQL, HTTP & Zero-Bloat Module Isolation)"
     let dbPath = workdir / "journal.sqlite"
 
     block:
-      let sqlSink = newSqliteJournalSink(dbPath, tablePrefix = "na_", mode = jsmStrict)
+      let sqlSink = newSqliteJournalSink(
+        dbPath, tablePrefix = "na_", mode = jsmStrict, exportMode = demFull)
       let j = newExecutionJournal("sess_sql_crash", sinks = [JournalSink(sqlSink)])
       let runId = j.newRunId()
 

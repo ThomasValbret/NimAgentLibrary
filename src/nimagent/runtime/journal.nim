@@ -9,8 +9,22 @@
 ## - External outputs live in separate opt-in modules (`nimagent/runtime/trace`,
 ##   `nimagent/runtime/journal_sql`, `nimagent/runtime/journal_http`) so an agent
 ##   only compiles and links the exact outputs it imports.
+##
+## Diagnostic export policy:
+## - In-memory events, `StorageBackend` records, and checkpoints stay full-fidelity
+##   for resume and historical journal replay (`eventToJson` / `checkpointToJson`).
+## - Export sinks (console, JSONL, HTTP, SQL diagnostic tables) default to
+##   `demMetadata`: correlations, codes, durations, and safe counters only — never
+##   prompts, responses, tool arguments, or raw error text.
+## - Operators enable `demFull` explicitly on a sink or `exportJsonl` for recipes.
+## - `JournalListener` callbacks always receive the full in-memory event; custom
+##   sinks should call `eventToDiagnosticJson` before leaving the process boundary.
+## - Private request/response bodies belong in an explicitly configured
+##   `ExchangeCaptureStore` (see `attachExchangeCapture`), never in metadata exports.
+##   No external schema-2 cost emitter is present on this tree; the capture hook is
+##   the documented junction point for a future private-exchange consumer.
 
-import std/[tables, json, strutils]
+import std/[tables, json, strutils, os]
 export tables
 import ../messages
 import ../storage/backend
@@ -98,16 +112,24 @@ type
     attributes*: JsonNode
 
   JournalListener* = proc(ev: JournalEvent) {.closure.}
+    ## Receives the full in-memory event (including prompt/response/args).
+    ## Listeners must not forward raw payloads to shared diagnostic channels
+    ## without an explicit `demFull` / capture policy.
 
   JournalSinkMode* = enum
     jsmBestEffort  ## Telemetry/presentation sink: sink failures never interrupt agent execution
     jsmStrict      ## Operational/audit sink: sink failures propagate immediately (fail-closed)
+
+  DiagnosticExportMode* = enum
+    demMetadata  ## Default export: correlations + safe counters; no free-text payloads
+    demFull      ## Explicit full-fidelity export for recipes / investigations
 
   JournalSink* = ref object of RootObj
     name*: string
     mode*: JournalSinkMode
     enabled*: bool
     minKindFilter*: set[JournalEventKind] ## Empty `{}` = accept all event kinds
+    exportMode*: DiagnosticExportMode     ## Defaults to `demMetadata` for new sinks
 
   DiagnosticSummary* = object
     totalRuns*: int
@@ -127,6 +149,21 @@ type
     totalUsage*: TokenUsage
     compactionUsage*: TokenUsage
 
+  ExchangeCaptureRecord* = object
+    ## Private request/response body tied to a real transport attempt.
+    ## Written only when an `ExchangeCaptureStore` is explicitly attached.
+    runId*: string
+    attemptId*: string
+    httpCode*: int
+    requestBody*: string
+    responseBody*: string
+    timestampMs*: int64
+
+  ExchangeCaptureStore* = ref object
+    ## Distinct destination for raw provider exchanges (not a journal sink).
+    records*: seq[ExchangeCaptureRecord]
+    path*: string ## Optional JSONL path; empty = memory only
+
   ExecutionJournal* = ref object
     sessionId*: string
     initialAutoSessionId*: string
@@ -136,6 +173,7 @@ type
     checkpoints*: seq[RunCheckpoint]
     sinks*: seq[JournalSink]
     listeners*: seq[JournalListener]
+    exchangeCapture*: ExchangeCaptureStore ## Optional; nil unless operator attaches one
     nextRunNum: int
     nextActionNum: int
     nextEventNum: int
@@ -158,17 +196,61 @@ method close*(sink: JournalSink) {.base.} =
 proc acceptsEvent*(sink: JournalSink, kind: JournalEventKind): bool {.inline.} =
   sink != nil and sink.enabled and (sink.minKindFilter.len == 0 or kind in sink.minKindFilter)
 
-# ── Single Canonical Event & Checkpoint JSON Serialization ──
+# ── Diagnostic metadata projection (export-only; does not mutate events) ──
 
-proc parseEventKind*(s: string): JournalEventKind =
-  for k in JournalEventKind:
-    if $k == s:
-      return k
-  return jekRunStarted
+const DiagnosticSafeAttrKeys* = [
+  "mode", "model", "provider", "code", "outcome", "finishReason",
+  "providerSend", "checkpointId", "step", "summaryVersion",
+  "toolName", "toolCallId", "decisionSource", "errorKind",
+  "attemptId", "targetCriterion", "cacheTokens", "reasoningTokens",
+  "promptTokensCached", "completionTokensReasoning",
+  # Structured correlation / machine event names (not free-text payloads):
+  "event", "actionId", "parentActionId", "runId", "sessionId",
+  "status", "businessStatus", "suspensionCode", "policy", "source",
+  "reservedActionId", "reservedInferenceAttempt", "decisionKey",
+  "stepName", "legacyState", "providerInvoked"
+]
+
+proc projectDiagnosticAttributes*(attrs: JsonNode): JsonNode =
+  ## Copies only allowlisted scalar attribute keys. Unknown / free-text keys
+  ## (including `arguments`, nested payloads, and denial reasons) are omitted.
+  result = newJObject()
+  if attrs == nil or attrs.kind != JObject:
+    return
+  for key in DiagnosticSafeAttrKeys:
+    if not attrs.hasKey(key):
+      continue
+    let v = attrs[key]
+    if v.kind in {JString, JInt, JFloat, JBool, JNull}:
+      result[key] = copy(v)
+  if attrs.hasKey("denial") and attrs["denial"].kind == JObject:
+    let d = attrs["denial"]
+    var safeDenial = newJObject()
+    for dk in ["denied", "scope", "code"]:
+      if d.hasKey(dk) and d[dk].kind in {JString, JInt, JFloat, JBool, JNull}:
+        safeDenial[dk] = copy(d[dk])
+    if safeDenial.len > 0:
+      result["denial"] = safeDenial
+
+proc projectDiagnosticMessage*(ev: JournalEvent, mode: DiagnosticExportMode): string =
+  ## Metadata mode never echoes free-text messages (prompts, replies, raw errors).
+  if mode == demFull:
+    return ev.message
+  return ""
+
+proc usageToDiagnosticJson(usage: TokenUsage): JsonNode =
+  ## Preserves declared zeros; `isReported` distinguishes absent vs explicit zero.
+  result = %*{
+    "promptTokens": usage.promptTokens,
+    "completionTokens": usage.completionTokens,
+    "totalTokens": usage.totalTokens
+  }
+  if usage.isReported:
+    result["isReported"] = %true
 
 proc eventToJson*(ev: JournalEvent): JsonNode =
-  ## Single canonical JSON representation shared by `StorageBackend`, JSONL files,
-  ## SQL `payload_json`, HTTP control-tower sinks, and OpenTelemetry span consumers.
+  ## Full-fidelity canonical JSON for `StorageBackend` persistence and resume.
+  ## Export sinks must use `eventToDiagnosticJson` instead.
   let startMs =
     if ev.durationMs > 0 and ev.timestampMs >= ev.durationMs: ev.timestampMs - ev.durationMs
     else: ev.timestampMs
@@ -199,6 +281,47 @@ proc eventToJson*(ev: JournalEvent): JsonNode =
     "message": ev.message,
     "attributes": (if ev.attributes != nil: ev.attributes else: newJObject())
   }
+
+proc eventToDiagnosticJson*(
+  ev: JournalEvent,
+  mode: DiagnosticExportMode = demMetadata
+): JsonNode =
+  ## Export projection. Never mutates `ev` or its attribute node.
+  if mode == demFull:
+    return eventToJson(ev)
+  let startMs =
+    if ev.durationMs > 0 and ev.timestampMs >= ev.durationMs: ev.timestampMs - ev.durationMs
+    else: ev.timestampMs
+  result = %*{
+    "schemaVersion": ev.schemaVersion,
+    "seqNo": ev.seqNo,
+    "eventId": ev.eventId,
+    "timestampMs": ev.timestampMs,
+    "startTimeUnixMs": startMs,
+    "endTimeUnixMs": ev.timestampMs,
+    "sessionId": ev.sessionId,
+    "runId": ev.runId,
+    "traceId": (if ev.runId.len > 0: ev.runId else: ev.sessionId),
+    "actionId": ev.actionId,
+    "spanId": (if ev.actionId.len > 0: ev.actionId else: ev.eventId),
+    "parentActionId": ev.parentActionId,
+    "parentSpanId": ev.parentActionId,
+    "kind": $ev.kind,
+    "name": $ev.kind,
+    "durationMs": ev.durationMs,
+    "usage": usageToDiagnosticJson(ev.usage),
+    "manifestId": ev.manifestId,
+    "artifactId": ev.artifactId,
+    "message": projectDiagnosticMessage(ev, mode),
+    "attributes": projectDiagnosticAttributes(ev.attributes),
+    "diagnosticMode": "metadata"
+  }
+
+proc parseEventKind*(s: string): JournalEventKind =
+  for k in JournalEventKind:
+    if $k == s:
+      return k
+  return jekRunStarted
 
 proc eventFromJson*(node: JsonNode): JournalEvent =
   var usage = TokenUsage()
@@ -409,6 +532,51 @@ proc sameActionRecord*(a, b: ActionRecord): bool =
   a.durationMs == b.durationMs and
   a.detail == b.detail
 
+proc newExchangeCaptureStore*(path: string = ""): ExchangeCaptureStore =
+  ExchangeCaptureStore(records: @[], path: path.strip())
+
+proc recordExchangeCapture*(
+  store: ExchangeCaptureStore,
+  runId: string,
+  attemptId: string,
+  requestBody: string,
+  responseBody: string,
+  httpCode: int = 0,
+  timestampMs: int64 = 0
+) =
+  ## Appends one private exchange. Does not touch journal events or sinks.
+  if store == nil:
+    return
+  let ts = if timestampMs > 0: timestampMs else: nowUnixMs()
+  let rec = ExchangeCaptureRecord(
+    runId: runId,
+    attemptId: attemptId,
+    httpCode: httpCode,
+    requestBody: requestBody,
+    responseBody: responseBody,
+    timestampMs: ts
+  )
+  store.records.add(rec)
+  if store.path.len > 0:
+    let parent = parentDir(store.path)
+    if parent.len > 0 and not dirExists(parent):
+      createDir(parent)
+    let f = open(store.path, fmAppend)
+    defer: f.close()
+    f.write($(%*{
+      "runId": rec.runId,
+      "attemptId": rec.attemptId,
+      "httpCode": rec.httpCode,
+      "requestBody": rec.requestBody,
+      "responseBody": rec.responseBody,
+      "timestampMs": rec.timestampMs
+    }) & "\n")
+
+proc attachExchangeCapture*(j: ExecutionJournal, store: ExchangeCaptureStore) =
+  ## Explicit operator opt-in for raw exchange retention (distinct from metadata sinks).
+  if j != nil:
+    j.exchangeCapture = store
+
 proc newExecutionJournal*(
   sessionId: string = "default",
   storage: StorageBackend = nil,
@@ -427,6 +595,7 @@ proc newExecutionJournal*(
     checkpoints: @[],
     sinks: @[],
     listeners: @[],
+    exchangeCapture: nil,
     nextRunNum: 0,
     nextActionNum: 0,
     nextEventNum: 0,

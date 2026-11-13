@@ -4,8 +4,8 @@
 ## NOT imported by `nimagent/runtime/journal` or `nimagent` by default, so agents
 ## that do not import this module never instantiate or link an HTTP telemetry client.
 ##
-## Serializes events and checkpoints exclusively via `journal.eventToJson` and
-## `journal.checkpointToJson` (zero duplicated event collectors or serializers).
+## Serializes events via `eventToDiagnosticJson` (default `demMetadata`) and
+## checkpoints via `checkpointToJson` (zero duplicated serializers).
 
 import std/[httpclient, json, net, strutils]
 import ./errors
@@ -65,7 +65,8 @@ proc newHttpJournalSink*(
   includeCheckpoints: bool = true,
   mode: JournalSinkMode = jsmBestEffort,
   minKindFilter: set[JournalEventKind] = {},
-  transport: HttpJournalTransport = nil
+  transport: HttpJournalTransport = nil,
+  exportMode: DiagnosticExportMode = demMetadata
 ): HttpJournalSink =
   let trimmedUrl = endpointUrl.strip()
   if trimmedUrl.len == 0:
@@ -89,6 +90,7 @@ proc newHttpJournalSink*(
     mode: mode,
     enabled: true,
     minKindFilter: minKindFilter,
+    exportMode: exportMode,
     endpointUrl: trimmedUrl,
     headers: finalHeaders,
     batchSize: max(1, batchSize),
@@ -144,7 +146,7 @@ method writeEvent*(sink: HttpJournalSink, ev: JournalEvent) =
     return
   sink.buffer.add(%*{
     "recordType": "event",
-    "event": eventToJson(ev)
+    "event": eventToDiagnosticJson(ev, sink.exportMode)
   })
   let isTerminalRunEvent = ev.kind in {jekRunCompleted, jekRunFailed, jekTaskSuspended}
   if sink.buffer.len >= sink.batchSize or isTerminalRunEvent:

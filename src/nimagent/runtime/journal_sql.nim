@@ -10,6 +10,11 @@
 ##    recovery (`recoverJournalFromSqlite`).
 ## 2. Any external SQL driver (`PostgreSQL`, `MySQL`, `db_connector`, etc.) via
 ##    `newSqlCallbackSink` sharing the exact same schema and parameter builders.
+##
+## Export mode: constructors default to `demMetadata` (column `message` +
+## `payload_json` projected). Pass `exportMode = demFull` for operational SQL
+## audit / `recoverJournalFromSqlite` when action arguments must round-trip.
+## Resume from `StorageBackend` is unaffected (always full-fidelity).
 
 import std/[json, os, strutils]
 import ./errors
@@ -223,7 +228,8 @@ proc newSqliteJournalSink*(
   dbPath: string,
   tablePrefix: string = "nimagent_",
   mode: JournalSinkMode = jsmStrict,
-  minKindFilter: set[JournalEventKind] = {}
+  minKindFilter: set[JournalEventKind] = {},
+  exportMode: DiagnosticExportMode = demMetadata
 ): SqlJournalSink =
   ## Opens a SQLite3 database (`:memory:` or file path), enables WAL mode for file DBs,
   ## and ensures the journal tables exist.
@@ -246,6 +252,7 @@ proc newSqliteJournalSink*(
     mode: mode,
     enabled: true,
     minKindFilter: minKindFilter,
+    exportMode: exportMode,
     dialect: sqlSqlite,
     tablePrefix: cleanPrefix,
     dbPath: dbPath,
@@ -267,7 +274,8 @@ proc newSqlCallbackSink*(
   tablePrefix: string = "nimagent_",
   mode: JournalSinkMode = jsmStrict,
   autoCreateSchema: bool = true,
-  minKindFilter: set[JournalEventKind] = {}
+  minKindFilter: set[JournalEventKind] = {},
+  exportMode: DiagnosticExportMode = demMetadata
 ): SqlJournalSink =
   ## Attaches any external SQL driver (`PostgreSQL`, `MySQL`, `db_connector`, pool)
   ## to `ExecutionJournal` without duplicating schema or parameter-binding logic.
@@ -279,6 +287,7 @@ proc newSqlCallbackSink*(
     mode: mode,
     enabled: true,
     minKindFilter: minKindFilter,
+    exportMode: exportMode,
     dialect: dialect,
     tablePrefix: cleanPrefix,
     dbPath: "",
@@ -295,7 +304,9 @@ proc newSqlCallbackSink*(
 method writeEvent*(sink: SqlJournalSink, ev: JournalEvent) =
   if sink == nil or not sink.enabled:
     return
-  let payloadStr = $eventToJson(ev)
+  let projected = eventToDiagnosticJson(ev, sink.exportMode)
+  let payloadStr = $projected
+  let msgCol = projectDiagnosticMessage(ev, sink.exportMode)
   let sql = buildInsertEventSql(sink.dialect, sink.tablePrefix)
   let params = @[
     ev.eventId,
@@ -312,7 +323,7 @@ method writeEvent*(sink: SqlJournalSink, ev: JournalEvent) =
     $ev.usage.totalTokens,
     ev.manifestId,
     ev.artifactId,
-    ev.message,
+    msgCol,
     payloadStr
   ]
   sink.dispatchSql(sql, params)
@@ -419,11 +430,15 @@ proc recoverJournalFromSqlite*(
   tablePrefix: string = "nimagent_",
   keepOpenAsSink: bool = true,
   mode: JournalSinkMode = jsmStrict,
-  extraSinks: openArray[JournalSink] = []
+  extraSinks: openArray[JournalSink] = [],
+  exportMode: DiagnosticExportMode = demFull
 ): tuple[journal: ExecutionJournal, sqlSink: SqlJournalSink] =
   ## Reconstructs a full `ExecutionJournal` (events, action states including
   ## `asStartedIndeterminate`, and checkpoints) directly from a SQLite database.
-  let sink = newSqliteJournalSink(dbPath = dbPath, tablePrefix = tablePrefix, mode = mode)
+  ## Defaults to `demFull` so subsequent writes keep resume-grade fidelity when
+  ## SQL is the operational store. Metadata-only DBs cannot restore free-text fields.
+  let sink = newSqliteJournalSink(
+    dbPath = dbPath, tablePrefix = tablePrefix, mode = mode, exportMode = exportMode)
   let evs = sink.readEventsFromSqlite(sessionId = sessionId)
   let cps = sink.readCheckpointsFromSqlite(sessionId = sessionId)
   let j = newExecutionJournal(sessionId = sessionId, sinks = extraSinks)

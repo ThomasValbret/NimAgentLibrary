@@ -3,6 +3,11 @@
 ## Provides unified async HTTP GET/POST, per-request header isolation,
 ## configurable timeouts, exponential backoff retries, and real-time SSE stream
 ## parsing over std/httpclient (default) or Chronos (-d:useChronos).
+##
+## Optional exchange capture: `setProviderExchangeCapture` records request/response
+## bodies per attemptId without changing POST counts, retries, or reservations.
+## No Chiasme schema-2 emitter ships in this tree; attach a local receiver via the
+## hook (or `ExchangeCaptureStore` / `attachExchangeCapture` on the journal).
 
 import ./async_compat
 import ./provider_send_registry
@@ -17,6 +22,43 @@ type
     is2xx*: bool
 
   SseDataHandler* = proc(dataPayload: string): Future[void] {.closure.}
+
+  ProviderExchangeCaptureHook* = proc(
+    attemptId: string,
+    requestBody: string,
+    responseBody: string,
+    httpCode: int
+  ) {.closure.}
+
+var gProviderExchangeCapture {.threadvar.}: ProviderExchangeCaptureHook
+var gProviderCaptureRunId {.threadvar.}: string
+
+proc setProviderExchangeCapture*(hook: ProviderExchangeCaptureHook) =
+  ## Installs a process/thread-local hook for raw HTTP POST bodies.
+  gProviderExchangeCapture = hook
+
+proc clearProviderExchangeCapture*() =
+  gProviderExchangeCapture = nil
+
+proc setProviderCaptureRunId*(runId: string) =
+  ## Optional correlation id for the active agent run (empty clears).
+  gProviderCaptureRunId = runId
+
+proc providerCaptureRunId*(): string =
+  gProviderCaptureRunId
+
+proc noteProviderExchange(
+  attemptId: string,
+  requestBody: string,
+  responseBody: string,
+  httpCode: int
+) =
+  if gProviderExchangeCapture == nil:
+    return
+  try:
+    gProviderExchangeCapture(attemptId, requestBody, responseBody, httpCode)
+  except CatchableError:
+    discard
 
 proc isRetryableHttpCode*(code: int): bool =
   code in [408, 429, 500, 502, 503, 504]
@@ -280,8 +322,14 @@ proc postWithRetry*(
   let baseId = if sendId.len > 0: sendId else: (if sendRegistry != nil: newProviderSendId() else: "")
 
   for attempt in 0 ..< attempts:
-    if sendRegistry != nil and baseId.len > 0:
-      let attemptId = if attempt == 0: baseId else: baseId & "#r" & $attempt
+    let attemptId =
+      if sendRegistry != nil and baseId.len > 0:
+        (if attempt == 0: baseId else: baseId & "#r" & $attempt)
+      elif baseId.len > 0:
+        (if attempt == 0: baseId else: baseId & "#r" & $attempt)
+      else:
+        ""
+    if sendRegistry != nil and attemptId.len > 0:
       let reserved = tryReservePost(sendRegistry, attemptId)
       if reserved == psrExhausted or reserved == psrAlreadyReserved:
         if haveResp:
@@ -292,6 +340,7 @@ proc postWithRetry*(
         raise err
     try:
       let resp = await client.post(url, body, headers, timeoutMs)
+      noteProviderExchange(attemptId, body, resp.body, resp.code)
       lastResp = resp
       haveResp = true
       if resp.is2xx or not isRetryableHttpCode(resp.code) or attempt == attempts - 1:
@@ -300,6 +349,7 @@ proc postWithRetry*(
       raise
     except CatchableError as e:
       # Timeout / network error: reservation for this attemptId stays consumed.
+      noteProviderExchange(attemptId, body, "", 0)
       lastException = e
       if attempt == attempts - 1:
         raise e
