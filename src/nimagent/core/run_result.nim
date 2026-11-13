@@ -1,0 +1,174 @@
+## nimagent - Typed agent run outcomes (`RunResult`)
+## =================================================
+## Single source of truth for completed / partial / blocked / suspended / failed
+## outcomes of the normal agent execution path (`run`, `chat`, `execute`,
+## `runStream`, `runResult`). Distinct from procedural `TaskRunResult`.
+##
+## `RunResult.usage.isReported` is true when at least one adapter in the run
+## supplied usage counters (including explicit zeros). Providers that omit usage
+## leave `isReported = false`; do not treat absent usage as a reported zero.
+
+import std/strutils
+import ../messages
+
+const
+  RunCodeOutputTruncated* = "output_truncated"
+  RunCodeInferenceBlocked* = "inference_blocked"
+  RunCodeMaxSteps* = "max_steps_reached"
+  RunCodeIndispensableBudget* = "indispensable_context_exceeds_budget"
+  RunCodeProviderSendExhausted* = "provider_send_registry_exhausted"
+  RunCodeProviderMissing* = "provider_missing"
+  RunCodeProviderError* = "provider_error"
+  RunCodeProviderUnavailable* = "provider_unavailable"
+
+type
+  RunStatus* = enum
+    rsCompleted  ## Final valid answer (including on the last allowed step)
+    rsPartial    ## Provider signaled truncated output (`finish_reason=length`)
+    rsBlocked    ## Hook / policy refused inference before send
+    rsSuspended  ## Recoverable stop: step limit, budget, send registry
+    rsFailed     ## Provider missing/unavailable/error (StorageError still propagates)
+
+  RunResult* = object
+    status*: RunStatus
+    text*: string            ## Model text when any was received
+    code*: string            ## Stable motive code (empty on plain success)
+    message*: string         ## Diagnostic / legacy-facing message
+    runId*: string
+    manifestId*: string      ## Manifest of the phase that explains the outcome
+    usage*: TokenUsage       ## Per-execution usage; `isReported` distinguishes absent vs zero
+    checkpointId*: string    ## Set only when a checkpoint for this runId exists
+
+proc completedRun*(
+  text: string,
+  runId: string,
+  manifestId: string = "",
+  usage: TokenUsage = TokenUsage(),
+  checkpointId: string = "",
+  message: string = ""
+): RunResult =
+  RunResult(
+    status: rsCompleted,
+    text: text,
+    code: "",
+    message: (if message.len > 0: message else: text),
+    runId: runId,
+    manifestId: manifestId,
+    usage: usage,
+    checkpointId: checkpointId
+  )
+
+proc partialRun*(
+  text: string,
+  runId: string,
+  manifestId: string = "",
+  usage: TokenUsage = TokenUsage(),
+  checkpointId: string = "",
+  message: string = ""
+): RunResult =
+  RunResult(
+    status: rsPartial,
+    text: text,
+    code: RunCodeOutputTruncated,
+    message: (if message.len > 0: message else: "Output truncated by provider"),
+    runId: runId,
+    manifestId: manifestId,
+    usage: usage,
+    checkpointId: checkpointId
+  )
+
+proc blockedRun*(
+  runId: string,
+  code: string = RunCodeInferenceBlocked,
+  message: string = "Inference blocked by hook",
+  manifestId: string = "",
+  usage: TokenUsage = TokenUsage(),
+  checkpointId: string = ""
+): RunResult =
+  RunResult(
+    status: rsBlocked,
+    text: "",
+    code: code,
+    message: message,
+    runId: runId,
+    manifestId: manifestId,
+    usage: usage,
+    checkpointId: checkpointId
+  )
+
+proc suspendedRun*(
+  code: string,
+  message: string,
+  runId: string,
+  text: string = "",
+  manifestId: string = "",
+  usage: TokenUsage = TokenUsage(),
+  checkpointId: string = ""
+): RunResult =
+  RunResult(
+    status: rsSuspended,
+    text: text,
+    code: code,
+    message: message,
+    runId: runId,
+    manifestId: manifestId,
+    usage: usage,
+    checkpointId: checkpointId
+  )
+
+proc failedRun*(
+  code: string,
+  message: string,
+  runId: string,
+  text: string = "",
+  manifestId: string = "",
+  usage: TokenUsage = TokenUsage(),
+  checkpointId: string = ""
+): RunResult =
+  RunResult(
+    status: rsFailed,
+    text: text,
+    code: code,
+    message: message,
+    runId: runId,
+    manifestId: manifestId,
+    usage: usage,
+    checkpointId: checkpointId
+  )
+
+proc isTruncatedFinishReason*(finishReason: string): bool =
+  finishReason.strip().toLowerAscii() == "length"
+
+proc runResultToLegacyString*(r: RunResult): string =
+  ## Historical string adapters: success/partial text, empty blocked, Error:/limit prefixes.
+  case r.status
+  of rsCompleted:
+    result = r.text
+  of rsPartial:
+    result = r.text
+  of rsBlocked:
+    result = ""
+  of rsSuspended:
+    if r.code == RunCodeMaxSteps:
+      result = r.message
+      if result.len == 0:
+        result = "[Limit reached] " & r.text
+    elif r.message.len > 0:
+      result = r.message
+    else:
+      result = r.text
+  of rsFailed:
+    if r.message.startsWith("Error:"):
+      result = r.message
+    elif r.message.len > 0:
+      result = "Error: " & r.message
+    else:
+      result = "Error: run failed"
+
+proc outcomeAttribute*(status: RunStatus): string =
+  case status
+  of rsCompleted: "completed"
+  of rsPartial: "partial"
+  of rsBlocked: "blocked"
+  of rsSuspended: "suspended"
+  of rsFailed: "failed"

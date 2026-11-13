@@ -15,6 +15,10 @@ import ../memory/session
 import ../memory/basic_memory
 import ./compaction
 
+const
+  ## Shared with decision assembler / runResult suspension codes.
+  IndispensableContextExceedsBudgetCode* = "indispensable_context_exceeds_budget"
+
 type
   ManifestFragmentRef* = object
     fragmentId*: string
@@ -359,26 +363,37 @@ proc buildContextView*(
     else:
       0
 
+  let indispensableTokens = baseFixedTokens + activeTokens
+  let budgetFailure =
+    if usableBudget <= 0 or indispensableTokens > usableBudget:
+      IndispensableContextExceedsBudgetCode
+    else:
+      ""
+
   # Walk backward over completed uncovered turns, keeping whole turns within budget & preference
   var chosenReversed: seq[TurnSlice] = @[]
   var omittedReversed: seq[int] = @[]
-  var runningTokens = baseFixedTokens + activeTokens
+  var runningTokens = indispensableTokens
   let maxTurnsPref = max(1, cfg.preferredRecentTurns)
 
-  for i in countdown(completedUncovered.high, 0):
-    let candidateTurn = completedUncovered[i]
-    let cost = estimateTurnTokens(provider, session, candidateTurn, cfg.imageTokenEstimate)
-    if chosenReversed.len < maxTurnsPref and (runningTokens + cost <= usableBudget or (chosenReversed.len == 0 and activeTurnOpt.isNone)):
-      chosenReversed.add(candidateTurn)
-      runningTokens += cost
-    else:
-      omittedReversed.add(candidateTurn.turnId)
+  if budgetFailure.len == 0:
+    for i in countdown(completedUncovered.high, 0):
+      let candidateTurn = completedUncovered[i]
+      let cost = estimateTurnTokens(provider, session, candidateTurn, cfg.imageTokenEstimate)
+      if chosenReversed.len < maxTurnsPref and (runningTokens + cost <= usableBudget or (chosenReversed.len == 0 and activeTurnOpt.isNone)):
+        chosenReversed.add(candidateTurn)
+        runningTokens += cost
+      else:
+        omittedReversed.add(candidateTurn.turnId)
+  else:
+    for t in completedUncovered:
+      omittedReversed.add(t.turnId)
 
   chosenReversed.reverse()
   omittedReversed.reverse()
 
   var selectedTurns = chosenReversed
-  if activeTurnOpt.isSome:
+  if budgetFailure.len == 0 and activeTurnOpt.isSome:
     selectedTurns.add(activeTurnOpt.get())
 
   let finalSysBlock = composeSystemInstructionBlock(
@@ -389,27 +404,30 @@ proc buildContextView*(
   )
 
   var outMsgs: seq[Message] = @[]
-  if finalSysBlock.len > 0:
+  if budgetFailure.len == 0 and finalSysBlock.len > 0:
     outMsgs.add(systemMsg(finalSysBlock))
 
   var selectedMsgIds: seq[string] = @[]
   var selectedTurnIds: seq[int] = @[]
   var artifactRefs: seq[string] = @[]
 
-  for t in selectedTurns:
-    selectedTurnIds.add(t.turnId)
-    for idx in t.entryIndices:
-      let e = session.entries[idx]
-      if e.messageId in coveredSet:
-        continue
-      outMsgs.add(e.projectedMessage())
-      selectedMsgIds.add(e.messageId)
-      if e.artifactId.len > 0 and e.artifactId notin artifactRefs:
-        artifactRefs.add(e.artifactId)
+  if budgetFailure.len == 0:
+    for t in selectedTurns:
+      selectedTurnIds.add(t.turnId)
+      for idx in t.entryIndices:
+        let e = session.entries[idx]
+        if e.messageId in coveredSet:
+          continue
+        outMsgs.add(e.projectedMessage())
+        selectedMsgIds.add(e.messageId)
+        if e.artifactId.len > 0 and e.artifactId notin artifactRefs:
+          artifactRefs.add(e.artifactId)
 
   var finalEstimatedTokens = toolsTokens
   for m in outMsgs:
     finalEstimatedTokens += estimateMessageTokens(provider, m, cfg.imageTokenEstimate)
+  if budgetFailure.len > 0:
+    finalEstimatedTokens = indispensableTokens
 
   let sumOpt = if session != nil: session.latestValidSummary() else: none(SummaryRecord)
   let manId = nextManifestId()
@@ -425,8 +443,10 @@ proc buildContextView*(
     usableInputBudget: usableBudget,
     reservedOutputTokens: reservedOut,
     fixedOverheadTokens: baseFixedTokens,
+    indispensableTokens: indispensableTokens,
     toolsSchemaTokens: toolsTokens,
     estimatedPromptTokens: finalEstimatedTokens,
+    budgetFailureCode: budgetFailure,
     selectedMessageIds: selectedMsgIds,
     selectedTurnIds: selectedTurnIds,
     omittedTurnIds: omittedReversed,

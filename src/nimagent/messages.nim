@@ -12,6 +12,7 @@ type
     promptTokens*: int
     completionTokens*: int
     totalTokens*: int
+    isReported*: bool ## True when a provider/adapter supplied usage (including explicit zeros)
 
   ToolCall* = object
     id*: string
@@ -32,7 +33,8 @@ proc `+`*(a, b: TokenUsage): TokenUsage =
   TokenUsage(
     promptTokens: a.promptTokens + b.promptTokens,
     completionTokens: a.completionTokens + b.completionTokens,
-    totalTokens: a.totalTokens + b.totalTokens
+    totalTokens: a.totalTokens + b.totalTokens,
+    isReported: a.isReported or b.isReported
   )
 
 proc `+=`*(a: var TokenUsage, b: TokenUsage) =

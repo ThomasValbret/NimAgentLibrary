@@ -183,7 +183,8 @@ proc parseOllamaChatResponse*(jsonResp: JsonNode): Message =
     usage: TokenUsage(
       promptTokens: pTok,
       completionTokens: cTok,
-      totalTokens: pTok + cTok
+      totalTokens: pTok + cTok,
+      isReported: jsonResp.hasKey("prompt_eval_count") or jsonResp.hasKey("eval_count")
     ),
     finishReason: doneReason
   )

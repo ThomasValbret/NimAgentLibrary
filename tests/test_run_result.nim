@@ -1,0 +1,422 @@
+## Deterministic regressions for typed `runResult` / `RunResult` outcomes.
+
+import std/[asyncdispatch, json, options, strutils, unittest]
+import ../src/nimagent
+import nimagent/tools/registry
+import nimagent/tools/permissions
+
+type
+  ScriptedProvider = ref object of LLMProvider
+    replies*: seq[Message]
+    callIndex*: int
+    maxCtx*: int
+    lastMessages*: seq[Message]
+
+  FailingProvider = ref object of LLMProvider
+    maxCtx*: int
+
+method getMaxContextTokens*(p: ScriptedProvider): Future[int] {.async.} =
+  return (if p.maxCtx > 0: p.maxCtx else: 8192)
+
+method getMaxContextTokens*(p: FailingProvider): Future[int] {.async.} =
+  return (if p.maxCtx > 0: p.maxCtx else: 8192)
+
+method generate*(
+  p: ScriptedProvider,
+  messages: seq[Message],
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  p.lastMessages = messages
+  let idx = p.callIndex
+  p.callIndex += 1
+  if idx < p.replies.len:
+    return p.replies[idx]
+  return Message(
+    role: Role.Assistant,
+    content: "Default",
+    usage: TokenUsage(promptTokens: 1, completionTokens: 1, totalTokens: 2, isReported: true)
+  )
+
+method generateStream*(
+  p: ScriptedProvider,
+  messages: seq[Message],
+  onChunk: StreamCallback,
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  let msg = await p.generate(messages, toolsSchema, forceJson)
+  if onChunk != nil and msg.content.len > 0:
+    await onChunk(msg.content)
+  return msg
+
+method generate*(
+  p: FailingProvider,
+  messages: seq[Message],
+  toolsSchema: JsonNode = nil,
+  forceJson: bool = false
+): Future[Message] {.async.} =
+  raise newException(IOError, "provider unavailable")
+
+proc silentConfig(): AgentConfig =
+  result = defaultConfig()
+  result.enableTracing = false
+  result.autoSaveMemory = false
+
+proc terminalForRun(agent: Agent, runId: string): Option[JournalEvent] =
+  if agent.journal == nil:
+    return none(JournalEvent)
+  for i in countdown(agent.journal.events.len - 1, 0):
+    let ev = agent.journal.events[i]
+    if ev.runId == runId and ev.kind in {jekRunCompleted, jekRunFailed}:
+      return some(ev)
+  return none(JournalEvent)
+
+proc outcomeOf(ev: JournalEvent): string =
+  if ev.attributes != nil and ev.attributes.hasKey("outcome"):
+    return ev.attributes["outcome"].getStr()
+  return ""
+
+proc codeOf(ev: JournalEvent): string =
+  if ev.attributes != nil and ev.attributes.hasKey("code"):
+    return ev.attributes["code"].getStr()
+  return ""
+
+suite "runResult typed outcomes":
+  test "completed on last allowed step and Error: text remains typed success":
+    let provider = ScriptedProvider(
+      replies: @[
+        Message(
+          role: Role.Assistant,
+          content: "Error: retention is 30 days",
+          finishReason: "stop",
+          usage: TokenUsage(promptTokens: 4, completionTokens: 6, totalTokens: 10, isReported: true)
+        )
+      ],
+      options: defaultGenerationOptions()
+    )
+    var cfg = silentConfig()
+    cfg.maxSteps = 1
+    let agent = newAgent("RetentionCheck", provider, config = cfg)
+    let reply = waitFor agent.runResult("Vérifie la durée de rétention indiquée.")
+    check reply.status == rsCompleted
+    check reply.code.len == 0
+    check reply.text.startsWith("Error:")
+    check reply.usage.isReported
+    check reply.usage.totalTokens == 10
+    let term = terminalForRun(agent, reply.runId)
+    check term.isSome
+    check outcomeOf(term.get()) == "completed"
+    let legacy = waitFor agent.run("legacy path")
+    check legacy == "Default"
+
+  test "truncation with text only yields rsPartial and keeps text":
+    let provider = ScriptedProvider(
+      replies: @[
+        Message(
+          role: Role.Assistant,
+          content: "Partial diagnostic note about latency",
+          finishReason: "length",
+          usage: TokenUsage(promptTokens: 2, completionTokens: 3, totalTokens: 5, isReported: true)
+        )
+      ],
+      options: defaultGenerationOptions()
+    )
+    let agent = newAgent("PartialText", provider, config = silentConfig())
+    let reply = waitFor agent.runResult("Summarize the synthetic diagnostic.")
+    check reply.status == rsPartial
+    check reply.code == RunCodeOutputTruncated
+    check reply.text == "Partial diagnostic note about latency"
+    let term = terminalForRun(agent, reply.runId)
+    check term.isSome
+    check outcomeOf(term.get()) == "partial"
+    check codeOf(term.get()) == RunCodeOutputTruncated
+
+  test "truncation with incomplete tool call does not execute the tool and leaves next request valid":
+    var toolRuns = 0
+    let provider = ScriptedProvider(
+      replies: @[
+        Message(
+          role: Role.Assistant,
+          content: "Calling calc…",
+          finishReason: "length",
+          toolCalls: @[ToolCall(id: "tc_trunc", name: "calc", arguments: "{\"a\":1")],
+          usage: TokenUsage(promptTokens: 3, completionTokens: 2, totalTokens: 5, isReported: true)
+        ),
+        Message(
+          role: Role.Assistant,
+          content: "Next turn ok",
+          finishReason: "stop",
+          usage: TokenUsage(promptTokens: 1, completionTokens: 1, totalTokens: 2, isReported: true)
+        )
+      ],
+      options: defaultGenerationOptions()
+    )
+    let agent = newAgent("TruncTool", provider, config = silentConfig())
+    agent.tools.register(Tool(
+      name: "calc",
+      description: "Add numbers for synthetic fixtures",
+      schema: %*{"type": "object"},
+      permissions: defaultSafePermissions(),
+      action: proc(args: JsonNode): Future[string] {.async.} =
+        inc toolRuns
+        return "42"
+    ))
+    let first = waitFor agent.runResult("Compute retention days.")
+    check first.status == rsPartial
+    check toolRuns == 0
+    # Truncated assistant must not retain pending toolCalls in session.
+    var pendingToolAssistant = false
+    for m in agent.memory.messages:
+      if m.role == Role.Assistant and m.toolCalls.len > 0:
+        pendingToolAssistant = true
+    check pendingToolAssistant == false
+
+    let second = waitFor agent.runResult("Continue.")
+    check second.status == rsCompleted
+    check second.text == "Next turn ok"
+    check toolRuns == 0
+    # History sent on the follow-up must not end with an unpaired tool call.
+    check provider.lastMessages.len > 0
+    let lastSent = provider.lastMessages[^1]
+    check not (lastSent.role == Role.Assistant and lastSent.toolCalls.len > 0)
+
+  test "SSE finish_reason=length propagates into Message.finishReason":
+    var accContent = ""
+    var accTools: seq[ToolCall] = @[]
+    var accUsage = TokenUsage()
+    var accFinish = ""
+    discard applyOpenAISseDelta(
+      """{"choices":[{"delta":{"content":"{\"ok\":"},"finish_reason":null}]}""",
+      accContent, accTools, accUsage, accFinish
+    )
+    discard applyOpenAISseDelta(
+      """{"choices":[{"delta":{"content":"true}"},"finish_reason":"length"}],"usage":{"prompt_tokens":2,"completion_tokens":2,"total_tokens":4}}""",
+      accContent, accTools, accUsage, accFinish
+    )
+    check accContent == """{"ok":true}"""
+    check accFinish == "length"
+    check accUsage.isReported
+    check accUsage.totalTokens == 4
+
+    let parsed = parseOpenAIChatResponse(parseJson("""{
+      "choices":[{"message":{"role":"assistant","content":"{\"ok\":true}"},"finish_reason":"length"}],
+      "usage":{"prompt_tokens":2,"completion_tokens":2,"total_tokens":4}
+    }"""))
+    check parsed.finishReason == "length"
+    check parsed.usage.isReported
+
+  test "runStructured rejects truncated JSON even when bytes parse":
+    type RetentionReport = object
+      days: int
+    let provider = ScriptedProvider(
+      replies: @[
+        Message(
+          role: Role.Assistant,
+          content: """{"days":30}""",
+          finishReason: "length",
+          usage: TokenUsage(promptTokens: 1, completionTokens: 1, totalTokens: 2, isReported: true)
+        )
+      ],
+      options: defaultGenerationOptions()
+    )
+    let agent = newAgent("StructTrunc", provider, config = silentConfig())
+    expect ValueError:
+      discard waitFor agent.runStructured(RetentionReport, "Return retention days as JSON.")
+
+  test "beforeInference block, max steps, indispensable budget, send registry, provider error":
+    # Hook deny — no provider send
+    block:
+      let provider = ScriptedProvider(
+        replies: @[Message(role: Role.Assistant, content: "should not run")],
+        options: defaultGenerationOptions()
+      )
+      let agent = newAgent("Blocked", provider, config = silentConfig())
+      agent.hooks.beforeInference = proc(a: Agent, messages: seq[Message]): Future[bool] {.async.} =
+        return false
+      let reply = waitFor agent.runResult("Blocked prompt")
+      check reply.status == rsBlocked
+      check reply.code == RunCodeInferenceBlocked
+      check provider.callIndex == 0
+      let term = terminalForRun(agent, reply.runId)
+      check term.isSome
+      check outcomeOf(term.get()) == "blocked"
+
+    # Max steps
+    block:
+      let provider = ScriptedProvider(
+        replies: @[
+          Message(role: Role.Assistant, content: "", toolCalls: @[
+            ToolCall(id: "t1", name: "noop", arguments: "{}")
+          ], finishReason: "tool_calls"),
+          Message(role: Role.Assistant, content: "", toolCalls: @[
+            ToolCall(id: "t2", name: "noop", arguments: "{}")
+          ], finishReason: "tool_calls")
+        ],
+        options: defaultGenerationOptions()
+      )
+      var cfg = silentConfig()
+      cfg.maxSteps = 2
+      let agent = newAgent("MaxSteps", provider, config = cfg)
+      agent.tools.register(Tool(
+        name: "noop",
+        description: "noop",
+        schema: newJObject(),
+        permissions: defaultSafePermissions(),
+        action: proc(args: JsonNode): Future[string] {.async.} = return "ok"
+      ))
+      let reply = waitFor agent.runResult("Loop")
+      check reply.status == rsSuspended
+      check reply.code == RunCodeMaxSteps
+      check provider.callIndex == 2
+      check "[Limit reached after 2 steps]" in reply.message
+      check "[Limit reached after 2 steps]" in runResultToLegacyString(reply)
+      let term = terminalForRun(agent, reply.runId)
+      check term.isSome
+      check outcomeOf(term.get()) == "suspended"
+      check codeOf(term.get()) == RunCodeMaxSteps
+
+    # Indispensable context exceeds budget
+    block:
+      let provider = ScriptedProvider(
+        replies: @[Message(role: Role.Assistant, content: "unreachable")],
+        maxCtx: 48,
+        options: defaultGenerationOptions()
+      )
+      var cfg = silentConfig()
+      cfg.maxContextTokens = 48
+      cfg.systemPrompt = "SYSTEM_DOC " & "retention-policy-diagnostic-fixture ".repeat(40)
+      cfg.contextBudget.reservedOutputTokens = 32
+      let agent = newAgent("OverBudget", provider, config = cfg)
+      let reply = waitFor agent.runResult("Read the document.")
+      check reply.status == rsSuspended
+      check reply.code == RunCodeIndispensableBudget or
+            reply.code == IndispensableContextExceedsBudgetCode
+      check provider.callIndex == 0
+      let term = terminalForRun(agent, reply.runId)
+      check term.isSome
+      check outcomeOf(term.get()) == "suspended"
+
+    # Provider send registry exhausted
+    block:
+      let provider = ScriptedProvider(
+        replies: @[
+          Message(role: Role.Assistant, content: "", toolCalls: @[
+            ToolCall(id: "t1", name: "noop", arguments: "{}")
+          ], finishReason: "tool_calls"),
+          Message(role: Role.Assistant, content: "should not send")
+        ],
+        options: defaultGenerationOptions()
+      )
+      var cfg = silentConfig()
+      cfg.maxProviderSends = 1
+      cfg.maxSteps = 5
+      let agent = newAgent("SendGuard", provider, config = cfg)
+      agent.tools.register(Tool(
+        name: "noop",
+        description: "noop",
+        schema: newJObject(),
+        permissions: defaultSafePermissions(),
+        action: proc(args: JsonNode): Future[string] {.async.} = return "ok"
+      ))
+      let reply = waitFor agent.runResult("Need two sends")
+      check reply.status == rsSuspended
+      check reply.code == RunCodeProviderSendExhausted
+      check provider.callIndex == 1
+      let term = terminalForRun(agent, reply.runId)
+      check term.isSome
+      check outcomeOf(term.get()) == "suspended"
+      check codeOf(term.get()) == RunCodeProviderSendExhausted
+
+    # Provider error
+    block:
+      let agent = newAgent(
+        "FailProv",
+        FailingProvider(options: defaultGenerationOptions()),
+        config = silentConfig()
+      )
+      let reply = waitFor agent.runResult("Ping")
+      check reply.status == rsFailed
+      check reply.code == RunCodeProviderError
+      check "unavailable" in reply.message
+      let term = terminalForRun(agent, reply.runId)
+      check term.isSome
+      check outcomeOf(term.get()) == "failed"
+      let legacyFail = waitFor agent.chat("x")
+      check legacyFail.startsWith("Error:")
+
+  test "plan+ReAct shares runId and accumulates usage; truncated plan skips ReAct":
+    block:
+      let provider = ScriptedProvider(
+        replies: @[
+          Message(
+            role: Role.Assistant,
+            content: "1. Read retention note\n2. Answer",
+            finishReason: "stop",
+            usage: TokenUsage(promptTokens: 5, completionTokens: 5, totalTokens: 10, isReported: true)
+          ),
+          Message(
+            role: Role.Assistant,
+            content: "Retention is 30 days.",
+            finishReason: "stop",
+            usage: TokenUsage(promptTokens: 7, completionTokens: 3, totalTokens: 10, isReported: true)
+          )
+        ],
+        options: defaultGenerationOptions()
+      )
+      var cfg = silentConfig()
+      let agent = newAgent("PlanOk", provider, config = cfg)
+      agent.executionMode = emPlanAndExecute
+      let reply = waitFor agent.runResult("What is the retention?")
+      check reply.status == rsCompleted
+      check reply.text == "Retention is 30 days."
+      check provider.callIndex == 2
+      check reply.usage.isReported
+      check reply.usage.totalTokens == 20
+      check reply.runId.len > 0
+      var planEvt = false
+      for ev in agent.journal.events:
+        if ev.kind == jekPlanGenerated and ev.runId == reply.runId:
+          planEvt = true
+        if ev.kind == jekRunCompleted and ev.runId == reply.runId:
+          check outcomeOf(ev) == "completed"
+      check planEvt
+
+    block:
+      let provider = ScriptedProvider(
+        replies: @[
+          Message(
+            role: Role.Assistant,
+            content: "1. Incomplete plan…",
+            finishReason: "length",
+            usage: TokenUsage(promptTokens: 2, completionTokens: 2, totalTokens: 4, isReported: true)
+          ),
+          Message(role: Role.Assistant, content: "should not run ReAct")
+        ],
+        options: defaultGenerationOptions()
+      )
+      let agent = newAgent("PlanTrunc", provider, config = silentConfig())
+      agent.executionMode = emPlanAndExecute
+      let reply = waitFor agent.runResult("Plan the diagnostic.")
+      check reply.status == rsPartial
+      check reply.code == RunCodeOutputTruncated
+      check provider.callIndex == 1
+      check reply.usage.totalTokens == 4
+
+  test "import nimagent exposes RunResult and legacy adapters stay compatible":
+    check compiles((
+      let r: RunResult = completedRun("ok", "run_1")
+      discard r.status
+    ))
+    let provider = ScriptedProvider(
+      replies: @[Message(role: Role.Assistant, content: "streamed ok", finishReason: "stop")],
+      options: defaultGenerationOptions()
+    )
+    let agent = newAgent("Compat", provider, config = silentConfig())
+    var chunks = 0
+    let streamed = waitFor agent.runStream(
+      "Hi",
+      proc(s: string): Future[void] {.async.} = inc chunks
+    )
+    check streamed == "streamed ok"
+    check chunks >= 1

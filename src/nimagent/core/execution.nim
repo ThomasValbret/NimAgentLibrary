@@ -23,7 +23,10 @@ import ../validation/json_schema
 import ./config
 import ./runtime
 import ./security
+import ./run_result
 import std/[strutils, tables, options]
+
+export run_result
 
 when NimAgentWithSecurity:
   import ../tools/permissions
@@ -528,30 +531,96 @@ proc prepareBudgetedInferenceContext(
 
   return built
 
-proc saveEndCheckpoint(agent: Agent, runId: string, step: int) =
+proc saveEndCheckpoint(agent: Agent, runId: string, step: int): string =
+  ## Persists an end-of-step checkpoint and returns its id (empty if unavailable).
   if agent.journal == nil or agent.session == nil:
-    return
+    return ""
   let lastEntryId = if agent.session.entries.len > 0: agent.session.entries[^1].messageId else: ""
   let lastManId = if agent.lastContextManifest.isSome: agent.lastContextManifest.get().manifestId else: ""
   let sumVer = if agent.session.latestSummary().isSome: agent.session.latestSummary().get().version else: 0
-  discard agent.journal.saveCheckpoint(
+  let cp = agent.journal.saveCheckpoint(
     runId = runId,
     step = step,
     lastEntryId = lastEntryId,
     lastManifestId = lastManId,
     summaryVersion = sumVer
   )
+  return cp.checkpointId
+
+proc emitTerminalRunEvent(
+  agent: Agent,
+  run: RunResult,
+  runStartMs: int64
+) =
+  if agent.journal == nil:
+    return
+  let attrs = %*{
+    "outcome": outcomeAttribute(run.status),
+    "code": run.code,
+    "status": outcomeAttribute(run.status)
+  }
+  let dur = max(0'i64, nowUnixMs() - runStartMs)
+  if run.status == rsFailed:
+    discard agent.journal.emitEvent(
+      kind = jekRunFailed,
+      runId = run.runId,
+      durationMs = dur,
+      usage = run.usage,
+      manifestId = run.manifestId,
+      message = run.message,
+      attributes = attrs
+    )
+  else:
+    discard agent.journal.emitEvent(
+      kind = jekRunCompleted,
+      runId = run.runId,
+      durationMs = dur,
+      usage = run.usage,
+      manifestId = run.manifestId,
+      message = (if run.message.len > 0: run.message else: run.text),
+      attributes = attrs
+    )
+
+proc latestCheckpointIdForRun(agent: Agent, runId: string): string =
+  if agent.journal == nil:
+    return ""
+  result = ""
+  for cp in agent.journal.checkpoints:
+    if cp.runId == runId:
+      result = cp.checkpointId
+
+proc finalizeRunResult(
+  agent: Agent,
+  run: var RunResult,
+  runStartMs: int64,
+  step: int
+): RunResult =
+  ## Attach a checkpoint that belongs to this run without duplicating mid-loop saves.
+  var cpId = latestCheckpointIdForRun(agent, run.runId)
+  if cpId.len == 0:
+    cpId = saveEndCheckpoint(agent, run.runId, step)
+  run.checkpointId = cpId
+  emitTerminalRunEvent(agent, run, runStartMs)
+  if agent.config.autoSaveMemory:
+    agent.memory.saveToDisk(agent.config.autoSavePath)
+  return run
 
 # ── 1. Direct Single-Shot Execution (`emDirect`) ──
 
-proc runDirect*(
+proc runDirectResult*(
   agent: Agent,
   prompt: string,
   images: seq[string] = @[]
-): Future[string] {.async.} =
-  ## Executes a single-pass LLM inference without exposing or looping over tools.
+): Future[RunResult] {.async.} =
+  ## Typed single-pass LLM inference without tool looping.
+  var runUsage = TokenUsage()
   if agent.provider == nil:
-    return "Error: No LLM provider configured (agent is in offline mode; use runProcedure / runTask or attach a provider)."
+    var missing = failedRun(
+      RunCodeProviderMissing,
+      "No LLM provider configured (agent is in offline mode; use runProcedure / runTask or attach a provider).",
+      runId = "run_0"
+    )
+    return missing
   agent.syncTracerConfig()
   let runStartMs = nowUnixMs()
   let runId = if agent.journal != nil: agent.journal.newRunId() else: "run_0"
@@ -567,24 +636,37 @@ proc runDirect*(
   let (ragPrompt, ragIds, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt)
   discard agent.session.appendMessage(userMsg(prompt, images))
 
+  let usageBeforeDirect = agent.totalUsage
   let built = await prepareBudgetedInferenceContext(
     agent, runId, step = 1, toolsSchema = nil,
     ragPrompt, ragIds, skillPrompt, skillNames
   )
+  runUsage = TokenUsage(
+    promptTokens: agent.totalUsage.promptTokens - usageBeforeDirect.promptTokens,
+    completionTokens: agent.totalUsage.completionTokens - usageBeforeDirect.completionTokens,
+    totalTokens: agent.totalUsage.totalTokens - usageBeforeDirect.totalTokens,
+    isReported: agent.totalUsage.isReported and (
+      agent.totalUsage.totalTokens != usageBeforeDirect.totalTokens or usageBeforeDirect.isReported)
+  )
+  if built.manifest.budgetFailureCode.len > 0:
+    var sus = suspendedRun(
+      built.manifest.budgetFailureCode,
+      "Indispensable context exceeds usable input budget (" &
+        $built.manifest.indispensableTokens & "/" & $built.manifest.usableInputBudget & ").",
+      runId = runId,
+      manifestId = built.manifest.manifestId
+    )
+    return finalizeRunResult(agent, sus, runStartMs, 1)
 
   if agent.hooks.beforeInference != nil:
     let shouldContinue = await agent.hooks.beforeInference(agent, built.messages)
     if not shouldContinue:
-      saveEndCheckpoint(agent, runId, 1)
-      if agent.journal != nil:
-        discard agent.journal.emitEvent(
-          kind = jekRunCompleted,
-          runId = runId,
-          durationMs = max(0'i64, nowUnixMs() - runStartMs),
-          manifestId = built.manifest.manifestId,
-          message = "Inference blocked by hook"
-        )
-      return ""
+      var blocked = blockedRun(
+        runId = runId,
+        manifestId = built.manifest.manifestId,
+        usage = runUsage
+      )
+      return finalizeRunResult(agent, blocked, runStartMs, 1)
 
   let infActId = if agent.journal != nil: agent.journal.newActionId("inf") else: "inf_1"
   let infStartMs = nowUnixMs()
@@ -605,6 +687,7 @@ proc runDirect*(
       forceJson = agent.forceJson
     )
     agent.totalUsage += response.usage
+    runUsage += response.usage
   except StorageError:
     raise
   except CatchableError as e:
@@ -618,15 +701,16 @@ proc runDirect*(
         manifestId = built.manifest.manifestId,
         message = e.msg
       )
-      discard agent.journal.emitEvent(
-        kind = jekRunFailed,
-        runId = runId,
-        durationMs = max(0'i64, nowUnixMs() - runStartMs),
-        message = e.msg
-      )
     if agent.hooks.onError != nil:
       await agent.hooks.onError(agent, e)
-    return "Error: " & e.msg
+    var failed = failedRun(
+      RunCodeProviderError,
+      e.msg,
+      runId = runId,
+      manifestId = built.manifest.manifestId,
+      usage = runUsage
+    )
+    return finalizeRunResult(agent, failed, runStartMs, 1)
 
   let infDur = max(0'i64, nowUnixMs() - infStartMs)
   if agent.journal != nil:
@@ -643,43 +727,74 @@ proc runDirect*(
   if agent.hooks.afterInference != nil:
     await agent.hooks.afterInference(agent, response)
 
+  if isTruncatedFinishReason(response.finishReason):
+    # Truncation: keep text, do not treat as tool turn (direct has no tools).
+    discard agent.session.appendMessage(Message(
+      role: response.role,
+      content: response.content,
+      images: response.images,
+      usage: response.usage,
+      finishReason: response.finishReason
+    ))
+    if agent.hooks.onCycleEnd != nil:
+      await agent.hooks.onCycleEnd(agent, 1, response.content)
+    var part = partialRun(
+      response.content,
+      runId = runId,
+      manifestId = built.manifest.manifestId,
+      usage = runUsage
+    )
+    return finalizeRunResult(agent, part, runStartMs, 1)
+
   discard agent.session.appendMessage(response)
   let finalResponse = response.content
 
   if agent.hooks.onCycleEnd != nil:
     await agent.hooks.onCycleEnd(agent, 1, finalResponse)
 
-  if agent.config.autoSaveMemory:
-    agent.memory.saveToDisk(agent.config.autoSavePath)
+  var ok = completedRun(
+    finalResponse,
+    runId = runId,
+    manifestId = built.manifest.manifestId,
+    usage = runUsage
+  )
+  return finalizeRunResult(agent, ok, runStartMs, 1)
 
-  saveEndCheckpoint(agent, runId, 1)
-  if agent.journal != nil:
-    discard agent.journal.emitEvent(
-      kind = jekRunCompleted,
-      runId = runId,
-      durationMs = max(0'i64, nowUnixMs() - runStartMs),
-      manifestId = built.manifest.manifestId,
-      message = finalResponse
-    )
-
-  return finalResponse
+proc runDirect*(
+  agent: Agent,
+  prompt: string,
+  images: seq[string] = @[]
+): Future[string] {.async.} =
+  ## Executes a single-pass LLM inference without exposing or looping over tools.
+  let r = await runDirectResult(agent, prompt, images)
+  return runResultToLegacyString(r)
 
 # ── 2. Core ReAct Loop (`emReAct` & `emStream`) ──
 
-proc runReActLoop*(
+proc runReActLoopResult*(
   agent: Agent,
   prompt: string,
   images: seq[string],
   streaming: bool,
-  onChunk: StreamCallback
-): Future[string] {.async.} =
+  onChunk: StreamCallback,
+  existingRunId: string = "",
+  priorUsage: TokenUsage = TokenUsage(),
+  priorProviderSends: int = 0
+): Future[RunResult] {.async.} =
+  var runUsage = priorUsage
   if agent.provider == nil:
-    return "Error: No LLM provider configured (agent is in offline mode; use runProcedure / runTask or attach a provider)."
+    return failedRun(
+      RunCodeProviderMissing,
+      "No LLM provider configured (agent is in offline mode; use runProcedure / runTask or attach a provider).",
+      runId = (if existingRunId.len > 0: existingRunId else: "run_0")
+    )
   agent.syncTracerConfig()
   let runStartMs = nowUnixMs()
-  let runId = if agent.journal != nil: agent.journal.newRunId() else: "run_0"
+  let runId = if existingRunId.len > 0: existingRunId
+              elif agent.journal != nil: agent.journal.newRunId()
+              else: "run_0"
 
-  if agent.journal != nil:
+  if existingRunId.len == 0 and agent.journal != nil:
     discard agent.journal.emitEvent(
       kind = jekRunStarted,
       runId = runId,
@@ -693,20 +808,59 @@ proc runReActLoop*(
   var isDone = false
   var steps = 0
   var finalResponse = ""
+  var lastManifestId = ""
+  var providerSends = priorProviderSends
+  var blockedByHook = false
 
   while not isDone and (agent.config.maxSteps <= 0 or steps < agent.config.maxSteps):
     steps += 1
 
     let toolsSchema = getEffectiveToolsSchema(agent)
+    let usageBeforeStep = agent.totalUsage
     let built = await prepareBudgetedInferenceContext(
       agent, runId, step = steps, toolsSchema = toolsSchema,
       ragPrompt, ragIds, skillPrompt, skillNames
     )
+    runUsage += TokenUsage(
+      promptTokens: agent.totalUsage.promptTokens - usageBeforeStep.promptTokens,
+      completionTokens: agent.totalUsage.completionTokens - usageBeforeStep.completionTokens,
+      totalTokens: agent.totalUsage.totalTokens - usageBeforeStep.totalTokens,
+      isReported: agent.totalUsage.isReported
+    )
+    lastManifestId = built.manifest.manifestId
+
+    if built.manifest.budgetFailureCode.len > 0:
+      var sus = suspendedRun(
+        built.manifest.budgetFailureCode,
+        "Indispensable context exceeds usable input budget (" &
+          $built.manifest.indispensableTokens & "/" & $built.manifest.usableInputBudget & ").",
+        runId = runId,
+        text = finalResponse,
+        manifestId = built.manifest.manifestId,
+        usage = runUsage
+      )
+      return finalizeRunResult(agent, sus, runStartMs, steps)
+
+    if agent.config.maxProviderSends > 0 and providerSends >= agent.config.maxProviderSends:
+      var exh = suspendedRun(
+        RunCodeProviderSendExhausted,
+        "Provider send registry exhausted (" & $providerSends & "/" &
+          $agent.config.maxProviderSends & ").",
+        runId = runId,
+        text = finalResponse,
+        manifestId = built.manifest.manifestId,
+        usage = runUsage
+      )
+      return finalizeRunResult(agent, exh, runStartMs, steps)
 
     if agent.hooks.beforeInference != nil:
       let shouldContinue = await agent.hooks.beforeInference(agent, built.messages)
       if not shouldContinue:
+        blockedByHook = true
         break
+
+    # Reserve the provider send before the network call (crash-safe count).
+    inc providerSends
 
     let infActId = if agent.journal != nil: agent.journal.newActionId("inf") else: "inf_" & $steps
     let infStartMs = nowUnixMs()
@@ -716,7 +870,8 @@ proc runReActLoop*(
         runId = runId,
         actionId = infActId,
         manifestId = built.manifest.manifestId,
-        message = "ReAct inference step " & $steps
+        message = "ReAct inference step " & $steps,
+        attributes = %*{"providerSend": providerSends}
       )
 
     var response: Message
@@ -735,6 +890,7 @@ proc runReActLoop*(
           forceJson = agent.forceJson
         )
       agent.totalUsage += response.usage
+      runUsage += response.usage
     except StorageError:
       raise
     except CatchableError as e:
@@ -748,15 +904,17 @@ proc runReActLoop*(
           manifestId = built.manifest.manifestId,
           message = e.msg
         )
-        discard agent.journal.emitEvent(
-          kind = jekRunFailed,
-          runId = runId,
-          durationMs = max(0'i64, nowUnixMs() - runStartMs),
-          message = e.msg
-        )
       if agent.hooks.onError != nil:
         await agent.hooks.onError(agent, e)
-      return "Error: " & e.msg
+      var failed = failedRun(
+        RunCodeProviderError,
+        e.msg,
+        runId = runId,
+        text = finalResponse,
+        manifestId = built.manifest.manifestId,
+        usage = runUsage
+      )
+      return finalizeRunResult(agent, failed, runStartMs, steps)
 
     let infDur = max(0'i64, nowUnixMs() - infStartMs)
     var traceSummary = response.content
@@ -771,11 +929,33 @@ proc runReActLoop*(
         durationMs = infDur,
         usage = response.usage,
         manifestId = built.manifest.manifestId,
-        message = traceSummary
+        message = traceSummary,
+        attributes = %*{"finishReason": response.finishReason}
       )
 
     if agent.hooks.afterInference != nil:
       await agent.hooks.afterInference(agent, response)
+
+    # Truncation must be handled before any tool effect.
+    if isTruncatedFinishReason(response.finishReason):
+      let safeMsg = Message(
+        role: Role.Assistant,
+        content: response.content,
+        images: response.images,
+        usage: response.usage,
+        finishReason: response.finishReason
+      )
+      discard agent.session.appendMessage(safeMsg)
+      finalResponse = response.content
+      if agent.hooks.onCycleEnd != nil:
+        await agent.hooks.onCycleEnd(agent, steps, finalResponse)
+      var part = partialRun(
+        finalResponse,
+        runId = runId,
+        manifestId = built.manifest.manifestId,
+        usage = runUsage
+      )
+      return finalizeRunResult(agent, part, runStartMs, steps)
 
     if response.toolCalls.len > 0:
       discard agent.session.appendMessage(response)
@@ -796,40 +976,76 @@ proc runReActLoop*(
       finalResponse = response.content
       isDone = true
 
-    saveEndCheckpoint(agent, runId, steps)
+    discard saveEndCheckpoint(agent, runId, steps)
 
     if agent.hooks.onCycleEnd != nil:
       await agent.hooks.onCycleEnd(agent, steps, finalResponse)
 
-  if not isDone and agent.config.maxSteps > 0 and steps >= agent.config.maxSteps:
-    finalResponse = "[Limit reached after " & $steps & " steps] " & finalResponse
-
-  if agent.config.autoSaveMemory:
-    agent.memory.saveToDisk(agent.config.autoSavePath)
-
-  if agent.journal != nil:
-    discard agent.journal.emitEvent(
-      kind = jekRunCompleted,
+  if blockedByHook:
+    var blocked = blockedRun(
       runId = runId,
-      durationMs = max(0'i64, nowUnixMs() - runStartMs),
-      message = finalResponse
+      manifestId = lastManifestId,
+      usage = runUsage
     )
+    return finalizeRunResult(agent, blocked, runStartMs, steps)
 
-  return finalResponse
+  if not isDone and agent.config.maxSteps > 0 and steps >= agent.config.maxSteps:
+    let limitMsg = "[Limit reached after " & $steps & " steps] " & finalResponse
+    var sus = suspendedRun(
+      RunCodeMaxSteps,
+      limitMsg,
+      runId = runId,
+      text = finalResponse,
+      manifestId = lastManifestId,
+      usage = runUsage
+    )
+    return finalizeRunResult(agent, sus, runStartMs, steps)
+
+  var ok = completedRun(
+    finalResponse,
+    runId = runId,
+    manifestId = lastManifestId,
+    usage = runUsage
+  )
+  return finalizeRunResult(agent, ok, runStartMs, steps)
+
+proc runReActLoop*(
+  agent: Agent,
+  prompt: string,
+  images: seq[string],
+  streaming: bool,
+  onChunk: StreamCallback
+): Future[string] {.async.} =
+  let r = await runReActLoopResult(agent, prompt, images, streaming, onChunk)
+  return runResultToLegacyString(r)
 
 # ── 3. Plan-and-Execute Strategy (`emPlanAndExecute`) ──
 
-proc runPlanAndExecute*(
+proc runPlanAndExecuteResult*(
   agent: Agent,
   prompt: string,
   images: seq[string] = @[]
-): Future[string] {.async.} =
-  ## Two-phase execution:
-  ## 1) Generates a concise step-by-step action plan aware of registered tools.
-  ## 2) Executes the plan via the ReAct loop to produce the final answer.
+): Future[RunResult] {.async.} =
+  ## Two-phase execution with a shared `runId`. Truncated/failed planning skips ReAct.
+  var runUsage = TokenUsage()
   if agent.provider == nil:
-    return "Error: No LLM provider configured (agent is in offline mode; use runProcedure / runTask or attach a provider)."
+    return failedRun(
+      RunCodeProviderMissing,
+      "No LLM provider configured (agent is in offline mode; use runProcedure / runTask or attach a provider).",
+      runId = "run_0"
+    )
   agent.syncTracerConfig()
+  let runStartMs = nowUnixMs()
+  let runId = if agent.journal != nil: agent.journal.newRunId() else: "run_0"
+
+  if agent.journal != nil:
+    discard agent.journal.emitEvent(
+      kind = jekRunStarted,
+      runId = runId,
+      message = prompt,
+      attributes = %*{"mode": "emPlanAndExecute", "model": agent.config.model}
+    )
+
   var availableTools: seq[string] = @[]
   if agent.tools != nil:
     for tName in agent.tools.tools.keys:
@@ -847,27 +1063,41 @@ proc runPlanAndExecute*(
   ]
 
   var planText = ""
+  var planMsg: Message
   try:
-    let planMsg = await agent.provider.generate(planningContext, toolsSchema = nil, forceJson = false)
+    planMsg = await agent.provider.generate(planningContext, toolsSchema = nil, forceJson = false)
     agent.totalUsage += planMsg.usage
+    runUsage += planMsg.usage
     planText = planMsg.content.strip()
     if agent.journal != nil:
       discard agent.journal.emitEvent(
         kind = jekPlanGenerated,
+        runId = runId,
         usage = planMsg.usage,
-        message = planText
+        message = planText,
+        attributes = %*{"finishReason": planMsg.finishReason}
       )
   except StorageError:
     raise
   except CatchableError as e:
-    if agent.journal != nil:
-      discard agent.journal.emitEvent(
-        kind = jekRunFailed,
-        message = "Planning phase failed: " & e.msg
-      )
     if agent.hooks.onError != nil:
       await agent.hooks.onError(agent, e)
-    return "Error: " & e.msg
+    var failed = failedRun(
+      RunCodeProviderError,
+      "Planning phase failed: " & e.msg,
+      runId = runId,
+      usage = runUsage
+    )
+    return finalizeRunResult(agent, failed, runStartMs, 0)
+
+  if isTruncatedFinishReason(planMsg.finishReason):
+    var part = partialRun(
+      planText,
+      runId = runId,
+      usage = runUsage,
+      message = "Planning output truncated; ReAct phase skipped."
+    )
+    return finalizeRunResult(agent, part, runStartMs, 0)
 
   let guidedPrompt =
     if planText.len > 0:
@@ -875,9 +1105,51 @@ proc runPlanAndExecute*(
     else:
       prompt
 
-  return await runReActLoop(agent, guidedPrompt, images, streaming = false, onChunk = nil)
+  # ReAct continues under the same runId; planning already consumed one provider send.
+  return await runReActLoopResult(
+    agent, guidedPrompt, images,
+    streaming = false, onChunk = nil,
+    existingRunId = runId,
+    priorUsage = runUsage,
+    priorProviderSends = 1
+  )
+
+proc runPlanAndExecute*(
+  agent: Agent,
+  prompt: string,
+  images: seq[string] = @[]
+): Future[string] {.async.} =
+  let r = await runPlanAndExecuteResult(agent, prompt, images)
+  return runResultToLegacyString(r)
 
 # ── Unified Execution Dispatcher & Public Entry Points ──
+
+proc executeResult*(
+  agent: Agent,
+  prompt: string,
+  mode: ExecutionMode,
+  images: seq[string] = @[],
+  onChunk: StreamCallback = nil
+): Future[RunResult] {.async.} =
+  case mode
+  of emReAct:
+    return await runReActLoopResult(agent, prompt, images, streaming = false, onChunk = nil)
+  of emDirect:
+    return await runDirectResult(agent, prompt, images)
+  of emPlanAndExecute:
+    return await runPlanAndExecuteResult(agent, prompt, images)
+  of emStream:
+    return await runReActLoopResult(agent, prompt, images, streaming = true, onChunk = onChunk)
+  of emStructured:
+    let prevForce = agent.forceJson
+    agent.forceJson = true
+    try:
+      let structuredOut = await runReActLoopResult(agent, prompt, images, streaming = false, onChunk = nil)
+      agent.forceJson = prevForce
+      return structuredOut
+    except Exception:
+      agent.forceJson = prevForce
+      raise
 
 proc execute*(
   agent: Agent,
@@ -887,29 +1159,24 @@ proc execute*(
   onChunk: StreamCallback = nil
 ): Future[string] {.async.} =
   ## Executes `prompt` using the specified `ExecutionMode`.
-  case mode
-  of emReAct:
-    return await runReActLoop(agent, prompt, images, streaming = false, onChunk = nil)
-  of emDirect:
-    return await runDirect(agent, prompt, images)
-  of emPlanAndExecute:
-    return await runPlanAndExecute(agent, prompt, images)
-  of emStream:
-    return await runReActLoop(agent, prompt, images, streaming = true, onChunk = onChunk)
-  of emStructured:
-    let prevForce = agent.forceJson
-    agent.forceJson = true
-    try:
-      let structuredOut = await runReActLoop(agent, prompt, images, streaming = false, onChunk = nil)
-      agent.forceJson = prevForce
-      return structuredOut
-    except Exception:
-      agent.forceJson = prevForce
-      raise
+  let r = await executeResult(agent, prompt, mode, images, onChunk)
+  return runResultToLegacyString(r)
+
+proc runResult*(
+  agent: Agent,
+  prompt: string,
+  images: seq[string] = @[],
+  onChunk: StreamCallback = nil
+): Future[RunResult] {.async.} =
+  ## Typed execution entry point using `agent.executionMode` (or stream when `onChunk` is set).
+  if onChunk != nil:
+    return await executeResult(agent, prompt, emStream, images, onChunk)
+  return await executeResult(agent, prompt, agent.executionMode, images, nil)
 
 proc run*(agent: Agent, prompt: string, images: seq[string] = @[]): Future[string] {.async.} =
   ## Executes a complete agent cycle according to `agent.executionMode` (`emReAct` by default).
-  return await execute(agent, prompt, agent.executionMode, images)
+  let r = await runResult(agent, prompt, images)
+  return runResultToLegacyString(r)
 
 proc runStream*(
   agent: Agent,
@@ -918,7 +1185,8 @@ proc runStream*(
   images: seq[string] = @[]
 ): Future[string] {.async.} =
   ## Executes a complete ReAct cycle while streaming incremental text tokens to `onChunk`.
-  return await runReActLoop(agent, prompt, images, streaming = true, onChunk = onChunk)
+  let r = await runReActLoopResult(agent, prompt, images, streaming = true, onChunk = onChunk)
+  return runResultToLegacyString(r)
 
 proc chat*(agent: Agent, prompt: string, images: seq[string] = @[]): Future[string] {.async.} =
   ## Conversational alias for `run`.
@@ -950,7 +1218,7 @@ proc runStructuredRaw*(
   agent.provider.options.responseSchema = targetSchema
   agent.forceJson = true
   try:
-    let structuredRes = await runReActLoop(
+    let structuredRes = await runReActLoopResult(
       agent,
       prompt & "\n\nRespond strictly with valid JSON matching this schema:\n" & $targetSchema,
       images = images,
@@ -959,7 +1227,11 @@ proc runStructuredRaw*(
     )
     agent.provider.options.responseSchema = prevSchema
     agent.forceJson = prevForceJson
-    return structuredRes
+    if structuredRes.status == rsPartial:
+      raise newException(ValueError, "Structured output truncated (finish_reason=length)")
+    if structuredRes.status != rsCompleted:
+      raise newException(ValueError, runResultToLegacyString(structuredRes))
+    return structuredRes.text
   except Exception:
     agent.provider.options.responseSchema = prevSchema
     agent.forceJson = prevForceJson
@@ -972,6 +1244,7 @@ proc runStructured*[T](
 ): Future[T] =
   ## Executes the agent with a strict JSON Schema generated at compile time from `T`,
   ## validates the resulting JSON against the schema, and deserializes it into `T`.
+  ## Truncated provider output is rejected even when the bytes form valid JSON.
   let targetSchema = schemaForType[T]()
   proc stepImpl(): Future[T] {.async.} =
     let rawReply = await runStructuredRaw(agent, prompt, targetSchema, images)

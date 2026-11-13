@@ -134,7 +134,9 @@ proc parseOpenAIUsage*(jsonResp: JsonNode): TokenUsage =
     let pTok = if u.hasKey("prompt_tokens"): u["prompt_tokens"].getInt() else: 0
     let cTok = if u.hasKey("completion_tokens"): u["completion_tokens"].getInt() else: 0
     let tTok = if u.hasKey("total_tokens"): u["total_tokens"].getInt() else: pTok + cTok
-    return TokenUsage(promptTokens: pTok, completionTokens: cTok, totalTokens: tTok)
+    return TokenUsage(
+      promptTokens: pTok, completionTokens: cTok, totalTokens: tTok, isReported: true
+    )
 
 proc extractToolArgString*(argNode: JsonNode): string =
   ## Safely extracts tool arguments whether the server returned a JSON string (OpenAI spec)
@@ -176,22 +178,29 @@ proc applyOpenAISseDelta*(
   payload: string,
   accContent: var string,
   accTools: var seq[ToolCall],
-  accUsage: var TokenUsage
+  accUsage: var TokenUsage,
+  accFinishReason: var string
 ): string =
   ## Parses one SSE `data:` JSON payload, updates accumulators, and returns any text delta.
+  ## Propagates the latest non-empty `finish_reason` from choices (including the terminal event).
   result = ""
   if payload.len == 0 or payload == "[DONE]":
     return
 
   let ev = parseJson(payload)
   let u = parseOpenAIUsage(ev)
-  if u.totalTokens > 0:
+  if u.isReported:
     accUsage = u
 
   if not ev.hasKey("choices") or ev["choices"].kind != JArray or ev["choices"].len == 0:
     return
 
   let choice = ev["choices"][0]
+  if choice.hasKey("finish_reason") and choice["finish_reason"].kind == JString:
+    let fr = choice["finish_reason"].getStr()
+    if fr.len > 0:
+      accFinishReason = fr
+
   if not choice.hasKey("delta") or choice["delta"].kind != JObject:
     return
 
@@ -216,6 +225,16 @@ proc applyOpenAISseDelta*(
           accTools[idx].name.add(fn["name"].getStr())
         if fn.hasKey("arguments") and fn["arguments"].kind == JString:
           accTools[idx].arguments.add(fn["arguments"].getStr())
+
+proc applyOpenAISseDelta*(
+  payload: string,
+  accContent: var string,
+  accTools: var seq[ToolCall],
+  accUsage: var TokenUsage
+): string =
+  ## Backward-compatible overload (finish reason discarded).
+  var ignored = ""
+  result = applyOpenAISseDelta(payload, accContent, accTools, accUsage, ignored)
 
 # =============================================================================
 # Network Methods
@@ -272,9 +291,10 @@ method generateStream*(
   var accContent = ""
   var accTools: seq[ToolCall] = @[]
   var accUsage = TokenUsage()
+  var accFinishReason = ""
 
   proc handleEvent(dataPayload: string): Future[void] {.async.} =
-    let textDelta = applyOpenAISseDelta(dataPayload, accContent, accTools, accUsage)
+    let textDelta = applyOpenAISseDelta(dataPayload, accContent, accTools, accUsage, accFinishReason)
     if textDelta.len > 0 and onChunk != nil:
       await onChunk(textDelta)
 
@@ -293,7 +313,8 @@ method generateStream*(
     role: Role.Assistant,
     content: accContent,
     toolCalls: accTools,
-    usage: accUsage
+    usage: accUsage,
+    finishReason: accFinishReason
   )
 
 method getEmbedding*(provider: OpenAIProvider, text: string): Future[seq[float]] {.async.} =
