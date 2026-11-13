@@ -31,7 +31,8 @@ type
   AgentConfig* = object
     maxSteps*: int
     maxContextTokens*: int          ## 0 = auto-query provider
-    maxProviderSends*: int          ## Per-run provider POST/generate ceiling; 0 = unlimited
+    maxProviderSends*: int          ## Per-run `generate`/`generateStream` call ceiling; 0 = unlimited
+    maxProviderPosts*: int          ## Shared durable HTTP POST ceiling (`ProviderSendRegistry`); 0 = unlimited
     enableTracing*: bool
     compactEvery*: int              ## Legacy hint; compaction is now budget-driven before inference
     systemPrompt*: string
@@ -69,6 +70,7 @@ proc defaultConfig*(): AgentConfig =
     maxSteps: 10,
     maxContextTokens: 0,
     maxProviderSends: 0,
+    maxProviderPosts: 0,
     enableTracing: true,
     compactEvery: 10,
     systemPrompt: "You are a helpful AI assistant.",

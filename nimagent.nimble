@@ -30,6 +30,7 @@ task test, "Run all unit and integration tests":
     "test_agent",
     "test_react",
     "test_run_result",
+    "test_runtime_invariants",
     "test_end_to_end",
     "test_phase3_features",
     "test_core_and_cli",

@@ -3,10 +3,11 @@
 
 import ../utils/async_compat
 import ../utils/json_compat
+import ../utils/provider_send_registry
 import ../messages
 import std/options
 
-export options
+export options, provider_send_registry
 
 when defined(useChronos):
   type StreamCallback* = proc(chunk: string): Future[void] {.closure, gcsafe.}
@@ -26,6 +27,7 @@ type
 
   LLMProvider* = ref object of RootObj
     options*: GenerationOptions
+    sendRegistry*: ProviderSendRegistry ## Shared durable POST ceiling (nil = unlimited)
 
 var gProviderInstantiationCount {.threadvar.}: int
 

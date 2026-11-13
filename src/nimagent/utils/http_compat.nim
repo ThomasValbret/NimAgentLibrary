@@ -5,7 +5,10 @@
 ## parsing over std/httpclient (default) or Chronos (-d:useChronos).
 
 import ./async_compat
+import ./provider_send_registry
 import std/strutils
+
+export provider_send_registry
 
 type
   HttpCompatResponse* = object
@@ -262,18 +265,41 @@ proc postWithRetry*(
   headers: seq[(string, string)] = newJsonHeaders(),
   timeoutMs: int = 60_000,
   maxRetries: int = 2,
-  baseBackoffMs: int = 500
+  baseBackoffMs: int = 500,
+  sendRegistry: ProviderSendRegistry = nil,
+  sendId: string = ""
 ): Future[HttpCompatResponse] {.async.} =
   ## Executes an HTTP POST with exponential backoff on network errors and 429/5xx codes.
+  ## When `sendRegistry` is set, every real POST consumes a durable reservation:
+  ## attempt 0 uses `sendId`; subsequent retries use `sendId#rN` and stop without
+  ## posting when the shared ceiling is exhausted (reservation from prior attempts kept).
   let attempts = max(1, maxRetries + 1)
   var lastException: ref CatchableError = nil
+  var lastResp: HttpCompatResponse
+  var haveResp = false
+  let baseId = if sendId.len > 0: sendId else: (if sendRegistry != nil: newProviderSendId() else: "")
 
   for attempt in 0 ..< attempts:
+    if sendRegistry != nil and baseId.len > 0:
+      let attemptId = if attempt == 0: baseId else: baseId & "#r" & $attempt
+      let reserved = tryReservePost(sendRegistry, attemptId)
+      if reserved == psrExhausted or reserved == psrAlreadyReserved:
+        if haveResp:
+          return lastResp
+        var err = newException(ProviderSendExhaustedError,
+          "Provider send registry refused POST for '" & attemptId & "' (" & $reserved & ").")
+        err.sendId = attemptId
+        raise err
     try:
       let resp = await client.post(url, body, headers, timeoutMs)
+      lastResp = resp
+      haveResp = true
       if resp.is2xx or not isRetryableHttpCode(resp.code) or attempt == attempts - 1:
         return resp
+    except ProviderSendExhaustedError:
+      raise
     except CatchableError as e:
+      # Timeout / network error: reservation for this attemptId stays consumed.
       lastException = e
       if attempt == attempts - 1:
         raise e
@@ -283,6 +309,8 @@ proc postWithRetry*(
 
   if lastException != nil:
     raise lastException
+  if haveResp:
+    return lastResp
   raiseNetworkError("HTTP POST failed after " & $attempts & " attempts: " & url)
 
 proc getWithRetry*(

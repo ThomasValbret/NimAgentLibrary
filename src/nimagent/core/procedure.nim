@@ -1519,11 +1519,10 @@ proc validateAndLoadCheckpoint*(
       "Token budget mismatch: promptTokens (" & $promptTokens & ") + completionTokens (" &
       $completionTokens & ") != totalTokens (" & $totalTokens & ")."
     )
-  if maxTotalTokens > 0 and totalTokens > maxTotalTokens:
-    raiseCheckpointError(
-      ckInconsistentState,
-      "Token budget exceeded in checkpoint (totalTokens=" & $totalTokens & ", maxTotalTokens=" & $maxTotalTokens & ")."
-    )
+  # A *consistent* overrun (totalTokens > maxTotalTokens) remains importable so the
+  # observed usage stays visible across process boundaries. Resume must not grant a
+  # fresh provider call when already over ceiling (enforced by the task runtime).
+  # Incoherent counters above still raise ckInconsistentState.
   if inferencesUsed == 0 and totalTokens > 0:
     raiseCheckpointError(
       ckInconsistentState,

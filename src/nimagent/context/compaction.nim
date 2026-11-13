@@ -121,15 +121,26 @@ proc deduplicateRepeatedLines(text: string): string =
     outLines.add("  ...[repeated " & $repeatCount & " more times]...")
   return outLines.join("\n")
 
-proc formatBoundedSummaryInput(
+type
+  BoundedSummaryInput* = object
+    text*: string
+    coveredMessageIds*: seq[string] ## Only messages fully included (never clipped/omitted)
+    coveredTurnIds*: seq[int]
+
+proc formatBoundedSummaryInput*(
   provider: LLMProvider,
   session: Session,
   turnsToSummarize: seq[TurnSlice],
   maxTokens: int
-): string =
+): BoundedSummaryInput =
+  ## Builds compaction input and records coverage *only* for turns whose full text
+  ## fitted the bound. A clipped turn (and everything after) stays uncovered so
+  ## later context selection can still see those messages.
   let safeMaxTokens = max(64, maxTokens)
   var parts: seq[string] = @[]
   var usedTokens = 0
+  var coveredMsgs: seq[string] = @[]
+  var coveredTurns: seq[int] = @[]
 
   let priorOpt = session.latestSummary()
   if priorOpt.isSome:
@@ -165,15 +176,23 @@ proc formatBoundedSummaryInput(
     if usedTokens + blockTokens <= safeMaxTokens:
       parts.add(blockText)
       usedTokens += blockTokens
+      coveredTurns.add(t.turnId)
+      for mid in t.messageIds:
+        coveredMsgs.add(mid)
     else:
       let remainingTokens = safeMaxTokens - usedTokens
       if remainingTokens > 24:
         let charCap = remainingTokens * 4
         let clipped = blockText[0 ..< min(blockText.len, charCap)] & "\n...[compaction input bounded]..."
         parts.add(clipped)
+        # Clipped turn is NOT covered — requirement at end of a long message stays selectable.
       break
 
-  return parts.join("\n\n")
+  return BoundedSummaryInput(
+    text: parts.join("\n\n"),
+    coveredMessageIds: coveredMsgs,
+    coveredTurnIds: coveredTurns
+  )
 
 proc maybeCompactSession*(
   session: Session,
@@ -254,15 +273,17 @@ proc maybeCompactSession*(
     return CompactionOutcome(triggered: false)
 
   let turnsToSummarize = uncoveredCompleted[0 ..< summarizeCount]
-  var newCoveredMsgIds: seq[string] = @[]
-  var newCoveredTurnIds: seq[int] = @[]
-  for t in turnsToSummarize:
-    newCoveredTurnIds.add(t.turnId)
-    for mid in t.messageIds:
-      newCoveredMsgIds.add(mid)
 
   let inputCap = min(cfg.maxCompactionInputTokens, max(96, usableBudget))
-  let boundedTranscript = formatBoundedSummaryInput(provider, session, turnsToSummarize, inputCap)
+  let bounded = formatBoundedSummaryInput(provider, session, turnsToSummarize, inputCap)
+  if bounded.coveredMessageIds.len == 0:
+    # Nothing fully received — do not record a summary that would falsely cover omitted turns.
+    return CompactionOutcome(
+      triggered: true,
+      succeeded: false,
+      fallbackUsed: true,
+      error: "Compaction input bound omitted all candidate turns; coverage unchanged"
+    )
 
   let summaryMessages = @[
     systemMsg(
@@ -270,7 +291,7 @@ proc maybeCompactSession*(
       "Objective, Constraints, Decisions, Key Outcomes, Open Questions. " &
       "Preserve exact identifiers, file paths, artifactIds, and explicit denials verbatim."
     ),
-    userMsg(boundedTranscript)
+    userMsg(bounded.text)
   ]
 
   let prevSchema = provider.options.responseSchema
@@ -292,8 +313,8 @@ proc maybeCompactSession*(
     else:
       let rec = session.recordSummary(
         content = summaryText,
-        coveredMessageIds = newCoveredMsgIds,
-        coveredTurnIds = newCoveredTurnIds,
+        coveredMessageIds = bounded.coveredMessageIds,
+        coveredTurnIds = bounded.coveredTurnIds,
         usage = resp.usage
       )
       outcome = CompactionOutcome(

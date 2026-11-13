@@ -249,7 +249,9 @@ method generate*(
     $body,
     headers = provider.anthropicHeaders(),
     timeoutMs = opts.timeoutMs,
-    maxRetries = opts.maxRetries
+    maxRetries = opts.maxRetries,
+    sendRegistry = provider.sendRegistry,
+    sendId = newProviderSendId("anth")
   )
 
   if response.is2xx:

@@ -690,6 +690,26 @@ proc runDirectResult*(
     runUsage += response.usage
   except StorageError:
     raise
+  except ProviderSendExhaustedError as e:
+    let infDur = max(0'i64, nowUnixMs() - infStartMs)
+    if agent.journal != nil:
+      discard agent.journal.emitEvent(
+        kind = jekInferenceFailed,
+        runId = runId,
+        actionId = infActId,
+        durationMs = infDur,
+        manifestId = built.manifest.manifestId,
+        message = e.msg,
+        attributes = %*{"code": RunCodeProviderSendExhausted}
+      )
+    var exh = suspendedRun(
+      RunCodeProviderSendExhausted,
+      e.msg,
+      runId = runId,
+      manifestId = built.manifest.manifestId,
+      usage = runUsage
+    )
+    return finalizeRunResult(agent, exh, runStartMs, 1)
   except CatchableError as e:
     let infDur = max(0'i64, nowUnixMs() - infStartMs)
     if agent.journal != nil:
@@ -893,6 +913,27 @@ proc runReActLoopResult*(
       runUsage += response.usage
     except StorageError:
       raise
+    except ProviderSendExhaustedError as e:
+      let infDur = max(0'i64, nowUnixMs() - infStartMs)
+      if agent.journal != nil:
+        discard agent.journal.emitEvent(
+          kind = jekInferenceFailed,
+          runId = runId,
+          actionId = infActId,
+          durationMs = infDur,
+          manifestId = built.manifest.manifestId,
+          message = e.msg,
+          attributes = %*{"code": RunCodeProviderSendExhausted}
+        )
+      var exh = suspendedRun(
+        RunCodeProviderSendExhausted,
+        e.msg,
+        runId = runId,
+        text = finalResponse,
+        manifestId = built.manifest.manifestId,
+        usage = runUsage
+      )
+      return finalizeRunResult(agent, exh, runStartMs, steps)
     except CatchableError as e:
       let infDur = max(0'i64, nowUnixMs() - infStartMs)
       if agent.journal != nil:
@@ -1079,6 +1120,14 @@ proc runPlanAndExecuteResult*(
       )
   except StorageError:
     raise
+  except ProviderSendExhaustedError as e:
+    var exh = suspendedRun(
+      RunCodeProviderSendExhausted,
+      e.msg,
+      runId = runId,
+      usage = runUsage
+    )
+    return finalizeRunResult(agent, exh, runStartMs, 0)
   except CatchableError as e:
     if agent.hooks.onError != nil:
       await agent.hooks.onError(agent, e)

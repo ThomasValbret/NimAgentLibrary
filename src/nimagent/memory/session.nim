@@ -531,11 +531,18 @@ proc latestValidSummary*(s: Session): Option[SummaryRecord] =
   return none(SummaryRecord)
 
 proc coveredMessageIdSet*(s: Session): HashSet[string] =
+  ## Message ids covered by the latest *valid* summary that carries an explicit
+  ## coverage proof. Stale summaries and historical summaries without
+  ## `coveredMessageIds`/`coveredTurnIds` contribute nothing (messages stay selectable).
   result = initHashSet[string]()
   let latest = s.latestValidSummary()
-  if latest.isSome:
-    for id in latest.get().coveredMessageIds:
-      result.incl(id)
+  if latest.isNone:
+    return
+  let sum = latest.get()
+  if sum.coveredMessageIds.len == 0 and sum.coveredTurnIds.len == 0:
+    return
+  for id in sum.coveredMessageIds:
+    result.incl(id)
 
 proc recordSummary*(
   s: Session,

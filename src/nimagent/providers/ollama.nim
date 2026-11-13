@@ -246,7 +246,9 @@ method generate*(
     $body,
     headers = provider.ollamaAuthHeaders(),
     timeoutMs = opts.timeoutMs,
-    maxRetries = opts.maxRetries
+    maxRetries = opts.maxRetries,
+    sendRegistry = provider.sendRegistry,
+    sendId = newProviderSendId("ollama")
   )
   if response.is2xx:
     let jsonResp = parseJson(response.body)

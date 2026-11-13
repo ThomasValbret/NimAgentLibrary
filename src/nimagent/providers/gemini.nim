@@ -205,7 +205,9 @@ method generate*(
     $body,
     headers = provider.geminiHeaders(),
     timeoutMs = opts.timeoutMs,
-    maxRetries = opts.maxRetries
+    maxRetries = opts.maxRetries,
+    sendRegistry = provider.sendRegistry,
+    sendId = newProviderSendId("gem")
   )
 
   if response.is2xx:
@@ -278,7 +280,9 @@ method getEmbedding*(provider: GeminiProvider, text: string): Future[seq[float]]
     $body,
     headers = provider.geminiHeaders(),
     timeoutMs = opts.timeoutMs,
-    maxRetries = opts.maxRetries
+    maxRetries = opts.maxRetries,
+    sendRegistry = provider.sendRegistry,
+    sendId = newProviderSendId("gem")
   )
 
   if response.is2xx:

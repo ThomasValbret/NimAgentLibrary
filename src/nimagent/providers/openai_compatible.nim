@@ -259,12 +259,15 @@ method generate*(
   let body = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream = false, opts = opts)
   let apiUrl = provider.resolveEndpointUrl("/chat/completions")
 
+  let sendId = newProviderSendId("oai")
   let response = await client.postWithRetry(
     apiUrl,
     $body,
     headers = headers,
     timeoutMs = opts.timeoutMs,
-    maxRetries = opts.maxRetries
+    maxRetries = opts.maxRetries,
+    sendRegistry = provider.sendRegistry,
+    sendId = sendId
   )
 
   if response.is2xx:
@@ -297,6 +300,15 @@ method generateStream*(
     let textDelta = applyOpenAISseDelta(dataPayload, accContent, accTools, accUsage, accFinishReason)
     if textDelta.len > 0 and onChunk != nil:
       await onChunk(textDelta)
+
+  if provider.sendRegistry != nil:
+    let streamSendId = newProviderSendId("oai_sse")
+    let reserved = tryReservePost(provider.sendRegistry, streamSendId)
+    if reserved != psrReservedNew:
+      var err = newException(ProviderSendExhaustedError,
+        "Provider send registry refused SSE POST (" & $reserved & ").")
+      err.sendId = streamSendId
+      raise err
 
   let response = await client.postSseStream(
     apiUrl,
@@ -335,7 +347,9 @@ method getEmbedding*(provider: OpenAIProvider, text: string): Future[seq[float]]
     $body,
     headers = headers,
     timeoutMs = opts.timeoutMs,
-    maxRetries = opts.maxRetries
+    maxRetries = opts.maxRetries,
+    sendRegistry = provider.sendRegistry,
+    sendId = newProviderSendId("oai_emb")
   )
 
   if response.is2xx:

@@ -52,7 +52,8 @@ suite "Budget-Driven Non-Destructive Compaction & Fallback Guarantees":
     var cfg = defaultConfig()
     cfg.enableTracing = false
     cfg.maxContextTokens = 800
-    cfg.contextBudget.maxCompactionInputTokens = 180 # ~720 chars max fed to summarizer
+    # Cap high enough for several full turns to fit (honest coverage), still bounded.
+    cfg.contextBudget.maxCompactionInputTokens = 420
 
     let ag = newAgent("BudgetCompactAgent", prov, config = cfg, security = false)
     ag.session.setFact("critical_index", "idx_orders_created_at")
@@ -72,17 +73,20 @@ suite "Budget-Driven Non-Destructive Compaction & Fallback Guarantees":
     check prov.summarizerCalls == 1
 
     # 1. Bounded summarizer input enforced!
-    check prov.lastSummarizerInputChars <= 180 * 5
+    check prov.lastSummarizerInputChars <= 420 * 5
 
     # 2. Summarizer TokenUsage (80) + Inference TokenUsage (65) = 145 accounted in agent.totalUsage!
     check ag.totalUsage.totalTokens == 145
 
-    # 3. Non-destructive: ALL historical entries remain in `ag.session.entries` (+2 for turn 9 = 19)!
+    # 3. Non-destructive: ALL historical entries remain in `ag.session.entries` (+2 for turn 9 = 18+2)!
     check ag.session.entries.len == entriesBefore + 2
     check ag.session.summaries.len == 1
     check ag.session.summaries[0].version == 1
+    # Coverage equals fully-received turns only (never clipped/omitted turns).
     check ag.session.summaries[0].coveredTurnIds.len >= 4
     check ag.session.summaries[0].coveredMessageIds.len >= 8
+    check ag.session.summaries[0].coveredMessageIds.len ==
+      ag.session.summaries[0].coveredTurnIds.len * 2
 
     # 4. Exact structured fact in WorkingMemory remains intact!
     check ag.session.getFact("critical_index") == "idx_orders_created_at"

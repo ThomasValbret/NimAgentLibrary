@@ -125,9 +125,18 @@ proc parseExecutionMode*(raw: string): ExecutionMode =
   else:
     emReAct
 
+proc ensureProviderSendRegistry*(agent: Agent) =
+  ## Attaches a durable HTTP POST registry when `maxProviderPosts > 0`.
+  ## Does not replace a registry already shared on the provider (tests / reopen).
+  if agent == nil or agent.provider == nil:
+    return
+  if agent.config.maxProviderPosts > 0 and agent.provider.sendRegistry == nil:
+    agent.provider.sendRegistry = newProviderSendRegistry(agent.config.maxProviderPosts)
+
 proc syncTracerConfig*(agent: Agent) =
   ## Synchronizes built-in console and JSONL sinks attached to `agent.journal`
   ## with `agent.config` without ever disabling `agent.journal` or `agent.session`.
+  ensureProviderSendRegistry(agent)
   if agent == nil or agent.journal == nil:
     return
   let wantedJsonl = agent.config.diagnosticJsonlPath.strip()
