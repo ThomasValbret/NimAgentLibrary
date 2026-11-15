@@ -431,16 +431,25 @@ proc recoverJournalFromSqlite*(
   keepOpenAsSink: bool = true,
   mode: JournalSinkMode = jsmStrict,
   extraSinks: openArray[JournalSink] = [],
-  exportMode: DiagnosticExportMode = demFull
+  exportMode: DiagnosticExportMode = demFull,
+  requireOperationalResume: bool = true
 ): tuple[journal: ExecutionJournal, sqlSink: SqlJournalSink] =
   ## Reconstructs a full `ExecutionJournal` (events, action states including
   ## `asStartedIndeterminate`, and checkpoints) directly from a SQLite database.
   ## Defaults to `demFull` so subsequent writes keep resume-grade fidelity when
-  ## SQL is the operational store. Metadata-only DBs cannot restore free-text fields.
+  ## SQL is the operational store.
+  ##
+  ## When `requireOperationalResume` is true (default), projected (`demMetadata`)
+  ## events that omit tool arguments for indeterminate actions raise
+  ## `ckProjectedIncomplete` / `sql_projected_incomplete` *before* any
+  ## reconciliation. Opening the sink as `demFull` does not repair already-written
+  ## metadata payloads. Diagnostic reads should use `readEventsFromSqlite` instead.
   let sink = newSqliteJournalSink(
     dbPath = dbPath, tablePrefix = tablePrefix, mode = mode, exportMode = exportMode)
   let evs = sink.readEventsFromSqlite(sessionId = sessionId)
   let cps = sink.readCheckpointsFromSqlite(sessionId = sessionId)
+  if requireOperationalResume:
+    assertEventsAllowOperationalResume(evs)
   let j = newExecutionJournal(sessionId = sessionId, sinks = extraSinks)
   j.replayHistoricalRecords(evs, cps)
   if keepOpenAsSink:

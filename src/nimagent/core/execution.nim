@@ -19,6 +19,8 @@ import ../context/builder
 import ../tools/registry
 import ../runtime/errors
 import ../runtime/journal
+when not defined(nimagentNoNetwork):
+  import ../utils/http_compat
 import ../validation/json_schema
 import ./config
 import ./runtime
@@ -671,6 +673,14 @@ proc runDirectResult*(
   agent.syncTracerConfig()
   let runStartMs = nowUnixMs()
   let runId = if agent.journal != nil: agent.journal.newRunId() else: "run_0"
+  when not defined(nimagentNoNetwork):
+    setProviderCaptureRunId(runId)
+    if agent.session != nil:
+      setProviderCaptureSessionId(agent.session.sessionId)
+  defer:
+    when not defined(nimagentNoNetwork):
+      setProviderCaptureRunId("")
+      setProviderCaptureSessionId("")
   let reqOpts = if hasRequestOptions: snapshotGenerationOptions(requestOptions)
                 else: makeAgentRequestOptions(agent)
   let forceJson = forceJsonOverride or agent.forceJson
@@ -895,6 +905,14 @@ proc runReActLoopResult*(
   let runId = if existingRunId.len > 0: existingRunId
               elif agent.journal != nil: agent.journal.newRunId()
               else: "run_0"
+  when not defined(nimagentNoNetwork):
+    setProviderCaptureRunId(runId)
+    if agent.session != nil:
+      setProviderCaptureSessionId(agent.session.sessionId)
+  defer:
+    when not defined(nimagentNoNetwork):
+      setProviderCaptureRunId("")
+      setProviderCaptureSessionId("")
 
   if existingRunId.len == 0 and agent.journal != nil:
     discard agent.journal.emitEvent(

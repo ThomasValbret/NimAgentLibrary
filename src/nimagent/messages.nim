@@ -12,7 +12,9 @@ type
     promptTokens*: int
     completionTokens*: int
     totalTokens*: int
-    isReported*: bool ## True when a provider/adapter supplied usage (including explicit zeros)
+    cacheTokens*: int      ## Cached / discounted input tokens when the provider reports them
+    reasoningTokens*: int  ## Reasoning tokens when the provider reports them
+    isReported*: bool      ## True when a provider/adapter supplied usage (including explicit zeros)
 
   ToolCall* = object
     id*: string
@@ -34,6 +36,8 @@ proc `+`*(a, b: TokenUsage): TokenUsage =
     promptTokens: a.promptTokens + b.promptTokens,
     completionTokens: a.completionTokens + b.completionTokens,
     totalTokens: a.totalTokens + b.totalTokens,
+    cacheTokens: a.cacheTokens + b.cacheTokens,
+    reasoningTokens: a.reasoningTokens + b.reasoningTokens,
     isReported: a.isReported or b.isReported
   )
 

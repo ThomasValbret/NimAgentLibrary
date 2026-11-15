@@ -42,6 +42,7 @@ type
     ckInvalidArtifactPath
     ckInconsistentState
     ckSessionMismatch
+    ckProjectedIncomplete ## Diagnostic-projected journal lacks fields required for operational resume
 
   CheckpointCompatibilityError* = object of ValueError
     ## Raised prior to any tool execution when importing an incompatible or incomplete checkpoint.
@@ -52,6 +53,11 @@ type
     message*: string
     context*: string
     sourceError*: string
+
+const
+  SqlProjectedIncompleteCode* = "sql_projected_incomplete"
+  ## Raised when SQL journal events were written with `demMetadata` and cannot
+  ## supply tool arguments / free-text needed for indeterminate-action resume.
 
 proc newAppError*(kind: ErrorKind, message: string, context: string = ""): AppError =
   AppError(kind: kind, message: message, context: context)

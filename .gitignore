@@ -25,6 +25,7 @@ agent_memory.json
 # Secrets & local environment
 .env
 .env.*
+.envkey
 *.key
 *.pem
 

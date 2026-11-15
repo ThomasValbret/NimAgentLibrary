@@ -6,8 +6,8 @@
 ##
 ## Optional exchange capture: `setProviderExchangeCapture` records request/response
 ## bodies per attemptId without changing POST counts, retries, or reservations.
-## No Chiasme schema-2 emitter ships in this tree; attach a local receiver via the
-## hook (or `ExchangeCaptureStore` / `attachExchangeCapture` on the journal).
+## Attach a local private-exchange or usage-cost receiver via the hook (or
+## `ExchangeCaptureStore` / `attachExchangeCapture` on the journal).
 
 import ./async_compat
 import ./provider_send_registry
@@ -23,15 +23,22 @@ type
 
   SseDataHandler* = proc(dataPayload: string): Future[void] {.closure.}
 
+  ExchangeCaptureOutcome* = enum
+    ecoSent       ## A real POST completed (any HTTP status returned)
+    ecoUnknown    ## POST attempted; timeout/network left the outcome unknown
+    ecoNotSent    ## Registry refused before any POST (never recorded as sent)
+
   ProviderExchangeCaptureHook* = proc(
     attemptId: string,
     requestBody: string,
     responseBody: string,
-    httpCode: int
+    httpCode: int,
+    outcome: ExchangeCaptureOutcome
   ) {.closure.}
 
 var gProviderExchangeCapture {.threadvar.}: ProviderExchangeCaptureHook
 var gProviderCaptureRunId {.threadvar.}: string
+var gProviderCaptureSessionId {.threadvar.}: string
 
 proc setProviderExchangeCapture*(hook: ProviderExchangeCaptureHook) =
   ## Installs a process/thread-local hook for raw HTTP POST bodies.
@@ -44,19 +51,31 @@ proc setProviderCaptureRunId*(runId: string) =
   ## Optional correlation id for the active agent run (empty clears).
   gProviderCaptureRunId = runId
 
+proc setProviderCaptureSessionId*(sessionId: string) =
+  gProviderCaptureSessionId = sessionId
+
 proc providerCaptureRunId*(): string =
   gProviderCaptureRunId
+
+proc providerCaptureSessionId*(): string =
+  gProviderCaptureSessionId
 
 proc noteProviderExchange(
   attemptId: string,
   requestBody: string,
   responseBody: string,
-  httpCode: int
+  httpCode: int,
+  outcome: ExchangeCaptureOutcome
 ) =
+  ## Records only exchanges that left the wire (`ecoSent`) or whose outcome is
+  ## unknown after a reservation (`ecoUnknown`). `ecoNotSent` is never presented
+  ## as an emitted exchange.
   if gProviderExchangeCapture == nil:
     return
+  if outcome == ecoNotSent:
+    return
   try:
-    gProviderExchangeCapture(attemptId, requestBody, responseBody, httpCode)
+    gProviderExchangeCapture(attemptId, requestBody, responseBody, httpCode, outcome)
   except CatchableError:
     discard
 
@@ -332,6 +351,8 @@ proc postWithRetry*(
     if sendRegistry != nil and attemptId.len > 0:
       let reserved = tryReservePost(sendRegistry, attemptId)
       if reserved == psrExhausted or reserved == psrAlreadyReserved:
+        # Refused before POST — do not record a sent exchange.
+        noteProviderExchange(attemptId, body, "", 0, ecoNotSent)
         if haveResp:
           return lastResp
         var err = newException(ProviderSendExhaustedError,
@@ -340,7 +361,7 @@ proc postWithRetry*(
         raise err
     try:
       let resp = await client.post(url, body, headers, timeoutMs)
-      noteProviderExchange(attemptId, body, resp.body, resp.code)
+      noteProviderExchange(attemptId, body, resp.body, resp.code, ecoSent)
       lastResp = resp
       haveResp = true
       if resp.is2xx or not isRetryableHttpCode(resp.code) or attempt == attempts - 1:
@@ -348,8 +369,9 @@ proc postWithRetry*(
     except ProviderSendExhaustedError:
       raise
     except CatchableError as e:
-      # Timeout / network error: reservation for this attemptId stays consumed.
-      noteProviderExchange(attemptId, body, "", 0)
+      # Timeout / network error: reservation for this attemptId stays consumed;
+      # outcome is explicitly unknown (not a successful send).
+      noteProviderExchange(attemptId, body, "", 0, ecoUnknown)
       lastException = e
       if attempt == attempts - 1:
         raise e

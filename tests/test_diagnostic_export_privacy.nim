@@ -250,8 +250,12 @@ suite "Diagnostic export privacy":
 
   test "exchange capture: two attempts keep distinct bodies; metadata has none":
     var store = newExchangeCaptureStore()
-    setProviderExchangeCapture(proc(attemptId, requestBody, responseBody: string, httpCode: int) =
-      recordExchangeCapture(store, "run_live", attemptId, requestBody, responseBody, httpCode)
+    setProviderExchangeCapture(proc(
+      attemptId, requestBody, responseBody: string, httpCode: int, outcome: ExchangeCaptureOutcome
+    ) =
+      let oc = if outcome == ecoUnknown: "unknown" else: "sent"
+      recordExchangeCapture(
+        store, "run_live", attemptId, requestBody, responseBody, httpCode, outcome = oc)
     )
     defer: clearProviderExchangeCapture()
 

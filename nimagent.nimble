@@ -33,6 +33,7 @@ task test, "Run all unit and integration tests":
     "test_runtime_invariants",
     "test_provider_options_isolation",
     "test_diagnostic_export_privacy",
+    "test_sql_resume_and_capture",
     "test_end_to_end",
     "test_phase3_features",
     "test_core_and_cli",

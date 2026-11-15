@@ -21,8 +21,8 @@
 ##   sinks should call `eventToDiagnosticJson` before leaving the process boundary.
 ## - Private request/response bodies belong in an explicitly configured
 ##   `ExchangeCaptureStore` (see `attachExchangeCapture`), never in metadata exports.
-##   No external schema-2 cost emitter is present on this tree; the capture hook is
-##   the documented junction point for a future private-exchange consumer.
+##   The capture hook is the documented junction point for any private-exchange or
+##   usage-cost consumer.
 
 import std/[tables, json, strutils, os]
 export tables
@@ -110,6 +110,7 @@ type
     artifactId*: string
     message*: string
     attributes*: JsonNode
+    diagnosticMode*: string ## "" (legacy/full internal), "full", or "metadata"
 
   JournalListener* = proc(ev: JournalEvent) {.closure.}
     ## Receives the full in-memory event (including prompt/response/args).
@@ -153,10 +154,12 @@ type
     ## Private request/response body tied to a real transport attempt.
     ## Written only when an `ExchangeCaptureStore` is explicitly attached.
     runId*: string
+    sessionId*: string
     attemptId*: string
     httpCode*: int
     requestBody*: string
     responseBody*: string
+    outcome*: string ## "sent" | "unknown" (never "not_sent")
     timestampMs*: int64
 
   ExchangeCaptureStore* = ref object
@@ -240,6 +243,7 @@ proc projectDiagnosticMessage*(ev: JournalEvent, mode: DiagnosticExportMode): st
 
 proc usageToDiagnosticJson(usage: TokenUsage): JsonNode =
   ## Preserves declared zeros; `isReported` distinguishes absent vs explicit zero.
+  ## Cache/reasoning are included only when reported and provided (>0 or explicit).
   result = %*{
     "promptTokens": usage.promptTokens,
     "completionTokens": usage.completionTokens,
@@ -247,6 +251,10 @@ proc usageToDiagnosticJson(usage: TokenUsage): JsonNode =
   }
   if usage.isReported:
     result["isReported"] = %true
+    if usage.cacheTokens > 0:
+      result["cacheTokens"] = %usage.cacheTokens
+    if usage.reasoningTokens > 0:
+      result["reasoningTokens"] = %usage.reasoningTokens
 
 proc eventToJson*(ev: JournalEvent): JsonNode =
   ## Full-fidelity canonical JSON for `StorageBackend` persistence and resume.
@@ -287,8 +295,12 @@ proc eventToDiagnosticJson*(
   mode: DiagnosticExportMode = demMetadata
 ): JsonNode =
   ## Export projection. Never mutates `ev` or its attribute node.
+  ## `diagnosticMode` distinguishes projected vs full payloads; absent marker on
+  ## historical rows is treated as full-fidelity (pre-lot-4).
   if mode == demFull:
-    return eventToJson(ev)
+    result = eventToJson(ev)
+    result["diagnosticMode"] = %"full"
+    return
   let startMs =
     if ev.durationMs > 0 and ev.timestampMs >= ev.durationMs: ev.timestampMs - ev.durationMs
     else: ev.timestampMs
@@ -316,6 +328,19 @@ proc eventToDiagnosticJson*(
     "attributes": projectDiagnosticAttributes(ev.attributes),
     "diagnosticMode": "metadata"
   }
+
+proc payloadDiagnosticMode*(node: JsonNode): string =
+  ## Returns "metadata", "full", or "" when the marker is absent (legacy full).
+  if node == nil or node.kind != JObject:
+    return ""
+  return node{"diagnosticMode"}.getStr("").strip()
+
+proc isMetadataProjectedPayload*(node: JsonNode): bool =
+  payloadDiagnosticMode(node) == "metadata"
+
+proc isOperationallyCompletePayload*(node: JsonNode): bool =
+  ## Missing marker (pre-projection histories) and explicit `full` are resumable.
+  not isMetadataProjectedPayload(node)
 
 proc parseEventKind*(s: string): JournalEventKind =
   for k in JournalEventKind:
@@ -357,8 +382,51 @@ proc eventFromJson*(node: JsonNode): JournalEvent =
     manifestId: node{"manifestId"}.getStr(""),
     artifactId: node{"artifactId"}.getStr(""),
     message: node{"message"}.getStr(""),
-    attributes: (if node.hasKey("attributes"): node["attributes"] else: newJObject())
+    attributes: (if node.hasKey("attributes"): node["attributes"] else: newJObject()),
+    diagnosticMode: payloadDiagnosticMode(node)
   )
+
+proc collectProjectedResumeGaps*(events: openArray[JournalEvent]): seq[string] =
+  ## Action ids that reached `asStartedIndeterminate` without recoverable arguments
+  ## because their source events were metadata-projected.
+  var argsByAction = initTable[string, string]()
+  var projectedToolAction = initTable[string, bool]()
+  var started: seq[string] = @[]
+  for ev in events:
+    if ev.actionId.len == 0:
+      continue
+    let attrs = if ev.attributes != nil and ev.attributes.kind == JObject: ev.attributes else: newJObject()
+    if ev.kind in {jekToolRequested, jekToolStarted}:
+      if ev.diagnosticMode == "metadata":
+        projectedToolAction[ev.actionId] = true
+      let args = attrs{"arguments"}.getStr("")
+      if args.len > 0:
+        argsByAction[ev.actionId] = args
+      elif ev.diagnosticMode == "metadata":
+        # Explicit empty after projection — mark gap candidate
+        if not argsByAction.hasKey(ev.actionId):
+          argsByAction[ev.actionId] = ""
+    if ev.kind == jekToolStarted:
+      started.add(ev.actionId)
+  result = @[]
+  for aid in started:
+    let args = argsByAction.getOrDefault(aid, "")
+    let wasProjected = projectedToolAction.getOrDefault(aid, false)
+    if wasProjected and args.len == 0:
+      if aid notin result:
+        result.add(aid)
+
+proc assertEventsAllowOperationalResume*(events: openArray[JournalEvent]) =
+  ## Fails closed before any reconciliation/re-execution when projected SQL events
+  ## cannot restore indeterminate tool arguments.
+  let gaps = collectProjectedResumeGaps(events)
+  if gaps.len > 0:
+    raiseCheckpointError(
+      ckProjectedIncomplete,
+      SqlProjectedIncompleteCode & ": SQL journal events for action(s) [" &
+        gaps.join(", ") &
+        "] were stored with demMetadata and lack arguments required for operational resume."
+    )
 
 proc checkpointToJson*(cp: RunCheckpoint): JsonNode =
   %*{
@@ -542,18 +610,26 @@ proc recordExchangeCapture*(
   requestBody: string,
   responseBody: string,
   httpCode: int = 0,
-  timestampMs: int64 = 0
+  timestampMs: int64 = 0,
+  sessionId: string = "",
+  outcome: string = "sent"
 ) =
   ## Appends one private exchange. Does not touch journal events or sinks.
+  ## `outcome` must be `sent` or `unknown` — refused pre-POST attempts are omitted.
   if store == nil:
+    return
+  let oc = outcome.strip().toLowerAscii()
+  if oc == "not_sent" or oc == "notsent":
     return
   let ts = if timestampMs > 0: timestampMs else: nowUnixMs()
   let rec = ExchangeCaptureRecord(
     runId: runId,
+    sessionId: sessionId,
     attemptId: attemptId,
     httpCode: httpCode,
     requestBody: requestBody,
     responseBody: responseBody,
+    outcome: (if oc == "unknown": "unknown" else: "sent"),
     timestampMs: ts
   )
   store.records.add(rec)
@@ -565,8 +641,10 @@ proc recordExchangeCapture*(
     defer: f.close()
     f.write($(%*{
       "runId": rec.runId,
+      "sessionId": rec.sessionId,
       "attemptId": rec.attemptId,
       "httpCode": rec.httpCode,
+      "outcome": rec.outcome,
       "requestBody": rec.requestBody,
       "responseBody": rec.responseBody,
       "timestampMs": rec.timestampMs

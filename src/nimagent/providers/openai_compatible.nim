@@ -134,9 +134,29 @@ proc parseOpenAIUsage*(jsonResp: JsonNode): TokenUsage =
     let pTok = if u.hasKey("prompt_tokens"): u["prompt_tokens"].getInt() else: 0
     let cTok = if u.hasKey("completion_tokens"): u["completion_tokens"].getInt() else: 0
     let tTok = if u.hasKey("total_tokens"): u["total_tokens"].getInt() else: pTok + cTok
+    var cacheTok = 0
+    var reasoningTok = 0
+    if u.hasKey("prompt_tokens_details") and u["prompt_tokens_details"].kind == JObject:
+      cacheTok = u["prompt_tokens_details"]{"cached_tokens"}.getInt(0)
+    if u.hasKey("completion_tokens_details") and u["completion_tokens_details"].kind == JObject:
+      reasoningTok = u["completion_tokens_details"]{"reasoning_tokens"}.getInt(0)
+    if u.hasKey("cache_tokens"):
+      cacheTok = u["cache_tokens"].getInt(cacheTok)
+    if u.hasKey("reasoning_tokens"):
+      reasoningTok = u["reasoning_tokens"].getInt(reasoningTok)
     return TokenUsage(
-      promptTokens: pTok, completionTokens: cTok, totalTokens: tTok, isReported: true
+      promptTokens: pTok,
+      completionTokens: cTok,
+      totalTokens: tTok,
+      cacheTokens: cacheTok,
+      reasoningTokens: reasoningTok,
+      isReported: true
     )
+
+proc parseOpenAIRequestId*(jsonResp: JsonNode): string =
+  if jsonResp.kind == JObject:
+    return jsonResp{"id"}.getStr("")
+  return ""
 
 proc extractToolArgString*(argNode: JsonNode): string =
   ## Safely extracts tool arguments whether the server returned a JSON string (OpenAI spec)
