@@ -177,6 +177,53 @@ proc loadRuntimeConfig*(configPath: string = "", useEnv: bool = true): JsonNode 
     if existsEnv("NIMAGENT_WORKSPACE"):
       result["workspace"] = %getEnv("NIMAGENT_WORKSPACE")
 
+proc loadLocalSecretsFile*(path: string, overwriteExisting: bool = false): int =
+  ## Loads `KEY=VALUE` lines from a local secrets file into the process environment.
+  ## Returns the number of keys applied. Never logs values. Skips blank/comment lines.
+  ## Existing environment values are preserved unless `overwriteExisting` is true.
+  result = 0
+  if path.len == 0 or not fileExists(path):
+    return 0
+  for rawLine in readFile(path).splitLines():
+    let line = rawLine.strip()
+    if line.len == 0 or line.startsWith("#"):
+      continue
+    let eq = line.find('=')
+    if eq <= 0:
+      continue
+    let key = line[0 ..< eq].strip()
+    var value = line[eq + 1 .. ^1].strip()
+    if value.len >= 2 and (
+      (value[0] == '"' and value[^1] == '"') or
+      (value[0] == '\'' and value[^1] == '\'')
+    ):
+      value = value[1 .. ^2]
+    if key.len == 0:
+      continue
+    if not overwriteExisting and existsEnv(key) and getEnv(key).len > 0:
+      continue
+    putEnv(key, value)
+    inc result
+
+proc loadDefaultLocalSecrets*(): int =
+  ## Best-effort load of common local secret filenames from the current working directory
+  ## and its parent (without overwriting keys already present in the environment).
+  result = 0
+  let candidates = [
+    getCurrentDir() / ".envkey",
+    getCurrentDir() / ".envskeys",
+    getCurrentDir() / ".env",
+    getCurrentDir().parentDir / ".envkey",
+    getCurrentDir().parentDir / ".envskeys"
+  ]
+  var seen: seq[string] = @[]
+  for c in candidates:
+    let abs = normalizedPath(absolutePath(c))
+    if abs in seen:
+      continue
+    seen.add(abs)
+    result += loadLocalSecretsFile(abs, overwriteExisting = false)
+
 proc getApiKey*(provider: string = "openai"): string =
   ## Retrieves the API key from environment variables, raising `ValueError` if missing.
   let envVar = case provider.toLowerAscii()

@@ -31,6 +31,8 @@ type
     maxRetries*: int          ## Automatic retries on transient errors / 429 / 5xx (default: 2)
     responseSchema*: JsonNode ## Optional strict JSON Schema for Structured Outputs
     schemaName*: string       ## Schema identifier when responseSchema is set
+    reasoningEffort*: string  ## "" = omit; OpenAI-compatible Chat Completions `reasoning_effort`
+    useMaxCompletionTokens*: bool ## when true with maxTokens, emit `max_completion_tokens` instead of `max_tokens`
 
   LLMProvider* = ref object of RootObj
     options*: GenerationOptions
@@ -62,7 +64,9 @@ proc defaultGenerationOptions*(): GenerationOptions =
     timeoutMs: 60_000,
     maxRetries: 2,
     responseSchema: nil,
-    schemaName: "structured_output"
+    schemaName: "structured_output",
+    reasoningEffort: "",
+    useMaxCompletionTokens: false
   )
 
 proc snapshotGenerationOptions*(opts: GenerationOptions): GenerationOptions =
@@ -101,10 +105,12 @@ method generate*(
   ## Per-request options overload. Historical providers that do not override this
   ## reject an explicit `responseSchema` (cannot apply without shared mutation)
   ## and otherwise fall back to the classic `generate` entry.
-  if requestOptions.responseSchema != nil:
+  if requestOptions.responseSchema != nil or
+     requestOptions.reasoningEffort.len > 0 or
+     requestOptions.useMaxCompletionTokens:
     raise newException(
       RequestOptionsUnsupportedError,
-      "Provider does not support per-request responseSchema without mutating shared options."
+      "Provider does not support per-request responseSchema/reasoningEffort/useMaxCompletionTokens without mutating shared options."
     )
   return await provider.generate(messages, toolsSchema, forceJson)
 
@@ -126,10 +132,12 @@ method generateStream*(
   forceJson: bool,
   requestOptions: GenerationOptions
 ): Future[Message] {.base, async.} =
-  if requestOptions.responseSchema != nil:
+  if requestOptions.responseSchema != nil or
+     requestOptions.reasoningEffort.len > 0 or
+     requestOptions.useMaxCompletionTokens:
     raise newException(
       RequestOptionsUnsupportedError,
-      "Provider does not support per-request responseSchema without mutating shared options."
+      "Provider does not support per-request responseSchema/reasoningEffort/useMaxCompletionTokens without mutating shared options."
     )
   return await provider.generateStream(messages, onChunk, toolsSchema, forceJson)
 
