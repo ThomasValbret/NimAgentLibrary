@@ -55,6 +55,10 @@ when NimAgentWithWorkspace:
 import nimagent/runtime/journal
 export journal
 
+when NimAgentWithUsageCosts:
+  import nimagent/runtime/usage_costs
+  export usage_costs
+
 import nimagent/runtime/trace
 export trace
 

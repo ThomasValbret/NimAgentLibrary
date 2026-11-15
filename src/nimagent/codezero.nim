@@ -7,5 +7,5 @@
 ##   import nimagent
 ##   import nimagent/codezero
 
-import ./codezero/[types, fingerprint, patch_guard, runner, fixture, campaign_fixtures, agent_app]
-export types, fingerprint, patch_guard, runner, fixture, campaign_fixtures, agent_app
+import ./codezero/[types, fingerprint, patch_guard, runner, fixture, campaign_fixtures, costs_recipe, agent_app]
+export types, fingerprint, patch_guard, runner, fixture, campaign_fixtures, costs_recipe, agent_app

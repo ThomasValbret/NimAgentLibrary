@@ -19,6 +19,9 @@ const
   NimAgentWithSecurity* = not defined(noSecurity)
   NimAgentWithWorkspace* = not defined(noWorkspace)
   NimAgentWithBuiltinTools* = not defined(noBuiltinTools) and not defined(nimagentMinimal)
+  NimAgentWithUsageCosts* = not defined(noUsageCosts)
+  NimAgentWithUsageCostsHttp* =
+    not defined(nimagentNoNetwork) and not defined(nimagentMinimal) and not defined(noUsageCosts)
 
 type
   ExecutionMode* = enum
@@ -176,6 +179,29 @@ proc loadRuntimeConfig*(configPath: string = "", useEnv: bool = true): JsonNode 
 
     if existsEnv("NIMAGENT_WORKSPACE"):
       result["workspace"] = %getEnv("NIMAGENT_WORKSPACE")
+
+    var costTelemetry = newJObject()
+    let costsEndpoint =
+      if existsEnv("NIMAGENT_COSTS_INGEST_URL") and getEnv("NIMAGENT_COSTS_INGEST_URL").strip().len > 0:
+        getEnv("NIMAGENT_COSTS_INGEST_URL").strip()
+      elif existsEnv("NIMAGENT_COSTS_ENDPOINT") and getEnv("NIMAGENT_COSTS_ENDPOINT").strip().len > 0:
+        getEnv("NIMAGENT_COSTS_ENDPOINT").strip()
+      else:
+        ""
+    if costsEndpoint.len > 0:
+      costTelemetry["endpoint"] = %costsEndpoint
+    if existsEnv("NIMAGENT_COSTS_QUEUE_DIR") and getEnv("NIMAGENT_COSTS_QUEUE_DIR").strip().len > 0:
+      costTelemetry["queueDir"] = %getEnv("NIMAGENT_COSTS_QUEUE_DIR").strip()
+    if existsEnv("NIMAGENT_COSTS_QUEUE_PATH") and getEnv("NIMAGENT_COSTS_QUEUE_PATH").strip().len > 0:
+      costTelemetry["queuePath"] = %getEnv("NIMAGENT_COSTS_QUEUE_PATH").strip()
+    if existsEnv("NIMAGENT_COSTS_PROJECT") and getEnv("NIMAGENT_COSTS_PROJECT").strip().len > 0:
+      costTelemetry["project"] = %getEnv("NIMAGENT_COSTS_PROJECT").strip()
+    if existsEnv("NIMAGENT_COSTS_RUNNER_ID") and getEnv("NIMAGENT_COSTS_RUNNER_ID").strip().len > 0:
+      costTelemetry["runnerId"] = %getEnv("NIMAGENT_COSTS_RUNNER_ID").strip()
+    if existsEnv("NIMAGENT_COSTS_SERVER_ID") and getEnv("NIMAGENT_COSTS_SERVER_ID").strip().len > 0:
+      costTelemetry["serverId"] = %getEnv("NIMAGENT_COSTS_SERVER_ID").strip()
+    if costTelemetry.len > 0:
+      result["cost_telemetry"] = costTelemetry
 
 proc loadLocalSecretsFile*(path: string, overwriteExisting: bool = false): int =
   ## Loads `KEY=VALUE` lines from a local secrets file into the process environment.

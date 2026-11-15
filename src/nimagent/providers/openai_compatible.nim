@@ -7,6 +7,8 @@ import ../utils/http_compat
 import ./base
 import ../messages
 import ../core/config
+when NimAgentWithUsageCosts:
+  import ../runtime/usage_costs
 import std/[strformat, strutils, options]
 
 type
@@ -16,6 +18,8 @@ type
     baseUrl*: string
     endpointPrefix*: string  ## "" when baseUrl already ends with /v1, "/v1" otherwise
     embeddingModel*: string  ## Specific embedding model, or "" to use `model`
+    when NimAgentWithUsageCosts:
+      usageCosts*: UsageCostEmitter ## Optional runtime usage-cost telemetry emitter (TokenUsage path)
 
 proc resolveEndpointUrl*(provider: OpenAIProvider, path: string): string =
   let cleanBase = provider.baseUrl.strip(chars = {'/'})
@@ -163,6 +167,67 @@ proc parseOpenAIRequestId*(jsonResp: JsonNode): string =
     return jsonResp{"id"}.getStr("")
   return ""
 
+proc parseOpenAIEffectiveModel*(jsonResp: JsonNode, fallback: string): string =
+  if jsonResp.kind == JObject:
+    let m = jsonResp{"model"}.getStr("")
+    if m.len > 0:
+      return m
+  return fallback
+
+proc assistantMessageToUsageCostsJson(msg: Message): JsonNode =
+  result = %*{
+    "role": "assistant",
+    "content": msg.content,
+    "finish_reason": msg.finishReason
+  }
+  if msg.toolCalls.len > 0:
+    var tcs = newJArray()
+    for tc in msg.toolCalls:
+      tcs.add(%*{
+        "id": tc.id,
+        "type": "function",
+        "function": {"name": tc.name, "arguments": tc.arguments}
+      })
+    result["tool_calls"] = tcs
+
+proc emitOpenAIUsageCostAttempt(
+  provider: OpenAIProvider,
+  opts: GenerationOptions,
+  status: string,
+  usage: TokenUsage,
+  providerRequestId: string,
+  effectiveModel: string,
+  prompt: JsonNode = nil,
+  response: JsonNode = nil
+) =
+  when NimAgentWithUsageCosts:
+    if provider == nil or provider.usageCosts == nil:
+      return
+    let mode = effectiveProviderMode(
+      opts.reasoningEffort,
+      opts.useMaxCompletionTokens
+    )
+    discard recordUsageCostAttempt(
+      provider.usageCosts,
+      provider = "openai-compatible",
+      model = effectiveModel,
+      mode = mode,
+      status = status,
+      providerRequestId = providerRequestId,
+      usage = usage,
+      prompt = prompt,
+      response = response
+    )
+  else:
+    discard provider
+    discard opts
+    discard status
+    discard usage
+    discard providerRequestId
+    discard effectiveModel
+    discard prompt
+    discard response
+
 proc extractToolArgString*(argNode: JsonNode): string =
   ## Safely extracts tool arguments whether the server returned a JSON string (OpenAI spec)
   ## or an inline JSON object (certain local servers).
@@ -290,23 +355,66 @@ method generate*(
   let headers = provider.authHeaders()
   let body = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream = false, opts = opts)
   let apiUrl = provider.resolveEndpointUrl("/chat/completions")
+  let promptNode =
+    if body.hasKey("messages"): body["messages"]
+    else: newJNull()
 
   let sendId = newProviderSendId("oai")
-  let response = await client.postWithRetry(
-    apiUrl,
-    $body,
-    headers = headers,
-    timeoutMs = opts.timeoutMs,
-    maxRetries = opts.maxRetries,
-    sendRegistry = provider.sendRegistry,
-    sendId = sendId
-  )
+  var recorded = false
+  try:
+    let response = await client.postWithRetry(
+      apiUrl,
+      $body,
+      headers = headers,
+      timeoutMs = opts.timeoutMs,
+      maxRetries = opts.maxRetries,
+      sendRegistry = provider.sendRegistry,
+      sendId = sendId
+    )
 
-  if response.is2xx:
-    let jsonResp = parseJson(response.body)
-    return parseOpenAIChatResponse(jsonResp)
-  else:
-    raise newException(ValueError, fmt"API Error: HTTP {response.code} - {response.body}")
+    if response.is2xx:
+      let jsonResp = parseJson(response.body)
+      let msg = parseOpenAIChatResponse(jsonResp)
+      emitOpenAIUsageCostAttempt(
+        provider,
+        opts = opts,
+        status = "ok",
+        usage = msg.usage,
+        providerRequestId = parseOpenAIRequestId(jsonResp),
+        effectiveModel = parseOpenAIEffectiveModel(jsonResp, provider.model),
+        prompt = promptNode,
+        response = assistantMessageToUsageCostsJson(msg)
+      )
+      recorded = true
+      return msg
+    else:
+      emitOpenAIUsageCostAttempt(
+        provider,
+        opts = opts,
+        status = "error",
+        usage = TokenUsage(),
+        providerRequestId = "",
+        effectiveModel = provider.model,
+        prompt = promptNode,
+        response = %*{"error": "http_error", "code": response.code}
+      )
+      recorded = true
+      raise newException(ValueError, fmt"API Error: HTTP {response.code} - {response.body}")
+  except ProviderSendExhaustedError:
+    raise
+  except CatchableError:
+    if not recorded:
+      emitOpenAIUsageCostAttempt(
+        provider,
+        opts = opts,
+        status = "error",
+        usage = TokenUsage(),
+        providerRequestId = "",
+        effectiveModel = provider.model,
+        prompt = promptNode,
+        response = %*{"error": "exception"}
+      )
+    raise
 
 method generate*(
   provider: OpenAIProvider,
@@ -352,24 +460,67 @@ method generateStream*(
       err.sendId = streamSendId
       raise err
 
-  let response = await client.postSseStream(
-    apiUrl,
-    $body,
-    onData = handleEvent,
-    headers = headers,
-    timeoutMs = max(opts.timeoutMs, 120_000)
-  )
+  let promptNode =
+    if body.hasKey("messages"): body["messages"]
+    else: newJNull()
+  var recorded = false
+  try:
+    let response = await client.postSseStream(
+      apiUrl,
+      $body,
+      onData = handleEvent,
+      headers = headers,
+      timeoutMs = max(opts.timeoutMs, 120_000)
+    )
 
-  if not response.is2xx:
-    raise newException(ValueError, fmt"Streaming API Error: HTTP {response.code} - {response.body}")
+    if not response.is2xx:
+      emitOpenAIUsageCostAttempt(
+        provider,
+        opts = opts,
+        status = "error",
+        usage = TokenUsage(),
+        providerRequestId = "",
+        effectiveModel = provider.model,
+        prompt = promptNode,
+        response = %*{"error": "http_error", "code": response.code}
+      )
+      recorded = true
+      raise newException(ValueError, fmt"Streaming API Error: HTTP {response.code} - {response.body}")
 
-  return Message(
-    role: Role.Assistant,
-    content: accContent,
-    toolCalls: accTools,
-    usage: accUsage,
-    finishReason: accFinishReason
-  )
+    let msg = Message(
+      role: Role.Assistant,
+      content: accContent,
+      toolCalls: accTools,
+      usage: accUsage,
+      finishReason: accFinishReason
+    )
+    emitOpenAIUsageCostAttempt(
+      provider,
+      opts = opts,
+      status = "ok",
+      usage = accUsage,
+      providerRequestId = "",
+      effectiveModel = provider.model,
+      prompt = promptNode,
+      response = assistantMessageToUsageCostsJson(msg)
+    )
+    recorded = true
+    return msg
+  except ProviderSendExhaustedError:
+    raise
+  except CatchableError:
+    if not recorded:
+      emitOpenAIUsageCostAttempt(
+        provider,
+        opts = opts,
+        status = "error",
+        usage = TokenUsage(),
+        providerRequestId = "",
+        effectiveModel = provider.model,
+        prompt = promptNode,
+        response = %*{"error": "exception"}
+      )
+    raise
 
 method generateStream*(
   provider: OpenAIProvider,

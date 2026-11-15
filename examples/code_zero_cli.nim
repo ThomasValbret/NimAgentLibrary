@@ -7,11 +7,15 @@
 ##                     [--model=<name>] [--ollama-url=<url>] [--base-url=<url>]
 ##                     [--reasoning-effort=<none|low|medium|...>]
 ##                     [--max-completion-tokens=<n>]
+##                     [--costs-endpoint=<url>] [--costs-queue-dir=<path>]
+##                     [--costs-project=<id>] [--no-costs]
 ##                     [--stop-after=<step>] [--checkpoint=<path>]
 ##                     [--crash-point=none|apply_before_write|apply_after_write]
 ##                     [--trace] [--json]
 ##   code_zero_cli resume --config=<path> [--provider=none|simulated|ollama|openai-compatible]
 ##                        [--checkpoint=<path>] [--stop-after=<step>]
+##                        [--costs-endpoint=<url>] [--costs-queue-dir=<path>]
+##                        [--costs-project=<id>] [--no-costs]
 ##                        [--relaunch-unresolved-format-retry] [--trace] [--json]
 ##     `--relaunch-unresolved-format-retry` is a distinct, explicit action: without it, resume always
 ##     suspends when a decision-format reformulation cannot be resolved (never re-sends it).
@@ -19,10 +23,19 @@
 ## OpenAI-compatible credentials are read only from the process environment (`OPENAI_API_KEY`),
 ## optionally primed via local `.envkey` / `.envskeys` / `.env` files. The key is never accepted
 ## as a CLI argument and must not be written into mission config, journals, or checkpoints.
+##
+## Usage-cost telemetry (schema v2): when `--provider=openai-compatible` (unless `--no-costs`),
+## attempts are queued under `<runDir>/usage_costs` and one `run_batch` per `run_id` is posted
+## when `NIMAGENT_COSTS_INGEST_URL` (or `--costs-endpoint`) is set, authenticated via
+## `NIMAGENT_COSTS_WRITE_TOKEN`. Drain pending batches with:
+##   code_zero_cli drain-costs [--costs-queue-dir=<path>] [--costs-endpoint=<url>]
 
 import std/[os, json, strutils, options, asyncdispatch]
 import nimagent
 import nimagent/codezero
+when NimAgentWithUsageCostsHttp:
+  import nimagent/runtime/usage_costs_http
+# nowUnixMs via nimagent storage backend export
 
 proc parseScenario(raw: string): SimulatedPatchScenario =
   for sc in SimulatedPatchScenario:
@@ -164,12 +177,50 @@ proc printUsage() =
                     [--scenario=nominal_fix|outage_503|forbidden_test_patch|...]
                     [--model=<name>] [--base-url=<url>] [--ollama-url=<url>]
                     [--reasoning-effort=none|low|medium|...] [--max-completion-tokens=<n>]
+                    [--costs-endpoint=<url>] [--costs-queue-dir=<path>]
+                    [--costs-project=<id>] [--no-costs]
                     [--stop-after=<step>] [--checkpoint=<path>] [--trace] [--json]
   code_zero_cli resume --config=<task_config.json> [--provider=none|simulated|ollama|openai-compatible]
-                       [--checkpoint=<path>] [--stop-after=<step>] [--trace] [--json]
+                       [--checkpoint=<path>] [--stop-after=<step>]
+                       [--costs-endpoint=<url>] [--costs-queue-dir=<path>]
+                       [--costs-project=<id>] [--no-costs] [--trace] [--json]
+  code_zero_cli drain-costs [--costs-queue-dir=<path>] [--costs-endpoint=<url>]
 
 OPENAI_API_KEY is read from the environment (optionally loaded from local .envkey).
-Never pass the API key on the command line."""
+Never pass secrets or write tokens on the command line.
+
+NIMAGENT_COSTS_INGEST_URL / NIMAGENT_COSTS_WRITE_TOKEN control usage-cost batch upload
+(default project: nimagnet). Optional: NIMAGENT_COSTS_SERVER_ID, NIMAGENT_COSTS_QUEUE_DIR,
+NIMAGENT_COSTS_QUEUE_PATH, NIMAGENT_COSTS_PROJECT, NIMAGENT_COSTS_RUNNER_ID.
+Pending batches stay under <runDir>/usage_costs until durable ACK.
+Drain: code_zero_cli drain-costs [--costs-queue-dir=<path>] [--costs-endpoint=<url>]"""
+
+proc attachUsageCostsIfNeeded(
+  prov: LLMProvider,
+  cfg: CodeZeroTaskConfig,
+  scenario: string,
+  disableCosts: bool,
+  costsEndpoint: string,
+  costsQueueDir: string,
+  costsProject: string
+): UsageCostEmitter =
+  if prov == nil or disableCosts:
+    return nil
+  let runId = "cz_" & cfg.sessionId & "_" & $nowUnixMs()
+  when NimAgentWithUsageCostsHttp:
+    let transport: UsageCostTransport = httpUsageCostsTransport
+  else:
+    let transport: UsageCostTransport = nil
+  result = attachCodeZeroUsageCostsEmitter(
+    provider = prov,
+    cfg = cfg,
+    runId = runId,
+    scenario = scenario,
+    transport = transport,
+    endpoint = costsEndpoint,
+    queueDir = costsQueueDir,
+    project = costsProject
+  )
 
 proc main() =
   discard loadDefaultLocalSecrets()
@@ -197,6 +248,10 @@ proc main() =
   var relaunchUnresolved = false
   var enableTrace = false
   var jsonOut = false
+  var queueDir = ""
+  var costsEndpoint = ""
+  var costsProject = ""
+  var disableCosts = false
 
   for arg in params[1 .. ^1]:
     if arg == "--already-fixed":
@@ -205,6 +260,8 @@ proc main() =
       enableTrace = true
     elif arg == "--json":
       jsonOut = true
+    elif arg == "--no-costs":
+      disableCosts = true
     elif arg.startsWith("--root="):
       rootDir = arg["--root=".len .. ^1]
     elif arg.startsWith("--config="):
@@ -229,12 +286,21 @@ proc main() =
       stopAfter = arg["--stop-after=".len .. ^1]
     elif arg.startsWith("--checkpoint="):
       checkpointPath = arg["--checkpoint=".len .. ^1]
+    elif arg.startsWith("--costs-queue-dir="):
+      queueDir = arg["--costs-queue-dir=".len .. ^1]
+    elif arg.startsWith("--queue-dir="):
+      queueDir = arg["--queue-dir=".len .. ^1]
+    elif arg.startsWith("--costs-endpoint="):
+      costsEndpoint = arg["--costs-endpoint=".len .. ^1]
+    elif arg.startsWith("--costs-project="):
+      costsProject = arg["--costs-project=".len .. ^1]
     elif arg == "--relaunch-unresolved-format-retry":
       relaunchUnresolved = true
     elif arg.startsWith("--crash-point="):
       crashPointStr = arg["--crash-point=".len .. ^1]
-    elif arg.startsWith("--api-key=") or arg.startsWith("--openai-key="):
-      stderr.writeLine("Refusing API key CLI flags; set OPENAI_API_KEY in the environment or a local .envkey file.")
+    elif arg.startsWith("--api-key=") or arg.startsWith("--openai-key=") or
+         arg.startsWith("--costs-token=") or arg.startsWith("--costs-write-token="):
+      stderr.writeLine("Refusing secret CLI flags; set OPENAI_API_KEY / NIMAGENT_COSTS_WRITE_TOKEN in the environment or a local .envkey file.")
       quit(2)
     else:
       stderr.writeLine("Unknown flag: " & arg)
@@ -278,6 +344,9 @@ proc main() =
       effProvider, parseScenario(scenarioStr), modelName, ollamaUrl, baseUrl,
       reasoningEffort, maxCompletionTokens
     )
+    discard attachUsageCostsIfNeeded(
+      prov, cfg, scenarioStr, disableCosts, costsEndpoint, queueDir, costsProject
+    )
     let agent = newCodeZeroAgent(
       cfg = cfg,
       provider = prov,
@@ -309,6 +378,9 @@ proc main() =
       effProvider, parseScenario(scenarioStr), modelName, ollamaUrl, baseUrl,
       reasoningEffort, maxCompletionTokens
     )
+    discard attachUsageCostsIfNeeded(
+      prov, cfg, scenarioStr, disableCosts, costsEndpoint, queueDir, costsProject
+    )
     let agent = newCodeZeroAgent(cfg = cfg, provider = prov)
     defer:
       closeCodeZeroAgent(agent)
@@ -324,6 +396,13 @@ proc main() =
       echo $(outcomeToSummaryJson(outcome))
     else:
       printHumanOutcome("resume", outcome)
+
+  of "drain-costs", "--drain-costs":
+    let q = if queueDir.strip().len > 0: queueDir.strip() else: defaultUsageCostsQueueDir()
+    when NimAgentWithUsageCostsHttp:
+      quit(drainUsageCostsQueueHttpCli(q, endpoint = costsEndpoint))
+    else:
+      quit(drainUsageCostsQueueCli(q, endpoint = costsEndpoint))
 
   else:
     stderr.writeLine("Unknown subcommand: " & subcmd)

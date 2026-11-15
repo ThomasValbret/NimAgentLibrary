@@ -49,6 +49,7 @@ task test, "Run all unit and integration tests":
     "test_code_zero_v1",
     "test_code_zero_decision_recovery",
     "test_code_zero_openai_compatible",
+    "test_usage_costs",
     "test_code_zero_format_retry_crash",
     "test_context_storage_profiles",
     "test_deep_v0",
@@ -77,6 +78,8 @@ task examples, "Compile all example binaries":
     "example_run_result",
     "code_zero_cli",
     "code_zero_v1_campaign",
+    "emit_usage_costs_batch",
+    "usage_costs_schema2_smoke",
     "deep_cli"
   ]:
     exec "nim c -d:release -d:ssl --path:src -o:build/examples/" & exFile & " examples/" & exFile & ".nim"
