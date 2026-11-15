@@ -7,6 +7,8 @@
 **SHA :** `76be4e0537c95eb26968581e51f637b38bccc8c2` (`main`)  
 **Statut produit :** SDK public `v0.2.0` + agents spécialisés *opt-in* (pas de revendication « production hardening » globale)
 
+> **Note de suivi (2026-11-15) :** ce rapport conserve la photographie historique auditée sur `76be4e0` ; depuis cette date, `main` intègre `RunResult` typé (`runResult`), la projection `demMetadata` par défaut des exports de diagnostic, le fournisseur `openai_compatible` dans `code_zero_cli` et la télémétrie générique `usage_costs` (voir le [manuel provisoire](./manuel_utilisateur_provisoire.md)).
+
 ---
 
 ## 1. Synthèse exécutive

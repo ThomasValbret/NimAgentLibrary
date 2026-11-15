@@ -70,7 +70,7 @@ Ne placez **jamais** de clés dans la config de mission, les journaux ou les arg
 
 ## 4. SDK — premiers pas
 
-### 4.1 Agent minimal
+### 4.1 Agent minimal et résultat typé (`RunResult`)
 
 ```nim
 import std/asyncdispatch
@@ -78,12 +78,16 @@ import nimagent
 
 proc main() {.async.} =
   let agent = newAgent(newOpenAIProvider())  # lit OPENAI_API_KEY
-  echo await agent.run("Bonjour")
+  let res = await agent.runResult("Bonjour") # ou agent.run("Bonjour")
+  if res.status == rsCompleted:
+    echo res.text
 
 waitFor main()
 ```
 
-Ollama local (exemple) : `newAgent()` sans arguments selon README, ou fournisseur Ollama explicite — voir `docs/provider_setup.md`.
+- **Résultats typés sans parser le texte modèle** : `agent.runResult(...)`, `runDirectResult(...)`, `runReActLoopResult(...)` et `runPlanAndExecuteResult(...)` renvoient un `RunResult` (`status` dans `rsCompleted | rsPartial | rsBlocked | rsSuspended | rsFailed`, `code` stable, `runId`, `manifestId`, `checkpointId` et `usage` avec `usage.isReported`).
+- **Confidentialité des exports de diagnostic** : les puits de diagnostic du journal (`JSONL`, `SQLite`, `HTTP`, console) utilisent `DiagnosticExportMode.demMetadata` par défaut (identifiants de corrélation, codes, durées et compteurs sûrs uniquement, sans prompts ni arguments d’outils en texte libre ; `demFull` est réservé à un *opt-in* explicite). Une base SQLite écrite en `demMetadata` est refusée proprement en cas de reprise opérationnelle (`sql_projected_incomplete`).
+- Ollama local (exemple) : `newAgent()` sans arguments selon README, ou fournisseur Ollama explicite — voir `docs/provider_setup.md`.
 
 ### 4.2 Compilation
 
@@ -129,7 +133,7 @@ nim c -d:release -d:ssl --path:src \
   -o:build/examples/code_zero_cli examples/code_zero_cli.nim
 ```
 
-### 5.3 Démo simulée (sans modèle réel)
+### 5.3 Démo simulée, fournisseur `openai_compatible` et télémétrie de coûts
 
 ```bash
 ./build/examples/code_zero_cli init-fixture --root=/tmp/cz_demo
@@ -141,7 +145,13 @@ nim c -d:release -d:ssl --path:src \
   --provider=none
 ```
 
-Fournisseurs CLI sur `main` : `simulated`, `ollama`, `none`. Pour d’autres fournisseurs, intégrez `newCodeZeroAgent` dans votre binaire.
+Fournisseurs CLI disponibles sur `main` : `simulated`, `ollama`, `openai_compatible` (alias `openai-compatible`), `none`. Pour d’autres fournisseurs, intégrez `newCodeZeroAgent` dans votre binaire.
+
+- **Options fournisseur `openai_compatible`** : `--model=<nom>`, `--base-url=<url>`, `--reasoning-effort=<none|low|medium|…>`, `--max-completion-tokens=<n>` (appliquées avec isolation par requête `requestOptions`, sans jamais accepter de clé API sur la ligne de commande : `OPENAI_API_KEY` est lue uniquement depuis l’environnement ou un fichier local `.envkey` ignoré par Git).
+- **Télémétrie générique de consommation (`usage_costs`, schéma v2)** :
+  - Flags CLI : `--costs-endpoint=<url>`, `--costs-queue-dir=<chemin>`, `--costs-project=<id>`, `--no-costs`, et purge explicite de la file locale durable via `code_zero_cli --drain-costs` (ou sous-commande `drain-costs`).
+  - Variables d’environnement : `NIMAGENT_COSTS_INGEST_URL` (ou `NIMAGENT_COSTS_ENDPOINT`), `NIMAGENT_COSTS_WRITE_TOKEN`, `NIMAGENT_COSTS_QUEUE_DIR`, `NIMAGENT_COSTS_PROJECT`, `NIMAGENT_COSTS_RUNNER_ID`, `NIMAGENT_COSTS_SERVER_ID`.
+  - **Règle de sécurité stricte** : le jeton d’écriture passe **uniquement** par `NIMAGENT_COSTS_WRITE_TOKEN` (jamais en argument CLI — tout flag `--costs-token=*` ou `--api-key=*` est refusé avec code `2`). Les extraits de code source et secrets sont expurgés avant écriture disque et envoi HTTP.
 
 ### 5.4 Mandat (essentiel)
 
@@ -163,6 +173,8 @@ Sous le `runDir` : checkpoints, rapport de livraison, journaux d’invocation, d
 ```bash
 nim c -d:ssl --path:src -r tests/test_code_zero.nim
 nim c -d:ssl --path:src -r tests/test_code_zero_v1.nim
+nim c -d:ssl --path:src -r tests/test_code_zero_openai_compatible.nim
+nim c -d:ssl --path:src -r tests/test_usage_costs.nim
 ```
 
 Campagne modèles (Ollama) : `examples/code_zero_v1_campaign.nim`.
@@ -314,5 +326,6 @@ CI de référence : `.github/workflows/ci.yml` (Nim 2.4.0, y compris profil mini
 | Version | Date | SHA | Note |
 |---------|------|-----|------|
 | provisoire 0.1 | 2026-11-13 | `76be4e0` | Première consolidation QA + runbooks |
+| provisoire 0.2 | 2026-11-15 | `main` | Intégration `RunResult`, `demMetadata` par défaut, `openai_compatible` Code Zero et télémétrie générique `usage_costs` |
 
 *Manuel provisoire — les parcours CLI peuvent évoluer ; en cas de doute, la suite de tests du module concerné fait foi.*
