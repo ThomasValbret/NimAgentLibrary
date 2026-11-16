@@ -124,7 +124,11 @@ discard await vm.ingestText(provider, "Internal runbook content...", sourceId = 
 let agent = newAgent("OpsBot", provider, tools = tools, vectorMemory = vm)
 ```
 
-See [`examples/example_tool_calling.nim`](examples/example_tool_calling.nim) and [`examples/example_advanced_rag_stream.nim`](examples/example_advanced_rag_stream.nim) for complete examples.
+See [`examples/example_tool_calling.nim`](examples/example_tool_calling.nim),
+[`examples/example_async_tool.nim`](examples/example_async_tool.nim) (`async = true`
+with a business return type and explicit `await`), and
+[`examples/example_advanced_rag_stream.nim`](examples/example_advanced_rag_stream.nim)
+for complete examples.
 
 ## Security & Human-in-the-Loop (HITL)
 

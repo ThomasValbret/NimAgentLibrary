@@ -19,6 +19,7 @@ task test, "Run all unit and integration tests":
     "test_validation",
     "test_tool_registry",
     "test_tools",
+    "test_tool_async_meta",
     "test_tools_integration",
     "test_builtin_tools",
     "test_security",
@@ -71,6 +72,7 @@ task examples, "Compile all example binaries":
     "example_basic_chat",
     "example_ollama",
     "example_tool_calling",
+    "example_async_tool",
     "example_compiled_binary",
     "example_runtime_hooks",
     "example_advanced_rag_stream",
@@ -97,3 +99,6 @@ task code_zero, "Compile the Code Zero v0 console agent binary":
 
 task sdk_acceptance, "Installed-package SDK and terminal acceptance (Python 3, POSIX PTY)":
   exec "python3 tests/sdk_acceptance.py"
+
+task sdk_async_acceptance, "Installed-package async tool metadata acceptance (Python 3, POSIX)":
+  exec "python3 tests/sdk_async_acceptance.py"

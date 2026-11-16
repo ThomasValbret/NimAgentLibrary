@@ -126,17 +126,68 @@ proc callTool*(registry: ToolRegistry, name: string, argsStr: string): Future[st
 # `llmTool` Macro Implementation
 # =============================================================================
 
+type ToolAsyncMode = enum
+  tamHistorical, tamSync, tamAsync
+
+proc isFutureType(node: NimNode): bool =
+  if node.kind != nnkBracketExpr or node.len != 2:
+    return false
+  let head = node[0]
+  if head.kind in {nnkIdent, nnkSym}:
+    return head.eqIdent("Future")
+  head.kind == nnkDotExpr and head[^1].eqIdent("Future")
+
 proc buildLlmToolAst(
   description: string,
   secExpr: NimNode,
   permsExpr: NimNode,
-  procDefNode: NimNode
+  procDefNode: NimNode,
+  asyncMode: ToolAsyncMode = tamHistorical
 ): NimNode =
   var procDef = procDefNode
   if procDef.kind == nnkStmtList and procDef.len > 0:
     procDef = procDef[0]
 
   procDef.expectKind(nnkProcDef)
+  procDef = procDef.copyNimTree()
+
+  if asyncMode != tamHistorical:
+    let hasFuture = isFutureType(procDef.params[0])
+    var hasAsyncPragma = false
+    for pragma in procDef.pragma:
+      let pragmaName =
+        if pragma.kind in {nnkExprColonExpr, nnkCall}: pragma[0]
+        else: pragma
+      if pragmaName.eqIdent("async") or
+         (pragmaName.kind == nnkDotExpr and pragmaName[^1].eqIdent("async")):
+        hasAsyncPragma = true
+    if asyncMode == tamSync and (hasFuture or hasAsyncPragma):
+      error("llmTool async = false contradicts Future[T] or {.async.}; remove the async signature or use async = true", procDef)
+    if asyncMode == tamAsync:
+      if hasFuture and isFutureType(procDef.params[0][1]):
+        error("llmTool async = true does not accept Future[Future[T]]; use the business return type T", procDef)
+      if hasFuture != hasAsyncPragma:
+        error("llmTool async = true: use a business return type T without {.async.}, or keep both Future[T] and {.async.}", procDef)
+    let declaredValueType =
+      if hasFuture: procDef.params[0][1].copyNimTree()
+      elif procDef.params[0].kind == nnkEmpty: ident("void")
+      else: procDef.params[0].copyNimTree()
+    # Resolve aliases in the procedure's scope, including the inner type of an
+    # already async signature. Never unwrap another Future automatically.
+    let aliasMessage =
+      if hasFuture: "llmTool async = true does not accept nested Future results (including aliases); use the business return type T"
+      elif asyncMode == tamAsync: "llmTool async = true: return a business type T, not an alias of Future[T]"
+      else: "llmTool async = false contradicts an alias of Future[T]; return a business type T or omit the metadata"
+    let aliasError = newTree(nnkPragma, newTree(nnkExprColonExpr,
+      ident("error"), newLit(aliasMessage)))
+    aliasError.copyLineInfo(procDef)
+    let aliasGuard = newTree(nnkWhenStmt, newTree(nnkElifBranch,
+      newTree(nnkInfix, ident("is"), declaredValueType.copyNimTree(), bindSym"Future"),
+      newStmtList(aliasError)))
+    procDef.body.insert(0, aliasGuard)
+    if not hasFuture and asyncMode == tamAsync:
+      procDef.params[0] = newTree(nnkBracketExpr, bindSym"Future", declaredValueType)
+      procDef.addPragma(bindSym"async")
 
   let rawNameNode = procDef[0]
   let procNameIdent = procDef.name
@@ -144,9 +195,7 @@ proc buildLlmToolAst(
 
   let formalParams = procDef.params
   let retType = formalParams[0]
-  let isAsync = retType.kind == nnkBracketExpr and
-                retType[0].kind == nnkIdent and
-                retType[0].strVal == "Future"
+  let isAsync = isFutureType(retType)
 
   var actionBody = newNimNode(nnkStmtList)
   var callNode = newCall(procNameIdent)
@@ -274,13 +323,19 @@ proc buildLlmToolAst(
 
       callNode.add(paramName)
 
-  if isAsync:
-    let awaitCall = newTree(nnkCommand, ident("await"), callNode)
-    let dollarCall = newCall(ident("$"), awaitCall)
-    actionBody.add(newTree(nnkReturnStmt, dollarCall))
-  else:
-    let dollarCall = newCall(ident("$"), callNode)
-    actionBody.add(newTree(nnkReturnStmt, dollarCall))
+  let valueCall =
+    if isAsync: newCall(bindSym"await", callNode)
+    else: callNode
+  # Let Nim resolve the result type: a spelling check misses aliases of void.
+  # Only the selected branch is instantiated, so $ is never applied to void.
+  let voidBody = newStmtList(valueCall.copyNimTree(),
+    newTree(nnkReturnStmt, newLit("")))
+  let valueBody = newStmtList(newTree(nnkReturnStmt,
+    newCall(ident("$"), valueCall.copyNimTree())))
+  actionBody.add(newTree(nnkWhenStmt,
+    newTree(nnkElifBranch, newTree(nnkInfix, ident("is"),
+      newCall(bindSym"typeof", valueCall.copyNimTree()), ident("void")), voidBody),
+    newTree(nnkElse, valueBody)))
 
   let isExported = rawNameNode.kind == nnkPostfix
   let toolGenName = ident(procNameStr & "Tool")
@@ -358,3 +413,26 @@ macro llmTool*(
   ## Transforms a sync or async Nim procedure into `<name>Tool*()` with both
   ## explicit `SecurityLevel` and explicit `ToolPermissions`.
   result = buildLlmToolAst(description, securityExpr, permissionsExpr, procDefNode)
+
+macro llmTool*(description: static[string], async: static[bool],
+               procDefNode: untyped): untyped =
+  ## With async = true, write the business return type and explicit awaits only.
+  ## The Future and async pragma come from the selected async_compat backend.
+  result = buildLlmToolAst(description, ident("secNone"),
+    newCall(ident("defaultSafePermissions")), procDefNode,
+    if async: tamAsync else: tamSync)
+
+macro llmTool*(description: static[string], metaExpr: untyped,
+               async: static[bool], procDefNode: untyped): untyped =
+  ## Async metadata with either SecurityLevel or ToolPermissions.
+  result = buildLlmToolAst(description,
+    newCall(ident("resolveSecExpr"), metaExpr),
+    newCall(ident("resolvePermsExpr"), metaExpr), procDefNode,
+    if async: tamAsync else: tamSync)
+
+macro llmTool*(description: static[string], securityExpr: untyped,
+               permissionsExpr: untyped, async: static[bool],
+               procDefNode: untyped): untyped =
+  ## Async metadata with both explicit security level and permissions.
+  result = buildLlmToolAst(description, securityExpr, permissionsExpr, procDefNode,
+    if async: tamAsync else: tamSync)
