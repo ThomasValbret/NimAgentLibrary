@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, feat/sdk-simple-api]
+    branches: [main, feat/sdk-simple-api, feat/sdk-tool-async-meta]
 
 jobs:
   test:
@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install OpenSSL dev libraries
         run: sudo apt-get update && sudo apt-get install -y libssl-dev
@@ -35,6 +37,9 @@ jobs:
 
       - name: Verify installed async tool metadata
         run: nimble sdk_async_acceptance
+
+      - name: Verify documented clone and archive installation
+        run: nimble sdk_installation_acceptance
 
       - name: Compile examples
         run: nimble examples
