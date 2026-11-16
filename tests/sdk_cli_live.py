@@ -53,7 +53,7 @@ def main():
                 assert body['model'] in allowed and not body.get('stream',False)
                 output=body.get('options',{}).get('num_predict') if self.path=='/api/chat' else body.get('max_tokens')
                 assert type(output) is int and 0<output<=128
-                if self.path=='/api/chat':assert body['options']['num_ctx']<=4096
+                if self.path=='/api/chat' and 'num_ctx' in body['options']:assert body['options']['num_ctx']<=4096
                 meta={m['name']:m for m in local_request('GET','/api/tags')['models']}[allowed[body['model']]]
                 assert meta['digest']==preflight[body['model']]['digest'] and not meta.get('remote_host') and not meta.get('remote_model')
                 digest=hashlib.sha1(raw).hexdigest().upper()
@@ -71,6 +71,7 @@ def main():
             except Exception as error:
                 # Never release a reservation, even if forwarding or response delivery failed.
                 row['error']=type(error).__name__
+                if reservation is None:wire.append({'not_forwarded':True,'error':type(error).__name__})
                 self.send_response(502);self.end_headers()
             finally:
                 if conn:conn.close()
