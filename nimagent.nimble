@@ -112,3 +112,6 @@ task sdk_convergence_acceptance, "Installed session budgets, provider transition
 
 task sdk_profile_acceptance, "Measure compiled adapter profiles from the installed package":
   exec "python3 tests/sdk_profile_acceptance.py"
+
+task sdk_cli_acceptance, "Installed CLI exit status/streams and model identifier PTY regressions":
+  exec "python3 tests/sdk_cli_acceptance.py"

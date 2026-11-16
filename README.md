@@ -114,7 +114,9 @@ or a durable-storage reopen. These are request ceilings, not dollar budgets.
 
 The CLI profile includes all six built-in adapters. `/model` displays the active
 choice and compiled adapters; `/model ollama:llama3.2` changes the selection between
-runs. Provider/model locks are separate and default to false. Integrated terminal
+runs. Tagged model ids such as `/model qwen2.5-coder:3b` keep the active connection;
+only built-in adapter prefixes select a provider. Use `quit(waitFor agent.runCliMain())`
+in the process entry point to propagate all five run outcomes to exit codes. Provider/model locks are separate and default to false. Integrated terminal
 confirmation requires the CLI profile; non-terminal input never approves a tool.
 
 Continue with [Getting started](docs/getting_started.md), [tools](docs/tools.md),

@@ -218,7 +218,7 @@ def main():
                         assert "LOCK restored without POST" in output and len(WIRE) == before_resume, output
                     evidence["cross_process_locks"] = "provider and model locks restored; zero resume POST"
                 if name in ["cli", "minimal-cli"]:
-                    transcript = terminal_session(binary, "cli", ["/model", "/model absent:bad", "first",
+                    transcript = terminal_session(binary, "cli", ["/model", "/model openai:", "first",
                         "/model ollama:fixture", "second", "/model", "/quit"], consumer, env)
                     assert "Configuration refused:" in transcript and "adapter is absent" in transcript, transcript
                     assert "CLI active=Ollama:fixture effects=1" in transcript, transcript

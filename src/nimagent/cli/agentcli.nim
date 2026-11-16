@@ -12,6 +12,7 @@ import ../providers/base
 import ../core/config
 import ../core/runtime
 import ../core/execution
+import ../core/run_result
 import std/[parseopt, os, strutils, options, terminal]
 
 when NimAgentWithWorkspace:
@@ -117,7 +118,9 @@ proc cliHelpText*(agentName: string = "NimAgent"): string =
     "  -p, --prompt=<text>       Prompt to run in one-shot mode\n" &
     "  -i, --interactive         Start interactive REPL chat loop\n" &
     "  -h, --help                Display this help message\n\n" &
-    "Interactive: /model [provider:model | model], /help, /quit.\n" &
+    "Interactive: /model [provider:model | MODEL_ID], /help, /quit.\n" &
+    "A built-in adapter prefix selects a provider; other colons belong to MODEL_ID.\n" &
+    "/model -- MODEL_ID forces a literal model id (including reserved prefixes).\n" &
     "Compiled adapters: " & availableProviders().join(", ")
 
 proc defaultCliConfirmation*(
@@ -129,8 +132,8 @@ proc defaultCliConfirmation*(
   # Never read from a pipe (which may stay open forever), file, or closed stdin.
   if not stdin.isatty():
     return false
-  stdout.write("\n[SECURITY] " & reason & "\nTool: " & toolName & " | Args: " & $args & "\nAllow? [y/N]: ")
-  stdout.flushFile()
+  stderr.write("\n[SECURITY] " & reason & "\nTool: " & toolName & " | Args: " & $args & "\nAllow? [y/N]: ")
+  stderr.flushFile()
   try:
     let answer = stdin.readLine().strip().toLowerAscii()
     return answer in ["y", "yes", "o", "oui"]
@@ -183,7 +186,8 @@ proc configureFromCli*(
 proc modelSelectionText(agent: Agent): string =
   result = "Active: " & (if agent.provider == nil: "offline" else: agent.provider.providerKind()) &
     ":" & agent.config.model & "\nCompiled adapters: " & availableProviders().join(", ") &
-    "\n/model provider:model changes adapter and model; /model model keeps the active connection."
+    "\n/model provider:model selects a built-in adapter; /model MODEL_ID keeps the connection.\n" &
+    "Other colons belong to MODEL_ID; /model -- MODEL_ID forces a literal id."
 
 proc chatLoop*(agent: Agent) {.async.} =
   ## Starts an interactive CLI loop (`rtInteractive`) with default terminal HITL confirmation.
@@ -215,7 +219,12 @@ proc chatLoop*(agent: Agent) {.async.} =
       let choice = line[7 .. ^1].strip()
       try:
         let colon = choice.find(':')
-        if colon >= 0:
+        if choice.startsWith("-- "):
+          agent.setModel(choice[3 .. ^1].strip())
+        elif colon >= 0 and choice[0 ..< colon].toLowerAscii() in
+            ["openai", "ollama", "anthropic", "gemini", "lmstudio", "llamacpp"]:
+          # Recognize built-ins even when absent from this compilation so the
+          # existing setProvider diagnostic names the missing adapter.
           agent.setProvider(choice[0 ..< colon], choice[colon + 1 .. ^1])
         else:
           agent.setModel(choice)
@@ -234,26 +243,83 @@ proc chatLoop*(agent: Agent) {.async.} =
       echo "Tool " & action.toolName & ": " & $action.state
 
 
-proc runCli*(
+proc executeCli(
   agent: Agent,
-  args: seq[string] = commandLineParams(),
-  respectLocks: bool = false
-): Future[string] {.async.} =
-  ## Full CLI entrypoint: parses flags, configures workspace/model/security/mode,
-  ## displays `--help`, enters `chatLoop` if `-i` or no prompt is given, or executes one-shot `run`.
+  args: seq[string],
+  respectLocks: bool,
+  typedOutput: bool
+): Future[RunResult] {.async.} =
+  let tracing = agent.config.enableTracing
+  if typedOutput: agent.config.enableTracing = false
+  defer:
+    if typedOutput:
+      agent.config.enableTracing = tracing
+      agent.syncTracerConfig()
   let opts = agent.configureFromCli(args, respectLocks)
   if opts.showHelp:
     echo cliHelpText(agent.name)
-    return ""
+    return completedRun("", runId = "")
 
   if agent.confirmationHandler == nil:
     agent.confirmationHandler = defaultCliConfirmation
 
   if opts.interactive or opts.prompt.strip().len == 0:
+    if typedOutput:
+      agent.config.enableTracing = tracing
+      agent.syncTracerConfig()
     await agent.chatLoop()
-    return ""
+    return completedRun("", runId = "")
 
   agent.runtimeMode = rtOneShot
-  let response = await agent.run(opts.prompt)
-  echo response
-  return response
+  let reply = await agent.runResult(opts.prompt)
+  if typedOutput:
+    # Built-in console tracing is scoped off for machine-readable one-shot
+    # output. The operational journal, JSONL and custom sinks remain available.
+    if reply.text.len > 0: stdout.writeLine(reply.text)
+    stderr.writeLine($reply.status & " " & reply.code & " [run=" & reply.runId & "]")
+    if reply.message.len > 0: stderr.writeLine(reply.message)
+    for action in agent.toolActions(reply):
+      stderr.writeLine("Tool " & action.toolName & ": " & $action.state)
+  else:
+    echo runResultToLegacyString(reply)
+  return reply
+
+proc cliExitCode*(status: RunStatus): int =
+  ## Run status only: rsCompleted can still contain a denied/failed tool action.
+  case status
+  of rsCompleted: 0
+  of rsFailed: 1
+  of rsPartial: 2
+  of rsBlocked: 3
+  of rsSuspended: 4
+
+proc runCliMain*(
+  agent: Agent,
+  args: seq[string] = commandLineParams(),
+  respectLocks: bool = false
+): Future[int] {.async.} =
+  ## Recommended process entry: quit(waitFor agent.runCliMain()). No quit in
+  ## the SDK engine. Answer/partial text on stdout; status/actions/diagnostics
+  ## on stderr. Configuration errors return 64, I/O and other exceptions 1.
+  try:
+    let reply = await executeCli(agent, args, respectLocks, typedOutput = true)
+    return cliExitCode(reply.status)
+  except ValueError as error:
+    stderr.writeLine("CLI configuration: " & error.msg)
+    return 64
+  except IOError as error:
+    stderr.writeLine("CLI I/O: " & error.msg)
+    return 1
+  except CatchableError as error:
+    stderr.writeLine("CLI failed: " & error.msg)
+    return 1
+
+proc runCli*(
+  agent: Agent,
+  args: seq[string] = commandLineParams(),
+  respectLocks: bool = false
+): Future[string] {.async.} =
+  ## Compatibility text entry. It does not set the process exit status. Migrate
+  ## discard waitFor agent.runCli() to quit(waitFor agent.runCliMain()).
+  let reply = await executeCli(agent, args, respectLocks, typedOutput = false)
+  return runResultToLegacyString(reply)

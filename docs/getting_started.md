@@ -139,7 +139,7 @@ import nimagent
 llmTool "Adds two integers":
   proc add(a, b: int): int = a + b
 let agent = newAgent(tools = [addTool()])
-discard waitFor agent.runCli()
+quit(waitFor agent.runCliMain())
 ```
 
 ```bash
@@ -148,7 +148,11 @@ nim c --nimblePath:"$NIMBLE_ROOT/pkgs2" -d:nimagentProfile=cli --nimcache:build/
 ```
 
 Use `/help`, `/model`, `/model ollama:llama3.2` or `/model openai:MODEL_ID`.
-`/model MODEL_ID` keeps the active connection. The CLI lists the six compiled
+`/model MODEL_ID` keeps the active connection, including ids such as
+`/model qwen2.5-coder:3b`. Only the six built-in adapter prefixes are reserved
+for provider selection. `/model -- MODEL_ID` forces a literal id even when
+it begins with a reserved prefix. A known adapter absent from this build
+is refused explicitly, without network discovery. The CLI lists the six compiled
 adapters, not a remotely fetched catalog of models. An absent adapter, a locked
 choice or incompatible retained context is refused explicitly. The old provider
 stays active. Transitions happen between runs, preserving history, tool results,
@@ -160,6 +164,30 @@ and connection-setting changes. A locked model rejects cross-provider and cross-
 because model identity across servers is not established. These are application
 controls, not isolation from host code. The CLI profile also supplies real terminal
 confirmation; absent a terminal it refuses without reading stdin.
+
+## Script exit status
+
+`quit(waitFor agent.runCliMain())` keeps process control in your entry point.
+For `--prompt`, stdout contains the answer or partial text; stderr contains the
+run status, diagnostic and individual tool states. The helper suppresses the
+built-in console trace during one-shot execution; the operational journal and
+configured JSONL/custom sinks remain available. Terminal confirmation writes its
+prompt to stderr. A completed run can still contain failed or denied tools.
+
+| Run / CLI outcome | Process exit code |
+| --- | ---: |
+| `rsCompleted` | 0 |
+| `rsFailed` or CLI I/O error | 1 |
+| `rsPartial` (truncated output) | 2 |
+| `rsBlocked` | 3 |
+| `rsSuspended` (including exhausted session allowance) | 4 |
+| Invalid CLI configuration | 64 |
+
+Help and a normally closed interactive session return 0. Interactive turns show
+their own run/tool statuses. The legacy `runCli(): Future[string]` remains
+supported, including its text return; discarding it does not propagate a process
+exit status. Migrate `discard waitFor agent.runCli()` to the `quit(...)` line above.
+Inside an async entry point use `quit(await agent.runCliMain())` at its outer edge.
 
 ## Defaults and explicit controls
 
