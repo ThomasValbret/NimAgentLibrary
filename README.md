@@ -36,7 +36,7 @@ and install a copy in an isolated Nimble directory:
 ```bash
 mkdir nimagent-evaluation
 cd nimagent-evaluation
-SDK_REV=de886e394684e2f4d2d229f19712e0048504dd05
+SDK_REV=383cf59ed52a183d5cfc6269f7be34392a918bf5
 git clone --no-checkout https://github.com/ThomasValbret/NimAgentLibrary.git sdk-source
 git -C sdk-source checkout --detach "$SDK_REV"
 test "$(git -C sdk-source rev-parse HEAD)" = "$SDK_REV"
@@ -95,7 +95,7 @@ for message in agent.memory.messages:
 From your consumer directory:
 
 ```bash
-nimble --nimbleDir:"$NIMBLE_ROOT" -y build
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build --nimcache:build/nimcache-standard
 ```
 
 Compilation does not contact a model and needs no `--path:src` or internal import.
@@ -129,13 +129,13 @@ From the **consumer directory**, with the same `NIMBLE_ROOT`:
 
 ```bash
 # Default build (CLI excluded)
-nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:release
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:release --nimcache:build/nimcache-release
 
 # Opt-in native CLI (--workspace, --model, --security, --mode, -i, --help)
-nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:withCli
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:withCli --nimcache:build/nimcache-cli
 
 # Minimal profile; combine with -d:ssl when using HTTPS
-nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:nimagentMinimal
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:nimagentMinimal --nimcache:build/nimcache-minimal
 ```
 
 ## Streaming & Structured Outputs

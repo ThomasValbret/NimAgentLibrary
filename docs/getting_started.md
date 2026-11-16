@@ -46,7 +46,7 @@ maintainer for the identified ZIP; these commands do not bypass access checks.
 ```bash
 mkdir nimagent-evaluation
 cd nimagent-evaluation
-SDK_REV=de886e394684e2f4d2d229f19712e0048504dd05
+SDK_REV=383cf59ed52a183d5cfc6269f7be34392a918bf5
 git clone --no-checkout https://github.com/ThomasValbret/NimAgentLibrary.git sdk-source
 git -C sdk-source checkout --detach "$SDK_REV"
 test "$(git -C sdk-source rev-parse HEAD)" = "$SDK_REV"
@@ -65,7 +65,7 @@ In a **different new workspace**, use the same revision:
 ```bash
 mkdir nimagent-zip-evaluation
 cd nimagent-zip-evaluation
-SDK_REV=de886e394684e2f4d2d229f19712e0048504dd05
+SDK_REV=383cf59ed52a183d5cfc6269f7be34392a918bf5
 gh api "repos/ThomasValbret/NimAgentLibrary/zipball/$SDK_REV" > sdk-source.zip
 ```
 
@@ -166,7 +166,7 @@ async wrapper or internal helper.
 ## 4. Compile before preparing a model
 
 ```bash
-nimble --nimbleDir:"$NIMBLE_ROOT" -y build
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build --nimcache:build/nimcache-standard
 ```
 
 This compiles `./agent` without contacting a model. The consumer is outside the
@@ -175,7 +175,7 @@ SDK checkout, so it does not inherit the checkout's `config.nims`; no
 For HTTPS, explicitly enable TLS in the **consumer** build:
 
 ```bash
-nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:ssl
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:ssl --nimcache:build/nimcache-tls
 ```
 
 TLS compilation was checked; this is not evidence of a successful remote HTTPS

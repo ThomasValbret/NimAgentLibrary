@@ -118,7 +118,7 @@ def main():
                 assert not consumer.is_relative_to(source) and not (consumer / "config.nims").exists()
                 path_output = step("check_installed_path", [nimble, f"--nimbleDir:{packages}", "path", "nimagent"], consumer)
                 assert str(installed[0].parent) in path_output, path_output
-                step("compile_documented_consumer", [nimble, f"--nimbleDir:{packages}", "-y", "build"], consumer)
+                step("compile_documented_consumer", [nimble, f"--nimbleDir:{packages}", "-y", "build", "--nimcache:build/nimcache-standard"], consumer)
                 first_compile = round(time.perf_counter() - start, 3)
                 assert (consumer / "agent").is_file()
                 # Only a temporary source tree is moved; never mutate the actual repository.
@@ -135,9 +135,12 @@ def main():
                 output = step("execute_existing_fixture", [consumer / "fixture_agent"], consumer)
                 assert "tool result: 42" in output, output
                 fixture_success = round(time.perf_counter() - start, 3)
-                for flags in [["-d:ssl"], ["-d:release"], ["-d:release", "-d:ssl"],
-                              ["-d:nimagentMinimal"], ["-d:withCli"], ["-d:nimagentMinimal", "-d:withCli"]]:
-                    step("compile_documented_profile", [nimble, f"--nimbleDir:{packages}", "-y", "build", *flags], consumer)
+                for flags, profile in [(["-d:ssl"], "tls"), (["-d:release"], "release"),
+                                       (["-d:release", "-d:ssl"], "release-tls"),
+                                       (["-d:nimagentMinimal"], "minimal"), (["-d:withCli"], "cli"),
+                                       (["-d:nimagentMinimal", "-d:withCli"], "minimal-cli")]:
+                    step("compile_documented_profile", [nimble, f"--nimbleDir:{packages}", "-y", "build", *flags,
+                         f"--nimcache:build/nimcache-{profile}"], consumer)
                 evidence["channels"].append({"channel": channel, "source_moved": True,
                     "archive_without_git": channel == "archive", "consumer_manifest_verified": True,
                     "installed_nim_files": len(source_hashes), "installed_sdk_sha256": sdk_digest,

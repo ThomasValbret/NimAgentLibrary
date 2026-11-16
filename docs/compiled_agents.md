@@ -21,31 +21,34 @@ the guide; none relies on `config.nims` from the SDK checkout.
 
 ## Native builds
 
+Keep a project-local compiler cache per profile. This avoids sharing generated
+objects between unrelated `agent.nim` projects or simultaneous TLS/non-TLS builds.
+
 Development (plain HTTP local provider):
 
 ```bash
-nimble --nimbleDir:"$NIMBLE_ROOT" -y build
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build --nimcache:build/nimcache-standard
 ```
 
 Release:
 
 ```bash
-nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:release
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:release --nimcache:build/nimcache-release
 ```
 
 For HTTPS, add `-d:ssl` explicitly. The SDK checkout enables it in its own
 `config.nims`, but that setting is not inherited by an outside project:
 
 ```bash
-nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:release -d:ssl
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:release -d:ssl --nimcache:build/nimcache-release-tls
 ```
 
 Optional profiles:
 
 ```bash
-nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:nimagentMinimal
-nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:withCli
-nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:nimagentMinimal -d:withCli
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:nimagentMinimal --nimcache:build/nimcache-minimal
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:withCli --nimcache:build/nimcache-cli
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:nimagentMinimal -d:withCli --nimcache:build/nimcache-minimal-cli
 ```
 
 Minimal removes built-in tools, RAG and skills. A custom pure tool remains

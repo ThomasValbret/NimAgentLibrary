@@ -19,7 +19,10 @@ sont présents ; aucun fichier sous `src/` n'est modifié.
 | Acquisition distante | Clone HTTPS autorisé et ZIP via l'API GitHub authentifiée réussis |
 | ZIP | Commentaire et racine portent le SHA complet ; extraction sans `.git`, reçu `SOURCE_REVISION` conservé |
 
-Le canal principal est **sources identifiées puis installation locale**. La
+Le canal principal est **sources identifiées puis installation locale**.
+Le snapshot fixé dans les guides contient lui-même les exemples et la recette ;
+son manifeste reste à 0.2.0. Les 80 fichiers Nim installés sont identiques aux
+sources, avec la même empreinte de contenu pour clone et ZIP. La
 contrainte consommateur `nimagent == 0.2.0` résout cette copie déjà installée ;
 elle ne donne ni accès au dépôt ni verrouillage du commit. Un répertoire Nimble
 neuf et `SDK_SOURCE_REVISION` accompagnent chaque snapshot. Les guides existants
@@ -41,13 +44,13 @@ minimal, CLI et minimal+CLI après déplacement. Elle ne compile aucun consommat
 avec `--path:src` et n'hérite pas du `config.nims` du dépôt. L'installation et le
 build depuis l'archive ne dépendent pas de Git dans l'arbre extrait.
 
-Mesures initiales, snapshot `de886e3`, chronométrées par `perf_counter` sur cet
+Mesures locales, snapshot `383cf59ed52a183d5cfc6269f7be34392a918bf5`, chronométrées par `perf_counter` sur cet
 hôte déjà outillé et aux caches potentiellement chauds :
 
 | Acquisition de la recette | Première compilation | Fixture réussie après déplacement |
 |---|---:|---:|
-| Clone local temporaire | 11,111 s | 26,150 s |
-| ZIP local extrait sans `.git` | 12,611 s | 26,574 s |
+| Clone local temporaire | 9.560 s | 22.092 s |
+| ZIP local extrait sans `.git` | 9.250 s | 21.292 s |
 
 15 commandes journalisées pour le clone, 14 pour le ZIP local (13 si le ZIP est
 déjà téléchargé). Création des fichiers et déplacement sont automatisés. Une
@@ -81,6 +84,12 @@ existantes réussies (28 et 18 résultats d'outils), nouvelle recette réussie
 (2 résultats d'outils après déplacement). Un premier essai de la recette avait
 omis de transmettre `SDK_REV` à son sous-shell ZIP ; le problème de harnais a
 été corrigé avant les mesures finales, sans défaut SDK ou réseau associé.
+
+Un essai lancé en parallèle partageait le cache global `agent_r` avec des
+profils TLS différents et a échoué au link sur des symboles OpenSSL manquants.
+Les commandes documentées et la recette utilisent désormais un cache **local au
+projet et distinct par profil** ; les parcours isolés ont ensuite réussi. Aucun
+changement du SDK ni attribution de cet échec au réseau.
 
 ## Limites explicites
 
