@@ -3,7 +3,7 @@
 Branche `feat/sdk-coherent-runtime`. Départ réel propre sur
 `1f5aefe9ae4cccd6a2df3a954acef52401c5b1d9`. Base d'intégration exacte :
 `e0f32e8c5c0526b20045f4b0fba7f37de88c8b1d`. Code installé par le guide :
-`b2c18cf3c95e8c9db2eae5b0b1cfc3a5a254af64`, paquet de développement **0.2.0**.
+`f8bdefb02c46a467a459c33250017866e0c9a344`, paquet de développement **0.2.0**.
 Les rapports des trois livraisons antérieures ont été lus comme preuves
 rapportées ; les vérifications ci-dessous ont été exécutées dans cette mission.
 Aucun `AGENTS.md` ; `CONTRIBUTING.md` lu. Pas de licence, release ou publication modifiée.
@@ -12,8 +12,8 @@ Aucun `AGENTS.md` ; `CONTRIBUTING.md` lu. Pas de licence, release ou publication
 
 Après autorisation explicite de fusion, vérification des SHA, cibles, reviews
 et Actions de chaque PR. Aucune review ni demande de correction distante.
-Les checks GraphQL sont inaccessibles au jeton ; les résultats Actions sont
-accessibles. L'API des protections renvoie 403 lié au plan privé ; aucune
+Les checks GraphQL et l’annulation des runs Actions sont inaccessibles au jeton ;
+les résultats Actions sont accessibles. Chaque nouveau SHA est suivi séparément. L'API des protections renvoie 403 lié au plan privé ; aucune
 protection n'a été contournée. Fusions ordinaires conservant l'ascendance :
 
 | PR | SHA validé | Commit de fusion dans main |
@@ -46,7 +46,8 @@ champs Nim, donc omission = 10 étapes et zéro explicite = illimité ; modèle 
 du fournisseur et affiché correctement. Un modèle/configuration explicite invalide
 ne déclenche pas de remplacement silencieux. Fichier demandé absent/mal formé,
 mauvais type JSON, identifiant vide, adaptateur absent et capacité indisponible
-ont des erreurs exploitables. `securityLevel` global et `cost_telemetry` ne sont
+ont des erreurs exploitables. Les niveaux toolSecurity invalides et outils
+non enregistrés sont refusés avant toute mutation de configuration. `securityLevel` global et `cost_telemetry` ne sont
 pas prétendus appliqués par Agent : utiliser les contrôles explicites existants.
 
 Défauts : 10 étapes/run, 2 048 tokens de sortie, 60 000 ms/requête, 2 retries
@@ -133,8 +134,8 @@ et taille sont enregistrés séparément dans `build/profile-evidence.json`.
 | llamacpp | 132 (38) | 86 | 2 574 736 |
 | cli | 152 (53) | 95 | 2 995 632 |
 
-ZIP source identifié : **216 fichiers**  **3 073 383 octets décompressés**.
-Distribution installée commune : **83 fichiers**  dont 81 Nim  **1 611 571 octets**.
+ZIP source identifié : **221 fichiers**  **3 105 950 octets décompressés**.
+Distribution installée commune : **83 fichiers**, dont 81 Nim, **1 612 200 octets**.
 `ldd` : libm, libc et chargeur Linux pour ces binaires HTTP/non-TLS. OpenSSL
 est chargé dynamiquement pour HTTPS ; cette mesure ne prouve pas son absence
 à l’exécution TLS. Le profil offline exclut httpclient et les adaptateurs,
@@ -154,8 +155,8 @@ pas une étude utilisateur) :
 
 | Canal | Installation locale | Sources → première compilation | Sources → fixture après déplacement |
 | --- | ---: | ---: | ---: |
-| clone | 1.071 s | 16.114 s | 33.055 s |
-| archive | 1.177 s | 11.892 s | 28.762 s |
+| clone | 1.079 s | 17.001 s | 37.516 s |
+| archive | 1.072 s | 11.769 s | 27.922 s |
 
 Préparation manuelle observée : choix du Nim 2.4 sur PATH, accès Git déjà configuré,
 ZIP identifié téléchargé par `gh api`. Aucun réglage/patch manuel dans les étapes
@@ -179,12 +180,18 @@ nimble sdk_async_acceptance
 nimble sdk_convergence_acceptance
 nimble sdk_profile_acceptance
 python3 tests/sdk_convergence_acceptance.py --baseline 1f5aefe9ae4cccd6a2df3a954acef52401c5b1d9
-python3 tests/sdk_installation_acceptance.py --source-repo https://github.com/ThomasValbret/NimAgentLibrary.git --archive /tmp/nimagent-sdk-b2c18cf.zip --report build/installation-final-evidence.json
+python3 tests/sdk_installation_acceptance.py --source-repo https://github.com/ThomasValbret/NimAgentLibrary.git --archive /tmp/nimagent-sdk-final.zip --report build/installation-last-evidence.json
 python3 tests/sdk_local_campaign.py # autotest du contrôle externe, sans inférence
 git diff --check
 ```
 
-Sur le code final `b2c18cf`, **53 programmes / 688 cas réussis**, **17 exemples compilés**.
+Suite complète locale sur `b2c18cf` : **53 programmes / 688 cas réussis**, **17 exemples compilés**.
+Dernier correctif ciblé : niveau toolSecurity inconnu, mauvais type ou outil absent
+reproduits avant correction, puis refusés avant mutation ; suites configuration,
+sécurité et CLI relancées avec succès. Le consommateur installé vérifie sept
+diagnostics de configuration. La suite CI du dernier candidat inclut cette
+régression supplémentaire (689 cas). Clone distant, ZIP, source déplacée,
+recette publique et dix profils ont été relancés avec succès sur `f8bdefb`.
 Recette du lot 1 : 28 résultats d’outil reçus sur HTTP ; lot 2 : 18 résultats,
 10 diagnostics négatifs attendus et profils no-network compris. Les dix profils
 mesurés exécutent le même outil local.
@@ -194,7 +201,7 @@ Les recettes couvrent outils purs/async/historiques, vrais await et effet unique
 timeout, échec d'outil, acceptation/refus terminal et pipe stdin maintenu ouvert.
 Les anciens appels et checkpoints non plafonnés continuent à compiler/se relire.
 Les résultats Actions du SHA final sont vérifiés avant fusion de la PR associée ;
-les commits de documentation n’ajoutent pas de changement au code installé `b2c18cf`.
+les commits de documentation n’ajoutent pas de changement au code installé `f8bdefb`.
 Aucune ancienne CI n’est présentée comme celle d’un nouveau SHA.
 
 ## Campagne locale réelle et écarts restants

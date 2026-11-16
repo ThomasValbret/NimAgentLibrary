@@ -26,7 +26,7 @@ public Nimble index is not a verified channel.
 ```bash
 mkdir nimagent-evaluation
 cd nimagent-evaluation
-SDK_REV=b2c18cf3c95e8c9db2eae5b0b1cfc3a5a254af64
+SDK_REV=f8bdefb02c46a467a459c33250017866e0c9a344
 git clone --no-checkout https://github.com/ThomasValbret/NimAgentLibrary.git sdk-source
 git -C sdk-source checkout --detach "$SDK_REV"
 printf '%s\n' "$SDK_REV" > sdk-source/SOURCE_REVISION
@@ -201,7 +201,7 @@ In a separate empty workspace, use existing authenticated GitHub CLI access or
 receive this archive from an authorized maintainer:
 
 ```bash
-SDK_REV=b2c18cf3c95e8c9db2eae5b0b1cfc3a5a254af64
+SDK_REV=f8bdefb02c46a467a459c33250017866e0c9a344
 gh api "repos/ThomasValbret/NimAgentLibrary/zipball/$SDK_REV" > sdk-source.zip
 ```
 
