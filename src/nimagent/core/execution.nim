@@ -1388,6 +1388,18 @@ proc runResult*(
     return await executeResult(agent, prompt, emStream, images, onChunk)
   return await executeResult(agent, prompt, agent.executionMode, images, nil)
 
+proc runSync*(
+  agent: Agent,
+  prompt: string,
+  images: seq[string] = @[],
+  onChunk: StreamCallback = nil
+): RunResult =
+  ## Blocking entry point for top-level scripts. Preserves every RunResult status,
+  ## diagnostic, usage counter and checkpoint from runResult (including partial).
+  ## Do not call from an async callback or a running event loop: await runResult
+  ## there instead. This helper drives the selected async backend with waitFor.
+  waitFor agent.runResult(prompt, images, onChunk)
+
 proc run*(agent: Agent, prompt: string, images: seq[string] = @[]): Future[string] {.async.} =
   ## Executes a complete agent cycle according to `agent.executionMode` (`emReAct` by default).
   let r = await runResult(agent, prompt, images)

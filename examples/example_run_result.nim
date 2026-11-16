@@ -1,7 +1,6 @@
 ## Smallest typed `runResult` example (`import nimagent`).
 ## Uses a scripted offline provider — no network, $0.
 
-import std/asyncdispatch
 import nimagent
 
 type OfflineProvider = ref object of LLMProvider
@@ -23,7 +22,7 @@ proc main() =
   var cfg = defaultConfig()
   cfg.enableTracing = false
   let agent = newAgent("Retention", OfflineProvider(options: defaultGenerationOptions()), config = cfg)
-  let reply = waitFor agent.runResult("Vérifie la durée de rétention indiquée.")
+  let reply = agent.runSync("Vérifie la durée de rétention indiquée.")
   if reply.status != rsCompleted:
     quit(reply.message, QuitFailure)
   echo reply.text

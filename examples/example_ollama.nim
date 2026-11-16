@@ -1,26 +1,10 @@
-## Example 2: Agent with Ollama (local model)
-## Compile with: nim c -d:release -d:ssl --path:src examples/example_ollama.nim
-## Requires: ollama run llama3.2
-
-import std/asyncdispatch
+## Explicit local provider selection. Requires: ollama pull llama3.2
+## Installed package: nim c -r example_ollama.nim
 import nimagent
 
-proc main() {.async.} =
-  echo "=== Local Ollama Agent ==="
-
-  let provider = newOllamaProvider(
-    baseUrl = getOllamaHost(),
-    model = "llama3.2",
-    temperature = 0.7
-  )
-
-  let agent = newAgent(
-    name = "LocalBot",
-    provider = provider
-  )
-
-  let response = await agent.run("Explain the advantages of compiled LLM agents to me")
-  echo "\nResponse: ", response
-
-when isMainModule:
-  waitFor main()
+let provider = newOllamaProvider(baseUrl = "http://localhost:11434")
+let agent = newAgent(provider)
+let reply = agent.runSync("Explain the advantages of compiled LLM agents")
+if reply.status != rsCompleted:
+  quit($reply.status & ": " & reply.message, QuitFailure)
+echo reply.text

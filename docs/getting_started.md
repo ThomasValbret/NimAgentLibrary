@@ -12,53 +12,87 @@
 nimble install nimagent
 ```
 
-## First agent
+## First agent with a tool
 
-Create `hello.nim`:
+Start Ollama locally and install its model (`ollama pull llama3.2`). Create
+`agent.nim` outside the SDK checkout:
+
+```nim
+import nimagent
+
+llmTool "Adds two integers":
+  proc add(a, b: int): int = a + b
+
+let agent = newAgent(tools = [addTool()])
+let reply = agent.runSync("Use add to calculate 20 + 22.")
+case reply.status
+of rsCompleted:
+  echo reply.text
+else:
+  quit($reply.status & ": " & reply.code & " " & reply.message, QuitFailure)
+```
+
+```bash
+nim c -r agent.nim
+```
+
+Only the installed `nimagent` package is imported. There is no manual registry or
+async procedure to write. To inspect a tool result after execution:
+
+```nim
+for message in agent.memory.messages:
+  if message.role == Role.Tool:
+    echo message.content
+```
+
+The local default is `newOllamaProvider()` with `llama3.2` at `OLLAMA_HOST`
+(default `http://localhost:11434`). No paid provider is chosen from an API key
+found in the environment. An unavailable server produces `rsFailed`; no hosted
+fallback is selected. To override the provider:
+
+```nim
+let other = newAgent(newLMStudioProvider(), tools = [addTool()])
+```
+
+To force a local address independently of `OLLAMA_HOST`:
+
+```nim
+let local = newAgent(newOllamaProvider(baseUrl = "http://localhost:11434"),
+  tools = [addTool()])
+```
+
+See [provider configuration](provider_setup.md) for explicit hosted providers.
+Defaults have not changed: `AgentConfig.model` historically starts at
+`gpt-4o-mini`, but the provider's own model determines the actual request;
+`newAgent()` constructs an Ollama provider with `llama3.2`.
+
+`runSync` returns `RunResult` without changing its status or diagnostics. Only
+`rsCompleted` means a completed final answer. `rsPartial` retains truncated text;
+`rsBlocked`, `rsSuspended` and `rsFailed` retain their reasons. Provider failures
+produce `rsFailed`; storage exceptions still propagate, as on `runResult`.
+Use `runSync` only at a script's top level: it drives the event loop and
+blocks. Do not nest it in an async callback or running event loop.
+
+The [acceptance recipe](sdk_simple_api.md) runs this path with a deterministic
+local HTTP fixture, including the real tool result, without Ollama or paid calls.
+
+## Advanced: async applications and streaming
+
+Keep async code when your application already runs an event loop:
 
 ```nim
 import std/asyncdispatch
 import nimagent
 
 proc main() {.async.} =
-  let provider = newOpenAIProvider(
-    apiKey = getApiKey("openai"),
-    model = "gpt-4o-mini"
-  )
-
-  let agent = newAgent(
-    name = "Assistant",
-    provider = provider
-  )
-
-  let response = await agent.run("Hello! Who are you?")
-  echo response
+  let agent = newAgent()
+  let reply = await agent.runResult("Hello!")
+  echo reply.status, ": ", reply.text
 
 waitFor main()
 ```
 
-Set the API key:
-
-```bash
-export OPENAI_API_KEY="<your-openai-api-key>"
-```
-
-Compile and run:
-
-```bash
-nim c -d:ssl -r hello.nim
-```
-
-Release build:
-
-```bash
-nim c -d:release -d:ssl hello.nim
-./hello
-```
-
-## Streaming responses
-
-Use `runStream` to print tokens as they arrive over SSE:
+Streaming callbacks remain async:
 
 ```nim
 discard await agent.runStream(
@@ -67,21 +101,14 @@ discard await agent.runStream(
     stdout.write(chunk)
     stdout.flushFile()
 )
-echo ""
 ```
 
-## Local provider example
-
-With Ollama running locally:
-
-```nim
-import nimagent
-
-let provider = newOllamaProvider(
-  baseUrl = getOllamaHost(),
-  model = "llama3.2"
-)
-```
+For terminal confirmation, compile with `-d:withCli` and call
+`discard waitFor agent.runCli()`; the built-in handler asks for real consent.
+No terminal means immediate refusal of gated tool calls, with no read from stdin.
+Without CLI support, missing handlers keep refusing gated tools. Approval requests
+are not resumable in this delivery; a tool denial is a tool error, and the final
+answer can still complete. See [security and HITL](../README.md#security--human-in-the-loop-hitl).
 
 ## Configuration helpers
 

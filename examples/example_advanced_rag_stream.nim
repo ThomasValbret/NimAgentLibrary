@@ -1,7 +1,8 @@
 ## Example 6: Vector Memory (RAG), SSE Streaming, HITL Security & Structured Output
 ## Compile with: nim c -d:release -d:ssl --path:src examples/example_advanced_rag_stream.nim
 
-import std/[asyncdispatch, json]
+import std/asyncdispatch
+import nimagent/cli/agentcli # Explicit opt-in to the existing terminal handler
 import nimagent
 
 type
@@ -13,10 +14,7 @@ type
 proc main() {.async.} =
   echo "=== NimAgent v0.2.0: RAG + Streaming + HITL + Structured Output ==="
 
-  let provider = newOpenAIProvider(
-    apiKey = getApiKey("openai"),
-    model = "gpt-4o-mini"
-  )
+  let provider = newOllamaProvider()
 
   # 1. Populate local VectorMemory (precomputed or via `await vm.ingestText(provider, ...)`)
   let vm = newVectorMemory()
@@ -29,22 +27,15 @@ proc main() {.async.} =
   # 2. Register sandboxed workspace + calculator tools
   let tools = newToolRegistry()
   tools.register(calculatorTool())
-  for wsTool in newWorkspaceTools(defaultWorkspaceConfig()):
+  for wsTool in newWorkspaceTools():
     tools.register(wsTool)
-
-  # 3. Configure HITL confirmation callback for write/dangerous actions
-  let confirmCallback: ConfirmationCallback = proc(
-    ag: Agent, toolName: string, args: JsonNode, reason: string
-  ): Future[bool] {.async.} =
-    echo "\n[HITL] Approving ", toolName, " (", reason, ") args=", $args
-    return true
 
   let agent = newAgent(
     name = "ArchitectAgent",
     provider = provider,
     tools = tools,
     vectorMemory = vm,
-    confirmationHandler = confirmCallback
+    confirmationHandler = defaultCliConfirmation
   )
 
   # 4. Stream tokens in real time

@@ -30,6 +30,9 @@ jobs:
       - name: Run test suite
         run: nimble test
 
+      - name: Verify installed SDK and terminal confirmation
+        run: nimble sdk_acceptance
+
       - name: Compile examples
         run: nimble examples
 
