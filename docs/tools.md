@@ -80,10 +80,10 @@ which points to the declaration and expects `async: static[bool]`.
 | No metadata, return `T` | Historical synchronous tool, unchanged |
 | No metadata, `Future[T] {.async.}` | Historical async tool, unchanged |
 | `async = true`, return `T`, no pragma | Generates `Future[T]` and the async pragma once |
-| `async = true`, return `void` or no return type | Generates `Future[void]`; action awaits completion and returns `""` |
+| `async = true`, return `void`, an alias of void, or no return type | Generates `Future[void]`; action awaits completion and returns `""` |
 | `async = true`, already `Future[T] {.async.}` | Accepted unchanged; no double transformation |
 | `async = true`, only `Future[T]` or only the async pragma | Rejected: use the business type without the pragma, or keep both historical annotations |
-| `async = true`, nested `Future[Future[T]]` or alias of `Future[T]` | Rejected: use business return type `T` |
+| `async = true`, nested `Future[Future[T]]` (including an aliased inner Future) or alias of `Future[T]` | Rejected: use business return type `T` |
 | `async = false`, ordinary synchronous signature | Synchronous tool |
 | `async = false`, `Future[T]`, Future alias or async pragma | Rejected: remove the async signature or use `async = true` |
 
@@ -101,7 +101,11 @@ llmTool "Legacy async addition":
 
 Values continue to use the existing `$` serialization;
 `JsonNode` produces JSON. A void result has no payload and becomes an empty tool
-message, not a fabricated success message. The void adapter also supports pure
+message, not a fabricated success message. Void aliases are classified from the
+resolved result of the call, after one await for async tools; `$` is never
+instantiated for void. Nested Future results behind an inner alias are rejected
+on the user declaration, without automatically unwrapping another Future.
+The void adapter also supports pure
 and historical async void procedures.
 
 Security metadata can be combined with the new syntax; it keeps the same meaning:

@@ -55,6 +55,7 @@ INVALID = {
     "future_only": "use a business return type T",
     "pragma_only": "use a business return type T",
     "nested_future": "does not accept Future[Future[T]]",
+    "nested_future_alias": "does not accept nested Future results (including aliases); use the business return type T",
     "future_alias": "not an alias of Future[T]",
     "future_alias_false": "async = false contradicts an alias of Future[T]",
     "string_value": "async: static[bool]",
@@ -100,14 +101,22 @@ def main():
                 binary = compile_source("main.nim", profile, flags)
                 output = run([str(binary)], consumer, env)
                 assert output.count("tool result:") == 3 and "after await: 1" in output, output
+                binary = compile_source("void_alias.nim", profile, flags)
+                output = run([str(binary)], consumer, env)
+                assert "void alias: payload empty, completed=1" in output, output
+                print(f"PASS {profile}: void alias payload empty, effect exactly once after await", flush=True)
                 binary = compile_source("local.nim", profile, flags)
                 output = run([str(binary)], consumer, env)
                 assert "tool:entered -> peer:progress -> tool:resumed" in output, output
-                print(f"PASS {profile}: three historical/new tools=42; actual await order; 5 local tests", flush=True)
+                print(f"PASS {profile}: three historical/new tools=42; actual await order; 6 local tests", flush=True)
+            binary = compile_source("void_alias.nim", "no-network", ["-d:nimagentNoNetwork", "-u:ssl"])
+            output = run([str(binary)], consumer, env)
+            assert "void alias: payload empty, completed=1" in output, output
+            print("PASS no-network: void alias payload empty, effect exactly once after await", flush=True)
             binary = compile_source("local.nim", "no-network", ["-d:nimagentNoNetwork", "-u:ssl"])
             output = run([str(binary)], consumer, env)
             assert "tool:entered -> peer:progress -> tool:resumed" in output, output
-            print("PASS no-network: actual await order; 5 local tests", flush=True)
+            print("PASS no-network: actual await order; 6 local tests", flush=True)
 
             for profile, flags in profiles[2:]:
                 binary = compile_source("confirmation.nim", profile, flags)

@@ -42,7 +42,7 @@ Un appel bloquant reste bloquant.
 | Sans métadonnée : `T`, `Future[T] {.async.}` | Historique conservé ; coexistence et exécution |
 | Sans métadonnée : procédure retournant Future sans pragma | Historique conservé |
 | `async = true` avec `T` | Une transformation en `Future[T] {.async.}` |
-| `async = true` avec void / retour omis | `Future[void]`, résultat d'outil `""` après achèvement |
+| `async = true` avec void / alias de void / retour omis | `Future[void]`, résultat d'outil `""` après achèvement |
 | `async = true` avec `Future[T] {.async.}` | Idempotent, pas de double Future ni double pragma |
 | `async = true` avec une seule annotation historique | Rejet avec suggestion de signature métier ou des deux annotations |
 | `async = true` avec Future imbriqué ou alias Future | Rejet avec suggestion d'utiliser `T` ; alias métier accepté |
@@ -88,12 +88,12 @@ Trace observée dans chaque profil :
 order: tool:entered -> peer:progress -> tool:resumed
 ```
 
-Les cinq tests locaux vérifient aussi int, void explicite/implicite, JSON structuré,
+Les six tests locaux vérifient aussi int, void explicite/implicite, JSON structuré,
 défaut d'argument, rejet d'un type incorrect **avant effet**, exception après await,
 nom/description/schéma/sécurité/permissions et confirmation refusée puis accordée
 (compteur d'effet 0 puis 1). Les outils historiques coexistent dans le même agent.
 
-Neuf déclarations invalides sont compilées séparément contre le paquet installé.
+Dix déclarations invalides sont compilées séparément contre le paquet installé.
 Les erreurs pointent vers le fichier utilisateur (ligne de procédure ou de macro) :
 
 ```text
@@ -139,9 +139,92 @@ Les deux recettes sélectionnent uniquement le répertoire Nimble installé avec
 | `nimble -y test` | 52 programmes compilés et exécutés, code 0 |
 | `nimble -y examples` | 17 exemples compilés, code 0 |
 | `nimble sdk_acceptance` | Lot 1 : quatre profils, 28 résultats d'outils ; code 0 |
-| `nimble sdk_async_acceptance` | Quatre profils + local sans réseau ; 25 tests locaux, 18 résultats HTTP, 9 diagnostics ; code 0 |
+| `nimble sdk_async_acceptance` | Quatre profils + local sans réseau ; 30 tests locaux, 5 consommateurs alias void, 18 résultats HTTP, 10 diagnostics ; code 0 |
 | Binaire natif release minimal | Compilation réussie, code 0 |
 | `git diff --check`, `git diff --cached --check` | Aucun défaut d'espacement |
+
+## Corrections de revue sur `b01f767`
+
+État revérifié : HEAD `b01f767b370d7ad9389c39f5cc2a9240f2045416`, worktree
+propre ; PR #5 et #6 ouvertes. La PR #6 conserve sa branche
+`feat/sdk-tool-async-meta`, sa cible `feat/sdk-simple-api` et sa dépendance à #5.
+La CI de `b01f767` était en cours au début de cette revue
+([run 43899175776](https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/43899175776)).
+Aucun autre fichier d'implémentation du SDK que `tools/registry.nim` n'est modifié.
+
+Les deux reproductions ont été compilées **avant** correction dans
+`/tmp/nimagent-review-aliases`, contre `b01f767` réellement installé dans
+`/tmp/nimagent-review-before-packages`, sans import interne ni `--path:src` :
+
+```bash
+nimble --nimbleDir:/tmp/nimagent-review-before-packages -y install
+# Depuis /tmp/nimagent-review-aliases, avec Nim 2.4.0 sur PATH :
+nim c --hints:off --nimblePath:/tmp/nimagent-review-before-packages/pkgs2 void_alias.nim
+nim c --hints:off --nimblePath:/tmp/nimagent-review-before-packages/pkgs2 nested_future_alias.nim
+```
+
+Les deux compilations échouent (code 1) avec `Error: type mismatch`, puis
+`Expression: $` appliquée au résultat void ou Future, respectivement aux lignes
+`void_alias.nim(7, 23)` et `nested_future_alias.nim(6, 30)`. Le défaut du second
+cas porte sur le diagnostic ; aucune double Future exécutée silencieusement
+n'a été observée.
+
+Après correction, l'adaptateur choisit sa branche à la compilation avec
+`typeof(appel attendu) is void`. L'appel ne s'exécute pas dans `typeof` : il est
+attendu une seule fois dans la branche retenue ; les non-void gardent `$`.
+Cela couvre les alias de void et conserve aussi les retours purs `auto`.
+Le garde sémantique existant contrôle maintenant le type interne des signatures
+async complètes, même si ce type est un alias de Future.
+
+La recette installée ajoute [void_alias.nim](../../tests/consumers/sdk_async/void_alias.nim)
+dans les quatre profils et le profil local sans réseau. Elle vérifie exactement :
+
+```text
+void alias: payload empty, completed=1
+```
+
+Les mêmes fichiers sont également recompilés directement hors dépôt contre une
+seconde installation isolée, en gardant l'installation avant correction intacte :
+
+```bash
+nimble --nimbleDir:/tmp/nimagent-review-after-packages -y install
+# Dans /tmp/nimagent-review-aliases :
+nim c --hints:off --nimblePath:/tmp/nimagent-review-after-packages/pkgs2 -r void_alias.nim
+nim c --hints:off --nimblePath:/tmp/nimagent-review-after-packages/pkgs2 nested_future_alias.nim
+```
+
+La première commande consommateur réussit (code 0, compteur 1, payload vide).
+La seconde refuse volontairement la déclaration (code 1), avec le diagnostic
+explicite reproduit ci-dessous.
+
+La suite locale ajoute une synchronisation déterministe : effet à zéro et future
+en attente avant libération, puis payload `""` et effet à un. Les formes pure et
+historique `Future[Nothing] {.async.}` sont également exécutées. Les preuves
+antérieures d'attente (`tool:entered -> peer:progress -> tool:resumed`) restent actives.
+
+Le dixième cas invalide, [nested_future_alias.nim](../../tests/consumers/sdk_async/invalid/nested_future_alias.nim),
+est rejeté depuis le paquet installé sur la procédure utilisateur :
+
+```text
+nested_future_alias.nim(6, 3) Error: llmTool async = true does not accept nested Future results (including aliases); use the business return type T
+```
+
+Il n'y a pas de déroulement automatique de plusieurs Future. Les neuf diagnostics
+précédents restent vérifiés par la même recette. Commandes relancées : suite
+`test_tool_async_meta`, `nimble test` (dont outils, `test_run_result` et
+`test_sdk_simple_api` du lot 1), `nimble examples`, `nimble sdk_acceptance`,
+`nimble sdk_async_acceptance`, et binaire natif release minimal de la CI.
+Les suites ciblées `test_tools`, `test_tool_registry`, `test_tools_integration`,
+`test_sdk_simple_api` et `test_run_result` ont aussi été relancées séparément :
+
+```bash
+for suite in test_tools test_tool_registry test_tools_integration test_sdk_simple_api test_run_result; do
+  nim c --hints:off --path:src --nimcache:build/review-cache/$suite -o:build/review-targeted/$suite -r tests/$suite.nim || exit "$?"
+done
+```
+
+Le seul ajustement d'environnement reste le PATH Nim 2.4.0 explicité plus haut ;
+aucune nouvelle dépendance. Aucun appel fournisseur payant, aucune fusion ni release.
 
 ## Limites et problème séparé
 

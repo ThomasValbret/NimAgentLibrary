@@ -18,6 +18,9 @@ llmTool("Waits for the peer task and adds", async = true):
 llmTool "Historical pure tool":
   proc pureAdd(a, b: int): int = a + b
 
+llmTool "Historical inferred return type":
+  proc inferredAnswer(): auto = 42
+
 llmTool "Historical async tool":
   proc oldAdd(a, b: int): Future[int] {.async.} =
     await sleepAsync(1)
@@ -58,6 +61,26 @@ llmTool "Historical void":
   proc notifyOld(): Future[void] {.async.} =
     await sleepAsync(1)
     inc voidEffects
+
+type Nothing = void
+var aliasEntered, aliasRelease: Future[void]
+var aliasEffects = 0
+
+llmTool("Aliased void with a real wait", async = true):
+  proc notifyAlias(): Nothing =
+    aliasEntered.complete()
+    await aliasRelease
+    inc aliasEffects
+
+# Classify the resolved return type in historical forms too.
+llmTool "Historical void alias":
+  proc notifyOldAlias(): Future[Nothing] {.async.} =
+    await sleepAsync(1)
+    inc aliasEffects
+
+llmTool "Pure void alias":
+  proc notifyPureAlias(): Nothing =
+    inc aliasEffects
 
 llmTool("Pure with explicit false", async = false):
   proc explicitSync(a: int): Answer = a
@@ -169,18 +192,38 @@ suite "llmTool async metadata":
   test "void has empty payload, structured serialization, idempotence and inline compatibility":
     voidEffects = 0
     let tools = newToolRegistry([notifyTool(), notifyImplicitTool(), notifyOldTool(),
-      structuredTool(), aliasedAnswerTool(), alreadyAsyncTool(), oldFutureFactoryTool(), explicitSyncTool(), inlinePure, inlineAsync])
+      structuredTool(), inferredAnswerTool(), aliasedAnswerTool(), alreadyAsyncTool(), oldFutureFactoryTool(), explicitSyncTool(), inlinePure, inlineAsync])
     for name in ["notify", "notifyImplicit", "notifyOld"]:
       check (waitFor tools.callTool(name, "{}")) == ""
     check voidEffects == 3
     check parseJson(waitFor tools.callTool("structured", "{\"value\":42}")) ==
       %*{"value":42,"ready":true}
+    check (waitFor tools.callTool("inferredAnswer", "{}")) == "42"
     check (waitFor tools.callTool("aliasedAnswer", "{}")) == "42"
     check (waitFor tools.callTool("alreadyAsync", "{}")) == "42"
     check (waitFor tools.callTool("oldFutureFactory", "{}")) == "42"
     check (waitFor tools.callTool("explicitSync", "{\"a\":42}")) == "42"
     check (waitFor tools.callTool("inlineMultiply", "{\"a\":6,\"b\":7}")) == "42"
     check (waitFor tools.callTool("inlineLater", "{}")) == "42"
+
+  test "void aliases await completion once and keep historical forms":
+    aliasEntered = newFuture[void]("aliasEntered")
+    aliasRelease = newFuture[void]("aliasRelease")
+    aliasEffects = 0
+    let tools = newToolRegistry([notifyAliasTool(), notifyOldAliasTool(), notifyPureAliasTool()])
+    proc exerciseAlias() {.async.} =
+      let pending = tools.callTool("notifyAlias", "{}")
+      await aliasEntered
+      check aliasEffects == 0
+      check not pending.finished
+      aliasRelease.complete()
+      check (await pending) == ""
+      check aliasEffects == 1
+    waitFor exerciseAlias()
+    check (waitFor tools.callTool("notifyOldAlias", "{}")) == ""
+    check aliasEffects == 2
+    check (waitFor tools.callTool("notifyPureAlias", "{}")) == ""
+    check aliasEffects == 3
 
   test "wrong argument type is refused before any effect; exception after await is explicit":
     resetBarrier()

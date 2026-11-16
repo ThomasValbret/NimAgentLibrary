@@ -168,25 +168,26 @@ proc buildLlmToolAst(
         error("llmTool async = true does not accept Future[Future[T]]; use the business return type T", procDef)
       if hasFuture != hasAsyncPragma:
         error("llmTool async = true: use a business return type T without {.async.}, or keep both Future[T] and {.async.}", procDef)
-    if not hasFuture:
-      let valueType =
-        if procDef.params[0].kind == nnkEmpty: ident("void")
-        else: procDef.params[0].copyNimTree()
-      # Resolve aliases inside the procedure's scope (also valid for generic T).
-      # An alias of Future must not silently become Future[Future[T]].
-      let aliasMessage =
-        if asyncMode == tamAsync: "llmTool async = true: return a business type T, not an alias of Future[T]"
-        else: "llmTool async = false contradicts an alias of Future[T]; return a business type T or omit the metadata"
-      let aliasError = newTree(nnkPragma, newTree(nnkExprColonExpr,
-        ident("error"), newLit(aliasMessage)))
-      aliasError.copyLineInfo(procDef)
-      let aliasGuard = newTree(nnkWhenStmt, newTree(nnkElifBranch,
-        newTree(nnkInfix, ident("is"), valueType.copyNimTree(), bindSym"Future"),
-        newStmtList(aliasError)))
-      procDef.body.insert(0, aliasGuard)
-      if asyncMode == tamAsync:
-        procDef.params[0] = newTree(nnkBracketExpr, bindSym"Future", valueType)
-        procDef.addPragma(bindSym"async")
+    let declaredValueType =
+      if hasFuture: procDef.params[0][1].copyNimTree()
+      elif procDef.params[0].kind == nnkEmpty: ident("void")
+      else: procDef.params[0].copyNimTree()
+    # Resolve aliases in the procedure's scope, including the inner type of an
+    # already async signature. Never unwrap another Future automatically.
+    let aliasMessage =
+      if hasFuture: "llmTool async = true does not accept nested Future results (including aliases); use the business return type T"
+      elif asyncMode == tamAsync: "llmTool async = true: return a business type T, not an alias of Future[T]"
+      else: "llmTool async = false contradicts an alias of Future[T]; return a business type T or omit the metadata"
+    let aliasError = newTree(nnkPragma, newTree(nnkExprColonExpr,
+      ident("error"), newLit(aliasMessage)))
+    aliasError.copyLineInfo(procDef)
+    let aliasGuard = newTree(nnkWhenStmt, newTree(nnkElifBranch,
+      newTree(nnkInfix, ident("is"), declaredValueType.copyNimTree(), bindSym"Future"),
+      newStmtList(aliasError)))
+    procDef.body.insert(0, aliasGuard)
+    if not hasFuture and asyncMode == tamAsync:
+      procDef.params[0] = newTree(nnkBracketExpr, bindSym"Future", declaredValueType)
+      procDef.addPragma(bindSym"async")
 
   let rawNameNode = procDef[0]
   let procNameIdent = procDef.name
@@ -195,8 +196,6 @@ proc buildLlmToolAst(
   let formalParams = procDef.params
   let retType = formalParams[0]
   let isAsync = isFutureType(retType)
-  let valueType = if isAsync: retType[1] else: retType
-  let isVoid = valueType.kind == nnkEmpty or valueType.eqIdent("void")
 
   var actionBody = newNimNode(nnkStmtList)
   var callNode = newCall(procNameIdent)
@@ -327,12 +326,16 @@ proc buildLlmToolAst(
   let valueCall =
     if isAsync: newCall(bindSym"await", callNode)
     else: callNode
-  if isVoid:
-    # The action contract is Future[string]; a void tool has no textual payload.
-    actionBody.add(valueCall)
-    actionBody.add(newTree(nnkReturnStmt, newLit("")))
-  else:
-    actionBody.add(newTree(nnkReturnStmt, newCall(ident("$"), valueCall)))
+  # Let Nim resolve the result type: a spelling check misses aliases of void.
+  # Only the selected branch is instantiated, so $ is never applied to void.
+  let voidBody = newStmtList(valueCall.copyNimTree(),
+    newTree(nnkReturnStmt, newLit("")))
+  let valueBody = newStmtList(newTree(nnkReturnStmt,
+    newCall(ident("$"), valueCall.copyNimTree())))
+  actionBody.add(newTree(nnkWhenStmt,
+    newTree(nnkElifBranch, newTree(nnkInfix, ident("is"),
+      newCall(bindSym"typeof", valueCall.copyNimTree()), ident("void")), voidBody),
+    newTree(nnkElse, valueBody)))
 
   let isExported = rawNameNode.kind == nnkPostfix
   let toolGenName = ident(procNameStr & "Tool")
