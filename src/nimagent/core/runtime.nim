@@ -517,6 +517,14 @@ proc applyRuntimeConfig*(agent: Agent, config: JsonNode) =
     if config.hasKey("model") and config["provider"].hasKey("model") and
         config["model"].getStr() != config["provider"]["model"].getStr():
       raise newException(ValueError, "Conflicting model selections; specify one model at the top level or inside provider.")
+  if config.hasKey("toolSecurity"):
+    for name, level in config["toolSecurity"]:
+      if level.kind != JString or level.getStr() notin ["secNone", "secStandard", "secCognitif", "secAlways"]:
+        raise newException(ValueError, "configuration.toolSecurity." & name &
+          " expects secNone, secStandard, secCognitif or secAlways as a string; correct the tool security level.")
+      if agent.tools == nil or not agent.tools.hasTool(name):
+        raise newException(ValueError, "configuration.toolSecurity." & name &
+          " names an unregistered tool; register it in newAgent(tools = [...]) or correct the name.")
   if config.hasKey("heartbeatMs") and config["heartbeatMs"].getInt() < 0:
     raise newException(ValueError, "heartbeatMs must be >= 0; use 0 to disable heartbeat.")
   if config.hasKey("enableVision") and config["enableVision"].getBool() and

@@ -237,7 +237,7 @@ def main():
             evidence["persistence_failure"] = "zero POST after durable reservation write failure"
             binary = compile_source("diagnostics.nim", "diagnostics", packages)
             diagnostics = run([str(binary)], consumer, env)
-            assert diagnostics.count("DIAGNOSTIC ") == 4, diagnostics
+            assert diagnostics.count("DIAGNOSTIC ") == 7, diagnostics
             evidence["diagnostics"] = diagnostics
             binary = compile_source("errors.nim", "errors", packages)
             outcomes = run([str(binary)], consumer, env)

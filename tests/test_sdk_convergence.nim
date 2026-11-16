@@ -2,6 +2,9 @@
 import std/[unittest, os, strutils, options]
 import nimagent
 
+llmTool "Configuration validation probe":
+  proc configProbe(): int = 1
+
 type Probe = ref object of LLMProvider
   calls: int
 method generate(p: Probe, messages: seq[Message], toolsSchema: JsonNode = nil,
@@ -244,3 +247,23 @@ suite "SDK explicit request options retain session ceilings":
     expect ValueError:
       discard waitFor a.executeResult("plain", emDirect,
         requestOptions = GenerationOptions(maxRetries: -1), hasRequestOptions = true)
+
+
+suite "SDK invalid per-tool configuration":
+  test "invalid tool security is diagnosed before any configuration mutation":
+    let a = newAgent(offline = true, tools = [configProbeTool()],
+      config = AgentConfig(enableTracing: false))
+    a.allowedRuntimeConfigs.incl(cfgSecurity)
+    a.setToolSecurity("configProbe", secAlways)
+    for invalid in [%*{"configProbe": "always"}, %*{"configProbe": 7},
+                    %*{"missingTool": "secAlways"}]:
+      var diagnosed = false
+      try:
+        a.applyRuntimeConfig(%*{"security": false, "toolSecurity": invalid})
+      except ValueError as error:
+        diagnosed = "toolSecurity." in error.msg
+      check diagnosed
+      check a.security
+      check a.getToolSecurity("configProbe") == secAlways
+    a.applyRuntimeConfig(%*{"toolSecurity": {"configProbe": "secStandard"}})
+    check a.getToolSecurity("configProbe") == secStandard
