@@ -26,7 +26,7 @@ public Nimble index is not a verified channel.
 ```bash
 mkdir nimagent-evaluation
 cd nimagent-evaluation
-SDK_REV=f8bdefb02c46a467a459c33250017866e0c9a344
+SDK_REV=68cebf72425cfb4ffd3302a3a251b3d9950c4192
 git clone --no-checkout https://github.com/ThomasValbret/NimAgentLibrary.git sdk-source
 git -C sdk-source checkout --detach "$SDK_REV"
 printf '%s\n' "$SDK_REV" > sdk-source/SOURCE_REVISION
@@ -71,7 +71,8 @@ llmTool "Adds two integers":
   proc add(a, b: int): int = a + b
 
 let agent = newAgent(tools = [addTool()])
-let reply = agent.runSync("Use add to calculate 20 + 22.")
+agent.provider.options.timeoutMs = 180_000 # Tested CPU cold start
+let reply = agent.runSync("Use add to calculate 20 + 22. Call the tool, then give its actual result.")
 case reply.status
 of rsCompleted:
   echo reply.text
@@ -109,9 +110,17 @@ ollama pull llama3.2
 ./agent
 ```
 
-These are real-model commands, distinct from the delivered localhost fixtures.
-Fixtures verify protocol exchanges and actual tools; they do not validate an
-Ollama installation or a hosted model.
+The tested pair is **Ollama 0.40.13 / llama3.2:latest**, GGUF Q4_K_M,
+digest `a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72`.
+The server reported 101.7 seconds for its first cold CPU response under the
+evaluator workload. The example therefore sets a 180-second request timeout;
+the global SDK default stays 60 seconds. No preloading wrapper is needed.
+The qualification inspected the real tool result received by the model, then
+continued with Qwen2.5-Coder 3B and reopened the session in another process.
+The native/OpenAI-compatible protocols used the same real Ollama provider;
+a second hosted provider remains unqualified without configured credentials.
+See [the CLI and real-model report](qa/sdk_cli_real_delivery.md) for limits.
+The deterministic fixtures remain separate protocol/runtime tests.
 
 The final text and actual actions answer different questions. `rsCompleted`
 means a final response, including when a tool was denied or failed. Inspect
@@ -139,7 +148,8 @@ import nimagent
 llmTool "Adds two integers":
   proc add(a, b: int): int = a + b
 let agent = newAgent(tools = [addTool()])
-discard waitFor agent.runCli()
+agent.provider.options.timeoutMs = 180_000
+quit(waitFor agent.runCliMain())
 ```
 
 ```bash
@@ -148,7 +158,11 @@ nim c --nimblePath:"$NIMBLE_ROOT/pkgs2" -d:nimagentProfile=cli --nimcache:build/
 ```
 
 Use `/help`, `/model`, `/model ollama:llama3.2` or `/model openai:MODEL_ID`.
-`/model MODEL_ID` keeps the active connection. The CLI lists the six compiled
+`/model MODEL_ID` keeps the active connection, including ids such as
+`/model qwen2.5-coder:3b`. Only the six built-in adapter prefixes are reserved
+for provider selection. `/model -- MODEL_ID` forces a literal id even when
+it begins with a reserved prefix. A known adapter absent from this build
+is refused explicitly, without network discovery. The CLI lists the six compiled
 adapters, not a remotely fetched catalog of models. An absent adapter, a locked
 choice or incompatible retained context is refused explicitly. The old provider
 stays active. Transitions happen between runs, preserving history, tool results,
@@ -160,6 +174,30 @@ and connection-setting changes. A locked model rejects cross-provider and cross-
 because model identity across servers is not established. These are application
 controls, not isolation from host code. The CLI profile also supplies real terminal
 confirmation; absent a terminal it refuses without reading stdin.
+
+## Script exit status
+
+`quit(waitFor agent.runCliMain())` keeps process control in your entry point.
+For `--prompt`, stdout contains the answer or partial text; stderr contains the
+run status, diagnostic and individual tool states. The helper suppresses the
+built-in console trace during one-shot execution; the operational journal and
+configured JSONL/custom sinks remain available. Terminal confirmation writes its
+prompt to stderr. A completed run can still contain failed or denied tools.
+
+| Run / CLI outcome | Process exit code |
+| --- | ---: |
+| `rsCompleted` | 0 |
+| `rsFailed` or CLI I/O error | 1 |
+| `rsPartial` (truncated output) | 2 |
+| `rsBlocked` | 3 |
+| `rsSuspended` (including exhausted session allowance) | 4 |
+| Invalid CLI configuration | 64 |
+
+Help and a normally closed interactive session return 0. Interactive turns show
+their own run/tool statuses. The legacy `runCli(): Future[string]` remains
+supported, including its text return; discarding it does not propagate a process
+exit status. Migrate `discard waitFor agent.runCli()` to the `quit(...)` line above.
+Inside an async entry point use `quit(await agent.runCliMain())` at its outer edge.
 
 ## Defaults and explicit controls
 
@@ -201,7 +239,7 @@ In a separate empty workspace, use existing authenticated GitHub CLI access or
 receive this archive from an authorized maintainer:
 
 ```bash
-SDK_REV=f8bdefb02c46a467a459c33250017866e0c9a344
+SDK_REV=68cebf72425cfb4ffd3302a3a251b3d9950c4192
 gh api "repos/ThomasValbret/NimAgentLibrary/zipball/$SDK_REV" > sdk-source.zip
 ```
 

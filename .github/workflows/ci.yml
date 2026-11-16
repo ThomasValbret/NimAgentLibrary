@@ -44,6 +44,9 @@ jobs:
       - name: Verify installed session budgets and provider transitions
         run: nimble sdk_convergence_acceptance
 
+      - name: Verify CLI process outcomes and tagged model selection
+        run: nimble sdk_cli_acceptance
+
       - name: Verify and measure selective profiles
         run: nimble sdk_profile_acceptance
 

@@ -1,0 +1,155 @@
+{
+  "snapshot": "first successful qualification; final candidate receipt is attached to its PR and retained in build/cli-live-final.json",
+  "sdk_commit": "68cebf72425cfb4ffd3302a3a251b3d9950c4192",
+  "server": {
+    "version": "0.40.13"
+  },
+  "models": {
+    "llama3.2": {
+      "digest": "a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72",
+      "bytes": 2019393189,
+      "capabilities": [
+        "completion",
+        "tools"
+      ]
+    },
+    "qwen2.5-coder:3b": {
+      "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+      "bytes": 1929912626,
+      "capabilities": [
+        "completion",
+        "tools",
+        "insert"
+      ]
+    }
+  },
+  "real_providers": 1,
+  "verdict": "PASS",
+  "tool_effects": 1,
+  "model_change": "llama3.2 -> qwen2.5-coder:3b",
+  "protocol_change": "native Ollama -> OpenAI-compatible on the same real service",
+  "resume": {
+    "same_session": true,
+    "posts_before": 4,
+    "posts_after": 5,
+    "tool_not_replayed": true
+  },
+  "direct_comparison": {
+    "attempt": 4,
+    "same_request_as_prior_sdk_attempt": 1,
+    "diagnostic_id": "direct_ed985d8363744812b1b7a85cf3762a81",
+    "sdk_run_id": null,
+    "http_code": 200,
+    "tool_calls": 0,
+    "content": "{\"name\": \"add\", \"arguments\": {\"a\": 20, \"b\": 22}}",
+    "request_sha1": "F69523E1DBCC84690A8AA795F05DBC26B517A1D9",
+    "interpretation": "Raw server response lacks tool_calls with direct HTTP too; SDK correctly retains text. This does not isolate the model from its template/server."
+  },
+  "attempts": [
+    {
+      "reservation": 5,
+      "run_id": "run_0001",
+      "attempt_id": "ollama_A7F37D236480793CD1764AD833AE0B64",
+      "model": "llama3.2",
+      "route": "/api/chat",
+      "tool_calls": 1,
+      "text": "",
+      "tool_results_received": [],
+      "returned_usage": {
+        "input_tokens": 183,
+        "output_tokens": 27,
+        "cached_input_tokens": 0
+      },
+      "http_code": 200,
+      "server_duration_ns": 101653512999
+    },
+    {
+      "reservation": 6,
+      "run_id": "run_0001",
+      "attempt_id": "ollama_83F0794DEC370334D1A1D904269D77ED",
+      "model": "llama3.2",
+      "route": "/api/chat",
+      "tool_calls": 0,
+      "text": "The result of adding 20 and 22 is 42.",
+      "tool_results_received": [
+        "42"
+      ],
+      "returned_usage": {
+        "input_tokens": 113,
+        "output_tokens": 14,
+        "cached_input_tokens": 58
+      },
+      "http_code": 200,
+      "server_duration_ns": 13738702197
+    },
+    {
+      "reservation": 7,
+      "run_id": "run_0002",
+      "attempt_id": "ollama_839B42C1D80B83523458F918241F4BDF",
+      "model": "qwen2.5-coder:3b",
+      "route": "/api/chat",
+      "tool_calls": 0,
+      "text": "42",
+      "tool_results_received": [
+        "42"
+      ],
+      "returned_usage": {
+        "input_tokens": 260,
+        "output_tokens": 3,
+        "cached_input_tokens": 0
+      },
+      "http_code": 200,
+      "server_duration_ns": 14439086174
+    },
+    {
+      "reservation": 8,
+      "run_id": "run_0003",
+      "attempt_id": "oai_B81D5E82880A38A53775E262859F6E19",
+      "model": "qwen2.5-coder:3b",
+      "route": "/v1/chat/completions",
+      "tool_calls": 0,
+      "text": "42",
+      "tool_results_received": [
+        "42"
+      ],
+      "returned_usage": {
+        "prompt_tokens": 289,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens": 3,
+        "total_tokens": 292
+      },
+      "http_code": 200,
+      "server_duration_ns": null
+    },
+    {
+      "reservation": 9,
+      "run_id": "run_0004",
+      "attempt_id": "oai_D721F45EFE89D2A910A5A8644B7708C2",
+      "model": "qwen2.5-coder:3b",
+      "route": "/v1/chat/completions",
+      "tool_calls": 0,
+      "text": "42",
+      "tool_results_received": [
+        "42"
+      ],
+      "returned_usage": {
+        "prompt_tokens": 318,
+        "prompt_tokens_details": {
+          "cached_tokens": 291
+        },
+        "completion_tokens": 3,
+        "total_tokens": 321
+      },
+      "http_code": 200,
+      "server_duration_ns": null
+    }
+  ],
+  "aggregate_at_snapshot": 9,
+  "api_fees_usd": 0,
+  "reserved_usd": 0.0,
+  "remaining_posts_at_snapshot": 11,
+  "unresolved": 1,
+  "hardware_cost": "not measured"
+}
