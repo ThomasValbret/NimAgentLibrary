@@ -4,7 +4,7 @@ A lightweight Nim SDK for building small, inspectable AI agents that compile to 
 
 ## Key features
 
-- **Native binaries**: compile agents to standalone executables with zero mandatory runtime dependencies (Nim >= 2.4.0).
+- **Native binaries**: compile agents to native executables (Nim >= 2.4.0); build with a C toolchain, run with platform C libraries and optionally OpenSSL for HTTPS.
 - **ReAct loop + SSE streaming + typed outcomes**: run scripts via `agent.runSync(...)` (`RunResult`), inspect structured run outcomes without parsing model text via `agent.runResult(...)` (`RunResult`: `rsCompleted | rsPartial | rsBlocked | rsSuspended | rsFailed`), or stream live tokens via `agent.runStream(...)` with full tool-calling loops and optional `parallelToolCalls`.
 - **Typed structured outputs**: generate strict JSON Schemas at compile time and deserialize directly into Nim objects via `agent.runStructured(MyType, ...)` (or `runStructured[MyType](agent, ...)`).
 - **Multiple providers**: OpenAI & OpenAI-compatible APIs, Anthropic (`/v1/messages`), Google Gemini (`v1beta`), Ollama, LM Studio, and `llama.cpp` — with per-request `GenerationOptions` isolation, timeouts, exponential backoff retries, durable `ProviderSendRegistry` ceilings, and cumulative `TokenUsage` + optional `usage_costs` batch telemetry.
@@ -17,24 +17,61 @@ A lightweight Nim SDK for building small, inspectable AI agents that compile to 
 
 ## Status
 
-`nimagent` `v0.2.0` is an active public SDK suitable for local-first CLI tools, embedded assistants, and lightweight agent workflows.
+Development SDK for an access-controlled pilot. The manifest version is **0.2.0**;
+identify the code by its full commit as well. The repository is private, there is
+no published GitHub release, and installation by name from the official Nimble
+index was not available when checked on 2026-11-16. The older `v0.2.1` tag does
+not contain the simple SDK APIs shown here.
 
-## Installation
+## Prerequisites and source installation
+
+Verified: Linux x86_64, Nim **2.4.0**, Nimble **0.26.2**, GCC **13.3.0**. Put the
+supported Nim toolchain on PATH first; an older system Nim is insufficient.
+A C compiler/runtime is needed; HTTPS additionally needs OpenSSL and CA certificates.
+Windows, ARM64, JS and Chronos are not validated by this installation recipe.
+
+With Git repository read access already configured, obtain the exact revision
+and install a copy in an isolated Nimble directory:
 
 ```bash
-nimble install nimagent
+mkdir nimagent-evaluation
+cd nimagent-evaluation
+SDK_REV=ff8518a4bea3167cf479f8e228814581a3c3d67e
+git clone --no-checkout https://github.com/ThomasValbret/NimAgentLibrary.git sdk-source
+git -C sdk-source checkout --detach "$SDK_REV"
+test "$(git -C sdk-source rev-parse HEAD)" = "$SDK_REV"
+printf '%s\n' "$SDK_REV" > sdk-source/SOURCE_REVISION
+SDK_SOURCE="$PWD/sdk-source"
+NIMBLE_ROOT="$PWD/nimble-local"
+(cd "$SDK_SOURCE" && nimble --nimbleDir:"$NIMBLE_ROOT" -y install)
 ```
 
-Or add it to your `.nimble` file:
+[Getting started](docs/getting_started.md) also gives an authenticated ZIP channel
+(or an identified maintainer ZIP), version/provenance checks and the exact local
+dependency declaration. Do not embed a token in these commands or project files.
+The `.nimble` requirement resolves a package you have installed locally; it does
+not make this private development SDK available through an index.
+
+## First consumer and compilation
+
+Create your project outside `sdk-source`:
+
+```bash
+mkdir first-agent
+cd first-agent
+cp "$SDK_SOURCE/SOURCE_REVISION" SDK_SOURCE_REVISION
+```
+
+Save this manifest as `first_agent.nimble` (it uses the locally installed copy):
 
 ```nim
-requires "nimagent >= 0.2.0"
+version = "0.1.0"
+bin = @["agent"]
+requires "nim >= 2.4.0"
+requires "nimagent == 0.2.0"
 ```
 
-## Quick start
-
-With Ollama running locally and `llama3.2` installed (`ollama pull llama3.2`),
-save this as `agent.nim` in your own project after installing the package:
+Save this complete program as `agent.nim`:
 
 ```nim
 import nimagent
@@ -49,43 +86,56 @@ of rsCompleted:
   echo reply.text
 else:
   quit($reply.status & ": " & reply.code & " " & reply.message, QuitFailure)
+
+for message in agent.memory.messages:
+  if message.role == Role.Tool:
+    echo "Tool result: ", message.content
 ```
+
+From your consumer directory:
 
 ```bash
-nim c -r agent.nim
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build --nimcache:build/nimcache-standard
 ```
 
-`newAgent()` uses Ollama at `OLLAMA_HOST` (default `http://localhost:11434`),
-model `llama3.2`. No paid provider is selected automatically. To pin the local
-endpoint regardless of environment, pass
-`newOllamaProvider(baseUrl = "http://localhost:11434")` as the first argument.
-To choose another provider, pass it explicitly, for example
-`newAgent(newLMStudioProvider(), tools = [addTool()])`.
-Hosted providers require an explicit constructor and credentials; see
-[provider configuration](docs/provider_setup.md). Global defaults are unchanged.
+Compilation does not contact a model and needs no `--path:src` or internal import.
+For HTTPS, add `-d:ssl` in the consumer build; it does not inherit the checkout's
+`config.nims`. `runSync` is for a script's top level; async applications retain
+`await agent.runResult(...)`. `rsCompleted` means a completed final answer, not
+the success of every tool. Inspect the tool messages too.
 
-`runSync` blocks and returns the same `RunResult` as `await agent.runResult(...)`,
-including `rsPartial`, `rsBlocked`, `rsSuspended` and `rsFailed`. Use it only at
-the top level of a script; inside an async application or callback, await
-`agent.runResult(...)` instead. The historical `await agent.run(...)` still
-returns a string and can lose the distinction between completed and partial text.
+## Local provider and execution
 
-For a deterministic installed-package run without a model or API key, see the
-[SDK acceptance recipe](docs/sdk_simple_api.md).
+`newAgent()` uses Ollama `llama3.2` at `OLLAMA_HOST` or
+`http://localhost:11434`; no paid provider is selected automatically. After
+installing Ollama separately, start `ollama serve` in another terminal, then:
+
+```bash
+ollama pull llama3.2
+./agent
+```
+
+These real-model commands were **not run** for this delivery. The verified
+[fixture recipe](docs/getting_started.md#5-prepare-the-local-provider-then-run)
+executes an actual tool and inspects `42` through a localhost HTTP fixture; it
+does not validate Ollama or a hosted provider. Durable-budget defects remain a
+separate required workstream before paid model campaigns.
 
 ## Optional CLI & Minimal Native Binaries
 
 By default, CLI code (`nimagent/cli/agentcli`) is **excluded at compile time** so standalone binaries stay small and fast:
 
+From the **consumer directory**, with the same `NIMBLE_ROOT`:
+
 ```bash
 # Default build (CLI excluded)
-nim c -d:release -d:ssl examples/example_compiled_binary.nim
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:release --nimcache:build/nimcache-release
 
 # Opt-in native CLI (--workspace, --model, --security, --mode, -i, --help)
-nim c -d:release -d:ssl -d:withCli examples/example_compiled_binary.nim
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:withCli --nimcache:build/nimcache-cli
 
-# Ultra-minimal build (strips RAG, Skills, and Built-in tools at compile time)
-nim c -d:release -d:ssl -d:nimagentMinimal my_agent.nim
+# Minimal profile; combine with -d:ssl when using HTTPS
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:nimagentMinimal --nimcache:build/nimcache-minimal
 ```
 
 ## Streaming & Structured Outputs
@@ -202,10 +252,14 @@ let llamaCpp = newLlamaCppProvider(baseUrl = "http://localhost:8080", model = "l
 
 ## Tests & Examples
 
+From the SDK packaging checkout (Python 3 and POSIX for the recipes):
+
 ```bash
 nimble test
 nimble examples
 nimble sdk_acceptance # Installed-package and terminal checks (Python 3, POSIX)
+nimble sdk_async_acceptance # Async tool metadata and existing regressions
+nimble sdk_installation_acceptance # Clone/ZIP, local install and source relocation
 ```
 
 ## Roadmap

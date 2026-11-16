@@ -102,3 +102,6 @@ task sdk_acceptance, "Installed-package SDK and terminal acceptance (Python 3, P
 
 task sdk_async_acceptance, "Installed-package async tool metadata acceptance (Python 3, POSIX)":
   exec "python3 tests/sdk_async_acceptance.py"
+
+task sdk_installation_acceptance, "Documented installation from clone/ZIP and checkout relocation (Python 3, POSIX)":
+  exec "python3 tests/sdk_installation_acceptance.py"
