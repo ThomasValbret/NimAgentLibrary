@@ -5,6 +5,10 @@
 ## - Optional compile-time stripping via `-d:nimagentMinimal`, `-d:noRag`, `-d:noSkills`,
 ##   `-d:noSecurity`, `-d:noWorkspace`, `-d:noBuiltinTools`
 
+# Select gates before any transitive HTTP import.
+import nimagent/core/features
+export features
+
 # Base types & core configuration
 import nimagent/messages
 export messages
@@ -74,11 +78,13 @@ export procedure
 import nimagent/core/task_runtime
 export task_runtime
 
-import nimagent/procedures/service_diagnostic
-export service_diagnostic
+when NimAgentProfile == "standard":
+  import nimagent/procedures/service_diagnostic
+  export service_diagnostic
 
-import nimagent/procedures/release_decision_bench
-export release_decision_bench
+when NimAgentProfile == "standard":
+  import nimagent/procedures/release_decision_bench
+  export release_decision_bench
 
 import nimagent/agent
 export agent
@@ -102,23 +108,29 @@ export errors
 import nimagent/providers/base
 export base
 
-import nimagent/providers/openai_compatible
-export openai_compatible
+when NimAgentWithOpenAI:
+  import nimagent/providers/openai_compatible
+  export openai_compatible
 
-import nimagent/providers/anthropic
-export anthropic
+when NimAgentWithAnthropic:
+  import nimagent/providers/anthropic
+  export anthropic
 
-import nimagent/providers/ollama
-export ollama
+when NimAgentWithOllama:
+  import nimagent/providers/ollama
+  export ollama
 
-import nimagent/providers/lmstudio
-export lmstudio
+when NimAgentWithLMStudio:
+  import nimagent/providers/lmstudio
+  export lmstudio
 
-import nimagent/providers/llamacpp
-export llamacpp
+when NimAgentWithLlamaCpp:
+  import nimagent/providers/llamacpp
+  export llamacpp
 
-import nimagent/providers/gemini
-export gemini
+when NimAgentWithGemini:
+  import nimagent/providers/gemini
+  export gemini
 
 # Tools & Macros
 import nimagent/tools/registry
@@ -145,5 +157,6 @@ export async_compat
 import nimagent/utils/json_compat
 export json_compat
 
-import nimagent/utils/http_compat
-export http_compat
+when not NimAgentNoNetwork:
+  import nimagent/utils/http_compat
+  export http_compat

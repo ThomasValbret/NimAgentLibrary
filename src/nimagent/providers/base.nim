@@ -12,7 +12,7 @@ import ../utils/async_compat
 import ../utils/json_compat
 import ../utils/provider_send_registry
 import ../messages
-import std/[options, json]
+import std/[options, json, strutils, uri]
 
 export options, provider_send_registry
 
@@ -23,18 +23,21 @@ else:
 
 type
   GenerationOptions* = object
+    sendRegistry*: ProviderSendRegistry ## Per-request session budget; never attach it to a shared provider
     temperature*: Option[float]
-    maxTokens*: Option[int]
+    maxTokens*: Option[int] = some(2048)
     topP*: Option[float]
     stop*: seq[string]
-    timeoutMs*: int           ## Request timeout in milliseconds (default: 60_000)
-    maxRetries*: int          ## Automatic retries on transient errors / 429 / 5xx (default: 2)
+    timeoutMs*: int = 60_000  ## Request timeout in milliseconds (default: 60_000)
+    maxRetries*: int = 2      ## Automatic retries on transient errors / 429 / 5xx (default: 2)
     responseSchema*: JsonNode ## Optional strict JSON Schema for Structured Outputs
     schemaName*: string       ## Schema identifier when responseSchema is set
     reasoningEffort*: string  ## "" = omit; OpenAI-compatible Chat Completions `reasoning_effort`
     useMaxCompletionTokens*: bool ## when true with maxTokens, emit `max_completion_tokens` instead of `max_tokens`
 
   LLMProvider* = ref object of RootObj
+    lockProvider*: bool ## Selection control, not a connection freeze or host-code sandbox
+    lockModel*: bool
     options*: GenerationOptions
     sendRegistry*: ProviderSendRegistry ## Shared durable POST ceiling (nil = unlimited)
 
@@ -58,7 +61,7 @@ proc resetProviderInstantiationCount*() =
 proc defaultGenerationOptions*(): GenerationOptions =
   GenerationOptions(
     temperature: none(float),
-    maxTokens: none(int),
+    maxTokens: some(2048),
     topP: none(float),
     stop: @[],
     timeoutMs: 60_000,
@@ -69,8 +72,15 @@ proc defaultGenerationOptions*(): GenerationOptions =
     useMaxCompletionTokens: false
   )
 
+proc validateGenerationOptions*(opts: GenerationOptions) =
+  if opts.timeoutMs < 0 or opts.maxRetries < 0:
+    raise newException(ValueError, "GenerationOptions.timeoutMs/maxRetries must be >= 0; timeoutMs = 0 explicitly disables the timeout, maxRetries = 0 disables retries.")
+  if opts.maxTokens.isSome and opts.maxTokens.get <= 0:
+    raise newException(ValueError, "GenerationOptions.maxTokens must be > 0, or none(int) for the protocol default.")
+
 proc snapshotGenerationOptions*(opts: GenerationOptions): GenerationOptions =
   ## Deep-enough copy for concurrent request isolation (schema + stop list).
+  validateGenerationOptions(opts)
   result = opts
   result.stop = @(opts.stop)
   if opts.responseSchema != nil:
@@ -85,6 +95,22 @@ method resolvedModel*(provider: LLMProvider): string {.base.} =
 method providerKind*(provider: LLMProvider): string {.base.} =
   ## Stable provider family label for journal / diagnostics metadata.
   "LLMProvider"
+
+proc validateModelId*(model: string) =
+  if model.len == 0 or model != model.strip():
+    raise newException(ValueError, "model must be a non-empty provider model id without surrounding whitespace; use the id published by your server.")
+  for c in model:
+    if c <= ' ' or c == '\x7f':
+      raise newException(ValueError, "model must not contain whitespace/control characters; use a provider model id.")
+
+proc validateBaseUrl*(url: string) =
+  let parsed = parseUri(url)
+  if parsed.scheme notin ["http", "https"] or parsed.hostname.len == 0:
+    raise newException(ValueError, "provider.baseUrl expects an absolute http:// or https:// server URL.")
+
+method validateConfiguration*(provider: LLMProvider) {.base.} =
+  validateGenerationOptions(provider.options)
+  if provider.resolvedModel().len > 0: validateModelId(provider.resolvedModel())
 
 method generate*(
   provider: LLMProvider,
@@ -105,6 +131,8 @@ method generate*(
   ## Per-request options overload. Historical providers that do not override this
   ## reject an explicit `responseSchema` (cannot apply without shared mutation)
   ## and otherwise fall back to the classic `generate` entry.
+  if requestOptions.sendRegistry != nil and requestOptions.sendRegistry.maxPosts > 0:
+    raise newException(RequestOptionsUnsupportedError, "Historical provider cannot enforce a per-session HTTP POST ceiling; implement the requestOptions overload and forward sendRegistry.")
   if requestOptions.responseSchema != nil or
      requestOptions.reasoningEffort.len > 0 or
      requestOptions.useMaxCompletionTokens:
@@ -132,6 +160,8 @@ method generateStream*(
   forceJson: bool,
   requestOptions: GenerationOptions
 ): Future[Message] {.base, async.} =
+  if requestOptions.sendRegistry != nil and requestOptions.sendRegistry.maxPosts > 0:
+    raise newException(RequestOptionsUnsupportedError, "Historical provider cannot enforce a per-session HTTP POST ceiling; implement the requestOptions overload and forward sendRegistry.")
   if requestOptions.responseSchema != nil or
      requestOptions.reasoningEffort.len > 0 or
      requestOptions.useMaxCompletionTokens:
@@ -141,9 +171,39 @@ method generateStream*(
     )
   return await provider.generateStream(messages, onChunk, toolsSchema, forceJson)
 
+method modelSelectionId*(provider: LLMProvider): string {.base.} =
+  ## Local opaque identity for the selected endpoint/model; empty means unknown.
+  ""
+
+method sameModelSelection*(provider: LLMProvider, candidate: LLMProvider): bool {.base.} =
+  ## Evidence available without a validation call; custom adapters may refine it.
+  provider == candidate and provider.resolvedModel() == candidate.resolvedModel()
+
+method copyWithModel*(provider: LLMProvider, model: string): LLMProvider {.base.} =
+  ## Custom adapters may opt into isolated model selection. No shared instance mutation.
+  raise newException(RequestOptionsUnsupportedError,
+    "adapter cannot copy its configuration for model selection; implement copyWithModel or pass a new configured provider to agent.setProvider.")
+
 method getEmbedding*(provider: LLMProvider, text: string): Future[seq[float]] {.base, async.} =
   ## Transforms text into a dense float vector for semantic search / RAG.
   raise newException(CatchableError, "getEmbedding() not implemented for this provider.")
+
+method getEmbedding*(provider: LLMProvider, text: string,
+                     requestOptions: GenerationOptions): Future[seq[float]] {.base, async.} =
+  if requestOptions.sendRegistry != nil and requestOptions.sendRegistry.maxPosts > 0:
+    raise newException(RequestOptionsUnsupportedError, "Historical embedding adapter cannot enforce a per-session POST ceiling; forward requestOptions.sendRegistry in the adapter.")
+  return await provider.getEmbedding(text)
+
+proc safeGetEmbedding*(provider: LLMProvider, text: string,
+                       requestOptions: GenerationOptions): Future[seq[float]] {.async.} =
+  try:
+    return await provider.getEmbedding(text, requestOptions)
+  except ProviderSendExhaustedError:
+    raise
+  except RequestOptionsUnsupportedError:
+    raise
+  except CatchableError:
+    return @[]
 
 proc safeGetEmbedding*(provider: LLMProvider, text: string): Future[seq[float]] {.async.} =
   ## Safe wrapper around `getEmbedding` returning `@[]` on failure instead of raising.
@@ -155,6 +215,10 @@ proc safeGetEmbedding*(provider: LLMProvider, text: string): Future[seq[float]] 
 method countTokens*(provider: LLMProvider, text: string): int {.base.} =
   ## Fast heuristic for token estimation (~4 chars/token).
   return text.len div 4
+
+method knownContextTokens*(provider: LLMProvider): int {.base.} =
+  ## Locally declared/estimated capacity. 0 = unknown; never makes a network call.
+  0
 
 method getMaxContextTokens*(provider: LLMProvider): Future[int] {.base, async.} =
   ## Returns the maximum context window size for the active model.

@@ -143,7 +143,8 @@ suite "Core Modules, Execution Modes, Heartbeat Runtime & CLI":
     check ag.getWorkspaceRoot() == tmpWsB
     check getDefaultWorkspaceRoot() == tmpWsB
     check ag.config.model == "gpt-4o"
-    check prov.model == "gpt-4o"
+    check ag.provider.resolvedModel() == "gpt-4o"
+    check prov.model == "gpt-4o-mini"
     check ag.security == false
     check ag.executionMode == emDirect
 
@@ -162,8 +163,10 @@ suite "Core Modules, Execution Modes, Heartbeat Runtime & CLI":
     cfg.enableTracing = false
     let ag = newAgent("LockedCliBot", newOpenAIProvider("sk-lock"), config = cfg)
 
+    ag.allowedRuntimeConfigs = {}
     let opts = parseCliOptions(@["--workspace=/tmp/blocked", "--no-security", "--model=gpt-4o"])
-    ag.applyCliOptions(opts, respectLocks = true)
+    expect ValueError:
+      ag.applyCliOptions(opts, respectLocks = true)
     # Everything remains locked because `allowedRuntimeConfigs == {}`
     check ag.security == true
     check ag.config.model == "gpt-4o-mini"
@@ -171,7 +174,8 @@ suite "Core Modules, Execution Modes, Heartbeat Runtime & CLI":
 
     # Unlock only `cfgWorkspace`
     ag.allowedRuntimeConfigs = {cfgWorkspace}
-    ag.applyCliOptions(opts, respectLocks = true)
+    expect ValueError:
+      ag.applyCliOptions(opts, respectLocks = true)
     check ag.getWorkspaceRoot() == "/tmp/blocked"
     check ag.security == true # Still locked!
     setDefaultWorkspaceRoot("")

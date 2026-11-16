@@ -32,6 +32,7 @@ task test, "Run all unit and integration tests":
     "test_react",
     "test_run_result",
     "test_sdk_simple_api",
+    "test_sdk_convergence",
     "test_runtime_invariants",
     "test_provider_options_isolation",
     "test_diagnostic_export_privacy",
@@ -105,3 +106,9 @@ task sdk_async_acceptance, "Installed-package async tool metadata acceptance (Py
 
 task sdk_installation_acceptance, "Documented installation from clone/ZIP and checkout relocation (Python 3, POSIX)":
   exec "python3 tests/sdk_installation_acceptance.py"
+
+task sdk_convergence_acceptance, "Installed session budgets, provider transitions and interactive CLI":
+  exec "python3 tests/sdk_convergence_acceptance.py"
+
+task sdk_profile_acceptance, "Measure compiled adapter profiles from the installed package":
+  exec "python3 tests/sdk_profile_acceptance.py"

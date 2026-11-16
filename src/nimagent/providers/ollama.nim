@@ -37,8 +37,12 @@ proc newOllamaProvider*(
   model: string = "llama3.2",
   apiKey: string = "",
   temperature: float = 0.7,
-  numCtx: int = DEFAULT_OLLAMA_NUM_CTX
+  numCtx: int = DEFAULT_OLLAMA_NUM_CTX,
+  lockProvider: bool = false,
+  lockModel: bool = false
 ): OllamaProvider =
+  validateModelId(model)
+  validateBaseUrl(baseUrl)
   let cleanUrl = baseUrl.strip(chars = {'/'})
   let prefix = if cleanUrl.endsWith("/v1"): "" else: "/v1"
   var opts = defaultGenerationOptions()
@@ -47,6 +51,8 @@ proc newOllamaProvider*(
   noteProviderInstantiated()
 
   OllamaProvider(
+    lockProvider: lockProvider,
+    lockModel: lockModel,
     baseUrl: cleanUrl,
     model: model,
     apiKey: apiKey,
@@ -254,7 +260,7 @@ method generate*(
     headers = provider.ollamaAuthHeaders(),
     timeoutMs = opts.timeoutMs,
     maxRetries = opts.maxRetries,
-    sendRegistry = provider.sendRegistry,
+    sendRegistry = (if opts.sendRegistry != nil: opts.sendRegistry else: provider.sendRegistry),
     sendId = newProviderSendId("ollama")
   )
   if response.is2xx:
@@ -300,9 +306,23 @@ method supportsVision*(provider: OllamaProvider): bool =
   return m.contains("llava") or m.contains("vision") or m.contains("vl") or
          m.contains("moondream") or m.contains("minicpm-v") or m.contains("bakllava")
 
-method getMaxContextTokens*(provider: OllamaProvider): Future[int] {.async.} =
+method knownContextTokens*(provider: OllamaProvider): int =
   return (if provider.numCtx > 0: provider.numCtx else: DEFAULT_OLLAMA_NUM_CTX)
 
+method getMaxContextTokens*(provider: OllamaProvider): Future[int] {.async.} =
+  return provider.knownContextTokens()
+
 method setBaseUrl*(provider: OllamaProvider, url: string) =
+  validateBaseUrl(url)
+  if provider.lockModel and provider.baseUrl != url.strip(chars = {'/'}):
+    raise newException(ValueError, "lockModel cannot establish model identity at a new endpoint; retain the server URL.")
   provider.baseUrl = url.strip(chars = {'/'})
   provider.endpointPrefix = if provider.baseUrl.endsWith("/v1"): "" else: "/v1"
+
+method copyWithModel*(provider: OllamaProvider, model: string): LLMProvider =
+  var candidate: OllamaProvider
+  new(candidate)
+  candidate[] = provider[]
+  candidate.options = snapshotGenerationOptions(provider.options)
+  candidate.setModel(model)
+  return candidate

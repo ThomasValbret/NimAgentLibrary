@@ -11,6 +11,7 @@
 
 import std/[tables, json, os, strutils, times, options, locks, algorithm]
 import ../runtime/errors
+import ../utils/provider_send_registry
 
 when defined(posix):
   import std/posix
@@ -90,6 +91,8 @@ type
     recoveredStaleLock*: bool
 
   StorageBackend* = ref object of RootObj
+    providerPosts*: ProviderSendRegistry ## One storage scope = one session reservation pool
+    providerSends*: ProviderSendRegistry
     strictDurable*: bool
     retention*: RetentionPolicy
     syncPolicy*: StorageSyncPolicy

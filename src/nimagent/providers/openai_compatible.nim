@@ -9,7 +9,7 @@ import ../messages
 import ../core/config
 when NimAgentWithUsageCosts:
   import ../runtime/usage_costs
-import std/[strformat, strutils, options]
+import std/[strformat, strutils, options, sha1]
 
 type
   OpenAIProvider* = ref object of LLMProvider
@@ -28,10 +28,16 @@ proc resolveEndpointUrl*(provider: OpenAIProvider, path: string): string =
 proc newOpenAIProvider*(
   apiKey: string = getApiKeyOrDefault("openai"),
   model: string = "gpt-4o-mini",
-  baseUrl: string = "https://api.openai.com/v1"
+  baseUrl: string = "https://api.openai.com/v1",
+  lockProvider: bool = false,
+  lockModel: bool = false
 ): OpenAIProvider =
+  validateModelId(model)
+  validateBaseUrl(baseUrl)
   noteProviderInstantiated()
   OpenAIProvider(
+    lockProvider: lockProvider,
+    lockModel: lockModel,
     apiKey: apiKey,
     model: model,
     baseUrl: baseUrl.strip(chars = {'/'}),
@@ -368,7 +374,7 @@ method generate*(
       headers = headers,
       timeoutMs = opts.timeoutMs,
       maxRetries = opts.maxRetries,
-      sendRegistry = provider.sendRegistry,
+      sendRegistry = (if opts.sendRegistry != nil: opts.sendRegistry else: provider.sendRegistry),
       sendId = sendId
     )
 
@@ -451,9 +457,10 @@ method generateStream*(
     if textDelta.len > 0 and onChunk != nil:
       await onChunk(textDelta)
 
-  if provider.sendRegistry != nil:
+  let streamRegistry = if opts.sendRegistry != nil: opts.sendRegistry else: provider.sendRegistry
+  if streamRegistry != nil:
     let streamSendId = newProviderSendId("oai_sse")
-    let reserved = tryReservePost(provider.sendRegistry, streamSendId)
+    let reserved = tryReservePost(streamRegistry, streamSendId)
     if reserved != psrReservedNew:
       var err = newException(ProviderSendExhaustedError,
         "Provider send registry refused SSE POST (" & $reserved & ").")
@@ -532,12 +539,12 @@ method generateStream*(
   let opts = snapshotGenerationOptions(provider.options)
   return await generateStream(provider, messages, onChunk, toolsSchema, forceJson, opts)
 
-method getEmbedding*(provider: OpenAIProvider, text: string): Future[seq[float]] {.async.} =
+method getEmbedding*(provider: OpenAIProvider, text: string, requestOptions: GenerationOptions): Future[seq[float]] {.async.} =
   let client = newHttpCompatClient()
   defer: client.close()
 
   let headers = provider.authHeaders()
-  let opts = if provider.options.timeoutMs > 0: provider.options else: defaultGenerationOptions()
+  let opts = snapshotGenerationOptions(requestOptions)
   let embModel = if provider.embeddingModel.len > 0: provider.embeddingModel else: provider.model
   let body = %*{
     "model": embModel,
@@ -551,7 +558,7 @@ method getEmbedding*(provider: OpenAIProvider, text: string): Future[seq[float]]
     headers = headers,
     timeoutMs = opts.timeoutMs,
     maxRetries = opts.maxRetries,
-    sendRegistry = provider.sendRegistry,
+    sendRegistry = (if opts.sendRegistry != nil: opts.sendRegistry else: provider.sendRegistry),
     sendId = newProviderSendId("oai_emb")
   )
 
@@ -567,6 +574,9 @@ method getEmbedding*(provider: OpenAIProvider, text: string): Future[seq[float]]
 # =============================================================================
 # Polymorphic Introspection & Runtime Setters
 # =============================================================================
+
+method getEmbedding*(provider: OpenAIProvider, text: string): Future[seq[float]] {.async.} =
+  return await provider.getEmbedding(text, snapshotGenerationOptions(provider.options))
 
 method isAlive*(provider: OpenAIProvider): Future[bool] {.async.} =
   let client = newHttpCompatClient()
@@ -600,7 +610,7 @@ method getAvailableModels*(provider: OpenAIProvider): Future[seq[string]] {.asyn
   except Exception:
     return @[]
 
-method getMaxContextTokens*(provider: OpenAIProvider): Future[int] {.async.} =
+method knownContextTokens*(provider: OpenAIProvider): int =
   let m = provider.model.toLowerAscii()
   if m.contains("gpt-4.1") or m.contains("o3") or m.contains("o4"): return 200_000
   if m.contains("gpt-4o") or m.contains("gpt-4-turbo") or m.contains("o1"): return 128_000
@@ -608,15 +618,40 @@ method getMaxContextTokens*(provider: OpenAIProvider): Future[int] {.async.} =
   if m.contains("gpt-3.5-turbo"): return 16384
   return 8192
 
+method getMaxContextTokens*(provider: OpenAIProvider): Future[int] {.async.} =
+  return provider.knownContextTokens()
+
 method supportsVision*(provider: OpenAIProvider): bool =
   let m = provider.model.toLowerAscii()
   return m.contains("gpt-4o") or m.contains("gpt-4.1") or m.contains("vision") or m.contains("o1") or m.contains("o3")
 
 method setBaseUrl*(provider: OpenAIProvider, url: string) =
+  validateBaseUrl(url)
+  if provider.lockModel and provider.baseUrl != url.strip(chars = {'/'}):
+    raise newException(ValueError, "lockModel cannot establish model identity at a new endpoint; retain the server URL.")
   provider.baseUrl = url.strip(chars = {'/'})
 
 method setApiKey*(provider: OpenAIProvider, key: string) =
   provider.apiKey = key
 
 method setModel*(provider: OpenAIProvider, model: string) =
+  validateModelId(model)
+  if provider.lockModel and model != provider.model:
+    raise newException(ValueError, "model choice is locked by lockModel; retain the active model.")
   provider.model = model
+
+method copyWithModel*(provider: OpenAIProvider, model: string): LLMProvider =
+  var candidate: OpenAIProvider
+  new(candidate)
+  candidate[] = provider[]
+  candidate.options = snapshotGenerationOptions(provider.options)
+  candidate.setModel(model)
+  return candidate
+
+method sameModelSelection*(provider: OpenAIProvider, candidate: LLMProvider): bool =
+  candidate of OpenAIProvider and provider.providerKind() == candidate.providerKind() and
+    provider.baseUrl == OpenAIProvider(candidate).baseUrl and
+    provider.resolvedModel() == candidate.resolvedModel()
+
+method modelSelectionId*(provider: OpenAIProvider): string =
+  $secureHash(provider.providerKind() & "\0" & provider.baseUrl & "\0" & provider.resolvedModel())

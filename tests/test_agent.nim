@@ -92,23 +92,25 @@ suite "Agent":
       tools = reg,
       config = AgentConfig(maxSteps: 5, enableTracing: false)
     )
-    # Locked by default (`security` defaults to `true`)
+    agent.allowedRuntimeConfigs = {}
+    # Explicit selection locks; security remains locked by default.
     check agent.security == true
-    agent.applyRuntimeConfig(%*{"model": "gpt-4o", "security": false})
+    expect ValueError:
+      agent.applyRuntimeConfig(%*{"model": "gpt-4o", "security": false})
     check agent.config.model == "gpt-4o-mini"
     check agent.security == true
 
     # Unlock cfgModel, cfgSecurity, and cfgProvider
     agent.allowedRuntimeConfigs = {cfgModel, cfgSecurity, cfgProvider}
     agent.applyRuntimeConfig(%*{
-      "model": "gpt-4o",
       "security": false,
       "toolSecurity": {"echo": "secAlways"},
-      "provider": {"baseUrl": "https://proxy.example.com/v1/"}
+      "provider": {"baseUrl": "https://proxy.example.com/v1/", "model": "gpt-4o"}
     })
     check agent.config.model == "gpt-4o"
-    check p.model == "gpt-4o"
-    check p.baseUrl == "https://proxy.example.com/v1"
+    check agent.provider.resolvedModel() == "gpt-4o"
+    check p.model == "gpt-4o-mini"
+    check OpenAIProvider(agent.provider).baseUrl == "https://proxy.example.com/v1"
     check agent.security == false
     check agent.tools.getToolSecurity("echo") == secAlways
 

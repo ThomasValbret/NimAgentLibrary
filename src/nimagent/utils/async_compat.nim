@@ -12,12 +12,14 @@
 ## For asyncdispatch: nim c (default, during transition)
 ##
 
+import ../core/features
+
 when defined(useChronos):
   ## Chronos mode (new, performant)
   import chronos
   export chronos
 
-elif defined(nimagentNoNetwork):
+elif NimAgentNoNetwork:
   ## Pure local/autonomous mode without HTTP client or network socket imports
   import std/[asyncdispatch, asyncfutures]
   export asyncdispatch, asyncfutures

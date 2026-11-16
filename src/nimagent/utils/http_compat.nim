@@ -356,7 +356,7 @@ proc postWithRetry*(
         if haveResp:
           return lastResp
         var err = newException(ProviderSendExhaustedError,
-          "Provider send registry refused POST for '" & attemptId & "' (" & $reserved & ").")
+          "HTTP POST ceiling reached (maxProviderPosts or explicit provider budget), or attempt already reserved; no new request was sent.")
         err.sendId = attemptId
         raise err
     try:

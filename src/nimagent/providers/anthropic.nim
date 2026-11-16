@@ -5,7 +5,7 @@
 import ../utils/async_compat
 import ../utils/json_compat
 import ../utils/http_compat
-import std/[strformat, strutils, options]
+import std/[strformat, strutils, options, sha1]
 import ./base
 import ../messages
 import ../core/config
@@ -19,10 +19,16 @@ type
 proc newAnthropicProvider*(
   apiKey: string = getApiKeyOrDefault("anthropic"),
   model: string = "claude-3-5-haiku-latest",
-  baseUrl: string = "https://api.anthropic.com"
+  baseUrl: string = "https://api.anthropic.com",
+  lockProvider: bool = false,
+  lockModel: bool = false
 ): AnthropicProvider =
+  validateModelId(model)
+  validateBaseUrl(baseUrl)
   noteProviderInstantiated()
   AnthropicProvider(
+    lockProvider: lockProvider,
+    lockModel: lockModel,
     apiKey: apiKey,
     model: model,
     baseUrl: baseUrl.strip(chars = {'/'}),
@@ -257,7 +263,7 @@ method generate*(
     headers = provider.anthropicHeaders(),
     timeoutMs = opts.timeoutMs,
     maxRetries = opts.maxRetries,
-    sendRegistry = provider.sendRegistry,
+    sendRegistry = (if opts.sendRegistry != nil: opts.sendRegistry else: provider.sendRegistry),
     sendId = newProviderSendId("anth")
   )
 
@@ -337,14 +343,39 @@ method getEmbedding*(provider: AnthropicProvider, text: string): Future[seq[floa
 method supportsVision*(provider: AnthropicProvider): bool =
   return true
 
-method getMaxContextTokens*(provider: AnthropicProvider): Future[int] {.async.} =
+method knownContextTokens*(provider: AnthropicProvider): int =
   return 200_000
 
+method getMaxContextTokens*(provider: AnthropicProvider): Future[int] {.async.} =
+  return provider.knownContextTokens()
+
 method setBaseUrl*(provider: AnthropicProvider, url: string) =
+  validateBaseUrl(url)
+  if provider.lockModel and provider.baseUrl != url.strip(chars = {'/'}):
+    raise newException(ValueError, "lockModel cannot establish model identity at a new endpoint; retain the server URL.")
   provider.baseUrl = url.strip(chars = {'/'})
 
 method setApiKey*(provider: AnthropicProvider, key: string) =
   provider.apiKey = key
 
 method setModel*(provider: AnthropicProvider, model: string) =
+  validateModelId(model)
+  if provider.lockModel and model != provider.model:
+    raise newException(ValueError, "model choice is locked by lockModel; retain the active model.")
   provider.model = model
+
+method copyWithModel*(provider: AnthropicProvider, model: string): LLMProvider =
+  var candidate: AnthropicProvider
+  new(candidate)
+  candidate[] = provider[]
+  candidate.options = snapshotGenerationOptions(provider.options)
+  candidate.setModel(model)
+  return candidate
+
+method sameModelSelection*(provider: AnthropicProvider, candidate: LLMProvider): bool =
+  candidate of AnthropicProvider and provider.providerKind() == candidate.providerKind() and
+    provider.baseUrl == AnthropicProvider(candidate).baseUrl and
+    provider.resolvedModel() == candidate.resolvedModel()
+
+method modelSelectionId*(provider: AnthropicProvider): string =
+  $secureHash(provider.providerKind() & "\0" & provider.baseUrl & "\0" & provider.resolvedModel())

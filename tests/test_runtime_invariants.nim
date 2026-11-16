@@ -190,6 +190,12 @@ suite "Invariant: exceeded token budget remains importable":
     resCfg.workspaceRoot = workdir
     let importer = newAgent("Importer", scripted, tools = resTools, config = resCfg)
     let procReg = newProcedureRegistry([procDef])
+    var boundedCfg = resCfg
+    boundedCfg.maxProviderPosts = 1
+    let boundedImporter = newAgent("BoundedImporter", scripted, tools = resTools, config = boundedCfg)
+    expect CheckpointCompatibilityError:
+      discard importTaskCheckpoint(boundedImporter, cpPath, procReg, workdir)
+    check scripted.generateCalls == 0
     let (loadedProc, loadedState) = importTaskCheckpoint(importer, cpPath, procReg, workdir)
     check loadedProc.id == procDef.id
     check loadedState.budget.tokensUsed.totalTokens == 12

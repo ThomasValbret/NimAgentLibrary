@@ -7,7 +7,7 @@
 ## - new id when ceiling reached → `psrExhausted`
 ## Concurrent callers sharing one registry serialize on a lock.
 
-import std/[locks, tables, strutils, json]
+import std/[locks, tables, strutils, json, sysrand]
 
 type
   ProviderSendReserveResult* = enum
@@ -19,14 +19,18 @@ type
     maxPosts*: int                 ## 0 = unlimited
     reservedIds: seq[string]       ## Insertion order for durable export
     reservedSet: Table[string, bool]
+    persist*: proc(snapshot: JsonNode) {.closure.} ## Must succeed before a POST is allowed
+    parent*: ProviderSendRegistry ## Optional explicit provider-wide ceiling
     lock: Lock
 
   ProviderSendExhaustedError* = object of CatchableError
     sendId*: string
 
 proc newProviderSendRegistry*(maxPosts: int = 0): ProviderSendRegistry =
+  if maxPosts < 0:
+    raise newException(ValueError, "maxPosts must be >= 0; 0 means unlimited.")
   result = ProviderSendRegistry(
-    maxPosts: max(0, maxPosts),
+    maxPosts: maxPosts,
     reservedIds: @[],
     reservedSet: initTable[string, bool]()
   )
@@ -54,8 +58,12 @@ proc tryReservePost*(reg: ProviderSendRegistry, sendId: string): ProviderSendRes
       return psrAlreadyReserved
     if reg.maxPosts > 0 and reg.reservedIds.len >= reg.maxPosts:
       return psrExhausted
+    if reg.parent != nil and tryReservePost(reg.parent, id) != psrReservedNew:
+      return psrExhausted
     reg.reservedSet[id] = true
     reg.reservedIds.add(id)
+    if reg.persist != nil:
+      reg.persist(%*{"maxPosts": reg.maxPosts, "reservedIds": reg.reservedIds})
     return psrReservedNew
 
 proc toJson*(reg: ProviderSendRegistry): JsonNode =
@@ -81,12 +89,12 @@ proc loadProviderSendRegistry*(node: JsonNode): ProviderSendRegistry =
         result.reservedSet[id] = true
         result.reservedIds.add(id)
 
-var gSendIdCounter {.threadvar.}: int
-
 proc newProviderSendId*(prefix: string = "psend"): string =
-  ## Thread-local monotonic id for a single logical POST reservation.
-  inc gSendIdCounter
-  prefix & "_" & $gSendIdCounter
+  ## Random 128-bit id; fresh processes cannot collide with recovered reservations.
+  let bytes = urandom(16)
+  result = prefix & "_"
+  for b in bytes:
+    result.add(toHex(b, 2))
 
 proc raiseIfNotReservable*(reg: ProviderSendRegistry, sendId: string) =
   ## Reserves or raises. `psrAlreadyReserved` raises exhausted-style so callers

@@ -6,9 +6,10 @@
 
 `newAgent()` constructs `newOllamaProvider()`: model `llama3.2`, endpoint from
 `OLLAMA_HOST` or `http://localhost:11434`. The provider's model is sent on the
-wire. The historical `defaultConfig().model = "gpt-4o-mini"` is a separate
-configuration value and does not change that provider default. Neither value
-changes in this delivery. Setting a paid API key does not select that provider.
+wire. `defaultConfig().model = ""` now inherits the provider model, and
+`agent.config.model` reports the effective choice. An explicit config model selects
+an isolated copy of the provider configuration. The Ollama default is unchanged.
+Setting a paid API key does not select that provider.
 
 ```nim
 let local = newAgent(tools = [myTool()])
@@ -112,3 +113,34 @@ let provider = newLlamaCppProvider(
 ## Runtime provider reconfiguration
 
 When `cfgProvider` or `cfgModel` is enabled in `agent.allowedRuntimeConfigs`, you can switch endpoints or models dynamically via `agent.applyRuntimeConfig(jsonNode)`.
+
+## Session selection and locks
+
+Provider constructors accept `lockProvider = false` and `lockModel = false`.
+Use `agent.setModel("server-model-id")` or
+`agent.setProvider(newOllamaProvider(model = "installed-model"))` at an idle
+session boundary. `cfgProvider` and `cfgModel` are enabled by default; removing
+them restricts the corresponding operation. Nested JSON `provider.model` and CLI
+startup flags obey the same model lock. Connection updates do not freeze with
+`lockProvider`; they are isolated copies and still require `cfgProvider`.
+
+A locked model refuses cross-provider or cross-endpoint transitions even with equal model strings:
+this SDK cannot establish cross-server model identity. History, tool outcomes,
+working state and session request ceilings remain in place. Pending tools,
+incompatible vision/context and unavailable adapters are refused before changing
+the active provider. No discovery or validation inference is sent. Capacity checks
+use local adapter estimates, not a remotely verified catalog. LM Studio/llama.cpp
+need a server-confirmed `config.maxContextTokens` to switch with retained history.
+
+Use `-d:nimagentProfile=cli` for `/model provider:model` and the six-adapter CLI;
+`/model MODEL_ID` changes only the active model/connection. A tagged Ollama id can
+be written `/model ollama:llama3.2:latest`. Selective applications use one adapter
+profile; see [compiled agents](compiled_agents.md).
+
+`provider.options.maxTokens` now defaults to `some(2048)`; `none(int)` omits the cap in OpenAI/Ollama/Gemini requests;
+Anthropic requires `max_tokens` and retains its 4,096-token fallback. Timeouts/retries retain their previous values.
+Custom adapters retain classic generation signatures; isolated model changes
+require `copyWithModel` plus `resolvedModel`. Enforcing a session POST cap requires
+forwarding `GenerationOptions.sendRegistry` in request-options overloads. Unsupported
+classic adapters are refused, rather than pretending to enforce the cap. Locks
+are host application controls, not a sandbox against host code.

@@ -10,8 +10,10 @@
 ## defined, `std/httpclient` and `std/net` are omitted at compile time so offline
 ## and minimal builds never pull in network or SSL units.
 
+
+import ../core/features
 import std/strutils
-when not defined(nimagentNoNetwork) and not defined(nimagentMinimal):
+when not NimAgentNoNetwork and not defined(nimagentMinimal):
   import std/[httpclient, net]
 import ./usage_costs
 
@@ -23,7 +25,7 @@ proc httpUsageCostsTransport*(
   body: string,
   timeoutMs: int
 ): tuple[code: int, body: string] =
-  when defined(nimagentNoNetwork) or defined(nimagentMinimal):
+  when NimAgentNoNetwork or defined(nimagentMinimal):
     discard url
     discard headers
     discard body

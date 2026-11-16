@@ -1,3 +1,4 @@
+import std/sha1
 ## LLM Provider for Google Gemini (Native Generative Language API v1beta)
 ## Supports tool calling, multimodal vision, embeddings, SSE streaming,
 ## structured outputs, and header-based API key authentication.
@@ -19,10 +20,16 @@ type
 proc newGeminiProvider*(
   apiKey: string = getApiKeyOrDefault("gemini"),
   model: string = "gemini-2.0-flash",
-  baseUrl: string = "https://generativelanguage.googleapis.com/v1beta"
+  baseUrl: string = "https://generativelanguage.googleapis.com/v1beta",
+  lockProvider: bool = false,
+  lockModel: bool = false
 ): GeminiProvider =
+  validateModelId(model)
+  validateBaseUrl(baseUrl)
   noteProviderInstantiated()
   GeminiProvider(
+    lockProvider: lockProvider,
+    lockModel: lockModel,
     apiKey: apiKey,
     model: model,
     baseUrl: baseUrl.strip(chars = {'/'}),
@@ -213,7 +220,7 @@ method generate*(
     headers = provider.geminiHeaders(),
     timeoutMs = opts.timeoutMs,
     maxRetries = opts.maxRetries,
-    sendRegistry = provider.sendRegistry,
+    sendRegistry = (if opts.sendRegistry != nil: opts.sendRegistry else: provider.sendRegistry),
     sendId = newProviderSendId("gem")
   )
 
@@ -290,11 +297,11 @@ method generateStream*(
   let opts = snapshotGenerationOptions(provider.options)
   return await generateStream(provider, messages, onChunk, toolsSchema, forceJson, opts)
 
-method getEmbedding*(provider: GeminiProvider, text: string): Future[seq[float]] {.async.} =
+method getEmbedding*(provider: GeminiProvider, text: string, requestOptions: GenerationOptions): Future[seq[float]] {.async.} =
   let client = newHttpCompatClient()
   defer: client.close()
 
-  let opts = if provider.options.timeoutMs > 0: provider.options else: defaultGenerationOptions()
+  let opts = snapshotGenerationOptions(requestOptions)
   let body = %*{
     "model": "models/text-embedding-004",
     "content": {"parts": [{"text": text}]}
@@ -308,7 +315,7 @@ method getEmbedding*(provider: GeminiProvider, text: string): Future[seq[float]]
     headers = provider.geminiHeaders(),
     timeoutMs = opts.timeoutMs,
     maxRetries = opts.maxRetries,
-    sendRegistry = provider.sendRegistry,
+    sendRegistry = (if opts.sendRegistry != nil: opts.sendRegistry else: provider.sendRegistry),
     sendId = newProviderSendId("gem")
   )
 
@@ -321,17 +328,45 @@ method getEmbedding*(provider: GeminiProvider, text: string): Future[seq[float]]
   else:
     raise newException(ValueError, fmt"Gemini Embedding API Error: HTTP {response.code} - {response.body}")
 
+method getEmbedding*(provider: GeminiProvider, text: string): Future[seq[float]] {.async.} =
+  return await provider.getEmbedding(text, snapshotGenerationOptions(provider.options))
+
 method supportsVision*(provider: GeminiProvider): bool =
   return true
 
-method getMaxContextTokens*(provider: GeminiProvider): Future[int] {.async.} =
+method knownContextTokens*(provider: GeminiProvider): int =
   return 1_000_000
 
+method getMaxContextTokens*(provider: GeminiProvider): Future[int] {.async.} =
+  return provider.knownContextTokens()
+
 method setBaseUrl*(provider: GeminiProvider, url: string) =
+  validateBaseUrl(url)
+  if provider.lockModel and provider.baseUrl != url.strip(chars = {'/'}):
+    raise newException(ValueError, "lockModel cannot establish model identity at a new endpoint; retain the server URL.")
   provider.baseUrl = url.strip(chars = {'/'})
 
 method setApiKey*(provider: GeminiProvider, key: string) =
   provider.apiKey = key
 
 method setModel*(provider: GeminiProvider, model: string) =
+  validateModelId(model)
+  if provider.lockModel and model != provider.model:
+    raise newException(ValueError, "model choice is locked by lockModel; retain the active model.")
   provider.model = model
+
+method copyWithModel*(provider: GeminiProvider, model: string): LLMProvider =
+  var candidate: GeminiProvider
+  new(candidate)
+  candidate[] = provider[]
+  candidate.options = snapshotGenerationOptions(provider.options)
+  candidate.setModel(model)
+  return candidate
+
+method sameModelSelection*(provider: GeminiProvider, candidate: LLMProvider): bool =
+  candidate of GeminiProvider and provider.providerKind() == candidate.providerKind() and
+    provider.baseUrl == GeminiProvider(candidate).baseUrl and
+    provider.resolvedModel() == candidate.resolvedModel()
+
+method modelSelectionId*(provider: GeminiProvider): string =
+  $secureHash(provider.providerKind() & "\0" & provider.baseUrl & "\0" & provider.resolvedModel())

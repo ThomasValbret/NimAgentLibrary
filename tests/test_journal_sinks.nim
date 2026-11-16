@@ -9,6 +9,12 @@ type
   SinkTestProvider = ref object of LLMProvider
     replies*: seq[Message]
     idx*: int
+    model: string
+
+method resolvedModel(p: SinkTestProvider): string = p.model
+method copyWithModel(p: SinkTestProvider, model: string): LLMProvider =
+  SinkTestProvider(replies: p.replies, idx: p.idx, model: model,
+    options: snapshotGenerationOptions(p.options))
 
 method generate*(
   p: SinkTestProvider,
@@ -69,7 +75,7 @@ suite "Modular ExecutionJournal Sinks (SQL, HTTP & Zero-Bloat Module Isolation)"
     var sawConfigEvent = false
     var sawPlanEvent = false
     for ev in storedEvents:
-      if ev.kind == jekConfigUpdated and "gpt-4.1-mini" in ev.message:
+      if ev.kind == jekConfigUpdated and ev.attributes{"model"}.getStr() == "gpt-4.1-mini":
         sawConfigEvent = true
       elif ev.kind == jekPlanGenerated and "1. Check state" in ev.message:
         sawPlanEvent = true
