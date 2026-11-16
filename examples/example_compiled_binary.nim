@@ -12,12 +12,12 @@ import nimagent
 when not NimAgentWithCli:
   import std/os
 
-proc buildTools(): ToolRegistry =
+proc buildTools(): seq[Tool] =
   ## Workspace tools are part of the built-in set excluded by `nimagentMinimal`.
   when NimAgentWithBuiltinTools:
-    newToolRegistry(newWorkspaceTools())
+    newWorkspaceTools()
   else:
-    newToolRegistry()
+    @[]
 
 proc main() {.async.} =
   var provider = newOllamaProvider()

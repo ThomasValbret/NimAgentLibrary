@@ -12,7 +12,7 @@ import ../providers/base
 import ../core/config
 import ../core/runtime
 import ../core/execution
-import std/[parseopt, os, strutils, options]
+import std/[parseopt, os, strutils, options, terminal]
 
 when NimAgentWithWorkspace:
   import ../core/workspace
@@ -124,10 +124,16 @@ proc defaultCliConfirmation*(
   args: JsonNode,
   reason: string
 ): Future[bool] {.async.} =
+  # Never read from a pipe (which may stay open forever), file, or closed stdin.
+  if not stdin.isatty():
+    return false
   stdout.write("\n[SECURITY] " & reason & "\nTool: " & toolName & " | Args: " & $args & "\nAllow? [y/N]: ")
   stdout.flushFile()
-  let answer = stdin.readLine().strip().toLowerAscii()
-  return answer in ["y", "yes", "o", "oui"]
+  try:
+    let answer = stdin.readLine().strip().toLowerAscii()
+    return answer in ["y", "yes", "o", "oui"]
+  except IOError:
+    return false
 
 proc applyCliOptions*(agent: Agent, opts: CliOptions, respectLocks: bool = false) =
   ## Applies parsed CLI options to `agent` in RAM.
@@ -176,6 +182,8 @@ proc configureFromCli*(
 
 proc chatLoop*(agent: Agent) {.async.} =
   ## Starts an interactive CLI loop (`rtInteractive`) with default terminal HITL confirmation.
+  if not stdin.isatty():
+    raise newException(IOError, "Interactive CLI requires a terminal; use --prompt for one-shot execution")
   agent.runtimeMode = rtInteractive
   if agent.confirmationHandler == nil:
     agent.confirmationHandler = defaultCliConfirmation

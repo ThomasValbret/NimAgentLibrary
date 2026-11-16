@@ -1,8 +1,30 @@
 # Tools
 
-`nimagent` provides a typed, permission-aware tool system. Tools are registered in a `ToolRegistry`, exported to providers as JSON Schemas, and validated automatically against their JSON Schema on every `callTool` invocation.
+Use `llmTool` to expose a Nim procedure to your agent. Tool arguments are
+validated automatically against the generated JSON Schema.
 
-## Built-in tools
+## First custom tool
+
+```nim
+import nimagent
+
+llmTool "Adds two integers":
+  proc add(a, b: int): int = a + b
+
+let agent = newAgent(tools = [addTool()])
+let reply = agent.runSync("Use add to calculate 20 + 22.")
+echo reply.status, ": ", reply.text
+```
+
+Arrays and sequences are accepted directly, including `tools = []` and
+`tools = @[]`. Omitting `tools` still creates an empty registry; existing
+`tools = newToolRegistry(...)` callers keep working. Tools that do no async I/O
+need no `Future[T]` or `{.async.}`. Existing async tool procedures remain supported;
+a new `llmTool(..., async = true)` syntax is reserved for a later delivery.
+
+## Advanced: registries and built-in tools
+
+Use an explicit registry when you need dynamic registration or per-tool overrides.
 
 ### Echo tool
 
@@ -69,11 +91,11 @@ registry.register(httpFetchTool(maxBytes = 262_144, timeoutMs = 15_000))
 `llmTool` inspects sync or async Nim procedures, generates typed JSON Schemas (including `seq[int]` / `seq[string]` array `"items"` and optional defaults), and emits `<procName>Tool()`:
 
 ```nim
-import std/[asyncdispatch, strutils]
+import std/strutils
 import nimagent
 
 llmTool "Formats a greeting with tags":
-  proc formatGreeting*(name: string, tags: seq[string], excited: bool = true): Future[string] {.async.} =
+  proc formatGreeting*(name: string, tags: seq[string], excited: bool = true): string =
     let mark = if excited: "!" else: "."
     return "Hello " & name & mark & " [" & tags.join(", ") & "]"
 
@@ -94,7 +116,7 @@ registry.register(writeMarkerTool())
 ### Using `agentTool` (inline expression)
 
 ```nim
-import nimagent/tools/macros
+import nimagent
 
 registry.register(
   agentTool("Multiplies two integers") do:

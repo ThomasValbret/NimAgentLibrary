@@ -2,6 +2,26 @@
 
 `nimagent` exposes provider types inheriting from a unified `LLMProvider` interface supporting `generate`, `generateStream` (SSE), `getEmbedding`, `TokenUsage` tracking, and shared `GenerationOptions` (`temperature`, `maxTokens`, `topP`, `stop`, `timeoutMs`, `maxRetries`, `responseSchema`).
 
+## Default and explicit selection
+
+`newAgent()` constructs `newOllamaProvider()`: model `llama3.2`, endpoint from
+`OLLAMA_HOST` or `http://localhost:11434`. The provider's model is sent on the
+wire. The historical `defaultConfig().model = "gpt-4o-mini"` is a separate
+configuration value and does not change that provider default. Neither value
+changes in this delivery. Setting a paid API key does not select that provider.
+
+```nim
+let local = newAgent(tools = [myTool()])
+let custom = newAgent(newOllamaProvider(model = "my-installed-model"),
+  tools = [myTool()])
+let studio = newAgent(newLMStudioProvider(), tools = [myTool()])
+```
+
+`myTool()` above stands for your generated tool factory. Hosted services below
+are explicit opt-ins and may incur charges. An unavailable local provider does
+not trigger a hosted fallback. For HTTPS in an external project, compile with
+`-d:ssl`; the repository's `config.nims` is not installed into your project.
+
 ## OpenAI & OpenAI-compatible APIs
 
 ```nim
@@ -48,19 +68,18 @@ let provider = newGeminiProvider(
 
 ## Ollama (Local or Cloud)
 
-Inherits full OpenAI-compatible `/v1/chat/completions`, tool calling, SSE streaming, and `/v1/embeddings` support:
+Uses native `/api/chat` for non-streaming tool calls; streaming and embeddings
+use the OpenAI-compatible `/v1` routes:
 
 ```bash
-ollama run llama3.2
+ollama pull llama3.2
 ```
 
 ```nim
 import nimagent
 
 let provider = newOllamaProvider(
-  baseUrl = getOllamaHost(),
-  model = "llama3.2",
-  temperature = 0.7
+  model = "llama3.2" # Choose another installed model here
 )
 ```
 

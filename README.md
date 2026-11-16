@@ -5,7 +5,7 @@ A lightweight Nim SDK for building small, inspectable AI agents that compile to 
 ## Key features
 
 - **Native binaries**: compile agents to standalone executables with zero mandatory runtime dependencies (Nim >= 2.4.0).
-- **ReAct loop + SSE streaming + typed outcomes**: run agents synchronously via `agent.run(...)`, inspect structured run outcomes without parsing model text via `agent.runResult(...)` (`RunResult`: `rsCompleted | rsPartial | rsBlocked | rsSuspended | rsFailed`), or stream live tokens via `agent.runStream(...)` with full tool-calling loops and optional `parallelToolCalls`.
+- **ReAct loop + SSE streaming + typed outcomes**: run scripts via `agent.runSync(...)` (`RunResult`), inspect structured run outcomes without parsing model text via `agent.runResult(...)` (`RunResult`: `rsCompleted | rsPartial | rsBlocked | rsSuspended | rsFailed`), or stream live tokens via `agent.runStream(...)` with full tool-calling loops and optional `parallelToolCalls`.
 - **Typed structured outputs**: generate strict JSON Schemas at compile time and deserialize directly into Nim objects via `agent.runStructured(MyType, ...)` (or `runStructured[MyType](agent, ...)`).
 - **Multiple providers**: OpenAI & OpenAI-compatible APIs, Anthropic (`/v1/messages`), Google Gemini (`v1beta`), Ollama, LM Studio, and `llama.cpp` — with per-request `GenerationOptions` isolation, timeouts, exponential backoff retries, durable `ProviderSendRegistry` ceilings, and cumulative `TokenUsage` + optional `usage_costs` batch telemetry.
 - **Session store, context view & durable storage**: separates retained `Session` history + structured `WorkingMemory` (`agent.session`) from the budgeted turn-coherent LLM prompt view (`ContextBuilder` + `ContextManifest`), non-destructive compaction (`80%` trigger -> `60%` target), dual-representation tool artifacts (`> 4 KiB` externalized with auto session-scoped `artifactRead`), `ExecutionJournal` recovery (`MemoryStorageBackend` by default or `fsync`-durable `FileStorageBackend`), and metadata-only diagnostic exports by default (`demMetadata`).
@@ -33,23 +33,45 @@ requires "nimagent >= 0.2.0"
 
 ## Quick start
 
+With Ollama running locally and `llama3.2` installed (`ollama pull llama3.2`),
+save this as `agent.nim` in your own project after installing the package:
+
 ```nim
-import std/asyncdispatch
 import nimagent
 
-proc main() {.async.} =
-  # Reads OPENAI_API_KEY automatically and defaults to "gpt-4o-mini"
-  let agent = newAgent(newOpenAIProvider())
-  echo await agent.run("Hello!")
+llmTool "Adds two integers":
+  proc add(a, b: int): int = a + b
 
-waitFor main()
+let agent = newAgent(tools = [addTool()])
+let reply = agent.runSync("Use add to calculate 20 + 22.")
+case reply.status
+of rsCompleted:
+  echo reply.text
+else:
+  quit($reply.status & ": " & reply.code & " " & reply.message, QuitFailure)
 ```
-
-Set your API key first (or use `newAgent()` with zero arguments to connect to local Ollama `llama3.2`):
 
 ```bash
-export OPENAI_API_KEY="<your-openai-api-key>"
+nim c -r agent.nim
 ```
+
+`newAgent()` uses Ollama at `OLLAMA_HOST` (default `http://localhost:11434`),
+model `llama3.2`. No paid provider is selected automatically. To pin the local
+endpoint regardless of environment, pass
+`newOllamaProvider(baseUrl = "http://localhost:11434")` as the first argument.
+To choose another provider, pass it explicitly, for example
+`newAgent(newLMStudioProvider(), tools = [addTool()])`.
+Hosted providers require an explicit constructor and credentials; see
+[provider configuration](docs/provider_setup.md). Global defaults are unchanged.
+
+`runSync` blocks and returns the same `RunResult` as `await agent.runResult(...)`,
+including `rsPartial`, `rsBlocked`, `rsSuspended` and `rsFailed`. Use it only at
+the top level of a script; inside an async application or callback, await
+`agent.runResult(...)` instead. The historical `await agent.run(...)` still
+returns a string and can lose the distinction between completed and partial text.
+
+For a deterministic installed-package run without a model or API key, see the
+[SDK acceptance recipe](docs/sdk_simple_api.md).
 
 ## Optional CLI & Minimal Native Binaries
 
@@ -84,20 +106,17 @@ discard await agent.runStream("Explain Nim compilation briefly.",
 let card = await agent.runStructured(SummaryCard, "Summarize Nim benefits.")
 ```
 
-## Agent with tools & Vector Memory (RAG)
+## Advanced: Vector Memory (RAG) and explicit registries
 
 ```nim
 import std/asyncdispatch
 import nimagent
 
 llmTool "Adds two numbers":
-  proc add*(a, b: int): Future[int] {.async.} =
-    return a + b
+  proc add*(a, b: int): int = a + b
 
-let tools = newToolRegistry()
-tools.register(addTool())
-tools.register(calculatorTool())
-tools.register(httpFetchTool())
+let provider = newOllamaProvider()
+let tools = newToolRegistry([addTool(), calculatorTool(), httpFetchTool()])
 
 let vm = newVectorMemory()
 discard await vm.ingestText(provider, "Internal runbook content...", sourceId = "runbook")
@@ -118,21 +137,31 @@ Each `Tool` declares its own `SecurityLevel` (`secNone` by default in `llmTool`)
 | `secCognitif` | Technical validation + isolated LLM Security Supervisor check + HITL on dangerous tools. |
 | `secAlways` | Human confirmation required before **every** invocation of that tool. |
 
-```nim
-llmTool("Deploys to production", secCognitif):
-  proc deployProd*(envName: string): string =
-    return "Deployed " & envName
+Compile with `-d:withCli` to use the existing terminal confirmation automatically;
+no custom callback is required. This example asks for approval before running the tool:
 
-let agent = newAgent(
-  name = "SecureBot",
-  provider = provider,
-  tools = newToolRegistry([echoTool(), deployProdTool()]),
-  security = true, # Default: true (can be toggled dynamically via `agent.security = false`)
-  confirmationHandler = proc(ag: Agent, toolName: string, args: JsonNode, reason: string): Future[bool] {.async.} =
-    echo "Approve ", toolName, "? ", reason
-    return true
-)
+```nim
+import nimagent
+
+llmTool("Deploys to production", secAlways):
+  proc deployProd(envName: string): string =
+    "Deployment placeholder for " & envName
+
+let agent = newAgent("SecureBot", tools = [deployProdTool()])
+discard waitFor agent.runCli()
 ```
+
+Run with `--prompt="Use deployProd for staging"`. Confirmation accepts `y`, `yes`,
+`o` or `oui`; any other response or EOF refuses. With redirected/non-terminal
+stdin, confirmation refuses immediately without reading. The interactive REPL
+requires a terminal; use `--prompt` for a pipeline. The SDK without CLI support
+keeps refusing gated tools when no handler is supplied. Custom async confirmation
+handlers remain available for GUI/server integrations.
+
+A refused tool call is returned to the model as a tool error; the model can still
+produce a final answer. It is not a resumable approval request and does not imply
+`rsSuspended`. Inspect tool messages when the action's execution matters.
+Resumable human approval is outside this delivery.
 
 ## Session Memory, Durable Storage & Recovery
 
@@ -172,6 +201,7 @@ let llamaCpp = newLlamaCppProvider(baseUrl = "http://localhost:8080", model = "l
 ```bash
 nimble test
 nimble examples
+nimble sdk_acceptance # Installed-package and terminal checks (Python 3, POSIX)
 ```
 
 ## Roadmap

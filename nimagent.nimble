@@ -30,6 +30,7 @@ task test, "Run all unit and integration tests":
     "test_agent",
     "test_react",
     "test_run_result",
+    "test_sdk_simple_api",
     "test_runtime_invariants",
     "test_provider_options_isolation",
     "test_diagnostic_export_privacy",
@@ -93,3 +94,6 @@ task decision_bench, "Compile and run the R42 console decision bench":
 task code_zero, "Compile the Code Zero v0 console agent binary":
   mkDir "build/examples"
   exec "nim c -d:release -d:ssl --path:src -o:build/examples/code_zero_cli examples/code_zero_cli.nim"
+
+task sdk_acceptance, "Installed-package SDK and terminal acceptance (Python 3, POSIX PTY)":
+  exec "python3 tests/sdk_acceptance.py"

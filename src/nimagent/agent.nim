@@ -196,6 +196,10 @@ proc buildAgentInternal(
     totalUsage: TokenUsage()
   )
 
+  when NimAgentWithCli:
+    if result.confirmationHandler == nil:
+      result.confirmationHandler = defaultCliConfirmation
+
   when NimAgentWithSecurity:
     result.validator = initGenericValidator()
 
@@ -496,4 +500,180 @@ else:
       storage = storage,
       journal = journal,
       sinks = sinks
+    )
+
+# Lists are required on these overloads: omitted tools / nil keep resolving to
+# the historical ToolRegistry constructors, including newAgent().
+when NimAgentWithRag and NimAgentWithSkills:
+  proc newAgent*(
+    name: string,
+    provider: LLMProvider = nil,
+    memory: MemoryHistory = nil,
+    tools: openArray[Tool],
+    config: AgentConfig = defaultConfig(),
+    hooks: RuntimeHooks = nil,
+    skills: SkillManager = nil,
+    vectorMemory: VectorMemory = nil,
+    confirmationHandler: ConfirmationCallback = nil,
+    forceJson: bool = false,
+    autoSave: bool = false,
+    systemPrompt: string = "",
+    security: bool = true,
+    executionMode: ExecutionMode = emReAct,
+    runtimeMode: RuntimeMode = rtOneShot,
+    session: Session = nil,
+    storage: StorageBackend = nil,
+    journal: ExecutionJournal = nil,
+    sinks: openArray[JournalSink] = [],
+    offline: bool = false
+  ): Agent =
+    ## Convenience constructor; registers the supplied tools internally.
+    newAgent(
+      name = name,
+      provider = provider,
+      memory = memory,
+      tools = newToolRegistry(tools),
+      config = config,
+      hooks = hooks,
+      skills = skills,
+      vectorMemory = vectorMemory,
+      confirmationHandler = confirmationHandler,
+      forceJson = forceJson,
+      autoSave = autoSave,
+      systemPrompt = systemPrompt,
+      security = security,
+      executionMode = executionMode,
+      runtimeMode = runtimeMode,
+      session = session,
+      storage = storage,
+      journal = journal,
+      sinks = sinks,
+      offline = offline
+    )
+
+  proc newAgent*(
+    provider: LLMProvider = nil,
+    memory: MemoryHistory = nil,
+    tools: openArray[Tool],
+    config: AgentConfig = defaultConfig(),
+    hooks: RuntimeHooks = nil,
+    skills: SkillManager = nil,
+    vectorMemory: VectorMemory = nil,
+    confirmationHandler: ConfirmationCallback = nil,
+    forceJson: bool = false,
+    autoSave: bool = false,
+    systemPrompt: string = "",
+    security: bool = true,
+    executionMode: ExecutionMode = emReAct,
+    runtimeMode: RuntimeMode = rtOneShot,
+    session: Session = nil,
+    storage: StorageBackend = nil,
+    journal: ExecutionJournal = nil,
+    sinks: openArray[JournalSink] = [],
+    offline: bool = false
+  ): Agent =
+    ## Convenience constructor; registers the supplied tools internally.
+    newAgent(
+      provider = provider,
+      memory = memory,
+      tools = newToolRegistry(tools),
+      config = config,
+      hooks = hooks,
+      skills = skills,
+      vectorMemory = vectorMemory,
+      confirmationHandler = confirmationHandler,
+      forceJson = forceJson,
+      autoSave = autoSave,
+      systemPrompt = systemPrompt,
+      security = security,
+      executionMode = executionMode,
+      runtimeMode = runtimeMode,
+      session = session,
+      storage = storage,
+      journal = journal,
+      sinks = sinks,
+      offline = offline
+    )
+
+else:
+  proc newAgent*(
+    name: string,
+    provider: LLMProvider = nil,
+    memory: MemoryHistory = nil,
+    tools: openArray[Tool],
+    config: AgentConfig = defaultConfig(),
+    hooks: RuntimeHooks = nil,
+    confirmationHandler: ConfirmationCallback = nil,
+    forceJson: bool = false,
+    autoSave: bool = false,
+    systemPrompt: string = "",
+    security: bool = true,
+    executionMode: ExecutionMode = emReAct,
+    runtimeMode: RuntimeMode = rtOneShot,
+    session: Session = nil,
+    storage: StorageBackend = nil,
+    journal: ExecutionJournal = nil,
+    sinks: openArray[JournalSink] = [],
+    offline: bool = false
+  ): Agent =
+    ## Convenience constructor; registers the supplied tools internally.
+    newAgent(
+      name = name,
+      provider = provider,
+      memory = memory,
+      tools = newToolRegistry(tools),
+      config = config,
+      hooks = hooks,
+      confirmationHandler = confirmationHandler,
+      forceJson = forceJson,
+      autoSave = autoSave,
+      systemPrompt = systemPrompt,
+      security = security,
+      executionMode = executionMode,
+      runtimeMode = runtimeMode,
+      session = session,
+      storage = storage,
+      journal = journal,
+      sinks = sinks,
+      offline = offline
+    )
+
+  proc newAgent*(
+    provider: LLMProvider = nil,
+    memory: MemoryHistory = nil,
+    tools: openArray[Tool],
+    config: AgentConfig = defaultConfig(),
+    hooks: RuntimeHooks = nil,
+    confirmationHandler: ConfirmationCallback = nil,
+    forceJson: bool = false,
+    autoSave: bool = false,
+    systemPrompt: string = "",
+    security: bool = true,
+    executionMode: ExecutionMode = emReAct,
+    runtimeMode: RuntimeMode = rtOneShot,
+    session: Session = nil,
+    storage: StorageBackend = nil,
+    journal: ExecutionJournal = nil,
+    sinks: openArray[JournalSink] = [],
+    offline: bool = false
+  ): Agent =
+    ## Convenience constructor; registers the supplied tools internally.
+    newAgent(
+      provider = provider,
+      memory = memory,
+      tools = newToolRegistry(tools),
+      config = config,
+      hooks = hooks,
+      confirmationHandler = confirmationHandler,
+      forceJson = forceJson,
+      autoSave = autoSave,
+      systemPrompt = systemPrompt,
+      security = security,
+      executionMode = executionMode,
+      runtimeMode = runtimeMode,
+      session = session,
+      storage = storage,
+      journal = journal,
+      sinks = sinks,
+      offline = offline
     )
