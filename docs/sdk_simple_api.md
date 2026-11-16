@@ -118,10 +118,11 @@ confirmation reprenable ; il ne transforme pas un refus en suspension.
 
 ## Fournisseur et compatibilité
 
-Les valeurs globales n'ont pas changé. `newAgent()` choisit Ollama `llama3.2`
-à `OLLAMA_HOST` ou `http://localhost:11434`. `defaultConfig().model` conserve sa
-valeur historique `gpt-4o-mini` ; c'est le modèle du fournisseur qui détermine
-la requête envoyée. Passer un fournisseur explicitement pour le remplacer,
+`newAgent()` choisit Ollama `llama3.2` à `OLLAMA_HOST` ou
+`http://localhost:11434`. Depuis le lot de convergence, `defaultConfig().model`
+vaut `""` pour hériter du fournisseur, et la configuration de l’agent expose le
+modèle effectif. Le plafond de sortie par défaut est désormais 2 048 tokens ;
+voir les autres valeurs et migrations dans [Getting started](getting_started.md). Passer un fournisseur explicitement pour le remplacer,
 ou fixer `baseUrl` pour ignorer `OLLAMA_HOST`. Une clé d'API présente dans
 l'environnement ne sélectionne pas un fournisseur payant.
 

@@ -1,12 +1,9 @@
 # Getting started with nimagent
 
-## Prerequisites and verified combination
+## Prerequisites
 
-This is an access-controlled development SDK, not an indexed release. The
-verified combination is Linux x86_64, Nim **2.4.0**, Nimble **0.26.2** and GCC
-13.3.0. The package requires Nim >= 2.4.0; the distribution's `nim` package may
-be older. Install a suitable Nim distribution first and put its `bin` directory
-on PATH. Check before continuing:
+Verified on Linux x86_64 with Nim **2.4.0**, Nimble **0.26.2**, GCC **13.3.0**
+and the native C backend. Put the supported Nim distribution on PATH and check:
 
 ```bash
 nim --version
@@ -14,105 +11,35 @@ nimble --version
 gcc --version
 ```
 
-A C compiler and the platform C runtime are needed for native builds. Git and
-repository read access are needed for the clone channel. The archive channel
-below uses an already authenticated GitHub CLI and Python 3 (3.12.3 tested).
-Python is also used by the deterministic test recipes; the compiled agent does
-not require Python. No third-party Nim package is required by the default SDK.
-HTTPS additionally needs OpenSSL runtime libraries and a CA trust store; on the
-tested host these were `libssl.so.3` and `libcrypto.so.3`. Plain HTTP localhost
-and the fixture need neither `-d:ssl` nor OpenSSL at execution.
+A C toolchain/runtime is required; the SDK has no mandatory third-party Nim
+dependency. Plain localhost HTTP needs no OpenSSL. For HTTPS, the consumer must
+compile with `-d:ssl` and provide OpenSSL runtime libraries and CA certificates
+(`libssl.so.3` and `libcrypto.so.3` on the tested host).
 
-Windows, ARM64, JS and Chronos are **not validated** by this installation recipe.
-See [compiled agents](compiled_agents.md) for the actual build boundaries.
+## 1. Obtain sources and install
 
-## 1. Obtain identifiable sources
-
-Package version **0.2.0** is the manifest version of this development snapshot.
-It does not uniquely identify its code: retain the full commit as well. The
-`v0.2.1` tag points to older code (manifest 0.2.0) without SDK lots 1 and 2;
-there is no published GitHub release. Do not use that tag for these examples.
-The official Nimble index had no `nimagent` entry when checked on 2026-11-16;
-installation by name is not a working acquisition channel for this snapshot.
-
-Use one of the following two channels, in a new workspace. Both use the same
-immutable commit, rather than a moving branch. Repository credentials must
-already be configured through your normal Git/GitHub setup. Do not put a token
-in a URL, command, source file or `.nimble` file. If you lack read access, ask the
-maintainer for the identified ZIP; these commands do not bypass access checks.
-
-### Clone (primary channel)
+This is development package **0.2.0**. Pin its commit as well as its package
+version. The repository is access controlled; use existing Git credentials or
+request an identified ZIP from the maintainer. Installation by name in the
+public Nimble index is not a verified channel.
 
 ```bash
 mkdir nimagent-evaluation
 cd nimagent-evaluation
-SDK_REV=ff8518a4bea3167cf479f8e228814581a3c3d67e
+SDK_REV=b2c18cf3c95e8c9db2eae5b0b1cfc3a5a254af64
 git clone --no-checkout https://github.com/ThomasValbret/NimAgentLibrary.git sdk-source
 git -C sdk-source checkout --detach "$SDK_REV"
-test "$(git -C sdk-source rev-parse HEAD)" = "$SDK_REV"
 printf '%s\n' "$SDK_REV" > sdk-source/SOURCE_REVISION
 SDK_SOURCE="$PWD/sdk-source"
 NIMBLE_ROOT="$PWD/nimble-local"
-```
-
-`SOURCE_REVISION` is a receipt created in your source copy, not a change to the
-SDK version. Keep the workspace paths for the subsequent commands.
-
-### ZIP without Git metadata (alternative)
-
-In a **different new workspace**, use the same revision:
-
-```bash
-mkdir nimagent-zip-evaluation
-cd nimagent-zip-evaluation
-SDK_REV=ff8518a4bea3167cf479f8e228814581a3c3d67e
-gh api "repos/ThomasValbret/NimAgentLibrary/zipball/$SDK_REV" > sdk-source.zip
-```
-
-Or receive this ZIP from an authorized maintainer. Verify its embedded full
-commit before extraction, then preserve that identity in the extracted folder:
-
-<!-- sdk-archive-extract -->
-```bash
-python3 - "$SDK_REV" <<'PY'
-import pathlib, sys, zipfile
-revision = sys.argv[1]
-with zipfile.ZipFile("sdk-source.zip") as archive:
-    assert archive.comment.decode("ascii") == revision, "ZIP revision does not match"
-    root = f"ThomasValbret-NimAgentLibrary-{revision}/"
-    assert all(name.startswith(root) for name in archive.namelist()), "Unexpected ZIP layout"
-    archive.extractall("archive-source")
-source = pathlib.Path("archive-source") / root.rstrip("/")
-assert not (source / ".git").exists()
-(source / "SOURCE_REVISION").write_text(revision + "\n")
-print("Source revision:", revision)
-PY
-SDK_SOURCE="$PWD/archive-source/ThomasValbret-NimAgentLibrary-$SDK_REV"
-NIMBLE_ROOT="$PWD/nimble-local"
-```
-
-A maintainer can prepare the same identified format from an authorized clone:
-`git archive --format=zip --prefix="ThomasValbret-NimAgentLibrary-$SDK_REV/" -o sdk-source.zip "$SDK_REV"`.
-Git writes the full commit into the ZIP comment. A ZIP without a matching full
-commit in its metadata cannot be verified by this recipe. Extraction and installation do not
-require a `.git` directory.
-
-## 2. Install the local package
-
-Run this in the same shell after either acquisition channel:
-
-```bash
 (cd "$SDK_SOURCE" && nimble --nimbleDir:"$NIMBLE_ROOT" -y install)
-nimble --nimbleDir:"$NIMBLE_ROOT" path nimagent
 ```
 
-This installs a **copy** in the isolated Nimble directory; it is not `nimble develop`
-or a compiler path to the checkout. Nimble may download its official package
-index on first use, even though this SDK is installed locally. That download
-is not an SDK download by name or a model call. Check the exit status rather
-than interpreting a network failure as an SDK compilation failure.
+Nimble installs a copy, not a link to the checkout. It may download its package
+index on first use. A download failure is separate from an SDK build failure.
+The [ZIP alternative](#identified-zip-alternative) needs no `.git` directory.
 
-## 3. Create your own consumer project
+## 2. Create your own project
 
 ```bash
 mkdir first-agent
@@ -120,7 +47,7 @@ cd first-agent
 cp "$SDK_SOURCE/SOURCE_REVISION" SDK_SOURCE_REVISION
 ```
 
-Create `first_agent.nimble`:
+Save `first_agent.nimble`:
 
 <!-- sdk-consumer-manifest -->
 ```nim
@@ -130,15 +57,11 @@ requires "nim >= 2.4.0"
 requires "nimagent == 0.2.0"
 ```
 
-This exact-version requirement resolves the **already installed local package**
-in `NIMBLE_ROOT`. It does not arrange remote access or pin a Git commit by itself.
-Keep `SDK_SOURCE_REVISION`, this manifest and the isolated directory together.
-Use a fresh `NIMBLE_ROOT` for each source revision; do not mix multiple
-development commits all declaring version 0.2.0 in the same directory.
-On another machine, install the same source commit locally before building;
-do not replace this process with a registry lookup for `nimagent >= 0.2.0`.
+The exact-version requirement resolves the local installed copy. It does not
+publish the package or pin a Git commit by itself. Keep `SDK_SOURCE_REVISION`
+and use a fresh `NIMBLE_ROOT` per source revision.
 
-Create `agent.nim`:
+Save this complete `agent.nim`:
 
 <!-- sdk-consumer-program -->
 ```nim
@@ -160,83 +83,151 @@ for message in agent.memory.messages:
     echo "Tool result: ", message.content
 ```
 
-Only the installed `nimagent` package is imported. There is no manual registry,
-async wrapper or internal helper.
+The public import supplies the typed tool macro, constructor, async backend and
+results. There is no registry, async wrapper, storage or callback to construct.
 
-## 4. Compile before preparing a model
+## 3. Compile
 
-```bash
-nimble --nimbleDir:"$NIMBLE_ROOT" -y build --nimcache:build/nimcache-standard
-```
-
-This compiles `./agent` without contacting a model. The consumer is outside the
-SDK checkout, so it does not inherit the checkout's `config.nims`; no
-`--path:src` is needed. Keep using the same `--nimbleDir` when building.
-For HTTPS, explicitly enable TLS in the **consumer** build:
+From your consumer directory:
 
 ```bash
-nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:ssl --nimcache:build/nimcache-tls
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:nimagentProfile=ollama --nimcache:build/nimcache-ollama
 ```
 
-TLS compilation was checked; this is not evidence of a successful remote HTTPS
-inference. See [compiled agents](compiled_agents.md) for release/minimal/CLI flags.
+This does not contact a model. It uses the installed package, with no internal
+imports, `--path:src` or inherited checkout `config.nims`. For a hosted HTTPS
+provider, select its adapter profile and add `-d:ssl`.
 
-## 5. Prepare the local provider, then run
+## 4. Prepare the local provider and run
 
-`newAgent()` uses Ollama with model `llama3.2`, at `OLLAMA_HOST` or
-`http://localhost:11434`. No API key selects a paid provider automatically, and
-there is no hosted fallback. After installing Ollama separately, start its server
-in another terminal and download the model:
-
-```bash
-ollama serve
-```
-
-Then, in the consumer shell:
+The default is **Ollama**, model **llama3.2**, at `OLLAMA_HOST` or
+`http://localhost:11434`. It never selects a paid provider or hosted fallback.
+After installing Ollama separately, start `ollama serve` in another terminal:
 
 ```bash
 ollama pull llama3.2
 ./agent
 ```
 
-These model preparation/execution commands are **not validated by the fixture**
-and were not run for this delivery. They download and execute a real model;
-provider availability, tool support and output depend on that model. If the
-local server is unavailable, expect `rsFailed`. To pin the address independently
-of `OLLAMA_HOST`, pass `newOllamaProvider(baseUrl = "http://localhost:11434")`
-explicitly to `newAgent`.
+These are real-model commands, distinct from the delivered localhost fixtures.
+Fixtures verify protocol exchanges and actual tools; they do not validate an
+Ollama installation or a hosted model.
 
-For a deterministic SDK check with no model, run the existing recipe from the
-SDK sources instead:
+The final text and actual actions answer different questions. `rsCompleted`
+means a final response, including when a tool was denied or failed. Inspect
+`agent.toolActions(reply)` (`asCompleted`, `asDenied`, `asFailed`, or an
+indeterminate started action) and tool messages. The other four run statuses
+remain `rsPartial`, `rsBlocked`, `rsSuspended` and `rsFailed`.
+`runSync` is for the top level of a script. In an existing event loop use
+`let reply = await agent.runResult(...)`.
 
-```bash
-(cd "$SDK_SOURCE" && nimble sdk_acceptance)
+## 5. Choose a provider or change it interactively
+
+Supply an explicit provider to replace Ollama, for example
+`newAgent(newOpenAIProvider(model = modelId), tools = [addTool()])`, using a model
+id available at your server and credentials already configured in the environment.
+Compile that application with `-d:nimagentProfile=openai`; no other adapter is
+selected automatically. [Provider setup](provider_setup.md) lists constructor
+options and environment names. No validation inference is sent when selecting.
+
+For an interactive application, save this complete `cli_agent.nim` next to your
+first project:
+
+<!-- sdk-cli-program -->
+```nim
+import nimagent
+llmTool "Adds two integers":
+  proc add(a, b: int): int = a + b
+let agent = newAgent(tools = [addTool()])
+discard waitFor agent.runCli()
 ```
 
-It creates its own consumer, uses a localhost HTTP fixture and inspects a real
-Nim tool result `42`. This validates the SDK/tool round trip, **not Ollama** or a
-hosted model, and does not execute your default-provider `./agent`.
+```bash
+nim c --nimblePath:"$NIMBLE_ROOT/pkgs2" -d:nimagentProfile=cli --nimcache:build/nimcache-cli -o:cli_agent cli_agent.nim
+./cli_agent -i
+```
 
-## 6. Interpret the result and known limits
+Use `/help`, `/model`, `/model ollama:llama3.2` or `/model openai:MODEL_ID`.
+`/model MODEL_ID` keeps the active connection. The CLI lists the six compiled
+adapters, not a remotely fetched catalog of models. An absent adapter, a locked
+choice or incompatible retained context is refused explicitly. The old provider
+stays active. Transitions happen between runs, preserving history, tool results,
+evidence and consumed ceilings; tools are not replayed.
 
-`runSync` is a blocking helper for a script's top level. Inside an async callback
-or an active event loop use `await agent.runResult(...)`. It preserves all five
-statuses, including partial output; storage exceptions can still propagate.
-`rsCompleted` means a completed final answer, **not success of every tool**.
-Inspect the `Role.Tool` messages for action results or refusals.
+`lockProvider = true` on a provider constructor freezes its choice, while
+`lockModel = true` separately freezes the model. The provider lock permits model
+and connection-setting changes. A locked model rejects cross-provider and cross-endpoint transitions
+because model identity across servers is not established. These are application
+controls, not isolation from host code. The CLI profile also supplies real terminal
+confirmation; absent a terminal it refuses without reading stdin.
 
-The integrated terminal confirmation requires `-d:withCli` (or `-d:nimagentCli`).
-The CLI asks for real consent; redirected/non-terminal stdin refuses gated tools
-without blocking or implicit approval. Without CLI support and without a handler,
-gated tools remain refused. Approval requests are not resumable in this delivery.
+## Defaults and explicit controls
 
-Durable-budget defects remain a separate required workstream before paid model
-campaigns. This installation exercise made zero paid provider calls.
+`AgentConfig(maxSteps: 5)` retains the other object defaults. Explicit zero and
+false are preserved; negative ceilings and malformed/requested missing JSON
+configuration files raise actionable errors. An empty model means inherit the
+provider's effective model, not a hidden `gpt-4o-mini` override.
 
-## Advanced options
+| Control | Default / meaning |
+| --- | --- |
+| `maxSteps` | 10 per run; 0 explicitly unlimited |
+| `maxProviderSends` | 0 unlimited; when set, cumulative **session** inference calls, including compaction and cognitive checks |
+| `maxProviderPosts` | 0 unlimited; session HTTP POST reservations, including retries and RAG embeddings |
+| Context | 0 auto from adapter per request; 8 preferred recent turns, 80% compaction trigger / 60% target |
+| Output | 2,048 tokens in provider options; override `maxTokens` or explicitly use `none(int)` to omit it where the protocol allows (Anthropic still requires its 4,096-token fallback) |
+| Timeout / retries | 60,000 ms per request; 2 retries, Ollama 3; timeout 0 explicitly disables it |
+| Memory | In RAM, no implicit disk save; history unbounded, tool output over 4 KiB externalized |
+| Diagnostics | Metadata-only console tracing on, JSONL off; operational journal retained |
 
-- [Tools, including `async = true`](tools.md)
-- [Provider configuration](provider_setup.md)
-- [Compiled agents and verified profiles](compiled_agents.md)
-- [Runtime hooks](runtime_hooks.md)
-- [Installation evidence](qa/sdk_installation_delivery.md)
+For example, pass `config = AgentConfig(maxProviderSends: 8, maxProviderPosts: 12)`
+to bound a session. These are not cost ceilings. A retry consumes another POST;
+an uncertain request retains its reservation. Reopening the same
+`FileStorageBackend` restores the stricter saved ceilings. A legacy session with
+untracked inference cannot establish a remaining allowance: restore its proven
+ledger or start a new session rather than resetting it. See the delivery report
+for portable task-checkpoint limits and crash guarantees.
+
+Migration: omitted output caps now mean 2,048 tokens, and `maxProviderSends`
+previously counted primary calls per run. Model/provider selection is now unlocked
+by default (`cfgModel`, `cfgProvider`); remove those features or set constructor
+locks to restrict it. Model/connection changes copy provider settings so another
+agent sharing the original provider is not mutated. Other security controls keep
+their defaults. Explicit global model selection requires an adapter able to copy
+and report its model.
+
+## Identified ZIP alternative
+
+In a separate empty workspace, use existing authenticated GitHub CLI access or
+receive this archive from an authorized maintainer:
+
+```bash
+SDK_REV=b2c18cf3c95e8c9db2eae5b0b1cfc3a5a254af64
+gh api "repos/ThomasValbret/NimAgentLibrary/zipball/$SDK_REV" > sdk-source.zip
+```
+
+Verify the embedded commit and extract:
+
+<!-- sdk-archive-extract -->
+```bash
+python3 - "$SDK_REV" <<'PY'
+import pathlib, sys, zipfile
+revision = sys.argv[1]
+with zipfile.ZipFile("sdk-source.zip") as archive:
+    assert archive.comment.decode("ascii") == revision, "ZIP revision does not match"
+    root = f"ThomasValbret-NimAgentLibrary-{revision}/"
+    assert all(name.startswith(root) for name in archive.namelist()), "Unexpected ZIP layout"
+    archive.extractall("archive-source")
+source = pathlib.Path("archive-source") / root.rstrip("/")
+assert not (source / ".git").exists()
+(source / "SOURCE_REVISION").write_text(revision + "\n")
+print("Source revision:", revision)
+PY
+SDK_SOURCE="$PWD/archive-source/ThomasValbret-NimAgentLibrary-$SDK_REV"
+NIMBLE_ROOT="$PWD/nimble-local"
+```
+
+Then use the same installation and consumer commands above. The package version
+stays 0.2.0; the older `v0.2.1` tag does not identify these APIs. No new tag or
+release is created. [Compiled agents](compiled_agents.md) contains profile and
+cache details; [tools](tools.md) covers pure/new async/legacy declarations.
+Windows, ARM64, JS and Chronos are not validated by this recipe.
