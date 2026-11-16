@@ -18,7 +18,7 @@ With Git read access already configured:
 ```bash
 mkdir nimagent-evaluation
 cd nimagent-evaluation
-SDK_REV=f8bdefb02c46a467a459c33250017866e0c9a344
+SDK_REV=68cebf72425cfb4ffd3302a3a251b3d9950c4192
 git clone --no-checkout https://github.com/ThomasValbret/NimAgentLibrary.git sdk-source
 git -C sdk-source checkout --detach "$SDK_REV"
 printf '%s\n' "$SDK_REV" > sdk-source/SOURCE_REVISION
@@ -51,7 +51,8 @@ llmTool "Adds two integers":
   proc add(a, b: int): int = a + b
 
 let agent = newAgent(tools = [addTool()])
-let reply = agent.runSync("Use add to calculate 20 + 22.")
+agent.provider.options.timeoutMs = 180_000 # Tested CPU cold start
+let reply = agent.runSync("Use add to calculate 20 + 22. Call the tool, then give its actual result.")
 case reply.status
 of rsCompleted:
   echo reply.text
@@ -85,8 +86,12 @@ ollama pull llama3.2
 ./agent
 ```
 
-The complete tool/switch/resume recipe is verified with deterministic fixtures.
-The local-model qualification attempt and its limits are recorded in the delivery report.
+Tested on local **Ollama 0.40.13 / llama3.2** (model digest in the delivery
+report): actual tool invocation, result received by the model and final answer.
+The first cold CPU response took over 60 seconds under the evaluator workload;
+the example explicitly allows 180 seconds. The SDK default remains 60 seconds.
+Model/protocol changes and process resume are also qualified; this is one real
+provider, with cross-provider behavior additionally covered by fixtures.
 `runSync` belongs at the top of scripts; inside an async application use
 `await agent.runResult(...)`. A final `rsCompleted` does not certify that every
 tool succeeded: inspect tool messages and `agent.toolActions(reply)` for completed,
@@ -121,6 +126,6 @@ confirmation requires the CLI profile; non-terminal input never approves a tool.
 
 Continue with [Getting started](docs/getting_started.md), [tools](docs/tools.md),
 [provider configuration](docs/provider_setup.md) and [selective builds](docs/compiled_agents.md).
-[The delivery report](docs/qa/sdk_coherent_runtime_delivery.md) records tests,
+[The CLI and real-model report](docs/qa/sdk_cli_real_delivery.md) records tests,
 measurements, migrations and support limits. Windows, ARM64, JS and Chronos
 remain **not validated**.

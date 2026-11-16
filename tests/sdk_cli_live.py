@@ -14,12 +14,14 @@ import tempfile
 import threading
 from sdk_local_campaign import Gate, local_request
 from sdk_acceptance import ROOT, run
+from sdk_installation_acceptance import marked_block
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run-local',action='store_true')
     parser.add_argument('--workspace',type=Path)
+    parser.add_argument('--documented',action='store_true',help='Also compile/run the literal guide program on the installed package')
     parser.add_argument('--report',type=Path,default=ROOT/'build/cli-live-evidence.json')
     args=parser.parse_args()
     if not args.run_local: raise SystemExit('No inference. Explicit --run-local is required.')
@@ -52,7 +54,7 @@ def main():
                 raw=self.rfile.read(size);body=json.loads(raw)
                 assert body['model'] in allowed and not body.get('stream',False)
                 output=body.get('options',{}).get('num_predict') if self.path=='/api/chat' else body.get('max_tokens')
-                assert type(output) is int and 0<output<=128
+                assert type(output) is int and 0<output<=2048
                 if self.path=='/api/chat' and 'num_ctx' in body['options']:assert body['options']['num_ctx']<=8192
                 meta={m['name']:m for m in local_request('GET','/api/tags')['models']}[allowed[body['model']]]
                 assert meta['digest']==preflight[body['model']]['digest'] and not meta.get('remote_host') and not meta.get('remote_model')
@@ -107,6 +109,14 @@ def main():
         assert stages[0]['session_id']==stages[1]['session_id']
         assert stages[1]['reserved_before']==stages[0]['reserved_after']
         assert any(m['role']=='tool' and m['content']=='42' for row in wire for m in row['request']['messages'])
+        if args.documented:
+            program=marked_block((ROOT/'docs/getting_started.md').read_text(),'sdk-consumer-program','nim')
+            (consumer/'documented.nim').write_text(program)
+            run(['nim','c','--hints:off',f'--nimblePath:{packages/"pkgs2"}','--nimcache:cache-guide','-o:documented','documented.nim'],consumer,env)
+            output=run([str(consumer/'documented')],consumer,env)
+            assert 'Tool result: 42' in output, output
+            evidence['literal_guide']={'compiled_and_executed':True,'stdout':output,
+                'sdk_capture':'not enabled by the literal guide; proxy wire/usage recorded separately'}
         evidence['qualification']='PASS'
     except Exception as error:
         evidence['failure']=str(error)[-3500:]

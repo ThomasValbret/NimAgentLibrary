@@ -26,7 +26,7 @@ public Nimble index is not a verified channel.
 ```bash
 mkdir nimagent-evaluation
 cd nimagent-evaluation
-SDK_REV=f8bdefb02c46a467a459c33250017866e0c9a344
+SDK_REV=68cebf72425cfb4ffd3302a3a251b3d9950c4192
 git clone --no-checkout https://github.com/ThomasValbret/NimAgentLibrary.git sdk-source
 git -C sdk-source checkout --detach "$SDK_REV"
 printf '%s\n' "$SDK_REV" > sdk-source/SOURCE_REVISION
@@ -71,7 +71,8 @@ llmTool "Adds two integers":
   proc add(a, b: int): int = a + b
 
 let agent = newAgent(tools = [addTool()])
-let reply = agent.runSync("Use add to calculate 20 + 22.")
+agent.provider.options.timeoutMs = 180_000 # Tested CPU cold start
+let reply = agent.runSync("Use add to calculate 20 + 22. Call the tool, then give its actual result.")
 case reply.status
 of rsCompleted:
   echo reply.text
@@ -109,9 +110,17 @@ ollama pull llama3.2
 ./agent
 ```
 
-These are real-model commands, distinct from the delivered localhost fixtures.
-Fixtures verify protocol exchanges and actual tools; they do not validate an
-Ollama installation or a hosted model.
+The tested pair is **Ollama 0.40.13 / llama3.2:latest**, GGUF Q4_K_M,
+digest `a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72`.
+The server reported 101.7 seconds for its first cold CPU response under the
+evaluator workload. The example therefore sets a 180-second request timeout;
+the global SDK default stays 60 seconds. No preloading wrapper is needed.
+The qualification inspected the real tool result received by the model, then
+continued with Qwen2.5-Coder 3B and reopened the session in another process.
+The native/OpenAI-compatible protocols used the same real Ollama provider;
+a second hosted provider remains unqualified without configured credentials.
+See [the CLI and real-model report](qa/sdk_cli_real_delivery.md) for limits.
+The deterministic fixtures remain separate protocol/runtime tests.
 
 The final text and actual actions answer different questions. `rsCompleted`
 means a final response, including when a tool was denied or failed. Inspect
@@ -139,6 +148,7 @@ import nimagent
 llmTool "Adds two integers":
   proc add(a, b: int): int = a + b
 let agent = newAgent(tools = [addTool()])
+agent.provider.options.timeoutMs = 180_000
 quit(waitFor agent.runCliMain())
 ```
 
@@ -229,7 +239,7 @@ In a separate empty workspace, use existing authenticated GitHub CLI access or
 receive this archive from an authorized maintainer:
 
 ```bash
-SDK_REV=f8bdefb02c46a467a459c33250017866e0c9a344
+SDK_REV=68cebf72425cfb4ffd3302a3a251b3d9950c4192
 gh api "repos/ThomasValbret/NimAgentLibrary/zipball/$SDK_REV" > sdk-source.zip
 ```
 

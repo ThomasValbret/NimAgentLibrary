@@ -36,7 +36,7 @@ proc main() {.async.} =
   )
 
   when NimAgentWithCli:
-    discard await agent.runCli()
+    quit(await agent.runCliMain())
   else:
     let args = commandLineParams()
     let prompt = if args.len > 0: args[0] else: "Say hello"

@@ -53,6 +53,10 @@ def main():
                     if scenario == 'tool-error': assert 'asFailed' in result.stderr and 'rsCompleted' in result.stderr
                     if scenario in ['failure','blocked','suspended']: assert not result.stdout, result.stdout
                 print('PROCESS',scenario,result.returncode,flush=True)
+            if not args.baseline:
+                config_error=subprocess.run([str(binary),'--config','/definitely/missing/cli.json','--prompt','calculate'],cwd=consumer,env=env,text=True,capture_output=True,timeout=5)
+                assert config_error.returncode==64 and not config_error.stdout and 'Configuration file not found' in config_error.stderr, config_error
+                evidence['configuration']={'exit':config_error.returncode,'stderr':config_error.stderr}
             env['NIMAGENT_CLI_CASE'] = 'model'
             if args.baseline:
                 lines=['/model qwen2.5-coder:3b','/quit']
