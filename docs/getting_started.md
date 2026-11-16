@@ -46,7 +46,7 @@ maintainer for the identified ZIP; these commands do not bypass access checks.
 ```bash
 mkdir nimagent-evaluation
 cd nimagent-evaluation
-SDK_REV=383cf59ed52a183d5cfc6269f7be34392a918bf5
+SDK_REV=ff8518a4bea3167cf479f8e228814581a3c3d67e
 git clone --no-checkout https://github.com/ThomasValbret/NimAgentLibrary.git sdk-source
 git -C sdk-source checkout --detach "$SDK_REV"
 test "$(git -C sdk-source rev-parse HEAD)" = "$SDK_REV"
@@ -65,7 +65,7 @@ In a **different new workspace**, use the same revision:
 ```bash
 mkdir nimagent-zip-evaluation
 cd nimagent-zip-evaluation
-SDK_REV=383cf59ed52a183d5cfc6269f7be34392a918bf5
+SDK_REV=ff8518a4bea3167cf479f8e228814581a3c3d67e
 gh api "repos/ThomasValbret/NimAgentLibrary/zipball/$SDK_REV" > sdk-source.zip
 ```
 

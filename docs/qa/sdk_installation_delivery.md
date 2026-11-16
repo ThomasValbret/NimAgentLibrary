@@ -20,8 +20,9 @@ sont présents ; aucun fichier sous `src/` n'est modifié.
 | ZIP | Commentaire et racine portent le SHA complet ; extraction sans `.git`, reçu `SOURCE_REVISION` conservé |
 
 Le canal principal est **sources identifiées puis installation locale**.
-Le snapshot fixé dans les guides contient lui-même les exemples et la recette ;
-son manifeste reste à 0.2.0. Les 80 fichiers Nim installés sont identiques aux
+Le snapshot fixé dans les guides est
+`ff8518a4bea3167cf479f8e228814581a3c3d67e` : il contient lui-même les exemples,
+les guides et la recette avec caches isolés ; son manifeste reste à 0.2.0. Les 80 fichiers Nim installés sont identiques aux
 sources, avec la même empreinte de contenu pour clone et ZIP. La
 contrainte consommateur `nimagent == 0.2.0` résout cette copie déjà installée ;
 elle ne donne ni accès au dépôt ni verrouillage du commit. Un répertoire Nimble
@@ -44,13 +45,16 @@ minimal, CLI et minimal+CLI après déplacement. Elle ne compile aucun consommat
 avec `--path:src` et n'hérite pas du `config.nims` du dépôt. L'installation et le
 build depuis l'archive ne dépendent pas de Git dans l'arbre extrait.
 
-Mesures locales, snapshot `383cf59ed52a183d5cfc6269f7be34392a918bf5`, chronométrées par `perf_counter` sur cet
-hôte déjà outillé et aux caches potentiellement chauds :
+Mesures du snapshot documenté `ff8518a`, chronométrées par `perf_counter` sur
+cet hôte déjà outillé (caches OS/outils potentiellement chauds). Les deux recettes
+finales ont également réussi en parallèle, avec caches de compilation locaux :
 
 | Acquisition de la recette | Première compilation | Fixture réussie après déplacement |
 |---|---:|---:|
-| Clone local temporaire | 9.560 s | 22.092 s |
-| ZIP local extrait sans `.git` | 9.250 s | 21.292 s |
+| Clone local temporaire | 13.157 s | 30.189 s |
+| ZIP Git local sans `.git` | 11.721 s | 28.412 s |
+| Clone HTTPS autorisé | 13.998 s | 30.777 s |
+| ZIP GitHub déjà téléchargé, sans `.git` | 11.554 s | 28.117 s |
 
 15 commandes journalisées pour le clone, 14 pour le ZIP local (13 si le ZIP est
 déjà téléchargé). Création des fichiers et déplacement sont automatisés. Une
@@ -67,10 +71,10 @@ nimble --nimbleDir:/tmp/nimagent-install-name-empty -y refresh
 # Depuis /tmp/nimagent-name-empty : échec d'index attendu, hors de tout projet
 nimble --nimbleDir:/tmp/nimagent-install-name-empty -y install nimagent
 # Acquisition ZIP autorisée, sans jeton dans la commande
-gh api repos/ThomasValbret/NimAgentLibrary/zipball/de886e394684e2f4d2d229f19712e0048504dd05 > /tmp/nimagent-install-remote.zip
+gh api repos/ThomasValbret/NimAgentLibrary/zipball/ff8518a4bea3167cf479f8e228814581a3c3d67e > /tmp/nimagent-sdk-ff8518a.zip
 # Depuis le checkout de packaging, Nim 2.4.0 / Nimble 0.26.2 sur PATH
 nimble sdk_installation_acceptance
-python3 tests/sdk_installation_acceptance.py --source-repo https://github.com/ThomasValbret/NimAgentLibrary.git --archive /tmp/nimagent-install-remote.zip --report build/sdk-installation-remote-base.json
+python3 tests/sdk_installation_acceptance.py --source-repo https://github.com/ThomasValbret/NimAgentLibrary.git --archive /tmp/nimagent-sdk-ff8518a.zip --report build/sdk-installation-final-remote.json
 nimble -y test
 nimble -y examples
 nimble sdk_acceptance
@@ -90,6 +94,12 @@ profils TLS différents et a échoué au link sur des symboles OpenSSL manquants
 Les commandes documentées et la recette utilisent désormais un cache **local au
 projet et distinct par profil** ; les parcours isolés ont ensuite réussi. Aucun
 changement du SDK ni attribution de cet échec au réseau.
+
+Le ZIP distant contrôlé a pour SHA-256
+`2666b0166e40ae855f2a8bb2ca1fb9c317fb50f8609575b0adf5a2df81761a60`.
+Le SHA-256 du manifeste trié des 80 fichiers Nim installés vaut
+`3534c8c0ee988e9fffb4e451efae8520028acb8573fd1b614df2e436f964b580`
+pour les quatre parcours. Ces contrôles de contenu complètent les reçus de révision.
 
 ## Limites explicites
 
