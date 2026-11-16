@@ -19,8 +19,113 @@ echo reply.status, ": ", reply.text
 Arrays and sequences are accepted directly, including `tools = []` and
 `tools = @[]`. Omitting `tools` still creates an empty registry; existing
 `tools = newToolRegistry(...)` callers keep working. Tools that do no async I/O
-need no `Future[T]` or `{.async.}`. Existing async tool procedures remain supported;
-a new `llmTool(..., async = true)` syntax is reserved for a later delivery.
+need no `Future[T]` or `{.async.}`.
+
+## A tool that really awaits asynchronous work
+
+Use `async = true`, keep the business return type, and write each required
+`await` explicitly. Everything in this complete example is exported by `nimagent`:
+
+```nim
+import nimagent
+
+llmTool("Adds two integers asynchronously", async = true):
+  proc addLater(a, b: int): int =
+    await sleepAsync(1)
+    return a + b
+
+let agent = newAgent(tools = [addLaterTool()])
+let reply = agent.runSync("Use addLater to calculate 20 + 22.")
+case reply.status
+of rsCompleted:
+  echo reply.text
+else:
+  quit($reply.status & ": " & reply.code & " " & reply.message, QuitFailure)
+```
+
+With the package installed and local Ollama running with `llama3.2`, compile with
+`nim c -r example_async_tool.nim`. The complete source is in
+[example_async_tool.nim](../examples/example_async_tool.nim). The deterministic
+[installed-package recipe](qa/sdk_tool_async_meta_delivery.md) requires no model.
+The default provider and all `RunResult` statuses remain those of the simple SDK.
+
+The annotation generates the `Future[T]` return and the selected backend's async
+pragma for you. It **does not turn blocking system calls into non-blocking I/O**,
+create threads, or start another scheduler. Use an actual async operation inside
+the body. A pure arithmetic tool needs no async metadata.
+
+### Applications that already run asynchronously
+
+Keep `await agent.runResult(...)` inside your application's async code. `runSync`
+is for the top level of scripts, outside an active event loop:
+
+```nim
+# With addLater declared as above:
+proc main() {.async.} =
+  let agent = newAgent(tools = [addLaterTool()])
+  let reply = await agent.runResult("Use addLater to calculate 20 + 22.")
+  echo reply.status, ": ", reply.text
+
+waitFor main()
+```
+
+## Advanced: declaration forms and diagnostics
+
+The metadata must be a compile-time boolean (`true`, `false`, or a boolean
+`const`). A runtime variable, string, or integer is rejected by the compiler,
+which points to the declaration and expects `async: static[bool]`.
+
+| Declaration | Behavior |
+|---|---|
+| No metadata, return `T` | Historical synchronous tool, unchanged |
+| No metadata, `Future[T] {.async.}` | Historical async tool, unchanged |
+| `async = true`, return `T`, no pragma | Generates `Future[T]` and the async pragma once |
+| `async = true`, return `void` or no return type | Generates `Future[void]`; action awaits completion and returns `""` |
+| `async = true`, already `Future[T] {.async.}` | Accepted unchanged; no double transformation |
+| `async = true`, only `Future[T]` or only the async pragma | Rejected: use the business type without the pragma, or keep both historical annotations |
+| `async = true`, nested `Future[Future[T]]` or alias of `Future[T]` | Rejected: use business return type `T` |
+| `async = false`, ordinary synchronous signature | Synchronous tool |
+| `async = false`, `Future[T]`, Future alias or async pragma | Rejected: remove the async signature or use `async = true` |
+
+Aliases of ordinary business types are accepted; Future aliases are rejected
+before a double Future can compile. Historical Future-returning procedures
+without an async pragma keep working when
+the metadata is omitted. The old explicit syntax remains valid alongside the new tools:
+
+```nim
+llmTool "Legacy async addition":
+  proc legacyLater(a, b: int): Future[int] {.async.} =
+    await sleepAsync(1)
+    return a + b
+```
+
+Values continue to use the existing `$` serialization;
+`JsonNode` produces JSON. A void result has no payload and becomes an empty tool
+message, not a fabricated success message. The void adapter also supports pure
+and historical async void procedures.
+
+Security metadata can be combined with the new syntax; it keeps the same meaning:
+
+```nim
+llmTool("Protected operation", secAlways, {tpRequiresConfirmation, tpNoNetwork}, async = true):
+  proc protectedLater(value: int = 42): int =
+    await sleepAsync(1)
+    return value
+```
+
+Both shorter security forms work too:
+`llmTool("...", secAlways, async = true)` and
+`llmTool("...", {tpNoNetwork, tpReadOnly}, async = true)`.
+The generated name, description, argument schema, defaults, permissions, and
+confirmation path are preserved. The macro does not grant any authorization.
+`agentTool` retains its historical pure and explicit `Future[T] {.async.}` forms;
+use `llmTool` for the new metadata syntax.
+
+The expansion uses `async_compat` symbols selected at compilation, with no direct
+`asyncdispatch` import. Chronos is **not validated**: an actual attempt with
+Chronos 4.4.1 fails during SDK import on an existing exception-effect constraint
+in argument validation, before the tool declaration is expanded. The same failure
+occurs on the lot 1 base; this delivery does not fix that backend issue.
 
 ## Advanced: registries and built-in tools
 

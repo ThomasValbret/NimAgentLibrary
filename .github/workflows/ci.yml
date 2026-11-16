@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, feat/sdk-simple-api]
 
 jobs:
   test:
@@ -32,6 +32,9 @@ jobs:
 
       - name: Verify installed SDK and terminal confirmation
         run: nimble sdk_acceptance
+
+      - name: Verify installed async tool metadata
+        run: nimble sdk_async_acceptance
 
       - name: Compile examples
         run: nimble examples

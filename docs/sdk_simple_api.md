@@ -126,5 +126,6 @@ ou fixer `baseUrl` pour ignorer `OLLAMA_HOST`. Une clé d'API présente dans
 l'environnement ne sélectionne pas un fournisseur payant.
 
 Les formats persistés, la licence et la publication ne changent pas.
-Les outils réellement async existants restent supportés ; la nouvelle syntaxe
-`llmTool(..., async = true)` est réservée au deuxième lot.
+Les outils réellement async existants restent supportés. Le deuxième lot ajoute
+`llmTool(..., async = true)` avec retour métier et `await` explicite ; voir le
+[guide des outils](tools.md#a-tool-that-really-awaits-asynchronous-work).
