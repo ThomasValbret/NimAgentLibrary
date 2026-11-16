@@ -167,9 +167,11 @@ proc ensureProviderSendRegistry*(agent: Agent) =
       for field in ["provider", "model"]:
         if policy{field}.kind != JString:
           raise newException(ValueError, "Malformed session selection policy field " & field & "; restore intact storage.")
-  elif agent.journal != nil and not agent.selectionRestored:
-    for ev in agent.journal.events:
-      if ev.kind == jekInferenceStarted: agent.budgetHistoryUnknown = true
+  elif not agent.selectionRestored:
+    agent.budgetHistoryUnknown = s.hasSessionState()
+    if agent.journal != nil:
+      for ev in agent.journal.events:
+        if ev.kind == jekInferenceStarted: agent.budgetHistoryUnknown = true
   agent.budgetHistoryUnknown = agent.budgetHistoryUnknown or state{"historyUnknown"}.getBool()
   if agent.budgetHistoryUnknown and (agent.config.maxProviderPosts > 0 or agent.config.maxProviderSends > 0):
     raise newException(ValueError, "Legacy session has inference history without a durable provider budget; remaining allowance is unknown. Start a new session or restore a proven reservation ledger.")
@@ -183,7 +185,13 @@ proc ensureProviderSendRegistry*(agent: Agent) =
       if (agent.providerLocked or cfgProvider notin agent.allowedRuntimeConfigs) and
           policy{"provider"}.getStr() != agent.provider.providerKind():
         raise newException(ValueError, "Persisted session provider choice is locked; reopen with provider " & policy{"provider"}.getStr() & ".")
-      if (agent.modelLocked or cfgModel notin agent.allowedRuntimeConfigs) and
+      # Historical adapters may not expose a selectable model at all. cfgModel
+      # still refuses selection operations; it must not invent a model identity
+      # requirement when reopening that unchanged opaque adapter contract.
+      let opaqueLegacyModel = not agent.modelLocked and
+        policy{"model"}.getStr() == agent.provider.resolvedModel() and
+        policy{"modelIdentity"}.getStr().len == 0 and agent.provider.modelSelectionId().len == 0
+      if (agent.modelLocked or cfgModel notin agent.allowedRuntimeConfigs) and not opaqueLegacyModel and
           (policy{"model"}.getStr() != agent.provider.resolvedModel() or
            policy{"modelIdentity"}.getStr().len == 0 or
            policy{"modelIdentity"}.getStr() != agent.provider.modelSelectionId()):
@@ -212,27 +220,35 @@ proc ensureProviderSendRegistry*(agent: Agent) =
       s.setFact(ProviderBudgetFact, $latest)
     if raw.len > 0 and state.hasKey(key) and state[key]{"maxPosts"}.getInt() != reg.maxPosts:
       reg.persist(reg.toJson())
+  # Controllers sharing a backend cannot reopen independent snapshots of its
+  # allowance. Reuse the same existing registry and its reservation lock.
+  if s.storage != nil:
+    if s.storage.providerPosts != nil: s.providerPosts = s.storage.providerPosts
+    if s.storage.providerSends != nil: s.providerSends = s.storage.providerSends
   bindBudget("posts", agent.config.maxProviderPosts, s.providerPosts)
   bindBudget("inferences", agent.config.maxProviderSends, s.providerSends)
+  if s.storage != nil:
+    s.storage.providerPosts = s.providerPosts
+    s.storage.providerSends = s.providerSends
   agent.config.maxProviderPosts = s.providerPosts.maxPosts
   agent.config.maxProviderSends = s.providerSends.maxPosts
   if agent.provider != nil:
     s.providerPosts.parent = (if agent.provider.sendRegistry == s.providerPosts: nil else: agent.provider.sendRegistry)
 
 proc persistSelection(agent: Agent, provider: LLMProvider, providerLocked: bool = false, modelLocked: bool = false) =
-  if provider == nil: return
   let raw = agent.session.getFact(ProviderBudgetFact)
   var state = if raw.len > 0: parseJson(raw) else: newJObject()
   state["historyUnknown"] = %agent.budgetHistoryUnknown
   state["posts"] = agent.session.providerPosts.toJson()
   state["inferences"] = agent.session.providerSends.toJson()
-  state["selection"] = %*{
-    "provider": provider.providerKind(), "model": provider.resolvedModel(),
-    "modelIdentity": provider.modelSelectionId(),
-    "lockProvider": agent.providerLocked or provider.lockProvider or providerLocked,
-    "lockModel": agent.modelLocked or provider.lockModel or modelLocked,
-    "allowProvider": cfgProvider in agent.allowedRuntimeConfigs,
-    "allowModel": cfgModel in agent.allowedRuntimeConfigs}
+  if provider != nil:
+    state["selection"] = %*{
+      "provider": provider.providerKind(), "model": provider.resolvedModel(),
+      "modelIdentity": provider.modelSelectionId(),
+      "lockProvider": agent.providerLocked or provider.lockProvider or providerLocked,
+      "lockModel": agent.modelLocked or provider.lockModel or modelLocked,
+      "allowProvider": cfgProvider in agent.allowedRuntimeConfigs,
+      "allowModel": cfgModel in agent.allowedRuntimeConfigs}
   try:
     agent.session.setFact(ProviderBudgetFact, $state)
   except CatchableError:
@@ -245,18 +261,30 @@ proc persistSelection(agent: Agent, provider: LLMProvider, providerLocked: bool 
 proc reserveInference*(agent: Agent) =
   agent.ensureProviderSendRegistry()
   agent.persistSelection(agent.provider)
-  agent.session.providerSends.raiseIfNotReservable(newProviderSendId("inference"))
+  try:
+    agent.session.providerSends.raiseIfNotReservable(newProviderSendId("inference"))
+  except ProviderSendExhaustedError as error:
+    error.msg = "Session maxProviderSends exhausted (used " & $agent.session.providerSends.reservedCount &
+      ", limit " & $agent.config.maxProviderSends & "); earlier runs and auxiliary inference share this ceiling."
+    raise
 
-proc sessionRequestOptions*(agent: Agent): GenerationOptions =
-  result = snapshotGenerationOptions(agent.provider.options)
+proc sessionRequestOptions*(agent: Agent, requestOptions: GenerationOptions): GenerationOptions =
+  ## Explicit generation options cannot replace the session-owned POST ceiling.
+  result = snapshotGenerationOptions(requestOptions)
   agent.ensureProviderSendRegistry()
   result.sendRegistry = agent.session.providerPosts
+
+proc sessionRequestOptions*(agent: Agent): GenerationOptions =
+  agent.sessionRequestOptions(if agent.provider == nil: defaultGenerationOptions() else: agent.provider.options)
 
 proc syncTracerConfig*(agent: Agent) =
   ## Synchronizes built-in console and JSONL sinks attached to `agent.journal`
   ## with `agent.config` without ever disabling `agent.journal` or `agent.session`.
   ensureProviderSendRegistry(agent)
-  if agent != nil and agent.session != nil and agent.session.getFact(ProviderBudgetFact).len > 0:
+  if agent != nil and agent.session != nil and
+      (agent.session.getFact(ProviderBudgetFact).len > 0 or
+       agent.config.maxProviderPosts > 0 or agent.config.maxProviderSends > 0 or
+       (agent.provider != nil and (agent.provider.lockProvider or agent.provider.lockModel))):
     agent.persistSelection(agent.provider)
   if agent == nil or agent.journal == nil:
     return

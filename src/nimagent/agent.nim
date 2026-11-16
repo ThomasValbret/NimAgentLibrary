@@ -84,6 +84,8 @@ proc buildAgentInternal(
   var finalConfig = normalizeConfigDefaults(config)
   if activeProvider != nil:
     activeProvider.validateConfiguration()
+    if activeProvider.lockModel and activeProvider.modelSelectionId().len == 0:
+      raise newException(ValueError, "lockModel requires an identifiable model/endpoint; implement modelSelectionId in this custom adapter, or leave lockModel false.")
     if finalConfig.model.len > 0 and finalConfig.model != activeProvider.resolvedModel():
       activeProvider = activeProvider.copyWithModel(finalConfig.model)
     if activeProvider.resolvedModel().len > 0:

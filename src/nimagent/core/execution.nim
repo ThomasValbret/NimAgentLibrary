@@ -457,7 +457,7 @@ proc prepareBudgetedInferenceContext(
   ragIds: seq[string],
   skillPrompt: string,
   skillNames: seq[string]
-): Future[BuiltContext] {.async.} =
+): Future[tuple[context: BuiltContext, usage: TokenUsage]] {.async.} =
   var maxCtx = agent.config.maxContextTokens
   if maxCtx <= 0 and agent.provider != nil:
     maxCtx = await agent.provider.getMaxContextTokens()
@@ -541,7 +541,7 @@ proc prepareBudgetedInferenceContext(
       }
     )
 
-  return built
+  return (built, compOutcome.usage)
 
 
 proc makeAgentRequestOptions*(
@@ -691,7 +691,7 @@ proc runDirectResult*(
     when not NimAgentNoNetwork:
       setProviderCaptureRunId("")
       setProviderCaptureSessionId("")
-  let reqOpts = if hasRequestOptions: snapshotGenerationOptions(requestOptions)
+  let reqOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                 else: makeAgentRequestOptions(agent)
   let forceJson = forceJsonOverride or agent.forceJson
 
@@ -706,18 +706,11 @@ proc runDirectResult*(
   let (ragPrompt, ragIds, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt)
   discard agent.session.appendMessage(userMsg(prompt, images))
 
-  let usageBeforeDirect = agent.totalUsage
-  let built = await prepareBudgetedInferenceContext(
+  let (built, auxiliaryUsage) = await prepareBudgetedInferenceContext(
     agent, runId, step = 1, toolsSchema = nil,
     ragPrompt, ragIds, skillPrompt, skillNames
   )
-  runUsage = TokenUsage(
-    promptTokens: agent.totalUsage.promptTokens - usageBeforeDirect.promptTokens,
-    completionTokens: agent.totalUsage.completionTokens - usageBeforeDirect.completionTokens,
-    totalTokens: agent.totalUsage.totalTokens - usageBeforeDirect.totalTokens,
-    isReported: agent.totalUsage.isReported and (
-      agent.totalUsage.totalTokens != usageBeforeDirect.totalTokens or usageBeforeDirect.isReported)
-  )
+  runUsage += auxiliaryUsage
   if built.manifest.budgetFailureCode.len > 0:
     var sus = suspendedRun(
       built.manifest.budgetFailureCode,
@@ -902,7 +895,7 @@ proc runReActLoopResult*(
   defer:
     if holdSession:
       releaseSessionRun(agent.session, lockOwner)
-  let reqOpts = if hasRequestOptions: snapshotGenerationOptions(requestOptions)
+  let reqOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                 else: makeAgentRequestOptions(agent)
   let forceJson = forceJsonOverride or agent.forceJson
   if agent.provider == nil:
@@ -947,17 +940,11 @@ proc runReActLoopResult*(
     steps += 1
 
     let toolsSchema = getEffectiveToolsSchema(agent)
-    let usageBeforeStep = agent.totalUsage
-    let built = await prepareBudgetedInferenceContext(
+    let (built, auxiliaryUsage) = await prepareBudgetedInferenceContext(
       agent, runId, step = steps, toolsSchema = toolsSchema,
       ragPrompt, ragIds, skillPrompt, skillNames
     )
-    runUsage += TokenUsage(
-      promptTokens: agent.totalUsage.promptTokens - usageBeforeStep.promptTokens,
-      completionTokens: agent.totalUsage.completionTokens - usageBeforeStep.completionTokens,
-      totalTokens: agent.totalUsage.totalTokens - usageBeforeStep.totalTokens,
-      isReported: agent.totalUsage.isReported
-    )
+    runUsage += auxiliaryUsage
     lastManifestId = built.manifest.manifestId
 
     if built.manifest.budgetFailureCode.len > 0:
@@ -971,18 +958,6 @@ proc runReActLoopResult*(
         usage = runUsage
       )
       return finalizeRunResult(agent, sus, runStartMs, steps)
-
-    if agent.config.maxProviderSends > 0 and providerSends >= agent.config.maxProviderSends:
-      var exh = suspendedRun(
-        RunCodeProviderSendExhausted,
-        "Provider send registry exhausted (" & $providerSends & "/" &
-          $agent.config.maxProviderSends & ").",
-        runId = runId,
-        text = finalResponse,
-        manifestId = built.manifest.manifestId,
-        usage = runUsage
-      )
-      return finalizeRunResult(agent, exh, runStartMs, steps)
 
     if agent.hooks.beforeInference != nil:
       let shouldContinue = await agent.hooks.beforeInference(agent, built.messages)
@@ -1212,7 +1187,7 @@ proc runPlanAndExecuteResult*(
   defer:
     if holdSession:
       releaseSessionRun(agent.session, lockOwner)
-  let planOpts = if hasRequestOptions: snapshotGenerationOptions(requestOptions)
+  let planOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                  else: makeAgentRequestOptions(agent, clearSchema = true)
   if agent.provider == nil:
     return failedRun(
@@ -1350,7 +1325,7 @@ proc executeResult*(
   defer:
     if holdSession:
       releaseSessionRun(agent.session, lockOwner)
-  let reqOpts = if hasRequestOptions: snapshotGenerationOptions(requestOptions)
+  let reqOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                 else: makeAgentRequestOptions(agent)
   try:
     case mode

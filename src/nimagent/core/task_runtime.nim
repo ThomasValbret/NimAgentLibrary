@@ -2501,6 +2501,13 @@ proc validateCheckpointSessionCompatibility(
   if agent == nil:
     return cpSessionId
 
+  if restoredState.budget.inferenceAttempts > 0 and
+      (agent.config.maxProviderPosts > 0 or agent.config.maxProviderSends > 0) and
+      (agent.session == nil or agent.session.providerSends == nil or
+       agent.session.providerSends.reservedCount == 0):
+    raiseCheckpointError(ckSessionMismatch,
+      "Portable checkpoint lacks the session provider reservation ledger; remaining allowance is unknown. Reopen the original FileStorageBackend before enforcing session ceilings.")
+
   var clueSessionId = ""
   for act in importedActions:
     let aSid = act.sessionId.strip()

@@ -9,6 +9,12 @@ if paramStr(1) == "isolation":
   let b = newAgent(p, config = cfg, executionMode = emDirect)
   echo "A=", a.runSync("plain").status
   echo "B=", b.runSync("plain").status
+elif paramStr(1) == "explicit-options":
+  let a = newAgent(p, config = cfg, executionMode = emDirect)
+  let first = waitFor a.executeResult("plain", emDirect, requestOptions = defaultGenerationOptions(), hasRequestOptions = true)
+  let second = waitFor a.executeResult("plain", emDirect, requestOptions = defaultGenerationOptions(), hasRequestOptions = true)
+  doAssert first.status == rsCompleted and second.status == rsSuspended
+  echo "EXPLICIT options retain session ceiling"
 else:
   let store = newFileStorageBackend(paramStr(2), "ceiling")
   let a = newAgent(p, storage = store, config = cfg, executionMode = emDirect)

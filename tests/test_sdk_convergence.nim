@@ -9,6 +9,15 @@ method generate(p: Probe, messages: seq[Message], toolsSchema: JsonNode = nil,
   inc p.calls
   return assistantMsg("done")
 
+type UsageProbe = ref object of LLMProvider
+  calls: int
+method generate(p: UsageProbe, messages: seq[Message], toolsSchema: JsonNode = nil,
+                forceJson: bool = false): Future[Message] {.async.} =
+  inc p.calls
+  if p.calls > 1: raise newException(IOError, "later request has no returned usage")
+  return Message(role: Role.Assistant, content: "first", finishReason: "stop",
+    usage: TokenUsage(promptTokens: 5, completionTokens: 2, totalTokens: 7, isReported: true))
+
 suite "SDK useful defaults":
   test "partial config preserves absent defaults and explicit zero/false":
     let partial = newAgent(provider = Probe(), config = AgentConfig(enableTracing: false))
@@ -166,3 +175,72 @@ suite "SDK transition failures stay local":
     expect ValueError:
       discard newAgent(newOpenAIProvider(apiKey = "fixture", model = "same", baseUrl = "http://other:1234"),
         storage = storage, config = AgentConfig(enableTracing: false))
+
+  test "classic opaque provider can reopen with model feature disabled":
+    let storage = newMemoryStorageBackend()
+    let a = newAgent(Probe(), storage = storage, config = AgentConfig(enableTracing: false))
+    a.allowedRuntimeConfigs = {}
+    check a.runSync("old adapter").status == rsCompleted
+    let b = newAgent(Probe(), storage = storage, config = AgentConfig(enableTracing: false))
+    check cfgModel notin b.allowedRuntimeConfigs
+    check b.runSync("resume old adapter").status == rsCompleted
+    expect ValueError: b.setModel("unsupported")
+  test "explicit model lock on an unidentified adapter explains missing capability":
+    expect ValueError:
+      discard newAgent(Probe(lockModel: true), config = AgentConfig(enableTracing: false))
+
+suite "SDK per-run usage provenance":
+  test "previous reported usage cannot turn a later failure into a reported zero":
+    for mode in [emReAct, emDirect]:
+      let a = newAgent(UsageProbe(), executionMode = mode, config = AgentConfig(enableTracing: false))
+      let first = a.runSync("first")
+      check first.status == rsCompleted and first.usage.isReported
+      let later = a.runSync("later")
+      check later.status == rsFailed
+      check not later.usage.isReported
+      check a.totalUsage.totalTokens == 7
+
+suite "SDK explicit request options retain session ceilings":
+  test "explicit request options cannot bypass a historical adapter's missing POST capability":
+    let p = Probe()
+    let a = newAgent(p, config = AgentConfig(enableTracing: false, maxProviderPosts: 1))
+    let reply = waitFor a.executeResult("plain", emDirect,
+      requestOptions = defaultGenerationOptions(), hasRequestOptions = true)
+    check reply.status == rsFailed
+    check reply.code == RunCodeRequestOptionsUnsupported
+    check p.calls == 0
+  test "portable task checkpoint does not discard a configured session ceiling":
+    let a = newAgent(Probe(), config = AgentConfig(enableTracing: false, maxProviderSends: 1))
+    let path = getTempDir() / ("nimagent-capped-" & newProviderSendId() & ".json")
+    var refused = false
+    try: a.exportTaskCheckpoint(newTaskState(nil), path)
+    except ValueError as e:
+      refused = true
+      check "ledger" in e.msg
+    check refused and not fileExists(path)
+
+  test "a second controller cannot reopen a stale allowance on the same backend":
+    let storage = newMemoryStorageBackend()
+    let p = Probe()
+    let cfg = AgentConfig(enableTracing: false, maxProviderSends: 1)
+    let a = newAgent(p, storage = storage, config = cfg)
+    let b = newAgent(p, storage = storage, config = cfg)
+    check a.runSync("A").status == rsCompleted
+    check b.runSync("B").status == rsSuspended
+    check p.calls == 1
+  test "an unused durable ceiling remains defined when reopened":
+    let storage = newMemoryStorageBackend()
+    discard newAgent(offline = true, storage = storage,
+      config = AgentConfig(enableTracing: false, maxProviderSends: 3, maxProviderPosts: 5))
+    let b = newAgent(offline = true, storage = storage, config = AgentConfig(enableTracing: false))
+    check b.config.maxProviderSends == 3
+    check b.config.maxProviderPosts == 5
+    check b.session.providerPosts.reservedCount == 0
+  test "negative explicit timeout/retries are not interpreted as disabled":
+    let a = newAgent(Probe(), config = AgentConfig(enableTracing: false))
+    expect ValueError:
+      discard waitFor a.executeResult("plain", emDirect,
+        requestOptions = GenerationOptions(timeoutMs: -1), hasRequestOptions = true)
+    expect ValueError:
+      discard waitFor a.executeResult("plain", emDirect,
+        requestOptions = GenerationOptions(maxRetries: -1), hasRequestOptions = true)

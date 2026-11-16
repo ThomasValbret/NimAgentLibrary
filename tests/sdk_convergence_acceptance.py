@@ -244,6 +244,8 @@ def main():
             assert outcomes.count("OUTCOME ") == 16, outcomes
             evidence["outcomes"] = outcomes
             binary = compile_source("budget.nim", "budget", packages)
+            explicit = run([str(binary), "explicit-options"], consumer, env)
+            assert "EXPLICIT options retain session ceiling" in explicit, explicit
             output = run([str(binary), "isolation"], consumer, env)
             assert "A=rsCompleted" in output and "B=rsCompleted" in output, output
             state = consumer / "budget-state"

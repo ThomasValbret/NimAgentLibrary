@@ -72,8 +72,15 @@ proc defaultGenerationOptions*(): GenerationOptions =
     useMaxCompletionTokens: false
   )
 
+proc validateGenerationOptions*(opts: GenerationOptions) =
+  if opts.timeoutMs < 0 or opts.maxRetries < 0:
+    raise newException(ValueError, "GenerationOptions.timeoutMs/maxRetries must be >= 0; timeoutMs = 0 explicitly disables the timeout, maxRetries = 0 disables retries.")
+  if opts.maxTokens.isSome and opts.maxTokens.get <= 0:
+    raise newException(ValueError, "GenerationOptions.maxTokens must be > 0, or none(int) for the protocol default.")
+
 proc snapshotGenerationOptions*(opts: GenerationOptions): GenerationOptions =
   ## Deep-enough copy for concurrent request isolation (schema + stop list).
+  validateGenerationOptions(opts)
   result = opts
   result.stop = @(opts.stop)
   if opts.responseSchema != nil:
@@ -102,10 +109,7 @@ proc validateBaseUrl*(url: string) =
     raise newException(ValueError, "provider.baseUrl expects an absolute http:// or https:// server URL.")
 
 method validateConfiguration*(provider: LLMProvider) {.base.} =
-  if provider.options.timeoutMs < 0 or provider.options.maxRetries < 0:
-    raise newException(ValueError, "provider.options.timeoutMs/maxRetries must be >= 0; timeoutMs = 0 explicitly disables the timeout.")
-  if provider.options.maxTokens.isSome and provider.options.maxTokens.get <= 0:
-    raise newException(ValueError, "provider.options.maxTokens must be > 0, or none(int) to use the server limit.")
+  validateGenerationOptions(provider.options)
   if provider.resolvedModel().len > 0: validateModelId(provider.resolvedModel())
 
 method generate*(
