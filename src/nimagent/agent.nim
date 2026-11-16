@@ -9,7 +9,9 @@
 import std/[options, strutils]
 import ./messages
 import ./providers/base
-import ./providers/ollama
+import ./core/features
+when NimAgentWithOllama:
+  import ./providers/ollama
 import ./storage/backend
 import ./storage/artifacts
 import ./memory/session
@@ -69,11 +71,23 @@ proc buildAgentInternal(
   runtimeMode: RuntimeMode,
   offline: bool = false
 ): Agent =
-  let activeProvider =
+  var activeProvider =
     if offline: nil
     elif provider != nil: provider
-    else: newOllamaProvider()
+    else:
+      when NimAgentWithOllama:
+        newOllamaProvider()
+      elif NimAgentNoNetwork:
+        nil
+      else:
+        raise newException(ValueError, "No default Ollama adapter in this profile; pass provider = new…Provider(...) explicitly, or use offline = true.")
   var finalConfig = normalizeConfigDefaults(config)
+  if activeProvider != nil:
+    activeProvider.validateConfiguration()
+    if finalConfig.model.len > 0 and finalConfig.model != activeProvider.resolvedModel():
+      activeProvider = activeProvider.copyWithModel(finalConfig.model)
+    if activeProvider.resolvedModel().len > 0:
+      finalConfig.model = activeProvider.resolvedModel()
   if systemPrompt.len > 0:
     finalConfig.systemPrompt = systemPrompt
   if autoSave:
@@ -171,6 +185,12 @@ proc buildAgentInternal(
     initModalities.incl(modVision)
 
   let reg = if tools != nil: tools else: newToolRegistry()
+  if activeProvider != nil and reg.tools.len > 0 and not activeProvider.supportsTools():
+    raise newException(ValueError, "provider lacks tool calling; choose a tool-capable adapter or omit tools.")
+  if activeProvider != nil and not activeProvider.supportsVision():
+    for entry in activeSession.entries:
+      if entry.message.images.len > 0:
+        raise newException(ValueError, "provider lacks vision required by retained history; choose a vision-capable provider. History was preserved.")
 
   result = Agent(
     name: name,
@@ -178,7 +198,7 @@ proc buildAgentInternal(
     runtimeMode: runtimeMode,
     executionMode: executionMode,
     running: false,
-    offline: offline,
+    offline: offline or activeProvider == nil,
     provider: activeProvider,
     storage: activeStorage,
     session: activeSession,
@@ -191,9 +211,9 @@ proc buildAgentInternal(
     security: security,
     mandateRequired: false,
     confirmationHandler: confirmationHandler,
-    allowedRuntimeConfigs: {},
+    allowedRuntimeConfigs: {cfgProvider, cfgModel},
     forceJson: forceJson,
-    totalUsage: TokenUsage()
+    totalUsage: activeJournal.computeDiagnostics().totalUsage
   )
 
   when NimAgentWithCli:
@@ -205,6 +225,8 @@ proc buildAgentInternal(
 
   when NimAgentWithWorkspace:
     result.workspace = newWorkspace(finalConfig.workspaceRoot)
+
+  result.syncTracerConfig()
 
 when NimAgentWithRag and NimAgentWithSkills:
   proc newAgent*(

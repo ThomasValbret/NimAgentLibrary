@@ -11,6 +11,7 @@
 import std/[tables, sets, options, json, strutils, times, locks]
 import ../messages
 import ../storage/backend
+import ../utils/provider_send_registry
 
 type
   SessionEntry* = object
@@ -53,6 +54,8 @@ type
     createdAtMs*: int64
 
   Session* = ref object
+    providerPosts*: ProviderSendRegistry
+    providerSends*: ProviderSendRegistry
     sessionId*: string
     initialAutoSessionId: string
     systemPrompt*: string
@@ -263,11 +266,18 @@ proc applyWorkingMemoryJson(wm: var WorkingMemory, sysPromptOut: var string, nod
 # ── Session Creation & Durable Recovery ──
 
 proc hasWorkingMemoryState*(wm: WorkingMemory): bool =
-  wm.goal.strip().len > 0 or
-  wm.constraints.len > 0 or
-  wm.decisions.len > 0 or
-  wm.openQuestions.len > 0 or
-  wm.structuredFacts.len > 0
+  if wm.goal.strip().len > 0 or wm.constraints.len > 0 or wm.decisions.len > 0 or wm.openQuestions.len > 0:
+    return true
+  for key, value in wm.structuredFacts:
+    if key != "_nimagent.providerBudgets": return true
+    try:
+      let budget = parseJson(value)
+      for kind in ["posts", "inferences"]:
+        if budget{kind}{"reservedIds"}.kind == JArray and budget[kind]["reservedIds"].len > 0:
+          return true
+    except CatchableError:
+      return true # Unknown ledger must never be treated as a fresh empty session.
+  false
 
 proc hasSessionState*(s: Session): bool =
   s != nil and (
@@ -551,8 +561,9 @@ proc formatWorkingMemoryBlock*(wm: WorkingMemory): string =
   if wm.structuredFacts.len > 0:
     var lines = @["Exact Facts & Identifiers:"]
     for k, v in wm.structuredFacts.pairs:
+      if k == "_nimagent.providerBudgets": continue
       lines.add("- " & k & ": " & v)
-    sections.add(lines.join("\n"))
+    if lines.len > 1: sections.add(lines.join("\n"))
   if wm.decisions.len > 0:
     var lines = @["Recorded Decisions:"]
     for d in wm.decisions: lines.add("- " & d)

@@ -19,13 +19,13 @@ import ../storage/artifacts
 
 type
   ContextBudgetConfig* = object
-    preferredRecentTurns*: int      ## Preference for recent complete turns (default: 8; capped by token budget)
-    reservedOutputTokens*: int      ## Output token reserve fallback when provider maxTokens unset (default: 2048)
-    compactionTriggerRatio*: float  ## Trigger ratio of usable input budget (default: 0.80)
-    compactionTargetRatio*: float   ## Target ratio after compaction to avoid re-compacting every turn (default: 0.60)
-    maxCompactionInputTokens*: int  ## Hard input token bound fed to summarizer call (default: 4096)
-    imageTokenEstimate*: int        ## Estimated tokens per multimodal image (default: 765)
-    toolProjection*: ToolProjectionConfig
+    preferredRecentTurns*: int = 8 ## Preference for recent complete turns (default: 8; capped by token budget)
+    reservedOutputTokens*: int = 2048 ## Output token reserve fallback when provider maxTokens unset (default: 2048)
+    compactionTriggerRatio*: float = 0.80 ## Trigger ratio of usable input budget (default: 0.80)
+    compactionTargetRatio*: float = 0.60 ## Target ratio after compaction to avoid re-compacting every turn (default: 0.60)
+    maxCompactionInputTokens*: int = 4096 ## Hard input token bound fed to summarizer call (default: 4096)
+    imageTokenEstimate*: int = 765 ## Estimated tokens per multimodal image (default: 765)
+    toolProjection*: ToolProjectionConfig = defaultToolProjectionConfig()
 
   CompactionOutcome* = object
     triggered*: bool
@@ -200,7 +200,9 @@ proc maybeCompactSession*(
   maxContextTokens: int,
   fixedOverheadTokens: int,
   cfg: ContextBudgetConfig = defaultContextBudgetConfig(),
-  force: bool = false
+  force: bool = false,
+  requestOptions: GenerationOptions = defaultGenerationOptions(),
+  beforeSend: proc() {.closure.} = nil
 ): Future[CompactionOutcome] {.async.} =
   ## Checks whether uncovered session turns + fixed overhead exceed `compactionTriggerRatio`
   ## of `usableInputBudget`. When triggered, summarizes older completed turns down toward
@@ -294,10 +296,14 @@ proc maybeCompactSession*(
     userMsg(bounded.text)
   ]
 
-  var compactOpts = snapshotGenerationOptions(provider.options)
+  var compactOpts = if beforeSend != nil: snapshotGenerationOptions(requestOptions)
+                    else: snapshotGenerationOptions(provider.options)
   compactOpts.responseSchema = nil
+  if compactOpts.maxTokens.isNone:
+    compactOpts.maxTokens = some(cfg.reservedOutputTokens)
   var outcome: CompactionOutcome
   try:
+    if beforeSend != nil: beforeSend()
     let resp = await provider.generate(
       summaryMessages,
       toolsSchema = nil,
@@ -329,6 +335,8 @@ proc maybeCompactSession*(
         summary: some(rec),
         error: ""
       )
+  except ProviderSendExhaustedError:
+    raise
   except StorageError:
     raise
   except CatchableError as e:

@@ -17,7 +17,8 @@ import time
 import http.server
 
 sys.dont_write_bytecode = True
-from sdk_acceptance import ROOT, Fixture, OBSERVED, run
+from sdk_acceptance import ROOT, OBSERVED, run
+from sdk_convergence_acceptance import ProtocolFixture as Fixture
 
 
 def marked_block(document, marker, language):
@@ -57,6 +58,7 @@ def main():
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     env["NIMAGENT_FIXTURE_URL"] = f"http://127.0.0.1:{server.server_port}/v1"
+    env["OLLAMA_HOST"] = f"http://127.0.0.1:{server.server_port}"
     try:
         with tempfile.TemporaryDirectory(prefix="nimagent-installation-") as temp:
             workspace = Path(temp)
@@ -118,7 +120,7 @@ def main():
                 assert not consumer.is_relative_to(source) and not (consumer / "config.nims").exists()
                 path_output = step("check_installed_path", [nimble, f"--nimbleDir:{packages}", "path", "nimagent"], consumer)
                 assert str(installed[0].parent) in path_output, path_output
-                step("compile_documented_consumer", [nimble, f"--nimbleDir:{packages}", "-y", "build", "--nimcache:build/nimcache-standard"], consumer)
+                step("compile_documented_consumer", [nimble, f"--nimbleDir:{packages}", "-y", "build", "-d:nimagentProfile=ollama", "--nimcache:build/nimcache-ollama"], consumer)
                 first_compile = round(time.perf_counter() - start, 3)
                 assert (consumer / "agent").is_file()
                 # Only a temporary source tree is moved; never mutate the actual repository.
@@ -128,8 +130,10 @@ def main():
                 assert not source.exists() and moved.exists()
                 (consumer / "agent").unlink()
                 step("force_recompile_after_source_move", [nimble, f"--nimbleDir:{packages}", "-y", "build",
-                     "--forceBuild:on", "--nimcache:build/after-move"], consumer)
+                     "--forceBuild:on", "-d:nimagentProfile=ollama", "--nimcache:build/after-move"], consumer)
                 assert (consumer / "agent").is_file()
+                default_output = step("execute_documented_default_agent", [consumer / "agent"], consumer)
+                assert "Tool result: 42" in default_output, default_output
                 step("compile_existing_fixture_client", [nim, "c", f"--nimblePath:{packages / 'pkgs2'}",
                      "--nimcache:build/fixture", "-o:fixture_agent", "fixture_agent.nim"], consumer)
                 output = step("execute_existing_fixture", [consumer / "fixture_agent"], consumer)
@@ -148,7 +152,7 @@ def main():
                     "steps": steps, "tool_result": "42"})
                 print(f"PASS {channel}: local install, own project, source moved, fresh compile, actual tool=42", flush=True)
                 print(f"MEASURE {channel}: first compile {first_compile}s; fixture after move {fixture_success}s", flush=True)
-            assert OBSERVED == ["42", "42"], OBSERVED
+            assert OBSERVED == ["ollama:add=42", "42", "ollama:add=42", "42"], OBSERVED
             evidence["fixture_results_received"] = OBSERVED.copy()
             args.report.parent.mkdir(parents=True, exist_ok=True)
             args.report.write_text(json.dumps(evidence, indent=2) + "\n")

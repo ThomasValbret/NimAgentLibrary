@@ -4,6 +4,8 @@
 ## `ContextBudgetConfig`, `RetentionPolicy`, `ConfigFeature`, `ExecutionMode`,
 ## `RuntimeConfig`, environment helpers, and API key / local host resolution.
 
+import ./features
+export features
 import std/[os, strutils, json, options]
 import ./security
 import ../storage/backend
@@ -11,17 +13,6 @@ import ../storage/artifacts
 import ../context/compaction
 
 export backend, artifacts, compaction
-
-const
-  NimAgentWithCli* = defined(withCli) or defined(nimagentCli)
-  NimAgentWithRag* = not defined(noRag) and not defined(nimagentMinimal)
-  NimAgentWithSkills* = not defined(noSkills) and not defined(nimagentMinimal)
-  NimAgentWithSecurity* = not defined(noSecurity)
-  NimAgentWithWorkspace* = not defined(noWorkspace)
-  NimAgentWithBuiltinTools* = not defined(noBuiltinTools) and not defined(nimagentMinimal)
-  NimAgentWithUsageCosts* = not defined(noUsageCosts)
-  NimAgentWithUsageCostsHttp* =
-    not defined(nimagentNoNetwork) and not defined(nimagentMinimal) and not defined(noUsageCosts)
 
 type
   ExecutionMode* = enum
@@ -32,29 +23,29 @@ type
     emStream         ## Streaming SSE token-by-token ReAct execution
 
   AgentConfig* = object
-    maxSteps*: int
+    maxSteps*: int = 10
     maxContextTokens*: int          ## 0 = auto-query provider
-    maxProviderSends*: int          ## Per-run `generate`/`generateStream` call ceiling; 0 = unlimited
+    maxProviderSends*: int          ## Session-wide inference ceiling, including compaction; 0 = unlimited
     maxProviderPosts*: int          ## Shared durable HTTP POST ceiling (`ProviderSendRegistry`); 0 = unlimited
-    enableTracing*: bool
-    compactEvery*: int              ## Legacy hint; compaction is now budget-driven before inference
-    systemPrompt*: string
+    enableTracing*: bool = true
+    compactEvery*: int = 10 ## Legacy hint; compaction is now budget-driven before inference
+    systemPrompt*: string = "You are a helpful AI assistant."
     model*: string
     heartbeatMs*: int               ## Background check interval in ms (0 = disabled)
     autoSaveMemory*: bool
-    autoSavePath*: string
+    autoSavePath*: string = "agent_memory.json"
     parallelToolCalls*: bool        ## Execute multiple toolCalls in a single turn concurrently
-    ragTopK*: int                   ## Number of vector memory chunks retrieved per run
+    ragTopK*: int = 3 ## Number of vector memory chunks retrieved per run
     workspaceRoot*: string          ## Optional custom workspace path ("" = default ./workspace)
     diagnosticJsonlPath*: string    ## Optional path for live JSONL diagnostic trace export
-    contextBudget*: ContextBudgetConfig
-    retention*: RetentionPolicy
+    contextBudget*: ContextBudgetConfig = defaultContextBudgetConfig()
+    retention*: RetentionPolicy = defaultRetentionPolicy()
 
   ConfigFeature* = enum
     cfgSecurity,  ## Allows updating global security switch & per-tool levels at runtime
     cfgModel,     ## Allows updating target model name at runtime
     cfgVision,    ## Allows enabling/disabling vision modality at runtime
-    cfgProvider,  ## Allows updating provider baseUrl / apiKey / model at runtime
+    cfgProvider,  ## Allows changing provider choice / connection settings; cfgModel separately controls model
     cfgHeartbeat, ## Allows updating heartbeatMs at runtime
     cfgWorkspace, ## Allows updating workspace directory at runtime
     cfgExecution  ## Allows updating execution mode at runtime
@@ -77,7 +68,7 @@ proc defaultConfig*(): AgentConfig =
     enableTracing: true,
     compactEvery: 10,
     systemPrompt: "You are a helpful AI assistant.",
-    model: "gpt-4o-mini",
+    model: "",
     heartbeatMs: 0,
     autoSaveMemory: false,
     autoSavePath: "agent_memory.json",
@@ -90,63 +81,37 @@ proc defaultConfig*(): AgentConfig =
   )
 
 proc normalizeConfigDefaults*(cfg: AgentConfig): AgentConfig =
-  ## Fills essential defaults when a caller constructs `AgentConfig(...)` via partial
-  ## object literal instead of starting from `defaultConfig()`, while preserving
-  ## explicit user overrides (including `autoArtifactRead = false`).
+  ## Object field defaults distinguish omission from an explicit zero/false.
+  ## Zero ceilings explicitly mean unlimited; negative ceilings are invalid.
   result = cfg
-  if result.systemPrompt.len == 0:
-    result.systemPrompt = "You are a helpful AI assistant."
-  if result.model.len == 0:
-    result.model = "gpt-4o-mini"
-  if result.autoSavePath.len == 0:
-    result.autoSavePath = "agent_memory.json"
-  if result.ragTopK <= 0:
-    result.ragTopK = 3
-
-  let budgetWasZeroInit =
-    result.contextBudget.preferredRecentTurns == 0 and
-    result.contextBudget.reservedOutputTokens == 0 and
-    result.contextBudget.compactionTriggerRatio == 0.0 and
-    result.contextBudget.toolProjection.artifactThresholdBytes == 0 and
-    result.contextBudget.toolProjection.previewMaxLines == 0
-
-  if budgetWasZeroInit:
-    result.contextBudget = defaultContextBudgetConfig()
-  else:
-    if result.contextBudget.preferredRecentTurns <= 0:
-      result.contextBudget.preferredRecentTurns = 8
-    if result.contextBudget.reservedOutputTokens <= 0:
-      result.contextBudget.reservedOutputTokens = 2048
-    if result.contextBudget.compactionTriggerRatio <= 0.0:
-      result.contextBudget.compactionTriggerRatio = 0.80
-    if result.contextBudget.compactionTargetRatio <= 0.0:
-      result.contextBudget.compactionTargetRatio = 0.60
-    if result.contextBudget.maxCompactionInputTokens <= 0:
-      result.contextBudget.maxCompactionInputTokens = 4096
-    if result.contextBudget.imageTokenEstimate <= 0:
-      result.contextBudget.imageTokenEstimate = 765
-    if result.contextBudget.toolProjection.artifactThresholdBytes < 0:
-      result.contextBudget.toolProjection.artifactThresholdBytes = 4096
-    elif result.contextBudget.toolProjection.artifactThresholdBytes == 0 and
-         result.contextBudget.toolProjection.previewMaxLines == 0:
-      result.contextBudget.toolProjection = defaultToolProjectionConfig()
-    else:
-      if result.contextBudget.toolProjection.previewMaxLines <= 0:
-        result.contextBudget.toolProjection.previewMaxLines = 80
-      if result.contextBudget.toolProjection.maxArtifactReadBytes <= 0:
-        result.contextBudget.toolProjection.maxArtifactReadBytes = 4096
-      if result.contextBudget.toolProjection.maxArtifactReadLines <= 0:
-        result.contextBudget.toolProjection.maxArtifactReadLines = 80
+  for (name, value) in [("maxSteps", cfg.maxSteps),
+      ("maxContextTokens", cfg.maxContextTokens), ("maxProviderSends", cfg.maxProviderSends),
+      ("maxProviderPosts", cfg.maxProviderPosts), ("heartbeatMs", cfg.heartbeatMs),
+      ("ragTopK", cfg.ragTopK)]:
+    if value < 0:
+      raise newException(ValueError, "AgentConfig." & name & " must be >= 0; use 0 for " &
+        (if name == "maxContextTokens": "automatic context sizing" else: "no limit/disabled") & ".")
+  let b = cfg.contextBudget
+  if b.compactionTargetRatio <= 0 or b.compactionTargetRatio > 1 or
+      b.compactionTriggerRatio <= 0 or b.compactionTriggerRatio > 1:
+    raise newException(ValueError, "contextBudget requires both compactionTargetRatio and compactionTriggerRatio in (0, 1]; use 0.60 and 0.80.")
+  if b.reservedOutputTokens < 0 or b.preferredRecentTurns < 0 or
+      b.maxCompactionInputTokens <= 0 or b.imageTokenEstimate < 0:
+    raise newException(ValueError, "contextBudget token/turn counts must be non-negative; maxCompactionInputTokens must be > 0.")
 
 proc loadRuntimeConfig*(configPath: string = "", useEnv: bool = true): JsonNode =
   ## Creates a dynamic runtime configuration object in RAM (no file required by default).
   result = newJObject()
 
-  if configPath != "" and fileExists(configPath):
+  if configPath.len > 0:
+    if not fileExists(configPath):
+      raise newException(ValueError, "Configuration file not found: " & configPath & "; supply an existing JSON file or omit configPath.")
     try:
       result = parseFile(configPath)
     except CatchableError:
-      discard
+      raise newException(ValueError, "Configuration file is malformed: " & configPath & "; supply a valid JSON object.")
+    if result.kind != JObject:
+      raise newException(ValueError, "Configuration file must contain a JSON object: " & configPath)
 
   if useEnv:
     if existsEnv("NIMAGENT_SECURITY"):
@@ -169,13 +134,16 @@ proc loadRuntimeConfig*(configPath: string = "", useEnv: bool = true): JsonNode 
         result["security"] = %true
         result["securityLevel"] = %"secAlways"
       else:
-        discard
+        raise newException(ValueError, "NIMAGENT_SECURITY expects true/false, none, standard, cognitif or always.")
 
     if existsEnv("NIMAGENT_MODEL"):
       result["model"] = %getEnv("NIMAGENT_MODEL")
 
     if existsEnv("NIMAGENT_VISION"):
-      result["enableVision"] = %(getEnv("NIMAGENT_VISION").toLowerAscii() in ["true", "1", "on", "yes"])
+      let rawVision = getEnv("NIMAGENT_VISION").strip().toLowerAscii()
+      if rawVision notin ["true", "false", "1", "0", "on", "off", "yes", "no"]:
+        raise newException(ValueError, "NIMAGENT_VISION expects true/false, on/off, 1/0 or yes/no.")
+      result["enableVision"] = %(rawVision in ["true", "1", "on", "yes"])
 
     if existsEnv("NIMAGENT_WORKSPACE"):
       result["workspace"] = %getEnv("NIMAGENT_WORKSPACE")

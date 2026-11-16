@@ -41,6 +41,12 @@ jobs:
       - name: Verify documented clone and archive installation
         run: nimble sdk_installation_acceptance
 
+      - name: Verify installed session budgets and provider transitions
+        run: nimble sdk_convergence_acceptance
+
+      - name: Verify and measure selective profiles
+        run: nimble sdk_profile_acceptance
+
       - name: Compile examples
         run: nimble examples
 

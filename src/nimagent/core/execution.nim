@@ -6,6 +6,7 @@
 ## and `ExecutionJournal` operational events (`sessionId`, `runId`, `actionId`, checkpoints).
 ## Propagates `StorageError` explicitly whenever a durable `StorageBackend` fails.
 
+import ./features
 import ../utils/async_compat
 import ../utils/json_compat
 import ../messages
@@ -19,7 +20,7 @@ import ../context/builder
 import ../tools/registry
 import ../runtime/errors
 import ../runtime/journal
-when not defined(nimagentNoNetwork):
+when not NimAgentNoNetwork:
   import ../utils/http_compat
 import ../validation/json_schema
 import ./config
@@ -221,7 +222,8 @@ proc dispatchToolCall*(
 
       # 2. Cognitive supervisor LLM reflection (`secCognitif`)
       if effLevel == secCognitif:
-        let cogRes = await evaluateCognitiveSecurity(agent.provider, userPrompt, tc.name, tc.arguments)
+        let cogRes = await evaluateCognitiveSecurity(agent.provider, userPrompt, tc.name, tc.arguments,
+          requestOptions = agent.sessionRequestOptions(), beforeSend = proc() = agent.reserveInference())
         agent.totalUsage += cogRes.usage
         if not cogRes.isValid:
           return denyTool("[Cognitive security supervisor blocked] " & cogRes.reason, ekSecurity, cogRes.usage)
@@ -431,9 +433,10 @@ proc gatherAuxiliaryContexts(
   var ragPrompt = ""
   var rIds: seq[string] = @[]
   when NimAgentWithRag:
-    if agent.vectorMemory != nil and agent.vectorMemory.documents.len > 0:
-      let topK = max(1, agent.config.ragTopK)
-      let hits = await agent.vectorMemory.search(agent.provider, prompt, topK = topK)
+    if agent.vectorMemory != nil and agent.vectorMemory.documents.len > 0 and agent.config.ragTopK > 0:
+      let topK = agent.config.ragTopK
+      let hits = await agent.vectorMemory.search(agent.provider, prompt, topK = topK,
+        requestOptions = agent.sessionRequestOptions())
       if hits.len > 0:
         var parts: seq[string] = @[]
         for idx, hit in hits:
@@ -458,21 +461,28 @@ proc prepareBudgetedInferenceContext(
   var maxCtx = agent.config.maxContextTokens
   if maxCtx <= 0 and agent.provider != nil:
     maxCtx = await agent.provider.getMaxContextTokens()
-    agent.config.maxContextTokens = maxCtx
 
   let (fixedOverhead, _) = estimateFixedContextOverhead(
     agent.session, agent.provider, toolsSchema, ragPrompt, skillPrompt
   )
 
   # Budget-driven pre-inference compaction check (80% trigger -> 60% target)
-  let compOutcome = await maybeCompactSession(
-    session = agent.session,
-    provider = agent.provider,
-    maxContextTokens = maxCtx,
-    fixedOverheadTokens = fixedOverhead,
-    cfg = agent.config.contextBudget,
-    force = false
-  )
+  var compOutcome: CompactionOutcome
+  try:
+    compOutcome = await maybeCompactSession(
+      session = agent.session,
+      provider = agent.provider,
+      maxContextTokens = maxCtx,
+      fixedOverheadTokens = fixedOverhead,
+      cfg = agent.config.contextBudget,
+      force = false,
+      requestOptions = agent.sessionRequestOptions(),
+      beforeSend = proc() = agent.reserveInference()
+    )
+  except ProviderSendExhaustedError as e:
+    # No summarization request sent. The primary reservation below will return
+    # the ordinary suspended RunResult with its run id and checkpoint.
+    compOutcome = CompactionOutcome(triggered: true, fallbackUsed: true, error: e.msg)
   agent.totalUsage += compOutcome.usage
 
   if compOutcome.triggered and agent.journal != nil:
@@ -544,7 +554,7 @@ proc makeAgentRequestOptions*(
   if agent == nil or agent.provider == nil:
     result = defaultGenerationOptions()
   else:
-    result = snapshotGenerationOptions(agent.provider.options)
+    result = agent.sessionRequestOptions()
   if clearSchema:
     result.responseSchema = nil
   elif responseSchema != nil:
@@ -673,12 +683,12 @@ proc runDirectResult*(
   agent.syncTracerConfig()
   let runStartMs = nowUnixMs()
   let runId = if agent.journal != nil: agent.journal.newRunId() else: "run_0"
-  when not defined(nimagentNoNetwork):
+  when not NimAgentNoNetwork:
     setProviderCaptureRunId(runId)
     if agent.session != nil:
       setProviderCaptureSessionId(agent.session.sessionId)
   defer:
-    when not defined(nimagentNoNetwork):
+    when not NimAgentNoNetwork:
       setProviderCaptureRunId("")
       setProviderCaptureSessionId("")
   let reqOpts = if hasRequestOptions: snapshotGenerationOptions(requestOptions)
@@ -741,6 +751,7 @@ proc runDirectResult*(
 
   var response: Message
   try:
+    agent.reserveInference()
     response = await agent.provider.generate(
       built.messages,
       toolsSchema = nil,
@@ -905,12 +916,12 @@ proc runReActLoopResult*(
   let runId = if existingRunId.len > 0: existingRunId
               elif agent.journal != nil: agent.journal.newRunId()
               else: "run_0"
-  when not defined(nimagentNoNetwork):
+  when not NimAgentNoNetwork:
     setProviderCaptureRunId(runId)
     if agent.session != nil:
       setProviderCaptureSessionId(agent.session.sessionId)
   defer:
-    when not defined(nimagentNoNetwork):
+    when not NimAgentNoNetwork:
       setProviderCaptureRunId("")
       setProviderCaptureSessionId("")
 
@@ -996,6 +1007,7 @@ proc runReActLoopResult*(
 
     var response: Message
     try:
+      agent.reserveInference()
       if streaming:
         response = await agent.provider.generateStream(
           built.messages,
@@ -1239,6 +1251,7 @@ proc runPlanAndExecuteResult*(
   var planText = ""
   var planMsg: Message
   try:
+    agent.reserveInference()
     planMsg = await agent.provider.generate(
       planningContext, toolsSchema = nil, forceJson = false, requestOptions = planOpts)
     agent.totalUsage += planMsg.usage
@@ -1339,32 +1352,46 @@ proc executeResult*(
       releaseSessionRun(agent.session, lockOwner)
   let reqOpts = if hasRequestOptions: snapshotGenerationOptions(requestOptions)
                 else: makeAgentRequestOptions(agent)
-  case mode
-  of emReAct:
-    return await runReActLoopResult(
-      agent, prompt, images, streaming = false, onChunk = nil,
-      requestOptions = reqOpts, forceJsonOverride = forceJsonOverride,
-      hasRequestOptions = true, sessionOwner = lockOwner)
-  of emDirect:
-    return await runDirectResult(
-      agent, prompt, images, requestOptions = reqOpts,
-      forceJsonOverride = forceJsonOverride, hasRequestOptions = true,
-      sessionOwner = lockOwner)
-  of emPlanAndExecute:
-    return await runPlanAndExecuteResult(
-      agent, prompt, images, requestOptions = reqOpts,
-      forceJsonOverride = forceJsonOverride, hasRequestOptions = true,
-      sessionOwner = lockOwner)
-  of emStream:
-    return await runReActLoopResult(
-      agent, prompt, images, streaming = true, onChunk = onChunk,
-      requestOptions = reqOpts, forceJsonOverride = forceJsonOverride,
-      hasRequestOptions = true, sessionOwner = lockOwner)
-  of emStructured:
-    return await runReActLoopResult(
-      agent, prompt, images, streaming = false, onChunk = nil,
-      requestOptions = reqOpts, forceJsonOverride = true,
-      hasRequestOptions = true, sessionOwner = lockOwner)
+  try:
+    case mode
+    of emReAct:
+      return await runReActLoopResult(
+        agent, prompt, images, streaming = false, onChunk = nil,
+        requestOptions = reqOpts, forceJsonOverride = forceJsonOverride,
+        hasRequestOptions = true, sessionOwner = lockOwner)
+    of emDirect:
+      return await runDirectResult(
+        agent, prompt, images, requestOptions = reqOpts,
+        forceJsonOverride = forceJsonOverride, hasRequestOptions = true,
+        sessionOwner = lockOwner)
+    of emPlanAndExecute:
+      return await runPlanAndExecuteResult(
+        agent, prompt, images, requestOptions = reqOpts,
+        forceJsonOverride = forceJsonOverride, hasRequestOptions = true,
+        sessionOwner = lockOwner)
+    of emStream:
+      return await runReActLoopResult(
+        agent, prompt, images, streaming = true, onChunk = onChunk,
+        requestOptions = reqOpts, forceJsonOverride = forceJsonOverride,
+        hasRequestOptions = true, sessionOwner = lockOwner)
+    of emStructured:
+      return await runReActLoopResult(
+        agent, prompt, images, streaming = false, onChunk = nil,
+        requestOptions = reqOpts, forceJsonOverride = true,
+        hasRequestOptions = true, sessionOwner = lockOwner)
+  except ProviderSendExhaustedError as e:
+    var runId = "run_0"
+    var startedAt = nowUnixMs()
+    if agent.journal != nil:
+      for i in countdown(agent.journal.events.high, 0):
+        let ev = agent.journal.events[i]
+        if ev.kind == jekRunStarted and ev.sessionId == agent.session.sessionId:
+          runId = ev.runId
+          startedAt = ev.timestampMs
+          break
+    var exhausted = suspendedRun(RunCodeProviderSendExhausted, e.msg, runId = runId)
+    return finalizeRunResult(agent, exhausted, startedAt, 0)
+
 
 proc execute*(
   agent: Agent,

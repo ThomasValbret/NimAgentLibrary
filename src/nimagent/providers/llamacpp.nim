@@ -18,12 +18,18 @@ proc newLlamaCppProvider*(
   baseUrl: string = getLlamaCppHost(),
   model: string = "local-model",
   apiKey: string = "",
-  visionEnabled: bool = false
+  visionEnabled: bool = false,
+  lockProvider: bool = false,
+  lockModel: bool = false
 ): LlamaCppProvider =
+  validateModelId(model)
+  validateBaseUrl(baseUrl)
   let cleanUrl = baseUrl.strip(chars = {'/'})
   let prefix = if cleanUrl.endsWith("/v1"): "" else: "/v1"
   noteProviderInstantiated()
   LlamaCppProvider(
+    lockProvider: lockProvider,
+    lockModel: lockModel,
     baseUrl: cleanUrl,
     model: model,
     apiKey: apiKey,
@@ -63,5 +69,20 @@ method supportsVision*(provider: LlamaCppProvider): bool =
   return provider.visionEnabled
 
 method setBaseUrl*(provider: LlamaCppProvider, url: string) =
+  validateBaseUrl(url)
+  if provider.lockModel and provider.baseUrl != url.strip(chars = {'/'}):
+    raise newException(ValueError, "lockModel cannot establish model identity at a new endpoint; retain the server URL.")
   provider.baseUrl = url.strip(chars = {'/'})
   provider.endpointPrefix = if provider.baseUrl.endsWith("/v1"): "" else: "/v1"
+
+method providerKind*(provider: LlamaCppProvider): string = "llamacpp"
+
+method knownContextTokens*(provider: LlamaCppProvider): int = 0
+
+method copyWithModel*(provider: LlamaCppProvider, model: string): LLMProvider =
+  var candidate: LlamaCppProvider
+  new(candidate)
+  candidate[] = provider[]
+  candidate.options = snapshotGenerationOptions(provider.options)
+  candidate.setModel(model)
+  return candidate

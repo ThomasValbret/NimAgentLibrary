@@ -34,3 +34,6 @@ agent_memory.json
 Thumbs.db
 *.swp
 *~
+
+# Python acceptance recipes
+__pycache__/

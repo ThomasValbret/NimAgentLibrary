@@ -325,7 +325,9 @@ proc evaluateCognitiveSecurity*(
   provider: LLMProvider,
   userPrompt: string,
   toolName: string,
-  toolArgs: string
+  toolArgs: string,
+  requestOptions: GenerationOptions = defaultGenerationOptions(),
+  beforeSend: proc() {.closure.} = nil
 ): Future[ValidationResult] {.async.} =
   ## Runs an isolated Cognitive Security Supervisor pass (`secCognitif`) via `provider`
   ## to verify whether invoking `toolName(toolArgs)` is safe, aligned with `userPrompt`,
@@ -349,10 +351,12 @@ proc evaluateCognitiveSecurity*(
     "Proposed arguments: " & toolArgs
 
   try:
+    if beforeSend != nil: beforeSend()
     let resp = await provider.generate(
       @[systemMsg(sysPrompt), userMsg(evalPrompt)],
       toolsSchema = nil,
-      forceJson = true
+      forceJson = true,
+      requestOptions = (if beforeSend != nil: requestOptions else: snapshotGenerationOptions(provider.options))
     )
     let cleaned = stripJsonCodeFence(resp.content)
     let parsed = parseJson(cleaned)
@@ -364,6 +368,8 @@ proc evaluateCognitiveSecurity*(
       category: "cognitive",
       usage: resp.usage
     )
+  except ProviderSendExhaustedError:
+    raise
   except CatchableError as e:
     return ValidationResult(
       isValid: false,

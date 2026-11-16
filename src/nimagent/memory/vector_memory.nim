@@ -150,11 +150,12 @@ proc search*(
   provider: LLMProvider,
   query: string,
   topK: int = 3,
-  minScore: float = 0.15
+  minScore: float = 0.15,
+  requestOptions: GenerationOptions = defaultGenerationOptions()
 ): Future[seq[VectorSearchResult]] {.async.} =
   if vm == nil or vm.documents.len == 0 or query.strip().len == 0:
     return @[]
-  let qVec = await provider.safeGetEmbedding(query)
+  let qVec = await provider.safeGetEmbedding(query, requestOptions)
   if qVec.len == 0:
     return @[]
   return vm.searchByVector(qVec, topK = topK, minScore = minScore)

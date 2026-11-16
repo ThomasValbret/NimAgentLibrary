@@ -21,11 +21,11 @@ const
 
 type
   ToolProjectionConfig* = object
-    artifactThresholdBytes*: int  ## Externalize when raw output > threshold (default: 4096 bytes = 4 KiB)
-    previewMaxLines*: int         ## Preview line ceiling (default: 80 lines; NOT a standalone trigger)
-    autoArtifactRead*: bool       ## Automatically expose `artifactRead` in session effective tools (default: true)
-    maxArtifactReadBytes*: int    ## Hard byte ceiling per `artifactRead` response (default: 4096 bytes)
-    maxArtifactReadLines*: int    ## Default/max lines per `artifactRead` page (default: 80 lines)
+    artifactThresholdBytes*: int = 4096 ## Externalize when raw output > threshold (default: 4096 bytes = 4 KiB)
+    previewMaxLines*: int = 80 ## Preview line ceiling (default: 80 lines; NOT a standalone trigger)
+    autoArtifactRead*: bool = true ## Automatically expose `artifactRead` in session effective tools (default: true)
+    maxArtifactReadBytes*: int = 4096 ## Hard byte ceiling per `artifactRead` response (default: 4096 bytes)
+    maxArtifactReadLines*: int = 80 ## Default/max lines per `artifactRead` page (default: 80 lines)
 
   ExternalizedToolOutput* = object
     wasExternalized*: bool

@@ -116,7 +116,9 @@ proc cliHelpText*(agentName: string = "NimAgent"): string =
     "  -c, --config=<file.json>  Load runtime JSON configuration\n" &
     "  -p, --prompt=<text>       Prompt to run in one-shot mode\n" &
     "  -i, --interactive         Start interactive REPL chat loop\n" &
-    "  -h, --help                Display this help message"
+    "  -h, --help                Display this help message\n\n" &
+    "Interactive: /model [provider:model | model], /help, /quit.\n" &
+    "Compiled adapters: " & availableProviders().join(", ")
 
 proc defaultCliConfirmation*(
   agent: Agent,
@@ -147,14 +149,12 @@ proc applyCliOptions*(agent: Agent, opts: CliOptions, respectLocks: bool = false
       setDefaultWorkspaceRoot(opts.workspace)
       agent.setWorkspace(opts.workspace)
 
-  if opts.model.len > 0 and (not respectLocks or cfgModel in agent.allowedRuntimeConfigs):
-    agent.config.model = opts.model
-    if agent.provider != nil:
-      agent.provider.setModel(opts.model)
-
-  if opts.baseUrl.len > 0 and (not respectLocks or cfgProvider in agent.allowedRuntimeConfigs):
-    if agent.provider != nil:
-      agent.provider.setBaseUrl(opts.baseUrl)
+  # Selection locks apply at startup too; respectLocks retains its historical
+  # meaning for unrelated security/workspace/execution startup overrides.
+  if opts.model.len > 0:
+    agent.setModel(opts.model)
+  if opts.baseUrl.len > 0:
+    agent.applyRuntimeConfig(%*{"provider": {"baseUrl": opts.baseUrl}})
 
   if opts.security.isSome:
     let wantedSec = opts.security.get()
@@ -180,6 +180,11 @@ proc configureFromCli*(
   result = parseCliOptions(args)
   agent.applyCliOptions(result, respectLocks)
 
+proc modelSelectionText(agent: Agent): string =
+  result = "Active: " & (if agent.provider == nil: "offline" else: agent.provider.providerKind()) &
+    ":" & agent.config.model & "\nCompiled adapters: " & availableProviders().join(", ") &
+    "\n/model provider:model changes adapter and model; /model model keeps the active connection."
+
 proc chatLoop*(agent: Agent) {.async.} =
   ## Starts an interactive CLI loop (`rtInteractive`) with default terminal HITL confirmation.
   if not stdin.isatty():
@@ -188,7 +193,8 @@ proc chatLoop*(agent: Agent) {.async.} =
   if agent.confirmationHandler == nil:
     agent.confirmationHandler = defaultCliConfirmation
 
-  echo "--- " & agent.name & " online. Type 'quit' or 'exit' to disconnect. ---"
+  echo "--- " & agent.name & " online. /help, /model, /quit ---"
+  echo agent.modelSelectionText()
   while true:
     stdout.write("\nUser: ")
     stdout.flushFile()
@@ -197,12 +203,36 @@ proc chatLoop*(agent: Agent) {.async.} =
       userInput = stdin.readLine()
     except EOFError:
       break
-    if userInput.strip().toLowerAscii() in ["quit", "exit"]:
+    if userInput.strip().toLowerAscii() in ["quit", "exit", "/quit", "/exit"]:
       echo "Disconnected."
       break
 
-    let response = await agent.chat(userInput)
-    echo "\n" & agent.name & ": ", response
+    let line = userInput.strip()
+    if line in ["/help", "/model", "/models"]:
+      echo agent.modelSelectionText()
+      continue
+    if line.startsWith("/model "):
+      let choice = line[7 .. ^1].strip()
+      try:
+        let colon = choice.find(':')
+        if colon >= 0:
+          agent.setProvider(choice[0 ..< colon], choice[colon + 1 .. ^1])
+        else:
+          agent.setModel(choice)
+        echo agent.modelSelectionText()
+      except ValueError as e:
+        echo "Configuration refused: " & e.msg
+      continue
+    if line.startsWith("/"):
+      echo "Unknown command. Use /help, /model [provider:model | model], /quit."
+      continue
+    let reply = await agent.runResult(userInput)
+    echo "\n" & agent.name & ": " & reply.text
+    echo "Status: " & $reply.status & " " & reply.code
+    if reply.message.len > 0: echo reply.message
+    for action in agent.toolActions(reply):
+      echo "Tool " & action.toolName & ": " & $action.state
+
 
 proc runCli*(
   agent: Agent,

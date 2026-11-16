@@ -19,7 +19,16 @@ import ../runtime/journal
 import ../runtime/trace
 import ./config
 import ./security
+import ./run_result
 import std/[strutils, options]
+
+# Adapter selection is compile-time; runtime locks never imply exclusion.
+when NimAgentWithOpenAI: import ../providers/openai_compatible
+when NimAgentWithOllama: import ../providers/ollama
+when NimAgentWithAnthropic: import ../providers/anthropic
+when NimAgentWithGemini: import ../providers/gemini
+when NimAgentWithLMStudio: import ../providers/lmstudio
+when NimAgentWithLlamaCpp: import ../providers/llamacpp
 
 when NimAgentWithRag:
   import ../memory/vector_memory
@@ -97,6 +106,10 @@ type
     confirmationHandler*: ConfirmationCallback
     mandateCheck*: MandateCheckCallback
     allowedRuntimeConfigs*: set[ConfigFeature]
+    budgetHistoryUnknown: bool
+    selectionRestored: bool
+    providerLocked: bool
+    modelLocked: bool
     forceJson*: bool
     totalUsage*: TokenUsage
 
@@ -123,20 +136,128 @@ proc parseExecutionMode*(raw: string): ExecutionMode =
   of "stream", "emstream":
     emStream
   else:
-    emReAct
+    raise newException(ValueError, "executionMode expects react, direct, plan, structured or stream; received: " & raw)
+
+const ProviderBudgetFact = "_nimagent.providerBudgets"
 
 proc ensureProviderSendRegistry*(agent: Agent) =
-  ## Attaches a durable HTTP POST registry when `maxProviderPosts > 0`.
-  ## Does not replace a registry already shared on the provider (tests / reopen).
-  if agent == nil or agent.provider == nil:
-    return
-  if agent.config.maxProviderPosts > 0 and agent.provider.sendRegistry == nil:
-    agent.provider.sendRegistry = newProviderSendRegistry(agent.config.maxProviderPosts)
+  ## The existing working-memory snapshot durably retains the reservation ledger.
+  ## This reserved fact is omitted from model context; persisted formats are unchanged.
+  if agent == nil or agent.session == nil: return
+  let s = agent.session
+  var state = newJObject()
+  let raw = s.getFact(ProviderBudgetFact)
+  if raw.len > 0:
+    try: state = parseJson(raw)
+    except CatchableError:
+      raise newException(ValueError, "Session provider budget is malformed; restore intact session storage. Do not reset an unknown allowance.")
+    if state.kind != JObject:
+      raise newException(ValueError, "Session provider budget must be an object; restore intact session storage.")
+    if not state.hasKey("posts") or not state.hasKey("inferences"):
+      raise newException(ValueError, "Incomplete session provider budget; restore the complete reservation ledger. Unknown allowance cannot be reset.")
+    if state.hasKey("historyUnknown") and state["historyUnknown"].kind != JBool:
+      raise newException(ValueError, "Malformed historyUnknown in session budget; restore intact storage.")
+    if state.hasKey("selection"):
+      let policy = state["selection"]
+      if policy.kind != JObject:
+        raise newException(ValueError, "Malformed session selection policy; restore intact storage.")
+      for field in ["lockProvider", "lockModel", "allowProvider", "allowModel"]:
+        if policy{field}.kind != JBool:
+          raise newException(ValueError, "Malformed session selection policy field " & field & "; restore intact storage.")
+      for field in ["provider", "model"]:
+        if policy{field}.kind != JString:
+          raise newException(ValueError, "Malformed session selection policy field " & field & "; restore intact storage.")
+  elif agent.journal != nil and not agent.selectionRestored:
+    for ev in agent.journal.events:
+      if ev.kind == jekInferenceStarted: agent.budgetHistoryUnknown = true
+  agent.budgetHistoryUnknown = agent.budgetHistoryUnknown or state{"historyUnknown"}.getBool()
+  if agent.budgetHistoryUnknown and (agent.config.maxProviderPosts > 0 or agent.config.maxProviderSends > 0):
+    raise newException(ValueError, "Legacy session has inference history without a durable provider budget; remaining allowance is unknown. Start a new session or restore a proven reservation ledger.")
+  if state.hasKey("selection") and not agent.selectionRestored:
+    let policy = state["selection"]
+    agent.providerLocked = agent.providerLocked or policy{"lockProvider"}.getBool()
+    agent.modelLocked = agent.modelLocked or policy{"lockModel"}.getBool()
+    if not policy{"allowProvider"}.getBool(true): agent.allowedRuntimeConfigs.excl(cfgProvider)
+    if not policy{"allowModel"}.getBool(true): agent.allowedRuntimeConfigs.excl(cfgModel)
+    if agent.provider != nil:
+      if (agent.providerLocked or cfgProvider notin agent.allowedRuntimeConfigs) and
+          policy{"provider"}.getStr() != agent.provider.providerKind():
+        raise newException(ValueError, "Persisted session provider choice is locked; reopen with provider " & policy{"provider"}.getStr() & ".")
+      if (agent.modelLocked or cfgModel notin agent.allowedRuntimeConfigs) and
+          (policy{"model"}.getStr() != agent.provider.resolvedModel() or
+           policy{"modelIdentity"}.getStr().len == 0 or
+           policy{"modelIdentity"}.getStr() != agent.provider.modelSelectionId()):
+        raise newException(ValueError, "Persisted session model choice is locked; reopen with the original model and endpoint; model id: " & policy{"model"}.getStr() & ".")
+  agent.selectionRestored = true
+  proc bindBudget(key: string, ceiling: int, reg: var ProviderSendRegistry) =
+    if state.hasKey(key):
+      let node = state[key]
+      if node.kind != JObject or node{"maxPosts"}.kind != JInt or node{"reservedIds"}.kind != JArray:
+        raise newException(ValueError, "Malformed session " & key & " ledger; restore intact storage, do not reset an unknown allowance.")
+      for id in node["reservedIds"]:
+        if id.kind != JString or id.getStr().len == 0:
+          raise newException(ValueError, "Malformed reservation id in session budget; restore intact storage.")
+    if reg == nil:
+      reg = if state.hasKey(key): loadProviderSendRegistry(state[key]) else: newProviderSendRegistry(ceiling)
+    # Session ceilings can be tightened, never implicitly removed or increased on reopen.
+    if ceiling > 0 and (reg.maxPosts == 0 or ceiling < reg.maxPosts):
+      reg.maxPosts = ceiling
+    reg.persist = proc(snapshot: JsonNode) =
+      var latest = newJObject()
+      let saved = s.getFact(ProviderBudgetFact)
+      if saved.len > 0: latest = parseJson(saved)
+      elif key == "posts" and s.providerSends != nil: latest["inferences"] = s.providerSends.toJson()
+      elif key == "inferences" and s.providerPosts != nil: latest["posts"] = s.providerPosts.toJson()
+      latest[key] = snapshot
+      s.setFact(ProviderBudgetFact, $latest)
+    if raw.len > 0 and state.hasKey(key) and state[key]{"maxPosts"}.getInt() != reg.maxPosts:
+      reg.persist(reg.toJson())
+  bindBudget("posts", agent.config.maxProviderPosts, s.providerPosts)
+  bindBudget("inferences", agent.config.maxProviderSends, s.providerSends)
+  agent.config.maxProviderPosts = s.providerPosts.maxPosts
+  agent.config.maxProviderSends = s.providerSends.maxPosts
+  if agent.provider != nil:
+    s.providerPosts.parent = (if agent.provider.sendRegistry == s.providerPosts: nil else: agent.provider.sendRegistry)
+
+proc persistSelection(agent: Agent, provider: LLMProvider, providerLocked: bool = false, modelLocked: bool = false) =
+  if provider == nil: return
+  let raw = agent.session.getFact(ProviderBudgetFact)
+  var state = if raw.len > 0: parseJson(raw) else: newJObject()
+  state["historyUnknown"] = %agent.budgetHistoryUnknown
+  state["posts"] = agent.session.providerPosts.toJson()
+  state["inferences"] = agent.session.providerSends.toJson()
+  state["selection"] = %*{
+    "provider": provider.providerKind(), "model": provider.resolvedModel(),
+    "modelIdentity": provider.modelSelectionId(),
+    "lockProvider": agent.providerLocked or provider.lockProvider or providerLocked,
+    "lockModel": agent.modelLocked or provider.lockModel or modelLocked,
+    "allowProvider": cfgProvider in agent.allowedRuntimeConfigs,
+    "allowModel": cfgModel in agent.allowedRuntimeConfigs}
+  try:
+    agent.session.setFact(ProviderBudgetFact, $state)
+  except CatchableError:
+    # In-memory rollback; an uncertain storage write remains a storage failure,
+    # never permission to send a request or assume a committed transition.
+    if raw.len > 0: agent.session.workingMemory.structuredFacts[ProviderBudgetFact] = raw
+    else: agent.session.workingMemory.structuredFacts.del(ProviderBudgetFact)
+    raise
+
+proc reserveInference*(agent: Agent) =
+  agent.ensureProviderSendRegistry()
+  agent.persistSelection(agent.provider)
+  agent.session.providerSends.raiseIfNotReservable(newProviderSendId("inference"))
+
+proc sessionRequestOptions*(agent: Agent): GenerationOptions =
+  result = snapshotGenerationOptions(agent.provider.options)
+  agent.ensureProviderSendRegistry()
+  result.sendRegistry = agent.session.providerPosts
 
 proc syncTracerConfig*(agent: Agent) =
   ## Synchronizes built-in console and JSONL sinks attached to `agent.journal`
   ## with `agent.config` without ever disabling `agent.journal` or `agent.session`.
   ensureProviderSendRegistry(agent)
+  if agent != nil and agent.session != nil and agent.session.getFact(ProviderBudgetFact).len > 0:
+    agent.persistSelection(agent.provider)
   if agent == nil or agent.journal == nil:
     return
   let wantedJsonl = agent.config.diagnosticJsonlPath.strip()
@@ -158,6 +279,132 @@ proc emitConfigEvent(agent: Agent, msg: string) =
   if agent != nil and agent.journal != nil:
     agent.syncTracerConfig()
     discard agent.journal.emitEvent(kind = jekConfigUpdated, message = msg)
+
+proc availableProviders*(): seq[string] =
+  ## Available adapters in this compilation; no network discovery call.
+  when NimAgentWithOpenAI: result.add("openai")
+  when NimAgentWithOllama: result.add("ollama")
+  when NimAgentWithAnthropic: result.add("anthropic")
+  when NimAgentWithGemini: result.add("gemini")
+  when NimAgentWithLMStudio: result.add("lmstudio")
+  when NimAgentWithLlamaCpp: result.add("llamacpp")
+
+proc checkProviderChange(agent: Agent, candidate: LLMProvider) =
+  if agent.journal != nil:
+    for _, action in agent.journal.actions:
+      if action.state in {asRequested, asStartedIndeterminate}:
+        raise newException(ValueError, "Session has an unresolved tool action; resolve/reconcile it before changing provider or model. No tool was replayed.")
+  if candidate == nil:
+    raise newException(ValueError, "provider must be a configured LLMProvider; use offline = true when constructing a local agent.")
+  candidate.validateConfiguration()
+  validateModelId(candidate.resolvedModel())
+  if candidate.options.timeoutMs < 0 or candidate.options.maxRetries < 0:
+    raise newException(ValueError, "provider.options timeoutMs/maxRetries must be >= 0; timeoutMs = 0 explicitly disables the timeout.")
+  if agent.tools != nil and agent.tools.tools.len > 0 and not candidate.supportsTools():
+    raise newException(ValueError, "provider lacks tool calling; select a tool-capable adapter or construct an agent without tools.")
+  for entry in agent.session.entries:
+    if entry.message.images.len > 0 and not candidate.supportsVision():
+      raise newException(ValueError, "provider lacks vision required by retained history; choose a vision-capable provider. History was preserved.")
+  if agent.session.entries.len > 0:
+    let limit = if agent.config.maxContextTokens > 0: agent.config.maxContextTokens else: candidate.knownContextTokens()
+    if limit <= 0:
+      raise newException(ValueError, "provider context capacity is unknown locally; set config.maxContextTokens to a server-confirmed capacity before switching. No probe was sent.")
+    let schema = if agent.tools == nil: nil else: agent.tools.getToolsSchema()
+    let (overhead, _) = estimateFixedContextOverhead(agent.session, candidate, schema)
+    let required = if agent.lastContextManifest.isSome:
+      max(overhead, agent.lastContextManifest.get().indispensableTokens) else: overhead
+    if required > computeUsableInputBudget(candidate, limit, agent.config.contextBudget):
+      raise newException(ValueError, "provider context capacity cannot hold indispensable history/tools; choose a larger context window. History was preserved.")
+
+proc updateProvider(agent: Agent, candidate: LLMProvider, modelOnly: bool = false) =
+  ## Atomic at an idle session boundary. Does not probe the network or replay tools.
+  let owner = newProviderSendId("config")
+  if not agent.session.tryAcquireSessionRun(owner):
+    raise newException(ValueError, "Session is busy; change provider/model after the current request and tools have finished.")
+  defer: agent.session.releaseSessionRun(owner)
+  checkProviderChange(agent, candidate)
+  let previous = agent.provider
+  let different = not modelOnly and (previous == nil or previous.providerKind() != candidate.providerKind() or
+    (previous != candidate and previous.providerKind() == "LLMProvider"))
+  if (not modelOnly and cfgProvider notin agent.allowedRuntimeConfigs) or
+      (different and (agent.providerLocked or (previous != nil and previous.lockProvider))):
+    raise newException(ValueError, "provider choice is locked (cfgProvider/lockProvider); retain the active provider or change host configuration.")
+  let modelDiffers = previous == nil or previous.resolvedModel().len == 0 or
+    not previous.sameModelSelection(candidate)
+  if (modelDiffers or different) and (cfgModel notin agent.allowedRuntimeConfigs or agent.modelLocked or
+      (previous != nil and previous.lockModel)):
+    raise newException(ValueError, "model choice is locked (cfgModel/lockModel); cross-provider model identity is not established; keep the active provider and exact model id.")
+  # Persist/recover before committing the new reference; no mutation if this fails.
+  agent.ensureProviderSendRegistry()
+  let providerLocked = agent.providerLocked or candidate.lockProvider or
+    (previous != nil and previous.lockProvider)
+  let modelLocked = agent.modelLocked or candidate.lockModel or
+    (previous != nil and previous.lockModel)
+  if agent.journal != nil:
+    discard agent.journal.emitEvent(kind = jekConfigUpdated,
+      message = "Provider/model transition prepared",
+      attributes = %*{"fromProvider": (if previous == nil: "offline" else: previous.providerKind()),
+        "toProvider": candidate.providerKind(), "model": candidate.resolvedModel(), "phase": "prepared"})
+  agent.persistSelection(candidate, providerLocked, modelLocked)
+  agent.providerLocked = providerLocked
+  agent.modelLocked = modelLocked
+  agent.provider = candidate
+  agent.offline = false
+  agent.config.model = candidate.resolvedModel()
+  agent.session.providerPosts.parent = (if candidate.sendRegistry == agent.session.providerPosts: nil else: candidate.sendRegistry)
+
+proc setProvider*(agent: Agent, candidate: LLMProvider) =
+  agent.updateProvider(candidate)
+
+proc setModel*(agent: Agent, model: string) =
+  validateModelId(model)
+  if agent.session.isSessionRunBusy():
+    raise newException(ValueError, "Session is busy; change model after the current request and tools have finished.")
+  if agent.provider == nil:
+    raise newException(ValueError, "No provider is active; call setProvider first.")
+  if model == agent.provider.resolvedModel():
+    agent.config.model = model
+    return
+  if cfgModel notin agent.allowedRuntimeConfigs or agent.modelLocked or agent.provider.lockModel:
+    raise newException(ValueError, "model choice is locked (cfgModel/lockModel); retain the active model or change host configuration.")
+  let candidate = agent.provider.copyWithModel(model)
+  agent.updateProvider(candidate, modelOnly = true)
+
+proc setProvider*(agent: Agent, providerId, model: string, baseUrl: string = "", apiKey: string = "") =
+  ## Built-in adapter selection for CLI/config; the object overload supports custom providers.
+  validateModelId(model)
+  if providerId.toLowerAscii() notin availableProviders():
+    raise newException(ValueError, "provider '" & providerId & "' is unknown or its adapter is absent in this compilation; available: " & availableProviders().join(", "))
+  var candidate: LLMProvider
+  case providerId.toLowerAscii()
+  of "openai":
+    when NimAgentWithOpenAI: candidate = newOpenAIProvider(model = model)
+  of "ollama":
+    when NimAgentWithOllama: candidate = newOllamaProvider(model = model)
+  of "anthropic":
+    when NimAgentWithAnthropic: candidate = newAnthropicProvider(model = model)
+  of "gemini":
+    when NimAgentWithGemini: candidate = newGeminiProvider(model = model)
+  of "lmstudio":
+    when NimAgentWithLMStudio: candidate = newLMStudioProvider(model = model)
+  of "llamacpp":
+    when NimAgentWithLlamaCpp: candidate = newLlamaCppProvider(model = model)
+  else: discard
+  if agent.provider != nil and candidate.providerKind() == agent.provider.providerKind() and
+      baseUrl.len == 0 and apiKey.len == 0:
+    agent.setModel(model)
+    return
+  if baseUrl.len > 0: candidate.setBaseUrl(baseUrl)
+  if apiKey.len > 0: candidate.setApiKey(apiKey)
+  # Preserve request controls (timeouts, retries, output caps, structured requirements).
+  if agent.provider != nil: candidate.options = snapshotGenerationOptions(agent.provider.options)
+  agent.setProvider(candidate)
+
+proc toolActions*(agent: Agent, reply: RunResult): seq[ActionRecord] =
+  ## Final text/status and individual tool outcomes answer different questions.
+  if agent.journal != nil:
+    for _, action in agent.journal.actions:
+      if action.runId == reply.runId: result.add(action)
 
 # ── Workspace & Prompt Runtime Helpers ──
 
@@ -217,7 +464,39 @@ proc getToolSecurity*(agent: Agent, toolName: string): SecurityLevel =
 proc applyRuntimeConfig*(agent: Agent, config: JsonNode) =
   ## Dynamically applies runtime configuration in RAM ONLY for features enabled in `agent.allowedRuntimeConfigs`.
   if config == nil or config.kind != JObject:
-    return
+    raise newException(ValueError, "runtime configuration expects a JSON object.")
+
+  if config.hasKey("securityLevel"):
+    raise newException(ValueError, "configuration.securityLevel is not a global Agent setting; use toolSecurity with explicit per-tool levels and cfgSecurity.")
+  if config.hasKey("cost_telemetry"):
+    raise newException(ValueError, "configuration.cost_telemetry is not applied by Agent; configure the opt-in usage-cost emitter explicitly and remove this field from Agent runtime configuration.")
+  # Reject misspellings, wrong JSON types and unavailable compile-time capabilities
+  # before applying any field. Diagnostics never echo credentials.
+  for key, value in config:
+    let expected = case key
+      of "security", "enableVision": JBool
+      of "model", "workspace", "executionMode", "securityLevel": JString
+      of "heartbeatMs": JInt
+      of "provider", "toolSecurity", "cost_telemetry": JObject
+      else:
+        raise newException(ValueError, "Unknown configuration parameter '" & key & "'; use model, provider, security, toolSecurity, enableVision, heartbeatMs, workspace or executionMode.")
+    if value.kind != expected:
+      raise newException(ValueError, "configuration." & key & " expects " & $expected & "; correct the JSON value type.")
+  if config.hasKey("provider"):
+    for key, value in config["provider"]:
+      if key notin ["kind", "model", "baseUrl", "apiKey"] or value.kind != JString:
+        raise newException(ValueError, "configuration.provider expects string fields kind, model, baseUrl and apiKey.")
+    if config.hasKey("model") and config["provider"].hasKey("model") and
+        config["model"].getStr() != config["provider"]["model"].getStr():
+      raise newException(ValueError, "Conflicting model selections; specify one model at the top level or inside provider.")
+  if config.hasKey("heartbeatMs") and config["heartbeatMs"].getInt() < 0:
+    raise newException(ValueError, "heartbeatMs must be >= 0; use 0 to disable heartbeat.")
+  if config.hasKey("enableVision") and config["enableVision"].getBool() and
+      (agent.provider == nil or not agent.provider.supportsVision()):
+    raise newException(ValueError, "enableVision requires a vision-capable provider/model; select one before enabling vision.")
+  when not NimAgentWithWorkspace:
+    if config.hasKey("workspace"):
+      raise newException(ValueError, "workspace is unavailable in this compilation; rebuild without noWorkspace.")
 
   if config.hasKey("security") or config.hasKey("toolSecurity"):
     var secAllowed = cfgSecurity in agent.allowedRuntimeConfigs
@@ -269,14 +548,10 @@ proc applyRuntimeConfig*(agent: Agent, config: JsonNode) =
   elif config.hasKey("enableVision"):
     emitConfigEvent(agent, "Vision change ignored (cfgVision locked)")
 
-  if config.hasKey("model") and cfgModel in agent.allowedRuntimeConfigs:
-    let newModel = config["model"].getStr()
-    agent.config.model = newModel
-    if not agent.provider.isNil:
-      agent.provider.setModel(newModel)
-    emitConfigEvent(agent, "LLM model updated: " & agent.config.model)
-  elif config.hasKey("model"):
-    emitConfigEvent(agent, "Model change ignored (cfgModel locked)")
+  if config.hasKey("model") and not config.hasKey("provider"):
+    if config["model"].kind != JString:
+      raise newException(ValueError, "configuration.model expects a string model id.")
+    agent.setModel(config["model"].getStr())
 
   if config.hasKey("heartbeatMs") and cfgHeartbeat in agent.allowedRuntimeConfigs:
     agent.config.heartbeatMs = config["heartbeatMs"].getInt()
@@ -284,20 +559,33 @@ proc applyRuntimeConfig*(agent: Agent, config: JsonNode) =
   elif config.hasKey("heartbeatMs"):
     emitConfigEvent(agent, "Heartbeat change ignored (cfgHeartbeat locked)")
 
-  if config.hasKey("provider") and cfgProvider in agent.allowedRuntimeConfigs:
-    let providerConfig = config["provider"]
-    if providerConfig.kind == JObject and not agent.provider.isNil:
-      if providerConfig.hasKey("baseUrl"):
-        agent.provider.setBaseUrl(providerConfig["baseUrl"].getStr())
-      if providerConfig.hasKey("apiKey"):
-        agent.provider.setApiKey(providerConfig["apiKey"].getStr())
-      if providerConfig.hasKey("model"):
-        let model = providerConfig["model"].getStr()
-        agent.provider.setModel(model)
-        agent.config.model = model
-      emitConfigEvent(agent, "Provider runtime parameters updated")
-  elif config.hasKey("provider"):
-    emitConfigEvent(agent, "Provider change ignored (cfgProvider locked)")
+  if config.hasKey("provider"):
+    var pc = copy(config["provider"])
+    if config.hasKey("model"): pc["model"] = config["model"]
+    if pc.kind != JObject:
+      raise newException(ValueError, "configuration.provider expects an object with kind/model or baseUrl/apiKey.")
+    if pc.hasKey("kind"):
+      agent.setProvider(pc{"kind"}.getStr(), pc{"model"}.getStr(agent.config.model),
+        pc{"baseUrl"}.getStr(), pc{"apiKey"}.getStr())
+    else:
+      if pc.hasKey("model") and pc.len == 1:
+        agent.setModel(pc["model"].getStr())
+      else:
+        if cfgProvider notin agent.allowedRuntimeConfigs:
+          raise newException(ValueError, "provider connection settings are locked by cfgProvider.")
+        if agent.session.isSessionRunBusy():
+          raise newException(ValueError, "Session is busy; update provider connection settings after the run.")
+        if agent.provider == nil:
+          raise newException(ValueError, "No provider is active; specify provider.kind and provider.model first.")
+        if pc.hasKey("baseUrl"): validateBaseUrl(pc["baseUrl"].getStr())
+        let model = pc{"model"}.getStr(agent.provider.resolvedModel())
+        if model != agent.provider.resolvedModel() and
+            (cfgModel notin agent.allowedRuntimeConfigs or agent.modelLocked or agent.provider.lockModel):
+          raise newException(ValueError, "model choice is locked (cfgModel/lockModel); keep the active model.")
+        let candidate = agent.provider.copyWithModel(model)
+        if pc.hasKey("baseUrl"): candidate.setBaseUrl(pc["baseUrl"].getStr())
+        if pc.hasKey("apiKey"): candidate.setApiKey(pc["apiKey"].getStr())
+        agent.updateProvider(candidate)
 
   when NimAgentWithWorkspace:
     if config.hasKey("workspace") and cfgWorkspace in agent.allowedRuntimeConfigs:
@@ -321,11 +609,14 @@ proc compactContext*(agent: Agent, force: bool = false): Future[void] {.async.} 
   ## stores a versioned `SummaryRecord` with `coveredMessageIds` while keeping
   ## 100% of `agent.session.entries` intact, accounting for summarizer `TokenUsage`
   ## and logging operational events to `agent.journal`.
+  let owner = newProviderSendId("compact")
+  if not agent.session.tryAcquireSessionRun(owner):
+    raise newException(ValueError, "Session is busy; compact after the current run.")
+  defer: agent.session.releaseSessionRun(owner)
   agent.syncTracerConfig()
   var limit = agent.config.maxContextTokens
   if limit <= 0 and agent.provider != nil:
     limit = await agent.provider.getMaxContextTokens()
-    agent.config.maxContextTokens = limit
 
   let (fixedOverhead, _) = estimateFixedContextOverhead(agent.session, agent.provider)
   let outcome = await maybeCompactSession(
@@ -334,7 +625,9 @@ proc compactContext*(agent: Agent, force: bool = false): Future[void] {.async.} 
     maxContextTokens = limit,
     fixedOverheadTokens = fixedOverhead,
     cfg = agent.config.contextBudget,
-    force = force
+    force = force,
+    requestOptions = agent.sessionRequestOptions(),
+    beforeSend = proc() = agent.reserveInference()
   )
 
   agent.totalUsage += outcome.usage

@@ -1583,7 +1583,10 @@ proc runTask*(
           )
 
         generateInvoked = true
-        let taskReqOpts = snapshotGenerationOptions(activeProv.options)
+        agent.reserveInference()
+        var taskReqOpts = snapshotGenerationOptions(activeProv.options)
+        taskReqOpts.sendRegistry = agent.session.providerPosts
+        agent.session.providerPosts.parent = activeProv.sendRegistry
         if hasDecisionContext:
           resp = await activeProv.generate(
             assembledOutcome.messages,
@@ -2463,6 +2466,10 @@ proc exportTaskCheckpoint*(
   checkpointPath: string
 ) =
   ## Exports a versioned explicit-allowlist checkpoint JSON file for cross-process resumption.
+  if agent != nil and agent.session != nil and
+      ((agent.session.providerPosts != nil and agent.session.providerPosts.maxPosts > 0) or
+       (agent.session.providerSends != nil and agent.session.providerSends.maxPosts > 0)):
+    raise newException(ValueError, "Portable task checkpoints do not include the session provider ledger; reopen the original FileStorageBackend to preserve capped session allowances. No checkpoint was exported.")
   exportTaskCheckpointFile(state, (if agent != nil: agent.journal else: nil), checkpointPath)
   if agent != nil and agent.journal != nil:
     discard agent.journal.emitEvent(
