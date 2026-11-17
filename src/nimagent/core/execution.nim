@@ -459,12 +459,15 @@ proc prepareBudgetedInferenceContext(
   skillPrompt: string,
   skillNames: seq[string]
 ): Future[tuple[context: BuiltContext, usage: TokenUsage, toolsSchema: JsonNode]] {.async.} =
-  var selectedToolsSchema = if toolsSchema != nil: copy(toolsSchema) else: nil
+  let fullToolsSchema = if toolsSchema != nil: copy(toolsSchema) else: nil
+  var selectedToolsSchema = fullToolsSchema
   var maxCtx = agent.config.maxContextTokens
   var contextRequest = none(DecisionContextRequest)
   var contextCfg = agent.config.contextBudget
   if agent.contextRequestFactory != nil:
     var request = agent.contextRequestFactory(agent)
+    let (filteredTools, _, _) = filterToolsSchemaForDecision(fullToolsSchema, request.relevantToolNames)
+    selectedToolsSchema = if filteredTools != nil: copy(filteredTools) else: nil
     if request.maxContextTokens > 0:
       maxCtx = if maxCtx > 0: min(maxCtx, request.maxContextTokens) else: request.maxContextTokens
     request.maxContextTokens = maxCtx
@@ -542,7 +545,7 @@ proc prepareBudgetedInferenceContext(
     request.conversation = built
     request.maxContextTokens = maxCtx
     let selected = assembleDecisionContext(
-      request, agent.session, agent.provider, selectedToolsSchema,
+      request, agent.session, agent.provider, fullToolsSchema,
       budgetCfg = contextCfg, runId = runId, step = step,
       modelName = agent.config.model
     )

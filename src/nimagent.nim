@@ -89,6 +89,12 @@ when NimAgentProfile == "standard":
 import nimagent/agent
 export agent
 
+# Generic live context selection uses the existing stores and inference boundary.
+import nimagent/context/selection
+export selection
+import nimagent/context/agent_binding
+export agent_binding
+
 import nimagent/runtime/hooks
 export hooks
 

@@ -22,6 +22,14 @@ method generate(p: ToolRoundtripContextProvider, messages: seq[Message],
     return assistantMsg("", @[ToolCall(id: "refresh-1", name: "refresh", arguments: "{}")])
   return assistantMsg("retention verified")
 
+type SchemaCapturingContextProvider = ref object of LLMProvider
+  schemas: seq[JsonNode]
+
+method generate(p: SchemaCapturingContextProvider, messages: seq[Message],
+                toolsSchema: JsonNode = nil, forceJson: bool = false): Future[Message] {.async.} =
+  p.schemas.add(if toolsSchema == nil: nil else: toolsSchema.copy())
+  return assistantMsg("selected context accepted")
+
 proc document(value: string): string =
   for i in 1 .. 170:
     result.add(if i == 132: "RETENTION_DAYS: " & value & "\n" else: "Unrelated operational paragraph " & $i & ".\n")
@@ -175,3 +183,35 @@ suite "Public relevant context API":
     check provider.captures.len == 3
     check agent.lastContextManifest.get().includedFragments.len == 1
     check agent.lastContextManifest.get().includedFragments[0].sourceUri == "recovery.md"
+
+  test "irrelevant tool schemas do not exhaust the generic history budget before selection":
+    let store = newAutonomousContextStore()
+    discard store.putContextSource("source", "RETENTION_DAYS: 400")
+    var request = store.contextRequest("RETENTION_DAYS", 2048, 128)
+    request.relevantToolNames = @["small"]
+    let small = Tool(name: "small", description: "small", schema: %*{
+      "type": "object", "properties": {}}, securityLevel: secStandard, permissions: {tpSafe},
+      action: proc(args: JsonNode): Future[string] {.async.} = return "ok")
+    let huge = Tool(name: "irrelevant", description: repeat("heavy schema description ", 2000),
+      schema: %*{"type": "object", "properties": {}}, securityLevel: secStandard,
+      permissions: {tpSafe}, action: proc(args: JsonNode): Future[string] {.async.} = return "ok")
+    var options = defaultGenerationOptions()
+    options.maxTokens = some(128)
+    let provider = SchemaCapturingContextProvider(options: options)
+    let agent = newAgent(provider = provider, tools = [small, huge],
+      config = AgentConfig(enableTracing: false, maxContextTokens: 2048))
+    let prepared = request.prepareContext(toolsSchema = agent.getEffectiveToolsSchema(), provider = provider)
+    check prepared.ok
+    agent.contextRequestFactory = proc(active: Agent): DecisionContextRequest = request
+    let reply = agent.runSync("RETENTION_DAYS")
+    check reply.status == rsCompleted
+    check provider.schemas.len == 1
+    if provider.schemas.len == 1:
+      check provider.schemas[0].len == 1
+      check provider.schemas[0][0]["function"]["name"].getStr() == "small"
+    check agent.lastContextManifest.isSome
+    if agent.lastContextManifest.isSome:
+      let manifest = agent.lastContextManifest.get()
+      check manifest.selectedToolNames == @["small"]
+      check manifest.omittedToolNames == @["irrelevant"]
+      check manifest.estimatedPromptTokens <= manifest.usableInputBudget
