@@ -1,0 +1,86 @@
+# Relevant context for an ordinary agent
+
+The context helpers reuse `ContextFragmentStore`, the targeted passage selector,
+`assembleDecisionContext`, the evidence ledger and the ordinary `ContextManifest`.
+They require neither Code Zero/Deep, a vector database, SQL nor a service.
+
+The ordinary agent path is `import nimagent` and `agent.useContext(sources, 2048)`.
+The main façade exposes the helpers and binding. The optional `nimagent/context`
+namespace exposes preparation/storage helpers without importing the agent runtime
+or provider adapters. Preparing a selection takes a few lines:
+
+```nim
+import nimagent
+let sources = newAutonomousContextStore()
+discard sources.putContextSource("handbook.md", "Title\nRETENTION_DAYS: 400\n")
+let request = sources.contextRequest("What is RETENTION_DAYS?", 2048)
+let prepared = request.prepareContext()
+doAssert prepared.ok
+```
+
+For an agent with its own tools/provider, bind the same store once:
+
+```nim
+# agent is an ordinary Agent created by newAgent(...).
+agent.useContext(sources, maxContextTokens = 2048)
+# let result = agent.runSync("What is RETENTION_DAYS?")
+```
+
+For `runSync`/`runResult`, the factory selects against the latest user request
+before every inference. The
+ordinary runtime retains conversation/tool pairs, reserves their budget, records
+its manifest and continues to dispatch tools through the existing controls. No
+new inference loop is introduced. A custom `contextRequestFactory` can refresh
+sources through authorized application readers before returning its request.
+
+A procedural policy can use the same ordinary `contextRequest` with
+`decideRequestDecisionContext`; explicit specialized decision contexts retain
+their own mandate and continuity. Binding is not a second procedural runtime.
+
+`prepared.messages` and `prepared.toolsSchema` are one inference snapshot.
+`prepared.manifest.includedFragments` gives source URI, content revision, selected
+line ranges, artifact reference and selection reason. `omittedFragments` gives
+omission reasons such as a superseded revision, forbidden scope or lack of budget.
+The manifest is persisted as the existing `srkContextManifest` record when a
+`Session` with storage is supplied to `prepareContext`.
+
+`putContextSource` derives the revision from the full SHA-256 of the supplied
+content. The URI is an identifier, not an instruction to fetch a URL or read a
+file. After an application or a registered workspace tool reads changed bytes,
+call `putContextSource` again. Each preparation searches the store's latest
+versions; there is no cached selected passage. Prior versions remain addressable
+and prior prepared messages/manifests are not rewritten. A supplied evidence
+ledger invalidates conclusions dependent on a changed revision using the existing
+store contract. A supplied session participates in summary invalidation too.
+
+`maxContextTokens` is the total configured window. The shared assembler subtracts
+an output reserve and budgets system/user messages, tool schemas, provenance and
+untrusted-data envelopes. The requested `reservedOutputTokens` defaults to 512.
+The effective reserve follows the existing SDK rule: explicit provider
+`options.maxTokens`, otherwise the request reserve, capped at one quarter of the
+window. Read `manifest.reservedOutputTokens` and `usableInputBudget` for the
+actual allocation. A preparation that cannot retain its indispensable context
+returns `ok = false`, an explicit failure code and no messages.
+
+The budget is **estimated input tokens**, not provider billing tokens. Without a
+provider the counter is `max(1, UTF-8 byte length div 4)` per non-empty text, with
+four fixed tokens per message. Tool schemas use the same counter over serialized
+JSON. A supplied provider supplies `countTokens`; the base provider uses the same
+byte heuristic. Tool calls and images have the common additional estimates.
+These estimates may undercount real model tokens; this recipe promises a bound
+under the documented counter, not an exact model tokenizer. The manifest records
+the final estimate of the actual prepared messages and selected schema.
+
+Pass `allowedScopes`, `forbiddenDataSubjects`, `ledger`, `session` and `toolsSchema`
+when needed. For advanced pins or observed relations, modify the returned ordinary
+`DecisionContextRequest` and use `prepareContext`; no separate request type or
+selection runtime is introduced. `request.conversation` can carry the existing
+`BuiltContext` when a host prepares history explicitly; the agent binding supplies
+that history and its manifest through the common runtime. A prepared JSON tool schema is detached from the
+caller's mutable JSON nodes.
+
+The fixture tests exercise a decisive line after line 130, unchanged snapshots
+while a simulated provider is pending, a source update and ledger invalidation,
+explicit omission reasons and budgets including schema/envelopes. The provider
+only captures bytes; this is not evidence of improved model reasoning or a user
+pilot. Installed consumer composition is qualified separately by mission Q.

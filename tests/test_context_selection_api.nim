@@ -1,0 +1,177 @@
+import std/[json, options, strutils, unittest]
+import nimagent
+import nimagent/context
+import nimagent/context/agent_binding
+
+type CapturingContextProvider = ref object of LLMProvider
+  captured: seq[Message]
+
+method generate(p: CapturingContextProvider, messages: seq[Message],
+                toolsSchema: JsonNode = nil, forceJson: bool = false): Future[Message] {.async.} =
+  await sleepAsync(1)
+  p.captured = messages
+  return assistantMsg("fixture response")
+
+type ToolRoundtripContextProvider = ref object of LLMProvider
+  captures: seq[seq[Message]]
+
+method generate(p: ToolRoundtripContextProvider, messages: seq[Message],
+                toolsSchema: JsonNode = nil, forceJson: bool = false): Future[Message] {.async.} =
+  p.captures.add(messages)
+  if p.captures.len == 1:
+    return assistantMsg("", @[ToolCall(id: "refresh-1", name: "refresh", arguments: "{}")])
+  return assistantMsg("retention verified")
+
+proc document(value: string): string =
+  for i in 1 .. 170:
+    result.add(if i == 132: "RETENTION_DAYS: " & value & "\n" else: "Unrelated operational paragraph " & $i & ".\n")
+
+proc prompt(outcome: DecisionContextOutcome): string =
+  for message in outcome.messages: result.add(message.content & "\n")
+
+suite "Public relevant context API":
+  test "late evidence, revisions and prepared snapshots use the shared store":
+    let store = newAutonomousContextStore()
+    let ledger = newEvidenceLedger()
+    let first = store.putContextSource("handbook.md", document("400"), ledger = ledger)
+    discard ledger.recordConclusion(EvidenceConclusion(
+      conclusionId: "retention", criterion: "value", statement: "Retention is 400 days",
+      status: csSupported, dependencies: @[EvidenceDependency(fragmentId: first.fragmentId,
+        sourceUri: first.sourceUri, requiredRevision: first.revision)]))
+    let request = store.contextRequest("What is RETENTION_DAYS?", 3072, ledger = ledger)
+    let before = request.prepareContext()
+    check before.ok
+    check "RETENTION_DAYS: 400" in before.prompt()
+    check before.manifest.includedFragments.len == 1
+    check before.manifest.includedFragments[0].startLine > 60
+    check before.manifest.includedFragments[0].revision == first.revision
+    let snapshot = before.prompt()
+    let manifest = $manifestToJson(before.manifest)
+    let provider = CapturingContextProvider()
+    let pending = provider.generate(before.messages)
+    let second = store.putContextSource("handbook.md", document("180"), ledger = ledger)
+    let after = request.prepareContext()
+    check after.ok
+    discard waitFor pending
+    check "RETENTION_DAYS: 400" in provider.captured[^1].content
+    check "RETENTION_DAYS: 180" notin provider.captured[^1].content
+    check "retention" in after.manifest.staleConclusionIds
+    check first.revision != second.revision
+    check "RETENTION_DAYS: 180" in after.prompt()
+    check "RETENTION_DAYS: 400" notin after.prompt()
+    check after.manifest.includedFragments[0].revision == second.revision
+    check before.prompt() == snapshot
+    check $manifestToJson(before.manifest) == manifest
+    let historical = store.getFragment(first.fragmentId, revision = first.revision, allowedScopes = @["context"])
+    check historical.status == frsOk
+    check "RETENTION_DAYS: 400" in historical.content
+
+  test "budget accounts for messages, envelopes and selected tool schemas":
+    let store = newAutonomousContextStore()
+    for i in 0 .. 6:
+      discard store.putContextSource("source-" & $i, document($(400 + i)))
+    let schema = %*[{"type": "function", "function": {"name": "inspect", "description": "Inspect a source", "parameters": {"type": "object"}}}]
+    let prepared = store.contextRequest("RETENTION_DAYS", 2048, 256).prepareContext(toolsSchema = schema)
+    check prepared.ok
+    var actualEstimate = estimateTextTokens(nil, $prepared.toolsSchema)
+    for message in prepared.messages:
+      actualEstimate += estimateMessageTokens(nil, message)
+    check prepared.manifest.estimatedPromptTokens == actualEstimate
+    check actualEstimate <= prepared.manifest.usableInputBudget
+    check prepared.manifest.estimatedPromptTokens + prepared.manifest.reservedOutputTokens <= prepared.manifest.maxContextTokens
+    check prepared.manifest.toolsSchemaTokens > 0
+    check prepared.manifest.includedFragments.len > 0
+    check prepared.manifest.omittedFragments.len > 0
+    for omission in prepared.manifest.omittedFragments:
+      check omission.omissionReason.len > 0
+    schema[0]["function"]["name"] = %"changed_after_preparation"
+    check prepared.toolsSchema[0]["function"]["name"].getStr() == "inspect"
+
+  test "authorization, explicit failure and invalid inputs remain inspectable":
+    let store = newAutonomousContextStore()
+    discard store.putContextSource("public", "RETENTION_DAYS: 400")
+    discard store.putContextSource("unrelated", "Meal service opens at noon.")
+    discard store.putContextSource("private", "PRIVATE_WITNESS RETENTION_DAYS: 999", scope = "private")
+    discard store.putContextSource("subject", "SUBJECT_WITNESS RETENTION_DAYS: 888", dataSubject = "restricted")
+    let prepared = store.contextRequest("RETENTION_DAYS", 2048, forbiddenDataSubjects = @["restricted"]).prepareContext()
+    check prepared.ok
+    check "PRIVATE_WITNESS" notin prepared.prompt()
+    check "SUBJECT_WITNESS" notin prepared.prompt()
+    check prepared.manifest.includedFragments.len == 1
+    var explainedIrrelevance = false
+    for omission in prepared.manifest.omittedFragments:
+      if omission.sourceUri == "unrelated":
+        check omission.omissionReason == "not_selected_by_query_or_limit"
+        explainedIrrelevance = true
+    check explainedIrrelevance
+    let tiny = store.contextRequest("RETENTION_DAYS", 64, 8).prepareContext()
+    check not tiny.ok
+    check tiny.messages.len == 0
+    check tiny.failureCode == IndispensableBudgetExceededCode
+    check tiny.manifest.budgetFailureCode == tiny.failureCode
+    expect ValueError: discard store.contextRequest("x", 0)
+    expect ValueError: discard store.contextRequest("x", 128, 128)
+
+  test "serialized section overhead cannot silently exceed a boundary budget":
+    let store = newAutonomousContextStore()
+    for n in 1 .. 7:
+      var content = ""
+      for i in 1 .. 170:
+        content.add(if i == 132: "RETENTION_DAYS: " & $n & "\n" else: "paragraph unrelated enough " & $i & "\n")
+      discard store.putContextSource($n, content)
+    let prepared = store.contextRequest("RETENTION_DAYS", 1020, 256).prepareContext()
+    if prepared.ok:
+      check prepared.manifest.estimatedPromptTokens <= prepared.manifest.usableInputBudget
+    else:
+      check prepared.messages.len == 0
+      check prepared.failureCode.len > 0
+
+  test "ordinary agent refreshes context across a tool roundtrip and preserves history":
+    let store = newAutonomousContextStore()
+    let original = store.putContextSource("handbook.md", document("400"))
+    var refreshes = 0
+    let refresh = Tool(name: "refresh", description: "Refresh the authorized source",
+      schema: %*{"type": "object", "properties": {}},
+      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork},
+      action: proc(args: JsonNode): Future[string] {.async.} =
+        inc refreshes
+        discard store.putContextSource("handbook.md", document("180"))
+        return "source refreshed")
+    var options = defaultGenerationOptions()
+    options.maxTokens = some(256)
+    let provider = ToolRoundtripContextProvider(options: options)
+    let agent = newAgent(provider = provider, tools = [refresh],
+      config = AgentConfig(enableTracing: false, maxContextTokens: 4096))
+    agent.useContext(store, 3072, 256)
+    let reply = agent.runSync("What is RETENTION_DAYS? Refresh before concluding.")
+    check reply.status == rsCompleted
+    check refreshes == 1
+    check provider.captures.len == 2
+    var before = ""
+    var after = ""
+    for message in provider.captures[0]: before.add(message.content & "\n")
+    for message in provider.captures[1]: after.add(message.content & "\n")
+    check "RETENTION_DAYS: 400" in before
+    check "RETENTION_DAYS: 180" notin before
+    check "RETENTION_DAYS: 180" in after
+    check "RETENTION_DAYS: 400" notin after
+    var toolReplyKept = false
+    for message in provider.captures[1]:
+      if message.role == Role.Tool and message.toolCallId == "refresh-1":
+        check message.content == "source refreshed"
+        toolReplyKept = true
+    check toolReplyKept
+    check agent.lastContextManifest.isSome
+    check agent.lastContextManifest.get().selectedMessageIds.len > 0
+    check agent.lastContextManifest.get().estimatedPromptTokens <=
+      agent.lastContextManifest.get().usableInputBudget
+    let manifests = agent.storage.listRecords({srkContextManifest})
+    check manifests.len == 2 # Only final requests, not intermediate history projections.
+    check manifests[0].payload["includedFragments"][0]["revision"].getStr() == original.revision
+    check manifests[1].payload["includedFragments"][0]["revision"].getStr() != original.revision
+    discard store.putContextSource("recovery.md", "RTO_SECONDS: 45")
+    let nextReply = agent.runSync("What is RTO_SECONDS?")
+    check nextReply.status == rsCompleted
+    check provider.captures.len == 3
+    check agent.lastContextManifest.get().includedFragments.len == 1
+    check agent.lastContextManifest.get().includedFragments[0].sourceUri == "recovery.md"
