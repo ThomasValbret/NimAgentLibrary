@@ -7,6 +7,7 @@ type FixtureProvider = ref object of LLMProvider
   tool: string
   delayMs: int
   fail: bool
+  truncated: bool
   calls: int
   captures: seq[string]
   starts: ref seq[string]
@@ -24,7 +25,8 @@ method generate(p: FixtureProvider, messages: seq[Message], toolsSchema: JsonNod
   if p.tool.len > 0 and p.calls == 1:
     return assistantMsg("", @[ToolCall(id: p.label & "-read", name: p.tool, arguments: "{}")],
       usage = TokenUsage(totalTokens: 3, isReported: true))
-  return assistantMsg(p.label & " verified", usage = TokenUsage(totalTokens: 3, isReported: true))
+  result = assistantMsg(p.label & " verified", usage = TokenUsage(totalTokens: 3, isReported: true))
+  if p.truncated: result.finishReason = "length"
 
 proc provider(label: string, tool = "", delayMs = 0, fail = false): FixtureProvider =
   var opts = defaultGenerationOptions()
@@ -55,6 +57,15 @@ proc spec(id: string, fixture: FixtureProvider, tools: seq[string] = @[],
     maxInferences: inferences, maxPosts: inferences,
     maxToolCalls: tools.len, maxSteps: inferences, timeoutMs: timeoutMs)
 
+proc completedChild(dir: string) =
+  let backend = newFileStorageBackend(dir, "completed-parent")
+  let p = parent(storage = backend)
+  let d = newDelegator(p, 2)
+  let h = d.startDelegation("done", [spec("saved", provider("saved"))])
+  let result = waitFor h.awaitStopped()
+  doAssert result.status == rsCompleted
+  backend.close()
+
 proc interruptedChild(dir: string) =
   let store = newFileStorageBackend(dir, "durable-parent")
   var count: ref int
@@ -72,6 +83,8 @@ proc interruptedChild(dir: string) =
 
 if paramCount() == 2 and paramStr(1) == "--interrupt":
   interruptedChild(paramStr(2))
+elif paramCount() == 2 and paramStr(1) == "--complete":
+  completedChild(paramStr(2))
 else:
   suite "Bounded optional delegation":
     test "two children progress concurrently with isolated contexts and shared finite ceilings":
@@ -126,6 +139,13 @@ else:
       check result.children[1].id == "bad"
       check p.session.providerSends.reservedCount == 2
       expect ValueError: discard newDelegator(parent(), 1).resumeDelegation("failure")
+      let partial = provider("partial")
+      partial.truncated = true
+      let p2 = parent()
+      let h2 = newDelegator(p2, 2).startDelegation("partial", [spec("partial", partial)])
+      let partialResult = waitFor h2.awaitStopped()
+      check partialResult.status == rsPartial
+      check partialResult.children[0].outcome.status == rsPartial
 
     test "write tools, missing tools and a third child cannot widen permission":
       var effects: ref int
@@ -146,6 +166,16 @@ else:
       check effects[] == 0
       check rogue.calls == 2
       check "does not exist" in rogue.captures[1]
+      let guarded = parent(@[readTool("readGuarded", effects)])
+      guarded.mandateRequired = true
+      guarded.mandateCheck = proc(active: Agent, name: string, args: JsonNode): MandateCheckResult =
+        denyMandate(msTool, "parent_scope_denied", name, "Parent refused this source scope")
+      let guardedProvider = provider("guarded", "readGuarded")
+      let guardedHandle = newDelegator(guarded, 2).startDelegation("parent-guard",
+        [spec("guarded", guardedProvider, @["readGuarded"], 2)])
+      discard waitFor guardedHandle.awaitStopped()
+      check effects[] == 0
+      check "parent_scope_denied" in guardedProvider.captures[1]
 
     test "deadline requests cancellation before any late tool and confirms only after drain":
       var effects: ref int
@@ -165,6 +195,24 @@ else:
       check effects[] == 0
       check slow.calls == 1
       check p.session.providerSends.reservedCount == 2 # No refund for unused/unknown work.
+      var readStarted, readFinished: ref int
+      new(readStarted); new(readFinished)
+      var activeRead = readTool("inflightRead", readStarted)
+      activeRead.action = proc(args: JsonNode): Future[string] {.async.} =
+        inc readStarted[]
+        await sleepAsync(80)
+        inc readFinished[]
+        return "read finished"
+      let p2 = parent(@[activeRead])
+      let h2 = newDelegator(p2, 2).startDelegation("active-read",
+        [spec("active", provider("active", "inflightRead"), @["inflightRead"], 2, timeoutMs = 10)])
+      let requested = waitFor h2.awaitDelegation()
+      check requested.children[0].control == dcCancellationRequested
+      check readStarted[] == 1 and readFinished[] == 0
+      let confirmed = waitFor h2.awaitStopped()
+      check confirmed.children[0].control == dcStoppedConfirmed
+      check readFinished[] == 1
+      check confirmed.children[0].outcome.status == rsSuspended
 
     test "concurrent launches cannot spend the same parent reservation":
       let p = parent(sends = 3, posts = 3)
@@ -201,3 +249,19 @@ else:
       check p.session.providerSends.reservedCount == before
       check before == 2
       backend.close()
+      let completion = startProcess(getAppFilename(), args = @["--complete", directory], options = {poUsePath, poStdErrToStdOut})
+      check completion.waitForExit(10_000) == 0
+      completion.close()
+      let completeBackend = newFileStorageBackend(directory, "completed-parent")
+      let completeParent = parent(storage = completeBackend)
+      let recovered = newDelegator(completeParent, 2).resumeDelegation("done").snapshot()
+      check recovered.status == rsCompleted
+      check recovered.children[0].outcome.text == "saved verified"
+      check recovered.children[0].outcome.usage.isReported
+      check recovered.children[0].context.get().includedFragments[0].sourceUri == "saved.md"
+      check completeParent.session.providerSends.reservedCount == 1
+      let childBackend = newFileStorageBackend(directory, recovered.children[0].sessionId)
+      let childReopened = parent(storage = childBackend)
+      expect ValueError: discard newDelegator(childReopened, 1)
+      childBackend.close()
+      completeBackend.close()
