@@ -1,0 +1,374 @@
+## Reusable, opt-in working tools on the shared Code Zero execution boundaries.
+## A bound Session owns all artifacts. No agent runtime or demonstration is imported.
+import std/[os, strutils, options, json, monotimes, unicode]
+import ../utils/async_compat
+import ../messages
+import ../core/[workspace, procedure]
+import ../memory/session
+import ../storage/backend
+import ./registry
+import ./permissions
+import ../codezero/[types, fingerprint, patch_guard, runner, access]
+
+export CodeZeroMandate, ApprovedCommandSpec, ApprovedCommandRole
+
+const
+  WorkReadToolName* = "workRead"
+  WorkSearchToolName* = "workSearch"
+  WorkEditToolName* = "workEdit"
+  WorkCommandToolName* = "workCommand"
+
+type
+  WorkToolLimits* = object
+    maxReadBytes*: int = 4096
+    maxReadLines*: int = 80
+    maxFileBytes*: int = 1048576
+    maxSearchFiles*: int = 100
+    maxSearchResults*: int = 25
+    maxInlineOutputBytes*: int = 1024
+    maxCommandOutputBytes*: int = 1048576
+    allowHidden*: bool = false
+
+  WorkToolState = ref object
+    mandate: CodeZeroMandate
+    session: Session
+    limits: WorkToolLimits
+    workspace: WorkspaceConfig
+    clock: CodeZeroClockProc
+    sequence: int
+    runId: string
+
+proc defaultWorkToolLimits*(): WorkToolLimits = WorkToolLimits()
+
+proc approvedCommand*(
+  commandId, executable: string,
+  args: seq[string] = @[],
+  workingDir: string = ".",
+  timeoutMs: int = 30_000,
+  envAllowlist: seq[string] = @[]
+): ApprovedCommandSpec =
+  ## Host-provided argv declaration. The model chooses its id, never edits argv/cwd/timeout.
+  ApprovedCommandSpec(commandId: commandId, executable: executable, args: args,
+    workingDirRel: workingDir, timeoutMs: timeoutMs, envAllowlist: envAllowlist,
+    role: acrReproduceTargeted)
+
+proc timestamp(state: WorkToolState): int64 =
+  if state.clock != nil: state.clock() else: nowUnixMs()
+
+proc failure(code, message: string, status: string = "denied"): JsonNode =
+  %*{"status": status, "code": code, "message": message, "artifactId": "",
+    "stdout": "", "stderr": "", "exitCode": -1}
+
+proc verifyActive(state: WorkToolState) =
+  let mandate = state.mandate
+  if mandate.expiresAtMs > 0 and state.timestamp() > mandate.expiresAtMs:
+    raise newException(CodeZeroMandateExpiredError, "Work mandate expired before tool invocation.")
+  let expected = resolveCanonicalGitCommonDir(mandate.repoPath)
+  let actual = resolveCanonicalGitCommonDir(mandate.worktreePath)
+  if expected.len == 0 or actual != expected:
+    raise newException(CodeZeroMandateConfigError, "Worktree repository identity changed.")
+  let head = runGit(mandate.worktreePath, ["rev-parse", "--verify", "HEAD^{commit}"])
+  if head.launchFailed or head.timedOut or head.exitCode != 0 or
+     head.output.strip().toLowerAscii() != mandate.baseCommit.toLowerAscii():
+    raise newException(CodeZeroMandateConfigError, "Worktree HEAD differs from the bound base commit.")
+
+proc readablePath(state: WorkToolState, raw: string): string =
+  let check = validateWorkspacePath(state.workspace, raw)
+  if not check.isValid:
+    raise newException(CodeZeroMandateConfigError, check.error)
+  if raw.find({'\n', '\r', '\t', '"'}) >= 0:
+    raise newException(CodeZeroMandateConfigError, "Control/quoted characters in paths are unsupported.")
+  let allowed = isRepoPathReadable(state.mandate, raw)
+  if not allowed.allowed:
+    raise newException(CodeZeroMandateConfigError, allowed.reason)
+  normalizeRepoRelPath(raw)
+
+proc boundedFile(state: WorkToolState, rel: string): string =
+  ## Cap IO/heap even if a non-cooperating writer grows a file during this read.
+  var f: File
+  if not open(f, state.mandate.worktreePath / rel, fmRead):
+    raise newException(IOError, "Cannot open authorized file.")
+  defer: f.close()
+  result = newString(state.limits.maxFileBytes + 1)
+  let n = f.readBuffer(addr result[0], result.len)
+  if n > state.limits.maxFileBytes:
+    raise newException(ValueError, "File exceeds maxFileBytes; no partial revision is advertised.")
+  result.setLen(n)
+  if '\0' in result or validateUtf8(result) >= 0:
+    raise newException(ValueError, "Working tools accept UTF-8 text files without NUL bytes.")
+
+proc utf8Prefix(text: string, maxBytes: int): string =
+  if text.len <= maxBytes: return text
+  var n = max(0, maxBytes)
+  while n > 0 and (ord(text[n]) and 0xC0) == 0x80: dec n
+  text[0 ..< n]
+
+proc sourceLines(text: string): seq[string] =
+  if text.len == 0: return @[]
+  result = text.split('\n')
+  if text.endsWith("\n"): result.setLen(result.len - 1)
+
+proc readResult(state: WorkToolState, args: JsonNode): JsonNode =
+  state.verifyActive()
+  let rel = state.readablePath(args["path"].getStr())
+  let text = state.boundedFile(rel)
+  let revision = sha256Hex(text)
+  let start = max(1, args{"startLine"}.getInt(1))
+  let maxLines = clamp(args{"maxLines"}.getInt(state.limits.maxReadLines), 1, state.limits.maxReadLines)
+  let maxBytes = clamp(args{"maxBytes"}.getInt(state.limits.maxReadBytes), 1, state.limits.maxReadBytes)
+  let lines = sourceLines(text)
+  var content = ""
+  var returnedLines = 0
+  for idx in start - 1 ..< min(lines.len, start - 1 + maxLines):
+    let prefix = if returnedLines == 0: "" else: "\n"
+    let line = prefix & lines[idx]
+    let room = maxBytes - content.len
+    if line.len > room:
+      content.add(utf8Prefix(line, room))
+      break
+    content.add(line)
+    inc returnedLines
+  result = %*{"status": "ok", "path": rel, "revision": revision,
+    "content": content, "returnedBytes": content.len, "startLine": start,
+    "returnedLines": returnedLines, "totalLines": lines.len,
+    "truncated": start - 1 + returnedLines < lines.len, "artifactId": ""}
+
+proc searchResult(state: WorkToolState, args: JsonNode): JsonNode =
+  state.verifyActive()
+  let query = args["query"].getStr()
+  if query.len == 0 or query.len > state.limits.maxReadBytes:
+    return failure("invalid_query", "query must be non-empty and fit maxReadBytes.")
+  let maxHits = clamp(args{"maxResults"}.getInt(state.limits.maxSearchResults), 1, state.limits.maxSearchResults)
+  let paths = enumerateAuthorizedTrackedFiles(state.mandate)
+  var hits = newJArray()
+  var examined = 0
+  var skipped = 0
+  var usedBytes = 0
+  var truncated = false
+  let needle = query.toLowerAscii()
+  for rel in paths.modifiable & paths.readableOnly:
+    if examined >= state.limits.maxSearchFiles or hits.len >= maxHits:
+      truncated = true
+      break
+    inc examined
+    try:
+      discard state.readablePath(rel)
+      let text = state.boundedFile(rel)
+      let revision = sha256Hex(text)
+      for idx, line in sourceLines(text):
+        if needle notin line.toLowerAscii(): continue
+        let snippet = utf8Prefix(line, min(180, state.limits.maxReadBytes - usedBytes))
+        if snippet.len == 0 and line.len > 0:
+          truncated = true
+          break
+        hits.add(%*{"path": rel, "line": idx + 1, "revision": revision, "snippet": snippet})
+        usedBytes += snippet.len
+        if hits.len >= maxHits or usedBytes >= state.limits.maxReadBytes:
+          truncated = true
+          break
+    except ValueError:
+      inc skipped
+    except CodeZeroMandateConfigError:
+      inc skipped
+    if usedBytes >= state.limits.maxReadBytes: break
+  %*{"status": "ok", "hits": hits, "hitCount": hits.len,
+    "filesExamined": examined, "filesSkipped": skipped,
+    "snippetBytes": usedBytes, "truncated": truncated, "artifactId": ""}
+
+proc wholeFilePatch(path, oldText, newText: string): string =
+  let before = sourceLines(oldText)
+  let after = sourceLines(newText)
+  result = "diff --git a/" & path & " b/" & path & "\n--- a/" & path & "\n+++ b/" & path & "\n@@ -" &
+    (if before.len == 0: "0,0" else: "1," & $before.len) & " +" &
+    (if after.len == 0: "0,0" else: "1," & $after.len) & " @@\n"
+  for line in before: result.add("-" & line & "\n")
+  if oldText.len > 0 and not oldText.endsWith("\n"): result.add("\\ No newline at end of file\n")
+  for line in after: result.add("+" & line & "\n")
+  if newText.len > 0 and not newText.endsWith("\n"): result.add("\\ No newline at end of file\n")
+
+proc storeArtifact(state: WorkToolState, toolName, raw, status: string, exitCode = none(int)): string =
+  inc state.sequence
+  let meta = state.session.storage.putArtifact(state.session.sessionId, state.runId,
+    "work_" & $state.sequence, toolName, raw, status, exitCode)
+  state.session.registerArtifact(meta.artifactId)
+  meta.artifactId
+
+proc editResult(state: WorkToolState, args: JsonNode): JsonNode =
+  withWorktreeExclusiveLock(worktreeLockPath(state.mandate)):
+    state.verifyActive()
+    let rel = state.readablePath(args["path"].getStr())
+    if not isRepoPathModifiable(state.mandate, rel):
+      return failure("read_only_path", "The path is not explicitly modifiable.")
+    let text = state.boundedFile(rel)
+    let actual = sha256Hex(text)
+    if args["expectedRevision"].getStr() != actual:
+      result = failure("stale_revision", "Expected revision differs from the current file; no edit applied.", "stale_revision")
+      result["actualRevision"] = %actual
+      return
+    let oldText = args["oldText"].getStr()
+    let replacement = args["newText"].getStr()
+    let at = text.find(oldText)
+    if oldText.len == 0 or at < 0 or text.find(oldText, at + 1) >= 0:
+      return failure("ambiguous_edit", "oldText must occur exactly once.", "invalid_edit")
+    if replacement.len > state.limits.maxFileBytes:
+      return failure("edit_limit", "newText exceeds maxFileBytes.", "limit_exceeded")
+    let next = text[0 ..< at] & replacement & text[at + oldText.len ..< text.len]
+    if next.len > state.limits.maxFileBytes or '\0' in next or validateUtf8(next) >= 0:
+      return failure("edit_limit", "Edited UTF-8 file must fit maxFileBytes and contain no NUL.", "limit_exceeded")
+    if next == text: return %*{"status": "ok", "applied": false, "revision": actual, "artifactId": ""}
+    let snapshot = computeWorktreeSnapshot(state.mandate)
+    if snapshot.status notin {wasCleanAtBase, wasAuthorizedModified}:
+      return failure("invalid_worktree_state", snapshot.reason)
+    let patch = wholeFilePatch(rel, text, next)
+    let inspection = inspectUnifiedPatch(patch, state.mandate.worktreePath,
+      state.mandate.baseCommit, state.mandate.modifiableFiles)
+    if inspection.verdict != pvkValid: return failure(inspection.code, inspection.reason, "invalid_edit")
+    let applicability = checkPatchApplicabilityOnWorktree(patch, state.mandate.worktreePath)
+    if not applicability.applicable: return failure("patch_unapplicable", applicability.reason, "invalid_edit")
+    let proof = %*{"path": rel, "expectedRevision": actual, "newRevision": sha256Hex(next),
+      "patch": patch, "patchSha256": inspection.patchSha256,
+      "preSourceFingerprint": snapshot.sourceFingerprint}
+    # Persist intent before mutation; a crash is left indeterminate by shared dispatch.
+    let intentId = state.storeArtifact(WorkEditToolName, $proof, "prepared")
+    state.verifyActive()
+    if sha256Hex(state.boundedFile(rel)) != actual:
+      return failure("stale_revision", "File changed before application; no edit applied.", "stale_revision")
+    let applied = runGit(state.mandate.worktreePath,
+      ["apply", "--whitespace=nowarn", "-"], stdinData = patch)
+    if applied.launchFailed or applied.timedOut or applied.exitCode != 0:
+      return failure("apply_failed", applied.output, "failed")
+    let post = computeWorktreeSnapshot(state.mandate)
+    if post.status notin {wasCleanAtBase, wasAuthorizedModified} or sha256Hex(state.boundedFile(rel)) != sha256Hex(next):
+      return failure("post_edit_drift", "Actual state diverges from the checked edit; reconcile before retrying.", "indeterminate")
+    result = %*{"status": "ok", "applied": true, "path": rel, "previousRevision": actual,
+      "revision": sha256Hex(next), "artifactId": "", "intentArtifactId": intentId,
+      "preSourceFingerprint": snapshot.sourceFingerprint,
+      "postSourceFingerprint": post.sourceFingerprint}
+    let completionId = state.storeArtifact(WorkEditToolName, $result, "ok")
+    result["artifactId"] = %completionId
+    return
+
+proc commandResult(state: WorkToolState, args: JsonNode): JsonNode =
+  state.verifyActive()
+  let id = args["commandId"].getStr()
+  if findApprovedCommand(state.mandate, id).isNone:
+    return failure("command_not_approved", "Only host-declared command ids can be executed.")
+  let outcome = executeApprovedCommand(state.mandate, id, state.clock,
+    separateOutput = true, maxOutputBytes = state.limits.maxCommandOutputBytes)
+  let status =
+    if outcome.launchFailed: "launch_failed"
+    elif not outcome.worktreeExclusiveVerified: "indeterminate"
+    elif outcome.outputLimitExceeded: "output_limit"
+    elif outcome.timedOut: "timed_out"
+    elif outcome.exitCode == 0: "ok"
+    else: "failed"
+  result = %*{"status": status, "commandId": id, "exitCode": outcome.exitCode,
+    "stdout": outcome.stdout, "stderr": outcome.stderr, "durationMs": outcome.durationMs,
+    "stdoutBytes": outcome.stdoutBytes, "stderrBytes": outcome.stderrBytes,
+    "outputLimitExceeded": outcome.outputLimitExceeded, "timedOut": outcome.timedOut,
+    "launchFailed": outcome.launchFailed, "message": outcome.launchError,
+    "worktreeExclusiveVerified": outcome.worktreeExclusiveVerified, "artifactId": "",
+    "preSourceFingerprint": outcome.preSourceFingerprint, "postSourceFingerprint": outcome.postSourceFingerprint}
+  let artifactId = state.storeArtifact(WorkCommandToolName, $result, status, some(outcome.exitCode))
+  result["artifactId"] = %artifactId
+  let budget = state.limits.maxInlineOutputBytes
+  let outPreview = utf8Prefix(outcome.stdout, min(outcome.stdout.len, budget))
+  let errPreview = utf8Prefix(outcome.stderr, max(0, budget - outPreview.len))
+  result["stdout"] = %outPreview
+  result["stderr"] = %errPreview
+  result["inlineTruncated"] = %(outPreview.len < outcome.stdout.len or errPreview.len < outcome.stderr.len)
+
+proc newWorkTools*(mandate: CodeZeroMandate, session: Session,
+  limits: WorkToolLimits = defaultWorkToolLimits(), clock: CodeZeroClockProc = nil): seq[Tool] =
+  ## Low-level overload for an already defined Code Zero mandate, without its application.
+  if session == nil or session.storage == nil:
+    raise newException(ValueError, "Working tools require a Session with StorageBackend.")
+  if limits.maxReadBytes <= 0 or limits.maxReadLines <= 0 or limits.maxFileBytes <= 0 or
+     limits.maxFileBytes > high(int) - 1 or limits.maxSearchFiles <= 0 or limits.maxSearchResults <= 0 or
+     limits.maxInlineOutputBytes <= 0 or limits.maxCommandOutputBytes <= 0:
+    raise newException(ValueError, "All working-tool limits must be positive.")
+  if mandate.mandateId.len == 0 or mandate.baseCommit.len == 0 or
+     mandate.repoPath.len == 0 or mandate.worktreePath.len == 0 or
+     mandate.buildRootPath.len == 0 or mandate.runDir.len == 0:
+    raise newException(ValueError, "Work mandate requires identity, base and absolute resource paths.")
+  if not isAbsolute(mandate.repoPath) or not isAbsolute(mandate.worktreePath) or
+     not isAbsolute(mandate.buildRootPath) or not isAbsolute(mandate.runDir):
+    raise newException(ValueError, "Work mandate resource paths must be absolute.")
+  let canonicalWorktree = resolveSafeRealPath(mandate.worktreePath)
+  if isSubpathOf(resolveSafeRealPath(mandate.buildRootPath), canonicalWorktree) or
+     isSubpathOf(resolveSafeRealPath(mandate.runDir), canonicalWorktree):
+    raise newException(ValueError, "Working-tool state directories must be outside the source worktree.")
+  for path in mandate.modifiableFiles & mandate.readableFiles:
+    if path.len == 0 or hasUnsafeRepoRelSegments(path):
+      raise newException(ValueError, "Unsafe mandate file path.")
+  for path in mandate.readablePrefixes:
+    if path.len == 0 or (path != "." and hasUnsafeRepoRelSegments(path)):
+      raise newException(ValueError, "Unsafe mandate prefix.")
+  var ids: seq[string]
+  for cmd in mandate.approvedCommands:
+    if cmd.commandId.len == 0 or cmd.commandId in ids or cmd.executable.len == 0 or cmd.timeoutMs <= 0:
+      raise newException(ValueError, "Approved commands need unique ids, executable and positive timeout.")
+    ids.add(cmd.commandId)
+  var ws = defaultWorkspaceConfig(mandate.worktreePath)
+  ws.allowHidden = limits.allowHidden
+  ws.maxReadBytes = limits.maxFileBytes
+  ws.maxWriteBytes = limits.maxFileBytes
+  let state = WorkToolState(mandate: mandateFromJson(toJson(mandate)), session: session,
+    limits: limits, workspace: ws, clock: clock,
+    runId: "work_" & $getCurrentProcessId() & "_" & $getMonoTime().ticks)
+  state.verifyActive()
+  # Re-register only references previously published by these tools in this session's history.
+  for entry in session.entries:
+    if entry.message.role != Role.Tool or entry.message.toolName notin [WorkCommandToolName, WorkEditToolName]: continue
+    try:
+      let published = parseJson(entry.message.content)
+      for key in ["artifactId", "intentArtifactId"]:
+        let id = published{key}.getStr("")
+        let meta = session.storage.getArtifactMeta(id)
+        if meta.isSome and meta.get().sessionId == session.sessionId and meta.get().toolName == entry.message.toolName:
+          session.registerArtifact(id)
+    except CatchableError: discard
+  let pathProp = %*{"type": "string"}
+  let integerProp = %*{"type": "integer", "minimum": 1}
+  proc guarded(action: proc(args: JsonNode): JsonNode {.closure.}): ToolAction =
+    result = proc(args: JsonNode): Future[string] {.async.} =
+      try: return $action(args)
+      except CodeZeroMandateConfigError as e: return $failure("mandate_denied", e.msg)
+      except WorktreeLockError as e: return $failure("worktree_locked", e.msg)
+      except ValueError as e: return $failure("limit_or_text_profile", e.msg, "limit_exceeded")
+      except IOError as e: return $failure("io_error", e.msg, "failed")
+  result = @[
+    Tool(name: WorkReadToolName, description: "Read bounded UTF-8 text from an authorized tracked file, including its current SHA-256 revision.",
+      schema: %*{"type": "object", "additionalProperties": false, "properties": {"path": pathProp,
+        "startLine": integerProp, "maxLines": integerProp, "maxBytes": integerProp}, "required": ["path"]},
+      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.readResult(a))),
+    Tool(name: WorkSearchToolName, description: "Search authorized tracked UTF-8 files with file/result/content byte bounds.",
+      schema: %*{"type": "object", "additionalProperties": false, "properties": {"query": pathProp,
+        "maxResults": integerProp}, "required": ["query"]},
+      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.searchResult(a))),
+    Tool(name: WorkEditToolName, description: "Replace exactly one occurrence in a tracked modifiable file only when expectedRevision still matches; shared patch guard and lock apply.",
+      schema: %*{"type": "object", "additionalProperties": false, "properties": {"path": pathProp,
+        "expectedRevision": pathProp, "oldText": pathProp, "newText": pathProp},
+        "required": ["path", "expectedRevision", "oldText", "newText"]},
+      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.editResult(a))),
+    Tool(name: WorkCommandToolName, description: "Execute one host-approved structured argv command with its fixed cwd/timeout, sanitized environment, bounded separate streams and session artifact.",
+      schema: %*{"type": "object", "additionalProperties": false, "properties": {"commandId": pathProp}, "required": ["commandId"]},
+      securityLevel: secStandard, permissions: {tpSafe, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.commandResult(a)))
+  ]
+
+proc newWorkTools*(root: string, session: Session,
+  modifiableFiles: seq[string] = @[], readableFiles: seq[string] = @[],
+  readablePrefixes: seq[string] = @["."], commands: seq[ApprovedCommandSpec] = @[],
+  stateDir: string = "", limits: WorkToolLimits = defaultWorkToolLimits()): seq[Tool] =
+  ## Binds the current Git HEAD; execution/edits still require a valid shared worktree snapshot.
+  let worktree = absolutePath(root)
+  let head = runGit(worktree, ["rev-parse", "--verify", "HEAD^{commit}"])
+  if head.launchFailed or head.timedOut or head.exitCode != 0:
+    raise newException(ValueError, "Working tools require an existing Git checkout.")
+  let stateRoot = if stateDir.len > 0: absolutePath(stateDir)
+    else: getTempDir() / ("nimagent_work_" & $getCurrentProcessId() & "_" & $getMonoTime().ticks)
+  let mandate = CodeZeroMandate(mandateId: "work_tools", repoPath: worktree,
+    worktreePath: worktree, baseCommit: head.output.strip(), buildRootPath: stateRoot / "build",
+    runDir: stateRoot / "run", modifiableFiles: modifiableFiles,
+    readableFiles: readableFiles, readablePrefixes: readablePrefixes, approvedCommands: commands)
+  newWorkTools(mandate, session, limits)

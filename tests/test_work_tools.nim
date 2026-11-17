@@ -1,0 +1,146 @@
+## Acceptance of reusable work tools through the shared dispatch, without Code Zero apps.
+import std/[os, strutils, json, options, unittest, osproc]
+import nimagent
+import nimagent/worktools
+
+let root = getTempDir() / ("work_tools_F1_" & $getCurrentProcessId())
+createDir(root)
+let repo = root / "repo"
+createDir(repo)
+writeFile(repo / "sample.txt", "first line\nNEEDLE_VALUE: 42\nlast line\n")
+writeFile(repo / "readonly.txt", "readable, never writable\n")
+writeFile(repo / "private.txt", "not in narrow read mandate\n")
+writeFile(repo / "big.txt", repeat("x", 1280))
+writeFile(repo / "emit.py", """import os, sys, time
+mode = sys.argv[1]
+if mode == 'ok':
+    sys.stdout.write('OUT\\n'); sys.stdout.flush()
+    sys.stderr.write('ERR\\n'); sys.stderr.flush()
+elif mode == 'fail':
+    sys.stderr.write('failure witness\\n'); sys.exit(7)
+elif mode == 'large':
+    sys.stdout.write('a' * 1500); sys.stderr.write('b' * 1500)
+elif mode == 'limit':
+    while True: os.write(1, b'z' * 4096)
+elif mode == 'drift':
+    open('sample.txt', 'w').write('command changed tracked source\n')
+elif mode == 'timeout':
+    print('before timeout', flush=True)
+    time.sleep(30)
+""")
+for args in [@["init", "-q"], @["config", "user.name", "F1 fixture"],
+             @["config", "user.email", "fixture@example.invalid"], @["add", "."],
+             @["commit", "-q", "-m", "fixture"]]:
+  # Test fixture setup only, argv through Python avoids shell interpolation of paths.
+  var pythonArgs = @[
+    "-c", "import subprocess,sys; subprocess.run(['git','-C',sys.argv[1],*sys.argv[2:]],check=True)", repo]
+  pythonArgs.add(args)
+  # Host setup uses the same executable/argv invocation helper exposed by stdlib.
+  let p = startProcess("python3", args = pythonArgs, options = {poUsePath})
+  doAssert p.waitForExit() == 0
+  p.close()
+
+let session = newSession(sessionId = "F1-acceptance")
+var limits = defaultWorkToolLimits()
+limits.maxFileBytes = 1024
+limits.maxReadBytes = 32
+limits.maxReadLines = 2
+limits.maxSearchResults = 2
+limits.maxSearchFiles = 10
+limits.maxInlineOutputBytes = 40
+limits.maxCommandOutputBytes = 4096
+let tools = newWorkTools(repo, session,
+  modifiableFiles = @["sample.txt"], readableFiles = @["readonly.txt", "big.txt"],
+  readablePrefixes = @[],
+  commands = @[
+    approvedCommand("ok", "python3", @["emit.py", "ok"]),
+    approvedCommand("fail", "python3", @["emit.py", "fail"]),
+    approvedCommand("large", "python3", @["emit.py", "large"]),
+    approvedCommand("limit", "python3", @["emit.py", "limit"]),
+    approvedCommand("timeout", "python3", @["emit.py", "timeout"], timeoutMs = 50),
+    approvedCommand("missing", "/missing-F1-executable"),
+    approvedCommand("drift", "python3", @["emit.py", "drift"])
+  ], stateDir = root / "state", limits = limits)
+let agent = newAgent(offline = true, session = session, tools = tools,
+  config = AgentConfig(enableTracing: false))
+
+proc invoke(name: string, args: JsonNode): JsonNode =
+  let dispatched = waitFor agent.dispatchToolCall(
+    ToolCall(id: "F1-" & name, name: name, arguments: $args), "fixture", "F1-run",
+    decisionSource = "deterministic")
+  doAssert dispatched.state == asCompleted, dispatched.rawOutput
+  parseJson(dispatched.rawOutput)
+
+suite "Reusable working tools, public namespace and shared dispatch":
+  test "read/search bounds, exact revisions and scope refusal":
+    expect ValueError:
+      discard newWorkTools(repo, session, stateDir = repo / "unsafe-state")
+    let read = invoke(WorkReadToolName, %*{"path": "sample.txt", "maxBytes": 9999, "maxLines": 9999})
+    check read["status"].getStr() == "ok"
+    check read["content"].getStr().len <= limits.maxReadBytes
+    check read["returnedLines"].getInt() <= limits.maxReadLines
+    check read["revision"].getStr().len == 64
+    let hits = invoke(WorkSearchToolName, %*{"query": "NEEDLE_VALUE"})
+    check hits["hitCount"].getInt() == 1
+    check hits["snippetBytes"].getInt() <= limits.maxReadBytes
+    check hits["hits"][0]["revision"] == read["revision"]
+    check invoke(WorkReadToolName, %*{"path": "private.txt"})["status"].getStr() == "denied"
+    check invoke(WorkReadToolName, %*{"path": "big.txt"})["status"].getStr() == "limit_exceeded"
+
+  test "revision-checked edit preserves a newer edit and uses the patch profile":
+    let before = invoke(WorkReadToolName, %*{"path": "sample.txt"})
+    writeFile(repo / "sample.txt", "newer edit\nNEEDLE_VALUE: 43\n")
+    let stale = invoke(WorkEditToolName, %*{"path": "sample.txt", "expectedRevision": before["revision"],
+      "oldText": "42", "newText": "44"})
+    check stale["status"].getStr() == "stale_revision"
+    check "43" in readFile(repo / "sample.txt")
+    let current = invoke(WorkReadToolName, %*{"path": "sample.txt"})
+    let edited = invoke(WorkEditToolName, %*{"path": "sample.txt", "expectedRevision": current["revision"],
+      "oldText": "43", "newText": "44"})
+    check edited["status"].getStr() == "ok"
+    check edited["applied"].getBool()
+    check "44" in readFile(repo / "sample.txt")
+    check edited["artifactId"].getStr() in session.artifactIds
+    let readonly = invoke(WorkReadToolName, %*{"path": "readonly.txt"})
+    check invoke(WorkEditToolName, %*{"path": "readonly.txt", "expectedRevision": readonly["revision"],
+      "oldText": "readable", "newText": "changed"})["status"].getStr() == "denied"
+
+  test "command streams, failure, timeout and hard capture limit remain distinct":
+    let ok = invoke(WorkCommandToolName, %*{"commandId": "ok"})
+    check ok["status"].getStr() == "ok"
+    check ok["stdout"].getStr() == "OUT\\n"
+    check ok["stderr"].getStr() == "ERR\\n"
+    let failed = invoke(WorkCommandToolName, %*{"commandId": "fail"})
+    check failed["status"].getStr() == "failed"
+    check failed["exitCode"].getInt() == 7
+    check invoke(WorkCommandToolName, %*{"commandId": "timeout"})["status"].getStr() == "timed_out"
+    let capped = invoke(WorkCommandToolName, %*{"commandId": "limit"})
+    check capped["status"].getStr() == "output_limit"
+    check capped["outputLimitExceeded"].getBool()
+    let raw = parseJson(session.storage.getArtifactRaw(capped["artifactId"].getStr()))
+    check raw["stdout"].getStr().len + raw["stderr"].getStr().len <= limits.maxCommandOutputBytes
+    check invoke(WorkCommandToolName, %*{"commandId": "missing"})["status"].getStr() == "launch_failed"
+    check invoke(WorkCommandToolName, %*{"commandId": "unapproved"})["status"].getStr() == "denied"
+
+  test "large structured output is inspectable by the standard session artifact reader":
+    let large = invoke(WorkCommandToolName, %*{"commandId": "large"})
+    check large["stdout"].getStr().len + large["stderr"].getStr().len <= limits.maxInlineOutputBytes
+    check large["inlineTruncated"].getBool()
+    let id = large["artifactId"].getStr()
+    check id in session.artifactIds
+    let raw = parseJson(session.storage.getArtifactRaw(id))
+    check raw["stdout"].getStr().len == 1500
+    check raw["stderr"].getStr().len == 1500
+    let read = waitFor agent.dispatchToolCall(ToolCall(id: "F1-artifact", name: ArtifactReadToolName,
+      arguments: $(%*{"artifactId": id})), "fixture", "F1-run", decisionSource = "deterministic")
+    check read.state == asCompleted
+    check "workCommand" in read.rawOutput or "stdout" in read.rawOutput
+
+  test "command argv and directories remain host-declared; direct model overrides fail validation":
+    let bad = waitFor agent.dispatchToolCall(ToolCall(id: "F1-overrides", name: WorkCommandToolName,
+      arguments: $(%*{"commandId": "ok", "args": ["-c", "malicious"]})), "fixture", "F1-run")
+    check bad.state == asDenied
+    check bad.errorKind == ekValidation
+    let changed = invoke(WorkCommandToolName, %*{"commandId": "drift"})
+    check changed["status"].getStr() == "indeterminate"
+    check not changed["worktreeExclusiveVerified"].getBool()
