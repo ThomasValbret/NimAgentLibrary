@@ -79,8 +79,18 @@ def main():
         if args.interop_server:
             node, _ = run(['node', '--version'], consumer, env)
             package = json.loads((retired / 'tests/fixtures/mcp/independent/package.json').read_text())
-            proof['independent_mcp_runtime'] = {'node': node.strip(), 'packages': package['dependencies'],
-                'lock_sha256': hashlib.sha256((retired / 'tests/fixtures/mcp/independent/package-lock.json').read_bytes()).hexdigest()}
+            server_package = args.interop_server.resolve().parents[1]
+            node_modules = server_package.parent.parent
+            actual = {}
+            for name, expected in package['dependencies'].items():
+                installed_package = json.loads((node_modules / name / 'package.json').read_text())
+                actual[name] = installed_package['version']
+                assert actual[name] == expected, f'Independent package {name}: {actual[name]} != {expected}'
+            expected_lock = hashlib.sha256((retired / 'tests/fixtures/mcp/independent/package-lock.json').read_bytes()).hexdigest()
+            actual_lock = hashlib.sha256((node_modules.parent / 'package-lock.json').read_bytes()).hexdigest()
+            assert actual_lock == expected_lock, 'Independent installation must use the committed exact npm lock'
+            assert int(node.strip().lstrip('v').split('.')[0]) >= 22, 'Independent fixture requires qualified Node >=22'
+            proof['independent_mcp_runtime'] = {'node': node.strip(), 'packages': actual, 'lock_sha256': actual_lock}
         programs = [('quickstart', 'quickstart.nim', 'PASS quickstart: 42'),
                     ('memory-only', 'memory_only.nim', 'PASS memory-only'),
                     ('memory', 'memory_contracts.nim', 'PASS memory contracts'),
