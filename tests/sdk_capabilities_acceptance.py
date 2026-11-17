@@ -18,7 +18,7 @@ def main():
         consumer = directory / "consumer"
         consumer.mkdir()
         shutil.copy2(ROOT / "tests/consumers/sdk_capabilities/main.nim", consumer)
-        for profile in ["standard", "offline"]:
+        for profile in ["standard", "offline", "openai"]:
             output = run(["nim", "c", "-r", f"-d:nimagentProfile={profile}",
                           f"--nimblePath:{packages / 'pkgs2'}",
                           f"--nimcache:{directory / ('cache-' + profile)}",

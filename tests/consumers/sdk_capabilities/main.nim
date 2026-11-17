@@ -1,5 +1,7 @@
 ## Installed consumer: shared memory/context, specialized entrypoints, no model.
+import std/os
 import nimagent
+import nimagent/providers/openai_compatible
 import nimagent/[codezero, deep]
 import nimagent/context/[passages, relations, experience]
 
@@ -35,4 +37,15 @@ let coding = CodeZeroTaskConfig(experienceDir: "")
 let research = DeepTaskConfig(selectionPolicy: cspTargetedPassages)
 doAssert coding.experienceDir.len == 0
 doAssert research.selectionPolicy == cspTargetedPassages
+let provider = newOpenAIProvider(apiKey = "", model = "fixture", baseUrl = "http://127.0.0.1:1")
+let queueDir = "costs-" & NimAgentProfile
+let emitter = attachCodeZeroUsageCostsEmitter(provider, coding, "installed-bridge", queueDir = queueDir)
+when NimAgentWithUsageCosts:
+  doAssert emitter != nil
+  doAssert usageCostsEmitterFromProvider(provider) == emitter
+else:
+  doAssert emitter == nil
+  doAssert usageCostsEmitterFromProvider(provider) == nil
+  doAssert not dirExists(queueDir)
+
 echo "PASS installed capabilities: memory, scoped fragments, passages, links, cards; Code Zero/Deep types"
