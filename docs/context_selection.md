@@ -2,7 +2,7 @@
 
 This document records what a decision actually sees in NimAgent, what was measured when that view
 was improved, and which memory capabilities should be public options, profile members or internal.
-All figures come from `examples/context_selection_lab.nim` and `tests/test_context_selection_lab.nim`
+**Historical measurements (before the recovery of 2026-11-17):** figures below come from `examples/context_selection_lab.nim` and `tests/test_context_selection_lab.nim`
 (offline, deterministic, simulated provider, Nim 2.4.0). **Token counts are estimates** (`chars / 4`,
 provider-less), always including tool schemas and `<untrusted_data>` envelopes.
 
@@ -29,7 +29,7 @@ Findings that motivated the change (verified on `main` at `3b0a7d9`):
 
 | | Change | Where |
 |---|---|---|
-| A | current SDK (`cspHeadWindow`, default, unchanged) | — |
+| A | historical head-window baseline (`cspHeadWindow`; report key `A_current_sdk`) | — |
 | B | targeted passages: exact signals (error signals, symbols, **identifier-like tokens of the question**) dominate lexical ones; explicit required pin ranges (`exactRange` or `startLine>1`) are preserved (only covered when 100 % of their lines are already visible; partial overlaps retain the missing lines, and budget/byte truncations explicitly report missing required lines in both prompt and `ContextManifest`); off-topic contradictions demoted; near-duplicate non-required windows dropped | `context/passages.nim`, `DecisionContextRequest.selectionPolicy`, `DeepTaskConfig.selectionPolicy` |
 | C | B + flat experience cards from verified red trials (repo, base commit, symptom, trial, result, file revisions + validation command digests as applicability conditions; recipient mandate checked before rendering) | `context/experience.nim`, `CodeZeroTaskConfig.experienceDir` |
 | D | B/C + bounded (≤ 2 hops, ≤ 6 targets) traversal of **observed** links (text references, shared conclusion dependencies, correction notices), enforcing scope/subject/freshness at every hop | `context/relations.nim`, `DecisionContextRequest.linkRegistry/linkMaxHops` |
@@ -153,3 +153,24 @@ nimble test -Y && nimble examples -Y
 ```
 
 Limits: the "agent" in offline suites is a deterministic extractive reader and a rule-based patcher; results validate the *context and runtime*, not a model's capability. Real-model campaigns remain optional and separate.
+
+## 6. Recovered measurement harness (2026-11-17)
+
+The six opt-in `nimagent/lab` modules and both examples are now recovered from
+`a102bc0`, using the current runtime and strengthened integrated components.
+Run `nimble test` for the lab assertions, or compile `examples/context_selection_lab.nim`
+with `--out=build/lab.json` to inspect scenario rows. The native
+`examples/nimred_state_lab.nim` remains the SQL/network-free recipe.
+
+These are controlled comparisons, not a model benchmark. In the new run Deep's
+real mission is verified by B at about 2,060 estimated tokens versus A's insufficient
+evidence at about 2,021: provenance has changed the historical cost comparison.
+Code Zero cards remove a redundant trial when visible. Under a tight 3,072-token
+budget, longer absolute fixture paths can cause a card to be omitted; the verified
+fix still succeeds, but the one-call gain is not guaranteed. The lab tests both cases.
+NimRed's observation-only B passes an explicit empty link registry; `nil` now reloads
+persisted relations. No production selection, budget or policy was changed.
+
+See [recovery report and code diff](qa/recovery_20261117.md),
+[public capability/import map](sdk_capabilities.md) and
+[next parallel missions](parallel_development.md).

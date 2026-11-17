@@ -10,3 +10,13 @@ Livrables d’audit produit (périmètre client) pour la bibliothèque **NimAgen
 **Base documentée :** `76be4e0537c95eb26968581e51f637b38bccc8c2` (`origin/main`)  
 **Branche :** `docs/qa-client-audit`  
 **Outil :** Nim 2.4.0 (exigence package / CI)
+
+## Récupération et base de développement (17 novembre 2026)
+
+Le périmètre historique ci-dessus reste celui de l’audit client. L’état de récupération
+des sources hors main est décrit séparément dans le
+[rapport de récupération, décisions et diff](recovery_20261117.md), avec son
+[inventaire traçable](recovery_sources_20261117.json).
+Voir la [cartographie des capacités/imports](../sdk_capabilities.md) et les
+[missions parallèles](../parallel_development.md).
+L’état opérationnel partagé est l’[issue #10](https://github.com/ThomasValbret/NimAgentLibrary/issues/10).
