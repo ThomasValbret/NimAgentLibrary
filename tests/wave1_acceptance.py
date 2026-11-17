@@ -43,7 +43,7 @@ def main():
     parser.add_argument("--report", type=Path, default=ROOT / "build/Q/wave1-evidence.json")
     parser.add_argument("--baseline-only", action="store_true")
     parser.add_argument("--worktools-only", action="store_true")
-    parser.add_argument("--only", choices=["quickstart", "procedure-example", "procedure-contracts", "worktools", "composed"])
+    parser.add_argument("--only", choices=["quickstart", "procedure-example", "procedure-contracts", "worktools", "context-only", "context", "composed"])
     args = parser.parse_args()
     source_repo = args.source_repo.resolve()
     env = os.environ.copy()
@@ -87,8 +87,10 @@ def main():
         if not args.baseline_only:
             programs += [("worktools", "worktools_contracts.nim", "PASS working-tool contracts")]
         if not args.baseline_only and not args.worktools_only:
-            # The combined contract consumer is supplied when all candidate APIs are available.
-            programs += [("composed", "composed.nim", "PASS composed wave1")]
+            # Reuse public entrypoints; context and composition need the integrated candidates.
+            programs += [("context-only", "context_only.nim", "PASS context-only"),
+                         ("context", "context_contracts.nim", "PASS context contracts"),
+                         ("composed", "composed.nim", "PASS composed wave1")]
         if args.only:
             programs = [entry for entry in programs if entry[0] == args.only]
             assert programs, "Requested program is not enabled in this phase"
@@ -98,7 +100,7 @@ def main():
                 path = consumer / program
                 assert path.exists(), f"missing consumer: {program}"
                 imports = sdk_imports(path)
-                assert set(imports) <= {"nimagent", "nimagent/worktools"}, imports
+                assert set(imports) <= {"nimagent", "nimagent/worktools", "nimagent/context"}, imports
                 cache = directory / f"cache-{profile}-{name}"
                 binary = consumer / f"{profile}-{name}"
                 cmd = ["nim", "c", "--processing:filenames", "--listFullPaths:on", *flags,
@@ -113,6 +115,10 @@ def main():
                 sdk_modules = sorted(str(Path(p).relative_to(installed)) for p in modules if str(installed) in p)
                 assert not any("codezero/agent_app.nim" in p or "nimagent/deep" in p or
                                "nimagent/lab/" in p or "sql_store.nim" in p for p in sdk_modules), sdk_modules
+                if name == "context-only":
+                    assert not any(p in sdk_modules for p in ["nimagent/agent.nim",
+                        "nimagent/core/runtime.nim", "nimagent/core/execution.nim",
+                        "nimagent/core/task_runtime.nim"]), sdk_modules
                 if profile == "offline":
                     assert not any("httpclient" in p or "openssl" in p for p in modules), modules
                     assert "nimagent/memory/vector_memory.nim" not in sdk_modules, sdk_modules

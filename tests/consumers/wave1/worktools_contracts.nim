@@ -147,6 +147,25 @@ proc main() =
   let reopenedRead = waitFor recoveredAgent.dispatchToolCall(ToolCall(id: "Q-reopened-artifact", name: ArtifactReadToolName,
     arguments: $(%*{"artifactId": recoveryArtifact})), "consumer contract", "Q-reopened", decisionSource = "deterministic")
   doAssert reopenedRead.state == asCompleted
+  let faultStorage = newFileStorageBackend(fixture.root / "fault-store", "Q-storage-fault", syncPolicy = sspFsync)
+  defer: faultStorage.close()
+  let faultSession = newSession(storage = faultStorage, sessionId = "Q-storage-fault")
+  let faultAgent = newAgent(offline = true, session = faultSession,
+    tools = newWorkTools(fixture.repo, faultSession, modifiableFiles = @["note.txt"],
+      stateDir = fixture.state / "fault"), config = AgentConfig(enableTracing: false))
+  let beforeFault = readFile(fixture.repo / "note.txt")
+  let blockedPath = fixture.root / "not-a-directory"
+  writeFile(blockedPath, "artifact storage unavailable")
+  faultStorage.artifactsDir = blockedPath
+  var propagated = false
+  try:
+    discard waitFor faultAgent.dispatchToolCall(ToolCall(id: "Q-fault-edit", name: WorkEditToolName,
+      arguments: $(%*{"path": "note.txt", "expectedRevision": changed["revision"],
+        "oldText": "43", "newText": "44"})), "consumer storage contract", "Q-fault")
+  except StorageError:
+    propagated = true
+  doAssert propagated
+  doAssert readFile(fixture.repo / "note.txt") == beforeFault
   echo "PASS working-tool contracts: bounds, stale revision, streams, artifact, failures, timeout"
 
 main()
