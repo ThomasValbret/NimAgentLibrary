@@ -322,7 +322,8 @@ proc buildContextView*(
   step: int = 1,
   modelName: string = "",
   compactionTriggered: bool = false,
-  compactionFallbackUsed: bool = false
+  compactionFallbackUsed: bool = false,
+  persistManifest: bool = true
 ): BuiltContext =
   ## Constructs the exact `seq[Message]` sent to the model under budget along with its `ContextManifest`.
   ## Guarantees:
@@ -460,7 +461,7 @@ proc buildContextView*(
     timestampMs: ts
   )
 
-  if session != nil and session.storage != nil:
+  if persistManifest and session != nil and session.storage != nil:
     discard session.storage.appendRecord(srkContextManifest, manId, manifestToJson(manifest), ts)
 
   BuiltContext(messages: outMsgs, manifest: manifest)

@@ -14,6 +14,7 @@ import ../memory/session
 import ../memory/basic_memory
 import ../context/compaction
 import ../context/builder
+import ../context/task_assembler
 import ../tools/registry
 import ../runtime/journal
 import ../runtime/trace
@@ -90,6 +91,7 @@ type
     memory*: MemoryHistory                 ## Compatible delegating facade over `session`
     journal*: ExecutionJournal             ## Single operational event, action-state, checkpoint & sink hub
     lastContextManifest*: Option[ContextManifest]
+    contextRequestFactory*: proc(agent: Agent): DecisionContextRequest {.closure.}
     when NimAgentWithRag:
       vectorMemory*: VectorMemory
     tools*: ToolRegistry

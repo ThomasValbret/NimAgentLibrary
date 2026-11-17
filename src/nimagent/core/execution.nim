@@ -17,6 +17,7 @@ import ../memory/session
 import ../memory/basic_memory
 import ../context/compaction
 import ../context/builder
+import ../context/task_assembler
 import ../tools/registry
 import ../runtime/errors
 import ../runtime/journal
@@ -457,13 +458,24 @@ proc prepareBudgetedInferenceContext(
   ragIds: seq[string],
   skillPrompt: string,
   skillNames: seq[string]
-): Future[tuple[context: BuiltContext, usage: TokenUsage]] {.async.} =
+): Future[tuple[context: BuiltContext, usage: TokenUsage, toolsSchema: JsonNode]] {.async.} =
+  var selectedToolsSchema = if toolsSchema != nil: copy(toolsSchema) else: nil
   var maxCtx = agent.config.maxContextTokens
+  var contextRequest = none(DecisionContextRequest)
+  var contextCfg = agent.config.contextBudget
+  if agent.contextRequestFactory != nil:
+    var request = agent.contextRequestFactory(agent)
+    if request.maxContextTokens > 0:
+      maxCtx = if maxCtx > 0: min(maxCtx, request.maxContextTokens) else: request.maxContextTokens
+    request.maxContextTokens = maxCtx
+    if request.reservedOutputTokens > 0:
+      contextCfg.reservedOutputTokens = request.reservedOutputTokens
+    contextRequest = some(request)
   if maxCtx <= 0 and agent.provider != nil:
     maxCtx = await agent.provider.getMaxContextTokens()
 
   let (fixedOverhead, _) = estimateFixedContextOverhead(
-    agent.session, agent.provider, toolsSchema, ragPrompt, skillPrompt
+    agent.session, agent.provider, selectedToolsSchema, ragPrompt, skillPrompt
   )
 
   # Budget-driven pre-inference compaction check (80% trigger -> 60% target)
@@ -474,7 +486,7 @@ proc prepareBudgetedInferenceContext(
       provider = agent.provider,
       maxContextTokens = maxCtx,
       fixedOverheadTokens = fixedOverhead,
-      cfg = agent.config.contextBudget,
+      cfg = contextCfg,
       force = false,
       requestOptions = agent.sessionRequestOptions(),
       beforeSend = proc() = agent.reserveInference()
@@ -507,12 +519,12 @@ proc prepareBudgetedInferenceContext(
         message = "Compaction fallback used: " & compOutcome.error
       )
 
-  let built = buildContextView(
+  var built = buildContextView(
     session = agent.session,
     provider = agent.provider,
     maxContextTokens = maxCtx,
-    cfg = agent.config.contextBudget,
-    toolsSchema = toolsSchema,
+    cfg = contextCfg,
+    toolsSchema = selectedToolsSchema,
     ragContext = ragPrompt,
     ragSourceIds = ragIds,
     skillsContext = skillPrompt,
@@ -521,8 +533,21 @@ proc prepareBudgetedInferenceContext(
     step = step,
     modelName = agent.config.model,
     compactionTriggered = compOutcome.triggered,
-    compactionFallbackUsed = compOutcome.fallbackUsed
+    compactionFallbackUsed = compOutcome.fallbackUsed,
+    persistManifest = contextRequest.isNone
   )
+
+  if contextRequest.isSome and built.manifest.budgetFailureCode.len == 0:
+    var request = contextRequest.get()
+    request.conversation = built
+    request.maxContextTokens = maxCtx
+    let selected = assembleDecisionContext(
+      request, agent.session, agent.provider, selectedToolsSchema,
+      budgetCfg = contextCfg, runId = runId, step = step,
+      modelName = agent.config.model
+    )
+    built = BuiltContext(messages: selected.messages, manifest: selected.manifest)
+    selectedToolsSchema = if selected.toolsSchema != nil: copy(selected.toolsSchema) else: nil
 
   agent.lastContextManifest = some(built.manifest)
 
@@ -541,7 +566,7 @@ proc prepareBudgetedInferenceContext(
       }
     )
 
-  return (built, compOutcome.usage)
+  return (built, compOutcome.usage, selectedToolsSchema)
 
 
 proc makeAgentRequestOptions*(
@@ -706,7 +731,7 @@ proc runDirectResult*(
   let (ragPrompt, ragIds, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt)
   discard agent.session.appendMessage(userMsg(prompt, images))
 
-  let (built, auxiliaryUsage) = await prepareBudgetedInferenceContext(
+  let (built, auxiliaryUsage, preparedToolsSchema) = await prepareBudgetedInferenceContext(
     agent, runId, step = 1, toolsSchema = nil,
     ragPrompt, ragIds, skillPrompt, skillNames
   )
@@ -747,7 +772,7 @@ proc runDirectResult*(
     agent.reserveInference()
     response = await agent.provider.generate(
       built.messages,
-      toolsSchema = nil,
+      toolsSchema = preparedToolsSchema,
       forceJson = forceJson,
       requestOptions = reqOpts
     )
@@ -939,11 +964,12 @@ proc runReActLoopResult*(
   while not isDone and (agent.config.maxSteps <= 0 or steps < agent.config.maxSteps):
     steps += 1
 
-    let toolsSchema = getEffectiveToolsSchema(agent)
-    let (built, auxiliaryUsage) = await prepareBudgetedInferenceContext(
+    var toolsSchema = getEffectiveToolsSchema(agent)
+    let (built, auxiliaryUsage, preparedToolsSchema) = await prepareBudgetedInferenceContext(
       agent, runId, step = steps, toolsSchema = toolsSchema,
       ragPrompt, ragIds, skillPrompt, skillNames
     )
+    toolsSchema = preparedToolsSchema
     runUsage += auxiliaryUsage
     lastManifestId = built.manifest.manifestId
 
