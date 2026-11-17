@@ -98,4 +98,3 @@ proc enumerateAuthorizedTrackedFiles*(
     else:
       if rel notin result.readableOnly:
         result.readableOnly.add(rel)
-
