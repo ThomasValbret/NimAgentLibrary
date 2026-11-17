@@ -1,7 +1,7 @@
 # Capacités réelles et imports du SDK
 
 Base historique `a5d98ac`, récupération intégrée dans `bf22665`, puis première
-vague F1/F2/F3 qualifiée le 17 novembre 2026 (voir les reçus ci-dessous). Code Zero est l’ensemble de briques NimAgent pour les agents codeurs :
+vague F1/F2/F3 puis vague M/X/D qualifiées le 17 novembre 2026 (voir les reçus ci-dessous). Code Zero est l’ensemble de briques NimAgent pour les agents codeurs :
 mandat, lecture, patch, commandes autorisées, vérification et livraison sur le
 runtime commun. Son namespace spécialisé ne constitue pas un produit extérieur.
 
@@ -36,6 +36,7 @@ les tâches Nimble, sans appel distant à un modèle.
 | Passages ciblés | oui, `selectionPolicy`, `selectBestPassage` | politique via `nimagent` ; fonction spécialisée : `nimagent/context/passages` | `context_selection.md` | sélection : sdk_capabilities_acceptance ; chevauchements/troncature : test_context_selection_deep |
 | Relations observées | oui, registre borné, scope/subject/révision à chaque saut | paramètres de `DecisionContextRequest` via façade ; helpers : `nimagent/context/relations` | `context_selection.md` | persistance/relecture : sdk_capabilities_acceptance ; traversée : test_context_relations |
 | Artefacts, sources, preuves | oui, artefacts de stockage, `EvidenceLedger`, révisions, dépendances, contradictions | `nimagent` | `context_selection.md`, manuel | budget/diagnostic par sdk_convergence_acceptance ; ledger/citations : suites source |
+| Mémoire durable éditable M | oui : fiches sur FileStorageBackend/fragments/ledger, CAS, portées explicites, retrait et invalidation ciblée | `nimagent/memory` seul ; avec agent : `nimagent` + ce namespace | [editable_memory.md](editable_memory.md) | oui : wave2_acceptance, cinq contrats source dans chaque profil et consommateur indépendant, autre processus/deux écrivains réels |
 | Mémoire/session éditable | oui, `setGoal`, `setFact`, contraintes/décisions/questions, `resolveOpenQuestion`, `MemoryHistory.replaceMessages`, historique et résumés | `nimagent` ; toutes mutations ne sont pas exposées comme outils au modèle | getting_started, cette carte ; futur exemple utilisateur à simplifier | faits persistés/repris et questions résolues : sdk_capabilities_acceptance ; budgets : sdk_convergence_acceptance |
 | Cartes d’expérience | oui, stockage par fragments, droits, applicabilité live et handoff borné | CodeZeroTaskConfig via `nimagent/codezero` ; édition/sérialisation spécialisée : `nimagent/context/experience` | `context_selection.md` | sérialisation carte : sdk_capabilities_acceptance ; mandats/revalidation/handoff : test_code_zero_experience_cards |
 | Méthodes/planification | oui, `Procedure`, étapes dépendantes, `TaskState`, `DeterministicPolicy`, `LLMProcedurePolicy`, `HybridFallbackPolicy` et reprise | `nimagent` ; pas de second planner nécessaire | manuel, commentaires procedure, exemples déterministes | vraie procédure locale installée : sdk_profile_acceptance ; reprise/politiques : suites source |
@@ -44,8 +45,8 @@ les tâches Nimble, sans appel distant à un modèle.
 | Contexte SQLite/FTS5 | oui, adaptateur sur le même contrat de fragments et les mêmes artefacts | `nimagent/context/sql_store`, jamais dans la façade par défaut | commentaires du module, manuel | import vérifié depuis paquet installé ; comportements source : test_context_storage_profiles |
 | CLI | oui, arguments, confirmation terminal, code de sortie, sélection fournisseur/modèle | `nimagent` + `-d:withCli` / `-d:nimagentProfile=cli` | getting_started, compiled_agents | oui, PTY et sorties/processus : sdk_cli_acceptance et sdk_convergence_acceptance |
 | Banc de comparaison | oui, six modules opt-in récupérés sous `nimagent/lab` | imports spécialisés décrits dans le rapport de récupération | `context_selection.md`, rapport | hors façade ; suite source et exemples exécutables, pas de revendication de campagne modèle |
-| MCP | absent : pas de transport/adapter MCP dans `src` | aucun import public MCP | seulement candidat de roadmap | aucun ; contrat à décider avant réalisation |
-| Délégation d’agents | handoff de cartes oui ; ordonnanceur inter-agents non implémenté | `nimagent/context/experience` pour export/import contrôlés | context_selection | handoff source testé ; aucune orchestration installée revendiquée |
+| MCP local X | oui : protocole 2025-06-18, stdio borné, négociation/list/call/close, statut inconnu préservé | `nimagent` + `nimagent/mcp`, jamais chargé par la façade | [mcp_local.md](mcp_local.md), [contrat](contracts/mcp.md) | oui : sept contrats regroupés offline/standard et interop serveur officiel filesystem2025.8.21/Node22.21.1 |
+| Délégation bornée D | oui : un niveau/deux enfants, sessions/contextes distincts, lecture locale, quotas durables et reprise conservatrice | `nimagent` + `nimagent/delegation` ; handoff spécialisé reste dans `nimagent/context/experience` | [bounded_delegation.md](bounded_delegation.md), [contrat](contracts/delegation.md) | oui : six contrats dans chaque profil, vrais crashs, délais/demande vs arrêt après drain, parent/enfants sous mêmes plafonds |
 
 ## Mesures et recette de la première vague
 
@@ -77,6 +78,49 @@ sources modifiées. Les anciens tours complets sont facultatifs lorsque les preu
 requièrent du budget ; le tour actif et ses paires d’outils restent indivisibles.
 Les préparations antérieures restent immuables. Il n’y a ni surveillance automatique
 des fichiers ni comptage exact du tokenizer d’un modèle réel promis.
+
+## Mesures et recette de la deuxième vague
+
+La [recette M/X/D](qa/wave2_consumer.md) et son
+[relevé installé](qa/wave2_consumer_evidence.json) exécutent vingt programmes
+(10 × offline/standard), avec serveur MCP indépendant explicitement fourni.
+L’arbre source qualifié correspond au candidat d’intégration ; les contrôles
+communs finaux et leur CI sont consignés dans #10 et le reçu de livraison.
+
+| Parcours | Imports publics SDK | Modules SDK offline / standard |
+|---|---|---|
+| Premier agent, neuf lignes | `nimagent` | 37 / 56 |
+| Mémoire CRUD seule | `nimagent/memory` | 26 / 26 |
+| Mémoire avec agent | `nimagent`, `nimagent/memory` | 39 / 58 |
+| MCP avec agent | `nimagent`, `nimagent/mcp` | 40 / 59 |
+| Délégation avec agent | `nimagent`, `nimagent/delegation` | 39 / 58 |
+| Composition M/X/D | façade et les trois namespaces | 44 / 63 |
+
+La façade ne charge aucune de ces extensions. Mémoire seule : pas d’Agent/runtime,
+fournisseur concret, vectoriel ou SQL. Comme le contexte pur, elle conserve la
+compatibilité HTTP stdlib historique en standard ; offline l’exclut. Les parcours
+standard via la façade conservent ses fournisseurs et son vectoriel préexistants.
+Aucun paquet Nim tiers obligatoire ajouté. Les nombres sont des modules analysés,
+pas un poids binaire ou une promesse de temps d’exécution.
+
+M requiert un répertoire durable et les verrous du backend existant ; ses grants
+session/mission/projet sont une autorité hôte explicite. D réserve avant lancement
+les plafonds finis d’inférences, POST et démarrages d’outils du parent et des enfants.
+Aucune réservation inconnue n’est libérée. Ce n’est pas un plafond monétaire ou
+un tokenizer global exact. Les outils restent locaux en lecture seule ;
+`secCognitif` est refusé dans cette première version. Une annulation ferme les
+gardes avant nouvel effet ; l’arrêt n’est confirmé qu’après fin des Futures.
+`awaitStopped` peut attendre un callback hôte qui ignore son délai.
+
+Le client MCP compile sans Node et n’ajoute aucune dépendance Nim ; un serveur
+stdio nécessite son propre exécutable. Les fixtures demandent Python 3.
+L’interop indépendante qualifiée utilise Node22.21.1, filesystem2025.8.21,
+SDK1.17.0 et Zod3.25.76, verrouillés dans une recette npm de développement.
+La CI installe explicitement ce serveur hors checkout et active ses tests ;
+le runner par défaut ne fait aucune installation npm implicite. Aucun transport
+HTTP, sampling, roots ou elicitation n’est implémenté dans ce client minimal.
+Les décisions sont simulées, les processus/fichiers/reprises réellement observés.
+Voir [le rapport de vague 2](qa/wave2_delivery.md) pour garanties et limites.
 
 ## Dépendances réellement observées
 

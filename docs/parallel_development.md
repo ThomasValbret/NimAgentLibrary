@@ -78,20 +78,68 @@ et l’auto-relecture ne remplacent pas cette revue. Le coordinateur vérifie le
 chevauchements, exécute les contrôles combinés puis fusionne par PR selon les
 protections, sans force ni modification des ressources d’un auteur actif.
 
-## Prochaines missions : ce qui reste réellement ouvert
+## Deuxième vague : contrats, périmètres et réception
 
-| Lot ultérieur | Valeur et acquis | Résidu / chemins proposés | Contrats et réception | Démarrage |
+Base commune figée : `10deff20f0ca3215676f31a629aa7d71c932da92` ; la CI distincte
+de main44122397520 a été vérifiée réussie. Les quatre missions ont effectivement
+été lancées : M/X/D simultanément, puis Q (session réutilisée) à la libération
+d’une place, coordinateur compris dans les quatre slots. Les archives et les
+150 sources closes de la vague 1 restent protégées ; aucune recherche sans piste
+nouvelle ni nettoyage de branche/worktree n’a été lancé.
+
+| Lot / valeur | Acquis consommés | Checklist livrée | Chemins d’auteur | Contrats et réception |
 |---|---|---|---|---|
-| Mémoire éditable | corriger les faits et questions ; setters/session/fragments/ledger existent | [ ] adaptateur limité et recette correction/reprise ; `tools/memory_tools.nim`, tests/doc propres | suppression, autorité et invalidation à convenir ; ancienne révision identifiable et conclusion affectée invalidée | cadrage lançable, code après contrat |
-| MCP | outils externes sur registre et dispatch communs | [ ] contrat JSON-RPC, lifecycle/budgets puis un transport opt-in ; `docs/contracts/mcp.md`, ensuite `src/nimagent/mcp/` | schéma refusé, fixture locale, timeout/arrêt, aucune dépendance implicite | contrat lançable, transport après revue |
-| Délégation SDK | handoff de cartes versionné/hashé déjà présent | [ ] besoin distinct et expérience documentée ; `docs/experiments/delegation.md` | droits, revalidation, budget parent et résultat corrélé ; pas d’ordonnanceur anticipé | étude seulement |
+| M conserver/corriger un acquis | FileStorageBackend/verrou, catalogue/fragments, ledger et contexte F2 ; expérience spécialisée composable | [x] CRUD/CAS ; [x] grants explicites ; [x] retrait ; [x] invalidation directe/transitive ; [x] historique | `src/nimagent/memory.nim`, `memory/editable.nim`, `tests/test_editable_memory.nim`, exemple/guide/contrat dédiés | cinq cas dans deux profils ; autre processus/session, deux écrivains, indépendant préservé, contexte frais/snapshot ancien |
+| X connecter des outils locaux | ToolRegistry/dispatch, politiques/mandat, artefacts et journal ; liveness du groupe extrait du helper existant | [x] MCP2025-06-18 stdio ; [x] init/list/call ; [x] bornes/close ; [x] inconnu sans retry | `src/nimagent/mcp.nim`, `mcp/client.nim`, `tests/test_mcp_client.nim`, `tests/fixtures/mcp/`, exemple/guide/contrat | sept cas regroupés dans deux profils, réponses malformées sans crash, effet avant rupture indéterminé, interop indépendante versionnée |
+| D déléguer une vérification | Agent/runResult, contexte F2, Session/storage/journal et ProviderSendRegistry | [x] un niveau/deux enfants ; [x] autorité intersectée ; [x] budgets préalloués ; [x] demande vs arrêt confirmé ; [x] reprise sans relance | `src/nimagent/delegation.nim`, `delegation/bounded.nim`, `tests/test_bounded_delegation.nim`, exemple/guide/contrat | six cas dans deux profils, concurrence et vrais crashs, plafonds parent/enfants durables, aucun workspace partagé en écriture |
+| Q parcours consommateur | installation isolée/source déplacée, recettes existantes, toutes les API publiques | [x] premier agent ; [x] extensions isolées ; [x] dépendances mesurées ; [x] fichier41→42 à travers MCP puis mémoire ; [x] reprise | `tests/wave2_acceptance.py`, `tests/consumers/wave2/`, `docs/qa/wave2_consumer*` | vingt exécutions installées ; décision fixture, effets locaux réels ; aucun `src/` modifié par Q |
 
-Ces lots ne font pas partie de cette vague. Les variantes du lab restent des
-expérimentations ; aucune campagne réelle n’a été lancée pour les départager.
+Les signatures et refus précis sont dans `docs/contracts/{editable_memory,mcp,
+delegation}.md`. Ces contrats de vague 2 remplacent les cadrages antérieurs qui
+ne proposaient encore qu’une étude. Les nouvelles capacités sont opt-in via
+`nimagent/memory`, `nimagent/mcp`, `nimagent/delegation` ; la façade reste simple.
+Les garanties sont celles des [preuves installées](qa/wave2_consumer.md), pas une
+qualification de raisonnement réel.
+
+| Mission | Branche créée | Worktree créé | Ressources propres |
+|---|---|---|---|
+| Intégrateur | `wave2/integration` | `/tmp/nimagent-wave2-20261117/I` | `build/I/` |
+| M | `wave2/memory` | `/tmp/nimagent-wave2-20261117/M` | `build/M/` |
+| X | `wave2/mcp` | `/tmp/nimagent-wave2-20261117/X` | `build/X/` |
+| D | `wave2/delegation` | `/tmp/nimagent-wave2-20261117/D` | `build/D/` |
+| Q | `wave2/consumer` | `/tmp/nimagent-wave2-20261117/Q` | `build/Q/` |
+
+TMPDIR externes `/tmp/nimagent-wave2-runtime-<ID>-20261117`, caches/Nimble/sessions,
+préfixes npm et sorties séparés. Les relectures utilisent leurs propres caches et
+ne modifient aucun fichier suivi d’auteur. Revue distincte : Q→M/D, M→X et les
+raccordements communs, D→Q. Un défaut reproduit bloque uniquement le candidat
+concerné ; M et D ont été intégrés au checkout commun sans attendre le correctif X.
+
+L’intégrateur a écrit les seules évolutions communes demandées avant code :
+réservation atomique d’un lot d’identifiants dans le registre existant,
+`Agent`/backend partageant le plafond de démarrages d’outils, garde d’annulation
+avant inférence/effet, erreur d’outil indéterminé conservée dans le journal et les
+résultats, puis préservation des compteurs effectivement reçus. Aucun second pool
+libre, backend, runtime ou bus de messages. Les changements de façade, types,
+Nimble et CI restent réservés à l’intégrateur pour les prochaines missions.
+
+La CI installe la fixture indépendante npm verrouillée dans RUNNER_TEMP avec
+Node22.21.1 ; ce sont des dépendances de développement/exécution du serveur,
+jamais des dépendances obligatoires du paquet Nim. L’interop est activée
+explicitement ; une fixture seule n’est pas présentée comme cette interop.
+Les détails de fusions, CI et SHA finaux restent dans #10 et
+[le reçu de vague 2](qa/wave2_delivery.md).
+
+## Suites possibles après qualification
+
+Les premières versions ne prétendent ni à une mémoire de très grande taille,
+ni aux transports MCP HTTP, ni à une délégation d’écriture/distribuée. Toute suite
+part d’un défaut/besoin établi, avec un nouveau SHA validé, un périmètre propre et
+une revue de contrat avant extension. Pas de campagne modèle ou budget API implicite.
 
 ## Transmission aux sessions
 
-Cette vague a utilisé les outils Codex `spawn_agent`, `send_message` et les retours
+Ces vagues ont utilisé les outils Codex `spawn_agent`, `send_message` et les retours
 de commits dans le canal de chaque sous-agent. Le coordinateur reçoit réellement
 ces messages, consigne les décisions dans #10 et attribue la revue. Ces outils
 organisent le développement ; ils n’implémentent pas une délégation dans NimAgent.

@@ -287,6 +287,12 @@ proc dispatchToolCall*(
         else: "[Mandate denied] "
       return denyTool(prefix & dInfo.reason, ekSecurity, denial = dInfo)
 
+  agent.runCancellation.raiseIfCancelled()
+  if agent.toolCallBudget != nil:
+    agent.ensureProviderSendRegistry()
+    if agent.toolCallBudget.tryReservePost(newProviderSendId("tool")) != psrReservedNew:
+      raise newException(ToolCallBudgetExhaustedError, "Shared parent/child tool-call budget exhausted.")
+
   # 6. Mark tool execution started (`asStartedIndeterminate` while in flight!)
   let tStart = nowUnixMs()
   if agent.journal != nil:
@@ -314,6 +320,10 @@ proc dispatchToolCall*(
       let targetTool = agent.tools.getTool(tc.name)
       resultStr = await targetTool.action(argsNode)
   except StorageError:
+    raise
+  except ToolOutcomeUnknownError:
+    raise
+  except RunCancelledError:
     raise
   except CatchableError as e:
     let dur = max(0'i64, nowUnixMs() - tStart)
@@ -807,6 +817,8 @@ proc runDirectResult*(
     runUsage += response.usage
   except StorageError:
     raise
+  except RunCancelledError:
+    raise
   except RequestOptionsUnsupportedError as e:
     var failed = failedRun(
       RunCodeRequestOptionsUnsupported,
@@ -1055,6 +1067,8 @@ proc runReActLoopResult*(
       runUsage += response.usage
     except StorageError:
       raise
+    except RunCancelledError:
+      raise
     except RequestOptionsUnsupportedError as e:
       var failed = failedRun(
         RunCodeRequestOptionsUnsupported,
@@ -1295,6 +1309,8 @@ proc runPlanAndExecuteResult*(
       )
   except StorageError:
     raise
+  except RunCancelledError:
+    raise
   except ProviderSendExhaustedError as e:
     var exh = suspendedRun(
       RunCodeProviderSendExhausted,
@@ -1378,6 +1394,8 @@ proc executeResult*(
   defer:
     if holdSession:
       releaseSessionRun(agent.session, lockOwner)
+  let usageBefore = agent.totalUsage
+  let eventsBefore = if agent.journal != nil: agent.journal.events.len else: 0
   let reqOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                 else: makeAgentRequestOptions(agent)
   try:
@@ -1407,7 +1425,8 @@ proc executeResult*(
         agent, prompt, images, streaming = false, onChunk = nil,
         requestOptions = reqOpts, forceJsonOverride = true,
         hasRequestOptions = true, sessionOwner = lockOwner)
-  except ProviderSendExhaustedError as e:
+  except ProviderSendExhaustedError, RunCancelledError, ToolOutcomeUnknownError, ToolCallBudgetExhaustedError:
+    let e = getCurrentException()
     var runId = "run_0"
     var startedAt = nowUnixMs()
     if agent.journal != nil:
@@ -1417,7 +1436,31 @@ proc executeResult*(
           runId = ev.runId
           startedAt = ev.timestampMs
           break
-    var exhausted = suspendedRun(RunCodeProviderSendExhausted, e.msg, runId = runId)
+    let code =
+      if e of RunCancelledError: "run_cancelled"
+      elif e of ToolOutcomeUnknownError: "tool_outcome_unknown"
+      elif e of ToolCallBudgetExhaustedError: "tool_call_budget_exhausted"
+      else: RunCodeProviderSendExhausted
+    # A tool/cancellation stop can happen after successful model receipts. Keep
+    # their counters, including reported zero, rather than replacing them by an
+    # unreported zero while the durable allowance remains charged.
+    var knownUsage = TokenUsage(
+      promptTokens: max(0, agent.totalUsage.promptTokens - usageBefore.promptTokens),
+      completionTokens: max(0, agent.totalUsage.completionTokens - usageBefore.completionTokens),
+      totalTokens: max(0, agent.totalUsage.totalTokens - usageBefore.totalTokens),
+      cacheTokens: max(0, agent.totalUsage.cacheTokens - usageBefore.cacheTokens),
+      reasoningTokens: max(0, agent.totalUsage.reasoningTokens - usageBefore.reasoningTokens),
+      isReported: agent.totalUsage.isReported and not usageBefore.isReported)
+    if agent.journal != nil:
+      for i in eventsBefore ..< agent.journal.events.len:
+        if agent.journal.events[i].runId == runId and agent.journal.events[i].usage.isReported:
+          knownUsage.isReported = true
+    let manifestId =
+      if agent.lastContextManifest.isSome and agent.lastContextManifest.get().runId == runId:
+        agent.lastContextManifest.get().manifestId
+      else: ""
+    var exhausted = suspendedRun(code, e.msg, runId = runId,
+      manifestId = manifestId, usage = knownUsage)
     return finalizeRunResult(agent, exhausted, startedAt, 0)
 
 

@@ -66,6 +66,32 @@ proc tryReservePost*(reg: ProviderSendRegistry, sendId: string): ProviderSendRes
       reg.persist(%*{"maxPosts": reg.maxPosts, "reservedIds": reg.reservedIds})
     return psrReservedNew
 
+proc tryReservePosts*(reg: ProviderSendRegistry, sendIds: openArray[string]): ProviderSendReserveResult =
+  ## Reserve one indivisible batch before launching child work. Capacity or an
+  ## existing id refuses the whole batch. Uncertain persistence never frees ids.
+  var ids: seq[string] = @[]
+  var unique = initTable[string, bool]()
+  for raw in sendIds:
+    let id = raw.strip()
+    if id.len == 0 or unique.hasKey(id):
+      raise newException(ValueError, "Batch reservation ids must be non-empty and unique")
+    unique[id] = true
+    ids.add(id)
+  if reg == nil or ids.len == 0: return psrReservedNew
+  withLock reg.lock:
+    for id in ids:
+      if reg.reservedSet.hasKey(id): return psrAlreadyReserved
+    if reg.maxPosts > 0 and ids.len > reg.maxPosts - reg.reservedIds.len:
+      return psrExhausted
+    if reg.parent != nil and reg.parent.tryReservePosts(ids) != psrReservedNew:
+      return psrExhausted
+    for id in ids:
+      reg.reservedSet[id] = true
+      reg.reservedIds.add(id)
+    if reg.persist != nil:
+      reg.persist(%*{"maxPosts": reg.maxPosts, "reservedIds": reg.reservedIds})
+    return psrReservedNew
+
 proc toJson*(reg: ProviderSendRegistry): JsonNode =
   if reg == nil:
     return newJNull()

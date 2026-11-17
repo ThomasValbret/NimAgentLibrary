@@ -15,9 +15,11 @@ task test, "Run all unit and integration tests":
     "test_config",
     "test_json_serialization",
     "test_basic_memory",
+    "test_editable_memory",
     "test_memory",
     "test_validation",
     "test_tool_registry",
+    "test_mcp_client",
     "test_tools",
     "test_tool_async_meta",
     "test_tools_integration",
@@ -27,6 +29,7 @@ task test, "Run all unit and integration tests":
     "test_errors",
     "test_hooks",
     "test_runtime",
+    "test_wave2_runtime",
     "test_providers",
     "test_providers_protocol",
     "test_agent",
@@ -48,6 +51,7 @@ task test, "Run all unit and integration tests":
     "test_journal_sinks",
     "test_deterministic_runtime",
     "test_simple_procedures",
+    "test_bounded_delegation",
     "test_decision_bench",
     "test_code_zero",
     "test_task_context_v1",
@@ -87,6 +91,9 @@ task examples, "Compile all example binaries":
     "example_work_tools",
     "example_targeted_context",
     "example_procedure_resume",
+    "example_editable_memory",
+    "example_mcp_local",
+    "example_bounded_delegation",
     "code_zero_cli",
     "code_zero_v1_campaign",
     "emit_usage_costs_batch",
@@ -129,3 +136,6 @@ task sdk_cli_acceptance, "Installed CLI exit status/streams and model identifier
 
 task wave1_acceptance, "Installed composable work tools, context and revisable procedures":
   exec "python3 tests/wave1_acceptance.py"
+
+task wave2_acceptance, "Installed editable memory, local MCP and bounded delegation":
+  exec "python3 tests/wave2_acceptance.py"

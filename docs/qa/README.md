@@ -28,3 +28,13 @@ L’état opérationnel partagé est l’[issue #10](https://github.com/ThomasVa
 - [Livraison, revues et contrôles combinés](wave1_delivery.md).
 
 Les preuves historiques de récupération restent séparées de ces nouvelles recettes.
+
+## Deuxième vague : mémoire, MCP et délégation
+
+- [Livraison, revues, garanties et limites](wave2_delivery.md).
+- [Vingt exécutions consommateur installées](wave2_consumer.md) et
+  [empreintes/mesures](wave2_consumer_evidence.json).
+- [Diff de code de la vague](wave2_code.patch).
+
+Les décisions de fournisseurs sont des fixtures ; stockage, fichiers, processus
+et reprises sont réellement vérifiés. Les reçus de CI finaux sont tenus dans #10.

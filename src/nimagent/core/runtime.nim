@@ -21,6 +21,7 @@ import ../runtime/trace
 import ./config
 import ./security
 import ./run_result
+import ../runtime/errors
 import std/[strutils, options]
 
 # Adapter selection is compile-time; runtime locks never imply exclusion.
@@ -114,6 +115,8 @@ type
     modelLocked: bool
     forceJson*: bool
     totalUsage*: TokenUsage
+    runCancellation*: RunCancellation ## Optional host-owned stop gate; no implicit cancellation
+    toolCallBudget*: ProviderSendRegistry ## Optional dispatch ceiling, shared through storage
 
 proc defaultHooks*(): RuntimeHooks =
   RuntimeHooks(
@@ -218,6 +221,9 @@ proc ensureProviderSendRegistry*(agent: Agent) =
       if saved.len > 0: latest = parseJson(saved)
       elif key == "posts" and s.providerSends != nil: latest["inferences"] = s.providerSends.toJson()
       elif key == "inferences" and s.providerPosts != nil: latest["posts"] = s.providerPosts.toJson()
+      elif key == "tools":
+        if s.providerPosts != nil: latest["posts"] = s.providerPosts.toJson()
+        if s.providerSends != nil: latest["inferences"] = s.providerSends.toJson()
       latest[key] = snapshot
       s.setFact(ProviderBudgetFact, $latest)
     if raw.len > 0 and state.hasKey(key) and state[key]{"maxPosts"}.getInt() != reg.maxPosts:
@@ -229,6 +235,11 @@ proc ensureProviderSendRegistry*(agent: Agent) =
     if s.storage.providerSends != nil: s.providerSends = s.storage.providerSends
   bindBudget("posts", agent.config.maxProviderPosts, s.providerPosts)
   bindBudget("inferences", agent.config.maxProviderSends, s.providerSends)
+  if s.storage != nil and s.storage.toolCallBudget != nil:
+    agent.toolCallBudget = s.storage.toolCallBudget
+  if agent.toolCallBudget != nil or state.hasKey("tools"):
+    bindBudget("tools", (if agent.toolCallBudget != nil: agent.toolCallBudget.maxPosts else: 0), agent.toolCallBudget)
+    if s.storage != nil: s.storage.toolCallBudget = agent.toolCallBudget
   if s.storage != nil:
     s.storage.providerPosts = s.providerPosts
     s.storage.providerSends = s.providerSends
@@ -243,6 +254,7 @@ proc persistSelection(agent: Agent, provider: LLMProvider, providerLocked: bool 
   state["historyUnknown"] = %agent.budgetHistoryUnknown
   state["posts"] = agent.session.providerPosts.toJson()
   state["inferences"] = agent.session.providerSends.toJson()
+  if agent.toolCallBudget != nil: state["tools"] = agent.toolCallBudget.toJson()
   if provider != nil:
     state["selection"] = %*{
       "provider": provider.providerKind(), "model": provider.resolvedModel(),
@@ -261,6 +273,7 @@ proc persistSelection(agent: Agent, provider: LLMProvider, providerLocked: bool 
     raise
 
 proc reserveInference*(agent: Agent) =
+  agent.runCancellation.raiseIfCancelled()
   agent.ensureProviderSendRegistry()
   agent.persistSelection(agent.provider)
   try:
