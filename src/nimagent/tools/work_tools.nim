@@ -119,7 +119,11 @@ proc readResult(state: WorkToolState, args: JsonNode): JsonNode =
   let lines = sourceLines(text)
   var content = ""
   var returnedLines = 0
-  for idx in start - 1 ..< min(lines.len, start - 1 + maxLines):
+  # Clamp before adding the bounded window: even high(int) is a valid
+  # positive JSON index and must produce an empty slice, never overflow.
+  let first = min(start - 1, lines.len)
+  let stop = first + min(maxLines, lines.len - first)
+  for idx in first ..< stop:
     let prefix = if returnedLines == 0: "" else: "\n"
     let line = prefix & lines[idx]
     let room = maxBytes - content.len
@@ -131,7 +135,7 @@ proc readResult(state: WorkToolState, args: JsonNode): JsonNode =
   result = %*{"status": "ok", "path": rel, "revision": revision,
     "content": content, "returnedBytes": content.len, "startLine": start,
     "returnedLines": returnedLines, "totalLines": lines.len,
-    "truncated": start - 1 + returnedLines < lines.len, "artifactId": ""}
+    "truncated": first + returnedLines < lines.len, "artifactId": ""}
 
 proc searchResult(state: WorkToolState, args: JsonNode): JsonNode =
   state.verifyActive()
@@ -321,7 +325,7 @@ proc newWorkTools*(mandate: CodeZeroMandate, session: Session,
   for entry in session.entries:
     if entry.message.role != Role.Tool or entry.message.toolName notin [WorkCommandToolName, WorkEditToolName]: continue
     try:
-      let published = parseJson(entry.message.content)
+      let published = parseJson(session.getFullEntryContent(entry))
       for key in ["artifactId", "intentArtifactId"]:
         let id = published{key}.getStr("")
         let meta = session.storage.getArtifactMeta(id)

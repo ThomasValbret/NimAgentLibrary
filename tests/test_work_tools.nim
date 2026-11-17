@@ -80,6 +80,10 @@ suite "Reusable working tools, public namespace and shared dispatch":
     check read["content"].getStr().len <= limits.maxReadBytes
     check read["returnedLines"].getInt() <= limits.maxReadLines
     check read["revision"].getStr().len == 64
+    let exhausted = invoke(WorkReadToolName, %*{"path": "sample.txt", "startLine": high(int)})
+    check exhausted["status"].getStr() == "ok"
+    check exhausted["content"].getStr().len == 0
+    check exhausted["returnedLines"].getInt() == 0
     let hits = invoke(WorkSearchToolName, %*{"query": "NEEDLE_VALUE"})
     check hits["hitCount"].getInt() == 1
     check hits["snippetBytes"].getInt() <= limits.maxReadBytes
