@@ -53,6 +53,9 @@ jobs:
       - name: Verify installed shared capabilities and specialized imports
         run: nimble sdk_capabilities_acceptance
 
+      - name: Verify installed composable work tools, context and procedures
+        run: nimble wave1_acceptance
+
       - name: Compile examples
         run: nimble examples
 
