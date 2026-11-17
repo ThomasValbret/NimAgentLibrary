@@ -129,6 +129,7 @@ def main():
                     assert 'PASS independent MCP filesystem' in output, output
                 modules = sorted(set(re.findall(r'import: (.+\.nim) \[Processing\]', log)))
                 sdk = sorted(str(Path(item).relative_to(installed)) for item in modules if str(installed) in item)
+                assert sdk and all(name + '.nim' in sdk for name in imports), f'Public entrypoints must resolve in the isolated installed package: {imports} / {sdk}'
                 assert not any('sql_store.nim' in item or '/deep/' in item or '/lab/' in item or 'codezero/agent_app.nim' in item for item in sdk), sdk
                 for extension, namespace in [('memory', 'nimagent/memory/editable.nim'), ('mcp', 'nimagent/mcp.nim'), ('delegation', 'nimagent/delegation.nim')]:
                     if name == 'quickstart' or (name != 'composed' and not name.startswith(extension)):
