@@ -1,5 +1,5 @@
 ## Independent consumer tests: only public memory and context interfaces.
-import std/[options, os, osproc, streams, strutils, tables, tempfiles]
+import std/[json, options, os, osproc, streams, strutils, tables, tempfiles]
 import nimagent/context
 import nimagent/memory
 
