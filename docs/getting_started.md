@@ -233,6 +233,61 @@ agent sharing the original provider is not mutated. Other security controls keep
 their defaults. Explicit global model selection requires an adapter able to copy
 and report its model.
 
+## Pilot worksheet (planned, not yet run)
+
+Audience: **2–3 developers who know basic Nim**, without NimAgent internals.
+This is a proposed evaluation, not a completed user study. Nobody has been
+contacted or counted as a participant by this delivery.
+
+Prepare Git/ZIP access, Nim 2.4.0 and the tested local Ollama/model pair above.
+Log toolchain setup, model preparation and downloads separately. Start **T0**
+once the toolchain and model are ready. The proposed **under 20 minutes** target
+is wall time T0 → first inspected real tool result, including SDK installation,
+compilation, diagnosis and inference waits. Tag any source-download time after
+T0 separately; do not silently subtract it from that target.
+
+| Step | Participant task | Evidence to record |
+| --- | --- | --- |
+| Install | Follow sections 1–2 using the identified revision and an isolated Nimble directory. | Source SHA, package/toolchain/model versions; acquisition and install times. |
+| First agent | Compile and run the complete example in sections 3–4. | T0, compile/run times, actual Tool result, final response and first-success time. |
+| Personal tool | Add one synchronous typed tool for a small personal need, using only public imports. Use a harmless local receipt if an effect is needed. | Tool declaration, expected/actual value, tool action state and receipt count. |
+| Invalid configuration | Try `./cli_agent --config /definitely/missing/pilot.json --prompt hello`. | Exit 64, stderr naming the missing file, correction understood; no model call needed. |
+| Interpret outcomes | Classify the already recorded CLI examples: success 0 / rsCompleted, truncated text 2 / rsPartial, failure 1 / rsFailed. Read stdout and stderr separately. | Explain why partial is not success and why rsCompleted does not certify every tool; use the existing delivery evidence instead of generating extra live failures. |
+| Resume | Reopen the same persisted session in another process; inspect its retained tool result and verify the receipt is unchanged. | Same directory/session id, restored counters, retained value, one completed effect; record any requested new action instead of replaying it manually. |
+
+For the persistence exercise, use the existing public storage parameter in your
+consumer; no registry or custom confirmation handler is needed:
+
+```nim
+let storage = newFileStorageBackend("pilot-data", "my-pilot")
+let agent = newAgent(storage = storage, tools = [myTool()])
+# Run and inspect the result; close storage before the process exits.
+storage.close()
+```
+
+In the second process, reopen that same directory/id and use `tools = []` for
+the inspection/continuation step so the effect tool cannot run again. Inspect
+`agent.memory.messages` and the existing journal/tool states. Keep a separate
+consumer/session directory per participant; close the first process before
+opening the second. This exercise does not establish exactly-once recovery
+after every possible crash; indeterminate actions still require reconciliation.
+
+Proposed success criteria: first real tool in <20 minutes after T0; **zero
+internal imports and zero maintainer interventions on the normal path**; correct
+understanding of final text, run status and tool outcome; difficulties and all
+interventions recorded, including failures or abandoned steps.
+
+Use an anonymous participant id and one row per step:
+
+| Participant | Step | Start/end | Downloads/preparation | Use/wait time | Value/status understood | Difficulty / intervention |
+| --- | --- | --- | --- | --- | --- | --- |
+| Not yet run | — | — | — | — | — | — |
+
+No participant result is claimed here. Plan an explicit inference allowance
+before scheduling: this worksheet neither resets nor spends the closed
+campaign's **4 POST / 1 USD remainder**, including its consumed unknown request.
+[Closure, receipts and support limits](qa/sdk_cli_real_delivery.md#clôture-vérifiée).
+
 ## Identified ZIP alternative
 
 In a separate empty workspace, use existing authenticated GitHub CLI access or

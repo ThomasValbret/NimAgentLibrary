@@ -5,6 +5,45 @@ Branche `fix/cli-results-model-selection`, base exacte
 Worktree initial propre ; HEAD distant identique et CI de fusion #8 verte,
 run Actions `43962943257`. Instructions CONTRIBUTING lues, aucun AGENTS applicable.
 
+## Clôture vérifiée
+
+La [PR #9](https://github.com/ThomasValbret/NimAgentLibrary/pull/9) est fusionnée.
+La [CI du commit de fusion](https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/43981041264)
+est **entièrement verte** sur `861f3345481c41135744322d2db8570ccd7dae94` :
+suites, recettes installées, nouveaux tests CLI, profils et exemples. Aucun
+échec à classer ni correctif de code nécessaire pour cette clôture.
+
+| Référence | SHA et rôle |
+| --- | --- |
+| Installation épinglée par le guide, paquet 0.2.0 de développement | `68cebf72425cfb4ffd3302a3a251b3d9950c4192` ; premier succès, instantané historique 9/20 |
+| Candidat installé et qualifié jusqu'au programme littéral du guide | `f615556041ea3e0cc6d037e314106749bae9112c` ; bilan final 16/20 |
+| Fusion de #9 | `861f3345481c41135744322d2db8570ccd7dae94` ; arbre identique au candidat, CI après fusion verte |
+
+Ces références restent distinctes ; aucune preuve n'a été réattribuée à un autre
+SHA. Les éventuels commits documentaires de clôture ne sont pas de nouveaux
+candidats qualifiés par un modèle.
+
+Le [reçu versionné](sdk_cli_real_evidence.json) conserve ses champs historiques
+à **9/20** et ajoute `final_closure` : preuve expurgée des réservations 10–16,
+run_id/attempt_id disponibles, reprise avec compteur 4→5 et effet unique, hash
+SHA-256 du reçu complet `build/cli-live-final.json`, correspondance avec la PR
+et instantané des 16 réservations. `build/` reste un complément local ignoré par
+Git ; la conservation durable du bilan final ne dépend donc plus de ce dossier
+ni de la seule description modifiable de la PR. Le ledger SQLite original est
+conservé, consulté en lecture seule ; aucun budget n'a été recréé.
+
+**Solde final inchangé : 16/20 tentatives consommées, 0 USD de frais API,
+4 POST et 1 USD restants.** La réservation ancienne n°3 reste indéterminée et
+consommée ; son usage est inconnu. Usage retourné connu : 3 245 tokens d'entrée,
+212 de sortie ; frais API estimés et réservations monétaires locales : 0 USD,
+temps machine non chiffré. Aucun nouvel appel ni contact de participant pendant
+cette clôture. Le reliquat n'est ni dépensé ni attribué automatiquement au pilote.
+
+La [fiche de pilote du guide](../getting_started.md#pilot-worksheet-planned-not-yet-run)
+prépare 2–3 participants ; ses critères sont des objectifs, sans résultat
+utilisateur acquis. **Lot clôturé** : correctifs et qualification terminés sur
+le périmètre décrit ci-dessous, limites conservées, aucune relance automatique.
+
 ## Deux corrections locales
 
 Avant : consommateur réellement installé, `discard waitFor agent.runCli()` :
@@ -76,7 +115,7 @@ explicitement `agent.provider.options.timeoutMs = 180_000`. Le défaut SDK de
 60 s reste inchangé ; l'ancien premier parcours n'était pas qualifié à froid
 sur cet hôte. Le programme de qualification utilise sortie 128 tokens, température
 0, retries 0, budget contexte SDK 4 096 et contexte natif par défaut 8 192.
-Le guide garde les autres défauts ; son programme littéral est vérifié séparément
+Le guide garde les autres défauts ; son programme littéral a été vérifié séparément
 sur le candidat final, avec sortie bornée au défaut SDK de 2 048 tokens.
 
 Qwen 7B a été testé en inférence mais sans outil natif produit. Qwen 3B est
@@ -106,15 +145,19 @@ appel modèle, défaut du banc corrigé, pas du SDK. Les retries SDK sont désac
 dans le scénario de reprise ; ceux du guide restent bornés par son défaut et le
 contrôle externe agrégé.
 
-La validation finale réinstalle le SHA candidat, exécute le scénario complet et
-le programme littéral du guide. Son reçu final, incluant le solde effectivement
-restant, est conservé dans `build/cli-live-final.json` et résumé dans la PR.
+La validation finale a réinstallé le SHA candidat `f615556…`, exécuté le scénario
+complet puis le programme littéral du guide : sept POST supplémentaires, soit
+**16/20** au total. Le reçu complet reste dans `build/cli-live-final.json` ; sa
+synthèse finale expurgée est désormais versionnée dans `final_closure` du
+[reçu](sdk_cli_real_evidence.json), en correspondance avec le bilan de la PR.
 Les exemples de guide n'activent pas le capture hook : leurs requêtes/réponses et
 usages sont observés au proxy, leurs run_id dans la trace ; leurs attempt_id SDK
 ne sont pas disponibles. Le scénario complet utilise les hooks/journal existants,
 avec run_id et attempt_id corrélés par hash de requête. Pas de nouvelle télémétrie.
 
-Commandes effectivement utilisées (Nim 2.4.0/Nimble 0.26.2 sur PATH, Linux x86_64) :
+Commandes historiques effectivement utilisées lors de la livraison (non relancées
+pour cette clôture ; les deux commandes `--run-local` effectuent de vraies inférences).
+Nim 2.4.0/Nimble 0.26.2 sur PATH, Linux x86_64 :
 
 ```bash
 python3 tests/sdk_cli_acceptance.py --baseline
@@ -130,7 +173,7 @@ python3 tests/sdk_cli_live.py --run-local --documented --report build/cli-live-f
 git diff --check
 ```
 
-CI exacte du candidat final exigée avant fusion. Pas de changement du runtime,
+La CI exacte du candidat final et celle du commit de fusion sont vertes. Pas de changement du runtime,
 des defaults globaux, des verrous, compteurs/formats persistés ou profils de #8.
 La recette d'acceptation des profils reste exécutée par CI. Windows, ARM64, JS et
 Chronos restent non validés ; aucune extrapolation. Reprise exactement une fois
