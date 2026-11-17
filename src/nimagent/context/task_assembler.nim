@@ -74,6 +74,7 @@ type
     reservedOutputTokens*: int
     store*: ContextFragmentStore
     ledger*: EvidenceLedger
+    conversation*: BuiltContext ## Optional retained dialogue, counted before source selection.
     selectionPolicy*: ContextSelectionPolicy ## Default `cspHeadWindow` (legacy); `cspTargetedPassages` centres windows on the evidence
     linkRegistry*: LinkRegistry              ## Observed relations (nil = none); links say where to look, never what is true
     linkMaxHops*: int                        ## 0 (default) = no traversal; clamped to `MaxLinkHops` (2)
@@ -418,7 +419,8 @@ proc assembleDecisionContext*(
   step: int = 1,
   policyId: string = "",
   inferenceActionId: string = "",
-  modelName: string = ""
+  modelName: string = "",
+  persistManifest: bool = true
 ): DecisionContextOutcome =
   ## Executes the 5-step decision context assembly contract and persists the resulting
   ## `ContextManifest` in `session.storage` when available.
@@ -438,10 +440,25 @@ proc assembleDecisionContext*(
     else: 0
 
   # ── STEP 1: Reserve Indispensables ──
-  let (sysContent, userHeader, staleConcIds, openContraIds) = composeIndispensableBlocks(req, session)
+  var conversationMessages: seq[Message] = @[]
+  var effectiveReq = req
+  if req.conversation.messages.len > 0:
+    var systemParts: seq[string] = @[]
+    for message in req.conversation.messages:
+      if message.role == Role.System:
+        if message.content.len > 0: systemParts.add(message.content)
+      else:
+        conversationMessages.add(message)
+    if req.systemRoleInstruction.len > 0 and req.systemRoleInstruction notin systemParts:
+      systemParts.add(req.systemRoleInstruction)
+    effectiveReq.systemRoleInstruction = systemParts.join("\n\n")
+  let (sysContent, userHeader, staleConcIds, openContraIds) = composeIndispensableBlocks(effectiveReq, session)
+  var conversationTokens = 0
+  for message in conversationMessages:
+    conversationTokens += estimateMessageTokens(provider, message, effCfg.imageTokenEstimate)
   let sysMsg = systemMsg(sysContent)
   let indispensableTokens =
-    toolsTokens +
+    toolsTokens + conversationTokens +
     estimateMessageTokens(provider, sysMsg, effCfg.imageTokenEstimate) +
     4 + estimateTextTokens(provider, userHeader)
 
@@ -480,13 +497,16 @@ proc assembleDecisionContext*(
       toolsSchemaTokens: toolsTokens,
       estimatedPromptTokens: indispensableTokens,
       budgetFailureCode: IndispensableBudgetExceededCode,
+      selectedMessageIds: req.conversation.manifest.selectedMessageIds,
+      selectedTurnIds: req.conversation.manifest.selectedTurnIds,
+      omittedTurnIds: req.conversation.manifest.omittedTurnIds,
       selectedToolNames: selectedTools,
       omittedToolNames: omittedTools,
       openContradictionIds: openContraIds,
       staleConclusionIds: staleConcIds,
       timestampMs: ts
     )
-    if session != nil and session.storage != nil:
+    if persistManifest and session != nil and session.storage != nil:
       discard session.storage.appendRecord(srkContextManifest, manId, manifestToJson(failManifest), ts)
     return DecisionContextOutcome(
       ok: false,
@@ -749,6 +769,16 @@ proc assembleDecisionContext*(
       )
       if probeRead.status == frsContentUnavailable:
         recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope, "content_unavailable")
+      elif probeRead.status == frsOk:
+        var queued = false
+        for candidate in workItems:
+          if candidate.fragmentId == meta.fragmentId and
+             (candidate.revision.len == 0 or candidate.revision == meta.revision):
+            queued = true
+            break
+        if not queued:
+          recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope,
+            "not_selected_by_query_or_limit")
 
   workItems.sort(proc(a, b: CandidateWorkItem): int =
     let t = cmp(a.priorityTier, b.priorityTier)
@@ -1028,9 +1058,10 @@ proc assembleDecisionContext*(
         )
 
   # Include non-stale Session summary only when valid and within remaining budget
-  var usedSummaryVersion = 0
-  var usedSummaryId = ""
-  if session != nil:
+  var usedSummaryVersion = req.conversation.manifest.summaryVersion
+  var usedSummaryId = req.conversation.manifest.summaryId
+  var selectionSummaryIncluded = false
+  if session != nil and req.conversation.messages.len == 0:
     let latestAny = session.latestSummary()
     let validSumOpt = session.latestValidSummary()
     if latestAny.isSome and latestAny.get().stale:
@@ -1045,6 +1076,7 @@ proc assembleDecisionContext*(
       let sumTok = estimateTextTokens(provider, sumBlock) + 4
       if runningTokens + sumTok <= usableBudget:
         dataBlocks.add(sumBlock)
+        selectionSummaryIncluded = true
         runningTokens += sumTok
         usedSummaryVersion = s.version
         usedSummaryId = s.summaryId
@@ -1071,12 +1103,53 @@ proc assembleDecisionContext*(
       userSections.add(refSection)
       runningTokens += refTok
 
-  let usrMsg = userMsg(userSections.join("\n\n"))
-  let outMessages = @[sysMsg, usrMsg]
+  proc renderedMessages(): seq[Message] =
+    result = @[sysMsg, userMsg(userSections.join("\n\n"))]
+    result.add(conversationMessages)
 
-  var finalEstimatedTokens = toolsTokens
-  for m in outMessages:
-    finalEstimatedTokens += estimateMessageTokens(provider, m, effCfg.imageTokenEstimate)
+  proc renderedTokens(messages: seq[Message]): int =
+    result = toolsTokens
+    for message in messages:
+      result += estimateMessageTokens(provider, message, effCfg.imageTokenEstimate)
+
+  var outMessages = renderedMessages()
+  var finalEstimatedTokens = renderedTokens(outMessages)
+  # Per-block estimates are not additive (headings, separators and tokenizer
+  # boundaries contribute too). Enforce the bound on the actual rendered request.
+  # Remove optional pointer sections first, then the lowest-priority last block.
+  while finalEstimatedTokens > usableBudget:
+    let evidenceSections = if dataBlocks.len > 0: 2 else: 1
+    if userSections.len > evidenceSections:
+      userSections.setLen(userSections.len - 1)
+    elif dataBlocks.len > 0:
+      dataBlocks.setLen(dataBlocks.len - 1)
+      if selectionSummaryIncluded:
+        selectionSummaryIncluded = false
+        recordOmissionOnce(usedSummaryId, "session:summary", "v" & $usedSummaryVersion,
+          "summary", "final_render_budget_exceeded")
+        usedSummaryVersion = 0
+        usedSummaryId = ""
+      elif includedRefs.len > 0:
+        let dropped = includedRefs[^1]
+        recordOmissionOnce(dropped.fragmentId, dropped.sourceUri, dropped.revision,
+          dropped.scope, "final_render_budget_exceeded:lines_" & $dropped.startLine & ".." & $dropped.endLine, dropped.estimatedTokens)
+        includedRefs.setLen(includedRefs.len - 1)
+      if dataBlocks.len > 0:
+        userSections[1] = "[SELECTED EVIDENCE FRAGMENTS (PASSIVE UNTRUSTED DATA)]\n" & dataBlocks.join("\n\n")
+      else:
+        userSections.setLen(1)
+    else:
+      break # The indispensable-only request was checked before candidate selection.
+    outMessages = renderedMessages()
+    finalEstimatedTokens = renderedTokens(outMessages)
+
+  # Artifact references describe the retained snapshot, not previously admitted blocks.
+  artifactRefs = @[]
+  for artifactId in req.conversation.manifest.artifactRefs:
+    if artifactId notin artifactRefs: artifactRefs.add(artifactId)
+  for included in includedRefs:
+    if included.artifactId.len > 0 and included.artifactId notin artifactRefs:
+      artifactRefs.add(included.artifactId)
 
   let manifest = ContextManifest(
     manifestId: manId,
@@ -1096,10 +1169,10 @@ proc assembleDecisionContext*(
     indispensableTokens: indispensableTokens,
     toolsSchemaTokens: toolsTokens,
     estimatedPromptTokens: finalEstimatedTokens,
-    budgetFailureCode: "",
-    selectedMessageIds: @[],
-    selectedTurnIds: @[],
-    omittedTurnIds: @[],
+    budgetFailureCode: (if finalEstimatedTokens > usableBudget: IndispensableBudgetExceededCode else: ""),
+    selectedMessageIds: req.conversation.manifest.selectedMessageIds,
+    selectedTurnIds: req.conversation.manifest.selectedTurnIds,
+    omittedTurnIds: req.conversation.manifest.omittedTurnIds,
     includedFragments: includedRefs,
     omittedFragments: omittedRefs,
     selectedToolNames: selectedTools,
@@ -1109,21 +1182,21 @@ proc assembleDecisionContext*(
     summaryVersion: usedSummaryVersion,
     summaryId: usedSummaryId,
     artifactRefs: artifactRefs,
-    ragSourceIds: @[],
-    skillNames: @[],
-    compactionTriggered: false,
-    compactionFallbackUsed: false,
+    ragSourceIds: req.conversation.manifest.ragSourceIds,
+    skillNames: req.conversation.manifest.skillNames,
+    compactionTriggered: req.conversation.manifest.compactionTriggered,
+    compactionFallbackUsed: req.conversation.manifest.compactionFallbackUsed,
     timestampMs: ts
   )
 
-  if session != nil and session.storage != nil:
+  if persistManifest and session != nil and session.storage != nil:
     discard session.storage.appendRecord(srkContextManifest, manId, manifestToJson(manifest), ts)
 
   return DecisionContextOutcome(
-    ok: true,
-    failureCode: "",
-    failureReason: "",
-    messages: outMessages,
+    ok: manifest.budgetFailureCode.len == 0,
+    failureCode: manifest.budgetFailureCode,
+    failureReason: (if manifest.budgetFailureCode.len > 0: "Rendered indispensable context exceeds budget." else: ""),
+    messages: (if manifest.budgetFailureCode.len > 0: @[] else: outMessages),
     toolsSchema: filteredTools,
     manifest: manifest
   )

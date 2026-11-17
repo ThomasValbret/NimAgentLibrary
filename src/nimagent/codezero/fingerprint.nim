@@ -28,6 +28,11 @@ type
   SubprocessRunResult* = object
     exitCode*: int
     output*: string
+    stdout*: string
+    stderr*: string
+    stdoutBytes*: int64
+    stderrBytes*: int64
+    outputLimitExceeded*: bool
     timedOut*: bool
     launchFailed*: bool
     launchError*: string
@@ -124,12 +129,16 @@ proc runSubprocessArgv*(
   env: StringTableRef = nil,
   usePath: bool = true,
   timeoutMs: int = 30_000,
-  sandbox: SubprocessSandboxOptions = SubprocessSandboxOptions()
+  sandbox: SubprocessSandboxOptions = SubprocessSandboxOptions(),
+  separateOutput: bool = false,
+  maxOutputBytes: int = 0
 ): SubprocessRunResult =
   ## Launches `executable` directly with `args` (NEVER via `/bin/sh`) inside its own
   ## dedicated POSIX process group (`setpgid(0, 0)`), feeds `stdinData` without deadlock,
-  ## drains combined stdout+stderr, and terminates + waits for the ENTIRE process group
+  ## drains combined stdout+stderr (or separate streams when explicitly requested), and terminates + waits for the ENTIRE process group
   ## (`-pgid`) on timeout or leader exit so no descendant can produce late side effects.
+  ## maxOutputBytes=0 preserves historical unlimited capture. A positive limit
+  ## bounds total captured bytes, stops the group on excess and marks the omitted suffix.
   let startMono = getMonoTime()
   if executable.strip().len == 0:
     return SubprocessRunResult(
@@ -193,6 +202,13 @@ proc runSubprocessArgv*(
     if epFlags >= 0:
       discard fcntl(errPipe[1], F_SETFD, epFlags or FD_CLOEXEC)
 
+    var stderrPipe: array[0 .. 1, cint]
+    if separateOutput and posix.pipe(stderrPipe) != 0:
+      for fd in [inPipe[0], inPipe[1], outPipe[0], outPipe[1], errPipe[0], errPipe[1]]:
+        discard posix.close(fd)
+      return SubprocessRunResult(exitCode: -1, launchFailed: true,
+        launchError: "pipe(stderr) failed: " & $strerror(errno), durationMs: elapsedMillis(startMono))
+
     # Pre-allocate all C arrays before fork() so child uses zero Nim heap allocations
     var argvSeq = newSeqOfCap[string](args.len + 1)
     argvSeq.add(execRes.path)
@@ -225,6 +241,8 @@ proc runSubprocessArgv*(
       discard posix.close(inPipe[0]); discard posix.close(inPipe[1])
       discard posix.close(outPipe[0]); discard posix.close(outPipe[1])
       discard posix.close(errPipe[0]); discard posix.close(errPipe[1])
+      if separateOutput:
+        discard posix.close(stderrPipe[0]); discard posix.close(stderrPipe[1])
       return SubprocessRunResult(
         exitCode: -1,
         launchFailed: true,
@@ -262,13 +280,16 @@ proc runSubprocessArgv*(
 
       while dup2(inPipe[0], STDIN_FILENO) < 0 and errno == EINTR: discard
       while dup2(outPipe[1], STDOUT_FILENO) < 0 and errno == EINTR: discard
-      while dup2(outPipe[1], STDERR_FILENO) < 0 and errno == EINTR: discard
+      let stderrWriteFd = if separateOutput: stderrPipe[1] else: outPipe[1]
+      while dup2(stderrWriteFd, STDERR_FILENO) < 0 and errno == EINTR: discard
 
       discard posix.close(inPipe[0])
       discard posix.close(inPipe[1])
       discard posix.close(outPipe[0])
       discard posix.close(outPipe[1])
       discard posix.close(errPipe[0])
+      if separateOutput:
+        discard posix.close(stderrPipe[0]); discard posix.close(stderrPipe[1])
 
       for fd in 3.cint ..< maxFd:
         if fd != errPipe[1]:
@@ -294,6 +315,8 @@ proc runSubprocessArgv*(
     discard posix.close(inPipe[0])
     discard posix.close(outPipe[1])
     discard posix.close(errPipe[1])
+    if separateOutput:
+      discard posix.close(stderrPipe[1])
 
     var childExecErr: cint = 0
     var errRead = 0
@@ -312,6 +335,7 @@ proc runSubprocessArgv*(
         discard
       discard posix.close(inPipe[1])
       discard posix.close(outPipe[0])
+      if separateOutput: discard posix.close(stderrPipe[0])
       return SubprocessRunResult(
         exitCode: -1,
         launchFailed: true,
@@ -323,6 +347,10 @@ proc runSubprocessArgv*(
     let curOutFlags = fcntl(outFd, F_GETFL, 0)
     if curOutFlags >= 0:
       discard fcntl(outFd, F_SETFL, curOutFlags or O_NONBLOCK)
+
+    if separateOutput:
+      let flags = fcntl(stderrPipe[0], F_GETFL, 0)
+      if flags >= 0: discard fcntl(stderrPipe[0], F_SETFL, flags or O_NONBLOCK)
 
     var inFd = inPipe[1]
     var inClosed = false
@@ -336,18 +364,34 @@ proc runSubprocessArgv*(
         discard fcntl(inFd, F_SETFL, curInFlags or O_NONBLOCK)
 
     var collected = newStringOfCap(4096)
+    var stdoutCaptured, stderrCaptured: string
+    var stdoutBytes, stderrBytes: int64
+    var outputLimitExceeded = false
     var buf: array[4096, char]
-    proc drainAvailable() =
+    proc drainFd(fd: cint, isStderr: bool) =
       while true:
-        let n = posix.read(outFd, addr buf[0], buf.len)
+        let n = posix.read(fd, addr buf[0], buf.len)
         if n > 0:
-          let oldLen = collected.len
-          collected.setLen(oldLen + n)
-          copyMem(addr collected[oldLen], addr buf[0], n)
+          if isStderr: stderrBytes += int64(n)
+          else: stdoutBytes += int64(n)
+          let keep = if maxOutputBytes > 0: min(int(n), max(0, maxOutputBytes - collected.len)) else: int(n)
+          if keep > 0:
+            var chunk = newString(keep)
+            copyMem(addr chunk[0], addr buf[0], keep)
+            collected.add(chunk)
+            if separateOutput:
+              if isStderr: stderrCaptured.add(chunk)
+              else: stdoutCaptured.add(chunk)
+          if keep < int(n):
+            outputLimitExceeded = true
+            break
         elif n < 0 and errno == EINTR:
           continue
         else:
           break
+    proc drainAvailable() =
+      drainFd(outFd, false)
+      if separateOutput: drainFd(stderrPipe[0], true)
 
     proc pumpStdin() =
       if inClosed:
@@ -376,6 +420,7 @@ proc runSubprocessArgv*(
     while true:
       pumpStdin()
       drainAvailable()
+      if outputLimitExceeded: break
 
       while true:
         let wpid = waitpid(childPid, rawStatus, WNOHANG)
@@ -400,7 +445,7 @@ proc runSubprocessArgv*(
       discard posix.close(inFd)
       inClosed = true
 
-    if timedOut:
+    if timedOut or outputLimitExceeded:
       discard posix.kill(-childPid, SIGTERM)
       for _ in 0 ..< 5:
         drainAvailable()
@@ -427,9 +472,10 @@ proc runSubprocessArgv*(
 
     drainAvailable()
     discard posix.close(outFd)
+    if separateOutput: discard posix.close(stderrPipe[0])
 
     let finalCode =
-      if timedOut:
+      if timedOut or outputLimitExceeded:
         -1
       elif WIFEXITED(rawStatus):
         int(WEXITSTATUS(rawStatus))
@@ -441,12 +487,20 @@ proc runSubprocessArgv*(
     return SubprocessRunResult(
       exitCode: finalCode,
       output: collected,
+      stdout: (if separateOutput: stdoutCaptured else: collected),
+      stderr: stderrCaptured,
+      stdoutBytes: stdoutBytes,
+      stderrBytes: stderrBytes,
+      outputLimitExceeded: outputLimitExceeded,
       timedOut: timedOut,
       launchFailed: false,
       durationMs: elapsedMillis(startMono),
       sandboxLimitsApplied: sandbox.enforceSandboxLimits
     )
   else:
+    if separateOutput or maxOutputBytes > 0:
+      return SubprocessRunResult(exitCode: -1, launchFailed: true,
+        launchError: "Separated or bounded subprocess capture requires POSIX.", durationMs: elapsedMillis(startMono))
     var opts: set[ProcessOption] = {poStdErrToStdOut}
     if usePath:
       opts.incl(poUsePath)

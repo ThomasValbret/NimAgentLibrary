@@ -136,6 +136,11 @@ type
     launchError*: string
     durationMs*: int64
     combinedOutput*: string
+    stdout*: string
+    stderr*: string
+    stdoutBytes*: int64
+    stderrBytes*: int64
+    outputLimitExceeded*: bool
     preSourceFingerprint*: string
     postSourceFingerprint*: string
     worktreeExclusiveVerified*: bool

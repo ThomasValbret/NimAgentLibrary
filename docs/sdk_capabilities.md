@@ -1,7 +1,7 @@
 # Capacités réelles et imports du SDK
 
-État vérifié depuis `a5d98ac` avec la récupération du banc contexte du 17 novembre
-2026. Code Zero est l’ensemble de briques NimAgent pour les agents codeurs :
+Base historique `a5d98ac`, récupération intégrée dans `bf22665`, puis première
+vague F1/F2/F3 qualifiée le 17 novembre 2026 (voir les reçus ci-dessous). Code Zero est l’ensemble de briques NimAgent pour les agents codeurs :
 mandat, lecture, patch, commandes autorisées, vérification et livraison sur le
 runtime commun. Son namespace spécialisé ne constitue pas un produit extérieur.
 
@@ -26,6 +26,9 @@ les tâches Nimble, sans appel distant à un modèle.
 | Capacité | Implémenté | Accès public / imports nécessaires | Documenté | Test depuis paquet installé |
 |---|---|---|---|---|
 | Agent, outils sync/async, résultat typé | oui, `Agent`, `llmTool`, `ToolRegistry`, `dispatchToolCall`, `RunResult` | `import nimagent` | `sdk_simple_api.md`, `tools.md` | oui : sdk_acceptance, sdk_async_acceptance, sdk_cli_acceptance |
+| Outils de travail composables F1 | oui : lecture/recherche bornées, édition CAS, commande structurée, captures séparées et artefacts | `nimagent` + `nimagent/worktools` ; aucun import interne | [work_tools.md](work_tools.md) | oui : wave1_acceptance offline/standard, processus réels locaux, refus périmé, timeout et artefacts après reprise |
+| Contexte générique F2 | oui : `putContextSource`, `contextRequest`, `prepareContext`, `useContext` sur le store/assembleur commun | `nimagent` pour agent et helpers ; `nimagent/context` seul pour préparation sans runtime | [targeted_context_recipe.md](targeted_context_recipe.md) | oui : wave1_acceptance, preuve tardive, révisions/snapshots, budgets et schémas ; suites source complémentaires |
+| Procédures courtes F3 | API existante suffisante : conditions, étapes déterministes/modèle, checkpoints et réconciliation | `nimagent` | [procedure_recipe.md](procedure_recipe.md) | oui : exemple et 5 contrats offline/standard, arrêt de processus réel ; décisions modèle simulées |
 | Fichiers : liste, lecture, écriture, recherche | oui, `core/workspace` + adaptateurs `tools/builtin/workspace_tools` | `nimagent`, profils standard/cli avec builtins ; import spécialisé `nimagent/tools/builtin/workspace_tools` si voulu hors de la sélection de façade | `tools.md`, manuel QA | compilation de façade mesurée ; comportements par suites source `test_builtin_tools`, `test_core_and_cli` |
 | Lecture code, recherche dans mandat, patch | oui : `readWorktreeFile`, `searchWorktree`, `recordPatchProposal`, `patch_guard` | `nimagent/codezero` ; peut accompagner `nimagent` | manuel QA, exemples Code Zero | imports/types : sdk_capabilities_acceptance ; missions et protections testées depuis source |
 | Commandes/processus | oui, `executeApprovedCommand`, `runSubprocessArgv`, environnement épuré, timeout/groupe de processus | `nimagent/codezero` ou `nimagent/codezero/runner` ; pas d’outil shell général implicite | manuel Code Zero, commentaires runner | namespace compilé ; exécution, timeout, verrou : suites source Code Zero |
@@ -44,6 +47,37 @@ les tâches Nimble, sans appel distant à un modèle.
 | MCP | absent : pas de transport/adapter MCP dans `src` | aucun import public MCP | seulement candidat de roadmap | aucun ; contrat à décider avant réalisation |
 | Délégation d’agents | handoff de cartes oui ; ordonnanceur inter-agents non implémenté | `nimagent/context/experience` pour export/import contrôlés | context_selection | handoff source testé ; aucune orchestration installée revendiquée |
 
+## Mesures et recette de la première vague
+
+La [recette consommateur](qa/wave1_consumer.md) et son
+[relevé machine](qa/wave1_consumer_evidence.json) qualifient sept programmes dans
+chacun des profils offline et standard, après installation et déplacement de la
+source. Le premier agent conserve neuf lignes et un import SDK. La composition
+outils/contexte/procédure utilise deux imports : `nimagent`, `nimagent/worktools`.
+
+| Parcours | Imports SDK explicites | Modules SDK transitifs offline / standard |
+|---|---|---|
+| Agent et contexte lié | `nimagent` | 37 / 56 (base avant vague : 35 / 54) |
+| Outils ou composition complète | `nimagent`, `nimagent/worktools` | 44 / 63 |
+| Préparation de contexte seule | `nimagent/context` | 25 / 25 |
+
+Il s’agit de modules analysés, pas du poids binaire. Ces parcours ne chargent
+aucune application Code Zero/Deep, lab ou unité SQL. Offline ne charge ni
+fournisseur concret, ni mémoire vectorielle, ni HTTP/OpenSSL. Standard conserve
+les fournisseurs et la mémoire vectorielle préexistants de la façade ; les helpers
+n’ajoutent pas ces dépendances. Le contexte pur n’importe pas ces fournisseurs ni
+la mémoire vectorielle, mais en standard il analyse
+encore `std/httpclient` via la compatibilité async historique : il n’est pas présenté
+comme dépourvu d’unités HTTP. Aucun service externe ni paquet tiers obligatoire
+n’est ajouté. Les commandes F1 utilisent Git et les exécutables explicitement
+approuvés par l’hôte ; capture bornée/séparée et arrêt du groupe qualifiés sur POSIX.
+
+`useContext` recalcule la sélection avant chaque inférence ; l’hôte réingère les
+sources modifiées. Les anciens tours complets sont facultatifs lorsque les preuves
+requièrent du budget ; le tour actif et ses paires d’outils restent indivisibles.
+Les préparations antérieures restent immuables. Il n’y a ni surveillance automatique
+des fichiers ni comptage exact du tokenizer d’un modèle réel promis.
+
 ## Dépendances réellement observées
 
 Package : **Nim >= 2.4.0, aucune dépendance Nim tierce obligatoire**.
@@ -57,7 +91,7 @@ parcours sans unités SQL ; NimRed est la recette séparée sans SQL.
 Code Zero importe ses fixtures/runner/coûts et son bridge fournisseur explicitement :
 il est spécialisé, plus lourd qu’un simple agent, sans poids implicite sur la façade.
 
-Mesure **nouvelle** : `nim check --processing:filenames --listFullPaths:on` sur des
+Mesure **historique de récupération**, avant F1/F2/F3 : `nim check --processing:filenames --listFullPaths:on` sur des
 consommateurs hors checkout d’un paquet réellement installé, sans `-d:ssl`
 additionnel (le `config.nims` du checkout source n’est pas hérité). Compte des modules
 analysés, pas taille du binaire ni temps d’exécution ; les symboles inutilisés peuvent

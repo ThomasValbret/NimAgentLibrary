@@ -115,6 +115,9 @@ proc appendCommandInvocationLog(
     "exitCode": outcome.exitCode,
     "timedOut": outcome.timedOut,
     "launchFailed": outcome.launchFailed,
+    "stdoutBytes": outcome.stdoutBytes,
+    "stderrBytes": outcome.stderrBytes,
+    "outputLimitExceeded": outcome.outputLimitExceeded,
     "launchError": outcome.launchError,
     "durationMs": outcome.durationMs,
     "preSourceFingerprint": outcome.preSourceFingerprint,
@@ -134,7 +137,9 @@ proc executeApprovedCommand*(
   mandate: CodeZeroMandate,
   commandId: string,
   clock: CodeZeroClockProc = nil,
-  beforeLaunchCheck: proc() {.closure.} = nil
+  beforeLaunchCheck: proc() {.closure.} = nil,
+  separateOutput: bool = false,
+  maxOutputBytes: int = 0
 ): CommandExecutionOutcome =
   ## Executes the pre-approved `commandId` under an exclusive worktree lock,
   ## re-verifying mandate validity immediately before spawning the OS process,
@@ -215,7 +220,9 @@ proc executeApprovedCommand*(
         disableCoreDump: true,
         maxOpenFiles: 256,
         noNewPrivs: true
-      )
+      ),
+      separateOutput = separateOutput,
+      maxOutputBytes = maxOutputBytes
     )
 
     let postSnap = computeWorktreeSnapshot(mandate)
@@ -235,6 +242,11 @@ proc executeApprovedCommand*(
       launchError: subRes.launchError,
       durationMs: subRes.durationMs,
       combinedOutput: subRes.output,
+      stdout: subRes.stdout,
+      stderr: subRes.stderr,
+      stdoutBytes: subRes.stdoutBytes,
+      stderrBytes: subRes.stderrBytes,
+      outputLimitExceeded: subRes.outputLimitExceeded,
       preSourceFingerprint: preSnap.sourceFingerprint,
       postSourceFingerprint: postSnap.sourceFingerprint,
       worktreeExclusiveVerified: immutable,

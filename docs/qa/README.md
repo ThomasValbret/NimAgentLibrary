@@ -20,3 +20,11 @@ des sources hors main est décrit séparément dans le
 Voir la [cartographie des capacités/imports](../sdk_capabilities.md) et les
 [missions parallèles](../parallel_development.md).
 L’état opérationnel partagé est l’[issue #10](https://github.com/ThomasValbret/NimAgentLibrary/issues/10).
+
+## Première vague parallèle
+
+- [Recette consommateur installée et mesures d’imports](wave1_consumer.md).
+- [Héritage : archives vérifiées, reçus et limites](heritage_wave1.md).
+- [Livraison, revues et contrôles combinés](wave1_delivery.md).
+
+Les preuves historiques de récupération restent séparées de ces nouvelles recettes.

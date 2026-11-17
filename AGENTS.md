@@ -18,6 +18,10 @@
   preuves de récupération : ce ne sont pas des caches jetables. Ne pas les
   nettoyer, les committer ou exposer leur contenu. Le rapport public se trouve
   dans `docs/qa/recovery_20261117.md` ; ses limites de couverture restent explicites.
+- Les archives définitives privées en lecture seule sont dans
+  `/opt/NimAgentLibrary-archives/20261117-wave1`. Ne pas les nettoyer, committer
+  ou exposer ; conserver aussi les sauvegardes originales ci-dessus. Les reçus
+  publics sont dans `docs/qa/heritage_wave1.md`.
 - Compiler avec Nim >= 2.4.0. Réutiliser les suites et recettes installées existantes,
   compléter seulement les preuves nécessaires. Distinguer compilation, test de
   comportement simulé et campagne réelle. La CI décrit les contrôles communs.
