@@ -29,6 +29,19 @@ jobs:
           nim-version: ${{ matrix.nim-version }}
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Setup Node for independent MCP development tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.21.1"
+
+      - name: Install pinned independent MCP test server outside checkout
+        run: |
+          NIMAGENT_MCP_TEST_PREFIX="$RUNNER_TEMP/nimagent-mcp-independent"
+          mkdir -p "$NIMAGENT_MCP_TEST_PREFIX"
+          cp tests/fixtures/mcp/independent/package.json tests/fixtures/mcp/independent/package-lock.json "$NIMAGENT_MCP_TEST_PREFIX/"
+          npm ci --ignore-scripts --prefix "$NIMAGENT_MCP_TEST_PREFIX"
+          printf 'NIMAGENT_MCP_FILESYSTEM_JS=%s\n' "$NIMAGENT_MCP_TEST_PREFIX/node_modules/@modelcontextprotocol/server-filesystem/dist/index.js" >> "$GITHUB_ENV"
+
       - name: Run test suite
         run: nimble test
 
@@ -55,6 +68,9 @@ jobs:
 
       - name: Verify installed composable work tools, context and procedures
         run: nimble wave1_acceptance
+
+      - name: Verify installed memory, MCP and delegation with independent server
+        run: python3 tests/wave2_acceptance.py --interop-server "$NIMAGENT_MCP_FILESYSTEM_JS" --report build/wave2-ci-evidence.json
 
       - name: Compile examples
         run: nimble examples
