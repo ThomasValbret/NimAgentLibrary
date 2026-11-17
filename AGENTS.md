@@ -1,0 +1,23 @@
+# Travail sur NimAgentLibrary
+
+- Lire `CONTRIBUTING.md`, puis la carte `docs/sdk_capabilities.md` avant de
+  reconstruire une capacité. Code Zero désigne les briques SDK d’agent codeur.
+  Réutiliser registre/dispatch, fragments/manifeste, politiques/état des tâches,
+  preuves, sessions et journal. Garder le parcours courant sur `import nimagent`
+  et les capacités spécialisées opt-in.
+- Vérifier HEAD, branches, worktrees et modifications avant d’écrire. Préserver
+  les travaux et ressources présents. Une branche non fusionnée peut contenir un
+  apport déjà repris par squash : comparer contenu et comportement.
+- Pour une mission parallèle, lire `docs/parallel_development.md` et l’issue
+  https://github.com/ThomasValbret/NimAgentLibrary/issues/10. L’intégrateur tient
+  seul l’état commun ; ne pas substituer un suivi local à cette source.
+  Respecter la base figée, le périmètre d’écriture, les ressources isolées et la
+  revue distincte de l’auteur avant fusion. Demander les changements de contrat
+  commun avant de les coder.
+- `build/recovery-20261117` contient des sauvegardes privées restaurées et des
+  preuves de récupération : ce ne sont pas des caches jetables. Ne pas les
+  nettoyer, les committer ou exposer leur contenu. Le rapport public se trouve
+  dans `docs/qa/recovery_20261117.md` ; ses limites de couverture restent explicites.
+- Compiler avec Nim >= 2.4.0. Réutiliser les suites et recettes installées existantes,
+  compléter seulement les preuves nécessaires. Distinguer compilation, test de
+  comportement simulé et campagne réelle. La CI décrit les contrôles communs.

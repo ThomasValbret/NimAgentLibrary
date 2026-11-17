@@ -45,6 +45,7 @@ def main():
             modules = sorted(set(re.findall(r"import: (.+\.nim) \[Processing\]", log)))
             sdk_modules = sorted(p for p in modules if str(installed) in p)
             relative = [str(Path(p).relative_to(installed)) for p in sdk_modules]
+            assert not any(p.startswith("nimagent/lab/") for p in relative), relative
             manifest = json.loads(next(cache.glob("*.json")).read_text())
             compile_units = [unit[0] for unit in manifest["compile"]]
             linked = run(["ldd", str(binary)], consumer, env)

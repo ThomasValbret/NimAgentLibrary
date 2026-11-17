@@ -58,6 +58,7 @@ task test, "Run all unit and integration tests":
     "test_deep_v0",
     "test_nimred_lab",
     "test_context_selection_deep",
+    "test_context_selection_lab",
     "test_deep_source_discovery",
     "test_deep_resume_corpus_changes",
     "test_code_zero_experience_cards",
@@ -84,11 +85,15 @@ task examples, "Compile all example binaries":
     "code_zero_v1_campaign",
     "emit_usage_costs_batch",
     "usage_costs_schema2_smoke",
-    "deep_cli"
+    "deep_cli",
+    "context_selection_lab"
   ]:
     exec "nim c -d:release -d:ssl --path:src -o:build/examples/" & exFile & " examples/" & exFile & ".nim"
   exec "nim c -d:release -d:nimagentNoNetwork -u:ssl --path:src -o:build/examples/nimred_lab_demo examples/nimred_lab_demo.nim"
   exec "nim c -d:release -d:nimagentNoNetwork -u:ssl --path:src -o:build/examples/nimred_audit_cli examples/nimred_audit_cli.nim"
+
+task sdk_capabilities_acceptance, "Installed shared context/memory and specialized imports, no model":
+  exec "python3 tests/sdk_capabilities_acceptance.py"
 
 task decision_bench, "Compile and run the R42 console decision bench":
   mkDir "build/examples"

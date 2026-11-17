@@ -50,6 +50,9 @@ jobs:
       - name: Verify and measure selective profiles
         run: nimble sdk_profile_acceptance
 
+      - name: Verify installed shared capabilities and specialized imports
+        run: nimble sdk_capabilities_acceptance
+
       - name: Compile examples
         run: nimble examples
 

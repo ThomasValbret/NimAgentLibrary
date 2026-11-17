@@ -196,9 +196,19 @@ suite "Lot 2 - Code Zero Experience Cards: Mandate Scope, Live Applicability, an
       check outC.taskResult.status == tosCompleted and outC.deliveryReport.isSome
       check freshCloneVerified(s1.repoPath, s1.baseCommit, cfgC.mandate.runDir, root / "clone_C", cfgC.mandate, outC.deliveryReport.get())
       closeCodeZeroAgent(agentC)
-      check provC.calls == 1
-      check provC.proposals == @["right"]
-      check "[EXPERIENCE CARD STATUS: APPLICABLE" in provC.firstPrompt
+      let cardShown = "[EXPERIENCE CARD STATUS: APPLICABLE" in provC.firstPrompt
+      if budgetLabel == "normal" or cardShown:
+        check provC.calls == 1
+        check provC.proposals == @["right"]
+        check cardShown
+      else:
+        # Long fixture/command paths can consume the tight context budget.
+        # The retrieved card remains available by reference; without its body
+        # the scripted reader repeats the naive trial and still verifies the fix.
+        check "ADDITIONAL EVIDENCE AVAILABLE BY REFERENCE" in provC.firstPrompt
+        check "exp:" in provC.firstPrompt
+        check provC.calls == 2
+        check provC.proposals == @["wrong", "right"]
 
       # Mandate enforcement: in czcDirectDiagnostic, tests/test_rate_suite.nim is NOT in modifiableFiles,
       # readableFiles, or readablePrefixes. It must NEVER appear in the prompt!

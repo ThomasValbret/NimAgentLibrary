@@ -6,6 +6,7 @@
 ## record attempts with `status=incomplete`.
 
 import std/[os, strutils]
+import ../core/features
 import ../providers/base
 import ../providers/openai_compatible
 import ../runtime/usage_costs
@@ -27,32 +28,37 @@ proc attachCodeZeroUsageCostsEmitter*(
 ): UsageCostEmitter =
   ## Creates a disk-backed usage-cost emitter under the mandate `runDir` (or custom
   ## `queueDir`) and binds it to an OpenAI-compatible provider when applicable.
-  if provider == nil or runId.strip().len == 0:
+  ## Returns nil without creating a queue when the compile-time profile disables telemetry.
+  when not NimAgentWithUsageCosts:
     return nil
-  if not (provider of OpenAIProvider):
-    return nil
-  let oai = OpenAIProvider(provider)
-  let effQueueDir =
-    if queueDir.strip().len > 0: queueDir.strip()
-    else: defaultUsageCostsQueueDir(cfg.mandate.runDir)
-  let effProject =
-    if project.strip().len > 0: project.strip()
-    else: DefaultUsageCostsProject
-  let emitter = newUsageCostEmitter(
-    runId = runId,
-    queueDir = effQueueDir,
-    project = effProject,
-    runnerId = DefaultUsageCostsRunnerId,
-    scenario = scenario,
-    endpoint = endpoint,
-    transport = transport
-  )
-  oai.usageCosts = emitter
-  return emitter
+  else:
+    if provider == nil or runId.strip().len == 0:
+      return nil
+    if not (provider of OpenAIProvider):
+      return nil
+    let oai = OpenAIProvider(provider)
+    let effQueueDir =
+      if queueDir.strip().len > 0: queueDir.strip()
+      else: defaultUsageCostsQueueDir(cfg.mandate.runDir)
+    let effProject =
+      if project.strip().len > 0: project.strip()
+      else: DefaultUsageCostsProject
+    let emitter = newUsageCostEmitter(
+      runId = runId,
+      queueDir = effQueueDir,
+      project = effProject,
+      runnerId = DefaultUsageCostsRunnerId,
+      scenario = scenario,
+      endpoint = endpoint,
+      transport = transport
+    )
+    oai.usageCosts = emitter
+    return emitter
 
 proc usageCostsEmitterFromProvider*(provider: LLMProvider): UsageCostEmitter =
-  if provider != nil and provider of OpenAIProvider:
-    return OpenAIProvider(provider).usageCosts
+  when NimAgentWithUsageCosts:
+    if provider != nil and provider of OpenAIProvider:
+      return OpenAIProvider(provider).usageCosts
   return nil
 
 proc usageCostsAfterPolicyDecision*(
