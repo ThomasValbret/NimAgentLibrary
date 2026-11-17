@@ -122,3 +122,17 @@ historiques et les autres profils CI ne sont pas présentés comme rejoués par 
 Le scénario de composition est volontairement plus détaillé que le quickstart
 pour rendre les contrats observables. Les attributions et décisions communes
 restent dans l’[issue #10](https://github.com/ThomasValbret/NimAgentLibrary/issues/10).
+
+## Requalification de l’intégrateur
+
+Après le correctif de priorité entre ancien dialogue facultatif et preuve utile
+(`e08dcdb`) et son test de régression (`0744a09`), la recette complète a de nouveau
+réussi **14/14** sur le snapshot `1496a594ee2ae0ee1752ce46f199c67b4dad4237`.
+Les décomptes d’imports ci-dessus sont inchangés. Le relevé machine conserve
+la preuve initiale Q et ce nouveau reçu séparément. La revue distincte H a aussi
+réexécuté les 14 programmes sur `6fc91d0`, avant ce dernier correctif ; F3 a revu
+et revalidé le correctif et les sept tests de contexte offline/standard.
+
+La recette finale exige les sept programmes ; une suppression d’exemple F3 ne
+peut plus réduire silencieusement la couverture. Installation et copies des
+programmes proviennent du même SHA résolu, même si la branche avance ensuite.

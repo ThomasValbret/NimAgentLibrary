@@ -899,5 +899,161 @@
       "exit_code": 0,
       "consumer_sha256": "9cf07cddaee8330a64b5dc3cafcee35f8a54432093e13cbd272c5aed5383ae65"
     }
-  ]
+  ],
+  "coordinator_requalification": {
+    "revision": "1496a594ee2ae0ee1752ce46f199c67b4dad4237",
+    "nim_version": "Nim Compiler Version 2.4.0 [Linux: amd64]",
+    "baseline_only": false,
+    "worktools_only": false,
+    "installed_source_moved": true,
+    "real_model_calls": 0,
+    "scope": "deterministic consumer fixtures, no reasoning benchmark",
+    "checks": [
+      {
+        "name": "quickstart",
+        "profile": "offline",
+        "explicit_sdk_imports": [
+          "nimagent"
+        ],
+        "sdk_module_count": 37,
+        "total_module_count": 125,
+        "exit_code": 0
+      },
+      {
+        "name": "procedure-example",
+        "profile": "offline",
+        "explicit_sdk_imports": [
+          "nimagent"
+        ],
+        "sdk_module_count": 37,
+        "total_module_count": 124,
+        "exit_code": 0
+      },
+      {
+        "name": "procedure-contracts",
+        "profile": "offline",
+        "explicit_sdk_imports": [
+          "nimagent"
+        ],
+        "sdk_module_count": 37,
+        "total_module_count": 131,
+        "exit_code": 0
+      },
+      {
+        "name": "worktools",
+        "profile": "offline",
+        "explicit_sdk_imports": [
+          "nimagent",
+          "nimagent/worktools"
+        ],
+        "sdk_module_count": 44,
+        "total_module_count": 135,
+        "exit_code": 0
+      },
+      {
+        "name": "context-only",
+        "profile": "offline",
+        "explicit_sdk_imports": [
+          "nimagent/context"
+        ],
+        "sdk_module_count": 25,
+        "total_module_count": 109,
+        "exit_code": 0
+      },
+      {
+        "name": "context",
+        "profile": "offline",
+        "explicit_sdk_imports": [
+          "nimagent"
+        ],
+        "sdk_module_count": 37,
+        "total_module_count": 124,
+        "exit_code": 0
+      },
+      {
+        "name": "composed",
+        "profile": "offline",
+        "explicit_sdk_imports": [
+          "nimagent",
+          "nimagent/worktools"
+        ],
+        "sdk_module_count": 44,
+        "total_module_count": 135,
+        "exit_code": 0
+      },
+      {
+        "name": "quickstart",
+        "profile": "standard",
+        "explicit_sdk_imports": [
+          "nimagent"
+        ],
+        "sdk_module_count": 56,
+        "total_module_count": 158,
+        "exit_code": 0
+      },
+      {
+        "name": "procedure-example",
+        "profile": "standard",
+        "explicit_sdk_imports": [
+          "nimagent"
+        ],
+        "sdk_module_count": 56,
+        "total_module_count": 157,
+        "exit_code": 0
+      },
+      {
+        "name": "procedure-contracts",
+        "profile": "standard",
+        "explicit_sdk_imports": [
+          "nimagent"
+        ],
+        "sdk_module_count": 56,
+        "total_module_count": 160,
+        "exit_code": 0
+      },
+      {
+        "name": "worktools",
+        "profile": "standard",
+        "explicit_sdk_imports": [
+          "nimagent",
+          "nimagent/worktools"
+        ],
+        "sdk_module_count": 63,
+        "total_module_count": 164,
+        "exit_code": 0
+      },
+      {
+        "name": "context-only",
+        "profile": "standard",
+        "explicit_sdk_imports": [
+          "nimagent/context"
+        ],
+        "sdk_module_count": 25,
+        "total_module_count": 118,
+        "exit_code": 0
+      },
+      {
+        "name": "context",
+        "profile": "standard",
+        "explicit_sdk_imports": [
+          "nimagent"
+        ],
+        "sdk_module_count": 56,
+        "total_module_count": 157,
+        "exit_code": 0
+      },
+      {
+        "name": "composed",
+        "profile": "standard",
+        "explicit_sdk_imports": [
+          "nimagent",
+          "nimagent/worktools"
+        ],
+        "sdk_module_count": 63,
+        "total_module_count": 164,
+        "exit_code": 0
+      }
+    ],
+    "passed": 14
+  }
 }
