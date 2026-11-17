@@ -84,3 +84,15 @@ while a simulated provider is pending, a source update and ledger invalidation,
 explicit omission reasons and budgets including schema/envelopes. The provider
 only captures bytes; this is not evidence of improved model reasoning or a user
 pilot. Installed consumer composition is qualified separately by mission Q.
+
+The generic binding gives selected evidence priority over optional completed
+dialogue when both cannot fit. It retries the same history builder with fewer
+whole completed turns, preserving the active turn and tool-call pairs. Only the
+final preparation is persisted; omitted turn IDs remain inspectable. If the true
+indispensables cannot fit, the run suspends with the explicit budget code.
+
+After reopening a session, the host reattaches `useContext` and the authorized
+source store; the callback is application configuration, not serialized state.
+The pure namespace does not import the runtime, SQL or a concrete provider. In
+standard builds legacy async compatibility still parses stdlib HTTP; the offline
+profile is the qualification without HTTP/OpenSSL.

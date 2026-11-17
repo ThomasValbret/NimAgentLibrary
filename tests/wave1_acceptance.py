@@ -61,22 +61,23 @@ def main():
         assert not directory.is_relative_to(source_repo), "TMPDIR must be outside source checkout"
         source = directory / "install-source"
         source.mkdir()
-        archive = subprocess.check_output(["git", "archive", "--format=tar", "HEAD"], cwd=source_repo)
+        archive = subprocess.check_output(["git", "archive", "--format=tar", revision.strip()], cwd=source_repo)
         with tarfile.open(fileobj=io.BytesIO(archive)) as stream:
             stream.extractall(source, filter="data")
         packages = directory / "packages"
         install_log, _ = command(["nimble", f"--nimbleDir:{packages}", "-y", "install"], source, env)
         installed = next((packages / "pkgs2").glob("nimagent-*/nimagent.nim")).parent
-        source.rename(directory / "install-source-retired")
+        retired_source = directory / "install-source-retired"
+        source.rename(retired_source)
         evidence["installed_source_moved"] = True
         consumer = directory / "consumer"
         consumer.mkdir()
         assert not consumer.is_relative_to(source_repo)
-        for path in (ROOT / "tests/consumers/wave1").glob("*.nim"):
+        for path in (retired_source / "tests/consumers/wave1").glob("*.nim"):
             shutil.copy2(path, consumer / path.name)
         for folder, name in [("examples", "example_procedure_resume.nim"),
                              ("tests", "test_simple_procedures.nim")]:
-            origin = source_repo / folder / name
+            origin = retired_source / folder / name
             if origin.exists():
                 (consumer / folder).mkdir(exist_ok=True)
                 shutil.copy2(origin, consumer / folder / name)
@@ -91,6 +92,8 @@ def main():
             programs += [("context-only", "context_only.nim", "PASS context-only"),
                          ("context", "context_contracts.nim", "PASS context contracts"),
                          ("composed", "composed.nim", "PASS composed wave1")]
+        if not args.baseline_only and not args.worktools_only:
+            assert len(programs) == 7, "Full wave1 qualification requires the procedure example and contracts"
         if args.only:
             programs = [entry for entry in programs if entry[0] == args.only]
             assert programs, "Requested program is not enabled in this phase"

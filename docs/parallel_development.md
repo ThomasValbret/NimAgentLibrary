@@ -1,133 +1,105 @@
 # Développements parallèles : règles et missions
 
-Cette règle s’applique aux prochains travaux. Si le checkout de la mission précède
-ce document, lire la version publiée sur main via GitHub ou
-`git show origin/main:docs/parallel_development.md` avant de commencer. L’état des attributions, contrats,
-chevauchements et livraisons est centralisé dans
-[l’issue de coordination #10](https://github.com/ThomasValbret/NimAgentLibrary/issues/10).
-Le dépôt conserve les règles et contrats durables ; les checkouts ne maintiennent
-pas de tableaux d’état concurrents. Il n’y a pas de service d’orchestration ajouté
-au SDK.
+L’état opérationnel des attributions, contrats, chevauchements et livraisons a une
+source unique : [l’issue #10](https://github.com/ThomasValbret/NimAgentLibrary/issues/10).
+Le coordinateur seul modifie son corps. Les checkouts conservent les preuves, pas
+un second registre synchronisé. Aucun service d’orchestration n’est ajouté au SDK.
+Lire aussi [la carte des capacités](sdk_capabilities.md) avant de reconstruire une
+brique existante. Code Zero désigne les briques d’agent codeur du SDK.
 
-## Lots ajustés aux capacités présentes
+## Première vague : périmètres et contrats
 
-Cases `[x]` : acquis vérifié. Cases `[ ]` : résidu proposé, pas capacité déjà livrée.
-La carte de référence est [sdk_capabilities.md](sdk_capabilities.md).
+Base commune figée : `bf22665ece77d7149dbe61df959a6024bf6b26f3` (PR #11,
+CI de main réussie). Les cinq missions ont réellement été lancées. Les raccordements
+communs sont intégrés séparément par le coordinateur ; chaque dépendance reçue est
+consignée dans #10 avant son utilisation. Les branches d’auteur ne sont pas
+réécrites pendant leur travail.
 
-| Lot / valeur utilisateur | Acquis réutilisés | Travail résiduel / checklist | Chemins d’écriture proposés | Contrats consommés / modifiés | Dépendances | Réception | Démarrage |
-|---|---|---|---|---|---|---|---|
-| W outils de travail : coder avec un jeu cohérent | [x] workspace list/read/write/search, patch_guard, commandes approuvées, dispatch/permissions | [ ] adaptateurs étroits pour édition et commandes approuvées réutilisant runner ; [ ] exemple de registre explicite ; pas de shell libre par défaut | `src/nimagent/tools/work_tools.nim`, `tests/test_work_tools.nim`, `tests/consumers/work_tools/`, `docs/work_tools.md` | `Tool`, schéma, mandat Code Zero/runner, `dispatchToolCall` consommés ; nouvel adaptateur opt-in | aucune modification de cœur ; contrat de signatures accepté avant code | commande refusée hors allowlist, patch vérifié/refusé, timeout, compilation consommateur ; aucun ajout à la façade imposé | oui, cadrage et tests existants immédiatement ; signatures à valider avant nouvelle API |
-| C contexte ciblé : choisir la preuve utile en peu de lignes | [x] passages, required ranges, pagination, manifeste, Deep selectionPolicy ; banc comparatif récupéré | [ ] exemple court avec façade et une politique ; [ ] pagination documentée là où réellement enregistrée ; ne pas reconstruire moteur | `examples/example_targeted_context.nim`, `docs/targeted_context_recipe.md`, `tests/consumers/targeted_context/` | `DecisionContextRequest`, `ContextFragmentStore`, manifeste consommés ; aucun changement prévu | base récupération | exemple installé : preuve tardive visible, refus hors scope, range tronqué expliqué ; réutiliser tests overlap existants | oui |
-| M mémoire éditable : corriger les faits et questions d’une session | [x] setters session, replaceMessages, fragments versionnés, carte/handoff validés | [ ] adaptateur d’édition limité et traçable ; [ ] exemple correction/reprise ; définir suppression/invalidation avant API | `src/nimagent/tools/memory_tools.nim`, `tests/test_memory_tools.nim`, `docs/memory_tools.md` | `Session`, `EvidenceLedger`, registre/dispatch consommés ; contrat supprimer/corriger à demander | droits/autorité et sémantique d’invalidation approuvés | correction persiste, ancienne révision identifiable, conclusion affectée invalidée, hors scope refusé ; pas de deuxième mémoire | cadrage oui ; implémentation après contrat |
-| P méthodes/planification : dérouler une procédure reprenable | [x] Procedure, TaskState, politiques déterministe/LLM/hybride, budgets et preuves | [ ] recette publique courte d’étapes dépendantes et reprise ; pas de planner/runtime parallèle | `examples/example_procedure_resume.nim`, `docs/procedure_recipe.md`, `tests/consumers/procedure_resume/` | contrats procedure/task_runtime consommés ; aucune extension de macro | base récupération | résultat et étapes vérifiées identiques après reprise, pas de réexécution indéterminée silencieuse, pas d’appel réel | oui |
-| R recette consommateur : valider l’expérience SDK | [x] install clone/ZIP, déplacement source, profils, outils/CLI/budgets, nouvelle recette capacités | [ ] unique scénario court reliant outils/contexte/mémoire ; vérifier imports/tailles ; s’appuyer sur recettes existantes | `tests/consumers/parallel_recipe/`, `tests/parallel_recipe_acceptance.py`, `docs/parallel_recipe.md` | façade uniquement pour parcours courant ; spécialisés explicitement séparés | socle existant suffit ; étendre après W/M | installation isolée, source déplacée, profil offline et sélection fournisseur, aucune clé nécessaire | oui pour socle ; extensions après W/M |
-| X MCP : réutiliser des outils externes | [x] ToolRegistry, schémas, permissions, dispatch et journaux | [ ] contrat opt-in JSON-RPC/transport, lifecycle et budgets ; [ ] un transport après accord ; dépendances optionnelles | `docs/contracts/mcp.md`, puis `src/nimagent/mcp/`, `tests/test_mcp_*.nim` | adapter `Tool` existant ; annulation/processus/errors à convenir ; pas de dispatch bis | revue de contrat avant code transport | serveur fixture local, schéma rejeté, timeout/arrêt propre, aucune dépendance chargée sans import | contrat seul lançable ; transport ensuite |
-| D délégation : transmettre un travail vérifiable | [x] export/readExperienceHandoff borné/versionné/hashé, mandats et budgets | [ ] définir un vrai besoin non couvert ; [ ] expérience explicite, pas d’ordonnanceur anticipé | `docs/experiments/delegation.md` ; code éventuel après décision | handoff + TaskState + preuves consommés ; partage live et budget parent restent à décider | problème utilisateur et contrat approuvés | droits du receveur, conditions revalidées, résultat corrélé, budget non dupliqué | recherche/contrat uniquement ; pas de développement de runtime |
+| Lot / valeur utilisateur | Acquis réutilisés | Checklist livrée | Chemins d’auteur | Contrats / dépendances | Réception et suite |
+|---|---|---|---|---|---|
+| F1 outils de travail | mandat, workspace, patch_guard, runner/processus, dispatch, journal et artefacts de session | [x] read/search bornés ; [x] édition CAS ; [x] argv/cwd/délai approuvés ; [x] stdout/stderr/statut/artefact | `src/nimagent/worktools.nim`, `src/nimagent/tools/work_tools.nim`, `tests/test_work_tools.nim`, `examples/example_work_tools.nim`, `docs/work_tools.md` | extraction des gardes et capture bornée : coordinateur ; interface opt-in, pas de réexport dans la façade | consommateur installé, édition périmée sans effet, code non nul/timeout/limite distingués, artefacts relus après reprise ; détail dans reçu Q |
+| F2 contexte pertinent | store versionné, passages/sélecteurs, manifeste, ledger, assembleur existants ; lab conservé séparément | [x] helpers courts ; [x] liaison agent générique ; [x] budget et omissions ; [x] révision renouvelée et snapshot immuable | `src/nimagent/context.nim`, `context/{selection,agent_binding}.nim`, `tests/test_context_selection_api.nim`, `examples/example_targeted_context.nim`, `docs/targeted_context_recipe.md` | callbacks/schémas/budget/history et exports communs : coordinateur ; aucune base vectorielle | preuve tardive, source modifiée au prochain appel, compteur documenté, ancien tour facultatif sacrifiable ; pas de watcher automatique |
+| F3 procédures simples | Procedure, TaskState, conditions, politiques, budgets/checkpoints et réconciliation existants | [x] exemple court public ; [x] contradiction change la suite ; [x] reprise sans effet confirmé répété ; [x] indéterminé reste ouvert | `examples/example_procedure_resume.nim`, `tests/test_simple_procedures.nim`, `docs/procedure_recipe.md` | aucune nouvelle API ni DSL/runtime | exemple et cinq contrats installés ; décision de modèle simulée, arrêt de processus réel |
+| Q recette consommateur | installation isolée, source déplacée, profils et recettes existantes | [x] premier agent court ; [x] imports publics ; [x] composition F1/F2/F3 ; [x] mesures transitives | `tests/wave1_acceptance.py`, `tests/consumers/wave1/`, `docs/qa/wave1_consumer*` | aucun `src/` autorisé ; dépend seulement des candidats livrés | sept programmes × deux profils, fixtures, pas d’appel modèle payant |
+| H héritage | inventaires et restaurations de récupération précédents | [x] comparaison des écarts ; [x] archives définitives restaurées ; [x] reçus par empreinte ; [x] retrait limité de cinq clones vérifiés | `docs/qa/heritage_wave1*`, archive privée hors build | aucune écriture dans les worktrees actifs ; proposition à l’intégrateur si code utile | 150 sources closes ; quatre sources introuvables restent explicitement non couvertes |
 
-SDK simple, annotation async, installation, profils, résultats CLI et qualification
-réelle déjà clos : **hors lots**, sauf défaut nouveau reproduit. Les cadences fixes
-et variantes de sélection sont des expériences du lab, pas de nouvelles politiques
-à installer par défaut.
+Les limites exactes et les nouvelles preuves sont dans
+[le reçu de livraison](qa/wave1_delivery.md), [Q](qa/wave1_consumer.md) et
+[H](qa/heritage_wave1.md). Aucun lot clos n’est rouvert sans défaut nouveau reproduit.
 
-## Attribution concrète
+## Attribution et isolation reproductibles
 
-Base de référence immuable préparée :
-`fa5229d23d3f51404a9f1af19d1a802b138b5e1d` (lot de code récupéré, testé) + dépendance explicite à la PR de
-récupération. À l’attribution, le coordinateur remplace cette base par le **SHA complet
-de main après fusion** dans l’issue, une seule fois pour la vague. Les missions
-peuvent commencer immédiatement sur la base inspectée si leur périmètre n’utilise
-pas le banc récupéré ; leur PR attend la récupération si elle en dépend. Aucun agent
-ne commence sur un `main` flottant.
-
-| Mission | Branche réservée proposée | Worktree propre proposé | Révision de départ / dépendance |
+| Mission | Branche créée | Worktree créé | Ressources privées |
 |---|---|---|---|
-| W | `parallel/work-tools` | `/tmp/nimagent-parallel/W` | SHA de base ci-dessus ; intégration après récupération |
-| C | `parallel/context-guide` | `/tmp/nimagent-parallel/C` | SHA de base ci-dessus ; intégration après récupération |
-| M | `parallel/memory-tools` | `/tmp/nimagent-parallel/M` | base ci-dessus ; code après accord contrat, intégration après récupération |
-| P | `parallel/procedure-recipe` | `/tmp/nimagent-parallel/P` | base ci-dessus ; intégration après récupération |
-| R | `parallel/consumer-recipe` | `/tmp/nimagent-parallel/R` | base ci-dessus pour socle ; main intégrant W/M pour leur recette combinée |
-| X | `parallel/mcp-contract` | `/tmp/nimagent-parallel/X` | base ci-dessus pour contrat ; code après accord dans #10 |
-| D | `parallel/delegation-study` | `/tmp/nimagent-parallel/D` | base ci-dessus ; document expérimental uniquement |
+| Intégrateur | `wave1/integration` | `/tmp/nimagent-wave1-20261117/I` | `build/I/` |
+| F1 | `wave1/work-tools` | `/tmp/nimagent-wave1-20261117/F1` | `build/F1/` |
+| F2 | `wave1/context` | `/tmp/nimagent-wave1-20261117/F2` | `build/F2/` |
+| F3 | `wave1/procedures` | `/tmp/nimagent-wave1-20261117/F3` | `build/F3/` |
+| Q | `wave1/consumer` | `/tmp/nimagent-wave1-20261117/Q` | `build/Q/` |
+| H | `wave1/heritage` | `/tmp/nimagent-wave1-20261117/H` | `build/H/` |
 
-Avant attribution, le coordinateur vérifie que branche et destination n’existent
-pas et sont libres ; les noms sont des réservations, pas des worktrees précréés.
-Création par l’intégrateur :
+Chaque mission possède son cache Nim, répertoire Nimble, sessions, bases, fixtures
+Git, ports éphémères et sorties dans son worktree. `TMPDIR` est externe au checkout,
+par exemple `/tmp/nimagent-wave1-runtime-F1-20261117`, afin que la recette prouve
+réellement un consommateur extérieur. Placer explicitement Nim >= 2.4.0 sur PATH.
+Ne jamais partager un cache compilateur ou une session d’exécution mutables.
 
-```bash
-# SHA doit être le SHA complet consigné pour cette mission dans #10.
-git worktree add -b parallel/work-tools /tmp/nimagent-parallel/W "$SHA"
-```
+Le coordinateur réserve `src/nimagent.nim`, `nimagent.nimble`, la CI, `config.nims`,
+AGENTS/README, cette carte et les documents communs, les types/runtime sous `core/`,
+les contrats du stockage, `memory/session.nim`, `context/{builder,task_assembler,
+evidence,store_contract}.nim`, le dispatch et les primitives Code Zero communes.
+Avant toute modification d’interface partagée, l’auteur demande dans #10 la
+signature, la compatibilité et la migration attendues ; le coordinateur tranche
+puis écrit ou attribue explicitement. Aucun export massif pour cacher une dépendance.
 
-Périmètres d’écriture : exactement les chemins de la table des lots. Les correctifs
-hors périmètre sont signalés à l’intégrateur, qui tranche ou les prend dans un lot
-séparé. Réservés à l’intégrateur : `src/nimagent.nim`, `nimagent.nimble`,
-`.github/workflows/ci.yml`, `config.nims`, `AGENTS.md`, `README.md`, `docs/qa/README.md`,
-`docs/sdk_capabilities.md`, ce document, les contrats communs sous `core/`,
-`memory/session.nim`, `context/{evidence,store_contract,task_assembler}.nim`,
-`storage/` et `tools/registry.nim`. Aucun export global ou changement de schéma
-persisté, signature partagée, budget, permission ou erreur sans demande **avant
-implémentation** dans #10, précisant compatibilité et migration nécessaires.
-
-Chaque mission utilise ses propres `build/<mission>/`, `build/<mission>/nimcache`,
-`build/<mission>/tmp`, répertoire Nimble, bases SQLite, ports éphémères, sessionId,
-runDir et fixtures Git. Exemple dans son propre worktree :
+Pour une nouvelle mission, le coordinateur vérifie HEAD, état Git et occupation,
+fige un SHA complet validé dans #10, puis crée branche et worktree propres :
 
 ```bash
-mkdir -p build/W/tmp build/W/cache
-export TMPDIR="$PWD/build/W/tmp"
-export XDG_CACHE_HOME="$PWD/build/W/cache"
-# Le binaire Nim 2.4.0 est placé explicitement sur PATH.
-nim c --nimcache:build/W/nimcache --path:src -o:build/W/test -r tests/test_work_tools.nim
+git worktree add -b parallel/mission /tmp/nimagent-parallel/mission "$SHA"
 ```
 
-Pas de mutation du checkout d’un autre agent, de cache compilateur partagé, de
-session ou de worktree Code Zero commun. Les fichiers de livraison privés et clés
-restent hors des commits et de l’issue. Les preuves synthétiques publiques peuvent
-être jointes par chemin de PR.
+Il transmet avant la première écriture : objectif/réception, SHA, branche/worktree,
+chemins autorisés, contrats consommés, fichiers communs réservés et ressources
+isolées. Une dépendance suspend seulement la partie qui l’utilise.
 
-## Vagues et intégration
+## Intégration et revue
 
-1. **Socle** : fusion de récupération et publication de la carte. Le coordinateur
-   tient #10 ; aucun lot clos n’est rouvert sans nouveau défaut.
-2. **Vague 1** : W, C, P et R-socle sont parallélisables dans leurs chemins disjoints.
-   M démarre son contrat en parallèle puis son adaptateur après accord. X et D peuvent
-   produire leurs contrats/documents sans bloquer ces travaux. Le coordinateur réserve
-   immédiatement tout fichier commun demandé par plusieurs missions.
-3. **Intégration** : C et P, puis W et M dans l’ordre des contrats réellement approuvés,
-   puis R étendu ; l’intégrateur seul raccorde exports opt-in, tâches et CI. Rebaser
-   chaque candidat sur le SHA courant, rejouer ses tests et les contrôles communs.
-4. **Vague 2** : transport MCP après revue de son contrat et tests d’un serveur fixture.
-   D reste expérimental tant qu’un besoin distinct du handoff n’est pas établi.
+F1/F2/F3 ont avancé simultanément. Avec quatre places réellement disponibles,
+coordinateur compris, Q a commencé dès la première libération et H à la suivante.
+Le classement F1/F2/F3 fixe la priorité d’arbitrage. Les raccordements communs et
+lots prêts entrent dans l’intégration sans attendre toutes les archives.
 
-Un auteur livre SHA complet, résumé utilisateur, origine/dépendances, chemins
-modifiés, commandes + version + résultats des contrôles, limites et PR. Chaque mission
-a un **relecteur distinct de l’auteur** attribué dans #10 avant intégration ;
-la CI et l’auto-relecture ne sont pas décrites comme cette revue. L’intégrateur
-vérifie ensuite le chevauchement et fusionne par PR sans contourner les protections.
-Le manque d’un relecteur bloque la fusion de cette mission, pas les autres.
+Chaque livraison fournit SHA complet, résumé utilisateur, origine/dépendances,
+chemins modifiés, commandes/version/résultats, limites et lien de PR. Revue distincte
+pour cette vague : Q relit F1/F3 ; F3 relit F2 et ses raccordements ; H relit Q ;
+le coordinateur relit H et ses restaurations avant les retraits autorisés. La CI
+et l’auto-relecture ne remplacent pas cette revue. Le coordinateur vérifie les
+chevauchements, exécute les contrôles combinés puis fusionne par PR selon les
+protections, sans force ni modification des ressources d’un auteur actif.
 
-## Sessions indépendantes : transmission réelle
+## Prochaines missions : ce qui reste réellement ouvert
 
-Le coordinateur remet explicitement à chaque session ce message, par l’interface
-qui lance la session (copier/coller autorisé), en renseignant chaque champ :
+| Lot ultérieur | Valeur et acquis | Résidu / chemins proposés | Contrats et réception | Démarrage |
+|---|---|---|---|---|
+| Mémoire éditable | corriger les faits et questions ; setters/session/fragments/ledger existent | [ ] adaptateur limité et recette correction/reprise ; `tools/memory_tools.nim`, tests/doc propres | suppression, autorité et invalidation à convenir ; ancienne révision identifiable et conclusion affectée invalidée | cadrage lançable, code après contrat |
+| MCP | outils externes sur registre et dispatch communs | [ ] contrat JSON-RPC, lifecycle/budgets puis un transport opt-in ; `docs/contracts/mcp.md`, ensuite `src/nimagent/mcp/` | schéma refusé, fixture locale, timeout/arrêt, aucune dépendance implicite | contrat lançable, transport après revue |
+| Délégation SDK | handoff de cartes versionné/hashé déjà présent | [ ] besoin distinct et expérience documentée ; `docs/experiments/delegation.md` | droits, revalidation, budget parent et résultat corrélé ; pas d’ordonnanceur anticipé | étude seulement |
 
-```text
-Mission <ID> — lire l’issue https://github.com/ThomasValbret/NimAgentLibrary/issues/10
-et docs/parallel_development.md. Base <SHA complet>, branche <nom>, worktree <chemin>.
-Écriture autorisée : <chemins exacts>. Contrats déjà approuvés : <liens>.
-Livrer une PR ciblant main et retourner ici : SHA, résumé, chemins, tests, limites.
-Toute nouvelle interface commune doit être demandée dans #10 avant implémentation.
-```
+Ces lots ne font pas partie de cette vague. Les variantes du lab restent des
+expérimentations ; aucune campagne réelle n’a été lancée pour les départager.
 
-La session confirme la mission dans son canal de lancement et consulte #10 avant
-un changement partagé. Elle retourne sa PR et son reçu au coordinateur dans ce même
-canal. Le coordinateur consulte effectivement `gh issue view 10`, `gh pr list` et
-`gh pr view <N> --json headRefOid,files,statusCheckRollup,reviews`, puis met à jour
-**le corps de #10**. Une divergence fait suspendre uniquement les fichiers concernés.
+## Transmission aux sessions
 
-À la livraison présente, une seule session Codex est active : aucune autre session
-n’a été lancée ni abonnée. Après sa fin, le propriétaire doit lancer une session
-coordinateur et lui remettre #10 ; il n’existe ni lecteur permanent, ni notifications
-consommées automatiquement, ni synchronisation magique entre notes de checkouts.
-La règle de relecture distincte vise les prochaines missions attribuées ; la livraison
-initiale indique honnêtement ses contrôles et l’absence de revue externe lorsqu’applicable.
+Cette vague a utilisé les outils Codex `spawn_agent`, `send_message` et les retours
+de commits dans le canal de chaque sous-agent. Le coordinateur reçoit réellement
+ces messages, consigne les décisions dans #10 et attribue la revue. Ces outils
+organisent le développement ; ils n’implémentent pas une délégation dans NimAgent.
+
+Pour des sessions indépendantes sans ce canal, le propriétaire lance explicitement
+une session coordinateur et remet à chaque session son attribution et le lien #10
+via leur interface de lancement. Chaque session confirme puis retourne son SHA/PR,
+preuves et limites au coordinateur dans ce même canal. Celui-ci consulte réellement
+`gh issue view 10`, `gh pr list` et les contrôles/revues de chaque PR avant de mettre
+à jour le corps de #10. Après fermeture des sessions, aucun lecteur permanent,
+abonnement automatique ou service de coordination ne demeure actif.

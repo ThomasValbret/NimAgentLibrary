@@ -119,3 +119,11 @@ commande non approuvée, artefact standard et tentative d’override argv du mod
 Le même fichier peut être compilé contre un paquet installé hors du checkout,
 sans `--path:src`. Les fixtures Git/Python et fournisseurs simulés ne constituent
 pas une preuve de meilleur raisonnement ni un pilote utilisateur.
+
+Une lecture complète depuis la ligne 1 conserve le saut de ligne final : si elle
+n’est pas tronquée, ses octets peuvent être réingérés tels quels avec
+`putContextSource`, avec une révision identique. Le saut final compte dans la borne.
+Les erreurs durables du backend remontent comme `StorageError` au dispatch ; elles
+ne sont pas converties en un résultat de commande réussi. Après réouverture,
+reconstruire les outils avec la même session réenregistre les références depuis
+les messages complets persistés, même lorsque leur projection inline était courte.
