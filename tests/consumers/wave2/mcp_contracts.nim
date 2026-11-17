@@ -9,10 +9,14 @@ proc call(agent: Agent, name: string, arguments: JsonNode): ToolDispatchResult =
 
 type UsageFixture = ref object of LLMProvider
   marker: string
+  calls: int
 
 method generate(p: UsageFixture, messages: seq[Message], toolsSchema: JsonNode,
     forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
   requestOptions.sendRegistry.raiseIfNotReservable(newProviderSendId("Q-known-usage"))
+  inc p.calls
+  if p.calls == 1:
+    return assistantMsg("warmup observation", usage = TokenUsage(totalTokens: 5, isReported: true))
   return assistantMsg("", @[ToolCall(id: "Q-unknown", name: "Q__effect_unknown",
     arguments: $(%*{"marker": p.marker}))],
     usage = TokenUsage(promptTokens: 6, completionTokens: 2, totalTokens: 8, isReported: true))
@@ -28,9 +32,11 @@ proc checkUnknownUsage(server: string) =
     let provider = UsageFixture(marker: marker, options: options)
     let tools = waitFor client.discoverMcpTools(@["effect_unknown"], namespace = "Q", permissions = {tpSafe})
     let agent = newAgent(provider = provider, tools = tools, config = AgentConfig(enableTracing: false))
+    let warmup = agent.runSync("Make the preliminary fixture observation")
+    doAssert warmup.status == rsCompleted and warmup.usage.totalTokens == 5
     let result = agent.runSync("Invoke the single approved fixture effect once")
     doAssert result.status == rsSuspended and result.code == "tool_outcome_unknown"
-    doAssert agent.totalUsage.totalTokens == 8
+    doAssert agent.totalUsage.totalTokens == 13
     doAssert result.usage.totalTokens == 8 and result.usage.isReported,
       "an unknown tool result must preserve already-known inference usage"
     doAssert readFile(marker) == "1" and agent.journal.indeterminateActions().len == 1
