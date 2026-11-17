@@ -7,6 +7,36 @@ proc call(agent: Agent, name: string, arguments: JsonNode): ToolDispatchResult =
   waitFor agent.dispatchToolCall(ToolCall(id: "Q-mcp-" & name, name: "Q__" & name,
     arguments: $arguments), userPrompt = "Read approved local evidence", runId = "Q-mcp")
 
+type UsageFixture = ref object of LLMProvider
+  marker: string
+
+method generate(p: UsageFixture, messages: seq[Message], toolsSchema: JsonNode,
+    forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
+  requestOptions.sendRegistry.raiseIfNotReservable(newProviderSendId("Q-known-usage"))
+  return assistantMsg("", @[ToolCall(id: "Q-unknown", name: "Q__effect_unknown",
+    arguments: $(%*{"marker": p.marker}))],
+    usage = TokenUsage(promptTokens: 6, completionTokens: 2, totalTokens: 8, isReported: true))
+
+proc checkUnknownUsage(server: string) =
+  let marker = getTempDir() / ("wave2-Q-unknown-" & $getCurrentProcessId())
+  defer:
+    if fileExists(marker): removeFile(marker)
+  let client = waitFor connectMcpStdio("python3", @[server])
+  try:
+    var options = defaultGenerationOptions()
+    options.maxTokens = some(128)
+    let provider = UsageFixture(marker: marker, options: options)
+    let tools = waitFor client.discoverMcpTools(@["effect_unknown"], namespace = "Q", permissions = {tpSafe})
+    let agent = newAgent(provider = provider, tools = tools, config = AgentConfig(enableTracing: false))
+    let result = agent.runSync("Invoke the single approved fixture effect once")
+    doAssert result.status == rsSuspended and result.code == "tool_outcome_unknown"
+    doAssert agent.totalUsage.totalTokens == 8
+    doAssert result.usage.totalTokens == 8 and result.usage.isReported,
+      "an unknown tool result must preserve already-known inference usage"
+    doAssert readFile(marker) == "1" and agent.journal.indeterminateActions().len == 1
+  finally:
+    doAssert (waitFor client.close()).stopped
+
 proc main() =
   let server = currentSourcePath().parentDir / "fixtures/mcp/server.py"
   let client = waitFor connectMcpStdio("python3", @[server])
@@ -24,6 +54,7 @@ proc main() =
     doAssert client.drainMcpNotifications().len == 1
   finally:
     doAssert (waitFor client.close()).stopped
+  checkUnknownUsage(server)
   let independent = getEnv("NIMAGENT_MCP_FILESYSTEM_JS")
   if independent.len > 0:
     let root = getTempDir() / ("wave2-Q-interop-" & $getCurrentProcessId())
