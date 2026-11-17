@@ -32,7 +32,7 @@ def main():
     parser.add_argument('--source-repo', type=Path, default=ROOT)
     parser.add_argument('--revision', default='HEAD')
     parser.add_argument('--report', type=Path, default=ROOT / 'build/Q/wave2-evidence.json')
-    parser.add_argument('--only', choices=['quickstart', 'memory-only', 'memory', 'memory-author', 'mcp', 'delegation', 'composed'])
+    parser.add_argument('--only', choices=['quickstart', 'runtime', 'memory-only', 'memory', 'memory-author', 'mcp', 'delegation', 'composed'])
     args = parser.parse_args()
     source_repo = args.source_repo.resolve()
     env = os.environ.copy()
@@ -68,7 +68,8 @@ def main():
                     ('memory-only', 'memory_only.nim', 'PASS memory-only'),
                     ('memory', 'memory_contracts.nim', 'PASS memory contracts'),
                     ('memory-author', 'memory_author.nim', '[OK]')]
-        for name, program, marker in [('mcp', 'mcp_contracts.nim', 'PASS MCP contracts'),
+        for name, program, marker in [('runtime', 'runtime_contracts.nim', 'PASS shared runtime contracts'),
+                                      ('mcp', 'mcp_contracts.nim', 'PASS MCP contracts'),
                                       ('delegation', 'delegation_contracts.nim', 'PASS delegation contracts'),
                                       ('composed', 'composed.nim', 'PASS composed wave2')]:
             if (consumer / program).exists():
