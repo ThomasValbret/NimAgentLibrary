@@ -1,0 +1,10 @@
+{
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.17.0",
+    "@modelcontextprotocol/server-filesystem": "2025.8.21",
+    "zod": "3.25.76"
+  },
+  "name": "nimagent-mcp-reference-interop",
+  "private": true,
+  "description": "Optional independent MCP interoperability fixture; not an SDK runtime dependency"
+}
