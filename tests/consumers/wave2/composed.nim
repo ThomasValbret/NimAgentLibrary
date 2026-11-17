@@ -1,5 +1,5 @@
 ## Two processes/sessions: durable finding -> bounded checks -> MCP -> correction.
-import std/[json, options, os, osproc, streams, strutils, tempfiles]
+import std/[json, options, os, osproc, sequtils, streams, strutils, tempfiles]
 import nimagent
 import nimagent/memory
 import nimagent/mcp
@@ -64,7 +64,7 @@ proc secondProcess(root: string) =
   doAssert checked.children[0].context.get().includedFragments[0].scope == memoryScopeName(project)
   doAssert checked.children[1].context.get().includedFragments[0].scope == memoryScopeName(recovery)
   let oldManifest = $manifestToJson(checked.children[0].context.get())
-  doAssert checked.children[0].context.get().includedFragments[0].revision == first.revision
+  doAssert checked.children[0].context.get().includedFragments.anyIt(it.fragmentId == first.fragmentId and it.revision == first.revision)
   let observation = waitFor parent.dispatchToolCall(ToolCall(id: "Q-authority", name: "Q__echo",
     arguments: $(%*{"value": "42"})), userPrompt = "Read independent local authority", runId = "Q-observation")
   doAssert observation.state == asCompleted
@@ -99,7 +99,7 @@ proc secondProcess(root: string) =
     config = AgentConfig(enableTracing: false, maxProviderSends: 4, maxProviderPosts: 4))
   let persisted = newDelegator(recovered, maxToolCalls = 3).resumeDelegation("Q-checks").snapshot()
   doAssert persisted.status == rsCompleted
-  doAssert persisted.children[0].context.get().includedFragments[0].revision == first.revision
+  doAssert persisted.children[0].context.get().includedFragments.anyIt(it.fragmentId == first.fragmentId and it.revision == first.revision)
   doAssert checkFinding.calls == 1 and checkRecovery.calls == 1
   doAssert recovered.session.providerSends.reservedCount == 2 and recovered.session.providerPosts.reservedCount == 2
   doAssert recovered.toolCallBudget.reservedCount == 1
