@@ -95,7 +95,7 @@ proc secondProcess(root: string) =
   # Reopening delegation reads receipts; confirmed checks and MCP are not rerun.
   let reopened = newFileStorageBackend(root / "sessions", "Q-second", syncPolicy = sspFsync)
   defer: reopened.close()
-  let recovered = newAgent(provider = checkFinding, session = recoverSession(reopened, "Q-second"),
+  let recovered = newAgent(provider = checkFinding, session = recoverSession(reopened, "Q-second"), storage = reopened,
     config = AgentConfig(enableTracing: false, maxProviderSends: 4, maxProviderPosts: 4))
   let persisted = newDelegator(recovered, maxToolCalls = 3).resumeDelegation("Q-checks").snapshot()
   doAssert persisted.status == rsCompleted
