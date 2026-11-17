@@ -22,6 +22,10 @@
   `/opt/NimAgentLibrary-archives/20261117-wave1`. Ne pas les nettoyer, committer
   ou exposer ; conserver aussi les sauvegardes originales ci-dessus. Les reçus
   publics sont dans `docs/qa/heritage_wave1.md`.
+- Les extensions de vague 2 sont opt-in : `nimagent/memory`, `nimagent/mcp`,
+  `nimagent/delegation`. Lire leurs contrats sous `docs/contracts/` ; préserver
+  portées/CAS, quotas durables et états indéterminés. Annulation demandée ne vaut
+  pas arrêt confirmé. Les dépendances Node de recette MCP sont hors du SDK Nim.
 - Compiler avec Nim >= 2.4.0. Réutiliser les suites et recettes installées existantes,
   compléter seulement les preuves nécessaires. Distinguer compilation, test de
   comportement simulé et campagne réelle. La CI décrit les contrôles communs.

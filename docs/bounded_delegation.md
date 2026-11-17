@@ -54,7 +54,18 @@ For durable resume, give the parent an existing `FileStorageBackend`. Child
 sessions use independent storage/session locks under the same base directory.
 After reopening the parent in another process, attach its original finite
 ceilings, construct `newDelegator` again and call
-`resumeDelegation("verify-retention").snapshot()`. This reads journal results only.
+`resumeDelegation("verify-retention").snapshot()`. This reads journal results only. Supply both bindings so the existing constructor
+rehydrates the durable journal as well as the session:
+
+```nim
+let backend = newFileStorageBackend("/data/project", "parent")
+let parent = newAgent(provider = provider, storage = backend,
+  session = recoverSession(backend),
+  config = AgentConfig(maxProviderSends: 8, maxProviderPosts: 8))
+let controller = newDelegator(parent, maxToolCalls = 4)
+let previous = controller.resumeDelegation("verify-retention").snapshot()
+```
+
 A completed child is not rerun; an interrupted child's unknown result/usage remains
 indeterminate until the host reconciles it. Calling `startDelegation` again with
 the same id is refused. Source-store persistence and evidence retention remain
