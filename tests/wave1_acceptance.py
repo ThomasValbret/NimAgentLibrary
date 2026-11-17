@@ -42,6 +42,8 @@ def main():
     parser.add_argument("--source-repo", type=Path, default=ROOT)
     parser.add_argument("--report", type=Path, default=ROOT / "build/Q/wave1-evidence.json")
     parser.add_argument("--baseline-only", action="store_true")
+    parser.add_argument("--worktools-only", action="store_true")
+    parser.add_argument("--only", choices=["quickstart", "procedure-example", "procedure-contracts", "worktools", "composed"])
     args = parser.parse_args()
     source_repo = args.source_repo.resolve()
     env = os.environ.copy()
@@ -51,7 +53,7 @@ def main():
     revision, _ = command(["git", "rev-parse", "HEAD"], source_repo, env)
     version, _ = command(["nim", "--version"], source_repo, env)
     evidence = {"revision": revision.strip(), "nim_version": version.splitlines()[0],
-                "baseline_only": args.baseline_only, "installed_source_moved": False,
+                "baseline_only": args.baseline_only, "worktools_only": args.worktools_only, "installed_source_moved": False,
                 "real_model_calls": 0, "scope": "deterministic consumer fixtures, no reasoning benchmark",
                 "checks": []}
     with tempfile.TemporaryDirectory(prefix="nimagent-wave1-consumer-") as directory:
@@ -83,8 +85,13 @@ def main():
             programs += [("procedure-example", "examples/example_procedure_resume.nim", "check_backend"),
                          ("procedure-contracts", "tests/test_simple_procedures.nim", "[OK]")]
         if not args.baseline_only:
+            programs += [("worktools", "worktools_contracts.nim", "PASS working-tool contracts")]
+        if not args.baseline_only and not args.worktools_only:
             # The combined contract consumer is supplied when all candidate APIs are available.
             programs += [("composed", "composed.nim", "PASS composed wave1")]
+        if args.only:
+            programs = [entry for entry in programs if entry[0] == args.only]
+            assert programs, "Requested program is not enabled in this phase"
         for profile, flags in [("offline", ["-d:nimagentProfile=offline", "-u:ssl"]),
                                ("standard", ["-d:ssl"])]:
             for name, program, marker in programs:
