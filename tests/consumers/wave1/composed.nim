@@ -177,10 +177,15 @@ proc main() =
   let historical = refreshedStore.getFragment("note", revision = firstRevision, allowedScopes = @["context"])
   doAssert historical.status == frsOk and "LIVE_VALUE: 41" in historical.content
   let manifests = reopenedStorage.listRecords({srkContextManifest})
-  doAssert manifests.len == 2
-  doAssert manifests[0].payload["includedFragments"] == firstManifest["includedFragments"]
+  var decisionIds: seq[string] = @[]
   for record in manifests:
+    let id = record.payload["manifestId"].getStr()
+    if id notin decisionIds: decisionIds.add(id)
+    if id == firstManifest["manifestId"].getStr():
+      # Usage receipts append another record for this id; selected evidence stays fixed.
+      doAssert record.payload["includedFragments"] == firstManifest["includedFragments"]
     doAssert record.payload["estimatedPromptTokens"].getInt() <= record.payload["usableInputBudget"].getInt()
+  doAssert decisionIds.len == 2
   echo "PASS composed wave1: 6 tools, 2 fixture inferences, revision refresh, contradiction, confirmed repair not repeated"
 
 main()
