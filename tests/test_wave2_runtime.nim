@@ -2,6 +2,22 @@ import std/[unittest, json, options]
 import nimagent
 import nimagent/runtime/errors
 
+type UsageBeforeUnknownProvider = ref object of LLMProvider
+method generate(p: UsageBeforeUnknownProvider, messages: seq[Message], toolsSchema: JsonNode = nil,
+                forceJson: bool = false): Future[Message] {.async.} =
+  return assistantMsg("", @[ToolCall(id: "known-usage", name: "remote", arguments: "{}")],
+    TokenUsage(promptTokens: 6, completionTokens: 2, totalTokens: 8, isReported: true))
+
+type ZeroAfterCompletedProvider = ref object of LLMProvider
+  calls: int
+method generate(p: ZeroAfterCompletedProvider, messages: seq[Message], toolsSchema: JsonNode = nil,
+                forceJson: bool = false): Future[Message] {.async.} =
+  inc p.calls
+  if p.calls == 1:
+    return assistantMsg("baseline", usage = TokenUsage(totalTokens: 8, isReported: true))
+  return assistantMsg("", @[ToolCall(id: "zero-usage", name: "remote", arguments: "{}")],
+    TokenUsage(isReported: true))
+
 suite "Wave2 shared runtime contracts":
   test "batch reserves once atomically and preserves uncertain persistence":
     let pool = newProviderSendRegistry(3)
@@ -78,3 +94,21 @@ suite "Wave2 shared runtime contracts":
     check resumed.status == tosNeedsReconciliation
     check attempts == 1
     check agent.journal.indeterminateActions().len == 1
+
+    let generic = newAgent(provider = UsageBeforeUnknownProvider(), tools = [unknown],
+      config = AgentConfig(enableTracing: false, maxContextTokens: 2048))
+    let stoppedRun = generic.runSync("Use remote")
+    check stoppedRun.status == rsSuspended
+    check stoppedRun.code == "tool_outcome_unknown"
+    check generic.totalUsage.totalTokens == 8
+    check stoppedRun.usage.totalTokens == 8
+    check stoppedRun.usage.isReported
+    check stoppedRun.manifestId == generic.lastContextManifest.get().manifestId
+
+    let zeroAgent = newAgent(provider = ZeroAfterCompletedProvider(), tools = [unknown],
+      config = AgentConfig(enableTracing: false, maxContextTokens: 2048))
+    check zeroAgent.runSync("No tool needed").status == rsCompleted
+    let zeroReceipt = zeroAgent.runSync("Use remote")
+    check zeroReceipt.status == rsSuspended
+    check zeroReceipt.usage.totalTokens == 0
+    check zeroReceipt.usage.isReported # Reported zero, even after earlier usage.

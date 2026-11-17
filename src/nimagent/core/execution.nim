@@ -1394,6 +1394,8 @@ proc executeResult*(
   defer:
     if holdSession:
       releaseSessionRun(agent.session, lockOwner)
+  let usageBefore = agent.totalUsage
+  let eventsBefore = if agent.journal != nil: agent.journal.events.len else: 0
   let reqOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                 else: makeAgentRequestOptions(agent)
   try:
@@ -1439,7 +1441,26 @@ proc executeResult*(
       elif e of ToolOutcomeUnknownError: "tool_outcome_unknown"
       elif e of ToolCallBudgetExhaustedError: "tool_call_budget_exhausted"
       else: RunCodeProviderSendExhausted
-    var exhausted = suspendedRun(code, e.msg, runId = runId)
+    # A tool/cancellation stop can happen after successful model receipts. Keep
+    # their counters, including reported zero, rather than replacing them by an
+    # unreported zero while the durable allowance remains charged.
+    var knownUsage = TokenUsage(
+      promptTokens: max(0, agent.totalUsage.promptTokens - usageBefore.promptTokens),
+      completionTokens: max(0, agent.totalUsage.completionTokens - usageBefore.completionTokens),
+      totalTokens: max(0, agent.totalUsage.totalTokens - usageBefore.totalTokens),
+      cacheTokens: max(0, agent.totalUsage.cacheTokens - usageBefore.cacheTokens),
+      reasoningTokens: max(0, agent.totalUsage.reasoningTokens - usageBefore.reasoningTokens),
+      isReported: agent.totalUsage.isReported and not usageBefore.isReported)
+    if agent.journal != nil:
+      for i in eventsBefore ..< agent.journal.events.len:
+        if agent.journal.events[i].runId == runId and agent.journal.events[i].usage.isReported:
+          knownUsage.isReported = true
+    let manifestId =
+      if agent.lastContextManifest.isSome and agent.lastContextManifest.get().runId == runId:
+        agent.lastContextManifest.get().manifestId
+      else: ""
+    var exhausted = suspendedRun(code, e.msg, runId = runId,
+      manifestId = manifestId, usage = knownUsage)
     return finalizeRunResult(agent, exhausted, startedAt, 0)
 
 
