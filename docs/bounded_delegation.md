@@ -24,7 +24,9 @@ doAssert result.status == rsCompleted
 For read tools, register the tool in the parent, then name it in `toolNames` and
 allocate a positive `maxToolCalls`. Only explicitly local read-only tools are
 accepted. The child retains the parent mandate and any narrower `toolCheck`; no
-write workspace is shared. Never label a mutating host callback as read-only.
+write workspace is shared. Parent technical validation and confirmation apply;
+`secCognitif` tools are refused in this version rather than substituting another
+approval model. Never label a mutating host callback as read-only.
 
 All three parent ceilings must be finite. Whole child inference/POST/tool quotas
 are reserved before launch and never refunded. Continuing to run the parent uses

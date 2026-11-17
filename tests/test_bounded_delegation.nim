@@ -5,6 +5,7 @@ import nimagent/delegation
 type FixtureProvider = ref object of LLMProvider
   label: string
   tool: string
+  toolArgs: string
   delayMs: int
   fail: bool
   truncated: bool
@@ -23,7 +24,7 @@ method generate(p: FixtureProvider, messages: seq[Message], toolsSchema: JsonNod
   if p.delayMs > 0: await sleepAsync(p.delayMs)
   if p.fail: raise newException(IOError, "fixture provider failed")
   if p.tool.len > 0 and p.calls == 1:
-    return assistantMsg("", @[ToolCall(id: p.label & "-read", name: p.tool, arguments: "{}")],
+    return assistantMsg("", @[ToolCall(id: p.label & "-read", name: p.tool, arguments: (if p.toolArgs.len > 0: p.toolArgs else: "{}"))],
       usage = TokenUsage(totalTokens: 3, isReported: true))
   result = assistantMsg(p.label & " verified", usage = TokenUsage(totalTokens: 3, isReported: true))
   if p.truncated: result.finishReason = "length"
@@ -191,6 +192,36 @@ else:
       discard waitFor guardedHandle.awaitStopped()
       check effects[] == 0
       check "parent_scope_denied" in guardedProvider.captures[1]
+      when NimAgentWithSecurity:
+        let technical = parent(@[readTool("readTechnical", effects)])
+        technical.validator.forbiddenPaths.add("/delegation-denied")
+        let technicalProvider = provider("technical", "readTechnical")
+        technicalProvider.toolArgs = "{\"path\":\"/delegation-denied/file\"}"
+        let technicalHandle = newDelegator(technical, 2).startDelegation("technical-guard",
+          [spec("technical", technicalProvider, @["readTechnical"], 2)])
+        discard waitFor technicalHandle.awaitStopped()
+        check effects[] == 0
+        check "Forbidden system path" in technicalProvider.captures[1]
+      var confirmations = 0
+      var approval = readTool("readApproval", effects)
+      approval.securityLevel = secAlways
+      let confirmParent = parent(@[approval])
+      confirmParent.confirmationHandler = proc(active: Agent, name: string, args: JsonNode,
+          reason: string): Future[bool] {.async.} =
+        inc confirmations
+        return false
+      let confirmProvider = provider("confirmation", "readApproval")
+      let confirmHandle = newDelegator(confirmParent, 2).startDelegation("confirmation-guard",
+        [spec("confirmation", confirmProvider, @["readApproval"], 2)])
+      discard waitFor confirmHandle.awaitStopped()
+      check effects[] == 0
+      check confirmations == 1
+      var cognitive = readTool("readCognitive", effects)
+      cognitive.securityLevel = secCognitif
+      let cognitiveParent = parent(@[cognitive])
+      expect ValueError:
+        discard newDelegator(cognitiveParent, 2).startDelegation("cognitive",
+          [spec("cognitive", provider("cognitive"), @["readCognitive"], 2)])
 
     test "deadline requests cancellation before any late tool and confirms only after drain":
       var effects: ref int

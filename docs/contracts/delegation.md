@@ -23,6 +23,10 @@ The child gets a private agent/session/tool registry and a distinct workspace.
 Only parent tools marked local read-only (`tpReadOnly`, `tpNoNetwork`, no write,
 network, shell or dangerous permission) can be selected. Dispatch additionally
 intersects the captured parent mandate, child allowlist and optional `toolCheck`.
+The parent's technical-validator lists are copied and its confirmation handler
+is retained (or confirmation is refused when absent). Tools requiring cognitive
+approval are explicitly unsupported in v1: substituting the child's model for the
+parent's approval would not prove the same authority constraint.
 The child cannot change runtime configuration. Automatic artifactRead is disabled;
 zero tool quota with a nonempty tool list is rejected. Existing child journals
 carry an origin marker that prevents using them as a new delegation parent.
