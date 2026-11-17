@@ -6,7 +6,8 @@ messages NimAgent, ni le stockage, ni le runtime d’exécution des outils.
 
 Sources normatives consultées : [transport](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports),
 [cycle de vie](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle),
-[outils](https://modelcontextprotocol.io/specification/2025-06-18/server/tools).
+[outils](https://modelcontextprotocol.io/specification/2025-06-18/server/tools),
+[formes JSON normatives](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/schema/2025-06-18/schema.ts).
 Le client exige cette version exacte ; une autre version ferme la connexion.
 
 ## Interface publique
@@ -75,12 +76,19 @@ multioctets sont comptés en octets UTF-8, pas en caractères. Le JSON d’envel
 la réponse SDK peut ajouter des octets au message MCP reçu ; le dispatch applique
 ensuite sa projection/son artefact de sortie habituels.
 
-Le délai couvre attente du writer, écriture et réponse. Il ne se réarme pas sur
+Le délai couvre attente du writer, écriture et réponse. Une expiration de
+l’initialisation ferme la connexion sans envoyer de notification d’annulation,
+conformément au protocole. Il ne se réarme pas sur
 une notification de progrès. Après expiration, la fermeture ajoute ses grâces
 bornées : EOF puis 500 ms, SIGTERM puis 500 ms, SIGKILL puis au moins 1 000 ms de
 confirmation. `stopped=false` indique une limite réelle, jamais un arrêt confirmé.
 La file RPC corrèle les identifiants même quand les réponses arrivent dans un
-ordre différent. Une réponse non corrélée ou malformée ferme la connexion.
+ordre différent. Une réponse non corrélée ou malformée ferme la connexion. Les objets JSON
+valides mais incomplets, champs nuls et enveloppes mixtes sont refusés sans
+accès mémoire invalide. Un résultat d’outil inexploitable, y compris ses blocs de
+contenu ou `isError`/`structuredContent` mal typés, reste indéterminé après émission ;
+il ne devient pas un échec connu autorisant un rejeu. Les blocs sont vérifiés au
+niveau de leurs champs requis/types, sans décodage des blobs ni validation de format URI.
 
 V1 qualifiée sur Linux/POSIX avec Nim 2.4 et le `posix_spawn` de la stdlib.
 `poDaemon` isole le groupe ; le client vérifie son PGID. Une plateforme/compilation

@@ -61,6 +61,16 @@ suite "Optional MCP stdio tools through ordinary SDK dispatch":
       check closed.stopped
       check stopped(client.pid())
 
+    let typed = waitFor fixture("all_content")
+    try:
+      let agent = newAgent(offline = true, tools = typed.tools(@["echo"]), config = AgentConfig(enableTracing: false))
+      let observed = agent.run("echo")
+      check observed.state == asCompleted
+      check parseJson(observed.rawOutput)["result"]["content"].len == 5
+      check parseJson(observed.rawOutput)["result"]["structuredContent"]["valid"].getBool()
+    finally:
+      check (waitFor typed.close()).stopped
+
   test "server errors, unsupported client requests, live schema invalidation and common mandate refusal":
     let client = waitFor fixture()
     try:
@@ -92,11 +102,29 @@ suite "Optional MCP stdio tools through ordinary SDK dispatch":
 
   test "unavailable process, malformed initialize and wrong protocol are explicit and cleaned up":
     expect McpTransportError: discard waitFor connectMcpStdio("/no/such/nimagent-mcp-process")
-    for mode in ["bad_init", "wrong_version"]:
+    for mode in ["bad_init", "wrong_version", "init_timeout", "init_null", "init_empty",
+        "init_capabilities_missing", "init_capabilities_null", "init_server_info_missing",
+        "init_server_info_null", "init_server_name_missing", "init_server_name_null",
+        "init_server_version_missing", "init_server_version_null", "init_tools_missing",
+        "init_tools_null", "init_tools_list_changed_null", "init_instructions_null"]:
       let pidFile = getTempDir() / ("mcp-" & mode & "-" & $getCurrentProcessId())
-      expect McpTransportError: discard waitFor fixture(mode, pidFile = pidFile)
+      var limits = defaultMcpLimits()
+      if mode == "init_timeout": limits.requestTimeoutMs = 200
+      expect McpTransportError: discard waitFor fixture(mode, limits = limits, pidFile = pidFile)
       check fileExists(pidFile)
       check stopped(parseInt(readFile(pidFile)))
+      if mode == "init_timeout": check not fileExists(pidFile & ".cancelled")
+
+    for mode in ["list_null", "list_empty", "list_tools_null", "list_tools_object", "list_tool_null",
+        "list_name_missing", "list_name_null", "list_input_missing", "list_input_null",
+        "list_input_type_null", "list_description_null", "list_annotations_null", "list_output_null",
+        "list_cursor_null", "list_metadata_null", "list_rpc_error_null", "list_rpc_error_empty",
+        "list_rpc_error_code_missing", "list_rpc_error_message_missing", "list_rpc_error_code_null",
+        "list_rpc_error_message_null"]:
+      let client = waitFor fixture(mode)
+      expect McpTransportError: discard waitFor client.listMcpTools()
+      check (waitFor client.close()).stopped
+      check stopped(client.pid())
 
   test "malformed, uncorrelated and oversized replies preserve unknown effects without retry":
     for name in ["malformed", "wrong_id", "large", "stderr_large", "deep", "notification_flood", "control_flood"]:
@@ -149,15 +177,27 @@ suite "Optional MCP stdio tools through ordinary SDK dispatch":
     check explicitAgent.journal.indeterminateActions().len == 1
 
   test "confirmed side effect followed by lost response stays indeterminate and is not retried":
-    let marker = getTempDir() / ("mcp-effect-" & $getCurrentProcessId())
-    let client = waitFor fixture()
-    let agent = newAgent(offline = true, tools = client.tools(@["effect_unknown"]), config = AgentConfig(enableTracing: false))
-    expect ToolOutcomeUnknownError: discard agent.run("effect_unknown", %*{"marker": marker})
-    check readFile(marker) == "1"
-    check agent.journal.indeterminateActions().len == 1
-    check (waitFor client.close()).stopped
-    check agent.run("effect_unknown", %*{"marker": marker}).state == asFailed
-    check readFile(marker) == "1"
+    for mode in ["normal", "result_null", "result_empty", "result_array", "result_content_null",
+        "result_content_object", "result_content_item_null", "result_content_item_string", "result_block_empty",
+        "result_block_type_null", "result_text_missing", "result_text_null", "result_image_missing_data",
+        "result_image_bad_mime", "result_audio_bad_data", "result_resource_missing", "result_resource_null",
+        "result_resource_missing_uri", "result_resource_missing_data", "result_resource_bad_blob",
+        "result_link_missing_name", "result_link_missing_uri", "result_block_unknown", "result_is_error_null",
+        "result_is_error_string", "result_structured_null", "result_structured_array", "result_metadata_null",
+        "result_annotations_null", "result_annotations_priority_string", "result_both_members",
+        "result_response_with_method", "result_rpc_error_null", "result_rpc_error_empty",
+        "result_rpc_error_code_missing", "result_rpc_error_message_missing", "result_rpc_error_code_null",
+        "result_rpc_error_message_null"]:
+      let marker = getTempDir() / ("mcp-effect-" & mode & "-" & $getCurrentProcessId())
+      let client = waitFor fixture(mode)
+      let agent = newAgent(offline = true, tools = client.tools(@["effect_unknown"]), config = AgentConfig(enableTracing: false))
+      expect ToolOutcomeUnknownError: discard agent.run("effect_unknown", %*{"marker": marker})
+      check readFile(marker) == "1"
+      check agent.journal.indeterminateActions().len == 1
+      check (waitFor client.close()).stopped
+      check stopped(client.pid())
+      check agent.run("effect_unknown", %*{"marker": marker}).state == asFailed
+      check readFile(marker) == "1"
 
   test "independent reference filesystem server reads the expected local bytes":
     let serverJs = getEnv("NIMAGENT_MCP_FILESYSTEM_JS")

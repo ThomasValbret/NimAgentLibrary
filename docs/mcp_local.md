@@ -40,6 +40,9 @@ notifications, refus roots, erreurs connues distinctes d’un résultat négatif
 mandat commun, invalidation de schéma, processus absent, JSON invalide, mauvaises
 révisions de protocole, stdout/stderr trop volumineux, délai, descendant arrêté,
 et effet déjà écrit avant perte de réponse qui reste indéterminé sans rejeu.
+Les mêmes cas regroupés couvrent aussi JSON valides incomplets/nuls, résultats
+d’outil mal typés après effet et blocs de contenu invalides. Une réponse `{}`
+après effet ne provoque ni crash ni échec terminal connu : elle reste indéterminée.
 
 Interop indépendante : serveur officiel de référence
 [`@modelcontextprotocol/server-filesystem@2025.8.21`](https://www.npmjs.com/package/@modelcontextprotocol/server-filesystem/v/2025.8.21),

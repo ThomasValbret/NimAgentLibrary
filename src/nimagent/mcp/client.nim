@@ -81,6 +81,55 @@ proc defaultMcpLimits*(): McpLimits =
     maxStderrBytes: 65_536, maxNotifications: 128, maxControlMessages: 4096, maxTools: 128,
     maxPages: 8, maxInFlight: 16, shutdownGraceMs: 500, maxJsonDepth: 64)
 
+proc isKind(value: JsonNode, expected: JsonNodeKind): bool =
+  value != nil and value.kind == expected
+
+proc optionalKind(value: JsonNode, key: string, expected: JsonNodeKind): bool =
+  value.isKind(JObject) and (not value.hasKey(key) or value{key}.isKind(expected))
+
+proc validMeta(value: JsonNode): bool = value.optionalKind("_meta", JObject)
+
+proc validAnnotations(value: JsonNode): bool =
+  if not value.isKind(JObject): return false
+  if value.hasKey("audience"):
+    if not value{"audience"}.isKind(JArray): return false
+    for role in value["audience"]:
+      if not role.isKind(JString) or role.getStr() notin ["user", "assistant"]: return false
+  if value.hasKey("priority"):
+    let priority = value["priority"]
+    if priority == nil or priority.kind notin {JInt, JFloat}: return false
+    if priority.getFloat() < 0 or priority.getFloat() > 1: return false
+  value.optionalKind("lastModified", JString)
+
+proc validContentBlock(value: JsonNode): bool =
+  # Validate only the protocol's block envelope; payloads remain passive data.
+  if not value.isKind(JObject) or not value{"type"}.isKind(JString) or not value.validMeta(): return false
+  if value.hasKey("annotations") and not validAnnotations(value["annotations"]): return false
+  case value["type"].getStr()
+  of "text": value{"text"}.isKind(JString)
+  of "image", "audio":
+    value{"data"}.isKind(JString) and value{"mimeType"}.isKind(JString)
+  of "resource_link":
+    value{"name"}.isKind(JString) and value{"uri"}.isKind(JString) and
+      value.optionalKind("title", JString) and value.optionalKind("description", JString) and
+      value.optionalKind("mimeType", JString) and
+      (not value.hasKey("size") or (value{"size"} != nil and value["size"].kind in {JInt, JFloat}))
+  of "resource":
+    let resource = value{"resource"}
+    resource.isKind(JObject) and resource{"uri"}.isKind(JString) and resource.validMeta() and
+      resource.optionalKind("mimeType", JString) and resource.optionalKind("text", JString) and
+      resource.optionalKind("blob", JString) and
+      (resource{"text"}.isKind(JString) or resource{"blob"}.isKind(JString))
+  else: false
+
+proc validToolResult(value: JsonNode): bool =
+  if not value.isKind(JObject) or not value{"content"}.isKind(JArray) or
+      not value.optionalKind("isError", JBool) or
+      not value.optionalKind("structuredContent", JObject) or not value.validMeta(): return false
+  for item in value["content"]:
+    if not item.validContentBlock(): return false
+  true
+
 proc validateLimits(limits: McpLimits) =
   if limits.requestTimeoutMs <= 0 or limits.maxMessageBytes < 256 or
       limits.maxStderrBytes <= 0 or limits.maxNotifications <= 0 or limits.maxControlMessages <= 0 or
@@ -230,7 +279,7 @@ proc writeFrame(client: McpClient, message: JsonNode, timeoutMs: int): Future[vo
         if size > 0:
           offset += int(size)
           let key = message{"id"}.getStr()
-          if client.pending.hasKey(key): client.pending[key].sent = true
+          if message.hasKey("method") and client.pending.hasKey(key): client.pending[key].sent = true
         elif size < 0 and written.error notin [EAGAIN, EWOULDBLOCK, EINTR]:
           raise transportError("write_failed", "MCP stdin could not be written")
         else:
@@ -247,16 +296,20 @@ proc handleMessage(client: McpClient, raw: string): Future[void] {.async.} =
   try: message = parseJson(raw)
   except CatchableError:
     raise transportError("malformed_message", "MCP stdout contained malformed JSON")
-  if message.kind != JObject or message{"jsonrpc"}.getStr() != "2.0":
+  if not message.isKind(JObject) or message{"jsonrpc"}.getStr() != "2.0":
     raise transportError("malformed_message", "MCP message is not a JSON-RPC 2.0 object")
   if message.hasKey("method"):
+    if message.hasKey("result") or message.hasKey("error") or not message.optionalKind("params", JObject):
+      raise transportError("malformed_message", "MCP request/notification envelope is invalid")
+    if message.hasKey("params") and not message["params"].validMeta():
+      raise transportError("malformed_message", "MCP request metadata must be an object")
     inc client.controlMessages
     if client.controlMessages > client.limits.maxControlMessages:
       raise transportError("control_limit", "MCP control-message lifetime limit exceeded")
-    if message["method"].kind != JString:
+    if not message{"method"}.isKind(JString):
       raise transportError("malformed_message", "MCP method is not a string")
     if message.hasKey("id"):
-      if message["id"].kind notin {JString, JInt}:
+      if not message{"id"}.isKind(JString) and not message{"id"}.isKind(JInt):
         raise transportError("malformed_message", "MCP request id must be string or integer")
       # Client capabilities are empty. Only base ping is supported.
       let response = if message["method"].getStr() == "ping":
@@ -272,7 +325,7 @@ proc handleMessage(client: McpClient, raw: string): Future[void] {.async.} =
         inc client.toolsGeneration
       client.notifications.add(message.copy())
     return
-  if not message.hasKey("id") or message["id"].kind != JString:
+  if not message{"id"}.isKind(JString):
     raise transportError("uncorrelated_response", "MCP response id is not an outstanding string id")
   let key = message["id"].getStr()
   if not client.pending.hasKey(key):
@@ -280,17 +333,19 @@ proc handleMessage(client: McpClient, raw: string): Future[void] {.async.} =
   if message.hasKey("result") == message.hasKey("error"):
     raise transportError("malformed_response", "MCP response needs exactly one result or error")
   let pending = client.pending[key]
-  client.pending.del(key)
   if message.hasKey("error"):
     let err = message["error"]
-    if err.kind != JObject or err{"code"}.kind != JInt or err{"message"}.kind != JString:
-      pending.future.fail(transportError("malformed_response", "Malformed JSON-RPC error", pending.effectful and pending.sent))
+    if not err.isKind(JObject) or not err{"code"}.isKind(JInt) or not err{"message"}.isKind(JString):
       raise transportError("malformed_response", "Malformed JSON-RPC error")
     var remote = newException(McpRemoteError, $(%*{"status": "protocol_error",
       "code": err["code"], "message": err["message"]}))
     remote.rpcCode = err["code"].getInt()
+    client.pending.del(key)
     pending.future.fail(remote)
   else:
+    if not message{"result"}.isKind(JObject) or not message["result"].validMeta():
+      raise transportError("malformed_response", "MCP result and its metadata must be objects")
+    client.pending.del(key)
     pending.future.complete(message["result"].copy())
 
 proc readerLoop(client: McpClient): Future[void] {.async.} =
@@ -352,10 +407,11 @@ proc request(client: McpClient, rpcMethod: string, params: JsonNode,
     while not pending.future.finished:
       if elapsed(start) >= client.limits.requestTimeoutMs:
         # Cancellation is advisory; close also bounds actual process activity.
-        try:
-          await client.writeFrame(%*{"jsonrpc": "2.0", "method": "notifications/cancelled",
-            "params": {"requestId": key, "reason": "Client deadline expired"}}, 100)
-        except CatchableError: discard
+        if rpcMethod != "initialize": # MCP forbids cancelling initialization.
+          try:
+            await client.writeFrame(%*{"jsonrpc": "2.0", "method": "notifications/cancelled",
+              "params": {"requestId": key, "reason": "Client deadline expired"}}, 100)
+          except CatchableError: discard
         client.failPending("timeout", "MCP request exceeded its deadline")
         discard await client.close()
         break
@@ -409,13 +465,19 @@ proc connectMcpStdio*(executable: string, args: seq[string] = @[],
       client.reader = client.readerLoop()
       let init = await client.request("initialize", %*{"protocolVersion": McpProtocolVersion,
         "capabilities": {}, "clientInfo": {"name": "nimagent", "version": "0.2.0"}})
-      if init.kind != JObject or init{"protocolVersion"}.getStr() != McpProtocolVersion:
+      if not init.isKind(JObject) or init{"protocolVersion"}.getStr() != McpProtocolVersion:
         raise transportError("protocol_version", "MCP server did not negotiate " & McpProtocolVersion)
-      if init{"capabilities"}.kind != JObject or init{"serverInfo"}.kind != JObject or
-          init["serverInfo"]{"name"}.kind != JString or init["serverInfo"]{"version"}.kind != JString:
+      if not init{"capabilities"}.isKind(JObject) or not init{"serverInfo"}.isKind(JObject) or
+          not init{"serverInfo", "name"}.isKind(JString) or not init{"serverInfo", "version"}.isKind(JString) or
+          not init["serverInfo"].optionalKind("title", JString) or not init.optionalKind("instructions", JString):
         raise transportError("malformed_initialize", "MCP initialize result is incomplete")
-      if init["capabilities"]{"tools"}.kind != JObject:
+      if not init{"capabilities", "tools"}.isKind(JObject):
         raise transportError("tools_unavailable", "MCP server did not advertise tools")
+      if not init["capabilities"]["tools"].optionalKind("listChanged", JBool):
+        raise transportError("malformed_initialize", "MCP tools capability has invalid fields")
+      for capability in ["experimental", "logging", "completions", "prompts", "resources"]:
+        if not init["capabilities"].optionalKind(capability, JObject):
+          raise transportError("malformed_initialize", "MCP capability must be an object")
       client.serverInfoValue = init["serverInfo"].copy()
       client.serverCapabilities = init["capabilities"].copy()
       await client.writeFrame(%*{"jsonrpc": "2.0", "method": "notifications/initialized"}, limits.requestTimeoutMs)
@@ -431,7 +493,7 @@ proc connectMcpStdio*(executable: string, args: seq[string] = @[],
       discard await client.close()
       raise transportError("launch_failed", "MCP process could not be started or initialized")
 
-proc listMcpTools*(client: McpClient): Future[seq[McpToolDefinition]] {.async.} =
+proc listMcpToolsImpl(client: McpClient): Future[seq[McpToolDefinition]] {.async.} =
   if client == nil or not client.initialized:
     raise transportError("not_initialized", "MCP client has not initialized")
   var cursor = ""
@@ -441,12 +503,23 @@ proc listMcpTools*(client: McpClient): Future[seq[McpToolDefinition]] {.async.} 
   for page in 0 ..< client.limits.maxPages:
     let params = if cursor.len == 0: newJObject() else: %*{"cursor": cursor}
     let response = await client.request("tools/list", params)
-    if response.kind != JObject or response{"tools"}.kind != JArray:
+    if not response.isKind(JObject) or not response{"tools"}.isKind(JArray):
       raise transportError("malformed_tools", "MCP tools/list result is malformed")
     for item in response["tools"]:
-      if item.kind != JObject or item{"name"}.kind != JString or
-          item{"inputSchema"}.kind != JObject or item["inputSchema"]{"type"}.getStr() != "object":
+      if not item.isKind(JObject) or not item{"name"}.isKind(JString) or
+          not item{"inputSchema"}.isKind(JObject) or item{"inputSchema", "type"}.getStr() != "object":
         raise transportError("malformed_tool", "MCP tool needs a name and object inputSchema")
+      if not item.optionalKind("description", JString) or not item.optionalKind("title", JString) or
+          not item.optionalKind("annotations", JObject) or not item.optionalKind("outputSchema", JObject) or not item.validMeta():
+        raise transportError("malformed_tool", "MCP tool metadata is malformed")
+      if item.hasKey("outputSchema") and item{"outputSchema", "type"}.getStr() != "object":
+        raise transportError("malformed_tool", "MCP outputSchema must describe an object")
+      if item.hasKey("annotations"):
+        for annotation in ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"]:
+          if not item["annotations"].optionalKind(annotation, JBool):
+            raise transportError("malformed_tool", "MCP tool annotation has an invalid type")
+        if not item["annotations"].optionalKind("title", JString):
+          raise transportError("malformed_tool", "MCP tool annotation title must be a string")
       let name = item["name"].getStr()
       if name.len == 0 or name in names:
         raise transportError("duplicate_tool", "MCP tool names must be unique and non-empty")
@@ -457,7 +530,7 @@ proc listMcpTools*(client: McpClient): Future[seq[McpToolDefinition]] {.async.} 
         inputSchema: item["inputSchema"].copy(), outputSchema: (if item.hasKey("outputSchema"): item["outputSchema"].copy() else: nil),
         annotations: (if item.hasKey("annotations"): item["annotations"].copy() else: nil)))
     if response.hasKey("nextCursor"):
-      if response["nextCursor"].kind != JString or response["nextCursor"].getStr().len == 0:
+      if not response{"nextCursor"}.isKind(JString) or response["nextCursor"].getStr().len == 0:
         raise transportError("malformed_cursor", "MCP nextCursor must be a non-empty string")
       cursor = response["nextCursor"].getStr()
       if cursor in seenCursors:
@@ -470,15 +543,24 @@ proc listMcpTools*(client: McpClient): Future[seq[McpToolDefinition]] {.async.} 
       return
   raise transportError("page_limit", "MCP tools/list page limit exceeded")
 
+proc listMcpTools*(client: McpClient): Future[seq[McpToolDefinition]] {.async.} =
+  try:
+    return await client.listMcpToolsImpl()
+  except McpTransportError:
+    discard await client.close()
+    raise
+
 proc invoke(client: McpClient, name: string, args: JsonNode): Future[string] {.async.} =
   if client.toolsGeneration != client.discoveredGeneration:
     raise transportError("tools_changed", "MCP tool list changed; host must rediscover before invocation")
   try:
     let response = await client.request("tools/call", %*{"name": name, "arguments": args}, effectful = true)
-    if response.kind != JObject or response{"content"}.kind != JArray:
-      raise newException(McpToolError, $(%*{"status": "invalid_tool_result", "responseReceived": true}))
-    if response.hasKey("isError") and response["isError"].kind != JBool:
-      raise newException(McpToolError, $(%*{"status": "invalid_tool_result", "responseReceived": true}))
+    if not validToolResult(response):
+      let shutdown = await client.close()
+      raise newException(ToolOutcomeUnknownError, $(%*{"status": "indeterminate",
+        "code": "invalid_tool_result", "effectMayHaveOccurred": true,
+        "responseReceived": true, "processStopped": shutdown.stopped,
+        "message": "Tool result cannot be interpreted; invocation was not retried"}))
     if response{"isError"}.getBool(false):
       raise newException(McpToolError, $(%*{"status": "tool_error", "result": response}))
     return $(%*{"status": "ok", "result": response})
@@ -504,7 +586,7 @@ proc withoutSchemaAnnotations(schema: JsonNode): JsonNode =
     of "description", "title", "$comment", "examples", "default", "deprecated", "readOnly", "writeOnly":
       discard # Annotation text cannot turn into model instructions.
     of "properties", "patternProperties", "$defs", "definitions", "dependentSchemas":
-      if value.kind == JObject:
+      if value.isKind(JObject):
         var children = newJObject()
         for name, child in value: children[name] = withoutSchemaAnnotations(child)
         result[key] = children
@@ -512,7 +594,7 @@ proc withoutSchemaAnnotations(schema: JsonNode): JsonNode =
     of "items", "contains", "additionalProperties", "propertyNames", "not", "if", "then", "else":
       result[key] = withoutSchemaAnnotations(value)
     of "allOf", "anyOf", "oneOf", "prefixItems":
-      if value.kind == JArray:
+      if value.isKind(JArray):
         var children = newJArray()
         for child in value: children.add(withoutSchemaAnnotations(child))
         result[key] = children
