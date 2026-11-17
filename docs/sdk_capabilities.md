@@ -58,7 +58,8 @@ Code Zero importe ses fixtures/runner/coûts et son bridge fournisseur explicite
 il est spécialisé, plus lourd qu’un simple agent, sans poids implicite sur la façade.
 
 Mesure **nouvelle** : `nim check --processing:filenames --listFullPaths:on` sur des
-consommateurs hors checkout d’un paquet réellement installé. Compte des modules
+consommateurs hors checkout d’un paquet réellement installé, sans `-d:ssl`
+additionnel (le `config.nims` du checkout source n’est pas hérité). Compte des modules
 analysés, pas taille du binaire ni temps d’exécution ; les symboles inutilisés peuvent
 être éliminés au lien. La [liste transitive complète](qa/sdk_imports_20261117.json)
 permet d’identifier chaque module SDK ; les autres modules observés sont la stdlib,
@@ -66,15 +67,15 @@ aucun paquet Nim tiers.
 
 | Import seul mesuré | Modules SDK / total | Usage |
 |---|---:|---|
-| `nimagent` (standard) | 54 / 155 | agent courant, workspace, mémoire, procédures |
-| `nimagent` + withCli | 55 / 157 | CLI explicite |
-| `nimagent/codezero` | 52 / 150 | briques spécialisées de code |
-| `nimagent/deep` | 47 / 144 | enquête/synthèse spécialisée |
-| `nimagent/context/passages` | 16 / 109 | sélection seule |
-| `nimagent/context/experience` | 16 / 109 | cartes seules |
-| `nimagent/context/relations` | 9 / 101 | liens seuls |
-| `nimagent/context/sql_store` | 16 / 109 | adaptateur SQLite explicite |
-| `nimagent/runtime/journal_sql` | 8 / 100 | journal SQL explicite |
+| `nimagent` (standard) | 54 / 152 | agent courant, workspace, mémoire, procédures |
+| `nimagent` + withCli | 55 / 154 | CLI explicite |
+| `nimagent/codezero` | 52 / 147 | briques spécialisées de code |
+| `nimagent/deep` | 47 / 141 | enquête/synthèse spécialisée |
+| `nimagent/context/passages` | 16 / 106 | sélection seule |
+| `nimagent/context/experience` | 16 / 106 | cartes seules |
+| `nimagent/context/relations` | 9 / 98 | liens seuls |
+| `nimagent/context/sql_store` | 16 / 106 | adaptateur SQLite explicite |
+| `nimagent/runtime/journal_sql` | 8 / 97 | journal SQL explicite |
 
 `nimble sdk_profile_acceptance` mesure séparément les profils standard, minimal,
 offline, openai, ollama, anthropic, gemini, lmstudio, llamacpp et cli sur le **même

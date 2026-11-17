@@ -32,7 +32,7 @@ et variantes de sélection sont des expériences du lab, pas de nouvelles politi
 ## Attribution concrète
 
 Base de référence immuable préparée :
-`93f755e36681336aebe303134a131d1ea9e5a1df` (lot de code récupéré, testé) + dépendance explicite à la PR de
+`e735d8f1cea59a17e59ba9404c6609a8ea9223a6` (lot de code récupéré, testé) + dépendance explicite à la PR de
 récupération. À l’attribution, le coordinateur remplace cette base par le **SHA complet
 de main après fusion** dans l’issue, une seule fois pour la vague. Les missions
 peuvent commencer immédiatement sur la base inspectée si leur périmètre n’utilise
@@ -61,7 +61,7 @@ git worktree add -b parallel/work-tools /tmp/nimagent-parallel/W "$SHA"
 Périmètres d’écriture : exactement les chemins de la table des lots. Les correctifs
 hors périmètre sont signalés à l’intégrateur, qui tranche ou les prend dans un lot
 séparé. Réservés à l’intégrateur : `src/nimagent.nim`, `nimagent.nimble`,
-`.github/workflows/ci.yml`, `config.nims`, `README.md`, `docs/qa/README.md`,
+`.github/workflows/ci.yml`, `config.nims`, `AGENTS.md`, `README.md`, `docs/qa/README.md`,
 `docs/sdk_capabilities.md`, ce document, les contrats communs sous `core/`,
 `memory/session.nim`, `context/{evidence,store_contract,task_assembler}.nim`,
 `storage/` et `tools/registry.nim`. Aucun export global ou changement de schéma

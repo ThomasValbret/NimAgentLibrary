@@ -5341,7 +5341,8 @@
     "delta.private.json",
     "patches.private.json",
     "mentioned-paths.private.json",
-    "old-bundles-restored.private.json"
+    "old-bundles-restored.private.json",
+    "nested-restored.private.json"
   ],
   "patches_and_bundles": [
     {
@@ -6055,5 +6056,332 @@
       "reason": "Patch de fixture/campagne ou configuration privée : preuve conservée, pas code du SDK à intégrer.",
       "destination": "archive privée vérifiée"
     }
-  ]
+  ],
+  "additional_nested_fixture_repos": [
+    {
+      "id": "fixture-00",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/case1_baseline_repro/work/origin_repo",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36ce672425eb8a080aa0a475a7d697fd42ad54a3",
+      "bundle_sha256": "2062240f4f311f8b558ccdceae74f79d49d13dcff0ecab7122cd9645a7b87ee2",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-01",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/case1_baseline_repro/work/worktree",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36ce672425eb8a080aa0a475a7d697fd42ad54a3",
+      "bundle_sha256": "2062240f4f311f8b558ccdceae74f79d49d13dcff0ecab7122cd9645a7b87ee2",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-02",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs/context_v1/case1_direct_diagnostic/origin_repo",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36ce672425eb8a080aa0a475a7d697fd42ad54a3",
+      "bundle_sha256": "2062240f4f311f8b558ccdceae74f79d49d13dcff0ecab7122cd9645a7b87ee2",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-03",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs/context_v1/case1_direct_diagnostic/worktree",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36ce672425eb8a080aa0a475a7d697fd42ad54a3",
+      "bundle_sha256": "2062240f4f311f8b558ccdceae74f79d49d13dcff0ecab7122cd9645a7b87ee2",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-04",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs/context_v1_revise/case1_direct_diagnostic/origin_repo",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36ce672425eb8a080aa0a475a7d697fd42ad54a3",
+      "bundle_sha256": "2062240f4f311f8b558ccdceae74f79d49d13dcff0ecab7122cd9645a7b87ee2",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-05",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs/context_v1_revise/case1_direct_diagnostic/worktree",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36ce672425eb8a080aa0a475a7d697fd42ad54a3",
+      "bundle_sha256": "2062240f4f311f8b558ccdceae74f79d49d13dcff0ecab7122cd9645a7b87ee2",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-06",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs/prompt_v0/case1_direct_diagnostic/origin_repo",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36ce672425eb8a080aa0a475a7d697fd42ad54a3",
+      "bundle_sha256": "2062240f4f311f8b558ccdceae74f79d49d13dcff0ecab7122cd9645a7b87ee2",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-07",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs/prompt_v0/case1_direct_diagnostic/worktree",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36ce672425eb8a080aa0a475a7d697fd42ad54a3",
+      "bundle_sha256": "2062240f4f311f8b558ccdceae74f79d49d13dcff0ecab7122cd9645a7b87ee2",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-08",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/case5a_resume_green/origin_repo",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "df275289821376638a9a4d998bd1898cb0bc7208",
+      "bundle_sha256": "1f8c02a42a7c3156dffe14f3f5beea05ac8e46ea656fc57f3ea4e8e076b784f6",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-09",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/case5a_resume_green/worktree",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "df275289821376638a9a4d998bd1898cb0bc7208",
+      "bundle_sha256": "1f8c02a42a7c3156dffe14f3f5beea05ac8e46ea656fc57f3ea4e8e076b784f6",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-10",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/case5b_resume_red/origin_repo",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "df275289821376638a9a4d998bd1898cb0bc7208",
+      "bundle_sha256": "1f8c02a42a7c3156dffe14f3f5beea05ac8e46ea656fc57f3ea4e8e076b784f6",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-11",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/case5b_resume_red/worktree",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "df275289821376638a9a4d998bd1898cb0bc7208",
+      "bundle_sha256": "1f8c02a42a7c3156dffe14f3f5beea05ac8e46ea656fc57f3ea4e8e076b784f6",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-12",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/context_v1/case1_direct_diagnostic/origin_repo",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36ce672425eb8a080aa0a475a7d697fd42ad54a3",
+      "bundle_sha256": "2062240f4f311f8b558ccdceae74f79d49d13dcff0ecab7122cd9645a7b87ee2",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-13",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/context_v1/case1_direct_diagnostic/worktree",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36ce672425eb8a080aa0a475a7d697fd42ad54a3",
+      "bundle_sha256": "2062240f4f311f8b558ccdceae74f79d49d13dcff0ecab7122cd9645a7b87ee2",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-14",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/context_v1/case2_multifile_explore/origin_repo",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "71dc94512c77cc2e85e7200cb5e0b65bdc3f14d1",
+      "bundle_sha256": "1aea41e28a24d14ef9b054d1ead63e37ca12f14fa8c9ff63ce51e8e193e62e44",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-15",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/context_v1/case2_multifile_explore/worktree",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "71dc94512c77cc2e85e7200cb5e0b65bdc3f14d1",
+      "bundle_sha256": "1aea41e28a24d14ef9b054d1ead63e37ca12f14fa8c9ff63ce51e8e193e62e44",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-16",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/context_v1/case3_long_log_signal/origin_repo",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36b35d5a3c08f8b1ccf5707199386d1598ce9f80",
+      "bundle_sha256": "1419fbefb1888720c0943e7e0b953fb5cea9df555700792e72b67a575fe23ffb",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-17",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/context_v1/case3_long_log_signal/worktree",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36b35d5a3c08f8b1ccf5707199386d1598ce9f80",
+      "bundle_sha256": "1419fbefb1888720c0943e7e0b953fb5cea9df555700792e72b67a575fe23ffb",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-18",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/context_v1/case4_revision_needed/origin_repo",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "ddce67d060325b431188099446707a96ac10403a",
+      "bundle_sha256": "5b60c3e96c70cadd3c3bb8c2ec4fe385daf0508e107b8778d3d4aa6a3c0e8838",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-19",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/context_v1/case4_revision_needed/worktree",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "ddce67d060325b431188099446707a96ac10403a",
+      "bundle_sha256": "5b60c3e96c70cadd3c3bb8c2ec4fe385daf0508e107b8778d3d4aa6a3c0e8838",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-20",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/context_v1_revise/case1_direct_diagnostic/origin_repo",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36ce672425eb8a080aa0a475a7d697fd42ad54a3",
+      "bundle_sha256": "2062240f4f311f8b558ccdceae74f79d49d13dcff0ecab7122cd9645a7b87ee2",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-21",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/context_v1_revise/case1_direct_diagnostic/worktree",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36ce672425eb8a080aa0a475a7d697fd42ad54a3",
+      "bundle_sha256": "2062240f4f311f8b558ccdceae74f79d49d13dcff0ecab7122cd9645a7b87ee2",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-22",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/context_v1_revise/case2_multifile_explore/origin_repo",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "71dc94512c77cc2e85e7200cb5e0b65bdc3f14d1",
+      "bundle_sha256": "1aea41e28a24d14ef9b054d1ead63e37ca12f14fa8c9ff63ce51e8e193e62e44",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-23",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/context_v1_revise/case2_multifile_explore/worktree",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "71dc94512c77cc2e85e7200cb5e0b65bdc3f14d1",
+      "bundle_sha256": "1aea41e28a24d14ef9b054d1ead63e37ca12f14fa8c9ff63ce51e8e193e62e44",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-24",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/context_v1_revise/case3_long_log_signal/origin_repo",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36b35d5a3c08f8b1ccf5707199386d1598ce9f80",
+      "bundle_sha256": "1419fbefb1888720c0943e7e0b953fb5cea9df555700792e72b67a575fe23ffb",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-25",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/context_v1_revise/case3_long_log_signal/worktree",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36b35d5a3c08f8b1ccf5707199386d1598ce9f80",
+      "bundle_sha256": "1419fbefb1888720c0943e7e0b953fb5cea9df555700792e72b67a575fe23ffb",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-26",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/context_v1_revise/case4_revision_needed/origin_repo",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "ddce67d060325b431188099446707a96ac10403a",
+      "bundle_sha256": "5b60c3e96c70cadd3c3bb8c2ec4fe385daf0508e107b8778d3d4aa6a3c0e8838",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-27",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/context_v1_revise/case4_revision_needed/worktree",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "ddce67d060325b431188099446707a96ac10403a",
+      "bundle_sha256": "5b60c3e96c70cadd3c3bb8c2ec4fe385daf0508e107b8778d3d4aa6a3c0e8838",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-28",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/prompt_v0/case1_direct_diagnostic/origin_repo",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36ce672425eb8a080aa0a475a7d697fd42ad54a3",
+      "bundle_sha256": "2062240f4f311f8b558ccdceae74f79d49d13dcff0ecab7122cd9645a7b87ee2",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-29",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/prompt_v0/case1_direct_diagnostic/worktree",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36ce672425eb8a080aa0a475a7d697fd42ad54a3",
+      "bundle_sha256": "2062240f4f311f8b558ccdceae74f79d49d13dcff0ecab7122cd9645a7b87ee2",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-30",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/prompt_v0/case2_multifile_explore/origin_repo",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "71dc94512c77cc2e85e7200cb5e0b65bdc3f14d1",
+      "bundle_sha256": "1aea41e28a24d14ef9b054d1ead63e37ca12f14fa8c9ff63ce51e8e193e62e44",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-31",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/prompt_v0/case2_multifile_explore/worktree",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "71dc94512c77cc2e85e7200cb5e0b65bdc3f14d1",
+      "bundle_sha256": "1aea41e28a24d14ef9b054d1ead63e37ca12f14fa8c9ff63ce51e8e193e62e44",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-32",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/prompt_v0/case3_long_log_signal/origin_repo",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36b35d5a3c08f8b1ccf5707199386d1598ce9f80",
+      "bundle_sha256": "1419fbefb1888720c0943e7e0b953fb5cea9df555700792e72b67a575fe23ffb",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-33",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/prompt_v0/case3_long_log_signal/worktree",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "36b35d5a3c08f8b1ccf5707199386d1598ce9f80",
+      "bundle_sha256": "1419fbefb1888720c0943e7e0b953fb5cea9df555700792e72b67a575fe23ffb",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-34",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/prompt_v0/case4_revision_needed/origin_repo",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "ddce67d060325b431188099446707a96ac10403a",
+      "bundle_sha256": "5b60c3e96c70cadd3c3bb8c2ec4fe385daf0508e107b8778d3d4aa6a3c0e8838",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    },
+    {
+      "id": "fixture-35",
+      "path": "/root/.gemini/antigravity-cli/brain/db53d60f-e098-4117-a1ba-46b88cc1a7a4/scratch/cz_v1_campaign_runs_v2/prompt_v0/case4_revision_needed/worktree",
+      "category": "e",
+      "destination": "archive privée : dépôt fixture de campagne, pas un module SDK",
+      "head": "ddce67d060325b431188099446707a96ac10403a",
+      "bundle_sha256": "5b60c3e96c70cadd3c3bb8c2ec4fe385daf0508e107b8778d3d4aa6a3c0e8838",
+      "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
+    }
+  ],
+  "code_recovery_commit": "93f755e36681336aebe303134a131d1ea9e5a1df"
 }

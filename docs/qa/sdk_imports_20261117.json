@@ -5,7 +5,7 @@
       "nimagent"
     ],
     "sdk_count": 54,
-    "total_count": 155,
+    "total_count": 152,
     "sdk_modules": [
       "nimagent.nim",
       "nimagent/agent.nim",
@@ -69,7 +69,7 @@
       "nimagent"
     ],
     "sdk_count": 54,
-    "total_count": 155,
+    "total_count": 152,
     "sdk_modules": [
       "nimagent.nim",
       "nimagent/agent.nim",
@@ -133,7 +133,7 @@
       "nimagent/codezero"
     ],
     "sdk_count": 52,
-    "total_count": 150,
+    "total_count": 147,
     "sdk_modules": [
       "nimagent/agent.nim",
       "nimagent/codezero.nim",
@@ -195,7 +195,7 @@
       "nimagent/deep"
     ],
     "sdk_count": 47,
-    "total_count": 144,
+    "total_count": 141,
     "sdk_modules": [
       "nimagent/agent.nim",
       "nimagent/context/builder.nim",
@@ -252,7 +252,7 @@
       "nimagent/context/passages"
     ],
     "sdk_count": 16,
-    "total_count": 109,
+    "total_count": 106,
     "sdk_modules": [
       "nimagent/context/evidence.nim",
       "nimagent/context/passages.nim",
@@ -278,7 +278,7 @@
       "nimagent/context/experience"
     ],
     "sdk_count": 16,
-    "total_count": 109,
+    "total_count": 106,
     "sdk_modules": [
       "nimagent/context/evidence.nim",
       "nimagent/context/experience.nim",
@@ -304,7 +304,7 @@
       "nimagent/context/relations"
     ],
     "sdk_count": 9,
-    "total_count": 101,
+    "total_count": 98,
     "sdk_modules": [
       "nimagent/context/evidence.nim",
       "nimagent/context/relations.nim",
@@ -323,7 +323,7 @@
       "nimagent/context/sql_store"
     ],
     "sdk_count": 16,
-    "total_count": 109,
+    "total_count": 106,
     "sdk_modules": [
       "nimagent/context/evidence.nim",
       "nimagent/context/sql_store.nim",
@@ -349,7 +349,7 @@
       "nimagent/runtime/journal_sql"
     ],
     "sdk_count": 8,
-    "total_count": 100,
+    "total_count": 97,
     "sdk_modules": [
       "nimagent/core/features.nim",
       "nimagent/messages.nim",
@@ -367,7 +367,7 @@
       "nimagent"
     ],
     "sdk_count": 54,
-    "total_count": 155,
+    "total_count": 152,
     "sdk_modules": [
       "nimagent.nim",
       "nimagent/agent.nim",
@@ -431,7 +431,7 @@
       "nimagent"
     ],
     "sdk_count": 55,
-    "total_count": 157,
+    "total_count": 154,
     "sdk_modules": [
       "nimagent.nim",
       "nimagent/agent.nim",
