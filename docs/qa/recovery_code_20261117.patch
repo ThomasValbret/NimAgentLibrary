@@ -119,6 +119,66 @@ index e7c9cbf..aa543e0 100644
 +task sdk_capabilities_acceptance, "Installed shared context/memory and specialized imports, no model":
 +  exec "python3 tests/sdk_capabilities_acceptance.py"
 +
+diff --git a/src/nimagent/codezero/costs_recipe.nim b/src/nimagent/codezero/costs_recipe.nim
+index 7d3cd3b..538a310 100644
+--- a/src/nimagent/codezero/costs_recipe.nim
++++ b/src/nimagent/codezero/costs_recipe.nim
+@@ -8,0 +9 @@ import std/[os, strutils]
++import ../core/features
+@@ -30 +31,2 @@ proc attachCodeZeroUsageCostsEmitter*(
+-  if provider == nil or runId.strip().len == 0:
++  ## Returns nil without creating a queue when the compile-time profile disables telemetry.
++  when not NimAgentWithUsageCosts:
+@@ -32,20 +34,23 @@ proc attachCodeZeroUsageCostsEmitter*(
+-  if not (provider of OpenAIProvider):
+-    return nil
+-  let oai = OpenAIProvider(provider)
+-  let effQueueDir =
+-    if queueDir.strip().len > 0: queueDir.strip()
+-    else: defaultUsageCostsQueueDir(cfg.mandate.runDir)
+-  let effProject =
+-    if project.strip().len > 0: project.strip()
+-    else: DefaultUsageCostsProject
+-  let emitter = newUsageCostEmitter(
+-    runId = runId,
+-    queueDir = effQueueDir,
+-    project = effProject,
+-    runnerId = DefaultUsageCostsRunnerId,
+-    scenario = scenario,
+-    endpoint = endpoint,
+-    transport = transport
+-  )
+-  oai.usageCosts = emitter
+-  return emitter
++  else:
++    if provider == nil or runId.strip().len == 0:
++      return nil
++    if not (provider of OpenAIProvider):
++      return nil
++    let oai = OpenAIProvider(provider)
++    let effQueueDir =
++      if queueDir.strip().len > 0: queueDir.strip()
++      else: defaultUsageCostsQueueDir(cfg.mandate.runDir)
++    let effProject =
++      if project.strip().len > 0: project.strip()
++      else: DefaultUsageCostsProject
++    let emitter = newUsageCostEmitter(
++      runId = runId,
++      queueDir = effQueueDir,
++      project = effProject,
++      runnerId = DefaultUsageCostsRunnerId,
++      scenario = scenario,
++      endpoint = endpoint,
++      transport = transport
++    )
++    oai.usageCosts = emitter
++    return emitter
+@@ -54,2 +59,3 @@ proc usageCostsEmitterFromProvider*(provider: LLMProvider): UsageCostEmitter =
+-  if provider != nil and provider of OpenAIProvider:
+-    return OpenAIProvider(provider).usageCosts
++  when NimAgentWithUsageCosts:
++    if provider != nil and provider of OpenAIProvider:
++      return OpenAIProvider(provider).usageCosts
 diff --git a/src/nimagent/lab/context_lab.nim b/src/nimagent/lab/context_lab.nim
 new file mode 100644
 index 0000000..a07978f
@@ -1563,12 +1623,14 @@ index 0000000..8494cd5
 +    result.add(row)
 diff --git a/tests/consumers/sdk_capabilities/main.nim b/tests/consumers/sdk_capabilities/main.nim
 new file mode 100644
-index 0000000..2fc316c
+index 0000000..db78664
 --- /dev/null
 +++ b/tests/consumers/sdk_capabilities/main.nim
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,51 @@
 +## Installed consumer: shared memory/context, specialized entrypoints, no model.
++import std/os
 +import nimagent
++import nimagent/providers/openai_compatible
 +import nimagent/[codezero, deep]
 +import nimagent/context/[passages, relations, experience]
 +
@@ -1604,10 +1666,21 @@ index 0000000..2fc316c
 +let research = DeepTaskConfig(selectionPolicy: cspTargetedPassages)
 +doAssert coding.experienceDir.len == 0
 +doAssert research.selectionPolicy == cspTargetedPassages
++let provider = newOpenAIProvider(apiKey = "", model = "fixture", baseUrl = "http://127.0.0.1:1")
++let queueDir = "costs-" & NimAgentProfile
++let emitter = attachCodeZeroUsageCostsEmitter(provider, coding, "installed-bridge", queueDir = queueDir)
++when NimAgentWithUsageCosts:
++  doAssert emitter != nil
++  doAssert usageCostsEmitterFromProvider(provider) == emitter
++else:
++  doAssert emitter == nil
++  doAssert usageCostsEmitterFromProvider(provider) == nil
++  doAssert not dirExists(queueDir)
++
 +echo "PASS installed capabilities: memory, scoped fragments, passages, links, cards; Code Zero/Deep types"
 diff --git a/tests/sdk_capabilities_acceptance.py b/tests/sdk_capabilities_acceptance.py
 new file mode 100644
-index 0000000..bcae288
+index 0000000..d4a4bc0
 --- /dev/null
 +++ b/tests/sdk_capabilities_acceptance.py
 @@ -0,0 +1,31 @@
@@ -1631,7 +1704,7 @@ index 0000000..bcae288
 +        consumer = directory / "consumer"
 +        consumer.mkdir()
 +        shutil.copy2(ROOT / "tests/consumers/sdk_capabilities/main.nim", consumer)
-+        for profile in ["standard", "offline"]:
++        for profile in ["standard", "offline", "openai"]:
 +            output = run(["nim", "c", "-r", f"-d:nimagentProfile={profile}",
 +                          f"--nimblePath:{packages / 'pkgs2'}",
 +                          f"--nimcache:{directory / ('cache-' + profile)}",

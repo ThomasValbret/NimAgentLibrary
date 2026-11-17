@@ -89,3 +89,8 @@ Les prochains lots consomment les registres, dispatch, fragments/manifestes,
 politiques, état des tâches, preuves, sessions et journal existants. Un import
 interne déjà disponible ne justifie ni nouvelle macro, ni stockage parallèle,
 ni exports globaux supplémentaires.
+
+Le pont télémétrie Code Zero respecte désormais `NimAgentWithUsageCosts` : les
+profils offline/openai qui retirent le champ fournisseur compilent le namespace
+spécialisé et n’attachent aucun émetteur, sans créer de queue. La recette capacités
+installe et exécute ce cas ainsi que le rattachement actif sous standard.

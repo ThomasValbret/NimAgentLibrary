@@ -32,7 +32,7 @@ et variantes de sélection sont des expériences du lab, pas de nouvelles politi
 ## Attribution concrète
 
 Base de référence immuable préparée :
-`e735d8f1cea59a17e59ba9404c6609a8ea9223a6` (lot de code récupéré, testé) + dépendance explicite à la PR de
+`fa5229d23d3f51404a9f1af19d1a802b138b5e1d` (lot de code récupéré, testé) + dépendance explicite à la PR de
 récupération. À l’attribution, le coordinateur remplace cette base par le **SHA complet
 de main après fusion** dans l’issue, une seule fois pour la vague. Les missions
 peuvent commencer immédiatement sur la base inspectée si leur périmètre n’utilise

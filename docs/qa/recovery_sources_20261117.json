@@ -6383,5 +6383,11 @@
       "restoration": "toutes références identiques ; différences appliquées au HEAD source ; contenu non-Git dans files.tar.gz"
     }
   ],
-  "code_recovery_commit": "93f755e36681336aebe303134a131d1ea9e5a1df"
+  "code_recovery_commit": "93f755e36681336aebe303134a131d1ea9e5a1df",
+  "profile_compatibility_fix": {
+    "sha": "fa5229d23d3f51404a9f1af19d1a802b138b5e1d",
+    "path": "src/nimagent/codezero/costs_recipe.nim",
+    "category": "d",
+    "reason": "Défaut établi par compilation du paquet installé en profil offline : accès inconditionnel à un champ fournisseur retiré. Garde commun réutilisé ; preuve standard/offline/openai."
+  }
 }
