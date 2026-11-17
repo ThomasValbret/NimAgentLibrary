@@ -223,9 +223,13 @@ proc resumeDelegation*(controller: Delegator, id: string): DelegationHandle =
   for i in 0 ..< result.state.children.len:
     if result.state.children[i].control in {dcRunning, dcCancellationRequested}:
       result.state.children[i].control = dcIndeterminate
-      result.state.children[i].outcome = suspendedRun("delegation_reconciliation_required",
-        "Prior execution has no confirmed terminal result; do not relaunch or reclaim its allocation.",
-        runId = result.state.children[i].outcome.runId)
+      # Preserve received text, usage and manifest/checkpoint references even if
+      # interruption preceded the final stop-confirmation event.
+      var uncertain = result.state.children[i].outcome
+      uncertain.status = rsSuspended
+      uncertain.code = "delegation_reconciliation_required"
+      uncertain.message = "Prior execution has no confirmed stop; do not relaunch or reclaim its allocation."
+      result.state.children[i].outcome = uncertain
       result.state.children[i].limits.add("Execution and usage remain indeterminate after interruption.")
   result.summarize()
 

@@ -66,6 +66,19 @@ proc completedChild(dir: string) =
   doAssert result.status == rsCompleted
   backend.close()
 
+proc receivedChild(dir: string) =
+  let backend = newFileStorageBackend(dir, "received-parent")
+  let p = parent(storage = backend)
+  let d = newDelegator(p, 2)
+  p.journal.addListener(proc(ev: JournalEvent) =
+    if ev.attributes{"event"}.getStr() == "bounded_delegation_v1":
+      let state = ev.attributes["state"]
+      if state["children"][0]["outcome"]["status"].getStr() == "rsCompleted" and
+          state["children"][0]["control"].getStr() == "dcRunning":
+        quit(0)) # response durable, actual runtime Future has not finished yet
+  discard waitFor d.startDelegation("received", [spec("received", provider("received"))]).awaitStopped()
+  quit(9)
+
 proc interruptedChild(dir: string) =
   let store = newFileStorageBackend(dir, "durable-parent")
   var count: ref int
@@ -85,6 +98,8 @@ if paramCount() == 2 and paramStr(1) == "--interrupt":
   interruptedChild(paramStr(2))
 elif paramCount() == 2 and paramStr(1) == "--complete":
   completedChild(paramStr(2))
+elif paramCount() == 2 and paramStr(1) == "--received":
+  receivedChild(paramStr(2))
 else:
   suite "Bounded optional delegation":
     test "two children progress concurrently with isolated contexts and shared finite ceilings":
@@ -265,3 +280,16 @@ else:
       expect ValueError: discard newDelegator(childReopened, 1)
       childBackend.close()
       completeBackend.close()
+      let received = startProcess(getAppFilename(), args = @["--received", directory], options = {poUsePath, poStdErrToStdOut})
+      check received.waitForExit(10_000) == 0
+      received.close()
+      let receivedBackend = newFileStorageBackend(directory, "received-parent")
+      let receivedParent = parent(storage = receivedBackend)
+      let pendingStop = newDelegator(receivedParent, 2).resumeDelegation("received").snapshot()
+      check pendingStop.status == rsSuspended
+      check pendingStop.children[0].control == dcIndeterminate
+      check pendingStop.children[0].outcome.text == "received verified"
+      check pendingStop.children[0].outcome.usage.isReported
+      check pendingStop.children[0].context.get().includedFragments[0].sourceUri == "received.md"
+      check receivedParent.session.providerSends.reservedCount == 1
+      receivedBackend.close()
