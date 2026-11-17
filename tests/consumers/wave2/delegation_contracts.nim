@@ -25,6 +25,44 @@ proc provider(expected, forbidden: string, started: ref int): Fixture =
   options.maxTokens = some(128)
   Fixture(expected: expected, forbidden: forbidden, started: started, options: options)
 
+type ApprovalFixture = ref object of LLMProvider
+  calls: int
+
+method generate(p: ApprovalFixture, messages: seq[Message], toolsSchema: JsonNode,
+    forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
+  inc p.calls
+  requestOptions.sendRegistry.raiseIfNotReservable(newProviderSendId("Q-approval"))
+  if p.calls == 1:
+    return assistantMsg("", @[ToolCall(id: "Q-protected", name: "readProtected", arguments: "{}")])
+  return assistantMsg("checked refusal", usage = TokenUsage(totalTokens: 2, isReported: true))
+
+proc checkEffectiveAuthority(store: ContextFragmentStore) =
+  var effects, confirmations = 0
+  let tool = Tool(name: "readProtected", description: "Read fixture", schema: %*{"type": "object"},
+    securityLevel: secStandard, permissions: {tpSafe, tpReadOnly, tpNoNetwork},
+    action: proc(args: JsonNode): Future[string] {.async.} =
+      inc effects
+      return "read")
+  var options = defaultGenerationOptions()
+  options.maxTokens = some(128)
+  let fixture = ApprovalFixture(options: options)
+  let parent = newAgent(provider = fixture, tools = [tool],
+    config = AgentConfig(enableTracing: false, maxProviderSends: 2, maxProviderPosts: 2))
+  parent.setToolSecurity("readProtected", secAlways)
+  parent.confirmationHandler = proc(active: Agent, name: string, args: JsonNode,
+      reason: string): Future[bool] {.async.} =
+    inc confirmations
+    doAssert active == parent
+    return false
+  let controller = newDelegator(parent, maxToolCalls = 1)
+  let handle = controller.startDelegation("Q-effective-security", [
+    DelegationChildSpec(id: "approval", prompt: "Read CHECK_A", provider: fixture,
+      context: store.contextRequest("CHECK_A", 2048, 128, allowedScopes = @["a"]),
+      toolNames: @["readProtected"], maxInferences: 2, maxPosts: 2, maxToolCalls: 1, maxSteps: 2)])
+  discard waitFor handle.awaitStopped()
+  doAssert effects == 0, "child must preserve the parent's effective security override"
+  doAssert confirmations == 1
+
 proc main() =
   let store = newAutonomousContextStore()
   discard store.putContextSource("a", "CHECK_A: 42", scope = "a")
@@ -60,6 +98,7 @@ proc main() =
   let resumed = controller.resumeDelegation("Q-isolated").snapshot()
   doAssert resumed.status == rsCompleted and first.calls == 1 and second.calls == 1
   doAssert resumed.children[0].control == dcStoppedConfirmed
+  checkEffectiveAuthority(store)
   echo "PASS delegation contracts: concurrent scoped children, finite reservations, detached result, no replay"
 
 main()
