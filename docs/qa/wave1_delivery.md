@@ -95,7 +95,7 @@ reçus publics ; aucun bundle ou contenu privé n’est dans ces commits.
   paires d’outils lors de l’éviction d’un ancien tour.
 - Q : 14/14 programmes installés sur son candidat ; H : 14/14 indépendants sur
   `6fc91d0` ; coordinateur : 14/14 sur `1496a59`, après `e08dcdb`/`0744a09`.
-  [Reçu et preuves](wave1_consumer.md), sans import interne ni source encore en place.
+  [Reçu et preuves](wave1_consumer.md), sans import interne ; source d’installation déplacée, sans dépendance à son emplacement initial.
 - Contrôles complets et CI sont rejoués sur le résultat final ; leur reçu exact,
   distinct des passes précédentes, est tenu dans #10 et la PR.
 
@@ -110,8 +110,8 @@ documenté, pas une promesse sur un tokenizer réel.
 ## Héritage clôturé et limites
 
 [Le reçu H](heritage_wave1.md) et son [inventaire](heritage_wave1_sources.json)
-couvrent 154 sources par empreinte : 150 closes (8 intégrées, 68 équivalentes,
-74 écartées avec raison), quatre introuvables. Comparaison de 6 569 fichiers/liens,
+comptent 154 reçus : 150 sources closes par empreinte (8 intégrées, 68 équivalentes,
+74 écartées avec raison) et quatre origines introuvables sans empreinte de contenu. Comparaison de 6 569 fichiers/liens,
 restauration des bundles et fichiers ; 24 337 fichiers/liens d’archives vérifiés.
 Archive définitive privée readonly : `/opt/NimAgentLibrary-archives/20261117-wave1`.
 La sauvegarde originale `build/recovery-20261117` reste protégée.

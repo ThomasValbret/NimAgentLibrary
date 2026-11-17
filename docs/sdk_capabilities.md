@@ -61,9 +61,12 @@ outils/contexte/procédure utilise deux imports : `nimagent`, `nimagent/worktool
 | Outils ou composition complète | `nimagent`, `nimagent/worktools` | 44 / 63 |
 | Préparation de contexte seule | `nimagent/context` | 25 / 25 |
 
-Il s’agit de modules analysés, pas du poids binaire. Aucun fournisseur concret,
-application Code Zero/Deep, SQL ou index vectoriel n’est chargé par ces nouveaux
-parcours. Offline ne charge pas HTTP/OpenSSL. En standard, le contexte pur analyse
+Il s’agit de modules analysés, pas du poids binaire. Ces parcours ne chargent
+aucune application Code Zero/Deep, lab ou unité SQL. Offline ne charge ni
+fournisseur concret, ni mémoire vectorielle, ni HTTP/OpenSSL. Standard conserve
+les fournisseurs et la mémoire vectorielle préexistants de la façade ; les helpers
+n’ajoutent pas ces dépendances. Le contexte pur n’importe pas ces fournisseurs ni
+la mémoire vectorielle, mais en standard il analyse
 encore `std/httpclient` via la compatibilité async historique : il n’est pas présenté
 comme dépourvu d’unités HTTP. Aucun service externe ni paquet tiers obligatoire
 n’est ajouté. Les commandes F1 utilisent Git et les exécutables explicitement
