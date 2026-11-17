@@ -1192,7 +1192,7 @@ proc assembleDecisionContext*(
     ok: manifest.budgetFailureCode.len == 0,
     failureCode: manifest.budgetFailureCode,
     failureReason: (if manifest.budgetFailureCode.len > 0: "Rendered indispensable context exceeds budget." else: ""),
-    messages: outMessages,
+    messages: (if manifest.budgetFailureCode.len > 0: @[] else: outMessages),
     toolsSchema: filteredTools,
     manifest: manifest
   )

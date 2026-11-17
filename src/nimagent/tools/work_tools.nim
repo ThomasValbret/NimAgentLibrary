@@ -6,6 +6,7 @@ import ../messages
 import ../core/[workspace, procedure]
 import ../memory/session
 import ../storage/backend
+import ../runtime/errors
 import ./registry
 import ./permissions
 import ../codezero/[types, fingerprint, patch_guard, runner, access]
@@ -132,10 +133,16 @@ proc readResult(state: WorkToolState, args: JsonNode): JsonNode =
       break
     content.add(line)
     inc returnedLines
+  var eofTerminatorOmitted = false
+  if returnedLines > 0 and first + returnedLines == lines.len and text.endsWith("\n"):
+    if content.len < maxBytes:
+      content.add('\n')
+    else:
+      eofTerminatorOmitted = true
   result = %*{"status": "ok", "path": rel, "revision": revision,
     "content": content, "returnedBytes": content.len, "startLine": start,
     "returnedLines": returnedLines, "totalLines": lines.len,
-    "truncated": first + returnedLines < lines.len, "artifactId": ""}
+    "truncated": first + returnedLines < lines.len or eofTerminatorOmitted, "artifactId": ""}
 
 proc searchResult(state: WorkToolState, args: JsonNode): JsonNode =
   state.verifyActive()
@@ -331,6 +338,7 @@ proc newWorkTools*(mandate: CodeZeroMandate, session: Session,
         let meta = session.storage.getArtifactMeta(id)
         if meta.isSome and meta.get().sessionId == session.sessionId and meta.get().toolName == entry.message.toolName:
           session.registerArtifact(id)
+    except StorageError: raise
     except CatchableError: discard
   let pathProp = %*{"type": "string"}
   let integerProp = %*{"type": "integer", "minimum": 1}
@@ -340,6 +348,7 @@ proc newWorkTools*(mandate: CodeZeroMandate, session: Session,
       except CodeZeroMandateConfigError as e: return $failure("mandate_denied", e.msg)
       except WorktreeLockError as e: return $failure("worktree_locked", e.msg)
       except ValueError as e: return $failure("limit_or_text_profile", e.msg, "limit_exceeded")
+      except StorageError: raise
       except IOError as e: return $failure("io_error", e.msg, "failed")
   result = @[
     Tool(name: WorkReadToolName, description: "Read bounded UTF-8 text from an authorized tracked file, including its current SHA-256 revision.",

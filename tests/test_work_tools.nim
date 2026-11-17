@@ -3,6 +3,14 @@ import std/[os, strutils, json, options, unittest, osproc]
 import nimagent
 import nimagent/worktools
 
+type FailingArtifactStorage = ref object of MemoryStorageBackend
+method putArtifact(b: FailingArtifactStorage,
+  sessionId, runId, actionId, toolName, rawContent, status: string,
+  exitCode: Option[int] = none(int), preferredArtifactId: string = ""): StoredArtifactMeta =
+  raiseStorageError("fixture artifact write failure")
+method getArtifactMeta(b: FailingArtifactStorage, artifactId: string): Option[StoredArtifactMeta] =
+  raiseStorageError("fixture artifact metadata failure")
+
 let root = getTempDir() / ("work_tools_F1_" & $getCurrentProcessId())
 createDir(root)
 let repo = root / "repo"
@@ -106,6 +114,10 @@ suite "Reusable working tools, public namespace and shared dispatch":
     check "44" in readFile(repo / "sample.txt")
     check edited["artifactId"].getStr() in session.artifactIds
     let readonly = invoke(WorkReadToolName, %*{"path": "readonly.txt"})
+    check readonly["content"].getStr() == readFile(repo / "readonly.txt")
+    check readonly["revision"].getStr() == sha256Hex(readonly["content"].getStr())
+    let noRoomForLf = invoke(WorkReadToolName, %*{"path": "readonly.txt", "maxBytes": readFile(repo / "readonly.txt").len - 1})
+    check noRoomForLf["truncated"].getBool()
     check invoke(WorkEditToolName, %*{"path": "readonly.txt", "expectedRevision": readonly["revision"],
       "oldText": "readable", "newText": "changed"})["status"].getStr() == "denied"
 
@@ -148,3 +160,16 @@ suite "Reusable working tools, public namespace and shared dispatch":
     let changed = invoke(WorkCommandToolName, %*{"commandId": "drift"})
     check changed["status"].getStr() == "indeterminate"
     check not changed["worktreeExclusiveVerified"].getBool()
+
+  test "durable artifact failures propagate during calls and history reconstruction":
+    let broken = newSession(sessionId = "F1-storage-failure", storage = FailingArtifactStorage())
+    let brokenAgent = newAgent(offline = true, session = broken,
+      tools = newWorkTools(repo, broken, modifiableFiles = @["sample.txt"],
+        commands = @[approvedCommand("ok", "python3", @["emit.py", "ok"])], stateDir = root / "broken-state"),
+      config = AgentConfig(enableTracing: false))
+    expect StorageError:
+      discard waitFor brokenAgent.dispatchToolCall(ToolCall(id: "storage-failure", name: WorkCommandToolName,
+        arguments: $(%*{"commandId": "ok"})), "fixture", "F1-storage-failure")
+    discard broken.appendMessage(toolMsg("{\"artifactId\":\"missing\"}", "replay", WorkCommandToolName))
+    expect StorageError:
+      discard newWorkTools(repo, broken, modifiableFiles = @["sample.txt"], stateDir = root / "replay-state")
