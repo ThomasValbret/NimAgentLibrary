@@ -1,7 +1,7 @@
 ## nimagent - Runtime Errors
 ## Unified error handling for the framework.
 
-import std/[strformat, strutils, json]
+import std/[strformat, strutils, json, locks]
 import ../utils/async_compat
 
 type
@@ -26,6 +26,17 @@ type
 
   StorageError* = object of IOError
     ## Raised explicitly when durable storage, locking, sync, or recovery fails.
+
+  ToolOutcomeUnknownError* = object of CatchableError
+    ## A request may have produced an effect; no completed/failed receipt exists.
+    ## Preserve the journal's started-indeterminate action; never retry implicitly.
+
+  RunCancelledError* = object of CatchableError
+  ToolCallBudgetExhaustedError* = object of CatchableError
+
+  RunCancellation* = ref object
+    requested: bool
+    lock: Lock
 
   ProviderUnavailableError* = object of IOError
     ## Raised when an LLM provider is unreachable, overloaded, or unavailable.
@@ -58,6 +69,23 @@ const
   SqlProjectedIncompleteCode* = "sql_projected_incomplete"
   ## Raised when SQL journal events were written with `demMetadata` and cannot
   ## supply tool arguments / free-text needed for indeterminate-action resume.
+
+proc newRunCancellation*(): RunCancellation =
+  new(result)
+  initLock(result.lock)
+
+proc requestCancellation*(token: RunCancellation) =
+  ## Request only. A running Future must drain before a caller confirms stopped.
+  if token != nil:
+    withLock token.lock: token.requested = true
+
+proc cancellationRequested*(token: RunCancellation): bool =
+  if token != nil:
+    withLock token.lock: result = token.requested
+
+proc raiseIfCancelled*(token: RunCancellation) =
+  if token.cancellationRequested():
+    raise newException(RunCancelledError, "Runtime cancellation requested; no new inference or tool effect permitted.")
 
 proc newAppError*(kind: ErrorKind, message: string, context: string = ""): AppError =
   AppError(kind: kind, message: message, context: context)

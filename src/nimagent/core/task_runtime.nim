@@ -703,15 +703,19 @@ proc executeValidatedToolDecision(
     else: decision.targetCriterion
 
   # Route through the EXACT shared validation / security / schema / hook / mandate / journal pipeline!
-  let dispatched = await dispatchToolCall(
-    agent = agent,
-    tc = tc,
-    userPrompt = state.goal,
-    runId = runId,
-    parentActionId = parentActionId,
-    decisionSource = $decision.source,
-    targetCriterion = targetCrit
-  )
+  var dispatched: ToolDispatchResult
+  try:
+    dispatched = await dispatchToolCall(
+      agent = agent,
+      tc = tc,
+      userPrompt = state.goal,
+      runId = runId,
+      parentActionId = parentActionId,
+      decisionSource = $decision.source,
+      targetCriterion = targetCrit
+    )
+  except ToolOutcomeUnknownError as error:
+    return (false, asStartedIndeterminate, ekTool, error.msg)
 
   if agent.session != nil:
     discard agent.session.appendMessage(
@@ -759,6 +763,22 @@ proc executeValidatedToolDecision(
     return (false, dispatched.state, kind, dispatched.rawOutput)
 
   return (true, dispatched.state, ekNone, "")
+
+proc unknownToolTaskResult(agent: Agent, state: TaskState, runId, message: string,
+                           fallbackTriggered: bool): TaskRunResult =
+  state.status = tosNeedsReconciliation
+  state.suspension = some(SuspensionInfo(code: "tool_outcome_unknown", reason: message))
+  syncTaskStateToSession(agent, state)
+  if agent.journal != nil:
+    discard agent.journal.saveCheckpoint(runId = runId, step = state.budget.stepsUsed,
+      lastEntryId = "", lastManifestId = "", summaryVersion = 0)
+    discard agent.journal.emitEvent(kind = jekTaskSuspended, runId = runId,
+      message = message, attributes = %*{"code": "tool_outcome_unknown"})
+  TaskRunResult(taskId: state.taskId, runId: runId, status: tosNeedsReconciliation,
+    businessStatus: state.businessStatus, businessDetail: state.businessDetail,
+    errorKind: ekTool, errorMessage: message, fallbackTriggered: fallbackTriggered,
+    state: state, pendingReconciliationActions:
+      (if agent.journal != nil: agent.journal.indeterminateActions() else: @[]))
 
 proc runTask*(
   agent: Agent,
@@ -1040,6 +1060,8 @@ proc runTask*(
       let execRes = await executeValidatedToolDecision(agent, procedure, activeState, decision, runId)
       syncTaskStateToSession(agent, activeState)
       if not execRes.ok:
+        if execRes.state == asStartedIndeterminate:
+          return unknownToolTaskResult(agent, activeState, runId, execRes.errMsg, fallbackTriggered)
         if options.allowAdaptiveDenialRecovery and
            execRes.state == asDenied and
            execRes.errKind == ekSecurity:
@@ -2168,6 +2190,8 @@ proc runTask*(
           )
           syncTaskStateToSession(agent, activeState)
           if not execRes.ok:
+            if execRes.state == asStartedIndeterminate:
+              return unknownToolTaskResult(agent, activeState, runId, execRes.errMsg, fallbackTriggered)
             var mandateExpiredDenied = false
             if activeState.stepAttempts.len > 0:
               let lastAtt = activeState.stepAttempts[^1]

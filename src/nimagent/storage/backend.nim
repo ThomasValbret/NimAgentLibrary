@@ -93,6 +93,7 @@ type
   StorageBackend* = ref object of RootObj
     providerPosts*: ProviderSendRegistry ## One storage scope = one session reservation pool
     providerSends*: ProviderSendRegistry
+    toolCallBudget*: ProviderSendRegistry ## Optional shared finite dispatch allowance
     strictDurable*: bool
     retention*: RetentionPolicy
     syncPolicy*: StorageSyncPolicy
