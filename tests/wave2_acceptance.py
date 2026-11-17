@@ -90,7 +90,8 @@ def main():
             actual_lock = hashlib.sha256((node_modules.parent / 'package-lock.json').read_bytes()).hexdigest()
             assert actual_lock == expected_lock, 'Independent installation must use the committed exact npm lock'
             assert int(node.strip().lstrip('v').split('.')[0]) >= 22, 'Independent fixture requires qualified Node >=22'
-            proof['independent_mcp_runtime'] = {'node': node.strip(), 'packages': actual, 'lock_sha256': actual_lock}
+            proof['independent_mcp_runtime'] = {'node': node.strip(), 'packages': actual, 'lock_sha256': actual_lock,
+                'entrypoint_sha256': hashlib.sha256(args.interop_server.read_bytes()).hexdigest()}
         programs = [('quickstart', 'quickstart.nim', 'PASS quickstart: 42'),
                     ('memory-only', 'memory_only.nim', 'PASS memory-only'),
                     ('memory', 'memory_contracts.nim', 'PASS memory contracts'),

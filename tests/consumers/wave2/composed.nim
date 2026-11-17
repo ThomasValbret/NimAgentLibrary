@@ -36,14 +36,14 @@ proc secondProcess(root: string) =
   doAssert first.text == "CHECK_VALUE: 41"
   doAssert first.provenance.len == 1
   let independent = notes.readMemory(recovery, "recovery").get()
-  let client = waitFor connectMcpStdio("python3", @[currentSourcePath().parentDir / "fixtures/mcp/server.py"])
+  let client = waitFor connectMcpStdio("python3", @[currentSourcePath().parentDir / "source_server.py", root / "authority.txt"])
   let backend = newFileStorageBackend(root / "sessions", "Q-second", syncPolicy = sspFsync)
   var starts: ref int
   new(starts)
   let checkFinding = fixture("CHECK_VALUE: 41", "RTO_SECONDS: 60", starts)
   let checkRecovery = fixture("RTO_SECONDS: 60", "CHECK_VALUE: 41", starts)
   let parent = newAgent(provider = checkFinding, session = newSession(storage = backend, sessionId = "Q-second"),
-    tools = waitFor client.discoverMcpTools(@["echo"], namespace = "Q", permissions = {tpSafe, tpReadOnly, tpNoNetwork}),
+    tools = waitFor client.discoverMcpTools(@["read_value"], namespace = "Q", permissions = {tpSafe, tpReadOnly, tpNoNetwork}),
     config = AgentConfig(enableTracing: false, maxProviderSends: 4, maxProviderPosts: 4))
   parent.session.setFact("private", "SECOND_SESSION_PRIVATE")
   let controller = newDelegator(parent, maxToolCalls = 3)
@@ -65,18 +65,18 @@ proc secondProcess(root: string) =
   doAssert checked.children[1].context.get().includedFragments[0].scope == memoryScopeName(recovery)
   let oldManifest = $manifestToJson(checked.children[0].context.get())
   doAssert checked.children[0].context.get().includedFragments.anyIt(it.fragmentId == first.fragmentId and it.revision == first.revision)
-  let observation = waitFor parent.dispatchToolCall(ToolCall(id: "Q-authority", name: "Q__echo",
-    arguments: $(%*{"value": "42"})), userPrompt = "Read independent local authority", runId = "Q-observation")
+  let observation = waitFor parent.dispatchToolCall(ToolCall(id: "Q-authority", name: "Q__read_value",
+    arguments: $(%*{"path": root / "authority.txt"})), userPrompt = "Read independent local authority", runId = "Q-observation")
   doAssert observation.state == asCompleted
-  let observed = parseJson(observation.rawOutput)["result"]["structuredContent"]["value"].getStr()
-  doAssert observed == "42"
+  let observed = parseJson(observation.rawOutput)["result"]["structuredContent"]["content"].getStr()
+  doAssert observed == "CHECK_VALUE: 42\n" and observed == readFile(root / "authority.txt")
   doAssert (waitFor client.close()).stopped
-  let fresh = notes.observeMemorySource(project, "authority", "CHECK_VALUE: " & observed,
+  let fresh = notes.observeMemorySource(project, "authority", observed,
     producerActionId = observation.actionId)
   doAssert notes.readMemory(project, "finding").get().state == mcsNeedsReverification
   doAssert notes.readMemory(project, "derived").get().state == mcsNeedsReverification
   let corrected = notes.updateMemory(project, "finding", first.revision,
-    "CHECK_VALUE: " & observed, @[memoryDependency(fresh)])
+    observed.strip(), @[memoryDependency(fresh)])
   doAssert corrected.status == mwsApplied and corrected.currentRevision != first.revision
   doAssert notes.readMemory(recovery, "recovery").get().revision == independent.revision
   doAssert notes.readMemory(recovery, "recovery").get().state == mcsCurrent
@@ -118,7 +118,8 @@ proc main() =
   let firstBackend = newFileStorageBackend(root / "sessions", "Q-first", syncPolicy = sspFsync)
   let firstSession = newSession(storage = firstBackend, sessionId = "Q-first")
   firstSession.setFact("private", "FIRST_SESSION_PRIVATE")
-  let source = notes.observeMemorySource(project, "authority", "CHECK_VALUE: 41", producerActionId = "Q-first:observation")
+  writeFile(root / "authority.txt", "CHECK_VALUE: 41\n")
+  let source = notes.observeMemorySource(project, "authority", readFile(root / "authority.txt"), producerActionId = "Q-first:observation")
   let finding = notes.createMemory(project, "finding", "CHECK_VALUE: 41", @[memoryDependency(source)]).card.get()
   discard notes.createMemory(project, "derived", "Archive after CHECK_VALUE: 41", @[memoryDependency(finding)])
   let recoverySource = notes.observeMemorySource(recovery, "recovery", "RTO_SECONDS: 60")
@@ -126,6 +127,7 @@ proc main() =
   let secret = notes.observeMemorySource(private, "private", "FIRST_SESSION_PRIVATE")
   discard notes.createMemory(private, "private", "FIRST_SESSION_PRIVATE", @[memoryDependency(secret)])
   firstBackend.close()
+  writeFile(root / "authority.txt", "CHECK_VALUE: 42\n")
   let child = startProcess(getAppFilename(), args = @["--second", root], options = {poStdErrToStdOut})
   let output = child.outputStream.readAll()
   doAssert child.waitForExit(15000) == 0, output
