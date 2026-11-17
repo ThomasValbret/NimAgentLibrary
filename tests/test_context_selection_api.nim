@@ -215,3 +215,56 @@ suite "Public relevant context API":
       check manifest.selectedToolNames == @["small"]
       check manifest.omittedToolNames == @["irrelevant"]
       check manifest.estimatedPromptTokens <= manifest.usableInputBudget
+
+  test "optional completed dialogue yields to live evidence without changing retained history":
+    # Cover both starvation (ok but no fragment) and false indispensable failure.
+    for repetitions in [1625, 1725]:
+      let store = newAutonomousContextStore()
+      discard store.putContextSource("source", "RETENTION_DAYS: 400")
+      var options = defaultGenerationOptions()
+      options.maxTokens = some(128)
+      let provider = CapturingContextProvider(options: options)
+      var cfg = AgentConfig(enableTracing: false, maxContextTokens: 2048)
+      cfg.contextBudget.compactionTriggerRatio = 1.0
+      let agent = newAgent(provider = provider, config = cfg)
+      let oldText = "OLD_COMPLETED_TURN_WITNESS " & repeat("old ", repetitions)
+      let oldUser = agent.session.appendMessage(userMsg(oldText))
+      let oldAssistant = agent.session.appendMessage(assistantMsg("old completed answer"))
+      var preparations = 0
+      agent.contextRequestFactory = proc(active: Agent): DecisionContextRequest =
+        inc preparations
+        store.contextRequest("What is RETENTION_DAYS?", 2048, 128)
+      let reply = agent.runSync("What is RETENTION_DAYS?")
+      check reply.status == rsCompleted
+      check preparations == 1
+      var transmitted = ""
+      for message in provider.captured: transmitted.add(message.content & "\n")
+      check "RETENTION_DAYS: 400" in transmitted
+      check "What is RETENTION_DAYS?" in transmitted
+      check "OLD_COMPLETED_TURN_WITNESS" notin transmitted
+      check agent.lastContextManifest.isSome
+      if agent.lastContextManifest.isSome:
+        let manifest = agent.lastContextManifest.get()
+        check manifest.includedFragments.len == 1
+        check oldUser.turnId in manifest.omittedTurnIds
+        check oldUser.messageId notin manifest.selectedMessageIds
+        check oldAssistant.messageId notin manifest.selectedMessageIds
+        var counted = 0
+        for message in provider.captured: counted += estimateMessageTokens(provider, message)
+        check counted == manifest.estimatedPromptTokens
+        check counted <= manifest.usableInputBudget
+      var oldUserRetained = false
+      var oldAssistantRetained = false
+      for entry in agent.session.entries:
+        if entry.messageId == oldUser.messageId:
+          check entry.message.content == oldText
+          oldUserRetained = true
+        if entry.messageId == oldAssistant.messageId:
+          check entry.message.content == "old completed answer"
+          oldAssistantRetained = true
+      check oldUserRetained and oldAssistantRetained
+      let manifests = agent.storage.listRecords({srkContextManifest})
+      check manifests.len == 1 # Only the final prepared request, not failed retries.
+      if manifests.len == 1 and agent.lastContextManifest.isSome:
+        check manifests[0].payload["manifestId"].getStr() == agent.lastContextManifest.get().manifestId
+        check manifests[0].payload["includedFragments"].len == 1
