@@ -32,13 +32,19 @@ def main():
     parser.add_argument('--source-repo', type=Path, default=ROOT)
     parser.add_argument('--revision', default='HEAD')
     parser.add_argument('--report', type=Path, default=ROOT / 'build/Q/wave2-evidence.json')
-    parser.add_argument('--only', choices=['quickstart', 'runtime', 'memory-only', 'memory', 'memory-author', 'mcp', 'delegation', 'composed'])
+    parser.add_argument('--interop-server', type=Path, help='Explicit installed independent server-filesystem JS; never installs npm automatically')
+    parser.add_argument('--only', choices=['quickstart', 'runtime', 'memory-only', 'memory', 'memory-author', 'mcp', 'mcp-author', 'delegation', 'delegation-author', 'composed'])
     args = parser.parse_args()
     source_repo = args.source_repo.resolve()
     env = os.environ.copy()
     for key in list(env):
         if key.endswith('API_KEY') or key.startswith('NIMAGENT_COSTS_'):
             env.pop(key)
+    if args.interop_server:
+        assert args.interop_server.is_file(), 'Independent MCP JS must exist'
+        env['NIMAGENT_MCP_FILESYSTEM_JS'] = str(args.interop_server.resolve())
+    else:
+        env.pop('NIMAGENT_MCP_FILESYSTEM_JS', None)
     revision, _ = run(['git', 'rev-parse', args.revision], source_repo, env)
     revision = revision.strip()
     version, _ = run(['nim', '--version'], source_repo, env)
@@ -61,19 +67,34 @@ def main():
         proof['installed_source_moved'] = True
         consumer = temporary / 'consumer'
         shutil.copytree(retired / 'tests/consumers/wave2', consumer)
-        contracts = retired / 'tests/test_editable_memory.nim'
-        if contracts.exists():
-            shutil.copy2(contracts, consumer / 'memory_author.nim')
+        for original, target in [('test_editable_memory.nim', 'memory_author.nim'),
+                                 ('test_mcp_client.nim', 'mcp_author.nim'),
+                                 ('test_bounded_delegation.nim', 'delegation_author.nim')]:
+            contracts = retired / 'tests' / original
+            if contracts.exists():
+                shutil.copy2(contracts, consumer / target)
+        if (retired / 'tests/fixtures/mcp').exists():
+            shutil.copytree(retired / 'tests/fixtures/mcp', consumer / 'fixtures/mcp')
+        proof['independent_mcp_requested'] = bool(args.interop_server)
+        if args.interop_server:
+            node, _ = run(['node', '--version'], consumer, env)
+            package = json.loads((retired / 'tests/fixtures/mcp/independent/package.json').read_text())
+            proof['independent_mcp_runtime'] = {'node': node.strip(), 'packages': package['dependencies'],
+                'lock_sha256': hashlib.sha256((retired / 'tests/fixtures/mcp/independent/package-lock.json').read_bytes()).hexdigest()}
         programs = [('quickstart', 'quickstart.nim', 'PASS quickstart: 42'),
                     ('memory-only', 'memory_only.nim', 'PASS memory-only'),
                     ('memory', 'memory_contracts.nim', 'PASS memory contracts'),
                     ('memory-author', 'memory_author.nim', '[OK]')]
         for name, program, marker in [('runtime', 'runtime_contracts.nim', 'PASS shared runtime contracts'),
                                       ('mcp', 'mcp_contracts.nim', 'PASS MCP contracts'),
+                                      ('mcp-author', 'mcp_author.nim', '[OK]'),
+                                      ('delegation-author', 'delegation_author.nim', '[OK]'),
                                       ('delegation', 'delegation_contracts.nim', 'PASS delegation contracts'),
                                       ('composed', 'composed.nim', 'PASS composed wave2')]:
             if (consumer / program).exists():
                 programs.append((name, program, marker))
+        if not args.only:
+            assert len(programs) == 10, 'Complete wave2 acceptance requires every committed extension and composition consumer'
         if args.only:
             programs = [item for item in programs if item[0] == args.only]
             assert programs, 'Requested consumer not committed in tested snapshot'
@@ -90,8 +111,11 @@ def main():
                     f'-o:{binary}', program], consumer, env)
                 output, elapsed = run([binary], consumer, env)
                 assert marker in output, output
-                if name == 'memory-author':
-                    assert output.count('[OK]') == 5 and '[FAILED]' not in output, output
+                if name.endswith('-author'):
+                    expected = {'memory-author': 5, 'delegation-author': 6, 'mcp-author': 7 if args.interop_server else 6}[name]
+                    assert output.count('[OK]') == expected and '[FAILED]' not in output, output
+                if name == 'mcp' and args.interop_server:
+                    assert 'PASS independent MCP filesystem' in output, output
                 modules = sorted(set(re.findall(r'import: (.+\.nim) \[Processing\]', log)))
                 sdk = sorted(str(Path(item).relative_to(installed)) for item in modules if str(installed) in item)
                 assert not any('sql_store.nim' in item or '/deep/' in item or '/lab/' in item or 'codezero/agent_app.nim' in item for item in sdk), sdk
