@@ -419,7 +419,8 @@ proc assembleDecisionContext*(
   step: int = 1,
   policyId: string = "",
   inferenceActionId: string = "",
-  modelName: string = ""
+  modelName: string = "",
+  persistManifest: bool = true
 ): DecisionContextOutcome =
   ## Executes the 5-step decision context assembly contract and persists the resulting
   ## `ContextManifest` in `session.storage` when available.
@@ -496,13 +497,16 @@ proc assembleDecisionContext*(
       toolsSchemaTokens: toolsTokens,
       estimatedPromptTokens: indispensableTokens,
       budgetFailureCode: IndispensableBudgetExceededCode,
+      selectedMessageIds: req.conversation.manifest.selectedMessageIds,
+      selectedTurnIds: req.conversation.manifest.selectedTurnIds,
+      omittedTurnIds: req.conversation.manifest.omittedTurnIds,
       selectedToolNames: selectedTools,
       omittedToolNames: omittedTools,
       openContradictionIds: openContraIds,
       staleConclusionIds: staleConcIds,
       timestampMs: ts
     )
-    if session != nil and session.storage != nil:
+    if persistManifest and session != nil and session.storage != nil:
       discard session.storage.appendRecord(srkContextManifest, manId, manifestToJson(failManifest), ts)
     return DecisionContextOutcome(
       ok: false,
@@ -1185,7 +1189,7 @@ proc assembleDecisionContext*(
     timestampMs: ts
   )
 
-  if session != nil and session.storage != nil:
+  if persistManifest and session != nil and session.storage != nil:
     discard session.storage.appendRecord(srkContextManifest, manId, manifestToJson(manifest), ts)
 
   return DecisionContextOutcome(

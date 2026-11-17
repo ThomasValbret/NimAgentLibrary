@@ -522,35 +522,59 @@ proc prepareBudgetedInferenceContext(
         message = "Compaction fallback used: " & compOutcome.error
       )
 
-  var built = buildContextView(
-    session = agent.session,
-    provider = agent.provider,
-    maxContextTokens = maxCtx,
-    cfg = contextCfg,
-    toolsSchema = selectedToolsSchema,
-    ragContext = ragPrompt,
-    ragSourceIds = ragIds,
-    skillsContext = skillPrompt,
-    skillNames = skillNames,
-    runId = runId,
-    step = step,
-    modelName = agent.config.model,
-    compactionTriggered = compOutcome.triggered,
-    compactionFallbackUsed = compOutcome.fallbackUsed,
-    persistManifest = contextRequest.isNone
-  )
-
-  if contextRequest.isSome and built.manifest.budgetFailureCode.len == 0:
+  var built: BuiltContext
+  var completedTurnLimit = -1
+  while true:
+    let history = buildContextView(
+      session = agent.session,
+      provider = agent.provider,
+      maxContextTokens = maxCtx,
+      cfg = contextCfg,
+      toolsSchema = selectedToolsSchema,
+      ragContext = ragPrompt,
+      ragSourceIds = ragIds,
+      skillsContext = skillPrompt,
+      skillNames = skillNames,
+      runId = runId,
+      step = step,
+      modelName = agent.config.model,
+      compactionTriggered = compOutcome.triggered,
+      compactionFallbackUsed = compOutcome.fallbackUsed,
+      persistManifest = contextRequest.isNone,
+      completedTurnLimit = completedTurnLimit
+    )
+    built = history
+    if contextRequest.isNone or history.manifest.budgetFailureCode.len > 0:
+      break
     var request = contextRequest.get()
-    request.conversation = built
+    request.conversation = history
     request.maxContextTokens = maxCtx
     let selected = assembleDecisionContext(
       request, agent.session, agent.provider, fullToolsSchema,
       budgetCfg = contextCfg, runId = runId, step = step,
-      modelName = agent.config.model
+      modelName = agent.config.model, persistManifest = false
     )
     built = BuiltContext(messages: selected.messages, manifest: selected.manifest)
     selectedToolsSchema = if selected.toolsSchema != nil: copy(selected.toolsSchema) else: nil
+    # Completed dialogue is optional; active tool pairs and instructions are not.
+    # Reuse the same builders with fewer whole old turns when evidence needs room.
+    var needsRoom = not selected.ok
+    for omitted in selected.manifest.omittedFragments:
+      if "budget_exceeded" in omitted.omissionReason:
+        needsRoom = true
+    if not needsRoom:
+      break
+    var retainedCompleted = 0
+    for turn in agent.session.computeTurns():
+      if not turn.inProgress and turn.turnId in history.manifest.selectedTurnIds:
+        inc retainedCompleted
+    if retainedCompleted == 0:
+      break
+    completedTurnLimit = retainedCompleted - 1
+
+  if contextRequest.isSome and agent.session.storage != nil:
+    discard agent.session.storage.appendRecord(srkContextManifest,
+      built.manifest.manifestId, manifestToJson(built.manifest), built.manifest.timestampMs)
 
   agent.lastContextManifest = some(built.manifest)
 

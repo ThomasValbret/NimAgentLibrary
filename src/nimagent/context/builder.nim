@@ -323,13 +323,16 @@ proc buildContextView*(
   modelName: string = "",
   compactionTriggered: bool = false,
   compactionFallbackUsed: bool = false,
-  persistManifest: bool = true
+  persistManifest: bool = true,
+  completedTurnLimit: int = -1
 ): BuiltContext =
   ## Constructs the exact `seq[Message]` sent to the model under budget along with its `ContextManifest`.
   ## Guarantees:
   ## - Active in-progress turn is always kept intact with all `Assistant(toolCalls) <-> Tool` pairs.
   ## - Completed recent turns are selected as whole turns (never split mid-turn!) up to
   ##   `cfg.preferredRecentTurns` and `usableInputBudget`.
+  ## - `completedTurnLimit` optionally reduces completed turns, including to zero;
+  ##   it never removes the active turn. The default preserves the legacy preference.
   ## - `Session.entries` is never mutated or truncated.
   let effMax = if maxContextTokens > 0: maxContextTokens else: 8192
   let reservedOut = effectiveReservedOutputTokens(provider, effMax, cfg)
@@ -375,7 +378,9 @@ proc buildContextView*(
   var chosenReversed: seq[TurnSlice] = @[]
   var omittedReversed: seq[int] = @[]
   var runningTokens = indispensableTokens
-  let maxTurnsPref = max(1, cfg.preferredRecentTurns)
+  let maxTurnsPref =
+    if completedTurnLimit >= 0: completedTurnLimit
+    else: max(1, cfg.preferredRecentTurns)
 
   if budgetFailure.len == 0:
     for i in countdown(completedUncovered.high, 0):
