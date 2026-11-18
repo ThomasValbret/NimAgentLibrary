@@ -192,3 +192,15 @@ coopérative et plafonds d’opérations. Les recettes déterministes ne sont ni
 pilotes humains ni une mesure de raisonnement réel. Les essais locaux peu nombreux
 ne démontrent aucune qualité générale, ni un gain dû à la délégation sans comparaison
 contrôlée. Les résultats et limites sont publiés dans le reçu de qualification.
+
+
+La qualification de cette vague est terminée :17 requêtes locales,285,150s
+observées et1530s réservées, aucun appel payant. R/U/Q ont livré et les revues
+croisées sont terminées. Q a découvert le défaut d’identité enfant/manifeste sur
+backend mémoire ; le coordinateur l’a corrigé en `59807e0` après reproduction,
+puis Q a qualifié le paquet installé et R a requalifié B/la comparaison. Les
+réparations réelles A restent0/2 ; B compte2 réussites sur4 démarrages, dont1/1
+sur le paquet corrigé. Aucun gain général n’est revendiqué. Les critères et toutes
+les tentatives sont dans [le rapport de qualification](qa/wave3_delivery.md) et les
+reçus R/U/Q associés. Le garde et les processus de campagne sont fermés ; aucune
+inférence supplémentaire n’est prévue. L’état d’intégration/CI reste tenu dans #10.

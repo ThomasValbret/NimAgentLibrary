@@ -170,6 +170,40 @@ Contrôles sans modèle : `python3 tests/wave3_real.py --self-test`,
 `--continue-campaign` exige une précédente fermeture confirmée sans inférence
 inconnue. Le répertoire de la nouvelle série doit être neuf.
 
+Une répétition du banc commence par la préparation suivante, sans inférence.
+Utiliser un checkout complet du dépôt (les branches d’auteur conservent les SHA
+historiques), Nim2.4 sur PATH et des répertoires neufs hors checkout :
+
+```bash
+SDK_REV=59807e0dfd0155d5ba6adcff9a818204f200d926
+CHECKER_REV=7ca52e1a7e6c7beb9b082cfda3f2eeee296a419d
+WORK=/tmp/nimagent-wave3-repeat
+DATA=/opt/NimAgentLibrary-qualification/wave3-repeat
+CHECKER=/tmp/nimagent-wave3-checker-repeat
+git worktree add --detach "$CHECKER" "$CHECKER_REV"
+python3 tests/wave3_real.py --prepare --revision "$SDK_REV" \
+  --criteria-sha "$CHECKER_REV" --workspace "$WORK"
+```
+
+Les POST demandent ensuite une enveloppe locale explicitement accordée. Ce
+modèle de commande **n’a pas été lancé après les17 appels de cette mission** :
+
+```bash
+python3 tests/wave3_real.py --run-local --revision "$SDK_REV" \
+  --criteria-sha "$CHECKER_REV" --verifier "$CHECKER/tests/wave3_verify.py" \
+  --workspace "$WORK" --data "$DATA" --series series-1
+python3 tests/wave3_verify.py audit-campaign \
+  --ledger "$DATA/campaign.sqlite" --wire "$DATA/wire.jsonl"
+```
+
+Le runner utilise `/usr/local/bin/ollama` et, par défaut, les poids déjà présents
+dans `/usr/share/ollama/.ollama/models` (`--models` choisit un autre emplacement
+existant). Il ne télécharge pas les poids manquants. Il refuse un répertoire de
+série déjà utilisé ; ne pas effacer un ledger pour recommencer. Une continuation
+reste explicite et conserve tous les appels antérieurs. Le probe portable
+`tests/fixtures/wave3/probe_consumer.py --help` permet de contrôler le consommateur
+installé à fournisseur HTTP simulé avant tout POST réel.
+
 Les preuves privées durables sont sous
 `/opt/NimAgentLibrary-qualification/20261118-wave3` : SQLite commun, wire JSONL
 fsync avant envoi/après résultat, rapports par série, journaux, états B et
