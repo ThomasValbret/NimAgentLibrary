@@ -67,3 +67,47 @@ Les résultats réels A/B, toutes leurs tentatives et les vérifications finales
 ledger sont livrés avec le rapport R et le rapport de qualification de vague 3.
 Une réussite fonctionnelle de fixture ne devient pas une preuve de raisonnement
 réel. Un parcours non exécuté ou partiel reste explicitement nommé.
+
+## Défaut de corrélation découvert et correctif qualifié
+
+La comparaison réelle sur `74c8336` a révélé un défaut SDK : un enfant à stockage
+mémoire annonçait un identifiant `delegation_...`, alors que son manifeste portait
+un autre identifiant de session `sess_...`. Les réponses restaient rattachées au
+parent et les entrées modèle des deux bras étaient identiques ; l'identité de la
+preuve enfant était incohérente. Le cas B à backend fichier n'a pas montré cette
+incohérence. Le défaut ne devient pas une réussite générale de la délégation.
+
+Q a reproduit l'écart avec un fournisseur simulé depuis le paquet installé74c,
+sans modèle. Le correctif coordonné `59807e0dfd0155d5ba6adcff9a818204f200d926`
+passe la session enfant explicite au constructeur `newAgent` existant. Trois
+assertions complètent la suite existante (deux enfants mémoire et une reprise
+fichier), sans nouveau runtime ni stockage. Q a relu le correctif puis réexécuté
+**4 programmes installés supplémentaires** sur ce SHA : le même probe d'identité
+et les six contrats de délégation, dans chacun des profils offline/standard.
+Les quatre réussissent, avec zéro inférence réelle. La [preuve avant/après](wave3_verification_identity.json)
+conserve l'échec initial et les sorties du candidat corrigé. Les parcours affectés
+B et comparaison doivent ensuite être requalifiés réellement sous ce nouveau SHA ;
+les résultats74c restent attachés à74c.
+
+## Préflight du banc, distinct du modèle réel
+
+Le probe `tests/fixtures/wave3/probe_consumer.py` exerce le **binaire consommateur
+R installé**, avec trois réponses HTTP constantes explicitement marquées fixture,
+et des effets MCP/mémoire/session réels. Il vérifie provenance, portées, invalidation
+ciblée, CAS, histoire, corrélation enfant et reprise sans nouvel appel. Il contrôle
+également que la lecture MCP parent consomme un quota d'outil déjà installé avant
+son démarrage, et que ce quota reste1 après reprise. Le probe échoue sur l'ancien
+binaire à provenance vide, puis réussit sur le banc corrigé29b et sur son
+installation du SDK598. La constante du fournisseur ne constitue aucune décision
+du modèle et aucune réponse attendue des scénarios réels.
+
+```sh
+python3 tests/fixtures/wave3/probe_consumer.py \
+  --consumer /chemin/consommateur-installe \
+  --report /chemin/recu-preflight.json
+```
+
+Ce préflight a aussi révélé une erreur du vérificateur Q initial : la sérialisation
+publique d'un enum est `needs_reverification`, pas son nom Nim. L'assertion a été
+corrigée avant l'aval de qualification, sans modifier le critère d'invalidation.
+Les reçus des probes échoués restent conservés avec les preuves privées.
