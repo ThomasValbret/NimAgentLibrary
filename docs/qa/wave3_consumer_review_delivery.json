@@ -34,5 +34,23 @@
     "label POST table values as reservation IDs",
     "state aggregate server-reported token counts directly as well as in linked JSON"
   ],
-  "decision": "approved on substance; editorial clarifications do not change qualification outcomes"
+  "decision": "approved on substance; editorial clarifications do not change qualification outcomes",
+  "final_review": {
+    "Q_commit": "67dbe0da58b09e85ab14327a65a4547e3451178f",
+    "final_delivery_report_sha256": "635ece95df4f39150f184222848587e41cdfcdf6ec39b39bf87687d051d7296e",
+    "final_R_report_sha256": "787f8834b437bc444786959cbc270e1d0b0e569fe40ee0ce7a9fd314080498f2",
+    "audit_replayed_read_only": true,
+    "audit_matches_Q_final": true,
+    "audit_records_sha256": "a00f82745c00f3fefdb8e5a37f48757e882795d0887b69797cd53bc6b372ef0f",
+    "audit_wire_sha256": "ccc8286f6eb909872e3a4c58d1626a031731ca6beb39769d5c764c84bf18bcc0",
+    "audit_requests": 17,
+    "audit_unknown_requests": 0,
+    "code_patch_sha256": "69aee848122c27b5441df75d65bd9aa64e4bb41e77843b5f20ebe08e678c2017",
+    "restoration_receipt_paths": 30,
+    "restoration_receipt_hash_checked": true,
+    "post_qualification_style_commit": "f282a93f80f791b372dc733495489f8acd9a2bb0",
+    "post_qualification_style_change": "one final empty line removed; SDK source unchanged",
+    "repeat_commands": "complete variables and prepare/run-local template reviewed; no additional inference executed",
+    "decision": "approved; all model attempts, old failure and qualification limits remain explicit"
+  }
 }
