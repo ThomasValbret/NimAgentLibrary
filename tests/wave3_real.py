@@ -337,9 +337,11 @@ def prepare_install(args):
             f'--nimcache:{args.workspace / ("cache-" + name)}', f'-o:{consumer / name}', name + '.nim'], cwd=consumer, env=env))
     metadata = {'package_sha': package_sha, 'harness_sha': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(),
         'criteria_sha': args.criteria_sha, 'criteria_initial_sha': 'b9e1f07c207ecb95990f2c7675e5f186e0db250e', 'install': install, 'compile': compiled,
-        'consumer_hashes': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in consumer.glob('*.nim')},
+        'consumer_hashes': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in consumer.iterdir() if p.suffix in ['.nim', '.py']},
+        'consumer_binary_hashes': {name: hashlib.sha256((consumer / name).read_bytes()).hexdigest() for name in ['smoke', 'repair', 'revision', 'comparison']},
         'source_moved': True, 'explicit_sdk_imports': {'smoke': ['nimagent'], 'repair': ['nimagent', 'nimagent/worktools'],
-            'revision': ['nimagent', 'nimagent/memory', 'nimagent/mcp', 'nimagent/delegation']}}
+            'revision': ['nimagent', 'nimagent/memory', 'nimagent/mcp', 'nimagent/delegation'],
+            'comparison': ['nimagent', 'nimagent/delegation']}}
     (args.workspace / 'installation.json').write_text(json.dumps(metadata, indent=2) + '\n')
     return metadata
 
@@ -348,6 +350,8 @@ def run_campaign(args):
     root = Path(__file__).resolve().parents[1]
     metadata = json.loads((args.workspace / 'installation.json').read_text())
     assert metadata['package_sha'] == args.revision and metadata['criteria_sha'] == args.criteria_sha
+    for name, digest in {**metadata['consumer_hashes'], **metadata['consumer_binary_hashes']}.items():
+        assert hashlib.sha256((args.workspace / 'consumer' / name).read_bytes()).hexdigest() == digest, f'Frozen installed consumer changed: {name}'
     verifier_root = args.verifier.resolve().parents[1]
     verifier_sha = subprocess.check_output(['git', 'rev-parse', args.criteria_sha], cwd=verifier_root, text=True).strip()
     assert verifier_sha == args.criteria_sha
@@ -405,6 +409,9 @@ def run_campaign(args):
                 binary, mode = 'repair', 'A'
             elif scenario.startswith('compare-'):
                 work = args.workspace / 'B'
+                if not work.exists():
+                    command(['python3', args.verifier, 'prepare', '--case', 'B', '--root', work])
+                    command(['python3', args.verifier, 'revise-b', '--root', work])
                 binary, mode = 'comparison', scenario
             else:
                 work = args.workspace / 'B'
