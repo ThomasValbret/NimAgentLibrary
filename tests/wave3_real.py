@@ -336,7 +336,7 @@ def prepare_install(args):
         compiled.append(command(['nim', 'c', '--hints:off', f'--nimblePath:{packages / "pkgs2"}',
             f'--nimcache:{args.workspace / ("cache-" + name)}', f'-o:{consumer / name}', name + '.nim'], cwd=consumer, env=env))
     metadata = {'package_sha': package_sha, 'harness_sha': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(),
-        'criteria_sha': args.criteria_sha, 'install': install, 'compile': compiled,
+        'criteria_sha': args.criteria_sha, 'criteria_initial_sha': 'b9e1f07c207ecb95990f2c7675e5f186e0db250e', 'install': install, 'compile': compiled,
         'consumer_hashes': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in consumer.glob('*.nim')},
         'source_moved': True, 'explicit_sdk_imports': {'smoke': ['nimagent'], 'repair': ['nimagent', 'nimagent/worktools'],
             'revision': ['nimagent', 'nimagent/memory', 'nimagent/mcp', 'nimagent/delegation']}}
@@ -359,7 +359,13 @@ def run_campaign(args):
             assert frozen == path.read_bytes(), f'Frozen criteria file changed: {relative}'
     args.data.mkdir(parents=True, exist_ok=True)
     gate = CampaignGate(args.data / 'campaign.sqlite')
-    assert not gate.records(), 'Existing campaign is retained; automatic rerun refused'
+    if gate.records():
+        assert args.continue_campaign, 'Existing campaign retained; explicit continuation required'
+        previous = json.loads((args.data / 'series.json').read_text())
+        assert previous['owned_group_stopped_confirmed'] and not previous['unknown_attempts']
+    series_dir = args.data / args.series
+    series_dir.mkdir(exist_ok=False)
+
     proof = local_proof(args.models)
     proof.update(metadata)
     proof['stages'] = []
@@ -377,12 +383,12 @@ def run_campaign(args):
         WAVE3_VERIFIER=str(args.verifier.resolve()), WAVE3_MCP_SERVER=str(args.workspace / 'consumer/source_server.py'))
     campaign_start = time.monotonic()
     try:
-        for scenario in ['smoke', 'A-main', 'A-reserve', 'B-seed', 'B-resume', 'B-check-resume']:
+        for scenario in args.scenarios:
             if any(row['status'] != 'returned' for row in gate.records()):
                 proof['stages'].append({'scenario': scenario, 'status': 'not_executed', 'reason': 'campaign_quarantined'})
                 continue
             state['scenario'] = scenario
-            report = args.data / (scenario + '.json')
+            report = series_dir / (scenario + '.json')
             if scenario == 'smoke':
                 work = args.workspace / 'smoke'; work.mkdir()
                 binary = 'smoke'
@@ -402,7 +408,7 @@ def run_campaign(args):
                     command(['python3', args.verifier, 'prepare', '--case', 'B', '--root', work])
                 elif scenario == 'B-resume':
                     command(['python3', args.verifier, 'revise-b', '--root', work])
-                elif not (args.data / 'B-resume.json').exists():
+                elif not (series_dir / 'B-resume.json').exists():
                     proof['stages'].append({'scenario': scenario, 'status': 'not_executed', 'reason': 'no_resume_receipt'})
                     continue
                 binary, mode = 'revision', scenario
@@ -425,7 +431,7 @@ def run_campaign(args):
                         except (OSError, ValueError): pass
             except OSError:
                 pass
-            (args.data / 'series.json').write_text(json.dumps(proof, indent=2) + '\n')
+            (series_dir / 'series.json').write_text(json.dumps(proof, indent=2) + '\n')
     finally:
         server.shutdown(); server.server_close(); thread.join(3)
         owned.stop()
@@ -436,6 +442,7 @@ def run_campaign(args):
         proof['inference_seconds_reserved'] = len(proof['attempts']) * SLOT_SECONDS
         proof['wall_seconds'] = time.monotonic() - campaign_start
         proof['unknown_attempts'] = sum(row['status'] != 'returned' for row in proof['attempts'])
+        (series_dir / 'series.json').write_text(json.dumps(proof, indent=2) + '\n')
         (args.data / 'series.json').write_text(json.dumps(proof, indent=2) + '\n')
         print(json.dumps({key: proof[key] for key in ['attempt_count', 'unknown_attempts', 'inference_seconds_observed', 'inference_seconds_reserved', 'owned_group_stopped_confirmed']}))
 
@@ -443,6 +450,9 @@ def run_campaign(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--self-test', action='store_true')
+    parser.add_argument('--continue-campaign', action='store_true')
+    parser.add_argument('--series', default='series-1')
+    parser.add_argument('--scenarios', nargs='+', default=['smoke', 'A-main', 'A-reserve', 'B-seed', 'B-resume', 'B-check-resume'])
     parser.add_argument('--prepare', action='store_true')
     parser.add_argument('--run-local', action='store_true')
     parser.add_argument('--revision', default='74c8336fe51fdcd8b5443b1694d9ed21c19283d7')

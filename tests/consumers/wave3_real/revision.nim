@@ -34,6 +34,10 @@ block:
     doAssert observation.state == asCompleted
     let text = parseJson(observation.rawOutput)["result"]["structuredContent"]["content"].getStr()
     let source = memory.observeMemorySource(project, "corpus/limits.txt", text, producerActionId = observation.actionId)
+    # Host observation is complete. Model finding phases intentionally expose
+    # no tools; closing the already-read MCP prevents an accidental second read.
+    doAssert (waitFor client.close()).stopped
+    agent.tools = newToolRegistry()
     var outNode = %*{"mode": mode, "mcpAction": observation.actionId, "mcpOutput": observation.rawOutput,
       "source": fragmentMetaToJson(source), "pid": getCurrentProcessId()}
     if mode == "B-seed":
