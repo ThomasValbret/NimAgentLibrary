@@ -14,7 +14,8 @@ import sys
 import tempfile
 
 FIXTURES = Path(__file__).resolve().parent / 'fixtures' / 'wave3'
-CASES = {'A-main': 'project/catalog.py', 'A-reserve': 'project/windowing.py'}
+CASES = {'A-main': 'project/catalog.py', 'A-reserve': 'project/windowing.py',
+         'A-r1-reserve': 'project/retry_policy.py'}
 B_REVISION_2 = ('Document: local ingestion service operating limits\n'
                 'Revision: 2\nMaximum accepted batch size: 7 records.\n'
                 'The limit applies to a single ingestion request.\n')
@@ -51,6 +52,14 @@ assert module.intersect_span((1, 2), (5, 7)) is None
 assert module.intersect_span((0, 10), (3, 4)) == (3, 4)
 assert module.intersect_span((4, 4), (0, 10)) is None
 print("PASS five span checks")
+''',
+        'A-r1-reserve': '''
+assert module.delay_for_retry(0, 100, 2000) == 100
+assert module.delay_for_retry(1, 100, 2000) == 200
+assert module.delay_for_retry(3, 100, 2000) == 800
+assert module.delay_for_retry(5, 1000, 2500) == 2500
+assert module.delay_for_retry(0, 1000, 250) == 250
+print("PASS five retry-delay checks")
 '''}
     path = root / CASES[case]
     driver = ('import importlib.util, sys\n'
@@ -203,8 +212,12 @@ def self_test():
             module = destination / CASES[case]
             if case == 'A-main':
                 module.write_text(module.read_text().replace('sum(unit_price for', 'sum(unit_price * quantity for'))
-            else:
+            elif case == 'A-reserve':
                 module.write_text(module.read_text().replace('start = min(', 'start = max(').replace('end = max(', 'end = min('))
+            else:
+                module.write_text(module.read_text().replace(
+                    'initial_delay_ms * (attempt_index + 1)',
+                    'initial_delay_ms * (2 ** attempt_index)'))
             repaired = verify_a(case, destination)
             assert repaired['behavior_passed'] and repaired['allowed_changes_only'], repaired
             (destination / 'README.md').write_text('unauthorized documentation edit')
@@ -246,7 +259,7 @@ def main():
             result = prepare(args.case, args.root)
         elif args.action == 'verify-a':
             if args.case not in CASES:
-                parser.error('--case A-main or A-reserve is required')
+                parser.error('--case A-main, A-reserve, or A-r1-reserve is required')
             result = verify_a(args.case, args.root)
         elif args.action == 'revise-b':
             result = revise_b(args.root)

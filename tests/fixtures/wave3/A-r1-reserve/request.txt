@@ -1,0 +1,4 @@
+A client is retrying a transient dependency too frequently after repeated
+failures. Locate the delay policy, correct it without changing the public API,
+and verify attempts 0, 1, 3, and a capped attempt, including a ceiling below the
+initial delay. Report the changed file and actual verification result.
