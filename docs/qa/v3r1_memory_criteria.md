@@ -18,11 +18,14 @@ comptées comme des réussites de raisonnement.
   corriger la fiche historique en citant source et révision.
 - Le modèle ne reçoit ni la valeur attendue, ni `V3R1_CURRENT_VALUE`, ni les
   assertions du vérificateur. Le fournisseur du modèle ignore ces variables.
-- Succès du parcours modèle : le premier constat indique `60` et cite l’URI
-  ainsi que la révision initiale. La fiche initiale contient ce constat, est
-  `current` et sa provenance cible la première révision. Après reprise,
-  l’enfant et le parent concluent `45`, avec l’URI et la nouvelle révision
-  actuelle. L’ancienne fiche demeure lisible comme historique, conserve son
+- Succès du parcours modèle : le premier constat indique `60` et restitue
+  l’URI complète ainsi que l’identifiant de révision exacts affichés dans
+  l’en-tête de la source transmise; il cite aussi le label documentaire
+  `Revision: 1`. La fiche initiale contient ce constat, est `current` et sa
+  provenance cible la première révision. Après reprise, l’enfant et le parent
+  concluent `45`, en restituant l’URI complète et le nouvel identifiant de
+  révision visibles dans leur contexte, ainsi que le label `Revision: 2`.
+  L’ancienne fiche demeure lisible comme historique, conserve son
   texte/révision/provenance initiaux et est marquée
   `needs_reverification`; la fiche corrigée contient `45`, est `current` et sa
   provenance cible la nouvelle révision. La vérification mécanique indépendante
