@@ -26,7 +26,7 @@ public Nimble index is not a verified channel.
 ```bash
 mkdir nimagent-evaluation
 cd nimagent-evaluation
-SDK_REV=74c8336fe51fdcd8b5443b1694d9ed21c19283d7
+SDK_REV=59807e0dfd0155d5ba6adcff9a818204f200d926
 git clone --no-checkout https://github.com/ThomasValbret/NimAgentLibrary.git sdk-source
 git -C sdk-source checkout --detach "$SDK_REV"
 printf '%s\n' "$SDK_REV" > sdk-source/SOURCE_REVISION
@@ -241,9 +241,11 @@ The complete [repair example](../examples/example_usage_repair.nim) uses
 `nimagent/memory`, `nimagent/mcp` and `nimagent/delegation`. These extensions stay
 optional; the first agent above still imports only `nimagent`.
 
-For these new examples, install the full qualified source revision recorded in
-[the wave-3 consumer receipt](qa/wave3_consumer.md), rather than an older guide
-pin. Obtain the example files from that same source. In your external consumer:
+The `SDK_REV` above includes these examples and the qualified delegation identity
+fix. Install that same revision, and obtain its example files from `SDK_SOURCE`.
+The [consumer receipt](qa/wave3_consumer.md) preserves the earlier example trials;
+the [qualification report](qa/wave3_delivery.md) identifies the combined package.
+In your external consumer:
 
 ```bash
 cp "$SDK_SOURCE/examples/example_usage_repair.nim" repair.nim
@@ -401,7 +403,7 @@ In a separate empty workspace, use existing authenticated GitHub CLI access or
 receive this archive from an authorized maintainer:
 
 ```bash
-SDK_REV=74c8336fe51fdcd8b5443b1694d9ed21c19283d7
+SDK_REV=59807e0dfd0155d5ba6adcff9a818204f200d926
 gh api "repos/ThomasValbret/NimAgentLibrary/zipball/$SDK_REV" > sdk-source.zip
 ```
 

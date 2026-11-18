@@ -122,6 +122,31 @@ HTTP, sampling, roots ou elicitation n’est implémenté dans ce client minimal
 Les décisions sont simulées, les processus/fichiers/reprises réellement observés.
 Voir [le rapport de vague 2](qa/wave2_delivery.md) pour garanties et limites.
 
+## Parcours d’usage de la troisième vague
+
+Les [exemples du guide](getting_started.md#compose-working-tools-memory-mcp-and-a-bounded-reader)
+assemblent les API précédentes, sans nouveau runtime ni export global.
+`example_usage_repair.nim` emploie deux imports (`nimagent`, `nimagent/worktools`) ;
+`example_usage_revision.nim` en emploie quatre (façade, mémoire, MCP et délégation).
+Le premier agent reste neuf lignes et un import. Le [reçu consommateur](qa/wave3_consumer.md)
+distingue compilation des branches Ollama et exécution des fournisseurs simulés,
+après installation isolée et déplacement de la source. Les vrais effets locaux
+(diff, vérification extérieure, MCP, mémoire et processus) y sont observés.
+
+Mesure de cette vague, modules analysés offline/standard : façade37/56,
+réparation45/64, révision44/63. Il ne s’agit ni de poids binaire ni de latence modèle.
+La réparation ne charge pas les extensions mémoire éditable/MCP/délégation ;
+aucun parcours ne charge SQL, Deep, lab ou application Code Zero. Les dépendances
+opérationnelles sont Nim2.4/C, Git/Python pour les exemples, et les poids/serveur
+Ollama locaux déjà installés pour leurs branches réelles. Aucun paquet Nim tiers
+obligatoire ajouté ; aucun téléchargement implicite de modèle.
+
+La [qualification réelle](qa/wave3_delivery.md) publie séparément les tentatives,
+leurs SHA, vérifications et limites. Une recette fixture réussie ou un résultat
+`rsCompleted` n’établit pas un diagnostic correct. L’annulation reste coopérative,
+la délégation en lecture, les plafonds en opérations, la qualification Linux/stdio.
+Ni pilote humain ni qualité générale de raisonnement n’est déduite de ces essais.
+
 ## Dépendances réellement observées
 
 Package : **Nim >= 2.4.0, aucune dépendance Nim tierce obligatoire**.
