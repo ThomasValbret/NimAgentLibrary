@@ -72,6 +72,9 @@ jobs:
       - name: Verify installed memory, MCP and delegation with independent server
         run: python3 tests/wave2_acceptance.py --interop-server "$NIMAGENT_MCP_FILESYSTEM_JS" --report build/wave2-ci-evidence.json
 
+      - name: Verify installed usage examples and independent campaign guards without inference
+        run: nimble wave3_acceptance
+
       - name: Compile examples
         run: nimble examples
 

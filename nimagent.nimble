@@ -94,6 +94,8 @@ task examples, "Compile all example binaries":
     "example_editable_memory",
     "example_mcp_local",
     "example_bounded_delegation",
+    "example_usage_repair",
+    "example_usage_revision",
     "code_zero_cli",
     "code_zero_v1_campaign",
     "emit_usage_costs_batch",
@@ -139,3 +141,9 @@ task wave1_acceptance, "Installed composable work tools, context and revisable p
 
 task wave2_acceptance, "Installed editable memory, local MCP and bounded delegation":
   exec "python3 tests/wave2_acceptance.py"
+
+
+task wave3_acceptance, "Installed usage examples and independent checks, no model":
+  exec "python3 tests/wave3_verify.py self-test"
+  exec "python3 tests/wave3_real.py --self-test"
+  exec "python3 tests/wave3_acceptance.py"
