@@ -298,11 +298,171 @@ def selftest():
     print('PASS campaign guard: durable unknown quarantine,40request/3600second reservations; no inference')
 
 
-if __name__ == '__main__':
+def command(args, cwd=None, env=None, timeout=240, allow_failure=False):
+    start = time.monotonic()
+    result = subprocess.run(list(map(str, args)), cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
+    if result.returncode and not allow_failure:
+        raise RuntimeError(f'Command {args} failed: {result.stdout} {result.stderr}')
+    return {'args': list(map(str, args)), 'exit': result.returncode, 'stdout': result.stdout,
+        'stderr': result.stderr, 'elapsed': time.monotonic() - start}
+
+
+def prepare_install(args):
+    import io
+    import shutil
+    import tarfile
+    root = Path(__file__).resolve().parents[1]
+    package_sha = subprocess.check_output(['git', 'rev-parse', args.revision], cwd=root, text=True).strip()
+    args.workspace.mkdir(parents=True, exist_ok=True)
+    source = args.workspace / 'install-source'
+    source.mkdir()
+    archive = subprocess.check_output(['git', 'archive', '--format=tar', package_sha], cwd=root)
+    with tarfile.open(fileobj=io.BytesIO(archive)) as stream:
+        stream.extractall(source, filter='data')
+    env = os.environ.copy()
+    for key in list(env):
+        if key.endswith('API_KEY') or key.startswith(('NIMAGENT_', 'OLLAMA_', 'OPENAI_')):
+            env.pop(key)
+    env['HOME'] = str(args.workspace / 'home')
+    Path(env['HOME']).mkdir()
+    packages = args.workspace / 'packages'
+    install = command(['nimble', f'--nimbleDir:{packages}', '-y', 'install'], cwd=source, env=env)
+    source.rename(args.workspace / 'install-source-retired')
+    consumer = args.workspace / 'consumer'
+    shutil.copytree(root / 'tests/consumers/wave3_real', consumer)
+    shutil.copy2(root / 'tests/consumers/wave2/source_server.py', consumer / 'source_server.py')
+    compiled = []
+    for name in ['smoke', 'repair', 'revision']:
+        compiled.append(command(['nim', 'c', '--hints:off', f'--nimblePath:{packages / "pkgs2"}',
+            f'--nimcache:{args.workspace / ("cache-" + name)}', f'-o:{consumer / name}', name + '.nim'], cwd=consumer, env=env))
+    metadata = {'package_sha': package_sha, 'harness_sha': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(),
+        'criteria_sha': args.criteria_sha, 'install': install, 'compile': compiled,
+        'consumer_hashes': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in consumer.glob('*.nim')},
+        'source_moved': True, 'explicit_sdk_imports': {'smoke': ['nimagent'], 'repair': ['nimagent', 'nimagent/worktools'],
+            'revision': ['nimagent', 'nimagent/memory', 'nimagent/mcp', 'nimagent/delegation']}}
+    (args.workspace / 'installation.json').write_text(json.dumps(metadata, indent=2) + '\n')
+    return metadata
+
+
+def run_campaign(args):
+    root = Path(__file__).resolve().parents[1]
+    metadata = json.loads((args.workspace / 'installation.json').read_text())
+    assert metadata['package_sha'] == args.revision and metadata['criteria_sha'] == args.criteria_sha
+    verifier_root = args.verifier.resolve().parents[1]
+    verifier_sha = subprocess.check_output(['git', 'rev-parse', args.criteria_sha], cwd=verifier_root, text=True).strip()
+    assert verifier_sha == args.criteria_sha
+    # The checker and fixture files must match the frozen commit before each series.
+    for path in [args.verifier.resolve(), *sorted((args.verifier.parent / 'fixtures/wave3').rglob('*'))]:
+        if path.is_file():
+            relative = path.relative_to(verifier_root)
+            frozen = subprocess.check_output(['git', 'show', args.criteria_sha + ':' + str(relative)], cwd=verifier_root)
+            assert frozen == path.read_bytes(), f'Frozen criteria file changed: {relative}'
+    args.data.mkdir(parents=True, exist_ok=True)
+    gate = CampaignGate(args.data / 'campaign.sqlite')
+    assert not gate.records(), 'Existing campaign is retained; automatic rerun refused'
+    proof = local_proof(args.models)
+    proof.update(metadata)
+    proof['stages'] = []
+    proof['wire_file'] = str(args.data / 'wire.jsonl')
+    proof['ledger_file'] = str(gate.path)
+    owned = OwnedOllama(args.data, args.models)
+    proof['owned_server'] = {'pid': owned.process.pid, 'port': owned.port, 'version': owned.version, 'metadata': owned.metadata}
+    state = {'scenario': 'smoke'}
+    wire = []
+    server = http.server.HTTPServer(('127.0.0.1', 0), make_proxy(gate, owned, wire, lambda: metadata['package_sha'], lambda: state['scenario']))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    env = {key: os.environ[key] for key in ['PATH', 'LD_LIBRARY_PATH'] if key in os.environ}
+    env.update(HOME=str(args.workspace / 'home'), WAVE3_URL=f'http://127.0.0.1:{server.server_port}',
+        WAVE3_VERIFIER=str(args.verifier.resolve()), WAVE3_MCP_SERVER=str(args.workspace / 'consumer/source_server.py'))
+    campaign_start = time.monotonic()
+    try:
+        for scenario in ['smoke', 'A-main', 'A-reserve', 'B-seed', 'B-resume', 'B-check-resume']:
+            if any(row['status'] != 'returned' for row in gate.records()):
+                proof['stages'].append({'scenario': scenario, 'status': 'not_executed', 'reason': 'campaign_quarantined'})
+                continue
+            state['scenario'] = scenario
+            report = args.data / (scenario + '.json')
+            if scenario == 'smoke':
+                work = args.workspace / 'smoke'; work.mkdir()
+                binary = 'smoke'
+                mode = 'smoke'
+            elif scenario.startswith('A-'):
+                work = args.workspace / scenario
+                command(['python3', args.verifier, 'prepare', '--case', scenario, '--root', work])
+                for argv in [['init', '-q'], ['config', 'user.name', 'qualification'], ['config', 'user.email', 'fixture@example.invalid'], ['add', '.'], ['commit', '-q', '-m', 'initial fixture']]:
+                    command(['git', *argv], cwd=work)
+                env['WAVE3_CASE'] = scenario
+                # This is a host write grant, not information identifying the source to the model.
+                env['WAVE3_EDIT_FILE'] = 'project/catalog.py' if scenario == 'A-main' else 'project/windowing.py'
+                binary, mode = 'repair', 'A'
+            else:
+                work = args.workspace / 'B'
+                if scenario == 'B-seed':
+                    command(['python3', args.verifier, 'prepare', '--case', 'B', '--root', work])
+                elif scenario == 'B-resume':
+                    command(['python3', args.verifier, 'revise-b', '--root', work])
+                elif not (args.data / 'B-resume.json').exists():
+                    proof['stages'].append({'scenario': scenario, 'status': 'not_executed', 'reason': 'no_resume_receipt'})
+                    continue
+                binary, mode = 'revision', scenario
+            record = command([args.workspace / 'consumer' / binary, mode, work, report], cwd=args.workspace / 'consumer', env=env, timeout=780, allow_failure=True)
+            record['scenario'] = scenario
+            record['model_receipt'] = json.loads(report.read_text()) if report.exists() else None
+            if scenario.startswith('A-'):
+                record['independent_verification'] = command(['python3', args.verifier, 'verify-a', '--case', scenario, '--root', work], allow_failure=True)
+                record['diff'] = command(['git', 'diff', '--no-ext-diff'], cwd=work)['stdout']
+                record['source_sha256'] = hashlib.sha256((work / env['WAVE3_EDIT_FILE']).read_bytes()).hexdigest()
+            proof['stages'].append(record)
+            try:
+                proof['loaded_models'] = direct(owned.port, 'GET', '/api/ps')
+                proof['owned_group_processes'] = []
+                for entry in Path('/proc').iterdir():
+                    if entry.name.isdigit():
+                        try:
+                            if os.getpgid(int(entry.name)) == owned.process.pid:
+                                proof['owned_group_processes'].append({'pid': int(entry.name), 'command': (entry / 'cmdline').read_bytes().replace(b'\0', b' ').decode()})
+                        except (OSError, ValueError): pass
+            except OSError:
+                pass
+            (args.data / 'series.json').write_text(json.dumps(proof, indent=2) + '\n')
+    finally:
+        server.shutdown(); server.server_close(); thread.join(3)
+        owned.stop()
+        proof['owned_group_stopped_confirmed'] = owned.stopped
+        proof['attempts'] = gate.records()
+        proof['attempt_count'] = len(proof['attempts'])
+        proof['inference_seconds_observed'] = sum(row['elapsed'] or 0 for row in proof['attempts'])
+        proof['inference_seconds_reserved'] = len(proof['attempts']) * SLOT_SECONDS
+        proof['wall_seconds'] = time.monotonic() - campaign_start
+        proof['unknown_attempts'] = sum(row['status'] != 'returned' for row in proof['attempts'])
+        (args.data / 'series.json').write_text(json.dumps(proof, indent=2) + '\n')
+        print(json.dumps({key: proof[key] for key in ['attempt_count', 'unknown_attempts', 'inference_seconds_observed', 'inference_seconds_reserved', 'owned_group_stopped_confirmed']}))
+
+
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--self-test', action='store_true')
+    parser.add_argument('--prepare', action='store_true')
+    parser.add_argument('--run-local', action='store_true')
+    parser.add_argument('--revision', default='74c8336fe51fdcd8b5443b1694d9ed21c19283d7')
+    parser.add_argument('--criteria-sha', required=False)
+    parser.add_argument('--verifier', type=Path)
+    parser.add_argument('--workspace', type=Path)
+    parser.add_argument('--data', type=Path, default=DEFAULT_DATA)
+    parser.add_argument('--models', type=Path, default=Path('/usr/share/ollama/.ollama/models'))
     args = parser.parse_args()
     if args.self_test:
         selftest()
+    elif args.prepare:
+        assert args.workspace and args.criteria_sha
+        prepare_install(args)
+    elif args.run_local:
+        assert args.workspace and args.criteria_sha and args.verifier
+        run_campaign(args)
     else:
-        parser.error('Use --self-test; real runner is added after frozen criteria')
+        parser.error('No inference. Choose --self-test, --prepare or explicit --run-local')
+
+
+if __name__ == '__main__':
+    main()
