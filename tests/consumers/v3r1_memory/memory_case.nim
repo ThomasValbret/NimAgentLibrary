@@ -131,9 +131,15 @@ proc main() =
     doAssert child.context.get().sessionId == child.sessionId
     doAssert checked.parentSessionId == sessionId
     doAssert agent.toolCallBudget.reservedCount == 1
+    let savedFinding = %*{"id": staleBefore.id, "text": staleBefore.text,
+      "state": $staleBefore.state, "memoryRevision": staleBefore.revision,
+      "provenance": staleBefore.provenance}
+    let savedFindingUri = "saved-finding:" & staleBefore.id
+    let savedFindingText = $savedFinding
+    let savedFindingMeta = context.putContextSource(savedFindingUri, savedFindingText)
     discard context.putContextSource("verification-child", child.outcome.text)
     agent.useContext(context, maxContextTokens = 8192)
-    let run = agent.runSync("Reconcile the current authority and previous finding. Use the child verification and state the current value with source/revision.")
+    let run = agent.runSync("Reconcile the current authority with the saved prior finding and its provenance, using the child verification. State the current value with source and revision.")
     doAssert run.status == rsCompleted
     let updated = memory.updateMemory(project, "finding", staleBefore.revision,
       run.text, @[memoryDependency(current)])
@@ -156,6 +162,9 @@ proc main() =
       current.sourceUri & " revision=" & current.revision
     if agent.lastContextManifest.isSome:
       report["parentManifest"] = manifestToJson(agent.lastContextManifest.get())
+    report["savedFinding"] = savedFinding
+    report["savedFindingText"] = %savedFindingText
+    report["savedFindingProjection"] = fragmentMetaToJson(savedFindingMeta)
     report["oldFinding"] = cardJson(staleBefore)
     report["derivedBefore"] = cardJson(derivedBefore)
     report["independentBefore"] = cardJson(independentBefore)

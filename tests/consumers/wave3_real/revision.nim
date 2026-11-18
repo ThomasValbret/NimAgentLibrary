@@ -30,8 +30,10 @@ block:
     let tools = waitFor client.discoverMcpTools(@["read_value"], namespace = "corpus",
       permissions = {tpSafe, tpReadOnly, tpNoNetwork})
     let session = newSession(storage = backend, sessionId = sessionId)
+    let maxPosts = if mode == "B-seed": 1 else: 2
     let agent = newAgent(provider = provider(), session = session, storage = backend, tools = tools,
-      config = AgentConfig(enableTracing: false, maxContextTokens: 8192, maxSteps: 5, maxProviderSends: 8, maxProviderPosts: 8))
+      config = AgentConfig(enableTracing: false, maxContextTokens: 8192, maxSteps: 5,
+        maxProviderSends: maxPosts, maxProviderPosts: maxPosts))
     let controller = newDelegator(agent, maxToolCalls = 2)
     let observation = waitFor agent.dispatchToolCall(ToolCall(id: "read-authority", name: "corpus__read_value",
       arguments: $(%*{"path": root / "corpus/limits.txt"})), "Observe authorized corpus", "source-observation", decisionSource = "deterministic")
@@ -66,6 +68,8 @@ block:
         outNode["memoryText"] = %card.text
     else:
       let old = memory.readMemory(project, "finding").get()
+      doAssert old.state == mcsNeedsReverification
+      let query = readFile(root / "request.txt").strip()
       outNode["cardsObservedAfterRestart"] = newJArray()
       for card in memory.searchMemory(): outNode["cardsObservedAfterRestart"].add(cardJson(card))
       outNode["privateReadDenied"] = %memory.readMemory(sessionMemoryScope("wave3-first"), "private").isNone
@@ -79,9 +83,9 @@ block:
       let sources = newAutonomousContextStore(backend, session.sessionId)
       discard sources.putContextSource(source.sourceUri, text)
       let handle = controller.startDelegation("verify-source-revision", [DelegationChildSpec(
-        id: "source-check", prompt: "Read the attached authorized source. Determine the current maximum batch size for one ingestion request. Cite the source name and revision. Do not infer it from recovery times.",
-        provider: provider(), context: sources.contextRequest("batch ingestion maximum revision", 4096, 768),
-        maxInferences: 2, maxPosts: 2, maxToolCalls: 0, timeoutMs: 85000)])
+        id: "source-check", prompt: "Verify the current answer to this request from the attached authorized source. Cite the source name and revision: " & query,
+        provider: provider(), context: sources.contextRequest(query, 4096, 768),
+        maxInferences: 1, maxPosts: 1, maxToolCalls: 0, timeoutMs: 85000)])
       let checked = waitFor handle.awaitStopped()
       let child = checked.children[0]
       outNode["child"] = %*{"status": $checked.status, "parentSessionId": checked.parentSessionId,
@@ -89,9 +93,22 @@ block:
         "artifactRefs": child.artifactIds}
       if child.context.isSome: outNode["child"]["manifest"] = manifestToJson(child.context.get())
       discard sources.putContextSource("verification-child", child.outcome.text)
+      let savedFinding = %*{"id": old.id, "text": old.text,
+        "state": $old.state, "memoryRevision": old.revision,
+        "provenance": old.provenance}
+      let savedFindingUri = "saved-finding:" & old.id
+      let savedFindingText = $savedFinding
+      let savedFindingMeta = sources.putContextSource(savedFindingUri, savedFindingText)
+      outNode["savedFinding"] = savedFinding
+      outNode["savedFindingProjection"] = fragmentMetaToJson(savedFindingMeta)
       agent.useContext(sources, 8192, 768)
-      let reply = agent.runSync("The source has been observed again in this new process. Previous finding, now marked for reverification: " & old.text & "\nReview the CURRENT source and child verification. Give the corrected current finding with source and revision; distinguish it from the previous finding. Do not call tools: the source was read through MCP by the host and supplied as evidence.")
+      let reply = agent.runSync("The source has been observed again in this new process. Reconcile the CURRENT source with the saved prior finding and its provenance in the supplied context, using the child verification. Answer the original request: " & query & ". Give the current value with source and revision. Do not call tools: the source was read through MCP by the host and supplied as evidence.")
       outNode["run"] = output(agent, reply)
+      if agent.lastContextManifest.isSome:
+        outNode["parentManifest"] = manifestToJson(agent.lastContextManifest.get())
+        doAssert agent.lastContextManifest.get().includedFragments.anyIt(
+          it.sourceUri == savedFindingMeta.sourceUri and it.revision == savedFindingMeta.revision),
+          "saved prior finding text and provenance must be present in the parent snapshot"
       if checked.status == rsCompleted and reply.status == rsCompleted and reply.text.len > 0:
         let changed = memory.updateMemory(project, "finding", old.revision, reply.text, @[memoryDependency(source)])
         outNode["casStatus"] = %($changed.status)

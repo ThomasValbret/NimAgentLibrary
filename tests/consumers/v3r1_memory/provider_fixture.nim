@@ -27,6 +27,9 @@ method generate(p: MemoryFixture, messages: seq[Message], toolsSchema: JsonNode 
   else:
     doAssert "Child verification confirms current authority value: " & current in captured,
       "parent reconciliation must receive the completed child result"
+    doAssert "memoryRevision" in captured and "requiredRevision" in captured and
+      "sourceUri" in captured,
+      "parent reconciliation must receive saved finding revision and provenance"
     "Corrected current authority value: " & current
   return assistantMsg(answer, usage = TokenUsage(promptTokens: 10,
     completionTokens: 4, totalTokens: 14, isReported: true))

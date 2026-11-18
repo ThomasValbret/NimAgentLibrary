@@ -55,6 +55,15 @@ def exercise_case(name, package_revision, initial_text, revised_text, initial_va
                    f"-o:{binary}", "memory_case.nim"]
     compile_output = run(compile_cmd, source, os.environ.copy())
     binary_sha = sha(binary.read_bytes())
+    real_source = case_root / "real-consumer-source"
+    shutil.copytree(ROOT / "tests/consumers/wave3_real", real_source)
+    real_binary = case_root / "ollama-revision-compile-only"
+    real_compile_cmd = ["nim", "c", "-d:nimagentProfile=ollama",
+                        f"--nimblePath:{package_path}",
+                        f"--nimcache:{case_root / 'ollama-nimcache'}",
+                        f"-o:{real_binary}", "revision.nim"]
+    real_compile_output = run(real_compile_cmd, real_source, os.environ.copy())
+    real_binary_sha = sha(real_binary.read_bytes())
     package_files = sorted(p for p in (install_dir / "pkgs2").glob("nimagent-*")
                            if p.is_dir())
     assert len(package_files) == 1, package_files
@@ -69,6 +78,7 @@ def exercise_case(name, package_revision, initial_text, revised_text, initial_va
         "nimagent", "nimagent/delegation", "nimagent/mcp", "nimagent/memory"}, explicit_imports
     server_sha = sha((source / "source_server.py").read_bytes())
     provider_sha = sha((source / "provider_fixture.nim").read_bytes())
+    real_revision_sha = sha((real_source / "revision.nim").read_bytes())
     base_env = os.environ.copy()
     for key in list(base_env):
         if key.endswith("API_KEY") or key.startswith(("NIMAGENT_COSTS_", "OLLAMA_")):
@@ -132,6 +142,19 @@ def exercise_case(name, package_revision, initial_text, revised_text, initial_va
     assert revised_value in child["text"]
     assert revised_value in verified["run"]["text"]
     assert check_manifest(verified["parentManifest"], verified["source"]["sourceUri"], current_evidence_revision)
+    saved = verified["savedFinding"]
+    saved_meta = verified["savedFindingProjection"]
+    assert saved["text"] == old_card["text"]
+    assert saved["memoryRevision"] == old_revision
+    assert saved["state"] == "needs_reverification"
+    assert len(saved["provenance"]) == 1
+    assert saved["provenance"][0]["requiredRevision"] == old_source_revision
+    assert saved["provenance"][0]["sourceUri"]
+    assert saved_meta["sourceUri"] == "saved-finding:" + saved["id"]
+    assert sha(verified["savedFindingText"].encode()) == saved_meta["revision"]
+    assert check_manifest(verified["parentManifest"], saved_meta["sourceUri"], saved_meta["revision"])
+    assert not check_manifest(child["manifest"], saved_meta["sourceUri"], saved_meta["revision"]), \
+        "bounded child must receive the current source only, not the parent's full saved note"
     assert verified["run"]["reservedPosts"] == 2, "one child and one parent inference are reserved in this verify process"
     assert verified["run"]["reservedInferences"] == 2
     mcp_lines_after_verify = mcp_log.read_text(encoding="utf-8").splitlines()
@@ -158,6 +181,11 @@ def exercise_case(name, package_revision, initial_text, revised_text, initial_va
         "compilerVersion": compiler_version,
         "compileCommand": list(map(str, compile_cmd)),
         "compileOutputSha256": sha(compile_output.encode()),
+        "realOllamaBranchCompileOnly": True,
+        "realRevisionSourceSha256": real_revision_sha,
+        "realCompileCommand": list(map(str, real_compile_cmd)),
+        "realCompileOutputSha256": sha(real_compile_output.encode()),
+        "realCompileBinarySha256": real_binary_sha,
         "consumerSourceSha256": consumer_sha,
         "explicitSdkImports": explicit_imports,
         "usesInternalImports": False,
