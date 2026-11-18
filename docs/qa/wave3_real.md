@@ -89,11 +89,11 @@ aucune réservation.
 | B série3 | `74c8336`,3POST |1 parcours complet :12→7, nouvelle session/processus, enfant, CAS et reprise du reçu |
 | Comparaison initiale | `74c8336`,2POST |réponses sur7 obtenues ; identité enfant/manifeste incohérente sur backend mémoire, qualification SDK refusée |
 | B requalifié | `59807e0`,3POST |1 parcours complet après correctif, mêmes sources/prompts/options ; résultat12→7 et effets confirmés non rejoués |
-| Comparaison requalifiée | `59807e0`,2POST |réponses brutes et identités conservées ; égalité des entrées et qualification indépendante Q consignées séparément |
+| Comparaison requalifiée | `59807e0`,2POST |Q confirme les octets de requête identiques, les textes identiques et les ids enfant/manifeste cohérents ;1 POST par bras, aucun gain mesuré |
 
 B réussit donc **2 fois sur 3 essais impliquant effectivement le modèle**, une fois
 sur chaque révision de paquet ; la série de banc sans inférence reste un échec
-supplémentaire conservé. A réussit **0 fois sur 2 cas**. Les succès B n'effacent ni
+supplémentaire conservé. En comptant les quatre démarrages B, même celui arrêté avant inférence, le résultat est **2/4**. A réussit **0 fois sur 2 cas**. Les succès B n'effacent ni
 l'échec initial ni les défauts de préparation. Ils ne prédisent pas la réussite
 sur d'autres corpus ou des réparations de code.
 
@@ -105,6 +105,10 @@ modèle de cette vague. Les fournisseurs fixtures et compilations U/Q ne sont pa
 des inférences. Les 17 réponses rapportent **11 078 jetons d'entrée et4 156 de sortie** ;
 aucune de ces 17 consommations n'est manquante. Ces comptes serveur sont distincts
 des estimations de contexte et ne constituent pas une facture.
+
+Q confirme également que les cinq requêtes de requalification sont strictement
+identiques à leurs équivalentes de la série3 : aucun ajustement de prompt,
+modèle ou options entre ces deux séries.
 
 Les latences par requête et par étape sont conservées, y compris les chargements
 à froid. Le toolchain et les poids étaient préexistants ; leur installation n'est
