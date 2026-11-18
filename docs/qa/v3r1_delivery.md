@@ -95,5 +95,7 @@ campagne ne qualifie pas les transports MCP hors Linux/stdio, l’annulation
 coopérative comme arrêt forcé, ni une garantie monétaire générale.
 
 Les changements de correction/recette sont dans
-[`v3r1_code.patch`](v3r1_code.patch). L’intégration PR/main et l’état final CI
-seront ajoutés après passage des contrôles combinés.
+[`v3r1_code.patch`](v3r1_code.patch) (19 chemins, SHA-256
+`0dbf98c6d334809af3672ceaf949ece1992de67af0cae36a1dd118a4f4a5290e`).
+L’intégration PR/main et l’état final CI seront ajoutés après passage des
+contrôles combinés.
