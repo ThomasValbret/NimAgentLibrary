@@ -127,6 +127,8 @@ def main():
                     authority.write_text('retention_days = 7\n')
                     second, _ = run([binary, 'verify', state, authority, consumer / 'source_server.py'], consumer, env)
                     assert 'Retention is 7 days [authority]' in second and 'parent=verify' in second
+                    for phase in [first, second]:
+                        assert 'Tools after read: 1' in phase and 'Tools after conclusion: 1' in phase, phase
                     original_revision = re.search(r'revision=([a-f0-9]{64})', first).group(1)
                     inspected, _ = run([consumer / f'{profile}-inspect', state, original_revision], consumer, env)
                     assert 'PASS persisted finding' in inspected

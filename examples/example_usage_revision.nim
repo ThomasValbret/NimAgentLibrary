@@ -29,6 +29,7 @@ proc main() =
     tools = waitFor client.discoverMcpTools(@["read_value"], namespace = "source",
       permissions = {tpSafe, tpReadOnly, tpNoNetwork}),
     config = AgentConfig(enableTracing: false, maxProviderSends: 3, maxProviderPosts: 3))
+  let controller = newDelegator(parent, maxToolCalls = 2) # Install shared quotas before any tool.
   # Host chooses this permitted read; server descriptions confer no authority.
   var observed, observationAction: string
   try:
@@ -43,6 +44,7 @@ proc main() =
   finally:
     if not (waitFor client.close()).stopped:
       raise newException(IOError, "MCP process stop is unconfirmed")
+  echo "Tools after read: ", parent.toolCallBudget.reservedCount
   # Reading is complete: the model must not be offered a disconnected server.
   parent.tools = newToolRegistry()
   let old = notes.readMemory(scope, "finding")
@@ -60,7 +62,6 @@ proc main() =
   else:
     if old.isNone: quit("No persisted finding: run observe first", 2)
     discard context.putContextSource("previous-finding", old.get().text)
-    let controller = newDelegator(parent, maxToolCalls = 2)
     let handle = controller.startDelegation("verify-authority", [DelegationChildSpec(id: "reader",
       prompt: "Compare previous-finding with current authority. State the current retention policy, cite authority, and explain any contradiction.",
       provider: provider, context: context.contextRequest("authority retention previous finding", 4096, 256),
@@ -72,5 +73,6 @@ proc main() =
     if saved.status != mwsApplied: quit($saved.status & ": re-read and reconcile before retry", 1)
     echo "Finding: ", saved.card.get().text, " revision=", saved.currentRevision
     echo "Child: ", checked.children[0].sessionId, " parent=", checked.parentSessionId
+  echo "Tools after conclusion: ", parent.toolCallBudget.reservedCount
 
 main()
