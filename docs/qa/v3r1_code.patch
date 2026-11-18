@@ -2,10 +2,7 @@ diff --git a/docs/parallel_development.md b/docs/parallel_development.md
 index 71d94bd..e219a64 100644
 --- a/docs/parallel_development.md
 +++ b/docs/parallel_development.md
-@@ -204,3 +204,21 @@ sur le paquet corrigé. Aucun gain général n’est revendiqué. Les critères
- les tentatives sont dans [le rapport de qualification](qa/wave3_delivery.md) et les
- reçus R/U/Q associés. Le garde et les processus de campagne sont fermés ; aucune
- inférence supplémentaire n’est prévue. L’état d’intégration/CI reste tenu dans #10.
+@@ -206,0 +207,18 @@ inférence supplémentaire n’est prévue. L’état d’intégration/CI reste
 +
 +## Suivi V3-R1 — diagnostic ciblé
 +
@@ -76,19 +73,10 @@ diff --git a/docs/sdk_capabilities.md b/docs/sdk_capabilities.md
 index 7c08816..d4e070c 100644
 --- a/docs/sdk_capabilities.md
 +++ b/docs/sdk_capabilities.md
-@@ -26,7 +26,7 @@ les tâches Nimble, sans appel distant à un modèle.
- | Capacité | Implémenté | Accès public / imports nécessaires | Documenté | Test depuis paquet installé |
- |---|---|---|---|---|
- | Agent, outils sync/async, résultat typé | oui, `Agent`, `llmTool`, `ToolRegistry`, `dispatchToolCall`, `RunResult` | `import nimagent` | `sdk_simple_api.md`, `tools.md` | oui : sdk_acceptance, sdk_async_acceptance, sdk_cli_acceptance |
+@@ -29 +29 @@ les tâches Nimble, sans appel distant à un modèle.
 -| Outils de travail composables F1 | oui : lecture/recherche bornées, édition CAS, commande structurée, captures séparées et artefacts | `nimagent` + `nimagent/worktools` ; aucun import interne | [work_tools.md](work_tools.md) | oui : wave1_acceptance offline/standard, processus réels locaux, refus périmé, timeout et artefacts après reprise |
 +| Outils de travail composables F1 | oui : lecture/recherche bornées, édition CAS, commande structurée, captures séparées et artefacts | `nimagent` + `nimagent/worktools` ; aucun import interne | [work_tools.md](work_tools.md) | oui : wave1_acceptance offline/standard, processus réels locaux, refus périmé, timeout et artefacts après reprise; V3-R1 explicite la recherche littérale et retire maxResults du schéma modèle |
- | Contexte générique F2 | oui : `putContextSource`, `contextRequest`, `prepareContext`, `useContext` sur le store/assembleur commun | `nimagent` pour agent et helpers ; `nimagent/context` seul pour préparation sans runtime | [targeted_context_recipe.md](targeted_context_recipe.md) | oui : wave1_acceptance, preuve tardive, révisions/snapshots, budgets et schémas ; suites source complémentaires |
- | Procédures courtes F3 | API existante suffisante : conditions, étapes déterministes/modèle, checkpoints et réconciliation | `nimagent` | [procedure_recipe.md](procedure_recipe.md) | oui : exemple et 5 contrats offline/standard, arrêt de processus réel ; décisions modèle simulées |
- | Fichiers : liste, lecture, écriture, recherche | oui, `core/workspace` + adaptateurs `tools/builtin/workspace_tools` | `nimagent`, profils standard/cli avec builtins ; import spécialisé `nimagent/tools/builtin/workspace_tools` si voulu hors de la sélection de façade | `tools.md`, manuel QA | compilation de façade mesurée ; comportements par suites source `test_builtin_tools`, `test_core_and_cli` |
-@@ -197,3 +197,13 @@ Le pont télémétrie Code Zero respecte désormais `NimAgentWithUsageCosts` : l
- profils offline/openai qui retirent le champ fournisseur compilent le namespace
- spécialisé et n’attachent aucun émetteur, sans créer de queue. La recette capacités
- installe et exécute ce cas ainsi que le rattachement actif sous standard.
+@@ -199,0 +200,10 @@ installe et exécute ce cas ainsi que le rattachement actif sous standard.
 +
 +## Suivi V3-R1
 +
@@ -103,54 +91,33 @@ diff --git a/docs/work_tools.md b/docs/work_tools.md
 index b42bcfe..3f049a8 100644
 --- a/docs/work_tools.md
 +++ b/docs/work_tools.md
-@@ -35,7 +35,7 @@ il n’importe pas le barrel d’application Code Zero.
- | Outil | Entrée | Résultat |
- |---|---|---|
- | `workRead` | `path`, `startLine=1`, `maxLines`, `maxBytes` | texte, SHA-256 **complet** du fichier courant, lignes/bytes et troncature explicite |
+@@ -38 +38 @@ il n’importe pas le barrel d’application Code Zero.
 -| `workSearch` | `query`, `maxResults` | chemins autorisés, numéros de ligne, révisions, extraits bornés et compteurs |
 +| `workSearch` | `query` (sous-chaîne littérale, insensible à la casse) | chemins autorisés, numéros de ligne, révisions, extraits bornés et compteurs |
- | `workEdit` | `path`, `expectedRevision`, `oldText`, `newText` | remplacement d’une occurrence unique, nouvelle révision, empreintes du checkout et artefact de preuve |
- | `workCommand` | `commandId` | `status`, `stdout`, `stderr`, `exitCode`, durée, compteurs et `artifactId` |
- 
-@@ -44,6 +44,12 @@ sont lus/édités. Les fichiers modifiables sont lisibles ; `readableFiles` et
- `readablePrefixes` ajoutent des droits de lecture. Le préfixe de lecture par défaut
- est `.` : passer `readablePrefixes=@[]` pour limiter aux fichiers explicitement
- nommés. Les fichiers cachés restent refusés par défaut (`allowHidden=false`).
+@@ -46,0 +47,6 @@ nommés. Les fichiers cachés restent refusés par défaut (`allowHidden=false`)
 +`workSearch` fait une recherche littérale par ligne, pas une recherche sémantique.
 +Choisir un mot distinctif ou un passage qui apparaît réellement dans les fichiers.
 +Le plafond de résultats est configuré par l'hôte avec `WorkToolLimits.maxSearchResults`;
 +il n'est pas demandé au modèle. La recherche, ses octets et son nombre de fichiers
 +restent bornés par la politique hôte.
 +
- Chemins absolus, traversées, liens symboliques et changements de dépôt/HEAD sont
- refusés par les contrôles communs de workspace et de mandat.
- 
 diff --git a/nimagent.nimble b/nimagent.nimble
 index 5e08c62..3ef6cc2 100644
 --- a/nimagent.nimble
 +++ b/nimagent.nimble
-@@ -147,3 +147,4 @@ task wave3_acceptance, "Installed usage examples and independent checks, no mode
-   exec "python3 tests/wave3_verify.py self-test"
-   exec "python3 tests/wave3_real.py --self-test"
-   exec "python3 tests/wave3_acceptance.py"
+@@ -149,0 +150 @@ task wave3_acceptance, "Installed usage examples and independent checks, no mode
 +  exec "python3 tests/v3r1_memory_acceptance.py --output build/v3r1-memory-acceptance"
 diff --git a/src/nimagent/tools/work_tools.nim b/src/nimagent/tools/work_tools.nim
 index ae2992a..41440c0 100644
 --- a/src/nimagent/tools/work_tools.nim
 +++ b/src/nimagent/tools/work_tools.nim
-@@ -355,9 +355,9 @@ proc newWorkTools*(mandate: CodeZeroMandate, session: Session,
-       schema: %*{"type": "object", "additionalProperties": false, "properties": {"path": pathProp,
-         "startLine": integerProp, "maxLines": integerProp, "maxBytes": integerProp}, "required": ["path"]},
-       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.readResult(a))),
+@@ -358,3 +358,3 @@ proc newWorkTools*(mandate: CodeZeroMandate, session: Session,
 -    Tool(name: WorkSearchToolName, description: "Search authorized tracked UTF-8 files with file/result/content byte bounds.",
 -      schema: %*{"type": "object", "additionalProperties": false, "properties": {"query": pathProp,
 -        "maxResults": integerProp}, "required": ["query"]},
 +    Tool(name: WorkSearchToolName, description: "Search authorized tracked UTF-8 files for a case-insensitive literal substring, not a semantic query. Use a distinctive word or exact text expected to occur on a line. Result count and content bytes are bounded by host policy.",
 +      schema: %*{"type": "object", "additionalProperties": false, "properties": {"query": pathProp},
 +        "required": ["query"]},
-       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.searchResult(a))),
-     Tool(name: WorkEditToolName, description: "Replace exactly one occurrence in a tracked modifiable file only when expectedRevision still matches; shared patch guard and lock apply.",
-       schema: %*{"type": "object", "additionalProperties": false, "properties": {"path": pathProp,
 diff --git a/tests/consumers/v3r1_memory/memory_case.nim b/tests/consumers/v3r1_memory/memory_case.nim
 new file mode 100644
 index 0000000..7f2b18f
@@ -440,69 +407,36 @@ diff --git a/tests/consumers/wave1/worktools_contracts.nim b/tests/consumers/wav
 index fb060c7..630ddbc 100644
 --- a/tests/consumers/wave1/worktools_contracts.nim
 +++ b/tests/consumers/wave1/worktools_contracts.nim
-@@ -65,7 +65,7 @@ proc main() =
-     doAssert dispatched.state == asCompleted, $dispatched.state & ": " & dispatched.rawOutput
-     parseJson(dispatched.rawOutput)
- 
+@@ -68 +68 @@ proc main() =
 -  # The schema accepts the largest integer. It must still yield a bounded empty read.
 +  # The host configures the search result ceiling; the model only supplies query.
-   let beyond = invoke(WorkReadToolName, %*{"path": "note.txt", "startLine": high(int)})
-   doAssert beyond["status"].getStr() == "ok" and beyond["returnedBytes"].getInt() == 0
-   let first = invoke(WorkReadToolName, %*{"path": "note.txt", "maxBytes": high(int), "maxLines": high(int)})
-@@ -74,8 +74,9 @@ proc main() =
-   doAssert first["truncated"].getBool()
-   let denied = invoke(WorkReadToolName, %*{"path": "private.txt"})
-   doAssert denied["status"].getStr() == "denied"
+@@ -77,2 +77,3 @@ proc main() =
 -  let search = invoke(WorkSearchToolName, %*{"query": "TARGET_VALUE", "maxResults": high(int)})
 -  doAssert search["hitCount"].getInt() == 1 and search["snippetBytes"].getInt() <= limits.maxReadBytes
 +  let search = invoke(WorkSearchToolName, %*{"query": "TARGET_VALUE"})
 +  doAssert search["hitCount"].getInt() <= limits.maxSearchResults
 +  doAssert search["snippetBytes"].getInt() <= limits.maxReadBytes
- 
-   writeFile(fixture.repo / "note.txt", "intro\nTARGET_VALUE: 42\nlast\n")
-   let stale = invoke(WorkEditToolName, %*{"path": "note.txt", "expectedRevision": first["revision"],
 diff --git a/tests/consumers/wave3_real/revision.nim b/tests/consumers/wave3_real/revision.nim
 index 27fc58a..20f58c5 100644
 --- a/tests/consumers/wave3_real/revision.nim
 +++ b/tests/consumers/wave3_real/revision.nim
-@@ -30,8 +30,10 @@ block:
-     let tools = waitFor client.discoverMcpTools(@["read_value"], namespace = "corpus",
-       permissions = {tpSafe, tpReadOnly, tpNoNetwork})
-     let session = newSession(storage = backend, sessionId = sessionId)
+@@ -32,0 +33 @@ block:
 +    let maxPosts = if mode == "B-seed": 1 else: 2
-     let agent = newAgent(provider = provider(), session = session, storage = backend, tools = tools,
+@@ -34 +35,2 @@ block:
 -      config = AgentConfig(enableTracing: false, maxContextTokens: 8192, maxSteps: 5, maxProviderSends: 8, maxProviderPosts: 8))
 +      config = AgentConfig(enableTracing: false, maxContextTokens: 8192, maxSteps: 5,
 +        maxProviderSends: maxPosts, maxProviderPosts: maxPosts))
-     let controller = newDelegator(agent, maxToolCalls = 2)
-     let observation = waitFor agent.dispatchToolCall(ToolCall(id: "read-authority", name: "corpus__read_value",
-       arguments: $(%*{"path": root / "corpus/limits.txt"})), "Observe authorized corpus", "source-observation", decisionSource = "deterministic")
-@@ -66,6 +68,8 @@ block:
-         outNode["memoryText"] = %card.text
-     else:
-       let old = memory.readMemory(project, "finding").get()
+@@ -68,0 +71,2 @@ block:
 +      doAssert old.state == mcsNeedsReverification
 +      let query = readFile(root / "request.txt").strip()
-       outNode["cardsObservedAfterRestart"] = newJArray()
-       for card in memory.searchMemory(): outNode["cardsObservedAfterRestart"].add(cardJson(card))
-       outNode["privateReadDenied"] = %memory.readMemory(sessionMemoryScope("wave3-first"), "private").isNone
-@@ -79,9 +83,9 @@ block:
-       let sources = newAutonomousContextStore(backend, session.sessionId)
-       discard sources.putContextSource(source.sourceUri, text)
-       let handle = controller.startDelegation("verify-source-revision", [DelegationChildSpec(
+@@ -82,3 +86,3 @@ block:
 -        id: "source-check", prompt: "Read the attached authorized source. Determine the current maximum batch size for one ingestion request. Cite the source name and revision. Do not infer it from recovery times.",
 -        provider: provider(), context: sources.contextRequest("batch ingestion maximum revision", 4096, 768),
 -        maxInferences: 2, maxPosts: 2, maxToolCalls: 0, timeoutMs: 85000)])
 +        id: "source-check", prompt: "Verify the current answer to this request from the attached authorized source. Cite the source name and revision: " & query,
 +        provider: provider(), context: sources.contextRequest(query, 4096, 768),
 +        maxInferences: 1, maxPosts: 1, maxToolCalls: 0, timeoutMs: 85000)])
-       let checked = waitFor handle.awaitStopped()
-       let child = checked.children[0]
-       outNode["child"] = %*{"status": $checked.status, "parentSessionId": checked.parentSessionId,
-@@ -89,9 +93,22 @@ block:
-         "artifactRefs": child.artifactIds}
-       if child.context.isSome: outNode["child"]["manifest"] = manifestToJson(child.context.get())
-       discard sources.putContextSource("verification-child", child.outcome.text)
+@@ -91,0 +96,8 @@ block:
 +      let savedFinding = %*{"id": old.id, "text": old.text,
 +        "state": $old.state, "memoryRevision": old.revision,
 +        "provenance": old.provenance}
@@ -511,18 +445,15 @@ index 27fc58a..20f58c5 100644
 +      let savedFindingMeta = sources.putContextSource(savedFindingUri, savedFindingText)
 +      outNode["savedFinding"] = savedFinding
 +      outNode["savedFindingProjection"] = fragmentMetaToJson(savedFindingMeta)
-       agent.useContext(sources, 8192, 768)
+@@ -93 +105 @@ block:
 -      let reply = agent.runSync("The source has been observed again in this new process. Previous finding, now marked for reverification: " & old.text & "\nReview the CURRENT source and child verification. Give the corrected current finding with source and revision; distinguish it from the previous finding. Do not call tools: the source was read through MCP by the host and supplied as evidence.")
 +      let reply = agent.runSync("The source has been observed again in this new process. Reconcile the CURRENT source with the saved prior finding and its provenance in the supplied context, using the child verification. Answer the original request: " & query & ". Give the current value with source and revision. Do not call tools: the source was read through MCP by the host and supplied as evidence.")
-       outNode["run"] = output(agent, reply)
+@@ -94,0 +107,5 @@ block:
 +      if agent.lastContextManifest.isSome:
 +        outNode["parentManifest"] = manifestToJson(agent.lastContextManifest.get())
 +        doAssert agent.lastContextManifest.get().includedFragments.anyIt(
 +          it.sourceUri == savedFindingMeta.sourceUri and it.revision == savedFindingMeta.revision),
 +          "saved prior finding text and provenance must be present in the parent snapshot"
-       if checked.status == rsCompleted and reply.status == rsCompleted and reply.text.len > 0:
-         let changed = memory.updateMemory(project, "finding", old.revision, reply.text, @[memoryDependency(source)])
-         outNode["casStatus"] = %($changed.status)
 diff --git a/tests/fixtures/wave3/A-r1-reserve/README.md b/tests/fixtures/wave3/A-r1-reserve/README.md
 new file mode 100644
 index 0000000..5ebaeb0
@@ -558,19 +489,10 @@ diff --git a/tests/test_work_tools.nim b/tests/test_work_tools.nim
 index 695ffa2..3fe9064 100644
 --- a/tests/test_work_tools.nim
 +++ b/tests/test_work_tools.nim
-@@ -16,7 +16,7 @@ createDir(root)
- let repo = root / "repo"
- createDir(repo)
- writeFile(repo / "sample.txt", "first line\nNEEDLE_VALUE: 42\nlast line\n")
+@@ -19 +19 @@ writeFile(repo / "sample.txt", "first line\nNEEDLE_VALUE: 42\nlast line\n")
 -writeFile(repo / "readonly.txt", "readable, never writable\n")
 +writeFile(repo / "readonly.txt", "readable NEEDLE\nNEEDLE\n")
- writeFile(repo / "private.txt", "not in narrow read mandate\n")
- writeFile(repo / "big.txt", repeat("x", 1280))
- writeFile(repo / "emit.py", """import os, sys, time
-@@ -69,6 +69,16 @@ let tools = newWorkTools(repo, session,
-     approvedCommand("missing", "/missing-F1-executable"),
-     approvedCommand("drift", "python3", @["emit.py", "drift"])
-   ], stateDir = root / "state", limits = limits)
+@@ -71,0 +72,10 @@ let tools = newWorkTools(repo, session,
 +var workSearchSchema: JsonNode
 +for tool in tools:
 +  if tool.name == WorkSearchToolName:
@@ -581,29 +503,19 @@ index 695ffa2..3fe9064 100644
 +  if tool.name == WorkSearchToolName:
 +    check "literal substring" in tool.description
 +    check "host policy" in tool.description
- let agent = newAgent(offline = true, session = session, tools = tools,
-   config = AgentConfig(enableTracing: false))
- 
-@@ -92,10 +102,17 @@ suite "Reusable working tools, public namespace and shared dispatch":
-     check exhausted["status"].getStr() == "ok"
-     check exhausted["content"].getStr().len == 0
-     check exhausted["returnedLines"].getInt() == 0
+@@ -95,2 +105,3 @@ suite "Reusable working tools, public namespace and shared dispatch":
 -    let hits = invoke(WorkSearchToolName, %*{"query": "NEEDLE_VALUE"})
 -    check hits["hitCount"].getInt() == 1
 +    let hits = invoke(WorkSearchToolName, %*{"query": "NEEDLE"})
 +    check hits["hitCount"].getInt() == limits.maxSearchResults
 +    check hits["truncated"].getBool()
-     check hits["snippetBytes"].getInt() <= limits.maxReadBytes
-     check hits["hits"][0]["revision"] == read["revision"]
+@@ -98,0 +110,6 @@ suite "Reusable working tools, public namespace and shared dispatch":
 +    let modelLimitOverride = waitFor agent.dispatchToolCall(
 +      ToolCall(id: "F1-search-limit", name: WorkSearchToolName,
 +        arguments: $(%*{"query": "NEEDLE", "maxResults": 1})),
 +      "fixture", "F1-run", decisionSource = "deterministic")
 +    check modelLimitOverride.state == asDenied
 +    check modelLimitOverride.errorKind == ekValidation
-     check invoke(WorkReadToolName, %*{"path": "private.txt"})["status"].getStr() == "denied"
-     check invoke(WorkReadToolName, %*{"path": "big.txt"})["status"].getStr() == "limit_exceeded"
- 
 diff --git a/tests/v3r1_memory_acceptance.py b/tests/v3r1_memory_acceptance.py
 new file mode 100644
 index 0000000..8c4245c
@@ -884,37 +796,22 @@ diff --git a/tests/wave3_real.py b/tests/wave3_real.py
 index e54304b..1454db8 100644
 --- a/tests/wave3_real.py
 +++ b/tests/wave3_real.py
-@@ -405,7 +405,11 @@ def run_campaign(args):
-                     command(['git', *argv], cwd=work)
-                 env['WAVE3_CASE'] = scenario
-                 # This is a host write grant, not information identifying the source to the model.
+@@ -408 +408,5 @@ def run_campaign(args):
 -                env['WAVE3_EDIT_FILE'] = 'project/catalog.py' if scenario == 'A-main' else 'project/windowing.py'
 +                env['WAVE3_EDIT_FILE'] = {
 +                    'A-main': 'project/catalog.py',
 +                    'A-reserve': 'project/windowing.py',
 +                    'A-r1-reserve': 'project/retry_policy.py',
 +                }[scenario]
-                 binary, mode = 'repair', 'A'
-             elif scenario.startswith('compare-'):
-                 work = args.workspace / 'B'
 diff --git a/tests/wave3_verify.py b/tests/wave3_verify.py
 index 2cac1a7..4512b0a 100644
 --- a/tests/wave3_verify.py
 +++ b/tests/wave3_verify.py
-@@ -14,7 +14,8 @@ import sys
- import tempfile
- 
- FIXTURES = Path(__file__).resolve().parent / 'fixtures' / 'wave3'
+@@ -17 +17,2 @@ FIXTURES = Path(__file__).resolve().parent / 'fixtures' / 'wave3'
 -CASES = {'A-main': 'project/catalog.py', 'A-reserve': 'project/windowing.py'}
 +CASES = {'A-main': 'project/catalog.py', 'A-reserve': 'project/windowing.py',
 +         'A-r1-reserve': 'project/retry_policy.py'}
- B_REVISION_2 = ('Document: local ingestion service operating limits\n'
-                 'Revision: 2\nMaximum accepted batch size: 7 records.\n'
-                 'The limit applies to a single ingestion request.\n')
-@@ -51,6 +52,14 @@ assert module.intersect_span((1, 2), (5, 7)) is None
- assert module.intersect_span((0, 10), (3, 4)) == (3, 4)
- assert module.intersect_span((4, 4), (0, 10)) is None
- print("PASS five span checks")
+@@ -53,0 +55,8 @@ print("PASS five span checks")
 +''',
 +        'A-r1-reserve': '''
 +assert module.delay_for_retry(0, 100, 2000) == 100
@@ -923,29 +820,14 @@ index 2cac1a7..4512b0a 100644
 +assert module.delay_for_retry(5, 1000, 2500) == 2500
 +assert module.delay_for_retry(0, 1000, 250) == 250
 +print("PASS five retry-delay checks")
- '''}
-     path = root / CASES[case]
-     driver = ('import importlib.util, sys\n'
-@@ -203,8 +212,12 @@ def self_test():
-             module = destination / CASES[case]
-             if case == 'A-main':
-                 module.write_text(module.read_text().replace('sum(unit_price for', 'sum(unit_price * quantity for'))
+@@ -206 +215 @@ def self_test():
 -            else:
 +            elif case == 'A-reserve':
-                 module.write_text(module.read_text().replace('start = min(', 'start = max(').replace('end = max(', 'end = min('))
+@@ -207,0 +217,4 @@ def self_test():
 +            else:
 +                module.write_text(module.read_text().replace(
 +                    'initial_delay_ms * (attempt_index + 1)',
 +                    'initial_delay_ms * (2 ** attempt_index)'))
-             repaired = verify_a(case, destination)
-             assert repaired['behavior_passed'] and repaired['allowed_changes_only'], repaired
-             (destination / 'README.md').write_text('unauthorized documentation edit')
-@@ -246,7 +259,7 @@ def main():
-             result = prepare(args.case, args.root)
-         elif args.action == 'verify-a':
-             if args.case not in CASES:
+@@ -249 +262 @@ def main():
 -                parser.error('--case A-main or A-reserve is required')
 +                parser.error('--case A-main, A-reserve, or A-r1-reserve is required')
-             result = verify_a(args.case, args.root)
-         elif args.action == 'revise-b':
-             result = revise_b(args.root)

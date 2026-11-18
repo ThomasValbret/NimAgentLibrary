@@ -96,6 +96,9 @@ coopérative comme arrêt forcé, ni une garantie monétaire générale.
 
 Les changements de correction/recette sont dans
 [`v3r1_code.patch`](v3r1_code.patch) (19 chemins, SHA-256
-`0dbf98c6d334809af3672ceaf949ece1992de67af0cae36a1dd118a4f4a5290e`).
+`ed44841729fdb0c8eaf7cfc6544ac062220f18f934610fdb88141204bde1721a`; diff
+sans lignes de contexte vides afin de rester propre sous `git diff --check`;
+sa réapplication a été vérifiée avec `git apply --check --unidiff-zero` sur
+une archive isolée du SHA de base).
 L’intégration PR/main et l’état final CI seront ajoutés après passage des
 contrôles combinés.
