@@ -111,3 +111,55 @@ Ce préflight a aussi révélé une erreur du vérificateur Q initial : la séri
 publique d'un enum est `needs_reverification`, pas son nom Nim. L'assertion a été
 corrigée avant l'aval de qualification, sans modifier le critère d'invalidation.
 Les reçus des probes échoués restent conservés avec les preuves privées.
+
+## Verdict final de la campagne réelle
+
+Après confirmation par R du dernier POST et fermeture de son garde, Q a audité
+les **17 réservations** et les octets bruts, puis contrôlé indépendamment les
+cartes, sources, manifestes, reçus de processus et reprises. La [preuve machine
+finale](wave3_verification_real.json) contient les empreintes et les dimensions
+vérifiées, sous leurs SHA installés respectifs.
+
+| Parcours | Résultat vérifié | Qualification exacte |
+|---|---|---|
+| Contrôle natif |1/1, deux requêtes | `add(17,9)` exécuté puis26 repris par le modèle |
+| Réparation A |0/2 cas, quatre requêtes | arguments natifs invalides refusés ; aucune lecture de source, édition ou commande de vérification ; diffs vides et contrôles externes en échec |
+| Révision B |2/4 démarrages, dont un échec avant inférence ;2/3 avec modèle | succès sur74c puis598 ; premier essai réel interrompu sur MCP indéterminé ; préparation à provenance vide conservée séparément |
+| Comparaison de lecture |une paire par SHA, une requête par bras | entrées et réponses strictement identiques ; identité de reçu enfant corrigée sur598 ; aucun gain de qualité/coût établi |
+
+Le dernier B utilise trois processus distincts : constat12, révision de source7,
+enfant de lecture puis correction CAS, et réouverture du reçu. Q a comparé le
+texte persisté aux réponses brutes du modèle ; la fiche historique est identique
+à la fiche initiale. Le dérivé dépendant demeure périmé, l'indépendant reste
+courant, la fiche de portée privée est absente de toutes les requêtes. Les
+manifestes et les octets transmis citent bien les sources respectives ; l'enfant
+est rattaché au bon parent et son identifiant correspond au manifeste.
+
+La révision d'**observation mémoire** et le SHA du **contenu projeté** sont deux
+identités documentées : une nouvelle observation mémoire encode aussi sa
+précédente révision ; `putContextSource` emploie le hash des octets. La provenance
+CAS porte la première ; le snapshot et les citations du modèle portent la seconde.
+Les deux sont conservées séparément dans le JSON, sans les présenter comme égales.
+
+Les quotas de la dernière reprise restent **3→3 POST réservés** et **1→1 outil
+parent** ; l'enfant dispose de zéro outil. Les quatre groupes de serveurs possédés
+ont été confirmés arrêtés et leurs membres enregistrés ne sont plus actifs. Q a
+également rehashé indépendamment les2 019 377 376 octets du GGUF et le binaire du
+serveur. L'empreinte de l'ancien ledger est inchangée.
+
+Le bilan global est **17/40 requêtes**, **285,150 secondes observées**,
+**1530/3600 secondes réservées**, **11 078 jetons d'entrée et4 156 de sortie
+rapportés**, aucun compte manquant ni résultat d'inférence inconnu. L'inconnu MCP
+du premier B reste dans son ancien journal ; il n'est pas confondu avec un inconnu
+d'inférence. Les cinq requêtes de requalification sont rigoureusement identiques
+à celles précédant le correctif : aucun changement de prompt ou d'options n'a
+remplacé un échec par une tentative plus favorable.
+
+L'hôte décide lecture MCP, projection, délégation, persistance et CAS. Le modèle
+produit le constat initial, l'analyse enfant et la conclusion révisée ; cette
+campagne ne démontre pas une planification autonome de ces opérations. Les
+contrôles d'annulation/effet indéterminé restent ceux des suites installées à
+fournisseur simulé : aucune requête modèle réelle n'a été annulée pendant cette
+campagne. La narration qualifie l'ancien12 d'incorrect ; l'intégrité historique
+vérifiée porte sur les snapshots conservés et non sur une interprétation temporelle
+parfaite du texte produit. Aucun essai humain ni garantie générale n'est ajouté.
