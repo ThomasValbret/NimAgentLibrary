@@ -30,4 +30,3 @@ proc output(agent: Agent, reply: RunResult): JsonNode =
 proc save(node: JsonNode) =
   writeFile(reportPath, pretty(node) & "\n")
   echo "WAVE3 ", node
-
