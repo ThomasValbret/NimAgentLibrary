@@ -16,7 +16,7 @@ createDir(root)
 let repo = root / "repo"
 createDir(repo)
 writeFile(repo / "sample.txt", "first line\nNEEDLE_VALUE: 42\nlast line\n")
-writeFile(repo / "readonly.txt", "readable, never writable\n")
+writeFile(repo / "readonly.txt", "readable NEEDLE\nNEEDLE\n")
 writeFile(repo / "private.txt", "not in narrow read mandate\n")
 writeFile(repo / "big.txt", repeat("x", 1280))
 writeFile(repo / "emit.py", """import os, sys, time
@@ -69,6 +69,16 @@ let tools = newWorkTools(repo, session,
     approvedCommand("missing", "/missing-F1-executable"),
     approvedCommand("drift", "python3", @["emit.py", "drift"])
   ], stateDir = root / "state", limits = limits)
+var workSearchSchema: JsonNode
+for tool in tools:
+  if tool.name == WorkSearchToolName:
+    workSearchSchema = tool.schema
+check workSearchSchema["properties"].hasKey("query")
+check not workSearchSchema["properties"].hasKey("maxResults")
+for tool in tools:
+  if tool.name == WorkSearchToolName:
+    check "literal substring" in tool.description
+    check "host policy" in tool.description
 let agent = newAgent(offline = true, session = session, tools = tools,
   config = AgentConfig(enableTracing: false))
 
@@ -92,10 +102,17 @@ suite "Reusable working tools, public namespace and shared dispatch":
     check exhausted["status"].getStr() == "ok"
     check exhausted["content"].getStr().len == 0
     check exhausted["returnedLines"].getInt() == 0
-    let hits = invoke(WorkSearchToolName, %*{"query": "NEEDLE_VALUE"})
-    check hits["hitCount"].getInt() == 1
+    let hits = invoke(WorkSearchToolName, %*{"query": "NEEDLE"})
+    check hits["hitCount"].getInt() == limits.maxSearchResults
+    check hits["truncated"].getBool()
     check hits["snippetBytes"].getInt() <= limits.maxReadBytes
     check hits["hits"][0]["revision"] == read["revision"]
+    let modelLimitOverride = waitFor agent.dispatchToolCall(
+      ToolCall(id: "F1-search-limit", name: WorkSearchToolName,
+        arguments: $(%*{"query": "NEEDLE", "maxResults": 1})),
+      "fixture", "F1-run", decisionSource = "deterministic")
+    check modelLimitOverride.state == asDenied
+    check modelLimitOverride.errorKind == ekValidation
     check invoke(WorkReadToolName, %*{"path": "private.txt"})["status"].getStr() == "denied"
     check invoke(WorkReadToolName, %*{"path": "big.txt"})["status"].getStr() == "limit_exceeded"
 
