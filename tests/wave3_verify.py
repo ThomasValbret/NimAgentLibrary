@@ -105,6 +105,15 @@ def self_test():
             observed = verify_a(case, destination)
             assert not observed['behavior_passed'], observed
             assert not observed['allowed_changes_only'], observed
+            module = destination / CASES[case]
+            if case == 'A-main':
+                module.write_text(module.read_text().replace('sum(unit_price for', 'sum(unit_price * quantity for'))
+            else:
+                module.write_text(module.read_text().replace('start = min(', 'start = max(').replace('end = max(', 'end = min('))
+            repaired = verify_a(case, destination)
+            assert repaired['behavior_passed'] and repaired['allowed_changes_only'], repaired
+            (destination / 'README.md').write_text('unauthorized documentation edit')
+            assert not verify_a(case, destination)['allowed_changes_only']
         destination = root / 'B'
         prepare('B', destination)
         transition = revise_b(destination)
@@ -112,6 +121,7 @@ def self_test():
         assert all(verify_b_sources(destination)[k] for k in ('source_revision_2', 'independent_unchanged'))
     return {'self_test': 'PASS', 'real_model_calls': 0,
             'checks': ['both initial defects rejected', 'unmodified source rejected as correction',
+                       'reference repairs accepted only by checker self-test', 'unauthorized changes rejected',
                        'revision transition observed', 'independent source unchanged']}
 
 
