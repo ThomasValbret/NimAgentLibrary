@@ -332,7 +332,7 @@ def prepare_install(args):
     shutil.copytree(root / 'tests/consumers/wave3_real', consumer)
     shutil.copy2(root / 'tests/consumers/wave3_real/source_server.py', consumer / 'source_server.py')
     compiled = []
-    for name in ['smoke', 'repair', 'revision']:
+    for name in ['smoke', 'repair', 'revision', 'comparison']:
         compiled.append(command(['nim', 'c', '--hints:off', f'--nimblePath:{packages / "pkgs2"}',
             f'--nimcache:{args.workspace / ("cache-" + name)}', f'-o:{consumer / name}', name + '.nim'], cwd=consumer, env=env))
     metadata = {'package_sha': package_sha, 'harness_sha': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(),
@@ -402,6 +402,9 @@ def run_campaign(args):
                 # This is a host write grant, not information identifying the source to the model.
                 env['WAVE3_EDIT_FILE'] = 'project/catalog.py' if scenario == 'A-main' else 'project/windowing.py'
                 binary, mode = 'repair', 'A'
+            elif scenario.startswith('compare-'):
+                work = args.workspace / 'B'
+                binary, mode = 'comparison', scenario
             else:
                 work = args.workspace / 'B'
                 if scenario == 'B-seed':
