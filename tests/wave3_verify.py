@@ -8,6 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -96,6 +97,52 @@ def verify_b_sources(root):
             'current_sha256': digest(current), 'independent_sha256': digest(independent)}
 
 
+
+def audit_campaign(ledger, wire):
+    # Read-only URI prevents the verifier from changing a reservation or state.
+    with sqlite3.connect(ledger.resolve().as_uri() + '?mode=ro', uri=True) as db:
+        db.row_factory = sqlite3.Row
+        records = [dict(row) for row in db.execute('SELECT * FROM attempts ORDER BY id')]
+    lines = [json.loads(line) for line in wire.read_text().splitlines() if line.strip()]
+    assert len(records) <= 40, 'campaign request cap exceeded'
+    assert len(records) * 90 <= 3600, 'conservative time reservation cap exceeded'
+    assert len({row['id'] for row in records}) == len(records)
+    checked = []
+    for row in records:
+        events = [event for event in lines if event.get('reservation') == row['id']]
+        initial = [event for event in events if 'request' in event and event.get('status') == 'reserved_unknown']
+        returned = [event for event in events if event.get('status') == 'returned']
+        assert len(initial) == 1, f"missing/duplicate physical reservation evidence {row['id']}"
+        assert initial[0]['request']['model'] == 'llama3.2:latest'
+        assert row['status'] in ('reserved_unknown', 'returned')
+        if row['status'] == 'returned':
+            assert len(returned) == 1, f"missing/duplicate response {row['id']}"
+            assert row['elapsed'] is not None and 0 <= row['elapsed'] <= 90
+            assert abs(returned[0]['elapsed'] - row['elapsed']) < .001
+            response = returned[0]['response']
+            usage = json.loads(row['usage'])
+            assert usage.get('eval_count') == response.get('eval_count')
+            assert usage.get('prompt_eval_count') == response.get('prompt_eval_count')
+            outcome = 'returned'
+        else:
+            assert not returned, f"unknown reservation has returned evidence {row['id']}"
+            outcome = 'unknown retained; next request must remain quarantined'
+        for event in events:
+            if 'request_sha256' in event:
+                assert event['request_sha256'] == row['request_sha256']
+            if 'response_sha256' in event:
+                assert event['response_sha256'] == row['response_sha256']
+        checked.append({'id': row['id'], 'scenario': row['scenario'], 'package_sha': row['package_sha'],
+                        'outcome': outcome, 'elapsed_seconds': row['elapsed'],
+                        'tokens': json.loads(row['usage']) if row['usage'] else 'unknown'})
+    assert {event['reservation'] for event in lines if 'reservation' in event} <= {row['id'] for row in records}
+    return {'requests': len(records), 'reserved_seconds': len(records) * 90,
+            'observed_response_seconds': sum(row['elapsed'] or 0 for row in records),
+            'unknown_requests': sum(row['status'] == 'reserved_unknown' for row in records),
+            'ledger_sha256': digest(ledger), 'wire_sha256': digest(wire), 'attempts': checked,
+            'scope': 'ledger/wire consistency; endpoint exclusivity and process termination require separate evidence'}
+
+
 def self_test():
     with tempfile.TemporaryDirectory(prefix='wave3-verifier-selftest-') as temporary:
         root = Path(temporary)
@@ -127,13 +174,19 @@ def self_test():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['prepare', 'verify-a', 'revise-b', 'verify-b-sources', 'self-test'])
+    parser.add_argument('action', choices=['prepare', 'verify-a', 'revise-b', 'verify-b-sources', 'audit-campaign', 'self-test'])
     parser.add_argument('--case', choices=[*CASES, 'B'])
     parser.add_argument('--root', type=Path)
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--ledger', type=Path)
+    parser.add_argument('--wire', type=Path)
     args = parser.parse_args()
     if args.action == 'self-test':
         result = self_test()
+    elif args.action == 'audit-campaign':
+        if args.ledger is None or args.wire is None:
+            parser.error('--ledger and --wire are required')
+        result = audit_campaign(args.ledger, args.wire)
     else:
         if args.root is None:
             parser.error('--root is required')
