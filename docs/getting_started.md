@@ -26,7 +26,7 @@ public Nimble index is not a verified channel.
 ```bash
 mkdir nimagent-evaluation
 cd nimagent-evaluation
-SDK_REV=68cebf72425cfb4ffd3302a3a251b3d9950c4192
+SDK_REV=59807e0dfd0155d5ba6adcff9a818204f200d926
 git clone --no-checkout https://github.com/ThomasValbret/NimAgentLibrary.git sdk-source
 git -C sdk-source checkout --detach "$SDK_REV"
 printf '%s\n' "$SDK_REV" > sdk-source/SOURCE_REVISION
@@ -233,6 +233,115 @@ agent sharing the original provider is not mutated. Other security controls keep
 their defaults. Explicit global model selection requires an adapter able to copy
 and report its model.
 
+## Compose working tools, memory, MCP and a bounded reader
+
+The complete [repair example](../examples/example_usage_repair.nim) uses
+`nimagent` and `nimagent/worktools`. The complete
+[revision example](../examples/example_usage_revision.nim) uses `nimagent`,
+`nimagent/memory`, `nimagent/mcp` and `nimagent/delegation`. These extensions stay
+optional; the first agent above still imports only `nimagent`.
+
+The `SDK_REV` above includes these examples and the qualified delegation identity
+fix. Install that same revision, and obtain its example files from `SDK_SOURCE`.
+The [consumer receipt](qa/wave3_consumer.md) preserves the earlier example trials;
+the [qualification report](qa/wave3_delivery.md) identifies the combined package.
+In your external consumer:
+
+```bash
+cp "$SDK_SOURCE/examples/example_usage_repair.nim" repair.nim
+cp "$SDK_SOURCE/examples/example_usage_revision.nim" revision.nim
+cp "$SDK_SOURCE/tests/consumers/wave3/source_server.py" source_server.py
+nim c --nimblePath:"$NIMBLE_ROOT/pkgs2" -d:nimagentProfile=ollama --nimcache:build/repair -o:repair repair.nim
+nim c --nimblePath:"$NIMBLE_ROOT/pkgs2" -d:nimagentProfile=ollama --nimcache:build/revision -o:revision revision.nim
+```
+
+There is no `--path:src`, internal SDK import or inherited repository config.
+Prerequisites beyond Nim/C are Git and Python 3 for these local recipes. The
+Python stdio server is a small read-only fixture for **MCP 2025-06-18**, not an
+extra Nim dependency. The independently versioned server used in wave 2 remains
+a separate [interop recipe](mcp_local.md).
+
+The examples explicitly connect to `http://127.0.0.1:11434` and use an already
+installed local `llama3.2`, or `NIMAGENT_LOCAL_MODEL`. They never download weights
+or select a cloud fallback. Check that this server actually serves local weights;
+a loopback address alone does not establish that. There is no implicit request
+allowance: each launch can send local model requests. The qualification campaign
+uses its own durable guard; these examples do not claim a monetary ceiling.
+
+A disposable repair workspace can be prepared without exposing its verifier as a
+modifiable source:
+
+```bash
+WORK_ROOT="$PWD/usage-a"
+mkdir -p "$WORK_ROOT/repo"
+printf 'def total(a, b):\n    return a - b\n' > "$WORK_ROOT/repo/calc.py"
+git -C "$WORK_ROOT/repo" init -q
+git -C "$WORK_ROOT/repo" -c user.name=Example -c user.email=example@example.invalid add calc.py
+git -C "$WORK_ROOT/repo" -c user.name=Example -c user.email=example@example.invalid commit -qm fixture
+cat > "$WORK_ROOT/verify.py" <<'PYVERIFY'
+import runpy
+f = runpy.run_path("calc.py")["total"]
+assert f(5, 2) == 7
+assert f(-2, 8) == 6
+print("VERIFIED sums")
+PYVERIFY
+./repair "$WORK_ROOT/repo" calc.py "$WORK_ROOT/verify.py" 'The total function returns incorrect sums. Fix and verify it.'
+git -C "$WORK_ROOT/repo" diff -- calc.py
+(cd "$WORK_ROOT/repo" && python3 "$WORK_ROOT/verify.py")
+```
+
+The host reads the authorized initial file into bounded context; the model then
+chooses search/read/edit/verify actions through the standard tool loop. An edit
+must use the actual revision returned by `workRead`. The desired observable
+result is a correct diff and `VERIFIED sums` from the external verifier. A final
+`rsCompleted` text alone does not establish a successful repair. Check the printed
+tool outputs and run the independent command on the exact resulting checkout.
+The seed read must fit its explicit bounds; larger projects need targeted source
+selection rather than increasing all context indiscriminately.
+
+The second recipe persists a sourced finding, then runs its verification in a
+new process after a real source change:
+
+```bash
+WORK_ROOT="$PWD/usage-b"
+mkdir -p "$WORK_ROOT"
+printf 'retention_days = 30\n' > "$WORK_ROOT/authority.txt"
+./revision observe "$WORK_ROOT/state" "$WORK_ROOT/authority.txt" "$PWD/source_server.py"
+printf 'retention_days = 7\n' > "$WORK_ROOT/authority.txt"
+./revision verify "$WORK_ROOT/state" "$WORK_ROOT/authority.txt" "$PWD/source_server.py"
+```
+
+The host deterministically reads the granted source through MCP, records its
+provenance and chooses to launch one read-only child. Shared operation quotas are
+installed before the MCP read. After the read is confirmed and its server closed,
+the registry is cleared so the model cannot select a disconnected tool. The
+model supplies the finding and the revised text. The child receives only the current authority and
+previous finding under a bounded context; the old parent conversation is not
+copied. The expected factual transition is 30 to 7 days, with a new memory
+revision and the old revision retained. The program prints the child's session
+and parent identity. The host grants only this explicit project scope. It does
+not silently share memory with another mission. A model response still needs
+application-specific factual verification before being treated as established
+knowledge; provenance records origin, not truth.
+
+| Diagnostic | Action |
+| --- | --- |
+| `connection refused` / provider timeout | Check the loopback service, loaded local model and cold-start allowance. Do not silently switch provider or download a model. |
+| `stale_revision` | Re-read the source or memory, inspect the competing change, then explicitly decide whether to retry. |
+| Work command denied / dirty checkout | Use a dedicated Git checkout with only allowed tracked changes; keep verifier, state, caches and generated files outside it. |
+| MCP tool error / unconfirmed stop | Inspect transport/tool outcome separately; do not treat it as a finding or retry an unknown effect. |
+| No persisted finding / finding already exists | Use `observe` once on a fresh state, then `verify` in a later process. |
+| Child partial, failed or cancelled | Preserve that outcome; a cancellation request is not confirmed termination and `awaitStopped` can wait for non-cooperative host work. |
+
+The installed fixture recipe is `python3 tests/wave3_acceptance.py --revision SHA`.
+It compiles these same examples with an explicit deterministic provider, verifies
+real edits/MCP/files/processes, measures public imports and compiles the real
+Ollama branches without executing them. Its timings separate package installation,
+example configuration, compilation and first useful fixture execution. Toolchain
+and model preparation are not measured by that recipe. Real model attempts and
+all their outcomes are recorded separately by the qualification report; neither
+recipe is a study with human developers or a general reasoning benchmark.
+
 ## Pilot worksheet (planned, not yet run)
 
 Audience: **2–3 developers who know basic Nim**, without NimAgent internals.
@@ -294,7 +403,7 @@ In a separate empty workspace, use existing authenticated GitHub CLI access or
 receive this archive from an authorized maintainer:
 
 ```bash
-SDK_REV=68cebf72425cfb4ffd3302a3a251b3d9950c4192
+SDK_REV=59807e0dfd0155d5ba6adcff9a818204f200d926
 gh api "repos/ThomasValbret/NimAgentLibrary/zipball/$SDK_REV" > sdk-source.zip
 ```
 

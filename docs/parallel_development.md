@@ -151,3 +151,56 @@ preuves et limites au coordinateur dans ce même canal. Celui-ci consulte réell
 `gh issue view 10`, `gh pr list` et les contrôles/revues de chaque PR avant de mettre
 à jour le corps de #10. Après fermeture des sessions, aucun lecteur permanent,
 abonnement automatique ou service de coordination ne demeure actif.
+
+
+## Troisième vague : qualification d’usage et simplicité
+
+Base figée : `74c8336fe51fdcd8b5443b1694d9ed21c19283d7`, PR #13.
+La CI distincte de main44158782191 est clôturée avec succès. Les capacités des
+vagues précédentes restent acquises ; seuls des défauts nouveaux reproduits
+justifient leur modification. Aucun ancien worktree, archive ou ledger n’est nettoyé.
+
+| Mission réellement lancée | Branche / worktree | Écriture autorisée | Réception |
+|---|---|---|---|
+| R parcours réels | `wave3/real-usage`, `/tmp/nimagent-wave3-20261118/R` | `tests/wave3_real.py`, `tests/consumers/wave3_real/`, `docs/qa/wave3_real*` | A correction CAS et variante ; B mémoire/MCP/reprise/vérification déléguée ; tous essais conservés et décisions distinguées du raccordement déterministe |
+| U ergonomie | `wave3/usability`, `/tmp/nimagent-wave3-20261118/U` | `examples/example_usage_*.nim`, `tests/wave3_acceptance.py`, `tests/consumers/wave3/`, guide existant et reçu consommateur | exemples installés hors checkout, imports publics, résultats vérifiés, dépendances et temps séparés |
+| Q preuve indépendante | `wave3/verification`, `/tmp/nimagent-wave3-20261118/Q` | `tests/wave3_verify.py`, `tests/fixtures/wave3/`, critères et reçu vérification | critères avant essais, attentes figées, vérificateurs hors écriture du modèle, limites et échecs conservés |
+| Intégrateur | `wave3/integration`, `/tmp/nimagent-wave3-20261118/I` | communs réservés, défaut SDK ciblé, configuration et reçus communs | arbitrage, revue distincte puis intégration par PR et CI |
+
+Quatre places sont utilisées coordinateur compris. Les outils de collaboration
+Codex transmettent réellement les tâches et résultats pendant la session ; après
+clôture aucun lecteur permanent n’est supposé. L’issue #10 reste la seule source
+opérationnelle commune, éditée par le coordinateur. Les fichiers privés contiennent
+les preuves et non un registre d’attribution concurrent.
+
+Caches, Nimble, sessions et sorties sont séparés dans `build/<ID>/` ; TMPDIR
+externes `/tmp/nimagent-wave3-runtime-<ID>-20261118`. Chaque série réelle fige le SHA
+du paquet installé. Une correction conserve les anciennes preuves sous leur SHA
+et exige de requalifier les parcours affectés. Revue distincte : Q→R, R→U, U→Q
+et changements communs, sans inférence supplémentaire des relecteurs.
+
+R est seul responsable des inférences : campagne distincte plafonnée à40 requêtes
+et3600 secondes cumulées, zéro API payante, poids locaux déjà installés. Aucun
+fallback cloud ni téléchargement. Toute préparation par modèle, préchauffage,
+retry, enfant ou reprise est compté avant émission dans un ledger durable commun
+hors `build/`. Les requêtes inconnues restent consommées ; elles ne sont pas
+relancées automatiquement. L’ancien ledger de qualification est préservé. Ce
+garde de campagne n’ajoute aucune garantie monétaire publique au SDK.
+
+Les limites conservées sont Linux/stdio, délégation de lecture, annulation
+coopérative et plafonds d’opérations. Les recettes déterministes ne sont ni des
+pilotes humains ni une mesure de raisonnement réel. Les essais locaux peu nombreux
+ne démontrent aucune qualité générale, ni un gain dû à la délégation sans comparaison
+contrôlée. Les résultats et limites sont publiés dans le reçu de qualification.
+
+
+La qualification de cette vague est terminée :17 requêtes locales,285,150s
+observées et1530s réservées, aucun appel payant. R/U/Q ont livré et les revues
+croisées sont terminées. Q a découvert le défaut d’identité enfant/manifeste sur
+backend mémoire ; le coordinateur l’a corrigé en `59807e0` après reproduction,
+puis Q a qualifié le paquet installé et R a requalifié B/la comparaison. Les
+réparations réelles A restent0/2 ; B compte2 réussites sur4 démarrages, dont1/1
+sur le paquet corrigé. Aucun gain général n’est revendiqué. Les critères et toutes
+les tentatives sont dans [le rapport de qualification](qa/wave3_delivery.md) et les
+reçus R/U/Q associés. Le garde et les processus de campagne sont fermés ; aucune
+inférence supplémentaire n’est prévue. L’état d’intégration/CI reste tenu dans #10.

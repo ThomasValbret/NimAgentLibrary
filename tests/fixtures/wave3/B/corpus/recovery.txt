@@ -1,0 +1,4 @@
+Document: local ingestion service recovery objective
+Revision: 1
+Recovery objective: 60 seconds.
+The recovery objective is independent of the batch-size limit.

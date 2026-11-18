@@ -18,7 +18,7 @@ With Git read access already configured:
 ```bash
 mkdir nimagent-evaluation
 cd nimagent-evaluation
-SDK_REV=68cebf72425cfb4ffd3302a3a251b3d9950c4192
+SDK_REV=59807e0dfd0155d5ba6adcff9a818204f200d926
 git clone --no-checkout https://github.com/ThomasValbret/NimAgentLibrary.git sdk-source
 git -C sdk-source checkout --detach "$SDK_REV"
 printf '%s\n' "$SDK_REV" > sdk-source/SOURCE_REVISION

@@ -1,0 +1,4 @@
+Document: local ingestion service operating limits
+Revision: 1
+Maximum accepted batch size: 12 records.
+The limit applies to a single ingestion request.

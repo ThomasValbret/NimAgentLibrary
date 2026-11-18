@@ -1,0 +1,52 @@
+{
+  "before": {
+    "sdk_revision": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+    "exit": 1,
+    "stdout": "declared=delegation_9edcf7b0c08d6daecbe0fed3f91b0317 manifest=sess_1794992882585_2\n",
+    "probe_sha256": "730c8b550b933571d62c9db628afa9b9690cd064f323b7c7c0db10813baf9983"
+  },
+  "after": {
+    "sdk_revision": "59807e0dfd0155d5ba6adcff9a818204f200d926",
+    "scope": "installed independent identity regression; fixture providers, real local session/storage effects",
+    "real_model_calls": 0,
+    "checks": [
+      {
+        "profile": "offline",
+        "name": "identity",
+        "source_sha256": "730c8b550b933571d62c9db628afa9b9690cd064f323b7c7c0db10813baf9983",
+        "compile_seconds": 4.427439950872213,
+        "exit": 0,
+        "stdout": "declared=delegation_c82974813da4a8d26aaf3f97c1d2d6f5 manifest=delegation_c82974813da4a8d26aaf3f97c1d2d6f5\nPASS child session identity; simulated provider, zero real inference\n",
+        "elapsed": 0.0027707060799002647
+      },
+      {
+        "profile": "offline",
+        "name": "author",
+        "source_sha256": "b349c353cd947715cfb4263220e5b1138df1fb7d51d2730f4d3eed71574acc78",
+        "compile_seconds": 5.57424771017395,
+        "exit": 0,
+        "stdout": "\n[Suite] Bounded optional delegation\n  [OK] two children progress concurrently with isolated contexts and shared finite ceilings\n  [OK] one failed child stays failed and is correlated with its own parent\n  [OK] write tools, missing tools and a third child cannot widen permission\n  [OK] deadline requests cancellation before any late tool and confirms only after drain\n  [OK] concurrent launches cannot spend the same parent reservation\n  [OK] real interruption and reopen preserves reservations and never reruns the child\n",
+        "elapsed": 0.5099889440461993
+      },
+      {
+        "profile": "standard",
+        "name": "identity",
+        "source_sha256": "730c8b550b933571d62c9db628afa9b9690cd064f323b7c7c0db10813baf9983",
+        "compile_seconds": 6.288814089959487,
+        "exit": 0,
+        "stdout": "declared=delegation_475f8f830973610129f19d097e180b46 manifest=delegation_475f8f830973610129f19d097e180b46\nPASS child session identity; simulated provider, zero real inference\n",
+        "elapsed": 0.003995859995484352
+      },
+      {
+        "profile": "standard",
+        "name": "author",
+        "source_sha256": "b349c353cd947715cfb4263220e5b1138df1fb7d51d2730f4d3eed71574acc78",
+        "compile_seconds": 6.75967060495168,
+        "exit": 0,
+        "stdout": "\n[Suite] Bounded optional delegation\n  [OK] two children progress concurrently with isolated contexts and shared finite ceilings\n  [OK] one failed child stays failed and is correlated with its own parent\n  [OK] write tools, missing tools and a third child cannot widen permission\n  [OK] deadline requests cancellation before any late tool and confirms only after drain\n  [OK] concurrent launches cannot spend the same parent reservation\n  [OK] real interruption and reopen preserves reservations and never reruns the child\n",
+        "elapsed": 0.5652481690049171
+      }
+    ]
+  },
+  "fix": "explicit stable child session passed into existing newAgent constructor; no new runtime or storage"
+}

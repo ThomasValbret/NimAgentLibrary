@@ -133,6 +133,8 @@ else:
       check "PARENT_HISTORY_MUST_NOT_LEAK" notin a.captures[0]
       check result.children[0].context.get().includedFragments.len == 1
       check result.children[1].context.get().includedFragments.len == 1
+      check result.children[0].context.get().sessionId == result.children[0].sessionId
+      check result.children[1].context.get().sessionId == result.children[1].sessionId
       check result.children[0].control == dcStoppedConfirmed
       # Child reservations also close the parent's ordinary tool path.
       p.provider = provider("parent", "readA")
@@ -305,6 +307,7 @@ else:
       check recovered.children[0].outcome.text == "saved verified"
       check recovered.children[0].outcome.usage.isReported
       check recovered.children[0].context.get().includedFragments[0].sourceUri == "saved.md"
+      check recovered.children[0].context.get().sessionId == recovered.children[0].sessionId
       check completeParent.session.providerSends.reservedCount == 1
       let childBackend = newFileStorageBackend(directory, recovered.children[0].sessionId)
       let childReopened = parent(storage = childBackend)

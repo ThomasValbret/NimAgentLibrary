@@ -9,6 +9,9 @@ Base inspectée et figée : `10deff20f0ca3215676f31a629aa7d71c932da92`.
 La [CI distincte de main de la vague 1](https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/44122397520)
 a été vérifiée **réussie**, clôturant le reçu qui la signalait encore en cours.
 Les travaux ont utilisé `wave2/integration` et les worktrees isolés de M/X/D/Q.
+Clôture relevée au démarrage de vague 3 : main `74c8336fe51fdcd8b5443b1694d9ed21c19283d7`,
+[run distinct44158782191](https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/44158782191)
+terminé avec succès ; la réussite est vérifiée séparément de la CI de PR.
 Le SHA de fusion, la PR et les résultats finaux des contrôles communs sont consignés
 par l’intégrateur dans [l’issue #10](https://github.com/ThomasValbret/NimAgentLibrary/issues/10),
 source opérationnelle unique. Ce rapport conserve les contrats et preuves de la vague.
