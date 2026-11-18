@@ -23,7 +23,7 @@ block:
     let resumed = newDelegator(agent, maxToolCalls = 2).resumeDelegation("verify-source-revision").snapshot()
     save(%*{"status": $resumed.status, "parentSessionId": resumed.parentSessionId,
       "pid": getCurrentProcessId(), "reservedBefore": before,
-      "reservedAfter": agent.session.providerPosts.reservedCount, "children": resumed.children.len})
+      "reservedAfter": agent.session.providerPosts.reservedCount, "children": resumed.children.len, "reservedToolCalls": agent.toolCallBudget.reservedCount})
   else:
     let client = waitFor connectMcpStdio("python3", @[getEnv("WAVE3_MCP_SERVER"), root / "corpus/limits.txt"])
     defer: discard waitFor client.close()
@@ -32,6 +32,7 @@ block:
     let session = newSession(storage = backend, sessionId = sessionId)
     let agent = newAgent(provider = provider(), session = session, storage = backend, tools = tools,
       config = AgentConfig(enableTracing: false, maxContextTokens: 8192, maxSteps: 5, maxProviderSends: 8, maxProviderPosts: 8))
+    let controller = newDelegator(agent, maxToolCalls = 2)
     let observation = waitFor agent.dispatchToolCall(ToolCall(id: "read-authority", name: "corpus__read_value",
       arguments: $(%*{"path": root / "corpus/limits.txt"})), "Observe authorized corpus", "source-observation", decisionSource = "deterministic")
     doAssert observation.state == asCompleted
@@ -42,7 +43,8 @@ block:
     doAssert (waitFor client.close()).stopped
     agent.tools = newToolRegistry()
     var outNode = %*{"mode": mode, "mcpAction": observation.actionId, "mcpOutput": observation.rawOutput,
-      "source": fragmentMetaToJson(source), "pid": getCurrentProcessId()}
+      "source": fragmentMetaToJson(source), "pid": getCurrentProcessId(),
+      "reservedToolCalls": agent.toolCallBudget.reservedCount}
     if mode == "B-seed":
       let private = sessionMemoryScope("wave3-first")
       let privateMemory = openMemory(root / "knowledge", @[private])
@@ -76,7 +78,6 @@ block:
       outNode["independentState"] = %($memory.readMemory(independent, "recovery").get().state)
       let sources = newAutonomousContextStore(backend, session.sessionId)
       discard sources.putContextSource(source.sourceUri, text)
-      let controller = newDelegator(agent, maxToolCalls = 2)
       let handle = controller.startDelegation("verify-source-revision", [DelegationChildSpec(
         id: "source-check", prompt: "Read the attached authorized source. Determine the current maximum batch size for one ingestion request. Cite the source name and revision. Do not infer it from recovery times.",
         provider: provider(), context: sources.contextRequest("batch ingestion maximum revision", 4096, 768),
