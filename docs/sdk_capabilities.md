@@ -26,7 +26,7 @@ les tâches Nimble, sans appel distant à un modèle.
 | Capacité | Implémenté | Accès public / imports nécessaires | Documenté | Test depuis paquet installé |
 |---|---|---|---|---|
 | Agent, outils sync/async, résultat typé | oui, `Agent`, `llmTool`, `ToolRegistry`, `dispatchToolCall`, `RunResult` | `import nimagent` | `sdk_simple_api.md`, `tools.md` | oui : sdk_acceptance, sdk_async_acceptance, sdk_cli_acceptance |
-| Outils de travail composables F1 | oui : lecture/recherche bornées, édition CAS, commande structurée, captures séparées et artefacts | `nimagent` + `nimagent/worktools` ; aucun import interne | [work_tools.md](work_tools.md) | oui : wave1_acceptance offline/standard, processus réels locaux, refus périmé, timeout et artefacts après reprise |
+| Outils de travail composables F1 | oui : lecture/recherche bornées, édition CAS, commande structurée, captures séparées et artefacts | `nimagent` + `nimagent/worktools` ; aucun import interne | [work_tools.md](work_tools.md) | oui : wave1_acceptance offline/standard, processus réels locaux, refus périmé, timeout et artefacts après reprise; V3-R1 explicite la recherche littérale et retire maxResults du schéma modèle |
 | Contexte générique F2 | oui : `putContextSource`, `contextRequest`, `prepareContext`, `useContext` sur le store/assembleur commun | `nimagent` pour agent et helpers ; `nimagent/context` seul pour préparation sans runtime | [targeted_context_recipe.md](targeted_context_recipe.md) | oui : wave1_acceptance, preuve tardive, révisions/snapshots, budgets et schémas ; suites source complémentaires |
 | Procédures courtes F3 | API existante suffisante : conditions, étapes déterministes/modèle, checkpoints et réconciliation | `nimagent` | [procedure_recipe.md](procedure_recipe.md) | oui : exemple et 5 contrats offline/standard, arrêt de processus réel ; décisions modèle simulées |
 | Fichiers : liste, lecture, écriture, recherche | oui, `core/workspace` + adaptateurs `tools/builtin/workspace_tools` | `nimagent`, profils standard/cli avec builtins ; import spécialisé `nimagent/tools/builtin/workspace_tools` si voulu hors de la sélection de façade | `tools.md`, manuel QA | compilation de façade mesurée ; comportements par suites source `test_builtin_tools`, `test_core_and_cli` |
@@ -197,3 +197,13 @@ Le pont télémétrie Code Zero respecte désormais `NimAgentWithUsageCosts` : l
 profils offline/openai qui retirent le champ fournisseur compilent le namespace
 spécialisé et n’attachent aucun émetteur, sans créer de queue. La recette capacités
 installe et exécute ce cas ainsi que le rattachement actif sous standard.
+
+## Suivi V3-R1
+
+Le [diagnostic V3-R1](qa/v3r1_delivery.md) explique les deux échecs initiaux de
+réparation, le correctif ciblé du schéma de recherche et le résultat réservé
+60→45 de reprise mémoire. La recette mémoire déterministe passe sur le paquet
+`279034873c1db34783740b1d22574f876cbbe707`; l’unique POST mémoire réel s’est
+arrêté avant toute mutation parce que le modèle a cité un label documentaire
+erroné. Aucun taux de réussite de raisonnement ne mélange des révisions de
+paquet.

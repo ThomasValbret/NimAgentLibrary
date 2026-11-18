@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 CONSUMER = ROOT / "tests/consumers/v3r1_memory"
@@ -221,6 +222,8 @@ def main():
     args = parser.parse_args()
     source_repo = args.source_repo.resolve()
     output = args.output.resolve()
+    if output.exists():
+        output = output.with_name(f"{output.name}-{time.time_ns()}")
     output.mkdir(parents=True, exist_ok=False)
     env = os.environ.copy()
     for key in list(env):

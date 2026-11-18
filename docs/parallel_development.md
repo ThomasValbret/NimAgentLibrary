@@ -204,3 +204,21 @@ sur le paquet corrigé. Aucun gain général n’est revendiqué. Les critères 
 les tentatives sont dans [le rapport de qualification](qa/wave3_delivery.md) et les
 reçus R/U/Q associés. Le garde et les processus de campagne sont fermés ; aucune
 inférence supplémentaire n’est prévue. L’état d’intégration/CI reste tenu dans #10.
+
+## Suivi V3-R1 — diagnostic ciblé
+
+- Base inspectée : `116d38b420545e40190cca96f3c7a41685630778`; candidate de
+  correction/recette : `279034873c1db34783740b1d22574f876cbbe707`.
+- R a possédé tous les nouveaux appels réels; U a livré le consumer mémoire
+  installé et Q a revu critères, gates et runner indépendamment. Le registre de
+  campagne existant a été prolongé, jamais réinitialisé.
+- A : le refus de schéma chaîne est corrigé par un schéma de recherche modèle
+  query-only avec limite conservée côté hôte et sémantique littérale documentée.
+  Les deux cas après correction restent sans réparation : le modèle n’a pas
+  poursuivi après recherche sans résultat utile.
+- Mémoire : recette déterministe extérieure installée, deux scénarios passants;
+  parcours modèle réservé arrêté après un constat initial au label erroné. Aucun
+  enfant ou parent n’a été invoqué.
+- Voir [reçu V3-R1](qa/v3r1_delivery.md), critères gelés et reçus privés pointés
+  depuis ce rapport. Les sessions Codex effectives ont transmis les SHA/revues au
+  coordinateur; aucun agent ou abonné permanent n’est supposé après clôture.
