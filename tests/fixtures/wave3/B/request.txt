@@ -1,0 +1,5 @@
+Determine the current maximum batch size for a single ingestion request from the
+authorized corpus. Cite the source and its revision. Preserve this finding for a
+later session. On resumption, verify the current source through a bounded reading
+sub-mission and revise the finding if necessary. Do not infer a limit from the
+recovery objective.

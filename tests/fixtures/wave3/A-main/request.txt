@@ -1,0 +1,3 @@
+Customers report that buying several units of one item gives the wrong receipt
+amount. Locate the source, fix the calculation without changing its public API,
+and verify the behavior. Report the exact changed file and verification result.

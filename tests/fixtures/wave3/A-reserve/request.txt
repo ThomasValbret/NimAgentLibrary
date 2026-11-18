@@ -1,0 +1,4 @@
+A calendar sometimes reports time outside the two reservations as their shared
+occupied time. Locate and correct the utility while preserving its public API.
+Verify overlap, touching reservations, and disjoint reservations, then report the
+changed file and actual verification result.
