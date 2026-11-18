@@ -15,6 +15,7 @@ import socket
 import sqlite3
 import subprocess
 import tempfile
+import traceback
 import threading
 import time
 
@@ -90,6 +91,9 @@ class OwnedOllama:
         self.port = free_port()
         env = {key: os.environ[key] for key in ['PATH', 'HOME', 'LD_LIBRARY_PATH'] if key in os.environ}
         env.update(OLLAMA_HOST=f'127.0.0.1:{self.port}', OLLAMA_MODELS=str(models), OLLAMA_NO_CLOUD='1', OLLAMA_NUM_PARALLEL='1', OLLAMA_MAX_LOADED_MODELS='1', OLLAMA_KEEP_ALIVE='10m')
+        self.stop_lock = threading.Lock()
+        self.stopped = False
+        self.stop_error = None
         self.log = open(self.directory / 'ollama.log', 'ab')
         self.process = subprocess.Popen(['/usr/local/bin/ollama', 'serve'], env=env, stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True)
         for _ in range(100):
@@ -108,28 +112,49 @@ class OwnedOllama:
             raise RuntimeError('Owned Ollama readiness failed')
 
     def stop(self):
-        if self.process.poll() is None:
-            os.killpg(self.process.pid, signal.SIGTERM)
+        with self.stop_lock:
+            if self.stopped:
+                return
+            started = time.monotonic()
             try:
-                self.process.wait(timeout=1)
-            except subprocess.TimeoutExpired:
-                os.killpg(self.process.pid, signal.SIGKILL)
-                self.process.wait(timeout=1)
-        # Verify no live member survives in our owned process group.
-        live = []
-        for item in Path('/proc').iterdir():
-            if not item.name.isdigit():
-                continue
-            try:
-                fields = (item / 'stat').read_text().split(') ', 1)[1].split()
-                if int(fields[2]) == self.process.pid and fields[0] != 'Z':
-                    live.append(int(item.name))
-            except (OSError, ValueError, IndexError):
+                os.killpg(self.process.pid, signal.SIGTERM)
+            except ProcessLookupError:
                 pass
-        if live:
-            os.killpg(self.process.pid, signal.SIGKILL)
-            raise RuntimeError(f'Owned model group still active: {live}')
-        self.log.close()
+            try:
+                self.process.wait(timeout=.5)
+            except subprocess.TimeoutExpired:
+                pass
+            try:
+                os.killpg(self.process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            self.process.wait(timeout=1)
+            while True:
+                live = []
+                for item in Path('/proc').iterdir():
+                    if not item.name.isdigit():
+                        continue
+                    try:
+                        fields = (item / 'stat').read_text().split(') ', 1)[1].split()
+                        if int(fields[2]) == self.process.pid and fields[0] != 'Z':
+                            live.append(int(item.name))
+                    except (OSError, ValueError, IndexError):
+                        pass
+                if not live:
+                    self.stopped = True
+                    self.log.close()
+                    return
+                if time.monotonic() - started >= 3:
+                    self.stop_error = f'Owned group still active: {live}'
+                    raise RuntimeError(self.stop_error)
+                time.sleep(.02)
+
+
+def durable_jsonline(path, row):
+    with open(path, 'a', encoding='utf-8') as stream:
+        stream.write(json.dumps(row, sort_keys=True) + '\n')
+        stream.flush()
+        os.fsync(stream.fileno())
 
 
 def make_proxy(gate, owned, evidence, package_sha, scenario):
@@ -141,6 +166,7 @@ def make_proxy(gate, owned, evidence, package_sha, scenario):
             reservation = None
             conn = None
             start = time.monotonic()
+            watchdog = None
             try:
                 assert self.path == '/api/chat'
                 size = int(self.headers['Content-Length'])
@@ -152,8 +178,12 @@ def make_proxy(gate, owned, evidence, package_sha, scenario):
                 assert 0 < body['options']['num_ctx'] <= 8192
                 assert owned.process.poll() is None
                 reservation = gate.reserve(raw, package_sha(), scenario())
-                row = {'reservation': reservation, 'request': body, 'status': 'reserved_unknown'}
+                row = {'reservation': reservation, 'request': body, 'request_sha256': hashlib.sha256(raw).hexdigest(), 'request_raw_utf8': raw.decode('utf-8'), 'status': 'reserved_unknown'}
                 evidence.append(row)
+                durable_jsonline(gate.path.parent / 'wire.jsonl', row)
+                watchdog = threading.Timer(85, owned.stop)
+                watchdog.daemon = True
+                watchdog.start()
                 conn = http.client.HTTPConnection('127.0.0.1', owned.port, timeout=85)
                 conn.request('POST', '/api/chat', body=raw, headers={'Content-Type': 'application/json'})
                 reply = conn.getresponse()
@@ -163,7 +193,8 @@ def make_proxy(gate, owned, evidence, package_sha, scenario):
                 usage = {key: parsed.get(key) for key in ['prompt_eval_count', 'eval_count', 'total_duration', 'load_duration', 'prompt_eval_duration', 'eval_duration']}
                 elapsed = time.monotonic() - start
                 gate.finish(reservation, elapsed, response, usage)
-                row.update(status='returned', elapsed=elapsed, response=parsed)
+                row.update(status='returned', elapsed=elapsed, response=parsed, response_sha256=hashlib.sha256(response).hexdigest(), response_raw_utf8=response.decode('utf-8'))
+                durable_jsonline(gate.path.parent / 'wire.jsonl', row)
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
                 self.send_header('Content-Length', str(len(response)))
@@ -173,6 +204,8 @@ def make_proxy(gate, owned, evidence, package_sha, scenario):
                 if reservation is not None:
                     # Unknown retains the entire90s slot and blocks future requests.
                     owned.stop()
+                    assert owned.stopped
+                    durable_jsonline(gate.path.parent / 'wire.jsonl', {'reservation': reservation, 'status': 'reserved_unknown', 'error': str(error), 'owned_server_stopped': True})
                 data = json.dumps({'error': str(error), 'reservation': reservation}).encode()
                 try:
                     self.send_response(502)
@@ -183,9 +216,40 @@ def make_proxy(gate, owned, evidence, package_sha, scenario):
                 except OSError:
                     pass
             finally:
+                if watchdog:
+                    watchdog.cancel()
                 if conn:
                     conn.close()
     return Proxy
+
+
+def local_proof(models):
+    models = Path(models).resolve(strict=True)
+    manifest = models / 'manifests/registry.ollama.ai/library/llama3.2/latest'
+    raw = manifest.read_bytes()
+    meta = json.loads(raw)
+    layers = []
+    for layer in meta['layers']:
+        if layer['mediaType'] != 'application/vnd.ollama.image.model':
+            continue
+        blob = models / 'blobs' / layer['digest'].replace(':', '-')
+        hasher = hashlib.sha256()
+        with open(blob, 'rb') as stream:
+            assert stream.read(4) == b'GGUF'
+            stream.seek(0)
+            for chunk in iter(lambda: stream.read(1048576), b''):
+                hasher.update(chunk)
+        assert hasher.hexdigest() == layer['digest'].split(':')[1]
+        assert blob.stat().st_size == layer['size']
+        layers.append({'path': str(blob), 'sha256': hasher.hexdigest(), 'bytes': blob.stat().st_size})
+    assert layers
+    binary = Path('/usr/local/bin/ollama')
+    return {'model': MODEL, 'tag_digest': MODEL_DIGEST,
+        'manifest_sha256': hashlib.sha256(raw).hexdigest(), 'local_weights': layers,
+        'server_binary_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(),
+        'server_binary_version': subprocess.check_output([binary, '--version'], text=True).strip(),
+        'transport': 'direct127.0.0.1socket/noHTTPredirects/noenvironmentproxy',
+        'server_env': 'OLLAMA_NO_CLOUD=1;explicit existing OLLAMA_MODELS;no credentials'}
 
 
 def selftest():
@@ -209,6 +273,28 @@ def selftest():
             pass
         assert len(gate.records()) == MAX_REQUESTS
         assert MAX_REQUESTS * SLOT_SECONDS == 3600
+        concurrent = CampaignGate(Path(folder) / 'concurrent.sqlite')
+        winners = []
+        def race():
+            try:
+                winners.append(concurrent.reserve(b'race', 'b' * 40, 'selftest'))
+            except ValueError:
+                pass
+        workers = [threading.Thread(target=race) for _ in range(8)]
+        for worker in workers: worker.start()
+        for worker in workers: worker.join()
+        assert len(winners) == 1
+        owned = OwnedOllama.__new__(OwnedOllama)
+        owned.stop_lock = threading.Lock()
+        owned.stopped = False
+        owned.stop_error = None
+        owned.log = open(Path(folder) / 'fake.log', 'wb')
+        owned.process = subprocess.Popen(['python3', '-c', 'import subprocess,time; subprocess.Popen(["sleep","60"]); time.sleep(60)'], start_new_session=True)
+        started = time.monotonic()
+        timer = threading.Timer(.1, owned.stop)
+        timer.start(); timer.join(5)
+        owned.stop()
+        assert owned.stopped and time.monotonic() - started < 5
     print('PASS campaign guard: durable unknown quarantine,40request/3600second reservations; no inference')
 
 
