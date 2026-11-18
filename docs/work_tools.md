@@ -35,7 +35,7 @@ il n’importe pas le barrel d’application Code Zero.
 | Outil | Entrée | Résultat |
 |---|---|---|
 | `workRead` | `path`, `startLine=1`, `maxLines`, `maxBytes` | texte, SHA-256 **complet** du fichier courant, lignes/bytes et troncature explicite |
-| `workSearch` | `query`, `maxResults` | chemins autorisés, numéros de ligne, révisions, extraits bornés et compteurs |
+| `workSearch` | `query` (sous-chaîne littérale, insensible à la casse) | chemins autorisés, numéros de ligne, révisions, extraits bornés et compteurs |
 | `workEdit` | `path`, `expectedRevision`, `oldText`, `newText` | remplacement d’une occurrence unique, nouvelle révision, empreintes du checkout et artefact de preuve |
 | `workCommand` | `commandId` | `status`, `stdout`, `stderr`, `exitCode`, durée, compteurs et `artifactId` |
 
@@ -44,6 +44,12 @@ sont lus/édités. Les fichiers modifiables sont lisibles ; `readableFiles` et
 `readablePrefixes` ajoutent des droits de lecture. Le préfixe de lecture par défaut
 est `.` : passer `readablePrefixes=@[]` pour limiter aux fichiers explicitement
 nommés. Les fichiers cachés restent refusés par défaut (`allowHidden=false`).
+`workSearch` fait une recherche littérale par ligne, pas une recherche sémantique.
+Choisir un mot distinctif ou un passage qui apparaît réellement dans les fichiers.
+Le plafond de résultats est configuré par l'hôte avec `WorkToolLimits.maxSearchResults`;
+il n'est pas demandé au modèle. La recherche, ses octets et son nombre de fichiers
+restent bornés par la politique hôte.
+
 Chemins absolus, traversées, liens symboliques et changements de dépôt/HEAD sont
 refusés par les contrôles communs de workspace et de mandat.
 

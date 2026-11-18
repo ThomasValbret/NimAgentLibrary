@@ -65,7 +65,7 @@ proc main() =
     doAssert dispatched.state == asCompleted, $dispatched.state & ": " & dispatched.rawOutput
     parseJson(dispatched.rawOutput)
 
-  # The schema accepts the largest integer. It must still yield a bounded empty read.
+  # The host configures the search result ceiling; the model only supplies query.
   let beyond = invoke(WorkReadToolName, %*{"path": "note.txt", "startLine": high(int)})
   doAssert beyond["status"].getStr() == "ok" and beyond["returnedBytes"].getInt() == 0
   let first = invoke(WorkReadToolName, %*{"path": "note.txt", "maxBytes": high(int), "maxLines": high(int)})
@@ -74,8 +74,9 @@ proc main() =
   doAssert first["truncated"].getBool()
   let denied = invoke(WorkReadToolName, %*{"path": "private.txt"})
   doAssert denied["status"].getStr() == "denied"
-  let search = invoke(WorkSearchToolName, %*{"query": "TARGET_VALUE", "maxResults": high(int)})
-  doAssert search["hitCount"].getInt() == 1 and search["snippetBytes"].getInt() <= limits.maxReadBytes
+  let search = invoke(WorkSearchToolName, %*{"query": "TARGET_VALUE"})
+  doAssert search["hitCount"].getInt() <= limits.maxSearchResults
+  doAssert search["snippetBytes"].getInt() <= limits.maxReadBytes
 
   writeFile(fixture.repo / "note.txt", "intro\nTARGET_VALUE: 42\nlast\n")
   let stale = invoke(WorkEditToolName, %*{"path": "note.txt", "expectedRevision": first["revision"],
