@@ -1,0 +1,27 @@
+{
+  "reviewer": "U (distinct from Q and coordinator authors)",
+  "real_model_calls": 0,
+  "Q_criteria_commits": [
+    "b9e1f07c207ecb95990f2c7675e5f186e0db250e",
+    "fb0ab21e36db33f467c758bd783af49bb609dc9d"
+  ],
+  "Q_self_test": {
+    "self_test": "PASS",
+    "real_model_calls": 0,
+    "checks": [
+      "both initial defects rejected",
+      "unmodified source rejected as correction",
+      "reference repairs accepted only by checker self-test",
+      "unauthorized changes rejected",
+      "revision transition observed",
+      "independent source unchanged"
+    ]
+  },
+  "independent_probes": [
+    "A-main behavioral repair accepted",
+    "A-reserve behavioral repair accepted",
+    "unexpected file rejected in each case"
+  ],
+  "root_common_commit": "862d35bb11c9699996fee9be45cb3f977d9992b9",
+  "decision": "approved; no author checkout modified; frozen criteria are not retrospective success filters"
+}
