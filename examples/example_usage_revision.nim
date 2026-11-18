@@ -30,16 +30,21 @@ proc main() =
       permissions = {tpSafe, tpReadOnly, tpNoNetwork}),
     config = AgentConfig(enableTracing: false, maxProviderSends: 3, maxProviderPosts: 3))
   # Host chooses this permitted read; server descriptions confer no authority.
-  let read = waitFor parent.dispatchToolCall(ToolCall(id: mode & "-read", name: "source__read_value",
-    arguments: $(%*{"path": absolutePath(paramStr(3))})), "Read approved authority", mode)
-  if read.state != asCompleted: quit("MCP read did not complete", 1)
-  let payload = parseJson(read.rawOutput)
-  if payload["result"].hasKey("isError") and payload["result"]["isError"].getBool():
-    quit("MCP returned an explicit tool error", 1)
-  let observed = payload["result"]["structuredContent"]["content"].getStr()
-  if not (waitFor client.close()).stopped: quit("MCP process stop is unconfirmed", 1)
+  var observed, observationAction: string
+  try:
+    let read = waitFor parent.dispatchToolCall(ToolCall(id: mode & "-read", name: "source__read_value",
+      arguments: $(%*{"path": absolutePath(paramStr(3))})), "Read approved authority", mode)
+    if read.state != asCompleted: raise newException(ValueError, "MCP read did not complete")
+    let payload = parseJson(read.rawOutput)
+    if payload["result"].hasKey("isError") and payload["result"]["isError"].getBool():
+      raise newException(ValueError, "MCP returned an explicit tool error")
+    observed = payload["result"]["structuredContent"]["content"].getStr()
+    observationAction = read.actionId
+  finally:
+    if not (waitFor client.close()).stopped:
+      raise newException(IOError, "MCP process stop is unconfirmed")
   let old = notes.readMemory(scope, "finding")
-  let source = notes.observeMemorySource(scope, "authority", observed, producerActionId = read.actionId)
+  let source = notes.observeMemorySource(scope, "authority", observed, producerActionId = observationAction)
   let context = newAutonomousContextStore()
   discard context.putContextSource("authority", observed)
   if mode == "observe":
