@@ -1,0 +1,38 @@
+{
+  "reviewer": "U; independent of coordinator report, real-model author R and verifier Q",
+  "real_model_calls": 0,
+  "reviewed_R_commit": "5ad65ce3dc770237ed7b518c8a706b3266247b12",
+  "delivery_report_sha256": "f0df474a6a48c7da22073e83167664eea157c5ffedc801de60da08452f1e3a7b",
+  "R_report_sha256": "6584b88bac845fd4b74a7d28d12e582864515e897d95b516506504b2fe14b2f8",
+  "Q_final_audit_sha256": "04faad97b24f7e1a4799ce3bbeee7deecbfd3acdabdad2c58069ee41f63578dc",
+  "recomputed": {
+    "requests": 17,
+    "observed_seconds": 285.1500214310363,
+    "reserved_seconds": 1530,
+    "input_tokens_server_reported": 11078,
+    "output_tokens_server_reported": 4156,
+    "unknown_inference_requests": 0,
+    "B_successful_starts": 2,
+    "B_total_starts": 4,
+    "B_start_without_inference": 1,
+    "B_successful_on_final_SDK": 1,
+    "A_successes": 0,
+    "A_cases": 2,
+    "comparison_pairs": 2,
+    "comparison_identical_inputs": true,
+    "initial_comparison_identity_defect_retained": true,
+    "final_comparison_identity_correct": true
+  },
+  "scope_review": [
+    "deterministic source acquisition/projection/persistence/delegation policy distinguished from model findings",
+    "all unsuccessful and preparation attempts retained under original revisions",
+    "no general coding, reasoning, delegation cost/quality or human pilot claim",
+    "source tree and installed pin correctly identify SDK identity fix",
+    "CI/PR/main final state and replayed patch proof remain coordinator delivery steps"
+  ],
+  "editorial_recommendations": [
+    "label POST table values as reservation IDs",
+    "state aggregate server-reported token counts directly as well as in linked JSON"
+  ],
+  "decision": "approved on substance; editorial clarifications do not change qualification outcomes"
+}
