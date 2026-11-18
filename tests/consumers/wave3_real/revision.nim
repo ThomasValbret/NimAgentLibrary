@@ -39,7 +39,7 @@ block:
     if mode == "B-seed":
       let private = sessionMemoryScope("wave3-first")
       let privateMemory = openMemory(root / "knowledge", @[private])
-      discard privateMemory.createMemory(private, "private", "PRIVATE_FIRST_SESSION_CANARY")
+      discard privateMemory.createMemory(private, "private", "PRIVATE_FIRST_SESSION_CANARY", @[])
       let recovery = memory.observeMemorySource(independent, "corpus/recovery.txt", readFile(root / "corpus/recovery.txt"))
       discard memory.createMemory(independent, "recovery", readFile(root / "corpus/recovery.txt"), @[memoryDependency(recovery)])
       let sources = newAutonomousContextStore(backend, session.sessionId)
