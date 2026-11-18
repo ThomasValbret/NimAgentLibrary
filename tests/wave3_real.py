@@ -405,7 +405,11 @@ def run_campaign(args):
                     command(['git', *argv], cwd=work)
                 env['WAVE3_CASE'] = scenario
                 # This is a host write grant, not information identifying the source to the model.
-                env['WAVE3_EDIT_FILE'] = 'project/catalog.py' if scenario == 'A-main' else 'project/windowing.py'
+                env['WAVE3_EDIT_FILE'] = {
+                    'A-main': 'project/catalog.py',
+                    'A-reserve': 'project/windowing.py',
+                    'A-r1-reserve': 'project/retry_policy.py',
+                }[scenario]
                 binary, mode = 'repair', 'A'
             elif scenario.startswith('compare-'):
                 work = args.workspace / 'B'
