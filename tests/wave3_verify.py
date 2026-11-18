@@ -128,6 +128,12 @@ def audit_campaign(ledger, wire):
             assert not returned, f"unknown reservation has returned evidence {row['id']}"
             outcome = 'unknown retained; next request must remain quarantined'
         for event in events:
+            if 'request_raw_utf8' in event:
+                assert hashlib.sha256(event['request_raw_utf8'].encode()).hexdigest() == row['request_sha256']
+                assert json.loads(event['request_raw_utf8']) == event['request']
+            if 'response_raw_utf8' in event:
+                assert hashlib.sha256(event['response_raw_utf8'].encode()).hexdigest() == row['response_sha256']
+                assert json.loads(event['response_raw_utf8']) == event['response']
             if 'request_sha256' in event:
                 assert event['request_sha256'] == row['request_sha256']
             if 'response_sha256' in event:
@@ -139,8 +145,36 @@ def audit_campaign(ledger, wire):
     return {'requests': len(records), 'reserved_seconds': len(records) * 90,
             'observed_response_seconds': sum(row['elapsed'] or 0 for row in records),
             'unknown_requests': sum(row['status'] == 'reserved_unknown' for row in records),
-            'ledger_sha256': digest(ledger), 'wire_sha256': digest(wire), 'attempts': checked,
+            'ledger_file_sha256': digest(ledger), 'wire_sha256': digest(wire),
+            'records_sha256': hashlib.sha256(json.dumps(records, sort_keys=True).encode()).hexdigest(),
+            'attempts': checked,
             'scope': 'ledger/wire consistency; endpoint exclusivity and process termination require separate evidence'}
+
+
+def audit_self_test(folder):
+    ledger, wire = folder / 'ledger.sqlite', folder / 'wire.jsonl'
+    request = json.dumps({'model': 'llama3.2:latest'})
+    response = json.dumps({'eval_count': 2, 'prompt_eval_count': 3})
+    reqhash = hashlib.sha256(request.encode()).hexdigest()
+    resphash = hashlib.sha256(response.encode()).hexdigest()
+    with sqlite3.connect(ledger) as db:
+        db.execute('CREATE TABLE attempts(id INTEGER,scenario TEXT,package_sha TEXT,status TEXT,elapsed REAL,usage TEXT,request_sha256 TEXT,response_sha256 TEXT)')
+        db.execute('INSERT INTO attempts VALUES(1,?,?,?,?,?,?,?)',
+                   ('selftest', 'a' * 40, 'returned', .2,
+                    json.dumps({'eval_count': 2, 'prompt_eval_count': 3}), reqhash, resphash))
+    initial = {'reservation': 1, 'status': 'reserved_unknown', 'request': json.loads(request),
+               'request_raw_utf8': request, 'request_sha256': reqhash}
+    final = {**initial, 'status': 'returned', 'elapsed': .2, 'response': json.loads(response),
+             'response_raw_utf8': response, 'response_sha256': resphash}
+    wire.write_text(json.dumps(initial) + '\n' + json.dumps(final) + '\n')
+    assert audit_campaign(ledger, wire)['requests'] == 1
+    final['response_raw_utf8'] = '{}'
+    wire.write_text(json.dumps(initial) + '\n' + json.dumps(final) + '\n')
+    try:
+        audit_campaign(ledger, wire)
+    except AssertionError:
+        return
+    raise AssertionError('altered raw response was accepted')
 
 
 def self_test():
@@ -163,12 +197,14 @@ def self_test():
             assert not verify_a(case, destination)['allowed_changes_only']
         destination = root / 'B'
         prepare('B', destination)
+        audit_self_test(root)
         transition = revise_b(destination)
         assert transition['before_sha256'] != transition['after_sha256']
         assert all(verify_b_sources(destination)[k] for k in ('source_revision_2', 'independent_unchanged'))
     return {'self_test': 'PASS', 'real_model_calls': 0,
             'checks': ['both initial defects rejected', 'unmodified source rejected as correction',
                        'reference repairs accepted only by checker self-test', 'unauthorized changes rejected',
+                       'consistent ledger accepted and altered raw response rejected',
                        'revision transition observed', 'independent source unchanged']}
 
 
