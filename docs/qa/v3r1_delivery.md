@@ -81,6 +81,9 @@ et la ligne retournée. Les preuves privées complètes sont hors du dépôt dan
 - `nimble wave3_acceptance` avec Nim 2.4.2 : suites self-test, quickstart,
   réparation déterministe, révision, profils offline/standard et consommateurs
   vague 3 réussis. La recette mémoire installée est intégrée à cette tâche.
+- `nimble test` complet avec Nim 2.4.2 : exit 0; les contrats source, profils,
+  runtimes et suites Code Zero passent. `tests/wave3_verify.py self-test`
+  valide également le cas réservé de temporisation et son vérificateur externe.
 - Installation du paquet testé depuis le candidat Git complet; aucun `--path:src`
   pour le consommateur externe. Imports : `nimagent`, `nimagent/memory`,
   `nimagent/mcp`, `nimagent/delegation`; pour les outils de travail :
