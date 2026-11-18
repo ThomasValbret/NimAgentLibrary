@@ -107,16 +107,21 @@ def audit_campaign(ledger, wire):
     assert len(records) <= 40, 'campaign request cap exceeded'
     assert len(records) * 90 <= 3600, 'conservative time reservation cap exceeded'
     assert len({row['id'] for row in records}) == len(records)
+    unknown_ids = [row['id'] for row in records if row['status'] == 'reserved_unknown']
+    assert not unknown_ids or unknown_ids == [records[-1]['id']], 'reservation after unresolved unknown'
     checked = []
     for row in records:
         events = [event for event in lines if event.get('reservation') == row['id']]
         initial = [event for event in events if 'request' in event and event.get('status') == 'reserved_unknown']
         returned = [event for event in events if event.get('status') == 'returned']
         assert len(initial) == 1, f"missing/duplicate physical reservation evidence {row['id']}"
+        assert {'request_raw_utf8', 'request_sha256'} <= initial[0].keys(), 'raw request evidence required'
         assert initial[0]['request']['model'] == 'llama3.2:latest'
         assert row['status'] in ('reserved_unknown', 'returned')
         if row['status'] == 'returned':
             assert len(returned) == 1, f"missing/duplicate response {row['id']}"
+            assert {'response_raw_utf8', 'response_sha256'} <= returned[0].keys(), 'raw response evidence required'
+            assert lines.index(initial[0]) < lines.index(returned[0]), 'response predates reservation evidence'
             assert row['elapsed'] is not None and 0 <= row['elapsed'] <= 90
             assert abs(returned[0]['elapsed'] - row['elapsed']) < .001
             response = returned[0]['response']
@@ -173,8 +178,17 @@ def audit_self_test(folder):
     try:
         audit_campaign(ledger, wire)
     except AssertionError:
+        pass
+    else:
+        raise AssertionError('altered raw response was accepted')
+    final['response_raw_utf8'] = response
+    del final['response_sha256']
+    wire.write_text(json.dumps(initial) + '\n' + json.dumps(final) + '\n')
+    try:
+        audit_campaign(ledger, wire)
+    except AssertionError:
         return
-    raise AssertionError('altered raw response was accepted')
+    raise AssertionError('missing raw response hash was accepted')
 
 
 def self_test():
