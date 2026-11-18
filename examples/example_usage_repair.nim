@@ -23,7 +23,14 @@ let agent = newAgent(provider = provider, session = session,
   config = AgentConfig(enableTracing: false, maxSteps: 10,
     maxProviderSends: 10, maxProviderPosts: 10))
 let sources = newAutonomousContextStore()
-discard sources.putContextSource("request", paramStr(4))
+# An authorized host read seeds bounded evidence; subsequent actions are model choices.
+let initial = waitFor agent.dispatchToolCall(ToolCall(id: "seed-source", name: WorkReadToolName,
+  arguments: $(%*{"path": paramStr(2)})), paramStr(4), "seed-context")
+if initial.state != asCompleted: quit("Initial source read did not complete", 1)
+let evidence = parseJson(initial.rawOutput)
+if evidence["status"].getStr() != "ok" or evidence["truncated"].getBool():
+  quit("Source must fit the bounded seed read; select a smaller source or raise explicit host limits", 1)
+discard sources.putContextSource(paramStr(2), evidence["content"].getStr())
 agent.useContext(sources, maxContextTokens = 8192)
 let reply = agent.runSync(paramStr(4) & " Inspect sources with the tools. Use the revision from workRead for workEdit. " &
   "Run the approved verify command after editing. Report only observed results and remaining limits.")
