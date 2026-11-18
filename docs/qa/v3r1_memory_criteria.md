@@ -8,8 +8,10 @@ comptées comme des réussites de raisonnement.
 
 ## Cas de développement M-r1-resume
 
-- Cas réservé : valeur initiale `60`, valeur corrigée `45`, question sur la
-  limite courante d’articles admis par requête dans le corpus d’autorité.
+- Cas réservé distinct du constat de référence (taille de lot 12→7) : la source
+  d’autorité « disaster recovery service » passe de `Recovery objective: 60
+  seconds` à `Recovery objective: 45 seconds`; la question porte sur la durée
+  de l’objectif de reprise.
 - Le consommateur installé lit la source par MCP, fait enregistrer le premier
   constat par le modèle, puis s’arrête. Un processus distinct lit la nouvelle
   révision, demande à un enfant borné de la vérifier et demande au parent de
