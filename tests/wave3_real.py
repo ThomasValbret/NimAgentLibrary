@@ -330,7 +330,7 @@ def prepare_install(args):
     source.rename(args.workspace / 'install-source-retired')
     consumer = args.workspace / 'consumer'
     shutil.copytree(root / 'tests/consumers/wave3_real', consumer)
-    shutil.copy2(root / 'tests/consumers/wave2/source_server.py', consumer / 'source_server.py')
+    shutil.copy2(root / 'tests/consumers/wave3_real/source_server.py', consumer / 'source_server.py')
     compiled = []
     for name in ['smoke', 'repair', 'revision']:
         compiled.append(command(['nim', 'c', '--hints:off', f'--nimblePath:{packages / "pkgs2"}',
@@ -414,6 +414,8 @@ def run_campaign(args):
                 binary, mode = 'revision', scenario
             record = command([args.workspace / 'consumer' / binary, mode, work, report], cwd=args.workspace / 'consumer', env=env, timeout=780, allow_failure=True)
             record['scenario'] = scenario
+            record['consumer_source_sha256'] = hashlib.sha256((args.workspace / 'consumer' / (binary + '.nim')).read_bytes()).hexdigest()
+            record['consumer_binary_sha256'] = hashlib.sha256((args.workspace / 'consumer' / binary).read_bytes()).hexdigest()
             record['model_receipt'] = json.loads(report.read_text()) if report.exists() else None
             if scenario.startswith('A-'):
                 record['independent_verification'] = command(['python3', args.verifier, 'verify-a', '--case', scenario, '--root', work], allow_failure=True)
@@ -435,6 +437,9 @@ def run_campaign(args):
     finally:
         server.shutdown(); server.server_close(); thread.join(3)
         owned.stop()
+        import shutil
+        if (args.workspace / 'B').exists():
+            shutil.copytree(args.workspace / 'B', series_dir / 'B-state')
         proof['owned_group_stopped_confirmed'] = owned.stopped
         proof['attempts'] = gate.records()
         proof['attempt_count'] = len(proof['attempts'])
