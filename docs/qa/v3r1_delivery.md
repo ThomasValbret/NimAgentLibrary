@@ -100,5 +100,4 @@ Les changements de correction/recette sont dans
 sans lignes de contexte vides afin de rester propre sous `git diff --check`;
 sa réapplication a été vérifiée avec `git apply --check --unidiff-zero` sur
 une archive isolée du SHA de base).
-L’intégration PR/main et l’état final CI seront ajoutés après passage des
-contrôles combinés.
+PR #15 a été fusionnée normalement en `4703a83546a5a96b0a79964c393c94292a21ab04` depuis la tête revue `fa8e05cccb39cd2af9d9d78f0b866cb9a897b622`; la CI PR `44327170623` a réussi. La CI exacte de main `44339900527` était en cours lors de cette mise à jour et est suivie dans l’issue #10; aucune réussite de CI main n’est revendiquée avant sa clôture.
