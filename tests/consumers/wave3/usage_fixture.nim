@@ -16,6 +16,8 @@ method generate(p: UsageFixture, messages: seq[Message], toolsSchema: JsonNode,
   for message in messages: p.captured.add(message.content & "\n")
   let usage = TokenUsage(totalTokens: 2, isReported: true)
   if p.mode != "repair":
+    doAssert toolsSchema == nil or toolsSchema.len == 0,
+      "completed host MCP read must not leave disconnected tools available to the model"
     let answer = if p.mode == "observe": "Retention is 30 days [authority]." else: "Retention is 7 days [authority]; previous 30 days is superseded."
     doAssert (if p.mode == "observe": "retention_days = 30" else: "retention_days = 7") in p.captured
     return assistantMsg(answer, usage = usage)

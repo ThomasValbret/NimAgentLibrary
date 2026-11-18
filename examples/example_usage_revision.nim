@@ -43,6 +43,8 @@ proc main() =
   finally:
     if not (waitFor client.close()).stopped:
       raise newException(IOError, "MCP process stop is unconfirmed")
+  # Reading is complete: the model must not be offered a disconnected server.
+  parent.tools = newToolRegistry()
   let old = notes.readMemory(scope, "finding")
   let source = notes.observeMemorySource(scope, "authority", observed, producerActionId = observationAction)
   let context = newAutonomousContextStore()
