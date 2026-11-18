@@ -368,6 +368,7 @@ def run_campaign(args):
 
     proof = local_proof(args.models)
     proof.update(metadata)
+    proof['execution_harness_sha'] = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
     proof['stages'] = []
     proof['wire_file'] = str(args.data / 'wire.jsonl')
     proof['ledger_file'] = str(gate.path)
@@ -411,7 +412,7 @@ def run_campaign(args):
                     command(['python3', args.verifier, 'prepare', '--case', 'B', '--root', work])
                 elif scenario == 'B-resume':
                     command(['python3', args.verifier, 'revise-b', '--root', work])
-                elif not (series_dir / 'B-resume.json').exists():
+                elif not (series_dir / 'B-resume.json').exists() or 'child' not in json.loads((series_dir / 'B-resume.json').read_text()):
                     proof['stages'].append({'scenario': scenario, 'status': 'not_executed', 'reason': 'no_resume_receipt'})
                     continue
                 binary, mode = 'revision', scenario

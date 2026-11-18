@@ -10,6 +10,9 @@ proc cardJson(card: MemoryCard): JsonNode =
     "sourceUri": card.sourceUri, "provenance": card.provenance}
 block:
   let memory = openMemory(root / "knowledge", @[project, independent])
+  if mode == "B-resume" and memory.readMemory(project, "finding").isNone:
+    save(%*{"mode": mode, "status": "not_executed", "reason": "seed_finding_absent", "pid": getCurrentProcessId()})
+    quit(0)
   let sessionId = if mode == "B-seed": "wave3-first" else: "wave3-second"
   let backend = newFileStorageBackend(root / "sessions", sessionId, syncPolicy = sspFsync)
   defer: backend.close()
@@ -43,7 +46,8 @@ block:
     if mode == "B-seed":
       let private = sessionMemoryScope("wave3-first")
       let privateMemory = openMemory(root / "knowledge", @[private])
-      discard privateMemory.createMemory(private, "private", "PRIVATE_FIRST_SESSION_CANARY", @[])
+      let privateSource = privateMemory.observeMemorySource(private, "private-canary", "PRIVATE_FIRST_SESSION_CANARY")
+      discard privateMemory.createMemory(private, "private", "PRIVATE_FIRST_SESSION_CANARY", @[memoryDependency(privateSource)])
       let recovery = memory.observeMemorySource(independent, "corpus/recovery.txt", readFile(root / "corpus/recovery.txt"))
       discard memory.createMemory(independent, "recovery", readFile(root / "corpus/recovery.txt"), @[memoryDependency(recovery)])
       let sources = newAutonomousContextStore(backend, session.sessionId)
