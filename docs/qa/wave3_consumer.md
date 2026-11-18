@@ -8,40 +8,71 @@ Aucune étude avec des développeurs humains n'a été réalisée.
 
 ## Révision, installation et résultats
 
-Paquet installé figé : `4db9b59cb048f2047b419a91634a3dd0c1e494e5` (branche auteur
+Paquet installé figé après corrections : `3ea6cdfa2399dde6ec4d7a3185fa03c575ebb339` (branche auteur
 `wave3/usability`, base `74c8336fe51fdcd8b5443b1694d9ed21c19283d7`).
 Les exemples et fixtures sont pris dans ce même snapshot. Le checkout d'installation
 est déplacé avant compilation dans un projet extérieur, avec Nimble et caches
 isolés. Aucun import interne, `--path:src` ou `config.nims` du checkout consommé.
 Les listes de modules et sorties sont dans le
-[relevé machine expurgé](wave3_consumer_evidence.json), conservé hors `build/`.
+[nouveau relevé machine expurgé](wave3_consumer_requalified_evidence.json), conservé hors `build/`.
 
 Commande de répétition depuis la source qualifiée, avec Nim >=2.4 sur PATH et
 TMPDIR extérieur au checkout :
 
 ```bash
-python3 tests/wave3_acceptance.py --revision 4db9b59cb048f2047b419a91634a3dd0c1e494e5
+python3 tests/wave3_acceptance.py --revision 3ea6cdfa2399dde6ec4d7a3185fa03c575ebb339
 ```
 
 **6/6 exécutions installées passent**, soit trois programmes dans deux profils.
 Les branches réelles Ollama des deux exemples sont également compilées, sans
 être exécutées par U. Nombre de requêtes modèle émises par U : **zéro**.
 
-| Programme | Profil | Imports SDK | Modules SDK analysés | Compilation | Première exécution fixture utile |
+| Programme | Profil | Imports SDK | Modules SDK analysés | Compilation principale | Scénario fixture vérifié |
 |---|---|---:|---:|---:|---:|
-| quickstart | offline | 1 | 37 | 3.928 s | 0.002 s |
-| repair | offline | 2 | 45 | 4.314 s | 0.223 s |
-| revision | offline | 4 | 44 | 4.452 s | 2.697 s |
-| quickstart | standard | 1 | 56 | 5.182 s | 0.004 s |
-| repair | standard | 2 | 64 | 6.144 s | 0.223 s |
-| revision | standard | 4 | 63 | 5.938 s | 2.782 s |
+| quickstart | offline | 1 | 37 | 4.012 s | 0.003 s |
+| repair | offline | 2 | 45 | 4.109 s | 0.314 s |
+| revision | offline | 4 | 44 | 5.076 s | 2.611 s |
+| quickstart | standard | 1 | 56 | 5.612 s | 0.005 s |
+| repair | standard | 2 | 64 | 6.023 s | 0.245 s |
+| revision | standard | 4 | 63 | 6.109 s | 3.115 s |
 
 Le nombre de modules analysés n'est pas un poids binaire ni un coût d'inférence.
-Installation Nimble : **0.999 s** ; copie/configuration des exemples :
+Installation Nimble : **1.222 s** ; copie/configuration des exemples :
 **0.001 s**. Nim2.4/GCC/Python étaient déjà disponibles ; leur
 préparation n'est pas mesurée. Aucun modèle n'est utilisé/préparé par cette recette.
-Le temps de reprise comprend les deux processus et le readback indépendant.
+Le temps du scénario comprend la préparation locale ; pour B, les deux processus,
+la compilation du readback indépendant et son exécution. Il ne mesure pas une
+latence de modèle ni un temps de première utilisation humaine.
 Ces temps locaux de fixture ne prédisent pas les latences d'un modèle réel.
+
+## Deux défauts d'usage corrigés après les essais réels
+
+R a observé qu'une phase de constat pouvait encore proposer un outil MCP alors
+que son serveur avait été fermé. Le correctif `2e0ad4d` vide explicitement le
+registre après la fermeture confirmée, avant toute inférence de constat. La
+fixture exige alors un schéma d'outils vide. La sonde utilisant l'ancien exemple
+`4db9b59` et cette nouvelle assertion échoue effectivement ; aucune inférence
+réelle n'est nécessaire pour reproduire ce défaut de disponibilité des outils.
+Les six exécutions installées et deux compilations réelles réussies sur le SHA
+intermédiaire `2e0ad4dc265e4b68c4e1b26d0f8fe360c65820c3` restent dans
+[leur reçu distinct](wave3_consumer_mcp_closed_evidence.json).
+
+Le coordinateur a ensuite relevé que le plafond partagé de démarrages d'outils
+était installé seulement après la lecture MCP dans le mode verify, et absent du
+mode observe. Le correctif `3ea6cdf` construit le contrôleur avant tout dispatch.
+La sonde pré-dispatch instrumentée exige le même quota présent et encore à zéro :
+l'ancien exemple `2e0ad4d` échoue, le nouveau passe. Après la vraie lecture MCP,
+le compteur vaut1 ; il reste1 après la conclusion et après l'enfant sans outils.
+Le runner contrôle ces valeurs dans les deux processus.
+
+La nouvelle série ci-dessus réinstalle le SHA corrigé exact, réussit **6/6**
+exécutions et **2/2** compilations des branches réelles, toujours sans inférence.
+Les preuves initiales `4db9b59` restent intactes dans
+[leur JSON d'origine](wave3_consumer_evidence.json) ; aucun résultat ancien n'est
+réattribué au nouveau code. Le nouveau JSON conserve les deux sondes ciblées et
+leurs révisions. R a relu et approuvé les deux correctifs ; ce sont des usages
+raccordés aux API publiques existantes, sans modification du SDK ni de réponse
+attendue ou du prompt pour masquer une erreur du modèle.
 
 ## API et prérequis
 
@@ -95,7 +126,8 @@ Un premier essai `6dcc134` a échoué avant installation/exécution sur une
 indentation Python du banc ; correction ciblée `1026078`. Cette révision a ensuite
 réussi les six exécutions et deux compilations réelles. Le correctif d'exemple
 `4db9b59` ajoute une fermeture MCP sur échec de lecture ; la recette complète a
-été répétée avec succès sur son SHA exact ci-dessus. Aucun de ces essais n'a
+été répétée avec succès sur son SHA exact historique. Les nouvelles corrections
+et séries sont consignées séparément dans la section dédiée ci-dessus. Aucun de ces essais n'a
 consommé une requête modèle.
 
 U a relu les critères/verificateurs Q et le raccordement documentaire commun,

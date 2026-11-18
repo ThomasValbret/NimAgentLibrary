@@ -310,8 +310,10 @@ printf 'retention_days = 7\n' > "$WORK_ROOT/authority.txt"
 ```
 
 The host deterministically reads the granted source through MCP, records its
-provenance and chooses to launch one read-only child. The model supplies the
-finding and the revised text. The child receives only the current authority and
+provenance and chooses to launch one read-only child. Shared operation quotas are
+installed before the MCP read. After the read is confirmed and its server closed,
+the registry is cleared so the model cannot select a disconnected tool. The
+model supplies the finding and the revised text. The child receives only the current authority and
 previous finding under a bounded context; the old parent conversation is not
 copied. The expected factual transition is 30 to 7 days, with a new memory
 revision and the old revision retained. The program prints the child's session
