@@ -16,11 +16,31 @@ proc main() =
   let notes = openMemory(state / "memory", @[scope])
   let backend = newFileStorageBackend(state / "sessions", mode, syncPolicy = sspFsync)
   defer: backend.close()
+  var provider: LLMProvider
   when defined(usageFixture):
-    let provider = usageProvider(mode)
+    provider = usageProvider(mode)
   else:
-    let provider = newOllamaProvider(baseUrl = "http://127.0.0.1:11434",
-      model = getEnv("NIMAGENT_LOCAL_MODEL", "llama3.2"), temperature = 0)
+    # Full revision journeys: NIMAGENT_CAMPAIGN_PROVIDER=openai|api. Local is opt-in only.
+    let campaign = getEnv("NIMAGENT_CAMPAIGN_PROVIDER", "local").strip().toLowerAscii()
+    case campaign
+    of "openai", "api", "openrouter":
+      when NimAgentWithOpenAI:
+        let key = getEnv("OPENAI_API_KEY").strip()
+        if key.len == 0: quit("API revision requires OPENAI_API_KEY; refusing local fallback", 2)
+        provider = newOpenAIProvider(apiKey = key,
+          model = getEnv("NIMAGENT_API_MODEL", "gpt-4o-mini"),
+          baseUrl = getEnv("OPENAI_BASE_URL", getEnv("OPENROUTER_BASE_URL", "https://api.openai.com/v1")),
+          lockProvider = true, lockModel = true)
+      else:
+        quit("API revision requires -d:nimagentProfile=openai|standard|cli", 2)
+    of "", "local", "ollama":
+      when NimAgentWithOllama:
+        provider = newOllamaProvider(baseUrl = "http://127.0.0.1:11434",
+          model = getEnv("NIMAGENT_LOCAL_MODEL", "llama3.2"), temperature = 0)
+      else:
+        quit("local revision recipe requires -d:nimagentProfile=ollama|standard|cli", 2)
+    else:
+      quit("unsupported NIMAGENT_CAMPAIGN_PROVIDER=" & campaign, 2)
   provider.options.maxRetries = 0
   provider.options.timeoutMs = 180_000
   provider.options.maxTokens = some(256)

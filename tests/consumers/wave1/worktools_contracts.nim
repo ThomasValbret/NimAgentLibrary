@@ -77,6 +77,8 @@ proc main() =
   let search = invoke(WorkSearchToolName, %*{"query": "TARGET_VALUE"})
   doAssert search["hitCount"].getInt() <= limits.maxSearchResults
   doAssert search["snippetBytes"].getInt() <= limits.maxReadBytes
+  doAssert search.hasKey("examinedPaths") and search["examinedPaths"].kind == JArray
+  doAssert search["examinedPaths"].len >= 1
 
   writeFile(fixture.repo / "note.txt", "intro\nTARGET_VALUE: 42\nlast\n")
   let stale = invoke(WorkEditToolName, %*{"path": "note.txt", "expectedRevision": first["revision"],

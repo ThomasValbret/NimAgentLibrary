@@ -261,12 +261,15 @@ Python stdio server is a small read-only fixture for **MCP 2025-06-18**, not an
 extra Nim dependency. The independently versioned server used in wave 2 remains
 a separate [interop recipe](mcp_local.md).
 
-The examples explicitly connect to `http://127.0.0.1:11434` and use an already
-installed local `llama3.2`, or `NIMAGENT_LOCAL_MODEL`. They never download weights
-or select a cloud fallback. Check that this server actually serves local weights;
-a loopback address alone does not establish that. There is no implicit request
-allowance: each launch can send local model requests. The qualification campaign
-uses its own durable guard; these examples do not claim a monetary ceiling.
+By default these examples use a local Ollama recipe (`http://127.0.0.1:11434`,
+`llama3.2` or `NIMAGENT_LOCAL_MODEL`) for calibrated local demonstration. For a
+full journey against the intended API model, compile with an OpenAI-capable
+profile and set `NIMAGENT_CAMPAIGN_PROVIDER=openai` (or `api`/`openrouter`) plus
+`OPENAI_API_KEY`, `NIMAGENT_API_MODEL`, and optional `OPENAI_BASE_URL` /
+`OPENROUTER_BASE_URL`. An unavailable API does **not** fall back to a local model.
+They never download weights. There is no implicit request allowance: each launch
+can send model requests. The qualification campaign uses its own durable guard;
+these examples do not claim a monetary ceiling.
 
 A disposable repair workspace can be prepared without exposing its verifier as a
 modifiable source:
@@ -326,7 +329,8 @@ knowledge; provenance records origin, not truth.
 
 | Diagnostic | Action |
 | --- | --- |
-| `connection refused` / provider timeout | Check the loopback service, loaded local model and cold-start allowance. Do not silently switch provider or download a model. |
+| `connection refused` / provider timeout | Check the intended provider (API key/base URL, or local loopback + loaded weights). Do not silently switch provider, download a model, or fall back from API to local. |
+| `API ... refusing local fallback` | Set `OPENAI_API_KEY` / `NIMAGENT_API_MODEL` for `NIMAGENT_CAMPAIGN_PROVIDER=openai`, or choose an explicit local campaign only for calibrated local recipes. |
 | `stale_revision` | Re-read the source or memory, inspect the competing change, then explicitly decide whether to retry. |
 | Work command denied / dirty checkout | Use a dedicated Git checkout with only allowed tracked changes; keep verifier, state, caches and generated files outside it. |
 | MCP tool error / unconfirmed stop | Inspect transport/tool outcome separately; do not treat it as a finding or retry an unknown effect. |

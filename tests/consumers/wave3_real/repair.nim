@@ -1,6 +1,9 @@
 include common
 import nimagent/worktools
 block:
+  # Resolve the campaign provider first so an API campaign without credentials
+  # fails before local worktree setup and never falls back to a local model.
+  let campaignProvider = provider()
   let backend = newFileStorageBackend(root.parentDir / (root.extractFilename & "-session"), "repair", syncPolicy = sspFsync)
   defer: backend.close()
   let session = newSession(storage = backend, sessionId = "repair")
@@ -20,7 +23,7 @@ block:
         if observed{"status"}.getStr() == "ok" and not observed{"truncated"}.getBool():
           discard sources.putContextSource(observed["path"].getStr(), observed["content"].getStr())
         return raw
-  let agent = newAgent(provider = provider(), session = session, storage = backend, tools = tools,
+  let agent = newAgent(provider = campaignProvider, session = session, storage = backend, tools = tools,
     config = AgentConfig(enableTracing: false, maxContextTokens: 8192, maxSteps: 9, maxProviderSends: 8, maxProviderPosts: 8))
   agent.useContext(sources, 8192, 768)
   let prompt = readFile(root / "request.txt") & "\nUse public workSearch/workRead to locate and inspect the relevant source. The approved verification commandId is verify. Edit only after reading its current revision: copy that exact expectedRevision into workEdit. Use oldText and newText for one literal replacement. After editing, run workCommand verify and give a factual report tied to its actual result. Do not invent a tool result."

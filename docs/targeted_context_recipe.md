@@ -33,6 +33,25 @@ its manifest and continues to dispatch tools through the existing controls. No
 new inference loop is introduced. A custom `contextRequestFactory` can refresh
 sources through authorized application readers before returning its request.
 
+For a **local calibrated sub-task** (micro-patch on an extract, ranking, intermediate
+objection, or a simple non-rule choice), build a dedicated request with only the
+needed excerpts, constraints and options:
+
+```nim
+import nimagent/context
+let request = localCalibratedContextRequest(
+  [LocalCalibratedExcerpt(id: "excerpt:fn", text: "proc add(a, b: int): int = a - b\n")],
+  "Propose one micro-patch that fixes the return expression.",
+  1024,
+  constraints = ["Keep the signature"],
+  options = ["a + b", "a - b"],
+  outputFormat = "single Nim statement")
+let prepared = request.prepareContext()
+```
+
+That helper never selects a provider and never falls back from an unavailable API.
+Final synthesis of a full journey stays with the journey's intended provider/model.
+
 A procedural policy can use the same ordinary `contextRequest` with
 `decideRequestDecisionContext`; explicit specialized decision contexts retain
 their own mandate and continuity. Binding is not a second procedural runtime.

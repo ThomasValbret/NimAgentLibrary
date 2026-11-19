@@ -1,5 +1,5 @@
 ## Acceptance of reusable work tools through the shared dispatch, without Code Zero apps.
-import std/[os, strutils, json, options, unittest, osproc]
+import std/[os, strutils, json, options, unittest, osproc, sequtils]
 import nimagent
 import nimagent/worktools
 
@@ -79,6 +79,7 @@ for tool in tools:
   if tool.name == WorkSearchToolName:
     check "literal substring" in tool.description
     check "host policy" in tool.description
+    check "examinedPaths" in tool.description
 let agent = newAgent(offline = true, session = session, tools = tools,
   config = AgentConfig(enableTracing: false))
 
@@ -107,6 +108,14 @@ suite "Reusable working tools, public namespace and shared dispatch":
     check hits["truncated"].getBool()
     check hits["snippetBytes"].getInt() <= limits.maxReadBytes
     check hits["hits"][0]["revision"] == read["revision"]
+    check hits.hasKey("examinedPaths")
+    check hits["examinedPaths"].kind == JArray
+    check hits["examinedPaths"].len >= 1
+    check hits["examinedPaths"].len == hits["filesExamined"].getInt() - hits["filesSkipped"].getInt()
+    let miss = invoke(WorkSearchToolName, %*{"query": "NO_SUCH_LITERAL_IN_FIXTURE_ZZZ"})
+    check miss["hitCount"].getInt() == 0
+    check miss["examinedPaths"].len >= 1
+    check "sample.txt" in miss["examinedPaths"].mapIt(it.getStr())
     let modelLimitOverride = waitFor agent.dispatchToolCall(
       ToolCall(id: "F1-search-limit", name: WorkSearchToolName,
         arguments: $(%*{"query": "NEEDLE", "maxResults": 1})),
