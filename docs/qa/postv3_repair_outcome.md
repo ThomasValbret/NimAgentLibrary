@@ -94,4 +94,10 @@ bash scripts/qa/amain_direct_capture.sh
 Exit non nul si binaire échoue, `RepairStop` ≠ `verified`, ou verify indépendant
 refuse le worktree. Pas d’appel API requis pour les régressions déterministes.
 
+Capture privée : JSONL en mode `0600`. Masquage (`examples/capture_scrub.nim`,
+`scrubCaptureBody`) : lignes `Authorization` (casse indifférente, ligne entière)
+et préfixes `sk-*` jusqu’au délimiteur ; la recherche reprend après chaque portion
+traitée. Autres formes de secret non couvertes. Régression :
+`tests/test_capture_scrub.nim` (données factices uniquement).
+
 Cas historique label/URI V3-R1 : toujours **non rejoué**.
