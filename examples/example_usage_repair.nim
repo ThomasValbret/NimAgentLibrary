@@ -1,9 +1,11 @@
 ## Installed consumer: repair a disposable Git checkout with public tools.
+## Full journey: explicit OpenAI-compatible API only (see journey_api_provider.nim).
 ## args: REPO EDITABLE_RELATIVE_PATH OUTSIDE_VERIFIER_PY REQUEST
-import std/[os, options, strutils]
+import std/[os, options]
 import nimagent
 import nimagent/worktools
 when defined(usageFixture): import ./usage_fixture
+else: import ./journey_api_provider
 
 if paramCount() != 4:
   quit("usage: repair REPO EDITABLE_RELATIVE_PATH OUTSIDE_VERIFIER_PY REQUEST", 2)
@@ -12,28 +14,7 @@ var provider: LLMProvider
 when defined(usageFixture):
   provider = usageProvider("repair") # Explicit deterministic acceptance fixture.
 else:
-  # Full repair journeys: set NIMAGENT_CAMPAIGN_PROVIDER=openai|api with key+model.
-  # Local/ollama remains opt-in for calibrated local recipes only; never an API fallback.
-  let campaign = getEnv("NIMAGENT_CAMPAIGN_PROVIDER", "local").strip().toLowerAscii()
-  case campaign
-  of "openai", "api", "openrouter":
-    when NimAgentWithOpenAI:
-      let key = getEnv("OPENAI_API_KEY").strip()
-      if key.len == 0: quit("API repair requires OPENAI_API_KEY; refusing local fallback", 2)
-      provider = newOpenAIProvider(apiKey = key,
-        model = getEnv("NIMAGENT_API_MODEL", "gpt-4o-mini"),
-        baseUrl = getEnv("OPENAI_BASE_URL", getEnv("OPENROUTER_BASE_URL", "https://api.openai.com/v1")),
-        lockProvider = true, lockModel = true)
-    else:
-      quit("API repair requires -d:nimagentProfile=openai|standard|cli", 2)
-  of "", "local", "ollama":
-    when NimAgentWithOllama:
-      provider = newOllamaProvider(baseUrl = "http://127.0.0.1:11434",
-        model = getEnv("NIMAGENT_LOCAL_MODEL", "llama3.2"), temperature = 0)
-    else:
-      quit("local repair recipe requires -d:nimagentProfile=ollama|standard|cli", 2)
-  else:
-    quit("unsupported NIMAGENT_CAMPAIGN_PROVIDER=" & campaign, 2)
+  provider = requireApiJourneyProvider("repair")
 provider.options.maxRetries = 0
 provider.options.timeoutMs = 180_000
 provider.options.maxTokens = some(384)

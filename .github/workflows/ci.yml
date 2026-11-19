@@ -5,10 +5,13 @@ on:
     branches: [main]
   pull_request:
     branches: [main, feat/sdk-simple-api, feat/sdk-tool-async-meta]
+  workflow_dispatch:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Pin the image label explicitly. Failures with runner_id=0 / empty steps are
+    # GitHub runner-assignment issues (seen on main after #16), not missing steps.
+    runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
       matrix:

@@ -333,7 +333,9 @@ def prepare_install(args):
     shutil.copy2(root / 'tests/consumers/wave3_real/source_server.py', consumer / 'source_server.py')
     compiled = []
     for name in ['smoke', 'repair', 'revision', 'comparison']:
-        compiled.append(command(['nim', 'c', '--hints:off', f'--nimblePath:{packages / "pkgs2"}',
+        # Full journeys require an OpenAI-capable profile; runtime still demands API env.
+        compiled.append(command(['nim', 'c', '--hints:off', '-d:ssl', '-d:nimagentProfile=openai',
+            f'--nimblePath:{packages / "pkgs2"}',
             f'--nimcache:{args.workspace / ("cache-" + name)}', f'-o:{consumer / name}', name + '.nim'], cwd=consumer, env=env))
     metadata = {'package_sha': package_sha, 'harness_sha': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(),
         'criteria_sha': args.criteria_sha, 'criteria_initial_sha': 'b9e1f07c207ecb95990f2c7675e5f186e0db250e', 'install': install, 'compile': compiled,
@@ -347,6 +349,14 @@ def prepare_install(args):
 
 
 def run_campaign(args):
+    # Full journeys refuse Ollama at the consumer. Historical local series may be
+    # replayed only with an explicit archive flag; new qualification uses API env.
+    if os.environ.get('NIMAGENT_ALLOW_HISTORICAL_OLLAMA') != '1':
+        raise SystemExit(
+            'wave3_real --run-local is frozen for historical llama3.2 archives. '
+            'Full journeys require NIMAGENT_CAMPAIGN_PROVIDER=openai|api with '
+            'OPENAI_API_KEY and NIMAGENT_API_MODEL (OpenRouter out of campaign). '
+            'Set NIMAGENT_ALLOW_HISTORICAL_OLLAMA=1 only to replay archived local series.')
     root = Path(__file__).resolve().parents[1]
     metadata = json.loads((args.workspace / 'installation.json').read_text())
     assert metadata['package_sha'] == args.revision and metadata['criteria_sha'] == args.criteria_sha
