@@ -55,14 +55,21 @@ export OPENAI_API_KEY="$(cat "$KEY_FILE")"
 export NIMAGENT_CAMPAIGN_PROVIDER=openai
 export NIMAGENT_API_MODEL="${NIMAGENT_API_MODEL:-gpt-4o-mini}"
 export OPENAI_BASE_URL="${OPENAI_BASE_URL:-https://api.openai.com/v1}"
-export NIMAGENT_API_TEMPERATURE="${NIMAGENT_API_TEMPERATURE:-0}"
+# Temperature: omit unless NIMAGENT_API_TEMPERATURE is set (empty = provider default).
+if [[ -n "${NIMAGENT_API_TEMPERATURE:-}" ]]; then
+  export NIMAGENT_API_TEMPERATURE
+  TEMP_META="$NIMAGENT_API_TEMPERATURE"
+else
+  unset NIMAGENT_API_TEMPERATURE || true
+  TEMP_META="(unset)"
+fi
 export NIMAGENT_API_MAX_TOKENS="${NIMAGENT_API_MAX_TOKENS:-4096}"
 export NIMAGENT_API_MAX_POSTS="${NIMAGENT_API_MAX_POSTS:-8}"
 export NIMAGENT_CAPTURE_EXCHANGES="$OUT/exchanges.jsonl"
 : >"$NIMAGENT_CAPTURE_EXCHANGES"
 
 REQUEST="$(cat "$WS/request.txt")"
-echo "{\"package_sha\":\"$PACKAGE_SHA\",\"model\":\"$NIMAGENT_API_MODEL\",\"base_url\":\"$OPENAI_BASE_URL\",\"temperature\":\"$NIMAGENT_API_TEMPERATURE\",\"transport\":\"https-direct\"}" \
+echo "{\"package_sha\":\"$PACKAGE_SHA\",\"model\":\"$NIMAGENT_API_MODEL\",\"base_url\":\"$OPENAI_BASE_URL\",\"temperature\":\"$TEMP_META\",\"transport\":\"https-direct\"}" \
   >"$OUT/meta.json"
 
 set +e
