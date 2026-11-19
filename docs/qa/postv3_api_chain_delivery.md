@@ -83,6 +83,13 @@ Settings → Billing → Actions minutes, et Actions → Runners ; relancer le w
 (`workflow_dispatch` ou nouveau push) dès qu’un runner `ubuntu-22.04` est
 disponible. Fusion structurelle dès CI verte ; qualification API séparée.
 
+## SHA candidat et contrôles locaux
+
+- SHA : `bdfe52bee99d23f96f7963694d221cc3b1b38073`
+- `tests/postv3_api_provider_acceptance.py` : 12/12 cas, 0 appel réseau/modèle
+- `tests/wave3_acceptance.py` : 6/6 fixtures + compile-only openai repair/revision
+- `tests/test_work_tools.nim` : examinedPaths OK
+
 ## Appels et coûts
 
 Nouveaux essais payants : **0**. Inférences Ollama ajoutées : **0**.
