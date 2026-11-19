@@ -78,6 +78,9 @@ export procedure
 import nimagent/core/task_runtime
 export task_runtime
 
+import nimagent/core/goal
+export goal
+
 when NimAgentProfile == "standard":
   import nimagent/procedures/service_diagnostic
   export service_diagnostic

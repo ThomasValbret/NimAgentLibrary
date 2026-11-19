@@ -30,10 +30,11 @@ import ./core/execution
 import ./core/security
 import ./core/procedure
 import ./core/task_runtime
+import ./core/goal
 
 export messages, base, backend, artifacts, session, basic_memory
 export compaction, evidence, store_contract, builder, task_assembler, registry, journal, trace
-export config, runtime, execution, security, procedure, task_runtime
+export config, runtime, execution, security, procedure, task_runtime, goal
 
 when NimAgentWithWorkspace:
   import ./core/workspace

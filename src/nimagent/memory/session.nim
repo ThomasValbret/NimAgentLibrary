@@ -269,14 +269,19 @@ proc hasWorkingMemoryState*(wm: WorkingMemory): bool =
   if wm.goal.strip().len > 0 or wm.constraints.len > 0 or wm.decisions.len > 0 or wm.openQuestions.len > 0:
     return true
   for key, value in wm.structuredFacts:
-    if key != "_nimagent.providerBudgets": return true
-    try:
-      let budget = parseJson(value)
-      for kind in ["posts", "inferences"]:
-        if budget{kind}{"reservedIds"}.kind == JArray and budget[kind]["reservedIds"].len > 0:
-          return true
-    except CatchableError:
-      return true # Unknown ledger must never be treated as a fresh empty session.
+    if key == "_nimagent.providerBudgets":
+      try:
+        let budget = parseJson(value)
+        for kind in ["posts", "inferences"]:
+          if budget{kind}{"reservedIds"}.kind == JArray and budget[kind]["reservedIds"].len > 0:
+            return true
+      except CatchableError:
+        return true # Unknown ledger must never be treated as a fresh empty session.
+    elif key.startsWith("_nimagent."):
+      if value.strip().len > 0:
+        return true
+    else:
+      return true
   false
 
 proc hasSessionState*(s: Session): bool =
@@ -561,7 +566,7 @@ proc formatWorkingMemoryBlock*(wm: WorkingMemory): string =
   if wm.structuredFacts.len > 0:
     var lines = @["Exact Facts & Identifiers:"]
     for k, v in wm.structuredFacts.pairs:
-      if k == "_nimagent.providerBudgets": continue
+      if k.startsWith("_nimagent."): continue
       lines.add("- " & k & ": " & v)
     if lines.len > 1: sections.add(lines.join("\n"))
   if wm.decisions.len > 0:
