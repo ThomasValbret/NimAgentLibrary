@@ -58,6 +58,12 @@ Correctifs parcours : `RepairStop` + capture `NIMAGENT_CAPTURE_EXCHANGES` ;
 `NIMAGENT_API_MAX_TOKENS` défaut 4096 (ne guérit pas le runaway à temp 0) ;
 `NIMAGENT_API_TEMPERATURE` opt-in seulement (pas de 0 implicite).
 
+**HTTPS direct, température absente** (paquet `83dd603…`, même script) :
+`RepairStop kind=verified`, edit+verify indépendant OK, 4 POST, ≈ 0,001 EUR.
+Preuve : `R/amain-direct-capture-unset-temp-pass/`. Le proxy n’est donc pas
+nécessaire au succès ; la divergence initiale est expliquée par la trajectoire
+modèle (temp 0 → JSON `workEdit` invalide / length).
+
 ## 3. Variante réservée A-r1
 
 Chaîne SDK exécutée (`workRead` → `verify` fail → `workEdit` formule `//2` →

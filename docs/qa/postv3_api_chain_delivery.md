@@ -129,6 +129,12 @@ protections du dépôt ; pas de nouvelle campagne API pour cette clôture.
 - `tests/wave3_acceptance.py` : 6/6 fixtures + compile-only openai repair/revision
 - `tests/test_work_tools.nim` : examinedPaths OK
 
+## Suite post-fusion (réparation observable)
+
+Voir [postv3_repair_outcome.md](postv3_repair_outcome.md) : cause `rsPartial` =
+`finish_reason=length` sur `workEdit` mal formé à `temperature=0` ; HTTPS direct
+sans température figée → `RepairStop kind=verified`. PR `postv3/repair-outcome`.
+
 ## Appels et coûts
 
 Essais payants OpenAI : **12 POST journalisés**, ≈ **0,003 EUR** estimés.
