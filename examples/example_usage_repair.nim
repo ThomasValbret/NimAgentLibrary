@@ -1,11 +1,39 @@
 ## Installed consumer: repair a disposable Git checkout with public tools.
 ## Full journey: explicit OpenAI-compatible API only (see journey_api_provider.nim).
 ## args: REPO EDITABLE_RELATIVE_PATH OUTSIDE_VERIFIER_PY REQUEST
+##
+## Opt-in wire capture: set NIMAGENT_CAPTURE_EXCHANGES to a JSONL path. Bodies are
+## scrubbed of Authorization Bearer and sk-* material before append.
 import std/[os, options, strutils]
 import nimagent
 import nimagent/worktools
 when defined(usageFixture): import ./usage_fixture
 else: import ./journey_api_provider
+import ./repair_stop_report
+
+proc scrubCaptureBody(text: string): string =
+  ## Minimal secret scrub for journey captures (keys never written).
+  result = text
+  var lower = result.toLowerAscii()
+  var guard = 0
+  while guard < 32:
+    inc guard
+    let idx = lower.find("authorization")
+    if idx < 0: break
+    var endIdx = idx
+    while endIdx < result.len and result[endIdx] notin {'\n', '\r'}:
+      inc endIdx
+    result = result[0 ..< idx] & "Authorization: <redacted>" & result[endIdx .. ^1]
+    lower = result.toLowerAscii()
+  guard = 0
+  while guard < 64:
+    inc guard
+    let idx = result.find("sk-")
+    if idx < 0: break
+    var j = idx + 3
+    while j < result.len and result[j] notin {' ', '"', '\n', '\r', ',', '}', '&'}:
+      inc j
+    result = result[0 ..< idx] & "sk-<redacted>" & result[j .. ^1]
 
 if paramCount() != 4:
   quit("usage: repair REPO EDITABLE_RELATIVE_PATH OUTSIDE_VERIFIER_PY REQUEST", 2)
@@ -25,6 +53,20 @@ let agent = newAgent(provider = provider, session = session,
     commands = @[approvedCommand("verify", "python3", @[absolutePath(paramStr(3))])]),
   config = AgentConfig(enableTracing: false, maxSteps: max(postCap, 4),
     maxProviderSends: postCap, maxProviderPosts: postCap))
+
+let capturePath = getEnv("NIMAGENT_CAPTURE_EXCHANGES").strip()
+var captureStore: ExchangeCaptureStore = nil
+if capturePath.len > 0:
+  captureStore = newExchangeCaptureStore(capturePath)
+  agent.journal.attachExchangeCapture(captureStore)
+  setProviderExchangeCapture(proc(attemptId, requestBody, responseBody: string,
+      httpCode: int, outcome: ExchangeCaptureOutcome) =
+    captureStore.recordExchangeCapture(
+      providerCaptureRunId(), attemptId,
+      scrubCaptureBody(requestBody), scrubCaptureBody(responseBody),
+      httpCode, sessionId = providerCaptureSessionId(),
+      outcome = (if outcome == ecoUnknown: "unknown" else: "sent")))
+
 let sources = newAutonomousContextStore()
 # An authorized host read seeds bounded evidence; subsequent actions are model choices.
 let initial = waitFor agent.dispatchToolCall(ToolCall(id: "seed-source", name: WorkReadToolName,
@@ -38,8 +80,18 @@ agent.useContext(sources, maxContextTokens = 8192)
 let reply = agent.runSync(paramStr(4) & " Inspect sources with the tools. Use the revision from workRead for workEdit. " &
   "Run the approved verify command after editing. Report only observed results and remaining limits.")
 echo "Response: ", reply.status, " ", reply.text
+if reply.code.len > 0 or reply.message.len > 0:
+  echo "RunCode: ", reply.code, " message=", reply.message.replace('\n', ' ')
 for action in agent.toolActions(reply):
-  echo "Action: ", action.actionId, " ", action.state
+  echo "Action: ", action.actionId, " ", action.state, " tool=", action.toolName
+var toolMsgs: seq[Message] = @[]
 for message in agent.memory.messages:
-  if message.role == Role.Tool: echo "Tool: ", message.toolName, " ", message.content
+  if message.role == Role.Tool:
+    echo "Tool: ", message.toolName, " ", message.content
+    toolMsgs.add(message)
+let stop = summarizeRepairStop(reply, toolMsgs)
+echo formatRepairStop(stop)
+if capturePath.len > 0:
+  echo "Capture: ", capturePath, " (scrubbed bodies; keys never written)"
+  clearProviderExchangeCapture()
 if reply.status != rsCompleted: quit(1)

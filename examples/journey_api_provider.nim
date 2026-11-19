@@ -1,6 +1,6 @@
 ## Shared constructor for full repair/revision journeys: explicit OpenAI-compatible API only.
 ## Local/Ollama and OpenRouter are refused here. Calibrated local sub-tasks use a separate recipe.
-import std/[os, strutils]
+import std/[os, options, strutils]
 import nimagent
 
 proc requireApiJourneyProvider*(purpose: string): LLMProvider =
@@ -47,4 +47,9 @@ proc requireApiJourneyProvider*(purpose: string): LLMProvider =
       lockProvider = true, lockModel = true)
   except ValueError as err:
     quit(purpose & ": invalid API provider configuration: " & err.msg, 2)
-  # Construction itself validates model/baseUrl; keep the locked provider as returned.
+  # Lock sampling for reproducible campaign diagnosis (override with NIMAGENT_API_TEMPERATURE).
+  let tempRaw = getEnv("NIMAGENT_API_TEMPERATURE", "0").strip()
+  try:
+    result.options.temperature = some(parseFloat(tempRaw))
+  except ValueError:
+    quit(purpose & ": NIMAGENT_API_TEMPERATURE must be a float (got " & tempRaw & ")", 2)

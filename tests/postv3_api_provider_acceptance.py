@@ -75,7 +75,8 @@ def main():
         consumer = temp / 'consumer'
         consumer.mkdir()
         for name in ['journey_api_provider.nim', 'probe_journey_api.nim',
-                     'example_usage_repair.nim', 'example_local_calibrated.nim']:
+                     'example_usage_repair.nim', 'example_local_calibrated.nim',
+                     'repair_stop_report.nim']:
             shutil.copy2(retired / 'examples' / name, consumer / name)
         shutil.copytree(retired / 'tests/consumers/wave3_real', consumer / 'wave3_real')
 
@@ -144,6 +145,13 @@ def main():
             # Closed local port: construction only; probe never calls generate.
             'OPENAI_BASE_URL': 'http://127.0.0.1:9/v1',
         }, 'API_JOURNEY_PROVIDER_OK', expect_code=0)
+        # Default temperature lock for reproducible diagnosis (override via env).
+        case('temperature_default_zero', {
+            'NIMAGENT_CAMPAIGN_PROVIDER': 'openai',
+            'OPENAI_API_KEY': 'sk-test-transport-fixture',
+            'NIMAGENT_API_MODEL': 'fixture-model-tools',
+            'OPENAI_BASE_URL': 'http://127.0.0.1:9/v1',
+        }, 'temperature=0.0', expect_code=0)
 
         # wave3_real repair refuses local before network as well.
         repair_bin = consumer / 'wave3-repair'
