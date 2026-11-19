@@ -9,9 +9,9 @@ on:
 
 jobs:
   test:
-    # Pin the image label explicitly. Failures with runner_id=0 / empty steps are
-    # GitHub runner-assignment issues (seen on main after #16), not missing steps.
-    runs-on: ubuntu-22.04
+    # Align with last green (44339900527). runner_id=0 also occurs on ubuntu-latest
+    # after main 1ed44fc — assignment/billing, not the image pin.
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
