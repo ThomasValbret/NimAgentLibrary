@@ -91,6 +91,7 @@ proc formatRepairStop*(summary: RepairStopSummary): string =
     " verifyExitCode=" & $summary.verifyExitCode)
   if summary.stopKind == "truncated":
     lines.add("RepairStop: note=provider signaled finish_reason=length; tool effects on that turn are not applied")
+    lines.add("RepairStop: hint=if capture shows completion_tokens==max_tokens on a tool_calls turn, raise NIMAGENT_API_MAX_TOKENS and retry")
   elif summary.stopKind == "stopped_before_edit":
     lines.add("RepairStop: note=run ended before a successful workEdit; cause may still be undetermined without wire capture")
   result = lines.join("\n")

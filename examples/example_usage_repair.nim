@@ -45,7 +45,9 @@ else:
   provider = requireApiJourneyProvider("repair")
 provider.options.maxRetries = 0
 provider.options.timeoutMs = parseInt(getEnv("NIMAGENT_API_TIMEOUT_MS", "180000"))
-provider.options.maxTokens = some(parseInt(getEnv("NIMAGENT_API_MAX_TOKENS", "1024")))
+# 1024 was observed to truncate mid-workEdit (finish_reason=length, 1024 completion
+# tokens) on HTTPS-direct A-main; keep override via NIMAGENT_API_MAX_TOKENS.
+provider.options.maxTokens = some(parseInt(getEnv("NIMAGENT_API_MAX_TOKENS", "4096")))
 let postCap = parseInt(getEnv("NIMAGENT_API_MAX_POSTS", "8"))
 let agent = newAgent(provider = provider, session = session,
   tools = newWorkTools(absolutePath(paramStr(1)), session,

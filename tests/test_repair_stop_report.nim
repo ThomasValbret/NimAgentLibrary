@@ -12,7 +12,9 @@ suite "repair stop report":
     check summary.stopKind == "truncated"
     check summary.code == RunCodeOutputTruncated
     check summary.editApplied == false
-    check formatRepairStop(summary).find("finish_reason=length") >= 0
+    let formatted = formatRepairStop(summary)
+    check formatted.find("finish_reason=length") >= 0
+    check formatted.find("NIMAGENT_API_MAX_TOKENS") >= 0
 
   test "verified edit and verify":
     let reply = completedRun("fixed", runId = "run_2")

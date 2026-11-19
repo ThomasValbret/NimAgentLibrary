@@ -20,6 +20,12 @@ PACKAGE_SHA="$(git -C "$ROOT" rev-parse HEAD)"
 mkdir -p "$OUT" "$CAMPAIGN/workspace"
 rm -rf "$WS"
 python3 "$ROOT/tests/wave3_verify.py" prepare --case A-main --root "$WS"
+# work tools require a real Git checkout (same as prior campaign workspaces).
+git -C "$WS" init -q
+git -C "$WS" config user.email "qa@localhost"
+git -C "$WS" config user.name "qa"
+git -C "$WS" add -A
+git -C "$WS" commit -q -m "A-main fixture"
 cat >"$CAMPAIGN/workspace/verify_a_main_capture.py" <<PY
 import subprocess, sys
 r = subprocess.run([sys.executable, "$ROOT/tests/wave3_verify.py",
@@ -50,7 +56,7 @@ export NIMAGENT_CAMPAIGN_PROVIDER=openai
 export NIMAGENT_API_MODEL="${NIMAGENT_API_MODEL:-gpt-4o-mini}"
 export OPENAI_BASE_URL="${OPENAI_BASE_URL:-https://api.openai.com/v1}"
 export NIMAGENT_API_TEMPERATURE="${NIMAGENT_API_TEMPERATURE:-0}"
-export NIMAGENT_API_MAX_TOKENS="${NIMAGENT_API_MAX_TOKENS:-1024}"
+export NIMAGENT_API_MAX_TOKENS="${NIMAGENT_API_MAX_TOKENS:-4096}"
 export NIMAGENT_API_MAX_POSTS="${NIMAGENT_API_MAX_POSTS:-8}"
 export NIMAGENT_CAPTURE_EXCHANGES="$OUT/exchanges.jsonl"
 : >"$NIMAGENT_CAPTURE_EXCHANGES"

@@ -41,10 +41,20 @@ effets d’outil de ce tour ne sont pas appliqués (garde dans `execution.nim`).
 (Authorization si absent). Il ne réécrit pas messages, outils ni `max_tokens`.
 Un succès via proxy **ne prouve pas** que le proxy cause la différence.
 
-**Indéterminé sans wire direct** : contenu exact / `finish_reason` / `usage` du
-POST tronqué en HTTPS direct. Hypothèse plausible : température non figée sur
-le parcours (défaut fournisseur) → non-déterminisme entre deux essais ; le
-paquet de campagne n’envoyait pas `temperature` dans `journey_api_provider`.
+**Cause établie (essai HTTPS direct + capture, paquet `93ca7f9…`)** sous
+`R/amain-direct-capture/` :
+
+- POST 1 : `finish_reason=tool_calls`, `workRead`, 26 completion tokens.
+- POST 2 : `finish_reason=length`, `tool_calls=[workEdit]`, **1024/1024**
+  completion tokens (`max_tokens=1024`), `content` vide — arguments d’outil
+  tronqués ; le SDK refuse correctement d’appliquer l’effet → `rsPartial` /
+  `output_truncated` / `stopKind=truncated`.
+- `temperature=0.0` était bien envoyé ; le proxy n’est pas requis pour expliquer
+  l’arrêt. L’essai proxy réussi (96 tokens sur `workEdit`) reste une autre
+  trajectoire modèle sous le même plafond, pas une preuve d’effet proxy.
+
+Correctif parcours : défaut `NIMAGENT_API_MAX_TOKENS=4096` sur
+`example_usage_repair`, capture opt-in, résumé `RepairStop`.
 
 ## 3. Variante réservée A-r1
 
