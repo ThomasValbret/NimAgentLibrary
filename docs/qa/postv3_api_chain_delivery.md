@@ -48,19 +48,24 @@ Suite installée `tests/postv3_api_provider_acceptance.py` (paquet déplacé) :
 Également : `test_work_tools`, `test_context_selection_api`, `wave3_acceptance`
 (fixture) et `wave3_verify.py self-test`.
 
-## Accès API — préparation (hors OpenRouter)
+## Campagne API temporaire (autorisation Quentin)
 
-- **Accessible hors dépôt** : `OPENAI_API_KEY` (hôte). OpenRouter **hors campagne**
-  sauf nouvelle autorisation explicite de Quentin.
-- **Modèle proposé** (outils natifs) : un id OpenAI avec function calling, p.ex.
-  `gpt-4o-mini` ou supérieur, figé dans `NIMAGENT_API_MODEL` avant lancement —
-  **aucun défaut implicite dans le code**.
-- **Plafond proposé** pour la prochaine campagne API (à confirmer) :
-  - réparation principale : ≤ 8 POST
-  - variante réservée : ≤ 8 POST
-  - révision mémoire 60→45 : ≤ 4 POST
-  - total proposé : ≤ 20 POST et plafond monétaire à fixer par Quentin avant émission
-- Solde Ollama : **ne finance aucun** de ces essais.
+- Enveloppe : **3 EUR / 24 h**, OpenAI direct (OpenRouter hors campagne).
+- Modèle figé : `gpt-4o-mini`, `OPENAI_BASE_URL=https://api.openai.com/v1`.
+- Paquet : `c96da7ebc412a24bd2802373381fb26f00abe60d`.
+- Preuves privées : `/opt/NimAgentLibrary-qualification/20261119-postv3-api/R/`
+  (clé en mode 600 hors git ; non reproduite).
+
+| Scénario | Verdict | POST | Décisions modèle | Notes |
+|---|---|---:|---|---|
+| A-main | **PASS** | 4 | workRead → workEdit → workCommand verify → rapport | Diff réel + vérificateur indépendant OK |
+| A-r1-reserve | **FAIL modèle** | 4 | read/verify/edit/verify | Chaîne SDK OK ; formule exponentielle non trouvée |
+| Mémoire 60→45 (exemple revision) | **PASS** | 2 | observe 60 ; enfant+parent → 45 | Reprise interprocessus ; session enfant distincte |
+
+- Tokens journalisés (proxy) : 12 531 in / 1 385 out ; estimation conservatrice **≈ 0,003 EUR** (≪ 3 EUR).
+- Première tentative A-main en HTTPS direct a rendu `rsPartial` sans édition ; requalification via proxy de journalisation a réussi. Cause du partial initial non établie (pas de wire HTTPS brut) ; à départager par capture directe si rejoué.
+- Critères V3-R1 label/URI `Revision: 1` sur recovery-objective : non rejoués ; parcours production `example_usage_revision` qualifié pour 60→45.
+- Solde Ollama : non utilisé.
 
 ## CI Actions
 
@@ -85,11 +90,11 @@ disponible. Fusion structurelle dès CI verte ; qualification API séparée.
 
 ## SHA candidat et contrôles locaux
 
-- SHA : `bdfe52bee99d23f96f7963694d221cc3b1b38073`
+- SHA structurel+caps : `c96da7ebc412a24bd2802373381fb26f00abe60d` (après `bdfe52b` / `3dc9dab`)
 - `tests/postv3_api_provider_acceptance.py` : 12/12 cas, 0 appel réseau/modèle
 - `tests/wave3_acceptance.py` : 6/6 fixtures + compile-only openai repair/revision
 - `tests/test_work_tools.nim` : examinedPaths OK
 
 ## Appels et coûts
 
-Nouveaux essais payants : **0**. Inférences Ollama ajoutées : **0**.
+Essais payants OpenAI : **12 POST journalisés**, ≈ **0,003 EUR** estimés. Inférences Ollama : **0**. Clé temporaire hors dépôt.
