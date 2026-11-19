@@ -23,13 +23,14 @@ proc main() =
   else:
     provider = requireApiJourneyProvider("revision")
   provider.options.maxRetries = 0
-  provider.options.timeoutMs = 180_000
-  provider.options.maxTokens = some(256)
+  provider.options.timeoutMs = parseInt(getEnv("NIMAGENT_API_TIMEOUT_MS", "180000"))
+  provider.options.maxTokens = some(parseInt(getEnv("NIMAGENT_API_MAX_TOKENS", "512")))
+  let postCap = parseInt(getEnv("NIMAGENT_API_MAX_POSTS", "3"))
   let client = waitFor connectMcpStdio("python3", @[absolutePath(paramStr(4)), absolutePath(paramStr(3))])
   let parent = newAgent(provider = provider, session = newSession(storage = backend, sessionId = mode), storage = backend,
     tools = waitFor client.discoverMcpTools(@["read_value"], namespace = "source",
       permissions = {tpSafe, tpReadOnly, tpNoNetwork}),
-    config = AgentConfig(enableTracing: false, maxProviderSends: 3, maxProviderPosts: 3))
+    config = AgentConfig(enableTracing: false, maxProviderSends: postCap, maxProviderPosts: postCap))
   let controller = newDelegator(parent, maxToolCalls = 2) # Install shared quotas before any tool.
   # Host chooses this permitted read; server descriptions confer no authority.
   var observed, observationAction: string
