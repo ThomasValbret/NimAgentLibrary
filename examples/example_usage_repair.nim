@@ -2,9 +2,9 @@
 ## Full journey: explicit OpenAI-compatible API only (see journey_api_provider.nim).
 ## args: REPO EDITABLE_RELATIVE_PATH OUTSIDE_VERIFIER_PY REQUEST
 ##
-## Opt-in private wire capture: set NIMAGENT_CAPTURE_EXCHANGES to a JSONL path.
-## Bodies are scrubbed of Authorization lines and sk-* prefixes before append;
-## other secrets may remain — treat the file as private (mode 0600).
+## Opt-in private wire capture (network profiles only): set NIMAGENT_CAPTURE_EXCHANGES
+## to a JSONL path. Bodies are scrubbed of Authorization lines and sk-* prefixes
+## before append; other secrets may remain — treat the file as private (mode 0600).
 import std/[os, options, strutils]
 import nimagent
 import nimagent/worktools
@@ -12,29 +12,30 @@ when defined(usageFixture): import ./usage_fixture
 else: import ./journey_api_provider
 import ./repair_stop_report
 
-proc scrubCaptureBody(text: string): string =
-  ## Minimal secret scrub for journey captures (keys never written).
-  result = text
-  var lower = result.toLowerAscii()
-  var guard = 0
-  while guard < 32:
-    inc guard
-    let idx = lower.find("authorization")
-    if idx < 0: break
-    var endIdx = idx
-    while endIdx < result.len and result[endIdx] notin {'\n', '\r'}:
-      inc endIdx
-    result = result[0 ..< idx] & "Authorization: <redacted>" & result[endIdx .. ^1]
-    lower = result.toLowerAscii()
-  guard = 0
-  while guard < 64:
-    inc guard
-    let idx = result.find("sk-")
-    if idx < 0: break
-    var j = idx + 3
-    while j < result.len and result[j] notin {' ', '"', '\n', '\r', ',', '}', '&'}:
-      inc j
-    result = result[0 ..< idx] & "sk-<redacted>" & result[j .. ^1]
+when not NimAgentNoNetwork:
+  proc scrubCaptureBody(text: string): string =
+    ## Minimal secret scrub for journey captures (keys never written).
+    result = text
+    var lower = result.toLowerAscii()
+    var guard = 0
+    while guard < 32:
+      inc guard
+      let idx = lower.find("authorization")
+      if idx < 0: break
+      var endIdx = idx
+      while endIdx < result.len and result[endIdx] notin {'\n', '\r'}:
+        inc endIdx
+      result = result[0 ..< idx] & "Authorization: <redacted>" & result[endIdx .. ^1]
+      lower = result.toLowerAscii()
+    guard = 0
+    while guard < 64:
+      inc guard
+      let idx = result.find("sk-")
+      if idx < 0: break
+      var j = idx + 3
+      while j < result.len and result[j] notin {' ', '"', '\n', '\r', ',', '}', '&'}:
+        inc j
+      result = result[0 ..< idx] & "sk-<redacted>" & result[j .. ^1]
 
 if paramCount() != 4:
   quit("usage: repair REPO EDITABLE_RELATIVE_PATH OUTSIDE_VERIFIER_PY REQUEST", 2)
@@ -57,24 +58,27 @@ let agent = newAgent(provider = provider, session = session,
   config = AgentConfig(enableTracing: false, maxSteps: max(postCap, 4),
     maxProviderSends: postCap, maxProviderPosts: postCap))
 
-let capturePath = getEnv("NIMAGENT_CAPTURE_EXCHANGES").strip()
-var captureStore: ExchangeCaptureStore = nil
-if capturePath.len > 0:
-  let parent = parentDir(capturePath)
-  if parent.len > 0 and not dirExists(parent):
-    createDir(parent)
-  # Restrictive mode before any append (private artefact; not for the repo).
-  writeFile(capturePath, "")
-  setFilePermissions(capturePath, {fpUserRead, fpUserWrite})
-  captureStore = newExchangeCaptureStore(capturePath)
-  agent.journal.attachExchangeCapture(captureStore)
-  setProviderExchangeCapture(proc(attemptId, requestBody, responseBody: string,
-      httpCode: int, outcome: ExchangeCaptureOutcome) =
-    captureStore.recordExchangeCapture(
-      providerCaptureRunId(), attemptId,
-      scrubCaptureBody(requestBody), scrubCaptureBody(responseBody),
-      httpCode, sessionId = providerCaptureSessionId(),
-      outcome = (if outcome == ecoUnknown: "unknown" else: "sent")))
+when not NimAgentNoNetwork:
+  let capturePath = getEnv("NIMAGENT_CAPTURE_EXCHANGES").strip()
+  var captureStore: ExchangeCaptureStore = nil
+  if capturePath.len > 0:
+    let parent = parentDir(capturePath)
+    if parent.len > 0 and not dirExists(parent):
+      createDir(parent)
+    # Restrictive mode before any append (private artefact; not for the repo).
+    writeFile(capturePath, "")
+    setFilePermissions(capturePath, {fpUserRead, fpUserWrite})
+    captureStore = newExchangeCaptureStore(capturePath)
+    agent.journal.attachExchangeCapture(captureStore)
+    setProviderExchangeCapture(proc(attemptId, requestBody, responseBody: string,
+        httpCode: int, outcome: ExchangeCaptureOutcome) =
+      captureStore.recordExchangeCapture(
+        providerCaptureRunId(), attemptId,
+        scrubCaptureBody(requestBody), scrubCaptureBody(responseBody),
+        httpCode, sessionId = providerCaptureSessionId(),
+        outcome = (if outcome == ecoUnknown: "unknown" else: "sent")))
+else:
+  let capturePath = ""
 
 let sources = newAutonomousContextStore()
 # An authorized host read seeds bounded evidence; subsequent actions are model choices.
@@ -100,10 +104,11 @@ for message in agent.memory.messages:
     toolMsgs.add(message)
 let stop = summarizeRepairStop(reply, toolMsgs)
 echo formatRepairStop(stop)
-if capturePath.len > 0:
-  echo "Capture: ", capturePath,
-    " (private; scrubbed Authorization lines and sk-* prefixes only — other secrets may remain)"
-  clearProviderExchangeCapture()
+when not NimAgentNoNetwork:
+  if capturePath.len > 0:
+    echo "Capture: ", capturePath,
+      " (private; scrubbed Authorization lines and sk-* prefixes only — other secrets may remain)"
+    clearProviderExchangeCapture()
 # Host repair success requires verified final state; rsCompleted alone is not enough.
 if not repairSucceeded(stop):
   quit(1)
