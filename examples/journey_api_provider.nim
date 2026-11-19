@@ -47,9 +47,12 @@ proc requireApiJourneyProvider*(purpose: string): LLMProvider =
       lockProvider = true, lockModel = true)
   except ValueError as err:
     quit(purpose & ": invalid API provider configuration: " & err.msg, 2)
-  # Lock sampling for reproducible campaign diagnosis (override with NIMAGENT_API_TEMPERATURE).
-  let tempRaw = getEnv("NIMAGENT_API_TEMPERATURE", "0").strip()
-  try:
-    result.options.temperature = some(parseFloat(tempRaw))
-  except ValueError:
-    quit(purpose & ": NIMAGENT_API_TEMPERATURE must be a float (got " & tempRaw & ")", 2)
+  # Optional sampling lock. Omit by default: gpt-4o-mini @ temperature=0 was observed to
+  # emit malformed workEdit JSON then pad to max_tokens (finish_reason=length). Set
+  # NIMAGENT_API_TEMPERATURE explicitly when a campaign requires a fixed value.
+  let tempRaw = getEnv("NIMAGENT_API_TEMPERATURE").strip()
+  if tempRaw.len > 0:
+    try:
+      result.options.temperature = some(parseFloat(tempRaw))
+    except ValueError:
+      quit(purpose & ": NIMAGENT_API_TEMPERATURE must be a float (got " & tempRaw & ")", 2)

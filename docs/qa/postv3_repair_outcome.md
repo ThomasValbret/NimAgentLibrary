@@ -41,20 +41,22 @@ effets d’outil de ce tour ne sont pas appliqués (garde dans `execution.nim`).
 (Authorization si absent). Il ne réécrit pas messages, outils ni `max_tokens`.
 Un succès via proxy **ne prouve pas** que le proxy cause la différence.
 
-**Cause établie (essai HTTPS direct + capture, paquet `93ca7f9…`)** sous
-`R/amain-direct-capture/` :
+**Cause établie (HTTPS direct + capture expurgée)** sous `R/amain-direct-capture/`
+(paquets `93ca7f9…` puis `054659a…`) :
 
-- POST 1 : `finish_reason=tool_calls`, `workRead`, 26 completion tokens.
-- POST 2 : `finish_reason=length`, `tool_calls=[workEdit]`, **1024/1024**
-  completion tokens (`max_tokens=1024`), `content` vide — arguments d’outil
-  tronqués ; le SDK refuse correctement d’appliquer l’effet → `rsPartial` /
-  `output_truncated` / `stopKind=truncated`.
-- `temperature=0.0` était bien envoyé ; le proxy n’est pas requis pour expliquer
-  l’arrêt. L’essai proxy réussi (96 tokens sur `workEdit`) reste une autre
-  trajectoire modèle sous le même plafond, pas une preuve d’effet proxy.
+- POST 1 : `finish_reason=tool_calls`, `workRead` (26 completion tokens).
+- POST 2 : `finish_reason=length`, `tool_calls=[workEdit]`, completion_tokens
+  **égal à `max_tokens`** (reproduit à 1024 et à 4096). Arguments : JSON
+  mal formé (`"oldText="` au lieu de `"oldText":"..."`) puis remplissage
+  d’espaces/newlines jusqu’au plafond. Le SDK refuse l’effet → `rsPartial` /
+  `output_truncated` / `RepairStop kind=truncated`.
+- Constat avec `temperature=0.0` explicite. Le succès proxy antérieur (96 tokens
+  sur `workEdit`, paquet `c96da7e…`) avait la température **non figée** : autre
+  trajectoire modèle, pas un effet du proxy sur les messages.
 
-Correctif parcours : défaut `NIMAGENT_API_MAX_TOKENS=4096` sur
-`example_usage_repair`, capture opt-in, résumé `RepairStop`.
+Correctifs parcours : `RepairStop` + capture `NIMAGENT_CAPTURE_EXCHANGES` ;
+`NIMAGENT_API_MAX_TOKENS` défaut 4096 (ne guérit pas le runaway à temp 0) ;
+`NIMAGENT_API_TEMPERATURE` opt-in seulement (pas de 0 implicite).
 
 ## 3. Variante réservée A-r1
 
