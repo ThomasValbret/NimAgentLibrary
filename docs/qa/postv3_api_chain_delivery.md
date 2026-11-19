@@ -63,3 +63,5 @@ budget le permet.
 ## Appels et coûts
 
 Nouveaux essais payants : **0**. Inférences Ollama ajoutées : **0**.
+
+CI GitHub Actions pour `bd4e7e7` : run [44487550423](https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/44487550423) a échoué en 3 s (`runner_id: 0`, `steps: []`), même classe que le lancement main post-#16 ; GitHub refuse le rerun (« workflow file may be broken »). Contrôles locaux ci-dessus OK.
