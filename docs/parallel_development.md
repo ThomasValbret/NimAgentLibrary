@@ -222,3 +222,13 @@ inférence supplémentaire n’est prévue. L’état d’intégration/CI reste 
 - Voir [reçu V3-R1](qa/v3r1_delivery.md), critères gelés et reçus privés pointés
   depuis ce rapport. Les sessions Codex effectives ont transmis les SHA/revues au
   coordinateur; aucun agent ou abonné permanent n’est supposé après clôture.
+  Clôture intégrée : PR #15/`4703a83`, reçu #16/`1ed44fc`.
+
+## Suivi post V3-R1 — chaîne API et modèles locaux calibrés
+
+- Base figée : `1ed44fc3449c4550b9cecf26db89c12ed06379b5`. Branche/worktree :
+  `postv3/api-chain`, `/tmp/nimagent-postv3-20261119/I`.
+- Correctifs structurels : `examinedPaths` sur `workSearch` ; constructeur
+  `localCalibratedContextRequest` ; parcours complets sans basculement API→local.
+- Enveloppe API payante absente au démarrage : alerte Quentin sur #10 ; aucun
+  appel payant. Voir [reçu](qa/postv3_api_chain_delivery.md).

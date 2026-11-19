@@ -250,23 +250,31 @@ In your external consumer:
 ```bash
 cp "$SDK_SOURCE/examples/example_usage_repair.nim" repair.nim
 cp "$SDK_SOURCE/examples/example_usage_revision.nim" revision.nim
+cp "$SDK_SOURCE/examples/journey_api_provider.nim" journey_api_provider.nim
 cp "$SDK_SOURCE/tests/consumers/wave3/source_server.py" source_server.py
-nim c --nimblePath:"$NIMBLE_ROOT/pkgs2" -d:nimagentProfile=ollama --nimcache:build/repair -o:repair repair.nim
-nim c --nimblePath:"$NIMBLE_ROOT/pkgs2" -d:nimagentProfile=ollama --nimcache:build/revision -o:revision revision.nim
+nim c --nimblePath:"$NIMBLE_ROOT/pkgs2" -d:ssl -d:nimagentProfile=openai \
+  --nimcache:build/repair -o:repair repair.nim
+nim c --nimblePath:"$NIMBLE_ROOT/pkgs2" -d:ssl -d:nimagentProfile=openai \
+  --nimcache:build/revision -o:revision revision.nim
 ```
 
 There is no `--path:src`, internal SDK import or inherited repository config.
-Prerequisites beyond Nim/C are Git and Python 3 for these local recipes. The
-Python stdio server is a small read-only fixture for **MCP 2025-06-18**, not an
-extra Nim dependency. The independently versioned server used in wave 2 remains
-a separate [interop recipe](mcp_local.md).
+Prerequisites beyond Nim/C are Git and Python 3. The Python stdio server is a
+small read-only fixture for **MCP 2025-06-18**, not an extra Nim dependency. The
+independently versioned server used in wave 2 remains a separate
+[interop recipe](mcp_local.md).
 
-The examples explicitly connect to `http://127.0.0.1:11434` and use an already
-installed local `llama3.2`, or `NIMAGENT_LOCAL_MODEL`. They never download weights
-or select a cloud fallback. Check that this server actually serves local weights;
-a loopback address alone does not establish that. There is no implicit request
-allowance: each launch can send local model requests. The qualification campaign
-uses its own durable guard; these examples do not claim a monetary ceiling.
+Full repair/revision journeys require an **explicit OpenAI-compatible API**
+configuration before any call: `NIMAGENT_CAMPAIGN_PROVIDER=openai` (or `api`),
+`OPENAI_API_KEY`, `NIMAGENT_API_MODEL`, and optional `OPENAI_BASE_URL` (defaults
+to `https://api.openai.com/v1`). There is no implicit model id, no Ollama branch
+for these journeys, and no OpenRouter endpoint unless Quentin authorizes it.
+Missing or incoherent configuration exits with a readable error before network
+use. Bounded local sub-tasks use
+[`example_local_calibrated.nim`](../examples/example_local_calibrated.nim) with
+`localCalibratedContextRequest` instead. There is no implicit request allowance;
+the qualification campaign uses its own durable guard and these examples do not
+claim a monetary ceiling.
 
 A disposable repair workspace can be prepared without exposing its verifier as a
 modifiable source:
@@ -326,7 +334,10 @@ knowledge; provenance records origin, not truth.
 
 | Diagnostic | Action |
 | --- | --- |
-| `connection refused` / provider timeout | Check the loopback service, loaded local model and cold-start allowance. Do not silently switch provider or download a model. |
+| `connection refused` / provider timeout | Check `OPENAI_BASE_URL`, key and model for full journeys. Do not switch to Ollama or download weights. |
+| `set NIMAGENT_CAMPAIGN_PROVIDER=openai` / `local/Ollama is not valid` | Full journeys refuse local providers; set the API campaign env, or use `example_local_calibrated.nim` for a bounded local sub-task. |
+| `NIMAGENT_API_MODEL is required` / `OPENAI_API_KEY is required` | Both are mandatory for full journeys; there is no implicit `gpt-4o-mini`. |
+| OpenRouter refused | Outside the authorized campaign unless Quentin enables it; clear `OPENROUTER_*` leftovers or set an explicit OpenAI `OPENAI_BASE_URL`. |
 | `stale_revision` | Re-read the source or memory, inspect the competing change, then explicitly decide whether to retry. |
 | Work command denied / dirty checkout | Use a dedicated Git checkout with only allowed tracked changes; keep verifier, state, caches and generated files outside it. |
 | MCP tool error / unconfirmed stop | Inspect transport/tool outcome separately; do not treat it as a finding or retry an unknown effect. |

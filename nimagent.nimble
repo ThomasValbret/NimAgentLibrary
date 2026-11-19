@@ -148,3 +148,4 @@ task wave3_acceptance, "Installed usage examples and independent checks, no mode
   exec "python3 tests/wave3_real.py --self-test"
   exec "python3 tests/wave3_acceptance.py"
   exec "python3 tests/v3r1_memory_acceptance.py --output build/v3r1-memory-acceptance"
+  exec "python3 tests/postv3_api_provider_acceptance.py"

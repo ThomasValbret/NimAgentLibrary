@@ -145,13 +145,18 @@ def main():
                     'output': output.strip(), 'binary_bytes': binary.stat().st_size,
                     'example_sha256': hashlib.sha256(program.read_bytes()).hexdigest(), **details})
                 print(f'PASS {profile}/{name}: imports={len(imports)}, SDK modules={len(sdk)}, run={elapsed}s', flush=True)
-        # Real branches compile against Ollama; this explicitly sends no inference.
+        # Real full-journey branches compile against an OpenAI-capable profile only.
+        # They require explicit API env at runtime and send no inference here.
+        for name in ['repair', 'revision']:
+            shutil.copy2(retired / 'examples/journey_api_provider.nim', consumer / 'journey_api_provider.nim')
         proof['real_provider_compile_only'] = []
         for name in ['repair', 'revision']:
-            _, elapsed = run(['nim', 'c', '-d:nimagentProfile=ollama',
-                f'--nimblePath:{nimble / "pkgs2"}', f'--nimcache:{temp / ("ollama-" + name)}',
-                f'-o:{consumer / ("ollama-" + name)}', f'{name}.nim'], consumer, env)
-            proof['real_provider_compile_only'].append({'name': name, 'seconds': elapsed, 'executed': False})
+            _, elapsed = run(['nim', 'c', '-d:ssl', '-d:nimagentProfile=openai',
+                f'--nimblePath:{nimble / "pkgs2"}', f'--nimcache:{temp / ("openai-" + name)}',
+                f'-o:{consumer / ("openai-" + name)}', f'{name}.nim'], consumer, env)
+            proof['real_provider_compile_only'].append({
+                'name': name, 'profile': 'openai', 'seconds': elapsed, 'executed': False,
+                'note': 'full journey requires NIMAGENT_CAMPAIGN_PROVIDER=openai|api at runtime'})
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(proof, indent=2) + '\n')
     print('PASS installed wave3 examples:', args.report)

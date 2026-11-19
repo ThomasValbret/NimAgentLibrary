@@ -38,6 +38,26 @@ proc prompt(outcome: DecisionContextOutcome): string =
   for message in outcome.messages: result.add(message.content & "\n")
 
 suite "Public relevant context API":
+  test "local calibrated context exposes only supplied excerpts and constraints":
+    let request = localCalibratedContextRequest(
+      [LocalCalibratedExcerpt(id: "patch:fn", text: "proc add(a, b: int): int = a - b\n")],
+      "Propose one micro-patch that fixes the return expression.",
+      1024,
+      constraints = ["Keep the signature", "Return only the new function body"],
+      options = ["a + b", "a - b"],
+      outputFormat = "single Nim statement")
+    check request.allowedScopes == @["local_calibrated"]
+    check request.store != nil
+    let prepared = request.prepareContext()
+    check prepared.ok
+    let prompt = prepared.prompt()
+    check "proc add(a, b: int): int = a - b" in prompt
+    check "Keep the signature" in prompt
+    check "a + b" in prompt
+    check "single Nim statement" in prompt
+    check prepared.manifest.includedFragments.len == 1
+    check prepared.manifest.includedFragments[0].sourceUri == "patch:fn"
+
   test "late evidence, revisions and prepared snapshots use the shared store":
     let store = newAutonomousContextStore()
     let ledger = newEvidenceLedger()

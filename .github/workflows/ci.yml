@@ -5,9 +5,12 @@ on:
     branches: [main]
   pull_request:
     branches: [main, feat/sdk-simple-api, feat/sdk-tool-async-meta]
+  workflow_dispatch:
 
 jobs:
   test:
+    # Align with last green (44339900527). runner_id=0 also occurs on ubuntu-latest
+    # after main 1ed44fc — assignment/billing, not the image pin.
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

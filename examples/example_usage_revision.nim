@@ -6,6 +6,7 @@ import nimagent/memory
 import nimagent/mcp
 import nimagent/delegation
 when defined(usageFixture): import ./usage_fixture
+else: import ./journey_api_provider
 
 proc main() =
   if paramCount() != 4 or paramStr(1) notin ["observe", "verify"]:
@@ -16,19 +17,20 @@ proc main() =
   let notes = openMemory(state / "memory", @[scope])
   let backend = newFileStorageBackend(state / "sessions", mode, syncPolicy = sspFsync)
   defer: backend.close()
+  var provider: LLMProvider
   when defined(usageFixture):
-    let provider = usageProvider(mode)
+    provider = usageProvider(mode)
   else:
-    let provider = newOllamaProvider(baseUrl = "http://127.0.0.1:11434",
-      model = getEnv("NIMAGENT_LOCAL_MODEL", "llama3.2"), temperature = 0)
+    provider = requireApiJourneyProvider("revision")
   provider.options.maxRetries = 0
-  provider.options.timeoutMs = 180_000
-  provider.options.maxTokens = some(256)
+  provider.options.timeoutMs = parseInt(getEnv("NIMAGENT_API_TIMEOUT_MS", "180000"))
+  provider.options.maxTokens = some(parseInt(getEnv("NIMAGENT_API_MAX_TOKENS", "512")))
+  let postCap = parseInt(getEnv("NIMAGENT_API_MAX_POSTS", "3"))
   let client = waitFor connectMcpStdio("python3", @[absolutePath(paramStr(4)), absolutePath(paramStr(3))])
   let parent = newAgent(provider = provider, session = newSession(storage = backend, sessionId = mode), storage = backend,
     tools = waitFor client.discoverMcpTools(@["read_value"], namespace = "source",
       permissions = {tpSafe, tpReadOnly, tpNoNetwork}),
-    config = AgentConfig(enableTracing: false, maxProviderSends: 3, maxProviderPosts: 3))
+    config = AgentConfig(enableTracing: false, maxProviderSends: postCap, maxProviderPosts: postCap))
   let controller = newDelegator(parent, maxToolCalls = 2) # Install shared quotas before any tool.
   # Host chooses this permitted read; server descriptions confer no authority.
   var observed, observationAction: string

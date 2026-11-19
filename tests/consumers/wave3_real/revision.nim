@@ -9,6 +9,7 @@ proc cardJson(card: MemoryCard): JsonNode =
     "revision": card.revision, "fragmentId": card.fragmentId, "state": $card.state,
     "sourceUri": card.sourceUri, "provenance": card.provenance}
 block:
+  let campaignProvider = provider()
   let memory = openMemory(root / "knowledge", @[project, independent])
   if mode == "B-resume" and memory.readMemory(project, "finding").isNone:
     save(%*{"mode": mode, "status": "not_executed", "reason": "seed_finding_absent", "pid": getCurrentProcessId()})
@@ -17,7 +18,7 @@ block:
   let backend = newFileStorageBackend(root / "sessions", sessionId, syncPolicy = sspFsync)
   defer: backend.close()
   if mode == "B-check-resume":
-    let agent = newAgent(provider = provider(), session = recoverSession(backend, sessionId), storage = backend,
+    let agent = newAgent(provider = campaignProvider, session = recoverSession(backend, sessionId), storage = backend,
       config = AgentConfig(enableTracing: false, maxProviderSends: 8, maxProviderPosts: 8))
     let before = agent.session.providerPosts.reservedCount
     let resumed = newDelegator(agent, maxToolCalls = 2).resumeDelegation("verify-source-revision").snapshot()
@@ -31,7 +32,7 @@ block:
       permissions = {tpSafe, tpReadOnly, tpNoNetwork})
     let session = newSession(storage = backend, sessionId = sessionId)
     let maxPosts = if mode == "B-seed": 1 else: 2
-    let agent = newAgent(provider = provider(), session = session, storage = backend, tools = tools,
+    let agent = newAgent(provider = campaignProvider, session = session, storage = backend, tools = tools,
       config = AgentConfig(enableTracing: false, maxContextTokens: 8192, maxSteps: 5,
         maxProviderSends: maxPosts, maxProviderPosts: maxPosts))
     let controller = newDelegator(agent, maxToolCalls = 2)
@@ -84,7 +85,7 @@ block:
       discard sources.putContextSource(source.sourceUri, text)
       let handle = controller.startDelegation("verify-source-revision", [DelegationChildSpec(
         id: "source-check", prompt: "Verify the current answer to this request from the attached authorized source. Cite the source name and revision: " & query,
-        provider: provider(), context: sources.contextRequest(query, 4096, 768),
+        provider: campaignProvider, context: sources.contextRequest(query, 4096, 768),
         maxInferences: 1, maxPosts: 1, maxToolCalls: 0, timeoutMs: 85000)])
       let checked = waitFor handle.awaitStopped()
       let child = checked.children[0]

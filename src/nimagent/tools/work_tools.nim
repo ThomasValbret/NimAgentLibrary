@@ -152,6 +152,7 @@ proc searchResult(state: WorkToolState, args: JsonNode): JsonNode =
   let maxHits = clamp(args{"maxResults"}.getInt(state.limits.maxSearchResults), 1, state.limits.maxSearchResults)
   let paths = enumerateAuthorizedTrackedFiles(state.mandate)
   var hits = newJArray()
+  var examinedPaths = newJArray()
   var examined = 0
   var skipped = 0
   var usedBytes = 0
@@ -166,6 +167,7 @@ proc searchResult(state: WorkToolState, args: JsonNode): JsonNode =
       discard state.readablePath(rel)
       let text = state.boundedFile(rel)
       let revision = sha256Hex(text)
+      examinedPaths.add(%rel)
       for idx, line in sourceLines(text):
         if needle notin line.toLowerAscii(): continue
         let snippet = utf8Prefix(line, min(180, state.limits.maxReadBytes - usedBytes))
@@ -182,8 +184,11 @@ proc searchResult(state: WorkToolState, args: JsonNode): JsonNode =
     except CodeZeroMandateConfigError:
       inc skipped
     if usedBytes >= state.limits.maxReadBytes: break
+  # examinedPaths lists authorized tracked files actually opened for this search.
+  # After zero hits the model can still choose a concrete workRead path without guessing.
   %*{"status": "ok", "hits": hits, "hitCount": hits.len,
     "filesExamined": examined, "filesSkipped": skipped,
+    "examinedPaths": examinedPaths,
     "snippetBytes": usedBytes, "truncated": truncated, "artifactId": ""}
 
 proc wholeFilePatch(path, oldText, newText: string): string =
@@ -355,7 +360,7 @@ proc newWorkTools*(mandate: CodeZeroMandate, session: Session,
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"path": pathProp,
         "startLine": integerProp, "maxLines": integerProp, "maxBytes": integerProp}, "required": ["path"]},
       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.readResult(a))),
-    Tool(name: WorkSearchToolName, description: "Search authorized tracked UTF-8 files for a case-insensitive literal substring, not a semantic query. Use a distinctive word or exact text expected to occur on a line. Result count and content bytes are bounded by host policy.",
+    Tool(name: WorkSearchToolName, description: "Search authorized tracked UTF-8 files for a case-insensitive literal substring, not a semantic query. Use a distinctive word or exact text expected to occur on a line. Results include matching hits and examinedPaths (authorized files opened). Result count and content bytes are bounded by host policy.",
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"query": pathProp},
         "required": ["query"]},
       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.searchResult(a))),

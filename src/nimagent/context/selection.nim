@@ -6,6 +6,12 @@ import ../providers/base
 import ../memory/session
 import ./[evidence, store_contract, task_assembler]
 
+type
+  LocalCalibratedExcerpt* = object
+    ## Host-supplied excerpt for a local, bounded sub-task. Id is a store URI, not a fetch instruction.
+    id*: string
+    text*: string
+
 proc putContextSource*(
   store: ContextFragmentStore,
   sourceUri, content: string,
@@ -83,3 +89,48 @@ proc prepareContext*(
   )
   if result.toolsSchema != nil:
     result.toolsSchema = result.toolsSchema.copy()
+
+proc localCalibratedContextRequest*(
+  excerpts: openArray[LocalCalibratedExcerpt],
+  task: string,
+  maxContextTokens: int,
+  constraints: openArray[string] = [],
+  options: openArray[string] = [],
+  outputFormat: string = "",
+  reservedOutputTokens: int = 256,
+  ledger: EvidenceLedger = nil
+): DecisionContextRequest =
+  ## Dedicated store/request for a local-model sub-task with only the needed excerpts.
+  ## Admitted uses: micro-patch on an extract, contextual ranking, intermediate objection
+  ## in a reflection loop, or a simple choice without a deterministic rule. Final synthesis
+  ## of a full journey stays with that journey's intended provider/model. This helper never
+  ## selects a provider and never falls back from an unavailable API.
+  if excerpts.len == 0:
+    raise newException(ValueError, "localCalibratedContextRequest requires at least one excerpt")
+  let goal = task.strip()
+  if goal.len == 0:
+    raise newException(ValueError, "localCalibratedContextRequest requires a non-empty task")
+  let store = newAutonomousContextStore()
+  for excerpt in excerpts:
+    let id = excerpt.id.strip()
+    if id.len == 0 or excerpt.text.len == 0:
+      raise newException(ValueError, "local calibrated excerpts require non-empty id and text")
+    discard store.putContextSource(id, excerpt.text, scope = "local_calibrated", ledger = ledger)
+  var query = goal
+  if constraints.len > 0:
+    query.add("\nConstraints:")
+    for item in constraints:
+      let line = item.strip()
+      if line.len > 0: query.add("\n- " & line)
+  if options.len > 0:
+    query.add("\nOptions:")
+    for item in options:
+      let line = item.strip()
+      if line.len > 0: query.add("\n- " & line)
+  let format = outputFormat.strip()
+  if format.len > 0:
+    query.add("\nOutput format: " & format)
+  contextRequest(
+    store, query, maxContextTokens, reservedOutputTokens,
+    allowedScopes = @["local_calibrated"], ledger = ledger
+  )

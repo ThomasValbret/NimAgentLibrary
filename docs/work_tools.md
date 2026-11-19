@@ -35,7 +35,7 @@ il n’importe pas le barrel d’application Code Zero.
 | Outil | Entrée | Résultat |
 |---|---|---|
 | `workRead` | `path`, `startLine=1`, `maxLines`, `maxBytes` | texte, SHA-256 **complet** du fichier courant, lignes/bytes et troncature explicite |
-| `workSearch` | `query` (sous-chaîne littérale, insensible à la casse) | chemins autorisés, numéros de ligne, révisions, extraits bornés et compteurs |
+| `workSearch` | `query` (sous-chaîne littérale, insensible à la casse) | hits (chemin, ligne, révision, extrait), `examinedPaths` (fichiers autorisés effectivement ouverts), compteurs et troncature |
 | `workEdit` | `path`, `expectedRevision`, `oldText`, `newText` | remplacement d’une occurrence unique, nouvelle révision, empreintes du checkout et artefact de preuve |
 | `workCommand` | `commandId` | `status`, `stdout`, `stderr`, `exitCode`, durée, compteurs et `artifactId` |
 
@@ -48,7 +48,9 @@ nommés. Les fichiers cachés restent refusés par défaut (`allowHidden=false`)
 Choisir un mot distinctif ou un passage qui apparaît réellement dans les fichiers.
 Le plafond de résultats est configuré par l'hôte avec `WorkToolLimits.maxSearchResults`;
 il n'est pas demandé au modèle. La recherche, ses octets et son nombre de fichiers
-restent bornés par la politique hôte.
+restent bornés par la politique hôte. Même sans hit, `examinedPaths` énumère les
+fichiers autorisés ouverts pour cette requête afin qu'un `workRead` ultérieur puisse
+viser un chemin concret sans l'inventer.
 
 Chemins absolus, traversées, liens symboliques et changements de dépôt/HEAD sont
 refusés par les contrôles communs de workspace et de mandat.
