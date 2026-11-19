@@ -2,8 +2,9 @@
 ## Full journey: explicit OpenAI-compatible API only (see journey_api_provider.nim).
 ## args: REPO EDITABLE_RELATIVE_PATH OUTSIDE_VERIFIER_PY REQUEST
 ##
-## Opt-in wire capture: set NIMAGENT_CAPTURE_EXCHANGES to a JSONL path. Bodies are
-## scrubbed of Authorization Bearer and sk-* material before append.
+## Opt-in private wire capture: set NIMAGENT_CAPTURE_EXCHANGES to a JSONL path.
+## Bodies are scrubbed of Authorization lines and sk-* prefixes before append;
+## other secrets may remain — treat the file as private (mode 0600).
 import std/[os, options, strutils]
 import nimagent
 import nimagent/worktools
@@ -59,6 +60,12 @@ let agent = newAgent(provider = provider, session = session,
 let capturePath = getEnv("NIMAGENT_CAPTURE_EXCHANGES").strip()
 var captureStore: ExchangeCaptureStore = nil
 if capturePath.len > 0:
+  let parent = parentDir(capturePath)
+  if parent.len > 0 and not dirExists(parent):
+    createDir(parent)
+  # Restrictive mode before any append (private artefact; not for the repo).
+  writeFile(capturePath, "")
+  setFilePermissions(capturePath, {fpUserRead, fpUserWrite})
   captureStore = newExchangeCaptureStore(capturePath)
   agent.journal.attachExchangeCapture(captureStore)
   setProviderExchangeCapture(proc(attemptId, requestBody, responseBody: string,
@@ -94,6 +101,9 @@ for message in agent.memory.messages:
 let stop = summarizeRepairStop(reply, toolMsgs)
 echo formatRepairStop(stop)
 if capturePath.len > 0:
-  echo "Capture: ", capturePath, " (scrubbed bodies; keys never written)"
+  echo "Capture: ", capturePath,
+    " (private; scrubbed Authorization lines and sk-* prefixes only — other secrets may remain)"
   clearProviderExchangeCapture()
-if reply.status != rsCompleted: quit(1)
+# Host repair success requires verified final state; rsCompleted alone is not enough.
+if not repairSucceeded(stop):
+  quit(1)

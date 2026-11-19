@@ -131,9 +131,11 @@ protections du dépôt ; pas de nouvelle campagne API pour cette clôture.
 
 ## Suite post-fusion (réparation observable)
 
-Voir [postv3_repair_outcome.md](postv3_repair_outcome.md) : cause `rsPartial` =
-`finish_reason=length` sur `workEdit` mal formé à `temperature=0` ; HTTPS direct
-sans température figée → `RepairStop kind=verified`. PR `postv3/repair-outcome`.
+Voir [postv3_repair_outcome.md](postv3_repair_outcome.md) : mécanisme d’arrêt =
+`finish_reason=length` sur `workEdit` incomplet ; proxy facultatif (succès HTTPS
+direct sans température explicite). Effet température = hypothèse (révisions
+distinctes). Verdict `verified` seulement après edit puis verify couvrant la
+dernière révision. PR #18.
 
 ## Appels et coûts
 

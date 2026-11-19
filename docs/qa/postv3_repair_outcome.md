@@ -1,7 +1,7 @@
 # Post-fusion — arrêt de réparation et départage A-main
 
 Date : 2026-11-19. Base fusionnée `c59e0a1c11d9d7e5f597bde41c8200763fc98169`.
-Branche de livraison : `postv3/repair-outcome`.
+Branche de livraison : `postv3/repair-outcome` (PR #18).
 
 ## 1. Validation locale du commit de fusion (distincte de GitHub)
 
@@ -24,45 +24,33 @@ Commandes du workflow CI exécutables hors Actions :
 CI distante run [44496251308](https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/44496251308) :
 `runner_id: 0`, 0 steps, 0 ms — **blocage distant inchangé**. Résultat local ≠ statut GitHub.
 
-## 2. A-main direct vs proxy — première divergence
+## 2. A-main direct vs proxy — mécanisme d’arrêt
 
-Preuves liées au paquet `c96da7ebc412a24bd2802373381fb26f00abe60d` :
+Preuves campagne initiale liées au paquet `c96da7ebc412a24bd2802373381fb26f00abe60d` :
 
 | Essai | Transport | Verdict | Attesté |
 |---|---|---|---|
-| `R/A-main.stdout` | HTTPS direct `api.openai.com` | `rsPartial`, 1× `workRead`, pas d’édition | Pas de wire |
-| `R/A-main2.stdout` + `R/http.jsonl` | même API via proxy localhost | `rsCompleted`, edit+verify | 4 POST, `finish_reason` tool_calls puis stop |
+| `R/A-main.stdout` | HTTPS direct | `rsPartial`, pas d’édition | Pas de wire |
+| `R/A-main2.stdout` + `R/http.jsonl` | HTTPS via proxy localhost | edit+verify OK | 4 POST |
 
-`rsPartial` dans le SDK = `finish_reason=length` (`RunCodeOutputTruncated`). Après
-un tour outil réussi, le tour suivant a donc été classé **troncature** ; les
-effets d’outil de ce tour ne sont pas appliqués (garde dans `execution.nim`).
+**Mécanisme établi** par capture HTTPS directe expurgée (paquets `93ca7f9…` /
+`054659a…`, dossiers `R/amain-direct-capture-temp0-fail` et essais horodatés) :
 
-**Proxy** : reverse HTTP qui renvoie le corps tel quel vers `api.openai.com`
-(Authorization si absent). Il ne réécrit pas messages, outils ni `max_tokens`.
-Un succès via proxy **ne prouve pas** que le proxy cause la différence.
+- POST 2 : `finish_reason=length` sur un `workEdit` **incomplet** (JSON
+  mal formé `"oldText="` puis remplissage jusqu’à `max_tokens`, reproduit à
+  1024 et 4096). Le SDK refuse l’effet → `output_truncated` / `RepairStop
+  kind=truncated` uniquement lorsque ce code est attesté.
+- Augmenter le plafond ne guérit pas ce remplissage.
 
-**Cause établie (HTTPS direct + capture expurgée)** sous `R/amain-direct-capture/`
-(paquets `93ca7f9…` puis `054659a…`) :
+**Proxy facultatif** : un succès HTTPS direct sans température explicite
+(`R/amain-direct-capture-unset-temp-pass/`, paquet `83dd603…`) atteint
+`RepairStop kind=verified` avec vérificateur indépendant. Le proxy n’est donc
+pas nécessaire au succès.
 
-- POST 1 : `finish_reason=tool_calls`, `workRead` (26 completion tokens).
-- POST 2 : `finish_reason=length`, `tool_calls=[workEdit]`, completion_tokens
-  **égal à `max_tokens`** (reproduit à 1024 et à 4096). Arguments : JSON
-  mal formé (`"oldText="` au lieu de `"oldText":"..."`) puis remplissage
-  d’espaces/newlines jusqu’au plafond. Le SDK refuse l’effet → `rsPartial` /
-  `output_truncated` / `RepairStop kind=truncated`.
-- Constat avec `temperature=0.0` explicite. Le succès proxy antérieur (96 tokens
-  sur `workEdit`, paquet `c96da7e…`) avait la température **non figée** : autre
-  trajectoire modèle, pas un effet du proxy sur les messages.
-
-Correctifs parcours : `RepairStop` + capture `NIMAGENT_CAPTURE_EXCHANGES` ;
-`NIMAGENT_API_MAX_TOKENS` défaut 4096 (ne guérit pas le runaway à temp 0) ;
-`NIMAGENT_API_TEMPERATURE` opt-in seulement (pas de 0 implicite).
-
-**HTTPS direct, température absente** (paquet `83dd603…`, même script) :
-`RepairStop kind=verified`, edit+verify indépendant OK, 4 POST, ≈ 0,001 EUR.
-Preuve : `R/amain-direct-capture-unset-temp-pass/`. Le proxy n’est donc pas
-nécessaire au succès ; la divergence initiale est expliquée par la trajectoire
-modèle (temp 0 → JSON `workEdit` invalide / length).
+**Température** : présentée comme **hypothèse**. Les essais à `temperature=0`
+et sans température portent des **révisions de paquet différentes** ; on ne
+peut pas isoler causalement la température seule. `NIMAGENT_API_TEMPERATURE`
+reste opt-in (aucune valeur implicite, notamment pas de défaut à 0).
 
 ## 3. Variante réservée A-r1
 
@@ -72,22 +60,33 @@ vérificateur et la possibilité de rééditer dans le plafond POST. **Échec mo
 conservé comme diagnostic ; pas de correctif SDK. Toute évaluation d’amélioration
 utilise une **nouvelle variante indépendante**.
 
-## 4. Améliorations livrées (sans changer l’API publique simple)
+## 4. Verdict de réparation (ordre des effets)
 
-- `examples/repair_stop_report.nim` + impression sur `example_usage_repair` :
-  `stopKind`, `code`, message, dernier outil, edit/verify observés.
-- Capture opt-in `NIMAGENT_CAPTURE_EXCHANGES=<jsonl>` via
-  `setProviderExchangeCapture` existant, corps scrubbés (`Authorization`, `sk-*`).
-- `NIMAGENT_API_TEMPERATURE` (défaut **0**) sur `requireApiJourneyProvider`.
-- Tests déterministes `tests/test_repair_stop_report.nim`.
+`RepairStop` lie la réussite du verify approuvé à l’état qui suit la **dernière
+édition appliquée**. Une nouvelle édition invalide la vérification précédente.
+Révisions `workEdit.revision` / `source_sha256` du verify utilisées quand
+présentes.
 
-## 5. Essai de départage (HTTPS direct + capture)
+| Séquence | `stopKind` |
+|---|---|
+| verify vert puis édition sans nouveau verify | `unverified_after_edit` |
+| édition puis verify rouge | `verify_failed` |
+| édition puis verify vert (révision concordante) | `verified` (seul cas succès) |
 
-Commande (enveloppe Quentin encore valide ; pas OpenRouter) :
+`truncated` n’est affiché que si `code == output_truncated`. Un `rsPartial` sans
+ce code reste `partial_unattested`. Le binaire de réparation quitte non nul si
+le final n’est pas `verified` (`rsCompleted` seul ne suffit pas).
+
+## 5. Reproduction
 
 ```bash
-# Voir scripts/qa/amain_direct_capture.sh — paquet installé identifié, temperature=0,
-# NIMAGENT_CAPTURE_EXCHANGES vers R/amain-direct-capture.jsonl
+# Chaque lancement → R/amain-direct-capture-<UTC>/ ; les essais antérieurs sont conservés.
+# Clé : CAMPAIGN/.keys/openai_api_key (mode 600). Capture privée 0600, hors dépôt.
+# Scrub : lignes Authorization et préfixes sk-* seulement — d’autres secrets peuvent rester.
+bash scripts/qa/amain_direct_capture.sh
 ```
+
+Exit non nul si le binaire échoue, si `RepairStop` ≠ `verified`, ou si le
+vérificateur indépendant refuse le worktree après coup.
 
 Cas historique label/URI V3-R1 : toujours **non rejoué**.
