@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # HTTPS-direct A-main with optional private exchange capture (no proxy).
-# Requires: authorized key under /opt/.keys* or CAMPAIGN/.keys/, Nim 2.4+.
+# Key: NIMAGENT_CAMPAIGN_API_KEY_FILE (explicit) or CAMPAIGN/.keys/openai_api_key only.
+# Does not search /opt/.keys. Destination must be https://api.openai.com/v1.
 # Each launch creates a non-colliding evidence directory; refuses an existing OUT.
 # Usage: from a source checkout that contains the repair journey sources.
 set -euo pipefail
@@ -11,20 +12,30 @@ NIM="${NIM:-/root/.choosenim/toolchains/nim-2.4.0/bin/nim}"
 export PATH="$(dirname "$NIM"):$PATH"
 umask 077
 
-KEY_FILE=""
-for candidate in \
-  /opt/.keys/api_provider_key \
-  /opt/.keys/openai_api_key \
-  "$CAMPAIGN/.keys/openai_api_key" \
-  "$CAMPAIGN/.keys/api_provider_key" \
-  "$CAMPAIGN/.openai_api_key"
-do
-  if [[ -f "$candidate" ]]; then KEY_FILE="$candidate"; break; fi
-done
+REQUIRED_BASE_URL="https://api.openai.com/v1"
+AUTHORIZED_ENVELOPE_EUR="3"
 
-if [[ -z "$KEY_FILE" ]]; then
-  echo "missing API key under /opt/.keys* or $CAMPAIGN/.keys/ — ask Quentin" >&2
+# 1) Destination: fix to OpenAI direct or refuse a different inherited value — before any key load.
+if [[ -n "${OPENAI_BASE_URL:-}" && "${OPENAI_BASE_URL}" != "$REQUIRED_BASE_URL" ]]; then
+  echo "refuse incompatible OPENAI_BASE_URL=${OPENAI_BASE_URL}; HTTPS-direct recipe requires ${REQUIRED_BASE_URL}" >&2
   exit 2
+fi
+export OPENAI_BASE_URL="$REQUIRED_BASE_URL"
+
+# 2) Key: explicit campaign designation, else only the campaign dedicated .keys file.
+KEY_FILE=""
+if [[ -n "${NIMAGENT_CAMPAIGN_API_KEY_FILE:-}" ]]; then
+  KEY_FILE="$NIMAGENT_CAMPAIGN_API_KEY_FILE"
+  if [[ ! -f "$KEY_FILE" ]]; then
+    echo "refuse missing explicitly designated campaign key file: $KEY_FILE" >&2
+    exit 2
+  fi
+else
+  KEY_FILE="$CAMPAIGN/.keys/openai_api_key"
+  if [[ ! -f "$KEY_FILE" ]]; then
+    echo "refuse missing campaign key: $KEY_FILE (set NIMAGENT_CAMPAIGN_API_KEY_FILE or place the key there)" >&2
+    exit 2
+  fi
 fi
 
 mkdir -p "$CAMPAIGN/R" "$CAMPAIGN/workspace"
@@ -127,10 +138,11 @@ nim c -d:ssl -d:nimagentProfile=openai \
   --nimblePath:"$PKG/pkgs2" --nimcache:"$OUT/nimcache" \
   -o:"$OUT/repair" "$CONSUMER/repair.nim"
 
+# Key loaded only after destination and key-path checks above.
 export OPENAI_API_KEY="$(cat "$KEY_FILE")"
 export NIMAGENT_CAMPAIGN_PROVIDER=openai
 export NIMAGENT_API_MODEL="${NIMAGENT_API_MODEL:-gpt-4o-mini}"
-export OPENAI_BASE_URL="${OPENAI_BASE_URL:-https://api.openai.com/v1}"
+export OPENAI_BASE_URL="$REQUIRED_BASE_URL"
 if [[ -n "${NIMAGENT_API_TEMPERATURE:-}" ]]; then
   export NIMAGENT_API_TEMPERATURE
   TEMP_META="$NIMAGENT_API_TEMPERATURE"
@@ -154,11 +166,21 @@ p = Path("$OUT/meta.json")
 p.write_text(json.dumps({
   "package_sha": "$PACKAGE_SHA",
   "model": "$NIMAGENT_API_MODEL",
-  "base_url": "$OPENAI_BASE_URL",
+  "base_url": "$REQUIRED_BASE_URL",
   "temperature": "$TEMP_META",
   "transport": "https-direct",
-  "key_source": "/opt/.keys* or campaign .keys (path not recorded)",
-  "budget_eur_cap": 3.0,
+  "authorized_envelope_eur": float("$AUTHORIZED_ENVELOPE_EUR"),
+  "authorized_envelope_note": "Quentin temporary grant envelope for this campaign (documentation)",
+  "monetary_limit_enforced_by_script": False,
+  "monetary_limit_note": "This script does not meter or stop spend; the 3 EUR figure is the authorized envelope only",
+  "technical_limits_applied": {
+    "OPENAI_BASE_URL": "$REQUIRED_BASE_URL",
+    "NIMAGENT_API_MODEL": "$NIMAGENT_API_MODEL",
+    "NIMAGENT_API_MAX_TOKENS": int("$NIMAGENT_API_MAX_TOKENS"),
+    "NIMAGENT_API_MAX_POSTS": int("$NIMAGENT_API_MAX_POSTS"),
+    "NIMAGENT_API_TEMPERATURE": "$TEMP_META",
+    "key_resolution": "NIMAGENT_CAMPAIGN_API_KEY_FILE or CAMPAIGN/.keys/openai_api_key only",
+  },
   "capture_scrub": "Authorization lines and sk-* prefixes only; other secrets may remain",
   "capture_permissions": "0600",
 }, indent=2) + "\n")

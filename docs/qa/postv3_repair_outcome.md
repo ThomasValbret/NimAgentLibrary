@@ -84,8 +84,10 @@ côtés exposent le même objet (`revision`/`source_sha256`,
 
 ```bash
 # Répertoire unique (mktemp) ; refuse NIMAGENT_CAPTURE_OUT déjà existant.
-# Clé : /opt/.keys* (prioritaire) ou CAMPAIGN/.keys/. Capture privée 0600.
-# verdict.json / exit.txt toujours écrits (crash ou RepairStop manquant inclus).
+# Clé : NIMAGENT_CAMPAIGN_API_KEY_FILE ou CAMPAIGN/.keys/openai_api_key uniquement
+# (pas de recherche /opt/.keys). Destination forcée https://api.openai.com/v1.
+# Enveloppe autorisée 3 EUR documentée ; le script n’impose pas de plafond monétaire.
+# verdict.json / exit.txt / meta.json toujours écrits (crash ou RepairStop manquant).
 bash scripts/qa/amain_direct_capture.sh
 ```
 
