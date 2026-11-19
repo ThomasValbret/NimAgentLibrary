@@ -62,31 +62,34 @@ utilise une **nouvelle variante indépendante**.
 
 ## 4. Verdict de réparation (ordre des effets)
 
-`RepairStop` lie la réussite du verify approuvé à l’état qui suit la **dernière
-édition appliquée**. Une nouvelle édition invalide la vérification précédente.
-Révisions `workEdit.revision` / `source_sha256` du verify utilisées quand
-présentes.
+`RepairStop` exige `rsCompleted`, une édition appliquée, puis le succès du
+**commandId** de vérification configuré (`verify`) pour l’état après cette
+édition. Une nouvelle édition invalide la vérification précédente. Autre
+`workCommand` (ex. `lint`) ne certifie pas. Empreintes comparées quand les deux
+côtés exposent le même objet (`revision`/`source_sha256`,
+`postSourceFingerprint`).
 
 | Séquence | `stopKind` |
 |---|---|
 | verify vert puis édition sans nouveau verify | `unverified_after_edit` |
 | édition puis verify rouge | `verify_failed` |
-| édition puis verify vert (révision concordante) | `verified` (seul cas succès) |
+| édition + autre commande verte sans verify | `unverified_after_edit` |
+| édition + verify vert + `rsFailed`/`rsBlocked`/`rsSuspended` | `verify_acquired_run_incomplete` (preuve conservée, CLI ≠ 0) |
+| édition puis verify vert + `rsCompleted` (empreintes OK) | `verified` (seul succès) |
 
-`truncated` n’est affiché que si `code == output_truncated`. Un `rsPartial` sans
-ce code reste `partial_unattested`. Le binaire de réparation quitte non nul si
-le final n’est pas `verified` (`rsCompleted` seul ne suffit pas).
+`truncated` seulement si `code == output_truncated`. CLI succès = `repairSucceeded`
+=`verified` uniquement.
 
 ## 5. Reproduction
 
 ```bash
-# Chaque lancement → R/amain-direct-capture-<UTC>/ ; les essais antérieurs sont conservés.
-# Clé : CAMPAIGN/.keys/openai_api_key (mode 600). Capture privée 0600, hors dépôt.
-# Scrub : lignes Authorization et préfixes sk-* seulement — d’autres secrets peuvent rester.
+# Répertoire unique (mktemp) ; refuse NIMAGENT_CAPTURE_OUT déjà existant.
+# Clé : /opt/.keys* (prioritaire) ou CAMPAIGN/.keys/. Capture privée 0600.
+# verdict.json / exit.txt toujours écrits (crash ou RepairStop manquant inclus).
 bash scripts/qa/amain_direct_capture.sh
 ```
 
-Exit non nul si le binaire échoue, si `RepairStop` ≠ `verified`, ou si le
-vérificateur indépendant refuse le worktree après coup.
+Exit non nul si binaire échoue, `RepairStop` ≠ `verified`, ou verify indépendant
+refuse le worktree. Pas d’appel API requis pour les régressions déterministes.
 
 Cas historique label/URI V3-R1 : toujours **non rejoué**.

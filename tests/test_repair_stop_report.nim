@@ -59,9 +59,9 @@ suite "repair stop report":
     let reply = completedRun("fixed", runId = "run_4")
     let tools = @[
       Message(role: Role.Tool, toolName: "workEdit",
-        content: """{"status":"ok","applied":true,"path":"a.py","revision":"rev-ok"}"""),
+        content: """{"status":"ok","applied":true,"path":"a.py","revision":"rev-ok","postSourceFingerprint":"fp-ok"}"""),
       Message(role: Role.Tool, toolName: "workCommand",
-        content: """{"status":"ok","commandId":"verify","exitCode":0,"stdout":"{\"source_sha256\":\"rev-ok\",\"behavior_passed\":true}\n"}""")
+        content: """{"status":"ok","commandId":"verify","exitCode":0,"postSourceFingerprint":"fp-ok","stdout":"{\"source_sha256\":\"rev-ok\",\"behavior_passed\":true}\n"}""")
     ]
     let summary = summarizeRepairStop(reply, tools)
     check summary.stopKind == "verified"
@@ -92,3 +92,49 @@ suite "repair stop report":
     let summary = summarizeRepairStop(reply, tools)
     check summary.stopKind == "edit_rejected"
     check summary.editRejected
+
+  test "edit then green verify then rsFailed keeps proof but is not success":
+    var reply = completedRun("provider died after verify", runId = "run_7")
+    reply.status = rsFailed
+    reply.code = RunCodeProviderError
+    reply.message = "provider error after tools"
+    let tools = @[
+      Message(role: Role.Tool, toolName: "workEdit",
+        content: """{"status":"ok","applied":true,"revision":"rev-ok"}"""),
+      Message(role: Role.Tool, toolName: "workCommand",
+        content: """{"status":"ok","commandId":"verify","exitCode":0,"stdout":"{\"source_sha256\":\"rev-ok\"}\n"}""")
+    ]
+    let summary = summarizeRepairStop(reply, tools)
+    check summary.stopKind == "verify_acquired_run_incomplete"
+    check summary.verifyPassed
+    check summary.verifyAfterLastEdit
+    check not repairSucceeded(summary)
+    check formatRepairStop(summary).find("proof kept") >= 0
+
+  test "edit then other green command without verify is not verified":
+    let reply = completedRun("ran lint only", runId = "run_8")
+    let tools = @[
+      Message(role: Role.Tool, toolName: "workEdit",
+        content: """{"status":"ok","applied":true,"revision":"rev-ok"}"""),
+      Message(role: Role.Tool, toolName: "workCommand",
+        content: """{"status":"ok","commandId":"lint","exitCode":0}""")
+    ]
+    let summary = summarizeRepairStop(reply, tools, verifyCommandId = "verify")
+    check summary.stopKind == "unverified_after_edit"
+    check not summary.verifySeen
+    check summary.otherCommandAfterEdit
+    check not summary.verifyAfterLastEdit
+    check not repairSucceeded(summary)
+
+  test "mismatched post fingerprints reject verify coverage":
+    let reply = completedRun("fp mismatch", runId = "run_9")
+    let tools = @[
+      Message(role: Role.Tool, toolName: "workEdit",
+        content: """{"status":"ok","applied":true,"revision":"rev-ok","postSourceFingerprint":"fp-a"}"""),
+      Message(role: Role.Tool, toolName: "workCommand",
+        content: """{"status":"ok","commandId":"verify","exitCode":0,"postSourceFingerprint":"fp-b","stdout":"{\"source_sha256\":\"rev-ok\"}\n"}""")
+    ]
+    let summary = summarizeRepairStop(reply, tools)
+    check summary.stopKind == "verify_failed"
+    check not summary.verifyPassed
+    check not repairSucceeded(summary)

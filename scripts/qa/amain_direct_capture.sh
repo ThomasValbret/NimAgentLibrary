@@ -1,38 +1,108 @@
 #!/usr/bin/env bash
 # HTTPS-direct A-main with optional private exchange capture (no proxy).
-# Requires: authorized key under CAMPAIGN/.keys/, Nim 2.4+, envelope still valid.
-# Each launch writes a distinct evidence directory and keeps prior trials.
+# Requires: authorized key under /opt/.keys* or CAMPAIGN/.keys/, Nim 2.4+.
+# Each launch creates a non-colliding evidence directory; refuses an existing OUT.
 # Usage: from a source checkout that contains the repair journey sources.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 CAMPAIGN="${NIMAGENT_QUAL_DIR:-/opt/NimAgentLibrary-qualification/20261119-postv3-api}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-OUT="${NIMAGENT_CAPTURE_OUT:-$CAMPAIGN/R/amain-direct-capture-$STAMP}"
-WS="$CAMPAIGN/workspace/A-main-direct-capture-$STAMP"
-KEY_FILE=""
-for candidate in "$CAMPAIGN/.keys/openai_api_key" "$CAMPAIGN/.keys/OPENAI_API_KEY" "$CAMPAIGN/.openai_api_key"; do
-  if [[ -f "$candidate" ]]; then KEY_FILE="$candidate"; break; fi
-done
 NIM="${NIM:-/root/.choosenim/toolchains/nim-2.4.0/bin/nim}"
 export PATH="$(dirname "$NIM"):$PATH"
+umask 077
+
+KEY_FILE=""
+for candidate in \
+  /opt/.keys/api_provider_key \
+  /opt/.keys/openai_api_key \
+  "$CAMPAIGN/.keys/openai_api_key" \
+  "$CAMPAIGN/.keys/api_provider_key" \
+  "$CAMPAIGN/.openai_api_key"
+do
+  if [[ -f "$candidate" ]]; then KEY_FILE="$candidate"; break; fi
+done
 
 if [[ -z "$KEY_FILE" ]]; then
-  echo "missing key under $CAMPAIGN/.keys/ — ask Quentin for an authorized envelope" >&2
+  echo "missing API key under /opt/.keys* or $CAMPAIGN/.keys/ — ask Quentin" >&2
+  exit 2
+fi
+
+mkdir -p "$CAMPAIGN/R" "$CAMPAIGN/workspace"
+chmod 700 "$CAMPAIGN/R" 2>/dev/null || true
+
+if [[ -n "${NIMAGENT_CAPTURE_OUT:-}" ]]; then
+  OUT="$NIMAGENT_CAPTURE_OUT"
+  if [[ -e "$OUT" ]]; then
+    echo "refuse existing evidence directory: $OUT" >&2
+    exit 2
+  fi
+  mkdir "$OUT"
+else
+  # mktemp guarantees a unique path; no collision with concurrent launches.
+  OUT="$(mktemp -d "$CAMPAIGN/R/amain-direct-capture-${STAMP}-XXXXXX")"
+fi
+chmod 700 "$OUT"
+WS="$CAMPAIGN/workspace/$(basename "$OUT")"
+if [[ -e "$WS" ]]; then
+  echo "refuse existing workspace: $WS" >&2
   exit 2
 fi
 
 PACKAGE_SHA="$(git -C "$ROOT" rev-parse HEAD)"
-mkdir -p "$CAMPAIGN/R" "$CAMPAIGN/workspace" "$OUT"
-chmod 700 "$OUT" 2>/dev/null || true
+bin_ec=127
+ind_ec=127
+stop_kind="missing"
+final_verdict="incomplete"
+final_ec=1
 
-rm -rf "$WS"
+write_verdict() {
+  # Always persist host statuses before exiting (crash / missing RepairStop included).
+  umask 077
+  {
+    echo "binary_exit=$bin_ec"
+    echo "independent_verify_exit=$ind_ec"
+    echo "stop_kind=$stop_kind"
+    echo "final_verdict=$final_verdict"
+    echo "final_exit=$final_ec"
+    echo "package_sha=$PACKAGE_SHA"
+    echo "out=$OUT"
+  } >"$OUT/exit.txt"
+  chmod 600 "$OUT/exit.txt" 2>/dev/null || true
+  python3 - <<PY
+import json
+from pathlib import Path
+Path("$OUT/verdict.json").write_text(json.dumps({
+  "binary_exit": $bin_ec,
+  "independent_verify_exit": $ind_ec,
+  "stop_kind": "$stop_kind",
+  "final_verdict": "$final_verdict",
+  "final_exit": $final_ec,
+  "package_sha": "$PACKAGE_SHA",
+}, indent=2) + "\n")
+Path("$OUT/verdict.json").chmod(0o600)
+PY
+  echo "wrote $OUT (package $PACKAGE_SHA) final_exit=$final_ec final_verdict=$final_verdict"
+  ln -sfn "$(basename "$OUT")" "$CAMPAIGN/R/amain-direct-capture-latest" 2>/dev/null || true
+}
+
+on_exit() {
+  local ec=$?
+  if [[ ! -f "$OUT/exit.txt" ]]; then
+    final_ec=$ec
+    if [[ "$final_ec" -eq 0 ]]; then final_ec=1; fi
+    final_verdict="aborted"
+    write_verdict
+  fi
+}
+trap on_exit EXIT
+
 python3 "$ROOT/tests/wave3_verify.py" prepare --case A-main --root "$WS"
-# work tools require a real Git checkout (same as prior campaign workspaces).
 git -C "$WS" init -q
 git -C "$WS" config user.email "qa@localhost"
 git -C "$WS" config user.name "qa"
 git -C "$WS" add -A
 git -C "$WS" commit -q -m "A-main fixture"
+
 VERIFY_WRAPPER="$OUT/verify_a_main.py"
 cat >"$VERIFY_WRAPPER" <<PY
 import subprocess, sys
@@ -40,6 +110,7 @@ r = subprocess.run([sys.executable, "$ROOT/tests/wave3_verify.py",
                     "verify-a", "--case", "A-main", "--root", "$WS"])
 sys.exit(r.returncode)
 PY
+chmod 600 "$VERIFY_WRAPPER"
 
 PKG="$OUT/packages"
 mkdir -p "$PKG"
@@ -71,8 +142,6 @@ export NIMAGENT_API_MAX_TOKENS="${NIMAGENT_API_MAX_TOKENS:-4096}"
 export NIMAGENT_API_MAX_POSTS="${NIMAGENT_API_MAX_POSTS:-8}"
 
 CAPTURE="$OUT/exchanges.jsonl"
-# Private artefact: create empty file mode 0600 before the binary appends.
-umask 077
 : >"$CAPTURE"
 chmod 600 "$CAPTURE"
 export NIMAGENT_CAPTURE_EXCHANGES="$CAPTURE"
@@ -81,16 +150,19 @@ REQUEST="$(cat "$WS/request.txt")"
 python3 - <<PY
 import json
 from pathlib import Path
-Path("$OUT/meta.json").write_text(json.dumps({
+p = Path("$OUT/meta.json")
+p.write_text(json.dumps({
   "package_sha": "$PACKAGE_SHA",
   "model": "$NIMAGENT_API_MODEL",
   "base_url": "$OPENAI_BASE_URL",
   "temperature": "$TEMP_META",
   "transport": "https-direct",
-  "key_file": ".keys/(private)",
+  "key_source": "/opt/.keys* or campaign .keys (path not recorded)",
+  "budget_eur_cap": 3.0,
   "capture_scrub": "Authorization lines and sk-* prefixes only; other secrets may remain",
   "capture_permissions": "0600",
 }, indent=2) + "\n")
+p.chmod(0o600)
 PY
 
 set +e
@@ -98,38 +170,46 @@ set +e
   >"$OUT/stdout.txt" 2>"$OUT/stderr.txt"
 bin_ec=$?
 set -e
-echo "binary_exit=$bin_ec" | tee "$OUT/exit.txt"
+chmod 600 "$OUT/stdout.txt" "$OUT/stderr.txt" 2>/dev/null || true
 
-# Independent verifier on the workspace after the journey (host gate).
 set +e
 python3 "$ROOT/tests/wave3_verify.py" verify-a --case A-main --root "$WS" \
   >"$OUT/independent_verify.stdout" 2>"$OUT/independent_verify.stderr"
 ind_ec=$?
 set -e
-echo "independent_verify_exit=$ind_ec" | tee -a "$OUT/exit.txt"
+chmod 600 "$OUT/independent_verify.stdout" "$OUT/independent_verify.stderr" 2>/dev/null || true
 
-stop_kind="$(grep -E '^RepairStop: kind=' "$OUT/stdout.txt" | tail -1 | sed 's/^RepairStop: kind=//;s/ .*//')"
-echo "stop_kind=${stop_kind:-unknown}" | tee -a "$OUT/exit.txt"
+if grep -E '^RepairStop: kind=' "$OUT/stdout.txt" >/dev/null 2>&1; then
+  stop_kind="$(grep -E '^RepairStop: kind=' "$OUT/stdout.txt" | tail -1 | sed 's/^RepairStop: kind=//;s/ .*//')"
+else
+  stop_kind="missing"
+fi
 
-# Scrub check: no raw long sk- material in the private capture.
 final_ec=0
+final_verdict="verified"
 if [[ "$bin_ec" -ne 0 ]]; then
   final_ec=1
+  final_verdict="binary_failed"
 fi
 if [[ "$ind_ec" -ne 0 ]]; then
-  echo "independent verifier rejected the workspace after the journey" | tee -a "$OUT/exit.txt"
   final_ec=1
+  final_verdict="independent_verify_failed"
 fi
-if [[ "${stop_kind:-}" != "verified" ]]; then
-  echo "repair stop kind is not verified (rsCompleted alone is not enough)" | tee -a "$OUT/exit.txt"
+if [[ "$stop_kind" != "verified" ]]; then
   final_ec=1
+  if [[ "$stop_kind" == "missing" ]]; then
+    final_verdict="repair_stop_missing"
+  else
+    final_verdict="repair_not_verified"
+  fi
 fi
 if [[ -s "$CAPTURE" ]] && grep -E 'sk-[A-Za-z0-9_-]{20,}' "$CAPTURE" >/dev/null 2>&1; then
   echo "CAPTURE LEAKED KEY MATERIAL" >&2
   final_ec=3
+  final_verdict="capture_leak"
 fi
 chmod 600 "$CAPTURE" 2>/dev/null || true
-echo "wrote $OUT (package $PACKAGE_SHA) final_exit=$final_ec"
-# Point a stable symlink at the latest run without deleting priors.
-ln -sfn "$(basename "$OUT")" "$CAMPAIGN/R/amain-direct-capture-latest"
+
+write_verdict
+trap - EXIT
 exit "$final_ec"

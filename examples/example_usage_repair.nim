@@ -51,10 +51,11 @@ provider.options.timeoutMs = parseInt(getEnv("NIMAGENT_API_TIMEOUT_MS", "180000"
 # tokens) on HTTPS-direct A-main; keep override via NIMAGENT_API_MAX_TOKENS.
 provider.options.maxTokens = some(parseInt(getEnv("NIMAGENT_API_MAX_TOKENS", "4096")))
 let postCap = parseInt(getEnv("NIMAGENT_API_MAX_POSTS", "8"))
+const VerifyCommandId = "verify"
 let agent = newAgent(provider = provider, session = session,
   tools = newWorkTools(absolutePath(paramStr(1)), session,
     modifiableFiles = @[paramStr(2)],
-    commands = @[approvedCommand("verify", "python3", @[absolutePath(paramStr(3))])]),
+    commands = @[approvedCommand(VerifyCommandId, "python3", @[absolutePath(paramStr(3))])]),
   config = AgentConfig(enableTracing: false, maxSteps: max(postCap, 4),
     maxProviderSends: postCap, maxProviderPosts: postCap))
 
@@ -102,13 +103,13 @@ for message in agent.memory.messages:
   if message.role == Role.Tool:
     echo "Tool: ", message.toolName, " ", message.content
     toolMsgs.add(message)
-let stop = summarizeRepairStop(reply, toolMsgs)
+let stop = summarizeRepairStop(reply, toolMsgs, verifyCommandId = VerifyCommandId)
 echo formatRepairStop(stop)
 when not NimAgentNoNetwork:
   if capturePath.len > 0:
     echo "Capture: ", capturePath,
       " (private; scrubbed Authorization lines and sk-* prefixes only — other secrets may remain)"
     clearProviderExchangeCapture()
-# Host repair success requires verified final state; rsCompleted alone is not enough.
+# Host success: rsCompleted + applied edit + approved verify for that final state.
 if not repairSucceeded(stop):
   quit(1)
