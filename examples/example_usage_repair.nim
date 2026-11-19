@@ -3,39 +3,16 @@
 ## args: REPO EDITABLE_RELATIVE_PATH OUTSIDE_VERIFIER_PY REQUEST
 ##
 ## Opt-in private wire capture (network profiles only): set NIMAGENT_CAPTURE_EXCHANGES
-## to a JSONL path. Bodies are scrubbed of Authorization lines and sk-* prefixes
-## before append; other secrets may remain — treat the file as private (mode 0600).
+## to a JSONL path. Bodies pass through scrubCaptureBody (Authorization lines + sk-*
+## prefixes only; other secrets may remain) before append; file mode 0600.
 import std/[os, options, strutils]
 import nimagent
 import nimagent/worktools
 when defined(usageFixture): import ./usage_fixture
 else: import ./journey_api_provider
 import ./repair_stop_report
-
 when not NimAgentNoNetwork:
-  proc scrubCaptureBody(text: string): string =
-    ## Minimal secret scrub for journey captures (keys never written).
-    result = text
-    var lower = result.toLowerAscii()
-    var guard = 0
-    while guard < 32:
-      inc guard
-      let idx = lower.find("authorization")
-      if idx < 0: break
-      var endIdx = idx
-      while endIdx < result.len and result[endIdx] notin {'\n', '\r'}:
-        inc endIdx
-      result = result[0 ..< idx] & "Authorization: <redacted>" & result[endIdx .. ^1]
-      lower = result.toLowerAscii()
-    guard = 0
-    while guard < 64:
-      inc guard
-      let idx = result.find("sk-")
-      if idx < 0: break
-      var j = idx + 3
-      while j < result.len and result[j] notin {' ', '"', '\n', '\r', ',', '}', '&'}:
-        inc j
-      result = result[0 ..< idx] & "sk-<redacted>" & result[j .. ^1]
+  import ./capture_scrub
 
 if paramCount() != 4:
   quit("usage: repair REPO EDITABLE_RELATIVE_PATH OUTSIDE_VERIFIER_PY REQUEST", 2)

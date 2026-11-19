@@ -65,6 +65,7 @@ def main():
         for name in ['repair', 'revision']:
             shutil.copy2(retired / f'examples/example_usage_{name}.nim', consumer / f'{name}.nim')
         shutil.copy2(retired / 'examples/repair_stop_report.nim', consumer / 'repair_stop_report.nim')
+        shutil.copy2(retired / 'examples/capture_scrub.nim', consumer / 'capture_scrub.nim')
         proof['example_configuration_seconds'] = round(time.monotonic() - started, 3)
         for profile, flags in [('offline', ['-d:nimagentProfile=offline', '-u:ssl']),
                                ('standard', ['-d:ssl'])]:
@@ -151,6 +152,7 @@ def main():
         for name in ['repair', 'revision']:
             shutil.copy2(retired / 'examples/journey_api_provider.nim', consumer / 'journey_api_provider.nim')
         shutil.copy2(retired / 'examples/repair_stop_report.nim', consumer / 'repair_stop_report.nim')
+        shutil.copy2(retired / 'examples/capture_scrub.nim', consumer / 'capture_scrub.nim')
         proof['real_provider_compile_only'] = []
         for name in ['repair', 'revision']:
             _, elapsed = run(['nim', 'c', '-d:ssl', '-d:nimagentProfile=openai',

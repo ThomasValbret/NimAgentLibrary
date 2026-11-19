@@ -76,7 +76,7 @@ def main():
         consumer.mkdir()
         for name in ['journey_api_provider.nim', 'probe_journey_api.nim',
                      'example_usage_repair.nim', 'example_local_calibrated.nim',
-                     'repair_stop_report.nim']:
+                     'repair_stop_report.nim', 'capture_scrub.nim']:
             shutil.copy2(retired / 'examples' / name, consumer / name)
         shutil.copytree(retired / 'tests/consumers/wave3_real', consumer / 'wave3_real')
 

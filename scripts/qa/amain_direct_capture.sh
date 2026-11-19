@@ -129,7 +129,7 @@ mkdir -p "$PKG"
 
 CONSUMER="$OUT/consumer"
 mkdir -p "$CONSUMER"
-for f in journey_api_provider.nim example_usage_repair.nim repair_stop_report.nim; do
+for f in journey_api_provider.nim example_usage_repair.nim repair_stop_report.nim capture_scrub.nim; do
   cp "$ROOT/examples/$f" "$CONSUMER/"
 done
 mv "$CONSUMER/example_usage_repair.nim" "$CONSUMER/repair.nim"
