@@ -657,6 +657,14 @@ proc advanceGoal*(
     return GoalProgress(goalId: goalId, attainment: gaCancelled,
       message: g.transitionReason, goal: g)
 
+  if g.taskId.len > 0:
+    for other in board.goals.values:
+      if other.id != g.id and other.taskId == g.taskId:
+        transitionGoal(g, gpSuspended, "ambiguous_goal_checkpoint")
+        g.resumeCondition = "host must disambiguate the shared historical task"
+        saveGoalBoard(agent.session, board)
+        return GoalProgress(goalId: g.id, attainment: gaSuspended, goal: g, message: g.transitionReason)
+
   if g.phase == gpVerified:
     return GoalProgress(goalId: goalId, attainment: gaVerifiedSuccess,
       message: "Already verified", goal: g)
@@ -733,7 +741,7 @@ proc advanceGoal*(
             if reference in proofs: attainment = gaUnverifiable
     discard appendObservation(g, (if attainment == gaUnverifiable: "unverifiable" else: "task_run"), task.summary, proofRefs = proofs)
     applyAttainmentPhase(g, attainment, task.summary)
-    if task.status == tosSuspended:
+    if task.status in {tosSuspended, tosNeedsReconciliation}:
       g.resumeCondition = (if task.state != nil and task.state.suspension.isSome:
         task.state.suspension.get().reason else: "task_suspended")
     # Task sync may copy Procedure.goal into WorkingMemory; restore the requested objective.
