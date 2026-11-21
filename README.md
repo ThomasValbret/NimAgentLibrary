@@ -1,6 +1,14 @@
 # nimagent
 
-A Nim SDK for small native agents with typed tools and inspectable results.
+A Nim agent framework and SDK for composing native-capable agents with typed
+tools and inspectable results. Coding agents, DeepAgents, CLIs, and other
+applications are consumers of the framework, not the framework itself.
+
+**Private source / interim proprietary policy.** This repository is not an
+open-source SDK release. See [LICENSE](LICENSE) for the current proposed
+rights notice and the limits of changing terms for older Apache-2.0 revisions.
+No precompiled SDK binaries or public source releases are authorized by default.
+Future SDK publication is a separate decision from commercialization of NimRed.
 
 Development package **0.2.0**, obtained from identified sources and installed
 locally. Repository access is required; installation by name in the public
