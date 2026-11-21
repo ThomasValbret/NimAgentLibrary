@@ -422,3 +422,45 @@ suite "Lot A1 autonomy goals":
     check agent.advanceGoalSync(g.id, options).attainment == gaUnverifiable
     check agent.advanceGoalSync(g.id).attainment == gaUnverifiable
     check p.calls == 1
+
+  test "missing information waits for a host observation without consuming sends":
+    let p = ScriptedProvider(options: defaultGenerationOptions(), scripts: @[assistantMsg("unknown")])
+    let agent = newAgent(p, config = cfg())
+    let g = agent.startGoal("report the observed count")
+    let wait = GoalAdvanceOptions(verifier: proc(g: GoalRecord, a: Agent): GoalCheckOutcome =
+      GoalCheckOutcome(needsInformation: "count from inventory"))
+    check agent.advanceGoalSync(g.id, wait).goal.phase == gpAwaitingInfo
+    check agent.advanceGoalSync(g.id).attainment == gaSuspended
+    check p.calls == 1
+    discard agent.supplyGoalInformation(g.id, "observed count is zero")
+    check agent.advanceGoalSync(g.id).attainment == gaFinalAnswerReceived
+    check "observed count is zero" in p.received[^1][^1].content
+
+  test "v1 timestamps migrate and unbound legacy effects require reconciliation":
+    let agent = newAgent(offline = true, config = cfg())
+    let g = agent.startGoal("existing goal")
+    var data = boardToJson(loadGoalBoard(agent.session))
+    data["schemaVersion"] = %1
+    data["goals"][g.id]["createdAtMs"] = %cast[int64](1720000000000.0)
+    agent.session.setFact(GoalsFact, $data)
+    check agent.getGoal(g.id).get.createdAtMs == 1720000000000'i64
+    check agent.advanceGoalSync(g.id).attainment == gaSuspended
+    check loadGoalBoard(agent.session).schemaVersion == 2
+
+  test "v1 procedural goal resumes only the matching legacy task":
+    let agent = newAgent(offline = true, tools = [
+      inertTool("observeA", "A"), inertTool("observeB", "B")], config = cfg())
+    let procedure = multiStepProcedure()
+    let first = waitFor agent.runTask(procedure, stopAfterStep = "step_a")
+    let g = agent.startGoal("legacy A then B")
+    var board = boardToJson(loadGoalBoard(agent.session))
+    let node = board["goals"][g.id]
+    board["schemaVersion"] = %1
+    node["procedureId"] = %procedure.id
+    node["taskId"] = %first.taskId
+    node["phase"] = %($gpSuspended)
+    agent.session.setFact(GoalsFact, $board)
+    let done = agent.advanceGoalSync(g.id, GoalAdvanceOptions(procedure: procedure))
+    check done.attainment == gaVerifiedSuccess
+    check done.task.taskId == first.taskId
+    check done.task.state.budget.toolCallsUsed == 2

@@ -26,7 +26,7 @@ export run_result, procedure, task_runtime
 
 const
   GoalsFact* = "_nimagent.goals"
-  GoalBoardSchemaVersion* = 1
+  GoalBoardSchemaVersion* = 2
   DefaultMaxStrategyRevisions* = 8
 
 type
@@ -77,6 +77,7 @@ type
     detail*: string
     proofRefs*: seq[string]
     unverifiable*: bool
+    needsInformation*: string ## Missing input named by the host verifier.
 
   GoalRecord* = ref object
     id*: string
@@ -292,17 +293,37 @@ proc boardToJson*(board: GoalBoard): JsonNode =
     "goals": goals
   }
 
+proc migrateV1Timestamp(value: int64): int64 =
+  # v1 wrote the bit pattern of a float containing milliseconds.
+  if value > 253402300799999'i64:
+    let ms = cast[float64](value)
+    if ms >= 0 and ms <= 253402300799999.0: return int64(ms)
+    raise newException(ValueError, "Invalid v1 goal timestamp")
+  value
+
 proc boardFromJson*(n: JsonNode): GoalBoard =
   result = emptyGoalBoard()
-  if n == nil or n.kind != JObject: return
-  result.schemaVersion = n{"schemaVersion"}.getInt(GoalBoardSchemaVersion)
-  if result.schemaVersion != GoalBoardSchemaVersion:
+  if n == nil or n.kind != JObject or n{"goals"} == nil or n["goals"].kind != JObject:
+    raise newException(ValueError, "Malformed goal board")
+  let version = n{"schemaVersion"}.getInt(1)
+  if version notin [1, GoalBoardSchemaVersion]:
     raise newException(ValueError, "Unsupported goal board schema")
   result.activeGoalId = n{"activeGoalId"}.getStr("")
   if n.hasKey("goals") and n["goals"].kind == JObject:
     for id, gnode in n["goals"].pairs:
       let g = goalFromJson(gnode)
+      if version == 1:
+        g.createdAtMs = migrateV1Timestamp(g.createdAtMs)
+        g.updatedAtMs = migrateV1Timestamp(g.updatedAtMs)
+        for o in g.observations.mitems: o.atMs = migrateV1Timestamp(o.atMs)
+        if g.phase == gpActive and g.taskId.len == 0:
+          # v1 had no write-ahead association. A first advance might have
+          # produced an effect immediately before a crash.
+          g.phase = gpSuspended
+          g.transitionReason = "legacy_advance_unknown"
+          g.resumeCondition = "reconcile_interrupted_run"
       if g.id.len == 0: g.id = id
+      if g.id != id: raise newException(ValueError, "Goal key mismatch")
       result.goals[g.id] = g
 
 proc loadGoalBoard*(session: Session): GoalBoard =
@@ -492,7 +513,7 @@ proc startGoal*(
     for id, existing in board.goals.mpairs:
       existing.active = false
     board.activeGoalId = g.id
-    bindRequestedGoalToSession(agent, g)
+    agent.session.workingMemory.goal = g.requested
   board.goals[g.id] = g
   saveGoalBoard(agent.session, board)
   if agent.journal != nil:
@@ -564,6 +585,22 @@ proc recordContradiction*(
   GoalProgress(goalId: goalId, attainment: gaProgressObserved,
     message: "Strategy revised after contradiction", goal: g)
 
+proc supplyGoalInformation*(agent: Agent, goalId, observation: string): GoalRecord =
+  ## Host supplies the missing fact. The next advance can use it as context.
+  if agent == nil or agent.session == nil or agent.session.advancingGoal or
+      agent.session.isSessionRunBusy:
+    raise newException(ValueError, "An idle goal session is required")
+  var board = loadGoalBoard(agent.session)
+  if goalId notin board.goals or observation.strip.len == 0:
+    raise newException(ValueError, "A known goal and a non-empty observation are required")
+  result = board.goals[goalId]
+  if result.origin != goUserExplicit or result.phase != gpAwaitingInfo:
+    raise newException(ValueError, "Goal is not awaiting information")
+  discard appendObservation(result, "host_information", observation.strip)
+  result.resumeCondition = ""
+  transitionGoal(result, gpActive, "information_received")
+  saveGoalBoard(agent.session, board)
+
 proc markStaleProof*(
   agent: Agent,
   goalId: string,
@@ -630,7 +667,7 @@ proc advanceGoal*(
       attainment: (if unverifiable: gaUnverifiable else: gaFinalAnswerReceived))
   if g.phase == gpFailed:
     return GoalProgress(goalId: goalId, goal: g, message: g.transitionReason, attainment: gaFailed)
-  if g.origin == goSystemProposed or g.resumeCondition == "reconcile_interrupted_run":
+  if g.origin == goSystemProposed or g.phase == gpAwaitingInfo or g.resumeCondition == "reconcile_interrupted_run":
     return GoalProgress(goalId: goalId, goal: g, message: g.resumeCondition, attainment: gaSuspended)
   if g.transitionReason == "max_strategy_revisions" and g.revisionsUsed >= g.maxStrategyRevisions:
     transitionGoal(g, gpSuspended, "max_strategy_revisions")
@@ -755,6 +792,13 @@ proc advanceGoal*(
   var detail = run.message
   if options.verifier != nil and run.status == rsCompleted:
     let check = options.verifier(g, agent)
+    if check.needsInformation.strip.len > 0 and not effectNeedsReview:
+      transitionGoal(g, gpAwaitingInfo, "missing_information")
+      g.resumeCondition = check.needsInformation.strip
+      discard appendObservation(g, "missing_information", g.resumeCondition)
+      saveGoalBoard(agent.session, board)
+      return GoalProgress(goalId: goalId, attainment: gaSuspended, message: g.resumeCondition,
+        goal: g, hasRun: true, run: run)
     var stale = initHashSet[string]()
     for obs in g.observations:
       if obs.kind == "stale_proof":

@@ -47,7 +47,6 @@ done
 # The SDK has only the system compiler as a required Nimble dependency.
 # An empty local package catalogue keeps Nimble's initial index refresh offline.
 printf '[]\n' >"$NIMBLE_DIR/packages_official.json"
-step examples nimble --useSystemNim --offline -y examples
 step install nimble --useSystemNim --offline -y install
 for example in simple durable; do
   cp "examples/example_autonomy_$example.nim" /work/consumer/
@@ -62,5 +61,7 @@ done
 step installed_simple /work/offline_simple
 step durable_process_one /work/offline_durable start /work/store-demo
 step durable_process_two /work/offline_durable resume /work/store-demo
+cd /work/source
+step examples nimble --useSystemNim --offline -y examples
 echo "SKIPPED live inference (deterministic campaign only)" >>"$summary"
 exit "$fails"
