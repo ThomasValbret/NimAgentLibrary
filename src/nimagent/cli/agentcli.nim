@@ -13,6 +13,8 @@ import ../core/config
 import ../core/runtime
 import ../core/execution
 import ../core/run_result
+import ../core/goal
+import ../memory/session
 import std/[parseopt, os, strutils, options, terminal]
 
 when NimAgentWithWorkspace:
@@ -107,6 +109,8 @@ proc cliHelpText*(agentName: string = "NimAgent"): string =
     agentName & " - Compiled NimAgent CLI\n" &
     "Usage:\n" &
     "  " & agentName & " [options] [prompt]\n\n" &
+    "  " & agentName & " --goal start|show|advance|cancel <text-or-id>\n" &
+    "  " & agentName & " --goal list\n\n" &
     "Options:\n" &
     "  -w, --workspace=<dir>     Override sandbox workspace root in RAM\n" &
     "  -m, --model=<name>        Override LLM model name\n" &
@@ -293,6 +297,28 @@ proc cliExitCode*(status: RunStatus): int =
   of rsBlocked: 3
   of rsSuspended: 4
 
+proc goalCommand*(agent: Agent, args: seq[string],
+    advance = GoalAdvanceOptions()): Future[JsonNode] {.async.} =
+  ## Host-selected agent/session, same semantics for embedded and process clients.
+  if args == @["list"]:
+    result = newJArray()
+    for g in agent.listGoals(): result.add(goalToJson(g))
+    return
+  if args.len != 2: raise newException(ValueError, "Expected a goal command and one text or id")
+  if agent.session.isSessionRunBusy: raise newException(ValueError, "Session is busy")
+  case args[0]
+  of "start": return goalToJson(agent.startGoal(args[1]))
+  of "show":
+    let g = agent.getGoal(args[1])
+    if g.isNone: raise newException(ValueError, "Unknown goal id")
+    return goalToJson(g.get)
+  of "advance", "cancel":
+    let progress = if args[0] == "cancel": agent.cancelGoal(args[1])
+                   else: await agent.advanceGoal(args[1], advance)
+    return %*{"goal":goalToJson(progress.goal), "attainment": $progress.attainment,
+      "message":progress.message}
+  else: raise newException(ValueError, "Unknown goal command")
+
 proc runCliMain*(
   agent: Agent,
   args: seq[string] = commandLineParams(),
@@ -302,6 +328,22 @@ proc runCliMain*(
   ## the SDK engine. Answer/partial text on stdout; status/actions/diagnostics
   ## on stderr. Configuration errors return 64, I/O and other exceptions 1.
   try:
+    if args.len > 0 and args[0] == "--goal":
+      let tracing = agent.config.enableTracing
+      agent.config.enableTracing = false
+      agent.syncTracerConfig()
+      try:
+        let response = await agent.goalCommand(args[1..^1])
+        stdout.writeLine($response)
+        if response.kind == JObject:
+          case response{"attainment"}.getStr
+          of $gaFailed: return 1
+          of $gaCancelled, $gaSuspended: return 4
+          else: discard
+        return 0
+      finally:
+        agent.config.enableTracing = tracing
+        agent.syncTracerConfig()
     let reply = await executeCli(agent, args, respectLocks, typedOutput = true)
     return cliExitCode(reply.status)
   except ValueError as error:

@@ -89,7 +89,8 @@ proc inspectUnifiedPatch*(
   rawPatch: string,
   worktreePath: string,
   baseCommit: string,
-  modifiableFiles: openArray[string]
+  modifiableFiles: openArray[string],
+  allowContentCRLF: bool = false
 ): PatchInspectionResult =
   ## Validates `rawPatch` strictly against the Lot 1 patch profile and mandate perimeter.
   let digest = sha256Hex(rawPatch)
@@ -112,7 +113,7 @@ proc inspectUnifiedPatch*(
     return verdict(pvkUnsupportedProfile, "binary_patch_out_of_profile", "Proposed patch contains NUL bytes (binary content).")
 
   # Normalize CRLF only for line tokenization if no CR tricks exist; reject bare CR or CRLF ambiguity!
-  if '\r' in rawPatch:
+  if '\r' in rawPatch and not allowContentCRLF:
     return verdict(pvkAmbiguousFormat, "ambiguous_crlf_line_endings", "Patch contains CR characters; Lot 1 requires canonical LF unified diffs.")
 
   if not rawPatch.endsWith("\n"):
@@ -129,6 +130,15 @@ proc inspectUnifiedPatch*(
       "missing_git_diff_header",
       "Unified diff must begin directly with an explicit 'diff --git a/<path> b/<path>' header."
     )
+
+  if allowContentCRLF:
+    var inHunk = false
+    for line in lines:
+      if line.startsWith("diff --git "): inHunk = false
+      if line.startsWith("@@ "): inHunk = true
+      if '\r' in line and not (inHunk and line[0] in {' ', '+', '-'} and
+          line.find('\r') == line.high):
+        return verdict(pvkAmbiguousFormat, "ambiguous_crlf_line_endings", "CR outside hunk content")
 
   var touchedOrdered: seq[string] = @[]
   var touchedSeen = initHashSet[string]()

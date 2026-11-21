@@ -1,16 +1,19 @@
 ## Reusable, opt-in working tools on the shared Code Zero execution boundaries.
 ## A bound Session owns all artifacts. No agent runtime or demonstration is imported.
-import std/[os, strutils, options, json, monotimes, unicode]
+import std/[os, strutils, options, json, monotimes, unicode, tempfiles]
 import ../utils/async_compat
 import ../messages
 import ../core/[workspace, procedure]
 import ../memory/session
 import ../storage/backend
 import ../runtime/errors
+import ./edit_formats
+import ../core/runtime
 import ./registry
 import ./permissions
 import ../codezero/[types, fingerprint, patch_guard, runner, access]
 
+export EditStrategy
 export CodeZeroMandate, ApprovedCommandSpec, ApprovedCommandRole
 
 const
@@ -30,14 +33,35 @@ type
     maxCommandOutputBytes*: int = 1048576
     allowHidden*: bool = false
 
+  WorkEditor* = ref object
+    strategy: EditStrategy
+    session: Session
+    action: ToolAction
+
   WorkToolState = ref object
     mandate: CodeZeroMandate
     session: Session
     limits: WorkToolLimits
     workspace: WorkspaceConfig
     clock: CodeZeroClockProc
+    editor: WorkEditor
+    workspaceLock: string
     sequence: int
     runId: string
+
+proc newWorkEditor*(strategy = esExact): WorkEditor = WorkEditor(strategy: strategy)
+
+proc selectEditStrategy*(editor: WorkEditor, agent: Agent, strategy: EditStrategy) =
+  if editor == nil or agent == nil or editor.session != agent.session or
+      agent.session.isSessionRunBusy or not agent.tools.hasTool(WorkEditToolName):
+    raise newException(ValueError, "Strategy switch requires the idle bound agent")
+  var tool = agent.tools.getTool(WorkEditToolName)
+  if tool.action != editor.action:
+    raise newException(ValueError, "workEdit belongs to another binding")
+  tool.schema = editSchema(strategy)
+  tool.description = editDescription(strategy)
+  agent.tools.register(tool)
+  editor.strategy = strategy
 
 proc defaultWorkToolLimits*(): WorkToolLimits = WorkToolLimits()
 
@@ -144,6 +168,12 @@ proc readResult(state: WorkToolState, args: JsonNode): JsonNode =
     "returnedLines": returnedLines, "totalLines": lines.len,
     "truncated": first + returnedLines < lines.len or eofTerminatorOmitted, "artifactId": ""}
 
+  if state.editor.strategy == esHashline:
+    var anchors = newJArray()
+    for idx in first ..< first + returnedLines: anchors.add(%lineAnchor(idx+1, lines[idx]))
+    if text.len == 0 and start == 1: anchors.add(%lineAnchor(1, ""))
+    result["anchors"] = anchors
+
 proc searchResult(state: WorkToolState, args: JsonNode): JsonNode =
   state.verifyActive()
   let query = args["query"].getStr()
@@ -221,24 +251,51 @@ proc editResult(state: WorkToolState, args: JsonNode): JsonNode =
       result = failure("stale_revision", "Expected revision differs from the current file; no edit applied.", "stale_revision")
       result["actualRevision"] = %actual
       return
-    let oldText = args["oldText"].getStr()
-    let replacement = args["newText"].getStr()
-    let at = text.find(oldText)
-    if oldText.len == 0 or at < 0 or text.find(oldText, at + 1) >= 0:
-      return failure("ambiguous_edit", "oldText must occur exactly once.", "invalid_edit")
-    if replacement.len > state.limits.maxFileBytes:
-      return failure("edit_limit", "newText exceeds maxFileBytes.", "limit_exceeded")
-    let next = text[0 ..< at] & replacement & text[at + oldText.len ..< text.len]
+    var next, patch: string
+    case state.editor.strategy
+    of esExact:
+      let oldText = args["oldText"].getStr()
+      let replacement = args["newText"].getStr()
+      let at = text.find(oldText)
+      if oldText.len == 0 or at < 0 or text.find(oldText, at + 1) >= 0:
+        return failure("ambiguous_edit", "oldText must occur exactly once.", "invalid_edit")
+      if replacement.len > state.limits.maxFileBytes:
+        return failure("edit_limit", "newText exceeds maxFileBytes.", "limit_exceeded")
+      next = text[0 ..< at] & replacement & text[at + oldText.len ..< text.len]
+    of esHashline:
+      next = hashlineText(text, args["edits"], state.limits.maxFileBytes)
+    of esPatch:
+      patch = args["patch"].getStr
+      if patch.len.int64 > state.limits.maxFileBytes.int64 * 6 + 4096:
+        return failure("edit_limit", "Patch exceeds proposal budget", "limit_exceeded")
+    if state.editor.strategy != esPatch:
+      if next == text: return %*{"status":"ok","applied":false,"revision":actual,"artifactId":""}
+      patch = wholeFilePatch(rel, text, next)
+    let inspection = inspectUnifiedPatch(patch, state.mandate.worktreePath,
+      state.mandate.baseCommit, [rel], allowContentCRLF = true)
+    if inspection.verdict != pvkValid: return failure(inspection.code, inspection.reason, "invalid_edit")
+    if state.editor.strategy == esPatch:
+      # Ask Git for the exact postimage in a private disposable checkout before
+      # publishing intent. The validated diff can touch only the bound file.
+      let scratch = createTempDir("nimagent-edit-", "")
+      defer: removeDir(scratch)
+      let target = scratch / rel
+      createDir(parentDir(target))
+      writeFile(target, text)
+      let init = runGit(scratch, ["init", "-q"])
+      if init.exitCode != 0: return failure("preview_failed", "Cannot initialize preview", "failed")
+      let preview = runGit(scratch, ["apply", "--whitespace=nowarn", "-"], stdinData = patch)
+      if preview.exitCode != 0 or preview.timedOut or preview.launchFailed:
+        return failure("patch_unapplicable", preview.output, "invalid_edit")
+      if getFileSize(target) > state.limits.maxFileBytes:
+        return failure("edit_limit", "Edited file exceeds maxFileBytes", "limit_exceeded")
+      next = readFile(target)
     if next.len > state.limits.maxFileBytes or '\0' in next or validateUtf8(next) >= 0:
       return failure("edit_limit", "Edited UTF-8 file must fit maxFileBytes and contain no NUL.", "limit_exceeded")
     if next == text: return %*{"status": "ok", "applied": false, "revision": actual, "artifactId": ""}
     let snapshot = computeWorktreeSnapshot(state.mandate)
     if snapshot.status notin {wasCleanAtBase, wasAuthorizedModified}:
       return failure("invalid_worktree_state", snapshot.reason)
-    let patch = wholeFilePatch(rel, text, next)
-    let inspection = inspectUnifiedPatch(patch, state.mandate.worktreePath,
-      state.mandate.baseCommit, state.mandate.modifiableFiles)
-    if inspection.verdict != pvkValid: return failure(inspection.code, inspection.reason, "invalid_edit")
     let applicability = checkPatchApplicabilityOnWorktree(patch, state.mandate.worktreePath)
     if not applicability.applicable: return failure("patch_unapplicable", applicability.reason, "invalid_edit")
     let proof = %*{"path": rel, "expectedRevision": actual, "newRevision": sha256Hex(next),
@@ -295,7 +352,8 @@ proc commandResult(state: WorkToolState, args: JsonNode): JsonNode =
   result["inlineTruncated"] = %(outPreview.len < outcome.stdout.len or errPreview.len < outcome.stderr.len)
 
 proc newWorkTools*(mandate: CodeZeroMandate, session: Session,
-  limits: WorkToolLimits = defaultWorkToolLimits(), clock: CodeZeroClockProc = nil): seq[Tool] =
+  limits: WorkToolLimits = defaultWorkToolLimits(), clock: CodeZeroClockProc = nil,
+  editor: WorkEditor = nil): seq[Tool] =
   ## Low-level overload for an already defined Code Zero mandate, without its application.
   if session == nil or session.storage == nil:
     raise newException(ValueError, "Working tools require a Session with StorageBackend.")
@@ -330,9 +388,14 @@ proc newWorkTools*(mandate: CodeZeroMandate, session: Session,
   ws.maxReadBytes = limits.maxFileBytes
   ws.maxWriteBytes = limits.maxFileBytes
   let state = WorkToolState(mandate: mandateFromJson(toJson(mandate)), session: session,
+    editor: (if editor == nil: newWorkEditor() else: editor),
     limits: limits, workspace: ws, clock: clock,
     runId: "work_" & $getCurrentProcessId() & "_" & $getMonoTime().ticks)
   state.verifyActive()
+  let gitDir = runGit(mandate.worktreePath, ["rev-parse", "--absolute-git-dir"])
+  if gitDir.exitCode != 0 or not gitDir.output.strip.isAbsolute:
+    raise newException(ValueError, "Cannot resolve worktree lock location")
+  state.workspaceLock = gitDir.output.strip / "nimagent-worktools.lock"
   # Re-register only references previously published by these tools in this session's history.
   for entry in session.entries:
     if entry.message.role != Role.Tool or entry.message.toolName notin [WorkCommandToolName, WorkEditToolName]: continue
@@ -347,11 +410,15 @@ proc newWorkTools*(mandate: CodeZeroMandate, session: Session,
     except CatchableError: discard
   let pathProp = %*{"type": "string"}
   let integerProp = %*{"type": "integer", "minimum": 1}
-  proc guarded(action: proc(args: JsonNode): JsonNode {.closure.}): ToolAction =
+  proc guarded(action: proc(args: JsonNode): JsonNode {.closure.}, exclusive = false): ToolAction =
     result = proc(args: JsonNode): Future[string] {.async.} =
-      try: return $action(args)
+      try:
+        if exclusive:
+          withWorktreeExclusiveLock(state.workspaceLock): return $action(args)
+        return $action(args)
       except CodeZeroMandateConfigError as e: return $failure("mandate_denied", e.msg)
       except WorktreeLockError as e: return $failure("worktree_locked", e.msg)
+      except InvalidEdit as e: return $failure("invalid_anchor", e.msg, "invalid_edit")
       except ValueError as e: return $failure("limit_or_text_profile", e.msg, "limit_exceeded")
       except StorageError: raise
       except IOError as e: return $failure("io_error", e.msg, "failed")
@@ -364,20 +431,25 @@ proc newWorkTools*(mandate: CodeZeroMandate, session: Session,
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"query": pathProp},
         "required": ["query"]},
       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.searchResult(a))),
-    Tool(name: WorkEditToolName, description: "Replace exactly one occurrence in a tracked modifiable file only when expectedRevision still matches; shared patch guard and lock apply.",
-      schema: %*{"type": "object", "additionalProperties": false, "properties": {"path": pathProp,
-        "expectedRevision": pathProp, "oldText": pathProp, "newText": pathProp},
-        "required": ["path", "expectedRevision", "oldText", "newText"]},
-      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.editResult(a))),
+    Tool(name: WorkEditToolName, description: editDescription(state.editor.strategy),
+      schema: editSchema(state.editor.strategy),
+      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.editResult(a), exclusive = true)),
     Tool(name: WorkCommandToolName, description: "Execute one host-approved structured argv command with its fixed cwd/timeout, sanitized environment, bounded separate streams and session artifact.",
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"commandId": pathProp}, "required": ["commandId"]},
-      securityLevel: secStandard, permissions: {tpSafe, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.commandResult(a)))
+      securityLevel: secStandard, permissions: {tpSafe, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.commandResult(a), exclusive = true))
   ]
+
+  if state.editor.session != nil: raise newException(ValueError, "WorkEditor is already bound")
+  state.editor.session = session
+  if editor != nil:
+    for tool in result:
+      if tool.name == WorkEditToolName: editor.action = tool.action
 
 proc newWorkTools*(root: string, session: Session,
   modifiableFiles: seq[string] = @[], readableFiles: seq[string] = @[],
   readablePrefixes: seq[string] = @["."], commands: seq[ApprovedCommandSpec] = @[],
-  stateDir: string = "", limits: WorkToolLimits = defaultWorkToolLimits()): seq[Tool] =
+  stateDir: string = "", limits: WorkToolLimits = defaultWorkToolLimits(),
+  editor: WorkEditor = nil): seq[Tool] =
   ## Binds the current Git HEAD; execution/edits still require a valid shared worktree snapshot.
   let worktree = absolutePath(root)
   let head = runGit(worktree, ["rev-parse", "--verify", "HEAD^{commit}"])
@@ -389,4 +461,4 @@ proc newWorkTools*(root: string, session: Session,
     worktreePath: worktree, baseCommit: head.output.strip(), buildRootPath: stateRoot / "build",
     runDir: stateRoot / "run", modifiableFiles: modifiableFiles,
     readableFiles: readableFiles, readablePrefixes: readablePrefixes, approvedCommands: commands)
-  newWorkTools(mandate, session, limits)
+  newWorkTools(mandate, session, limits, editor = editor)

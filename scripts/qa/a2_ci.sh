@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Trusted host launcher, using the same pinned no-network Docker recipe as A1.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+if [[ ${1:-} != --inside ]]; then
+  [[ -z $(git status --porcelain) ]] || { echo "Commit candidate first"; exit 1; }
+  out=$(mktemp -d "${TMPDIR:-/tmp}/nimagent-a2-ci.XXXXXXXX")
+  mkdir "$out/work"
+  chmod 777 "$out/work" # host parent is private
+  git bundle create "$out/source.bundle" HEAD
+  chmod 444 "$out/source.bundle"
+  echo "Receipts: $out/work/receipts"
+  exec docker run --rm --read-only --network none --user 65534:65534 --cap-drop ALL \
+    --security-opt no-new-privileges --pids-limit 256 --memory 6g --cpus 4 \
+    --tmpfs /tmp:rw,nosuid,nodev,size=2g --mount "type=bind,src=$out/source.bundle,dst=/source.bundle,readonly" \
+    --mount "type=bind,src=$out/work,dst=/work" -e HOME=/work/home -e NIMBLE_DIR=/work/packages -w /work \
+    nimlang/nim@sha256:e35e49da9bb8a5d4562f9c4f8afc1945c9cdeb525b2a9b3e76431d0556ac0c8f \
+    bash -ec 'mkdir "$HOME"; git init -q source; cd source; git fetch -q /source.bundle HEAD;
+      git checkout -q --detach FETCH_HEAD; exec bash scripts/qa/a2_ci.sh --inside'
+fi
+receipts=/work/receipts
+mkdir -p "$receipts" "$NIMBLE_DIR" /work/consumer
+git rev-parse HEAD >"$receipts/summary"
+step() {
+  local name=$1 rc=0
+  shift
+  printf '%q ' "$@" >"$receipts/$name.log"
+  printf '\n' >>"$receipts/$name.log"
+  "$@" >>"$receipts/$name.log" 2>&1 || rc=$?
+  if ((rc)); then
+    echo "FAIL $name exit=$rc" | tee -a "$receipts/summary"
+    tail -15 "$receipts/$name.log"
+    exit "$rc"
+  fi
+  echo "PASS $name exit=0" | tee -a "$receipts/summary"
+}
+step isolation bash -ec 'id; ls /sys/class/net; test "$(id -u)" != 0; test "$(ls /sys/class/net)" = lo; test -z "$(git status --porcelain)"'
+step compiler bash -ec 'nim --version; nimble --version; git --version; nim --version | grep -F "Version 2.4.0 ["'
+step diff git diff --check 7a5ae5c635845b37931811fc179fb4ba4f42df7d HEAD
+for suite in test_work_tools test_code_zero test_core_and_cli; do
+  step "$suite" nim c -r --path:src "-o:/work/$suite" "tests/$suite.nim"
+done
+step benchmark nim c -r -d:nimAllocStats --path:src -o:/work/bench tests/test_editing_comparison.nim "$receipts/rows.json"
+printf '[]\n' >"$NIMBLE_DIR/packages_official.json"
+step install nimble --offline --useSystemNim -y install
+cp examples/composition/*.nim tests/test_installed_composition.nim /work/consumer/
+cd /work/consumer
+git init -q /work/seed
+printf 'seed\n' >/work/seed/sample
+git -C /work/seed add sample
+git -C /work/seed -c user.name=Fixture -c user.email=fixture@invalid commit -qm fixture
+for profile in offline standard openai; do
+  git clone -q --no-hardlinks /work/seed "/work/$profile"
+  step "consumer_$profile" nim c -r "--nimblePath:$NIMBLE_DIR/pkgs2" "-d:nimagentProfile=$profile" \
+    test_installed_composition.nim "/work/$profile" /work
+done
+step prepare_openai nim c -r "--nimblePath:$NIMBLE_DIR/pkgs2" -d:nimagentProfile=openai \
+  prepare_comparison.nim /work/seed sample "change sample" fixture-model /work/prepared
+step verify_preparation python3 -c '
+import json, pathlib, sys
+text=pathlib.Path(sys.argv[1]).read_text()
+rows=json.loads(text[text.index("\n[\n"):])
+a,b=rows
+assert a["model"]==b["model"]=="fixture-model" and a["base"]==b["base"]
+assert a["session"]!=b["session"] and a["workspace"]!=b["workspace"] and a["sends"]==b["sends"]==0
+assert [x["function"]["name"] for x in a["schema"]]==[x["function"]["name"] for x in b["schema"]]
+' "$receipts/prepare_openai.log"

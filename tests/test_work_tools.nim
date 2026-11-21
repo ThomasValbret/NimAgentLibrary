@@ -199,3 +199,40 @@ suite "Reusable working tools, public namespace and shared dispatch":
     discard broken.appendMessage(toolMsg("{\"artifactId\":\"missing\"}", "replay", WorkCommandToolName))
     expect StorageError:
       discard newWorkTools(repo, broken, modifiableFiles = @["sample.txt"], stateDir = root / "replay-state")
+
+suite "Host editing strategy selection":
+  test "switching keeps one schema, the binding and the host security policy":
+    let s = newSession()
+    let editor = newWorkEditor()
+    let agent = newAgent(offline = true, session = s, tools = newWorkTools(repo, s,
+      modifiableFiles = @["sample.txt"], editor = editor))
+    agent.tools.setToolSecurity(WorkEditToolName, secAlways)
+    let old = agent.tools.getToolsSchema()
+    editor.selectEditStrategy(agent, esHashline)
+    check old != agent.tools.getToolsSchema()
+    check agent.tools.getToolSecurity(WorkEditToolName) == secAlways
+    var names = 0
+    for item in agent.tools.getToolsSchema():
+      if item["function"]["name"].getStr == WorkEditToolName:
+        inc names
+        check item["function"]["parameters"]["properties"].hasKey("edits")
+    check names == 1
+    let staleSchema = waitFor agent.dispatchToolCall(ToolCall(id:"obsolete", name:WorkEditToolName,
+      arguments: $(%*{"path":"sample.txt","expectedRevision":"r","oldText":"a","newText":"b"})), "", "test")
+    check staleSchema.state == asDenied
+    expect ValueError: editor.selectEditStrategy(newAgent(offline = true), esPatch)
+    editor.selectEditStrategy(agent, esExact)
+    check agent.tools.getToolsSchema() == old
+
+  test "a patch cannot smuggle a readable file past its declared target":
+    let s = newSession()
+    let agent = newAgent(offline = true, session = s, tools = newWorkTools(repo, s,
+      modifiableFiles = @["sample.txt"], editor = newWorkEditor(esPatch)))
+    let before = readFile(repo / "readonly.txt")
+    let patch = "diff --git a/readonly.txt b/readonly.txt\n--- a/readonly.txt\n+++ b/readonly.txt\n@@ -1,2 +1,2 @@\n-readable NEEDLE\n+changed\n NEEDLE\n"
+    let args = %*{"path":"sample.txt","expectedRevision":sha256Hex(readFile(repo / "sample.txt")),
+      "patch":patch}
+    let outcome = waitFor agent.dispatchToolCall(ToolCall(id:"scope",name:WorkEditToolName,
+      arguments: $args), "", "scope")
+    check parseJson(outcome.rawOutput)["code"].getStr == "path_outside_mandate"
+    check readFile(repo / "readonly.txt") == before

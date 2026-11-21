@@ -179,3 +179,17 @@ suite "Core Modules, Execution Modes, Heartbeat Runtime & CLI":
     check ag.getWorkspaceRoot() == "/tmp/blocked"
     check ag.security == true # Still locked!
     setDefaultWorkspaceRoot("")
+
+  test "goal command clients see the same durable state":
+    let p = ScriptedCoreProvider(options: defaultGenerationOptions(), responses: @[assistantMsg("42")])
+    let agent = newAgent(p)
+    let started = waitFor agent.goalCommand(@["start", "compute"])
+    let id = started["id"].getStr
+    check (waitFor agent.goalCommand(@["list"])).len == 1
+    check (waitFor agent.goalCommand(@["show", id]))["requested"].getStr == "compute"
+    let done = waitFor agent.goalCommand(@["advance", id])
+    check done["attainment"].getStr == $gaFinalAnswerReceived
+    check p.calls.len == 1
+    discard waitFor agent.goalCommand(@["cancel", id])
+    check (waitFor agent.goalCommand(@["advance", id]))["attainment"].getStr == $gaCancelled
+    check p.calls.len == 1
