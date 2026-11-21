@@ -386,3 +386,39 @@ suite "Lot A1 autonomy goals":
     saveGoalBoard(agent.session, board)
     check agent.advanceGoalSync(g.id).attainment == gaSuspended
     check p.calls == 0
+
+  test "failed verification after a write suspends before any automatic retry":
+    let p = ScriptedProvider(options: defaultGenerationOptions(), scripts: @[
+      assistantMsg("", @[ToolCall(id: "w", name: "write", arguments: "{}")]), assistantMsg("done")])
+    let agent = newAgent(p, tools = [inertTool("write", "written", {tpSafe, tpWriteOnly})], config = cfg())
+    var opts = defaultGoalStartOptions()
+    opts.verifier = proc(g: GoalRecord, a: Agent): GoalCheckOutcome =
+      GoalCheckOutcome(detail: "receipt unavailable")
+    let progress = agent.runTowardGoalSync("write once", opts)
+    check progress.attainment == gaSuspended
+    check agent.advanceGoalSync(progress.goalId).attainment == gaSuspended
+    check p.calls == 2
+
+  test "missing checkpoint suspends without repeating an effect":
+    let agent = newAgent(offline = true, tools = [
+      inertTool("observeA", "A"), inertTool("observeB", "B")], config = cfg())
+    let g = agent.startGoal("observe")
+    let procedure = multiStepProcedure()
+    discard agent.advanceGoalSync(g.id, GoalAdvanceOptions(procedure: procedure, stopAfterStep: "step_a"))
+    agent.session.setFact("_nimagent.goalTask." & g.id, "damaged")
+    let eventsBefore = agent.journal.events.len
+    let recovered = agent.advanceGoalSync(g.id, GoalAdvanceOptions(procedure: procedure))
+    check recovered.attainment == gaSuspended
+    check not recovered.hasTask
+    check agent.journal.events.len == eventsBefore
+
+  test "a verifier needs current references to attest success":
+    let p = ScriptedProvider(options: defaultGenerationOptions(), scripts: @[assistantMsg("done")])
+    let agent = newAgent(p, config = cfg())
+    let g = agent.startGoal("verify")
+    discard agent.markStaleProof(g.id, "receipt-v1", nil)
+    let options = GoalAdvanceOptions(verifier: proc(g: GoalRecord, a: Agent): GoalCheckOutcome =
+      GoalCheckOutcome(passed: true, proofRefs: @["receipt-v1"]))
+    check agent.advanceGoalSync(g.id, options).attainment == gaUnverifiable
+    check agent.advanceGoalSync(g.id).attainment == gaUnverifiable
+    check p.calls == 1

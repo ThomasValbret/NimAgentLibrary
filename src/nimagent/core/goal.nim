@@ -14,6 +14,7 @@ import ../utils/async_compat
 import ../providers/base
 import ../memory/session
 import ../runtime/journal
+import ../tools/[registry, permissions]
 import ../context/evidence
 import ./runtime
 import ./execution
@@ -359,13 +360,13 @@ proc appendObservation*(goal: GoalRecord, kind, summary: string, proofRefs: seq[
 proc reviseStrategy*(goal: GoalRecord, planSummary, nextAction: string,
     invalidateHypothesisIds: seq[string] = @[], newHypothesis: string = ""): bool =
   ## Revises strategy without altering `requested`. Returns false when revision limit hit.
-  if goal.revisionsUsed >= goal.maxStrategyRevisions and goal.strategy.revision > 0:
-    return false
   for hid in invalidateHypothesisIds:
     for i in 0 ..< goal.strategy.hypotheses.len:
       if goal.strategy.hypotheses[i].id == hid or goal.strategy.hypotheses[i].text == hid:
         goal.strategy.hypotheses[i].valid = false
         goal.strategy.hypotheses[i].invalidatedBy = "contradiction"
+  if goal.revisionsUsed >= goal.maxStrategyRevisions:
+    return false
   if newHypothesis.len > 0:
     goal.strategy.hypotheses.add(GoalHypothesis(
       id: "hyp_" & $goal.strategy.hypotheses.len,
@@ -412,6 +413,7 @@ proc composeGoalPrompt(goal: GoalRecord): string =
   parts.join("\n")
 
 proc mapRunToAttainment(run: RunResult, verified: bool, unverifiable: bool): GoalAttainment =
+  if run.code == "run_cancelled": return gaCancelled
   if verified: return gaVerifiedSuccess
   if unverifiable: return gaUnverifiable
   case run.status
@@ -592,7 +594,7 @@ proc markStaleProof*(
       scope: "goal",
       dataSubject: goalId
     ), agent.session)
-  if g.phase == gpVerified:
+  if superseded.len > 0 and g.phase == gpVerified:
     transitionGoal(g, gpActive, "proof_stale_requires_reverification")
   board.goals[goalId] = g
   saveGoalBoard(agent.session, board)
@@ -680,14 +682,19 @@ proc advanceGoal*(
     g.taskId = task.taskId
     if agent.journal != nil and task.runId.len > 0:
       g.journalRefs.add(task.runId)
-    let attainment = mapTaskToAttainment(task)
+    var attainment = mapTaskToAttainment(task)
     var proofs: seq[string]
     if task.primaryArtifactRef.len > 0: proofs.add(task.primaryArtifactRef)
     for attempt in task.state.stepAttempts:
       if attempt.verified and not attempt.superseded and attempt.actionId.len > 0:
         proofs.add(attempt.actionId)
     if proofs.len == 0 and task.runId.len > 0: proofs.add(task.runId)
-    discard appendObservation(g, "task_run", task.summary, proofRefs = proofs)
+    if attainment == gaVerifiedSuccess:
+      for obs in g.observations:
+        if obs.kind == "stale_proof":
+          for reference in obs.proofRefs:
+            if reference in proofs: attainment = gaUnverifiable
+    discard appendObservation(g, (if attainment == gaUnverifiable: "unverifiable" else: "task_run"), task.summary, proofRefs = proofs)
     applyAttainmentPhase(g, attainment, task.summary)
     if task.status == tosSuspended:
       g.resumeCondition = (if task.state != nil and task.state.suspension.isSome:
@@ -710,13 +717,26 @@ proc advanceGoal*(
     return GoalProgress(goalId: g.id, attainment: gaSuspended, goal: g, message: g.resumeCondition)
   let eventStart = if agent.journal != nil: agent.journal.events.len else: 0
   let run = await agent.runResult(prompt)
+  var effectNeedsReview = false
   if agent.journal != nil:
     for idx in eventStart ..< agent.journal.events.len:
       let event = agent.journal.events[idx]
       if event.runId == run.runId and event.kind in {jekToolCompleted, jekToolDenied, jekToolFailed}:
+        if event.kind in {jekToolCompleted, jekToolFailed}:
+          let name = event.attributes{"toolName"}.getStr
+          if not agent.tools.hasTool(name):
+            effectNeedsReview = true
+          else:
+            let perms = agent.tools.getTool(name).permissions
+            if tpReadOnly notin perms or perms * {tpWriteOnly, tpShell, tpDangerous} != {}:
+              effectNeedsReview = true
         discard appendObservation(g, $event.kind, event.message[0 ..< min(200, event.message.len)],
           proofRefs = @[event.actionId])
-  if agent.journal != nil and agent.journal.indeterminateActions().len > 0:
+  if run.code == "tool_outcome_unknown" or
+      (effectNeedsReview and run.status != rsCompleted) or
+      (agent.journal != nil and agent.journal.indeterminateActions().len > 0):
+    if run.runId.len > 0: g.journalRefs.add(run.runId)
+    saveGoalBoard(agent.session, board)
     return GoalProgress(goalId: g.id, attainment: gaSuspended, goal: g, run: run,
       hasRun: true, message: g.resumeCondition)
   g.resumeCondition = ""
@@ -756,6 +776,12 @@ proc advanceGoal*(
     else:
       # Failed verification is progress + optional strategy revision, not silent success.
       discard appendObservation(g, "verification_failed", check.detail, proofRefs = check.proofRefs)
+      if effectNeedsReview:
+        transitionGoal(g, gpSuspended, "effect_requires_host_verification")
+        g.resumeCondition = "reconcile_interrupted_run"
+        saveGoalBoard(agent.session, board)
+        return GoalProgress(goalId: goalId, attainment: gaSuspended, message: check.detail,
+          goal: g, hasRun: true, run: run)
       let revised = reviseStrategy(g, "Verification failed; revise approach", "retry_with_tools",
         newHypothesis = "previous answer insufficient: " & check.detail)
       if not revised:

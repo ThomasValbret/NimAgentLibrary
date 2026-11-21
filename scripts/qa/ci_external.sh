@@ -44,15 +44,18 @@ step whitespace git diff --check 06aa6d80cf33da5f49e6245dc984bfb70a4bf59d HEAD
 for suite in test_autonomy_goals test_simple_procedures test_sdk_simple_api test_run_result; do
   step "$suite" nim c -r --path:src "-o:/work/$suite" "tests/$suite.nim"
 done
-step examples nimble --offline -y examples
-step install nimble --offline -y install
+# The SDK has only the system compiler as a required Nimble dependency.
+# An empty local package catalogue keeps Nimble's initial index refresh offline.
+printf '[]\n' >"$NIMBLE_DIR/packages_official.json"
+step examples nimble --useSystemNim --offline -y examples
+step install nimble --useSystemNim --offline -y install
 for example in simple durable; do
   cp "examples/example_autonomy_$example.nim" /work/consumer/
 done
 cd /work/consumer
 for profile in offline standard openai; do
   for example in simple durable; do
-    step "${profile}_$example" nim c "--nimblePath:$NIMBLE_DIR/pkgs2" \
+    step "${profile}_$example" nim c --processing:filenames --listFullPaths:on "--nimblePath:$NIMBLE_DIR/pkgs2" \
       "-d:nimagentProfile=$profile" "-o:/work/${profile}_$example" "example_autonomy_$example.nim"
   done
 done
