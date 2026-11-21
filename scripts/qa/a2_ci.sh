@@ -54,16 +54,37 @@ step install nimble --offline --useSystemNim -y install
 cp examples/composition/*.nim tests/test_installed_composition.nim /work/consumer/
 cd /work/consumer
 git init -q /work/seed
-printf 'seed\n' >/work/seed/sample
-git -C /work/seed add sample
+printf 'func answer*(): int = 40\n' >/work/seed/sample.nim
+printf 'import sample\ndoAssert answer() == 42, "fixture wrong answer"\n' >/work/seed/test_answer.nim
+git -C /work/seed add sample.nim test_answer.nim
 git -C /work/seed -c user.name=Fixture -c user.email=fixture@invalid commit -qm fixture
+step red_oracle bash -ec '
+  nim c --hints:off -o:/work/red /work/seed/test_answer.nim
+  rc=0; /work/red >/work/red.log 2>&1 || rc=$?
+  test "$rc" -eq 1; grep -F "fixture wrong answer" /work/red.log'
 for profile in offline standard openai; do
   git clone -q --no-hardlinks /work/seed "/work/$profile"
   step "consumer_$profile" nim c -r "--nimblePath:$NIMBLE_DIR/pkgs2" "-d:nimagentProfile=$profile" \
     test_installed_composition.nim "/work/$profile" /work
+  step "oracle_$profile" nim c -r --hints:off "-o:/work/oracle-$profile" "/work/$profile/test_answer.nim"
 done
+step durable_cli python3 -c '
+import json, subprocess
+def command(op, *args, code=0):
+    r = subprocess.run(["./test_installed_composition", "--cli", "/work/cli-storage", "--goal", op, *args],
+                       capture_output=True, text=True)
+    assert r.returncode == code, (r.stdout, r.stderr)
+    return json.loads(r.stdout)
+goal = command("start", "Convert two hours")
+ident = goal["id"]
+assert command("list")[0]["id"] == ident
+assert command("advance", ident)["message"] == "120"
+assert command("show", ident)["phase"] == "completed_unverified"
+assert command("cancel", ident, code=4)["attainment"] == "cancelled"
+assert command("advance", ident, code=4)["attainment"] == "cancelled"
+'
 step prepare_openai nim c -r "--nimblePath:$NIMBLE_DIR/pkgs2" -d:nimagentProfile=openai \
-  prepare_comparison.nim /work/seed sample "change sample" fixture-model /work/prepared
+  prepare_comparison.nim /work/seed sample.nim "change sample" fixture-model /work/prepared
 step verify_preparation python3 -c '
 import json, pathlib, sys
 text=pathlib.Path(sys.argv[1]).read_text()

@@ -33,10 +33,13 @@ type
     maxCommandOutputBytes*: int = 1048576
     allowHidden*: bool = false
 
+  EditActions = tuple[read, edit: ToolAction]
+
   WorkEditor* = ref object
     strategy: EditStrategy
     session: Session
-    action: ToolAction
+    active: EditActions
+    actionsFor: proc(strategy: EditStrategy): EditActions {.closure.}
 
   WorkToolState = ref object
     mandate: CodeZeroMandate
@@ -44,7 +47,6 @@ type
     limits: WorkToolLimits
     workspace: WorkspaceConfig
     clock: CodeZeroClockProc
-    editor: WorkEditor
     workspaceLock: string
     sequence: int
     runId: string
@@ -52,15 +54,22 @@ type
 proc newWorkEditor*(strategy = esExact): WorkEditor = WorkEditor(strategy: strategy)
 
 proc selectEditStrategy*(editor: WorkEditor, agent: Agent, strategy: EditStrategy) =
-  if editor == nil or agent == nil or editor.session != agent.session or
-      agent.session.isSessionRunBusy or not agent.tools.hasTool(WorkEditToolName):
+  if editor == nil or agent == nil or agent.session == nil or editor.session != agent.session or
+      agent.session.isSessionRunBusy or not agent.tools.hasTool(WorkEditToolName) or
+      not agent.tools.hasTool(WorkReadToolName):
     raise newException(ValueError, "Strategy switch requires the idle bound agent")
-  var tool = agent.tools.getTool(WorkEditToolName)
-  if tool.action != editor.action:
-    raise newException(ValueError, "workEdit belongs to another binding")
-  tool.schema = editSchema(strategy)
-  tool.description = editDescription(strategy)
-  agent.tools.register(tool)
+  var edit = agent.tools.getTool(WorkEditToolName)
+  var read = agent.tools.getTool(WorkReadToolName)
+  if edit.action != editor.active.edit or read.action != editor.active.read:
+    raise newException(ValueError, "Registered tools belong to another binding")
+  let actions = editor.actionsFor(strategy)
+  read.action = actions.read
+  edit.action = actions.edit
+  edit.schema = editSchema(strategy)
+  edit.description = editDescription(strategy)
+  agent.tools.register(read)
+  agent.tools.register(edit)
+  editor.active = actions
   editor.strategy = strategy
 
 proc defaultWorkToolLimits*(): WorkToolLimits = WorkToolLimits()
@@ -133,7 +142,7 @@ proc sourceLines(text: string): seq[string] =
   result = text.split('\n')
   if text.endsWith("\n"): result.setLen(result.len - 1)
 
-proc readResult(state: WorkToolState, args: JsonNode): JsonNode =
+proc readResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): JsonNode =
   state.verifyActive()
   let rel = state.readablePath(args["path"].getStr())
   let text = state.boundedFile(rel)
@@ -168,7 +177,7 @@ proc readResult(state: WorkToolState, args: JsonNode): JsonNode =
     "returnedLines": returnedLines, "totalLines": lines.len,
     "truncated": first + returnedLines < lines.len or eofTerminatorOmitted, "artifactId": ""}
 
-  if state.editor.strategy == esHashline:
+  if strategy == esHashline:
     var anchors = newJArray()
     for idx in first ..< first + returnedLines: anchors.add(%lineAnchor(idx+1, lines[idx]))
     if text.len == 0 and start == 1: anchors.add(%lineAnchor(1, ""))
@@ -239,7 +248,7 @@ proc storeArtifact(state: WorkToolState, toolName, raw, status: string, exitCode
   state.session.registerArtifact(meta.artifactId)
   meta.artifactId
 
-proc editResult(state: WorkToolState, args: JsonNode): JsonNode =
+proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): JsonNode =
   withWorktreeExclusiveLock(worktreeLockPath(state.mandate)):
     state.verifyActive()
     let rel = state.readablePath(args["path"].getStr())
@@ -252,7 +261,7 @@ proc editResult(state: WorkToolState, args: JsonNode): JsonNode =
       result["actualRevision"] = %actual
       return
     var next, patch: string
-    case state.editor.strategy
+    case strategy
     of esExact:
       let oldText = args["oldText"].getStr()
       let replacement = args["newText"].getStr()
@@ -268,13 +277,13 @@ proc editResult(state: WorkToolState, args: JsonNode): JsonNode =
       patch = args["patch"].getStr
       if patch.len.int64 > state.limits.maxFileBytes.int64 * 6 + 4096:
         return failure("edit_limit", "Patch exceeds proposal budget", "limit_exceeded")
-    if state.editor.strategy != esPatch:
+    if strategy != esPatch:
       if next == text: return %*{"status":"ok","applied":false,"revision":actual,"artifactId":""}
       patch = wholeFilePatch(rel, text, next)
     let inspection = inspectUnifiedPatch(patch, state.mandate.worktreePath,
       state.mandate.baseCommit, [rel], allowContentCRLF = true)
     if inspection.verdict != pvkValid: return failure(inspection.code, inspection.reason, "invalid_edit")
-    if state.editor.strategy == esPatch:
+    if strategy == esPatch:
       # Ask Git for the exact postimage in a private disposable checkout before
       # publishing intent. The validated diff can touch only the bound file.
       let scratch = createTempDir("nimagent-edit-", "")
@@ -388,7 +397,6 @@ proc newWorkTools*(mandate: CodeZeroMandate, session: Session,
   ws.maxReadBytes = limits.maxFileBytes
   ws.maxWriteBytes = limits.maxFileBytes
   let state = WorkToolState(mandate: mandateFromJson(toJson(mandate)), session: session,
-    editor: (if editor == nil: newWorkEditor() else: editor),
     limits: limits, workspace: ws, clock: clock,
     runId: "work_" & $getCurrentProcessId() & "_" & $getMonoTime().ticks)
   state.verifyActive()
@@ -422,28 +430,33 @@ proc newWorkTools*(mandate: CodeZeroMandate, session: Session,
       except ValueError as e: return $failure("limit_or_text_profile", e.msg, "limit_exceeded")
       except StorageError: raise
       except IOError as e: return $failure("io_error", e.msg, "failed")
+  proc actionsFor(strategy: EditStrategy): EditActions =
+    result.read = guarded(proc(args: JsonNode): JsonNode = state.readResult(args, strategy))
+    result.edit = guarded(proc(args: JsonNode): JsonNode = state.editResult(args, strategy), exclusive = true)
+  let strategy = if editor == nil: esExact else: editor.strategy
+  let active = actionsFor(strategy)
   result = @[
     Tool(name: WorkReadToolName, description: "Read bounded UTF-8 text from an authorized tracked file, including its current SHA-256 revision.",
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"path": pathProp,
         "startLine": integerProp, "maxLines": integerProp, "maxBytes": integerProp}, "required": ["path"]},
-      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.readResult(a))),
+      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: active.read),
     Tool(name: WorkSearchToolName, description: "Search authorized tracked UTF-8 files for a case-insensitive literal substring, not a semantic query. Use a distinctive word or exact text expected to occur on a line. Results include matching hits and examinedPaths (authorized files opened). Result count and content bytes are bounded by host policy.",
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"query": pathProp},
         "required": ["query"]},
       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.searchResult(a))),
-    Tool(name: WorkEditToolName, description: editDescription(state.editor.strategy),
-      schema: editSchema(state.editor.strategy),
-      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.editResult(a), exclusive = true)),
+    Tool(name: WorkEditToolName, description: editDescription(strategy),
+      schema: editSchema(strategy),
+      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly}, action: active.edit),
     Tool(name: WorkCommandToolName, description: "Execute one host-approved structured argv command with its fixed cwd/timeout, sanitized environment, bounded separate streams and session artifact.",
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"commandId": pathProp}, "required": ["commandId"]},
       securityLevel: secStandard, permissions: {tpSafe, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.commandResult(a), exclusive = true))
   ]
 
-  if state.editor.session != nil: raise newException(ValueError, "WorkEditor is already bound")
-  state.editor.session = session
   if editor != nil:
-    for tool in result:
-      if tool.name == WorkEditToolName: editor.action = tool.action
+    if editor.session != nil: raise newException(ValueError, "WorkEditor is already bound")
+    editor.session = session
+    editor.active = active
+    editor.actionsFor = actionsFor
 
 proc newWorkTools*(root: string, session: Session,
   modifiableFiles: seq[string] = @[], readableFiles: seq[string] = @[],

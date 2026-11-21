@@ -236,3 +236,17 @@ suite "Host editing strategy selection":
       arguments: $args), "", "scope")
     check parseJson(outcome.rawOutput)["code"].getStr == "path_outside_mandate"
     check readFile(repo / "readonly.txt") == before
+
+  test "switch keeps previously copied registries consistent with their own schemas":
+    let s = newSession()
+    let control = newWorkEditor()
+    let shared = newWorkTools(repo, s, modifiableFiles = @["sample.txt"], editor = control)
+    let a = newAgent(offline = true, session = s, tools = shared)
+    let b = newAgent(offline = true, session = s, tools = shared)
+    control.selectEditStrategy(a, esHashline)
+    let request = ToolCall(id:"read",name:WorkReadToolName,arguments:"{\"path\":\"sample.txt\"}")
+    let first = waitFor a.dispatchToolCall(request, "", "first")
+    let other = waitFor b.dispatchToolCall(request, "", "other")
+    check parseJson(first.rawOutput).hasKey("anchors")
+    check not parseJson(other.rawOutput).hasKey("anchors")
+    check b.tools.getTool(WorkEditToolName).schema["properties"].hasKey("oldText")

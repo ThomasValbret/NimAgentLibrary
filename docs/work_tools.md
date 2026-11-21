@@ -135,3 +135,84 @@ Les erreurs durables du backend remontent comme `StorageError` au dispatch ; ell
 ne sont pas converties en un résultat de commande réussi. Après réouverture,
 reconstruire les outils avec la même session réenregistre les références depuis
 les messages complets persistés, même lorsque leur projection inline était courte.
+
+## Choisir et changer le format d’édition
+
+```nim
+import nimagent
+import nimagent/worktools
+
+let agent = newAgent(offline = true)
+let editor = agent.bindWorkTools(repo, @["src/module.nim"], esHashline)
+editor.selectEditStrategy(agent, esPatch)
+```
+
+Dans cet extrait, `repo` désigne le chemin d’un checkout Git. Le branchement
+conserve la session, les outils préexistants et les contrôles de l’agent.
+Le changement se fait entre deux runs. Le modèle reçoit toujours une seule
+fonction `workEdit`. Le constructeur historique `newWorkTools` accepte aussi
+`editor = newWorkEditor(esHashline)`. Son défaut reste le remplacement exact.
+
+| Stratégie | Champs supplémentaires à `path` et `expectedRevision` | Portée |
+|---|---|---|
+| `esExact` | `oldText`, `newText` | Une occurrence unique, éventuellement multiligne |
+| `esPatch` | `patch` | Un diff Git unifié, avec en-têtes et hunks, pour le seul chemin déclaré |
+| `esHashline` | `edits` | 1 à 128 opérations ordonnées sur la révision lue |
+
+En Hashline, `workRead.anchors` contient une ancre par ligne entièrement rendue,
+dans l’ordre du contenu. Une ancre associe le numéro de ligne (base 1) aux huit
+premiers chiffres hexadécimaux du SHA-256 des octets de la ligne avant LF. CR,
+s’il est présent, fait partie de ces octets. Le numéro distingue les doublons
+et les collisions de digest. La révision complète lie toutes les ancres au même
+état du fichier. Pour un fichier vide, la première page fournit une ancre vide.
+
+Chaque opération contient `op`, `first`, `last` et `text`. `replace` remplace
+l’intervalle inclusif des deux ancres, terminateur de la dernière ligne compris.
+Un texte vide supprime cet intervalle. `before` et `after` insèrent autour
+d’une seule ligne et demandent la même ancre aux deux bornes. Le texte fourni
+contient les terminaisons voulues. Les plages doivent être disjointes et
+croissantes. Le SDK traduit la proposition entière avant publication de
+l’intention d’écriture.
+
+Le patch utilise `git apply` dans un répertoire temporaire pour calculer les
+octets attendus. Toutes les stratégies traversent le même contrôle du mandat,
+de HEAD, du mode Git, de la révision, de la taille et de l’UTF-8. Elles
+partagent le verrou de travail, l’inspection du diff, les artefacts d’intention
+et de résultat. Les lecteurs d’état d’un même worktree utilisent le même
+chemin de verrou pour les outils mutateurs, même avec des répertoires d’état
+distincts. Les processus externes qui ignorent ce verrou peuvent encore
+intervenir. Un résultat `indeterminate` demande de confronter les preuves au
+fichier courant.
+
+## Comparer deux assemblages
+
+Le module public optionnel `nimagent/comparison` fige le commit de départ avec
+`newComparison`. `prepareTrial` crée un clone indépendant et une session sur
+backend de fichiers sous le répertoire choisi. Les modifications locales non
+committées du dépôt initial restent hors des variantes. Une fabrique de
+fournisseurs doit construire une instance neuve à chaque appel. L’hôte fixe
+les limites de pas, d’inférences, de POST et d’outils pour le groupe entier de
+variantes, avec une enveloppe identique par essai.
+
+`compare` appelle le même exercice et le même oracle sur chaque variante.
+L’exercice par défaut utilise `runTowardGoalSync`. Un exercice déterministe
+peut appeler le dispatch public. Le callback de vérification reçoit le chemin
+du checkout après l’exercice. Les lignes JSON distinguent son verdict, le
+résultat d’exécution, les événements, les réservations fournisseur, les octets
+de proposition, le temps écoulé et le CPU du processus parent. Compiler avec
+`-d:nimAllocStats` pour compter les allocations Nim. Les coûts monétaires d’une
+exécution avec fournisseur restent inconnus en l’absence de prix.
+
+Le programme [prepare_comparison.nim](../examples/composition/prepare_comparison.nim)
+prépare deux variantes OpenAI en mode configuration avec le même modèle.
+Les exemples [coding.nim](../examples/composition/coding.nim) et
+[duration.nim](../examples/composition/duration.nim) montrent deux assemblages
+qui utilisent la même façade et des outils différents.
+
+Avec la CLI activée, `runCliMain` accepte `--goal start "objectif"`, `--goal
+list`, `--goal show ID`, `--goal advance ID` et `--goal cancel ID`. La sortie
+est du JSON. Un processus distinct rouvre le même backend de session à chaque
+invocation. La commande de progression conversationnelle renvoie le statut
+métier dans `attainment`. Le code de sortie vaut 1 pour un échec, 4 pour un
+arrêt suspendu ou annulé, 64 pour une commande invalide. Pour une procédure
+applicative, le client embarqué fournit ses callbacks à `goalCommand`.
