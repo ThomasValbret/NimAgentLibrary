@@ -80,23 +80,26 @@ proc syncTaskStateToSession(agent: Agent, state: TaskState) =
   agent.session.workingMemory.structuredFacts["verified_steps"] = state.verifiedSteps.join(",")
   if state.primaryArtifactRef.len > 0:
     agent.session.workingMemory.structuredFacts["primary_artifact"] = state.primaryArtifactRef
-  agent.session.workingMemory.structuredFacts["task_state_json"] =
+  let key = if state.goalCheckpointId.len == 0: "task_state_json"
+            else: "_nimagent.goalTask." & state.goalCheckpointId
+  agent.session.workingMemory.structuredFacts[key] =
     $taskStateToCheckpointJson(state, (if agent != nil: agent.journal else: nil))
   agent.session.persistWorkingMemory()
 
 proc recoverTaskState*(
   agent: Agent,
   procedure: Procedure,
-  baseDir: string = ""
+  baseDir: string = "",
+  goalCheckpointId: string = ""
 ): Option[TaskState] =
   ## Recovers the last durably persisted `TaskState` snapshot from `agent.session.workingMemory`
   ## (e.g. after an abrupt OS crash on `FileStorageBackend`), preserving `taskId`,
   ## `verifiedSteps`, `observations` (including input fingerprints), and `TaskBudget`.
   if agent == nil or agent.session == nil or procedure == nil:
     return none(TaskState)
-  if not agent.session.workingMemory.structuredFacts.hasKey("task_state_json"):
-    return none(TaskState)
-  let raw = agent.session.workingMemory.structuredFacts["task_state_json"]
+  let key = if goalCheckpointId.len == 0: "task_state_json"
+            else: "_nimagent.goalTask." & goalCheckpointId
+  let raw = agent.session.getFact(key)
   if raw.strip().len == 0:
     return none(TaskState)
   try:

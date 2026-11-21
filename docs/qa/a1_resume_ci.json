@@ -1,0 +1,146 @@
+{
+  "sha": "bbfa650aa68cb1fa19de0a6fac70bdbb8fd81ecb",
+  "image": "nimlang/nim@sha256:e35e49da9bb8a5d4562f9c4f8afc1945c9cdeb525b2a9b3e76431d0556ac0c8f",
+  "worktree": "clean detached checkout",
+  "exit": 0,
+  "steps": [
+    {
+      "step": "checkout",
+      "status": "PASS",
+      "exit": 0,
+      "command": "bash -ec git\\ rev-parse\\ HEAD\\;\\ git\\ status\\ --porcelain\\;\\ test\\ -z\\ \\\"\\$\\(git\\ status\\ --porcelain\\)\\\"",
+      "log_sha256": "39b4856f7077085f5dfe26ce2a2f41ca1b973f56ebc784f10ba875e09038e444"
+    },
+    {
+      "step": "toolchain",
+      "status": "PASS",
+      "exit": 0,
+      "command": "bash -ec command\\ -v\\ nim\\ nimble\\ cc\\;\\ nim\\ --version\\;\\ nimble\\ --version\\;\\ cc\\ --version\\;\\ nim\\ --version\\ \\|\\ grep\\ -F\\ \\\"Version\\ 2.4.0\\ \\[\\\"",
+      "log_sha256": "dbed6d5e47853f22d84edad9a70b143d6a0ccf8531119c98700bbbce62d5c9f6"
+    },
+    {
+      "step": "network",
+      "status": "PASS",
+      "exit": 0,
+      "command": "bash -ec id\\;\\ test\\ \\\"\\$\\(id\\ -u\\)\\\"\\ -ne\\ 0\\;\\ ls\\ /sys/class/net\\;\\ test\\ \\\"\\$\\(ls\\ /sys/class/net\\)\\\"\\ =\\ lo",
+      "log_sha256": "d7376da42ddbb3c26d0fad358428939455bf87feca86f65d275e621db181733e"
+    },
+    {
+      "step": "whitespace",
+      "status": "PASS",
+      "exit": 0,
+      "command": "git diff --check 06aa6d80cf33da5f49e6245dc984bfb70a4bf59d HEAD",
+      "log_sha256": "9d03e35cbb097cf9e9e6925e2c830c92edaee47786507f3e91e8436abce43a93"
+    },
+    {
+      "step": "test_autonomy_goals",
+      "status": "PASS",
+      "exit": 0,
+      "command": "nim c -r --path:src -o:/work/test_autonomy_goals tests/test_autonomy_goals.nim",
+      "log_sha256": "6819e7b74f56cbebc1696577a995d76f3b9f67a6d942f33400fd8e033888d8d5"
+    },
+    {
+      "step": "test_simple_procedures",
+      "status": "PASS",
+      "exit": 0,
+      "command": "nim c -r --path:src -o:/work/test_simple_procedures tests/test_simple_procedures.nim",
+      "log_sha256": "3800da5ce9889775ab3b4aaa12d9a2b8f169de0de98b1c4a0ac44dd63d899f71"
+    },
+    {
+      "step": "test_sdk_simple_api",
+      "status": "PASS",
+      "exit": 0,
+      "command": "nim c -r --path:src -o:/work/test_sdk_simple_api tests/test_sdk_simple_api.nim",
+      "log_sha256": "9ad09c99d51b9212dfba4c0245040aff8e112093c0d6e71e6e4db4caad3efaaa"
+    },
+    {
+      "step": "test_run_result",
+      "status": "PASS",
+      "exit": 0,
+      "command": "nim c -r --path:src -o:/work/test_run_result tests/test_run_result.nim",
+      "log_sha256": "6f900e7ed39975c3ea0478d3b62413bb3cfce70d71bb08b588fd68073a36fc25"
+    },
+    {
+      "step": "install",
+      "status": "PASS",
+      "exit": 0,
+      "command": "nimble --useSystemNim --offline -y install",
+      "log_sha256": "044f9e81d0754362efe0226507fa4127ba3a9c63de20e6640c01fc529345019c"
+    },
+    {
+      "step": "offline_simple",
+      "status": "PASS",
+      "exit": 0,
+      "command": "nim c --processing:filenames --listFullPaths:on --nimblePath:/work/nimble/pkgs2 -d:nimagentProfile=offline -o:/work/offline_simple example_autonomy_simple.nim",
+      "log_sha256": "b74fe5d64cd3625e3060394cd49ae5c1926337afcb0837ad3296ea5ac7ccd7d8"
+    },
+    {
+      "step": "offline_durable",
+      "status": "PASS",
+      "exit": 0,
+      "command": "nim c --processing:filenames --listFullPaths:on --nimblePath:/work/nimble/pkgs2 -d:nimagentProfile=offline -o:/work/offline_durable example_autonomy_durable.nim",
+      "log_sha256": "77a6942a267ccea662a8d1b9f0480887162d311dbd7dedf35a4564fc0d84aa47"
+    },
+    {
+      "step": "standard_simple",
+      "status": "PASS",
+      "exit": 0,
+      "command": "nim c --processing:filenames --listFullPaths:on --nimblePath:/work/nimble/pkgs2 -d:nimagentProfile=standard -o:/work/standard_simple example_autonomy_simple.nim",
+      "log_sha256": "f755866b7a0e2e2fd573e8b652cf80225542b9f1d6a5ad79707232d06e813b79"
+    },
+    {
+      "step": "standard_durable",
+      "status": "PASS",
+      "exit": 0,
+      "command": "nim c --processing:filenames --listFullPaths:on --nimblePath:/work/nimble/pkgs2 -d:nimagentProfile=standard -o:/work/standard_durable example_autonomy_durable.nim",
+      "log_sha256": "ae225ff7558b71dcbc2757871ccf1fb303e1e7deaffcced8a8e3f75aea773236"
+    },
+    {
+      "step": "openai_simple",
+      "status": "PASS",
+      "exit": 0,
+      "command": "nim c --processing:filenames --listFullPaths:on --nimblePath:/work/nimble/pkgs2 -d:nimagentProfile=openai -o:/work/openai_simple example_autonomy_simple.nim",
+      "log_sha256": "4dcc68e80287ff34faedfa0df4b8d9c8d8a92c313ada6a7033061ac0505199d1"
+    },
+    {
+      "step": "openai_durable",
+      "status": "PASS",
+      "exit": 0,
+      "command": "nim c --processing:filenames --listFullPaths:on --nimblePath:/work/nimble/pkgs2 -d:nimagentProfile=openai -o:/work/openai_durable example_autonomy_durable.nim",
+      "log_sha256": "36a8418b9a7dbbbf3788cc10fb89b8b0d3c0f0951919f34c8ff19b2b8e574cdf"
+    },
+    {
+      "step": "installed_simple",
+      "status": "PASS",
+      "exit": 0,
+      "command": "/work/offline_simple",
+      "log_sha256": "397022f39dd379f44aa25902e956ce83e9f6d97696db54667782bab07e9c429a"
+    },
+    {
+      "step": "durable_process_one",
+      "status": "PASS",
+      "exit": 0,
+      "command": "/work/offline_durable start /work/store-demo",
+      "log_sha256": "187fe0309989d597397e40a7fb2d9f33bf5daa8d4abd4485c4cd8b93793c0dc5"
+    },
+    {
+      "step": "durable_process_two",
+      "status": "PASS",
+      "exit": 0,
+      "command": "/work/offline_durable resume /work/store-demo",
+      "log_sha256": "223ca8875575a9de09131ce31738e83823478378739592b1257f1bea661fb3c2"
+    },
+    {
+      "step": "examples",
+      "status": "PASS",
+      "exit": 0,
+      "command": "nimble --useSystemNim --offline -y examples",
+      "log_sha256": "30eb5058f266bc0712a02f18dacf6d0e4bc17b780b0e585be7ac59993a15a9aa"
+    },
+    {
+      "step": "live_inference",
+      "status": "SKIPPED",
+      "reason": "Deterministic campaign with injected providers and no external network interface."
+    }
+  ]
+}

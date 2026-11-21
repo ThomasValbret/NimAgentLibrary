@@ -334,3 +334,133 @@ suite "Lot A1 autonomy goals":
     bindRequestedGoalToSession(agent, g)
     check agent.session.workingMemory.goal == "Original mandate"
     check agent.getGoal(g.id).get.strategy.planSummary == "New plan that looks like a goal"
+
+  test "same procedure has independent checkpoints and budgets per objective":
+    let agent = newAgent(offline = true, tools = [
+      inertTool("observeA", "A"), inertTool("observeB", "B")], config = cfg())
+    let procedure = multiStepProcedure()
+    let a = agent.startGoal("first")
+    let b = agent.startGoal("second")
+    let stop = GoalAdvanceOptions(procedure: procedure, stopAfterStep: "step_a")
+    let first = agent.advanceGoalSync(a.id, stop)
+    let second = agent.advanceGoalSync(b.id, stop)
+    check first.task.taskId != second.task.taskId
+    check second.task.state.verifiedSteps == @["step_a"]
+    check second.task.state.budget.toolCallsUsed == 1
+    let done = agent.advanceGoalSync(a.id, GoalAdvanceOptions(procedure: procedure))
+    check done.attainment == gaVerifiedSuccess
+    check done.task.taskId == first.task.taskId
+    check done.task.state.budget.toolCallsUsed == 2
+
+  test "advancing a final answer is a read without another provider send":
+    let p = ScriptedProvider(options: defaultGenerationOptions(), scripts: @[assistantMsg("42")])
+    let agent = newAgent(p, config = cfg())
+    let g = agent.startGoal("answer")
+    discard agent.advanceGoalSync(g.id)
+    check agent.advanceGoalSync(g.id).attainment == gaFinalAnswerReceived
+    check p.calls == 1
+
+  test "verification feedback drives the next actual tool selection":
+    let p = ScriptedProvider(options: defaultGenerationOptions(), scripts: @[
+      assistantMsg("presumed cached"), assistantMsg("", @[
+        ToolCall(id: "read", name: "observeB", arguments: "{}")]), assistantMsg("B")])
+    let agent = newAgent(p, tools = [inertTool("observeB", "B")], config = cfg())
+    var opts = defaultGoalStartOptions()
+    opts.verifier = proc(g: GoalRecord, a: Agent): GoalCheckOutcome =
+      for observation in g.observations:
+        if observation.kind == $jekToolCompleted:
+          return GoalCheckOutcome(passed: true, detail: "observed B", proofRefs: observation.proofRefs)
+      GoalCheckOutcome(detail: "cache contradicted: inspect observeB")
+    let progress = agent.runTowardGoalSync("Check B", opts)
+    check progress.attainment == gaVerifiedSuccess
+    check progress.goal.revisionsUsed == 1
+    check p.calls == 3
+    check "cache contradicted" in p.received[1][^1].content
+
+  test "interrupted conversation requires reconciliation before any send":
+    let p = ScriptedProvider(options: defaultGenerationOptions(), scripts: @[assistantMsg("no")])
+    let agent = newAgent(p, config = cfg())
+    let g = agent.startGoal("recover")
+    var board = loadGoalBoard(agent.session)
+    board.goals[g.id].resumeCondition = "reconcile_interrupted_run"
+    saveGoalBoard(agent.session, board)
+    check agent.advanceGoalSync(g.id).attainment == gaSuspended
+    check p.calls == 0
+
+  test "failed verification after a write suspends before any automatic retry":
+    let p = ScriptedProvider(options: defaultGenerationOptions(), scripts: @[
+      assistantMsg("", @[ToolCall(id: "w", name: "write", arguments: "{}")]), assistantMsg("done")])
+    let agent = newAgent(p, tools = [inertTool("write", "written", {tpSafe, tpWriteOnly})], config = cfg())
+    var opts = defaultGoalStartOptions()
+    opts.verifier = proc(g: GoalRecord, a: Agent): GoalCheckOutcome =
+      GoalCheckOutcome(detail: "receipt unavailable")
+    let progress = agent.runTowardGoalSync("write once", opts)
+    check progress.attainment == gaSuspended
+    check agent.advanceGoalSync(progress.goalId).attainment == gaSuspended
+    check p.calls == 2
+
+  test "missing checkpoint suspends without repeating an effect":
+    let agent = newAgent(offline = true, tools = [
+      inertTool("observeA", "A"), inertTool("observeB", "B")], config = cfg())
+    let g = agent.startGoal("observe")
+    let procedure = multiStepProcedure()
+    discard agent.advanceGoalSync(g.id, GoalAdvanceOptions(procedure: procedure, stopAfterStep: "step_a"))
+    agent.session.setFact("_nimagent.goalTask." & g.id, "damaged")
+    let eventsBefore = agent.journal.events.len
+    let recovered = agent.advanceGoalSync(g.id, GoalAdvanceOptions(procedure: procedure))
+    check recovered.attainment == gaSuspended
+    check not recovered.hasTask
+    check agent.journal.events.len == eventsBefore
+
+  test "a verifier needs current references to attest success":
+    let p = ScriptedProvider(options: defaultGenerationOptions(), scripts: @[assistantMsg("done")])
+    let agent = newAgent(p, config = cfg())
+    let g = agent.startGoal("verify")
+    discard agent.markStaleProof(g.id, "receipt-v1", nil)
+    let options = GoalAdvanceOptions(verifier: proc(g: GoalRecord, a: Agent): GoalCheckOutcome =
+      GoalCheckOutcome(passed: true, proofRefs: @["receipt-v1"]))
+    check agent.advanceGoalSync(g.id, options).attainment == gaUnverifiable
+    check agent.advanceGoalSync(g.id).attainment == gaUnverifiable
+    check p.calls == 1
+
+  test "missing information waits for a host observation without consuming sends":
+    let p = ScriptedProvider(options: defaultGenerationOptions(), scripts: @[assistantMsg("unknown")])
+    let agent = newAgent(p, config = cfg())
+    let g = agent.startGoal("report the observed count")
+    let wait = GoalAdvanceOptions(verifier: proc(g: GoalRecord, a: Agent): GoalCheckOutcome =
+      GoalCheckOutcome(needsInformation: "count from inventory"))
+    check agent.advanceGoalSync(g.id, wait).goal.phase == gpAwaitingInfo
+    check agent.advanceGoalSync(g.id).attainment == gaSuspended
+    check p.calls == 1
+    discard agent.supplyGoalInformation(g.id, "observed count is zero")
+    check agent.advanceGoalSync(g.id).attainment == gaFinalAnswerReceived
+    check "observed count is zero" in p.received[^1][^1].content
+
+  test "v1 timestamps migrate and unbound legacy effects require reconciliation":
+    let agent = newAgent(offline = true, config = cfg())
+    let g = agent.startGoal("existing goal")
+    var data = boardToJson(loadGoalBoard(agent.session))
+    data["schemaVersion"] = %1
+    data["goals"][g.id]["createdAtMs"] = %cast[int64](1720000000000.0)
+    agent.session.setFact(GoalsFact, $data)
+    check agent.getGoal(g.id).get.createdAtMs == 1720000000000'i64
+    check agent.advanceGoalSync(g.id).attainment == gaSuspended
+    check loadGoalBoard(agent.session).schemaVersion == 2
+
+  test "v1 procedural goal resumes only the matching legacy task":
+    let agent = newAgent(offline = true, tools = [
+      inertTool("observeA", "A"), inertTool("observeB", "B")], config = cfg())
+    let procedure = multiStepProcedure()
+    let first = waitFor agent.runTask(procedure, stopAfterStep = "step_a")
+    let g = agent.startGoal("legacy A then B")
+    var board = boardToJson(loadGoalBoard(agent.session))
+    let node = board["goals"][g.id]
+    board["schemaVersion"] = %1
+    node["procedureId"] = %procedure.id
+    node["taskId"] = %first.taskId
+    node["phase"] = %($gpSuspended)
+    agent.session.setFact(GoalsFact, $board)
+    let done = agent.advanceGoalSync(g.id, GoalAdvanceOptions(procedure: procedure))
+    check done.attainment == gaVerifiedSuccess
+    check done.task.taskId == first.taskId
+    check done.task.state.budget.toolCallsUsed == 2

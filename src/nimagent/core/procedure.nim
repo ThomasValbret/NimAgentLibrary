@@ -126,6 +126,7 @@ type
     timestampMs*: int64
 
   TaskState* = ref object
+    goalCheckpointId*: string ## Host routing only, never trusted from checkpoint JSON.
     taskId*: string
     goal*: string
     procedureId*: string
