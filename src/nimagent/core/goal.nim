@@ -9,7 +9,7 @@
 ## - observation vs hypothesis
 ## - model final answer (`gaFinalAnswerReceived`) vs verified success (`gaVerifiedSuccess`)
 
-import std/[json, options, strutils, tables, times]
+import std/[json, options, strutils, tables, times, sysrand, sets]
 import ../utils/async_compat
 import ../providers/base
 import ../memory/session
@@ -132,10 +132,11 @@ type
     stopAfterStep*: string
     baseDir*: string
 proc goalNowMs(): int64 =
-  cast[int64](epochTime() * 1000)
+  int64(epochTime() * 1000)
 
 proc newGoalId(prefix: string = "goal"): string =
-  prefix & "_" & $goalNowMs() & "_" & $((goalNowMs() div 7) mod 9973)
+  result = prefix & "_"
+  for b in urandom(16): result.add(toHex(b, 2))
 
 proc defaultGoalStartOptions*(): GoalStartOptions =
   GoalStartOptions(
@@ -238,12 +239,12 @@ proc goalToJson*(g: GoalRecord): JsonNode =
 proc parseGoalOrigin(s: string): GoalOrigin =
   for o in GoalOrigin:
     if $o == s: return o
-  goUserExplicit
+  raise newException(ValueError, "Unknown goal origin")
 
 proc parseGoalPhase(s: string): GoalPhase =
   for p in GoalPhase:
     if $p == s: return p
-  gpActive
+  raise newException(ValueError, "Unknown goal phase")
 
 proc goalFromJson*(n: JsonNode): GoalRecord =
   var constraints: seq[string] = @[]
@@ -294,6 +295,8 @@ proc boardFromJson*(n: JsonNode): GoalBoard =
   result = emptyGoalBoard()
   if n == nil or n.kind != JObject: return
   result.schemaVersion = n{"schemaVersion"}.getInt(GoalBoardSchemaVersion)
+  if result.schemaVersion != GoalBoardSchemaVersion:
+    raise newException(ValueError, "Unsupported goal board schema")
   result.activeGoalId = n{"activeGoalId"}.getStr("")
   if n.hasKey("goals") and n["goals"].kind == JObject:
     for id, gnode in n["goals"].pairs:
@@ -332,9 +335,7 @@ proc bindRequestedGoalToSession*(agent: Agent, goal: GoalRecord) =
   if agent == nil or agent.session == nil or goal == nil: return
   if goal.requested.len > 0:
     agent.session.setGoal(goal.requested)
-  for c in goal.constraints:
-    if c.len > 0 and c notin agent.session.workingMemory.constraints:
-      agent.session.addConstraint(c)
+  # Goal-specific constraints are projected by composeGoalPrompt.
 
 proc transitionGoal*(goal: GoalRecord, phase: GoalPhase, reason: string) =
   goal.phase = phase
@@ -398,7 +399,11 @@ proc composeGoalPrompt(goal: GoalRecord): string =
   if goal.observations.len > 0:
     let recent = goal.observations[^min(5, goal.observations.len) .. ^1]
     var lines: seq[string] = @[]
+    var superseded = initHashSet[string]()
+    for o in goal.observations:
+      for id in o.supersedes: superseded.incl(id)
     for o in recent:
+      if o.id in superseded: continue
       lines.add("- [" & o.kind & "] " & o.summary)
     parts.add("Recent observations:\n" & lines.join("\n"))
   if goal.resumeCondition.len > 0:
@@ -451,6 +456,8 @@ proc startGoal*(
   let text = requested.strip()
   if text.len == 0:
     raise newException(ValueError, "startGoal requires a non-empty requested objective")
+  if agent.session.advancingGoal or agent.session.isSessionRunBusy:
+    raise newException(ValueError, "Session is busy")
   var board = loadGoalBoard(agent.session)
   let now = goalNowMs()
   let g = GoalRecord(
@@ -475,7 +482,11 @@ proc startGoal*(
     revisionsUsed: 0,
     active: options.makeActive
   )
-  if options.makeActive:
+  if options.origin == goSystemProposed:
+    g.active = false
+    g.resumeCondition = "host starts an explicit goal"
+    transitionGoal(g, gpAwaitingInfo, "proposal_requires_host_mandate")
+  elif options.makeActive:
     for id, existing in board.goals.mpairs:
       existing.active = false
     board.activeGoalId = g.id
@@ -499,6 +510,8 @@ proc startGoal*(
 proc cancelGoal*(agent: Agent, goalId: string, reason: string = "cancelled_by_host"): GoalProgress =
   if agent == nil or agent.session == nil:
     raise newException(ValueError, "cancelGoal requires an agent session")
+  if agent.session.advancingGoal or agent.session.isSessionRunBusy:
+    raise newException(ValueError, "Session is busy")
   var board = loadGoalBoard(agent.session)
   if not board.goals.hasKey(goalId):
     raise newException(ValueError, "Unknown goalId: " & goalId)
@@ -525,6 +538,8 @@ proc recordContradiction*(
   ## Invalidates a hypothesis and revises strategy; requested objective unchanged.
   if agent == nil or agent.session == nil:
     raise newException(ValueError, "recordContradiction requires an agent session")
+  if agent.session.advancingGoal or agent.session.isSessionRunBusy:
+    raise newException(ValueError, "Session is busy")
   var board = loadGoalBoard(agent.session)
   if not board.goals.hasKey(goalId):
     raise newException(ValueError, "Unknown goalId: " & goalId)
@@ -556,6 +571,8 @@ proc markStaleProof*(
   ## A prior conclusion tied to a revised source must not remain current proof.
   if agent == nil or agent.session == nil:
     raise newException(ValueError, "markStaleProof requires an agent session")
+  if agent.session.advancingGoal or agent.session.isSessionRunBusy:
+    raise newException(ValueError, "Session is busy")
   var board = loadGoalBoard(agent.session)
   if not board.goals.hasKey(goalId):
     raise newException(ValueError, "Unknown goalId: " & goalId)
@@ -590,6 +607,8 @@ proc advanceGoal*(
   ## One bounded autonomy step: context → existing ReAct/procedure → evaluate → revise/stop.
   if agent == nil or agent.session == nil:
     raise newException(ValueError, "advanceGoal requires an agent session")
+  if agent.session.advancingGoal or agent.session.isSessionRunBusy:
+    raise newException(ValueError, "Session is busy")
   var board = loadGoalBoard(agent.session)
   if not board.goals.hasKey(goalId):
     raise newException(ValueError, "Unknown goalId: " & goalId)
@@ -603,13 +622,25 @@ proc advanceGoal*(
     return GoalProgress(goalId: goalId, attainment: gaVerifiedSuccess,
       message: "Already verified", goal: g)
 
-  if g.revisionsUsed > g.maxStrategyRevisions:
+  if g.phase == gpCompletedUnverified:
+    let unverifiable = g.observations.len > 0 and g.observations[^1].kind == "unverifiable"
+    return GoalProgress(goalId: goalId, goal: g, message: g.transitionReason,
+      attainment: (if unverifiable: gaUnverifiable else: gaFinalAnswerReceived))
+  if g.phase == gpFailed:
+    return GoalProgress(goalId: goalId, goal: g, message: g.transitionReason, attainment: gaFailed)
+  if g.origin == goSystemProposed or g.resumeCondition == "reconcile_interrupted_run":
+    return GoalProgress(goalId: goalId, goal: g, message: g.resumeCondition, attainment: gaSuspended)
+  if g.transitionReason == "max_strategy_revisions" and g.revisionsUsed >= g.maxStrategyRevisions:
     transitionGoal(g, gpSuspended, "max_strategy_revisions")
     board.goals[goalId] = g
     saveGoalBoard(agent.session, board)
     return GoalProgress(goalId: goalId, attainment: gaSuspended,
       message: "Strategy revision limit reached", goal: g)
 
+  agent.session.advancingGoal = true
+  defer: agent.session.advancingGoal = false
+  for id, item in board.goals.mpairs: item.active = id == goalId
+  board.activeGoalId = goalId
   bindRequestedGoalToSession(agent, g)
 
   let procedure =
@@ -623,10 +654,23 @@ proc advanceGoal*(
       raise newException(ValueError, "Procedure id mismatch for goal")
     g.procedureId = procedure.id
     var taskState: TaskState = nil
-    let recovered = recoverTaskState(agent, procedure, options.baseDir)
-    if recovered.isSome:
-      taskState = recovered.get()
+    if g.taskId.len == 0:
+      taskState = newTaskState(procedure, taskId = g.id, goalOverride = g.requested,
+        budget = initTaskBudget(maxSteps = (if agent.config.maxSteps > 0:
+          max(12, agent.config.maxSteps) else: 24)))
       g.taskId = taskState.taskId
+      saveGoalBoard(agent.session, board)
+    else:
+      var recovered = recoverTaskState(agent, procedure, options.baseDir, g.id)
+      # Historical v1 boards used the session's single checkpoint slot.
+      if recovered.isNone and agent.session.getFact("_nimagent.goalTask." & g.id).len == 0:
+        recovered = recoverTaskState(agent, procedure, options.baseDir)
+      if recovered.isNone or recovered.get.taskId != g.taskId:
+        transitionGoal(g, gpSuspended, "goal_checkpoint_requires_reconciliation")
+        saveGoalBoard(agent.session, board)
+        return GoalProgress(goalId: g.id, attainment: gaSuspended, goal: g, message: g.transitionReason)
+      taskState = recovered.get
+    taskState.goalCheckpointId = g.id
     let task = await agent.runTask(
       procedure,
       policy = options.policy,
@@ -637,8 +681,13 @@ proc advanceGoal*(
     if agent.journal != nil and task.runId.len > 0:
       g.journalRefs.add(task.runId)
     let attainment = mapTaskToAttainment(task)
-    discard appendObservation(g, "task_run", task.summary,
-      proofRefs = (if task.primaryArtifactRef.len > 0: @[task.primaryArtifactRef] else: @[]))
+    var proofs: seq[string]
+    if task.primaryArtifactRef.len > 0: proofs.add(task.primaryArtifactRef)
+    for attempt in task.state.stepAttempts:
+      if attempt.verified and not attempt.superseded and attempt.actionId.len > 0:
+        proofs.add(attempt.actionId)
+    if proofs.len == 0 and task.runId.len > 0: proofs.add(task.runId)
+    discard appendObservation(g, "task_run", task.summary, proofRefs = proofs)
     applyAttainmentPhase(g, attainment, task.summary)
     if task.status == tosSuspended:
       g.resumeCondition = (if task.state != nil and task.state.suspension.isSome:
@@ -654,7 +703,24 @@ proc advanceGoal*(
 
   # Conversational / ReAct path — reuses execution.runResult, no second loop.
   let prompt = composeGoalPrompt(g)
+  transitionGoal(g, gpSuspended, "advance_in_flight")
+  g.resumeCondition = "reconcile_interrupted_run"
+  saveGoalBoard(agent.session, board)
+  if agent.journal != nil and agent.journal.indeterminateActions().len > 0:
+    return GoalProgress(goalId: g.id, attainment: gaSuspended, goal: g, message: g.resumeCondition)
+  let eventStart = if agent.journal != nil: agent.journal.events.len else: 0
   let run = await agent.runResult(prompt)
+  if agent.journal != nil:
+    for idx in eventStart ..< agent.journal.events.len:
+      let event = agent.journal.events[idx]
+      if event.runId == run.runId and event.kind in {jekToolCompleted, jekToolDenied, jekToolFailed}:
+        discard appendObservation(g, $event.kind, event.message[0 ..< min(200, event.message.len)],
+          proofRefs = @[event.actionId])
+  if agent.journal != nil and agent.journal.indeterminateActions().len > 0:
+    return GoalProgress(goalId: g.id, attainment: gaSuspended, goal: g, run: run,
+      hasRun: true, message: g.resumeCondition)
+  g.resumeCondition = ""
+  transitionGoal(g, gpActive, "run_returned")
   if agent.journal != nil and run.runId.len > 0:
     g.journalRefs.add(run.runId)
   let textPreview =
@@ -669,7 +735,18 @@ proc advanceGoal*(
   var detail = run.message
   if options.verifier != nil and run.status == rsCompleted:
     let check = options.verifier(g, agent)
-    if check.unverifiable:
+    var stale = initHashSet[string]()
+    for obs in g.observations:
+      if obs.kind == "stale_proof":
+        for reference in obs.proofRefs: stale.incl(reference)
+    var currentProof = false
+    for reference in check.proofRefs:
+      if reference.strip.len > 0: currentProof = true
+      if reference in stale:
+        currentProof = false
+        break
+    if check.unverifiable or (check.passed and not currentProof):
+      discard appendObservation(g, "unverifiable", check.detail)
       unverifiable = true
       detail = check.detail
     elif check.passed:
@@ -687,6 +764,7 @@ proc advanceGoal*(
         saveGoalBoard(agent.session, board)
         return GoalProgress(goalId: goalId, attainment: gaSuspended,
           message: "Verification failed and revision limit reached", goal: g, run: run, hasRun: true)
+      transitionGoal(g, gpActive, "verification_requires_revision")
       board.goals[goalId] = g
       saveGoalBoard(agent.session, board)
       return GoalProgress(goalId: goalId, attainment: gaProgressObserved,
@@ -725,4 +803,7 @@ proc runTowardGoalSync*(
     adv.policy = options.policy
   if options.verifier != nil and adv.verifier == nil:
     adv.verifier = options.verifier
-  agent.advanceGoalSync(g.id, adv)
+  result = agent.advanceGoalSync(g.id, adv)
+  while result.attainment == gaProgressObserved and
+      result.goal.transitionReason == "verification_requires_revision":
+    result = agent.advanceGoalSync(g.id, adv)

@@ -334,3 +334,55 @@ suite "Lot A1 autonomy goals":
     bindRequestedGoalToSession(agent, g)
     check agent.session.workingMemory.goal == "Original mandate"
     check agent.getGoal(g.id).get.strategy.planSummary == "New plan that looks like a goal"
+
+  test "same procedure has independent checkpoints and budgets per objective":
+    let agent = newAgent(offline = true, tools = [
+      inertTool("observeA", "A"), inertTool("observeB", "B")], config = cfg())
+    let procedure = multiStepProcedure()
+    let a = agent.startGoal("first")
+    let b = agent.startGoal("second")
+    let stop = GoalAdvanceOptions(procedure: procedure, stopAfterStep: "step_a")
+    let first = agent.advanceGoalSync(a.id, stop)
+    let second = agent.advanceGoalSync(b.id, stop)
+    check first.task.taskId != second.task.taskId
+    check second.task.state.verifiedSteps == @["step_a"]
+    check second.task.state.budget.toolCallsUsed == 1
+    let done = agent.advanceGoalSync(a.id, GoalAdvanceOptions(procedure: procedure))
+    check done.attainment == gaVerifiedSuccess
+    check done.task.taskId == first.task.taskId
+    check done.task.state.budget.toolCallsUsed == 2
+
+  test "advancing a final answer is a read without another provider send":
+    let p = ScriptedProvider(options: defaultGenerationOptions(), scripts: @[assistantMsg("42")])
+    let agent = newAgent(p, config = cfg())
+    let g = agent.startGoal("answer")
+    discard agent.advanceGoalSync(g.id)
+    check agent.advanceGoalSync(g.id).attainment == gaFinalAnswerReceived
+    check p.calls == 1
+
+  test "verification feedback drives the next actual tool selection":
+    let p = ScriptedProvider(options: defaultGenerationOptions(), scripts: @[
+      assistantMsg("presumed cached"), assistantMsg("", @[
+        ToolCall(id: "read", name: "observeB", arguments: "{}")]), assistantMsg("B")])
+    let agent = newAgent(p, tools = [inertTool("observeB", "B")], config = cfg())
+    var opts = defaultGoalStartOptions()
+    opts.verifier = proc(g: GoalRecord, a: Agent): GoalCheckOutcome =
+      for observation in g.observations:
+        if observation.kind == $jekToolCompleted:
+          return GoalCheckOutcome(passed: true, detail: "observed B", proofRefs: observation.proofRefs)
+      GoalCheckOutcome(detail: "cache contradicted: inspect observeB")
+    let progress = agent.runTowardGoalSync("Check B", opts)
+    check progress.attainment == gaVerifiedSuccess
+    check progress.goal.revisionsUsed == 1
+    check p.calls == 3
+    check "cache contradicted" in p.received[1][^1].content
+
+  test "interrupted conversation requires reconciliation before any send":
+    let p = ScriptedProvider(options: defaultGenerationOptions(), scripts: @[assistantMsg("no")])
+    let agent = newAgent(p, config = cfg())
+    let g = agent.startGoal("recover")
+    var board = loadGoalBoard(agent.session)
+    board.goals[g.id].resumeCondition = "reconcile_interrupted_run"
+    saveGoalBoard(agent.session, board)
+    check agent.advanceGoalSync(g.id).attainment == gaSuspended
+    check p.calls == 0
