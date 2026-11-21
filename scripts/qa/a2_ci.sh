@@ -10,11 +10,19 @@ if [[ ${1:-} != --inside ]]; then
   git bundle create "$out/source.bundle" HEAD
   chmod 444 "$out/source.bundle"
   echo "Receipts: $out/work/receipts"
+  # Only pinned public toolchain files enter the image. No build context or
+  # repository instructions execute during image preparation.
+  image=$(docker build --network none --quiet - <<'DOCKERFILE'
+FROM python:3.11-slim-bookworm@sha256:a83ba18aef0f865b1a4a611c2cf460fe446f2795673bbb9fe43be570439e3b39 AS python
+FROM nimlang/nim@sha256:e35e49da9bb8a5d4562f9c4f8afc1945c9cdeb525b2a9b3e76431d0556ac0c8f
+COPY --from=python /usr/local /usr/local
+DOCKERFILE
+  )
   exec docker run --rm --read-only --network none --user 65534:65534 --cap-drop ALL \
     --security-opt no-new-privileges --pids-limit 256 --memory 6g --cpus 4 \
     --tmpfs /tmp:rw,nosuid,nodev,size=2g --mount "type=bind,src=$out/source.bundle,dst=/source.bundle,readonly" \
     --mount "type=bind,src=$out/work,dst=/work" -e HOME=/work/home -e NIMBLE_DIR=/work/packages -w /work \
-    nimlang/nim@sha256:e35e49da9bb8a5d4562f9c4f8afc1945c9cdeb525b2a9b3e76431d0556ac0c8f \
+    "$image" \
     bash -ec 'mkdir "$HOME"; git init -q source; cd source; git fetch -q /source.bundle HEAD;
       git checkout -q --detach FETCH_HEAD; exec bash scripts/qa/a2_ci.sh --inside'
 fi
@@ -35,7 +43,7 @@ step() {
   echo "PASS $name exit=0" | tee -a "$receipts/summary"
 }
 step isolation bash -ec 'id; ls /sys/class/net; test "$(id -u)" != 0; test "$(ls /sys/class/net)" = lo; test -z "$(git status --porcelain)"'
-step compiler bash -ec 'nim --version; nimble --version; git --version; nim --version | grep -F "Version 2.4.0 ["'
+step compiler bash -ec 'nim --version; nimble --version; python3 --version; git --version; nim --version | grep -F "Version 2.4.0 ["'
 step diff git diff --check 7a5ae5c635845b37931811fc179fb4ba4f42df7d HEAD
 for suite in test_work_tools test_code_zero test_core_and_cli; do
   step "$suite" nim c -r --path:src "-o:/work/$suite" "tests/$suite.nim"
