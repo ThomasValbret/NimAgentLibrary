@@ -47,7 +47,7 @@ step isolation bash -ec 'test "$(id -u)" = 65534; test "$(ls /sys/class/net)" = 
 step toolchain bash -ec 'nim --version; nimble --version; cc --version; git --version; python3 --version; nim --version | grep -F "Version 2.4.0 ["'
 step whitespace git diff --check 7a5ae5c635845b37931811fc179fb4ba4f42df7d HEAD
 step legal git diff --exit-code 7a5ae5c635845b37931811fc179fb4ba4f42df7d HEAD -- LICENSE docs/legal
-step metadata bash -ec 'grep -Fx '"''license       = "Proprietary"'"'' nimagent.nimble'
+step metadata grep -Ex 'license[[:space:]]*=[[:space:]]*"Proprietary"' nimagent.nimble
 printf '[]\n' >"$NIMBLE_DIR/packages_official.json"
 step exhaustive nimble --useSystemNim --offline -y test
 step a1 bash scripts/qa/ci_external.sh --inside
