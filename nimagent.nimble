@@ -2,7 +2,7 @@
 version       = "0.2.0"
 author        = "nimagent maintainers"
 description   = "A lightweight Nim SDK for building small, inspectable AI agents that compile to native binaries."
-license       = "Apache-2.0"
+license       = "Proprietary"
 srcDir        = "src"
 
 # Dependencies (pure stdlib by default; jsony & chronos optional via -d:useJsony / -d:useChronos)
