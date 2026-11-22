@@ -9,6 +9,16 @@ import ../src/nimagent/providers/[base, openai_compatible, ollama, lmstudio, lla
 
 suite "Provider Wire Protocols & SSE Parsing (Offline)":
 
+  test "Ollama forwards schema and only native calls become actions":
+    let schema = %*[{"type":"function","function":{"name":"inspect","parameters":{"type":"object"}}}]
+    check buildOllamaChatRequestBody("fixture", @[userMsg("inspect")], schema)["tools"] == schema
+    let proposal = %*{"name":"inspect","arguments":{}}
+    let textReply = parseOllamaChatResponse(%*{"message":{"content": $proposal}})
+    check textReply.toolCalls.len == 0
+    let native = parseOllamaChatResponse(%*{"message":{"tool_calls":[{"function":proposal}]}})
+    check native.toolCalls.len == 1
+    check native.toolCalls[0].name == "inspect"
+
   test "Ollama CPU threads and disabled thinking are opt-in wire options":
     let messages = @[userMsg("offline")]
     let ordinary = buildOllamaChatRequestBody("test",messages)
