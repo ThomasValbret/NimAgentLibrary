@@ -40,5 +40,5 @@ method generate*(p: SmokeProvider, messages: seq[Message], schema: JsonNode,
         args["oldText"] = %"int = x"
         args["newText"] = %"int = x * 2"
   else:
-    return assistantMsg("Development script finished.")
-  return assistantMsg("", @[ToolCall(id: "smoke-" & $p.turn,name:name,arguments: $args)])
+    return assistantMsg("Development script finished.", usage = TokenUsage(isReported:true))
+  return assistantMsg("", @[ToolCall(id: "smoke-" & $p.turn,name:name,arguments: $args)], usage = TokenUsage(isReported:true))

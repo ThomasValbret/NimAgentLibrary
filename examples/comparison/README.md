@@ -9,7 +9,8 @@ Compiler le consommateur contre le paquet Nimble installé, depuis une copie du 
 ```sh
 nim c -d:ssl -d:nimagentProfile=openai -o:pair pair.nim
 python3 test_prepare.py ./pair
-python3 test_oracle.py
+python3 test_oracle.py ./nimagent-confine /tmp/nimagent-oracle-receipts
+python3 test_smoke.py ./pair /tmp/nimagent-development-pilot
 ```
 
 `test_prepare.py` utilise un chemin de secret inexistant et un plafond fictif, valide les refus de configuration et prépare douze sessions sans envoi. `test_oracle.py` exécute les fixtures de développement dans des conteneurs locaux. Une sortie prématurée avec le code 0 échoue à la vérification.
@@ -35,3 +36,46 @@ python3 campaign.py run campagne.json ./pair --authorize-usd-micros "$BUDGET_AUT
 La préparation et le lancement utilisent des répertoires neufs distincts. Le montant saisi doit correspondre au budget du fichier. La réservation majorante facture la fenêtre d’entrée entière de 400 000 tokens et le maximum de sortie à chaque POST autorisé des douze essais. Les tarifs utilisés doivent couvrir les conditions réelles du compte. L’enveloppe constitue un calcul préalable. Le coût facturé demeure inconnu en l’absence de justificatif du fournisseur. Les plafonds de POST et d’inférences sont imposés par le runtime. Les retries réseau sont désactivés. Une consommation inconnue, une réponse tronquée, une interruption ou l’échéance absolue arrêtent la campagne. Les répertoires existants sont conservés pour réconciliation.
 
 Publier les résultats par tâche avec le statut de l’oracle, les refus, la consommation rapportée, les octets du schéma et des propositions, le nombre d’appels et les temps. Les mesures sur une exécution par tâche laissent subsister la variabilité du modèle. L’ordre de passage alterne selon l’index de la tâche préenregistrée. Une décision de défaut requiert une campagne répétée et un ordre contrebalancé. Les 33 essais historiques restent un banc de développement.
+
+## Profils et pilote intégré
+
+Le choix `profile` s’applique aux deux variantes. Avec `historical`, l’hôte
+utilise les clones A2 et le feedback minimal. Avec `integrated`, il utilise
+`nimagent/candidate` et vérifie une projection privée de l’arbre candidat.
+Les deux profils confient toute compilation et toute exécution de code
+candidat au même backend de confinement. Le profil historique conserve les
+limites et le dispatch de la commande publique. Le correctif de l’oracle
+s’applique aux deux profils.
+
+La configuration livrée compare Patch et Hashline avec feedback enrichi.
+Pour une référence Exact, remplacer un des noms par `Exact`. Pour une
+expérience de feedback, choisir la même stratégie deux fois et définir
+`enriched` à `false` puis `true`. Le contrôleur exige qu’un seul de ces
+deux paramètres diffère. L’ordre alterne entre tâches. Les résultats d’une
+comparaison à stratégie fixe se trouvent dans `arm-0.json` et `arm-1.json`.
+Les six tâches de décision demeurent dans `holdout.json`. Le script de
+développement utilise un autre fichier de tâches et un fournisseur local
+scripté, y compris pour les cas de réussite.
+
+Le protocole de révision exige le test rouge avant la première édition, puis
+un test vert sur la dernière empreinte vérifiée. L’oracle relance ensuite le
+test public et les cas réservés sur l’état final. Une absence de ressource ou
+un échec de l’infrastructure conserve un verdict inconnu. L’hôte peut
+activer `publishVerified` dans le profil intégré. La publication crée une
+ref sous `refs/nimagent/candidates/` dans le dépôt de la fixture. Le verdict
+de l’oracle et le reçu de publication sont deux champs distincts.
+
+Le plafond monétaire est en millionièmes de dollar. Avec les coefficients du
+fichier d’exemple, les six POST maximum par essai demandent une autorisation
+de 21,931776 USD pour les douze essais. Avec `maxPostsPerTrial = 1`, le
+plafond imposé au transport ramène cette réservation à 3,655296 USD et
+limite aussi la possibilité d’accomplir une tâche multi-étapes. La préparation
+et le pilote scripté acceptent un budget nul. Le coût facturé demeure inconnu
+sans justificatif du fournisseur.
+
+Les événements donnent le nombre de propositions, les lectures, les octets
+des arguments et des schémas, les estimations de tokens du contexte par
+inférence, les consommations rapportées et les références d’artefacts. Le test
+de feedback suit une règle de relecture fixe. Ses compteurs décrivent ce
+script et ses projections de texte. La compétence, les relectures et le coût
+d’un modèle réel restent à mesurer.

@@ -247,3 +247,30 @@ l’essai. Un coût financier inconnu reste `null`.
 La [campagne Patch / Hashline](../examples/comparison/README.md) fournit un
 protocole réservé, ses oracles et une préparation sans clé. Elle s’appuie sur
 `nimagent/comparison` et le connecteur OpenAI du SDK.
+
+## Retour d’édition et publication expérimentale
+
+L’hôte active le retour enrichi avec `limits.enrichedFeedback = true` dans
+`newWorkTools` ou `bindWorkTools`. Les trois stratégies gardent le nom
+`workEdit`. Le résultat contient le chemin, les SHA-256 avant/après, les
+empreintes du workspace et les références des artefacts d’intention et de fin.
+Après la vérification commune, l’éditeur relit les octets du fichier et les
+compare au contenu attendu avant de construire `feedback`. Une divergence
+après l’intention laisse une action indéterminée dans le journal.
+
+Les `beforeRange` et `afterRange` sont des intervalles de lignes à origine
+zéro et borne supérieure exclue. Les extraits numérotent les lignes à partir
+de un comme `workRead` et incluent leurs fins de ligne. Une variation du nombre
+de lignes produit une seule plage englobante. Le retour contient au plus
+quatre plages et cinq lignes par extrait. Le budget des extraits source est
+`maxInlineOutputBytes`, en plus des champs structurés. Une omission est signalée
+par `truncated`. L’artefact d’intention conserve le patch complet.
+
+Hashline joint les ancres courantes à ses extraits. Sur un digest invalide, le
+diagnostic propose jusqu’à trois lignes voisines dans le fichier autorisé. La
+révision complète demeure une précondition. Il faut soumettre une nouvelle
+proposition explicite pour modifier le fichier.
+
+Sur Linux, `limits.nativeEdit = true` active le chemin expérimental par
+intervalles et `writev` au point de publication de l’édition. Le défaut
+reste l’application Git. [Mesures par taille de fichier](qa/native_edit/qualification.md)
