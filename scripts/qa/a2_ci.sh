@@ -95,3 +95,8 @@ assert a["model"]==b["model"]=="fixture-model" and a["base"]==b["base"]
 assert a["session"]!=b["session"] and a["workspace"]!=b["workspace"] and a["sends"]==b["sends"]==0
 assert [x["function"]["name"] for x in a["schema"]]==[x["function"]["name"] for x in b["schema"]]
 ' "$receipts/prepare_openai.log"
+step openai_wire nim c -r -d:ssl --path:/work/source/src -o:/work/wire /work/source/tests/test_providers_protocol.nim
+cp -r /work/source/examples/comparison /work/consumer/campaign
+cd /work/consumer/campaign
+step installed_campaign nim c -d:ssl -d:nimagentProfile=openai "--nimblePath:$NIMBLE_DIR/pkgs2" -o:/work/pair pair.nim
+step campaign_preparation python3 test_prepare.py /work/pair

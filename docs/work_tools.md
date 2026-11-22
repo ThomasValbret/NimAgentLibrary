@@ -243,3 +243,7 @@ Dans un résultat de comparaison, `schemaBytes` mesure le registre initial.
 et conserve une valeur inconnue pour les chemins non instrumentés.
 `reportedTokenDelta` exige une consommation rapportée pour tous les envois de
 l’essai. Un coût financier inconnu reste `null`.
+
+La [campagne Patch / Hashline](../examples/comparison/README.md) fournit un
+protocole réservé, ses oracles et une préparation sans clé. Elle s’appuie sur
+`nimagent/comparison` et le connecteur OpenAI du SDK.

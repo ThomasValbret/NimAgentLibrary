@@ -1,0 +1,19 @@
+{
+  "provider": "openai",
+  "protocol": "chat_completions",
+  "baseUrl": "https://api.openai.com/v1",
+  "model": "gpt-5.4-mini-2026-03-17",
+  "secretFile": "",
+  "evidenceDir": "",
+  "maxPostsPerTrial": 6,
+  "maxInferencesPerTrial": 6,
+  "maxSteps": 6,
+  "maxToolCalls": 10,
+  "maxCompletionTokens": 1024,
+  "modelContextTokens": 400000,
+  "inputUsdMicrosPerMillion": 750000,
+  "outputUsdMicrosPerMillion": 4500000,
+  "budgetUsdMicros": 0,
+  "campaignSeconds": 900,
+  "requestSeconds": 30
+}

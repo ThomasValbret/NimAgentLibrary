@@ -13,6 +13,7 @@ import std/[strformat, strutils, options, sha1]
 
 type
   OpenAIProvider* = ref object of LLMProvider
+    standardServiceTier*: bool ## Request the standard text pricing tier explicitly.
     apiKey*: string
     model*: string
     baseUrl*: string
@@ -103,13 +104,15 @@ proc buildOpenAIRequestBody*(
   toolsSchema: JsonNode = nil,
   forceJson: bool = false,
   stream: bool = false,
-  opts: GenerationOptions = defaultGenerationOptions()
+  opts: GenerationOptions = defaultGenerationOptions(),
+  standardServiceTier = false
 ): JsonNode =
   result = %*{
     "model": model,
     "messages": buildOpenAIMessages(messages)
   }
 
+  if standardServiceTier: result["service_tier"] = %"default"
   if stream:
     result["stream"] = %true
 
@@ -359,7 +362,8 @@ method generate*(
 
   let opts = snapshotGenerationOptions(requestOptions)
   let headers = provider.authHeaders()
-  let body = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream = false, opts = opts)
+  let body = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream = false, opts = opts,
+    standardServiceTier = provider.standardServiceTier)
   let apiUrl = provider.resolveEndpointUrl("/chat/completions")
   let promptNode =
     if body.hasKey("messages"): body["messages"]
@@ -444,7 +448,8 @@ method generateStream*(
 
   let opts = snapshotGenerationOptions(requestOptions)
   let headers = provider.authHeaders()
-  let body = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream = true, opts = opts)
+  let body = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream = true, opts = opts,
+    standardServiceTier = provider.standardServiceTier)
   let apiUrl = provider.resolveEndpointUrl("/chat/completions")
 
   var accContent = ""

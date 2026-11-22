@@ -8,6 +8,11 @@ import ../src/nimagent/providers/[base, openai_compatible, ollama, lmstudio, lla
 
 suite "Provider Wire Protocols & SSE Parsing (Offline)":
 
+  test "standard service tier is opt-in on the OpenAI wire":
+    let messages = @[userMsg("hello")]
+    check not buildOpenAIRequestBody("fixture", messages).hasKey("service_tier")
+    check buildOpenAIRequestBody("fixture", messages, standardServiceTier = true)["service_tier"].getStr == "default"
+
   test "SSE chunk splitter handles arbitrary TCP frame boundaries and CRLF":
     var buf = ""
     let p1 = extractSseDataPayloads(buf, "event: message\r\ndata: {\"part\":1}\r\nda")

@@ -1,0 +1,52 @@
+"""Package consumer check. Provide the installed pair binary as the only argument."""
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from campaign import ROOT, TASKS, validate
+
+def main(worker):
+    sample = json.loads((ROOT / "config.example.json").read_text())
+    tasks = json.loads(TASKS.read_text())
+    assert len({t["id"] for t in tasks}) == 6
+    assert "unavailable" in [t["id"] for t in tasks if t["checks"] is None]
+    with tempfile.TemporaryDirectory(prefix="nimagent-preflight-") as tmp:
+        root = Path(tmp)
+        cfg = dict(sample, secretFile=str(root / "no-key"), evidenceDir=str(root / "evidence"),
+                   model=sample["model"], modelContextTokens=400000,
+                   inputUsdMicrosPerMillion=1000000, outputUsdMicrosPerMillion=4500000,
+                   budgetUsdMicros=50000000)
+        for key in cfg:
+            invalid = cfg.copy()
+            del invalid[key]
+            try: validate(invalid, len(tasks))
+            except (ValueError, KeyError): pass
+            else: raise AssertionError(f"Missing {key} accepted")
+        for invalid in [dict(cfg, budgetUsdMicros=1), dict(cfg, modelContextTokens=1),
+                        dict(cfg, apiKey="sentinel"), dict(cfg, outputUsdMicrosPerMillion=1)]:
+            try: validate(invalid, len(tasks))
+            except ValueError: pass
+            else: raise AssertionError("Unsafe configuration accepted")
+        path = root / "config.json"
+        path.write_text(json.dumps(cfg))
+        call = [sys.executable, str(ROOT / "campaign.py")]
+        assert subprocess.run(call+["run", str(path), worker], capture_output=True).returncode != 0
+        subprocess.run(call+["prepare",str(path),worker], check=True)
+        for task in tasks:
+            pair = root / "evidence" / task["id"]
+            a,b = [json.loads((pair / (s+".json")).read_text()) for s in ("esPatch","esHashline")]
+            assert a["session"] != b["session"] and a["workspace"] != b["workspace"]
+            assert a["base"] == b["base"] and a["model"] == b["model"]
+            assert a["maxPosts"] == b["maxPosts"] and a["maxInferences"] == b["maxInferences"]
+            assert a["sends"] == b["sends"] == 0
+            for row in (a,b):
+                workspace = Path(row["workspace"])
+                assert set(subprocess.check_output(["git","-C",str(workspace),"ls-files"],text=True).splitlines()) == set(task["files"])
+                assert all((workspace / name).read_text() == data for name,data in task["files"].items())
+            for row,field in ((a,"patch"),(b,"edits")):
+                edits=[s["function"] for s in row["initialSchema"] if s["function"]["name"]=="workEdit"]
+                assert len(edits)==1 and field in edits[0]["parameters"]["properties"]
+        assert not Path(cfg["secretFile"]).exists()
+    print("PASS six prepared pairs, zero sends, private oracles outside workspaces")
+if __name__ == "__main__": main(sys.argv[1])

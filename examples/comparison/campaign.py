@@ -1,0 +1,119 @@
+"""Prepare pinned Git fixtures and run one SDK consumer per A/B pair."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import time
+
+ROOT = Path(__file__).resolve().parent
+TASKS = ROOT / "holdout.json"
+
+
+def positive(config, key):
+    value = config.get(key)
+    if type(value) is not int or value <= 0:
+        raise ValueError(f"{key} must be a positive integer")
+    return value
+
+
+def validate(c, pairs):
+    reference = json.loads((ROOT / "config.example.json").read_text())
+    if set(c) != set(reference):
+        raise ValueError("Campaign configuration has missing or unknown fields")
+    if (c.get("provider"), c.get("protocol"), c.get("baseUrl")) != (
+            "openai", "chat_completions", "https://api.openai.com/v1"):
+        raise ValueError("This protocol requires the OpenAI Chat Completions endpoint")
+    for key in ("model", "secretFile", "evidenceDir"):
+        if not isinstance(c.get(key), str) or not c[key].strip():
+            raise ValueError("Missing " + key)
+    if not all(Path(c[k]).is_absolute() for k in ("secretFile", "evidenceDir")):
+        raise ValueError("Use absolute paths for secretFile and evidenceDir")
+    directory, keyfile = Path(c["evidenceDir"]).resolve(), Path(c["secretFile"]).resolve()
+    if keyfile == directory or directory in keyfile.parents:
+        raise ValueError("Key must be outside the evidence directory")
+    for key in ("maxPostsPerTrial", "maxInferencesPerTrial", "maxSteps", "maxToolCalls",
+                "maxCompletionTokens", "modelContextTokens", "inputUsdMicrosPerMillion",
+                "outputUsdMicrosPerMillion", "budgetUsdMicros", "campaignSeconds", "requestSeconds"):
+        positive(c, key)
+    if c["model"] != "gpt-5.4-mini-2026-03-17" or c["modelContextTokens"] != 400000:
+        raise ValueError("Expected the qualified model snapshot and full context bound")
+    if c["inputUsdMicrosPerMillion"] < 750000 or c["outputUsdMicrosPerMillion"] < 4500000:
+        raise ValueError("Rate is lower than the reviewed standard text price")
+    if c["maxCompletionTokens"] > 128000:
+        raise ValueError("Completion limit exceeds this snapshot's maximum")
+    if c["requestSeconds"] > c["campaignSeconds"] or c["maxCompletionTokens"] > c["modelContextTokens"]:
+        raise ValueError("Inconsistent limits")
+    # Reserve the owner's upper bound for every slot, including failed requests.
+    # Pricing and context bounds must cover this exact model and billing tier.
+    per_post = (c["modelContextTokens"] * c["inputUsdMicrosPerMillion"] +
+                c["maxCompletionTokens"] * c["outputUsdMicrosPerMillion"] + 999999) // 1000000
+    bound = per_post * c["maxPostsPerTrial"] * 2 * pairs
+    if bound > c["budgetUsdMicros"]:
+        raise ValueError(f"Worst-case reservation requires {bound} USD millionths")
+    return bound
+
+
+def git(root, *args):
+    env = dict(os.environ, GIT_AUTHOR_DATE="2026-01-01T00:00:00Z",
+               GIT_COMMITTER_DATE="2026-01-01T00:00:00Z", GIT_CONFIG_NOSYSTEM="1",
+               GIT_CONFIG_GLOBAL=os.devnull)
+    return subprocess.check_output(["git", "-C", str(root), *args], env=env, text=True).strip()
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("mode", choices=["prepare", "run", "validate"])
+    cli.add_argument("config", type=Path)
+    cli.add_argument("worker", type=Path)
+    cli.add_argument("--authorize-usd-micros", type=int)
+    args = cli.parse_args()
+    tasks = json.loads(TASKS.read_text())
+    cfg = json.loads(args.config.read_text())
+    bound = validate(cfg, len(tasks))
+    if args.mode == "validate":
+        return
+    live = args.mode == "run"
+    if live and args.authorize_usd_micros != cfg["budgetUsdMicros"]:
+        raise ValueError("Owner authorization for this budget is required")
+    if live:
+        key = Path(cfg["secretFile"])
+        if (not key.is_file() or key.is_symlink() or key.stat().st_uid != os.geteuid()
+                or key.stat().st_mode & 0o077):
+            raise ValueError("Use an owner-private key file")
+    out = Path(cfg["evidenceDir"])
+    out.mkdir(mode=0o700, parents=True, exist_ok=False)
+    deadline = time.monotonic() + cfg["campaignSeconds"]
+    manifest = {"fixtureSha256": hashlib.sha256(TASKS.read_bytes()).hexdigest(),
+                "workerSha256": hashlib.sha256(args.worker.read_bytes()).hexdigest(),
+                "worstCaseUsdMicros": bound, "mode": args.mode,
+                "settings": {k:v for k,v in cfg.items() if k != "secretFile"}}
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    for index, task in enumerate(tasks):
+        pair = out / task["id"]
+        seed = pair / "seed"
+        seed.mkdir(parents=True)
+        for name, content in task["files"].items():
+            (seed / name).write_text(content)
+        git(seed, "init", "-q")
+        git(seed, "add", ".")
+        git(seed, "-c", "user.name=Fixture", "-c", "user.email=fixture@invalid", "commit", "-qm", task["id"])
+        if task["checks"] is not None:
+            (pair / "checks.json").write_text(json.dumps(task["checks"]))
+        job = {"base": git(seed, "rev-parse", "HEAD"), "objective":task["task"],
+               "hashlineFirst":bool(index % 2), "files":task["editable"], "publicCheck":"test_public.nim" in task["files"]}
+        (pair / "job.json").write_text(json.dumps(job))
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("Campaign deadline before next pair")
+        try:
+            subprocess.run([str(args.worker.resolve()), args.mode, str(args.config.resolve()), str(pair),
+                            str(ROOT / "verify.py")], check=True, timeout=remaining,
+                           input=(key.read_text().strip() + "\n" if live else ""), text=True)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            (pair / "stopped").write_text("Stopped. Inspect the durable journals before any new authorization.\n")
+            raise
+
+if __name__ == "__main__":
+    main()
