@@ -14,8 +14,7 @@ proc bindWorkTools*(agent: Agent, root: string, modifiableFiles: seq[string],
     limits = defaultWorkToolLimits(), stateDir = ""): WorkEditor {.discardable.} =
   ## Attach a host mandate to an existing agent without replacing its validators,
   ## registry, confirmation policy or other tools.
-  if agent == nil or agent.session == nil or agent.session.isSessionRunBusy:
-    raise newException(ValueError, "Working tools require an idle agent")
+  agent.requireIdleEditor()
   if agent.provider != nil and not agent.provider.supportsTools():
     raise newException(ValueError, "Provider lacks tool calling")
   for name in [WorkReadToolName, WorkSearchToolName, WorkEditToolName, WorkCommandToolName]:

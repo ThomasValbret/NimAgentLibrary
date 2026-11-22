@@ -13,7 +13,8 @@ proc onceProcedure(root: string): Procedure =
           passOutcome("receipt present", proofRef = root / "receipt.txt")
         else: failCheckOutcome("missing receipt"))
   ], globalVerify = proc(v: TaskStateView): StepCheckOutcome =
-    if v.isStepVerified("write"):
+    if v.isStepVerified("write") and fileExists(root / "receipt.txt") and
+        readFile(root / "receipt.txt") == "ok":
       passOutcome("goal met", businessPassed = some(true))
     else: failCheckOutcome("incomplete"))
 
@@ -37,35 +38,39 @@ proc makeAgent(root: string, storage: StorageBackend): Agent =
   )
   newAgent(offline = true, tools = [tool], storage = storage, config = cfg)
 
-proc main() =
-  let root = getTempDir() / ("nimagent_a1_durable_" & $getCurrentProcessId())
+proc start(root: string) =
   createDir(root)
-  defer: removeDir(root)
-  let procEd = onceProcedure(root)
-
-  let store1 = newFileStorageBackend(root / "store", "durable-demo", syncPolicy = sspFsync)
-  let agent1 = makeAgent(root, store1)
-  var start = defaultGoalStartOptions()
-  start.procedure = procEd
-  start.successCriteria = "receipt exists"
-  let goal = agent1.startGoal("Persist a single receipt", start)
-  echo "started goal=", goal.id
-  let mid = waitFor agent1.advanceGoal(goal.id,
-    GoalAdvanceOptions(procedure: procEd, stopAfterStep: "write"))
-  echo "after first advance attainment=", mid.attainment, " phase=", mid.goal.phase
+  let store = newFileStorageBackend(root / "store", "durable-demo", syncPolicy = sspFsync)
+  defer: store.close()
+  let agent = makeAgent(root, store)
+  doAssert agent.listGoals.len == 0, "Use resume for an existing objective"
+  let goal = agent.startGoal("Persist a single receipt")
+  let progress = agent.advanceGoalSync(goal.id,
+    GoalAdvanceOptions(procedure: onceProcedure(root), stopAfterStep: "write"))
+  doAssert progress.attainment == gaSuspended
   doAssert readFile(root / "count.txt") == "1"
-  store1.close()
+  echo goal.id, " ", progress.attainment
 
-  let store2 = newFileStorageBackend(root / "store", "durable-demo", syncPolicy = sspFsync)
-  defer: store2.close()
-  let agent2 = makeAgent(root, store2)
-  let restored = agent2.getGoal(goal.id)
-  doAssert restored.isSome
-  doAssert restored.get.requested == "Persist a single receipt"
-  let done = waitFor agent2.advanceGoal(goal.id, GoalAdvanceOptions(procedure: procEd))
-  echo "after resume attainment=", done.attainment, " phase=", done.goal.phase
-  doAssert readFile(root / "count.txt") == "1", "confirmed effect must not replay"
-  doAssert done.goal.requested == "Persist a single receipt"
+proc resume(root: string) =
+  let store = newFileStorageBackend(root / "store", "durable-demo", syncPolicy = sspFsync)
+  defer: store.close()
+  let agent = makeAgent(root, store)
+  let goals = agent.listGoals()
+  doAssert goals.len == 1
+  let progress = agent.advanceGoalSync(goals[0].id, GoalAdvanceOptions(procedure: onceProcedure(root)))
+  doAssert progress.attainment == gaVerifiedSuccess
+  doAssert readFile(root / "count.txt") == "1"
+  echo goals[0].id, " ", progress.attainment
 
 when isMainModule:
-  main()
+  if paramCount() == 0:
+    let root = getTempDir() / ("nimagent_a1_demo_" & $getCurrentProcessId())
+    if dirExists(root): quit("Temporary directory already exists", 1)
+    createDir(root)
+    try:
+      start(root)
+      resume(root)
+    finally: removeDir(root)
+  elif paramCount() == 2 and paramStr(1) == "start": start(paramStr(2))
+  elif paramCount() == 2 and paramStr(1) == "resume": resume(paramStr(2))
+  else: quit("Usage: example_autonomy_durable [start|resume DIRECTORY]", 1)

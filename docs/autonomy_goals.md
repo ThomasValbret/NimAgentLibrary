@@ -40,3 +40,54 @@ réussite d’effet externe.
 
 Voir `docs/architecture/autonomy_goals_v0.md` et les exemples
 `example_autonomy_simple.nim` / `example_autonomy_durable.nim`.
+
+## Avancer, vérifier et reprendre
+
+`advanceGoalSync(id, options)` exécute un passage borné. Les observations
+d'outil contiennent les identifiants d'action du journal. Un résultat de
+recherche vide reste une observation de cet outil. Le vérificateur de
+l'application interprète sa signification métier. Il peut fournir des
+références de preuve versionnées, signaler un résultat invérifiable, ou nommer
+une information manquante avec `GoalCheckOutcome(needsInformation: "...")`.
+Dans ce dernier cas, les avances suivantes attendent. L'hôte appelle
+`agent.supplyGoalInformation(id, observation)` pour fournir le constat demandé.
+
+`runTowardGoalSync` poursuit les révisions demandées par son vérificateur dans
+la limite de `maxStrategyRevisions`. Une lecture simple conserve son nombre
+d'appels. Après un effet potentiellement mutateur dont le contrôle échoue, le
+SDK suspend la reprise automatique. L'hôte peut alors contrôler le reçu métier
+et le journal. Utiliser une procédure pour une reprise automatique qui exige un
+contrôle d'effet précis. Une proposition système attend un mandat explicite
+créé par l'hôte. Le modèle ne reçoit aucun outil de modification du registre
+d'objectifs.
+
+Pour une reprise procédurale, fournir de nouveau la procédure et les callbacks
+applicatifs avec `GoalAdvanceOptions`. Le backend conserve les données, et le
+programme fournit le code. Les quotas fournisseur restent communs à la session.
+Les étapes, tentatives et budgets de procédure sont propres à chaque objectif.
+Les objectifs d'une session partagent l'historique conversationnel. Des mandats
+confidentiels distincts nécessitent des sessions distinctes. L'annulation par
+`cancelGoal` s'applique entre deux avances. Une session occupée refuse cette
+mutation. L'hôte peut utiliser le contrôle d'annulation coopératif du runtime
+pendant un appel.
+
+Les deux exemples utilisent la façade publique. Après compilation de
+`example_autonomy_durable`, lancer le binaire dans deux processus successifs
+avec `start DOSSIER` puis `resume DOSSIER`. Le second processus vérifie le reçu
+et le compteur d'écritures.
+
+## Lecture des données historiques
+
+Le registre d'objectifs v2 lit les dates v1 qui contenaient les bits d'un
+flottant et les convertit en millisecondes Unix. La sauvegarde suivante écrit la
+version 2. Le format des checkpoints de procédure reste celui du SDK. Pour une
+ancienne tâche liée, la reprise accepte le checkpoint historique si son identité
+correspond. Un ancien objectif actif sans identifiant de tâche a pu commencer
+une action avant l'interruption. Sa première lecture demande une réconciliation.
+Conserver la session et examiner son journal avant de créer un nouvel objectif.
+
+Une identité de tâche revendiquée par plusieurs fiches historiques suspend
+leur reprise. Une action incertaine d’un autre objectif bloque la session
+jusqu’à réconciliation par son propriétaire. Si le journal a enregistré
+l’effet mais que le checkpoint de l’étape manque, la reprise suspend l’objectif
+avant toute nouvelle exécution. L’hôte doit vérifier l’effet et le checkpoint.

@@ -16,7 +16,7 @@
 
 {.warning[LockLevel]: off.}
 
-import std/[json, tables, options, strutils, os, pathnorm]
+import std/[json, tables, options, strutils, os, pathnorm, sets]
 import ../messages
 import ../providers/base
 import ../tools/registry
@@ -126,6 +126,7 @@ type
     timestampMs*: int64
 
   TaskState* = ref object
+    goalCheckpointId*: string ## Host routing only, never trusted from checkpoint JSON.
     taskId*: string
     goal*: string
     procedureId*: string
@@ -998,6 +999,12 @@ proc resolveSafeRelativePath*(baseDir: string, relPath: string): string =
     )
   return candidate
 
+proc taskRunIds*(state: TaskState, journal: ExecutionJournal): HashSet[string] =
+  ## All runs of this task, including those interrupted before the goal board was saved.
+  for event in journal.events:
+    if event.kind == jekRunStarted and event.attributes{"taskId"}.getStr == state.taskId:
+      result.incl(event.runId)
+
 proc taskStateToCheckpointJson*(
   state: TaskState,
   journal: ExecutionJournal = nil
@@ -1008,7 +1015,10 @@ proc taskStateToCheckpointJson*(
   var seenActionIds: Table[string, bool] = initTable[string, bool]()
 
   if journal != nil:
+    let scoped = state.goalCheckpointId.len > 0
+    let runs = if scoped: state.taskRunIds(journal) else: initHashSet[string]()
     for actId, act in journal.actions.pairs:
+      if scoped and act.runId notin runs: continue
       seenActionIds[actId] = true
       actionsArr.add(%*{
         "actionId": act.actionId,

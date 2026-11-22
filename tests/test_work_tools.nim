@@ -11,6 +11,13 @@ method putArtifact(b: FailingArtifactStorage,
 method getArtifactMeta(b: FailingArtifactStorage, artifactId: string): Option[StoredArtifactMeta] =
   raiseStorageError("fixture artifact metadata failure")
 
+type CompletionFailure = ref object of MemoryStorageBackend
+method putArtifact(b: CompletionFailure, sessionId, runId, actionId, toolName, rawContent, status: string,
+    exitCode: Option[int] = none(int), preferredArtifactId: string = ""): StoredArtifactMeta =
+  if toolName == WorkEditToolName and status == "ok": raiseStorageError("completion receipt unavailable")
+  procCall putArtifact(MemoryStorageBackend(b), sessionId, runId, actionId, toolName, rawContent,
+    status, exitCode, preferredArtifactId)
+
 let root = getTempDir() / ("work_tools_F1_" & $getCurrentProcessId())
 createDir(root)
 let repo = root / "repo"
@@ -183,9 +190,12 @@ suite "Reusable working tools, public namespace and shared dispatch":
       arguments: $(%*{"commandId": "ok", "args": ["-c", "malicious"]})), "fixture", "F1-run")
     check bad.state == asDenied
     check bad.errorKind == ekValidation
-    let changed = invoke(WorkCommandToolName, %*{"commandId": "drift"})
-    check changed["status"].getStr() == "indeterminate"
-    check not changed["worktreeExclusiveVerified"].getBool()
+    expect ToolOutcomeUnknownError:
+      discard invoke(WorkCommandToolName, %*{"commandId": "drift"})
+    check agent.journal.indeterminateActions.len == 1
+    let retry = waitFor agent.dispatchToolCall(ToolCall(id: "retry", name: WorkCommandToolName,
+      arguments: "{\"commandId\":\"drift\"}"), "", "fixture")
+    check retry.state == asDenied
 
   test "durable artifact failures propagate during calls and history reconstruction":
     let broken = newSession(sessionId = "F1-storage-failure", storage = FailingArtifactStorage())
@@ -250,3 +260,116 @@ suite "Host editing strategy selection":
     check parseJson(first.rawOutput).hasKey("anchors")
     check not parseJson(other.rawOutput).hasKey("anchors")
     check b.tools.getTool(WorkEditToolName).schema["properties"].hasKey("oldText")
+
+  test "unresolved work prohibits a switch and reattachment after reopening":
+    let storeDir = root / "unknown"
+    let backend = newFileStorageBackend(storeDir, "unknown")
+    let first = newAgent(offline = true, storage = backend)
+    let control = first.bindWorkTools(repo, @["sample.txt"])
+    for kind in [jekToolRequested, jekToolStarted]:
+      discard first.journal.emitEvent(kind, runId = "old", actionId = "unfinished",
+        attributes = %*{"toolName":"workEdit","toolCallId":"old-edit","arguments":"{}"})
+    expect ValueError: control.selectEditStrategy(first, esHashline)
+    backend.close()
+    let reopened = newFileStorageBackend(storeDir, "unknown")
+    defer: reopened.close()
+    let second = newAgent(offline = true, storage = reopened)
+    check second.journal.indeterminateActions.len == 1
+    expect ValueError: discard second.bindWorkTools(repo, @["sample.txt"], esHashline)
+
+  test "a missing completion receipt fences the next edit":
+    let owner = newAgent(offline = true, storage = CompletionFailure())
+    let editor = owner.bindWorkTools(repo, @["sample.txt"])
+    let prior = readFile(repo / "sample.txt")
+    let edit = ToolCall(id: "write", name: WorkEditToolName, arguments: $(%*{
+      "path":"sample.txt","expectedRevision":sha256Hex(prior),"oldText":prior,"newText":"once\n"}))
+    expect StorageError: discard waitFor owner.dispatchToolCall(edit, "", "unknown-receipt")
+    check readFile(repo / "sample.txt") == "once\n"
+    check owner.journal.indeterminateActions.len == 1
+    expect ValueError: editor.selectEditStrategy(owner, esPatch)
+    let retry = waitFor owner.dispatchToolCall(edit, "", "retry")
+    check retry.state == asDenied and readFile(repo / "sample.txt") == "once\n"
+
+  test "a command with a missing audit receipt cannot run twice":
+    let stateDir = root / "unwritten-audit"
+    let marker = root / "command-count"
+    let owner = newAgent(offline = true)
+    owner.bindWorkTools(repo, @["sample.txt"], commands = @[approvedCommand("mark", "python3",
+      @["-c", "import sys; open(sys.argv[1], 'a').write('x')", marker])], stateDir = stateDir)
+    createDir(stateDir / "build" / "audit" / "command_invocations.jsonl")
+    let call = ToolCall(id: "mark", name: WorkCommandToolName, arguments: "{\"commandId\":\"mark\"}")
+    expect ToolOutcomeUnknownError: discard waitFor owner.dispatchToolCall(call, "", "audit")
+    check readFile(marker) == "x" and owner.journal.indeterminateActions.len == 1
+    let retry = waitFor owner.dispatchToolCall(call, "", "audit-retry")
+    check retry.state == asDenied and readFile(marker) == "x"
+
+type EditingConversation = ref object of LLMProvider
+  hashline: bool
+  reads, writes: int
+  sawHistory: bool
+
+method generate(p: EditingConversation, messages: seq[Message], toolsSchema: JsonNode = nil,
+    forceJson: bool = false): Future[Message] {.async.} =
+  var editors = 0
+  for spec in toolsSchema:
+    if spec["function"]["name"].getStr == WorkEditToolName:
+      inc editors
+      let props = spec["function"]["parameters"]["properties"]
+      doAssert props.hasKey("edits") == p.hashline and props.hasKey("oldText") != p.hashline
+  doAssert editors == 1
+  if p.hashline:
+    for msg in messages:
+      for call in msg.toolCalls:
+        if call.name == WorkEditToolName and "oldText" in call.arguments: p.sawHistory = true
+  let last = messages[^1]
+  if last.role == Role.User:
+    inc p.reads
+    return assistantMsg("", @[ToolCall(id: "read" & $p.reads, name: WorkReadToolName,
+      arguments: "{\"path\":\"sample.txt\"}")])
+  if last.role == Role.Tool and last.toolName == WorkReadToolName:
+    let read = parseJson(last.content)
+    var edit = %*{"path":"sample.txt","expectedRevision":read["revision"]}
+    if p.hashline:
+      let anchor = read["anchors"][0]
+      edit["edits"] = %*[{"op":"replace","first":anchor,"last":anchor,"text":"third\n"}]
+    else:
+      doAssert not read.hasKey("anchors")
+      edit["oldText"] = %"first"
+      edit["newText"] = %"second"
+    inc p.writes
+    return assistantMsg("", @[ToolCall(id: "edit" & $p.writes, name: WorkEditToolName, arguments: $edit)])
+  doAssert parseJson(last.content)["status"].getStr == "ok"
+  return assistantMsg("done")
+
+suite "Conversation with multiple editor contracts":
+  test "old turns remain readable while only the active contract executes":
+    writeFile(repo / "sample.txt", "first\n")
+    let provider = EditingConversation(options: defaultGenerationOptions())
+    let backend = newFileStorageBackend(root / "history", "editing-history")
+    let current = newAgent(provider, storage = backend)
+    let editor = current.bindWorkTools(repo, @["sample.txt"])
+    check current.runSync("First edit").status == rsCompleted
+    check readFile(repo / "sample.txt") == "second\n"
+    editor.selectEditStrategy(current, esHashline)
+    provider.hashline = true
+    check current.runSync("Second edit").status == rsCompleted
+    check provider.sawHistory
+    check provider.writes == 2
+    check readFile(repo / "sample.txt") == "third\n"
+    let obsolete = waitFor current.dispatchToolCall(ToolCall(id: "old-shape", name: WorkEditToolName,
+      arguments: $(%*{"path":"sample.txt","expectedRevision":sha256Hex("third\n"),
+        "oldText":"third","newText":"wrong"})), "", "obsolete-contract")
+    check obsolete.state == asDenied
+    check readFile(repo / "sample.txt") == "third\n"
+    backend.close()
+    let restored = newFileStorageBackend(root / "history", "editing-history")
+    defer: restored.close()
+    let reopened = newAgent(offline = true, storage = restored)
+    reopened.bindWorkTools(repo, @["sample.txt"], esPatch)
+    let active = reopened.tools.getTool(WorkEditToolName)
+    check active.schema["properties"].hasKey("patch")
+    check reopened.session.entries.len == current.session.entries.len
+    let rejected = waitFor reopened.dispatchToolCall(ToolCall(id: "historic", name: WorkEditToolName,
+      arguments: $(%*{"path":"sample.txt","expectedRevision":sha256Hex("third\n"),
+        "oldText":"third","newText":"wrong"})), "", "reopened")
+    check rejected.state == asDenied and readFile(repo / "sample.txt") == "third\n"

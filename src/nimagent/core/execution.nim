@@ -210,6 +210,10 @@ proc dispatchToolCall*(
   if not autoRead and not toolExists:
     return denyTool("Error: Tool '" & tc.name & "' does not exist.", ekValidation)
 
+  if toolExists and agent.tools.getTool(tc.name).requiresResolvedActions and
+      agent.journal != nil and agent.journal.indeterminateActions.len > 0:
+    return denyTool("Reconcile the outstanding session action before another effect.", ekSecurity)
+
   when NimAgentWithSecurity:
     if not autoRead:
       let toolPerms = agent.tools.getTool(tc.name).permissions
@@ -801,7 +805,8 @@ proc runDirectResult*(
       runId = runId,
       actionId = infActId,
       manifestId = built.manifest.manifestId,
-      message = "Direct inference step 1"
+      message = "Direct inference step 1",
+      attributes = %*{"schemaBytes": (if preparedToolsSchema == nil: 0 else: ($preparedToolsSchema).len)}
     )
 
   var response: Message
@@ -1042,7 +1047,8 @@ proc runReActLoopResult*(
         actionId = infActId,
         manifestId = built.manifest.manifestId,
         message = "ReAct inference step " & $steps,
-        attributes = inferenceWireAttrs(agent, %*{"providerSend": providerSends})
+        attributes = inferenceWireAttrs(agent, %*{"providerSend": providerSends,
+          "schemaBytes": (if toolsSchema == nil: 0 else: ($toolsSchema).len)})
       )
 
     var response: Message

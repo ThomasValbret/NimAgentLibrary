@@ -51,6 +51,7 @@ done
 step benchmark nim c -r -d:nimAllocStats --path:src -o:/work/bench tests/test_editing_comparison.nim "$receipts/rows.json"
 printf '[]\n' >"$NIMBLE_DIR/packages_official.json"
 step install nimble --offline --useSystemNim -y install
+step consumer_dependencies python3 scripts/qa/consumer_dependencies.py /work/source "$receipts/dependencies.json"
 cp examples/composition/*.nim tests/test_installed_composition.nim /work/consumer/
 cd /work/consumer
 git init -q /work/seed
