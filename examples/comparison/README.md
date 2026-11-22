@@ -117,13 +117,13 @@ Compiler avec Nim 2.4.0, puis fournir un nouveau répertoire par campagne.
 
 ```sh
 nim c -d:ssl --path:src -o:/tmp/edition_trial examples/comparison/edition_trial.nim
-python3 examples/comparison/ten_edits.py local4 /tmp/edition_trial /tmp/edits-qwen35
+python3 examples/comparison/ten_edits.py gemma /tmp/edition_trial /tmp/edits-gemma
 ```
 
 Le profil local Linux nécessite Ollama sur le loopback et un quota cgroup v2
-d’au plus un cœur sur `ollama.service`. Le worker demande également
+d’au plus un quart de cœur sur `ollama.service`. Le worker demande également
 `num_thread=1` pour le chat natif. Le contrôleur vérifie le quota avant
-chaque essai et conserve les compteurs CPU avant et après. Le modèle 4B
+chaque essai et conserve les compteurs CPU avant et après. Gemma 4 E2B
 utilise `think=false`. Les fichiers sont des données inertes et le pilote
 ne publie aucune édition. Chaque essai permet six inférences, douze appels
 d’outil et au plus 768 tokens de sortie par inférence.

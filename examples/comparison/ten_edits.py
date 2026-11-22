@@ -14,7 +14,7 @@ from campaign import git
 HERE = Path(__file__).resolve().parent
 MODELS = {
     "local": ("qwen2.5-coder:7b", 0, 0, 0),
-    "local4": ("qwen3.5:4b", 0, 0, 0),
+    "gemma": ("gemma4:e2b", 0, 0, 0),
     "gpt41": ("gpt-4.1-2025-04-14", 1_050_000, 2_000_000, 8_000_000),
     "luna": ("gpt-5.6-luna", 220_000, 500_000, 1_800_000),
 }
@@ -64,8 +64,8 @@ def fixtures():
 def cpu_quota():
     group = Path("/sys/fs/cgroup/system.slice/ollama.service")
     maximum, period = (group / "cpu.max").read_text().split()
-    if maximum == "max" or not 0 < int(maximum) <= int(period):
-        raise RuntimeError("Ollama must be limited to at most one CPU before local inference")
+    if maximum == "max" or not 0 < 4 * int(maximum) <= int(period):
+        raise RuntimeError("Ollama must be limited to at most one quarter of one CPU before local inference")
     return {"quota":int(maximum),"period":int(period),"usage":(group/"cpu.stat").read_text(),
             "monotonicNs":time.monotonic_ns()}
 
