@@ -33,6 +33,10 @@ def main(worker, directory):
         published = subprocess.check_output(["git","-C",str(base / "seed"),"show",
                                              publication["commit"] + ":example.nim"],text=True)
         assert published == "func double*(x: int): int = x * 2\n"
+    for self_row,peer in zip(rows,reversed(rows)):
+        peer_commit = peer["result"]["candidate"]["publication"]["commit"]
+        assert subprocess.run(["git","-C",self_row["workspace"],"cat-file","-e",peer_commit],
+                              capture_output=True).returncode != 0
     assert (base / "seed" / "example.nim").read_text() == "func double*(x: int): int = x\n"
     regressed = evidence / "development-stale-green"
     for name in ("esPatch","esHashline"):

@@ -41,9 +41,13 @@ when isMainModule:
   var files: seq[string]
   for node in job["files"]: files.add(node.getStr)
   let order = if job["hashlineFirst"].getBool: [1,0] else: [0,1]
-  for arm in order:
-    let oracleArgs = @[verifier,"--gateway",getAppFilename().parentDir / "nimagent-confine",
+  proc verifierArguments(arm: int): seq[string] =
+    result = @[verifier,"--gateway",getAppFilename().parentDir / "nimagent-confine",
       "--receipts",pair / ("verifier-" & $arm)]
+  var trials: array[2,ComparisonTrial]
+  # Pin both object stores before the first trial can publish any Git object.
+  for arm in 0..1:
+    let oracleArgs = verifierArguments(arm)
     var commands: seq[ApprovedCommandSpec]
     if job["publicCheck"].getBool:
       commands.add(approvedCommand("check", "python3", oracleArgs, timeoutMs = 80_000))
@@ -54,8 +58,12 @@ when isMainModule:
     let strategy = parseEnum[EditStrategy]("es" & variant["strategy"].getStr)
     var limits = defaultWorkToolLimits()
     limits.enrichedFeedback = variant["enriched"].getBool
-    let trial = plan.prepareTrial(strategy, pair, limits,
+    trials[arm] = plan.prepareTrial(strategy, pair, limits,
       candidateWorkspace = cfg["profile"].getStr == "integrated", publishVerified = cfg["publishVerified"].getBool)
+  for arm in order:
+    let oracleArgs = verifierArguments(arm)
+    let trial = trials[arm]
+    let strategy = trial.strategy
     try:
       doAssert trial.baseCommit == job["base"].getStr
       let allowed = cfg["maxPostsPerTrial"].getInt
@@ -90,8 +98,8 @@ when isMainModule:
         elif message.finishReason in ["length", "max_tokens"]:
           stopReason = "truncated"
         if stopReason.len > 0: agent.runCancellation.requestCancellation()
-      var row = %*{"strategy": $strategy, "arm":arm,"profile":cfg["profile"],"enriched":limits.enrichedFeedback, "workspace":trial.workspace, "base":trial.baseCommit,
-        "session":trial.agent.session.sessionId,"simulation":smoke, "model":(if smoke: "scripted-development" else: model), "protocol":"chat_completions",
+      var row = %*{"strategy": $strategy, "arm":arm,"profile":cfg["profile"],"enriched":cfg["variants"][arm]["enriched"], "workspace":trial.workspace, "base":trial.baseCommit,
+        "session":trial.agent.session.sessionId,"simulation":smoke, "model":(if smoke: "scripted-development" else: model), "protocol":(if smoke: "scripted" else: "chat_completions"),
         "initialSchema":trial.agent.tools.getToolsSchema(), "maxPosts":allowed,
         "maxInferences":trial.agent.config.maxProviderSends, "sends":0, "status":"prepared"}
       if live or smoke:
