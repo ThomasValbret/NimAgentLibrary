@@ -54,6 +54,7 @@ type
     createdAtMs*: int64
 
   Session* = ref object
+    advancingGoal*: bool ## Exclusive during a bounded goal advance, including verification.
     providerPosts*: ProviderSendRegistry
     providerSends*: ProviderSendRegistry
     sessionId*: string

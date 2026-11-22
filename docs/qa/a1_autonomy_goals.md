@@ -1,5 +1,10 @@
 # Reçu Lot A1 — autonomie par objectifs
 
+Ce reçu historique décrit la campagne antérieure à la fusion de la PR #19.
+Sa commande consommateur compilait avec un chemin vers les sources du paquet.
+Le [reçu du 21 novembre](a1_resume_ci.md) qualifie l'installation Nimble réelle,
+les profils nommés et la reprise dans deux processus.
+
 ## Base et isolation
 
 - Base figée : `c59e0a1c11d9d7e5f597bde41c8200763fc98169`
