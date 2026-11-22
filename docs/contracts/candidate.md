@@ -48,6 +48,11 @@ Git commun, le SHA, la destination, les chemins autorisés et les critères
 font partie de l'identité du candidat. Les modifications non committées
 du checkout de destination ne sont ni lues ni incorporées à la publication.
 
+La première vérification lie le candidat à la session au moyen d'une ref de
+métadonnées immuable dans le clone privé. Avec FileStorageBackend, cette
+liaison inclut l'identité physique du répertoire de session. Une session
+différente ne peut reprendre l'intention avec un journal vierge.
+
 La publication exige le journal opérationnel existant sur un stockage
 durable ouvert avec synchronisation `sspFsync`. Le moteur persiste
 `jekToolStarted` avant la transaction et `jekToolCompleted` après relecture

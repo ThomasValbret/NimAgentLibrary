@@ -92,6 +92,23 @@ proc validateIdentity(c: CandidateWorkspace) =
   require(readFile(c.objects / "nimagent-candidate-id") == c.identity,
     "Candidate identity or host policy changed")
 
+proc checkJournalOwner(c: CandidateWorkspace, j: ExecutionJournal, claim: bool) =
+  # Bind once even if a restarted host accidentally opens an unrelated session.
+  # The immutable metadata ref records ownership; action state lives in the journal.
+  const ownerRef = "refs/nimagent/session-owner"
+  var scope = j.sessionId
+  if j.storage != nil and j.storage of FileStorageBackend:
+    let directory = expandFilename(FileStorageBackend(j.storage).sessionDir)
+    scope.add("\0" & directory & "\0" & $getFileInfo(directory).id)
+  let owner = git(c.objects, ["hash-object", "-w", "--stdin"], sha256Hex(scope)).strip()
+  if claim and git(c.objects, ["for-each-ref", "--format=%(objectname)", ownerRef]).strip().len == 0:
+    try:
+      discard git(c.objects, ["update-ref", "--no-deref", ownerRef, owner, repeat('0', owner.len)])
+    except IOError:
+      discard  # A concurrent claimant may have established the same owner.
+  require(git(c.objects, ["for-each-ref", "--format=%(objectname)", ownerRef]).strip() == owner,
+    "The candidate is bound to another execution journal")
+
 proc workspace*(candidate: CandidateWorkspace): string = candidate.root
 proc baseCommit*(candidate: CandidateWorkspace): string = candidate.base
 
@@ -263,6 +280,7 @@ proc verifyCandidate*(c: CandidateWorkspace, journal: ExecutionJournal, name: st
   var manifest = newJArray()
   try:
     c.validateIdentity()
+    c.checkJournalOwner(journal, claim = true)
     # Materialize the exact inputs once. A verifier cannot observe a transient
     # concurrent mutation followed by restoration in the writable candidate.
     let verificationDir = createTempDir("verification-", "", c.objects.parentDir)
@@ -300,6 +318,7 @@ proc observedCommit(c: CandidateWorkspace): string =
 
 proc previousPublication(c: CandidateWorkspace, journal: ExecutionJournal): PublicationReceipt =
   c.validateIdentity()
+  c.checkJournalOwner(journal, claim = false)
   result.actionId = c.publicationAction()
   for ev in journal.events:
     if ev.sessionId != journal.sessionId or ev.actionId != result.actionId: continue

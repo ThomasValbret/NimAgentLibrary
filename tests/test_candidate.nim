@@ -104,7 +104,9 @@ suite "candidate workspace":
     let second = strict.verifyCandidate(j, "structure", oracle)
     let other = newFileStorageBackend(root/"storage", "other")
     defer: other.close()
-    check not strict.publishCandidate(recoverJournal("other", other), second).published
+    let foreign = recoverJournal("other", other)
+    check not strict.publishCandidate(foreign, second).published
+    check not strict.verifyCandidate(foreign, "oracle", oracle).passed
     check strict.publishCandidate(j, second).published
 
   test "an existing destination is preserved and policy cannot change on reopen":
