@@ -85,3 +85,9 @@ ancienne tâche liée, la reprise accepte le checkpoint historique si son identi
 correspond. Un ancien objectif actif sans identifiant de tâche a pu commencer
 une action avant l'interruption. Sa première lecture demande une réconciliation.
 Conserver la session et examiner son journal avant de créer un nouvel objectif.
+
+Une identité de tâche revendiquée par plusieurs fiches historiques suspend
+leur reprise. Une action incertaine d’un autre objectif bloque la session
+jusqu’à réconciliation par son propriétaire. Si le journal a enregistré
+l’effet mais que le checkpoint de l’étape manque, la reprise suspend l’objectif
+avant toute nouvelle exécution. L’hôte doit vérifier l’effet et le checkpoint.

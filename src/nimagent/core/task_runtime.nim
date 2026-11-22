@@ -13,7 +13,7 @@
 ##   `tosNeedsReconciliation` to prevent blind repetition.
 ## - Exports and imports versioned explicit-allowlist checkpoints across OS processes.
 
-import std/[json, options, strutils, tables]
+import std/[json, options, strutils, tables, sets]
 import ../utils/async_compat
 import ../messages
 import ../providers/base
@@ -866,6 +866,26 @@ proc runTask*(
 
   # ── Phase 0: Inspect journal for interrupted `asStartedIndeterminate` external actions ──
   if agent.journal != nil:
+    if activeState.goalCheckpointId.len > 0:
+      let runs = activeState.taskRunIds(agent.journal)
+      var savedActions = initHashSet[string]()
+      for attempt in activeState.stepAttempts:
+        if attempt.state in {asCompleted, asReconciled, asFailed}:
+          savedActions.incl(attempt.actionId)
+      for act in agent.journal.actions.values:
+        var reason: string
+        if act.runId notin runs and act.state == asStartedIndeterminate:
+          reason = "Session contains an unresolved action outside this goal"
+        elif act.runId in runs and act.state in {asCompleted, asReconciled, asFailed} and
+            act.actionId notin savedActions:
+          reason = "Journaled action missing from the goal checkpoint: " & act.actionId
+        if reason.len > 0:
+          activeState.status = tosNeedsReconciliation
+          activeState.suspension = some(SuspensionInfo(code: "goal_action_requires_reconciliation", reason: reason))
+          syncTaskStateToSession(agent, activeState)
+          discard agent.journal.emitEvent(jekTaskSuspended, runId = runId, message = reason)
+          return TaskRunResult(taskId: activeState.taskId, runId: runId,
+            status: tosNeedsReconciliation, state: activeState, summary: reason)
     let indetList = agent.journal.indeterminateActions()
     if indetList.len > 0:
       var unresolvedIndet: seq[ActionRecord] = @[]

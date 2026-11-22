@@ -1,6 +1,6 @@
 ## Lot A1: autonomy-by-goals regressions (simulated providers, inert local tools).
 ## Deterministic fixtures do not demonstrate real LLM quality.
-import std/[os, json, options, strutils, unittest, tables]
+import std/[os, json, options, strutils, unittest, tables, osproc, tempfiles]
 import nimagent
 
 llmTool "Adds two integers":
@@ -68,6 +68,31 @@ proc multiStepProcedure(): Procedure =
     if v.isStepVerified("step_a") and v.isStepVerified("step_b"):
       passOutcome("both observations", criterion = "two_obs", businessPassed = some(true))
     else: failCheckOutcome("incomplete"))
+
+when defined(posix):
+  proc testCrashWindow(root, mode: string) =
+    let backend = newFileStorageBackend(root / "store", "test", syncPolicy = sspFsync)
+    let counter = root / "count"
+    var tool = inertTool("observeB", "B", {tpSafe, tpWriteOnly})
+    tool.action = proc(args: JsonNode): Future[string] {.async.} =
+      let before = if fileExists(counter): parseInt(readFile(counter)) else: 0
+      writeFile(counter, $(before + 1))
+      return "B"
+    let agent = newAgent(offline = true, tools = [inertTool("observeA", "A"), tool],
+      storage = backend, config = cfg())
+    if mode == "crash":
+      agent.hooks.afterToolCall = proc(agent: Agent, name, output: string): Future[void] {.async.} =
+        if name == "observeB":
+          proc immediateExit(status: cint) {.importc: "_exit", header: "<unistd.h>", noreturn.}
+          immediateExit(43)
+    let g = if mode == "crash": agent.startGoal("one write") else: agent.listGoals[0]
+    let progress = agent.advanceGoalSync(g.id, GoalAdvanceOptions(procedure: multiStepProcedure()))
+    doAssert progress.attainment == gaSuspended
+    doAssert readFile(counter) == "1"
+
+  if paramCount() == 3 and paramStr(1) == "--crash-window":
+    testCrashWindow(paramStr(2), paramStr(3))
+    quit(0)
 
 suite "Lot A1 autonomy goals":
   test "simple agent API unchanged: runSync still works without goal config":
@@ -464,3 +489,49 @@ suite "Lot A1 autonomy goals":
     check done.attainment == gaVerifiedSuccess
     check done.task.taskId == first.taskId
     check done.task.state.budget.toolCallsUsed == 2
+
+  test "legacy goals with the same task id cannot claim the same checkpoint":
+    let agent = newAgent(offline = true, tools = [inertTool("observeA","A"), inertTool("observeB","B")], config = cfg())
+    let p = multiStepProcedure()
+    let old = waitFor agent.runTask(p, stopAfterStep = "step_a")
+    let a = agent.startGoal("alpha")
+    let b = agent.startGoal("beta")
+    var data = boardToJson(loadGoalBoard(agent.session))
+    data["schemaVersion"] = %1
+    for id in [a.id,b.id]:
+      let node = data["goals"][id]
+      node["procedureId"] = %p.id
+      node["taskId"] = %old.taskId
+      node["phase"] = %($gpSuspended)
+    agent.session.setFact(GoalsFact, $data)
+    for id in [a.id,b.id]:
+      let x = agent.advanceGoalSync(id, GoalAdvanceOptions(procedure: p))
+      doAssert x.attainment == gaSuspended, "ambiguous legacy checkpoint must suspend"
+
+  test "another goal cannot borrow or reconcile a pending action":
+    let agent = newAgent(offline = true, tools = [inertTool("observeA","A"), inertTool("observeB","B")], config = cfg())
+    let p = multiStepProcedure()
+    var called = 0
+    p.steps[0].reconcile = proc(v: TaskStateView, a: ActionRecord): Option[StepCheckOutcome] =
+      inc called
+      some(passOutcome("A's receipt"))
+    let a = agent.startGoal("alpha")
+    let b = agent.startGoal("beta")
+    discard agent.journal.emitEvent(jekRunStarted, runId="run-source", attributes = %*{"taskId":a.id,"procedureId":p.id})
+    for k in [jekToolRequested, jekToolStarted]:
+      discard agent.journal.emitEvent(k, runId="run-source",actionId="source-action",attributes = %*{"toolCallId":"source-call","toolName":"observeA","arguments":"{}"})
+    let progress = agent.advanceGoalSync(b.id, GoalAdvanceOptions(procedure:p))
+    doAssert called == 0, "B reconciled A's unattributed effect"
+    check progress.attainment == gaSuspended
+    check agent.journal.indeterminateActions.len == 1
+    check "source-action" notin agent.session.getFact("_nimagent.goalTask." & b.id)
+
+  when defined(posix):
+    test "a journaled effect ahead of the checkpoint survives process death without replay":
+      let root = createTempDir("goal-checkpoint-", "")
+      defer: removeDir(root)
+      for mode in ["crash", "resume", "resume"]:
+        let child = startProcess(getAppFilename(), args = @["--crash-window", root, mode],
+          options = {poParentStreams})
+        check child.waitForExit() == (if mode == "crash": 43 else: 0)
+        child.close()
