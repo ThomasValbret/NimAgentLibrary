@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import time
 
@@ -69,7 +70,8 @@ def main():
     cli.add_argument("worker", type=Path)
     cli.add_argument("--authorize-usd-micros", type=int)
     args = cli.parse_args()
-    tasks = json.loads(TASKS.read_text())
+    fixture_bytes = TASKS.read_bytes()
+    tasks = json.loads(fixture_bytes)
     cfg = json.loads(args.config.read_text())
     bound = validate(cfg, len(tasks))
     if args.mode == "validate":
@@ -77,19 +79,28 @@ def main():
     live = args.mode == "run"
     if live and args.authorize_usd_micros != cfg["budgetUsdMicros"]:
         raise ValueError("Owner authorization for this budget is required")
+    credential = ""
     if live:
-        key = Path(cfg["secretFile"])
-        if (not key.is_file() or key.is_symlink() or key.stat().st_uid != os.geteuid()
-                or key.stat().st_mode & 0o077):
-            raise ValueError("Use an owner-private key file")
+        fd = os.open(cfg["secretFile"], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd) as key:
+            info = os.fstat(key.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+                raise ValueError("Use an owner-private regular key file")
+            credential = key.read(8193).strip()
+            if not credential or len(credential) > 8192 or any(c.isspace() for c in credential):
+                raise ValueError("Invalid credential file")
     out = Path(cfg["evidenceDir"])
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     deadline = time.monotonic() + cfg["campaignSeconds"]
-    manifest = {"fixtureSha256": hashlib.sha256(TASKS.read_bytes()).hexdigest(),
+    manifest = {"fixtureSha256": hashlib.sha256(fixture_bytes).hexdigest(),
                 "workerSha256": hashlib.sha256(args.worker.read_bytes()).hexdigest(),
                 "worstCaseUsdMicros": bound, "mode": args.mode,
                 "settings": {k:v for k,v in cfg.items() if k != "secretFile"}}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    # Workers receive the original approved settings even if the operator edits
+    # their config file later. Only the controller opens the credential file.
+    frozen = out / "settings.json"
+    frozen.write_text(json.dumps(dict(cfg, secretFile="/provided-on-stdin")))
     for index, task in enumerate(tasks):
         pair = out / task["id"]
         seed = pair / "seed"
@@ -108,9 +119,9 @@ def main():
         if remaining <= 0:
             raise TimeoutError("Campaign deadline before next pair")
         try:
-            subprocess.run([str(args.worker.resolve()), args.mode, str(args.config.resolve()), str(pair),
+            subprocess.run([str(args.worker.resolve()), args.mode, str(frozen.resolve()), str(pair),
                             str(ROOT / "verify.py")], check=True, timeout=remaining,
-                           input=(key.read_text().strip() + "\n" if live else ""), text=True)
+                           input=(credential + "\n" if live else ""), text=True)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             (pair / "stopped").write_text("Stopped. Inspect the durable journals before any new authorization.\n")
             raise
