@@ -83,14 +83,17 @@ type
 
   TurnObservation* = object
     call*: ToolCall
-    actionId*, output*: string
+    actionId*, output*, diagnosticCode*: string
     state*: ActionState
     error*: ErrorKind
   TurnAdvice* = object
-    suspension*, reminder*: string
+    suspension*, reminder*, resumeCondition*: string
   BehaviorBinding* = ref object
+    compactContext*: bool ## No decision envelope required for this binding.
+    presentedTools*: seq[string]
     context*: proc(agent: Agent, request: var DecisionContextRequest) {.closure.}
     presenting*: proc(agent: Agent, runId: string, schema: JsonNode) {.closure.}
+    verifierResult*: proc(agent: Agent, runId, status: string, refs: seq[string]) {.closure.}
     afterTurn*: proc(agent: Agent, runId: string, actions: seq[TurnObservation]): TurnAdvice {.closure.}
 
   Agent* = ref object

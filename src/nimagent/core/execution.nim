@@ -51,6 +51,7 @@ type
     state*: ActionState       ## asCompleted, asDenied, asFailed
     errorKind*: ErrorKind     ## ekNone, ekSecurity, ekValidation, ekTool, ekConfig
     denial*: ToolDenialInfo   ## Minimal structured denial metadata on security/mandate refusal
+    diagnosticCode*: string
     rawOutput*: string
     projectedOutput*: string
     artifactId*: string
@@ -150,7 +151,7 @@ proc dispatchToolCall*(
     errMsg: string,
     kind: ErrorKind,
     usage: TokenUsage = TokenUsage(),
-    denial: ToolDenialInfo = ToolDenialInfo()
+    denial: ToolDenialInfo = ToolDenialInfo(), diagnosticCode = ""
   ): ToolDispatchResult =
     let effDenial =
       if denial.denied: denial
@@ -188,6 +189,7 @@ proc dispatchToolCall*(
       state: asDenied,
       errorKind: kind,
       denial: effDenial,
+      diagnosticCode: (if diagnosticCode.len > 0: diagnosticCode elif denial.denied: "mandate_denied" else: "permission_denied"),
       rawOutput: errMsg,
       projectedOutput: "",
       artifactId: "",
@@ -195,25 +197,27 @@ proc dispatchToolCall*(
       toolMessage: toolMsg(errMsg, tc.id, tc.name)
     )
 
-  if agent.behavior != nil and decisionSource == "llm" and agent.lastContextManifest.isSome and
-      tc.name notin agent.lastContextManifest.get.selectedToolNames:
-    return denyTool("Tool outside the active decision context", ekSecurity)
+  if agent.behavior != nil and decisionSource == "llm" and
+      tc.name notin agent.behavior.presentedTools:
+    if agent.tools == nil or not agent.tools.hasTool(tc.name):
+      return denyTool("Unknown tool in active context", ekValidation, diagnosticCode="wrong_tool")
+    return denyTool("Tool outside the active decision context", ekSecurity, diagnosticCode="tool_forbidden")
 
   var argsNode = newJObject()
   if tc.arguments.strip().len > 0:
     try:
       argsNode = parseJson(tc.arguments)
     except CatchableError as e:
-      return denyTool("Error: Invalid JSON arguments: " & e.msg, ekValidation)
+      return denyTool("Error: Invalid JSON arguments: " & e.msg, ekValidation, diagnosticCode="invalid_json")
 
   if argsNode.kind != JObject:
-    return denyTool("Error validating tool '" & tc.name & "': arguments must be a JSON object.", ekValidation)
+    return denyTool("Error validating tool '" & tc.name & "': arguments must be a JSON object.", ekValidation, diagnosticCode="invalid_argument_type")
 
   let autoRead = (tc.name == ArtifactReadToolName) and isAutoArtifactReadActive(agent)
   let toolExists = agent.tools != nil and agent.tools.hasTool(tc.name)
 
   if not autoRead and not toolExists:
-    return denyTool("Error: Tool '" & tc.name & "' does not exist.", ekValidation)
+    return denyTool("Error: Tool '" & tc.name & "' does not exist.", ekValidation, diagnosticCode="wrong_tool")
 
   if toolExists and agent.tools.getTool(tc.name).requiresResolvedActions and
       agent.journal != nil and agent.journal.indeterminateActions.len > 0:
@@ -259,7 +263,7 @@ proc dispatchToolCall*(
     if validationErrors.len > 0:
       return denyTool(
         "Error validating arguments for tool '" & tc.name & "': " & validationErrors.join("; "),
-        ekValidation
+        ekValidation, diagnosticCode=(if "Missing required field" in validationErrors.join(" "): "missing_argument" else: "invalid_arguments")
       )
 
   # 5. Runtime hook: `beforeToolCall`
@@ -425,7 +429,7 @@ proc executeSingleToolCallInternal(
   let dispatched = await dispatchToolCall(agent, tc, userPrompt, runId, parentActionId, decisionSource = "llm")
   return ExecutedToolEntry(
     observation: TurnObservation(call: tc, actionId: dispatched.actionId, output: dispatched.rawOutput,
-      state: dispatched.state, error: dispatched.errorKind),
+      state: dispatched.state, error: dispatched.errorKind, diagnosticCode: dispatched.diagnosticCode),
     rawMsg: toolMsg(dispatched.rawOutput, tc.id, tc.name),
     projectedContent: dispatched.projectedOutput,
     artifactId: dispatched.artifactId
@@ -501,7 +505,8 @@ proc prepareBudgetedInferenceContext(
     request.maxContextTokens = maxCtx
     if request.reservedOutputTokens > 0:
       contextCfg.reservedOutputTokens = request.reservedOutputTokens
-    contextRequest = some(request)
+    if agent.contextRequestFactory != nil or agent.behavior == nil or not agent.behavior.compactContext:
+      contextRequest = some(request)
   if maxCtx <= 0 and agent.provider != nil:
     maxCtx = await agent.provider.getMaxContextTokens()
 
@@ -893,7 +898,8 @@ proc runDirectResult*(
         actionId = infActId,
         durationMs = infDur,
         manifestId = built.manifest.manifestId,
-        message = e.msg
+        message = e.msg,
+        attributes = %*{"code": (if e.msg.startsWith("HTTP POST timed out after "): "timeout" else: RunCodeProviderError)}
       )
     if agent.hooks.onError != nil:
       await agent.hooks.onError(agent, e)
@@ -1151,7 +1157,8 @@ proc runReActLoopResult*(
           actionId = infActId,
           durationMs = infDur,
           manifestId = built.manifest.manifestId,
-          message = e.msg
+          message = e.msg,
+          attributes = %*{"code": (if e.msg.startsWith("HTTP POST timed out after "): "timeout" else: RunCodeProviderError)}
         )
       if agent.hooks.onError != nil:
         await agent.hooks.onError(agent, e)
@@ -1233,7 +1240,7 @@ proc runReActLoopResult*(
     if agent.behavior != nil:
       let advice = agent.behavior.afterTurn(agent, runId, observations)
       if advice.suspension.len > 0:
-        var stopped = suspendedRun(advice.suspension, "Host policy requires review",
+        var stopped = suspendedRun(advice.suspension, advice.resumeCondition,
           runId, finalResponse, lastManifestId, runUsage)
         return finalizeRunResult(agent, stopped, runStartMs, steps)
       if advice.reminder.len > 0:

@@ -3,7 +3,7 @@ import std/[json, jsonutils, strutils]
 import ./profiles
 export profiles
 
-const AdaptationVersion* = "nimagent/adaptation/1"
+const AdaptationVersion* = "nimagent/adaptation/2"
 
 type
   PolicyMode* = enum pmFixed, pmModel, pmModelTask, pmReactive
@@ -16,6 +16,7 @@ type
     allowExperimental*: bool
     qualifications*: seq[Qualification]
     overrideTechnique*: string
+    minimalFeedback*: bool ## Suppress optional corrective hints only.
     instructions*: string ## Optional host replacement for the generated instruction.
   Selection* = object
     version*, technique*, rule*, identityKey*, domain*, evidenceId*: string
@@ -48,7 +49,7 @@ proc selectBehavior*(policy: AdaptivePolicy, model: ModelProfile, task: TaskProf
       raise newException(ValueError, "Required tool protocol failed qualification")
     if result.tools.len > 0 and result.requiredAction notin result.tools:
       raise newException(ValueError, "Required action missing from selected tools")
-    result.instruction = "Use the structured tool interface for the requested action. Report refusals and unverified outcomes accurately."
+
   if policy.instructions.len > 0: result.instruction = policy.instructions
   if policy.mode != pmFixed:
     let ctx = model.capability("contextTokens", csTested)

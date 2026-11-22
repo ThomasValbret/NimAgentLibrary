@@ -18,7 +18,7 @@ method generate(p: Recording, messages: seq[Message], toolsSchema: JsonNode,
   inc p.consumed
   result.usage = TokenUsage() # Recorded usage does not measure a replay.
 
-proc replay(row: JsonNode, jobDir, root: string, mode: PolicyMode): JsonNode =
+proc replay(row: JsonNode, jobDir, root: string, mode: PolicyMode, minimal: bool): JsonNode =
   let id = row["session"].getStr
   let raw = readFile(jobDir / id / "storage" / id / "records.jsonl")
   doAssert sha256Hex(raw) == row["journalSha256"].getStr
@@ -47,7 +47,7 @@ proc replay(row: JsonNode, jobDir, root: string, mode: PolicyMode): JsonNode =
   if mode != pmFixed:
     let task = observeEditTask(readFile(trial.workspace / "settings.ini"))
     # Recorded arguments can only be replayed against their original edit contract.
-    trial.agent.configureEditing(trial.editor, AdaptivePolicy(mode: mode,
+    trial.agent.configureEditing(trial.editor, AdaptivePolicy(mode: mode, minimalFeedback:minimal,
       overrideTechnique: row["strategy"].getStr.toLowerAscii()),task)
   let report = trial.runTrial(proc(workspace: string): bool =
     sha256Hex(readFile(workspace / "settings.ini")) == job["after"].getStr)
@@ -56,8 +56,13 @@ proc replay(row: JsonNode, jobDir, root: string, mode: PolicyMode): JsonNode =
     "events":report["events"],"edits":report["editRequests"],"verified":report["verified"],
     "execution":report["execution"],"cpuSeconds":report["processCpuSeconds"],"ns":report["elapsedNs"],
     "estimatedPromptTokens":report["estimatedPromptTokensByInference"],
-    "schemaBytes":report["schemaBytesByInference"],"finalMatchesHistory":finalDigest == row["finalSha256"].getStr,
+    "messageBytes":report["messageContentBytesByInference"],"schemaBytes":report["schemaBytesByInference"],"finalMatchesHistory":finalDigest == row["finalSha256"].getStr,
     "realPosts":0,"counterfactualModelOutcome":newJNull()}
+  var hints = newJArray()
+  for event in trial.agent.journal.events:
+    if event.kind == jekPolicyDecision and event.attributes{"feedbackBytes"}.getInt > 0:
+      hints.add(%*{"code":event.attributes{"code"},"bytes":event.attributes{"feedbackBytes"}})
+  result["feedback"] = hints
   if provider.exhausted:
     result["replayBoundary"] = %(if row["events"]{"jekInferenceFailed"}.getInt > 0:
       "historical_inference_failure" else: "no_recorded_continuation")
@@ -65,7 +70,7 @@ proc replay(row: JsonNode, jobDir, root: string, mode: PolicyMode): JsonNode =
     raise newException(ValueError, "Fixed replay diverged from historical file " & id)
 
 when isMainModule:
-  if paramCount() != 4: quit("replay_behavior historical-root audit.jsonl fresh-output-dir mode",64)
+  if paramCount() notin [4,5] or (paramCount() == 5 and paramStr(5) != "--minimal-feedback"): quit("replay_behavior historical-root audit.jsonl fresh-output-dir mode",64)
   let root = paramStr(3)
   if dirExists(root): quit("Require a new output directory",64)
   createDir(root)
@@ -76,7 +81,7 @@ when isMainModule:
     var found = false
     for jobDir in walkPattern(paramStr(1) / "*" / row["task"].getStr):
       if dirExists(jobDir / row["session"].getStr):
-        output.writeLine($replay(row,jobDir,root,mode))
+        output.writeLine($replay(row,jobDir,root,mode,paramCount() == 5))
         output.flushFile()
         found = true
         break

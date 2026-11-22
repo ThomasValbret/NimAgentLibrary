@@ -73,6 +73,7 @@ type
     hypotheses*: seq[GoalHypothesis]
 
   GoalCheckOutcome* = object
+    partial*: bool ## Verifier can identify completed work within a failed result.
     passed*: bool
     detail*: string
     proofRefs*: seq[string]
@@ -804,6 +805,8 @@ proc advanceGoal*(
   if options.verifier != nil and run.status == rsCompleted:
     let check = options.verifier(g, agent)
     if check.needsInformation.strip.len > 0 and not effectNeedsReview:
+      if agent.behavior != nil and agent.behavior.verifierResult != nil:
+        agent.behavior.verifierResult(agent,run.runId,"clarification",check.proofRefs)
       transitionGoal(g, gpAwaitingInfo, "missing_information")
       g.resumeCondition = check.needsInformation.strip
       discard appendObservation(g, "missing_information", g.resumeCondition)
@@ -820,6 +823,12 @@ proc advanceGoal*(
       if reference in stale:
         currentProof = false
         break
+    if agent.behavior != nil and agent.behavior.verifierResult != nil:
+      let verdict = if check.unverifiable or (check.passed and not currentProof): "unverifiable"
+                    elif check.passed: "passed"
+                    elif check.partial: "partial"
+                    else: "failed"
+      agent.behavior.verifierResult(agent,run.runId,verdict,check.proofRefs)
     if check.unverifiable or (check.passed and not currentProof):
       discard appendObservation(g, "unverifiable", check.detail)
       unverifiable = true

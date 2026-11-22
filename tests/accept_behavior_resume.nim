@@ -41,7 +41,7 @@ proc main() =
     doAssert resumed.run.code == "required_action_unobserved" and provider.sends == 1
     let second = agent.startGoal("Obtain observation B")
     doAssert second.id != recovered
-    doAssert agent.advanceGoalSync(second.id).run.code == RunCodeMaxSteps
+    doAssert agent.advanceGoalSync(second.id).run.code == RunCodeProviderSendExhausted
     doAssert agent.session.providerSends.reservedCount == 3 and provider.sends == 2
   echo "PASS ", paramStr(1), " goal-scoped correction and durable send allowance"
 

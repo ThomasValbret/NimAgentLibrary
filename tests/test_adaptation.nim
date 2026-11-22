@@ -88,10 +88,10 @@ suite "Evidence-guided behavior":
     let source = "privateFixtureText"
     let a = call("observe","{\"a\":1, \"b\":2}")
     let b = call("observe","{\"b\":2, \"a\":1}")
-    let (agent,p) = setup(@[a,b], proc(): string = source)
+    let (agent,p) = setup(@[a,b,a], proc(): string = source)
     agent.configureBehavior(reactive,task,classify = proc(output: string): ObservationKind = obFormatRefusal)
-    check agent.runSync("lookup").code == "review_obFormatRefusal"
-    check p.index == 2
+    check agent.runSync("lookup").code == "stagnation"
+    check p.index == 3
     for event in agent.journal.events:
       if event.kind == jekPolicyDecision: check source notin $event.attributes
   test "successful requested action permits a final response without attesting the business result":
@@ -155,11 +155,70 @@ suite "Evidence-guided behavior":
 
   test "idle selection can use a recorded refusal; its scope is the specified run":
     let a = call("observe","{}")
-    let (agent,p) = setup(@[a,a], proc(): string = "refusal")
+    let (agent,p) = setup(@[a,a,a], proc(): string = "refusal")
     agent.configureBehavior(reactive,task,classify = proc(output: string): ObservationKind = obFormatRefusal)
     let stopped = agent.runSync("lookup")
-    check stopped.code == "review_obFormatRefusal"
+    check stopped.code == "stagnation"
     let updated = agent.observedTask(task, stopped.runId)
     check TaskFact(name:"repeatedRefusal", value:"true", source:tsObserved) in updated.facts
     expect ValueError: discard agent.observedTask(task, "other")
-    check p.index == 2
+    check p.index == 3
+
+suite "Corrective policy":
+  test "structured tool diagnoses and independent business verdict":
+    for sample in [("stale_revision",ofState,ccRefresh),("invalid_anchor",ofContract,ccRead),
+        ("missing_trailing_newline",ofContract,ccFixFormat),("ambiguous_edit",ofContract,ccClarify),
+        ("worktree_locked",ofState,ccStop),("mandate_denied",ofSecurity,ccStop)]:
+      let d = diagnoseWorkTool("workEdit", $(%*{"status":"invalid_edit","code":sample[0]}))
+      check (d.family,d.correction) == (sample[1],sample[2])
+      check d.effect == efNone
+    let noop = diagnoseWorkTool("workEdit", """{"status":"ok","applied":false}""")
+    check noop.correction == ccVerify and noop.effect == efNone
+    check verificationDiagnosis(false,true).correction == ccRevise
+    check verificationDiagnosis(false,true,true).code == "partial_result"
+    check verificationDiagnosis(false,false).code == "unverifiable"
+    check verificationDiagnosis(true,true).correction == ccComplete
+    let corrupt = diagnoseWorkTool("workEdit","""{"status":"ok"}""")
+    check decideCorrection(corrupt, CorrectionContext()).action == ccReconcile
+    check decideCorrection(corrupt, CorrectionContext()).suspend
+    check executionDiagnosis(RunCodeIndispensableBudget).correction == ccReportLimit
+    check executionDiagnosis("timeout").effect == efUnknown
+
+  test "an unchanged read cannot erase failures, fresh evidence can":
+    for fresh in [false,true]:
+      var calls = 0
+      let (agent,p) = setup(@[call("observe","{}"),call("observe","{}"),call("observe","{}"),
+        call("observe","{}"),call("observe","{}"), assistantMsg("done")],proc(): string =
+          inc calls
+          case calls
+          of 1: "page-1"
+          of 4: (if fresh: "page-2" else: "page-1")
+          else: "ambiguous")
+      agent.configureBehavior(reactive,task, diagnose=proc(tool,output:string): Diagnosis =
+        lookupObservation(output == "ambiguous",output))
+      let run = agent.runSync("look up")
+      if fresh:
+        check run.status == rsCompleted and p.index == 6
+      else:
+        check run.code == "stagnation" and p.index == 5
+      var hints = 0
+      for e in agent.journal.events:
+        if e.attributes{"code"}.getStr == "ambiguous_target" and e.attributes{"feedbackBytes"}.getInt > 0:
+          inc hints
+      check hints == (if fresh: 2 else: 1)
+
+  test "a sibling read cannot override a genuine dispatch denial":
+    let batch = assistantMsg("", @[ToolCall(id:"a",name:"hidden",arguments:"{}"),
+      ToolCall(id:"b",name:"observe",arguments:"{}")])
+    var executed = 0
+    let (agent,p) = setup(@[batch],proc():string = (inc executed; "ok"))
+    agent.configureBehavior(reactive,task)
+    check agent.runSync("read").code == "tool_forbidden"
+    check executed == 1 and p.index == 1
+
+  test "new proposal alone is not progress, exhausted allowance precludes repair":
+    let d = observation(ofContract,"missing_argument",efNone,ccFixFormat,osDispatch)
+    check not decideCorrection(d,CorrectionContext(identicalRefusals:1)).suspend
+    check decideCorrection(d,CorrectionContext(failuresWithoutProgress:5)).action == ccSuggestSwitch
+    check decideCorrection(d,CorrectionContext(remainingTools:0)).action == ccReportLimit
+    check decideCorrection(d,CorrectionContext(remainingSends:0)).reason == RunCodeProviderSendExhausted
