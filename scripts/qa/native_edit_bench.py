@@ -39,10 +39,11 @@ def main():
                     with tempfile.TemporaryDirectory(dir=root) as trial:
                         repo = Path(trial) / "trial"
                         git(root, "clone", "-q", "--no-hardlinks", str(seed), str(repo))
-                        data = subprocess.check_output(
-                            [str(binary), str(repo), str(Path(trial) / "state"), backend, sha],
-                            text=True, timeout=120)
-                        row = json.loads(data)
+                        receipt = Path(trial) / "measurement.json"
+                        subprocess.run(
+                            [str(binary), str(repo), str(Path(trial) / "state"), backend, sha, str(receipt)],
+                            text=True, timeout=120, stdout=subprocess.DEVNULL, check=True)
+                        row = json.loads(receipt.read_text())
                         row.update(binarySha256=binary_sha, baseCommit=sha, repeat=index,
                                    fixtureLineBytes=line_bytes)
                         print(json.dumps(row, sort_keys=True), flush=True)

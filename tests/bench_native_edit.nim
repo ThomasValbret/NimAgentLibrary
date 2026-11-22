@@ -66,6 +66,6 @@ proc main() =
   let snapshot = computeWorktreeSnapshot(mandate)
   row["postSnapshotUs"] = %(getMonoTime() - snapStart).inMicroseconds
   doAssert snapshot.sourceFingerprint == edit["postSourceFingerprint"].getStr
-  echo row
+  writeFile(paramStr(5), $row)
 
 main()
