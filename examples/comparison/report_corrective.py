@@ -3,6 +3,8 @@ import argparse
 from collections import Counter
 from hashlib import sha256
 import json
+import stat
+import subprocess
 from pathlib import Path
 
 
@@ -19,6 +21,7 @@ def journal_index(root):
     index = {}
     for path in root.glob("trial-*/storage/*/records.jsonl"):
         goal = None
+        diagnoses = Counter()
         prompts, estimates, hints, starts = [], [], [], 0
         for record in rows(path):
             event = record["payload"]
@@ -26,6 +29,8 @@ def journal_index(root):
                 attrs = event["attributes"]
                 if event["kind"] == "jekRunStarted" and attrs.get("goalId"):
                     goal = attrs["goalId"]
+                if event["kind"] == "jekPolicyDecision" and attrs.get("observedAction"):
+                    diagnoses[attrs.get("code", attrs.get("observation", "unknown"))] += 1
                 if event["kind"] == "jekInferenceStarted":
                     prompts.append(attrs["messageContentBytes"])
                     estimates.append(attrs["estimatedPromptTokens"])
@@ -37,7 +42,7 @@ def journal_index(root):
                 if message["role"] == "User" and starts:
                     hints.append((starts, message["content"].encode()))
         assert goal and goal not in index
-        index[goal] = prompts, estimates, hints
+        index[goal] = prompts, estimates, hints, diagnoses, path.parents[2] / "workspace"
     return index
 
 
@@ -72,7 +77,7 @@ def summarize(root, mode, history, baseline):
     folder = root / mode
     journal = journal_index(folder)
     counters = Counter()
-    reasons, boundaries = Counter(), Counter()
+    reasons, boundaries, diagnoses = Counter(), Counter(), Counter()
     vectors, lost, gained, focus = {}, [], [], {}
     for trial in rows(folder / "replay.jsonl"):
         ident = trial["trial"]
@@ -87,7 +92,19 @@ def summarize(root, mode, history, baseline):
         reasons[code or "completed"] += 1
         if trial.get("replayBoundary"):
             boundaries[trial["replayBoundary"]] += 1
-        messages, tokens, hints = journal.pop(trial["execution"]["goalId"])
+        messages, tokens, hints, observed, workspace = journal.pop(trial["execution"]["goalId"])
+        diagnoses.update(observed)
+        # Inspect the checkout independently of replay/reporter verdicts.
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(workspace), *args], text=True).strip()
+        assert git("rev-parse", "HEAD") == h["base"]
+        assert {p.name for p in workspace.iterdir()} == {".git", "settings.ini"}
+        target = workspace / "settings.ini"
+        assert stat.S_ISREG(target.lstat().st_mode)
+        assert not git("diff", "HEAD", "--summary")  # mode/type changes
+        assert (digest(target) == h["finalSha256"]) == trial["finalMatchesHistory"]
+        counters["workspaceScopeAndModeChecked"] += 1
+        counters["verifiedWithSuspendedRun"] += verified and trial["execution"]["runStatus"] == "rsSuspended"
         assert trial["estimatedPromptTokens"] == tokens
         vectors[ident] = messages, tokens
         counters["preservedHistoricalExact"] += verified and h["verified"]
@@ -121,7 +138,7 @@ def summarize(root, mode, history, baseline):
     elapsed, user, system, rss, exitcode = (root / (mode + ".time")).read_text().split()
     assert int(exitcode) == 0
     return dict(trials=len(vectors), metrics=dict(counters), lost=sorted(lost), gained=sorted(gained),
-                replayBoundaries=dict(boundaries), runCodes=dict(reasons), winningTraces=focus,
+                replayBoundaries=dict(boundaries), runCodes=dict(reasons), toolDiagnoses=dict(sorted(diagnoses.items())), winningTraces=focus,
                 worker=dict(wallSeconds=float(elapsed), userSeconds=float(user),
                             systemSeconds=float(system), peakRssKiB=int(rss),exit=int(exitcode)),
                 replaySha256=digest(folder / "replay.jsonl"), modelReportedTokens=None,
@@ -137,7 +154,7 @@ def main():
     path = args.root / "audit.jsonl"
     history = {r["session"]:r for r in rows(path)}
     result = dict(sourceSha=args.candidate_sha, baselineSha="08f656205e0fa1ca74b8e6a425714bc3b9806dd0",
-                  auditSha256=digest(path), arms={})
+                  auditSha256=digest(path), reporterSha256=digest(Path(__file__)), arms={})
     baseline = None
     for mode in ("P0","P1","P2","P3"):
         result["arms"][mode], vectors = summarize(args.root,mode,history,baseline)
