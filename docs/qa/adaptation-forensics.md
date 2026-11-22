@@ -53,3 +53,65 @@ Labels may overlap. A dispatch completion with an editor refusal is still a fail
 |verified_but_run_suspended|Oracle passed, run suspended|3|
 
 Reserve wrong_tool for a demonstrable conflict with a declared required capability, ambiguous_target for an explicit ambiguity refusal and unknown_outcome for missing evidence of an effect. A plausible but unhelpful action alone cannot establish intent. No raw tool arguments or file contents are included in the CSV. These tasks are development evidence. They cannot qualify a model-wide preference.
+
+## Request evidence
+
+The accepted population contains 454 inference starts, 449 inference completions,
+373 tool requests, four dispatch denials, 369 completed dispatches and 120
+independent verification events. The first measured schema size was 1,612 or
+2,032 bytes. Later calls could expose the standard artifact reader. The detailed
+export includes inference action and manifest IDs, prepared schema byte counts,
+controller-settings fingerprints, read and edit result fingerprints and
+observed revisions. Fields labelled controller settings describe preparation;
+some older worker binaries predate the six-thread setting. The native Ollama
+worker used a configured 4,096-token input context and a 768-token output cap.
+The hosted worker used Chat Completions function schemas and a 768-token output
+cap. A controller pricing/context bound is not an observed model window.
+The historical model catalog identifies Q4_K_M copies of Gemma, Qwen3.5 and
+Ministral. The supplied name for Luna is an alias. Exact resolved weights,
+server templates and effective sampling defaults remain unconfirmed where the
+server response or a contemporaneous digest is absent.
+
+## Policy replay
+
+All four arms ran against new Git candidates on the same 120 historical
+sessions. They used the recorded assistant messages with a transport that
+cannot make a network request. A byte oracle checked the actual file on disk.
+The format was pinned to its historical value because replaying a Patch
+proposal under a Hashline schema changes the experiment.
+
+|Policy|Recorded replies consumed|Edit requests|Final files identical to history|Exact files|
+|---|---:|---:|---:|---:|
+|Fixed|449|214|120|28|
+|Model|449|214|120|28|
+|Model and task|449|214|120|28|
+|Reactive|408|180|115|26|
+
+The 41 fewer consumed replies are not a forecast of API savings. In 24 reactive
+arms there was no recorded answer to the reminder; five additional arms ended
+at a historical inference failure. The reactive cutoff lost the successful
+Gemma last-value/Patch and Qwen3.5 unicode-middle/Hashline trajectories. It
+also changed three final files that already failed the oracle. The model-only
+and model/task replays use the same pinned format and ship no qualified
+model-specific preference. The synthetic installed-consumer test separately
+exercises a real change from Exact to Hashline after repeated refusals.
+
+Across all arms, estimated prompt tokens totalled 445,776 for fixed, 532,490
+for each initial-selection variant, and 491,083 for reactive. The existing
+decision-context assembler adds instructions and mandate context. These are
+estimator totals in replay, including prepared contexts at missing-response
+boundaries. They are not metered inference tokens. The JSON receipt separates
+CPU and elapsed medians for accepted and rejected final files. All processing
+times are local replay measurements. Peak RSS, model latency and model response
+to an intervention remain unknown. No paid POST occurred.
+
+Reproduce the summary after running the four modes in docs/adaptation.md:
+
+```sh
+python3 examples/comparison/report_behavior.py /tmp/trials.jsonl REPLAY_ROOT TESTED_SHA
+```
+
+Place each mode's replay.jsonl under REPLAY_ROOT/pmFixed, pmModel, pmModelTask
+or pmReactive. The six reserved tasks have SHA-256
+f16e95f352d9c3ebbf020132fefd7f2d20887f5fab7a4837d5a23923a1183577.
+Their campaign preflight uses fresh pairs and sends zero requests.

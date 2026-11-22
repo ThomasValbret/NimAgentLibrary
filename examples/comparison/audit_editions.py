@@ -34,6 +34,9 @@ def reconstruct(row, path, before, expected):
     turns, observations, events, tags = [], [], Counter(), set()
     dispatch, seen = {}, set()
     prompts, manifest_ids = [], []
+    inferences, reads_writes, verification = [], [], []
+    settings_path = arm.parent.parent / "settings.json"
+    settings = json.loads(settings_path.read_bytes())
     for line in path.read_bytes().splitlines():
         record = json.loads(line)
         p = record["payload"]
@@ -48,6 +51,13 @@ def reconstruct(row, path, before, expected):
             events[kind] += 1
             if kind in ("jekToolCompleted", "jekToolDenied", "jekToolFailed"):
                 dispatch[a["toolCallId"]] = [kind, p["eventId"], a.get("errorKind")]
+            if kind in ("jekInferenceStarted", "jekInferenceCompleted", "jekInferenceFailed"):
+                inferences.append(dict(event=p["eventId"], action=p["actionId"], kind=kind,
+                    durationMs=p["durationMs"], manifest=p["manifestId"],
+                    attributes={k:a[k] for k in ("model","provider","estimatedPromptTokens",
+                        "messageContentBytes","schemaBytes","providerSend","finishReason") if k in a}))
+            if kind == "jekStepVerified":
+                verification.append(dict(event=p["eventId"],passed=a.get("passed"),tree=a.get("tree")))
             if kind == "jekInferenceFailed":
                 if "timed out" in p["message"].lower():
                     tags.add("timeout")
@@ -73,6 +83,10 @@ def reconstruct(row, path, before, expected):
             code = obj.get("code") or obj.get("status") or "unstructured"
             tool = m["toolName"]
             observations.append([m["toolCallId"],tool,code])
+            if tool in ("workRead","workEdit"):
+                reads_writes.append(dict(call=m["toolCallId"],resultDigest=digest(content.encode()),
+                    revision=obj.get("revision"),previousRevision=obj.get("previousRevision"),
+                    applied=obj.get("applied")))
             if tool == "workEdit":
                 if code == "ok":
                     seen.clear()
@@ -116,6 +130,10 @@ def reconstruct(row, path, before, expected):
     return dict(session=arm.name, model=row["model"], task=row["task"], strategy=row["strategy"],
                 reportSha256=row["reportSha256"], journalSha256=digest(path.read_bytes()),
                 finalSha256=digest(actual), base=report["base"], provider=report["provider"],
+                settingsSha256=digest(settings_path.read_bytes()), controllerSettings={
+                    k:settings[k] for k in ("model","maxCompletionTokens","localThreads","modelContextTokens")
+                    if k in settings}, actualWireBody=None, inferences=inferences,
+                fileResults=reads_writes, verifier=verification,
                 initialEntries=report["initialHistoryEntries"], promptHashes=prompts,
                 schemaBytes=report["schemaBytesByInference"], manifests=manifest_ids,
                 turns=turns, dispatch=dispatch, observations=observations, events=events,

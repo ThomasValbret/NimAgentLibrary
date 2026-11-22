@@ -1,0 +1,153 @@
+{
+  "sourceSha": "08f656205e0fa1ca74b8e6a425714bc3b9806dd0",
+  "policy": "nimagent/adaptation/1",
+  "auditSha256": "58f2a495a49ced16579ba9db46d3af49bd0a0542637a2ffdb53c1665259b8299",
+  "realPosts": 0,
+  "modes": {
+    "pmFixed": {
+      "replaySha256": "3871b04f06166b7575a0ee6021b914402b8b3db2a4b298abc949bde964dea510",
+      "oraclePass": {
+        "trials": 28,
+        "recordedRepliesConsumed": 106,
+        "editRequests": 44,
+        "elapsedMedianMs": 191.44,
+        "controllerCpuMedianMs": 25.69,
+        "schemaBytes": 214252,
+        "estimatedPromptTokens": 104809
+      },
+      "oracleFail": {
+        "trials": 92,
+        "recordedRepliesConsumed": 343,
+        "editRequests": 170,
+        "elapsedMedianMs": 153.16,
+        "controllerCpuMedianMs": 27.18,
+        "schemaBytes": 642636,
+        "estimatedPromptTokens": 340967
+      },
+      "filesMatchingHistory": 120,
+      "outcomeChanged": [],
+      "replayBoundaries": {
+        "historical_inference_failure": 5
+      },
+      "runCodes": {
+        "completed": 71,
+        "provider_error": 5,
+        "max_steps_reached": 35,
+        "output_truncated": 9
+      },
+      "modelResponseToIntervention": null,
+      "modelLatency": null,
+      "peakRss": null
+    },
+    "pmModel": {
+      "replaySha256": "7f0752992e0bed2eff63d0cb8e1c1212606d837e45d93f6a8783891676f929c1",
+      "oraclePass": {
+        "trials": 28,
+        "recordedRepliesConsumed": 106,
+        "editRequests": 44,
+        "elapsedMedianMs": 185.64,
+        "controllerCpuMedianMs": 27.34,
+        "schemaBytes": 214252,
+        "estimatedPromptTokens": 125055
+      },
+      "oracleFail": {
+        "trials": 92,
+        "recordedRepliesConsumed": 343,
+        "editRequests": 170,
+        "elapsedMedianMs": 175.26,
+        "controllerCpuMedianMs": 28.65,
+        "schemaBytes": 642636,
+        "estimatedPromptTokens": 407435
+      },
+      "filesMatchingHistory": 120,
+      "outcomeChanged": [],
+      "replayBoundaries": {
+        "historical_inference_failure": 5
+      },
+      "runCodes": {
+        "completed": 71,
+        "provider_error": 5,
+        "max_steps_reached": 35,
+        "output_truncated": 9
+      },
+      "modelResponseToIntervention": null,
+      "modelLatency": null,
+      "peakRss": null
+    },
+    "pmModelTask": {
+      "replaySha256": "16e51bcd20a4882ff8d58e1768985ea7aa03dc2b1ef0918abf1f684c4c8f069d",
+      "oraclePass": {
+        "trials": 28,
+        "recordedRepliesConsumed": 106,
+        "editRequests": 44,
+        "elapsedMedianMs": 200.91,
+        "controllerCpuMedianMs": 29.56,
+        "schemaBytes": 214252,
+        "estimatedPromptTokens": 125055
+      },
+      "oracleFail": {
+        "trials": 92,
+        "recordedRepliesConsumed": 343,
+        "editRequests": 170,
+        "elapsedMedianMs": 182.4,
+        "controllerCpuMedianMs": 31.83,
+        "schemaBytes": 642636,
+        "estimatedPromptTokens": 407435
+      },
+      "filesMatchingHistory": 120,
+      "outcomeChanged": [],
+      "replayBoundaries": {
+        "historical_inference_failure": 5
+      },
+      "runCodes": {
+        "completed": 71,
+        "provider_error": 5,
+        "max_steps_reached": 35,
+        "output_truncated": 9
+      },
+      "modelResponseToIntervention": null,
+      "modelLatency": null,
+      "peakRss": null
+    },
+    "pmReactive": {
+      "replaySha256": "686097ff46d457b9ea1df1cc2c16093033deb0326e6a21cea68290374c7999b1",
+      "oraclePass": {
+        "trials": 26,
+        "recordedRepliesConsumed": 94,
+        "editRequests": 36,
+        "elapsedMedianMs": 194.4,
+        "controllerCpuMedianMs": 29.41,
+        "schemaBytes": 192388,
+        "estimatedPromptTokens": 109719
+      },
+      "oracleFail": {
+        "trials": 94,
+        "recordedRepliesConsumed": 314,
+        "editRequests": 144,
+        "elapsedMedianMs": 151.92,
+        "controllerCpuMedianMs": 25.3,
+        "schemaBytes": 633076,
+        "estimatedPromptTokens": 381364
+      },
+      "filesMatchingHistory": 115,
+      "outcomeChanged": [
+        "trial-3RhXKtyZ",
+        "trial-RbF6KbHY"
+      ],
+      "replayBoundaries": {
+        "no_recorded_continuation": 24,
+        "historical_inference_failure": 5
+      },
+      "runCodes": {
+        "provider_error": 29,
+        "completed": 43,
+        "max_steps_reached": 16,
+        "review_obFormatRefusal": 24,
+        "output_truncated": 8
+      },
+      "modelResponseToIntervention": null,
+      "modelLatency": null,
+      "peakRss": null
+    }
+  }
+}
