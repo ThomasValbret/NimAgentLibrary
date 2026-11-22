@@ -54,6 +54,9 @@ step install nimble --offline --useSystemNim -y install
 step consumer_dependencies python3 scripts/qa/consumer_dependencies.py /work/source "$receipts/dependencies.json"
 cp examples/composition/*.nim tests/test_installed_composition.nim /work/consumer/
 cd /work/consumer
+for flag in -d:nimagentMinimal -d:nimagentProfile=offline -d:nimagentProfile=standard -d:nimagentProfile=openai; do
+  step "adaptive_${flag#-d:}" nim c -r "--nimblePath:$NIMBLE_DIR/pkgs2" "$flag" adaptive.nim
+done
 git init -q /work/seed
 printf 'func answer*(): int = 40\n' >/work/seed/sample.nim
 printf 'import sample\ndoAssert answer() == 42, "fixture wrong answer"\n' >/work/seed/test_answer.nim
