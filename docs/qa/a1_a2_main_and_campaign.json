@@ -1,0 +1,339 @@
+{
+  "main": {
+    "sourceSha": "651b5caf9e7490005bc9ed8f83983e09fa0d8103",
+    "command": "bash scripts/qa/a2_ci.sh",
+    "exit": 0,
+    "steps": [
+      {
+        "name": "isolation",
+        "status": "PASS",
+        "exit": 0,
+        "command": "bash -ec id\\;\\ ls\\ /sys/class/net\\;\\ test\\ \\\"\\$\\(id\\ -u\\)\\\"\\ \\!=\\ 0\\;\\ test\\ \\\"\\$\\(ls\\ /sys/class/net\\)\\\"\\ =\\ lo\\;\\ cp\\ /bin/true\\ \\\"\\$TMPDIR/exec-probe\\\"\\;\\ \\\"\\$TMPDIR/exec-probe\\\"\\;\\ test\\ -z\\ \\\"\\$\\(git\\ status\\ --porcelain\\)\\\" ",
+        "logSha256": "512a1ecb5f0ae4d63fcfe85d0eaaec502b29801e6f605216ba21a36a61ddf5e0"
+      },
+      {
+        "name": "compiler",
+        "status": "PASS",
+        "exit": 0,
+        "command": "bash -ec nim\\ --version\\;\\ nimble\\ --version\\;\\ python3\\ --version\\;\\ git\\ --version\\;\\ nim\\ --version\\ \\|\\ grep\\ -F\\ \\\"Version\\ 2.4.0\\ \\[\\\" ",
+        "logSha256": "7966b6a1cd923841fbc3205836a1e1945111171c984079303b5bc5a93a96aec0"
+      },
+      {
+        "name": "diff",
+        "status": "PASS",
+        "exit": 0,
+        "command": "git diff --check 7a5ae5c635845b37931811fc179fb4ba4f42df7d HEAD ",
+        "logSha256": "4b809008732840152c546ea7beedcaa877c63b9c0ad3851c03e938d5b16b080a"
+      },
+      {
+        "name": "test_work_tools",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --path:src -o:/work/test_work_tools tests/test_work_tools.nim ",
+        "logSha256": "fba7ed19e21d24cbec81972d76c391d49b38c1a650ec41221a0d4363cf0aea6c"
+      },
+      {
+        "name": "test_code_zero",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --path:src -o:/work/test_code_zero tests/test_code_zero.nim ",
+        "logSha256": "2d236ab6f090b7e4a45c4c90375dc2824033e68addd3614f9e9a0ad46fb7cc2f"
+      },
+      {
+        "name": "test_core_and_cli",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --path:src -o:/work/test_core_and_cli tests/test_core_and_cli.nim ",
+        "logSha256": "73031368c4d6b5d534c834362945b5363e0bd5b546886aedfbb01e3ca3d8046b"
+      },
+      {
+        "name": "benchmark",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r -d:nimAllocStats --path:src -o:/work/bench tests/test_editing_comparison.nim /work/receipts/rows.json ",
+        "logSha256": "259c100b3096b199a53d1caf03a62cfdbd9b4ef31051218f9f9099288aef2b64"
+      },
+      {
+        "name": "install",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nimble --offline --useSystemNim -y install ",
+        "logSha256": "264310f3f2a8413d845eaee4d38c8624d0646c51214d63b37f8edf2c2b6b85e8"
+      },
+      {
+        "name": "consumer_dependencies",
+        "status": "PASS",
+        "exit": 0,
+        "command": "python3 scripts/qa/consumer_dependencies.py /work/source /work/receipts/dependencies.json ",
+        "logSha256": "7464a4ad6bbdda1a5c06bd1394307a56e459eac86bf058ad28d314ea75382060"
+      },
+      {
+        "name": "red_oracle",
+        "status": "PASS",
+        "exit": 0,
+        "command": "bash -ec $'\\n  nim c --hints:off -o:/work/red /work/seed/test_answer.nim\\n  rc=0; /work/red >/work/red.log 2>&1 || rc=$?\\n  test \"$rc\" -eq 1; grep -F \"fixture wrong answer\" /work/red.log' ",
+        "logSha256": "c4d48454d830ce90e4e5a414d5c318f5f50c1dede00657e4bda0a0e1e239b661"
+      },
+      {
+        "name": "consumer_offline",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --nimblePath:/work/packages/pkgs2 -d:nimagentProfile=offline test_installed_composition.nim /work/offline /work ",
+        "logSha256": "ebcd113447e8f925eed60c1bd0575044f8079c91cdc17b74a62f4499b092421f"
+      },
+      {
+        "name": "oracle_offline",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --hints:off -o:/work/oracle-offline /work/offline/test_answer.nim ",
+        "logSha256": "d36408d129d66c473cb42ea2f661a1ef7c5b7cf590d1403f88e484d68297966b"
+      },
+      {
+        "name": "consumer_standard",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --nimblePath:/work/packages/pkgs2 -d:nimagentProfile=standard test_installed_composition.nim /work/standard /work ",
+        "logSha256": "bca6c359bacfa9eb38a68b37e2456d08403a1887170a2e8322c1f730e883a73f"
+      },
+      {
+        "name": "oracle_standard",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --hints:off -o:/work/oracle-standard /work/standard/test_answer.nim ",
+        "logSha256": "ad64d28a0392e44a35facab991041974efbadf60fc8043a89331ead11ca91e46"
+      },
+      {
+        "name": "consumer_openai",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --nimblePath:/work/packages/pkgs2 -d:nimagentProfile=openai test_installed_composition.nim /work/openai /work ",
+        "logSha256": "d762f4bf0dd213d3754e4f2f22920f71488c49c4135b2f1bfdb698b1982b6730"
+      },
+      {
+        "name": "oracle_openai",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --hints:off -o:/work/oracle-openai /work/openai/test_answer.nim ",
+        "logSha256": "c9dee72edabfd44f15db00865ae6df5e342c5b20fef3add5711cee1611e2bb05"
+      },
+      {
+        "name": "durable_cli",
+        "status": "PASS",
+        "exit": 0,
+        "command": "python3 -c $'\\nimport json, subprocess\\ndef command(op, *args, code=0):\\n    r = subprocess.run([\"./test_installed_composition\", \"--cli\", \"/work/cli-storage\", \"--goal\", op, *args],\\n                       capture_output=True, text=True)\\n    assert r.returncode == code, (r.stdout, r.stderr)\\n    return json.loads(r.stdout)\\ngoal = command(\"start\", \"Convert two hours\")\\nident = goal[\"id\"]\\nassert command(\"list\")[0][\"id\"] == ident\\nassert command(\"advance\", ident)[\"message\"] == \"120\"\\nassert command(\"show\", ident)[\"phase\"] == \"completed_unverified\"\\nassert command(\"cancel\", ident, code=4)[\"attainment\"] == \"cancelled\"\\nassert command(\"advance\", ident, code=4)[\"attainment\"] == \"cancelled\"\\n' ",
+        "logSha256": "349de21eb5fa0c334a51aa3062e1c28074d309e582d525f0f60c90bb9e6c0cd3"
+      },
+      {
+        "name": "prepare_openai",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --nimblePath:/work/packages/pkgs2 -d:nimagentProfile=openai prepare_comparison.nim /work/seed sample.nim change\\ sample fixture-model /work/prepared ",
+        "logSha256": "ef5ab843ad0f0e9de81c27d10fc887164df0a21921fa3972c569e95b162ae075"
+      },
+      {
+        "name": "verify_preparation",
+        "status": "PASS",
+        "exit": 0,
+        "command": "python3 -c $'\\nimport json, pathlib, sys\\ntext=pathlib.Path(sys.argv[1]).read_text()\\nrows=json.loads(text[text.index(\"\\\\n[\\\\n\"):])\\na,b=rows\\nassert a[\"model\"]==b[\"model\"]==\"fixture-model\" and a[\"base\"]==b[\"base\"]\\nassert a[\"session\"]!=b[\"session\"] and a[\"workspace\"]!=b[\"workspace\"] and a[\"sends\"]==b[\"sends\"]==0\\nassert [x[\"function\"][\"name\"] for x in a[\"schema\"]]==[x[\"function\"][\"name\"] for x in b[\"schema\"]]\\n' /work/receipts/prepare_openai.log ",
+        "logSha256": "e96147a503d8541de336390b9344aeb7cf190485ee3250e33068c1ebc6f277d6"
+      }
+    ]
+  },
+  "campaign": {
+    "sourceSha": "908ffdbc592b9b0d112bcdb090b54bfd6f706c5e",
+    "command": "bash scripts/qa/a2_ci.sh",
+    "exit": 0,
+    "steps": [
+      {
+        "name": "isolation",
+        "status": "PASS",
+        "exit": 0,
+        "command": "bash -ec id\\;\\ ls\\ /sys/class/net\\;\\ test\\ \\\"\\$\\(id\\ -u\\)\\\"\\ \\!=\\ 0\\;\\ test\\ \\\"\\$\\(ls\\ /sys/class/net\\)\\\"\\ =\\ lo\\;\\ cp\\ /bin/true\\ \\\"\\$TMPDIR/exec-probe\\\"\\;\\ \\\"\\$TMPDIR/exec-probe\\\"\\;\\ test\\ -z\\ \\\"\\$\\(git\\ status\\ --porcelain\\)\\\" ",
+        "logSha256": "512a1ecb5f0ae4d63fcfe85d0eaaec502b29801e6f605216ba21a36a61ddf5e0"
+      },
+      {
+        "name": "compiler",
+        "status": "PASS",
+        "exit": 0,
+        "command": "bash -ec nim\\ --version\\;\\ nimble\\ --version\\;\\ python3\\ --version\\;\\ git\\ --version\\;\\ nim\\ --version\\ \\|\\ grep\\ -F\\ \\\"Version\\ 2.4.0\\ \\[\\\" ",
+        "logSha256": "7966b6a1cd923841fbc3205836a1e1945111171c984079303b5bc5a93a96aec0"
+      },
+      {
+        "name": "diff",
+        "status": "PASS",
+        "exit": 0,
+        "command": "git diff --check 7a5ae5c635845b37931811fc179fb4ba4f42df7d HEAD ",
+        "logSha256": "4b809008732840152c546ea7beedcaa877c63b9c0ad3851c03e938d5b16b080a"
+      },
+      {
+        "name": "test_work_tools",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --path:src -o:/work/test_work_tools tests/test_work_tools.nim ",
+        "logSha256": "5b09cef6dd990baba2159b238b251e8716931dd59ca4900e0faac64205a5ca2c"
+      },
+      {
+        "name": "test_code_zero",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --path:src -o:/work/test_code_zero tests/test_code_zero.nim ",
+        "logSha256": "a8ca46cbba5267d1f8d6a5b8a3ee1a992b0777e428568b40ccc90ced2961b6aa"
+      },
+      {
+        "name": "test_core_and_cli",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --path:src -o:/work/test_core_and_cli tests/test_core_and_cli.nim ",
+        "logSha256": "a49451af5dd02ce5cb33c0ea4d356c459f268772433e92d715d584e28414c95b"
+      },
+      {
+        "name": "benchmark",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r -d:nimAllocStats --path:src -o:/work/bench tests/test_editing_comparison.nim /work/receipts/rows.json ",
+        "logSha256": "65d30106ddab3fde2ac9922f2f5c3ff68c4a65db4398eccf1c96dd5ef77ea733"
+      },
+      {
+        "name": "install",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nimble --offline --useSystemNim -y install ",
+        "logSha256": "264310f3f2a8413d845eaee4d38c8624d0646c51214d63b37f8edf2c2b6b85e8"
+      },
+      {
+        "name": "consumer_dependencies",
+        "status": "PASS",
+        "exit": 0,
+        "command": "python3 scripts/qa/consumer_dependencies.py /work/source /work/receipts/dependencies.json ",
+        "logSha256": "7464a4ad6bbdda1a5c06bd1394307a56e459eac86bf058ad28d314ea75382060"
+      },
+      {
+        "name": "red_oracle",
+        "status": "PASS",
+        "exit": 0,
+        "command": "bash -ec $'\\n  nim c --hints:off -o:/work/red /work/seed/test_answer.nim\\n  rc=0; /work/red >/work/red.log 2>&1 || rc=$?\\n  test \"$rc\" -eq 1; grep -F \"fixture wrong answer\" /work/red.log' ",
+        "logSha256": "c4d48454d830ce90e4e5a414d5c318f5f50c1dede00657e4bda0a0e1e239b661"
+      },
+      {
+        "name": "consumer_offline",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --nimblePath:/work/packages/pkgs2 -d:nimagentProfile=offline test_installed_composition.nim /work/offline /work ",
+        "logSha256": "4281d6d2850581cd1ca895beb6d142f46eba5c107e176776687c421f79a6f6ea"
+      },
+      {
+        "name": "oracle_offline",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --hints:off -o:/work/oracle-offline /work/offline/test_answer.nim ",
+        "logSha256": "d36408d129d66c473cb42ea2f661a1ef7c5b7cf590d1403f88e484d68297966b"
+      },
+      {
+        "name": "consumer_standard",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --nimblePath:/work/packages/pkgs2 -d:nimagentProfile=standard test_installed_composition.nim /work/standard /work ",
+        "logSha256": "24acfb2da522b835a92fdd96bd42d8da9417e87ffa579c0808a458fcb8d962e8"
+      },
+      {
+        "name": "oracle_standard",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --hints:off -o:/work/oracle-standard /work/standard/test_answer.nim ",
+        "logSha256": "ad64d28a0392e44a35facab991041974efbadf60fc8043a89331ead11ca91e46"
+      },
+      {
+        "name": "consumer_openai",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --nimblePath:/work/packages/pkgs2 -d:nimagentProfile=openai test_installed_composition.nim /work/openai /work ",
+        "logSha256": "e5e7babb384e45f31d13ec2a46b549d03645a83aa645cc8a2ab068667ce686e9"
+      },
+      {
+        "name": "oracle_openai",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --hints:off -o:/work/oracle-openai /work/openai/test_answer.nim ",
+        "logSha256": "c9dee72edabfd44f15db00865ae6df5e342c5b20fef3add5711cee1611e2bb05"
+      },
+      {
+        "name": "durable_cli",
+        "status": "PASS",
+        "exit": 0,
+        "command": "python3 -c $'\\nimport json, subprocess\\ndef command(op, *args, code=0):\\n    r = subprocess.run([\"./test_installed_composition\", \"--cli\", \"/work/cli-storage\", \"--goal\", op, *args],\\n                       capture_output=True, text=True)\\n    assert r.returncode == code, (r.stdout, r.stderr)\\n    return json.loads(r.stdout)\\ngoal = command(\"start\", \"Convert two hours\")\\nident = goal[\"id\"]\\nassert command(\"list\")[0][\"id\"] == ident\\nassert command(\"advance\", ident)[\"message\"] == \"120\"\\nassert command(\"show\", ident)[\"phase\"] == \"completed_unverified\"\\nassert command(\"cancel\", ident, code=4)[\"attainment\"] == \"cancelled\"\\nassert command(\"advance\", ident, code=4)[\"attainment\"] == \"cancelled\"\\n' ",
+        "logSha256": "349de21eb5fa0c334a51aa3062e1c28074d309e582d525f0f60c90bb9e6c0cd3"
+      },
+      {
+        "name": "prepare_openai",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r --nimblePath:/work/packages/pkgs2 -d:nimagentProfile=openai prepare_comparison.nim /work/seed sample.nim change\\ sample fixture-model /work/prepared ",
+        "logSha256": "d07e08be2f455481c3cd7f999f1c0a10666a26d12588e2565a40ab657e4223b2"
+      },
+      {
+        "name": "verify_preparation",
+        "status": "PASS",
+        "exit": 0,
+        "command": "python3 -c $'\\nimport json, pathlib, sys\\ntext=pathlib.Path(sys.argv[1]).read_text()\\nrows=json.loads(text[text.index(\"\\\\n[\\\\n\"):])\\na,b=rows\\nassert a[\"model\"]==b[\"model\"]==\"fixture-model\" and a[\"base\"]==b[\"base\"]\\nassert a[\"session\"]!=b[\"session\"] and a[\"workspace\"]!=b[\"workspace\"] and a[\"sends\"]==b[\"sends\"]==0\\nassert [x[\"function\"][\"name\"] for x in a[\"schema\"]]==[x[\"function\"][\"name\"] for x in b[\"schema\"]]\\n' /work/receipts/prepare_openai.log ",
+        "logSha256": "e96147a503d8541de336390b9344aeb7cf190485ee3250e33068c1ebc6f277d6"
+      },
+      {
+        "name": "openai_wire",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -r -d:ssl --path:/work/source/src -o:/work/wire /work/source/tests/test_providers_protocol.nim ",
+        "logSha256": "fedb8106f86f6142ce6d8fa13a51c87d2faabe55460c71be6efc29e43e4e78bf"
+      },
+      {
+        "name": "installed_campaign",
+        "status": "PASS",
+        "exit": 0,
+        "command": "nim c -d:ssl -d:nimagentProfile=openai --nimblePath:/work/packages/pkgs2 -o:/work/pair pair.nim ",
+        "logSha256": "995751cd53b8cf72affb2912b400a54b804b6e8a9a75594d7300db0ceb13bcbb"
+      },
+      {
+        "name": "campaign_preparation",
+        "status": "PASS",
+        "exit": 0,
+        "command": "python3 test_prepare.py /work/pair ",
+        "logSha256": "7bef60e26caf42c28bc93e0598c9634e66f21dd0a53aef878f9d8c525f6b1e48"
+      }
+    ]
+  },
+  "mainComparedToExhaustive": {
+    "candidate": "4c2b340272541b9bad973cd1f946f664eecaa4a1",
+    "files": [
+      "docs/qa/a1_a2_convergence.json",
+      "docs/qa/a1_a2_convergence.md"
+    ]
+  },
+  "hostChecks": {
+    "sha": "2039d1dde0c767245c7c279b120ec9670f1b70ce",
+    "diffFromCampaign": [
+      "examples/comparison/campaign.py"
+    ],
+    "installedBinarySha256": "36d4bf75437af258f578b627756e58b640b742caed282a525a10057fc29bd564",
+    "commands": [
+      {
+        "name": "immutable-preflight",
+        "command": "python3 examples/comparison/test_prepare.py <installed-pair>",
+        "exit": 0,
+        "status": "PASS",
+        "logSha256": "00e3064c15f9975df4a3e581a9414267a6ed86fe8757cae837206a2bce41abab"
+      },
+      {
+        "name": "black-box-oracle",
+        "command": "python3 examples/comparison/test_oracle.py",
+        "exit": 0,
+        "status": "PASS",
+        "output": "wrong 1\nearly 1\ncorrect 0\n",
+        "logSha256": "53171b36b45aef4cda5a41083af92cb1e9ccf395fec9a499d46acd7c8b74ac0a"
+      }
+    ]
+  },
+  "liveInference": {
+    "status": "SKIPPED",
+    "reason": "No approved paid budget",
+    "providerPosts": 0
+  }
+}
