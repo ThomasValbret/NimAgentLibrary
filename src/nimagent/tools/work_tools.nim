@@ -31,6 +31,7 @@ type
     maxSearchResults*: int = 25
     maxInlineOutputBytes*: int = 1024
     maxCommandOutputBytes*: int = 1048576
+    enrichedFeedback*: bool
     allowHidden*: bool = false
 
   EditActions = tuple[read, edit: ToolAction]
@@ -152,6 +153,62 @@ proc sourceLines(text: string): seq[string] =
   if text.len == 0: return @[]
   result = text.split('\n')
   if text.endsWith("\n"): result.setLen(result.len - 1)
+
+proc editFeedback(before, after: string, strategy: EditStrategy, limit: int): JsonNode =
+  # Each region is a pair of half-open, zero-based line ranges. A change of
+  # line count uses the enclosing changed range between equal prefix/suffix.
+  # Keep terminators while comparing, including the last missing newline.
+  proc lines(s: string): seq[string] =
+    var start = 0
+    for i, ch in s:
+      if ch == '\n':
+        result.add(s[start..i])
+        start = i+1
+    if start < s.len: result.add(s[start..<s.len])
+  let old = lines(before)
+  let fresh = lines(after)
+  var regions = newJArray()
+  var truncated = false
+  var remaining = limit
+  proc excerpt(source: seq[string], lo, hi: int, anchors: bool): JsonNode =
+    result = newJArray()
+    for i in max(0,lo-1)..<min(source.len,hi+1):
+      if result.len >= 5 or remaining <= 0:
+        truncated = true
+        break
+      let line = source[i]
+      let preview = utf8Prefix(line, min(256,remaining))
+      remaining -= preview.len
+      if preview.len < line.len: truncated = true
+      var row = %*{"line":i+1,"text":preview}
+      if anchors:
+        let stop = line.len - ord(line.endsWith("\n"))
+        row["anchor"] = %lineAnchor(i+1,line[0..<stop])
+      result.add(row)
+  proc region(lo, oldEnd, newEnd: int) =
+    if regions.len == 4:
+      truncated = true
+      return
+    let oldView = excerpt(old,lo,oldEnd,false)
+    let newView = excerpt(fresh,lo,newEnd,strategy == esHashline)
+    regions.add(%*{"beforeRange":[lo,oldEnd],"afterRange":[lo,newEnd],
+      "before":oldView,"after":newView})
+  var i = 0
+  if old.len == fresh.len:
+    while i < old.len:
+      if old[i] == fresh[i]:
+        inc i
+      else:
+        let first = i
+        while i < old.len and old[i] != fresh[i]: inc i
+        region(first,i,i)
+        if truncated and regions.len == 4: break
+  else:
+    while i < min(old.len,fresh.len) and old[i] == fresh[i]: inc i
+    var tail = 0
+    while tail < min(old.len,fresh.len)-i and old[^(tail+1)] == fresh[^(tail+1)]: inc tail
+    region(i,old.len-tail,fresh.len-tail)
+  %*{"regions":regions,"truncated":truncated,"outcome":"confirmed"}
 
 proc readResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): JsonNode =
   state.verifyActive()
@@ -283,7 +340,18 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): J
         return failure("edit_limit", "newText exceeds maxFileBytes.", "limit_exceeded")
       next = text[0 ..< at] & replacement & text[at + oldText.len ..< text.len]
     of esHashline:
-      next = hashlineText(text, args["edits"], state.limits.maxFileBytes)
+      try:
+        next = hashlineText(text, args["edits"], state.limits.maxFileBytes)
+      except InvalidEdit as e:
+        result = failure("invalid_anchor",e.msg,"invalid_edit")
+        if state.limits.enrichedFeedback and e.line > 0:
+          let lines = sourceLines(text)
+          var candidates = newJArray()
+          for n in max(1,e.line-1)..min(lines.len,e.line+1):
+            candidates.add(%*{"anchor":lineAnchor(n,lines[n-1]),
+              "text":utf8Prefix(lines[n-1],min(128,state.limits.maxReadBytes div 3))})
+          result["diagnostic"] = %*{"path":rel,"revision":actual,"candidates":candidates}
+        return
     of esPatch:
       patch = args["patch"].getStr
       if patch.len.int64 > state.limits.maxFileBytes.int64 * 6 + 4096:
@@ -349,6 +417,11 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): J
         "revision": sha256Hex(next), "artifactId": "", "intentArtifactId": intentId,
         "preSourceFingerprint": snapshot.sourceFingerprint,
         "postSourceFingerprint": post.sourceFingerprint}
+      if state.limits.enrichedFeedback:
+        let observed = state.boundedFile(rel)
+        if observed != next:
+          raise newException(ToolOutcomeUnknownError, "Feedback readback drift after intent " & intentId)
+        result["feedback"] = editFeedback(text, observed, strategy, state.limits.maxInlineOutputBytes)
       let completionId = state.storeArtifact(WorkEditToolName, $result, "ok")
       result["artifactId"] = %completionId
     except StorageError, ToolOutcomeUnknownError: raise
