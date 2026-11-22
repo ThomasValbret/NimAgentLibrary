@@ -7,6 +7,7 @@ Le contrôleur prépare six paires à partir de fixtures Git dédiées. Chaque a
 Compiler le consommateur contre le paquet Nimble installé, depuis une copie du répertoire de campagne hors du dépôt. Python 3 et Git sont nécessaires. Pour les vérifications comportementales, Docker doit avoir l’image Nim 2.4.0 épinglée dans `verify.py`.
 
 ```sh
+nim c -o:nimagent-confine confinement_cli.nim
 nim c -d:ssl -d:nimagentProfile=openai -o:pair pair.nim
 python3 test_prepare.py ./pair
 python3 test_oracle.py ./nimagent-confine /tmp/nimagent-oracle-receipts

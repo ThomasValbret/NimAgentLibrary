@@ -1,5 +1,6 @@
 """Run submitted Nim in an offline container. Expected values stay in this process."""
 import argparse
+import base64
 import json
 import os
 import subprocess
@@ -70,7 +71,7 @@ def verify(workspace, spec, gateway, receipts):
             return 2
         if run["exitCode"] != 0:
             return 1
-        stdout = run["stdout"].encode()
+        stdout = base64.b64decode(run["outputB64"],validate=True)
         if spec is None:
             return int(stdout.splitlines()[-1:] != [b"PUBLIC_CHECK_COMPLETED"])
         return int(not matches(stdout, spec["cases"]))
@@ -79,7 +80,7 @@ def verify(workspace, spec, gateway, receipts):
 def preflight(gateway, receipts):
     run = confined(gateway, receipts, [],
                    ["sh","-ec",'test -z "${NIMAGENT_PREFLIGHT_HOST_ONLY:-}" && nim --version'])
-    if run["exitCode"] or "Version 2.4.0 [" not in run["stdout"]:
+    if run["exitCode"] or "Version 2.4.0 [" not in run["output"]:
         raise RuntimeError("Pinned verifier toolchain or environment isolation unavailable")
     spec = {"module":"example","functions":{"square":["int"]},
             "cases":[{"op":"square","args":[7],"expected":49},{"op":"square","args":[3],"expected":9}]}

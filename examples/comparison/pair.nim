@@ -40,16 +40,16 @@ when isMainModule:
     return provider
   var files: seq[string]
   for node in job["files"]: files.add(node.getStr)
-  let oracleArgs = @[verifier,"--gateway",getAppFilename().parentDir / "nimagent-confine",
-    "--receipts",pair / "verifier-receipts"]
-  var commands: seq[ApprovedCommandSpec]
-  if job["publicCheck"].getBool:
-    commands.add(approvedCommand("check", "python3", oracleArgs, timeoutMs = 80_000))
-  let plan = newComparison(seed, job["objective"].getStr, files, provider = factory,
-    commands = commands, maxSteps = cfg["maxSteps"].getInt, maxSends = cfg["maxInferencesPerTrial"].getInt,
-    maxPosts = cfg["maxPostsPerTrial"].getInt, maxToolCalls = cfg["maxToolCalls"].getInt)
   let order = if job["hashlineFirst"].getBool: [1,0] else: [0,1]
   for arm in order:
+    let oracleArgs = @[verifier,"--gateway",getAppFilename().parentDir / "nimagent-confine",
+      "--receipts",pair / ("verifier-" & $arm)]
+    var commands: seq[ApprovedCommandSpec]
+    if job["publicCheck"].getBool:
+      commands.add(approvedCommand("check", "python3", oracleArgs, timeoutMs = 80_000))
+    let plan = newComparison(seed, job["objective"].getStr, files, provider = factory,
+      commands = commands, maxSteps = cfg["maxSteps"].getInt, maxSends = cfg["maxInferencesPerTrial"].getInt,
+      maxPosts = cfg["maxPostsPerTrial"].getInt, maxToolCalls = cfg["maxToolCalls"].getInt)
     let variant = cfg["variants"][arm]
     let strategy = parseEnum[EditStrategy]("es" & variant["strategy"].getStr)
     var limits = defaultWorkToolLimits()

@@ -101,3 +101,4 @@ cd /work/consumer/campaign
 step installed_campaign nim c -d:ssl -d:nimagentProfile=openai "--nimblePath:$NIMBLE_DIR/pkgs2" -o:/work/pair pair.nim
 step campaign_preparation python3 test_prepare.py /work/pair
 step oracle_status python3 test_oracle_status.py
+step installed_confinement nim c "--nimblePath:$NIMBLE_DIR/pkgs2" -o:/work/nimagent-confine confinement_cli.nim
