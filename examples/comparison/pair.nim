@@ -29,7 +29,7 @@ when isMainModule:
   if live and secret.len == 0: quit("Missing authorized credential", 64)
   let model = cfg["model"].getStr
   let factory: ProviderFactory = proc(): LLMProvider =
-    if smoke: return SmokeProvider(options: defaultGenerationOptions())
+    if smoke: return SmokeProvider(regress: job{"regressionControl"}.getBool, options: defaultGenerationOptions())
     let provider = newOpenAIProvider(apiKey = secret, model = model,
       baseUrl = cfg["baseUrl"].getStr, lockProvider = true, lockModel = true)
     provider.standardServiceTier = true
@@ -61,7 +61,7 @@ when isMainModule:
       let allowed = cfg["maxPostsPerTrial"].getInt
       let checks = pair / "checks.json"
       var stopReason = ""
-      var testCode = -1
+      var testCode, finalPublicCode = -1
       let mandate = WorkspaceMandate(repoPath: trial.workspace, worktreePath: trial.workspace,
         baseCommit: trial.baseCommit, modifiableFiles: files)
       proc revision(root = trial.workspace): string =
@@ -100,11 +100,11 @@ when isMainModule:
           let before = revision(workspace)
           if before.len == 0: return false
           if job["publicCheck"].getBool:
-            if not sequence.verifiedRevision(before): return false
             let publicRun = runSubprocessArgv("python3", oracleArgs, workingDir = workspace,
               timeoutMs = 80_000, maxOutputBytes = 4096)
-            if publicRun.exitCode != 0 or publicRun.launchFailed or publicRun.timedOut:
-              if publicRun.exitCode != 1: stopReason = "oracle_unavailable"
+            finalPublicCode = publicRun.exitCode
+            if finalPublicCode notin [0,1] or publicRun.launchFailed or publicRun.timedOut:
+              stopReason = "oracle_unavailable"
               return false
           let observed = runSubprocessArgv("python3", oracleArgs & @["--checks", checks],
             workingDir = workspace, timeoutMs = 80_000, maxOutputBytes = 4096)
@@ -112,7 +112,8 @@ when isMainModule:
           if observed.launchFailed or observed.timedOut or testCode notin [0,1]:
             stopReason = "oracle_unavailable"
             return false
-          testCode == 0 and revision(workspace) == before
+          testCode == 0 and revision(workspace) == before and
+            (not job["publicCheck"].getBool or (sequence.verifiedRevision(before) and finalPublicCode == 0))
         let measured = trial.runTrial(verify)
         row["result"] = measured
         row["sends"] = measured["providerSends"]
@@ -126,7 +127,7 @@ when isMainModule:
         else:
           row["knownUsage"] = newJNull()
         if job["publicCheck"].getBool:
-          row["publicCheck"] = %*{"initialRevision":initial,"redRevision":sequence.red,"edited":sequence.edited,"greenRevision":sequence.green,"finalRevision":revision()}
+          row["publicCheck"] = %*{"finalExit":(if finalPublicCode < 0: newJNull() else: %finalPublicCode),"initialRevision":initial,"redRevision":sequence.red,"edited":sequence.edited,"greenRevision":sequence.green,"finalRevision":revision()}
         row["oracleExit"] = if testCode < 0: newJNull() else: %testCode
         if not fileExists(checks) or stopReason == "oracle_unavailable":
           measured["verified"] = newJNull()

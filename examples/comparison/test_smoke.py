@@ -13,7 +13,7 @@ def main(worker, directory):
     cfg = json.loads((ROOT / "config.example.json").read_text())
     evidence = directory / "evidence"
     cfg.update(secretFile=str(directory / "does-not-exist"), evidenceDir=str(evidence),
-               publishVerified=True, budgetUsdMicros=0)
+               publishVerified=True, budgetUsdMicros=0, maxSteps=8, maxInferencesPerTrial=8)
     path = directory / "settings.json"
     path.write_text(json.dumps(cfg))
     subprocess.run([sys.executable, str(ROOT / "campaign.py"), "smoke", str(path), str(worker)],
@@ -34,6 +34,13 @@ def main(worker, directory):
                                              publication["commit"] + ":example.nim"],text=True)
         assert published == "func double*(x: int): int = x * 2\n"
     assert (base / "seed" / "example.nim").read_text() == "func double*(x: int): int = x\n"
+    regressed = evidence / "development-stale-green"
+    for name in ("esPatch","esHashline"):
+        row = json.loads((regressed / (name + ".json")).read_text())
+        assert row["oracleExit"] == 0 and row["publicCheck"]["finalExit"] == 1, row
+        assert row["publicCheck"]["greenRevision"] == ""
+        assert row["result"]["verified"] is False and row["result"]["candidate"]["publication"] is None
+    print("PASS stale green refused despite passing hidden oracle")
     print("PASS two independent scripted agents, public and hidden checks, two published refs, zero POST")
 
 

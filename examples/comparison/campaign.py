@@ -1,5 +1,6 @@
 """Prepare pinned Git fixtures and run one SDK consumer per A/B pair."""
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -85,6 +86,10 @@ def main():
     args = cli.parse_args()
     fixture_bytes = ((ROOT / "development.json") if args.mode == "smoke" else TASKS).read_bytes()
     tasks = json.loads(fixture_bytes)
+    if args.mode == "smoke":
+        regression = copy.deepcopy(tasks[0])
+        regression["id"] = "development-stale-green"
+        tasks.append(regression)
     cfg = json.loads(args.config.read_text())
     bound = validate(cfg, len(tasks), authorize=args.mode not in ("prepare","validate-prepare","smoke"))
     if args.mode in ("validate","validate-prepare"):
@@ -134,7 +139,8 @@ def main():
         git(seed, "-c", "user.name=Fixture", "-c", "user.email=fixture@invalid", "commit", "-qm", task["id"])
         if task["checks"] is not None:
             (pair / "checks.json").write_text(json.dumps(task["checks"]))
-        job = {"base": git(seed, "rev-parse", "HEAD"), "objective":task["task"],
+        job = {"regressionControl":args.mode == "smoke" and task["id"] == "development-stale-green",
+               "base": git(seed, "rev-parse", "HEAD"), "objective":task["task"],
                "hashlineFirst":bool(index % 2), "files":task["editable"], "publicCheck":"test_public.nim" in task["files"]}
         (pair / "job.json").write_text(json.dumps(job))
         remaining = deadline - time.monotonic()
