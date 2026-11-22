@@ -25,6 +25,7 @@ task test, "Run all unit and integration tests":
     "test_tools_integration",
     "test_builtin_tools",
     "test_work_tools",
+    "test_editing_comparison",
     "test_security",
     "test_errors",
     "test_hooks",

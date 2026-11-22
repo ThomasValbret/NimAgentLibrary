@@ -25,6 +25,7 @@ type
     schema*: JsonNode
     securityLevel*: SecurityLevel
     permissions*: ToolPermissions
+    requiresResolvedActions*: bool ## Refuse new effects while a prior session action is indeterminate.
     action*: ToolAction
 
   ToolRegistry* = ref object

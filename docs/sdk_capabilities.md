@@ -1,9 +1,10 @@
 # Capacités réelles et imports du SDK
 
 Base historique `a5d98ac`, récupération intégrée dans `bf22665`, puis première
-vague F1/F2/F3 puis vague M/X/D qualifiées le 17 novembre 2026 (voir les reçus ci-dessous). Code Zero est l’ensemble de briques NimAgent pour les agents codeurs :
-mandat, lecture, patch, commandes autorisées, vérification et livraison sur le
-runtime commun. Son namespace spécialisé ne constitue pas un produit extérieur.
+vague F1/F2/F3 puis vague M/X/D qualifiées le 17 novembre 2026 (voir les reçus ci-dessous). Les mandats Git, les empreintes, les contrôles de patch et les commandes
+approuvées sont des primitives optionnelles du SDK sous `nimagent/workspace/`.
+Code Zero les compose avec ses règles de vérification et de livraison. Les
+imports historiques de Code Zero restent utilisables.
 
 Le parcours usuel reste un seul import :
 
@@ -26,6 +27,7 @@ les tâches Nimble, sans appel distant à un modèle.
 | Capacité | Implémenté | Accès public / imports nécessaires | Documenté | Test depuis paquet installé |
 |---|---|---|---|---|
 | Agent, outils sync/async, résultat typé | oui, `Agent`, `llmTool`, `ToolRegistry`, `dispatchToolCall`, `RunResult` | `import nimagent` | `sdk_simple_api.md`, `tools.md` | oui : sdk_acceptance, sdk_async_acceptance, sdk_cli_acceptance |
+| Édition et comparaison A2 | un seul workEdit, remplacement exact, patch Git et Hashline | `nimagent/worktools`, essais isolés via `nimagent/comparison` | [contrat et exemples](work_tools.md#choisir-et-changer-le-format-dédition) | recette Docker `bash scripts/qa/a2_ci.sh` |
 | Outils de travail composables F1 | oui : lecture/recherche bornées, édition CAS, commande structurée, captures séparées et artefacts | `nimagent` + `nimagent/worktools` ; aucun import interne | [work_tools.md](work_tools.md) | oui : wave1_acceptance offline/standard, processus réels locaux, refus périmé, timeout et artefacts après reprise; V3-R1 recherche littérale sans maxResults modèle; retour `examinedPaths` après recherche |
 | Contexte générique F2 | oui : `putContextSource`, `contextRequest`, `prepareContext`, `useContext`, `localCalibratedContextRequest` sur le store/assembleur commun | `nimagent` pour agent et helpers ; `nimagent/context` seul pour préparation sans runtime | [targeted_context_recipe.md](targeted_context_recipe.md) | oui : wave1_acceptance, preuve tardive, révisions/snapshots, budgets et schémas ; suites source complémentaires ; contexte local calibré déterministe |
 | Procédures courtes F3 | API existante suffisante : conditions, étapes déterministes/modèle, checkpoints et réconciliation | `nimagent` | [procedure_recipe.md](procedure_recipe.md) | oui : exemple et 5 contrats offline/standard, arrêt de processus réel ; décisions modèle simulées |
