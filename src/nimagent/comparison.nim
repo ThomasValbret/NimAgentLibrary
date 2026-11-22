@@ -1,6 +1,6 @@
 ## Opt-in Git-backed trials. Agent execution, budgets and event storage belong
 ## to the ordinary SDK. Workspaces and durable receipts remain with the host.
-import std/[json, os, strutils, tempfiles, times, monotimes]
+import std/[json, os, strutils, tempfiles, times, monotimes, sets]
 import ../nimagent
 import ./worktools
 import ./candidate
@@ -121,6 +121,9 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
   var counts = newJObject()
   var proposalBytes, editRequests, readRequests: int
   var promptEstimates = newJArray()
+  var contentBytes = newJArray()
+  var paths = initHashSet[string]()
+  var repeatReadRequests, editResultBytes, projectedEditBytes: int
   var schemaBytesByInference = newJArray()
   var reportedCalls, reportedTokens: int
   for idx in firstEvent ..< agent.journal.events.len:
@@ -128,6 +131,8 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
     let key = $event.kind
     counts[key] = %(counts{key}.getInt + 1)
     if event.kind == jekInferenceStarted:
+      let bytes = event.attributes{"messageContentBytes"}
+      contentBytes.add(if bytes == nil: newJNull() else: bytes)
       let estimate = event.attributes{"estimatedPromptTokens"}
       promptEstimates.add(if estimate == nil: newJNull() else: estimate)
       let size = event.attributes{"schemaBytes"}
@@ -140,6 +145,13 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
       proposalBytes += event.attributes{"arguments"}.getStr.len
     if event.kind == jekToolRequested and event.attributes{"toolName"}.getStr == WorkReadToolName:
       inc readRequests
+      try:
+        let path = parseJson(event.attributes{"arguments"}.getStr){"path"}.getStr
+        if path.len > 0 and paths.containsOrIncl(path): inc repeatReadRequests
+      except ValueError: discard
+    if event.kind == jekToolCompleted and event.attributes{"toolName"}.getStr == WorkEditToolName:
+      editResultBytes += event.attributes{"rawResultBytes"}.getInt
+      projectedEditBytes += event.attributes{"projectedResultBytes"}.getInt
   let sendCount = agent.session.providerSends.reservedCount - sends
   let postCount = agent.session.providerPosts.reservedCount - posts
   let noProviderActivity = sendCount == 0 and postCount == 0 and schemaBytesByInference.len == 0
@@ -179,6 +191,8 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
   result = %*{"base":trial.baseCommit, "strategy": $trial.strategy, "objective":trial.objective,
     "session":agent.session.sessionId, "events":counts, "execution":execution,
     "candidate":candidateResult,"verified":verified,"readRequests":readRequests,"editRequests":editRequests,
+    "messageContentBytesByInference":contentBytes,"repeatReadRequests":repeatReadRequests,
+    "rawEditResultBytes":editResultBytes,"projectedEditResultBytes":projectedEditBytes,
     "preparationNs":trial.preparationNs,"verificationNs":verifyNs,"publicationNs":publicationNs,
     "estimatedPromptTokensByInference":promptEstimates, "elapsedNs":elapsedNs, "processCpuSeconds":cpuSeconds,
     "allocations":allocations, "proposalBytes":proposalBytes, "providerSends":sendCount,

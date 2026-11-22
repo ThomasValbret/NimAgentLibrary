@@ -379,6 +379,9 @@ proc dispatchToolCall*(
 
   # Artifact (if any) is ALREADY published on disk before `jekToolCompleted` or `SessionEntry` references it!
   if agent.journal != nil:
+    var completionAttrs = reqAttrs.copy()
+    completionAttrs["rawResultBytes"] = %resultStr.len
+    completionAttrs["projectedResultBytes"] = %(if artId.len > 0: projStr.len else: resultStr.len)
     discard agent.journal.emitEvent(
       kind = jekToolCompleted,
       runId = runId,
@@ -387,7 +390,7 @@ proc dispatchToolCall*(
       durationMs = dur,
       artifactId = artId,
       message = "Completed tool: " & tc.name,
-      attributes = reqAttrs
+      attributes = completionAttrs
     )
 
   # 8. Runtime hook: `afterToolCall` (receives full result string)
@@ -628,6 +631,9 @@ proc makeAgentRequestOptions*(
     if schemaName.len > 0:
       result.schemaName = schemaName
 
+proc messageContentBytes(messages: openArray[Message]): int =
+  for message in messages: result += message.content.len
+
 proc inferenceWireAttrs*(agent: Agent, extra: JsonNode = nil): JsonNode =
   result = %*{
     "model": (if agent != nil and agent.provider != nil: agent.provider.resolvedModel() else: ""),
@@ -806,7 +812,8 @@ proc runDirectResult*(
       actionId = infActId,
       manifestId = built.manifest.manifestId,
       message = "Direct inference step 1",
-      attributes = %*{"estimatedPromptTokens":built.manifest.estimatedPromptTokens,"schemaBytes": (if preparedToolsSchema == nil: 0 else: ($preparedToolsSchema).len)}
+      attributes = %*{"messageContentBytes":messageContentBytes(built.messages),
+        "estimatedPromptTokens":built.manifest.estimatedPromptTokens,"schemaBytes": (if preparedToolsSchema == nil: 0 else: ($preparedToolsSchema).len)}
     )
 
   var response: Message
@@ -1048,7 +1055,8 @@ proc runReActLoopResult*(
         manifestId = built.manifest.manifestId,
         message = "ReAct inference step " & $steps,
         attributes = inferenceWireAttrs(agent, %*{"providerSend": providerSends,
-          "estimatedPromptTokens":built.manifest.estimatedPromptTokens,"schemaBytes": (if toolsSchema == nil: 0 else: ($toolsSchema).len)})
+          "messageContentBytes":messageContentBytes(built.messages),
+        "estimatedPromptTokens":built.manifest.estimatedPromptTokens,"schemaBytes": (if toolsSchema == nil: 0 else: ($toolsSchema).len)})
       )
 
     var response: Message
