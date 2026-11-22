@@ -140,3 +140,17 @@ The fixture checks both file revisions, the new contract seen by the scripted
 provider and the cumulative send ceiling across two runs. The host supplies an
 explicitly experimental qualification. Its synthetic evidence does not
 qualify Hashline for a real model.
+
+The separate-process fixture tests goal-scoped corrections with the same
+installed package. Copy tests/accept_behavior_resume.nim to the consumer
+directory and use a fresh storage directory.
+
+```sh
+nim c -d:nimagentProfile=offline "--nimblePath:$NIMBLE_DIR/pkgs2" accept_behavior_resume.nim
+./accept_behavior_resume start store
+./accept_behavior_resume resume store
+```
+
+The second process requires reattachment before inference. Goal A retains
+its used reminder; goal B receives its own reminder. All three sends remain
+charged to the same durable session allowance.
