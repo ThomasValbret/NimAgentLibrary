@@ -25,6 +25,13 @@ proc ioCounters(): JsonNode =
     if words.len == 2:
       result[words[0][0..^2]] = %parseBiggestInt(words[1])
 
+proc procRss(key: string): int64 =
+  for line in readFile("/proc/self/status").splitLines:
+    let fields = line.splitWhitespace()
+    if fields.len == 3 and fields[0] == key & ":" and fields[2] == "kB":
+      return parseBiggestInt(fields[1])
+  raise newException(IOError, "Missing Linux RSS field " & key)
+
 proc main() =
   when not defined(nimAllocStats):
     {.error: "Compile with -d:nimAllocStats to measure ORC allocation calls".}
@@ -38,6 +45,7 @@ proc main() =
   agent.bindWorkTools(root, @[name], limits = limits, stateDir = stateDir)
   let previous = readFile(root / name)
   let wanted = previous.replace("unique marker", "repaired marker")
+  let startRss = procRss("VmRSS")
   let initialCpu = usage(RUSAGE_SELF)
   let initialChild = usage(RUSAGE_CHILDREN)
   let initialIo = ioCounters()
@@ -54,7 +62,8 @@ proc main() =
   let finalIo = ioCounters()
   var row = %*{"backend": paramStr(3), "bytes": previous.len, "elapsedUs": elapsedUs,
     "selfCpuUs": cpuUs(finalCpu) - cpuUs(initialCpu), "childCpuUs": cpuUs(finalChild) - cpuUs(initialChild),
-    "maxSelfRssKiB": finalCpu.ru_maxrss, "maxChildRssKiB": finalChild.ru_maxrss}
+    "maxSelfRssKiB": finalCpu.ru_maxrss, "maxChildRssKiB": finalChild.ru_maxrss,
+    "startingRssKiB": startRss, "imageHighWaterKiB": procRss("VmHWM")}
   row["nativeIO"] = if native: edit["nativeIO"] else: newJNull()
   for key, count in fieldPairs(allocated): row[key] = %count
   for key in ["rchar", "wchar", "read_bytes", "write_bytes"]:
