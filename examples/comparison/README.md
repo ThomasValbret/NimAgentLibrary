@@ -139,3 +139,16 @@ non résolue et exclut les essais qui ont pu envoyer une requête.
 
 Le verdict sur le fichier et le statut du runtime sont distincts. Un fichier
 peut être correct lorsque le nombre maximal d’inférences est atteint.
+
+Les profils locaux supplémentaires sont `qwen35` et `ministral`. Pendant
+les essais, le contrôleur exige une limite mémoire cgroup et contrôle la
+mémoire disponible de l’hôte toutes les trois secondes. Le seuil est 20 %.
+Les compteurs de chaque essai sont dans `*.resources.json`. Charger un seul
+modèle à la fois et décharger le dernier modèle de test libère la RAM en
+conservant les poids sur disque. Les limites CPU portent sur le service qui
+exécute l’inférence. La température locale est fixée à zéro.
+
+`ten_edit_report.py --csv editions.csv --billing coûts.json répertoire...`
+relit les fichiers candidats, contrôle l’identité des bases et des sessions,
+puis regroupe les verdicts par tâche, modèle et stratégie. Fournir les
+répertoires de continuation après leur campagne d’origine.
