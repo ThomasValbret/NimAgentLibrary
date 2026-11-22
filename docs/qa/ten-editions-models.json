@@ -1,0 +1,331 @@
+{
+  "status": "complete",
+  "campaigns": {
+    "qwen2.5-coder:7b": {
+      "Patch": {
+        "verified": 0,
+        "total": 10,
+        "providerErrors": 0,
+        "posts": 10,
+        "editCalls": 0,
+        "seconds": 1863.255
+      },
+      "Hashline": {
+        "verified": 0,
+        "total": 10,
+        "providerErrors": 2,
+        "posts": 10,
+        "editCalls": 0,
+        "seconds": 3014.986
+      }
+    },
+    "gpt-4.1-2025-04-14": {
+      "Patch": {
+        "verified": 4,
+        "total": 10,
+        "providerErrors": 0,
+        "posts": 47,
+        "editCalls": 19,
+        "seconds": 66.439
+      },
+      "Hashline": {
+        "verified": 6,
+        "total": 10,
+        "providerErrors": 1,
+        "posts": 38,
+        "editCalls": 11,
+        "seconds": 49.695
+      }
+    },
+    "gpt-5.6-luna": {
+      "Patch": {
+        "verified": 8,
+        "total": 10,
+        "providerErrors": 0,
+        "posts": 40,
+        "editCalls": 21,
+        "seconds": 74.618
+      },
+      "Hashline": {
+        "verified": 7,
+        "total": 10,
+        "providerErrors": 1,
+        "posts": 29,
+        "editCalls": 9,
+        "seconds": 44.415
+      }
+    },
+    "gemma4:e2b": {
+      "Patch": {
+        "verified": 1,
+        "total": 10,
+        "providerErrors": 0,
+        "posts": 52,
+        "editCalls": 32,
+        "seconds": 1390.937
+      },
+      "Hashline": {
+        "verified": 0,
+        "total": 10,
+        "providerErrors": 0,
+        "posts": 49,
+        "editCalls": 20,
+        "seconds": 836.22
+      }
+    },
+    "qwen3.5:4b": {
+      "Patch": {
+        "verified": 0,
+        "total": 10,
+        "providerErrors": 0,
+        "posts": 52,
+        "editCalls": 39,
+        "seconds": 493.221
+      },
+      "Hashline": {
+        "verified": 2,
+        "total": 10,
+        "providerErrors": 0,
+        "posts": 39,
+        "editCalls": 19,
+        "seconds": 478.64
+      }
+    },
+    "ministral-3:3b-instruct-2512-q4_K_M": {
+      "Patch": {
+        "verified": 0,
+        "total": 10,
+        "providerErrors": 1,
+        "posts": 50,
+        "editCalls": 32,
+        "seconds": 308.392
+      },
+      "Hashline": {
+        "verified": 0,
+        "total": 10,
+        "providerErrors": 0,
+        "posts": 38,
+        "editCalls": 12,
+        "seconds": 299.585
+      }
+    }
+  },
+  "distinctModelTaskArms": 120,
+  "history": "Every included arm started in a fresh process and workspace with zero prior session entries.",
+  "oracle": "Independently re-read final settings.ini bytes. A verified file can precede a step-limit stop.",
+  "localModels": {
+    "gemma": {
+      "name": "gemma4:e2b",
+      "digest": "b37049369adfe3d2b653af0ab301a062ca5cbe96ace6aa0d3f2559ee9b563fc2",
+      "size": 4587156505,
+      "details": {
+        "parent_model": "gemma4-validation-20260929:e2b-imatrix-attention-q6-q8-draft2",
+        "format": "gguf",
+        "family": "gemma4",
+        "families": [
+          "gemma4"
+        ],
+        "parameter_size": "4.6B",
+        "quantization_level": "Q4_K_M",
+        "runner": "llamacpp"
+      },
+      "capabilities": [
+        "completion",
+        "vision",
+        "audio",
+        "tools",
+        "thinking"
+      ]
+    },
+    "qwen35": {
+      "name": "qwen3.5:4b",
+      "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "size": 3324173934,
+      "details": {
+        "parent_model": "model.gguf",
+        "format": "gguf",
+        "family": "qwen35",
+        "families": [
+          "qwen35"
+        ],
+        "parameter_size": "4.2B",
+        "quantization_level": "Q4_K_M",
+        "runner": "llamacpp"
+      },
+      "capabilities": [
+        "completion",
+        "vision",
+        "tools",
+        "thinking"
+      ]
+    },
+    "ministral": {
+      "name": "ministral-3:3b-instruct-2512-q4_K_M",
+      "digest": "f04aa1c738f64e13c625b82ae92504fc0260fa6723b509ed1ece0fa188179b1d",
+      "size": 2953840808,
+      "details": {
+        "parent_model": "",
+        "format": "gguf",
+        "family": "mistral3",
+        "families": [
+          "mistral3"
+        ],
+        "parameter_size": "3.8B",
+        "quantization_level": "Q4_K_M"
+      },
+      "capabilities": [
+        "completion",
+        "vision",
+        "tools"
+      ]
+    }
+  },
+  "cpuMeasurements": [
+    {
+      "cpuMax": "100000 100000",
+      "elapsed": 10.000588533934206,
+      "coreEquivalents": 1.000175836258019,
+      "periodsThrottled": 100,
+      "begin": {
+        "usage_usec": 70564486157,
+        "user_usec": 70027837789,
+        "system_usec": 536648368,
+        "core_sched.force_idle_usec": 0,
+        "nr_periods": 588,
+        "nr_throttled": 579,
+        "throttled_usec": 396265600,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      },
+      "end": {
+        "usage_usec": 70574488504,
+        "user_usec": 70037810093,
+        "system_usec": 536678411,
+        "core_sched.force_idle_usec": 0,
+        "nr_periods": 688,
+        "nr_throttled": 679,
+        "throttled_usec": 465305094,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "cpuMax": "25000 100000",
+      "periodsThrottled": 120,
+      "sampleSeconds": 12.000535949133337,
+      "cpuSeconds": 2.999475,
+      "logicalCpus": 8
+    },
+    {
+      "cpuMax": "600000 100000",
+      "memoryMax": "10737418240",
+      "seconds": 15.000379225006327,
+      "usedCores": 5.944293185025287,
+      "throttledPeriods": 134
+    }
+  ],
+  "resourceLimits": {
+    "initialQwen7": "Started before the CPU ceiling. CPU settings changed during this baseline. Timing is not comparable.",
+    "mainLocalSeries": "600% of one CPU on an eight-vCPU VPS, six inference threads, 10 GiB service memory ceiling, 20% minimum host RAM headroom checked every 3 seconds. Gemma first-value/Patch started under the previous setting.",
+    "restored": {
+      "cpuMax": "25000 100000",
+      "memoryMax": "max"
+    }
+  },
+  "maxSampledServiceBytes": 10737270784,
+  "minSampledHostAvailableBytes": 13369819136,
+  "billing": [
+    {
+      "model": "gpt-4.1-2025-04-14",
+      "run": "gpt41",
+      "attempts": 56,
+      "settled": 55,
+      "upperCostUsdMicros": 108760,
+      "unresolvedUsdMicros": 268288
+    },
+    {
+      "model": "gpt-4.1-2025-04-14",
+      "run": "gpt41-remaining",
+      "attempts": 29,
+      "settled": 29,
+      "upperCostUsdMicros": 81370,
+      "unresolvedUsdMicros": 0
+    },
+    {
+      "model": "gpt-5.6-luna",
+      "run": "luna",
+      "attempts": 43,
+      "settled": 42,
+      "upperCostUsdMicros": 22077,
+      "unresolvedUsdMicros": 66919
+    },
+    {
+      "model": "gpt-5.6-luna",
+      "run": "luna-remaining",
+      "attempts": 26,
+      "settled": 26,
+      "upperCostUsdMicros": 25473,
+      "unresolvedUsdMicros": 0
+    }
+  ],
+  "billingSummary": {
+    "authorizedEur": 2,
+    "upperKnownUsdMicros": 237680,
+    "unresolvedUsdMicros": 335207,
+    "invoice": null,
+    "campaignUpperIncludingHoldsUsdMicros": 572887
+  },
+  "limitations": [
+    "One observation per arm and task. No calibrated ranking of general coding ability.",
+    "The two interrupted hosted arms retained their financial reservations and were not retried. A before-send refusal was restarted from an empty session.",
+    "Hashline and Patch use different schemas. Local context is 4096 tokens. Timing includes CPU contention and model loading."
+  ],
+  "artifacts": {
+    "local": {
+      "fixtureManifestSha256": "aa3857e43bfa8de3b2bc520c5d039216735f94df45b055eaf107536869b51059",
+      "workerSha256": "19eb9b8cc458c06eff63f473be97fae3985971fae29d2ea3bd305473c507b08c"
+    },
+    "gpt41": {
+      "fixtureManifestSha256": "aa3857e43bfa8de3b2bc520c5d039216735f94df45b055eaf107536869b51059",
+      "workerSha256": "19eb9b8cc458c06eff63f473be97fae3985971fae29d2ea3bd305473c507b08c"
+    },
+    "gpt41-remaining": {
+      "fixtureManifestSha256": "c7e00f50ff7b2781f4f6b97c203d564f346e33bd0244e8d9f14eb482f99dd417",
+      "workerSha256": "4a2acb737a1373b9cf817b91970b77e51f77dbfee35e7950a7506a7302370c09"
+    },
+    "luna": {
+      "fixtureManifestSha256": "aa3857e43bfa8de3b2bc520c5d039216735f94df45b055eaf107536869b51059",
+      "workerSha256": "19eb9b8cc458c06eff63f473be97fae3985971fae29d2ea3bd305473c507b08c"
+    },
+    "luna-remaining": {
+      "fixtureManifestSha256": "c7e00f50ff7b2781f4f6b97c203d564f346e33bd0244e8d9f14eb482f99dd417",
+      "workerSha256": "4a2acb737a1373b9cf817b91970b77e51f77dbfee35e7950a7506a7302370c09"
+    },
+    "gemma": {
+      "fixtureManifestSha256": "e89cea377b2b4488ad66755c8fd11afeb5ca032a05ab5df7146481571992954e",
+      "workerSha256": "7d014e8ec921b5d1019ea45426e112026b7a2d326dae6c2e3c635de9c82262c6"
+    },
+    "gemma-six": {
+      "fixtureManifestSha256": "577bcaa09241b559811806909408ab4e3b19a5ebc5098e134cb9ed6a218e8b26",
+      "workerSha256": "b8576d30242fb8c34cb8046a8732dfadfdaab0598828b9f189be52df84dc2455"
+    },
+    "qwen35-six": {
+      "fixtureManifestSha256": "577bcaa09241b559811806909408ab4e3b19a5ebc5098e134cb9ed6a218e8b26",
+      "workerSha256": "b8576d30242fb8c34cb8046a8732dfadfdaab0598828b9f189be52df84dc2455"
+    },
+    "ministral-six": {
+      "fixtureManifestSha256": "577bcaa09241b559811806909408ab4e3b19a5ebc5098e134cb9ed6a218e8b26",
+      "workerSha256": "b8576d30242fb8c34cb8046a8732dfadfdaab0598828b9f189be52df84dc2455"
+    }
+  },
+  "modelSources": {
+    "gemma4:e2b": "https://ollama.com/library/gemma4:e2b",
+    "gemmaFamily": "https://deepmind.google/models/gemma/gemma-4/",
+    "qwen3.5:4b": "https://ollama.com/library/qwen3.5:4b",
+    "ministral": "https://docs.mistral.ai/models/ministral-3b-latest",
+    "gpt41": "https://developers.openai.com/api/docs/models/gpt-4.1",
+    "luna": "https://developers.openai.com/api/docs/models/gpt-5.6-luna"
+  },
+  "rawEvidenceDirectory": "/tmp/nimagent-ten-run",
+  "postRunValidation": "Targeted Nim 2.4.0 provider wire tests passed. Full Nimble suite not rerun for this experiment."
+}
