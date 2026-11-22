@@ -63,11 +63,11 @@ def fixtures():
     return tasks
 
 
-def cpu_quota():
+def cpu_quota(authorized_percent=25):
     group = Path("/sys/fs/cgroup/system.slice/ollama.service")
     maximum, period = (group / "cpu.max").read_text().split()
-    if maximum == "max" or not 0 < 4 * int(maximum) <= int(period):
-        raise RuntimeError("Ollama must be limited to at most one quarter of one CPU before local inference")
+    if maximum == "max" or not 0 < 100 * int(maximum) <= authorized_percent * int(period):
+        raise RuntimeError("Ollama CPU quota exceeds the configured allowance")
     mem = {line.split(":")[0]:int(line.split()[1])*1024 for line in
            Path("/proc/meminfo").read_text().splitlines() if line.startswith(("MemTotal:", "MemAvailable:"))}
     memory_max = (group / "memory.max").read_text().strip()
@@ -80,13 +80,13 @@ def cpu_quota():
             "memoryMax":int(memory_max),"serviceBytes":int((group/"memory.current").read_text())}
 
 
-def run_local(command, receipt):
-    first = cpu_quota()
+def run_local(command, receipt, authorized_percent):
+    first = cpu_quota(authorized_percent)
     low, high = first["available"], first["serviceBytes"]
     with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL) as process:
         try:
             while process.poll() is None:
-                sample = cpu_quota()
+                sample = cpu_quota(authorized_percent)
                 low = min(low, sample["available"])
                 high = max(high, sample["serviceBytes"])
                 try:
@@ -97,7 +97,7 @@ def run_local(command, receipt):
             process.terminate()
             process.wait()
             raise
-    last = cpu_quota()
+    last = cpu_quota(authorized_percent)
     receipt.write_text(json.dumps(dict(first=first,last=last,minAvailable=min(low,last["available"]),
         maxServiceBytes=max(high,last["serviceBytes"]))))
     return process.returncode
@@ -108,6 +108,8 @@ def main():
     cli.add_argument("variant",choices=MODELS)
     cli.add_argument("worker",type=Path)
     cli.add_argument("output",type=Path)
+    cli.add_argument("--local-cpu-percent", type=int,choices=(25,600),default=25,
+                     help="Percent of one CPU shared by all runner threads (600 = six CPUs)")
     cli.add_argument("--remaining-from",type=Path,help="Continue untouched trials in a separate envelope, retaining prior holds")
     cli.add_argument("--secret-file",type=Path)
     cli.add_argument("--authorize-usd-micros",type=int,default=0)
@@ -117,12 +119,15 @@ def main():
     if args.remaining_from:
         prior = args.remaining_from.resolve()
         settings = json.loads((prior/"settings.json").read_text())
-        if settings["model"] != model or settings["budgetUsdMicros"] != budget or not budget:
+        if settings["model"] != model or settings["budgetUsdMicros"] != budget:
             raise ValueError("Expected the original envelope for this model")
         previous_manifest = json.loads((prior/"manifest.json").read_text())
-        with sqlite3.connect(f"file:{prior}/budget.sqlite?mode=ro",uri=True) as db:
-            balance = db.execute("select coalesce(sum(coalesce(charged,reserved)),0) from attempts").fetchone()[0]
-            attempts = {row[0] for row in db.execute("select distinct trial from attempts")}
+        attempts = set()
+        balance = 0
+        if budget:
+            with sqlite3.connect(f"file:{prior}/budget.sqlite?mode=ro",uri=True) as db:
+                balance = db.execute("select coalesce(sum(coalesce(charged,reserved)),0) from attempts").fetchone()[0]
+                attempts = {row[0] for row in db.execute("select distinct trial from attempts")}
         budget -= balance
         for task in previous_manifest["tasks"]:
             for arm in ("Patch","Hashline"):
@@ -138,6 +143,7 @@ def main():
     settings=root/"settings.json"
     # The worker rejects larger serialized text requests before they leave the process.
     cfg=dict(model=model,evidenceDir=str(root),budgetUsdMicros=budget,modelContextTokens=131072,
+             localThreads=(args.local_cpu_percent+99)//100,
              maxCompletionTokens=768,inputUsdMicrosPerMillion=input_rate,outputUsdMicrosPerMillion=output_rate)
     settings.write_text(json.dumps(cfg))
     secret=""
@@ -179,7 +185,7 @@ def main():
             if budget:
                 rc=subprocess.run(command,input=secret,text=True,stdout=subprocess.DEVNULL).returncode
             else:
-                rc=run_local(command,d/(strategy+".resources.json"))
+                rc=run_local(command,d/(strategy+".resources.json"),args.local_cpu_percent)
             if rc:
                 raise RuntimeError(f"{d.name} {strategy}: worker exit {rc}")
             row=json.loads((d/(strategy+".json")).read_text())

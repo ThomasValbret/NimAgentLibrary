@@ -121,8 +121,10 @@ python3 examples/comparison/ten_edits.py gemma /tmp/edition_trial /tmp/edits-gem
 ```
 
 Le profil local Linux nécessite Ollama sur le loopback et un quota cgroup v2
-d’au plus un quart de cœur sur `ollama.service`. Le worker demande également
-`num_thread=1` pour le chat natif. Le contrôleur vérifie le quota avant
+sur `ollama.service`. Par défaut, il exige au plus un quart de cœur et demande
+`num_thread=1`. Lorsque l’hôte autorise 75 % d’un VPS à huit vCPU,
+`--local-cpu-percent 600` accepte un quota de six cœurs et demande six
+threads pour le chat natif. Le contrôleur vérifie le quota avant
 chaque essai et conserve les compteurs CPU avant et après. Gemma 4 E2B
 utilise `think=false`. Les fichiers sont des données inertes et le pilote
 ne publie aucune édition. Chaque essai permet six inférences, douze appels

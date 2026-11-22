@@ -22,7 +22,8 @@ let factory: ProviderFactory = proc(): LLMProvider =
     let p = newOllamaProvider(baseUrl="http://127.0.0.1:11434", model=model, temperature=0,
       numCtx=4096, lockProvider=true, lockModel=true)
     if model in ["gemma4:e2b","qwen3.5:4b"]: p.options.reasoningEffort = "none"
-    p.numThreads = 1
+    p.numThreads = cfg{"localThreads"}.getInt(1)
+    if p.numThreads notin 1..6: raise newException(ValueError, "Invalid CPU allowance")
     p.maxRetries = 0
     p.options.maxRetries = 0
     p.options.maxTokens = some(768)
