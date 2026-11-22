@@ -14,9 +14,12 @@ proc run() =
   when defined(linux):
     setFilePermissions(path, {fpUserRead, fpUserWrite, fpGroupRead})
     let originalMode = getFilePermissions(path)
+    let beforeHandle = open(path, fmRead)
+    defer: close(beforeHandle)
     let ok = testNativeEdit(root, name, oldText, newText, 2, true, false, false)
     doAssert ok.state == nesApplied, ok.reason
     doAssert ok.writeCalls > 2 and ok.bytesWritten == newText.len
+    doAssert beforeHandle.readAll() == oldText # Existing readers retain the old inode.
     doAssert readFile(path) == newText and getFilePermissions(path) == originalMode
     let refused = testNativeEdit(root, name, newText, oldText, 1, true, true, false)
     doAssert refused.state == nesRefused and refused.bytesWritten == 1, refused.reason

@@ -131,12 +131,15 @@ when defined(linux):
         discard close(dirfd)
         dirfd = child
       let leaf = parts[^1]
+      var expected: Stat
+      checkSys(statAt(dirfd, leaf.cstring, expected, statNoFollow), "inspect target path")
+      checked(S_ISREG(expected.st_mode), "Target is not a regular file")
       let source = openAt(dirfd, leaf.cstring, O_RDWR or O_NONBLOCK or noFollow or closeOnExec, 0)
       checkSys(source, "open target")
       defer: discard close(source)
       var start: Stat
       checkSys(fstat(source, start), "inspect target")
-      checked(S_ISREG(start.st_mode) and start.st_nlink == 1 and (start.st_mode and 0o7000) == 0,
+      checked(sameSnapshot(expected, start) and start.st_nlink == 1 and (start.st_mode and 0o7000) == 0,
               "Native edit requires a singly linked regular file with ordinary permissions")
       checked(xattrBytes(source, nil, 0) == 0, "Cannot preserve extended target attributes")
       matches(source, original, result)
@@ -178,7 +181,11 @@ when defined(linux):
         "Staging file changed before publication")
       checkSys(statAt(dirfd, leaf.cstring, now, statNoFollow), "recheck source path")
       checked(sameSnapshot(start, now), "Source changed while staging")
-      checkSys(renameAt(dirfd, temp.cstring, dirfd, leaf.cstring), "rename staging file")
+      if renameAt(dirfd, temp.cstring, dirfd, leaf.cstring) < 0:
+        # Some filesystems can report an error after processing rename. The
+        # journal owns reconciliation, even when the old bytes still appear.
+        result.state = nesIndeterminate
+        raiseOSError(osLastError(), "rename staging file")
       published = true
       when defined(nimagentNativeEditTest):
         checked(not probe.failAfterRename, "Injected directory sync failure")
