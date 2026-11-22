@@ -2,6 +2,7 @@
 ## Verifies OpenAI-compatible (Ollama/LMStudio/LlamaCpp), Anthropic, and Gemini wire payloads.
 
 import std/[unittest, json, options]
+import ../src/nimagent/utils/async_compat
 import ../src/nimagent/messages
 import ../src/nimagent/utils/http_compat
 import ../src/nimagent/providers/[base, openai_compatible, ollama, lmstudio, llamacpp, anthropic, gemini]
@@ -12,6 +13,23 @@ suite "Provider Wire Protocols & SSE Parsing (Offline)":
     let messages = @[userMsg("hello")]
     check not buildOpenAIRequestBody("fixture", messages).hasKey("service_tier")
     check buildOpenAIRequestBody("fixture", messages, standardServiceTier = true)["service_tier"].getStr == "default"
+
+  test "a refused chat reservation and unsupported operations never reach transport":
+    let p = newOpenAIProvider(apiKey = "offline", model = "fixture", baseUrl = "http://127.0.0.1:1")
+    var reservations = 0
+    p.chatAccounting = proc(id: string, req, resp: JsonNode) =
+      inc reservations
+      check id.len > 0 and resp == nil and req["model"].getStr == "fixture"
+      raise newException(ValueError, "budget exhausted")
+    let messages = @[userMsg("fixture")]
+    expect ValueError: discard waitFor p.generate(messages)
+    check reservations == 0 # default retries are incompatible with a per-request hold
+    p.options.maxRetries = 0
+    expect ValueError: discard waitFor p.generate(messages)
+    check reservations == 1
+    expect ValueError: discard waitFor p.getEmbedding("fixture")
+    expect ValueError: discard waitFor p.generateStream(messages, nil)
+    check reservations == 1
 
   test "SSE chunk splitter handles arbitrary TCP frame boundaries and CRLF":
     var buf = ""
