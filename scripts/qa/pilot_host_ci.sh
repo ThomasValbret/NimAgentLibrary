@@ -30,5 +30,6 @@ step versions docker version --format '{{.Client.Version}} / {{.Server.Version}}
 step image docker image inspect --format '{{.Id}} {{.Os}} {{.Architecture}}' \
   nimlang/nim@sha256:e35e49da9bb8a5d4562f9c4f8afc1945c9cdeb525b2a9b3e76431d0556ac0c8f
 step hashes sha256sum "$work/pair" "$work/nimagent-confine"
+step confinement python3 "$work/source/tests/confined_process_acceptance.py" "$work/nimagent-confine"
 step smoke python3 "$work/consumer/campaign/test_smoke.py" "$work/pair" "$out/development"
 echo 'SKIPPED real inference, zero budget' >>"$out/summary"
