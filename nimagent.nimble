@@ -30,6 +30,7 @@ task test, "Run all unit and integration tests":
     "test_edit_feedback",
     "test_native_edit",
     "test_candidate",
+    "test_comparison_publication",
     "test_security",
     "test_errors",
     "test_hooks",
