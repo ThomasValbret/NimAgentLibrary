@@ -1,0 +1,184 @@
+import std/[json, os, strutils, tempfiles, unittest]
+import nimagent/candidate
+import nimagent/runtime/journal
+import nimagent/storage/backend
+import nimagent/workspace/fingerprint
+
+const target = "refs/nimagent/candidates/approved"
+
+proc checked(dir: string, args: openArray[string]): string =
+  let r = runGit(dir, args)
+  doAssert r.exitCode == 0 and not r.timedOut and not r.launchFailed, r.output
+  r.output.strip()
+
+proc init(dir: string): string =
+  createDir(dir)
+  discard checked(dir, ["init", "--quiet"])
+  writeFile(dir/"source", "before")
+  writeFile(dir/"remove", "discard")
+  writeFile(dir/".gitignore", "*.build\n")
+  discard checked(dir, ["add", "."])
+  discard checked(dir, ["-c", "user.name=test", "-c", "user.email=test@example.invalid",
+    "commit", "--quiet", "-m", "fixture"])
+  checked(dir, ["rev-parse", "HEAD"])
+
+proc create(root, base: string): CandidateWorkspace =
+  prepareCandidate(root/"repo", base, root/"work", @["source"], @["added"], @["remove"], target)
+
+proc reopen(root, base: string): CandidateWorkspace =
+  reopenCandidate(root/"repo", base, root/"work", @["source"], @["added"], @["remove"], target)
+
+proc oracle(dir: string): bool = readFile(dir/"source") == "after"
+
+proc crashChild(root, phase: string) =
+  let base = checked(root/"repo", ["rev-parse", "HEAD"])
+  let candidate = reopen(root, base)
+  let storage = newFileStorageBackend(root/"storage", "trial")
+  let j = recoverJournal("trial", storage)
+  let proof = candidate.verifyCandidate(j, "source", oracle)
+  doAssert proof.passed, proof.reason
+  j.addListener(proc(ev: JournalEvent) =
+    if ev.kind == jekToolStarted:
+      if phase == "before": quit(81)  # durable intent, no ref transaction yet
+      storage.recordsPath = root  # final receipt append will fail on a directory
+  )
+  let receipt = candidate.publishCandidate(j, proof)
+  doAssert receipt.reconciliationRequired and not receipt.published
+  quit(82)
+
+if paramCount() == 3 and paramStr(1) == "crash":
+  crashChild(paramStr(2), paramStr(3))
+
+suite "candidate workspace":
+  setup:
+    let root = createTempDir("nimagent-candidate-", "")
+    let repo = root/"repo"
+    let base = init(repo)
+    let c = create(root, base)
+    let storage = newFileStorageBackend(root/"storage", "trial")
+    let j = recoverJournal("trial", storage)
+  teardown:
+    if not storage.closed: storage.close()
+    removeDir(root)
+
+  test "one verified Git tree published atomically with add and remove, checkout preserved":
+    writeFile(c.workspace/"source", "after")
+    writeFile(c.workspace/"added", "new")
+    removeFile(c.workspace/"remove")
+    let proof = c.verifyCandidate(j, "application", oracle)
+    check proof.passed
+    check j.events[^1].attributes["changes"].len == 3
+    let receipt = c.publishCandidate(j, proof)
+    check receipt.published
+    check not receipt.reconciliationRequired
+    check checked(repo, ["rev-parse", target & "^{tree}"]) == proof.revision
+    check checked(repo, ["show", target & ":added"]) == "new"
+    check checked(repo, ["show", target & ":source"]) == "after"
+    check runGit(repo, ["cat-file", "-e", target & ":remove"]).exitCode != 0
+    check checked(repo, ["rev-parse", "HEAD"]) == base
+    check checked(repo, ["status", "--porcelain"]).len == 0
+    check readFile(repo/"source") == "before"
+    let events = j.events.len
+    check c.publishCandidate(j, proof).commit == receipt.commit
+    check j.events.len == events
+
+  test "stale and rejected proofs cannot authorize a newer state":
+    writeFile(c.workspace/"source", "after")
+    let green = c.verifyCandidate(j, "application", oracle)
+    writeFile(c.workspace/"source", "regression")
+    check not c.publishCandidate(j, green).published
+    let red = c.verifyCandidate(j, "application", oracle)
+    check not red.passed
+    writeFile(c.workspace/"source", "after")
+    check not c.publishCandidate(j, green).published
+    check not c.publishCandidate(j, red).published
+    check runGit(repo, ["show-ref", "--verify", target]).exitCode != 0
+
+  test "required verifiers bind to the same revision and session":
+    let strict = prepareCandidate(repo, base, root/"strict", @["source"], publishRef=target,
+      requiredChecks = @["structure", "oracle"])
+    writeFile(strict.workspace/"source", "after")
+    let first = strict.verifyCandidate(j, "oracle", oracle)
+    check first.passed
+    check not strict.publishCandidate(j, first).published
+    let second = strict.verifyCandidate(j, "structure", oracle)
+    let other = newFileStorageBackend(root/"storage", "other")
+    defer: other.close()
+    check not strict.publishCandidate(recoverJournal("other", other), second).published
+    check strict.publishCandidate(j, second).published
+
+  test "an existing destination is preserved and policy cannot change on reopen":
+    writeFile(c.workspace/"source", "after")
+    let proof = c.verifyCandidate(j, "verified", oracle)
+    discard checked(repo, ["update-ref", target, base])
+    check not c.publishCandidate(j, proof).published
+    check checked(repo, ["rev-parse", target]) == base
+    expect ValueError:
+      discard reopenCandidate(repo, base, root/"work", @["source", ".gitignore"], publishRef=target)
+
+  test "mutation during verification invalidates proof":
+    let proof = c.verifyCandidate(j, "mutating", proc(dir: string): bool =
+      writeFile(dir/"source", "mutated")
+      true)
+    check not proof.passed
+
+  test "ignored files, unrelated changes, Git mode and file types are refused":
+    let work = c.workspace
+    writeFile(work/"unexpected.build", "x")
+    check not c.verifyCandidate(j, "ignored", proc(dir:string):bool = true).passed
+    removeFile(work/"unexpected.build")
+    createDir(work/"empty")
+    check not c.verifyCandidate(j, "empty directory", proc(dir:string):bool = true).passed
+    removeDir(work/"empty")
+    writeFile(work/".gitignore", "")
+    check not c.verifyCandidate(j, "outside", proc(dir:string):bool = true).passed
+    writeFile(work/".gitignore", "*.build\n")
+    when defined(posix):
+      inclFilePermissions(work/"source", {fpUserExec})
+      check not c.verifyCandidate(j, "mode", proc(dir:string):bool = true).passed
+      exclFilePermissions(work/"source", {fpUserExec})
+      createSymlink(repo/"source", work/"added")
+      check not c.verifyCandidate(j, "symlink", proc(dir:string):bool = true).passed
+      removeFile(work/"added")
+    removeFile(work/"source")
+    check not c.verifyCandidate(j, "forbidden removal", proc(dir:string):bool = true).passed
+    check readFile(repo/"source") == "before"
+
+  test "changed destination commit blocks publication; arbitrary refs forbidden":
+    writeFile(c.workspace/"source", "after")
+    let green = c.verifyCandidate(j, "application", oracle)
+    discard checked(repo, ["-c", "user.name=test", "-c", "user.email=test@example.invalid",
+      "commit", "--quiet", "--allow-empty", "-m", "drift"])
+    check not c.publishCandidate(j, green).published
+    check checked(repo, ["status", "--porcelain"]).len == 0
+    expect ValueError:
+      discard prepareCandidate(repo, base, root/"other", @["source"], publishRef="refs/heads/main")
+
+  test "recovery after process death before or after create never replays an effect":
+    storage.close()
+    writeFile(c.workspace/"source", "after")
+    for phase in ["before", "after"]:
+      let dir = if phase == "before": root else: root/"another"
+      if phase == "after":
+        let newBase = init(dir/"repo")
+        let other = create(dir, newBase)
+        writeFile(other.workspace/"source", "after")
+      let wait = runSubprocessArgv(getAppFilename(), ["crash", dir, phase], timeoutMs=60_000)
+      checkpoint(wait.output)
+      check wait.exitCode == (if phase == "before": 81 else: 82)
+      let resumedStorage = newFileStorageBackend(dir/"storage", "trial")
+      let recovered = recoverJournal("trial", resumedStorage)
+      let dirBase = checked(dir/"repo", ["rev-parse", "HEAD"])
+      let resumed = reopen(dir, dirBase)
+      let receipt = resumed.recoverPublication(recovered)
+      check receipt.published == (phase == "after")
+      check receipt.reconciliationRequired == (phase == "before")
+      let retry = resumed.publishCandidate(recovered, CandidateVerification())
+      check retry.published == receipt.published
+      check retry.reconciliationRequired == receipt.reconciliationRequired
+      var started = 0
+      for ev in recovered.events:
+        if ev.kind == jekToolStarted: inc started
+      check started == 1
+      check (runGit(dir/"repo", ["show-ref", "--verify", target]).exitCode == 0) == receipt.published
+      resumedStorage.close()
