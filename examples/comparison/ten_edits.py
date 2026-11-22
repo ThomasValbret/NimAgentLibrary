@@ -14,6 +14,8 @@ from campaign import git
 HERE = Path(__file__).resolve().parent
 MODELS = {
     "local": ("qwen2.5-coder:7b", 0, 0, 0),
+    "qwen35": ("qwen3.5:4b", 0, 0, 0),
+    "ministral": ("ministral-3:3b-instruct-2512-q4_K_M", 0, 0, 0),
     "gemma": ("gemma4:e2b", 0, 0, 0),
     "gpt41": ("gpt-4.1-2025-04-14", 1_050_000, 2_000_000, 8_000_000),
     "luna": ("gpt-5.6-luna", 220_000, 500_000, 1_800_000),
@@ -66,8 +68,39 @@ def cpu_quota():
     maximum, period = (group / "cpu.max").read_text().split()
     if maximum == "max" or not 0 < 4 * int(maximum) <= int(period):
         raise RuntimeError("Ollama must be limited to at most one quarter of one CPU before local inference")
+    mem = {line.split(":")[0]:int(line.split()[1])*1024 for line in
+           Path("/proc/meminfo").read_text().splitlines() if line.startswith(("MemTotal:", "MemAvailable:"))}
+    memory_max = (group / "memory.max").read_text().strip()
+    if memory_max == "max" or int(memory_max) > mem["MemTotal"] * 4 // 5:
+        raise RuntimeError("Ollama must have a test memory limit within 80% of host RAM")
+    if mem["MemAvailable"] < mem["MemTotal"] // 5:
+        raise RuntimeError("Host available RAM has fallen below 20%")
     return {"quota":int(maximum),"period":int(period),"usage":(group/"cpu.stat").read_text(),
-            "monotonicNs":time.monotonic_ns()}
+            "monotonicNs":time.monotonic_ns(),"available":mem["MemAvailable"],"total":mem["MemTotal"],
+            "memoryMax":int(memory_max),"serviceBytes":int((group/"memory.current").read_text())}
+
+
+def run_local(command, receipt):
+    first = cpu_quota()
+    low, high = first["available"], first["serviceBytes"]
+    with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL) as process:
+        try:
+            while process.poll() is None:
+                sample = cpu_quota()
+                low = min(low, sample["available"])
+                high = max(high, sample["serviceBytes"])
+                try:
+                    process.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    pass
+        except BaseException:
+            process.terminate()
+            process.wait()
+            raise
+    last = cpu_quota()
+    receipt.write_text(json.dumps(dict(first=first,last=last,minAvailable=min(low,last["available"]),
+        maxServiceBytes=max(high,last["serviceBytes"]))))
+    return process.returncode
 
 
 def main():
@@ -141,15 +174,14 @@ def main():
         for strategy in order:
             if (job["name"],strategy) in previous:
                 continue
-            if not budget:
-                quota_before=cpu_quota()
+            command = [str(args.worker.resolve()),str(settings),str(d),strategy,str(HERE/"rolling_budget.py")]
             start=time.monotonic()
-            result=subprocess.run([str(args.worker.resolve()),str(settings),str(d),strategy,str(HERE/"rolling_budget.py")],
-                                  input=secret,text=True,stdout=subprocess.DEVNULL,check=False)
-            if result.returncode:
-                raise RuntimeError(f"{d.name} {strategy}: worker exit {result.returncode}")
-            if not budget:
-                (d/(strategy+".cpu.json")).write_text(json.dumps([quota_before,cpu_quota()]))
+            if budget:
+                rc=subprocess.run(command,input=secret,text=True,stdout=subprocess.DEVNULL).returncode
+            else:
+                rc=run_local(command,d/(strategy+".resources.json"))
+            if rc:
+                raise RuntimeError(f"{d.name} {strategy}: worker exit {rc}")
             row=json.loads((d/(strategy+".json")).read_text())
             print(d.name,strategy,row["verified"],row["providerPosts"],round(time.monotonic()-start,1),flush=True)
             if budget:
