@@ -141,12 +141,16 @@ when isMainModule:
           row["publicCheck"] = %*{"finalOperation":finalPublicOperation,"finalExit":(if finalPublicCode < 0: newJNull() else: %finalPublicCode),"initialRevision":initial,"redRevision":sequence.red,"edited":sequence.edited,"greenRevision":sequence.green,"finalRevision":revision()}
         row["oracleOperation"] = %hiddenOperation
         row["oracleExit"] = if testCode < 0: newJNull() else: %testCode
-        if not fileExists(checks) or stopReason == "oracle_unavailable":
+        if testCode < 0 or not fileExists(checks) or stopReason == "oracle_unavailable":
           measured["verified"] = newJNull()
         if live and measured["reportedTokenDelta"].kind == JNull and stopReason.len == 0:
           stopReason = "usage_unknown"
         if measured["execution"]{"runStatus"}.getStr != $rsCompleted and stopReason.len == 0:
           stopReason = "run_interrupted"
+        let publication = measured{"candidate","publication"}
+        if publication != nil and publication.kind == JObject and not publication{"published"}.getBool:
+          stopReason = if publication{"reconciliationRequired"}.getBool:
+            "publication_requires_reconciliation" else: "publication_refused"
         row["status"] = %(if stopReason.len > 0: stopReason else: "finished")
       let label = if cfg["variants"][0]["strategy"] == cfg["variants"][1]["strategy"]:
         "arm-" & $arm else: $strategy
