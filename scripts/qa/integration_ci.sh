@@ -16,6 +16,7 @@ if [[ ${1:-} != --inside ]]; then
 FROM python:3.11-slim-bookworm@sha256:a83ba18aef0f865b1a4a611c2cf460fe446f2795673bbb9fe43be570439e3b39 AS python
 FROM nimlang/nim@sha256:e35e49da9bb8a5d4562f9c4f8afc1945c9cdeb525b2a9b3e76431d0556ac0c8f
 COPY --from=python /usr/local /usr/local
+COPY --from=python /usr/lib/x86_64-linux-gnu/libsqlite3.so.0* /usr/lib/x86_64-linux-gnu/
 DOCKERFILE
   )
   exec docker run --rm --read-only --network none --user 65534:65534 --cap-drop ALL \
@@ -49,6 +50,7 @@ step whitespace git diff --check 7a5ae5c635845b37931811fc179fb4ba4f42df7d HEAD
 step legal git diff --exit-code 7a5ae5c635845b37931811fc179fb4ba4f42df7d HEAD -- LICENSE docs/legal
 step metadata grep -Ex 'license[[:space:]]*=[[:space:]]*"Proprietary"' nimagent.nimble
 printf '[]\n' >"$NIMBLE_DIR/packages_official.json"
+step sqlite python3 -c 'import sqlite3; print(sqlite3.sqlite_version)'
 step exhaustive nimble --useSystemNim --offline -y test
 step a1 bash scripts/qa/ci_external.sh --inside
 if [[ -f scripts/qa/a2_ci.sh ]]; then
