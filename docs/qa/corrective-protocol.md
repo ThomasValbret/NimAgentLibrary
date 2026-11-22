@@ -105,3 +105,16 @@ catalogue fixture, controlled revision-checked writes, mixed denials and
 pending-effect tests evaluate deterministic mechanics. A held-out live model
 comparison would be required to evaluate whether targeted feedback improves
 business success or lowers provider spend.
+
+For the installed-consumer no-op test, copy
+`tests/accept_edit_verdict.nim` and `examples/composition/corrective_editor.nim`
+outside the SDK checkout. Supply a disposable Git repository with a committed
+`sample.txt` containing `ready` followed by LF. Run with the installed package.
+
+```sh
+nim c -r -d:nimagentProfile=offline "--nimblePath:$NIMBLE_DIR/pkgs2" accept_edit_verdict.nim "$seed"
+```
+
+Three independent agents submit the same exact replacement. The external
+verifier confirms the desired state, clears the reviewed no-op for a new
+proposal, or reports an unverifiable objective, depending on the host criterion.
