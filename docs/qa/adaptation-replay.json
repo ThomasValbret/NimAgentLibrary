@@ -5,13 +5,13 @@
   "realPosts": 0,
   "modes": {
     "pmFixed": {
-      "replaySha256": "3871b04f06166b7575a0ee6021b914402b8b3db2a4b298abc949bde964dea510",
+      "replaySha256": "fadff59fc6b05ed2739db44f90c5277239ac0e571d57ca21cd07f4ce91fa1b02",
       "oraclePass": {
         "trials": 28,
         "recordedRepliesConsumed": 106,
         "editRequests": 44,
-        "elapsedMedianMs": 191.44,
-        "controllerCpuMedianMs": 25.69,
+        "elapsedMedianMs": 155.08,
+        "controllerCpuMedianMs": 23.57,
         "schemaBytes": 214252,
         "estimatedPromptTokens": 104809
       },
@@ -19,8 +19,8 @@
         "trials": 92,
         "recordedRepliesConsumed": 343,
         "editRequests": 170,
-        "elapsedMedianMs": 153.16,
-        "controllerCpuMedianMs": 27.18,
+        "elapsedMedianMs": 150.64,
+        "controllerCpuMedianMs": 22.72,
         "schemaBytes": 642636,
         "estimatedPromptTokens": 340967
       },
@@ -37,16 +37,22 @@
       },
       "modelResponseToIntervention": null,
       "modelLatency": null,
-      "peakRss": null
+      "wholeWorkerResources": {
+        "elapsedSeconds": 37.79,
+        "userSeconds": 5.76,
+        "systemSeconds": 11.39,
+        "maxRssKiB": 21760,
+        "exit": 0
+      }
     },
     "pmModel": {
-      "replaySha256": "7f0752992e0bed2eff63d0cb8e1c1212606d837e45d93f6a8783891676f929c1",
+      "replaySha256": "536721d5f8f914ed12d515bb02bdb1afa5f2fbae4a250db1602e7a90cac24663",
       "oraclePass": {
         "trials": 28,
         "recordedRepliesConsumed": 106,
         "editRequests": 44,
-        "elapsedMedianMs": 185.64,
-        "controllerCpuMedianMs": 27.34,
+        "elapsedMedianMs": 164.63,
+        "controllerCpuMedianMs": 28.64,
         "schemaBytes": 214252,
         "estimatedPromptTokens": 125055
       },
@@ -54,8 +60,8 @@
         "trials": 92,
         "recordedRepliesConsumed": 343,
         "editRequests": 170,
-        "elapsedMedianMs": 175.26,
-        "controllerCpuMedianMs": 28.65,
+        "elapsedMedianMs": 181.11,
+        "controllerCpuMedianMs": 29.69,
         "schemaBytes": 642636,
         "estimatedPromptTokens": 407435
       },
@@ -72,16 +78,22 @@
       },
       "modelResponseToIntervention": null,
       "modelLatency": null,
-      "peakRss": null
+      "wholeWorkerResources": {
+        "elapsedSeconds": 45.3,
+        "userSeconds": 6.28,
+        "systemSeconds": 13.05,
+        "maxRssKiB": 21632,
+        "exit": 0
+      }
     },
     "pmModelTask": {
-      "replaySha256": "16e51bcd20a4882ff8d58e1768985ea7aa03dc2b1ef0918abf1f684c4c8f069d",
+      "replaySha256": "c500f01eaa30432042f27ba211ec61aa2e6e6351eb685c4fa55b6b8f7feb4469",
       "oraclePass": {
         "trials": 28,
         "recordedRepliesConsumed": 106,
         "editRequests": 44,
-        "elapsedMedianMs": 200.91,
-        "controllerCpuMedianMs": 29.56,
+        "elapsedMedianMs": 235.44,
+        "controllerCpuMedianMs": 31.74,
         "schemaBytes": 214252,
         "estimatedPromptTokens": 125055
       },
@@ -89,8 +101,8 @@
         "trials": 92,
         "recordedRepliesConsumed": 343,
         "editRequests": 170,
-        "elapsedMedianMs": 182.4,
-        "controllerCpuMedianMs": 31.83,
+        "elapsedMedianMs": 176.15,
+        "controllerCpuMedianMs": 28.52,
         "schemaBytes": 642636,
         "estimatedPromptTokens": 407435
       },
@@ -107,16 +119,22 @@
       },
       "modelResponseToIntervention": null,
       "modelLatency": null,
-      "peakRss": null
+      "wholeWorkerResources": {
+        "elapsedSeconds": 49.36,
+        "userSeconds": 6.63,
+        "systemSeconds": 13.21,
+        "maxRssKiB": 21632,
+        "exit": 0
+      }
     },
     "pmReactive": {
-      "replaySha256": "686097ff46d457b9ea1df1cc2c16093033deb0326e6a21cea68290374c7999b1",
+      "replaySha256": "04b14f00616c5c2a92b79e00c150dc56945e5d181dd5a210c05060bf6cc9e0aa",
       "oraclePass": {
         "trials": 26,
         "recordedRepliesConsumed": 94,
         "editRequests": 36,
-        "elapsedMedianMs": 194.4,
-        "controllerCpuMedianMs": 29.41,
+        "elapsedMedianMs": 205.97,
+        "controllerCpuMedianMs": 29.83,
         "schemaBytes": 192388,
         "estimatedPromptTokens": 109719
       },
@@ -124,8 +142,8 @@
         "trials": 94,
         "recordedRepliesConsumed": 314,
         "editRequests": 144,
-        "elapsedMedianMs": 151.92,
-        "controllerCpuMedianMs": 25.3,
+        "elapsedMedianMs": 165.64,
+        "controllerCpuMedianMs": 26.51,
         "schemaBytes": 633076,
         "estimatedPromptTokens": 381364
       },
@@ -147,7 +165,13 @@
       },
       "modelResponseToIntervention": null,
       "modelLatency": null,
-      "peakRss": null
+      "wholeWorkerResources": {
+        "elapsedSeconds": 49.96,
+        "userSeconds": 6.6,
+        "systemSeconds": 13.48,
+        "maxRssKiB": 21120,
+        "exit": 0
+      }
     }
   }
 }

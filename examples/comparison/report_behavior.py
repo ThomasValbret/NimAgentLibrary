@@ -46,7 +46,12 @@ def summarize(audit, replay, source_sha):
             outcomeChanged=[r["trial"] for r in rows if r["verified"] != trials[r["trial"]]["verified"]],
             replayBoundaries=dict(Counter(r["replayBoundary"] for r in rows if "replayBoundary" in r)),
             runCodes=dict(Counter(r["execution"].get("runCode") or "completed" for r in rows)),
-            modelResponseToIntervention=None, modelLatency=None, peakRss=None)
+            modelResponseToIntervention=None, modelLatency=None)
+        resources = replay / (mode + ".resources.json")
+        measurement = json.loads(resources.read_bytes()) if resources.exists() else None
+        if measurement is not None and measurement["exit"] != 0:
+            raise ValueError(f"Incomplete measured replay for {mode}")
+        result["modes"][mode]["wholeWorkerResources"] = measurement
     return result
 
 

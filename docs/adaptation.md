@@ -23,7 +23,7 @@ Register the application tool first. Omitting requiredAction permits a normal
 text answer. A required action denotes technical progress. An application
 verifier or goal procedure determines business attainment. Host task facts may
 describe required citations, risk, duration, files, regions, operation or
-verification. The provenance of a heuristic stays visible. For editing:
+verification. The provenance of a heuristic stays visible. An editing consumer can bind the workspace directly.
 
 ```nim
 import nimagent
@@ -126,7 +126,7 @@ and behavior in the same comparison.
 
 For a focused external acceptance test, install this checkout with Nimble into
 an isolated package directory. Copy tests/accept_behavior_switch.nim outside
-the source tree and run it there with the installed package on Nimble's path:
+the source tree and run it there with the installed package on Nimble's path.
 
 ```sh
 git init -q seed
