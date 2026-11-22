@@ -6,7 +6,7 @@ work=$(realpath "${1:?provide the CI work directory printed by integration_ci.sh
 sha=$(git rev-parse HEAD)
 [[ -z $(git status --porcelain) ]]
 [[ $(head -1 "$work/integration-receipt/summary") == "$sha" ]]
-[[ $(git -C "$work/source" rev-parse HEAD) == "$sha" ]]
+[[ $(git -c safe.directory="$work/source" -C "$work/source" rev-parse HEAD) == "$sha" ]]
 out=$(mktemp -d "${TMPDIR:-/tmp}/nimagent-pilot-host.XXXXXXXX")
 echo "Host receipts: $out"
 mkdir -m 700 "$out/home"
