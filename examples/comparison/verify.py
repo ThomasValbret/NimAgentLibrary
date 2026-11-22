@@ -49,8 +49,6 @@ def confined(gateway, receipts, mounts, argv, data=b""):
         if run.returncode != 0:
             raise RuntimeError("SDK confinement gateway unavailable")
         record = json.loads(run.stdout)
-        if record["status"] != "applied" or type(record["exitCode"]) is not int:
-            raise RuntimeError("Verifier infrastructure: " + str(record.get("reason","unavailable")))
         return record
 
 
@@ -68,7 +66,9 @@ def verify(workspace, spec, gateway, receipts, evidence=None):
         run = confined(gateway, receipts, [(workspace,"/src"),(adapter,"/driver.nim")],
                        ["sh","-ec",'nim c --nimcache:/tmp/cache --out:/tmp/program --path:/src /driver.nim </dev/null >&2 && exec /tmp/program'], data)
         if evidence is not None:
-            evidence["operationId"] = run["operationId"]
+            evidence["operationId"] = run.get("operationId","")
+        if run["status"] != "applied" or type(run["exitCode"]) is not int:
+            return 2
         if run["timedOut"] or run["outputLimitExceeded"]:
             return 2
         if run["exitCode"] != 0:
@@ -82,7 +82,7 @@ def verify(workspace, spec, gateway, receipts, evidence=None):
 def preflight(gateway, receipts):
     run = confined(gateway, receipts, [],
                    ["sh","-ec",'test -z "${NIMAGENT_PREFLIGHT_HOST_ONLY:-}" && nim --version'])
-    if run["exitCode"] or "Version 2.4.0 [" not in run["output"]:
+    if run["status"] != "applied" or run["exitCode"] != 0 or "Version 2.4.0 [" not in run["output"]:
         raise RuntimeError("Pinned verifier toolchain or environment isolation unavailable")
     spec = {"module":"example","functions":{"square":["int"]},
             "cases":[{"op":"square","args":[7],"expected":49},{"op":"square","args":[3],"expected":9}]}

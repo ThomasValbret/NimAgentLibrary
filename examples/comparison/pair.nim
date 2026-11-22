@@ -110,16 +110,18 @@ when isMainModule:
           if before.len == 0: return false
           if job["publicCheck"].getBool:
             let publicRun = runSubprocessArgv("python3", oracleArgs, workingDir = workspace,
-              timeoutMs = 80_000, maxOutputBytes = 4096)
+              timeoutMs = 80_000, separateOutput = true, maxOutputBytes = 4096)
             finalPublicCode = publicRun.exitCode
-            if finalPublicCode in [0,1]: finalPublicOperation = parseJson(publicRun.output){"operationId"}.getStr
+            if not publicRun.launchFailed and not publicRun.timedOut and publicRun.stdout.len > 0:
+              finalPublicOperation = parseJson(publicRun.stdout){"operationId"}.getStr
             if finalPublicCode notin [0,1] or publicRun.launchFailed or publicRun.timedOut:
               stopReason = "oracle_unavailable"
               return false
           let observed = runSubprocessArgv("python3", oracleArgs & @["--checks", checks],
-            workingDir = workspace, timeoutMs = 80_000, maxOutputBytes = 4096)
+            workingDir = workspace, timeoutMs = 80_000, separateOutput = true, maxOutputBytes = 4096)
           testCode = observed.exitCode
-          if testCode in [0,1]: hiddenOperation = parseJson(observed.output){"operationId"}.getStr
+          if not observed.launchFailed and not observed.timedOut and observed.stdout.len > 0:
+            hiddenOperation = parseJson(observed.stdout){"operationId"}.getStr
           if observed.launchFailed or observed.timedOut or testCode notin [0,1]:
             stopReason = "oracle_unavailable"
             return false
