@@ -43,11 +43,12 @@ for strategy in EditStrategy:
         proposal["patch"] = %("diff --git a/example.txt b/example.txt\n--- a/example.txt\n+++ b/example.txt\n@@ -1,3 +1,3 @@\n one\n-" & originalLine & "\n+" & next & "\n three\n")
       of esHashline:
         proposal["edits"] = %*[{"op":"replace","first":anchor,"last":anchor,"text":next & "\n"}]
-        if enriched and turn == 0:
+        if turn == 0:
           let bad = proposal.copy
           bad["edits"][0]["first"] = %"2:00000000"
           let denied = call(WorkEditToolName,bad)
-          doAssert denied["code"].getStr == "invalid_anchor" and denied["diagnostic"]["candidates"].len == 3
+          doAssert denied["code"].getStr == "invalid_anchor"
+          if enriched: doAssert denied["diagnostic"]["candidates"].len == 3
           doAssert readFile(root / path) == original
       let output = call(WorkEditToolName,proposal)
       doAssert output{"applied"}.getBool,$output

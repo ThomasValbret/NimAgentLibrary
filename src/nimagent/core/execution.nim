@@ -806,7 +806,7 @@ proc runDirectResult*(
       actionId = infActId,
       manifestId = built.manifest.manifestId,
       message = "Direct inference step 1",
-      attributes = %*{"schemaBytes": (if preparedToolsSchema == nil: 0 else: ($preparedToolsSchema).len)}
+      attributes = %*{"estimatedPromptTokens":built.manifest.estimatedPromptTokens,"schemaBytes": (if preparedToolsSchema == nil: 0 else: ($preparedToolsSchema).len)}
     )
 
   var response: Message
@@ -1048,7 +1048,7 @@ proc runReActLoopResult*(
         manifestId = built.manifest.manifestId,
         message = "ReAct inference step " & $steps,
         attributes = inferenceWireAttrs(agent, %*{"providerSend": providerSends,
-          "schemaBytes": (if toolsSchema == nil: 0 else: ($toolsSchema).len)})
+          "estimatedPromptTokens":built.manifest.estimatedPromptTokens,"schemaBytes": (if toolsSchema == nil: 0 else: ($toolsSchema).len)})
       )
 
     var response: Message

@@ -3,6 +3,7 @@
 import std/[json, os, strutils, tempfiles, times, monotimes]
 import ../nimagent
 import ./worktools
+import ./candidate
 import ./workspace/fingerprint
 import ./utils/provider_send_registry
 
@@ -17,6 +18,8 @@ type
 
   ComparisonTrial* = ref object
     workspace*, directory*, objective*, baseCommit*: string
+    candidate*: CandidateWorkspace
+    publish: bool
     strategy*: EditStrategy
     agent*: Agent
 
@@ -39,13 +42,22 @@ proc newComparison*(repo, objective: string, modifiableFiles: seq[string],
     objective: objective, files: modifiableFiles, commands: commands, provider: provider,
     steps: maxSteps, sends: maxSends, posts: maxPosts, toolCalls: maxToolCalls)
 
-proc prepareTrial*(comparison: Comparison, strategy: EditStrategy, parent: string): ComparisonTrial =
+proc prepareTrial*(comparison: Comparison, strategy: EditStrategy, parent: string,
+    limits = defaultWorkToolLimits(), candidateWorkspace = false, publishVerified = false): ComparisonTrial =
   createDir(parent)
   let directory = createTempDir("trial-", "", absolutePath(parent))
   let workspace = directory / "workspace"
-  discard checkedGit(directory, ["clone", "--quiet", "--local", "--no-hardlinks",
-    "--no-checkout", "--", comparison.repo, workspace])
-  discard checkedGit(workspace, ["checkout", "--quiet", "--detach", comparison.base])
+  var candidate: CandidateWorkspace
+  if publishVerified and not candidateWorkspace:
+    raise newException(ValueError, "Publication requires a candidate workspace")
+  if candidateWorkspace:
+    let target = if publishVerified: "refs/nimagent/candidates/" & directory.lastPathPart else: ""
+    candidate = prepareCandidate(comparison.repo, comparison.base, workspace, comparison.files,
+      publishRef = target, requiredChecks = @["comparison oracle"])
+  else:
+    discard checkedGit(directory, ["clone", "--quiet", "--local", "--no-hardlinks",
+      "--no-checkout", "--", comparison.repo, workspace])
+    discard checkedGit(workspace, ["checkout", "--quiet", "--detach", comparison.base])
   let storage = newFileStorageBackend(directory / "storage", directory.lastPathPart)
   try:
     let session = newSession(storage = storage)
@@ -62,10 +74,10 @@ proc prepareTrial*(comparison: Comparison, strategy: EditStrategy, parent: strin
     let agent = newAgent(provider, offline = provider == nil, session = session, storage = storage,
       config = config, tools = newWorkTools(workspace, session, comparison.files,
         commands = comparison.commands, stateDir = directory / "work-state",
-        editor = newWorkEditor(strategy)))
+        limits = limits, editor = newWorkEditor(strategy)))
     agent.allowedRuntimeConfigs = {}
     agent.ensureProviderSendRegistry()
-    result = ComparisonTrial(workspace: workspace, directory: directory, agent: agent,
+    result = ComparisonTrial(candidate: candidate, publish: publishVerified, workspace: workspace, directory: directory, agent: agent,
       baseCommit: comparison.base, objective: comparison.objective, strategy: strategy)
   except:
     storage.close()
@@ -102,7 +114,8 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
   let cpuSeconds = cpuTime() - cpu
   let elapsedNs = (getMonoTime() - start).inNanoseconds
   var counts = newJObject()
-  var proposalBytes = 0
+  var proposalBytes, editRequests, readRequests: int
+  var promptEstimates = newJArray()
   var schemaBytesByInference = newJArray()
   var reportedCalls, reportedTokens: int
   for idx in firstEvent ..< agent.journal.events.len:
@@ -110,19 +123,40 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
     let key = $event.kind
     counts[key] = %(counts{key}.getInt + 1)
     if event.kind == jekInferenceStarted:
+      let estimate = event.attributes{"estimatedPromptTokens"}
+      promptEstimates.add(if estimate == nil: newJNull() else: estimate)
       let size = event.attributes{"schemaBytes"}
       schemaBytesByInference.add(if size == nil: newJNull() else: size)
     if event.kind == jekInferenceCompleted and event.usage.isReported:
       inc reportedCalls
       reportedTokens += event.usage.totalTokens
     if event.kind == jekToolRequested and event.attributes{"toolName"}.getStr == WorkEditToolName:
+      inc editRequests
       proposalBytes += event.attributes{"arguments"}.getStr.len
+    if event.kind == jekToolRequested and event.attributes{"toolName"}.getStr == WorkReadToolName:
+      inc readRequests
   let sendCount = agent.session.providerSends.reservedCount - sends
   let postCount = agent.session.providerPosts.reservedCount - posts
   let cost = if sendCount == 0 and postCount == 0 and agent.provider == nil: %0 else: newJNull()
+  var verified: bool
+  var candidateResult = newJNull()
+  if trial.candidate == nil:
+    verified = verify(trial.workspace)
+  else:
+    let proof = trial.candidate.verifyCandidate(agent.journal,"comparison oracle",verify)
+    verified = proof.passed
+    candidateResult = %*{"revision":proof.revision,"verificationEvent":proof.eventId,
+      "reason":proof.reason,"publication":newJNull()}
+    let executionComplete = exercise != nil or execution{"runStatus"}.getStr == $rsCompleted
+    if verified and trial.publish and executionComplete and agent.journal.indeterminateActions.len == 0:
+      let publication = trial.candidate.publishCandidate(agent.journal,proof)
+      candidateResult["publication"] = %*{"published":publication.published,
+        "commit":publication.commit,"actionId":publication.actionId,
+        "reason":publication.reason,"reconciliationRequired":publication.reconciliationRequired}
   result = %*{"base":trial.baseCommit, "strategy": $trial.strategy, "objective":trial.objective,
     "session":agent.session.sessionId, "events":counts, "execution":execution,
-    "verified":verify(trial.workspace), "elapsedNs":elapsedNs, "processCpuSeconds":cpuSeconds,
+    "candidate":candidateResult,"verified":verified,"readRequests":readRequests,"editRequests":editRequests,
+    "estimatedPromptTokensByInference":promptEstimates, "elapsedNs":elapsedNs, "processCpuSeconds":cpuSeconds,
     "allocations":allocations, "proposalBytes":proposalBytes, "providerSends":sendCount,
     "providerPosts":postCount,"providerCost":cost,"schemaBytes":registeredSchemaBytes,
     "schemaBytesByInference":schemaBytesByInference, "usageReportedCalls":reportedCalls,
