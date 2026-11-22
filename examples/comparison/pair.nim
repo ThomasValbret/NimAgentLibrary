@@ -70,6 +70,7 @@ when isMainModule:
       let checks = pair / "checks.json"
       var stopReason = ""
       var testCode, finalPublicCode = -1
+      var finalPublicOperation, hiddenOperation: string
       let mandate = WorkspaceMandate(repoPath: trial.workspace, worktreePath: trial.workspace,
         baseCommit: trial.baseCommit, modifiableFiles: files)
       proc revision(root = trial.workspace): string =
@@ -111,12 +112,14 @@ when isMainModule:
             let publicRun = runSubprocessArgv("python3", oracleArgs, workingDir = workspace,
               timeoutMs = 80_000, maxOutputBytes = 4096)
             finalPublicCode = publicRun.exitCode
+            if finalPublicCode in [0,1]: finalPublicOperation = parseJson(publicRun.output){"operationId"}.getStr
             if finalPublicCode notin [0,1] or publicRun.launchFailed or publicRun.timedOut:
               stopReason = "oracle_unavailable"
               return false
           let observed = runSubprocessArgv("python3", oracleArgs & @["--checks", checks],
             workingDir = workspace, timeoutMs = 80_000, maxOutputBytes = 4096)
           testCode = observed.exitCode
+          if testCode in [0,1]: hiddenOperation = parseJson(observed.output){"operationId"}.getStr
           if observed.launchFailed or observed.timedOut or testCode notin [0,1]:
             stopReason = "oracle_unavailable"
             return false
@@ -135,7 +138,8 @@ when isMainModule:
         else:
           row["knownUsage"] = newJNull()
         if job["publicCheck"].getBool:
-          row["publicCheck"] = %*{"finalExit":(if finalPublicCode < 0: newJNull() else: %finalPublicCode),"initialRevision":initial,"redRevision":sequence.red,"edited":sequence.edited,"greenRevision":sequence.green,"finalRevision":revision()}
+          row["publicCheck"] = %*{"finalOperation":finalPublicOperation,"finalExit":(if finalPublicCode < 0: newJNull() else: %finalPublicCode),"initialRevision":initial,"redRevision":sequence.red,"edited":sequence.edited,"greenRevision":sequence.green,"finalRevision":revision()}
+        row["oracleOperation"] = %hiddenOperation
         row["oracleExit"] = if testCode < 0: newJNull() else: %testCode
         if not fileExists(checks) or stopReason == "oracle_unavailable":
           measured["verified"] = newJNull()

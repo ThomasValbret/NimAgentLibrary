@@ -54,7 +54,7 @@ def confined(gateway, receipts, mounts, argv, data=b""):
         return record
 
 
-def verify(workspace, spec, gateway, receipts):
+def verify(workspace, spec, gateway, receipts, evidence=None):
     workspace = Path(workspace).resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="nimagent-oracle-") as directory:
         adapter = Path(directory) / "driver.nim"
@@ -67,6 +67,8 @@ def verify(workspace, spec, gateway, receipts):
         adapter.chmod(0o644)
         run = confined(gateway, receipts, [(workspace,"/src"),(adapter,"/driver.nim")],
                        ["sh","-ec",'nim c --nimcache:/tmp/cache --out:/tmp/program --path:/src /driver.nim </dev/null >&2 && exec /tmp/program'], data)
+        if evidence is not None:
+            evidence["operationId"] = run["operationId"]
         if run["timedOut"] or run["outputLimitExceeded"]:
             return 2
         if run["exitCode"] != 0:
@@ -105,15 +107,17 @@ if __name__ == "__main__":
     parser.add_argument("--gateway", type=Path, required=True)
     parser.add_argument("--receipts", type=Path, required=True)
     args = parser.parse_args()
+    evidence = {}
     try:
         if args.preflight:
             os.environ["NIMAGENT_PREFLIGHT_HOST_ONLY"] = "synthetic-control"
             rc = preflight(args.gateway,args.receipts)
         else:
             rc = verify(Path.cwd(), json.loads(args.checks.read_text()) if args.checks else None,
-                        args.gateway,args.receipts)
+                        args.gateway,args.receipts,evidence)
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         print(str(error)[:512],file=sys.stderr)
         rc = 2
-    print(("Test passed", "Test failed", "Oracle unavailable")[rc], flush=True)
+    evidence["status"] = ("passed","failed","unavailable")[rc]
+    print(json.dumps(evidence),flush=True)
     raise SystemExit(rc)

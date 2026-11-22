@@ -18,6 +18,7 @@ type
 
   ComparisonTrial* = ref object
     workspace*, directory*, objective*, baseCommit*: string
+    preparationNs*: int64
     candidate*: CandidateWorkspace
     publish: bool
     strategy*: EditStrategy
@@ -44,6 +45,7 @@ proc newComparison*(repo, objective: string, modifiableFiles: seq[string],
 
 proc prepareTrial*(comparison: Comparison, strategy: EditStrategy, parent: string,
     limits = defaultWorkToolLimits(), candidateWorkspace = false, publishVerified = false): ComparisonTrial =
+  let started = getMonoTime()
   createDir(parent)
   let directory = createTempDir("trial-", "", absolutePath(parent))
   let workspace = directory / "workspace"
@@ -77,7 +79,7 @@ proc prepareTrial*(comparison: Comparison, strategy: EditStrategy, parent: strin
         limits = limits, editor = newWorkEditor(strategy)))
     agent.allowedRuntimeConfigs = {}
     agent.ensureProviderSendRegistry()
-    result = ComparisonTrial(candidate: candidate, publish: publishVerified, workspace: workspace, directory: directory, agent: agent,
+    result = ComparisonTrial(preparationNs:(getMonoTime()-started).inNanoseconds, candidate: candidate, publish: publishVerified, workspace: workspace, directory: directory, agent: agent,
       baseCommit: comparison.base, objective: comparison.objective, strategy: strategy)
   except:
     storage.close()
@@ -144,12 +146,17 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
   let completeUsage = reportedCalls > 0 and reportedCalls == sendCount and
     reportedCalls == schemaBytesByInference.len and postCount <= reportedCalls
   let cost = if noProviderActivity and agent.provider == nil: %0 else: newJNull()
+  let verifyStart = getMonoTime()
+  var verifyNs: int64
+  var publicationNs = newJNull()
   var verified: bool
   var candidateResult = newJNull()
   if trial.candidate == nil:
     verified = verify(trial.workspace)
+    verifyNs = (getMonoTime()-verifyStart).inNanoseconds
   else:
     let proof = trial.candidate.verifyCandidate(agent.journal,"comparison oracle",verify)
+    verifyNs = (getMonoTime()-verifyStart).inNanoseconds
     verified = proof.passed
     candidateResult = %*{"revision":proof.revision,"verificationEvent":proof.eventId,
       "reason":proof.reason,"publication":newJNull()}
@@ -163,13 +170,16 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
       if withheld.len > 0:
         candidateResult["publicationSkipReason"] = %withheld
       else:
+        let publicationStart = getMonoTime()
         let publication = trial.candidate.publishCandidate(agent.journal, proof)
+        publicationNs = %(getMonoTime()-publicationStart).inNanoseconds
         candidateResult["publication"] = %*{"published":publication.published,
           "commit":publication.commit,"actionId":publication.actionId,
           "reason":publication.reason,"reconciliationRequired":publication.reconciliationRequired}
   result = %*{"base":trial.baseCommit, "strategy": $trial.strategy, "objective":trial.objective,
     "session":agent.session.sessionId, "events":counts, "execution":execution,
     "candidate":candidateResult,"verified":verified,"readRequests":readRequests,"editRequests":editRequests,
+    "preparationNs":trial.preparationNs,"verificationNs":verifyNs,"publicationNs":publicationNs,
     "estimatedPromptTokensByInference":promptEstimates, "elapsedNs":elapsedNs, "processCpuSeconds":cpuSeconds,
     "allocations":allocations, "proposalBytes":proposalBytes, "providerSends":sendCount,
     "providerPosts":postCount,"providerCost":cost,"schemaBytes":registeredSchemaBytes,

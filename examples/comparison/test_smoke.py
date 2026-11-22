@@ -28,6 +28,11 @@ def main(worker, directory):
         assert measured["providerPosts"] == 0 and measured["editRequests"] == 1, row
         assert row["publicCheck"]["redRevision"] == row["publicCheck"]["initialRevision"]
         assert row["publicCheck"]["greenRevision"] == row["publicCheck"]["finalRevision"]
+        for operation in (row["oracleOperation"],row["publicCheck"]["finalOperation"]):
+            receipt = json.loads((base / ("verifier-" + str(row["arm"])) /
+                                 (operation + ".result.json")).read_text())
+            assert receipt["status"] == "applied" and receipt["cleanupConfirmed"] and receipt["elapsedMs"] > 0
+        assert min(measured[k] for k in ("preparationNs","publicationNs","verificationNs")) > 0
         publication = measured["candidate"]["publication"]
         assert publication["published"] and not publication["reconciliationRequired"]
         published = subprocess.check_output(["git","-C",str(base / "seed"),"show",

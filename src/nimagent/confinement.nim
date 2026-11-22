@@ -2,7 +2,7 @@
 ## and images are immutable. This module never pulls one or consults secrets.
 import std/[json, os, strutils, sets, sysrand, base64, unicode]
 when defined(linux):
-  import std/[posix, strtabs]
+  import std/[posix, strtabs, monotimes, times]
   import ./workspace/fingerprint
 
 type
@@ -22,6 +22,7 @@ type
     status*: ConfinementStatus
     stages*: seq[ConfinementStatus]
     operationId*, reason*, output*, stderr*: string
+    elapsedMs*: int64
     exitCode*: int  ## -1 when a complete candidate exit was not observed.
     timedOut*, outputLimitExceeded*, oomKilled*, cleanupConfirmed*: bool
 
@@ -91,7 +92,7 @@ proc resultJson*(r: ConfinedResult): JsonNode =
   proc text(s: string): JsonNode =
     if s.validateUtf8 == -1: %s else: newJNull()
   result = %*{"status": $r.status, "stages": r.stages, "operationId": r.operationId,
-    "reason": r.reason, "timedOut": r.timedOut, "outputLimitExceeded": r.outputLimitExceeded,
+    "reason": r.reason, "elapsedMs": r.elapsedMs, "timedOut": r.timedOut, "outputLimitExceeded": r.outputLimitExceeded,
     "oomKilled": r.oomKilled, "cleanupConfirmed": r.cleanupConfirmed, "output": text(r.output), "stderr": text(r.stderr),
     "outputB64": encode(r.output), "stderrB64": encode(r.stderr)}
   result["exitCode"] = if r.exitCode < 0: newJNull() else: %r.exitCode
@@ -143,7 +144,8 @@ exec /usr/bin/timeout --signal=KILL "$deadline" /usr/bin/env -i PATH="$PATH" "$@
     if id.len != 64 or not id.allCharsInSet({'0'..'9','a'..'f'}): return false
     invoke(@["rm","-fv",id]).exitCode == 0
 
-  proc saveReceipt(dir, phase: string, r: ConfinedResult) =
+  proc saveReceipt(policy: ConfinedPolicy, phase: string, r: ConfinedResult) =
+    let dir = policy.receiptDir
     if dir.len == 0: return
     if not dirExists(dir) or expandFilename(dir) != dir:
       raise newException(ValueError,"receipt directory must be existing and canonical")
@@ -152,7 +154,10 @@ exec /usr/bin/timeout --signal=KILL "$deadline" /usr/bin/env -i PATH="$PATH" "$@
     if fd < 0: raiseOSError(osLastError())
     try:
       let data = $(%*{"operationId": r.operationId, "phase": phase, "status": $r.status,
-        "reason": r.reason, "exitCode": r.exitCode, "timedOut": r.timedOut,
+        "image":policy.image,"network":policy.network,"timeoutMs":policy.timeoutMs,
+        "memoryBytes":policy.memoryBytes,"cpuMillis":policy.cpuMillis,"pids":policy.pids,
+        "maxOutputBytes":policy.maxOutputBytes,"elapsedMs":r.elapsedMs,
+        "reason": r.reason, "exitCode": (if r.exitCode < 0: newJNull() else: %r.exitCode), "timedOut": r.timedOut,
         "outputLimitExceeded": r.outputLimitExceeded, "oomKilled": r.oomKilled, "cleanupConfirmed": r.cleanupConfirmed})
       var offset = 0
       while offset < data.len:
@@ -184,6 +189,7 @@ exec /usr/bin/timeout --signal=KILL "$deadline" /usr/bin/env -i PATH="$PATH" "$@
 
   proc execute(policy: ConfinedPolicy, argv: openArray[string], input: string,
                r: var ConfinedResult) =
+    let started = getMonoTime()
     for mount in policy.mounts: checkSource(mount)
     let image = invoke(@["image","inspect","--format","{{json .Config.Volumes}}", policy.image])
     if image.exitCode != 0 or strutils.strip(image.stdout) notin ["null", "{}"]:
@@ -213,7 +219,7 @@ exec /usr/bin/timeout --signal=KILL "$deadline" /usr/bin/env -i PATH="$PATH" "$@
       $policy.pids,network,strutils.strip(marker),$(2 + (policy.timeoutMs+999) div 1000)]
     args.add policy.environment
     args.add argv
-    saveReceipt(policy.receiptDir,"intent",r)
+    saveReceipt(policy,"intent",r)
     try:
       let created = invoke(args)
       if created.exitCode != 0 or strutils.strip(created.stderr).len > 0:
@@ -254,7 +260,8 @@ exec /usr/bin/timeout --signal=KILL "$deadline" /usr/bin/env -i PATH="$PATH" "$@
       if not r.cleanupConfirmed:
         r.exitCode = -1
         r.setStage(csFailed,"container cleanup requires reconciliation")
-      saveReceipt(policy.receiptDir,"result",r)
+      r.elapsedMs = (getMonoTime()-started).inMilliseconds
+      saveReceipt(policy,"result",r)
 
 proc runConfined*(policy: ConfinedPolicy, argv: openArray[string], stdinData = ""): ConfinedResult =
   result.exitCode = -1
