@@ -88,6 +88,9 @@ proc close*(trial: ComparisonTrial) = trial.agent.storage.close()
 proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExercise = nil): JsonNode =
   ## Measures execution only. Oracle runs after measurement and reads the workspace.
   ## A caller may substitute a deterministic exercise for the normal agent run.
+  ## Publication requires complete provider usage and a completed SDK run, or a
+  ## local exercise with no provider activity. A withheld publication leaves
+  ## the independent file verdict intact and reports publicationSkipReason.
   if verify == nil: raise newException(ValueError, "An independent verifier is required")
   let agent = trial.agent
   let firstEvent = agent.journal.events.len
@@ -137,7 +140,10 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
       inc readRequests
   let sendCount = agent.session.providerSends.reservedCount - sends
   let postCount = agent.session.providerPosts.reservedCount - posts
-  let cost = if sendCount == 0 and postCount == 0 and agent.provider == nil: %0 else: newJNull()
+  let noProviderActivity = sendCount == 0 and postCount == 0 and schemaBytesByInference.len == 0
+  let completeUsage = reportedCalls > 0 and reportedCalls == sendCount and
+    reportedCalls == schemaBytesByInference.len and postCount <= reportedCalls
+  let cost = if noProviderActivity and agent.provider == nil: %0 else: newJNull()
   var verified: bool
   var candidateResult = newJNull()
   if trial.candidate == nil:
@@ -147,12 +153,20 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
     verified = proof.passed
     candidateResult = %*{"revision":proof.revision,"verificationEvent":proof.eventId,
       "reason":proof.reason,"publication":newJNull()}
-    let executionComplete = exercise != nil or execution{"runStatus"}.getStr == $rsCompleted
-    if verified and trial.publish and executionComplete and agent.journal.indeterminateActions.len == 0:
-      let publication = trial.candidate.publishCandidate(agent.journal,proof)
-      candidateResult["publication"] = %*{"published":publication.published,
-        "commit":publication.commit,"actionId":publication.actionId,
-        "reason":publication.reason,"reconciliationRequired":publication.reconciliationRequired}
+    if verified and trial.publish:
+      let withheld =
+        if agent.journal.indeterminateActions.len > 0: "unresolved_action"
+        elif exercise == nil and execution{"runStatus"}.getStr != $rsCompleted: "run_interrupted"
+        elif not noProviderActivity and not completeUsage: "usage_unknown"
+        elif exercise != nil and not noProviderActivity: "unverified_exercise_completion"
+        else: ""
+      if withheld.len > 0:
+        candidateResult["publicationSkipReason"] = %withheld
+      else:
+        let publication = trial.candidate.publishCandidate(agent.journal, proof)
+        candidateResult["publication"] = %*{"published":publication.published,
+          "commit":publication.commit,"actionId":publication.actionId,
+          "reason":publication.reason,"reconciliationRequired":publication.reconciliationRequired}
   result = %*{"base":trial.baseCommit, "strategy": $trial.strategy, "objective":trial.objective,
     "session":agent.session.sessionId, "events":counts, "execution":execution,
     "candidate":candidateResult,"verified":verified,"readRequests":readRequests,"editRequests":editRequests,
@@ -160,7 +174,7 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
     "allocations":allocations, "proposalBytes":proposalBytes, "providerSends":sendCount,
     "providerPosts":postCount,"providerCost":cost,"schemaBytes":registeredSchemaBytes,
     "schemaBytesByInference":schemaBytesByInference, "usageReportedCalls":reportedCalls,
-    "reportedTokenDelta":(if reportedCalls > 0 and reportedCalls == sendCount and reportedCalls == schemaBytesByInference.len: %reportedTokens else: newJNull()),
+    "reportedTokenDelta":(if completeUsage: %reportedTokens else: newJNull()),
     "provider": (if agent.provider == nil: "offline" else: agent.provider.providerKind()),
     "model": (if agent.provider == nil: "" else: agent.provider.resolvedModel())}
 
