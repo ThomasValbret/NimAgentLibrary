@@ -47,7 +47,9 @@ proc hashlineText*(text: string, edits: JsonNode, limit: int): string =
     try: n = parseInt(anchor[0..<colon])
     except ValueError: raise newException(InvalidEdit, "Invalid anchor number")
     if n <= 0 or n >= starts.len:
-      raise newException(InvalidEdit, "Anchor outside file")
+      var error = newException(InvalidEdit, "Anchor outside file")
+      error.line = clamp(n,1,starts.len-1)
+      raise error
     var stop = starts[n]
     if stop > 0 and text[stop-1] == '\n': dec stop
     if anchor != lineAnchor(n, text[starts[n-1]..<stop]):

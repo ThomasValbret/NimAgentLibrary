@@ -77,7 +77,12 @@ when isMainModule:
           if name in [WorkEditToolName, WorkCommandToolName]:
             let value = parseJson(output)
             if name == WorkEditToolName: sequence.recordEdit(value)
-            elif value{"commandId"}.getStr == "check": sequence.recordCheck(value)
+            elif value{"commandId"}.getStr == "check":
+              sequence.recordCheck(value)
+              if value{"exitCode"}.getInt(-1) notin [0,1] or
+                  value{"status"}.getStr notin ["ok","failed"]:
+                stopReason = "oracle_unavailable"
+                agent.runCancellation.requestCancellation()
       trial.agent.runCancellation = newRunCancellation()
       trial.agent.hooks.afterInference = proc(agent: Agent, message: Message): Future[void] {.async.} =
         if live and not message.usage.isReported:

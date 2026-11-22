@@ -66,7 +66,9 @@ def verify(workspace, spec, gateway, receipts):
         adapter.chmod(0o644)
         run = confined(gateway, receipts, [(workspace,"/src"),(adapter,"/driver.nim")],
                        ["sh","-ec",'nim c --nimcache:/tmp/cache --out:/tmp/program --path:/src /driver.nim </dev/null >&2 && exec /tmp/program'], data)
-        if run["timedOut"] or run["outputLimitExceeded"] or run["exitCode"] != 0:
+        if run["timedOut"] or run["outputLimitExceeded"]:
+            return 2
+        if run["exitCode"] != 0:
             return 1
         stdout = run["stdout"].encode()
         if spec is None:
