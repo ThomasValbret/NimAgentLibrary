@@ -13,6 +13,7 @@ import std/[os, strtabs, strutils, json, options]
 when defined(posix):
   import std/posix
 import ../storage/backend
+import ../runtime/errors
 import ./types
 import ./fingerprint
 
@@ -206,51 +207,55 @@ proc executeApprovedCommand*(
           ") before launching command '" & cmd.commandId & "'."
         )
 
-    let subRes = runSubprocessArgv(
-      executable = cmd.executable,
-      args = cmd.args,
-      workingDir = wdRes.dir,
-      stdinData = "",
-      env = sanitizedEnv,
-      usePath = true,
-      timeoutMs = cmd.timeoutMs,
-      sandbox = SubprocessSandboxOptions(
-        enforceSandboxLimits: true,
-        umaskOctal: 0o077,
-        disableCoreDump: true,
-        maxOpenFiles: 256,
-        noNewPrivs: true
-      ),
-      separateOutput = separateOutput,
-      maxOutputBytes = maxOutputBytes
-    )
+    try:
+      let subRes = runSubprocessArgv(
+        executable = cmd.executable,
+        args = cmd.args,
+        workingDir = wdRes.dir,
+        stdinData = "",
+        env = sanitizedEnv,
+        usePath = true,
+        timeoutMs = cmd.timeoutMs,
+        sandbox = SubprocessSandboxOptions(
+          enforceSandboxLimits: true,
+          umaskOctal: 0o077,
+          disableCoreDump: true,
+          maxOpenFiles: 256,
+          noNewPrivs: true
+        ),
+        separateOutput = separateOutput,
+        maxOutputBytes = maxOutputBytes
+      )
 
-    let postSnap = computeWorktreeSnapshot(mandate)
-    let immutable =
-      postSnap.status == preSnap.status and
-      postSnap.sourceFingerprint == preSnap.sourceFingerprint
+      let postSnap = computeWorktreeSnapshot(mandate)
+      let immutable =
+        postSnap.status == preSnap.status and
+        postSnap.sourceFingerprint == preSnap.sourceFingerprint
 
-    result = CommandExecutionOutcome(
-      commandId: cmd.commandId,
-      commandDigest: digest,
-      executable: cmd.executable,
-      args: cmd.args,
-      workingDir: wdRes.dir,
-      exitCode: subRes.exitCode,
-      timedOut: subRes.timedOut,
-      launchFailed: subRes.launchFailed,
-      launchError: subRes.launchError,
-      durationMs: subRes.durationMs,
-      combinedOutput: subRes.output,
-      stdout: subRes.stdout,
-      stderr: subRes.stderr,
-      stdoutBytes: subRes.stdoutBytes,
-      stderrBytes: subRes.stderrBytes,
-      outputLimitExceeded: subRes.outputLimitExceeded,
-      preSourceFingerprint: preSnap.sourceFingerprint,
-      postSourceFingerprint: postSnap.sourceFingerprint,
-      worktreeExclusiveVerified: immutable,
-      isolatedHome: sanitizedEnv["HOME"],
-      sandboxLimitsApplied: subRes.sandboxLimitsApplied
-    )
-    appendCommandInvocationLog(mandate, result, clock)
+      result = CommandExecutionOutcome(
+        commandId: cmd.commandId,
+        commandDigest: digest,
+        executable: cmd.executable,
+        args: cmd.args,
+        workingDir: wdRes.dir,
+        exitCode: subRes.exitCode,
+        timedOut: subRes.timedOut,
+        launchFailed: subRes.launchFailed,
+        launchError: subRes.launchError,
+        durationMs: subRes.durationMs,
+        combinedOutput: subRes.output,
+        stdout: subRes.stdout,
+        stderr: subRes.stderr,
+        stdoutBytes: subRes.stdoutBytes,
+        stderrBytes: subRes.stderrBytes,
+        outputLimitExceeded: subRes.outputLimitExceeded,
+        preSourceFingerprint: preSnap.sourceFingerprint,
+        postSourceFingerprint: postSnap.sourceFingerprint,
+        worktreeExclusiveVerified: immutable,
+        isolatedHome: sanitizedEnv["HOME"],
+        sandboxLimitsApplied: subRes.sandboxLimitsApplied
+      )
+      appendCommandInvocationLog(mandate, result, clock)
+    except CatchableError as error:
+      raise newException(ToolOutcomeUnknownError,
+        "Cannot establish completed command " & cmd.commandId & ": " & error.msg)

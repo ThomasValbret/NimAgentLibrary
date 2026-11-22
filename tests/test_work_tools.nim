@@ -290,6 +290,19 @@ suite "Host editing strategy selection":
     let retry = waitFor owner.dispatchToolCall(edit, "", "retry")
     check retry.state == asDenied and readFile(repo / "sample.txt") == "once\n"
 
+  test "a command with a missing audit receipt cannot run twice":
+    let stateDir = root / "unwritten-audit"
+    let marker = root / "command-count"
+    let owner = newAgent(offline = true)
+    owner.bindWorkTools(repo, @["sample.txt"], commands = @[approvedCommand("mark", "python3",
+      @["-c", "import sys; open(sys.argv[1], 'a').write('x')", marker])], stateDir = stateDir)
+    createDir(stateDir / "build" / "audit" / "command_invocations.jsonl")
+    let call = ToolCall(id: "mark", name: WorkCommandToolName, arguments: "{\"commandId\":\"mark\"}")
+    expect ToolOutcomeUnknownError: discard waitFor owner.dispatchToolCall(call, "", "audit")
+    check readFile(marker) == "x" and owner.journal.indeterminateActions.len == 1
+    let retry = waitFor owner.dispatchToolCall(call, "", "audit-retry")
+    check retry.state == asDenied and readFile(marker) == "x"
+
 type EditingConversation = ref object of LLMProvider
   hashline: bool
   reads, writes: int
