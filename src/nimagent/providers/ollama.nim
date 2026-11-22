@@ -228,6 +228,13 @@ proc syncOllamaOptions(provider: OllamaProvider) =
   if provider.numCtx <= 0:
     provider.numCtx = DEFAULT_OLLAMA_NUM_CTX
 
+method behaviorSettings*(provider: OllamaProvider): JsonNode =
+  result = procCall behaviorSettings(LLMProvider(provider))
+  result["temperature"] = %provider.temperature
+  result["context"] = %provider.numCtx
+  result["threads"] = %provider.numThreads
+  result["retries"] = %max(0,provider.maxRetries - 1)
+
 proc ollamaAuthHeaders(provider: OllamaProvider): seq[(string, string)] =
   result = @[("Content-Type", "application/json")]
   if provider.apiKey.len > 0:

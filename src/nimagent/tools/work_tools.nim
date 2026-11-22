@@ -55,6 +55,8 @@ type
 
 proc newWorkEditor*(strategy = esExact): WorkEditor = WorkEditor(strategy: strategy)
 
+proc activeStrategy*(editor: WorkEditor): EditStrategy = editor.strategy
+
 proc requireIdleEditor*(agent: Agent) =
   if agent == nil or agent.session == nil or agent.session.advancingGoal or agent.session.isSessionRunBusy:
     raise newException(ValueError, "Working tools require an idle agent")

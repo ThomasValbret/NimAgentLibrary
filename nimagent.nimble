@@ -40,6 +40,7 @@ task test, "Run all unit and integration tests":
     "test_providers_protocol",
     "test_agent",
     "test_react",
+    "test_adaptation",
     "test_run_result",
     "test_sdk_simple_api",
     "test_sdk_convergence",

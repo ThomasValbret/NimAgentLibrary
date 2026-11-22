@@ -210,3 +210,7 @@ réparation, le correctif ciblé du schéma de recherche et le résultat réserv
 arrêté avant toute mutation parce que le modèle a cité un label documentaire
 erroné. Aucun taux de réussite de raisonnement ne mélange des révisions de
 paquet.
+
+La politique optionnelle de sélection et de feedback est accessible depuis
+`nimagent/adaptation`. Le pont vers l'éditeur est un import distinct.
+[Contrat, reprise et exemple consommateur](adaptation.md)

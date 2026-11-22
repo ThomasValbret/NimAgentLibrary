@@ -21,6 +21,7 @@ type
     preparationNs*: int64
     candidate*: CandidateWorkspace
     publish: bool
+    editor*: WorkEditor
     strategy*: EditStrategy
     agent*: Agent
 
@@ -73,13 +74,14 @@ proc prepareTrial*(comparison: Comparison, strategy: EditStrategy, parent: strin
     let provider = if comparison.provider == nil: nil else: comparison.provider()
     if comparison.provider != nil and provider == nil:
       raise newException(ValueError, "Provider factory returned nil")
+    let editor = newWorkEditor(strategy)
     let agent = newAgent(provider, offline = provider == nil, session = session, storage = storage,
       config = config, tools = newWorkTools(workspace, session, comparison.files,
         commands = comparison.commands, stateDir = directory / "work-state",
-        limits = limits, editor = newWorkEditor(strategy)))
+        limits = limits, editor = editor))
     agent.allowedRuntimeConfigs = {}
     agent.ensureProviderSendRegistry()
-    result = ComparisonTrial(preparationNs:(getMonoTime()-started).inNanoseconds, candidate: candidate, publish: publishVerified, workspace: workspace, directory: directory, agent: agent,
+    result = ComparisonTrial(editor: editor, preparationNs:(getMonoTime()-started).inNanoseconds, candidate: candidate, publish: publishVerified, workspace: workspace, directory: directory, agent: agent,
       baseCommit: comparison.base, objective: comparison.objective, strategy: strategy)
   except:
     storage.close()
@@ -188,7 +190,7 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
         candidateResult["publication"] = %*{"published":publication.published,
           "commit":publication.commit,"actionId":publication.actionId,
           "reason":publication.reason,"reconciliationRequired":publication.reconciliationRequired}
-  result = %*{"base":trial.baseCommit, "strategy": $trial.strategy, "objective":trial.objective,
+  result = %*{"base":trial.baseCommit, "strategy": $trial.editor.activeStrategy, "objective":trial.objective,
     "session":agent.session.sessionId, "events":counts, "execution":execution,
     "candidate":candidateResult,"verified":verified,"readRequests":readRequests,"editRequests":editRequests,
     "messageContentBytesByInference":contentBytes,"repeatReadRequests":repeatReadRequests,

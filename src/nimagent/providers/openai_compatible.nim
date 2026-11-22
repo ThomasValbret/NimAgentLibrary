@@ -630,16 +630,21 @@ method getAvailableModels*(provider: OpenAIProvider): Future[seq[string]] {.asyn
   except Exception:
     return @[]
 
+method behaviorSettings*(provider: OpenAIProvider): JsonNode =
+  result = procCall behaviorSettings(LLMProvider(provider))
+  result["standardTier"] = %provider.standardServiceTier
+
 method knownContextTokens*(provider: OpenAIProvider): int =
   let m = provider.model.toLowerAscii()
   if m.contains("gpt-4.1") or m.contains("o3") or m.contains("o4"): return 200_000
   if m.contains("gpt-4o") or m.contains("gpt-4-turbo") or m.contains("o1"): return 128_000
   if m.contains("gpt-4"): return 8192
   if m.contains("gpt-3.5-turbo"): return 16384
-  return 8192
+  return 0
 
 method getMaxContextTokens*(provider: OpenAIProvider): Future[int] {.async.} =
-  return provider.knownContextTokens()
+  let capacity = provider.knownContextTokens()
+  return (if capacity > 0: capacity else: 8192) # Legacy operational budget.
 
 method supportsVision*(provider: OpenAIProvider): bool =
   let m = provider.model.toLowerAscii()

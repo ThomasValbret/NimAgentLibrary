@@ -43,6 +43,8 @@ when NimAgentWithWorkspace:
 
 export session, builder, journal
 
+const BehaviorFact* = "_nimagent.behaviorContract"
+
 type
   RuntimeMode* = enum
     rtOneShot      ## Single task execution then exit (default)
@@ -79,7 +81,20 @@ type
     onError*: proc(agent: Agent, error: ref Exception): Future[void] {.closure.}
     onCycleEnd*: proc(agent: Agent, step: int, response: string): Future[void] {.closure.}
 
+  TurnObservation* = object
+    call*: ToolCall
+    actionId*, output*: string
+    state*: ActionState
+    error*: ErrorKind
+  TurnAdvice* = object
+    suspension*, reminder*: string
+  BehaviorBinding* = ref object
+    context*: proc(agent: Agent, request: var DecisionContextRequest) {.closure.}
+    presenting*: proc(agent: Agent, runId: string, schema: JsonNode) {.closure.}
+    afterTurn*: proc(agent: Agent, runId: string, actions: seq[TurnObservation]): TurnAdvice {.closure.}
+
   Agent* = ref object
+    behavior*: BehaviorBinding ## Optional policy on the existing ReAct and context paths.
     name*: string
     config*: AgentConfig
     runtimeMode*: RuntimeMode

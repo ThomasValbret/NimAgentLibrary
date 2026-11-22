@@ -685,7 +685,10 @@ proc advanceGoal*(
       message: "Strategy revision limit reached", goal: g)
 
   agent.session.advancingGoal = true
-  defer: agent.session.advancingGoal = false
+  agent.session.advancingGoalId = goalId
+  defer:
+    agent.session.advancingGoalId = ""
+    agent.session.advancingGoal = false
   for id, item in board.goals.mpairs: item.active = id == goalId
   board.activeGoalId = goalId
   bindRequestedGoalToSession(agent, g)

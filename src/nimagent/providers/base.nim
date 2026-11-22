@@ -171,6 +171,14 @@ method generateStream*(
     )
   return await provider.generateStream(messages, onChunk, toolsSchema, forceJson)
 
+method behaviorSettings*(provider: LLMProvider): JsonNode {.base.} =
+  ## Local reproducibility inputs. Excludes credentials, headers and budget registries.
+  let opts = provider.options
+  %*{"temperature": opts.temperature, "maxTokens": opts.maxTokens, "topP":opts.topP,
+     "stop": opts.stop, "timeoutMs":opts.timeoutMs, "retries":opts.maxRetries,
+     "reasoning":opts.reasoningEffort, "completionLimit":opts.useMaxCompletionTokens,
+     "schemaName":opts.schemaName, "schema":(if opts.responseSchema == nil: newJNull() else: opts.responseSchema)}
+
 method modelSelectionId*(provider: LLMProvider): string {.base.} =
   ## Local opaque identity for the selected endpoint/model; empty means unknown.
   ""

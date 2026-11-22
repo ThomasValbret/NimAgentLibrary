@@ -279,11 +279,7 @@ proc eventToJson*(ev: JournalEvent): JsonNode =
     "kind": $ev.kind,
     "name": $ev.kind,
     "durationMs": ev.durationMs,
-    "usage": {
-      "promptTokens": ev.usage.promptTokens,
-      "completionTokens": ev.usage.completionTokens,
-      "totalTokens": ev.usage.totalTokens
-    },
+    "usage": usageToDiagnosticJson(ev.usage),
     "manifestId": ev.manifestId,
     "artifactId": ev.artifactId,
     "message": ev.message,
@@ -355,7 +351,10 @@ proc eventFromJson*(node: JsonNode): JournalEvent =
     usage = TokenUsage(
       promptTokens: u{"promptTokens"}.getInt(0),
       completionTokens: u{"completionTokens"}.getInt(0),
-      totalTokens: u{"totalTokens"}.getInt(0)
+      totalTokens: u{"totalTokens"}.getInt(0),
+      isReported: u{"isReported"}.getBool(),
+      cacheTokens: u{"cacheTokens"}.getInt(),
+      reasoningTokens: u{"reasoningTokens"}.getInt()
     )
   let rawKind =
     if node.hasKey("kind") and node["kind"].kind == JString: node["kind"].getStr("jekRunStarted")

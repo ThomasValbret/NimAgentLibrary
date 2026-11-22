@@ -58,6 +58,7 @@ type
     toolMessage*: Message
 
   ExecutedToolEntry = object
+    observation: TurnObservation
     rawMsg: Message
     projectedContent: string
     artifactId: string
@@ -193,6 +194,10 @@ proc dispatchToolCall*(
       durationMs: 0,
       toolMessage: toolMsg(errMsg, tc.id, tc.name)
     )
+
+  if agent.behavior != nil and decisionSource == "llm" and agent.lastContextManifest.isSome and
+      tc.name notin agent.lastContextManifest.get.selectedToolNames:
+    return denyTool("Tool outside the active decision context", ekSecurity)
 
   var argsNode = newJObject()
   if tc.arguments.strip().len > 0:
@@ -419,6 +424,8 @@ proc executeSingleToolCallInternal(
 ): Future[ExecutedToolEntry] {.async.} =
   let dispatched = await dispatchToolCall(agent, tc, userPrompt, runId, parentActionId, decisionSource = "llm")
   return ExecutedToolEntry(
+    observation: TurnObservation(call: tc, actionId: dispatched.actionId, output: dispatched.rawOutput,
+      state: dispatched.state, error: dispatched.errorKind),
     rawMsg: toolMsg(dispatched.rawOutput, tc.id, tc.name),
     projectedContent: dispatched.projectedOutput,
     artifactId: dispatched.artifactId
@@ -479,10 +486,14 @@ proc prepareBudgetedInferenceContext(
   let fullToolsSchema = if toolsSchema != nil: copy(toolsSchema) else: nil
   var selectedToolsSchema = fullToolsSchema
   var maxCtx = agent.config.maxContextTokens
+  if agent.behavior != nil and maxCtx <= 0 and agent.provider != nil:
+    maxCtx = await agent.provider.getMaxContextTokens()
   var contextRequest = none(DecisionContextRequest)
   var contextCfg = agent.config.contextBudget
-  if agent.contextRequestFactory != nil:
-    var request = agent.contextRequestFactory(agent)
+  if agent.contextRequestFactory != nil or agent.behavior != nil:
+    var request: DecisionContextRequest
+    if agent.contextRequestFactory != nil: request = agent.contextRequestFactory(agent)
+    if agent.behavior != nil: agent.behavior.context(agent, request)
     let (filteredTools, _, _) = filterToolsSchemaForDecision(fullToolsSchema, request.relevantToolNames)
     selectedToolsSchema = if filteredTools != nil: copy(filteredTools) else: nil
     if request.maxContextTokens > 0:
@@ -974,6 +985,9 @@ proc runReActLoopResult*(
   let reqOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                 else: makeAgentRequestOptions(agent)
   let forceJson = forceJsonOverride or agent.forceJson
+  if agent.behavior != nil and agent.journal.indeterminateActions.len > 0:
+    return suspendedRun("tool_outcome_unknown", "Reconcile the existing action before inference",
+      (if existingRunId.len > 0: existingRunId else: "run_0"))
   if agent.provider == nil:
     return failedRun(
       RunCodeProviderMissing,
@@ -1036,6 +1050,8 @@ proc runReActLoopResult*(
       )
       return finalizeRunResult(agent, sus, runStartMs, steps)
 
+    if agent.behavior != nil:
+      agent.behavior.presenting(agent, runId, toolsSchema)
     if agent.hooks.beforeInference != nil:
       let shouldContinue = await agent.hooks.beforeInference(agent, built.messages)
       if not shouldContinue:
@@ -1178,6 +1194,7 @@ proc runReActLoopResult*(
       )
       return finalizeRunResult(agent, part, runStartMs, steps)
 
+    var observations: seq[TurnObservation]
     if response.toolCalls.len > 0:
       discard agent.session.appendMessage(response)
 
@@ -1187,10 +1204,12 @@ proc runReActLoopResult*(
           pendingFutures.add(executeSingleToolCallInternal(agent, tc, prompt, runId, parentActionId = infActId))
         for fut in pendingFutures:
           let item = await fut
+          if agent.behavior != nil: observations.add(item.observation)
           discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId)
       else:
         for tc in response.toolCalls:
           let item = await executeSingleToolCallInternal(agent, tc, prompt, runId, parentActionId = infActId)
+          if agent.behavior != nil: observations.add(item.observation)
           discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId)
     else:
       discard agent.session.appendMessage(response)
@@ -1198,6 +1217,16 @@ proc runReActLoopResult*(
       isDone = true
 
     discard saveEndCheckpoint(agent, runId, steps)
+
+    if agent.behavior != nil:
+      let advice = agent.behavior.afterTurn(agent, runId, observations)
+      if advice.suspension.len > 0:
+        var stopped = suspendedRun(advice.suspension, "Host policy requires review",
+          runId, finalResponse, lastManifestId, runUsage)
+        return finalizeRunResult(agent, stopped, runStartMs, steps)
+      if advice.reminder.len > 0:
+        discard agent.session.appendMessage(userMsg(advice.reminder))
+        isDone = false
 
     if agent.hooks.onCycleEnd != nil:
       await agent.hooks.onCycleEnd(agent, steps, finalResponse)
@@ -1393,6 +1422,11 @@ proc executeResult*(
   hasRequestOptions: bool = false,
   sessionOwner: string = ""
 ): Future[RunResult] {.async.} =
+  if agent.behavior == nil and agent.session.getFact(BehaviorFact).len > 0:
+    return suspendedRun("behavior_reattach_required", "Reattach the host behavior policy", "run_0")
+  if agent.behavior != nil and mode != emReAct:
+    return blockedRun(runId = "run_0", code = "incompatible_behavior_mode",
+      message = "This behavior policy is qualified for non-streaming ReAct")
   let acquiredHere = sessionOwner.len == 0
   var lockOwner = sessionOwner
   var holdSession = false
