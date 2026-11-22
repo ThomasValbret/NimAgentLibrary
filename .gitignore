@@ -24,6 +24,7 @@ agent_memory.json
 *_vectors.json
 
 # Secrets & local environment
+/.keys
 .env
 .env.*
 .envkey
