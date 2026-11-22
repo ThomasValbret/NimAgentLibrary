@@ -26,6 +26,7 @@ type
     temperature*: float
     maxRetries*: int
     numCtx*: int
+    numThreads*: int ## Positive values limit native chat inference threads.
 
 const
   OLLAMA_CLOUD_URL* = "https://ollama.com/api"
@@ -137,12 +138,15 @@ proc buildOllamaChatRequestBody*(
   forceJson: bool = false,
   stream: bool = false,
   numCtx: int = DEFAULT_OLLAMA_NUM_CTX,
-  opts: GenerationOptions = defaultGenerationOptions()
+  opts: GenerationOptions = defaultGenerationOptions(),
+  numThreads = 0
 ): JsonNode =
   let effCtx = if numCtx > 0: numCtx else: DEFAULT_OLLAMA_NUM_CTX
   var ollamaOpts = %*{
     "num_ctx": effCtx
   }
+  if numThreads < 0: raise newException(ValueError, "numThreads must be nonnegative")
+  if numThreads > 0: ollamaOpts["num_thread"] = %numThreads
   if opts.temperature.isSome:
     ollamaOpts["temperature"] = %opts.temperature.get()
   if opts.maxTokens.isSome:
@@ -158,6 +162,9 @@ proc buildOllamaChatRequestBody*(
     "messages": buildOllamaMessages(messages),
     "options": ollamaOpts
   }
+
+  if opts.reasoningEffort == "none":
+    result["think"] = %false
 
   if opts.responseSchema != nil:
     result["format"] = opts.responseSchema
@@ -251,6 +258,7 @@ method generate*(
     forceJson = forceJson,
     stream = false,
     numCtx = provider.numCtx,
+    numThreads = provider.numThreads,
     opts = opts
   )
   let apiUrl = provider.resolveOllamaApiUrl("/api/chat")

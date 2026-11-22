@@ -14,6 +14,7 @@ from campaign import git
 HERE = Path(__file__).resolve().parent
 MODELS = {
     "local": ("qwen2.5-coder:7b", 0, 0, 0),
+    "local4": ("qwen3.5:4b", 0, 0, 0),
     "gpt41": ("gpt-4.1-2025-04-14", 1_050_000, 2_000_000, 8_000_000),
     "luna": ("gpt-5.6-luna", 220_000, 500_000, 1_800_000),
 }
@@ -60,15 +61,42 @@ def fixtures():
     return tasks
 
 
+def cpu_quota():
+    group = Path("/sys/fs/cgroup/system.slice/ollama.service")
+    maximum, period = (group / "cpu.max").read_text().split()
+    if maximum == "max" or not 0 < int(maximum) <= int(period):
+        raise RuntimeError("Ollama must be limited to at most one CPU before local inference")
+    return {"quota":int(maximum),"period":int(period),"usage":(group/"cpu.stat").read_text(),
+            "monotonicNs":time.monotonic_ns()}
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("variant",choices=MODELS)
     cli.add_argument("worker",type=Path)
     cli.add_argument("output",type=Path)
+    cli.add_argument("--remaining-from",type=Path,help="Continue untouched trials in a separate envelope, retaining prior holds")
     cli.add_argument("--secret-file",type=Path)
     cli.add_argument("--authorize-usd-micros",type=int,default=0)
     args=cli.parse_args()
     model, budget, input_rate, output_rate = MODELS[args.variant]
+    previous = set()
+    if args.remaining_from:
+        prior = args.remaining_from.resolve()
+        settings = json.loads((prior/"settings.json").read_text())
+        if settings["model"] != model or settings["budgetUsdMicros"] != budget or not budget:
+            raise ValueError("Expected the original envelope for this model")
+        previous_manifest = json.loads((prior/"manifest.json").read_text())
+        with sqlite3.connect(f"file:{prior}/budget.sqlite?mode=ro",uri=True) as db:
+            balance = db.execute("select coalesce(sum(coalesce(charged,reserved)),0) from attempts").fetchone()[0]
+            attempts = {row[0] for row in db.execute("select distinct trial from attempts")}
+        budget -= balance
+        for task in previous_manifest["tasks"]:
+            for arm in ("Patch","Hashline"):
+                identifier = task["name"] + "/es" + arm
+                receipt = prior/task["name"]/(arm+".json")
+                if identifier in attempts or (receipt.exists() and json.loads(receipt.read_text())["providerPosts"]):
+                    previous.add((task["name"],arm))
     if args.authorize_usd_micros != budget or bool(args.secret_file) != bool(budget):
         cli.error("Supply the exact hosted envelope and a private key only for hosted trials")
     os.umask(0o077)
@@ -103,17 +131,25 @@ def main():
         (d/"job.json").write_text(json.dumps(job))
         assert sha((seed/"settings.ini").read_bytes())!=job["after"] and sha(after)==job["after"]
         index.append(job)
+    if args.remaining_from and index != previous_manifest["tasks"]:
+        raise ValueError("Fixture changed since the original run")
     (root/"manifest.json").write_text(json.dumps(dict(tasks=index,workerHash=sha(args.worker.read_bytes()),
         runtimeLimits=dict(steps=6,sends=6,toolCalls=12,outputTokens=768)),indent=2))
     for n,job in enumerate(index):
         d=root/job["name"]
         order=["Patch","Hashline"] if n%2==0 else ["Hashline","Patch"]
         for strategy in order:
+            if (job["name"],strategy) in previous:
+                continue
+            if not budget:
+                quota_before=cpu_quota()
             start=time.monotonic()
             result=subprocess.run([str(args.worker.resolve()),str(settings),str(d),strategy,str(HERE/"rolling_budget.py")],
                                   input=secret,text=True,stdout=subprocess.DEVNULL,check=False)
             if result.returncode:
                 raise RuntimeError(f"{d.name} {strategy}: worker exit {result.returncode}")
+            if not budget:
+                (d/(strategy+".cpu.json")).write_text(json.dumps([quota_before,cpu_quota()]))
             row=json.loads((d/(strategy+".json")).read_text())
             print(d.name,strategy,row["verified"],row["providerPosts"],round(time.monotonic()-start,1),flush=True)
             if budget:
@@ -122,7 +158,7 @@ def main():
                         raise RuntimeError("Unresolved provider usage; campaign stopped")
                     if row["providerPosts"] and row['reportedTokenDelta'] is None:
                         raise RuntimeError("Incomplete provider usage")
-    print("Complete",len(index)*2,flush=True)
+    print("Complete",len(index)*2-len(previous),flush=True)
 
 
 if __name__=="__main__":

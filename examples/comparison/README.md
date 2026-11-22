@@ -102,3 +102,40 @@ conserve les réservations non résolues après une erreur ou un arrêt. Une
 réservation en attente bloque tout nouvel envoi sur cette enveloppe. Les
 redirections, retries, embeddings et le streaming sont exclus de ce profil.
 Le reçu de calcul ne remplace pas la facture du fournisseur.
+
+### Dix éditions avec historique vide
+
+`ten_edits.py` fige dix transformations de `settings.ini` avant la première
+inférence. Chaque couple tâche–stratégie démarre un processus, un agent, une
+session, un journal et un workspace candidat neufs. Le worker contrôle que
+la session contient zéro entrée, que le commit et l’empreinte initiale
+correspondent, puis compare les octets finaux à une empreinte conservée hors
+workspace. Les échanges restent disponibles à l’intérieur d’un même essai.
+L’ordre Patch/Hashline alterne. Les sorties sont conservées en mode privé.
+
+Compiler avec Nim 2.4.0, puis fournir un nouveau répertoire par campagne.
+
+```sh
+nim c -d:ssl --path:src -o:/tmp/edition_trial examples/comparison/edition_trial.nim
+python3 examples/comparison/ten_edits.py local4 /tmp/edition_trial /tmp/edits-qwen35
+```
+
+Le profil local Linux nécessite Ollama sur le loopback et un quota cgroup v2
+d’au plus un cœur sur `ollama.service`. Le worker demande également
+`num_thread=1` pour le chat natif. Le contrôleur vérifie le quota avant
+chaque essai et conserve les compteurs CPU avant et après. Le modèle 4B
+utilise `think=false`. Les fichiers sont des données inertes et le pilote
+ne publie aucune édition. Chaque essai permet six inférences, douze appels
+d’outil et au plus 768 tokens de sortie par inférence.
+
+Les variantes hébergées `gpt41` et `luna` exigent un chemin de clé privée et
+le montant exact de leur enveloppe en millionièmes de dollar. Le worker limite
+la requête JSON texte sérialisée à 24 576 octets et réserve 131 072 tokens
+d’entrée avec une marge pour la représentation des messages et des schémas.
+Cette marge est une hypothèse du banc et le fournisseur ne propose pas de
+plafond d’entrée opposable par requête Chat Completions. Un échec de règlement
+conserve la réservation. Le mode `--remaining-from` déduit toute réservation
+non résolue et exclut les essais qui ont pu envoyer une requête.
+
+Le verdict sur le fichier et le statut du runtime sont distincts. Un fichier
+peut être correct lorsque le nombre maximal d’inférences est atteint.

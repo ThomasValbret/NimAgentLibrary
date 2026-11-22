@@ -13,7 +13,7 @@ let billingScript = paramStr(4)
 let cfg = parseFile(configFile)
 let job = parseFile(dir / "job.json")
 let model = cfg["model"].getStr
-let local = model == "qwen2.5-coder:7b"
+let local = model in ["qwen2.5-coder:7b","qwen3.5:4b"]
 if not local and model notin ["gpt-4.1-2025-04-14","gpt-5.6-luna"]: quit("Unknown model", 64)
 let secret = stdin.readAll().strip()
 if local != (secret.len == 0): quit("Invalid provider credential selection", 64)
@@ -21,6 +21,8 @@ let factory: ProviderFactory = proc(): LLMProvider =
   if local:
     let p = newOllamaProvider(baseUrl="http://127.0.0.1:11434", model=model, temperature=0,
       numCtx=4096, lockProvider=true, lockModel=true)
+    if model == "qwen3.5:4b": p.options.reasoningEffort = "none"
+    p.numThreads = 1
     p.maxRetries = 0
     p.options.maxRetries = 0
     p.options.maxTokens = some(768)
@@ -45,7 +47,7 @@ let factory: ProviderFactory = proc(): LLMProvider =
       entry["tier"] = %response{"service_tier"}.getStr
       entry["responseId"] = %response{"id"}.getStr
       entry["usage"] = if response{"usage"} == nil: newJNull() else: response["usage"]
-    let op = runSubprocessArgv("python3", [billingScript,configFile],stdinData = $entry,timeoutMs=5000)
+    let op = runSubprocessArgv("python3", [billingScript,configFile],stdinData = $entry,timeoutMs=60_000)
     if op.exitCode != 0 or op.timedOut or op.launchFailed:
       raise newException(ValueError, "Campaign budget refused request or settlement")
   p

@@ -9,6 +9,18 @@ import ../src/nimagent/providers/[base, openai_compatible, ollama, lmstudio, lla
 
 suite "Provider Wire Protocols & SSE Parsing (Offline)":
 
+  test "Ollama CPU threads and disabled thinking are opt-in wire options":
+    let messages = @[userMsg("offline")]
+    let ordinary = buildOllamaChatRequestBody("test",messages)
+    check not ordinary.hasKey("think")
+    check not ordinary["options"].hasKey("num_thread")
+    var options = defaultGenerationOptions()
+    options.reasoningEffort = "none"
+    let capped = buildOllamaChatRequestBody("test",messages,opts=options,numThreads=1)
+    check capped["options"]["num_thread"].getInt == 1
+    check capped["think"].kind == JBool and not capped["think"].getBool
+    expect ValueError: discard buildOllamaChatRequestBody("test",messages,numThreads= -1)
+
   test "standard service tier is opt-in on the OpenAI wire":
     let messages = @[userMsg("hello")]
     check not buildOpenAIRequestBody("fixture", messages).hasKey("service_tier")
