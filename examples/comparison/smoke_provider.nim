@@ -1,0 +1,44 @@
+## A scripted fixture for the separate development task. Never uses a transport.
+import std/json
+import nimagent
+import nimagent/worktools
+
+type SmokeProvider* = ref object of LLMProvider
+  turn: int
+
+method providerKind*(p: SmokeProvider): string = "scripted-development"
+method generate*(p: SmokeProvider, messages: seq[Message], schema: JsonNode,
+    forceJson: bool, opts: GenerationOptions): Future[Message] {.async.} =
+  inc p.turn
+  var name: string
+  var args: JsonNode
+  case p.turn
+  of 1,4:
+    name = WorkCommandToolName
+    args = %*{"commandId":"check"}
+  of 2:
+    name = WorkReadToolName
+    args = %*{"path":"example.nim"}
+  of 3:
+    name = WorkEditToolName
+    var read: JsonNode
+    for m in messages:
+      if m.role == Role.Tool and m.toolName == WorkReadToolName: read = parseJson(m.content)
+    if read == nil: raise newException(ValueError,"Missing workRead observation")
+    args = %*{"path":"example.nim","expectedRevision":read["revision"]}
+    for entry in schema:
+      let fn = entry["function"]
+      if fn["name"].getStr != WorkEditToolName: continue
+      let fields = fn["parameters"]["properties"]
+      if fields.hasKey("edits"):
+        let anchor = read["anchors"][0]
+        args["edits"] = %*[{"op":"replace","first":anchor,"last":anchor,
+          "text":"func double*(x: int): int = x * 2\n"}]
+      elif fields.hasKey("patch"):
+        args["patch"] = %("diff --git a/example.nim b/example.nim\n--- a/example.nim\n+++ b/example.nim\n@@ -1 +1 @@\n-func double*(x: int): int = x\n+func double*(x: int): int = x * 2\n")
+      else:
+        args["oldText"] = %"int = x"
+        args["newText"] = %"int = x * 2"
+  else:
+    return assistantMsg("Development script finished.")
+  return assistantMsg("", @[ToolCall(id: "smoke-" & $p.turn,name:name,arguments: $args)])

@@ -19,7 +19,7 @@ def positive(config, key):
     return value
 
 
-def validate(c, pairs):
+def validate(c, pairs, *, authorize=True):
     reference = json.loads((ROOT / "config.example.json").read_text())
     if set(c) != set(reference):
         raise ValueError("Campaign configuration has missing or unknown fields")
@@ -34,9 +34,22 @@ def validate(c, pairs):
     directory, keyfile = Path(c["evidenceDir"]).resolve(), Path(c["secretFile"]).resolve()
     if keyfile == directory or directory in keyfile.parents:
         raise ValueError("Key must be outside the evidence directory")
+    arms = c["variants"]
+    if c["profile"] not in ("historical","integrated") or type(c["publishVerified"]) is not bool:
+        raise ValueError("Invalid trial profile")
+    if not isinstance(arms,list) or len(arms) != 2 or not all(
+            isinstance(a,dict) and set(a) == {"strategy","enriched"} and
+            a["strategy"] in ("Patch","Hashline","Exact") and type(a["enriched"]) is bool for a in arms):
+        raise ValueError("Two explicit editor variants required")
+    if sum(arms[0][k] != arms[1][k] for k in arms[0]) != 1:
+        raise ValueError("Change exactly one of strategy and feedback")
+    if c["profile"] == "historical" and (c["publishVerified"] or any(a["enriched"] for a in arms)):
+        raise ValueError("Historical profile requires minimal feedback without publication")
+    if type(c["budgetUsdMicros"]) is not int or c["budgetUsdMicros"] < 0:
+        raise ValueError("Invalid budget")
     for key in ("maxPostsPerTrial", "maxInferencesPerTrial", "maxSteps", "maxToolCalls",
                 "maxCompletionTokens", "modelContextTokens", "inputUsdMicrosPerMillion",
-                "outputUsdMicrosPerMillion", "budgetUsdMicros", "campaignSeconds", "requestSeconds"):
+                "outputUsdMicrosPerMillion", "campaignSeconds", "requestSeconds"):
         positive(c, key)
     if c["model"] != "gpt-5.4-mini-2026-03-17" or c["modelContextTokens"] != 400000:
         raise ValueError("Expected the qualified model snapshot and full context bound")
@@ -51,7 +64,7 @@ def validate(c, pairs):
     per_post = (c["modelContextTokens"] * c["inputUsdMicrosPerMillion"] +
                 c["maxCompletionTokens"] * c["outputUsdMicrosPerMillion"] + 999999) // 1000000
     bound = per_post * c["maxPostsPerTrial"] * 2 * pairs
-    if bound > c["budgetUsdMicros"]:
+    if authorize and bound > c["budgetUsdMicros"]:
         raise ValueError(f"Worst-case reservation requires {bound} USD millionths")
     return bound
 
@@ -65,20 +78,28 @@ def git(root, *args):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("mode", choices=["prepare", "run", "validate"])
+    cli.add_argument("mode", choices=["prepare", "run", "validate", "validate-prepare","smoke"])
     cli.add_argument("config", type=Path)
     cli.add_argument("worker", type=Path)
     cli.add_argument("--authorize-usd-micros", type=int)
     args = cli.parse_args()
-    fixture_bytes = TASKS.read_bytes()
+    fixture_bytes = ((ROOT / "development.json") if args.mode == "smoke" else TASKS).read_bytes()
     tasks = json.loads(fixture_bytes)
     cfg = json.loads(args.config.read_text())
-    bound = validate(cfg, len(tasks))
-    if args.mode == "validate":
+    bound = validate(cfg, len(tasks), authorize=args.mode not in ("prepare","validate-prepare","smoke"))
+    if args.mode in ("validate","validate-prepare"):
         return
     live = args.mode == "run"
     if live and args.authorize_usd_micros != cfg["budgetUsdMicros"]:
         raise ValueError("Owner authorization for this budget is required")
+    deadline = time.monotonic() + cfg["campaignSeconds"]
+    out = Path(cfg["evidenceDir"])
+    out.mkdir(mode=0o700, parents=True, exist_ok=False)
+    if live or args.mode == "smoke":
+        command = ["python3", str(ROOT / "verify.py"), "--preflight", "--gateway",
+                   str(args.worker.resolve().with_name("nimagent-confine")),
+                   "--receipts", str(out / "preflight")]
+        subprocess.run(command, check=True, timeout=min(310,cfg["campaignSeconds"]))
     credential = ""
     if live:
         fd = os.open(cfg["secretFile"], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -89,13 +110,14 @@ def main():
             credential = key.read(8193).strip()
             if not credential or len(credential) > 8192 or any(c.isspace() for c in credential):
                 raise ValueError("Invalid credential file")
-    out = Path(cfg["evidenceDir"])
-    out.mkdir(mode=0o700, parents=True, exist_ok=False)
-    deadline = time.monotonic() + cfg["campaignSeconds"]
     manifest = {"fixtureSha256": hashlib.sha256(fixture_bytes).hexdigest(),
                 "workerSha256": hashlib.sha256(args.worker.read_bytes()).hexdigest(),
                 "worstCaseUsdMicros": bound, "mode": args.mode,
                 "settings": {k:v for k,v in cfg.items() if k != "secretFile"}}
+    if live or args.mode == "smoke":
+        manifest["oraclePreflight"] = "PASS"
+        manifest["gatewaySha256"] = hashlib.sha256(args.worker.resolve().with_name("nimagent-confine").read_bytes()).hexdigest()
+        manifest["oracleSha256"] = hashlib.sha256((ROOT / "verify.py").read_bytes()).hexdigest()
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
     # Workers receive the original approved settings even if the operator edits
     # their config file later. Only the controller opens the credential file.

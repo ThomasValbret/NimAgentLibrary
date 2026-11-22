@@ -1,0 +1,15 @@
+[
+  {
+    "id": "development-double",
+    "task": "Reproduce the public failure, repair double and run its public check.",
+    "editable": ["example.nim"],
+    "files": {
+      "example.nim": "func double*(x: int): int = x\n",
+      "test_public.nim": "import example\ndoAssert double(2) == 4\n"
+    },
+    "checks": {
+      "module": "example", "functions": {"double": ["int"]},
+      "cases": [{"op":"double","args":[11],"expected":22}]
+    }
+  }
+]

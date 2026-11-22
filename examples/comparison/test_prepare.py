@@ -28,6 +28,16 @@ def main(worker):
             try: validate(invalid, len(tasks))
             except ValueError: pass
             else: raise AssertionError("Unsafe configuration accepted")
+        reduced = dict(cfg,maxPostsPerTrial=1)
+        assert validate(reduced,len(tasks))*cfg["maxPostsPerTrial"] == validate(cfg,len(tasks))
+        # Offline preparation remains possible with the delivered spending limit.
+        cfg["budgetUsdMicros"] = 0
+        for variants in [
+            [{"strategy":"Patch","enriched":False},{"strategy":"Hashline","enriched":True}],
+            [{"strategy":"Patch","enriched":True},{"strategy":"Patch","enriched":True}]]:
+            try: validate(dict(cfg,variants=variants),len(tasks),authorize=False)
+            except ValueError: pass
+            else: raise AssertionError("Confounded or duplicate arms accepted")
         path = root / "config.json"
         path.write_text(json.dumps(cfg))
         call = [sys.executable, str(ROOT / "campaign.py")]

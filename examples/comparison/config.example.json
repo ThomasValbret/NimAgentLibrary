@@ -15,5 +15,17 @@
   "outputUsdMicrosPerMillion": 4500000,
   "budgetUsdMicros": 0,
   "campaignSeconds": 900,
-  "requestSeconds": 30
+  "requestSeconds": 30,
+  "profile": "integrated",
+  "variants": [
+    {
+      "strategy": "Patch",
+      "enriched": true
+    },
+    {
+      "strategy": "Hashline",
+      "enriched": true
+    }
+  ],
+  "publishVerified": false
 }
