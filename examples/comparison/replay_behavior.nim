@@ -7,10 +7,12 @@ import nimagent/utils/digest
 type Recording = ref object of LLMProvider
   turns: seq[Message]
   consumed: int
+  exhausted: bool
 
 method generate(p: Recording, messages: seq[Message], toolsSchema: JsonNode,
     forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
   if p.consumed >= p.turns.len:
+    p.exhausted = true
     raise newException(ValueError, "No recorded response to this decision")
   result = p.turns[p.consumed]
   inc p.consumed
@@ -56,6 +58,9 @@ proc replay(row: JsonNode, jobDir, root: string, mode: PolicyMode): JsonNode =
     "estimatedPromptTokens":report["estimatedPromptTokensByInference"],
     "schemaBytes":report["schemaBytesByInference"],"finalMatchesHistory":finalDigest == row["finalSha256"].getStr,
     "realPosts":0,"counterfactualModelOutcome":newJNull()}
+  if provider.exhausted:
+    result["replayBoundary"] = %(if row["events"]{"jekInferenceFailed"}.getInt > 0:
+      "historical_inference_failure" else: "no_recorded_continuation")
   if mode == pmFixed and not result["finalMatchesHistory"].getBool:
     raise newException(ValueError, "Fixed replay diverged from historical file " & id)
 

@@ -114,3 +114,12 @@ bash scripts/qa/integration_ci.sh
 Install via Nimble and compile the external consumer in
 `examples/composition/adaptive.nim` without a source path. The ordinary consumer
 does not import worktools, comparison or confinement.
+
+The existing campaign controller accepts a behavior dimension in each variant.
+The zero-budget behavior.example.json compares fixed and reactive at constant
+Patch and enriched feedback. The existing six reserved tasks in holdout.json
+retain their independent oracles. Populate the ordinary preparation paths
+then run `python3 examples/comparison/campaign.py prepare CONFIG PAIR_WORKER`.
+Preparation creates independent sessions and repositories for both arms and
+does not use a key. The controller rejects configurations changing both format
+and behavior in the same comparison.

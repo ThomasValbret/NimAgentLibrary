@@ -41,11 +41,12 @@ def validate(c, pairs, *, authorize=True):
     if c["profile"] not in ("historical","integrated") or type(c["publishVerified"]) is not bool:
         raise ValueError("Invalid trial profile")
     if not isinstance(arms,list) or len(arms) != 2 or not all(
-            isinstance(a,dict) and set(a) == {"strategy","enriched"} and
+            isinstance(a,dict) and set(a) in ({"strategy","enriched"},{"strategy","enriched","behavior"}) and
+            a.get("behavior","pmFixed") in ("pmFixed","pmModel","pmModelTask","pmReactive") and
             a["strategy"] in ("Patch","Hashline","Exact") and type(a["enriched"]) is bool for a in arms):
         raise ValueError("Two explicit editor variants required")
-    if sum(arms[0][k] != arms[1][k] for k in arms[0]) != 1:
-        raise ValueError("Change exactly one of strategy and feedback")
+    if sum(arms[0].get(k,"pmFixed") != arms[1].get(k,"pmFixed") for k in ("strategy","enriched","behavior")) != 1:
+        raise ValueError("Change exactly one of strategy, feedback and behavior")
     if c["profile"] == "historical" and (c["publishVerified"] or any(a["enriched"] for a in arms)):
         raise ValueError("Historical profile requires minimal feedback without publication")
     if type(c["budgetUsdMicros"]) is not int or c["budgetUsdMicros"] < 0:

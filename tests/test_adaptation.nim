@@ -143,3 +143,23 @@ suite "Evidence-guided behavior":
     try: check agent.runSync("lookup").status != rsCompleted
     except ValueError: discard
     check p.index == 0
+
+  test "policy cannot silently enter a different protocol or lose its contract on a legacy entry":
+    let (agent,p) = setup(@[], proc(): string = "never")
+    agent.configureBehavior(reactive, task)
+    check (waitFor agent.runDirectResult("lookup")).code == "incompatible_behavior_mode"
+    check (waitFor agent.runPlanAndExecuteResult("lookup")).code == "incompatible_behavior_mode"
+    agent.behavior = nil # Equivalent to an unattached callback after restart.
+    check (waitFor agent.runReActLoopResult("lookup",@[],false,nil)).code == "behavior_reattach_required"
+    check p.index == 0
+
+  test "idle selection can use a recorded refusal; its scope is the specified run":
+    let a = call("observe","{}")
+    let (agent,p) = setup(@[a,a], proc(): string = "refusal")
+    agent.configureBehavior(reactive,task,classify = proc(output: string): ObservationKind = obFormatRefusal)
+    let stopped = agent.runSync("lookup")
+    check stopped.code == "review_obFormatRefusal"
+    let updated = agent.observedTask(task, stopped.runId)
+    check TaskFact(name:"repeatedRefusal", value:"true", source:tsObserved) in updated.facts
+    expect ValueError: discard agent.observedTask(task, "other")
+    check p.index == 2

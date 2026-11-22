@@ -2,7 +2,7 @@
 import std/[os, json, options, strutils]
 import nimagent
 import smoke_provider
-import nimagent/[comparison, worktools]
+import nimagent/[comparison, adaptation/editing]
 import nimagent/workspace/[fingerprint, verification, types]
 
 when isMainModule:
@@ -81,6 +81,18 @@ when isMainModule:
     limits.enrichedFeedback = variant["enriched"].getBool
     trials[arm] = plan.prepareTrial(strategy, pair, limits,
       candidateWorkspace = cfg["profile"].getStr == "integrated", publishVerified = cfg["publishVerified"].getBool)
+    let mode = parseEnum[PolicyMode](variant{"behavior"}.getStr("pmFixed"))
+    if mode != pmFixed:
+      let policy = AdaptivePolicy(mode: mode, overrideTechnique: variant["strategy"].getStr.toLowerAscii)
+      let profile = profileOf(trials[arm].agent.provider, protocol = cfg["protocol"].getStr, snapshot = model)
+      var task = TaskProfile(domain: "editing", facts: @[TaskFact(name:"modifiableFiles",
+        value: $files.len, source:tsDeclared)])
+      if files.len > 0:
+        task.requiredAction = WorkEditToolName
+        trials[arm].agent.configureEditing(trials[arm].editor, policy, task, profile)
+      else:
+        # Observation-only task; never prompt a model to produce an edit.
+        trials[arm].agent.configureBehavior(AdaptivePolicy(mode: mode),task,profile)
   for arm in order:
     activeArm = arm
     let oracleArgs = verifierArguments(arm)
@@ -121,7 +133,7 @@ when isMainModule:
         elif message.finishReason in ["length", "max_tokens"]:
           stopReason = "truncated"
         if stopReason.len > 0: agent.runCancellation.requestCancellation()
-      var row = %*{"strategy": $strategy, "arm":arm,"profile":cfg["profile"],"enriched":cfg["variants"][arm]["enriched"], "workspace":trial.workspace, "base":trial.baseCommit,
+      var row = %*{"strategy": $strategy, "arm":arm, "behavior":cfg["variants"][arm]{"behavior"}.getStr("pmFixed"),"profile":cfg["profile"],"enriched":cfg["variants"][arm]["enriched"], "workspace":trial.workspace, "base":trial.baseCommit,
         "session":trial.agent.session.sessionId,"simulation":smoke, "model":(if smoke: "scripted-development" else: model), "protocol":(if smoke: "scripted" else: "chat_completions"),
         "initialSchema":trial.agent.tools.getToolsSchema(), "maxPosts":allowed,
         "maxInferences":trial.agent.config.maxProviderSends, "sends":0, "status":"prepared"}

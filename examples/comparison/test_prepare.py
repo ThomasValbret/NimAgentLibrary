@@ -38,6 +38,12 @@ def main(worker):
             try: validate(dict(cfg,variants=variants),len(tasks),authorize=False)
             except ValueError: pass
             else: raise AssertionError("Confounded or duplicate arms accepted")
+        behavior = json.loads((ROOT / "behavior.example.json").read_text())["variants"]
+        assert validate(dict(cfg,variants=behavior),len(tasks),authorize=False) > 0
+        mixed = [behavior[0],dict(behavior[1],strategy="Hashline")]
+        try: validate(dict(cfg,variants=mixed),len(tasks),authorize=False)
+        except ValueError: pass
+        else: raise AssertionError("Confounded behavior trial accepted")
         path = root / "config.json"
         path.write_text(json.dumps(cfg))
         call = [sys.executable, str(ROOT / "campaign.py")]
@@ -57,6 +63,14 @@ def main(worker):
             for row,field in ((a,"patch"),(b,"edits")):
                 edits=[s["function"] for s in row["initialSchema"] if s["function"]["name"]=="workEdit"]
                 assert len(edits)==1 and field in edits[0]["parameters"]["properties"]
+        cfg.update(variants=behavior,evidenceDir=str(root / "behavior-evidence"))
+        path.write_text(json.dumps(cfg))
+        subprocess.run(call+["prepare",str(path),worker],check=True)
+        for task in tasks:
+            pair = Path(cfg["evidenceDir"]) / task["id"]
+            arms = [json.loads((pair / f"arm-{i}.json").read_text()) for i in range(2)]
+            assert [a["behavior"] for a in arms] == ["pmFixed","pmReactive"]
+            assert all(a["sends"] == 0 and a["strategy"] == "esPatch" for a in arms)
         assert not Path(cfg["secretFile"]).exists()
     print("PASS six prepared pairs, zero sends, private oracles outside workspaces")
 if __name__ == "__main__": main(sys.argv[1])

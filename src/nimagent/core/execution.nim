@@ -730,6 +730,17 @@ proc finalizeRunResult(
 
 # ── 1. Direct Single-Shot Execution (`emDirect`) ──
 
+proc behaviorGate(agent: Agent, supported: bool, runId = "run_0"): Option[RunResult] =
+  if agent.behavior == nil:
+    if agent.session.getFact(BehaviorFact).len > 0:
+      return some(suspendedRun("behavior_reattach_required", "Reattach the host behavior policy", runId))
+  elif not supported:
+    return some(blockedRun(runId = runId, code = "incompatible_behavior_mode",
+      message = "This behavior policy is qualified for non-streaming ReAct"))
+  elif agent.journal.indeterminateActions.len > 0:
+    return some(suspendedRun("tool_outcome_unknown", "Reconcile the existing action before inference", runId))
+  none(RunResult)
+
 proc runDirectResult*(
   agent: Agent,
   prompt: string,
@@ -741,6 +752,8 @@ proc runDirectResult*(
 ): Future[RunResult] {.async.} =
   ## Typed single-pass LLM inference without tool looping.
   var runUsage = TokenUsage()
+  let gate = behaviorGate(agent, false)
+  if gate.isSome: return gate.get
   let acquiredHere = sessionOwner.len == 0
   var lockOwner = sessionOwner
   var holdSession = false
@@ -967,6 +980,8 @@ proc runReActLoopResult*(
   sessionOwner: string = ""
 ): Future[RunResult] {.async.} =
   var runUsage = priorUsage
+  let gate = behaviorGate(agent, not streaming and not forceJsonOverride)
+  if gate.isSome: return gate.get
   let acquiredHere = sessionOwner.len == 0
   var lockOwner = sessionOwner
   var holdSession = false
@@ -985,9 +1000,6 @@ proc runReActLoopResult*(
   let reqOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                 else: makeAgentRequestOptions(agent)
   let forceJson = forceJsonOverride or agent.forceJson
-  if agent.behavior != nil and agent.journal.indeterminateActions.len > 0:
-    return suspendedRun("tool_outcome_unknown", "Reconcile the existing action before inference",
-      (if existingRunId.len > 0: existingRunId else: "run_0"))
   if agent.provider == nil:
     return failedRun(
       RunCodeProviderMissing,
@@ -1282,6 +1294,8 @@ proc runPlanAndExecuteResult*(
 ): Future[RunResult] {.async.} =
   ## Two-phase execution with a shared `runId`. Truncated/failed planning skips ReAct.
   var runUsage = TokenUsage()
+  let gate = behaviorGate(agent, false)
+  if gate.isSome: return gate.get
   let acquiredHere = sessionOwner.len == 0
   var lockOwner = sessionOwner
   var holdSession = false
@@ -1422,11 +1436,6 @@ proc executeResult*(
   hasRequestOptions: bool = false,
   sessionOwner: string = ""
 ): Future[RunResult] {.async.} =
-  if agent.behavior == nil and agent.session.getFact(BehaviorFact).len > 0:
-    return suspendedRun("behavior_reattach_required", "Reattach the host behavior policy", "run_0")
-  if agent.behavior != nil and mode != emReAct:
-    return blockedRun(runId = "run_0", code = "incompatible_behavior_mode",
-      message = "This behavior policy is qualified for non-streaming ReAct")
   let acquiredHere = sessionOwner.len == 0
   var lockOwner = sessionOwner
   var holdSession = false
