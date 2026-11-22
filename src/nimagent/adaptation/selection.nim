@@ -25,6 +25,7 @@ type
     usedCapabilities*: seq[CapabilityFact]
     excluded*: seq[string]
     tools*: seq[string]
+    minimalFeedback*: bool
     requiredAction*, instruction*: string
     contextLimit*: int ## Zero leaves existing context budgets untouched.
   ObservationKind* = enum obProgress, obFormatRefusal, obDenied, obUnknown, obFinalMissingAction
@@ -43,7 +44,7 @@ proc selectBehavior*(policy: AdaptivePolicy, model: ModelProfile, task: TaskProf
                      available: openArray[string], fallback = "standard"): Selection =
   ## available is the host/mandate intersection; selection never creates a capability.
   result = Selection(version: AdaptationVersion, identityKey: model.identity.identityKey,
-    mode: policy.mode, domain: task.domain, tools: task.relevantTools, requiredAction: task.requiredAction)
+    mode: policy.mode, minimalFeedback:policy.minimalFeedback, domain: task.domain, tools: task.relevantTools, requiredAction: task.requiredAction)
   if result.requiredAction.len > 0:
     if model.capability("toolCalling", csTested) == "false":
       raise newException(ValueError, "Required tool protocol failed qualification")

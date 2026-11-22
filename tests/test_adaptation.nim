@@ -222,3 +222,21 @@ suite "Corrective policy":
     check decideCorrection(d,CorrectionContext(failuresWithoutProgress:5)).action == ccSuggestSwitch
     check decideCorrection(d,CorrectionContext(remainingTools:0)).action == ccReportLimit
     check decideCorrection(d,CorrectionContext(remainingSends:0)).reason == RunCodeProviderSendExhausted
+
+  test "unknown typed effect remains pending in the common journal before a sibling can run":
+    var calls = 0
+    let batch = assistantMsg("", @[ToolCall(id:"a",name:"observe",arguments:"{}"),
+      ToolCall(id:"b",name:"observe",arguments:"{}")])
+    let (agent,provider) = setup(@[batch],proc(): string = (inc calls; "uninterpretable"))
+    agent.config.parallelToolCalls = true
+    agent.configureBehavior(reactive,task,diagnose=proc(tool,output:string): Diagnosis =
+      observation(ofState,"outcome_unknown",efUnknown,ccReconcile))
+    check agent.runSync("inspect").code == "tool_outcome_unknown"
+    check calls == 1 and provider.index == 1
+    let pending = agent.journal.indeterminateActions()
+    check pending.len == 1
+    check agent.runSync("again").code == "tool_outcome_unknown"
+    expect ValueError: agent.disableBehavior()
+    check provider.index == 1
+    agent.journal.markActionReconciled(pending[0].actionId, "host verified the effect")
+    agent.disableBehavior()

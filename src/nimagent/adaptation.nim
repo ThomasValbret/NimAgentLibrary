@@ -102,6 +102,19 @@ proc configureBehavior*(agent: Agent, policy: AdaptivePolicy, task: TaskProfile,
       "policy":AdaptationVersion,"rule":chosen.rule,"mode": $chosen.mode,"technique":chosen.technique,
       "identityKey":identity,"decisionDigest":sha256Hex($decisionJson(chosen)),
       "schemaDigest":sha256Hex(if schema == nil: "null" else: $schema),"tools":names})
+  if chosen.mode == pmReactive:
+    binding.assessResult = proc(a: Agent, runId: string, item: TurnObservation): Diagnosis =
+      # Consult the host decoder once, while the journal action is still in flight.
+      # A crash or unknown effect stays reconcilable via the existing action ledger.
+      try:
+        result = diagnoseAction(item, chosen.requiredAction, classify, diagnose)
+      except CatchableError:
+        result = observation(ofUnknown,"unreadable_result",efUnknown,ccReconcile)
+      if decideCorrection(result,CorrectionContext()).action == ccReconcile:
+        discard a.journal.emitEvent(jekPolicyDecision,runId=runId,attributes= %*{
+          "policy":AdaptationVersion,"observedAction":item.actionId,"code":result.code,
+          "source": $result.source,"family": $result.family,"effect": $efUnknown,"reaction": $ccReconcile})
+        raise newException(ToolOutcomeUnknownError,"Reconcile action " & item.actionId & " before another attempt")
   binding.verifierResult = proc(a: Agent, runId, status: string, refs: seq[string]) =
     let d = if status == "clarification": observation(ofBusiness,"missing_information",efObserved,ccClarify,osVerifier)
             else: verificationDiagnosis(status == "passed",status != "unverifiable", status == "partial")
@@ -133,6 +146,8 @@ proc configureBehavior*(agent: Agent, policy: AdaptivePolicy, task: TaskProfile,
         continue
       if attrs{"policy"}.getStr != AdaptationVersion: continue
       if attrs{"requiredAction"}.getStr == chosen.requiredAction and attrs{"performed"}.getBool: performed = true
+      if attrs{"source"}.getStr == $osVerifier and attrs{"reaction"}.getStr == $ccRevise:
+        performed = false
       if attrs{"code"}.getStr == "missing_action": reminderUsed = true
       let ev = attrs{"evidence"}.getStr
       if ev.len > 0: evidence.incl(ev)
@@ -165,15 +180,16 @@ proc configureBehavior*(agent: Agent, policy: AdaptivePolicy, task: TaskProfile,
     var pending = -1
     var rows: seq[JsonNode]
     for item in actions:
-      let d = diagnoseAction(item, chosen.requiredAction, classify, diagnose)
+      let d = if item.state == asDenied: diagnoseAction(item,chosen.requiredAction,classify,diagnose)
+              else: item.diagnosis
       let isRequired = item.call.name == chosen.requiredAction
       let ev = if d.evidence.len > 0: sha256Hex(item.call.name & "\x00" & d.evidence) else: ""
-      let progress = d.effect == efApplied or (ev.len > 0 and not evidence.containsOrIncl(ev))
+      let progress = d.effect == efApplied or (d.effect == efObserved and ev.len > 0 and not evidence.containsOrIncl(ev))
       if progress:
         failures.clear()
         withoutProgress = 0
         delivered.clear()
-      let signature = sha256Hex(item.call.name & "\x00" & proposalKey(item.call.arguments) & "\x00" & d.code)
+      let signature = sha256Hex(chosen.technique & "\x00" & item.call.name & "\x00" & proposalKey(item.call.arguments) & "\x00" & d.code)
       let decision = decideCorrection(d, CorrectionContext(identicalRefusals:failures[signature],
         failuresWithoutProgress:withoutProgress, remainingSends:sends, remainingTools:toolsLeft))
       let failed = d.correction in {ccFixFormat,ccRead,ccRefresh,ccClarify,ccRevise,ccUseInterface}

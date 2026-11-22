@@ -73,6 +73,7 @@ type
     hypotheses*: seq[GoalHypothesis]
 
   GoalCheckOutcome* = object
+    reviewedActions*: seq[string] ## Host verifier explicitly clears these revision-checked actions for a new proposal.
     partial*: bool ## Verifier can identify completed work within a failed result.
     passed*: bool
     detail*: string
@@ -767,6 +768,8 @@ proc advanceGoal*(
   let eventStart = if agent.journal != nil: agent.journal.events.len else: 0
   let run = await agent.runResult(prompt)
   var effectNeedsReview = false
+  var reviewableActions: seq[string]
+  var unreviewableEffect = false
   if agent.journal != nil:
     for idx in eventStart ..< agent.journal.events.len:
       let event = agent.journal.events[idx]
@@ -775,10 +778,15 @@ proc advanceGoal*(
           let name = event.attributes{"toolName"}.getStr
           if not agent.tools.hasTool(name):
             effectNeedsReview = true
+            unreviewableEffect = true
           else:
             let perms = agent.tools.getTool(name).permissions
             if tpReadOnly notin perms or perms * {tpWriteOnly, tpShell, tpDangerous} != {}:
               effectNeedsReview = true
+              if event.kind == jekToolCompleted and agent.tools.getTool(name).revisionCheckedWrite and event.actionId.len > 0:
+                reviewableActions.add(event.actionId)
+              else:
+                unreviewableEffect = true
         discard appendObservation(g, $event.kind, event.message[0 ..< min(200, event.message.len)],
           proofRefs = @[event.actionId])
   if run.code == "tool_outcome_unknown" or
@@ -840,12 +848,17 @@ proc advanceGoal*(
     else:
       # Failed verification is progress + optional strategy revision, not silent success.
       discard appendObservation(g, "verification_failed", check.detail, proofRefs = check.proofRefs)
-      if effectNeedsReview:
+      var cleared = currentProof and not unreviewableEffect and reviewableActions.len > 0
+      for id in reviewableActions:
+        if id notin check.reviewedActions or id in stale: cleared = false
+      if effectNeedsReview and not cleared:
         transitionGoal(g, gpSuspended, "effect_requires_host_verification")
         g.resumeCondition = "reconcile_interrupted_run"
         saveGoalBoard(agent.session, board)
         return GoalProgress(goalId: goalId, attainment: gaSuspended, message: check.detail,
           goal: g, hasRun: true, run: run)
+      if effectNeedsReview and cleared:
+        discard appendObservation(g,"reviewed_effects","Host verified the effects before revision",reviewableActions)
       let revised = reviseStrategy(g, "Verification failed; revise approach", "retry_with_tools",
         newHypothesis = "previous answer insufficient: " & check.detail)
       if not revised:

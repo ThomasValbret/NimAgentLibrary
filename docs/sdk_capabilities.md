@@ -214,3 +214,5 @@ paquet.
 La politique optionnelle de sélection et de feedback est accessible depuis
 `nimagent/adaptation`. Le pont vers l'éditeur est un import distinct.
 [Contrat, reprise et exemple consommateur](adaptation.md)
+
+Optional corrective behavior, offline protocol qualification, domain-neutral lookup and guarded goal revision are documented in [the adaptation contract](adaptation.md).

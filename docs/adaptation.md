@@ -67,18 +67,68 @@ description and revision checks. To reconsider after a repeated refusal, pass
 `agent.observedTask(task, previousRunId)` to configureEditing at the next idle
 boundary. A matching qualification on the observed repeatedRefusal fact can
 select an alternative. Without such evidence the established fallback remains
-Exact. Host instructions may replace the short action reminder in the initial
-context using `AdaptivePolicy.instructions`.
+Exact. Host instructions may be supplied in the initial context using `AdaptivePolicy.instructions`.
 
 ## Observation and recovery
 
-The active runtime still owns every provider reservation, dispatch, checkpoint
-and cancellation. One missing-action reminder is available per run or active
-durable goal. An equivalent rejected proposal suspends; changing JSON object
-key order does not make it new. Tool denials and unknown effects suspend.
-Truncation and provider errors retain existing result codes. A host can attach
-a result classifier for tools returning business refusals inside successful
-dispatches. No classifier can transform technical progress into goal proof.
+An optional `DiagnosticHook` translates a tool result into a `Diagnosis` with
+a family, backend code, effect knowledge, source and suggested correction.
+The dispatch supplies its own denials. `decideCorrection` returns an action,
+reason, suspension flag and remaining tool/send allowances (−1 means uncapped).
+The original result, independent verifier and action journal retain their roles.
+The v1 classifier is accepted for compatibility. Use the typed hook for new tools.
+
+| Observed condition | Policy response |
+| --- | --- |
+| Wrong tool or malformed arguments | Use the registered interface or correct the schema violation |
+| Invalid patch, anchor or ambiguous target | Correct the validated format, read exact anchors, or clarify the target |
+| Stale revision | Read the current revision before proposing a change |
+| No change | Verify the desired state independently |
+| Applied write | Record technical progress and await the business verdict |
+| Failed or partially successful verification | Revise under the goal revision ceiling |
+| Denial or hard limit | Stop with the applicable condition |
+| Unknown effect or failing result decoder | Keep the action pending in the existing journal for host reconciliation |
+
+Reactive calls in a batch are dispatched sequentially. The decoder runs once
+before a completion receipt commits. An unknown effect prevents the next
+sibling from starting. The host must resolve the existing journal action
+before another inference, reattachment or editor switch.
+
+The policy counts equivalent refused proposals since the last observable
+progress. Identity includes technique, tool, canonical arguments and failure
+code. An applied change or previously unseen read evidence resets the failure
+window. A changed proposal alone leaves the window open. The third equivalent
+refusal, or sixth recoverable failure without progress, proposes an idle review.
+These thresholds are bounded engineering defaults for the development corpus.
+Each scope (goal or run) admits three optional short hints and one reminder for
+an unperformed required action. Duplicate hints for the same code are withheld
+until progress. `minimalFeedback` disables optional hints. A host context
+factory still receives the full task request. With no extra instruction or tool
+filter, the ordinary history builder honors the same context ceiling.
+
+A failed verifier can explicitly clear completed revision-checked writes for
+a *new proposal* using `GoalCheckOutcome.reviewedActions` and current
+`proofRefs`. It must inspect the actual effect and name every effectful action
+in the run. Missing clearance, stale proof, failed calls and ordinary writes
+retain the reconciliation gate. `workEdit` implements the revision-checked
+contract. Other hosts may mark a tool `revisionCheckedWrite` only when the
+implementation enforces the full preimage and verifies its resulting bytes.
+`partial` records a verifier's partial verdict. A no-op can pass, fail, or
+remain unverifiable according to this same independent verifier.
+
+Use `suggestEditSwitch` after the latest completed run and `applyEditSwitch`
+for a separate host decision. Both check idle state, session reconciliation,
+the recorded reason and the permitted techniques. The application revalidates
+the suggestion against the current selection and existing WorkEditor. On restart,
+reattach the host's editor, policy and profile to the restored session.
+
+Import `nimagent/adaptation/protocol` for offline tool-calling qualification.
+Pass a prepared request, the expected schema and the assistant message decoded
+by the corresponding adapter. Inspect `ToolQualification.outcome` and record
+its evidence reference with `recordQualification`. Text containing JSON remains
+text. Qualification describes one supplied exchange and never invokes a tool
+or contacts a provider. An absent historical wire body cannot establish what
+schema the remote model actually received.
 
 Policy events in the existing journal retain digests and action references.
 Reopening a session with an attached behavior requires explicitly reattaching
@@ -152,5 +202,5 @@ nim c -d:nimagentProfile=offline "--nimblePath:$NIMBLE_DIR/pkgs2" accept_behavio
 ```
 
 The second process requires reattachment before inference. Goal A retains
-its used reminder; goal B receives its own reminder. All three sends remain
+its used reminder. Goal B reaches the shared send ceiling before a new reminder. All three sends remain
 charged to the same durable session allowance.

@@ -6,6 +6,7 @@
 ## and `ExecutionJournal` operational events (`sessionId`, `runId`, `actionId`, checkpoints).
 ## Propagates `StorageError` explicitly whenever a durable `StorageBackend` fails.
 
+import ../adaptation/correction
 import ./features
 import ../utils/async_compat
 import ../utils/json_compat
@@ -51,6 +52,7 @@ type
     state*: ActionState       ## asCompleted, asDenied, asFailed
     errorKind*: ErrorKind     ## ekNone, ekSecurity, ekValidation, ekTool, ekConfig
     denial*: ToolDenialInfo   ## Minimal structured denial metadata on security/mandate refusal
+    diagnosis*: Diagnosis
     diagnosticCode*: string
     rawOutput*: string
     projectedOutput*: string
@@ -318,6 +320,10 @@ proc dispatchToolCall*(
       attributes = reqAttrs
     )
 
+  proc assess(state: ActionState, output: string): Diagnosis =
+    if agent.behavior != nil and agent.behavior.assessResult != nil and decisionSource == "llm":
+      return agent.behavior.assessResult(agent,runId,TurnObservation(call:tc,actionId:actId,state:state,output:output))
+
   var resultStr = ""
   try:
     if autoRead:
@@ -341,6 +347,7 @@ proc dispatchToolCall*(
   except CatchableError as e:
     let dur = max(0'i64, nowUnixMs() - tStart)
     resultStr = "Error executing tool '" & tc.name & "': " & e.msg
+    let diagnosis = assess(asFailed,resultStr)
     if agent.journal != nil:
       discard agent.journal.emitEvent(
         kind = jekToolFailed,
@@ -355,7 +362,7 @@ proc dispatchToolCall*(
       actionId: actId,
       toolCallId: tc.id,
       toolName: tc.name,
-      state: asFailed,
+      state: asFailed, diagnosis:diagnosis,
       errorKind: ekTool,
       rawOutput: resultStr,
       projectedOutput: "",
@@ -386,6 +393,7 @@ proc dispatchToolCall*(
       if agent.session != nil:
         agent.session.registerArtifact(artId)
 
+  let diagnosis = assess(asCompleted,resultStr)
   # Artifact (if any) is ALREADY published on disk before `jekToolCompleted` or `SessionEntry` references it!
   if agent.journal != nil:
     var completionAttrs = reqAttrs.copy()
@@ -410,7 +418,7 @@ proc dispatchToolCall*(
     actionId: actId,
     toolCallId: tc.id,
     toolName: tc.name,
-    state: asCompleted,
+    state: asCompleted, diagnosis:diagnosis,
     errorKind: ekNone,
     rawOutput: resultStr,
     projectedOutput: projStr,
@@ -428,7 +436,7 @@ proc executeSingleToolCallInternal(
 ): Future[ExecutedToolEntry] {.async.} =
   let dispatched = await dispatchToolCall(agent, tc, userPrompt, runId, parentActionId, decisionSource = "llm")
   return ExecutedToolEntry(
-    observation: TurnObservation(call: tc, actionId: dispatched.actionId, output: dispatched.rawOutput,
+    observation: TurnObservation(diagnosis:dispatched.diagnosis, call: tc, actionId: dispatched.actionId, output: dispatched.rawOutput,
       state: dispatched.state, error: dispatched.errorKind, diagnosticCode: dispatched.diagnosticCode),
     rawMsg: toolMsg(dispatched.rawOutput, tc.id, tc.name),
     projectedContent: dispatched.projectedOutput,
@@ -1217,7 +1225,8 @@ proc runReActLoopResult*(
     if response.toolCalls.len > 0:
       discard agent.session.appendMessage(response)
 
-      if agent.config.parallelToolCalls and response.toolCalls.len > 1:
+      if agent.config.parallelToolCalls and response.toolCalls.len > 1 and
+          (agent.behavior == nil or agent.behavior.assessResult == nil):
         var pendingFutures: seq[Future[ExecutedToolEntry]] = @[]
         for tc in response.toolCalls:
           pendingFutures.add(executeSingleToolCallInternal(agent, tc, prompt, runId, parentActionId = infActId))

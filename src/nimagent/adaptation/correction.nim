@@ -29,10 +29,13 @@ proc observation*(family: ObservationFamily, code: string, effect: EffectKnowled
 
 proc decideCorrection*(d: Diagnosis, state: CorrectionContext): CorrectiveDecision =
   result = CorrectiveDecision(action:d.correction, reason:d.code, context:state)
-  if d.effect == efUnknown or d.correction == ccReconcile:
+  if d.family == ofUnknown or d.effect == efUnknown or d.correction == ccReconcile:
     result.action = ccReconcile
     result.suspend = true
-  elif d.family == ofSecurity or d.correction in {ccStop, ccReportLimit}:
+  elif d.family == ofSecurity:
+    result.action = ccStop
+    result.suspend = true
+  elif d.correction in {ccStop, ccReportLimit}:
     result.suspend = true
   elif d.correction == ccComplete and d.source != osVerifier:
     result.action = ccVerify

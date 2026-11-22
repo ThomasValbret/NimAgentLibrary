@@ -7,6 +7,7 @@
 
 import ../utils/async_compat
 import ../utils/json_compat
+import ../adaptation/correction
 import ../messages
 import ../providers/base
 import ../storage/backend
@@ -82,6 +83,7 @@ type
     onCycleEnd*: proc(agent: Agent, step: int, response: string): Future[void] {.closure.}
 
   TurnObservation* = object
+    diagnosis*: Diagnosis
     call*: ToolCall
     actionId*, output*, diagnosticCode*: string
     state*: ActionState
@@ -89,6 +91,7 @@ type
   TurnAdvice* = object
     suspension*, reminder*, resumeCondition*: string
   BehaviorBinding* = ref object
+    assessResult*: proc(agent: Agent, runId: string, item: TurnObservation): Diagnosis {.closure.}
     compactContext*: bool ## No decision envelope required for this binding.
     presentedTools*: seq[string]
     context*: proc(agent: Agent, request: var DecisionContextRequest) {.closure.}
