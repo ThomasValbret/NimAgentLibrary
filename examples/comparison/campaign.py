@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import stat
+import re
+import signal
 import subprocess
 import time
 
@@ -77,9 +79,27 @@ def git(root, *args):
     return subprocess.check_output(["git", "-C", str(root), *args], env=env, text=True).strip()
 
 
+def reconcile(directory, gateway):
+    """Use only operation IDs in this campaign's host-side verifier receipts."""
+    if not directory.is_dir():
+        raise ValueError("Evidence directory unavailable")
+    stores = [directory / "preflight", *directory.glob("*/verifier-[01]")]
+    for store in stores:
+        for intent in store.glob("*.intent.json"):
+            operation = intent.name.split(".")[0]
+            if not re.fullmatch("[a-f0-9]{32}",operation):
+                raise ValueError("Invalid operation receipt name")
+            if json.loads(intent.read_text()).get("operationId") != operation:
+                raise ValueError("Operation receipt mismatch")
+            result = store / (operation + ".result.json")
+            if result.exists() and json.loads(result.read_text()).get("cleanupConfirmed") is True:
+                continue
+            subprocess.run([str(gateway),"--reconcile",operation], timeout=20, check=True)
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("mode", choices=["prepare", "run", "validate", "validate-prepare","smoke"])
+    cli.add_argument("mode", choices=["prepare", "run", "validate", "validate-prepare","smoke","reconcile"])
     cli.add_argument("config", type=Path)
     cli.add_argument("worker", type=Path)
     cli.add_argument("--authorize-usd-micros", type=int)
@@ -91,6 +111,10 @@ def main():
         regression["id"] = "development-stale-green"
         tasks.append(regression)
     cfg = json.loads(args.config.read_text())
+    gateway = args.worker.resolve().with_name("nimagent-confine")
+    if args.mode == "reconcile":
+        reconcile(Path(cfg["evidenceDir"]),gateway)
+        return
     bound = validate(cfg, len(tasks), authorize=args.mode not in ("prepare","validate-prepare","smoke"))
     if args.mode in ("validate","validate-prepare"):
         return
@@ -104,7 +128,11 @@ def main():
         command = ["python3", str(ROOT / "verify.py"), "--preflight", "--gateway",
                    str(args.worker.resolve().with_name("nimagent-confine")),
                    "--receipts", str(out / "preflight")]
-        subprocess.run(command, check=True, timeout=min(310,cfg["campaignSeconds"]))
+        try:
+            subprocess.run(command, check=True, timeout=min(310,cfg["campaignSeconds"]))
+        except BaseException:
+            reconcile(out,gateway)
+            raise
     credential = ""
     if live:
         fd = os.open(cfg["secretFile"], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -146,12 +174,21 @@ def main():
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError("Campaign deadline before next pair")
+        worker = subprocess.Popen([str(args.worker.resolve()),args.mode,str(frozen.resolve()),
+                                   str(pair),str(ROOT / "verify.py")],
+                                  stdin=subprocess.PIPE, text=True, start_new_session=True)
         try:
-            subprocess.run([str(args.worker.resolve()), args.mode, str(frozen.resolve()), str(pair),
-                            str(ROOT / "verify.py")], check=True, timeout=remaining,
-                           input=(credential + "\n" if live else ""), text=True)
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            worker.communicate(credential + "\n" if live else "",timeout=remaining)
+            if worker.returncode:
+                raise subprocess.CalledProcessError(worker.returncode,worker.args)
+        except BaseException:
+            try:
+                os.killpg(worker.pid,signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            worker.wait()
             (pair / "stopped").write_text("Stopped. Inspect the durable journals before any new authorization.\n")
+            reconcile(out,gateway)
             raise
 
 if __name__ == "__main__":

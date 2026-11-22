@@ -87,3 +87,8 @@ La qualification reproductible part d’un checkout propre. Exécuter
 emploie les exécutables installés de la première et le Docker de l’hôte.
 Les contrôles de développement exercent aussi le cas où les entrées réservées
 restent vertes après une régression propre au test public.
+
+Après un arrêt brutal de l’hôte, `python3 campaign.py reconcile campagne.json ./pair`
+relit les intentions du répertoire de preuves indiqué et demande au SDK de
+nettoyer ses propres opérations Docker inachevées. Cette commande ne lance
+aucune inférence et ne rejoue aucune proposition.
