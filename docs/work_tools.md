@@ -216,3 +216,30 @@ invocation. La commande de progression conversationnelle renvoie le statut
 métier dans `attainment`. Le code de sortie vaut 1 pour un échec, 4 pour un
 arrêt suspendu ou annulé, 64 pour une commande invalide. Pour une procédure
 applicative, le client embarqué fournit ses callbacks à `goalCommand`.
+
+### Reprise d’une session et contrat actif
+
+Après redémarrage, l’hôte rattache explicitement sa stratégie avec
+`agent.bindWorkTools(repo, files, esPatch)`. Les arguments historiques restent
+dans le journal et les messages de la session. Le dispatch valide tout nouvel
+appel contre le schéma actif. Une action indéterminée empêche le changement
+de stratégie et le rattachement par la façade. Le dispatch refuse aussi les
+nouvelles éditions et commandes jusqu’à réconciliation, y compris pour les
+outils assemblés par le constructeur de bas niveau.
+
+Une écriture dont le reçu manque ou dont l’empreinte finale diverge peut déjà
+avoir produit un effet. Le journal conserve son action en attente de
+réconciliation. Les verrous sérialisent les écrivains coopératifs. Les commandes
+autorisées par l’hôte s’exécutent avec les droits du processus. Une campagne
+qui exécute du code fourni par un modèle doit isoler ce code au niveau système.
+
+Les primitives de mandat Git, de lecture, de contrôle de patch, d’empreinte et
+d’exécution sont sous `nimagent/workspace/`. Les imports historiques sous
+`nimagent/codezero/` réexportent les mêmes implémentations. Les empreintes et
+les formats de stockage existants sont conservés.
+
+Dans un résultat de comparaison, `schemaBytes` mesure le registre initial.
+`schemaBytesByInference` décrit les schémas projetés aux inférences observées
+et conserve une valeur inconnue pour les chemins non instrumentés.
+`reportedTokenDelta` exige une consommation rapportée pour tous les envois de
+l’essai. Un coût financier inconnu reste `null`.

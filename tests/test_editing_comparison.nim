@@ -63,6 +63,49 @@ proc race(repo, root: string) =
       if child.running: child.terminate()
       child.close()
 
+type MeteredFixture = ref object of LLMProvider
+  turns: int
+  schemaBytes: int
+
+method generate(p: MeteredFixture, messages: seq[Message], toolsSchema: JsonNode,
+    forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
+  inc p.turns
+  p.schemaBytes = ($toolsSchema).len
+  result = assistantMsg("reported")
+  if p.turns == 1: result.usage = TokenUsage(isReported: true, totalTokens: 7, promptTokens: 5, completionTokens: 2)
+
+proc verifyTrialIsolation(repo, root: string) =
+  let comparison = newComparison(repo, "inspect", @[file],
+    provider = proc(): LLMProvider = MeteredFixture(options: defaultGenerationOptions()))
+  let a = comparison.prepareTrial(esPatch, root)
+  defer: a.close()
+  let b = comparison.prepareTrial(esHashline, root)
+  defer: b.close()
+  doAssert a.agent.session.sessionId != b.agent.session.sessionId
+  doAssert a.baseCommit == b.baseCommit and a.directory != b.directory
+  doAssert a.agent.config.maxSteps == b.agent.config.maxSteps
+  doAssert a.agent.config.maxProviderSends == b.agent.config.maxProviderSends
+  doAssert a.agent.config.maxProviderPosts == b.agent.config.maxProviderPosts
+  doAssert a.agent.storage.toolCallBudget.maxPosts == b.agent.storage.toolCallBudget.maxPosts
+  doAssert a.agent.storage.toolCallBudget != b.agent.storage.toolCallBudget
+  a.agent.session.setFact("private", "only A")
+  doAssert b.agent.session.getFact("private") == ""
+  let outside = a.agent.call(WorkReadToolName, %*{"path": b.workspace / file})
+  doAssert outside["status"].getStr in ["denied","dispatch_denied"]
+  writeFile(a.workspace / file, "A change")
+  doAssert readFile(b.workspace / file) == original
+  let oracle: TrialOracle = proc(w: string): bool = readFile(w / file) == original
+  let first = a.runTrial(oracle)
+  let missing = a.runTrial(oracle)
+  let independent = b.runTrial(oracle)
+  doAssert first["reportedTokenDelta"].getInt == 7 and not first["verified"].getBool, $first & " " & a.agent.listGoals[0].transitionReason
+  doAssert missing["reportedTokenDelta"].kind == JNull
+  doAssert independent["reportedTokenDelta"].getInt == 7 and independent["verified"].getBool
+  for row in [first, missing, independent]:
+    doAssert row["providerSends"].getInt == 1 and row["providerCost"].kind == JNull
+    doAssert row["schemaBytesByInference"].len == 1
+  doAssert independent["schemaBytesByInference"][0].getInt == MeteredFixture(b.agent.provider).schemaBytes
+
 proc test(root: string): JsonNode =
   let repo = root / "seed"
   createDir(repo)
@@ -72,6 +115,7 @@ proc test(root: string): JsonNode =
   discard git(repo, "add", ".")
   discard git(repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@invalid", "commit", "-qm", "base")
   race(repo, root)
+  verifyTrialIsolation(repo, root)
   result = newJArray()
   for scenario in ["simple", "multi", "insert", "delete", "ambiguous", "collision",
                    "format", "stale", "concurrent", "outside", "bad_last_block"]:
@@ -160,7 +204,10 @@ proc test(root: string): JsonNode =
             discard locker.waitForExit()
             locker.close()
         let row = trial.runTrial(proc(w: string): bool =
-          readFile(w / file) == expectedFile and readFile(w / "readonly") == untouched, exercise)
+          let expectedStatus = if expectedFile == original: "" else: " M " & file & "\n"
+          git(w, "status", "--porcelain=v1", "--ignored", "--untracked-files=all") == expectedStatus and
+            git(w, "diff", "--summary").len == 0 and git(w, "diff", "--cached", "--name-only").len == 0 and
+            readFile(w / file) == expectedFile and readFile(w / "readonly") == untouched, exercise)
         let actual = readFile(trial.workspace / file)
         row["partialWrite"] = %(actual != initial and actual != desired)
         row["expectedStatus"] = %expectedStatus

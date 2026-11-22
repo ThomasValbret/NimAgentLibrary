@@ -18,6 +18,7 @@ tests/test_*
 # Runtime outputs & agent state
 logs/
 workspace/
+!src/nimagent/workspace/
 *_memory.json
 agent_memory.json
 *_vectors.json

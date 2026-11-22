@@ -6,15 +6,15 @@ import ../messages
 import ../core/[workspace, procedure]
 import ../memory/session
 import ../storage/backend
-import ../runtime/errors
+import ../runtime/[errors, journal]
 import ./edit_formats
 import ../core/runtime
 import ./registry
 import ./permissions
-import ../codezero/[types, fingerprint, patch_guard, runner, access]
+import ../workspace/[types, fingerprint, patch_guard, runner, access]
 
 export EditStrategy
-export CodeZeroMandate, ApprovedCommandSpec, ApprovedCommandRole
+export CodeZeroMandate, WorkspaceMandate, ApprovedCommandSpec, ApprovedCommandRole
 
 const
   WorkReadToolName* = "workRead"
@@ -42,20 +42,30 @@ type
     actionsFor: proc(strategy: EditStrategy): EditActions {.closure.}
 
   WorkToolState = ref object
-    mandate: CodeZeroMandate
+    mandate: WorkspaceMandate
     session: Session
     limits: WorkToolLimits
     workspace: WorkspaceConfig
-    clock: CodeZeroClockProc
+    clock: WorkspaceClockProc
     workspaceLock: string
     sequence: int
     runId: string
 
 proc newWorkEditor*(strategy = esExact): WorkEditor = WorkEditor(strategy: strategy)
 
+proc requireIdleEditor*(agent: Agent) =
+  if agent == nil or agent.session == nil or agent.session.advancingGoal or agent.session.isSessionRunBusy:
+    raise newException(ValueError, "Working tools require an idle agent")
+  if agent.journal != nil and agent.journal.indeterminateActions.len > 0:
+    raise newException(ValueError, "Reconcile the outstanding session action before selecting an editor")
+
+proc readDescription(strategy: EditStrategy): string =
+  result = "Read bounded UTF-8 text and its SHA-256 file revision."
+  if strategy == esHashline: result.add(" Each returned line has a numbered anchor for workEdit.")
+
 proc selectEditStrategy*(editor: WorkEditor, agent: Agent, strategy: EditStrategy) =
-  if editor == nil or agent == nil or agent.session == nil or editor.session != agent.session or
-      agent.session.isSessionRunBusy or not agent.tools.hasTool(WorkEditToolName) or
+  agent.requireIdleEditor()
+  if editor == nil or editor.session != agent.session or not agent.tools.hasTool(WorkEditToolName) or
       not agent.tools.hasTool(WorkReadToolName):
     raise newException(ValueError, "Strategy switch requires the idle bound agent")
   var edit = agent.tools.getTool(WorkEditToolName)
@@ -64,6 +74,7 @@ proc selectEditStrategy*(editor: WorkEditor, agent: Agent, strategy: EditStrateg
     raise newException(ValueError, "Registered tools belong to another binding")
   let actions = editor.actionsFor(strategy)
   read.action = actions.read
+  read.description = readDescription(strategy)
   edit.action = actions.edit
   edit.schema = editSchema(strategy)
   edit.description = editDescription(strategy)
@@ -96,25 +107,25 @@ proc failure(code, message: string, status: string = "denied"): JsonNode =
 proc verifyActive(state: WorkToolState) =
   let mandate = state.mandate
   if mandate.expiresAtMs > 0 and state.timestamp() > mandate.expiresAtMs:
-    raise newException(CodeZeroMandateExpiredError, "Work mandate expired before tool invocation.")
+    raise newException(WorkspaceMandateExpiredError, "Work mandate expired before tool invocation.")
   let expected = resolveCanonicalGitCommonDir(mandate.repoPath)
   let actual = resolveCanonicalGitCommonDir(mandate.worktreePath)
   if expected.len == 0 or actual != expected:
-    raise newException(CodeZeroMandateConfigError, "Worktree repository identity changed.")
+    raise newException(WorkspaceMandateError, "Worktree repository identity changed.")
   let head = runGit(mandate.worktreePath, ["rev-parse", "--verify", "HEAD^{commit}"])
   if head.launchFailed or head.timedOut or head.exitCode != 0 or
      head.output.strip().toLowerAscii() != mandate.baseCommit.toLowerAscii():
-    raise newException(CodeZeroMandateConfigError, "Worktree HEAD differs from the bound base commit.")
+    raise newException(WorkspaceMandateError, "Worktree HEAD differs from the bound base commit.")
 
 proc readablePath(state: WorkToolState, raw: string): string =
   let check = validateWorkspacePath(state.workspace, raw)
   if not check.isValid:
-    raise newException(CodeZeroMandateConfigError, check.error)
+    raise newException(WorkspaceMandateError, check.error)
   if raw.find({'\n', '\r', '\t', '"'}) >= 0:
-    raise newException(CodeZeroMandateConfigError, "Control/quoted characters in paths are unsupported.")
+    raise newException(WorkspaceMandateError, "Control/quoted characters in paths are unsupported.")
   let allowed = isRepoPathReadable(state.mandate, raw)
   if not allowed.allowed:
-    raise newException(CodeZeroMandateConfigError, allowed.reason)
+    raise newException(WorkspaceMandateError, allowed.reason)
   normalizeRepoRelPath(raw)
 
 proc boundedFile(state: WorkToolState, rel: string): string =
@@ -220,7 +231,7 @@ proc searchResult(state: WorkToolState, args: JsonNode): JsonNode =
           break
     except ValueError:
       inc skipped
-    except CodeZeroMandateConfigError:
+    except WorkspaceMandateError:
       inc skipped
     if usedBytes >= state.limits.maxReadBytes: break
   # examinedPaths lists authorized tracked files actually opened for this search.
@@ -315,19 +326,34 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): J
     state.verifyActive()
     if sha256Hex(state.boundedFile(rel)) != actual:
       return failure("stale_revision", "File changed before application; no edit applied.", "stale_revision")
-    let applied = runGit(state.mandate.worktreePath,
-      ["apply", "--whitespace=nowarn", "-"], stdinData = patch)
-    if applied.launchFailed or applied.timedOut or applied.exitCode != 0:
-      return failure("apply_failed", applied.output, "failed")
-    let post = computeWorktreeSnapshot(state.mandate)
-    if post.status notin {wasCleanAtBase, wasAuthorizedModified} or sha256Hex(state.boundedFile(rel)) != sha256Hex(next):
-      return failure("post_edit_drift", "Actual state diverges from the checked edit; reconcile before retrying.", "indeterminate")
-    result = %*{"status": "ok", "applied": true, "path": rel, "previousRevision": actual,
-      "revision": sha256Hex(next), "artifactId": "", "intentArtifactId": intentId,
-      "preSourceFingerprint": snapshot.sourceFingerprint,
-      "postSourceFingerprint": post.sourceFingerprint}
-    let completionId = state.storeArtifact(WorkEditToolName, $result, "ok")
-    result["artifactId"] = %completionId
+    try:
+      let applied = runGit(state.mandate.worktreePath,
+        ["apply", "--whitespace=nowarn", "-"], stdinData = patch)
+      if applied.timedOut:
+        raise newException(ToolOutcomeUnknownError, "Apply timed out after intent " & intentId)
+      if applied.launchFailed: return failure("apply_failed", applied.output, "failed")
+      if applied.exitCode != 0:
+        let observed = computeWorktreeSnapshot(state.mandate)
+        if observed.status == snapshot.status and observed.sourceFingerprint == snapshot.sourceFingerprint:
+          return failure("apply_failed", applied.output, "failed")
+        raise newException(ToolOutcomeUnknownError, "Worktree changed during failed apply after intent " & intentId)
+      let post = computeWorktreeSnapshot(state.mandate)
+      var expectedFiles = @(snapshot.trackedFiles)
+      for item in expectedFiles.mitems:
+        if item.relPath == rel:
+          item.blobSha256 = sha256Hex(next)
+          item.byteLen = next.len
+      if post.status notin {wasCleanAtBase, wasAuthorizedModified} or post.trackedFiles != expectedFiles:
+        raise newException(ToolOutcomeUnknownError, "Post-edit drift after intent " & intentId)
+      result = %*{"status": "ok", "applied": true, "path": rel, "previousRevision": actual,
+        "revision": sha256Hex(next), "artifactId": "", "intentArtifactId": intentId,
+        "preSourceFingerprint": snapshot.sourceFingerprint,
+        "postSourceFingerprint": post.sourceFingerprint}
+      let completionId = state.storeArtifact(WorkEditToolName, $result, "ok")
+      result["artifactId"] = %completionId
+    except StorageError, ToolOutcomeUnknownError: raise
+    except CatchableError as e:
+      raise newException(ToolOutcomeUnknownError, "Unconfirmed edit after intent " & intentId & ": " & e.msg)
     return
 
 proc commandResult(state: WorkToolState, args: JsonNode): JsonNode =
@@ -353,6 +379,8 @@ proc commandResult(state: WorkToolState, args: JsonNode): JsonNode =
     "preSourceFingerprint": outcome.preSourceFingerprint, "postSourceFingerprint": outcome.postSourceFingerprint}
   let artifactId = state.storeArtifact(WorkCommandToolName, $result, status, some(outcome.exitCode))
   result["artifactId"] = %artifactId
+  if status == "indeterminate":
+    raise newException(ToolOutcomeUnknownError, "Command requires reconciliation. Artifact " & artifactId)
   let budget = state.limits.maxInlineOutputBytes
   let outPreview = utf8Prefix(outcome.stdout, min(outcome.stdout.len, budget))
   let errPreview = utf8Prefix(outcome.stderr, max(0, budget - outPreview.len))
@@ -360,8 +388,8 @@ proc commandResult(state: WorkToolState, args: JsonNode): JsonNode =
   result["stderr"] = %errPreview
   result["inlineTruncated"] = %(outPreview.len < outcome.stdout.len or errPreview.len < outcome.stderr.len)
 
-proc newWorkTools*(mandate: CodeZeroMandate, session: Session,
-  limits: WorkToolLimits = defaultWorkToolLimits(), clock: CodeZeroClockProc = nil,
+proc newWorkTools*(mandate: WorkspaceMandate, session: Session,
+  limits: WorkToolLimits = defaultWorkToolLimits(), clock: WorkspaceClockProc = nil,
   editor: WorkEditor = nil): seq[Tool] =
   ## Low-level overload for an already defined Code Zero mandate, without its application.
   if session == nil or session.storage == nil:
@@ -424,7 +452,7 @@ proc newWorkTools*(mandate: CodeZeroMandate, session: Session,
         if exclusive:
           withWorktreeExclusiveLock(state.workspaceLock): return $action(args)
         return $action(args)
-      except CodeZeroMandateConfigError as e: return $failure("mandate_denied", e.msg)
+      except WorkspaceMandateError as e: return $failure("mandate_denied", e.msg)
       except WorktreeLockError as e: return $failure("worktree_locked", e.msg)
       except InvalidEdit as e: return $failure("invalid_anchor", e.msg, "invalid_edit")
       except ValueError as e: return $failure("limit_or_text_profile", e.msg, "limit_exceeded")
@@ -436,7 +464,7 @@ proc newWorkTools*(mandate: CodeZeroMandate, session: Session,
   let strategy = if editor == nil: esExact else: editor.strategy
   let active = actionsFor(strategy)
   result = @[
-    Tool(name: WorkReadToolName, description: "Read bounded UTF-8 text from an authorized tracked file, including its current SHA-256 revision.",
+    Tool(name: WorkReadToolName, description: readDescription(strategy),
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"path": pathProp,
         "startLine": integerProp, "maxLines": integerProp, "maxBytes": integerProp}, "required": ["path"]},
       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: active.read),
@@ -444,10 +472,10 @@ proc newWorkTools*(mandate: CodeZeroMandate, session: Session,
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"query": pathProp},
         "required": ["query"]},
       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.searchResult(a))),
-    Tool(name: WorkEditToolName, description: editDescription(strategy),
+    Tool(name: WorkEditToolName, requiresResolvedActions: true, description: editDescription(strategy),
       schema: editSchema(strategy),
       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly}, action: active.edit),
-    Tool(name: WorkCommandToolName, description: "Execute one host-approved structured argv command with its fixed cwd/timeout, sanitized environment, bounded separate streams and session artifact.",
+    Tool(name: WorkCommandToolName, requiresResolvedActions: true, description: "Execute one host-approved structured argv command with its fixed cwd/timeout, sanitized environment, bounded separate streams and session artifact.",
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"commandId": pathProp}, "required": ["commandId"]},
       securityLevel: secStandard, permissions: {tpSafe, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.commandResult(a), exclusive = true))
   ]
@@ -470,7 +498,7 @@ proc newWorkTools*(root: string, session: Session,
     raise newException(ValueError, "Working tools require an existing Git checkout.")
   let stateRoot = if stateDir.len > 0: absolutePath(stateDir)
     else: getTempDir() / ("nimagent_work_" & $getCurrentProcessId() & "_" & $getMonoTime().ticks)
-  let mandate = CodeZeroMandate(mandateId: "work_tools", repoPath: worktree,
+  let mandate = WorkspaceMandate(mandateId: "work_tools", repoPath: worktree,
     worktreePath: worktree, baseCommit: head.output.strip(), buildRootPath: stateRoot / "build",
     runDir: stateRoot / "run", modifiableFiles: modifiableFiles,
     readableFiles: readableFiles, readablePrefixes: readablePrefixes, approvedCommands: commands)

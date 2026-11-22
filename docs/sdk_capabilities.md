@@ -1,9 +1,10 @@
 # Capacités réelles et imports du SDK
 
 Base historique `a5d98ac`, récupération intégrée dans `bf22665`, puis première
-vague F1/F2/F3 puis vague M/X/D qualifiées le 17 novembre 2026 (voir les reçus ci-dessous). Code Zero est l’ensemble de briques NimAgent pour les agents codeurs :
-mandat, lecture, patch, commandes autorisées, vérification et livraison sur le
-runtime commun. Son namespace spécialisé ne constitue pas un produit extérieur.
+vague F1/F2/F3 puis vague M/X/D qualifiées le 17 novembre 2026 (voir les reçus ci-dessous). Les mandats Git, les empreintes, les contrôles de patch et les commandes
+approuvées sont des primitives optionnelles du SDK sous `nimagent/workspace/`.
+Code Zero les compose avec ses règles de vérification et de livraison. Les
+imports historiques de Code Zero restent utilisables.
 
 Le parcours usuel reste un seul import :
 

@@ -3,7 +3,7 @@
 import std/[json, os, strutils, tempfiles, times, monotimes]
 import ../nimagent
 import ./worktools
-import ./codezero/fingerprint
+import ./workspace/fingerprint
 import ./utils/provider_send_registry
 
 type
@@ -81,7 +81,7 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
   let firstEvent = agent.journal.events.len
   let sends = agent.session.providerSends.reservedCount
   let posts = agent.session.providerPosts.reservedCount
-  let firstUsage = agent.totalUsage
+  let registeredSchemaBytes = ($agent.tools.getToolsSchema()).len
   let start = getMonoTime()
   let cpu = cpuTime()
   when defined(nimAllocStats):
@@ -92,6 +92,9 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
   else:
     let progress = agent.runTowardGoalSync(trial.objective)
     execution = %*{"goalId":progress.goalId, "attainment": $progress.attainment}
+    if progress.hasRun:
+      execution["runStatus"] = %($progress.run.status)
+      execution["runCode"] = %progress.run.code
   when defined(nimAllocStats):
     let allocations = %(getAllocStats() - firstAlloc)
   else:
@@ -100,10 +103,18 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
   let elapsedNs = (getMonoTime() - start).inNanoseconds
   var counts = newJObject()
   var proposalBytes = 0
+  var schemaBytesByInference = newJArray()
+  var reportedCalls, reportedTokens: int
   for idx in firstEvent ..< agent.journal.events.len:
     let event = agent.journal.events[idx]
     let key = $event.kind
     counts[key] = %(counts{key}.getInt + 1)
+    if event.kind == jekInferenceStarted:
+      let size = event.attributes{"schemaBytes"}
+      schemaBytesByInference.add(if size == nil: newJNull() else: size)
+    if event.kind == jekInferenceCompleted and event.usage.isReported:
+      inc reportedCalls
+      reportedTokens += event.usage.totalTokens
     if event.kind == jekToolRequested and event.attributes{"toolName"}.getStr == WorkEditToolName:
       proposalBytes += event.attributes{"arguments"}.getStr.len
   let sendCount = agent.session.providerSends.reservedCount - sends
@@ -113,8 +124,9 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
     "session":agent.session.sessionId, "events":counts, "execution":execution,
     "verified":verify(trial.workspace), "elapsedNs":elapsedNs, "processCpuSeconds":cpuSeconds,
     "allocations":allocations, "proposalBytes":proposalBytes, "providerSends":sendCount,
-    "providerPosts":postCount,"providerCost":cost,"schemaBytes":($agent.tools.getToolsSchema()).len,
-    "reportedTokenDelta":(if agent.totalUsage.isReported: %(agent.totalUsage.totalTokens-firstUsage.totalTokens) else: newJNull()),
+    "providerPosts":postCount,"providerCost":cost,"schemaBytes":registeredSchemaBytes,
+    "schemaBytesByInference":schemaBytesByInference, "usageReportedCalls":reportedCalls,
+    "reportedTokenDelta":(if reportedCalls > 0 and reportedCalls == sendCount and reportedCalls == schemaBytesByInference.len: %reportedTokens else: newJNull()),
     "provider": (if agent.provider == nil: "offline" else: agent.provider.providerKind()),
     "model": (if agent.provider == nil: "" else: agent.provider.resolvedModel())}
 
