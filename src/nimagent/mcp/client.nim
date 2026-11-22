@@ -156,6 +156,17 @@ proc failPending(client: McpClient, code, message: string) =
 
 proc close*(client: McpClient): Future[McpCloseResult]
 
+when defined(posix):
+  proc waitForStop(client: McpClient, pgid: Pid, graceMs: int): Future[bool] {.async.} =
+    let start = getMonoTime()
+    while true:
+      # procfs can report a zombie thread-group leader before the last worker
+      # exits. Require waitpid's status for our own child as well as group quiet.
+      if client.process.peekExitCode() >= 0 and not hasLiveProcessInGroup(pgid):
+        return true
+      if elapsed(start) >= graceMs: return false
+      await sleepAsync(5)
+
 proc closeImpl(client: McpClient): Future[McpCloseResult] {.async.} =
   client.closing = true
   client.failPending("closed", "MCP connection closed; no invocation was retried")
@@ -168,24 +179,13 @@ proc closeImpl(client: McpClient): Future[McpCloseResult] {.async.} =
     if not client.inputClosed:
       client.process.inputStream.close()
       client.inputClosed = true
-    var start = getMonoTime()
-    while hasLiveProcessInGroup(pgid) and elapsed(start) < client.limits.shutdownGraceMs:
-      discard client.process.running()
-      await sleepAsync(5)
-    if hasLiveProcessInGroup(pgid):
+    result.stopped = await client.waitForStop(pgid, client.limits.shutdownGraceMs)
+    if not result.stopped:
       result.terminateSent = posix.kill(-pgid, SIGTERM) == 0
-      start = getMonoTime()
-      while hasLiveProcessInGroup(pgid) and elapsed(start) < client.limits.shutdownGraceMs:
-        discard client.process.running()
-        await sleepAsync(5)
-    if hasLiveProcessInGroup(pgid):
+      result.stopped = await client.waitForStop(pgid, client.limits.shutdownGraceMs)
+    if not result.stopped:
       result.killSent = posix.kill(-pgid, SIGKILL) == 0
-      start = getMonoTime()
-      while hasLiveProcessInGroup(pgid) and elapsed(start) < max(1_000, client.limits.shutdownGraceMs):
-        discard client.process.running()
-        await sleepAsync(5)
-    discard client.process.running()
-    result.stopped = not hasLiveProcessInGroup(pgid)
+      result.stopped = await client.waitForStop(pgid, max(1_000, client.limits.shutdownGraceMs))
     if result.stopped:
       result.exitCode = client.process.peekExitCode()
       client.process.close()

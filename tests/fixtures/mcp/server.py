@@ -188,3 +188,13 @@ for raw in sys.stdin:
     elif ident == 77 and waiting_capability:
         reply(waiting_capability, {"content": [{"type": "text", "text": str(message.get("error", {}).get("code"))}]})
         waiting_capability = None
+
+if mode == "threaded_shutdown":
+    # A Linux server may finish its main thread before its last worker. The
+    # group leader already appears as Z in procfs during that interval.
+    import ctypes
+    def finish_worker():
+        time.sleep(0.25)
+        os._exit(17)
+    threading.Thread(target=finish_worker).start()
+    ctypes.CDLL(None).pthread_exit(None)
