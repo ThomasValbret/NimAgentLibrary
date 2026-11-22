@@ -80,3 +80,10 @@ inférence, les consommations rapportées et les références d’artefacts. Le 
 de feedback suit une règle de relecture fixe. Ses compteurs décrivent ce
 script et ses projections de texte. La compétence, les relectures et le coût
 d’un modèle réel restent à mesurer.
+
+La qualification reproductible part d’un checkout propre. Exécuter
+`bash scripts/qa/integration_ci.sh`, puis fournir son répertoire `work` à
+`bash scripts/qa/pilot_host_ci.sh /chemin/vers/work`. La seconde recette
+emploie les exécutables installés de la première et le Docker de l’hôte.
+Les contrôles de développement exercent aussi le cas où les entrées réservées
+restent vertes après une régression propre au test public.
