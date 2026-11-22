@@ -11,7 +11,7 @@ import ./edit_formats
 import ../core/runtime
 import ./registry
 import ./permissions
-import ../workspace/[types, fingerprint, patch_guard, runner, access]
+import ../workspace/[types, fingerprint, patch_guard, runner, access, native_edit]
 
 export EditStrategy
 export CodeZeroMandate, WorkspaceMandate, ApprovedCommandSpec, ApprovedCommandRole
@@ -31,6 +31,7 @@ type
     maxSearchResults*: int = 25
     maxInlineOutputBytes*: int = 1024
     maxCommandOutputBytes*: int = 1048576
+    nativeEdit*: bool
     enrichedFeedback*: bool
     allowHidden*: bool = false
 
@@ -395,16 +396,24 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): J
     if sha256Hex(state.boundedFile(rel)) != actual:
       return failure("stale_revision", "File changed before application; no edit applied.", "stale_revision")
     try:
-      let applied = runGit(state.mandate.worktreePath,
-        ["apply", "--whitespace=nowarn", "-"], stdinData = patch)
-      if applied.timedOut:
-        raise newException(ToolOutcomeUnknownError, "Apply timed out after intent " & intentId)
-      if applied.launchFailed: return failure("apply_failed", applied.output, "failed")
-      if applied.exitCode != 0:
-        let observed = computeWorktreeSnapshot(state.mandate)
-        if observed.status == snapshot.status and observed.sourceFingerprint == snapshot.sourceFingerprint:
-          return failure("apply_failed", applied.output, "failed")
-        raise newException(ToolOutcomeUnknownError, "Worktree changed during failed apply after intent " & intentId)
+      var native: NativeEditResult
+      if state.limits.nativeEdit:
+        native = applyNativeEdit(state.mandate.worktreePath, rel, text, next, state.limits.maxFileBytes)
+        case native.state
+        of nesRefused: return failure("apply_failed",native.reason,"failed")
+        of nesIndeterminate: raise newException(ToolOutcomeUnknownError, "Native publication after intent " & intentId & ": " & native.reason)
+        of nesApplied: discard
+      else:
+        let applied = runGit(state.mandate.worktreePath,
+          ["apply", "--whitespace=nowarn", "-"], stdinData = patch)
+        if applied.timedOut:
+          raise newException(ToolOutcomeUnknownError, "Apply timed out after intent " & intentId)
+        if applied.launchFailed: return failure("apply_failed", applied.output, "failed")
+        if applied.exitCode != 0:
+          let observed = computeWorktreeSnapshot(state.mandate)
+          if observed.status == snapshot.status and observed.sourceFingerprint == snapshot.sourceFingerprint:
+            return failure("apply_failed", applied.output, "failed")
+          raise newException(ToolOutcomeUnknownError, "Worktree changed during failed apply after intent " & intentId)
       let post = computeWorktreeSnapshot(state.mandate)
       var expectedFiles = @(snapshot.trackedFiles)
       for item in expectedFiles.mitems:
@@ -417,6 +426,9 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): J
         "revision": sha256Hex(next), "artifactId": "", "intentArtifactId": intentId,
         "preSourceFingerprint": snapshot.sourceFingerprint,
         "postSourceFingerprint": post.sourceFingerprint}
+      if state.limits.nativeEdit:
+        result["nativeIO"] = %*{"bytesRead":native.bytesRead,"bytesWritten":native.bytesWritten,
+          "writeCalls":native.writeCalls}
       if state.limits.enrichedFeedback:
         let observed = state.boundedFile(rel)
         if observed != next:
