@@ -114,7 +114,9 @@ when defined(useChronos):
       session: HttpSessionRef
       defaultHeaders: seq[(string, string)]
 
-  proc newHttpCompatClient*(defaultHeaders: seq[(string, string)] = @[]): HttpCompatClient =
+  proc newHttpCompatClient*(defaultHeaders: seq[(string, string)] = @[], followRedirects = true): HttpCompatClient =
+    if not followRedirects:
+      raise newException(ValueError, "Redirect control unavailable on this transport")
     HttpCompatClient(
       session: HttpSessionRef.new(),
       defaultHeaders: defaultHeaders
@@ -187,9 +189,9 @@ else:
       client: AsyncHttpClient
       defaultHeaders: seq[(string, string)]
 
-  proc newHttpCompatClient*(defaultHeaders: seq[(string, string)] = @[]): HttpCompatClient =
+  proc newHttpCompatClient*(defaultHeaders: seq[(string, string)] = @[], followRedirects = true): HttpCompatClient =
     HttpCompatClient(
-      client: newAsyncHttpClient(),
+      client: newAsyncHttpClient(maxRedirects = (if followRedirects: 5 else: 0)),
       defaultHeaders: defaultHeaders
     )
 

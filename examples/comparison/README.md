@@ -92,3 +92,13 @@ Après un arrêt brutal de l’hôte, `python3 campaign.py reconcile campagne.js
 relit les intentions du répertoire de preuves indiqué et demande au SDK de
 nettoyer ses propres opérations Docker inachevées. Cette commande ne lance
 aucune inférence et ne rejoue aucune proposition.
+
+L’option `"reservationMode": "rolling"` réserve la fenêtre maximale d’un
+seul POST avant envoi. Chaque réponse au tarif standard doit identifier le
+snapshot et fournir des compteurs d’entrée, de sortie et de total cohérents.
+Le solde est alors libéré sur la base du tarif sans remise de cache, arrondi
+au millionième de dollar supérieur. La base SQLite privée de la campagne
+conserve les réservations non résolues après une erreur ou un arrêt. Une
+réservation en attente bloque tout nouvel envoi sur cette enveloppe. Les
+redirections, retries, embeddings et le streaming sont exclus de ce profil.
+Le reçu de calcul ne remplace pas la facture du fournisseur.

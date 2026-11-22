@@ -13,6 +13,9 @@ import std/[strformat, strutils, options, sha1]
 
 type
   OpenAIProvider* = ref object of LLMProvider
+    chatAccounting*: proc(attemptId: string, request, response: JsonNode) {.closure.}
+      ## A nil response reserves a single POST. A successful response settles it.
+      ## Exceptions block progress. Transport errors retain the reservation.
     standardServiceTier*: bool ## Request the standard text pricing tier explicitly.
     apiKey*: string
     model*: string
@@ -357,7 +360,7 @@ method generate*(
   forceJson: bool,
   requestOptions: GenerationOptions
 ): Future[Message] {.async.} =
-  let client = newHttpCompatClient()
+  let client = newHttpCompatClient(followRedirects = provider.chatAccounting == nil)
   defer: client.close()
 
   let opts = snapshotGenerationOptions(requestOptions)
@@ -372,6 +375,10 @@ method generate*(
   let sendId = newProviderSendId("oai")
   var recorded = false
   try:
+    if provider.chatAccounting != nil:
+      if opts.maxRetries != 0:
+        raise newException(ValueError, "Accounted Chat Completions requires zero retries")
+      provider.chatAccounting(sendId, body, nil)
     let response = await client.postWithRetry(
       apiUrl,
       $body,
@@ -384,6 +391,8 @@ method generate*(
 
     if response.is2xx:
       let jsonResp = parseJson(response.body)
+      if provider.chatAccounting != nil:
+        provider.chatAccounting(sendId, body, jsonResp)
       let msg = parseOpenAIChatResponse(jsonResp)
       emitOpenAIUsageCostAttempt(
         provider,
@@ -409,6 +418,8 @@ method generate*(
         response = %*{"error": "http_error", "code": response.code}
       )
       recorded = true
+      if provider.chatAccounting != nil:
+        raise newException(ValueError, fmt"Accounted API request failed with HTTP {response.code}")
       raise newException(ValueError, fmt"API Error: HTTP {response.code} - {response.body}")
   except ProviderSendExhaustedError:
     raise
@@ -443,6 +454,8 @@ method generateStream*(
   forceJson: bool,
   requestOptions: GenerationOptions
 ): Future[Message] {.async.} =
+  if provider.chatAccounting != nil:
+    raise newException(ValueError, "This provider budget covers non-streaming chat only")
   let client = newHttpCompatClient()
   defer: client.close()
 
@@ -545,6 +558,8 @@ method generateStream*(
   return await generateStream(provider, messages, onChunk, toolsSchema, forceJson, opts)
 
 method getEmbedding*(provider: OpenAIProvider, text: string, requestOptions: GenerationOptions): Future[seq[float]] {.async.} =
+  if provider.chatAccounting != nil:
+    raise newException(ValueError, "This provider budget covers non-streaming chat only")
   let client = newHttpCompatClient()
   defer: client.close()
 

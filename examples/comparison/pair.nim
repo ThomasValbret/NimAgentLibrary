@@ -6,6 +6,9 @@ import nimagent/[comparison, worktools]
 import nimagent/workspace/[fingerprint, verification, types]
 
 when isMainModule:
+  if paramCount() == 1 and paramStr(1) == "--budget-contract":
+    echo "rolling-v1"
+    quit(0)
   if paramCount() != 4 or paramStr(1) notin ["prepare", "run","smoke"]:
     quit("Use campaign.py prepare or run", 64)
   let live = paramStr(1) == "run"
@@ -28,6 +31,8 @@ when isMainModule:
   let secret = if live: stdin.readLine().strip else: ""
   if live and secret.len == 0: quit("Missing authorized credential", 64)
   let model = cfg["model"].getStr
+  var activeArm = -1
+  let settingsFile = absolutePath(paramStr(2))
   let factory: ProviderFactory = proc(): LLMProvider =
     if smoke: return SmokeProvider(regress: job{"regressionControl"}.getBool, options: defaultGenerationOptions())
     let provider = newOpenAIProvider(apiKey = secret, model = model,
@@ -37,6 +42,22 @@ when isMainModule:
     provider.options.useMaxCompletionTokens = true
     provider.options.timeoutMs = cfg["requestSeconds"].getInt * 1000
     provider.options.maxRetries = 0
+    if live and cfg{"reservationMode"}.getStr == "rolling":
+      provider.chatAccounting = proc(id: string, request, response: JsonNode) =
+        if request{"model"}.getStr != model or request{"service_tier"}.getStr != "default" or
+            request{"max_completion_tokens"}.getInt != cfg["maxCompletionTokens"].getInt:
+          raise newException(ValueError, "Request outside the reserved tariff")
+        var entry = %*{"id":id,"trial":pair.lastPathPart & "/" & $activeArm,"phase":"reserve"}
+        if response != nil:
+          entry["phase"] = %"settle"
+          entry["model"] = %response{"model"}.getStr
+          entry["tier"] = %response{"service_tier"}.getStr
+          entry["responseId"] = %response{"id"}.getStr
+          entry["usage"] = if response{"usage"} == nil: newJNull() else: response["usage"]
+        let op = runSubprocessArgv("python3", [verifier.parentDir / "rolling_budget.py", settingsFile],
+          stdinData = $entry, timeoutMs = 5000)
+        if op.launchFailed or op.timedOut or op.exitCode != 0:
+          raise newException(ValueError, "Campaign budget refused reservation or settlement")
     return provider
   var files: seq[string]
   for node in job["files"]: files.add(node.getStr)
@@ -61,6 +82,7 @@ when isMainModule:
     trials[arm] = plan.prepareTrial(strategy, pair, limits,
       candidateWorkspace = cfg["profile"].getStr == "integrated", publishVerified = cfg["publishVerified"].getBool)
   for arm in order:
+    activeArm = arm
     let oracleArgs = verifierArguments(arm)
     let trial = trials[arm]
     let strategy = trial.strategy

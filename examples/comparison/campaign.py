@@ -24,7 +24,7 @@ def positive(config, key):
 
 def validate(c, pairs, *, authorize=True):
     reference = json.loads((ROOT / "config.example.json").read_text())
-    if set(c) != set(reference):
+    if set(c) - {"reservationMode"} != set(reference):
         raise ValueError("Campaign configuration has missing or unknown fields")
     if (c.get("provider"), c.get("protocol"), c.get("baseUrl")) != (
             "openai", "chat_completions", "https://api.openai.com/v1"):
@@ -67,7 +67,10 @@ def validate(c, pairs, *, authorize=True):
     per_post = (c["modelContextTokens"] * c["inputUsdMicrosPerMillion"] +
                 c["maxCompletionTokens"] * c["outputUsdMicrosPerMillion"] + 999999) // 1000000
     bound = per_post * c["maxPostsPerTrial"] * 2 * pairs
-    if authorize and bound > c["budgetUsdMicros"]:
+    mode = c.get("reservationMode","full")
+    if mode not in ("full","rolling"):
+        raise ValueError("Unknown reservation mode")
+    if authorize and (per_post if mode == "rolling" else bound) > c["budgetUsdMicros"]:
         raise ValueError(f"Worst-case reservation requires {bound} USD millionths")
     return bound
 
@@ -121,6 +124,10 @@ def main():
     live = args.mode == "run"
     if live and args.authorize_usd_micros != cfg["budgetUsdMicros"]:
         raise ValueError("Owner authorization for this budget is required")
+    if live and cfg.get("reservationMode") == "rolling":
+        probe = subprocess.check_output([str(args.worker.resolve()), "--budget-contract"], timeout=10)
+        if probe.strip() != b"rolling-v1":
+            raise ValueError("Worker does not support rolling reservations")
     deadline = time.monotonic() + cfg["campaignSeconds"]
     out = Path(cfg["evidenceDir"])
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -145,7 +152,7 @@ def main():
                 raise ValueError("Invalid credential file")
     manifest = {"fixtureSha256": hashlib.sha256(fixture_bytes).hexdigest(),
                 "workerSha256": hashlib.sha256(args.worker.read_bytes()).hexdigest(),
-                "worstCaseUsdMicros": bound, "mode": args.mode,
+                "allSlotsUsdMicros": bound, "worstCaseUsdMicros": min(bound,cfg["budgetUsdMicros"]) if live else bound, "mode": args.mode,
                 "settings": {k:v for k,v in cfg.items() if k != "secretFile"}}
     if live or args.mode == "smoke":
         manifest["oraclePreflight"] = "PASS"
