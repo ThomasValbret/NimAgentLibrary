@@ -2,7 +2,7 @@
 import std/[os, json, options, strutils]
 import nimagent
 import nimagent/[comparison, worktools]
-import nimagent/workspace/fingerprint
+import nimagent/workspace/[fingerprint, verification, types]
 
 when isMainModule:
   if paramCount() != 4 or paramStr(1) notin ["prepare", "run"]:
@@ -46,16 +46,19 @@ when isMainModule:
       let checks = pair / "checks.json"
       var stopReason = ""
       var testCode = -1
-      var publicRed, changedAfterRed, publicGreen: bool
+      let mandate = WorkspaceMandate(repoPath: trial.workspace, worktreePath: trial.workspace,
+        baseCommit: trial.baseCommit, modifiableFiles: files)
+      proc revision(): string =
+        let snap = computeWorktreeSnapshot(mandate)
+        if snap.status in {wasCleanAtBase, wasAuthorizedModified}: snap.sourceFingerprint else: ""
+      let initial = revision()
+      var sequence = RevisionChecks(initial: initial, current: initial)
       if job["publicCheck"].getBool:
         trial.agent.hooks.afterToolCall = proc(agent: Agent, name, output: string): Future[void] {.async.} =
           if name in [WorkEditToolName, WorkCommandToolName]:
             let value = parseJson(output)
-            if name == WorkEditToolName and value{"applied"}.getBool and publicRed:
-              changedAfterRed = true
-            elif name == WorkCommandToolName and value{"commandId"}.getStr == "check":
-              if value{"exitCode"}.getInt(-1) == 1: publicRed = true
-              if changedAfterRed and value{"exitCode"}.getInt(-1) == 0: publicGreen = true
+            if name == WorkEditToolName: sequence.recordEdit(value)
+            elif value{"commandId"}.getStr == "check": sequence.recordCheck(value)
       trial.agent.runCancellation = newRunCancellation()
       trial.agent.hooks.afterInference = proc(agent: Agent, message: Message): Future[void] {.async.} =
         if not message.usage.isReported:
@@ -70,13 +73,22 @@ when isMainModule:
       if live:
         proc verify(workspace: string): bool =
           if not fileExists(checks): return false
+          let before = revision()
+          if before.len == 0: return false
+          if job["publicCheck"].getBool:
+            if not sequence.verifiedRevision(before): return false
+            let publicRun = runSubprocessArgv("python3", [verifier], workingDir = workspace,
+              timeoutMs = 45_000, maxOutputBytes = 4096)
+            if publicRun.exitCode != 0 or publicRun.launchFailed or publicRun.timedOut:
+              if publicRun.exitCode != 1: stopReason = "oracle_unavailable"
+              return false
           let observed = runSubprocessArgv("python3", [verifier, "--checks", checks],
             workingDir = workspace, timeoutMs = 45_000, maxOutputBytes = 4096)
           testCode = observed.exitCode
           if observed.launchFailed or observed.timedOut or testCode notin [0,1]:
             stopReason = "oracle_unavailable"
             return false
-          testCode == 0 and (not job["publicCheck"].getBool or publicGreen)
+          testCode == 0 and revision() == before
         let measured = trial.runTrial(verify)
         row["result"] = measured
         row["sends"] = measured["providerSends"]
@@ -90,7 +102,7 @@ when isMainModule:
         else:
           row["knownUsage"] = newJNull()
         if job["publicCheck"].getBool:
-          row["publicCheck"] = %*{"red":publicRed,"editedAfterRed":changedAfterRed,"green":publicGreen}
+          row["publicCheck"] = %*{"initialRevision":initial,"redRevision":sequence.red,"edited":sequence.edited,"greenRevision":sequence.green,"finalRevision":revision()}
         row["oracleExit"] = if testCode < 0: newJNull() else: %testCode
         if not fileExists(checks) or stopReason == "oracle_unavailable":
           measured["verified"] = newJNull()

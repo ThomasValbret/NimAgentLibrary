@@ -86,7 +86,7 @@
   },
   {
     "id": "intervals",
-    "task": "Both predicates in ranges.nim are meant to implement half-open intervals. Correct the boundary behavior without changing either public signature.",
+    "task": "Both predicates in ranges.nim are meant to implement half-open intervals. Correct the boundary behavior without changing either public signature. An interval whose end is less than or equal to its start is empty.",
     "files": {
       "ranges.nim": "func contains*(lo, hi, x: int): bool =\n  x >= lo and x <= hi\n\nfunc length*(lo, hi: int): int =\n  max(0, hi - lo)\n\nfunc overlaps*(a, b, c, d: int): bool =\n  a <= d and c <= b\n"
     },
@@ -158,6 +158,46 @@
             8
           ],
           "expected": 5
+        },
+        {
+          "op": "overlaps",
+          "args": [
+            2,
+            2,
+            1,
+            3
+          ],
+          "expected": false
+        },
+        {
+          "op": "overlaps",
+          "args": [
+            1,
+            3,
+            2,
+            2
+          ],
+          "expected": false
+        },
+        {
+          "op": "overlaps",
+          "args": [
+            3,
+            1,
+            0,
+            5
+          ],
+          "expected": false
+        },
+        {
+          "op": "overlaps",
+          "args": [
+            0,
+            5,
+            3,
+            1
+          ],
+          "expected": false
         }
       ]
     }
