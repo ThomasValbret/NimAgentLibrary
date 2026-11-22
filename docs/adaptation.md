@@ -123,3 +123,20 @@ then run `python3 examples/comparison/campaign.py prepare CONFIG PAIR_WORKER`.
 Preparation creates independent sessions and repositories for both arms and
 does not use a key. The controller rejects configurations changing both format
 and behavior in the same comparison.
+
+For a focused external acceptance test, install this checkout with Nimble into
+an isolated package directory. Copy tests/accept_behavior_switch.nim outside
+the source tree and run it there with the installed package on Nimble's path:
+
+```sh
+git init -q seed
+printf 'repeated\nrepeated\n' >seed/sample.txt
+git -C seed add sample.txt
+git -C seed -c user.name=Fixture -c user.email=fixture@invalid commit -qm fixture
+nim c -r -d:nimagentProfile=offline "--nimblePath:$NIMBLE_DIR/pkgs2" accept_behavior_switch.nim seed
+```
+
+The fixture checks both file revisions, the new contract seen by the scripted
+provider and the cumulative send ceiling across two runs. The host supplies an
+explicitly experimental qualification. Its synthetic evidence does not
+qualify Hashline for a real model.

@@ -42,7 +42,10 @@ let root = absolutePath(paramStr(1))
 let source = root / "sample.txt"
 doAssert readFile(source) == "repeated\nrepeated\n"
 let p = Scripted(options: defaultGenerationOptions())
-let agent = newAgent(p)
+var cfg = defaultConfig()
+cfg.maxProviderSends = 6
+cfg.enableTracing = false
+let agent = newAgent(p, config=cfg)
 let editor = agent.bindWorkTools(root, @["sample.txt"])
 let profile = profileOf(p, snapshot="fixture-v1", protocol="fixture-structured")
 var policy = AdaptivePolicy(mode: pmReactive)
@@ -62,4 +65,8 @@ doAssert choice.rule == "experimental_opt_in" and editor.activeStrategy == esHas
 let final = agent.runSync("Update the second occurrence")
 doAssert final.status == rsCompleted and p.calls == 6
 doAssert readFile(source) == "repeated\nchanged\n"
+let exhausted = agent.runSync("Observe again")
+doAssert exhausted.status == rsSuspended and p.calls == 6
+doAssert agent.session.providerSends.reservedCount == 6
+echo "PASS cumulative six-send budget survived the strategy change"
 echo "PASS ambiguous exact refusal twice, idle reselection, active hashline, independent final bytes"
