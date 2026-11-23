@@ -61,6 +61,7 @@ step corrective_editor nim c "${package[@]}" corrective_editor.nim
 step corrective_lookup nim c -r "${package[@]}" accept_corrective_lookup.nim
 step b3_replay_build nim c "${package[@]}" -o:/work/b3-replay /work/source/examples/comparison/replay_normalization.nim
 step b3_mechanics python3 /work/source/examples/comparison/test_normalization_replay.py /work/b3-replay
+step b3_fixture_controls python3 /work/source/examples/comparison/test_normalization_controls.py /work/b3-replay "$receipts/b3-controls.json"
 step corrective_resume_build nim c "${package[@]}" accept_behavior_resume.nim
 step corrective_start ./accept_behavior_resume start /work/corrective-store
 step corrective_resume ./accept_behavior_resume resume /work/corrective-store

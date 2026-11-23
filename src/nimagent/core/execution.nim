@@ -424,10 +424,12 @@ proc dispatchToolCall*(
     var completionAttrs = reqAttrs.copy()
     if adjustment.guardedPatch:
       let response = parseJson(resultStr)
-      completionAttrs["normalizedPatch"] = %*{"validator":"workEdit","format":"git.unified",
-        "validation":response{"status"}.getStr,"code":response{"code"}.getStr,
-        "formatValid":response{"formatValid"},"applicable":response{"applicable"},
-        "applied":response{"applied"},"revision":response{"revision"}}
+      var receipt = %*{"validator":"workEdit","format":"git.unified",
+        "validation":response{"status"}.getStr,"code":response{"code"}.getStr}
+      for key in ["formatValid","applicable","applied","revision"]:
+        let value = response{key}
+        receipt[key] = if value == nil: newJNull() else: value
+      completionAttrs["normalizedPatch"] = receipt
     completionAttrs["rawResultBytes"] = %resultStr.len
     completionAttrs["projectedResultBytes"] = %(if artId.len > 0: projStr.len else: resultStr.len)
     discard agent.journal.emitEvent(

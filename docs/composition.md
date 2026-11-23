@@ -95,6 +95,7 @@ Le worker ne possède aucun transport fournisseur.
 ```sh
 nim c -d:nimagentProfile=offline --path:src -o:/tmp/b3-replay examples/comparison/replay_normalization.nim
 python3 examples/comparison/test_normalization_replay.py /tmp/b3-replay
+python3 examples/comparison/test_normalization_controls.py /tmp/b3-replay /tmp/b3-controls.json
 python3 examples/comparison/replay_normalization.py /tmp/nimagent-ten-run docs/qa/adaptation-audit.csv /tmp/b3-replay /tmp/b3-private-results
 ```
 

@@ -238,6 +238,10 @@ suite "Exact preimage and workspace publication through the normal runtime":
       check readFile(root / "guard") == "protected\n"
       var attempts = 0
       for event in agent.journal.events:
+        if event.kind == jekToolCompleted and event.attributes.hasKey("normalizedPatch"):
+          let saved = parseJson($event.attributes)["normalizedPatch"]
+          check saved.hasKey("revision")
+          if expected == original: check saved["revision"].kind == JNull
         if event.kind == jekToolRequested: inc attempts
       check attempts == 1
     sample(0,"old\n","@@ -1 +1 @@\n-old\n+new","old\n",false)
