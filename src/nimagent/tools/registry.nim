@@ -20,6 +20,8 @@ else:
 
 type
   Tool* = object
+    owner*: string ## Optional module for host exposure and description controls.
+    guardedPatchAction*: ToolAction ## Same dispatch, with an additional preimage check for LF repairs.
     name*: string
     description*: string
     schema*: JsonNode

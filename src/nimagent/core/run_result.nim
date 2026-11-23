@@ -139,7 +139,7 @@ proc failedRun*(
   )
 
 proc isTruncatedFinishReason*(finishReason: string): bool =
-  finishReason.strip().toLowerAscii() == "length"
+  finishReason.strip().toLowerAscii() in ["length", "max_tokens", "model_context_window_exceeded"]
 
 proc runResultToLegacyString*(r: RunResult): string =
   ## Historical string adapters: success/partial text, empty blocked, Error:/limit prefixes.

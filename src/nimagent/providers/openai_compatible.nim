@@ -66,7 +66,17 @@ proc buildOpenAIMessages*(messages: seq[Message]): JsonNode =
     var msgJson = newJObject()
     msgJson["role"] = %roleStr
 
-    if msg.images.len > 0:
+    if msg.parts.len > 0 and msg.protocol == "openai.chat":
+      var content = newJArray()
+      for part in msg.parts:
+        case part.kind
+        of pkText: content.add(%*{"type":"text","text":msg.textPart(part)})
+        of pkImage:
+          if part.offset notin 0..<msg.images.len: raise newException(ValueError,"Invalid image part")
+          content.add(%*{"type":"image_url","image_url":{"url":msg.images[part.offset]}})
+        of pkTool: discard
+      msgJson["content"] = content
+    elif msg.images.len > 0:
       var contentArr = newJArray()
       contentArr.add(%*{"type": "text", "text": msg.content})
       for img in msg.images:
@@ -244,7 +254,7 @@ proc extractToolArgString*(argNode: JsonNode): string =
   ## Safely extracts tool arguments whether the server returned a JSON string (OpenAI spec)
   ## or an inline JSON object (certain local servers).
   if argNode == nil or argNode.kind == JNull:
-    return "{}"
+    return "null"
   elif argNode.kind == JString:
     return argNode.getStr()
   else:
@@ -257,7 +267,8 @@ proc parseOpenAIChatResponse*(jsonResp: JsonNode): Message =
 
   let choice0 = jsonResp["choices"][0]
   let replyMsg = choice0["message"]
-  result = Message(
+  checkAssistantRole(replyMsg)
+  result = Message(protocol:"openai.chat",
     role: Role.Assistant,
     content: "",
     usage: parseOpenAIUsage(jsonResp),
@@ -266,6 +277,12 @@ proc parseOpenAIChatResponse*(jsonResp: JsonNode): Message =
 
   if replyMsg.hasKey("content") and replyMsg["content"].kind == JString:
     result.content = replyMsg["content"].getStr()
+  elif replyMsg{"content"} != nil and replyMsg["content"].kind == JArray:
+    for part in replyMsg["content"]:
+      case part{"type"}.getStr
+      of "text": result.addTextPart(part["text"].getStr)
+      of "image_url": result.addImagePart(part["image_url"]["url"].getStr)
+      else: raise newException(ValueError,"Unsupported assistant content block")
 
   if replyMsg.hasKey("tool_calls") and replyMsg["tool_calls"].kind == JArray:
     for tc in replyMsg["tool_calls"]:

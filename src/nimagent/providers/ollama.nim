@@ -109,14 +109,7 @@ proc buildOllamaMessages*(messages: seq[Message]): JsonNode =
     if msg.toolCalls.len > 0:
       var tcArr = newJArray()
       for tc in msg.toolCalls:
-        var argsObj = newJObject()
-        if tc.arguments.strip().len > 0:
-          try:
-            let parsed = parseJson(tc.arguments)
-            if parsed.kind == JObject:
-              argsObj = parsed
-          except CatchableError:
-            discard
+        let argsObj = outgoingObjectArguments(tc)
         var tcNode = %*{
           "type": "function",
           "function": {
@@ -190,7 +183,7 @@ proc parseOllamaChatResponse*(jsonResp: JsonNode): Message =
   let cTok = jsonResp{"eval_count"}.getInt(0)
   let doneReason = jsonResp{"done_reason"}.getStr("")
 
-  result = Message(
+  result = Message(protocol:"ollama.chat",
     role: Role.Assistant,
     content: "",
     usage: TokenUsage(
@@ -204,6 +197,9 @@ proc parseOllamaChatResponse*(jsonResp: JsonNode): Message =
 
   if jsonResp.hasKey("message") and jsonResp["message"].kind == JObject:
     let replyMsg = jsonResp["message"]
+    checkAssistantRole(replyMsg)
+    if replyMsg{"images"} != nil:
+      for img in replyMsg["images"].getElems: result.images.add(img.getStr)
     if replyMsg.hasKey("content") and replyMsg["content"].kind == JString:
       result.content = replyMsg["content"].getStr()
     if replyMsg.hasKey("tool_calls") and replyMsg["tool_calls"].kind == JArray:

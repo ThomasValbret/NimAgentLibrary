@@ -260,3 +260,17 @@ method setApiKey*(provider: LLMProvider, key: string) {.base.} =
 
 method setModel*(provider: LLMProvider, model: string) {.base.} =
   discard
+
+proc outgoingObjectArguments*(call: ToolCall): JsonNode =
+  ## Object-wire protocols cannot losslessly serialize malformed history as an object.
+  try:
+    result = parseJson(call.arguments)
+  except ValueError:
+    raise newException(ValueError, "Unrepresentable tool arguments in outgoing history")
+  if result.kind != JObject:
+    raise newException(ValueError, "Outgoing tool history requires a JSON object")
+
+proc checkAssistantRole*(message: JsonNode) =
+  if message == nil or message.kind != JObject or
+      (message.hasKey("role") and message["role"].getStr != "assistant"):
+    raise newException(ValueError, "Expected an assistant response")

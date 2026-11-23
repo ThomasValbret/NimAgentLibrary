@@ -125,6 +125,7 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
   var promptEstimates = newJArray()
   var contentBytes = newJArray()
   var paths = initHashSet[string]()
+  var redactedReads = false
   var repeatReadRequests, editResultBytes, projectedEditBytes: int
   var schemaBytesByInference = newJArray()
   var reportedCalls, reportedTokens: int
@@ -144,9 +145,10 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
       reportedTokens += event.usage.totalTokens
     if event.kind == jekToolRequested and event.attributes{"toolName"}.getStr == WorkEditToolName:
       inc editRequests
-      proposalBytes += event.attributes{"arguments"}.getStr.len
+      proposalBytes += event.attributes{"argumentBytes"}.getInt(event.attributes{"arguments"}.getStr.len)
     if event.kind == jekToolRequested and event.attributes{"toolName"}.getStr == WorkReadToolName:
       inc readRequests
+      if not event.attributes.hasKey("arguments"): redactedReads = true
       try:
         let path = parseJson(event.attributes{"arguments"}.getStr){"path"}.getStr
         if path.len > 0 and paths.containsOrIncl(path): inc repeatReadRequests
@@ -193,7 +195,7 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
   result = %*{"base":trial.baseCommit, "strategy": $trial.editor.activeStrategy, "objective":trial.objective,
     "session":agent.session.sessionId, "events":counts, "execution":execution,
     "candidate":candidateResult,"verified":verified,"readRequests":readRequests,"editRequests":editRequests,
-    "messageContentBytesByInference":contentBytes,"repeatReadRequests":repeatReadRequests,
+    "messageContentBytesByInference":contentBytes,"repeatReadRequests":(if redactedReads: newJNull() else: %repeatReadRequests),
     "rawEditResultBytes":editResultBytes,"projectedEditResultBytes":projectedEditBytes,
     "preparationNs":trial.preparationNs,"verificationNs":verifyNs,"publicationNs":publicationNs,
     "estimatedPromptTokensByInference":promptEstimates, "elapsedNs":elapsedNs, "processCpuSeconds":cpuSeconds,

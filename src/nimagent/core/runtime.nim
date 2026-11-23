@@ -82,6 +82,22 @@ type
     onError*: proc(agent: Agent, error: ref Exception): Future[void] {.closure.}
     onCycleEnd*: proc(agent: Agent, step: int, response: string): Future[void] {.closure.}
 
+  CallAdjustment* = object
+    arguments*, refusal*: string
+    guardedPatch*: bool
+    receipts*: seq[JsonNode]
+
+  CallNormalizer* = proc(call: ToolCall, schema: JsonNode, patch: bool): CallAdjustment {.closure.}
+
+  PresentationBinding* = ref object of RootObj
+    allows*: proc(owner, name: string): bool {.closure.}
+    fragment*: proc(owner, id, content: string): string {.closure.}
+    manifest*: proc(names, skills: seq[string]): JsonNode {.closure.}
+    instructions*: proc(): string {.closure.}
+    skillSelected*: proc(name: string): bool {.closure.}
+    presented*: seq[string]
+    digest*: string
+
   TurnObservation* = object
     diagnosis*: Diagnosis
     call*: ToolCall
@@ -100,6 +116,8 @@ type
     afterTurn*: proc(agent: Agent, runId: string, actions: seq[TurnObservation]): TurnAdvice {.closure.}
 
   Agent* = ref object
+    callNormalizer: CallNormalizer
+    activePresentation: PresentationBinding
     behavior*: BehaviorBinding ## Optional policy on the existing ReAct and context paths.
     name*: string
     config*: AgentConfig
@@ -138,6 +156,24 @@ type
     totalUsage*: TokenUsage
     runCancellation*: RunCancellation ## Optional host-owned stop gate; no implicit cancellation
     toolCallBudget*: ProviderSendRegistry ## Optional dispatch ceiling, shared through storage
+
+proc requireModuleIdle*(agent: Agent) =
+  if agent == nil or agent.session == nil or agent.journal == nil or agent.session.advancingGoal or
+      agent.session.isSessionRunBusy or agent.journal.indeterminateActions.len > 0:
+    raise newException(ValueError, "Module changes require an idle reconciled session")
+
+proc normalizeArguments*(agent: Agent): CallNormalizer = agent.callNormalizer
+proc presentation*(agent: Agent): PresentationBinding = agent.activePresentation
+
+proc attachNormalizer*(agent: Agent, normalizer: CallNormalizer, digest: string) =
+  agent.requireModuleIdle()
+  agent.session.setFact("_nimagent.normalization",digest)
+  agent.callNormalizer = normalizer
+
+proc attachPresentation*(agent: Agent, binding: PresentationBinding) =
+  agent.requireModuleIdle()
+  agent.session.setFact("_nimagent.presentation",(if binding == nil: "" else: binding.digest))
+  agent.activePresentation = binding
 
 proc defaultHooks*(): RuntimeHooks =
   RuntimeHooks(

@@ -21,7 +21,14 @@ type
     name*: string
     arguments*: string  ## JSON string
 
+  PartKind* = enum pkText, pkImage, pkTool
+  MessagePart* = object
+    kind*: PartKind
+    offset*, length*: int  ## Text byte span or index of an image/structured call.
+
   Message* = object
+    protocol*: string
+    parts*: seq[MessagePart]  ## Optional provider block order, with no duplicated payload.
     role*: Role
     content*: string
     images*: seq[string]       ## Base64 data URIs or URLs for Vision
@@ -73,3 +80,16 @@ proc encodeImageFile*(filepath: string): string =
     else: "image/jpeg"
   let raw = readFile(filepath)
   return "data:" & mime & ";base64," & base64.encode(raw)
+
+proc addTextPart*(m: var Message, text: string) =
+  m.parts.add(MessagePart(kind:pkText,offset:m.content.len,length:text.len))
+  m.content.add(text)
+
+proc addImagePart*(m: var Message, image: string) =
+  m.parts.add(MessagePart(kind:pkImage,offset:m.images.len))
+  m.images.add(image)
+
+proc textPart*(m: Message, part: MessagePart): string =
+  if part.offset < 0 or part.length < 0 or part.offset > m.content.len or part.length > m.content.len-part.offset:
+    raise newException(ValueError,"Invalid text block reference")
+  m.content[part.offset..<part.offset+part.length]

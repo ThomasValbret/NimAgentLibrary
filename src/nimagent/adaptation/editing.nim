@@ -1,5 +1,5 @@
 ## Optional bridge to the sole registered workEdit implementation.
-import std/[json, strutils]
+import std/[json, strutils, options]
 import ../adaptation
 import ../worktools
 import ../core/runtime
@@ -31,7 +31,7 @@ proc diagnoseWorkTool*(tool, output: string): Diagnosis =
   case code
   of "stale_revision": observation(ofState,code,efNone,ccRefresh)
   of "invalid_anchor": observation(ofContract,code,efNone,ccRead)
-  of "ambiguous_edit": observation(ofContract,code,efNone,ccClarify)
+  of "ambiguous_edit", "unproven_patch_target": observation(ofContract,code,efNone,ccClarify)
   of "worktree_locked": observation(ofState,code,efNone,ccStop)
   of "read_only_path","mandate_denied","command_not_approved","path_outside_mandate",
       "path_traversal_forbidden","symlink_target_forbidden","header_path_mismatch",
@@ -67,7 +67,13 @@ proc configureEditing*(agent: Agent, editor: WorkEditor, policy: AdaptivePolicy,
   let previousContract = agent.session.getFact(BehaviorFact)
   var available: seq[string]
   for strategy in permitted: available.add(($strategy)[2..^1].toLowerAscii())
-  let chosen = configureBehavior(agent, policy, task, profile,
+  var effective = policy
+  if editor.forcedStrategy.isSome:
+    let pin = ($editor.forcedStrategy.get)[2..^1].toLowerAscii()
+    if effective.overrideTechnique.len > 0 and effective.overrideTechnique != pin:
+      raise newException(ValueError,"Conflicting explicit editor preferences")
+    effective.overrideTechnique = pin
+  let chosen = configureBehavior(agent, effective, task, profile,
     available, "exact", diagnose=diagnoseWorkTool)
   try:
     editor.selectEditStrategy(agent, parseEnum[EditStrategy]("es" & chosen.technique.capitalizeAscii))
@@ -97,6 +103,7 @@ proc suggestEditSwitch*(agent: Agent, editor: WorkEditor, previousRun: string,
   for strategy in permitted: allowed.add(($strategy)[2..^1].toLowerAscii)
   let selection = selectBehavior(policy,profile,revised,allowed,"exact")
   let proposed = parseEnum[EditStrategy]("es" & selection.technique.capitalizeAscii)
+  if editor.forcedStrategy.isSome: raise newException(ValueError,"Host pinned the editor")
   if proposed == editor.activeStrategy or selection.rule notin ["experimental_opt_in","host_qualified","host_override"]:
     raise newException(ValueError,"A distinct authorized technique is required")
   EditSwitchSuggestion(current:editor.activeStrategy,proposed:proposed,sessionId:agent.session.sessionId,

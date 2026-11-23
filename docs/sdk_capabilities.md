@@ -216,3 +216,7 @@ La politique optionnelle de sélection et de feedback est accessible depuis
 [Contrat, reprise et exemple consommateur](adaptation.md)
 
 Optional corrective behavior, offline protocol qualification, domain-neutral lookup and guarded goal revision are documented in [the adaptation contract](adaptation.md).
+
+La composition de la présentation, la normalisation des appels structurés et
+les préréglages B2 sont des imports optionnels. Le contrat, les limites de
+réparation et un exemple installé figurent dans [Composition et messages](composition.md).

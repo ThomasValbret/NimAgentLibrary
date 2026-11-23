@@ -8,6 +8,7 @@
 
 import ../adaptation/correction
 import ./features
+import ../utils/digest
 import ../utils/async_compat
 import ../utils/json_compat
 import ../messages
@@ -89,9 +90,14 @@ proc getEffectiveToolsSchema*(agent: Agent): JsonNode =
     let baseSchema = agent.tools.getToolsSchema()
     if baseSchema != nil and baseSchema.kind == JArray:
       for item in baseSchema:
+        let name = item{"function","name"}.getStr
+        let owner = agent.tools.getTool(name).owner
+        if agent.presentation != nil:
+          if not agent.presentation.allows(owner,name): continue
+          item["function"]["description"] = %agent.presentation.fragment(owner,"tool." & name,item{"function","description"}.getStr)
         arr.add(item)
 
-  if isAutoArtifactReadActive(agent):
+  if isAutoArtifactReadActive(agent) and (agent.presentation == nil or agent.presentation.allows("",ArtifactReadToolName)):
     arr.add(%*{
       "type": "function",
       "function": {
@@ -124,7 +130,8 @@ proc dispatchToolCall*(
   runId: string,
   parentActionId: string = "",
   decisionSource: string = "llm",
-  targetCriterion: string = ""
+  targetCriterion: string = "",
+  adjustment: CallAdjustment = CallAdjustment()
 ): Future[ToolDispatchResult] {.async.} =
   ## Shared tool validation, security/permission check, JSON Schema check, call-time mandate check,
   ## journaling, execution, and dual artifact projection pipeline used identically for LLM,
@@ -136,6 +143,10 @@ proc dispatchToolCall*(
     "arguments": tc.arguments,
     "decisionSource": decisionSource
   }
+  if agent.normalizeArguments != nil and decisionSource == "llm":
+    reqAttrs.delete("arguments")
+    reqAttrs["argumentsSha256"] = %sha256Hex(tc.arguments)
+    reqAttrs["argumentBytes"] = %tc.arguments.len
   if targetCriterion.len > 0:
     reqAttrs["targetCriterion"] = %targetCriterion
 
@@ -198,6 +209,13 @@ proc dispatchToolCall*(
       durationMs: 0,
       toolMessage: toolMsg(errMsg, tc.id, tc.name)
     )
+
+  if agent.presentation != nil and decisionSource == "llm" and tc.name notin agent.presentation.presented:
+    return denyTool("Tool outside the presented interface", ekSecurity, diagnosticCode="tool_forbidden")
+  if adjustment.refusal == "tool_not_presented":
+    return denyTool("Tool absent from the current schema", ekSecurity, diagnosticCode="tool_forbidden")
+  if adjustment.refusal.len > 0:
+    return denyTool("Invalid structured arguments: " & adjustment.refusal, ekValidation, diagnosticCode=adjustment.refusal)
 
   if agent.behavior != nil and decisionSource == "llm" and
       tc.name notin agent.behavior.presentedTools:
@@ -337,7 +355,12 @@ proc dispatchToolCall*(
       )
     else:
       let targetTool = agent.tools.getTool(tc.name)
-      resultStr = await targetTool.action(argsNode)
+      if adjustment.guardedPatch:
+        if targetTool.guardedPatchAction == nil:
+          raise newException(ValueError, "Patch normalization contract changed")
+        resultStr = await targetTool.guardedPatchAction(argsNode)
+      else:
+        resultStr = await targetTool.action(argsNode)
   except StorageError:
     raise
   except ToolOutcomeUnknownError:
@@ -397,6 +420,11 @@ proc dispatchToolCall*(
   # Artifact (if any) is ALREADY published on disk before `jekToolCompleted` or `SessionEntry` references it!
   if agent.journal != nil:
     var completionAttrs = reqAttrs.copy()
+    if adjustment.guardedPatch:
+      let response = parseJson(resultStr)
+      completionAttrs["normalizedPatch"] = %*{"validator":"workEdit","format":"git.unified",
+        "validation":response{"status"}.getStr,"code":response{"code"}.getStr,
+        "applied":response{"applied"},"revision":response{"revision"}}
     completionAttrs["rawResultBytes"] = %resultStr.len
     completionAttrs["projectedResultBytes"] = %(if artId.len > 0: projStr.len else: resultStr.len)
     discard agent.journal.emitEvent(
@@ -432,9 +460,9 @@ proc executeSingleToolCallInternal(
   tc: ToolCall,
   userPrompt: string,
   runId: string,
-  parentActionId: string = ""
+  parentActionId: string = "", adjustment = CallAdjustment()
 ): Future[ExecutedToolEntry] {.async.} =
-  let dispatched = await dispatchToolCall(agent, tc, userPrompt, runId, parentActionId, decisionSource = "llm")
+  let dispatched = await dispatchToolCall(agent, tc, userPrompt, runId, parentActionId, decisionSource = "llm", adjustment=adjustment)
   return ExecutedToolEntry(
     observation: TurnObservation(diagnosis:dispatched.diagnosis, call: tc, actionId: dispatched.actionId, output: dispatched.rawOutput,
       state: dispatched.state, error: dispatched.errorKind, diagnosticCode: dispatched.diagnosticCode),
@@ -463,9 +491,19 @@ proc gatherAuxiliaryContexts(
   var sNames: seq[string] = @[]
   when NimAgentWithSkills:
     if agent.skills != nil:
-      skillPrompt = agent.skills.getSkillPrompt()
-      for sk in agent.skills.skills:
-        sNames.add(sk.name)
+      if agent.presentation == nil:
+        skillPrompt = agent.skills.getSkillPrompt()
+        for sk in agent.skills.skills: sNames.add(sk.name)
+      else:
+        var selected: seq[Skill]
+        for sk in agent.skills.skills:
+          if agent.presentation.skillSelected(sk.name):
+            var current = sk
+            current.content = agent.presentation.fragment("skills","skill." & sk.name,sk.content)
+            if current.content.len > 0:
+              selected.add(current)
+              sNames.add(sk.name)
+        skillPrompt = SkillManager(skills:selected).getSkillPrompt()
 
   var ragPrompt = ""
   var rIds: seq[string] = @[]
@@ -502,10 +540,12 @@ proc prepareBudgetedInferenceContext(
     maxCtx = await agent.provider.getMaxContextTokens()
   var contextRequest = none(DecisionContextRequest)
   var contextCfg = agent.config.contextBudget
-  if agent.contextRequestFactory != nil or agent.behavior != nil:
+  let instructions = if agent.presentation == nil: "" else: agent.presentation.instructions()
+  if agent.contextRequestFactory != nil or agent.behavior != nil or instructions.len > 0:
     var request: DecisionContextRequest
     if agent.contextRequestFactory != nil: request = agent.contextRequestFactory(agent)
     if agent.behavior != nil: agent.behavior.context(agent, request)
+    if instructions.len > 0: request.systemRoleInstruction.add("\n" & instructions)
     let (filteredTools, _, _) = filterToolsSchemaForDecision(fullToolsSchema, request.relevantToolNames)
     selectedToolsSchema = if filteredTools != nil: copy(filteredTools) else: nil
     if request.maxContextTokens > 0:
@@ -513,7 +553,7 @@ proc prepareBudgetedInferenceContext(
     request.maxContextTokens = maxCtx
     if request.reservedOutputTokens > 0:
       contextCfg.reservedOutputTokens = request.reservedOutputTokens
-    if agent.contextRequestFactory != nil or agent.behavior == nil or not agent.behavior.compactContext:
+    if request.systemRoleInstruction.len > 0 or agent.contextRequestFactory != nil or agent.behavior == nil or not agent.behavior.compactContext:
       contextRequest = some(request)
   if maxCtx <= 0 and agent.provider != nil:
     maxCtx = await agent.provider.getMaxContextTokens()
@@ -744,6 +784,13 @@ proc finalizeRunResult(
 # ── 1. Direct Single-Shot Execution (`emDirect`) ──
 
 proc behaviorGate(agent: Agent, supported: bool, runId = "run_0"): Option[RunResult] =
+  let expected = agent.session.getFact("_nimagent.presentation")
+  if expected.len > 0 and (agent.presentation == nil or agent.presentation.digest != expected):
+    return some(suspendedRun("presentation_reattach_required", "Reattach the host presentation", runId))
+  if agent.normalizeArguments == nil and agent.session.getFact("_nimagent.normalization") notin ["","off"]:
+    return some(suspendedRun("normalization_reattach_required", "Reattach the host normalization registry", runId))
+  if (agent.normalizeArguments != nil or agent.presentation != nil) and not supported:
+    return some(blockedRun(runId=runId,code="incompatible_module_mode",message="Module requires non-streaming ReAct"))
   if agent.behavior == nil:
     if agent.session.getFact(BehaviorFact).len > 0:
       return some(suspendedRun("behavior_reattach_required", "Reattach the host behavior policy", runId))
@@ -1076,6 +1123,13 @@ proc runReActLoopResult*(
       )
       return finalizeRunResult(agent, sus, runStartMs, steps)
 
+    if agent.presentation != nil:
+      agent.presentation.presented.setLen(0)
+      if toolsSchema != nil:
+        for spec in toolsSchema: agent.presentation.presented.add(spec{"function","name"}.getStr)
+      discard agent.journal.emitEvent(jekPolicyDecision,runId=runId,attributes= %*{
+        "presentationDigest":agent.presentation.digest,"tools":agent.presentation.presented,
+        "skills":skillNames,"fragments":agent.presentation.manifest(agent.presentation.presented,skillNames)})
     if agent.behavior != nil:
       agent.behavior.presenting(agent, runId, toolsSchema)
     if agent.hooks.beforeInference != nil:
@@ -1181,8 +1235,9 @@ proc runReActLoopResult*(
       return finalizeRunResult(agent, failed, runStartMs, steps)
 
     let infDur = max(0'i64, nowUnixMs() - infStartMs)
-    var traceSummary = response.content
+    var traceSummary = if agent.normalizeArguments == nil: response.content else: ""
     for tc in response.toolCalls:
+      if agent.normalizeArguments != nil: break
       traceSummary &= "\nTool: " & tc.name & " Args: " & tc.arguments
 
     if agent.journal != nil:
@@ -1221,6 +1276,26 @@ proc runReActLoopResult*(
       )
       return finalizeRunResult(agent, part, runStartMs, steps)
 
+    if response.role != Role.Assistant:
+      var bad = failedRun(RunCodeProviderError,"Provider returned a non-assistant decision",runId=runId)
+      return finalizeRunResult(agent,bad,runStartMs,steps)
+    var adjustments: seq[CallAdjustment]
+    template preparedAt(i: int): CallAdjustment =
+      (if adjustments.len == 0: CallAdjustment() else: adjustments[i])
+    if agent.normalizeArguments != nil:
+      adjustments.setLen(response.toolCalls.len)
+      for i, call in response.toolCalls:
+        adjustments[i].refusal = "tool_not_presented"
+        if toolsSchema == nil: continue
+        for spec in toolsSchema:
+          if spec{"function","name"}.getStr == call.name:
+            let guarded = agent.tools.hasTool(call.name) and agent.tools.getTool(call.name).guardedPatchAction != nil
+            let prepared = agent.normalizeArguments()(call,spec{"function","parameters"},guarded)
+            adjustments[i] = prepared
+            for receipt in prepared.receipts:
+              discard agent.journal.emitEvent(jekPolicyDecision,runId=runId,parentActionId=infActId,attributes=receipt)
+            if prepared.refusal.len == 0: response.toolCalls[i].arguments = prepared.arguments
+            break
     var observations: seq[TurnObservation]
     if response.toolCalls.len > 0:
       discard agent.session.appendMessage(response)
@@ -1228,15 +1303,15 @@ proc runReActLoopResult*(
       if agent.config.parallelToolCalls and response.toolCalls.len > 1 and
           (agent.behavior == nil or agent.behavior.assessResult == nil):
         var pendingFutures: seq[Future[ExecutedToolEntry]] = @[]
-        for tc in response.toolCalls:
-          pendingFutures.add(executeSingleToolCallInternal(agent, tc, prompt, runId, parentActionId = infActId))
+        for i, tc in response.toolCalls:
+          pendingFutures.add(executeSingleToolCallInternal(agent, tc, prompt, runId, parentActionId = infActId, adjustment=preparedAt(i)))
         for fut in pendingFutures:
           let item = await fut
           if agent.behavior != nil: observations.add(item.observation)
           discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId)
       else:
-        for tc in response.toolCalls:
-          let item = await executeSingleToolCallInternal(agent, tc, prompt, runId, parentActionId = infActId)
+        for i, tc in response.toolCalls:
+          let item = await executeSingleToolCallInternal(agent, tc, prompt, runId, parentActionId = infActId, adjustment=preparedAt(i))
           if agent.behavior != nil: observations.add(item.observation)
           discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId)
     else:

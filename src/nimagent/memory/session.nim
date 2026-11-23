@@ -107,6 +107,14 @@ proc messageToJson*(m: Message): JsonNode =
       "totalTokens": m.usage.totalTokens
     }
   }
+  if m.protocol.len > 0: result["protocol"] = %m.protocol
+  if m.parts.len > 0:
+    result["parts"] = newJArray()
+    for part in m.parts: result["parts"].add(%*[ord(part.kind),part.offset,part.length])
+  if m.finishReason.len > 0: result["finishReason"] = %m.finishReason
+  if m.usage.isReported: result["usage"]["isReported"] = %true
+  if m.usage.cacheTokens != 0: result["usage"]["cacheTokens"] = %m.usage.cacheTokens
+  if m.usage.reasoningTokens != 0: result["usage"]["reasoningTokens"] = %m.usage.reasoningTokens
   if m.images.len > 0:
     result["images"] = %m.images
   var jTc = newJArray()
@@ -126,6 +134,8 @@ proc messageFromJson*(node: JsonNode): Message =
     role: role,
     content: node{"content"}.getStr(""),
     toolCallId: node{"toolCallId"}.getStr(""),
+    protocol: node{"protocol"}.getStr,
+    finishReason: node{"finishReason"}.getStr,
     toolName: node{"toolName"}.getStr("")
   )
   if node.hasKey("usage") and node["usage"].kind == JObject:
@@ -133,6 +143,9 @@ proc messageFromJson*(node: JsonNode): Message =
     result.usage = TokenUsage(
       promptTokens: u{"promptTokens"}.getInt(0),
       completionTokens: u{"completionTokens"}.getInt(0),
+      isReported: u{"isReported"}.getBool,
+      cacheTokens: u{"cacheTokens"}.getInt,
+      reasoningTokens: u{"reasoningTokens"}.getInt,
       totalTokens: u{"totalTokens"}.getInt(0)
     )
   if node.hasKey("images") and node["images"].kind == JArray:
@@ -145,6 +158,12 @@ proc messageFromJson*(node: JsonNode): Message =
         name: tc{"name"}.getStr(""),
         arguments: tc{"arguments"}.getStr("")
       ))
+
+  if node.hasKey("parts"):
+    for item in node["parts"]:
+      if item.kind != JArray or item.len != 3 or item[0].getInt(-1) notin 0..ord(high(PartKind)):
+        raise newException(ValueError,"Invalid persisted message part")
+      result.parts.add(MessagePart(kind:PartKind(item[0].getInt),offset:item[1].getInt(-1),length:item[2].getInt(-1)))
 
 proc entryToJson(e: SessionEntry): JsonNode =
   %*{

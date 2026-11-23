@@ -87,8 +87,9 @@ proc configureBehavior*(agent: Agent, policy: AdaptivePolicy, task: TaskProfile,
           if name notin request.relevantToolNames:
             raise newException(ValueError, "Task tools conflict with host context filter")
       request.relevantToolNames = chosen.tools
-    if chosen.instruction.len > 0:
-      request.systemRoleInstruction.add("\n" & chosen.instruction)
+    let instruction = if a.presentation == nil: chosen.instruction
+                      else: a.presentation.fragment("adaptation","adaptation.instruction",chosen.instruction)
+    if instruction.len > 0: request.systemRoleInstruction.add("\n" & instruction)
   binding.presenting = proc(a: Agent, runId: string, schema: JsonNode) =
     var names: seq[string]
     if schema != nil:

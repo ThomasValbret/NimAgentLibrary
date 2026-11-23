@@ -55,8 +55,11 @@ step consumer_dependencies python3 scripts/qa/consumer_dependencies.py /work/sou
 cp examples/composition/*.nim tests/test_installed_composition.nim tests/accept_behavior_{resume,switch}.nim tests/accept_corrective_lookup.nim /work/consumer/
 cd /work/consumer
 package=("--nimblePath:$NIMBLE_DIR/pkgs2" "-d:nimagentProfile=offline")
+step b3_installed_build nim c "${package[@]}" progressive.nim
 step corrective_editor nim c "${package[@]}" corrective_editor.nim
 step corrective_lookup nim c -r "${package[@]}" accept_corrective_lookup.nim
+step b3_replay_build nim c "${package[@]}" -o:/work/b3-replay /work/source/examples/comparison/replay_normalization.nim
+step b3_mechanics python3 /work/source/examples/comparison/test_normalization_replay.py /work/b3-replay
 step corrective_resume_build nim c "${package[@]}" accept_behavior_resume.nim
 step corrective_start ./accept_behavior_resume start /work/corrective-store
 step corrective_resume ./accept_behavior_resume resume /work/corrective-store
@@ -64,6 +67,7 @@ git init -q /work/corrective-seed
 printf 'repeated\nrepeated\n' >/work/corrective-seed/sample.txt
 git -C /work/corrective-seed add sample.txt
 git -C /work/corrective-seed -c user.name=Fixture -c user.email=fixture@invalid commit -qm fixture
+step b3_installed_consumer ./progressive /work/corrective-seed
 step corrective_switch nim c -r "${package[@]}" accept_behavior_switch.nim /work/corrective-seed
 for flag in -d:nimagentMinimal -d:nimagentProfile=offline -d:nimagentProfile=standard -d:nimagentProfile=openai; do
   step "adaptive_${flag#-d:}" nim c -r "--nimblePath:$NIMBLE_DIR/pkgs2" "$flag" adaptive.nim

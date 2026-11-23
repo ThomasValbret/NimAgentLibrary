@@ -35,9 +35,10 @@ type
     enrichedFeedback*: bool
     allowHidden*: bool = false
 
-  EditActions = tuple[read, edit: ToolAction]
+  EditActions = tuple[read, edit, guardedPatch: ToolAction]
 
   WorkEditor* = ref object
+    pinned: Option[EditStrategy]
     strategy: EditStrategy
     session: Session
     active: EditActions
@@ -79,6 +80,7 @@ proc selectEditStrategy*(editor: WorkEditor, agent: Agent, strategy: EditStrateg
   let actions = editor.actionsFor(strategy)
   read.action = actions.read
   read.description = readDescription(strategy)
+  edit.guardedPatchAction = actions.guardedPatch
   edit.action = actions.edit
   edit.schema = editSchema(strategy)
   edit.description = editDescription(strategy)
@@ -86,6 +88,22 @@ proc selectEditStrategy*(editor: WorkEditor, agent: Agent, strategy: EditStrateg
   agent.tools.register(edit)
   editor.active = actions
   editor.strategy = strategy
+  if editor.pinned.isSome:
+    editor.pinned = some(strategy)
+    agent.session.setFact("_nimagent.editor.pin",$strategy)
+
+proc forcedStrategy*(editor: WorkEditor): Option[EditStrategy] = editor.pinned
+
+proc forceEditStrategy*(editor: WorkEditor, agent: Agent, strategy: EditStrategy) =
+  editor.selectEditStrategy(agent,strategy)
+  editor.pinned = some(strategy)
+  agent.session.setFact("_nimagent.editor.pin",$strategy)
+
+proc releaseEditStrategy*(editor: WorkEditor, agent: Agent) =
+  agent.requireIdleEditor()
+  if editor.session != agent.session: raise newException(ValueError,"Unbound editor")
+  editor.pinned = none(EditStrategy)
+  agent.session.setFact("_nimagent.editor.pin","")
 
 proc defaultWorkToolLimits*(): WorkToolLimits = WorkToolLimits()
 
@@ -319,7 +337,39 @@ proc storeArtifact(state: WorkToolState, toolName, raw, status: string, exitCode
   state.session.registerArtifact(meta.artifactId)
   meta.artifactId
 
-proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): JsonNode =
+proc exactHunkPostimage(text, patch: string): Option[string] =
+  ## Called only after full format and path validation. Git may relocate a hunk.
+  ## For a repaired diff, require one unique preimage at the declared line.
+  var oldBytes, newBytes: string
+  var headerSeen = false
+  var oldStart, newStart: int
+  for line in patch.split('\n'):
+    if line.startsWith("@@ "):
+      if headerSeen: return none(string)
+      headerSeen = true
+      let ranges = line.split(' ')
+      try:
+        oldStart = parseInt(ranges[1][1..^1].split(',')[0])
+        newStart = parseInt(ranges[2][1..^1].split(',')[0])
+      except ValueError: return none(string)
+    elif headerSeen and line.len > 0:
+      if line[0] notin {' ', '+', '-'}: return none(string)
+      let payload = line[1..^1] & "\n"
+      if line[0] != '+': oldBytes.add(payload)
+      if line[0] != '-': newBytes.add(payload)
+  if not headerSeen: return none(string)
+  if oldBytes.len == 0:
+    if text.len == 0 and oldStart == 0 and newStart == 1: return some(newBytes)
+    return none(string)
+  let offset = text.find(oldBytes)
+  if offset < 0 or (offset > 0 and text[offset-1] != '\n') or text.find(oldBytes,offset+1) >= 0:
+    return none(string)
+  let lineNumber = text[0..<offset].count('\n') + 1
+  if lineNumber != oldStart or newStart != (if newBytes.len == 0: oldStart-1 else: oldStart):
+    return none(string)
+  some(text[0..<offset] & newBytes & text[offset+oldBytes.len..^1])
+
+proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy, repaired = false): JsonNode =
   withWorktreeExclusiveLock(worktreeLockPath(state.mandate)):
     state.verifyActive()
     let rel = state.readablePath(args["path"].getStr())
@@ -381,6 +431,10 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): J
       if getFileSize(target) > state.limits.maxFileBytes:
         return failure("edit_limit", "Edited file exceeds maxFileBytes", "limit_exceeded")
       next = readFile(target)
+      if repaired:
+        let expected = exactHunkPostimage(text,patch)
+        if expected.isNone or expected.get != next:
+          return failure("unproven_patch_target", "Read the current target and submit an explicit complete diff.", "invalid_edit")
     if next.len > state.limits.maxFileBytes or '\0' in next or validateUtf8(next) >= 0:
       return failure("edit_limit", "Edited UTF-8 file must fit maxFileBytes and contain no NUL.", "limit_exceeded")
     if next == text: return %*{"status": "ok", "applied": false, "revision": actual, "artifactId": ""}
@@ -548,21 +602,29 @@ proc newWorkTools*(mandate: WorkspaceMandate, session: Session,
   proc actionsFor(strategy: EditStrategy): EditActions =
     result.read = guarded(proc(args: JsonNode): JsonNode = state.readResult(args, strategy))
     result.edit = guarded(proc(args: JsonNode): JsonNode = state.editResult(args, strategy), exclusive = true)
+    if strategy == esPatch:
+      result.guardedPatch = guarded(proc(args: JsonNode): JsonNode = state.editResult(args, strategy, true), exclusive = true)
+
   let strategy = if editor == nil: esExact else: editor.strategy
+  let pinned = session.getFact("_nimagent.editor.pin")
+  if pinned.len > 0:
+    if editor == nil or pinned != $strategy:
+      raise newException(ValueError,"Reattach the saved host editor strategy")
+    editor.pinned = some(strategy)
   let active = actionsFor(strategy)
   result = @[
-    Tool(name: WorkReadToolName, description: readDescription(strategy),
+    Tool(owner: "worktools", name: WorkReadToolName, description: readDescription(strategy),
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"path": pathProp,
         "startLine": integerProp, "maxLines": integerProp, "maxBytes": integerProp}, "required": ["path"]},
       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: active.read),
-    Tool(name: WorkSearchToolName, description: "Search authorized tracked UTF-8 files for a case-insensitive literal substring, not a semantic query. Use a distinctive word or exact text expected to occur on a line. Results include matching hits and examinedPaths (authorized files opened). Result count and content bytes are bounded by host policy.",
+    Tool(owner: "worktools", name: WorkSearchToolName, description: "Search authorized tracked UTF-8 files for a case-insensitive literal substring, not a semantic query. Use a distinctive word or exact text expected to occur on a line. Results include matching hits and examinedPaths (authorized files opened). Result count and content bytes are bounded by host policy.",
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"query": pathProp},
         "required": ["query"]},
       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.searchResult(a))),
-    Tool(name: WorkEditToolName, requiresResolvedActions: true, revisionCheckedWrite: true, description: editDescription(strategy),
+    Tool(owner: "worktools", name: WorkEditToolName, requiresResolvedActions: true, revisionCheckedWrite: true, description: editDescription(strategy),
       schema: editSchema(strategy),
-      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly}, action: active.edit),
-    Tool(name: WorkCommandToolName, requiresResolvedActions: true, description: "Execute one host-approved structured argv command with its fixed cwd/timeout, sanitized environment, bounded separate streams and session artifact.",
+      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly}, action: active.edit, guardedPatchAction: active.guardedPatch),
+    Tool(owner: "worktools", name: WorkCommandToolName, requiresResolvedActions: true, description: "Execute one host-approved structured argv command with its fixed cwd/timeout, sanitized environment, bounded separate streams and session artifact.",
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"commandId": pathProp}, "required": ["commandId"]},
       securityLevel: secStandard, permissions: {tpSafe, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.commandResult(a), exclusive = true))
   ]
