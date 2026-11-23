@@ -162,3 +162,7 @@ publiées des journaux, le commit de base, les résultats historiques et
 l’oracle en octets. Chaque proposition est rejouée isolément sur un checkout
 neuf. Les coûts fournisseur, la qualité du modèle et sa réponse à un feedback
 différent restent inconnus.
+
+La qualification du correctif sur `13111f8` couvre les corps de requêtes, les
+refus et les éditions Patch et Hashline depuis le paquet installé. La première
+qualification B3 reste archivée. [Reçu du correctif](qa/composition-fidelity-ci.json) · [Bilan des huit demandes](qa/b2_b3_integration.md#cloture-b3)
