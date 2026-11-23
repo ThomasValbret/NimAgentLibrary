@@ -1,8 +1,9 @@
 ## Optional host presentation settings, resolved inside the normal decision context.
-import std/[json, jsonutils, options, strutils, tables]
+import std/[json, jsonutils, options, strutils]
 import ./core/runtime
+from ./core/execution import getEffectiveToolsSchema, presentationOwner
+from ./core/features import NimAgentWithSkills
 import ./memory/session
-import ./tools/registry
 import ./utils/digest
 
 type
@@ -60,28 +61,42 @@ proc configurePresentation*(agent: Agent, options: PresentationOptions) =
       if e.owner == owner and e.id == id: return e.change.render(content)
     content
   # Keep module registration separate from a host override of its prompt.
-  proc active(owner:string):bool =
+  proc active(owner: string, names, skillNames: seq[string]): bool =
     if owner in options.excludedModules: return false
     if owner == "host": return true
     if owner == "adaptation": return agent.behavior != nil
-    if agent.tools != nil:
-      for name,tool in agent.tools.tools:
-        if tool.owner == owner and (options.tools.isNone or name in options.tools.get): return true
-  callbacks.instructions = proc():string =
+    if owner == "skills" and skillNames.len > 0: return true
+    for name in names:
+      if agent.presentationOwner(name) == owner: return true
+
+  proc selectedInstructions(names, skillNames: seq[string]): string =
     for e in options.entries:
-      if e.id == "module.instruction" and active(e.owner):
+      if e.id == "module.instruction" and active(e.owner, names, skillNames):
         let part = e.change.render("")
         if part.len > 0:
           if result.len > 0: result.add("\n")
           result.add(part)
+  callbacks.selectedInstructions = selectedInstructions
+  callbacks.instructions = proc(): string =
+    var names, skillNames: seq[string]
+    let schema = agent.getEffectiveToolsSchema()
+    if schema != nil:
+      for spec in schema: names.add(spec{"function","name"}.getStr)
+    when NimAgentWithSkills:
+      if agent.skills != nil:
+        for sk in agent.skills.skills:
+          if agent.presentation.skillSelected(sk.name) and
+              agent.presentation.fragment("skills","skill." & sk.name,sk.content).len > 0:
+            skillNames.add(sk.name)
+    selectedInstructions(names, skillNames)
   callbacks.manifest = proc(names,skillNames:seq[string]):JsonNode =
     result = newJArray()
     for e in options.entries:
       let visible = if e.id.startsWith("tool."):
                       let tool = e.id[5..^1]
-                      tool in names and agent.tools.hasTool(tool) and agent.tools.getTool(tool).owner == e.owner
+                      tool in names and agent.presentationOwner(tool) == e.owner
                     elif e.id.startsWith("skill."): e.owner == "skills" and e.id[6..^1] in skillNames
-                    else: active(e.owner)
+                    else: active(e.owner, names, skillNames)
       let status = if not visible or e.change.omit: "omitted"
                    elif e.change.replacement.isSome: "replaced"
                    else: "supplemented"

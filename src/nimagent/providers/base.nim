@@ -11,6 +11,7 @@
 import ../utils/async_compat
 import ../utils/json_compat
 import ../utils/provider_send_registry
+import ../validation/strict_json
 import ../messages
 import std/[options, json, strutils, uri]
 
@@ -264,11 +265,9 @@ method setModel*(provider: LLMProvider, model: string) {.base.} =
 proc outgoingObjectArguments*(call: ToolCall): JsonNode =
   ## Object-wire protocols cannot losslessly serialize malformed history as an object.
   try:
-    result = parseJson(call.arguments)
+    result = parseStrictObject(call.arguments, preserveDecimals = true)
   except ValueError:
     raise newException(ValueError, "Unrepresentable tool arguments in outgoing history")
-  if result.kind != JObject:
-    raise newException(ValueError, "Outgoing tool history requires a JSON object")
 
 proc checkAssistantRole*(message: JsonNode) =
   if message == nil or message.kind != JObject or

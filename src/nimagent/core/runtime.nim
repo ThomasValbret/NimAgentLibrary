@@ -84,6 +84,8 @@ type
 
   CallAdjustment* = object
     arguments*, refusal*: string
+    sessionMessageId*: string
+    callIndex*: int
     guardedPatch*: bool
     receipts*: seq[JsonNode]
 
@@ -94,6 +96,7 @@ type
     fragment*: proc(owner, id, content: string): string {.closure.}
     manifest*: proc(names, skills: seq[string]): JsonNode {.closure.}
     instructions*: proc(): string {.closure.}
+    selectedInstructions*: proc(names, skills: seq[string]): string {.closure.}
     skillSelected*: proc(name: string): bool {.closure.}
 
   PresentationBinding* = ref object of RootObj
@@ -110,6 +113,8 @@ type
     suspension*, reminder*, resumeCondition*: string
   BehaviorBinding* = ref object
     assessResult*: proc(agent: Agent, runId: string, item: TurnObservation): Diagnosis {.closure.}
+    editorContract*: string ## Strategy captured by a specialized editing policy.
+    editorOverride*: bool ## Host override captured by that binding.
     compactContext*: bool ## No decision envelope required for this binding.
     presentedTools*: seq[string]
     context*: proc(agent: Agent, request: var DecisionContextRequest) {.closure.}
@@ -177,6 +182,9 @@ proc allows*(binding: PresentationBinding, owner,name:string):bool = binding.cal
 proc fragment*(binding: PresentationBinding, owner,id,content:string):string =
   binding.callbacks.fragment(owner,id,content)
 proc instructions*(binding: PresentationBinding):string = binding.callbacks.instructions()
+proc instructions*(binding: PresentationBinding, names, skills: seq[string]): string =
+  if binding.callbacks.selectedInstructions != nil: binding.callbacks.selectedInstructions(names, skills)
+  else: binding.instructions()
 proc skillSelected*(binding: PresentationBinding, name:string):bool = binding.callbacks.skillSelected(name)
 proc manifest*(binding: PresentationBinding, names,skills:seq[string]):JsonNode =
   binding.callbacks.manifest(names,skills)

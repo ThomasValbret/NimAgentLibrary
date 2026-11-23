@@ -129,6 +129,11 @@ suite "Bounded structural normalization":
     for m in p.seen[1]:
       if m.role == Role.Tool: ids.add(m.toolCallId)
     check ids == @["a","b"]
+    for entry in agent.session.entries:
+      if entry.message.toolCalls.len == 2:
+        check entry.originalToolArguments == @[OriginalToolArguments(callIndex:0,arguments:"<x>{\"x\":\"a\"}</x>")]
+        check entry.message.toolCalls[0].arguments == """{"x":"a"}"""
+        check entry.message.toolCalls[1].arguments == """{"x":"b"}"""
 
   test "persistent options require the original registry after restart":
     let root = createTempDir("b3-restore-","")
@@ -254,3 +259,194 @@ suite "Exact preimage and workspace publication through the normal runtime":
     sample(7,"é\r\n","@@ -1 +1 @@\n-é\r\n+à\r","à\r\n")
     sample(8,"","@@ -0,0 +1 @@\n+one","one\n")
     sample(9,"old\n","@@ -1 +1 @@\n-old\n+new","old\n",path="guard")
+
+suite "Composition fidelity":
+  test "object transports reject ambiguous history before sending":
+    for raw in ["""{"x":1,}""", """{"x": /* comment */ 1}""", """{"x":"a","x":"b"}"""]:
+      let history = @[assistantMsg("", @[request(raw)])]
+      expect ValueError: discard buildAnthropicRequestBody("fixture",history)
+      expect ValueError: discard buildOllamaChatRequestBody("fixture",history)
+      check buildOpenAIRequestBody("fixture",history)["messages"][0]["tool_calls"][0]["function"]["arguments"].getStr == raw
+
+  test "assistant record keeps the received envelope alongside the executed call":
+    let raw = "<private-envelope>" & """{"x":"value"}""" & "</private-envelope>"
+    let p = Script(turns: @[assistantMsg("",@[request(raw)]),assistantMsg("done")])
+    let storage = newMemoryStorageBackend()
+    let agent = newAgent(p,storage=storage)
+    agent.tools.register Tool(name:"lookup",schema:shape,permissions:defaultSafePermissions(),
+      action:proc(args:JsonNode):Future[string] {.async.} = return "found")
+    var rules = defaultNormalization()
+    rules.putRule(envelopeRule("private","1","<private-envelope>","</private-envelope>"))
+    agent.enableNormalization(rules)
+    check agent.runSync("lookup").text == "done"
+    var originalSaved = false
+    for record in storage.listRecords({srkEntry}):
+      if "<private-envelope>" in $record.payload: originalSaved = true
+    check originalSaved
+    for m in p.seen[1]: check "<private-envelope>" notin $messageToJson(m)
+    for event in agent.journal.events: check "<private-envelope>" notin $event
+
+  test "editing binding rejects a conflicting independent switch":
+    let root = createTempDir("b3-binding-","")
+    defer: removeDir(root)
+    for cmd in [@["init","-q"],@["-c","user.name=Fixture","-c","user.email=f@invalid","commit","--allow-empty","-qm","base"]]:
+      doAssert runGit(root,cmd).exitCode == 0
+    let agent = newAgent(Script(turns: @[assistantMsg("done")]))
+    let editor = agent.bindWorkTools(root,@["sample.txt"])
+    let task = TaskProfile(domain:"editing",requiredAction:"workEdit")
+    check agent.configureEditing(editor,AdaptivePolicy(mode:pmFixed),task).technique == "exact"
+    let contract = agent.session.getFact(BehaviorFact)
+    expect ValueError: editor.forceEditStrategy(agent,esHashline)
+    check editor.activeStrategy == esExact
+    check agent.session.getFact(BehaviorFact) == contract
+    check editor.forcedStrategy.isNone
+    doAssert tryAcquireSessionRun(agent.session,"fixture-run")
+    expect ValueError: agent.configureEditing(editor,AdaptivePolicy(overrideTechnique:"hashline"),task)
+    releaseSessionRun(agent.session,"fixture-run")
+    for kind in [jekToolRequested,jekToolStarted]:
+      discard agent.journal.emitEvent(kind, runId="fixture",actionId="pending",
+        attributes= %*{"toolName":"workEdit","toolCallId":"uncertain"})
+    expect ValueError: editor.forceEditStrategy(agent,esHashline)
+    expect ValueError: agent.configureEditing(editor,AdaptivePolicy(overrideTechnique:"hashline"),task)
+    check agent.session.getFact(BehaviorFact) == contract and editor.activeStrategy == esExact
+
+  test "session artifact description and manifest follow presentation":
+    let p = Script(turns: @[assistantMsg("",@[request("{}","dump")]),assistantMsg("done"),assistantMsg("again"),assistantMsg("last")])
+    let agent = newAgent(p)
+    agent.tools.register Tool(name:"dump",schema: %*{"type":"object"},permissions:defaultSafePermissions(),
+      action:proc(args:JsonNode):Future[string] {.async.} = return repeat("sample line\n",2000))
+    agent.customizePrompt("artifacts","tool.artifactRead",PromptChange(before:"prefix",replacement:some("slice"),after:"suffix"))
+    discard agent.runSync("inspect")
+    proc description(schema:JsonNode):string =
+      for spec in schema:
+        if spec{"function","name"}.getStr == "artifactRead": return spec{"function","description"}.getStr
+      return "absent"
+    check description(p.schemas[0]) == "absent"
+    check description(p.schemas[1]) == "prefix\nslice\nsuffix"
+    var visible = false
+    for e in agent.journal.events:
+      if e.attributes{"fragments"} != nil:
+        for row in e.attributes["fragments"]:
+          if row{"fragment"}.getStr == "tool.artifactRead" and row{"status"}.getStr == "replaced": visible = true
+    check visible
+    agent.customizePrompt("artifacts","tool.artifactRead",PromptChange(omit:true))
+    discard agent.runSync("again")
+    check description(p.schemas[2]) == ""
+    agent.exposeTools(@["dump"])
+    discard agent.runSync("last")
+    check description(p.schemas[3]) == "absent"
+    check not agent.tools.hasTool("artifactRead")
+
+  test "skills can contribute a common instruction with no registered tools":
+    let p = Script(turns: @[assistantMsg("one"),assistantMsg("two"),assistantMsg("three")])
+    let agent = newAgent(p)
+    agent.skills = newSkillManager()
+    agent.skills.skills = @[Skill(name:"guide",content:"guide body")]
+    agent.customizePrompt("skills","module.instruction",PromptChange(replacement:some("shared guidance")))
+    discard agent.runSync("one")
+    check "shared guidance" in p.seen[0][0].content
+    check "guide body" in p.seen[0][0].content
+    agent.customizePrompt("skills","module.instruction",PromptChange(omit:true))
+    discard agent.runSync("two")
+    check "shared guidance" notin p.seen[1][0].content
+    check "guide body" in p.seen[1][0].content
+    agent.exposeSkills(@[])
+    agent.customizePrompt("skills","module.instruction",PromptChange(before:"hidden shared guidance"))
+    discard agent.runSync("three")
+    check "hidden shared guidance" notin p.seen[2][0].content
+    check "guide body" notin p.seen[2][0].content
+    var statuses: seq[string]
+    for event in agent.journal.events:
+      if event.attributes{"fragments"} != nil:
+        for fragment in event.attributes["fragments"]:
+          if fragment["fragment"].getStr == "module.instruction":
+            statuses.add(fragment["status"].getStr)
+    check statuses == @["replaced","omitted","omitted"]
+
+
+type FaultStorage = ref object of MemoryStorageBackend
+method appendRecord(b: FaultStorage, kind: StoredRecordKind, recordId: string,
+                    payload: JsonNode, timestampMs: int64 = 0): StoredRecord =
+  if kind == srkEntry and payload.hasKey("originalToolArguments"):
+    raise newException(StorageError, "fixture preimage write failure")
+  procCall appendRecord(MemoryStorageBackend(b), kind, recordId, payload, timestampMs)
+
+type WireFixture = ref object of LLMProvider
+  raw: string
+  attempts, sends: int
+  bodies: seq[JsonNode]
+method generate(p: WireFixture, messages: seq[Message], schema: JsonNode = nil,
+                forceJson = false): Future[Message] {.async.} =
+  inc p.attempts
+  # The SDK adapters build these bodies before invoking the HTTP transport.
+  p.bodies = @[buildOpenAIRequestBody("mock", messages),
+               buildOllamaChatRequestBody("mock", messages),
+               buildAnthropicRequestBody("mock", messages)]
+  inc p.sends
+  if p.sends == 1: return assistantMsg("", @[request(p.raw)])
+  return assistantMsg("done")
+
+suite "Persist before effect and build actual protocol bodies":
+  test "failed preimage persistence fences the entire batch":
+    let p = Script(turns: @[assistantMsg("", @[request("""{"x":"first"}"""),
+      request("<x>{\"x\":\"second\"}</x>", id="b")])])
+    let agent = newAgent(p, storage=FaultStorage())
+    var count = 0
+    agent.tools.register Tool(name:"lookup",schema:shape,permissions:defaultSafePermissions(),
+      action:proc(args:JsonNode):Future[string] {.async.} = inc count; return "ok")
+    var rules = defaultNormalization()
+    rules.putRule(envelopeRule("tag","1","<x>","</x>"))
+    agent.enableNormalization(rules)
+    expect StorageError: discard agent.runSync("look up")
+    check count == 0
+    for event in agent.journal.events: check event.kind != jekToolStarted
+
+  test "corrected projection preserves JSON value, bytes on string wire and result identity":
+    let obj = """{ "x": "café\n\u00e9" }"""
+    let p = WireFixture(raw:"<x>" & obj & "</x>")
+    let agent = newAgent(p)
+    var count = 0
+    agent.tools.register Tool(name:"lookup",schema:shape,permissions:defaultSafePermissions(),
+      action:proc(args:JsonNode):Future[string] {.async.} =
+        inc count
+        doAssert args["x"] == parseJson(obj)["x"]
+        return "found")
+    var rules = defaultNormalization()
+    rules.putRule(envelopeRule("tag","1","<x>","</x>"))
+    agent.enableNormalization(rules)
+    check agent.runSync("lookup").text == "done"
+    check count == 1 and p.sends == 2
+    for i, body in p.bodies:
+      let messages = body["messages"]
+      let assistant = messages[messages.len - 2]
+      let tool = messages[messages.len - 1]
+      check assistant["role"].getStr == "assistant"
+      if i == 2:
+        let call = assistant["content"][0]
+        check call["input"] == parseJson(obj) and call["id"].getStr == "a"
+        check tool["role"].getStr == "user"
+        check tool["content"][0]["tool_use_id"].getStr == "a"
+      else:
+        let call = assistant["tool_calls"][0]
+        check call["id"].getStr == "a"
+        check call["function"]["arguments"] == (if i == 0: %obj else: parseJson(obj))
+        check tool["role"].getStr == "tool" and tool["tool_call_id"].getStr == "a"
+
+  test "a refused call in object-wire history stops before the next send":
+    let p = WireFixture(raw:"""{"x":"a","x":"b"}""")
+    let agent = newAgent(p)
+    var count = 0
+    agent.tools.register Tool(name:"lookup",schema:shape,permissions:defaultSafePermissions(),
+      action:proc(args:JsonNode):Future[string] {.async.} = inc count; return "ok")
+    agent.enableNormalization()
+    let res = agent.runSync("lookup")
+    check res.status == rsFailed and res.code == RunCodeProviderError
+    check p.attempts == 2 and p.sends == 1 and count == 0
+    var denied = false
+    for e in agent.journal.events:
+      if e.kind == jekToolDenied and e.attributes{"toolCallId"}.getStr == "a": denied = true
+    check denied
+    for entry in agent.session.entries:
+      if entry.message.toolCalls.len > 0:
+        check entry.message.toolCalls[0].arguments == p.raw
+        check entry.originalToolArguments.len == 0

@@ -75,6 +75,8 @@ proc configureEditing*(agent: Agent, editor: WorkEditor, policy: AdaptivePolicy,
     effective.overrideTechnique = pin
   let chosen = configureBehavior(agent, effective, task, profile,
     available, "exact", diagnose=diagnoseWorkTool)
+  agent.behavior.editorContract = chosen.technique
+  agent.behavior.editorOverride = chosen.rule == "host_override"
   try:
     editor.selectEditStrategy(agent, parseEnum[EditStrategy]("es" & chosen.technique.capitalizeAscii))
   except:

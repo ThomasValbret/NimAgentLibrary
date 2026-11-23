@@ -70,9 +70,10 @@ type
 # ── Effective Session Tool Resolution (Never Mutates Shared `agent.tools`!) ──
 
 proc canAgentReadArtifacts*(agent: Agent): bool =
-  if agent.tools != nil and agent.tools.hasTool(ArtifactReadToolName):
-    return true
-  return agent.config.contextBudget.toolProjection.autoArtifactRead
+  let registered = agent.tools != nil and agent.tools.hasTool(ArtifactReadToolName)
+  let owner = if registered: agent.tools.getTool(ArtifactReadToolName).owner else: "artifacts"
+  (registered or agent.config.contextBudget.toolProjection.autoArtifactRead) and
+    (agent.presentation == nil or agent.presentation.allows(owner, ArtifactReadToolName))
 
 proc isAutoArtifactReadActive*(agent: Agent): bool =
   ## True when session-scoped `artifactRead` should be exposed automatically:
@@ -82,6 +83,10 @@ proc isAutoArtifactReadActive*(agent: Agent): bool =
   agent.session != nil and
   agent.session.artifactIds.len > 0 and
   (agent.tools == nil or not agent.tools.hasTool(ArtifactReadToolName))
+
+proc presentationOwner*(agent: Agent, name: string): string =
+  if agent.tools != nil and agent.tools.hasTool(name): return agent.tools.getTool(name).owner
+  if name == ArtifactReadToolName and agent.isAutoArtifactReadActive: return "artifacts"
 
 proc getEffectiveToolsSchema*(agent: Agent): JsonNode =
   ## Builds the JSON tools schema for the current inference call without mutating `agent.tools`.
@@ -97,12 +102,15 @@ proc getEffectiveToolsSchema*(agent: Agent): JsonNode =
           item["function"]["description"] = %agent.presentation.fragment(owner,"tool." & name,item{"function","description"}.getStr)
         arr.add(item)
 
-  if isAutoArtifactReadActive(agent) and (agent.presentation == nil or agent.presentation.allows("",ArtifactReadToolName)):
+  const defaultDescription = "Read a paginated line/byte slice or filter lines inside a large tool output artifact stored in this session."
+  if isAutoArtifactReadActive(agent) and (agent.presentation == nil or agent.presentation.allows("artifacts", ArtifactReadToolName)):
+    let description = if agent.presentation == nil: defaultDescription
+                      else: agent.presentation.fragment("artifacts", "tool." & ArtifactReadToolName, defaultDescription)
     arr.add(%*{
       "type": "function",
       "function": {
         "name": ArtifactReadToolName,
-        "description": "Read a paginated line/byte slice or filter lines inside a large tool output artifact stored in this session.",
+        "description": description,
         "parameters": artifactReadSchema()
       }
     })
@@ -145,6 +153,9 @@ proc dispatchToolCall*(
   }
   if agent.normalizeArguments != nil and decisionSource == "llm":
     reqAttrs.delete("arguments")
+    if adjustment.sessionMessageId.len > 0:
+      reqAttrs["sessionMessageId"] = %adjustment.sessionMessageId
+      reqAttrs["callIndex"] = %adjustment.callIndex
     reqAttrs["argumentsSha256"] = if adjustment.refusal == "normalization_size_limit": newJNull() else: %sha256Hex(tc.arguments)
     reqAttrs["argumentBytes"] = %tc.arguments.len
   if targetCriterion.len > 0:
@@ -211,7 +222,7 @@ proc dispatchToolCall*(
     )
 
   if agent.presentation != nil and decisionSource == "llm":
-    let owner = if agent.tools.hasTool(tc.name): agent.tools.getTool(tc.name).owner else: ""
+    let owner = agent.presentationOwner(tc.name)
     if not agent.presentation.allows(owner,tc.name):
       return denyTool("Tool outside the presented interface", ekSecurity, diagnosticCode="tool_forbidden")
   if adjustment.refusal == "tool_not_presented":
@@ -545,20 +556,21 @@ proc prepareBudgetedInferenceContext(
     maxCtx = await agent.provider.getMaxContextTokens()
   var contextRequest = none(DecisionContextRequest)
   var contextCfg = agent.config.contextBudget
-  let instructions = if agent.presentation == nil: "" else: agent.presentation.instructions()
-  if agent.contextRequestFactory != nil or agent.behavior != nil or instructions.len > 0:
+  if agent.contextRequestFactory != nil or agent.behavior != nil or agent.presentation != nil:
     var request: DecisionContextRequest
     if agent.contextRequestFactory != nil: request = agent.contextRequestFactory(agent)
     if agent.behavior != nil: agent.behavior.context(agent, request)
-    if instructions.len > 0: request.systemRoleInstruction.add("\n" & instructions)
-    let (filteredTools, _, _) = filterToolsSchemaForDecision(fullToolsSchema, request.relevantToolNames)
+    let (filteredTools, selectedNames, _) = filterToolsSchemaForDecision(fullToolsSchema, request.relevantToolNames)
+    if agent.presentation != nil:
+      let instructions = agent.presentation.instructions(selectedNames, skillNames)
+      if instructions.len > 0: request.systemRoleInstruction.add("\n" & instructions)
     selectedToolsSchema = if filteredTools != nil: copy(filteredTools) else: nil
     if request.maxContextTokens > 0:
       maxCtx = if maxCtx > 0: min(maxCtx, request.maxContextTokens) else: request.maxContextTokens
     request.maxContextTokens = maxCtx
     if request.reservedOutputTokens > 0:
       contextCfg.reservedOutputTokens = request.reservedOutputTokens
-    if request.systemRoleInstruction.len > 0 or agent.contextRequestFactory != nil or agent.behavior == nil or not agent.behavior.compactContext:
+    if request.systemRoleInstruction.len > 0 or agent.contextRequestFactory != nil or (agent.behavior != nil and not agent.behavior.compactContext):
       contextRequest = some(request)
   if maxCtx <= 0 and agent.provider != nil:
     maxCtx = await agent.provider.getMaxContextTokens()
@@ -1284,6 +1296,7 @@ proc runReActLoopResult*(
     if response.role != Role.Assistant:
       var bad = failedRun(RunCodeProviderError,"Provider returned a non-assistant decision",runId=runId)
       return finalizeRunResult(agent,bad,runStartMs,steps)
+    var originals: seq[OriginalToolArguments]
     var adjustments: seq[CallAdjustment]
     template preparedAt(i: int): CallAdjustment =
       (if adjustments.len == 0: CallAdjustment() else: adjustments[i])
@@ -1300,13 +1313,24 @@ proc runReActLoopResult*(
             let guarded = agent.tools.hasTool(call.name) and agent.tools.getTool(call.name).guardedPatchAction != nil
             let prepared = agent.normalizeArguments()(call,spec{"function","parameters"},guarded)
             adjustments[i] = prepared
-            for receipt in prepared.receipts:
-              discard agent.journal.emitEvent(jekPolicyDecision,runId=runId,parentActionId=infActId,attributes=receipt)
-            if prepared.refusal.len == 0: response.toolCalls[i].arguments = prepared.arguments
+            if prepared.refusal.len == 0 and call.arguments != prepared.arguments:
+              originals.add(OriginalToolArguments(callIndex: i, arguments: call.arguments))
+              response.toolCalls[i].arguments = prepared.arguments
             break
     var observations: seq[TurnObservation]
     if response.toolCalls.len > 0:
-      discard agent.session.appendMessage(response)
+      # Persist the whole assistant turn, including sparse private preimages, before
+      # launching even the first action. Only the effective message enters context.
+      let entry = agent.session.appendMessage(response, originalToolArguments = originals)
+      for i, adjustment in adjustments.mpairs:
+        adjustment.sessionMessageId = entry.messageId
+        adjustment.callIndex = i
+        for receipt in adjustment.receipts:
+          let metadata = receipt.copy()
+          metadata["sessionMessageId"] = %entry.messageId
+          metadata["callIndex"] = %i
+          discard agent.journal.emitEvent(jekPolicyDecision, runId=runId,
+            parentActionId=infActId, attributes=metadata)
 
       if agent.config.parallelToolCalls and response.toolCalls.len > 1 and
           (agent.behavior == nil or agent.behavior.assessResult == nil):

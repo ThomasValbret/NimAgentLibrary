@@ -85,6 +85,64 @@ Une entrée dépassant la limite conserve sa taille et une empreinte inconnue.
 La proposition privée reste dans la session nécessaire à la conversation.
 Le reçu d’édition et l’oracle portent sur le fichier réellement obtenu.
 
+### Propositions et historique privé
+
+L’entrée assistant contient une seule séquence d’appels. Ses arguments sont ceux
+présentés au dispatch. Pour chaque appel transformé, le champ facultatif
+`SessionEntry.originalToolArguments` conserve l’index et la chaîne reçue à la
+frontière du runtime. Les deux représentations sont persistées dans la même
+entrée privée avant le premier effet du tour. Un appel inchangé ou refusé
+conserve sa chaîne dans le message. Les anciennes entrées restent lisibles.
+Le journal relie chaque validation et chaque action au couple
+`sessionMessageId`, `callIndex`, ainsi qu’à l’inférence par `parentActionId`.
+La projection fournisseur lit uniquement `entry.message`. Chat Completions
+transmet la chaîne effective. Anthropic et Ollama exigent un objet JSON strict.
+Un historique ambigu, par exemple deux clés identiques, termine le run en
+erreur fournisseur pendant la construction du corps, avant le POST.
+
+### Étendue des points d’extension
+
+`putRule` ajoute ou remplace une enveloppe littérale par son identifiant.
+`removeRule` la retire. Le module regex optionnel fournit la même opération
+avec des délimiteurs échappés. La capture doit restituer exactement la
+tranche intérieure. Le registre livre aussi la règle spécialisée
+`git.terminal-lf` pour le chemin Patch gardé. Les validateurs Git, de mandat,
+de révision et de postimage restent responsables de l’application.
+
+Pour remplacer entièrement ce traitement, un hôte peut appeler
+`agent.attachNormalizer(callback, digest)` au repos. Le callback reçoit un
+appel structuré déjà décodé, son schéma présenté et la disponibilité du chemin
+Patch gardé. Le SDK conserve l’identité et l’ordre des appels, la préimage
+des transformations, la projection, le dispatch et ses contrôles. Le code
+Nim hôte est responsable de ses limites, de son déterminisme, de sa
+validation stricte, de la préservation du sens et des reçus sans contenu
+privé dans `CallAdjustment.receipts`. Il doit versionner son contrat et
+rattacher la même implémentation lors d’une reprise. Le SDK journalise ces
+reçus et ajoute leurs références de session. Un texte assistant reste du texte.
+
+### Présentation effective et choix hôte
+
+Le lecteur automatique de session utilise le propriétaire `artifacts` et le
+slot `tool.artifactRead`. Les quatre opérations de `PromptChange` s’appliquent.
+`omit` vide la description. Le filtre d’outils permet de masquer le lecteur.
+Un lecteur explicitement enregistré garde son propre propriétaire.
+L’instruction commune d’un module d’outils dépend des outils sélectionnés
+pour l’inférence. Pour `skills`, elle participe lorsqu’au moins un skill
+sélectionné fournit du contenu. Si tous ses skills sont masqués, omis ou vides,
+le fragment commun est omis. Une modification du fragment commun conserve
+la sélection des skills individuels.
+
+Lorsqu’un éditeur est déjà lié à B2, une demande de stratégie incompatible
+échoue au repos avant toute mutation. Pour imposer un nouveau choix, appeler
+`agent.configureEditing(editor, AdaptivePolicy(mode: pmFixed,
+overrideTechnique: "hashline"), task)` puis
+`editor.forceEditStrategy(agent, esHashline)`. Relâcher au préalable une
+ancienne préférence explicitement épinglée avec `releaseEditStrategy`.
+La liaison conserve le diagnostic d’édition et les compteurs de la session.
+Le [consommateur installé](../tests/accept_composed_editor.nim) exécute cette
+séquence avec Patch et Hashline, vérifie le fichier, puis rouvre chaque
+stockage dans un deuxième processus.
+
 ## Qualification
 
 `bash scripts/qa/integration_ci.sh` lance la CI indépendante sur un commit

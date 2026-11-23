@@ -68,11 +68,17 @@ proc readDescription(strategy: EditStrategy): string =
   result = "Read bounded UTF-8 text and its SHA-256 file revision."
   if strategy == esHashline: result.add(" Each returned line has a numbered anchor for workEdit.")
 
-proc selectEditStrategy*(editor: WorkEditor, agent: Agent, strategy: EditStrategy) =
+proc changeEditStrategy(editor: WorkEditor, agent: Agent, strategy: EditStrategy, pin: bool) =
   agent.requireIdleEditor()
   if editor == nil or editor.session != agent.session or not agent.tools.hasTool(WorkEditToolName) or
       not agent.tools.hasTool(WorkReadToolName):
     raise newException(ValueError, "Strategy switch requires the idle bound agent")
+  if agent.behavior == nil and agent.session.getFact(BehaviorFact).len > 0:
+    raise newException(ValueError, "Reattach the saved behavior before switching the editor")
+  if agent.behavior != nil and agent.behavior.editorContract.len > 0 and
+      (agent.behavior.editorContract != ($strategy)[2..^1].toLowerAscii or
+       (pin and not agent.behavior.editorOverride)):
+    raise newException(ValueError, "Reconfigure the editing policy with overrideTechnique before switching")
   var edit = agent.tools.getTool(WorkEditToolName)
   var read = agent.tools.getTool(WorkReadToolName)
   if edit.action != editor.active.edit or read.action != editor.active.read:
@@ -84,26 +90,27 @@ proc selectEditStrategy*(editor: WorkEditor, agent: Agent, strategy: EditStrateg
   edit.action = actions.edit
   edit.schema = editSchema(strategy)
   edit.description = editDescription(strategy)
+  if pin or editor.pinned.isSome:
+    agent.session.setFact("_nimagent.editor.pin", $strategy)
+    editor.pinned = some(strategy)
   agent.tools.register(read)
   agent.tools.register(edit)
   editor.active = actions
   editor.strategy = strategy
-  if editor.pinned.isSome:
-    editor.pinned = some(strategy)
-    agent.session.setFact("_nimagent.editor.pin",$strategy)
+
+proc selectEditStrategy*(editor: WorkEditor, agent: Agent, strategy: EditStrategy) =
+  editor.changeEditStrategy(agent, strategy, pin = false)
 
 proc forcedStrategy*(editor: WorkEditor): Option[EditStrategy] = editor.pinned
 
 proc forceEditStrategy*(editor: WorkEditor, agent: Agent, strategy: EditStrategy) =
-  editor.selectEditStrategy(agent,strategy)
-  editor.pinned = some(strategy)
-  agent.session.setFact("_nimagent.editor.pin",$strategy)
+  editor.changeEditStrategy(agent, strategy, pin = true)
 
 proc releaseEditStrategy*(editor: WorkEditor, agent: Agent) =
   agent.requireIdleEditor()
   if editor.session != agent.session: raise newException(ValueError,"Unbound editor")
-  editor.pinned = none(EditStrategy)
   agent.session.setFact("_nimagent.editor.pin","")
+  editor.pinned = none(EditStrategy)
 
 proc defaultWorkToolLimits*(): WorkToolLimits = WorkToolLimits()
 
