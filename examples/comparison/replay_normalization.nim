@@ -31,7 +31,22 @@ proc replay(job:JsonNode, seed, output:string, enabled:bool):JsonNode =
   var repaired = false
   var validation, code:string
   var applied = false
-  for e in trial.agent.journal.events:
+  let recovered = recoverJournal(trial.agent.session.sessionId, trial.agent.session.storage)
+  var requested, started, terminal = 0
+  var editAction = ""
+  for e in recovered.events:
+    if e.attributes{"toolName"}.getStr == WorkEditToolName:
+      case e.kind
+      of jekToolRequested:
+        inc requested
+        editAction = e.actionId
+      of jekToolStarted:
+        doAssert e.actionId == editAction
+        inc started
+      of jekToolCompleted, jekToolDenied, jekToolFailed:
+        doAssert e.actionId == editAction
+        inc terminal
+      else: discard
     if e.kind == jekPolicyDecision and e.attributes{"status"}.getStr == "pending_patch_validation":
       repaired = true
     if e.kind == jekToolCompleted:
@@ -46,8 +61,11 @@ proc replay(job:JsonNode, seed, output:string, enabled:bool):JsonNode =
         if r.hasKey("applicable"): applicable = r["applicable"]
       except ValueError:
         code = "dispatch_refused"
-  if trial.agent.journal.indeterminateActions.len > 0: code = "indeterminate"
+  if recovered.indeterminateActions.len == 0:
+    doAssert requested == terminal and requested == report["editRequests"].getInt
+  if recovered.indeterminateActions.len > 0: code = "indeterminate"
   result = %*{"repairProposed":repaired,"validatorStatus":validation,"toolCode":code,"applied":applied,
+    "started":started,"terminalEvents":terminal,"runStatus":report["execution"]["runStatus"],
     "formatValid":formatValid,"applicable":applicable,"exact":report["verified"],"editRequests":report["editRequests"],"final":sha256Hex(readFile(file)),
     "cpuSeconds":report["processCpuSeconds"],"elapsedNs":report["elapsedNs"],
     "estimatedPromptTokens":report["estimatedPromptTokensByInference"],

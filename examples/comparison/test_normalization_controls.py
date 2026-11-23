@@ -46,7 +46,8 @@ def main(worker, output):
             complete = arm(worker, "original",patch,job,directory,seed)
             rejected = arm(worker, "original",patch[:-1],job,directory,seed)
             repaired = arm(worker, "normalized",patch[:-1],job,directory,seed)
-            assert complete["exact"] and complete["applied"]
+            assert complete["exact"] and complete["applied"] and complete["final"] == job["after"]
+            assert rejected["final"] == job["before"]
             assert not rejected["applied"] and rejected["toolCode"] == "missing_trailing_newline"
             assert repaired["formatValid"] and repaired["repairProposed"]
             assert repaired["applied"] == repaired["exact"]

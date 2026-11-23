@@ -52,7 +52,7 @@ step benchmark nim c -r -d:nimAllocStats --path:src -o:/work/bench tests/test_ed
 printf '[]\n' >"$NIMBLE_DIR/packages_official.json"
 step install nimble --offline --useSystemNim -y install
 step consumer_dependencies python3 scripts/qa/consumer_dependencies.py /work/source "$receipts/dependencies.json"
-cp examples/composition/*.nim tests/test_installed_composition.nim tests/accept_behavior_{resume,switch}.nim tests/accept_{corrective,normalized}_lookup.nim /work/consumer/
+cp examples/composition/*.nim tests/test_installed_composition.nim tests/accept_composed_editor.nim tests/accept_behavior_{resume,switch}.nim tests/accept_{corrective,normalized}_lookup.nim /work/consumer/
 cd /work/consumer
 package=("--nimblePath:$NIMBLE_DIR/pkgs2" "-d:nimagentProfile=offline")
 step b3_installed_lookup nim c -r "${package[@]}" accept_normalized_lookup.nim
@@ -70,6 +70,13 @@ printf 'repeated\nrepeated\n' >/work/corrective-seed/sample.txt
 git -C /work/corrective-seed add sample.txt
 git -C /work/corrective-seed -c user.name=Fixture -c user.email=fixture@invalid commit -qm fixture
 step b3_installed_consumer ./progressive /work/corrective-seed
+step composed_editor_build nim c "${package[@]}" accept_composed_editor.nim
+for strategy in hashline patch; do
+  git clone -q --no-hardlinks /work/corrective-seed "/work/composed-$strategy"
+  for phase in write reopen; do
+    step "composed_${strategy}_$phase" ./accept_composed_editor "$phase" "$strategy" "/work/composed-$strategy" "/work/composed-store-$strategy"
+  done
+done
 step corrective_switch nim c -r "${package[@]}" accept_behavior_switch.nim /work/corrective-seed
 for flag in -d:nimagentMinimal -d:nimagentProfile=offline -d:nimagentProfile=standard -d:nimagentProfile=openai; do
   step "adaptive_${flag#-d:}" nim c -r "--nimblePath:$NIMBLE_DIR/pkgs2" "$flag" adaptive.nim

@@ -33,6 +33,8 @@ def qualify(worker):
             for mode in ("original", "normalized"):
                 output = subprocess.check_output([worker, seed, tmp, mode], input=json.dumps(dict(job, turn=turn)), text=True)
                 report = json.loads(output.splitlines()[-1])
+                expected = new if kind == "structured" and mode == "normalized" else old
+                assert report["final"] == sha(expected), report
                 assert report["exact"] == (kind == "structured" and mode == "normalized"), report
                 assert report["editRequests"] == int(kind == "structured"), report
                 assert report["realPosts"] == 0 and report["applied"] == report["exact"], report

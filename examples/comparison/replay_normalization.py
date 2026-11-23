@@ -80,6 +80,9 @@ def run(root, index, worker, destination):
                 pair[mode] = json.loads(proc.stdout.splitlines()[-1])
             if patch and (turn["toolCalls"][0]["id"], pair["original"]["toolCode"]) != codes[i]:
                 raise ValueError(f"Historical refusal mismatch {sid} proposal {i}")
+            if any(not pair[m]["applied"] and pair[m]["final"] != job["before"]
+                   for m in ("original", "normalized")):
+                raise ValueError(f"Refusal changed candidate bytes {sid}")
             if text and any(pair[m]["editRequests"] or pair[m]["final"] != job["before"]
                             for m in ("original", "normalized")):
                 raise ValueError(f"Text changed state {sid}")
