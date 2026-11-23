@@ -48,12 +48,13 @@ proc configurePresentation*(agent: Agent, options: PresentationOptions) =
   let previous = agent.session.getFact("_nimagent.presentation")
   if agent.presentation == nil and previous.len > 0 and digest != previous:
     raise newException(ValueError,"Reattach the saved presentation or reset it explicitly")
-  let binding = HostPresentation(settings: options,digest: digest)
-  binding.allows = proc(owner,name:string):bool =
+  let binding = HostPresentation(settings: options)
+  var callbacks: PresentationCallbacks
+  callbacks.allows = proc(owner,name:string):bool =
     owner notin options.excludedModules and (options.tools.isNone or name in options.tools.get)
-  binding.skillSelected = proc(name:string):bool =
+  callbacks.skillSelected = proc(name:string):bool =
     "skills" notin options.excludedModules and (options.skills.isNone or name in options.skills.get)
-  binding.fragment = proc(owner,id,content:string):string =
+  callbacks.fragment = proc(owner,id,content:string):string =
     if owner in options.excludedModules: return ""
     for e in options.entries:
       if e.owner == owner and e.id == id: return e.change.render(content)
@@ -66,18 +67,20 @@ proc configurePresentation*(agent: Agent, options: PresentationOptions) =
     if agent.tools != nil:
       for name,tool in agent.tools.tools:
         if tool.owner == owner and (options.tools.isNone or name in options.tools.get): return true
-  binding.instructions = proc():string =
+  callbacks.instructions = proc():string =
     for e in options.entries:
       if e.id == "module.instruction" and active(e.owner):
         let part = e.change.render("")
         if part.len > 0:
           if result.len > 0: result.add("\n")
           result.add(part)
-  binding.manifest = proc(names,skillNames:seq[string]):JsonNode =
+  callbacks.manifest = proc(names,skillNames:seq[string]):JsonNode =
     result = newJArray()
     for e in options.entries:
-      let visible = if e.id.startsWith("tool."): e.id[5..^1] in names
-                    elif e.id.startsWith("skill."): e.id[6..^1] in skillNames
+      let visible = if e.id.startsWith("tool."):
+                      let tool = e.id[5..^1]
+                      tool in names and agent.tools.hasTool(tool) and agent.tools.getTool(tool).owner == e.owner
+                    elif e.id.startsWith("skill."): e.owner == "skills" and e.id[6..^1] in skillNames
                     else: active(e.owner)
       let status = if not visible or e.change.omit: "omitted"
                    elif e.change.replacement.isSome: "replaced"
@@ -85,7 +88,7 @@ proc configurePresentation*(agent: Agent, options: PresentationOptions) =
       let bytes = if status == "omitted": 0 else: e.change.render("").len
       result.add(%*{"owner":e.owner,"fragment":e.id,"status":status,"source":"host",
         "hostBytes":bytes,"estimatedHostTokens":(bytes+3) div 4})
-  agent.attachPresentation(binding)
+  agent.attachPresentation(binding,callbacks,digest)
 
 proc resetPresentation*(agent:Agent) =
   agent.attachPresentation(nil)

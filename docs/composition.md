@@ -52,7 +52,7 @@ Plan-and-Execute avant envoi.
   déjà contenir un objet conforme au schéma. Le déballage préserve les octets du contenu JSON, y compris ses échappements. Le module facultatif
   `nimagent/normalization/regex` capture entre deux délimiteurs littéraux
   échappés. Toute capture personnalisée doit être identique à la tranche
-  autorisée. L'hôte versionne son code de capture lorsqu'il le modifie.
+  autorisée. Une capture personnalisée est du code Nim de confiance fourni par l’hôte. Celui-ci borne son calcul et en change la version lorsqu’il la modifie.
 * `exposeTools` et `exposeSkills` réduisent la vue. Une liste vide explicite
   masque tout. Chaque description utilise le slot `tool.<nom>`, chaque skill
   `skill.<nom>`. `customizePrompt(owner,id,PromptChange(...))` accepte
@@ -76,7 +76,7 @@ Plan-and-Execute avant envoi.
   de domaine. `forceEditStrategy` fige la sélection automatique jusqu’à
   `releaseEditStrategy`. Les permissions et mandats sont évalués au dispatch.
 
-Les mutations se font entre runs, après réconciliation. Une session durable
+La vue de présentation active est en lecture seule. Le dispatch vérifie la sélection effective de l’inférence et les autorisations. Les mutations se font entre runs, après réconciliation. Une session durable
 avec extension active requiert un rattachement par l’hôte. Les faits
 persistés identifient les contrats par empreinte. Les décisions utilisent
 le journal commun et les entrées de session normales. Les événements de

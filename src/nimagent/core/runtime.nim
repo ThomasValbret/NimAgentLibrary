@@ -89,14 +89,16 @@ type
 
   CallNormalizer* = proc(call: ToolCall, schema: JsonNode, patch: bool): CallAdjustment {.closure.}
 
-  PresentationBinding* = ref object of RootObj
+  PresentationCallbacks* = object
     allows*: proc(owner, name: string): bool {.closure.}
     fragment*: proc(owner, id, content: string): string {.closure.}
     manifest*: proc(names, skills: seq[string]): JsonNode {.closure.}
     instructions*: proc(): string {.closure.}
     skillSelected*: proc(name: string): bool {.closure.}
-    presented*: seq[string]
-    digest*: string
+
+  PresentationBinding* = ref object of RootObj
+    callbacks: PresentationCallbacks
+    contractDigest: string
 
   TurnObservation* = object
     diagnosis*: Diagnosis
@@ -170,9 +172,25 @@ proc attachNormalizer*(agent: Agent, normalizer: CallNormalizer, digest: string)
   agent.session.setFact("_nimagent.normalization",digest)
   agent.callNormalizer = normalizer
 
-proc attachPresentation*(agent: Agent, binding: PresentationBinding) =
+proc digest*(binding: PresentationBinding): string = binding.contractDigest
+proc allows*(binding: PresentationBinding, owner,name:string):bool = binding.callbacks.allows(owner,name)
+proc fragment*(binding: PresentationBinding, owner,id,content:string):string =
+  binding.callbacks.fragment(owner,id,content)
+proc instructions*(binding: PresentationBinding):string = binding.callbacks.instructions()
+proc skillSelected*(binding: PresentationBinding, name:string):bool = binding.callbacks.skillSelected(name)
+proc manifest*(binding: PresentationBinding, names,skills:seq[string]):JsonNode =
+  binding.callbacks.manifest(names,skills)
+
+proc attachPresentation*(agent: Agent, binding: PresentationBinding, callbacks = PresentationCallbacks(),
+                         digest = "") =
   agent.requireModuleIdle()
-  agent.session.setFact("_nimagent.presentation",(if binding == nil: "" else: binding.digest))
+  if binding != nil:
+    if binding.contractDigest.len > 0 or digest.len == 0 or callbacks.allows == nil or
+        callbacks.fragment == nil or callbacks.instructions == nil or callbacks.skillSelected == nil or callbacks.manifest == nil:
+      raise newException(ValueError,"A fresh and complete presentation binding is required")
+    binding.callbacks = callbacks
+    binding.contractDigest = digest
+  agent.session.setFact("_nimagent.presentation",(if binding == nil: "" else: digest))
   agent.activePresentation = binding
 
 proc defaultHooks*(): RuntimeHooks =

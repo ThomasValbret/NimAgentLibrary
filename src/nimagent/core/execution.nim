@@ -210,8 +210,10 @@ proc dispatchToolCall*(
       toolMessage: toolMsg(errMsg, tc.id, tc.name)
     )
 
-  if agent.presentation != nil and decisionSource == "llm" and tc.name notin agent.presentation.presented:
-    return denyTool("Tool outside the presented interface", ekSecurity, diagnosticCode="tool_forbidden")
+  if agent.presentation != nil and decisionSource == "llm":
+    let owner = if agent.tools.hasTool(tc.name): agent.tools.getTool(tc.name).owner else: ""
+    if not agent.presentation.allows(owner,tc.name):
+      return denyTool("Tool outside the presented interface", ekSecurity, diagnosticCode="tool_forbidden")
   if adjustment.refusal == "tool_not_presented":
     return denyTool("Tool absent from the current schema", ekSecurity, diagnosticCode="tool_forbidden")
   if adjustment.refusal.len > 0:
@@ -1125,12 +1127,12 @@ proc runReActLoopResult*(
       return finalizeRunResult(agent, sus, runStartMs, steps)
 
     if agent.presentation != nil:
-      agent.presentation.presented.setLen(0)
+      var presented: seq[string]
       if toolsSchema != nil:
-        for spec in toolsSchema: agent.presentation.presented.add(spec{"function","name"}.getStr)
+        for spec in toolsSchema: presented.add(spec{"function","name"}.getStr)
       discard agent.journal.emitEvent(jekPolicyDecision,runId=runId,attributes= %*{
-        "presentationDigest":agent.presentation.digest,"tools":agent.presentation.presented,
-        "skills":skillNames,"fragments":agent.presentation.manifest(agent.presentation.presented,skillNames)})
+        "presentationDigest":agent.presentation.digest,"tools":presented,
+        "skills":skillNames,"fragments":agent.presentation.manifest(presented,skillNames)})
     if agent.behavior != nil:
       agent.behavior.presenting(agent, runId, toolsSchema)
     if agent.hooks.beforeInference != nil:
@@ -1283,13 +1285,16 @@ proc runReActLoopResult*(
     var adjustments: seq[CallAdjustment]
     template preparedAt(i: int): CallAdjustment =
       (if adjustments.len == 0: CallAdjustment() else: adjustments[i])
-    if agent.normalizeArguments != nil:
+    if agent.normalizeArguments != nil or agent.presentation != nil:
       adjustments.setLen(response.toolCalls.len)
       for i, call in response.toolCalls:
         adjustments[i].refusal = "tool_not_presented"
         if toolsSchema == nil: continue
         for spec in toolsSchema:
           if spec{"function","name"}.getStr == call.name:
+            if agent.normalizeArguments == nil:
+              adjustments[i] = CallAdjustment()
+              break
             let guarded = agent.tools.hasTool(call.name) and agent.tools.getTool(call.name).guardedPatchAction != nil
             let prepared = agent.normalizeArguments()(call,spec{"function","parameters"},guarded)
             adjustments[i] = prepared

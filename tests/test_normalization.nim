@@ -17,6 +17,15 @@ method generate(p: Script, messages: seq[Message], toolsSchema: JsonNode = nil,
   doAssert p.seen.len <= p.turns.len
   return p.turns[p.seen.high]
 
+static:
+  # The public view cannot mutate the active inference schema or callbacks.
+  doAssert not compiles((block:
+    let agent = newAgent(offline = true)
+    agent.presentation.presented.add("hidden")))
+  doAssert not compiles((block:
+    let agent = newAgent(offline = true)
+    agent.presentation.allows = proc(owner,name:string):bool = true))
+
 let shape = %*{"type":"object","required":["x"],"additionalProperties":false,"properties":{"x":{"type":"string"}}}
 proc request(raw: string, name = "lookup", id = "a"): ToolCall =
   ToolCall(id:id,name:name,arguments:raw)
