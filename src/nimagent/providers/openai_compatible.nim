@@ -286,6 +286,9 @@ proc parseOpenAIChatResponse*(jsonResp: JsonNode): Message =
 
   if replyMsg.hasKey("tool_calls") and replyMsg["tool_calls"].kind == JArray:
     for tc in replyMsg["tool_calls"]:
+      if tc.kind != JObject or (tc.hasKey("type") and tc["type"].getStr != "function") or
+          tc{"function"} == nil or tc["function"].kind != JObject:
+        raise newException(ValueError,"Unsupported Chat Completions tool call")
       let fnNode = tc["function"]
       result.toolCalls.add(ToolCall(
         id: tc{"id"}.getStr(""),

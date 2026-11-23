@@ -145,7 +145,7 @@ proc dispatchToolCall*(
   }
   if agent.normalizeArguments != nil and decisionSource == "llm":
     reqAttrs.delete("arguments")
-    reqAttrs["argumentsSha256"] = %sha256Hex(tc.arguments)
+    reqAttrs["argumentsSha256"] = if adjustment.refusal == "normalization_size_limit": newJNull() else: %sha256Hex(tc.arguments)
     reqAttrs["argumentBytes"] = %tc.arguments.len
   if targetCriterion.len > 0:
     reqAttrs["targetCriterion"] = %targetCriterion
@@ -424,6 +424,7 @@ proc dispatchToolCall*(
       let response = parseJson(resultStr)
       completionAttrs["normalizedPatch"] = %*{"validator":"workEdit","format":"git.unified",
         "validation":response{"status"}.getStr,"code":response{"code"}.getStr,
+        "formatValid":response{"formatValid"},"applicable":response{"applicable"},
         "applied":response{"applied"},"revision":response{"revision"}}
     completionAttrs["rawResultBytes"] = %resultStr.len
     completionAttrs["projectedResultBytes"] = %(if artId.len > 0: projStr.len else: resultStr.len)

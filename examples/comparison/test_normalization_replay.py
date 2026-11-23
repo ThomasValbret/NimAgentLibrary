@@ -36,6 +36,8 @@ def qualify(worker):
                 assert report["exact"] == (kind == "structured" and mode == "normalized"), report
                 assert report["editRequests"] == int(kind == "structured"), report
                 assert report["realPosts"] == 0 and report["applied"] == report["exact"], report
+                if kind == "structured" and mode == "normalized":
+                    assert report["formatValid"] is True and report["applicable"] is True, report
                 if kind == "structured" and mode == "original":
                     assert report["toolCode"] == "missing_trailing_newline", report
                 print(json.dumps(dict(fixture=kind,mode=mode,**report)))

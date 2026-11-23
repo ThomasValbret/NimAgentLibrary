@@ -28,6 +28,8 @@ suite "Bounded structural normalization":
     rules.putRule(regexEnvelopeRule("host.tag","1","<json>","</json>","lookup"),0)
     let obj = """{"x":"café"}"""
     let fixed = rules.normalizeCall(request("<json>" & obj & "</json>"),shape)
+    let escaped = """{"x":"\u00e9"}"""
+    check rules.normalizeCall(request("<json>" & escaped & "</json>"),shape).arguments == escaped
     check fixed.arguments == obj
     check fixed.refusal == ""
     check fixed.receipts.len == 1
@@ -43,6 +45,17 @@ suite "Bounded structural normalization":
     check rules.normalizeCall(request("<json>" & obj & "</json>"),shape).refusal.len > 0
     rules.maxBytes = 4
     check rules.normalizeCall(request(obj),shape).refusal == "normalization_size_limit"
+
+  test "standard-library JSON extensions cannot enter the dispatch":
+    let schema = %*{"type":"object"}
+    let rules = defaultNormalization()
+    for raw in ["""{ "x":1, }""", """{"x":[1, ]}""", """{ /*hint*/ "x":1 }""",
+                """{"x":01}""", """{"x":1.}""", """{"x":-.1}""", """{"x":1e+}""",
+                """{"x":"\x61"}""", """{"x":"\uDC00"}""", "{\"x\":\"a\nb\"}", "{}\0tail"]:
+      check rules.normalizeCall(request(raw),schema).refusal == "invalid_json"
+    for raw in ["""{"x":-0.5e+2}""", """{"x":"\uD83D\uDE00"}""", """{"x":",] /* literal */"}"""]:
+      check rules.normalizeCall(request(raw),schema).arguments == raw
+      check rules.normalizeCall(request(raw),schema).refusal == ""
 
   test "text and tool-result payloads have no execution semantics":
     let jsonText = """{"name":"lookup","arguments":{"x":"secret"}}"""
@@ -136,6 +149,9 @@ suite "Bounded structural normalization":
     let c = parseAnthropicResponse(%*{"content":[{"type":"text","text":"note"},{"type":"tool_use","id":"first","name":"lookup","input":args}],"stop_reason":"max_tokens"})
     check a.toolCalls == b.toolCalls
     check b.toolCalls == c.toolCalls
+    msg["tool_calls"][0]["type"] = %"other"
+    expect ValueError: discard parseOpenAIChatResponse(%*{"choices":[{"message":msg}]})
+    expect ValueError: discard parseOllamaChatResponse(%*{"message":msg,"done":true})
     check c.finishReason == "max_tokens"
     check not c.usage.isReported
     let agent = newAgent(Script(turns: @[c]))

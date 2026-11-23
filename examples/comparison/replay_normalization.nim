@@ -27,6 +27,7 @@ proc replay(job:JsonNode, seed, output:string, enabled:bool):JsonNode =
   let report = trial.runTrial(proc(root:string):bool =
     sha256Hex(readFile(root / "settings.ini")) == job["after"].getStr)
   if provider.count != 1: raise newException(ValueError,"Recorded turn did not reach the runtime")
+  var formatValid, applicable = newJNull()
   var repaired = false
   var validation, code:string
   var applied = false
@@ -35,17 +36,22 @@ proc replay(job:JsonNode, seed, output:string, enabled:bool):JsonNode =
       repaired = true
     if e.kind == jekToolCompleted:
       validation = e.attributes{"normalizedPatch","validation"}.getStr
-  if trial.agent.journal.indeterminateActions.len > 0: code = "indeterminate"
   for e in trial.agent.session.entries:
     if e.message.role == Role.Tool:
-      let r = parseJson(e.message.content)
-      code = r{"code"}.getStr(r{"status"}.getStr)
-      applied = r{"applied"}.getBool
+      try:
+        let r = parseJson(e.message.content)
+        code = r{"code"}.getStr(r{"status"}.getStr)
+        applied = r{"applied"}.getBool
+        if r.hasKey("formatValid"): formatValid = r["formatValid"]
+        if r.hasKey("applicable"): applicable = r["applicable"]
+      except ValueError:
+        code = "dispatch_refused"
+  if trial.agent.journal.indeterminateActions.len > 0: code = "indeterminate"
   result = %*{"repairProposed":repaired,"validatorStatus":validation,"toolCode":code,"applied":applied,
-    "exact":report["verified"],"editRequests":report["editRequests"],"final":sha256Hex(readFile(file)),
+    "formatValid":formatValid,"applicable":applicable,"exact":report["verified"],"editRequests":report["editRequests"],"final":sha256Hex(readFile(file)),
     "cpuSeconds":report["processCpuSeconds"],"elapsedNs":report["elapsedNs"],
     "estimatedPromptTokens":report["estimatedPromptTokensByInference"],
-    "messageBytes":report["messageContentBytesByInference"],"realPosts":0}
+    "messageBytes":report["messageContentBytesByInference"],"realPosts":trial.agent.session.providerPosts.reservedCount}
 when isMainModule:
   if paramCount() != 3: quit("replay_normalization SEED PRIVATE_TRIAL_DIR original|normalized",64)
   if paramStr(3) notin ["original","normalized"]: quit(64)

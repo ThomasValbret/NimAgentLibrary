@@ -21,7 +21,7 @@ appel uniquement. Le texte assistant, les images et les résultats d’outils
 restent des données. Aucune conversion texte vers outil n’est fournie.
 
 * N2 accepte une unique enveloppe de présentation autour d’un objet JSON.
-* N3 vérifie les clés dupliquées, la profondeur et le schéma présenté.
+* N3 vérifie le lexique JSON strict, les clés dupliquées, la profondeur et le schéma présenté.
   Le seul changement spécialisé livré est l’ajout d’un LF terminal au champ
   `patch` de l’éditeur Patch. La proposition passe ensuite par le dispatch,
   le verrou et le contrôle de révision A2. L’inspection du diff, sa
@@ -49,8 +49,7 @@ Plan-and-Execute avant envoi.
   de modifier une valeur et de rattacher le registre. La limite par défaut
   est de 64 Kio avec un maximum hôte de 1 Mio, 16 règles et 48 niveaux JSON.
   Une passe par couche s’exécute dans l’ordre configuré. Une enveloppe doit
-  déjà contenir un objet conforme au schéma. Les décisions privilégient le
-  refus lorsqu’une équivalence lexicale échoue. Le module facultatif
+  déjà contenir un objet conforme au schéma. Le déballage préserve les octets du contenu JSON, y compris ses échappements. Le module facultatif
   `nimagent/normalization/regex` capture entre deux délimiteurs littéraux
   échappés. Toute capture personnalisée doit être identique à la tranche
   autorisée. L'hôte versionne son code de capture lorsqu'il le modifie.
@@ -82,6 +81,7 @@ avec extension active requiert un rattachement par l’hôte. Les faits
 persistés identifient les contrats par empreinte. Les décisions utilisent
 le journal commun et les entrées de session normales. Les événements de
 normalisation contiennent les empreintes, le validateur et le statut.
+Une entrée dépassant la limite conserve sa taille et une empreinte inconnue.
 La proposition privée reste dans la session nécessaire à la conversation.
 Le reçu d’édition et l’oracle portent sur le fichier réellement obtenu.
 

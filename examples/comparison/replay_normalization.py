@@ -84,9 +84,20 @@ def run(root, index, worker, destination):
                             for m in ("original", "normalized")):
                 raise ValueError(f"Text changed state {sid}")
             rows.append(pair)
-    if not missing and len(rows) != 57:
+    structured = [r["normalized"] for r in rows if r["original"]["editRequests"] == 1]
+    if not missing and (len(structured), len(rows) - len(structured)) != (39, 18):
         raise ValueError(f"Expected 39 structured proposals and 18 text messages, found {len(rows)}")
-    return dict(status="SKIPPED" if missing else "PASS", missingJournals=missing,
+    totals = dict(repairedProposals=sum(r["repairProposed"] for r in structured),
+                  withoutRepair=sum(not r["repairProposed"] for r in structured),
+                  normalizedFormatValid=sum(r["formatValid"] is True for r in structured),
+                  normalizedApplicable=sum(r["applicable"] is True for r in structured),
+                  confirmed=sum(r["applied"] for r in structured),
+                  exact=sum(r["exact"] for r in structured),
+                  wrongAfterWrite=sum(r["applied"] and not r["exact"] for r in structured),
+                  scopeRefusals=sum(r["toolCode"] in {"read_only_path","path_outside_mandate","header_path_mismatch",
+                                                      "path_traversal_forbidden"} for r in structured),
+                  indeterminate=sum(r["toolCode"] == "indeterminate" for r in structured))
+    return dict(metricsForReplayedSubset=totals if structured else None,status="SKIPPED" if missing else "PASS", missingJournals=missing,
                 checked=len(rows), rows=rows, actualProviderPosts=0)
 
 

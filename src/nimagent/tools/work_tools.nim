@@ -370,6 +370,11 @@ proc exactHunkPostimage(text, patch: string): Option[string] =
   some(text[0..<offset] & newBytes & text[offset+oldBytes.len..^1])
 
 proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy, repaired = false): JsonNode =
+  var formatValid, applicable: JsonNode
+  defer:
+    if repaired and result != nil and result.kind == JObject:
+      result["formatValid"] = if formatValid == nil: newJNull() else: formatValid
+      result["applicable"] = if applicable == nil: newJNull() else: applicable
   withWorktreeExclusiveLock(worktreeLockPath(state.mandate)):
     state.verifyActive()
     let rel = state.readablePath(args["path"].getStr())
@@ -414,6 +419,7 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy, re
       patch = wholeFilePatch(rel, text, next)
     let inspection = inspectUnifiedPatch(patch, state.mandate.worktreePath,
       state.mandate.baseCommit, [rel], allowContentCRLF = true)
+    if repaired: formatValid = %(inspection.verdict == pvkValid)
     if inspection.verdict != pvkValid: return failure(inspection.code, inspection.reason, "invalid_edit")
     if strategy == esPatch:
       # Ask Git for the exact postimage in a private disposable checkout before
@@ -427,6 +433,7 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy, re
       if init.exitCode != 0: return failure("preview_failed", "Cannot initialize preview", "failed")
       let preview = runGit(scratch, ["apply", "--whitespace=nowarn", "-"], stdinData = patch)
       if preview.exitCode != 0 or preview.timedOut or preview.launchFailed:
+        if repaired: applicable = %false
         return failure("patch_unapplicable", preview.output, "invalid_edit")
       if getFileSize(target) > state.limits.maxFileBytes:
         return failure("edit_limit", "Edited file exceeds maxFileBytes", "limit_exceeded")
@@ -434,6 +441,7 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy, re
       if repaired:
         let expected = exactHunkPostimage(text,patch)
         if expected.isNone or expected.get != next:
+          applicable = %false
           return failure("unproven_patch_target", "Read the current target and submit an explicit complete diff.", "invalid_edit")
     if next.len > state.limits.maxFileBytes or '\0' in next or validateUtf8(next) >= 0:
       return failure("edit_limit", "Edited UTF-8 file must fit maxFileBytes and contain no NUL.", "limit_exceeded")
@@ -442,6 +450,7 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy, re
     if snapshot.status notin {wasCleanAtBase, wasAuthorizedModified}:
       return failure("invalid_worktree_state", snapshot.reason)
     let applicability = checkPatchApplicabilityOnWorktree(patch, state.mandate.worktreePath)
+    if repaired: applicable = %applicability.applicable
     if not applicability.applicable: return failure("patch_unapplicable", applicability.reason, "invalid_edit")
     let proof = %*{"path": rel, "expectedRevision": actual, "newRevision": sha256Hex(next),
       "patch": patch, "patchSha256": inspection.patchSha256,

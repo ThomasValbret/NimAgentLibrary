@@ -204,8 +204,8 @@ proc parseOllamaChatResponse*(jsonResp: JsonNode): Message =
       result.content = replyMsg["content"].getStr()
     if replyMsg.hasKey("tool_calls") and replyMsg["tool_calls"].kind == JArray:
       for idx, tc in replyMsg["tool_calls"].elems:
-        if tc.kind != JObject:
-          continue
+        if tc.kind != JObject or (tc.hasKey("type") and tc["type"].getStr != "function"):
+          raise newException(ValueError,"Unsupported Ollama tool call")
         let fnNode =
           if tc.hasKey("function") and tc["function"].kind == JObject: tc["function"]
           else: tc
