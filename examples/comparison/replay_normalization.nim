@@ -51,8 +51,12 @@ proc replay(job:JsonNode, seed, output:string, enabled:bool):JsonNode =
       repaired = true
     if e.kind == jekToolCompleted:
       validation = e.attributes{"normalizedPatch","validation"}.getStr
-  for e in trial.agent.session.entries:
-    if e.message.role == Role.Tool:
+  let saved = recoverSession(trial.agent.session.storage, trial.agent.session.sessionId)
+  var toolResults = 0
+  for e in saved.entries:
+    if e.message.role == Role.Tool and e.message.toolName == WorkEditToolName:
+      inc toolResults
+      doAssert e.message.toolCallId == provider.turn.toolCalls[0].id
       try:
         let r = parseJson(e.message.content)
         code = r{"code"}.getStr(r{"status"}.getStr)
@@ -62,7 +66,7 @@ proc replay(job:JsonNode, seed, output:string, enabled:bool):JsonNode =
       except ValueError:
         code = "dispatch_refused"
   if recovered.indeterminateActions.len == 0:
-    doAssert requested == terminal and requested == report["editRequests"].getInt
+    doAssert requested == terminal and terminal == toolResults and requested == report["editRequests"].getInt
   if recovered.indeterminateActions.len > 0: code = "indeterminate"
   result = %*{"repairProposed":repaired,"validatorStatus":validation,"toolCode":code,"applied":applied,
     "started":started,"terminalEvents":terminal,"runStatus":report["execution"]["runStatus"],

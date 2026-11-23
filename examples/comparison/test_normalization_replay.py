@@ -36,7 +36,7 @@ def qualify(worker):
                 expected = new if kind == "structured" and mode == "normalized" else old
                 assert report["final"] == sha(expected), report
                 assert report["exact"] == (kind == "structured" and mode == "normalized"), report
-                assert report["editRequests"] == int(kind == "structured"), report
+                assert report["terminalEvents"] == report["editRequests"] == int(kind == "structured"), report
                 assert report["realPosts"] == 0 and report["applied"] == report["exact"], report
                 if kind == "structured" and mode == "normalized":
                     assert report["formatValid"] is True and report["applicable"] is True, report

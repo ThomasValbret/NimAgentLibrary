@@ -50,8 +50,14 @@ def main(worker, output):
             assert rejected["final"] == job["before"]
             assert not rejected["applied"] and rejected["toolCode"] == "missing_trailing_newline"
             assert repaired["formatValid"] and repaired["repairProposed"]
-            assert repaired["applied"] == repaired["exact"]
-            assert repaired["final"] == (job["after"] if repaired["applied"] else job["before"])
+            # The reviewed one-hunk contract fixes the oracle before running either arm.
+            should_apply = name not in {"separated-ends", "move-block"}
+            assert repaired["applied"] == repaired["exact"] == should_apply
+            assert repaired["final"] == (job["after"] if should_apply else job["before"])
+            if not should_apply:
+                assert repaired["toolCode"] == "unproven_patch_target"
+            assert all(r["terminalEvents"] == r["editRequests"] == 1
+                       for r in (complete, rejected, repaired))
             assert all(r["realPosts"] == 0 for r in (complete,rejected,repaired))
             assert file.read_bytes() == old
             rows.append(dict(task=name, seed=base, preimage=job["before"], expected=job["after"],
