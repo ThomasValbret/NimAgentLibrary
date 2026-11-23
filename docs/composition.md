@@ -72,7 +72,8 @@ Plan-and-Execute avant envoi.
   filtre de présentation ou un choix d’éditeur gardent priorité. Le plafond
   de contexte confirmé de B2 s’applique aux trois profils. L’hôte peut
   demander un profil avec `some(bpGuided)`, sans qualifier le protocole.
-  Pour l’édition spécialisée, `configureEditing` conserve son diagnostic
+  Pour une liaison spécialisée déjà active, transmettre le résultat de
+  `presetPolicy` à `configureEditing` conserve son diagnostic
   de domaine. `forceEditStrategy` fige la sélection automatique jusqu’à
   `releaseEditStrategy`. Les permissions et mandats sont évalués au dispatch.
 

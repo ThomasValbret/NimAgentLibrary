@@ -2,6 +2,7 @@ import std/[json, unittest, options, strutils, os, tempfiles, asyncdispatch, tim
 import nimagent
 import nimagent/[composition, normalization, normalization/regex, worktools, adaptation/presets]
 import nimagent/providers/[anthropic, ollama, openai_compatible]
+import nimagent/adaptation/editing
 import nimagent/workspace/fingerprint
 
 type Script = ref object of LLMProvider
@@ -198,7 +199,14 @@ suite "Exact preimage and workspace publication through the normal runtime":
       let args = %*{"path":path,"expectedRevision":(if stale:"stale" else:sha256Hex(original)),"patch":header & hunk}
       let provider = Script(turns: @[assistantMsg("",@[request($args,"workEdit")]),assistantMsg("reported")])
       let agent = newAgent(provider)
-      agent.bindWorkTools(root, @["f"],esPatch,stateDir=parent / ("state" & $index))
+      let editor = agent.bindWorkTools(root, @["f"],esPatch,stateDir=parent / ("state" & $index))
+      if index == 1:
+        editor.forceEditStrategy(agent,esPatch)
+        let task = TaskProfile(domain:"editing",requiredAction:"workEdit")
+        check agent.configureEditing(editor,AdaptivePolicy(mode:pmFixed),task).technique == "patch"
+        expect ValueError:
+          agent.configureEditing(editor,AdaptivePolicy(overrideTechnique:"hashline"),task)
+        check editor.activeStrategy == esPatch
       if enabled: agent.enableNormalization()
       discard agent.runSync("Edit f")
       check readFile(root / "f") == expected

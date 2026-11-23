@@ -1,5 +1,5 @@
 ## Optional host presentation settings, resolved inside the normal decision context.
-import std/[json, jsonutils, options, strutils]
+import std/[json, jsonutils, options, strutils, tables]
 import ./core/runtime
 import ./memory/session
 import ./tools/registry
@@ -64,9 +64,8 @@ proc configurePresentation*(agent: Agent, options: PresentationOptions) =
     if owner == "host": return true
     if owner == "adaptation": return agent.behavior != nil
     if agent.tools != nil:
-      for t in agent.tools.getToolsSchema().getElems(@[]):
-        let name = t{"function","name"}.getStr
-        if agent.tools.getTool(name).owner == owner and (options.tools.isNone or name in options.tools.get): return true
+      for name,tool in agent.tools.tools:
+        if tool.owner == owner and (options.tools.isNone or name in options.tools.get): return true
   binding.instructions = proc():string =
     for e in options.entries:
       if e.id == "module.instruction" and active(e.owner):

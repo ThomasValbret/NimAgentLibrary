@@ -1,7 +1,7 @@
 ## Configure one agent in small steps. Takes a clean Git fixture containing sample.txt.
 import std/[options, os, json]
 import nimagent
-import nimagent/[composition, normalization, adaptation/editing]
+import nimagent/[composition, normalization, worktools]
 
 proc configure*(root: string): Agent =
   let agent = newAgent(offline=true)
@@ -13,8 +13,6 @@ proc configure*(root: string): Agent =
   rules.putRule(envelopeRule("host.args","1","<arguments>","</arguments>"))
   agent.enableNormalization(rules)
   editor.forceEditStrategy(agent,esHashline)
-  agent.configureEditing(editor,AdaptivePolicy(mode:pmReactive),
-    TaskProfile(domain:"editing",requiredAction:"workEdit"),permitted={esHashline})
   doAssert editor.activeStrategy == esHashline
   doAssert agent.getEffectiveToolsSchema().len == 2
   agent
