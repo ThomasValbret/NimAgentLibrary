@@ -52,11 +52,13 @@ step benchmark nim c -r -d:nimAllocStats --path:src -o:/work/bench tests/test_ed
 printf '[]\n' >"$NIMBLE_DIR/packages_official.json"
 step install nimble --offline --useSystemNim -y install
 step consumer_dependencies python3 scripts/qa/consumer_dependencies.py /work/source "$receipts/dependencies.json"
-cp tests/accept_usage_projection.nim /work/consumer/
+cp tests/accept_provider_turn.nim tests/accept_usage_projection.nim /work/consumer/
 cp tests/consumers/sdk_capabilities/main.nim /work/consumer/usage_bridge.nim
 cp examples/composition/*.nim tests/test_installed_composition.nim tests/accept_composed_editor.nim tests/accept_behavior_{resume,switch}.nim tests/accept_{corrective,normalized}_lookup.nim /work/consumer/
 cd /work/consumer
 package=("--nimblePath:$NIMBLE_DIR/pkgs2" "-d:nimagentProfile=offline")
+step provider_turn_build nim c -d:ssl "--nimblePath:$NIMBLE_DIR/pkgs2" accept_provider_turn.nim
+step provider_turn_recovery python3 /work/source/scripts/qa/provider_turns.py ./accept_provider_turn
 step usage_projection_build nim c "${package[@]}" --listFullPaths:on --processing:filenames accept_usage_projection.nim
 step usage_projection_no_http bash -ec '! grep -E "import: .*/(httpclient|net)\.nim " "$1"' _ "$receipts/usage_projection_build.log"
 step usage_projection_record ./accept_usage_projection record /work/usage-queue

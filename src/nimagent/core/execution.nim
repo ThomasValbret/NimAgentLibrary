@@ -818,6 +818,14 @@ proc behaviorGate(agent: Agent, supported: bool, runId = "run_0"): Option[RunRes
     return some(suspendedRun("tool_outcome_unknown", "Reconcile the existing action before inference", runId))
   none(RunResult)
 
+proc truncatedContent(response: Message, role: Role): Message =
+  ## Keep content offsets and image indices intact when removing unfinished calls.
+  result = Message(role: role, content: response.content, images: response.images,
+    protocol: response.protocol, usage: response.usage, finishReason: response.finishReason)
+  for part in response.parts:
+    if part.kind != pkTool:
+      result.parts.add(part)
+
 proc runDirectResult*(
   agent: Agent,
   prompt: string,
@@ -1000,14 +1008,7 @@ proc runDirectResult*(
     await agent.hooks.afterInference(agent, response)
 
   if isTruncatedFinishReason(response.finishReason):
-    # Truncation: keep text, do not treat as tool turn (direct has no tools).
-    discard agent.session.appendMessage(Message(
-      role: response.role,
-      content: response.content,
-      images: response.images,
-      usage: response.usage,
-      finishReason: response.finishReason
-    ))
+    discard agent.session.appendMessage(truncatedContent(response, response.role))
     if agent.hooks.onCycleEnd != nil:
       await agent.hooks.onCycleEnd(agent, 1, response.content)
     var part = partialRun(
@@ -1274,14 +1275,7 @@ proc runReActLoopResult*(
 
     # Truncation must be handled before any tool effect.
     if isTruncatedFinishReason(response.finishReason):
-      let safeMsg = Message(
-        role: Role.Assistant,
-        content: response.content,
-        images: response.images,
-        usage: response.usage,
-        finishReason: response.finishReason
-      )
-      discard agent.session.appendMessage(safeMsg)
+      discard agent.session.appendMessage(truncatedContent(response, Role.Assistant))
       finalResponse = response.content
       if agent.hooks.onCycleEnd != nil:
         await agent.hooks.onCycleEnd(agent, steps, finalResponse)

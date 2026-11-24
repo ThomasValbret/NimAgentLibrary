@@ -104,6 +104,13 @@ Gemini transmet au runtime la raison de fin du candidat, en réponse JSON et en
 SSE. Avec `MAX_TOKENS`, le runtime rend un résultat partiel et conserve le
 texte du tour. Les appels d’outils de ce tour restent sans effet.
 
+Après une troncature en Direct ou ReAct, la session garde aussi les blocs
+de contenu ordonnés fournis par l’adaptateur. Par exemple, après réouverture,
+Anthropic Messages en JSON reçoit le texte, l’image et le texte final à leurs
+positions d’origine. Les appels tronqués et leurs références sont retirés
+avant la sauvegarde. Les sessions historiques dépourvues de blocs ordonnés
+continuent à utiliser la représentation historique de leur fournisseur.
+
 ### Étendue des points d’extension
 
 `putRule` ajoute ou remplace une enveloppe littérale par son identifiant.
