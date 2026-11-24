@@ -4,6 +4,7 @@ import std/[json, options, strutils, monotimes, times, os]
 import ../agent
 import ../core/[runtime, execution, run_result, security]
 import ../messages
+import ../utils/usage_json
 import ../tools/registry
 import ../memory/session
 import ../storage/backend
@@ -64,9 +65,10 @@ type
     watchers: seq[Future[void]]
 
 proc usageJson(u: TokenUsage): JsonNode =
-  %*{"promptTokens": u.promptTokens, "completionTokens": u.completionTokens,
+  result = %*{"promptTokens": u.promptTokens, "completionTokens": u.completionTokens,
     "totalTokens": u.totalTokens, "cacheTokens": u.cacheTokens,
     "reasoningTokens": u.reasoningTokens, "isReported": u.isReported}
+  storeCounterPresence(result, u)
 
 proc runJson(r: RunResult): JsonNode =
   %*{"status": $r.status, "text": r.text, "code": r.code,
@@ -74,15 +76,11 @@ proc runJson(r: RunResult): JsonNode =
     "checkpointId": r.checkpointId, "usage": usageJson(r.usage)}
 
 proc parseRun(n: JsonNode): RunResult =
-  let u = n["usage"]
   RunResult(status: parseEnum[RunStatus](n["status"].getStr()),
     text: n["text"].getStr(), code: n["code"].getStr(),
     message: n["message"].getStr(), runId: n["runId"].getStr(),
     manifestId: n["manifestId"].getStr(), checkpointId: n["checkpointId"].getStr(),
-    usage: TokenUsage(promptTokens: u["promptTokens"].getInt(),
-      completionTokens: u["completionTokens"].getInt(), totalTokens: u["totalTokens"].getInt(),
-      cacheTokens: u["cacheTokens"].getInt(), reasoningTokens: u["reasoningTokens"].getInt(),
-      isReported: u["isReported"].getBool()))
+    usage: readStoredUsage(n["usage"]))
 
 proc stateJson(s: DelegationResult): JsonNode =
   result = %*{"id": s.id, "parentSessionId": s.parentSessionId,
@@ -258,7 +256,8 @@ proc runChild(h: DelegationHandle, index: int, prompt: string, opts: GenerationO
     h.state.children[index].outcome = failedRun("delegation_child_error", e.msg, runId = "")
   h.state.children[index].context = child.lastContextManifest
   for id in child.session.artifactIds: h.state.children[index].artifactIds.add(id)
-  if not h.state.children[index].outcome.usage.isReported:
+  if not (h.state.children[index].outcome.usage.hasCounter(ucInput) and
+          h.state.children[index].outcome.usage.hasCounter(ucOutput)):
     h.state.children[index].limits.add("Provider did not report complete token usage; full reservation remains charged.")
   h.persist()
   # The child backend has a separate session lock and no work remains in its loop.

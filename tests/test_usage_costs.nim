@@ -2,7 +2,7 @@
 ## Covers durable ACK, exchange projection, cached_tokens, NIMAGENT_COSTS_* env vars,
 ## and legacy pending batches.
 
-import std/[os, json, strutils, tables]
+import std/[os, json, strutils, tables, options]
 import ../src/nimagent/messages
 import ../src/nimagent/core/config
 import ../src/nimagent/runtime/usage_costs
@@ -83,6 +83,27 @@ block:
     "usage_unknown": false
   })
   check(legacy.usage.cacheTokens == 9, "read legacy cache_tokens from old queue entry")
+
+block:
+  let total = TokenUsage(totalTokens: 5, isReported: true, counterPresence: some({ucTotal}))
+  let split = TokenUsage(promptTokens: 3, completionTokens: 2, totalTokens: 5,
+    isReported: true, counterPresence: some({ucInput, ucOutput, ucTotal}))
+  let input = TokenUsage(promptTokens: 0, isReported: true, counterPresence: some({ucInput}))
+  for counters in [total, split, input, total + split, total + input]:
+    let wire = attemptToJson(UsageCostAttemptEvent(usage: counters))
+    check(wire["usage_unknown"].getBool == not (counters.hasCounter(ucInput) and
+      counters.hasCounter(ucOutput)), "collector requires both counters for a known split")
+    check(attemptFromJson(wire).usage.counterPresence == counters.counterPresence and
+      tokenUsageToCostsJson(attemptFromJson(wire).usage) == tokenUsageToCostsJson(counters),
+      "sparse counter coverage and export survive queue encoding")
+  let disavowed = attemptFromJson(%*{"usage_unknown": true, "total_tokens": 5,
+    "prompt_tokens": 3, "completion_tokens": 2})
+  check(tokenUsageToCostsJson(disavowed.usage).kind == JNull,
+    "explicitly unknown legacy allocation stays unknown")
+  check(tokenUsageToCostsJson(total + split) == %*{"total_tokens": 10},
+    "partial split does not become a full run split")
+  check(tokenUsageToCostsJson(total + input) == newJObject(),
+    "disjoint receipts have no complete aggregate counter")
 
 # ── 0a. NIMAGENT_COSTS_* environment & default queue resolution ──────────────
 block:

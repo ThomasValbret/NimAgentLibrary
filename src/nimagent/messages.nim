@@ -2,13 +2,17 @@
 ## Unified message system for the entire framework.
 ## Single source of truth for Role, TokenUsage, ToolCall, Message, and message helpers.
 
-import std/[os, strutils, base64]
+import std/[os, strutils, base64, options]
 
 type
   Role* {.pure.} = enum
     System, User, Assistant, Tool
 
+  UsageCounter* = enum
+    ucInput, ucOutput, ucTotal, ucCache, ucReasoning
+
   TokenUsage* = object
+    counterPresence*: Option[set[UsageCounter]] ## None for adapters using the historical all-or-none contract.
     promptTokens*: int
     completionTokens*: int
     totalTokens*: int
@@ -38,8 +42,21 @@ type
     usage*: TokenUsage         ## Token usage reported by the provider for this turn
     finishReason*: string      ## Provider completion stop reason (e.g. "stop", "tool_calls", "length")
 
+proc hasCounter*(usage: TokenUsage, counter: UsageCounter): bool =
+  usage.isReported and (usage.counterPresence.isNone or counter in usage.counterPresence.get)
+
+proc combinedPresence*(a, b: TokenUsage): Option[set[UsageCounter]] =
+  ## Summed counters are complete only across receipts that supply them.
+  ## An empty accumulator (or an unreported receipt) contributes no measurements.
+  if not a.isReported: return b.counterPresence
+  if not b.isReported: return a.counterPresence
+  if a.counterPresence.isNone: return b.counterPresence
+  if b.counterPresence.isNone: return a.counterPresence
+  some(a.counterPresence.get * b.counterPresence.get)
+
 proc `+`*(a, b: TokenUsage): TokenUsage =
   TokenUsage(
+    counterPresence: combinedPresence(a, b),
     promptTokens: a.promptTokens + b.promptTokens,
     completionTokens: a.completionTokens + b.completionTokens,
     totalTokens: a.totalTokens + b.totalTokens,

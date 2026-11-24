@@ -1628,6 +1628,7 @@ proc executeResult*(
     if agent.journal != nil:
       for i in eventsBefore ..< agent.journal.events.len:
         if agent.journal.events[i].runId == runId and agent.journal.events[i].usage.isReported:
+          knownUsage.counterPresence = combinedPresence(knownUsage, agent.journal.events[i].usage)
           knownUsage.isReported = true
     let manifestId =
       if agent.lastContextManifest.isSome and agent.lastContextManifest.get().runId == runId:

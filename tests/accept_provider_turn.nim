@@ -25,6 +25,14 @@ agent.tools.register Tool(name: "record", schema: %*{"type": "object", "properti
     inc executions
     return "observed")
 case operation
+of "inspect-usage":
+  var receipt: JsonNode
+  for event in agent.journal.events:
+    if event.kind == jekInferenceCompleted:
+      receipt = tokenUsageToCostsJson(event.usage)
+  doAssert receipt != nil
+  echo %*{"session": tokenUsageToCostsJson(agent.session.entries[^1].message.usage),
+          "journal": receipt}
 of "legacy", "ambiguous":
   discard agent.session.appendMessage(userMsg("Earlier request"))
   if operation == "legacy":
@@ -36,4 +44,7 @@ of "legacy", "ambiguous":
 else:
   let outcome = agent.runSync(operation)
   echo %*{"status": $outcome.status, "code": outcome.code, "message": outcome.message,
-          "text": outcome.text, "executions": executions}
+          "text": outcome.text, "executions": executions,
+          "usage": {"reported": outcome.usage.isReported, "input": outcome.usage.promptTokens,
+                    "output": outcome.usage.completionTokens, "total": outcome.usage.totalTokens},
+          "costs": tokenUsageToCostsJson(outcome.usage)}
