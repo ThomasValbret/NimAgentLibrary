@@ -2,11 +2,56 @@
 ## Verifies OpenAI-compatible (Ollama/LMStudio/LlamaCpp), Anthropic, and Gemini wire payloads.
 
 import std/[unittest, json, options]
+import ../src/nimagent/utils/async_compat
 import ../src/nimagent/messages
 import ../src/nimagent/utils/http_compat
 import ../src/nimagent/providers/[base, openai_compatible, ollama, lmstudio, llamacpp, anthropic, gemini]
 
 suite "Provider Wire Protocols & SSE Parsing (Offline)":
+
+  test "Ollama forwards schema and only native calls become actions":
+    let schema = %*[{"type":"function","function":{"name":"inspect","parameters":{"type":"object"}}}]
+    check buildOllamaChatRequestBody("fixture", @[userMsg("inspect")], schema)["tools"] == schema
+    let proposal = %*{"name":"inspect","arguments":{}}
+    let textReply = parseOllamaChatResponse(%*{"message":{"content": $proposal}})
+    check textReply.toolCalls.len == 0
+    let native = parseOllamaChatResponse(%*{"message":{"tool_calls":[{"function":proposal}]}})
+    check native.toolCalls.len == 1
+    check native.toolCalls[0].name == "inspect"
+
+  test "Ollama CPU threads and disabled thinking are opt-in wire options":
+    let messages = @[userMsg("offline")]
+    let ordinary = buildOllamaChatRequestBody("test",messages)
+    check not ordinary.hasKey("think")
+    check not ordinary["options"].hasKey("num_thread")
+    var options = defaultGenerationOptions()
+    options.reasoningEffort = "none"
+    let capped = buildOllamaChatRequestBody("test",messages,opts=options,numThreads=1)
+    check capped["options"]["num_thread"].getInt == 1
+    check capped["think"].kind == JBool and not capped["think"].getBool
+    expect ValueError: discard buildOllamaChatRequestBody("test",messages,numThreads= -1)
+
+  test "standard service tier is opt-in on the OpenAI wire":
+    let messages = @[userMsg("hello")]
+    check not buildOpenAIRequestBody("fixture", messages).hasKey("service_tier")
+    check buildOpenAIRequestBody("fixture", messages, standardServiceTier = true)["service_tier"].getStr == "default"
+
+  test "a refused chat reservation and unsupported operations never reach transport":
+    let p = newOpenAIProvider(apiKey = "offline", model = "fixture", baseUrl = "http://127.0.0.1:1")
+    var reservations = 0
+    p.chatAccounting = proc(id: string, req, resp: JsonNode) =
+      inc reservations
+      check id.len > 0 and resp == nil and req["model"].getStr == "fixture"
+      raise newException(ValueError, "budget exhausted")
+    let messages = @[userMsg("fixture")]
+    expect ValueError: discard waitFor p.generate(messages)
+    check reservations == 0 # default retries are incompatible with a per-request hold
+    p.options.maxRetries = 0
+    expect ValueError: discard waitFor p.generate(messages)
+    check reservations == 1
+    expect ValueError: discard waitFor p.getEmbedding("fixture")
+    expect ValueError: discard waitFor p.generateStream(messages, nil)
+    check reservations == 1
 
   test "SSE chunk splitter handles arbitrary TCP frame boundaries and CRLF":
     var buf = ""

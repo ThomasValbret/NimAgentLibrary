@@ -210,3 +210,17 @@ réparation, le correctif ciblé du schéma de recherche et le résultat réserv
 arrêté avant toute mutation parce que le modèle a cité un label documentaire
 erroné. Aucun taux de réussite de raisonnement ne mélange des révisions de
 paquet.
+
+La politique optionnelle de sélection et de feedback est accessible depuis
+`nimagent/adaptation`. Le pont vers l'éditeur est un import distinct.
+[Contrat, reprise et exemple consommateur](adaptation.md)
+
+Optional corrective behavior, offline protocol qualification, domain-neutral lookup and guarded goal revision are documented in [the adaptation contract](adaptation.md).
+
+La composition de la présentation, la normalisation des appels structurés et
+les préréglages B2 sont des imports optionnels. Le contrat, les limites de
+réparation et un exemple installé figurent dans [Composition et messages](composition.md).
+
+Le consommateur installé exécute une édition vérifiée puis rouvre le stockage
+dans un second processus avec Patch et Hashline. Le correctif B3 est qualifié
+sur `13111f8` au-dessus de B2. [Consommateur exécuté](../tests/accept_composed_editor.nim) · [Qualification](qa/composition-fidelity-ci.json) · [Préparation de la pile](qa/b2_b3_integration.md)

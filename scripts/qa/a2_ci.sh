@@ -52,8 +52,35 @@ step benchmark nim c -r -d:nimAllocStats --path:src -o:/work/bench tests/test_ed
 printf '[]\n' >"$NIMBLE_DIR/packages_official.json"
 step install nimble --offline --useSystemNim -y install
 step consumer_dependencies python3 scripts/qa/consumer_dependencies.py /work/source "$receipts/dependencies.json"
-cp examples/composition/*.nim tests/test_installed_composition.nim /work/consumer/
+cp examples/composition/*.nim tests/test_installed_composition.nim tests/accept_composed_editor.nim tests/accept_behavior_{resume,switch}.nim tests/accept_{corrective,normalized}_lookup.nim /work/consumer/
 cd /work/consumer
+package=("--nimblePath:$NIMBLE_DIR/pkgs2" "-d:nimagentProfile=offline")
+step b3_installed_lookup nim c -r "${package[@]}" accept_normalized_lookup.nim
+step b3_installed_build nim c "${package[@]}" progressive.nim
+step corrective_editor nim c "${package[@]}" corrective_editor.nim
+step corrective_lookup nim c -r "${package[@]}" accept_corrective_lookup.nim
+step b3_replay_build nim c "${package[@]}" -o:/work/b3-replay /work/source/examples/comparison/replay_normalization.nim
+step b3_mechanics python3 /work/source/examples/comparison/test_normalization_replay.py /work/b3-replay
+step b3_fixture_controls python3 /work/source/examples/comparison/test_normalization_controls.py /work/b3-replay "$receipts/b3-controls.json"
+step corrective_resume_build nim c "${package[@]}" accept_behavior_resume.nim
+step corrective_start ./accept_behavior_resume start /work/corrective-store
+step corrective_resume ./accept_behavior_resume resume /work/corrective-store
+git init -q /work/corrective-seed
+printf 'repeated\nrepeated\n' >/work/corrective-seed/sample.txt
+git -C /work/corrective-seed add sample.txt
+git -C /work/corrective-seed -c user.name=Fixture -c user.email=fixture@invalid commit -qm fixture
+step b3_installed_consumer ./progressive /work/corrective-seed
+step composed_editor_build nim c "${package[@]}" accept_composed_editor.nim
+for strategy in hashline patch; do
+  git clone -q --no-hardlinks /work/corrective-seed "/work/composed-$strategy"
+  for phase in write reopen; do
+    step "composed_${strategy}_$phase" ./accept_composed_editor "$phase" "$strategy" "/work/composed-$strategy" "/work/composed-store-$strategy"
+  done
+done
+step corrective_switch nim c -r "${package[@]}" accept_behavior_switch.nim /work/corrective-seed
+for flag in -d:nimagentMinimal -d:nimagentProfile=offline -d:nimagentProfile=standard -d:nimagentProfile=openai; do
+  step "adaptive_${flag#-d:}" nim c -r "--nimblePath:$NIMBLE_DIR/pkgs2" "$flag" adaptive.nim
+done
 git init -q /work/seed
 printf 'func answer*(): int = 40\n' >/work/seed/sample.nim
 printf 'import sample\ndoAssert answer() == 42, "fixture wrong answer"\n' >/work/seed/test_answer.nim
@@ -95,3 +122,11 @@ assert a["model"]==b["model"]=="fixture-model" and a["base"]==b["base"]
 assert a["session"]!=b["session"] and a["workspace"]!=b["workspace"] and a["sends"]==b["sends"]==0
 assert [x["function"]["name"] for x in a["schema"]]==[x["function"]["name"] for x in b["schema"]]
 ' "$receipts/prepare_openai.log"
+step openai_wire nim c -r -d:ssl --path:/work/source/src -o:/work/wire /work/source/tests/test_providers_protocol.nim
+cp -r /work/source/examples/comparison /work/consumer/campaign
+cd /work/consumer/campaign
+step installed_campaign nim c -d:ssl -d:nimagentProfile=openai "--nimblePath:$NIMBLE_DIR/pkgs2" -o:/work/pair pair.nim
+step campaign_preparation python3 test_prepare.py /work/pair
+step campaign_rolling_budget python3 test_rolling_budget.py
+step oracle_status python3 test_oracle_status.py
+step installed_confinement nim c "--nimblePath:$NIMBLE_DIR/pkgs2" -o:/work/nimagent-confine confinement_cli.nim

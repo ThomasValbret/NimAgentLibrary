@@ -13,6 +13,10 @@ import std/[strformat, strutils, options, sha1]
 
 type
   OpenAIProvider* = ref object of LLMProvider
+    chatAccounting*: proc(attemptId: string, request, response: JsonNode) {.closure.}
+      ## A nil response reserves a single POST. A successful response settles it.
+      ## Exceptions block progress. Transport errors retain the reservation.
+    standardServiceTier*: bool ## Request the standard text pricing tier explicitly.
     apiKey*: string
     model*: string
     baseUrl*: string
@@ -62,7 +66,17 @@ proc buildOpenAIMessages*(messages: seq[Message]): JsonNode =
     var msgJson = newJObject()
     msgJson["role"] = %roleStr
 
-    if msg.images.len > 0:
+    if msg.parts.len > 0 and msg.protocol == "openai.chat":
+      var content = newJArray()
+      for part in msg.parts:
+        case part.kind
+        of pkText: content.add(%*{"type":"text","text":msg.textPart(part)})
+        of pkImage:
+          if part.offset notin 0..<msg.images.len: raise newException(ValueError,"Invalid image part")
+          content.add(%*{"type":"image_url","image_url":{"url":msg.images[part.offset]}})
+        of pkTool: discard
+      msgJson["content"] = content
+    elif msg.images.len > 0:
       var contentArr = newJArray()
       contentArr.add(%*{"type": "text", "text": msg.content})
       for img in msg.images:
@@ -103,13 +117,15 @@ proc buildOpenAIRequestBody*(
   toolsSchema: JsonNode = nil,
   forceJson: bool = false,
   stream: bool = false,
-  opts: GenerationOptions = defaultGenerationOptions()
+  opts: GenerationOptions = defaultGenerationOptions(),
+  standardServiceTier = false
 ): JsonNode =
   result = %*{
     "model": model,
     "messages": buildOpenAIMessages(messages)
   }
 
+  if standardServiceTier: result["service_tier"] = %"default"
   if stream:
     result["stream"] = %true
 
@@ -238,7 +254,7 @@ proc extractToolArgString*(argNode: JsonNode): string =
   ## Safely extracts tool arguments whether the server returned a JSON string (OpenAI spec)
   ## or an inline JSON object (certain local servers).
   if argNode == nil or argNode.kind == JNull:
-    return "{}"
+    return "null"
   elif argNode.kind == JString:
     return argNode.getStr()
   else:
@@ -251,7 +267,8 @@ proc parseOpenAIChatResponse*(jsonResp: JsonNode): Message =
 
   let choice0 = jsonResp["choices"][0]
   let replyMsg = choice0["message"]
-  result = Message(
+  checkAssistantRole(replyMsg)
+  result = Message(protocol:"openai.chat",
     role: Role.Assistant,
     content: "",
     usage: parseOpenAIUsage(jsonResp),
@@ -260,9 +277,18 @@ proc parseOpenAIChatResponse*(jsonResp: JsonNode): Message =
 
   if replyMsg.hasKey("content") and replyMsg["content"].kind == JString:
     result.content = replyMsg["content"].getStr()
+  elif replyMsg{"content"} != nil and replyMsg["content"].kind == JArray:
+    for part in replyMsg["content"]:
+      case part{"type"}.getStr
+      of "text": result.addTextPart(part["text"].getStr)
+      of "image_url": result.addImagePart(part["image_url"]["url"].getStr)
+      else: raise newException(ValueError,"Unsupported assistant content block")
 
   if replyMsg.hasKey("tool_calls") and replyMsg["tool_calls"].kind == JArray:
     for tc in replyMsg["tool_calls"]:
+      if tc.kind != JObject or (tc.hasKey("type") and tc["type"].getStr != "function") or
+          tc{"function"} == nil or tc["function"].kind != JObject:
+        raise newException(ValueError,"Unsupported Chat Completions tool call")
       let fnNode = tc["function"]
       result.toolCalls.add(ToolCall(
         id: tc{"id"}.getStr(""),
@@ -354,12 +380,13 @@ method generate*(
   forceJson: bool,
   requestOptions: GenerationOptions
 ): Future[Message] {.async.} =
-  let client = newHttpCompatClient()
+  let client = newHttpCompatClient(followRedirects = provider.chatAccounting == nil)
   defer: client.close()
 
   let opts = snapshotGenerationOptions(requestOptions)
   let headers = provider.authHeaders()
-  let body = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream = false, opts = opts)
+  let body = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream = false, opts = opts,
+    standardServiceTier = provider.standardServiceTier)
   let apiUrl = provider.resolveEndpointUrl("/chat/completions")
   let promptNode =
     if body.hasKey("messages"): body["messages"]
@@ -368,6 +395,10 @@ method generate*(
   let sendId = newProviderSendId("oai")
   var recorded = false
   try:
+    if provider.chatAccounting != nil:
+      if opts.maxRetries != 0:
+        raise newException(ValueError, "Accounted Chat Completions requires zero retries")
+      provider.chatAccounting(sendId, body, nil)
     let response = await client.postWithRetry(
       apiUrl,
       $body,
@@ -380,6 +411,8 @@ method generate*(
 
     if response.is2xx:
       let jsonResp = parseJson(response.body)
+      if provider.chatAccounting != nil:
+        provider.chatAccounting(sendId, body, jsonResp)
       let msg = parseOpenAIChatResponse(jsonResp)
       emitOpenAIUsageCostAttempt(
         provider,
@@ -405,6 +438,8 @@ method generate*(
         response = %*{"error": "http_error", "code": response.code}
       )
       recorded = true
+      if provider.chatAccounting != nil:
+        raise newException(ValueError, fmt"Accounted API request failed with HTTP {response.code}")
       raise newException(ValueError, fmt"API Error: HTTP {response.code} - {response.body}")
   except ProviderSendExhaustedError:
     raise
@@ -439,12 +474,15 @@ method generateStream*(
   forceJson: bool,
   requestOptions: GenerationOptions
 ): Future[Message] {.async.} =
+  if provider.chatAccounting != nil:
+    raise newException(ValueError, "This provider budget covers non-streaming chat only")
   let client = newHttpCompatClient()
   defer: client.close()
 
   let opts = snapshotGenerationOptions(requestOptions)
   let headers = provider.authHeaders()
-  let body = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream = true, opts = opts)
+  let body = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream = true, opts = opts,
+    standardServiceTier = provider.standardServiceTier)
   let apiUrl = provider.resolveEndpointUrl("/chat/completions")
 
   var accContent = ""
@@ -540,6 +578,8 @@ method generateStream*(
   return await generateStream(provider, messages, onChunk, toolsSchema, forceJson, opts)
 
 method getEmbedding*(provider: OpenAIProvider, text: string, requestOptions: GenerationOptions): Future[seq[float]] {.async.} =
+  if provider.chatAccounting != nil:
+    raise newException(ValueError, "This provider budget covers non-streaming chat only")
   let client = newHttpCompatClient()
   defer: client.close()
 
@@ -610,16 +650,21 @@ method getAvailableModels*(provider: OpenAIProvider): Future[seq[string]] {.asyn
   except Exception:
     return @[]
 
+method behaviorSettings*(provider: OpenAIProvider): JsonNode =
+  result = procCall behaviorSettings(LLMProvider(provider))
+  result["standardTier"] = %provider.standardServiceTier
+
 method knownContextTokens*(provider: OpenAIProvider): int =
   let m = provider.model.toLowerAscii()
   if m.contains("gpt-4.1") or m.contains("o3") or m.contains("o4"): return 200_000
   if m.contains("gpt-4o") or m.contains("gpt-4-turbo") or m.contains("o1"): return 128_000
   if m.contains("gpt-4"): return 8192
   if m.contains("gpt-3.5-turbo"): return 16384
-  return 8192
+  return 0
 
 method getMaxContextTokens*(provider: OpenAIProvider): Future[int] {.async.} =
-  return provider.knownContextTokens()
+  let capacity = provider.knownContextTokens()
+  return (if capacity > 0: capacity else: 8192) # Legacy operational budget.
 
 method supportsVision*(provider: OpenAIProvider): bool =
   let m = provider.model.toLowerAscii()

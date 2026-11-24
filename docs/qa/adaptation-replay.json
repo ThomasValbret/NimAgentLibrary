@@ -1,0 +1,177 @@
+{
+  "sourceSha": "08f656205e0fa1ca74b8e6a425714bc3b9806dd0",
+  "policy": "nimagent/adaptation/1",
+  "auditSha256": "58f2a495a49ced16579ba9db46d3af49bd0a0542637a2ffdb53c1665259b8299",
+  "realPosts": 0,
+  "modes": {
+    "pmFixed": {
+      "replaySha256": "fadff59fc6b05ed2739db44f90c5277239ac0e571d57ca21cd07f4ce91fa1b02",
+      "oraclePass": {
+        "trials": 28,
+        "recordedRepliesConsumed": 106,
+        "editRequests": 44,
+        "elapsedMedianMs": 155.08,
+        "controllerCpuMedianMs": 23.57,
+        "schemaBytes": 214252,
+        "estimatedPromptTokens": 104809
+      },
+      "oracleFail": {
+        "trials": 92,
+        "recordedRepliesConsumed": 343,
+        "editRequests": 170,
+        "elapsedMedianMs": 150.64,
+        "controllerCpuMedianMs": 22.72,
+        "schemaBytes": 642636,
+        "estimatedPromptTokens": 340967
+      },
+      "filesMatchingHistory": 120,
+      "outcomeChanged": [],
+      "replayBoundaries": {
+        "historical_inference_failure": 5
+      },
+      "runCodes": {
+        "completed": 71,
+        "provider_error": 5,
+        "max_steps_reached": 35,
+        "output_truncated": 9
+      },
+      "modelResponseToIntervention": null,
+      "modelLatency": null,
+      "wholeWorkerResources": {
+        "elapsedSeconds": 37.79,
+        "userSeconds": 5.76,
+        "systemSeconds": 11.39,
+        "maxRssKiB": 21760,
+        "exit": 0
+      }
+    },
+    "pmModel": {
+      "replaySha256": "536721d5f8f914ed12d515bb02bdb1afa5f2fbae4a250db1602e7a90cac24663",
+      "oraclePass": {
+        "trials": 28,
+        "recordedRepliesConsumed": 106,
+        "editRequests": 44,
+        "elapsedMedianMs": 164.63,
+        "controllerCpuMedianMs": 28.64,
+        "schemaBytes": 214252,
+        "estimatedPromptTokens": 125055
+      },
+      "oracleFail": {
+        "trials": 92,
+        "recordedRepliesConsumed": 343,
+        "editRequests": 170,
+        "elapsedMedianMs": 181.11,
+        "controllerCpuMedianMs": 29.69,
+        "schemaBytes": 642636,
+        "estimatedPromptTokens": 407435
+      },
+      "filesMatchingHistory": 120,
+      "outcomeChanged": [],
+      "replayBoundaries": {
+        "historical_inference_failure": 5
+      },
+      "runCodes": {
+        "completed": 71,
+        "provider_error": 5,
+        "max_steps_reached": 35,
+        "output_truncated": 9
+      },
+      "modelResponseToIntervention": null,
+      "modelLatency": null,
+      "wholeWorkerResources": {
+        "elapsedSeconds": 45.3,
+        "userSeconds": 6.28,
+        "systemSeconds": 13.05,
+        "maxRssKiB": 21632,
+        "exit": 0
+      }
+    },
+    "pmModelTask": {
+      "replaySha256": "c500f01eaa30432042f27ba211ec61aa2e6e6351eb685c4fa55b6b8f7feb4469",
+      "oraclePass": {
+        "trials": 28,
+        "recordedRepliesConsumed": 106,
+        "editRequests": 44,
+        "elapsedMedianMs": 235.44,
+        "controllerCpuMedianMs": 31.74,
+        "schemaBytes": 214252,
+        "estimatedPromptTokens": 125055
+      },
+      "oracleFail": {
+        "trials": 92,
+        "recordedRepliesConsumed": 343,
+        "editRequests": 170,
+        "elapsedMedianMs": 176.15,
+        "controllerCpuMedianMs": 28.52,
+        "schemaBytes": 642636,
+        "estimatedPromptTokens": 407435
+      },
+      "filesMatchingHistory": 120,
+      "outcomeChanged": [],
+      "replayBoundaries": {
+        "historical_inference_failure": 5
+      },
+      "runCodes": {
+        "completed": 71,
+        "provider_error": 5,
+        "max_steps_reached": 35,
+        "output_truncated": 9
+      },
+      "modelResponseToIntervention": null,
+      "modelLatency": null,
+      "wholeWorkerResources": {
+        "elapsedSeconds": 49.36,
+        "userSeconds": 6.63,
+        "systemSeconds": 13.21,
+        "maxRssKiB": 21632,
+        "exit": 0
+      }
+    },
+    "pmReactive": {
+      "replaySha256": "04b14f00616c5c2a92b79e00c150dc56945e5d181dd5a210c05060bf6cc9e0aa",
+      "oraclePass": {
+        "trials": 26,
+        "recordedRepliesConsumed": 94,
+        "editRequests": 36,
+        "elapsedMedianMs": 205.97,
+        "controllerCpuMedianMs": 29.83,
+        "schemaBytes": 192388,
+        "estimatedPromptTokens": 109719
+      },
+      "oracleFail": {
+        "trials": 94,
+        "recordedRepliesConsumed": 314,
+        "editRequests": 144,
+        "elapsedMedianMs": 165.64,
+        "controllerCpuMedianMs": 26.51,
+        "schemaBytes": 633076,
+        "estimatedPromptTokens": 381364
+      },
+      "filesMatchingHistory": 115,
+      "outcomeChanged": [
+        "trial-3RhXKtyZ",
+        "trial-RbF6KbHY"
+      ],
+      "replayBoundaries": {
+        "no_recorded_continuation": 24,
+        "historical_inference_failure": 5
+      },
+      "runCodes": {
+        "provider_error": 29,
+        "completed": 43,
+        "max_steps_reached": 16,
+        "review_obFormatRefusal": 24,
+        "output_truncated": 8
+      },
+      "modelResponseToIntervention": null,
+      "modelLatency": null,
+      "wholeWorkerResources": {
+        "elapsedSeconds": 49.96,
+        "userSeconds": 6.6,
+        "systemSeconds": 13.48,
+        "maxRssKiB": 21120,
+        "exit": 0
+      }
+    }
+  }
+}

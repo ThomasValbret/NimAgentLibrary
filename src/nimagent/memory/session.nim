@@ -14,11 +14,16 @@ import ../storage/backend
 import ../utils/provider_send_registry
 
 type
+  OriginalToolArguments* = object
+    callIndex*: int
+    arguments*: string
+
   SessionEntry* = object
     messageId*: string
     turnId*: int
     timestampMs*: int64
     message*: Message         ## Stored message (holds inline content or compact excerpt if externalized)
+    originalToolArguments*: seq[OriginalToolArguments] ## Private, sparse preimages of transformed calls.
     projectedContent*: string ## Compact context representation when externalized
     hasProjection*: bool
     artifactId*: string       ## Non-empty when full tool output lives in `StorageBackend`
@@ -54,6 +59,7 @@ type
     createdAtMs*: int64
 
   Session* = ref object
+    advancingGoalId*: string ## Transient id of the goal holding this session.
     advancingGoal*: bool ## Exclusive during a bounded goal advance, including verification.
     providerPosts*: ProviderSendRegistry
     providerSends*: ProviderSendRegistry
@@ -106,6 +112,14 @@ proc messageToJson*(m: Message): JsonNode =
       "totalTokens": m.usage.totalTokens
     }
   }
+  if m.protocol.len > 0: result["protocol"] = %m.protocol
+  if m.parts.len > 0:
+    result["parts"] = newJArray()
+    for part in m.parts: result["parts"].add(%*[ord(part.kind),part.offset,part.length])
+  if m.finishReason.len > 0: result["finishReason"] = %m.finishReason
+  if m.usage.isReported: result["usage"]["isReported"] = %true
+  if m.usage.cacheTokens != 0: result["usage"]["cacheTokens"] = %m.usage.cacheTokens
+  if m.usage.reasoningTokens != 0: result["usage"]["reasoningTokens"] = %m.usage.reasoningTokens
   if m.images.len > 0:
     result["images"] = %m.images
   var jTc = newJArray()
@@ -125,6 +139,8 @@ proc messageFromJson*(node: JsonNode): Message =
     role: role,
     content: node{"content"}.getStr(""),
     toolCallId: node{"toolCallId"}.getStr(""),
+    protocol: node{"protocol"}.getStr,
+    finishReason: node{"finishReason"}.getStr,
     toolName: node{"toolName"}.getStr("")
   )
   if node.hasKey("usage") and node["usage"].kind == JObject:
@@ -132,6 +148,9 @@ proc messageFromJson*(node: JsonNode): Message =
     result.usage = TokenUsage(
       promptTokens: u{"promptTokens"}.getInt(0),
       completionTokens: u{"completionTokens"}.getInt(0),
+      isReported: u{"isReported"}.getBool,
+      cacheTokens: u{"cacheTokens"}.getInt,
+      reasoningTokens: u{"reasoningTokens"}.getInt,
       totalTokens: u{"totalTokens"}.getInt(0)
     )
   if node.hasKey("images") and node["images"].kind == JArray:
@@ -145,8 +164,14 @@ proc messageFromJson*(node: JsonNode): Message =
         arguments: tc{"arguments"}.getStr("")
       ))
 
+  if node.hasKey("parts"):
+    for item in node["parts"]:
+      if item.kind != JArray or item.len != 3 or item[0].getInt(-1) notin 0..ord(high(PartKind)):
+        raise newException(ValueError,"Invalid persisted message part")
+      result.parts.add(MessagePart(kind:PartKind(item[0].getInt),offset:item[1].getInt(-1),length:item[2].getInt(-1)))
+
 proc entryToJson(e: SessionEntry): JsonNode =
-  %*{
+  result = %*{
     "messageId": e.messageId,
     "turnId": e.turnId,
     "timestampMs": e.timestampMs,
@@ -156,8 +181,14 @@ proc entryToJson(e: SessionEntry): JsonNode =
     "artifactId": e.artifactId
   }
 
+  if e.originalToolArguments.len > 0:
+    let originals = newJArray()
+    for item in e.originalToolArguments:
+      originals.add(%*{"index": item.callIndex, "arguments": item.arguments})
+    result["originalToolArguments"] = originals
+
 proc entryFromJson(node: JsonNode): SessionEntry =
-  SessionEntry(
+  result = SessionEntry(
     messageId: node{"messageId"}.getStr(""),
     turnId: node{"turnId"}.getInt(0),
     timestampMs: (if node.hasKey("timestampMs"): node["timestampMs"].getBiggestInt() else: 0'i64),
@@ -166,6 +197,17 @@ proc entryFromJson(node: JsonNode): SessionEntry =
     hasProjection: node{"hasProjection"}.getBool(false),
     artifactId: node{"artifactId"}.getStr("")
   )
+
+  if node.hasKey("originalToolArguments"):
+    if node["originalToolArguments"].kind != JArray:
+      raise newException(ValueError, "Invalid stored tool preimage list")
+    var previous = -1
+    for item in node["originalToolArguments"]:
+      let index = item{"index"}.getInt(-1)
+      if index <= previous or index >= result.message.toolCalls.len or item{"arguments"} == nil or item["arguments"].kind != JString:
+        raise newException(ValueError, "Invalid stored tool argument preimage")
+      result.originalToolArguments.add(OriginalToolArguments(callIndex: index, arguments: item["arguments"].getStr))
+      previous = index
 
 proc summaryToJson*(s: SummaryRecord): JsonNode =
   var jRefs = newJArray()
@@ -457,7 +499,8 @@ proc appendMessage*(
   s: Session,
   msg: Message,
   projectedContent: string = "",
-  artifactId: string = ""
+  artifactId: string = "",
+  originalToolArguments: seq[OriginalToolArguments] = @[]
 ): SessionEntry =
   ## Appends a message to the session's non-destructive history and persists it to `s.storage`.
   inc s.nextMsgSeq
@@ -485,6 +528,7 @@ proc appendMessage*(
     turnId: assignedTurn,
     timestampMs: ts,
     message: storedMsg,
+    originalToolArguments: originalToolArguments,
     projectedContent: (if hasProj: projectedContent else: ""),
     hasProjection: hasProj,
     artifactId: artifactId
@@ -550,8 +594,16 @@ proc resolveOpenQuestion*(s: Session, question: string) =
 proc setFact*(s: Session, key, value: string) =
   ## Stores an exact structured key/value fact (IDs, paths, strict values, explicit denials).
   if key.strip().len > 0:
-    s.workingMemory.structuredFacts[key.strip()] = value
-    s.persistWorkingMemory()
+    let name = key.strip()
+    let existed = s.workingMemory.structuredFacts.hasKey(name)
+    let previous = s.workingMemory.structuredFacts.getOrDefault(name)
+    s.workingMemory.structuredFacts[name] = value
+    try:
+      s.persistWorkingMemory()
+    except CatchableError:
+      if existed: s.workingMemory.structuredFacts[name] = previous
+      else: s.workingMemory.structuredFacts.del(name)
+      raise
 
 proc getFact*(s: Session, key: string, default: string = ""): string =
   s.workingMemory.structuredFacts.getOrDefault(key.strip(), default)

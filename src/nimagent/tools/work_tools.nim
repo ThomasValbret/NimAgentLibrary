@@ -11,7 +11,7 @@ import ./edit_formats
 import ../core/runtime
 import ./registry
 import ./permissions
-import ../workspace/[types, fingerprint, patch_guard, runner, access]
+import ../workspace/[types, fingerprint, patch_guard, runner, access, native_edit]
 
 export EditStrategy
 export CodeZeroMandate, WorkspaceMandate, ApprovedCommandSpec, ApprovedCommandRole
@@ -31,11 +31,14 @@ type
     maxSearchResults*: int = 25
     maxInlineOutputBytes*: int = 1024
     maxCommandOutputBytes*: int = 1048576
+    nativeEdit*: bool
+    enrichedFeedback*: bool
     allowHidden*: bool = false
 
-  EditActions = tuple[read, edit: ToolAction]
+  EditActions = tuple[read, edit, guardedPatch: ToolAction]
 
   WorkEditor* = ref object
+    pinned: Option[EditStrategy]
     strategy: EditStrategy
     session: Session
     active: EditActions
@@ -53,6 +56,8 @@ type
 
 proc newWorkEditor*(strategy = esExact): WorkEditor = WorkEditor(strategy: strategy)
 
+proc activeStrategy*(editor: WorkEditor): EditStrategy = editor.strategy
+
 proc requireIdleEditor*(agent: Agent) =
   if agent == nil or agent.session == nil or agent.session.advancingGoal or agent.session.isSessionRunBusy:
     raise newException(ValueError, "Working tools require an idle agent")
@@ -63,11 +68,17 @@ proc readDescription(strategy: EditStrategy): string =
   result = "Read bounded UTF-8 text and its SHA-256 file revision."
   if strategy == esHashline: result.add(" Each returned line has a numbered anchor for workEdit.")
 
-proc selectEditStrategy*(editor: WorkEditor, agent: Agent, strategy: EditStrategy) =
+proc changeEditStrategy(editor: WorkEditor, agent: Agent, strategy: EditStrategy, pin: bool) =
   agent.requireIdleEditor()
   if editor == nil or editor.session != agent.session or not agent.tools.hasTool(WorkEditToolName) or
       not agent.tools.hasTool(WorkReadToolName):
     raise newException(ValueError, "Strategy switch requires the idle bound agent")
+  if agent.behavior == nil and agent.session.getFact(BehaviorFact).len > 0:
+    raise newException(ValueError, "Reattach the saved behavior before switching the editor")
+  if agent.behavior != nil and agent.behavior.editorContract.len > 0 and
+      (agent.behavior.editorContract != ($strategy)[2..^1].toLowerAscii or
+       (pin and not agent.behavior.editorOverride)):
+    raise newException(ValueError, "Reconfigure the editing policy with overrideTechnique before switching")
   var edit = agent.tools.getTool(WorkEditToolName)
   var read = agent.tools.getTool(WorkReadToolName)
   if edit.action != editor.active.edit or read.action != editor.active.read:
@@ -75,13 +86,31 @@ proc selectEditStrategy*(editor: WorkEditor, agent: Agent, strategy: EditStrateg
   let actions = editor.actionsFor(strategy)
   read.action = actions.read
   read.description = readDescription(strategy)
+  edit.guardedPatchAction = actions.guardedPatch
   edit.action = actions.edit
   edit.schema = editSchema(strategy)
   edit.description = editDescription(strategy)
+  if pin or editor.pinned.isSome:
+    agent.session.setFact("_nimagent.editor.pin", $strategy)
+    editor.pinned = some(strategy)
   agent.tools.register(read)
   agent.tools.register(edit)
   editor.active = actions
   editor.strategy = strategy
+
+proc selectEditStrategy*(editor: WorkEditor, agent: Agent, strategy: EditStrategy) =
+  editor.changeEditStrategy(agent, strategy, pin = false)
+
+proc forcedStrategy*(editor: WorkEditor): Option[EditStrategy] = editor.pinned
+
+proc forceEditStrategy*(editor: WorkEditor, agent: Agent, strategy: EditStrategy) =
+  editor.changeEditStrategy(agent, strategy, pin = true)
+
+proc releaseEditStrategy*(editor: WorkEditor, agent: Agent) =
+  agent.requireIdleEditor()
+  if editor.session != agent.session: raise newException(ValueError,"Unbound editor")
+  agent.session.setFact("_nimagent.editor.pin","")
+  editor.pinned = none(EditStrategy)
 
 proc defaultWorkToolLimits*(): WorkToolLimits = WorkToolLimits()
 
@@ -152,6 +181,62 @@ proc sourceLines(text: string): seq[string] =
   if text.len == 0: return @[]
   result = text.split('\n')
   if text.endsWith("\n"): result.setLen(result.len - 1)
+
+proc editFeedback(before, after: string, strategy: EditStrategy, limit: int): JsonNode =
+  # Each region is a pair of half-open, zero-based line ranges. A change of
+  # line count uses the enclosing changed range between equal prefix/suffix.
+  # Keep terminators while comparing, including the last missing newline.
+  proc lines(s: string): seq[string] =
+    var start = 0
+    for i, ch in s:
+      if ch == '\n':
+        result.add(s[start..i])
+        start = i+1
+    if start < s.len: result.add(s[start..<s.len])
+  let old = lines(before)
+  let fresh = lines(after)
+  var regions = newJArray()
+  var truncated = false
+  var remaining = limit
+  proc excerpt(source: seq[string], lo, hi: int, anchors: bool): JsonNode =
+    result = newJArray()
+    for i in max(0,lo-1)..<min(source.len,hi+1):
+      if result.len >= 5 or remaining <= 0:
+        truncated = true
+        break
+      let line = source[i]
+      let preview = utf8Prefix(line, min(256,remaining))
+      remaining -= preview.len
+      if preview.len < line.len: truncated = true
+      var row = %*{"line":i+1,"text":preview}
+      if anchors:
+        let stop = line.len - ord(line.endsWith("\n"))
+        row["anchor"] = %lineAnchor(i+1,line[0..<stop])
+      result.add(row)
+  proc region(lo, oldEnd, newEnd: int) =
+    if regions.len == 4:
+      truncated = true
+      return
+    let oldView = excerpt(old,lo,oldEnd,false)
+    let newView = excerpt(fresh,lo,newEnd,strategy == esHashline)
+    regions.add(%*{"beforeRange":[lo,oldEnd],"afterRange":[lo,newEnd],
+      "before":oldView,"after":newView})
+  var i = 0
+  if old.len == fresh.len:
+    while i < old.len:
+      if old[i] == fresh[i]:
+        inc i
+      else:
+        let first = i
+        while i < old.len and old[i] != fresh[i]: inc i
+        region(first,i,i)
+        if truncated and regions.len == 4: break
+  else:
+    while i < min(old.len,fresh.len) and old[i] == fresh[i]: inc i
+    var tail = 0
+    while tail < min(old.len,fresh.len)-i and old[^(tail+1)] == fresh[^(tail+1)]: inc tail
+    region(i,old.len-tail,fresh.len-tail)
+  %*{"regions":regions,"truncated":truncated,"outcome":"confirmed"}
 
 proc readResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): JsonNode =
   state.verifyActive()
@@ -259,7 +344,44 @@ proc storeArtifact(state: WorkToolState, toolName, raw, status: string, exitCode
   state.session.registerArtifact(meta.artifactId)
   meta.artifactId
 
-proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): JsonNode =
+proc exactHunkPostimage(text, patch: string): Option[string] =
+  ## Called only after full format and path validation. Git may relocate a hunk.
+  ## For a repaired diff, require one unique preimage at the declared line.
+  var oldBytes, newBytes: string
+  var headerSeen = false
+  var oldStart, newStart: int
+  for line in patch.split('\n'):
+    if line.startsWith("@@ "):
+      if headerSeen: return none(string)
+      headerSeen = true
+      let ranges = line.split(' ')
+      try:
+        oldStart = parseInt(ranges[1][1..^1].split(',')[0])
+        newStart = parseInt(ranges[2][1..^1].split(',')[0])
+      except ValueError: return none(string)
+    elif headerSeen and line.len > 0:
+      if line[0] notin {' ', '+', '-'}: return none(string)
+      let payload = line[1..^1] & "\n"
+      if line[0] != '+': oldBytes.add(payload)
+      if line[0] != '-': newBytes.add(payload)
+  if not headerSeen: return none(string)
+  if oldBytes.len == 0:
+    if text.len == 0 and oldStart == 0 and newStart == 1: return some(newBytes)
+    return none(string)
+  let offset = text.find(oldBytes)
+  if offset < 0 or (offset > 0 and text[offset-1] != '\n') or text.find(oldBytes,offset+1) >= 0:
+    return none(string)
+  let lineNumber = text[0..<offset].count('\n') + 1
+  if lineNumber != oldStart or newStart != (if newBytes.len == 0: oldStart-1 else: oldStart):
+    return none(string)
+  some(text[0..<offset] & newBytes & text[offset+oldBytes.len..^1])
+
+proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy, repaired = false): JsonNode =
+  var formatValid, applicable: JsonNode
+  defer:
+    if repaired and result != nil and result.kind == JObject:
+      result["formatValid"] = if formatValid == nil: newJNull() else: formatValid
+      result["applicable"] = if applicable == nil: newJNull() else: applicable
   withWorktreeExclusiveLock(worktreeLockPath(state.mandate)):
     state.verifyActive()
     let rel = state.readablePath(args["path"].getStr())
@@ -283,7 +405,18 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): J
         return failure("edit_limit", "newText exceeds maxFileBytes.", "limit_exceeded")
       next = text[0 ..< at] & replacement & text[at + oldText.len ..< text.len]
     of esHashline:
-      next = hashlineText(text, args["edits"], state.limits.maxFileBytes)
+      try:
+        next = hashlineText(text, args["edits"], state.limits.maxFileBytes)
+      except InvalidEdit as e:
+        result = failure("invalid_anchor",e.msg,"invalid_edit")
+        if state.limits.enrichedFeedback and e.line > 0:
+          let lines = sourceLines(text)
+          var candidates = newJArray()
+          for n in max(1,e.line-1)..min(lines.len,e.line+1):
+            candidates.add(%*{"anchor":lineAnchor(n,lines[n-1]),
+              "text":utf8Prefix(lines[n-1],min(128,state.limits.maxReadBytes div 3))})
+          result["diagnostic"] = %*{"path":rel,"revision":actual,"candidates":candidates}
+        return
     of esPatch:
       patch = args["patch"].getStr
       if patch.len.int64 > state.limits.maxFileBytes.int64 * 6 + 4096:
@@ -293,6 +426,7 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): J
       patch = wholeFilePatch(rel, text, next)
     let inspection = inspectUnifiedPatch(patch, state.mandate.worktreePath,
       state.mandate.baseCommit, [rel], allowContentCRLF = true)
+    if repaired: formatValid = %(inspection.verdict == pvkValid)
     if inspection.verdict != pvkValid: return failure(inspection.code, inspection.reason, "invalid_edit")
     if strategy == esPatch:
       # Ask Git for the exact postimage in a private disposable checkout before
@@ -306,10 +440,16 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): J
       if init.exitCode != 0: return failure("preview_failed", "Cannot initialize preview", "failed")
       let preview = runGit(scratch, ["apply", "--whitespace=nowarn", "-"], stdinData = patch)
       if preview.exitCode != 0 or preview.timedOut or preview.launchFailed:
+        if repaired: applicable = %false
         return failure("patch_unapplicable", preview.output, "invalid_edit")
       if getFileSize(target) > state.limits.maxFileBytes:
         return failure("edit_limit", "Edited file exceeds maxFileBytes", "limit_exceeded")
       next = readFile(target)
+      if repaired:
+        let expected = exactHunkPostimage(text,patch)
+        if expected.isNone or expected.get != next:
+          applicable = %false
+          return failure("unproven_patch_target", "Read the current target and submit an explicit complete diff.", "invalid_edit")
     if next.len > state.limits.maxFileBytes or '\0' in next or validateUtf8(next) >= 0:
       return failure("edit_limit", "Edited UTF-8 file must fit maxFileBytes and contain no NUL.", "limit_exceeded")
     if next == text: return %*{"status": "ok", "applied": false, "revision": actual, "artifactId": ""}
@@ -317,6 +457,7 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): J
     if snapshot.status notin {wasCleanAtBase, wasAuthorizedModified}:
       return failure("invalid_worktree_state", snapshot.reason)
     let applicability = checkPatchApplicabilityOnWorktree(patch, state.mandate.worktreePath)
+    if repaired: applicable = %applicability.applicable
     if not applicability.applicable: return failure("patch_unapplicable", applicability.reason, "invalid_edit")
     let proof = %*{"path": rel, "expectedRevision": actual, "newRevision": sha256Hex(next),
       "patch": patch, "patchSha256": inspection.patchSha256,
@@ -327,16 +468,24 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): J
     if sha256Hex(state.boundedFile(rel)) != actual:
       return failure("stale_revision", "File changed before application; no edit applied.", "stale_revision")
     try:
-      let applied = runGit(state.mandate.worktreePath,
-        ["apply", "--whitespace=nowarn", "-"], stdinData = patch)
-      if applied.timedOut:
-        raise newException(ToolOutcomeUnknownError, "Apply timed out after intent " & intentId)
-      if applied.launchFailed: return failure("apply_failed", applied.output, "failed")
-      if applied.exitCode != 0:
-        let observed = computeWorktreeSnapshot(state.mandate)
-        if observed.status == snapshot.status and observed.sourceFingerprint == snapshot.sourceFingerprint:
-          return failure("apply_failed", applied.output, "failed")
-        raise newException(ToolOutcomeUnknownError, "Worktree changed during failed apply after intent " & intentId)
+      var native: NativeEditResult
+      if state.limits.nativeEdit:
+        native = applyNativeEdit(state.mandate.worktreePath, rel, text, next, state.limits.maxFileBytes)
+        case native.state
+        of nesRefused: return failure("apply_failed",native.reason,"failed")
+        of nesIndeterminate: raise newException(ToolOutcomeUnknownError, "Native publication after intent " & intentId & ": " & native.reason)
+        of nesApplied: discard
+      else:
+        let applied = runGit(state.mandate.worktreePath,
+          ["apply", "--whitespace=nowarn", "-"], stdinData = patch)
+        if applied.timedOut:
+          raise newException(ToolOutcomeUnknownError, "Apply timed out after intent " & intentId)
+        if applied.launchFailed: return failure("apply_failed", applied.output, "failed")
+        if applied.exitCode != 0:
+          let observed = computeWorktreeSnapshot(state.mandate)
+          if observed.status == snapshot.status and observed.sourceFingerprint == snapshot.sourceFingerprint:
+            return failure("apply_failed", applied.output, "failed")
+          raise newException(ToolOutcomeUnknownError, "Worktree changed during failed apply after intent " & intentId)
       let post = computeWorktreeSnapshot(state.mandate)
       var expectedFiles = @(snapshot.trackedFiles)
       for item in expectedFiles.mitems:
@@ -349,6 +498,14 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): J
         "revision": sha256Hex(next), "artifactId": "", "intentArtifactId": intentId,
         "preSourceFingerprint": snapshot.sourceFingerprint,
         "postSourceFingerprint": post.sourceFingerprint}
+      if state.limits.nativeEdit:
+        result["nativeIO"] = %*{"bytesRead":native.bytesRead,"bytesWritten":native.bytesWritten,
+          "writeCalls":native.writeCalls}
+      if state.limits.enrichedFeedback:
+        let observed = state.boundedFile(rel)
+        if observed != next:
+          raise newException(ToolOutcomeUnknownError, "Feedback readback drift after intent " & intentId)
+        result["feedback"] = editFeedback(text, observed, strategy, state.limits.maxInlineOutputBytes)
       let completionId = state.storeArtifact(WorkEditToolName, $result, "ok")
       result["artifactId"] = %completionId
     except StorageError, ToolOutcomeUnknownError: raise
@@ -461,21 +618,29 @@ proc newWorkTools*(mandate: WorkspaceMandate, session: Session,
   proc actionsFor(strategy: EditStrategy): EditActions =
     result.read = guarded(proc(args: JsonNode): JsonNode = state.readResult(args, strategy))
     result.edit = guarded(proc(args: JsonNode): JsonNode = state.editResult(args, strategy), exclusive = true)
+    if strategy == esPatch:
+      result.guardedPatch = guarded(proc(args: JsonNode): JsonNode = state.editResult(args, strategy, true), exclusive = true)
+
   let strategy = if editor == nil: esExact else: editor.strategy
+  let pinned = session.getFact("_nimagent.editor.pin")
+  if pinned.len > 0:
+    if editor == nil or pinned != $strategy:
+      raise newException(ValueError,"Reattach the saved host editor strategy")
+    editor.pinned = some(strategy)
   let active = actionsFor(strategy)
   result = @[
-    Tool(name: WorkReadToolName, description: readDescription(strategy),
+    Tool(owner: "worktools", name: WorkReadToolName, description: readDescription(strategy),
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"path": pathProp,
         "startLine": integerProp, "maxLines": integerProp, "maxBytes": integerProp}, "required": ["path"]},
       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: active.read),
-    Tool(name: WorkSearchToolName, description: "Search authorized tracked UTF-8 files for a case-insensitive literal substring, not a semantic query. Use a distinctive word or exact text expected to occur on a line. Results include matching hits and examinedPaths (authorized files opened). Result count and content bytes are bounded by host policy.",
+    Tool(owner: "worktools", name: WorkSearchToolName, description: "Search authorized tracked UTF-8 files for a case-insensitive literal substring, not a semantic query. Use a distinctive word or exact text expected to occur on a line. Results include matching hits and examinedPaths (authorized files opened). Result count and content bytes are bounded by host policy.",
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"query": pathProp},
         "required": ["query"]},
       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.searchResult(a))),
-    Tool(name: WorkEditToolName, requiresResolvedActions: true, description: editDescription(strategy),
+    Tool(owner: "worktools", name: WorkEditToolName, requiresResolvedActions: true, revisionCheckedWrite: true, description: editDescription(strategy),
       schema: editSchema(strategy),
-      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly}, action: active.edit),
-    Tool(name: WorkCommandToolName, requiresResolvedActions: true, description: "Execute one host-approved structured argv command with its fixed cwd/timeout, sanitized environment, bounded separate streams and session artifact.",
+      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly}, action: active.edit, guardedPatchAction: active.guardedPatch),
+    Tool(owner: "worktools", name: WorkCommandToolName, requiresResolvedActions: true, description: "Execute one host-approved structured argv command with its fixed cwd/timeout, sanitized environment, bounded separate streams and session artifact.",
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"commandId": pathProp}, "required": ["commandId"]},
       securityLevel: secStandard, permissions: {tpSafe, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.commandResult(a), exclusive = true))
   ]

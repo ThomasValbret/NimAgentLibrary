@@ -11,6 +11,7 @@
 import ../utils/async_compat
 import ../utils/json_compat
 import ../utils/provider_send_registry
+import ../validation/strict_json
 import ../messages
 import std/[options, json, strutils, uri]
 
@@ -171,6 +172,14 @@ method generateStream*(
     )
   return await provider.generateStream(messages, onChunk, toolsSchema, forceJson)
 
+method behaviorSettings*(provider: LLMProvider): JsonNode {.base.} =
+  ## Local reproducibility inputs. Excludes credentials, headers and budget registries.
+  let opts = provider.options
+  %*{"temperature": opts.temperature, "maxTokens": opts.maxTokens, "topP":opts.topP,
+     "stop": opts.stop, "timeoutMs":opts.timeoutMs, "retries":opts.maxRetries,
+     "reasoning":opts.reasoningEffort, "completionLimit":opts.useMaxCompletionTokens,
+     "schemaName":opts.schemaName, "schema":(if opts.responseSchema == nil: newJNull() else: opts.responseSchema)}
+
 method modelSelectionId*(provider: LLMProvider): string {.base.} =
   ## Local opaque identity for the selected endpoint/model; empty means unknown.
   ""
@@ -252,3 +261,15 @@ method setApiKey*(provider: LLMProvider, key: string) {.base.} =
 
 method setModel*(provider: LLMProvider, model: string) {.base.} =
   discard
+
+proc outgoingObjectArguments*(call: ToolCall): JsonNode =
+  ## Object-wire protocols cannot losslessly serialize malformed history as an object.
+  try:
+    result = parseStrictObject(call.arguments, preserveDecimals = true)
+  except ValueError:
+    raise newException(ValueError, "Unrepresentable tool arguments in outgoing history")
+
+proc checkAssistantRole*(message: JsonNode) =
+  if message == nil or message.kind != JObject or
+      (message.hasKey("role") and message["role"].getStr != "assistant"):
+    raise newException(ValueError, "Expected an assistant response")

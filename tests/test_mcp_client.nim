@@ -126,6 +126,14 @@ suite "Optional MCP stdio tools through ordinary SDK dispatch":
       check (waitFor client.close()).stopped
       check stopped(client.pid())
 
+  when defined(linux):
+    test "confirmed close includes the exit status of a threaded server":
+      let client = waitFor fixture("threaded_shutdown")
+      let closed = waitFor client.close()
+      check closed.stopped
+      check closed.exitCode == 17
+      check stopped(client.pid())
+
   test "malformed, uncorrelated and oversized replies preserve unknown effects without retry":
     for name in ["malformed", "wrong_id", "large", "stderr_large", "deep", "notification_flood", "control_flood"]:
       var limits = defaultMcpLimits()

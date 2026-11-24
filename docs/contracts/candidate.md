@@ -1,0 +1,99 @@
+# Workspaces candidats Git
+
+L'import optionnel `nimagent/candidate` prépare un checkout à partir d'un
+commit complet. Le mandat énumère séparément les chemins modifiables,
+ajoutables et supprimables. Les outils de l'agent continuent à utiliser
+`newWorkTools` et les contrôles du runtime. La publication relève de l'hôte.
+
+```nim
+import nimagent
+import nimagent/candidate
+
+let candidate = prepareCandidate(repo, sha, trialDir / "workspace",
+  @["src/main.nim"], publishRef = "refs/nimagent/candidates/experiment-1",
+  requiredChecks = @["oracle"])
+let proof = candidate.verifyCandidate(agent.journal, "oracle", checkApplication)
+if proof.passed:
+  let receipt = candidate.publishCandidate(agent.journal, proof)
+  echo receipt.reason
+```
+
+`checkApplication` reçoit une projection privée des octets du candidat avec
+le HEAD et l'index à la base. Il peut examiner les fichiers ou utiliser un
+backend d'exécution confiné pour vérifier le programme. Les fichiers de
+travail temporaires d'un compilateur doivent rester hors de la projection.
+Le journal de l'agent reçoit le nom du vérificateur, son verdict, l'identité
+du candidat, l'arbre Git exact et le manifeste des chemins, modes et objets
+avant/après. Une mutation du candidat ou de la projection pendant la
+vérification invalide le résultat si leur arbre final diffère. Même une
+mutation transitoire du candidat ne peut changer les entrées de l'oracle
+dans sa projection privée. Les données Git du checkout modifiable ne
+servent pas à construire la proposition publiée.
+
+L'hôte peut fixer plusieurs noms dans `requiredChecks`. La publication exige
+le dernier verdict positif de chaque vérificateur prescrit sur le même arbre,
+ainsi que l'identifiant de la dernière preuve de la session. Par défaut, le
+verdict de l'oracle fourni suffit. L'application choisit les critères métier,
+la qualité de l'oracle et les permissions des commandes. Le SDK contrôle la
+liaison entre l'état vérifié et l'état publié.
+
+## Publication et reprise
+
+La destination est une **nouvelle ref locale** sous
+`refs/nimagent/candidates/`. Un nom vide laisse le candidat en vérification
+seule. Une transaction Git vérifie le HEAD de destination et crée la ref
+sur un commit enfant de la base. Le checkout et l'index de destination
+restent disponibles durant le pilote. L'identité physique du répertoire
+Git commun, le SHA, la destination, les chemins autorisés et les critères
+font partie de l'identité du candidat. Les modifications non committées
+du checkout de destination ne sont ni lues ni incorporées à la publication.
+
+La première vérification lie le candidat à la session au moyen d'une ref de
+métadonnées immuable dans le clone privé. Avec FileStorageBackend, cette
+liaison inclut l'identité physique du répertoire de session. Une session
+différente ne peut reprendre l'intention avec un journal vierge.
+
+La publication exige le journal opérationnel existant sur un stockage
+durable ouvert avec synchronisation `sspFsync`. Le moteur persiste
+`jekToolStarted` avant la transaction et `jekToolCompleted` après relecture
+de la ref. Après interruption, rouvrir le stockage et le journal avec
+`recoverJournal`, puis appeler `reopenCandidate` avec les mêmes paramètres
+et `recoverPublication(candidate, journal)`. Une ref correspondant exactement
+au commit attendu établit l'effet et produit un événement de réconciliation.
+Une intention sans cette preuve reste indéterminée et tout nouvel appel
+à `publishCandidate` s'abstient de retenter la transaction. Conserver le
+journal complet et le répertoire privé du candidat durant cette période.
+L'identifiant d'action apparaît dans le reçu. Les objets Git transférés avant
+une transaction refusée peuvent rester inaccessibles depuis les refs.
+
+## Choix du backend et portée qualifiée
+
+Le backend utilise Git et le lanceur de processus borné du SDK. Le processus
+Git reçoit un environnement minimal, une durée et une capture limitées.
+Un clone bare privé voisin du candidat garde la base et les objets produits
+à partir des octets réels. Un index éphémère reconstruit l'arbre sans filtre
+de contenu ni exclusion des fichiers ignorés. Le modèle ne reçoit aucun
+outil d'accès à cet espace hôte. L'hôte doit le conserver, avec le dépôt de
+destination et le journal, **hors des montages accessibles au code candidat**.
+Le répertoire parent du candidat relève de l'hôte de confiance.
+
+Le profil Linux admet des fichiers réguliers, des modes Git 100644/100755
+conservés et des ajouts en 100644. Il refuse les liens, les modes Unix
+spéciaux, les répertoires vides et les sous-modules. La lecture ouvre chaque
+composant par des descripteurs avec refus des liens symboliques et impose un
+maximum de 8 192 entrées, 16 Mio par fichier et 128 Mio au total. Les modes
+Git représentent le bit d'exécution. Les ACL, propriétaires et attributs
+étendus ne font pas partie du format de publication. Aucune commande du
+programme candidat n'est lancée par ce module.
+
+Le choix d'un clone et d'une ref transactionnelle permet de traiter les
+suppressions et de publier un arbre cohérent avec Git ordinaire. OverlayFS
+ajouterait des exigences de montage Linux et la traduction des suppressions
+et métadonnées depuis un répertoire supérieur. Ce pilote conserve le coût
+mesurable des clones et des lectures intégrales. Les essais d'interruption
+couvrent la mort d'un processus et la perte du dernier reçu avec une ref
+déjà visible. Ils ne simulent pas une panne physique du disque.
+
+```sh
+nim c -r --path:src tests/test_candidate.nim
+```

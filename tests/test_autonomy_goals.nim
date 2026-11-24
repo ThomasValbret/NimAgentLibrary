@@ -535,3 +535,37 @@ suite "Lot A1 autonomy goals":
           options = {poParentStreams})
         check child.waitForExit() == (if mode == "crash": 43 else: 0)
         child.close()
+
+suite "Verifier clearance for a revised proposal":
+  test "only action-specific review with fresh proof clears a completed guarded write":
+    for scenario in ["reviewed","other_action","no_proof","ordinary_write"]:
+      var version = 1
+      var attempts = 0
+      let provider = ScriptedProvider(options:defaultGenerationOptions(),scripts: @[
+        assistantMsg("",@[ToolCall(id:"a",name:"replace",arguments:"""{"expected":1}""")]),
+        assistantMsg("report"),assistantMsg("",@[ToolCall(id:"b",name:"replace",arguments:"""{"expected":2}""")]),
+        assistantMsg("report")])
+      var tool = inertTool("replace","",{tpSafe,tpWriteOnly})
+      tool.revisionCheckedWrite = scenario != "ordinary_write"
+      tool.action = proc(args: JsonNode): Future[string] {.async.} =
+        inc attempts
+        if args["expected"].getInt != version: return "stale"
+        inc version
+        return $version
+      let agent = newAgent(provider,tools=[tool],config=cfg())
+      var opts = defaultGoalStartOptions()
+      opts.verifier = proc(g: GoalRecord, a: Agent): GoalCheckOutcome =
+        for obs in g.observations:
+          if obs.kind == $jekToolCompleted: result.reviewedActions.add(obs.proofRefs)
+        if scenario == "other_action": result.reviewedActions = @["unrelated-action"]
+        if scenario != "no_proof": result.proofRefs = @["verified-version-" & $version]
+        result.partial = version == 2
+        result.passed = version == 3
+        result.detail = "Independent version " & $version
+      let progress = agent.runTowardGoalSync("advance to v3",opts)
+      if scenario == "reviewed":
+        check progress.attainment == gaVerifiedSuccess
+        check version == 3 and attempts == 2 and provider.calls == 4
+      else:
+        check progress.attainment == gaSuspended
+        check version == 2 and attempts == 1 and provider.calls == 2

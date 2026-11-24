@@ -5,7 +5,7 @@
 import ../utils/async_compat
 import ../utils/json_compat
 import ../utils/http_compat
-import std/[strformat, strutils, options, sha1]
+import std/[strformat, strutils, options, sha1, tables]
 import ./base
 import ../messages
 import ../core/config
@@ -86,17 +86,30 @@ proc buildAnthropicRequestBody*(
       inc i
 
     of Role.Assistant:
-      if msg.toolCalls.len > 0:
+      if msg.parts.len > 0 and msg.protocol == "anthropic.messages":
+        var blocks = newJArray()
+        for part in msg.parts:
+          case part.kind
+          of pkText: blocks.add(%*{"type":"text","text":msg.textPart(part)})
+          of pkTool:
+            if part.offset notin 0..<msg.toolCalls.len: raise newException(ValueError,"Invalid tool part")
+            let call = msg.toolCalls[part.offset]
+            blocks.add(%*{"type":"tool_use","id":call.id,"name":call.name,"input":outgoingObjectArguments(call)})
+          of pkImage:
+            if part.offset notin 0..<msg.images.len: raise newException(ValueError,"Invalid image part")
+            let image = msg.images[part.offset]
+            let split = image.find(";base64,")
+            let source = if image.startsWith("data:") and split >= 5:
+                %*{"type":"base64","media_type":image[5..<split],"data":image[split+8..^1]}
+              else: %*{"type":"url","url":image}
+            blocks.add(%*{"type":"image","source":source})
+        apiMessages.add(%*{"role":"assistant","content":blocks})
+      elif msg.toolCalls.len > 0:
         var blocks = newJArray()
         if msg.content.len > 0:
           blocks.add(%*{"type": "text", "text": msg.content})
         for tc in msg.toolCalls:
-          var parsedArgs = newJObject()
-          if tc.arguments.strip().len > 0:
-            try:
-              parsedArgs = parseJson(tc.arguments)
-            except CatchableError:
-              parsedArgs = newJObject()
+          let parsedArgs = outgoingObjectArguments(tc)
           blocks.add(%*{
             "type": "tool_use",
             "id": tc.id,
@@ -158,33 +171,44 @@ proc buildAnthropicRequestBody*(
     result["tools"] = anthropicTools
 
 proc parseAnthropicResponse*(jsonResp: JsonNode): Message =
+  checkAssistantRole(jsonResp)
   var usage = TokenUsage()
   if jsonResp.hasKey("usage") and jsonResp["usage"].kind == JObject:
     let u = jsonResp["usage"]
     let inTok = if u.hasKey("input_tokens"): u["input_tokens"].getInt() else: 0
     let outTok = if u.hasKey("output_tokens"): u["output_tokens"].getInt() else: 0
-    usage = TokenUsage(promptTokens: inTok, completionTokens: outTok, totalTokens: inTok + outTok)
+    usage = TokenUsage(isReported: u.hasKey("input_tokens") and u.hasKey("output_tokens"), promptTokens: inTok, completionTokens: outTok, totalTokens: inTok + outTok)
 
-  result = Message(role: Role.Assistant, content: "", usage: usage)
+  result = Message(protocol:"anthropic.messages",role: Role.Assistant, content: "", usage: usage, finishReason: jsonResp{"stop_reason"}.getStr)
 
   if jsonResp.hasKey("content") and jsonResp["content"].kind == JArray:
     for blockNode in jsonResp["content"]:
       let bType = blockNode{"type"}.getStr("")
       if bType == "text":
-        result.content.add(blockNode{"text"}.getStr(""))
+        result.addTextPart(blockNode{"text"}.getStr(""))
+      elif bType == "image":
+        let source = blockNode["source"]
+        if source{"type"}.getStr == "base64":
+          result.addImagePart("data:" & source["media_type"].getStr & ";base64," & source["data"].getStr)
+        elif source{"type"}.getStr == "url":
+          result.addImagePart(source["url"].getStr)
+        else: raise newException(ValueError,"Unsupported image source")
       elif bType == "tool_use":
-        let argsStr = if blockNode.hasKey("input"): $blockNode["input"] else: "{}"
+        result.parts.add(MessagePart(kind:pkTool,offset:result.toolCalls.len))
+        let argsStr = if blockNode.hasKey("input"): $blockNode["input"] else: "null"
         result.toolCalls.add(ToolCall(
           id: blockNode{"id"}.getStr(""),
           name: blockNode{"name"}.getStr(""),
           arguments: argsStr
         ))
+      else: raise newException(ValueError,"Unsupported Anthropic assistant content block")
 
 proc applyAnthropicSseEvent*(
   payload: string,
   accContent: var string,
   accTools: var seq[ToolCall],
-  accUsage: var TokenUsage
+  accUsage: var TokenUsage, finish: ptr string = nil,
+  blocks: ptr Table[int,int] = nil
 ): string =
   result = ""
   if payload.len == 0:
@@ -197,12 +221,17 @@ proc applyAnthropicSseEvent*(
   of "message_start":
     if ev.hasKey("message") and ev["message"].hasKey("usage"):
       let u = ev["message"]["usage"]
+      accUsage.isReported = u.hasKey("input_tokens") and u.hasKey("output_tokens")
       accUsage.promptTokens = u{"input_tokens"}.getInt(0)
       accUsage.completionTokens = u{"output_tokens"}.getInt(0)
       accUsage.totalTokens = accUsage.promptTokens + accUsage.completionTokens
   of "content_block_start":
     if ev.hasKey("content_block") and ev["content_block"]{"type"}.getStr("") == "tool_use":
       let cb = ev["content_block"]
+      if blocks != nil:
+        let index = ev{"index"}.getInt(-1)
+        if index < 0 or blocks[].hasKey(index): raise newException(ValueError,"Invalid tool block index")
+        blocks[][index] = accTools.len
       accTools.add(ToolCall(
         id: cb{"id"}.getStr(""),
         name: cb{"name"}.getStr(""),
@@ -216,9 +245,13 @@ proc applyAnthropicSseEvent*(
         let chunk = d{"text"}.getStr("")
         accContent.add(chunk)
         result = chunk
-      elif dType == "input_json_delta" and accTools.len > 0:
-        accTools[^1].arguments.add(d{"partial_json"}.getStr(""))
+      elif dType == "input_json_delta":
+        let index = if blocks != nil: blocks[].getOrDefault(ev{"index"}.getInt(-1),-1) else: accTools.high
+        if index notin 0..<accTools.len: raise newException(ValueError,"Fragment without matching tool block")
+        accTools[index].arguments.add(d{"partial_json"}.getStr(""))
   of "message_delta":
+    if finish != nil and ev{"delta","stop_reason"}.getStr.len > 0:
+      finish[] = ev["delta"]["stop_reason"].getStr
     if ev.hasKey("usage"):
       let outTok = ev["usage"]{"output_tokens"}.getInt(accUsage.completionTokens)
       accUsage.completionTokens = outTok
@@ -296,12 +329,14 @@ method generateStream*(
   let body = buildAnthropicRequestBody(provider.model, messages, toolsSchema, forceJson, stream = true, opts = opts)
   let apiUrl = provider.baseUrl.strip(chars = {'/'}) & "/v1/messages"
 
+  var toolBlocks: Table[int,int]
+  var stopReason = ""
   var accContent = ""
   var accTools: seq[ToolCall] = @[]
   var accUsage = TokenUsage()
 
   proc handleEvent(dataPayload: string): Future[void] {.async.} =
-    let deltaText = applyAnthropicSseEvent(dataPayload, accContent, accTools, accUsage)
+    let deltaText = applyAnthropicSseEvent(dataPayload, accContent, accTools, accUsage, addr stopReason,addr toolBlocks)
     if deltaText.len > 0 and onChunk != nil:
       await onChunk(deltaText)
 
@@ -324,7 +359,7 @@ method generateStream*(
     role: Role.Assistant,
     content: accContent,
     toolCalls: accTools,
-    usage: accUsage
+    usage: accUsage, finishReason:stopReason, protocol:"anthropic.messages"
   )
 
 method generateStream*(

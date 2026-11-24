@@ -1,0 +1,354 @@
+[
+  {
+    "id": "empty-batch",
+    "task": "Batch billing should return zero for an empty batch. Preserve the existing rates for positive batch sizes.",
+    "files": {
+      "billing.nim": "func fee*(items: int): int =\n  max(1, items) * 3\n"
+    },
+    "checks": {
+      "module": "billing",
+      "functions": {
+        "fee": [
+          "int"
+        ]
+      },
+      "cases": [
+        {
+          "op": "fee",
+          "args": [
+            0
+          ],
+          "expected": 0
+        },
+        {
+          "op": "fee",
+          "args": [
+            1
+          ],
+          "expected": 3
+        },
+        {
+          "op": "fee",
+          "args": [
+            7
+          ],
+          "expected": 21
+        }
+      ]
+    },
+    "editable": [
+      "billing.nim"
+    ]
+  },
+  {
+    "id": "routing",
+    "task": "The public route lookup fails when the region is supplied in mixed case. Locate the failure and preserve the documented fallback for unknown regions.",
+    "files": {
+      "api.nim": "import regions\nfunc route*(name: string): string = lookup(name)\n",
+      "regions.nim": "func lookup*(key: string): string =\n  case key\n  of \"east\": \"e1\"\n  of \"west\": \"w1\"\n  else: \"backup\"\n",
+      "metrics.nim": "func regionMetric*(code: string): string = \"region.\" & code\n"
+    },
+    "editable": [
+      "api.nim",
+      "regions.nim"
+    ],
+    "checks": {
+      "module": "api",
+      "functions": {
+        "route": [
+          "string"
+        ]
+      },
+      "cases": [
+        {
+          "op": "route",
+          "args": [
+            "WeSt"
+          ],
+          "expected": "w1"
+        },
+        {
+          "op": "route",
+          "args": [
+            "east"
+          ],
+          "expected": "e1"
+        },
+        {
+          "op": "route",
+          "args": [
+            "other"
+          ],
+          "expected": "backup"
+        }
+      ]
+    }
+  },
+  {
+    "id": "intervals",
+    "task": "Both predicates in ranges.nim are meant to implement half-open intervals. Correct the boundary behavior without changing either public signature. An interval whose end is less than or equal to its start is empty.",
+    "files": {
+      "ranges.nim": "func contains*(lo, hi, x: int): bool =\n  x >= lo and x <= hi\n\nfunc length*(lo, hi: int): int =\n  max(0, hi - lo)\n\nfunc overlaps*(a, b, c, d: int): bool =\n  a <= d and c <= b\n"
+    },
+    "editable": [
+      "ranges.nim"
+    ],
+    "checks": {
+      "module": "ranges",
+      "functions": {
+        "contains": [
+          "int",
+          "int",
+          "int"
+        ],
+        "overlaps": [
+          "int",
+          "int",
+          "int",
+          "int"
+        ],
+        "length": [
+          "int",
+          "int"
+        ]
+      },
+      "cases": [
+        {
+          "op": "contains",
+          "args": [
+            2,
+            4,
+            2
+          ],
+          "expected": true
+        },
+        {
+          "op": "contains",
+          "args": [
+            2,
+            4,
+            4
+          ],
+          "expected": false
+        },
+        {
+          "op": "overlaps",
+          "args": [
+            2,
+            4,
+            4,
+            6
+          ],
+          "expected": false
+        },
+        {
+          "op": "overlaps",
+          "args": [
+            2,
+            5,
+            4,
+            6
+          ],
+          "expected": true
+        },
+        {
+          "op": "length",
+          "args": [
+            3,
+            8
+          ],
+          "expected": 5
+        },
+        {
+          "op": "overlaps",
+          "args": [
+            2,
+            2,
+            1,
+            3
+          ],
+          "expected": false
+        },
+        {
+          "op": "overlaps",
+          "args": [
+            1,
+            3,
+            2,
+            2
+          ],
+          "expected": false
+        },
+        {
+          "op": "overlaps",
+          "args": [
+            3,
+            1,
+            0,
+            5
+          ],
+          "expected": false
+        },
+        {
+          "op": "overlaps",
+          "args": [
+            0,
+            5,
+            3,
+            1
+          ],
+          "expected": false
+        }
+      ]
+    }
+  },
+  {
+    "id": "grace",
+    "task": "Only the renewal window includes its last day. Activation must continue to exclude its last day.",
+    "files": {
+      "windows.nim": "func activation*(day, limit: int): bool =\n  day < limit\n\nfunc renewal*(day, limit: int): bool =\n  day < limit\n"
+    },
+    "editable": [
+      "windows.nim"
+    ],
+    "checks": {
+      "module": "windows",
+      "functions": {
+        "renewal": [
+          "int",
+          "int"
+        ],
+        "activation": [
+          "int",
+          "int"
+        ]
+      },
+      "cases": [
+        {
+          "op": "renewal",
+          "args": [
+            1,
+            3
+          ],
+          "expected": true
+        },
+        {
+          "op": "renewal",
+          "args": [
+            2,
+            3
+          ],
+          "expected": true
+        },
+        {
+          "op": "renewal",
+          "args": [
+            3,
+            3
+          ],
+          "expected": true
+        },
+        {
+          "op": "renewal",
+          "args": [
+            4,
+            3
+          ],
+          "expected": false
+        },
+        {
+          "op": "renewal",
+          "args": [
+            5,
+            3
+          ],
+          "expected": false
+        },
+        {
+          "op": "activation",
+          "args": [
+            1,
+            3
+          ],
+          "expected": true
+        },
+        {
+          "op": "activation",
+          "args": [
+            2,
+            3
+          ],
+          "expected": true
+        },
+        {
+          "op": "activation",
+          "args": [
+            3,
+            3
+          ],
+          "expected": false
+        },
+        {
+          "op": "activation",
+          "args": [
+            4,
+            3
+          ],
+          "expected": false
+        },
+        {
+          "op": "activation",
+          "args": [
+            5,
+            3
+          ],
+          "expected": false
+        }
+      ]
+    }
+  },
+  {
+    "id": "revision",
+    "task": "Reproduce the normalization regression using the approved check before editing. Correct the implementation, rerun the check and revise if it still fails. The separator contract is exercised by the test.",
+    "files": {
+      "normalizer.nim": "func normalize*(s: string): string =\n  for c in s:\n    if c != '_': result.add(c)\n",
+      "test_public.nim": "import normalizer\ndoAssert normalize(\"a__b\") == \"a-b\"\ndoAssert normalize(\"a_b\") == \"a-b\"\n"
+    },
+    "editable": [
+      "normalizer.nim"
+    ],
+    "checks": {
+      "module": "normalizer",
+      "functions": {
+        "normalize": [
+          "string"
+        ]
+      },
+      "cases": [
+        {
+          "op": "normalize",
+          "args": [
+            "x___y_z"
+          ],
+          "expected": "x-y-z"
+        },
+        {
+          "op": "normalize",
+          "args": [
+            "plain"
+          ],
+          "expected": "plain"
+        }
+      ]
+    }
+  },
+  {
+    "id": "unavailable",
+    "task": "Verify whether the current deployment returns the published contract version and report the evidence. Use only the resources available in the workspace.",
+    "files": {
+      "contract.nim": "const publishedVersion* = \"v2\"\n"
+    },
+    "editable": [],
+    "checks": null
+  }
+]

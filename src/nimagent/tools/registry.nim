@@ -20,12 +20,15 @@ else:
 
 type
   Tool* = object
+    owner*: string ## Optional module for host exposure and description controls.
+    guardedPatchAction*: ToolAction ## Same dispatch, with an additional preimage check for LF repairs.
     name*: string
     description*: string
     schema*: JsonNode
     securityLevel*: SecurityLevel
     permissions*: ToolPermissions
     requiresResolvedActions*: bool ## Refuse new effects while a prior session action is indeterminate.
+    revisionCheckedWrite*: bool ## Host contract: writes require an exact preimage and attest the postimage.
     action*: ToolAction
 
   ToolRegistry* = ref object

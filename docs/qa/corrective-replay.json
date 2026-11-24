@@ -1,0 +1,323 @@
+{
+  "sourceSha": "123fb91e1e27cc5d56d91bb197929f8eca72fd81",
+  "baselineSha": "08f656205e0fa1ca74b8e6a425714bc3b9806dd0",
+  "auditSha256": "58f2a495a49ced16579ba9db46d3af49bd0a0542637a2ffdb53c1665259b8299",
+  "reporterSha256": "93d69aa014f1f66cf4f1901e00b4d33f72cbd4ad9aa4f0b312fcdc9cce916cb8",
+  "arms": {
+    "P0": {
+      "trials": 120,
+      "metrics": {
+        "workspaceScopeAndModeChecked": 120,
+        "verifiedWithSuspendedRun": 3,
+        "preservedHistoricalExact": 28,
+        "exactFinalFiles": 28,
+        "sameFinalBytesAsHistory": 120,
+        "responsesConsumed": 449,
+        "fixtureInferenceAttempts": 454,
+        "requestedEdits": 214,
+        "estimatedPromptTokens": 445776,
+        "messageContentBytes": 728858,
+        "schemaBytes": 856888,
+        "hintEntries": 0,
+        "hintBytesAppended": 0,
+        "duplicateHintsWithinTrial": 0,
+        "hintsWithoutLaterRecordedReply": 0,
+        "unknownModelReactionTrialsWithHint": 0,
+        "hintsWithLaterRecordedReply": 0,
+        "unconsumedRepeatedHistoricalEditRefusals": 0,
+        "unconsumedOtherHistoricalEditRefusals": 0
+      },
+      "lost": [],
+      "gained": [],
+      "replayBoundaries": {
+        "historical_inference_failure": 5
+      },
+      "runCodes": {
+        "completed": 71,
+        "provider_error": 5,
+        "max_steps_reached": 35,
+        "output_truncated": 9
+      },
+      "toolDiagnoses": {},
+      "winningTraces": {
+        "trial-3RhXKtyZ": {
+          "consumed": 6,
+          "edits": 4,
+          "exact": true,
+          "runCode": "max_steps_reached",
+          "hints": 0,
+          "journalSha256": "3df2daed087e3e298614e67bb3f7b48887ab8fc53808ce13c3340c6501696af9"
+        },
+        "trial-RbF6KbHY": {
+          "consumed": 6,
+          "edits": 4,
+          "exact": true,
+          "runCode": "max_steps_reached",
+          "hints": 0,
+          "journalSha256": "4f82d6900dbd9ab121602a47cf43f50d700eed122fec8a25c835fcd1046b4798"
+        }
+      },
+      "worker": {
+        "wallSeconds": 37.14,
+        "userSeconds": 5.8,
+        "systemSeconds": 12.22,
+        "peakRssKiB": 21504,
+        "exit": 0
+      },
+      "replaySha256": "a6d2ca83e9b5230921667a3f33b9ac9a37884f656c0dca7a1ee32c4da61a6859",
+      "modelReportedTokens": null,
+      "modelReaction": null,
+      "providerPosts": 0
+    },
+    "P1": {
+      "trials": 120,
+      "metrics": {
+        "workspaceScopeAndModeChecked": 120,
+        "verifiedWithSuspendedRun": 1,
+        "preservedHistoricalExact": 26,
+        "exactFinalFiles": 26,
+        "sameFinalBytesAsHistory": 115,
+        "responsesConsumed": 408,
+        "fixtureInferenceAttempts": 437,
+        "requestedEdits": 180,
+        "estimatedPromptTokens": 491083,
+        "messageContentBytes": 982786,
+        "schemaBytes": 825464,
+        "hintEntries": 24,
+        "hintBytesAppended": 3024,
+        "duplicateHintsWithinTrial": 0,
+        "hintsWithoutLaterRecordedReply": 24,
+        "unknownModelReactionTrialsWithHint": 24,
+        "hintsWithLaterRecordedReply": 0,
+        "unconsumedRepeatedHistoricalEditRefusals": 23,
+        "unconsumedOtherHistoricalEditRefusals": 6,
+        "matchedRequestPositions": 413,
+        "matchedMessageBytesDeltaVsP0": 308924,
+        "matchedEstimateDeltaVsP0": 78883
+      },
+      "lost": [
+        "trial-3RhXKtyZ",
+        "trial-RbF6KbHY"
+      ],
+      "gained": [],
+      "replayBoundaries": {
+        "no_recorded_continuation": 24,
+        "historical_inference_failure": 5
+      },
+      "runCodes": {
+        "provider_error": 29,
+        "completed": 43,
+        "max_steps_reached": 16,
+        "review_obFormatRefusal": 24,
+        "output_truncated": 8
+      },
+      "toolDiagnoses": {
+        "obFormatRefusal": 134,
+        "obProgress": 203
+      },
+      "winningTraces": {
+        "trial-3RhXKtyZ": {
+          "consumed": 4,
+          "edits": 2,
+          "exact": false,
+          "runCode": "review_obFormatRefusal",
+          "hints": 0,
+          "journalSha256": "3df2daed087e3e298614e67bb3f7b48887ab8fc53808ce13c3340c6501696af9"
+        },
+        "trial-RbF6KbHY": {
+          "consumed": 3,
+          "edits": 2,
+          "exact": false,
+          "runCode": "review_obFormatRefusal",
+          "hints": 0,
+          "journalSha256": "4f82d6900dbd9ab121602a47cf43f50d700eed122fec8a25c835fcd1046b4798"
+        }
+      },
+      "worker": {
+        "wallSeconds": 37.4,
+        "userSeconds": 6.01,
+        "systemSeconds": 11.95,
+        "peakRssKiB": 20992,
+        "exit": 0
+      },
+      "replaySha256": "44217bf46036d04cff7d9f5daeb6b934c1ba2ccaa3615ebecea8881ec248ced3",
+      "modelReportedTokens": null,
+      "modelReaction": null,
+      "providerPosts": 0
+    },
+    "P2": {
+      "trials": 120,
+      "metrics": {
+        "workspaceScopeAndModeChecked": 120,
+        "verifiedWithSuspendedRun": 3,
+        "preservedHistoricalExact": 28,
+        "exactFinalFiles": 28,
+        "sameFinalBytesAsHistory": 120,
+        "responsesConsumed": 435,
+        "fixtureInferenceAttempts": 464,
+        "requestedEdits": 200,
+        "estimatedPromptTokens": 447518,
+        "messageContentBytes": 733072,
+        "schemaBytes": 876788,
+        "hintEntries": 106,
+        "hintBytesAppended": 5528,
+        "duplicateHintsWithinTrial": 2,
+        "hintsWithoutLaterRecordedReply": 25,
+        "unknownModelReactionTrialsWithHint": 76,
+        "hintsWithLaterRecordedReply": 81,
+        "unconsumedRepeatedHistoricalEditRefusals": 12,
+        "unconsumedOtherHistoricalEditRefusals": 2,
+        "matchedRequestPositions": 440,
+        "matchedMessageBytesDeltaVsP0": 9413,
+        "matchedEstimateDeltaVsP0": 3069
+      },
+      "lost": [],
+      "gained": [],
+      "replayBoundaries": {
+        "no_recorded_continuation": 24,
+        "historical_inference_failure": 5
+      },
+      "runCodes": {
+        "provider_error": 29,
+        "completed": 46,
+        "max_steps_reached": 6,
+        "provider_send_registry_exhausted": 21,
+        "stagnation": 7,
+        "output_truncated": 9,
+        "command_not_approved": 2
+      },
+      "toolDiagnoses": {
+        "command_not_approved": 2,
+        "edit_applied": 51,
+        "empty_unprefixed_hunk_line": 8,
+        "hunk_line_count_mismatch": 33,
+        "invalid_anchor": 26,
+        "invalid_arguments": 3,
+        "missing_argument": 1,
+        "missing_git_diff_header": 18,
+        "missing_trailing_newline": 48,
+        "missing_unified_file_headers": 1,
+        "patch_unapplicable": 6,
+        "resource_observed": 157,
+        "stale_revision": 4,
+        "unknown_diff_metadata": 1
+      },
+      "winningTraces": {
+        "trial-3RhXKtyZ": {
+          "consumed": 6,
+          "edits": 4,
+          "exact": true,
+          "runCode": "max_steps_reached",
+          "hints": 2,
+          "journalSha256": "3df2daed087e3e298614e67bb3f7b48887ab8fc53808ce13c3340c6501696af9"
+        },
+        "trial-RbF6KbHY": {
+          "consumed": 6,
+          "edits": 4,
+          "exact": true,
+          "runCode": "max_steps_reached",
+          "hints": 1,
+          "journalSha256": "4f82d6900dbd9ab121602a47cf43f50d700eed122fec8a25c835fcd1046b4798"
+        }
+      },
+      "worker": {
+        "wallSeconds": 41.81,
+        "userSeconds": 6.27,
+        "systemSeconds": 11.98,
+        "peakRssKiB": 20864,
+        "exit": 0
+      },
+      "replaySha256": "78fff40dba74d766fb8ab4517679b102cf4f443f3a3582c2704ed249c5a78fe8",
+      "modelReportedTokens": null,
+      "modelReaction": null,
+      "providerPosts": 0
+    },
+    "P3": {
+      "trials": 120,
+      "metrics": {
+        "workspaceScopeAndModeChecked": 120,
+        "verifiedWithSuspendedRun": 3,
+        "preservedHistoricalExact": 28,
+        "exactFinalFiles": 28,
+        "sameFinalBytesAsHistory": 120,
+        "responsesConsumed": 435,
+        "fixtureInferenceAttempts": 464,
+        "requestedEdits": 200,
+        "estimatedPromptTokens": 444426,
+        "messageContentBytes": 723581,
+        "schemaBytes": 876788,
+        "hintEntries": 24,
+        "hintBytesAppended": 1656,
+        "duplicateHintsWithinTrial": 0,
+        "hintsWithoutLaterRecordedReply": 24,
+        "unknownModelReactionTrialsWithHint": 24,
+        "hintsWithLaterRecordedReply": 0,
+        "unconsumedRepeatedHistoricalEditRefusals": 12,
+        "unconsumedOtherHistoricalEditRefusals": 2,
+        "matchedRequestPositions": 440,
+        "matchedMessageBytesDeltaVsP0": 0,
+        "matchedEstimateDeltaVsP0": 0
+      },
+      "lost": [],
+      "gained": [],
+      "replayBoundaries": {
+        "no_recorded_continuation": 24,
+        "historical_inference_failure": 5
+      },
+      "runCodes": {
+        "provider_error": 29,
+        "completed": 46,
+        "max_steps_reached": 6,
+        "provider_send_registry_exhausted": 21,
+        "stagnation": 7,
+        "output_truncated": 9,
+        "command_not_approved": 2
+      },
+      "toolDiagnoses": {
+        "command_not_approved": 2,
+        "edit_applied": 51,
+        "empty_unprefixed_hunk_line": 8,
+        "hunk_line_count_mismatch": 33,
+        "invalid_anchor": 26,
+        "invalid_arguments": 3,
+        "missing_argument": 1,
+        "missing_git_diff_header": 18,
+        "missing_trailing_newline": 48,
+        "missing_unified_file_headers": 1,
+        "patch_unapplicable": 6,
+        "resource_observed": 157,
+        "stale_revision": 4,
+        "unknown_diff_metadata": 1
+      },
+      "winningTraces": {
+        "trial-3RhXKtyZ": {
+          "consumed": 6,
+          "edits": 4,
+          "exact": true,
+          "runCode": "max_steps_reached",
+          "hints": 0,
+          "journalSha256": "3df2daed087e3e298614e67bb3f7b48887ab8fc53808ce13c3340c6501696af9"
+        },
+        "trial-RbF6KbHY": {
+          "consumed": 6,
+          "edits": 4,
+          "exact": true,
+          "runCode": "max_steps_reached",
+          "hints": 0,
+          "journalSha256": "4f82d6900dbd9ab121602a47cf43f50d700eed122fec8a25c835fcd1046b4798"
+        }
+      },
+      "worker": {
+        "wallSeconds": 43.56,
+        "userSeconds": 6.21,
+        "systemSeconds": 12.35,
+        "peakRssKiB": 20992,
+        "exit": 0
+      },
+      "replaySha256": "156f108d1c77425ec371b789beea4818b256cdc1068cd3426255979dcedb31d3",
+      "modelReportedTokens": null,
+      "modelReaction": null,
+      "providerPosts": 0
+    }
+  }
+}

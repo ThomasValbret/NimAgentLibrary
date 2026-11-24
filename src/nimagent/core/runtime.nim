@@ -7,6 +7,7 @@
 
 import ../utils/async_compat
 import ../utils/json_compat
+import ../adaptation/correction
 import ../messages
 import ../providers/base
 import ../storage/backend
@@ -42,6 +43,8 @@ when NimAgentWithWorkspace:
   import ./workspace
 
 export session, builder, journal
+
+const BehaviorFact* = "_nimagent.behaviorContract"
 
 type
   RuntimeMode* = enum
@@ -79,7 +82,50 @@ type
     onError*: proc(agent: Agent, error: ref Exception): Future[void] {.closure.}
     onCycleEnd*: proc(agent: Agent, step: int, response: string): Future[void] {.closure.}
 
+  CallAdjustment* = object
+    arguments*, refusal*: string
+    sessionMessageId*: string
+    callIndex*: int
+    guardedPatch*: bool
+    receipts*: seq[JsonNode]
+
+  CallNormalizer* = proc(call: ToolCall, schema: JsonNode, patch: bool): CallAdjustment {.closure.}
+
+  PresentationCallbacks* = object
+    allows*: proc(owner, name: string): bool {.closure.}
+    fragment*: proc(owner, id, content: string): string {.closure.}
+    manifest*: proc(names, skills: seq[string]): JsonNode {.closure.}
+    instructions*: proc(): string {.closure.}
+    selectedInstructions*: proc(names, skills: seq[string]): string {.closure.}
+    skillSelected*: proc(name: string): bool {.closure.}
+
+  PresentationBinding* = ref object of RootObj
+    callbacks: PresentationCallbacks
+    contractDigest: string
+
+  TurnObservation* = object
+    diagnosis*: Diagnosis
+    call*: ToolCall
+    actionId*, output*, diagnosticCode*: string
+    state*: ActionState
+    error*: ErrorKind
+  TurnAdvice* = object
+    suspension*, reminder*, resumeCondition*: string
+  BehaviorBinding* = ref object
+    assessResult*: proc(agent: Agent, runId: string, item: TurnObservation): Diagnosis {.closure.}
+    editorContract*: string ## Strategy captured by a specialized editing policy.
+    editorOverride*: bool ## Host override captured by that binding.
+    compactContext*: bool ## No decision envelope required for this binding.
+    presentedTools*: seq[string]
+    context*: proc(agent: Agent, request: var DecisionContextRequest) {.closure.}
+    presenting*: proc(agent: Agent, runId: string, schema: JsonNode) {.closure.}
+    verifierResult*: proc(agent: Agent, runId, status: string, refs: seq[string]) {.closure.}
+    afterTurn*: proc(agent: Agent, runId: string, actions: seq[TurnObservation]): TurnAdvice {.closure.}
+
   Agent* = ref object
+    callNormalizer: CallNormalizer
+    activePresentation: PresentationBinding
+    behavior*: BehaviorBinding ## Optional policy on the existing ReAct and context paths.
     name*: string
     config*: AgentConfig
     runtimeMode*: RuntimeMode
@@ -117,6 +163,43 @@ type
     totalUsage*: TokenUsage
     runCancellation*: RunCancellation ## Optional host-owned stop gate; no implicit cancellation
     toolCallBudget*: ProviderSendRegistry ## Optional dispatch ceiling, shared through storage
+
+proc requireModuleIdle*(agent: Agent) =
+  if agent == nil or agent.session == nil or agent.journal == nil or agent.session.advancingGoal or
+      agent.session.isSessionRunBusy or agent.journal.indeterminateActions.len > 0:
+    raise newException(ValueError, "Module changes require an idle reconciled session")
+
+proc normalizeArguments*(agent: Agent): CallNormalizer = agent.callNormalizer
+proc presentation*(agent: Agent): PresentationBinding = agent.activePresentation
+
+proc attachNormalizer*(agent: Agent, normalizer: CallNormalizer, digest: string) =
+  agent.requireModuleIdle()
+  agent.session.setFact("_nimagent.normalization",digest)
+  agent.callNormalizer = normalizer
+
+proc digest*(binding: PresentationBinding): string = binding.contractDigest
+proc allows*(binding: PresentationBinding, owner,name:string):bool = binding.callbacks.allows(owner,name)
+proc fragment*(binding: PresentationBinding, owner,id,content:string):string =
+  binding.callbacks.fragment(owner,id,content)
+proc instructions*(binding: PresentationBinding):string = binding.callbacks.instructions()
+proc instructions*(binding: PresentationBinding, names, skills: seq[string]): string =
+  if binding.callbacks.selectedInstructions != nil: binding.callbacks.selectedInstructions(names, skills)
+  else: binding.instructions()
+proc skillSelected*(binding: PresentationBinding, name:string):bool = binding.callbacks.skillSelected(name)
+proc manifest*(binding: PresentationBinding, names,skills:seq[string]):JsonNode =
+  binding.callbacks.manifest(names,skills)
+
+proc attachPresentation*(agent: Agent, binding: PresentationBinding, callbacks = PresentationCallbacks(),
+                         digest = "") =
+  agent.requireModuleIdle()
+  if binding != nil:
+    if binding.contractDigest.len > 0 or digest.len == 0 or callbacks.allows == nil or
+        callbacks.fragment == nil or callbacks.instructions == nil or callbacks.skillSelected == nil or callbacks.manifest == nil:
+      raise newException(ValueError,"A fresh and complete presentation binding is required")
+    binding.callbacks = callbacks
+    binding.contractDigest = digest
+  agent.session.setFact("_nimagent.presentation",(if binding == nil: "" else: digest))
+  agent.activePresentation = binding
 
 proc defaultHooks*(): RuntimeHooks =
   RuntimeHooks(
