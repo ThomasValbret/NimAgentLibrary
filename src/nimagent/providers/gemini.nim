@@ -85,13 +85,7 @@ proc buildGeminiRequestBody*(
       if msg.content.len > 0:
         parts.add(%*{"text": msg.content})
       for tc in msg.toolCalls:
-        var parsedArgs = newJObject()
-        if tc.arguments.strip().len > 0:
-          try:
-            parsedArgs = parseJson(tc.arguments)
-          except CatchableError:
-            parsedArgs = newJObject()
-        parts.add(%*{"functionCall": {"name": tc.name, "args": parsedArgs}})
+        parts.add(%*{"functionCall": {"name": tc.name, "args": outgoingObjectArguments(tc)}})
       contents.add(%*{"role": "model", "parts": parts})
       inc i
 
@@ -168,6 +162,7 @@ proc parseGeminiResponse*(jsonResp: JsonNode, toolIndexOffset: int = 0): Message
   var tcIdx = toolIndexOffset
   if jsonResp.hasKey("candidates") and jsonResp["candidates"].kind == JArray and jsonResp["candidates"].len > 0:
     let cand = jsonResp["candidates"][0]
+    result.finishReason = cand{"finishReason"}.getStr()
     if cand.hasKey("content") and cand["content"].hasKey("parts") and cand["content"]["parts"].kind == JArray:
       for p in cand["content"]["parts"]:
         if p.hasKey("text") and p["text"].kind == JString:
@@ -257,9 +252,12 @@ method generateStream*(
   var accContent = ""
   var accTools: seq[ToolCall] = @[]
   var accUsage = TokenUsage()
+  var finishReason = ""
 
   proc handleEvent(dataPayload: string): Future[void] {.async.} =
     let partial = parseGeminiResponse(parseJson(dataPayload), toolIndexOffset = accTools.len)
+    if partial.finishReason.len > 0:
+      finishReason = partial.finishReason
     if partial.usage.totalTokens > 0:
       accUsage = partial.usage
     if partial.content.len > 0:
@@ -284,7 +282,8 @@ method generateStream*(
     role: Role.Assistant,
     content: accContent,
     toolCalls: accTools,
-    usage: accUsage
+    usage: accUsage,
+    finishReason: finishReason
   )
 
 method generateStream*(
