@@ -235,3 +235,14 @@ suite "Provider Wire Protocols & SSE Parsing (Offline)":
     check parsedGem.toolCalls.len == 2
     check parsedGem.toolCalls[0].id != parsedGem.toolCalls[1].id
     check parsedGem.usage.totalTokens == 16
+
+  test "Gemini sends only faithfully representable object arguments":
+    proc argsOnWire(raw: string): JsonNode =
+      let call = ToolCall(id: "call", name: "lookup", arguments: raw)
+      let body = buildGeminiRequestBody(@[assistantMsg("", @[call])])
+      return body["contents"][0]["parts"][0]["functionCall"]["args"]
+
+    check argsOnWire("{}") == newJObject()
+    check argsOnWire("""{"keys":["a","b"]}""") == %*{"keys":["a","b"]}
+    for ambiguous in ["", "{", "[]", "null", """{"x":1,"x":2}""", """{"x":1,}"""]:
+      expect ValueError: discard argsOnWire(ambiguous)

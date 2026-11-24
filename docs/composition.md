@@ -96,9 +96,13 @@ conserve sa chaîne dans le message. Les anciennes entrées restent lisibles.
 Le journal relie chaque validation et chaque action au couple
 `sessionMessageId`, `callIndex`, ainsi qu’à l’inférence par `parentActionId`.
 La projection fournisseur lit uniquement `entry.message`. Chat Completions
-transmet la chaîne effective. Anthropic et Ollama exigent un objet JSON strict.
+transmet la chaîne effective. Anthropic, Ollama et Gemini exigent un objet JSON strict.
 Un historique ambigu, par exemple deux clés identiques, termine le run en
 erreur fournisseur pendant la construction du corps, avant le POST.
+
+Gemini transmet au runtime la raison de fin du candidat, en réponse JSON et en
+SSE. Avec `MAX_TOKENS`, le runtime rend un résultat partiel et conserve le
+texte du tour. Les appels d’outils de ce tour restent sans effet.
 
 ### Étendue des points d’extension
 

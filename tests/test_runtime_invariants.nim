@@ -49,6 +49,58 @@ proc silentConfig(): AgentConfig =
   result.enableTracing = false
   result.autoSaveMemory = false
 
+when NimAgentWithGemini:
+  suite "Gemini uses the common tool-turn boundary":
+    test "a truncated native call stays partial in both JSON and SSE":
+      let server = newAsyncHttpServer()
+      server.listen(Port(0), "127.0.0.1")
+      defer: server.close()
+      var posts = 0
+      var streamPosts = 0
+      proc respond(req: Request) {.async, gcsafe.} =
+        inc posts
+        let content = %*{"parts": [{"text": "Partial"},
+          {"functionCall": {"name": "record", "args": {}}}]}
+        if req.url.path.endsWith(":streamGenerateContent"):
+          inc streamPosts
+          let events = [
+            %*{"candidates": [{"content": content}]},
+            %*{"candidates": [{"finishReason": "MAX_TOKENS"}]},
+            %*{"usageMetadata": {"totalTokenCount": 5}}]
+          var body = ""
+          for event in events:
+            body.add("data: " & $event & "\n\n")
+          await req.respond(Http200, body, newHttpHeaders([("Content-Type", "text/event-stream")]))
+        else:
+          let body = %*{"candidates": [{"content": content, "finishReason": "MAX_TOKENS"}]}
+          await req.respond(Http200, $body, newHttpHeaders([("Content-Type", "application/json")]))
+
+      let endpoint = "http://127.0.0.1:" & $server.getPort().int
+      for mode in [emReAct, emStream]:
+        let accepting = server.acceptRequest(respond)
+        let provider = newGeminiProvider(apiKey = "fixture", model = "fixture", baseUrl = endpoint)
+        var cfg = silentConfig()
+        cfg.maxSteps = 1
+        let agent = newAgent("GeminiFixture", provider, config = cfg, executionMode = mode)
+        var calls = 0
+        agent.tools.register Tool(name: "record", schema: %*{"type": "object"},
+          permissions: defaultSafePermissions(),
+          action: proc(args: JsonNode): Future[string] {.async.} =
+            inc calls
+            return "recorded")
+        let outcome = agent.runSync("record")
+        check accepting.finished
+        check outcome.status == rsPartial
+        check outcome.code == RunCodeOutputTruncated
+        check outcome.text == "Partial"
+        check calls == 0
+        let saved = agent.session.entries[^1].message
+        check saved.role == Role.Assistant
+        check saved.finishReason == "MAX_TOKENS"
+        check saved.toolCalls.len == 0
+      check posts == 2
+      check streamPosts == 1
+
 suite "Invariant: durable provider POST registry":
   test "503 with retries + maxPosts=1 yields exactly 1 server POST; reopen same id allows 0":
     var postCount = 0
