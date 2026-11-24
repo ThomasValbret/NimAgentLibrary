@@ -1,4 +1,287 @@
 {
+  "integrationUpdate": {
+  "mainAfter32": "876c8bd904aa7205874b615d2bf0d3f8fba6281e",
+  "tree": "52b96d826de61bfb8cae8b80e4e06ee0e9638b60",
+  "snapshot": "After #32 and source closures, before publishing the complement",
+  "remoteBranches": [
+    {
+      "name": "docs/qa-client-audit",
+      "sha": "3907b0533a396064b7bf504220a1eda6ca637a14",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "docs/v3r1-final-receipt",
+      "sha": "3c1abe172c9a8fc70e63a480b17063cd8ef23d33",
+      "ancestorOfMain": false,
+      "disposition": "historical; patch-equivalent commits in main"
+    },
+    {
+      "name": "feat/a1-goal-resume-ci",
+      "sha": "41d3e0420a3710eace0363593c4f753e6592ddbe",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "feat/a2-editing",
+      "sha": "5bda68cb437a971ffff0976a8a06c4e0022ad281",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "feat/ab-campaign-preflight",
+      "sha": "f704bd717c63483a0b21f3b74de4bb0d8ced1928",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "feat/autonomy-goals-v0",
+      "sha": "02997d172313b85046ab7857a015e73d8e854d42",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "feat/b3-message-composition",
+      "sha": "4ae36d29659078ff4970c3989ec7ca2a2ed7dc6a",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "feat/code-zero-compatible-provider",
+      "sha": "1aff804d19ee6061f70b31253c99c8debdc3803f",
+      "ancestorOfMain": false,
+      "disposition": "Provider retained in generalized form. The complement restores host Q&A choice on the current durable collector. Historical emitter and endpoint remain outside."
+    },
+    {
+      "name": "feat/context-selection-lab",
+      "sha": "a102bc0312b335dbf7be1a7cb7c2822420dfd1e5",
+      "ancestorOfMain": false,
+      "disposition": "Passages, scoped relations, experience cards and optional lab recovered in #11; keep current permission, revision, validity and resume checks. Historical experiments retained separately."
+    },
+    {
+      "name": "feat/evidence-guided-adaptation",
+      "sha": "a94a43e1b684f5487850748623864df368c9d0ed",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "feat/integrated-editing-pilot",
+      "sha": "c17dad675e459a5dd3896f91d1580634beba4ea3",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "feat/observation-corrections",
+      "sha": "d07843c65f05e5360bebdc86a84385f75a291679",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "feat/pilot-rolling-budget",
+      "sha": "24887b4d31fa5a42cebc5dafeda0e389830a980b",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "feat/sdk-coherent-runtime",
+      "sha": "9d06c48dc12ee21634af6110eb1504d9b26d1c3f",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "feat/sdk-simple-api",
+      "sha": "434e9c9736609ab865930eb9e2e92bf24f72fed5",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "feat/sdk-tool-async-meta",
+      "sha": "de886e394684e2f4d2d229f19712e0048504dd05",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "feat/ten-edit-campaign",
+      "sha": "7f697025fa2a1d4211f68031e262c4f9baf57ca4",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "fix/cli-results-model-selection",
+      "sha": "f615556041ea3e0cc6d037e314106749bae9112c",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "fix/sdk-installation-guide",
+      "sha": "1f5aefe9ae4cccd6a2df3a954acef52401c5b1d9",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "integration/a1-convergence",
+      "sha": "a911b02c3edd224a2eef0dbe8946edf75b2df442",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "integration/a2-convergence",
+      "sha": "7d0e392cb87e09ccc7b939383d8f51afb1ae5a53",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "integration/stack-25-31",
+      "sha": "25a13e0141017e8e15449c80bb697915b04335a0",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "legal/private-sdk-interim-20261121",
+      "sha": "01b68ab49e83d47c363b5e35d1ec443417d33aab",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "main",
+      "sha": "876c8bd904aa7205874b615d2bf0d3f8fba6281e",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "postv3/api-chain",
+      "sha": "84b4ae523577b44c759ec6fe01fa2d092c37e0b7",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "postv3/repair-outcome",
+      "sha": "7eb2f89e27cb36a4cb08df029bfdacf6dd74da4a",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "recovery/context-lab-20261117",
+      "sha": "4fac55ab23b1c4605ba8fdbda998738bd3c56254",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "v3r1/integration",
+      "sha": "fa8e05cccb39cd2af9d9d78f0b866cb9a897b622",
+      "ancestorOfMain": false,
+      "disposition": "historical; complete tree identical to squash 4703a835"
+    },
+    {
+      "name": "wave1/integration",
+      "sha": "d7eefaba6bf743c366386b73b35176aa2dcbff0f",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "wave2/integration",
+      "sha": "00c5a183bcabb8f186c8ebfae34ee490e11a373d",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "wave3/integration",
+      "sha": "aa2f48d8b771488e4c931031dad575734a5063cc",
+      "ancestorOfMain": true,
+      "disposition": "integrated by ancestry"
+    },
+    {
+      "name": "wave3/real-usage",
+      "sha": "5a1bdbf3c1b3e21a20839d4921ea35f2f5f7aa29",
+      "ancestorOfMain": false,
+      "disposition": "historical; patch-equivalent commits in main"
+    },
+    {
+      "name": "wave3/usability",
+      "sha": "42285b28a7916a4cd5dc35a810f806bf080d9512",
+      "ancestorOfMain": false,
+      "disposition": "historical; patch-equivalent commits in main"
+    },
+    {
+      "name": "wave3/verification",
+      "sha": "67dbe0da58b09e85ab14327a65a4547e3451178f",
+      "ancestorOfMain": false,
+      "disposition": "historical; patch-equivalent commits in main"
+    }
+  ],
+  "sourcePRs": [
+    {
+      "head": "25a13e0141017e8e15449c80bb697915b04335a0",
+      "merged": "2026-11-24T00:48:21Z",
+      "number": 32,
+      "state": "closed"
+    },
+    {
+      "head": "4ae36d29659078ff4970c3989ec7ca2a2ed7dc6a",
+      "merged": null,
+      "number": 31,
+      "state": "closed"
+    },
+    {
+      "head": "d07843c65f05e5360bebdc86a84385f75a291679",
+      "merged": null,
+      "number": 30,
+      "state": "closed"
+    },
+    {
+      "head": "a94a43e1b684f5487850748623864df368c9d0ed",
+      "merged": null,
+      "number": 29,
+      "state": "closed"
+    },
+    {
+      "head": "7f697025fa2a1d4211f68031e262c4f9baf57ca4",
+      "merged": null,
+      "number": 28,
+      "state": "closed"
+    },
+    {
+      "head": "24887b4d31fa5a42cebc5dafeda0e389830a980b",
+      "merged": null,
+      "number": 27,
+      "state": "closed"
+    },
+    {
+      "head": "c17dad675e459a5dd3896f91d1580634beba4ea3",
+      "merged": null,
+      "number": 26,
+      "state": "closed"
+    },
+    {
+      "head": "f704bd717c63483a0b21f3b74de4bb0d8ced1928",
+      "merged": "2026-11-24T00:48:23Z",
+      "number": 25,
+      "state": "closed"
+    }
+  ],
+  "nimred": {
+    "source": "2cfe042ac1eefcf6dfc1ff74aa7e88e23e8967a1",
+    "recovered": [
+      "6a560a7",
+      "76be4e0"
+    ],
+    "comparedPaths": 19,
+    "identicalBlobAndMode": 16,
+    "different": [
+      "examples/nimred_audit_fixture/README.md",
+      "examples/nimred_audit_fixture/RECETTE.md",
+      "nimagent.nimble"
+    ],
+    "disposition": "Keep newer README and Nimble. Restore the reference precedence, fallback, serialization and threshold clauses in RECETTE.md."
+  },
+  "localCriteria": {
+    "source": "d8fc4b40d7c0d7b04053dbce64368a6244f8995f",
+    "sourceBlob": "0017c8a465a062952a9804f51f8584fe18e9482a",
+    "document": "docs/qa/v3r1_criteria.md",
+    "disposition": "Recovered from the primary clone. Frozen criteria for five capped retry-delay cases. Checker and fixture already present; preserve the historical freeze and independence rules."
+  },
+  "privateArchives": "Preserved in place. No private configuration, exchange, secret or campaign result imported."
+},
   "snapshot": "Before publishing the documentation candidate",
   "remoteBranchCount": 33,
   "openPRCount": 7,

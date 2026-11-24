@@ -201,6 +201,8 @@ profils offline/openai qui retirent le champ fournisseur compilent le namespace
 spécialisé et n’attachent aucun émetteur, sans créer de queue. La recette capacités
 installe et exécute ce cas ainsi que le rattachement actif sous standard.
 
+Le [contrat de télémétrie](qa/manuel_utilisateur_provisoire.md) décrit le réglage de projection Q/R par émetteur et la reprise des lots persistés.
+
 ## Suivi V3-R1
 
 Le [diagnostic V3-R1](qa/v3r1_delivery.md) explique les deux échecs initiaux de
@@ -223,4 +225,4 @@ réparation et un exemple installé figurent dans [Composition et messages](comp
 
 Le consommateur installé exécute une édition vérifiée puis rouvre le stockage
 dans un second processus avec Patch et Hashline. Le correctif B3 est qualifié
-sur `13111f8` au-dessus de B2. [Consommateur exécuté](../tests/accept_composed_editor.nim) · [Qualification](qa/composition-fidelity-ci.json) · [Préparation de la pile](qa/b2_b3_integration.md)
+sur `13111f8` au-dessus de B2. [Consommateur exécuté](../tests/accept_composed_editor.nim) · [Qualification](qa/composition-fidelity-ci.json) · [Intégration de la pile](qa/b2_b3_integration.md)

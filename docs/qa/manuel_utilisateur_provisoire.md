@@ -151,7 +151,21 @@ Fournisseurs CLI disponibles sur `main` : `simulated`, `ollama`, `openai_compati
 - **Télémétrie générique de consommation (`usage_costs`, schéma v2)** :
   - Flags CLI : `--costs-endpoint=<url>`, `--costs-queue-dir=<chemin>`, `--costs-project=<id>`, `--no-costs`, et purge explicite de la file locale durable via `code_zero_cli --drain-costs` (ou sous-commande `drain-costs`).
   - Variables d’environnement : `NIMAGENT_COSTS_INGEST_URL` (ou `NIMAGENT_COSTS_ENDPOINT`), `NIMAGENT_COSTS_WRITE_TOKEN`, `NIMAGENT_COSTS_QUEUE_DIR`, `NIMAGENT_COSTS_PROJECT`, `NIMAGENT_COSTS_RUNNER_ID`, `NIMAGENT_COSTS_SERVER_ID`.
-  - **Règle de sécurité stricte** : le jeton d’écriture passe **uniquement** par `NIMAGENT_COSTS_WRITE_TOKEN` (jamais en argument CLI — tout flag `--costs-token=*` ou `--api-key=*` est refusé avec code `2`). Les extraits de code source et secrets sont expurgés avant écriture disque et envoi HTTP.
+  - **Règle de sécurité stricte** : le jeton d’écriture passe **uniquement** par `NIMAGENT_COSTS_WRITE_TOKEN` (jamais en argument CLI — tout flag `--costs-token=*` ou `--api-key=*` est refusé avec code `2`). Par défaut, la projection `qpExcludeSources` élimine les blocs sources et citations identifiables et filtre les secrets reconnus avant stockage et envoi.
+
+Le réglage SDK est propre à l’émetteur et fixé à sa construction. Pour un lot autorisé à conserver les sources et les citations :
+
+```nim
+import nimagent/runtime/usage_costs
+let emitter = newUsageCostEmitter("audit-42", "private-queue",
+                                  qaProjection = qpKeepSources)
+```
+
+Le pont `attachCodeZeroUsageCostsEmitter` accepte le même argument. Les deux modes traitent les valeurs `prompt` et `response` fournies à l’émetteur. Ils masquent les valeurs des champs JSON `api_key`, `apikey`, `authorization`, `openai_api_key` et `write_token` (casse ignorée), ainsi que les motifs textuels `Authorization: Bearer …` et `sk-…`. Les objets et tableaux sont parcourus récursivement. Les arguments d’outils JSON sous forme de chaîne sont analysés, et un contenu d’arguments illisible est omis. Un secret arbitraire dans du texte libre peut subsister. Les notes Markdown du rapport suivent la projection choisie.
+
+`attemptToJson` projette un événement construit à la main avec le défaut ou l’argument explicite `projection`. Pour une tentative enregistrée, il restitue la paire projetée figée lors de l’enregistrement. `batchToJson` produit le protocole collecteur v2. `batchFromJson(wire, qaProjection = …)` donne le choix pour une réexportation manuelle d’un corps sans métadonnée locale. Le fichier privé du lot identifie la projection. Le drain restitue les champs enregistrés, même dans un nouveau processus. Les anciennes queues sans marqueur utilisent le défaut historique. Un marqueur inconnu laisse le lot en attente avec diagnostic. Seul un ACK durable concordant permet de retirer le lot. Pour changer de projection, créer un émetteur pour un **nouveau lot avec sa propre identité**.
+
+L’historique de session conserve les messages et, pour la normalisation B3, les arguments originaux et effectifs. La capture privée de corps HTTP requiert son propre branchement (`setProviderExchangeCapture`, `ExchangeCaptureStore`, `attachExchangeCapture`) pour les échanges pris en charge. Sa portée exclut la capture générale des en-têtes et de tous les flux SSE. Le mode `demFull` concerne les événements du journal. La projection du collecteur est indépendante de ces deux destinations.
 
 ### 5.4 Mandat (essentiel)
 

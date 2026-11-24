@@ -1,4 +1,12 @@
-# Préparation de la pile #25 à #31
+# Intégration de la pile #25 à #31
+
+## Résultat de l’intégration
+
+La PR [#32](https://github.com/ThomasValbret/NimAgentLibrary/pull/32) a été fusionnée dans `main` par le commit `876c8bd904aa7205874b615d2bf0d3f8fba6281e`. Ses parents sont `651b5ca` et `25a13e0`. Son arbre est celui du candidat qualifié. Les sept têtes sont ancêtres de cette fusion. GitHub attribue le statut fusionné à #25 et #32. Les PR #26–#31 ont été closes avec un lien vers la convergence après contrôle de chaque tête.
+
+Le champ `integrationUpdate` de [l’inventaire](b2_b3_inventory.json) décrit l’état après fusion. Les autres champs et le dossier de préparation ci-dessous conservent leur date de référence. Le complément de télémétrie porte le choix Q/R sur l’émetteur générique, avec les ACK v2 existants. La [recette NimRed](../../examples/nimred_audit_fixture/RECETTE.md) précise la priorité du fichier et les conditions de reprise. Le [document local V3-R1](v3r1_criteria.md) a été récupéré après lecture et comparaison avec la fixture, le vérificateur, les critères de la vague 3 et la recette mémoire. Aucun essai LLM supplémentaire.
+
+## Préparation historique
 
 Le candidat reprend les 69 commits qui séparent `main@651b5caf9e7490005bc9ed8f83983e09fa0d8103` de `#31@4ae36d29659078ff4970c3989ec7ca2a2ed7dc6a`, puis ajoute un commit documentaire. Les 59 premiers commits conduisent à B2. La branche de préparation est `integration/stack-25-31`. Le SHA et l’arbre de son commit documentaire sont consignés dans la description de sa PR pour permettre leur vérification sans référence circulaire.
 
