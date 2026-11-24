@@ -11,10 +11,10 @@
 ## `NIMAGENT_COSTS_WRITE_TOKEN`.
 ##
 ## Includes authorized Q&A exchange projection: redacts secrets and strips identifiable
-## source-document blocks and witness citations before disk write. Pending batches leave
+## source-document blocks and witness citations by default before disk write. Pending batches leave
 ## the queue only after a durable `run_batch` ACK (never `mode=memory`).
 
-import std/[os, json, strutils, times, random, sets]
+import std/[os, json, strutils, times, random, sets, options]
 
 import ../messages
 
@@ -38,6 +38,11 @@ const
   SourceDocExcludedPlaceholder* = "[source document excluded]"
 
 type
+  UsageQaProjection* = enum
+    qpExcludeSources, qpKeepSources
+
+  WireExchange = tuple[prompt, response: string]
+
   UsageCostTransport* = proc(
     url: string,
     headers: seq[(string, string)],
@@ -61,8 +66,11 @@ type
     usage*: TokenUsage
     prompt*: JsonNode
     response*: JsonNode
+    recordedExchange: Option[WireExchange]  ## Immutable collector view after recording.
 
   UsageCostBatch* = object
+    recordedReport: Option[string]
+    projection: UsageQaProjection
     schemaVersion*: string
     projectId*: string
     runId*: string
@@ -75,6 +83,7 @@ type
     batchId*: string         ## local persistence key (= run_id typically)
 
   UsageCostEmitter* = ref object
+    projection: UsageQaProjection
     projectId*: string
     runnerId*: string
     serverId*: string
@@ -97,6 +106,10 @@ type
     lastAckDiagnostic*: string
 
   UsageCostSendResult* = tuple[code: int, body: string, acked: bool, diagnostic: string]
+
+proc qaProjection*(emitter: UsageCostEmitter): UsageQaProjection =
+  ## Fixed at construction for all attempts and the final report.
+  emitter.projection
 
 proc isoUtcNow*(): string =
   let t = now().utc()
@@ -210,6 +223,9 @@ proc redactSecretsInText*(text: string): string =
     if i + 3 <= result.len and result[i] == 's' and result[i+1] == 'k' and result[i+2] == '-':
       cleaned.add("sk-<redacted>")
       i += 3
+      if result.continuesWith("<redacted>", i):
+        i += "<redacted>".len
+        continue
       while i < result.len:
         let c = result[i]
         if (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or
@@ -383,36 +399,43 @@ proc projectExchangeText*(text: string): string =
   collectWitnessesFromText(text, witnesses)
   projectExchangeTextWithWitnesses(text, witnesses)
 
-proc projectExchangeJsonWithWitnesses*(node: JsonNode, witnesses: seq[string]): JsonNode =
+proc projectReport(text: string, projection: UsageQaProjection): string =
+  case projection
+  of qpExcludeSources: projectExchangeText(text)
+  of qpKeepSources: redactSecretsInText(text)
+
+proc projectExchangeJsonWithWitnesses*(node: JsonNode, witnesses: seq[string],
+                                      projection = qpExcludeSources): JsonNode =
   ## Project authorized Q&A before disk write. Omits mixed portions that cannot
   ## be isolated while preserving sibling metadata.
   if node.isNil:
     return newJNull()
   case node.kind
   of JString:
-    result = %projectExchangeTextWithWitnesses(node.getStr(), witnesses)
+    result = if projection == qpKeepSources: %redactSecretsInText(node.getStr())
+             else: %projectExchangeTextWithWitnesses(node.getStr(), witnesses)
   of JArray:
     result = newJArray()
     for item in node:
-      result.add(projectExchangeJsonWithWitnesses(item, witnesses))
+      result.add(projectExchangeJsonWithWitnesses(item, witnesses, projection))
   of JObject:
     result = newJObject()
     for key, val in node.pairs:
       let lower = key.toLowerAscii()
       if lower in ["api_key", "apikey", "authorization", "openai_api_key", "write_token"]:
         result[key] = %"<redacted>"
-      elif isSourceArgKey(key):
+      elif projection == qpExcludeSources and isSourceArgKey(key):
         result[key] = %SourceExcerptPlaceholder
       elif lower == "arguments" and val.kind == JString:
         let raw = val.getStr()
         try:
           let parsed = parseJson(raw)
-          result[key] = %($projectExchangeJsonWithWitnesses(parsed, witnesses))
+          result[key] = %($projectExchangeJsonWithWitnesses(parsed, witnesses, projection))
         except CatchableError:
           # Mixed / unparseable tool args: omit payload, keep key as marker.
           result[key] = %SourceExcerptPlaceholder
       else:
-        result[key] = projectExchangeJsonWithWitnesses(val, witnesses)
+        result[key] = projectExchangeJsonWithWitnesses(val, witnesses, projection)
   else:
     result = node
 
@@ -421,14 +444,15 @@ proc projectExchangeJson*(node: JsonNode): JsonNode =
   collectWitnessesFromJson(node, witnesses)
   projectExchangeJsonWithWitnesses(node, witnesses)
 
-proc projectExchangePair*(prompt, response: JsonNode): tuple[prompt: JsonNode, response: JsonNode] =
+proc projectExchangePair*(prompt, response: JsonNode, projection = qpExcludeSources): tuple[prompt: JsonNode, response: JsonNode] =
   ## Project prompt+response together so witness citations in either side are removed.
   var witnesses: seq[string] = @[]
-  collectWitnessesFromJson(prompt, witnesses)
-  collectWitnessesFromJson(response, witnesses)
+  if projection == qpExcludeSources:
+    collectWitnessesFromJson(prompt, witnesses)
+    collectWitnessesFromJson(response, witnesses)
   result = (
-    projectExchangeJsonWithWitnesses(prompt, witnesses),
-    projectExchangeJsonWithWitnesses(response, witnesses)
+    projectExchangeJsonWithWitnesses(prompt, witnesses, projection),
+    projectExchangeJsonWithWitnesses(response, witnesses, projection)
   )
 
 proc redactSecretsInJson*(node: JsonNode): JsonNode =
@@ -438,7 +462,11 @@ proc redactSecretsInJson*(node: JsonNode): JsonNode =
 proc scrubSecretLines*(text: string): string =
   projectExchangeText(text)
 
-proc attemptToJson*(ev: UsageCostAttemptEvent): JsonNode =
+proc wireExchange(prompt, response: JsonNode): WireExchange =
+  (jsonNodeToText(prompt), jsonNodeToText(response))
+
+proc attemptToJson*(ev: UsageCostAttemptEvent, projection = qpExcludeSources): JsonNode =
+  ## Manual events use projection. Recorded attempts retain their original export view.
   ## Schema v2 wire attempt fields expected by the remote usage-cost collector.
   result = %*{
     "attempt_id": ev.attemptId,
@@ -463,9 +491,11 @@ proc attemptToJson*(ev: UsageCostAttemptEvent): JsonNode =
     result["reasoning_tokens"] = %ev.usage.reasoningTokens
   else:
     result["usage_unknown"] = %true
-  let paired = projectExchangePair(ev.prompt, ev.response)
-  let promptText = projectExchangeText(jsonNodeToText(paired.prompt))
-  let responseText = projectExchangeText(jsonNodeToText(paired.response))
+  let (promptText, responseText) =
+    if ev.recordedExchange.isSome: ev.recordedExchange.get()
+    else:
+      let paired = projectExchangePair(ev.prompt, ev.response, projection)
+      wireExchange(paired.prompt, paired.response)
   if promptText.len > 0:
     result["prompt"] = %promptText
   if responseText.len > 0:
@@ -523,7 +553,7 @@ proc batchToJson*(batch: UsageCostBatch): JsonNode =
   ## Schema v2 `run_batch` payload for the remote usage-cost ingest endpoint.
   var arr = newJArray()
   for a in batch.attempts:
-    arr.add(attemptToJson(a))
+    arr.add(attemptToJson(a, batch.projection))
   result = %*{
     "schema_version": UsageCostsSchemaVersion,
     "project_id": normalizeUsageCostsProjectId(batch.projectId),
@@ -531,13 +561,16 @@ proc batchToJson*(batch: UsageCostBatch): JsonNode =
     "runner": batch.runner,
     "server": batch.server,
     "status": batch.status,
-    "report_markdown": batch.reportMarkdown,
+    "report_markdown": (if batch.recordedReport.isSome: batch.recordedReport.get()
+                        else: projectReport(batch.reportMarkdown, batch.projection)),
     "attempts": arr
   }
   if batch.isolationMarker.len > 0:
     result["isolation_marker"] = %batch.isolationMarker
 
-proc batchFromJson*(node: JsonNode): UsageCostBatch =
+proc batchFromJson*(node: JsonNode, qaProjection = qpExcludeSources): UsageCostBatch =
+  ## Wire data has no policy marker. The caller chooses how subsequent export
+  ## treats its fields. Only the private queue reader restores a frozen export.
   var attempts: seq[UsageCostAttemptEvent] = @[]
   if node.hasKey("attempts") and node["attempts"].kind == JArray:
     for item in node["attempts"]:
@@ -558,6 +591,7 @@ proc batchFromJson*(node: JsonNode): UsageCostBatch =
     elif schemaNode.kind == JFloat: $schemaNode.getFloat().int
     else: UsageCostsSchemaVersion
   result = UsageCostBatch(
+    projection: qaProjection,
     schemaVersion: schemaVersion,
     projectId: normalizeUsageCostsProjectId(node{"project_id"}.getStr(node{"project"}.getStr(""))),
     runId: runId,
@@ -627,7 +661,10 @@ proc persistAttempt*(queueDir: string, ev: UsageCostAttemptEvent) =
 proc persistBatch*(queueDir: string, batch: UsageCostBatch) =
   ensureQueueLayout(queueDir)
   let key = if batch.batchId.len > 0: batch.batchId else: batch.runId
-  let payload = pretty(batchToJson(batch))
+  var local = batchToJson(batch)
+  local["local_qa_projection"] = %($batch.projection)
+  local["batch_id"] = %key
+  let payload = pretty(local)
   writeFile(batchPath(queueDir, key), payload)
   writeFile(pendingBatchPath(queueDir, key), payload)
 
@@ -819,7 +856,17 @@ proc drainUsageCostsQueue*(
       continue
     var batch: UsageCostBatch
     try:
-      batch = batchFromJson(parseFile(path))
+      let local = parseFile(path)
+      batch = batchFromJson(local)
+      if local.hasKey("local_qa_projection"):
+        batch.projection = parseEnum[UsageQaProjection](local["local_qa_projection"].getStr())
+        batch.recordedReport = some(batch.reportMarkdown)
+        # Only our private queue contains already-projected wire strings.
+        for attempt in batch.attempts.mitems:
+          for field in [attempt.prompt, attempt.response]:
+            if field.kind notin {JString, JNull}:
+              raise newException(ValueError, "invalid projected exchange field")
+          attempt.recordedExchange = some(wireExchange(attempt.prompt, attempt.response))
     except CatchableError as e:
       let diag = "invalid_pending_batch: unreadable json (" & e.msg & ")"
       writePendingDiagnostic(queueDir, batchId, diag)
@@ -889,7 +936,8 @@ proc newUsageCostEmitter*(
   timeoutMs: int = 10_000,
   transport: UsageCostTransport = nil,
   batchId: string = "",
-  serverId: string = ""
+  serverId: string = "",
+  qaProjection = qpExcludeSources
 ): UsageCostEmitter =
   let proj =
     if project.strip().len > 0: normalizeUsageCostsProjectId(project)
@@ -905,6 +953,7 @@ proc newUsageCostEmitter*(
   let sid = if serverId.strip().len > 0: serverId.strip() else: defaultUsageCostsServerId()
   let bid = if batchId.strip().len > 0: batchId.strip() else: newUsageCostBatchId(runId)
   result = UsageCostEmitter(
+    projection: qaProjection,
     projectId: proj,
     runnerId: rid,
     serverId: sid,
@@ -951,7 +1000,7 @@ proc recordUsageCostAttempt*(
     elif emitter.currentRole.len > 0: emitter.currentRole
     else: roleForStepId(sid)
   let cid = if customId.len > 0: customId else: emitter.currentCustomId
-  let projected = projectExchangePair(prompt, response)
+  let projected = projectExchangePair(prompt, response, emitter.projection)
   result = UsageCostAttemptEvent(
     attemptId: id,
     occurredAt: isoUtcNow(),
@@ -966,6 +1015,7 @@ proc recordUsageCostAttempt*(
     requestId: providerRequestId,
     customId: cid,
     usage: usage,
+    recordedExchange: some(wireExchange(projected.prompt, projected.response)),
     prompt: projected.prompt,
     response: projected.response
   )
@@ -983,7 +1033,8 @@ proc buildScrubbedUsageCostReportMarkdown*(
   verifiedSteps: seq[string],
   attempts: seq[UsageCostAttemptEvent],
   incomplete: bool,
-  extraNotes: string = ""
+  extraNotes: string = "",
+  qaProjection = qpExcludeSources
 ): string =
   var lines: seq[string] = @[]
   lines.add("# Code Zero recipe report")
@@ -1029,8 +1080,8 @@ proc buildScrubbedUsageCostReportMarkdown*(
       lines.add("")
   if extraNotes.strip().len > 0:
     lines.add("## Notes")
-    lines.add(scrubSecretLines(extraNotes.strip()))
-  result = scrubSecretLines(lines.join("\n"))
+    lines.add(extraNotes.strip())
+  result = projectReport(lines.join("\n"), qaProjection)
 
 proc finalizeUsageCostBatch*(
   emitter: UsageCostEmitter,
@@ -1041,17 +1092,19 @@ proc finalizeUsageCostBatch*(
   if emitter == nil:
     return UsageCostBatch()
   result = UsageCostBatch(
+    projection: emitter.projection,
     schemaVersion: UsageCostsSchemaVersion,
     projectId: emitter.projectId,
     runId: emitter.runId,
     runner: emitter.runnerId,
     server: emitter.serverId,
     status: (if incomplete: "incomplete" else: "complete"),
-    reportMarkdown: scrubSecretLines(reportMarkdown),
+    reportMarkdown: projectReport(reportMarkdown, emitter.projection),
     isolationMarker: "",
     attempts: emitter.attempts,
     batchId: emitter.batchId
   )
+  result.recordedReport = some(result.reportMarkdown)
   persistBatch(emitter.queueDir, result)
   rememberQueueEndpoint(emitter.queueDir, emitter.endpoint)
   emitter.finalized = true

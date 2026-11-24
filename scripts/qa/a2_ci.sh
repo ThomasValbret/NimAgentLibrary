@@ -52,9 +52,18 @@ step benchmark nim c -r -d:nimAllocStats --path:src -o:/work/bench tests/test_ed
 printf '[]\n' >"$NIMBLE_DIR/packages_official.json"
 step install nimble --offline --useSystemNim -y install
 step consumer_dependencies python3 scripts/qa/consumer_dependencies.py /work/source "$receipts/dependencies.json"
+cp tests/accept_usage_projection.nim /work/consumer/
+cp tests/consumers/sdk_capabilities/main.nim /work/consumer/usage_bridge.nim
 cp examples/composition/*.nim tests/test_installed_composition.nim tests/accept_composed_editor.nim tests/accept_behavior_{resume,switch}.nim tests/accept_{corrective,normalized}_lookup.nim /work/consumer/
 cd /work/consumer
 package=("--nimblePath:$NIMBLE_DIR/pkgs2" "-d:nimagentProfile=offline")
+step usage_projection_build nim c "${package[@]}" --listFullPaths:on --processing:filenames accept_usage_projection.nim
+step usage_projection_no_http bash -ec '! grep -E "import: .*/(httpclient|net)\.nim " "$1"' _ "$receipts/usage_projection_build.log"
+step usage_projection_record ./accept_usage_projection record /work/usage-queue
+step usage_projection_drain ./accept_usage_projection drain /work/usage-queue
+for profile in offline openai standard; do
+  step "usage_bridge_$profile" nim c -r "--nimblePath:$NIMBLE_DIR/pkgs2" "-d:nimagentProfile=$profile" usage_bridge.nim
+done
 step b3_installed_lookup nim c -r "${package[@]}" accept_normalized_lookup.nim
 step b3_installed_build nim c "${package[@]}" progressive.nim
 step corrective_editor nim c "${package[@]}" corrective_editor.nim

@@ -4,6 +4,9 @@ import std/[asyncdispatch, asynchttpserver, httpcore, json, os, osproc, strutils
 import ../src/nimagent
 import ../src/nimagent/runtime/journal_sql
 import ../src/nimagent/runtime/errors
+import ../src/nimagent/codezero/[costs_recipe, types]
+import ../src/nimagent/providers/openai_compatible
+import ../src/nimagent/runtime/trace
 import ../src/nimagent/utils/http_compat
 import ../src/nimagent/utils/provider_send_registry
 
@@ -163,6 +166,42 @@ suite "SQL resume boundary vs diagnostic projection":
     check collectProjectedResumeGaps(@[ev]).len == 0
 
 suite "Exchange capture vs transport + console projection":
+  test "usage Q&A projection is independent of private capture and full journal export":
+    let dir = getTempDir() / ("projection-capture-" & $getCurrentProcessId())
+    createDir(dir)
+    defer: removeDir(dir)
+    let journal = newExecutionJournal("exchange")
+    let store = newExchangeCaptureStore()
+    let witness = "document witness 123456789"
+    discard journal.emitEvent(jekRunStarted, runId = "run", message = witness)
+    journal.exportJsonl(dir / "full.jsonl", demFull)
+    check witness in readFile(dir / "full.jsonl")
+    var srv = newAsyncHttpServer()
+    srv.listen(Port(0), "127.0.0.1")
+    defer: srv.close()
+    let provider = newOpenAIProvider("fixture", "fixture",
+      "http://127.0.0.1:" & $int(srv.getPort()))
+    clearProviderExchangeCapture()
+    defer: clearProviderExchangeCapture()
+    for policy in [qpKeepSources, qpExcludeSources]:
+      if policy == qpExcludeSources:
+        journal.attachExchangeCapture(store)
+        setProviderExchangeCapture(proc(id, req, resp: string, code: int,
+            outcome: ExchangeCaptureOutcome) =
+          store.recordExchangeCapture("run", id, req, resp, code))
+      let costs = attachCodeZeroUsageCostsEmitter(provider, CodeZeroTaskConfig(), $policy,
+        queueDir = dir, qaProjection = policy)
+      let served = srv.acceptRequest(proc(req: Request) {.async, gcsafe.} =
+        await req.respond(Http200, """{"choices":[{"message":{"role":"assistant","content":"ok"}}]}"""))
+      discard waitFor provider.generate(@[userMsg("=== FILE: a ===\n" & witness)], nil, false)
+      waitFor served
+      let attempt = attemptToJson(costs.attempts[0])
+      check (witness in attempt["prompt"].getStr) == (policy == qpKeepSources)
+      if policy == qpKeepSources:
+        check journal.exchangeCapture == nil and store.records.len == 0
+      else:
+        check store.records.len == 1 and witness in store.records[0].requestBody
+
   test "503+retry: reservations/POSTs/captures align":
     var store = newExchangeCaptureStore()
     setProviderExchangeCapture(proc(
