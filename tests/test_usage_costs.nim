@@ -561,6 +561,13 @@ block:
     check((q["source"].getStr in attemptToJson(ev)["prompt"].getStr) == (em == complete),
       "concurrent emitter configurations stay isolated")
 
+  let keys = %*{"sk-fixture-aaa": "first", "sk-fixture-bbb": "second", "sk-<redacted>": "third"}
+  for projection in UsageQaProjection:
+    let encoded = attemptToJson(UsageCostAttemptEvent(prompt: keys), projection)["prompt"].getStr
+    let labels = parseJson(encoded)
+    check("sk-fixture" notin encoded and labels.len == 3 and
+      labels["sk-<redacted>"].getStr == "third", "redacting key names preserves all siblings")
+
   # Frozen schema-v2 example predating local projection metadata.
   writeFile(pendingBatchPath(dir, "former"), """{"schema_version":"2","run_id":"former",
     "status":"incomplete","attempts":[{"attempt_id":"old-1","usage_unknown":true,

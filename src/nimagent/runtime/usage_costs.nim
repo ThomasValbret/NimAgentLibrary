@@ -421,21 +421,30 @@ proc projectExchangeJsonWithWitnesses*(node: JsonNode, witnesses: seq[string],
   of JObject:
     result = newJObject()
     for key, val in node.pairs:
+      # Key names can themselves contain a token. Preserve sibling values
+      # when several names redact to the same label.
+      let label = redactSecretsInText(key)
+      var outputKey = label
+      if label != key:
+        var suffix = 0
+        while node.hasKey(outputKey) or result.hasKey(outputKey):
+          inc suffix
+          outputKey = label & "_" & $suffix
       let lower = key.toLowerAscii()
       if lower in ["api_key", "apikey", "authorization", "openai_api_key", "write_token"]:
-        result[key] = %"<redacted>"
+        result[outputKey] = %"<redacted>"
       elif projection == qpExcludeSources and isSourceArgKey(key):
-        result[key] = %SourceExcerptPlaceholder
+        result[outputKey] = %SourceExcerptPlaceholder
       elif lower == "arguments" and val.kind == JString:
         let raw = val.getStr()
         try:
           let parsed = parseJson(raw)
-          result[key] = %($projectExchangeJsonWithWitnesses(parsed, witnesses, projection))
+          result[outputKey] = %($projectExchangeJsonWithWitnesses(parsed, witnesses, projection))
         except CatchableError:
           # Mixed / unparseable tool args: omit payload, keep key as marker.
-          result[key] = %SourceExcerptPlaceholder
+          result[outputKey] = %SourceExcerptPlaceholder
       else:
-        result[key] = projectExchangeJsonWithWitnesses(val, witnesses, projection)
+        result[outputKey] = projectExchangeJsonWithWitnesses(val, witnesses, projection)
   else:
     result = node
 
