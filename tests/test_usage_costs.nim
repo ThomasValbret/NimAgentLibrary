@@ -550,6 +550,42 @@ block:
       foundUnsupported = true
   check(foundUnsupported, "diagnostics mention legacy/broken reason")
 
+block:
+  let dir = makeTempDir("projection")
+  defer: removeDir(dir)
+  let ordinary = newUsageCostEmitter("basic", dir)
+  let complete = newUsageCostEmitter("expanded", dir, qaProjection = qpKeepSources)
+  let q = %*{"source": "Un extrait Unicode à conserver"}
+  for em in [ordinary, complete, ordinary]:
+    let ev = em.recordUsageCostAttempt("fixture", "fixture", "chat", "ok", prompt = q)
+    check((q["source"].getStr in attemptToJson(ev)["prompt"].getStr) == (em == complete),
+      "concurrent emitter configurations stay isolated")
+
+  let keys = %*{"sk-fixture-aaa": "first", "sk-fixture-bbb": "second", "sk-<redacted>": "third"}
+  for projection in UsageQaProjection:
+    let encoded = attemptToJson(UsageCostAttemptEvent(prompt: keys), projection)["prompt"].getStr
+    let labels = parseJson(encoded)
+    check("sk-fixture" notin encoded and labels.len == 3 and
+      labels["sk-<redacted>"].getStr == "third", "redacting key names preserves all siblings")
+
+  # Frozen schema-v2 example predating local projection metadata.
+  writeFile(pendingBatchPath(dir, "former"), """{"schema_version":"2","run_id":"former",
+    "status":"incomplete","attempts":[{"attempt_id":"old-1","usage_unknown":true,
+    "prompt":"[source excerpt excluded]","response":"ordinary"}]}""")
+  let transport: UsageCostTransport = proc(url: string, headers: seq[(string,string)],
+      body: string, timeoutMs: int): tuple[code: int, body: string] =
+    let a = parseJson(body)["attempts"][0]
+    check(a["prompt"].getStr == SourceExcerptPlaceholder and a["response"].getStr == "ordinary",
+      "legacy projected bytes remain available")
+    return (200, durableAckBody("former", @["old-1"]))
+  check(drainUsageCostsQueue(dir, endpoint = "fixture", transport = transport).acked == 1,
+    "unmarked schema-v2 queue accepts durable ACK")
+  writeFile(pendingBatchPath(dir, "invalid"), """{"schema_version":"2","run_id":"invalid",
+    "local_qa_projection":"unknown","attempts":[{"attempt_id":"old-2"}]}""")
+  let invalid = drainUsageCostsQueue(dir, endpoint = "fixture", transport = transport)
+  check(invalid.failed == 1 and invalid.sent == 0 and fileExists(pendingDiagPath(dir, "invalid")),
+    "unknown projection is diagnosed before transport")
+
 # ── 5. Drain CLI empty queue ──────────────────────────────────────────────────
 block:
   let qdir = makeTempDir("drain_cli")

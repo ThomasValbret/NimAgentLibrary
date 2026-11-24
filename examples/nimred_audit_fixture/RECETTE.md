@@ -66,6 +66,10 @@ Objet JSON explicite : `referenceId`, `referenceVersion` (chaînes non vides),
 `adminMfaRequired` (booléen, `false` valide), `logRetentionDaysMin` et
 `backupMaxAgeDays` (entiers ≥ 0), `asOfDate` calendaire exacte `YYYY-MM-DD`.
 
+Un fichier `reference.json` valide a priorité sur le référentiel embarqué. Si le fichier existe mais est invalide, le pilote refuse l’entrée, même avec un référentiel embarqué valide. Le pilote utilise ce dernier uniquement en l’absence du fichier. La sauvegarde et la relecture de la configuration conservent ce référentiel.
+
+À la reprise, modifier un seuil impose de réévaluer le constat concerné, même à `referenceId` et `referenceVersion` identiques. Le cas 5b vérifie qu’une rétention observée de 120 jours passe de conforme à non conforme lorsque le seuil passe de 90 à 180 jours. Les cas 5e1, 5e2 et 9 couvrent le refus du fichier invalide, la priorité, le repli et la sérialisation. [Tests de la recette](../../tests/test_nimred_audit_pilot.nim)
+
 ### Avant `--run` : noter le verdict attendu
 
 Pour chaque contrôle : valeur observée, seuil, emplacement de la preuve, verdict

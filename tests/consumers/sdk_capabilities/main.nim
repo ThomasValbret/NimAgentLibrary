@@ -39,9 +39,10 @@ doAssert coding.experienceDir.len == 0
 doAssert research.selectionPolicy == cspTargetedPassages
 let provider = newOpenAIProvider(apiKey = "", model = "fixture", baseUrl = "http://127.0.0.1:1")
 let queueDir = "costs-" & NimAgentProfile
-let emitter = attachCodeZeroUsageCostsEmitter(provider, coding, "installed-bridge", queueDir = queueDir)
+let emitter = attachCodeZeroUsageCostsEmitter(provider, coding, "installed-bridge", queueDir = queueDir,
+  qaProjection = qpKeepSources)
 when NimAgentWithUsageCosts:
-  doAssert emitter != nil
+  doAssert emitter != nil and emitter.qaProjection == qpKeepSources
   doAssert usageCostsEmitterFromProvider(provider) == emitter
 else:
   doAssert emitter == nil

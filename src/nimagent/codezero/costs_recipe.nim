@@ -24,7 +24,8 @@ proc attachCodeZeroUsageCostsEmitter*(
   transport: UsageCostTransport = nil,
   endpoint: string = "",
   queueDir: string = "",
-  project: string = ""
+  project: string = "",
+  qaProjection = qpExcludeSources
 ): UsageCostEmitter =
   ## Creates a disk-backed usage-cost emitter under the mandate `runDir` (or custom
   ## `queueDir`) and binds it to an OpenAI-compatible provider when applicable.
@@ -50,6 +51,7 @@ proc attachCodeZeroUsageCostsEmitter*(
       runnerId = DefaultUsageCostsRunnerId,
       scenario = scenario,
       endpoint = endpoint,
+      qaProjection = qaProjection,
       transport = transport
     )
     oai.usageCosts = emitter
@@ -100,6 +102,7 @@ proc finalizeCodeZeroUsageCosts*(
     verifiedSteps = verified,
     attempts = emitter.attempts,
     incomplete = incomplete,
+    qaProjection = emitter.qaProjection,
     extraNotes =
       "checkpoint=" & checkpointPath &
       " runDir=" & cfg.mandate.runDir
