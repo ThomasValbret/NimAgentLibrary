@@ -41,6 +41,7 @@ task test, "Run all unit and integration tests":
     "test_agent",
     "test_react",
     "test_adaptation",
+    "test_runtime_composition",
     "test_normalization",
     "test_tool_qualification",
     "test_run_result",
