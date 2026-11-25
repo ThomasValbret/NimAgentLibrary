@@ -6,6 +6,11 @@ active les extensions sur l’agent de son choix. Le consommateur exécutable
 [progressive.nim](../examples/composition/progressive.nim) configure une
 seule instance par étapes, y compris une stratégie Hashline imposée.
 
+Organisation du travail, transmission progressive, forme du résultat et
+observation sont des dimensions séparées : voir
+[runtime_composition.md](runtime_composition.md). `onChunk` et `observe` ne
+remplacent pas `executionMode`.
+
 ## Décision d’architecture
 
 Les adaptateurs décodent le protocole dans le type `Message` existant (N1).
