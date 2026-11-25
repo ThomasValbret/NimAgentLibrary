@@ -148,7 +148,15 @@ suite "Evidence-guided behavior":
     let (agent,p) = setup(@[], proc(): string = "never")
     agent.configureBehavior(reactive, task)
     check (waitFor agent.runDirectResult("lookup")).code == "incompatible_behavior_mode"
-    check (waitFor agent.runPlanAndExecuteResult("lookup")).code == "incompatible_behavior_mode"
+    check p.index == 0
+    # Plan-and-execute now shares adaptation after planning (complete turns).
+    let (planAgent, planProv) = setup(
+      @[assistantMsg("1. use observe"), call("observe", "{}"), assistantMsg("done")],
+      proc(): string = "seen")
+    planAgent.configureBehavior(reactive, task)
+    let planned = waitFor planAgent.runPlanAndExecuteResult("lookup")
+    check planned.code != "incompatible_behavior_mode"
+    check planProv.index >= 1
     agent.behavior = nil # Equivalent to an unattached callback after restart.
     check (waitFor agent.runReActLoopResult("lookup",@[],false,nil)).code == "behavior_reattach_required"
     check p.index == 0

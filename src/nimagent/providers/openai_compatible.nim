@@ -496,15 +496,6 @@ method generateStream*(
       await onChunk(textDelta)
 
   let streamRegistry = if opts.sendRegistry != nil: opts.sendRegistry else: provider.sendRegistry
-  if streamRegistry != nil:
-    let streamSendId = newProviderSendId("oai_sse")
-    let reserved = tryReservePost(streamRegistry, streamSendId)
-    if reserved != psrReservedNew:
-      var err = newException(ProviderSendExhaustedError,
-        "Provider send registry refused SSE POST (" & $reserved & ").")
-      err.sendId = streamSendId
-      raise err
-
   let promptNode =
     if body.hasKey("messages"): body["messages"]
     else: newJNull()
@@ -515,7 +506,9 @@ method generateStream*(
       $body,
       onData = handleEvent,
       headers = headers,
-      timeoutMs = max(opts.timeoutMs, 120_000)
+      timeoutMs = max(opts.timeoutMs, 120_000),
+      sendRegistry = streamRegistry,
+      sendId = newProviderSendId("oai_sse")
     )
 
     if not response.is2xx:

@@ -340,12 +340,15 @@ method generateStream*(
     if deltaText.len > 0 and onChunk != nil:
       await onChunk(deltaText)
 
+  let streamRegistry = if opts.sendRegistry != nil: opts.sendRegistry else: provider.sendRegistry
   let response = await client.postSseStream(
     apiUrl,
     $body,
     onData = handleEvent,
     headers = provider.anthropicHeaders(),
-    timeoutMs = max(opts.timeoutMs, 120_000)
+    timeoutMs = max(opts.timeoutMs, 120_000),
+    sendRegistry = streamRegistry,
+    sendId = newProviderSendId("anth_sse")
   )
 
   if not response.is2xx:

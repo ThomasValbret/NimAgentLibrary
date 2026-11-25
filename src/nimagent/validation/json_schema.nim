@@ -253,4 +253,17 @@ proc schemaForType*[T](): JsonNode =
       "additionalProperties": false
     }
   else:
-    %*{"type": "string"}
+    ## Explicit unsupported marker — never silently coerce to string.
+    %*{
+      "type": "string",
+      "x-nimagent-unsupported": true,
+      "description": "unsupported Nim type for schemaForType"
+    }
+
+proc schemaIsUnsupported*(schema: JsonNode): bool =
+  schema != nil and schema.kind == JObject and schema{"x-nimagent-unsupported"}.getBool(false)
+
+proc raiseIfUnsupportedSchema*(schema: JsonNode) =
+  if schemaIsUnsupported(schema):
+    raise newException(ValueError,
+      "schemaForType does not support this Nim type; use a scalar, enum, Option, seq, object or JsonNode")

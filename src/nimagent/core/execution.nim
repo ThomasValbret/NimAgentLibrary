@@ -43,7 +43,32 @@ when NimAgentWithRag:
 when NimAgentWithSkills:
   import ../skills/skill_manager
 
-export ExecutionMode, parseExecutionMode
+export ExecutionMode, ContentTransmission, ResultForm, parseExecutionMode
+
+proc workOrganization*(mode: ExecutionMode): ExecutionMode =
+  ## Maps compatibility aliases to the work-organization dimension.
+  case mode
+  of emStream, emStructured: emReAct
+  else: mode
+
+proc resolveRunDimensions*(
+  mode: ExecutionMode,
+  onChunk: StreamCallback = nil,
+  forceJson = false
+): tuple[organization: ExecutionMode, transmission: ContentTransmission, form: ResultForm, streaming: bool] =
+  ## Separates work organization, content transmission and result form.
+  ## `onChunk` selects progressive transmission without replacing organization.
+  let org = workOrganization(mode)
+  let progressive = onChunk != nil or mode == emStream
+  let form = if forceJson or mode == emStructured: rfStructured else: rfText
+  (org, (if progressive: ctProgressive else: ctComplete), form, progressive)
+
+proc observe*(agent: Agent, listener: JournalListener) =
+  ## Best-effort presentation observer. Listener errors never repeat effects.
+  ## Closing the subscription does not cancel the run; use runtime cancellation.
+  if agent == nil or agent.journal == nil or listener == nil:
+    raise newException(ValueError, "observe requires an agent with a journal and a non-nil listener")
+  agent.journal.addListener(listener)
 
 type
   ToolDispatchResult* = object
@@ -800,20 +825,45 @@ proc finalizeRunResult(
 
 # ── 1. Direct Single-Shot Execution (`emDirect`) ──
 
-proc behaviorGate(agent: Agent, supported: bool, runId = "run_0"): Option[RunResult] =
+proc presentationAllowed(org: ExecutionMode): bool =
+  org in {emReAct, emDirect, emPlanAndExecute}
+
+proc normalizationAllowed(org: ExecutionMode): bool =
+  ## Normalization runs on complete structured calls after assembly.
+  org in {emReAct, emPlanAndExecute}
+
+proc behaviorAllowed(org: ExecutionMode): bool =
+  ## Adaptation observes complete turns; Direct has no tool loop to adapt.
+  org in {emReAct, emPlanAndExecute}
+
+proc behaviorGate(
+  agent: Agent,
+  organization: ExecutionMode,
+  streaming = false,
+  runId = "run_0"
+): Option[RunResult] =
+  ## Capability gate by work organization. Progressive transmission alone does
+  ## not disable presentation, normalization or adaptation: those act after the
+  ## turn is assembled. Direct still refuses adaptation (no tool loop).
+  discard streaming
+  let org = workOrganization(organization)
   let expected = agent.session.getFact("_nimagent.presentation")
   if expected.len > 0 and (agent.presentation == nil or agent.presentation.digest != expected):
     return some(suspendedRun("presentation_reattach_required", "Reattach the host presentation", runId))
   if agent.normalizeArguments == nil and agent.session.getFact("_nimagent.normalization") notin ["","off"]:
     return some(suspendedRun("normalization_reattach_required", "Reattach the host normalization registry", runId))
-  if (agent.normalizeArguments != nil or agent.presentation != nil) and not supported:
-    return some(blockedRun(runId=runId,code="incompatible_module_mode",message="Module requires non-streaming ReAct"))
+  if agent.presentation != nil and not presentationAllowed(org):
+    return some(blockedRun(runId=runId,code="incompatible_module_mode",
+      message="Presentation is not available for this work organization"))
+  if agent.normalizeArguments != nil and not normalizationAllowed(org):
+    return some(blockedRun(runId=runId,code="incompatible_module_mode",
+      message="Normalization requires a tool-calling organization (ReAct or plan-and-execute)"))
   if agent.behavior == nil:
     if agent.session.getFact(BehaviorFact).len > 0:
       return some(suspendedRun("behavior_reattach_required", "Reattach the host behavior policy", runId))
-  elif not supported:
+  elif not behaviorAllowed(org):
     return some(blockedRun(runId = runId, code = "incompatible_behavior_mode",
-      message = "This behavior policy is qualified for non-streaming ReAct"))
+      message = "This behavior policy requires ReAct or plan-and-execute"))
   elif agent.journal.indeterminateActions.len > 0:
     return some(suspendedRun("tool_outcome_unknown", "Reconcile the existing action before inference", runId))
   none(RunResult)
@@ -833,11 +883,13 @@ proc runDirectResult*(
   requestOptions: GenerationOptions = defaultGenerationOptions(),
   forceJsonOverride: bool = false,
   hasRequestOptions: bool = false,
-  sessionOwner: string = ""
+  sessionOwner: string = "",
+  streaming: bool = false,
+  onChunk: StreamCallback = nil
 ): Future[RunResult] {.async.} =
   ## Typed single-pass LLM inference without tool looping.
   var runUsage = TokenUsage()
-  let gate = behaviorGate(agent, false)
+  let gate = behaviorGate(agent, emDirect, streaming = streaming)
   if gate.isSome: return gate.get
   let acquiredHere = sessionOwner.len == 0
   var lockOwner = sessionOwner
@@ -881,7 +933,11 @@ proc runDirectResult*(
       kind = jekRunStarted,
       runId = runId,
       message = prompt,
-      attributes = %*{"mode": "emDirect", "model": agent.config.model}
+      attributes = %*{
+        "mode": "emDirect",
+        "model": agent.config.model,
+        "transmission": (if streaming: "progressive" else: "complete")
+      }
     )
 
   let (ragPrompt, ragIds, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt)
@@ -901,6 +957,13 @@ proc runDirectResult*(
       manifestId = built.manifest.manifestId
     )
     return finalizeRunResult(agent, sus, runStartMs, 1)
+
+  if agent.presentation != nil and agent.journal != nil:
+    discard agent.journal.emitEvent(jekPolicyDecision, runId = runId, attributes = %*{
+      "presentationDigest": agent.presentation.digest,
+      "phase": "direct",
+      "fragments": agent.presentation.manifest(@[], skillNames)
+    })
 
   if agent.hooks.beforeInference != nil:
     let shouldContinue = await agent.hooks.beforeInference(agent, built.messages)
@@ -922,18 +985,28 @@ proc runDirectResult*(
       manifestId = built.manifest.manifestId,
       message = "Direct inference step 1",
       attributes = %*{"messageContentBytes":messageContentBytes(built.messages),
-        "estimatedPromptTokens":built.manifest.estimatedPromptTokens,"schemaBytes": (if preparedToolsSchema == nil: 0 else: ($preparedToolsSchema).len)}
+        "estimatedPromptTokens":built.manifest.estimatedPromptTokens,"schemaBytes": (if preparedToolsSchema == nil: 0 else: ($preparedToolsSchema).len),
+        "transmission": (if streaming: "progressive" else: "complete")}
     )
 
   var response: Message
   try:
     agent.reserveInference()
-    response = await agent.provider.generate(
-      built.messages,
-      toolsSchema = preparedToolsSchema,
-      forceJson = forceJson,
-      requestOptions = reqOpts
-    )
+    if streaming:
+      response = await agent.provider.generateStream(
+        built.messages,
+        onChunk = onChunk,
+        toolsSchema = preparedToolsSchema,
+        forceJson = forceJson,
+        requestOptions = reqOpts
+      )
+    else:
+      response = await agent.provider.generate(
+        built.messages,
+        toolsSchema = preparedToolsSchema,
+        forceJson = forceJson,
+        requestOptions = reqOpts
+      )
     agent.totalUsage += response.usage
     runUsage += response.usage
   except StorageError:
@@ -1059,7 +1132,7 @@ proc runReActLoopResult*(
   sessionOwner: string = ""
 ): Future[RunResult] {.async.} =
   var runUsage = priorUsage
-  let gate = behaviorGate(agent, not streaming and not forceJsonOverride)
+  let gate = behaviorGate(agent, emReAct, streaming = streaming)
   if gate.isSome: return gate.get
   let acquiredHere = sessionOwner.len == 0
   var lockOwner = sessionOwner
@@ -1104,7 +1177,13 @@ proc runReActLoopResult*(
       kind = jekRunStarted,
       runId = runId,
       message = prompt,
-      attributes = %*{"mode": (if streaming: "emStream" else: "emReAct"), "model": agent.config.model}
+      attributes = %*{
+        "mode": "emReAct",
+        "model": agent.config.model,
+        "transmission": (if streaming: "progressive" else: "complete"),
+        "form": (if forceJson: "structured" else: "text"),
+        "legacyAlias": (if streaming: "emStream" else: "")
+      }
     )
 
   let (ragPrompt, ragIds, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt)
@@ -1407,11 +1486,14 @@ proc runPlanAndExecuteResult*(
   requestOptions: GenerationOptions = defaultGenerationOptions(),
   forceJsonOverride: bool = false,
   hasRequestOptions: bool = false,
-  sessionOwner: string = ""
+  sessionOwner: string = "",
+  streaming: bool = false,
+  onChunk: StreamCallback = nil
 ): Future[RunResult] {.async.} =
   ## Two-phase execution with a shared `runId`. Truncated/failed planning skips ReAct.
+  ## Planning stays a complete turn; progressive transmission applies to execution only.
   var runUsage = TokenUsage()
-  let gate = behaviorGate(agent, false)
+  let gate = behaviorGate(agent, emPlanAndExecute, streaming = streaming)
   if gate.isSome: return gate.get
   let acquiredHere = sessionOwner.len == 0
   var lockOwner = sessionOwner
@@ -1445,7 +1527,12 @@ proc runPlanAndExecuteResult*(
       kind = jekRunStarted,
       runId = runId,
       message = prompt,
-      attributes = %*{"mode": "emPlanAndExecute", "model": agent.config.model}
+      attributes = %*{
+        "mode": "emPlanAndExecute",
+        "model": agent.config.model,
+        "transmission": (if streaming: "progressive" else: "complete"),
+        "phase": "planning"
+      }
     )
 
   var availableTools: seq[string] = @[]
@@ -1466,8 +1553,20 @@ proc runPlanAndExecuteResult*(
 
   var planText = ""
   var planMsg: Message
+  let planInfId = if agent.journal != nil: agent.journal.newActionId("plan") else: "plan_1"
+  let planStartMs = nowUnixMs()
+  if agent.journal != nil:
+    discard agent.journal.emitEvent(
+      kind = jekInferenceStarted,
+      runId = runId,
+      actionId = planInfId,
+      message = "Plan-and-execute planning phase",
+      attributes = %*{"phase": "planning", "expectsTools": false}
+    )
   try:
     agent.reserveInference()
+    # Planning is always a complete turn: no tools, no missing-action adaptation,
+    # and no structured final-result schema.
     planMsg = await agent.provider.generate(
       planningContext, toolsSchema = nil, forceJson = false, requestOptions = planOpts)
     agent.totalUsage += planMsg.usage
@@ -1475,11 +1574,19 @@ proc runPlanAndExecuteResult*(
     planText = planMsg.content.strip()
     if agent.journal != nil:
       discard agent.journal.emitEvent(
+        kind = jekInferenceCompleted,
+        runId = runId,
+        actionId = planInfId,
+        durationMs = max(0'i64, nowUnixMs() - planStartMs),
+        usage = planMsg.usage,
+        attributes = %*{"phase": "planning", "finishReason": planMsg.finishReason}
+      )
+      discard agent.journal.emitEvent(
         kind = jekPlanGenerated,
         runId = runId,
         usage = planMsg.usage,
         message = planText,
-        attributes = %*{"finishReason": planMsg.finishReason}
+        attributes = %*{"finishReason": planMsg.finishReason, "phase": "planning"}
       )
   except StorageError:
     raise
@@ -1520,9 +1627,10 @@ proc runPlanAndExecuteResult*(
       prompt
 
   # ReAct continues under the same runId; planning already consumed one provider send.
+  # Progressive fragments apply only to the execution phase.
   return await runReActLoopResult(
     agent, guidedPrompt, images,
-    streaming = false, onChunk = nil,
+    streaming = streaming, onChunk = onChunk,
     existingRunId = runId,
     priorUsage = runUsage,
     priorProviderSends = 1,
@@ -1572,32 +1680,33 @@ proc executeResult*(
   let eventsBefore = if agent.journal != nil: agent.journal.events.len else: 0
   let reqOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                 else: makeAgentRequestOptions(agent)
+  let dims = resolveRunDimensions(mode, onChunk, forceJson = forceJsonOverride)
   try:
-    case mode
+    case dims.organization
     of emReAct:
       return await runReActLoopResult(
-        agent, prompt, images, streaming = false, onChunk = nil,
-        requestOptions = reqOpts, forceJsonOverride = forceJsonOverride,
+        agent, prompt, images,
+        streaming = dims.streaming, onChunk = onChunk,
+        requestOptions = reqOpts,
+        forceJsonOverride = (forceJsonOverride or dims.form == rfStructured),
         hasRequestOptions = true, sessionOwner = lockOwner)
     of emDirect:
       return await runDirectResult(
         agent, prompt, images, requestOptions = reqOpts,
         forceJsonOverride = forceJsonOverride, hasRequestOptions = true,
-        sessionOwner = lockOwner)
+        sessionOwner = lockOwner, streaming = dims.streaming, onChunk = onChunk)
     of emPlanAndExecute:
       return await runPlanAndExecuteResult(
         agent, prompt, images, requestOptions = reqOpts,
         forceJsonOverride = forceJsonOverride, hasRequestOptions = true,
-        sessionOwner = lockOwner)
-    of emStream:
+        sessionOwner = lockOwner, streaming = dims.streaming, onChunk = onChunk)
+    of emStream, emStructured:
+      # Unreachable after workOrganization; kept for exhaustiveness.
       return await runReActLoopResult(
-        agent, prompt, images, streaming = true, onChunk = onChunk,
-        requestOptions = reqOpts, forceJsonOverride = forceJsonOverride,
-        hasRequestOptions = true, sessionOwner = lockOwner)
-    of emStructured:
-      return await runReActLoopResult(
-        agent, prompt, images, streaming = false, onChunk = nil,
-        requestOptions = reqOpts, forceJsonOverride = true,
+        agent, prompt, images,
+        streaming = dims.streaming, onChunk = onChunk,
+        requestOptions = reqOpts,
+        forceJsonOverride = (forceJsonOverride or dims.form == rfStructured),
         hasRequestOptions = true, sessionOwner = lockOwner)
   except ProviderSendExhaustedError, RunCancelledError, ToolOutcomeUnknownError, ToolCallBudgetExhaustedError:
     let e = getCurrentException()
@@ -1656,10 +1765,10 @@ proc runResult*(
   images: seq[string] = @[],
   onChunk: StreamCallback = nil
 ): Future[RunResult] {.async.} =
-  ## Typed execution entry point using `agent.executionMode` (or stream when `onChunk` is set).
-  if onChunk != nil:
-    return await executeResult(agent, prompt, emStream, images, onChunk)
-  return await executeResult(agent, prompt, agent.executionMode, images, nil)
+  ## Typed entry point. Keeps `agent.executionMode` as work organization.
+  ## A non-nil `onChunk` selects progressive transmission without replacing PlanAndExecute
+  ## or Direct with ReAct. Legacy `emStream` still means ReAct + progressive.
+  return await executeResult(agent, prompt, agent.executionMode, images, onChunk)
 
 proc runSync*(
   agent: Agent,
@@ -1684,7 +1793,7 @@ proc runStream*(
   onChunk: StreamCallback,
   images: seq[string] = @[]
 ): Future[string] {.async.} =
-  ## Executes a complete ReAct cycle while streaming incremental text tokens to `onChunk`.
+  ## Legacy entry: ReAct with progressive transmission (historical `emStream` contract).
   let r = await runReActLoopResult(agent, prompt, images, streaming = true, onChunk = onChunk)
   return runResultToLegacyString(r)
 
@@ -1746,6 +1855,7 @@ proc runStructured*[T](
   ## validates the resulting JSON against the schema, and deserializes it into `T`.
   ## Truncated provider output is rejected even when the bytes form valid JSON.
   let targetSchema = schemaForType[T]()
+  raiseIfUnsupportedSchema(targetSchema)
   proc stepImpl(): Future[T] {.async.} =
     let rawReply = await runStructuredRaw(agent, prompt, targetSchema, images)
     return parseStructuredReply[T](rawReply, targetSchema)
