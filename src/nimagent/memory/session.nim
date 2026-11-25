@@ -10,6 +10,7 @@
 
 import std/[tables, sets, options, json, strutils, times, locks]
 import ../messages
+import ../utils/usage_json
 import ../storage/backend
 import ../utils/provider_send_registry
 
@@ -106,20 +107,13 @@ proc messageToJson*(m: Message): JsonNode =
     "content": m.content,
     "toolCallId": m.toolCallId,
     "toolName": m.toolName,
-    "usage": {
-      "promptTokens": m.usage.promptTokens,
-      "completionTokens": m.usage.completionTokens,
-      "totalTokens": m.usage.totalTokens
-    }
+    "usage": storedUsage(m.usage)
   }
   if m.protocol.len > 0: result["protocol"] = %m.protocol
   if m.parts.len > 0:
     result["parts"] = newJArray()
     for part in m.parts: result["parts"].add(%*[ord(part.kind),part.offset,part.length])
   if m.finishReason.len > 0: result["finishReason"] = %m.finishReason
-  if m.usage.isReported: result["usage"]["isReported"] = %true
-  if m.usage.cacheTokens != 0: result["usage"]["cacheTokens"] = %m.usage.cacheTokens
-  if m.usage.reasoningTokens != 0: result["usage"]["reasoningTokens"] = %m.usage.reasoningTokens
   if m.images.len > 0:
     result["images"] = %m.images
   var jTc = newJArray()
@@ -143,16 +137,7 @@ proc messageFromJson*(node: JsonNode): Message =
     finishReason: node{"finishReason"}.getStr,
     toolName: node{"toolName"}.getStr("")
   )
-  if node.hasKey("usage") and node["usage"].kind == JObject:
-    let u = node["usage"]
-    result.usage = TokenUsage(
-      promptTokens: u{"promptTokens"}.getInt(0),
-      completionTokens: u{"completionTokens"}.getInt(0),
-      isReported: u{"isReported"}.getBool,
-      cacheTokens: u{"cacheTokens"}.getInt,
-      reasoningTokens: u{"reasoningTokens"}.getInt,
-      totalTokens: u{"totalTokens"}.getInt(0)
-    )
+  result.usage = readStoredUsage(node{"usage"})
   if node.hasKey("images") and node["images"].kind == JArray:
     for img in node["images"]:
       result.images.add(img.getStr())
@@ -217,7 +202,7 @@ proc summaryToJson*(s: SummaryRecord): JsonNode =
       "revision": sr.revision,
       "fragmentId": sr.fragmentId
     })
-  %*{
+  result = %*{
     "summaryId": s.summaryId,
     "version": s.version,
     "content": s.content,
@@ -233,6 +218,9 @@ proc summaryToJson*(s: SummaryRecord): JsonNode =
     },
     "createdAtMs": s.createdAtMs
   }
+
+  if s.usage.counterPresence.isSome:
+    result["usage"] = storedUsage(s.usage)
 
 proc summaryFromJson*(node: JsonNode): SummaryRecord =
   var covMsgs: seq[string] = @[]
@@ -252,14 +240,7 @@ proc summaryFromJson*(node: JsonNode): SummaryRecord =
           revision: x{"revision"}.getStr(""),
           fragmentId: x{"fragmentId"}.getStr("")
         ))
-  var usage = TokenUsage()
-  if node.hasKey("usage") and node["usage"].kind == JObject:
-    let u = node["usage"]
-    usage = TokenUsage(
-      promptTokens: u{"promptTokens"}.getInt(0),
-      completionTokens: u{"completionTokens"}.getInt(0),
-      totalTokens: u{"totalTokens"}.getInt(0)
-    )
+  let usage = readStoredUsage(node{"usage"})
   SummaryRecord(
     summaryId: node{"summaryId"}.getStr(""),
     version: node{"version"}.getInt(1),

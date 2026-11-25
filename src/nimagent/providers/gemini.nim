@@ -145,12 +145,23 @@ proc buildGeminiRequestBody*(
     result["tools"] = %*[{"functionDeclarations": funcDecls}]
 
 proc parseGeminiUsage*(jsonResp: JsonNode): TokenUsage =
-  if jsonResp.kind == JObject and jsonResp.hasKey("usageMetadata") and jsonResp["usageMetadata"].kind == JObject:
-    let u = jsonResp["usageMetadata"]
-    let pTok = u{"promptTokenCount"}.getInt(0)
-    let cTok = u{"candidatesTokenCount"}.getInt(0)
-    let tTok = u{"totalTokenCount"}.getInt(pTok + cTok)
-    return TokenUsage(promptTokens: pTok, completionTokens: cTok, totalTokens: tTok)
+  let metadata = jsonResp{"usageMetadata"}
+  if metadata == nil or metadata.kind != JObject:
+    return
+  var present: set[UsageCounter]
+  template readCount(key: string, counter: UsageCounter, field: untyped) =
+    let value = metadata{key}
+    if value != nil and value.kind == JInt and value.getBiggestInt in 0'i64 .. int.high.int64:
+      result.field = value.getInt
+      present.incl(counter)
+  readCount("promptTokenCount", ucInput, promptTokens)
+  readCount("candidatesTokenCount", ucOutput, completionTokens)
+  readCount("totalTokenCount", ucTotal, totalTokens)
+  readCount("cachedContentTokenCount", ucCache, cacheTokens)
+  readCount("thoughtsTokenCount", ucReasoning, reasoningTokens)
+  if present != {}:
+    result.isReported = true
+    result.counterPresence = some(present)
 
 proc parseGeminiResponse*(jsonResp: JsonNode, toolIndexOffset: int = 0): Message =
   result = Message(
@@ -258,7 +269,8 @@ method generateStream*(
     let partial = parseGeminiResponse(parseJson(dataPayload), toolIndexOffset = accTools.len)
     if partial.finishReason.len > 0:
       finishReason = partial.finishReason
-    if partial.usage.totalTokens > 0:
+    # Usage metadata describes this request cumulatively, including a reported zero.
+    if partial.usage.isReported:
       accUsage = partial.usage
     if partial.content.len > 0:
       accContent.add(partial.content)

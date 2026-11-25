@@ -5,6 +5,7 @@ import ./core/[runtime, run_result]
 import ./providers/base
 import ./context/task_assembler
 import ./runtime/errors
+import ./messages
 import ./utils/digest
 export selection, correction
 
@@ -266,7 +267,7 @@ proc experience*(agent: Agent, runId, sourceSha, taskId: string): JsonNode =
         row["family"] = %($d.family)
         row["reaction"] = %($d.correction)
     if event.kind == jekInferenceCompleted:
-      row["tokens"] = if event.usage.isReported: %event.usage.totalTokens else: newJNull()
+      row["tokens"] = if event.usage.hasCounter(ucTotal): %event.usage.totalTokens else: newJNull()
       row["cacheTokens"] = if event.usage.cacheTokens > 0: %event.usage.cacheTokens else: newJNull()
     events.add(row)
   %*{"version":1,"sourceSha":sourceSha,"session":agent.session.sessionId,"taskId":taskId,

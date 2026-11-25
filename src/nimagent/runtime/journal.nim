@@ -27,6 +27,7 @@
 import std/[tables, json, strutils, os]
 export tables
 import ../messages
+import ../utils/usage_json
 import ../storage/backend
 import ./errors
 
@@ -249,6 +250,7 @@ proc usageToDiagnosticJson(usage: TokenUsage): JsonNode =
     "completionTokens": usage.completionTokens,
     "totalTokens": usage.totalTokens
   }
+  storeCounterPresence(result, usage)
   if usage.isReported:
     result["isReported"] = %true
     if usage.cacheTokens > 0:
@@ -345,17 +347,7 @@ proc parseEventKind*(s: string): JournalEventKind =
   return jekRunStarted
 
 proc eventFromJson*(node: JsonNode): JournalEvent =
-  var usage = TokenUsage()
-  if node.hasKey("usage") and node["usage"].kind == JObject:
-    let u = node["usage"]
-    usage = TokenUsage(
-      promptTokens: u{"promptTokens"}.getInt(0),
-      completionTokens: u{"completionTokens"}.getInt(0),
-      totalTokens: u{"totalTokens"}.getInt(0),
-      isReported: u{"isReported"}.getBool(),
-      cacheTokens: u{"cacheTokens"}.getInt(),
-      reasoningTokens: u{"reasoningTokens"}.getInt()
-    )
+  let usage = readStoredUsage(node{"usage"})
   let rawKind =
     if node.hasKey("kind") and node["kind"].kind == JString: node["kind"].getStr("jekRunStarted")
     else: node{"name"}.getStr("jekRunStarted")

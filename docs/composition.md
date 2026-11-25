@@ -111,6 +111,23 @@ positions d’origine. Les appels tronqués et leurs références sont retirés
 avant la sauvegarde. Les sessions historiques dépourvues de blocs ordonnés
 continuent à utiliser la représentation historique de leur fournisseur.
 
+### Compteurs Gemini
+
+En JSON et en SSE, `result.usage.hasCounter(ucInput)` indique par exemple
+si le nombre de tokens d’entrée est connu. Un total seul reste accessible
+via `ucTotal`. Les entiers des champs absents gardent leur valeur par défaut.
+`tokenUsageToCostsJson(result.usage)` exporte les seuls compteurs disponibles,
+y compris les zéros explicites. Sans mesure, il rend `null`.
+
+Les événements SSE d’une requête sont des relevés cumulatifs. Le dernier
+relevé contenant au moins un compteur valide fait foi, y compris lorsqu’il
+est limité au total. Un événement sans compteur laisse le relevé précédent
+intact. Entre inférences, le runtime additionne les mesures reçues ; pour
+les relevés détaillés, il expose dans l’export la répartition commune aux
+mesures additionnées. Une inférence sans mesure ne contribue pas au coût
+observé. Les anciennes sessions et les adaptateurs à indicateur global
+conservent leur convention historique.
+
 ### Étendue des points d’extension
 
 `putRule` ajoute ou remplace une enveloppe littérale par son identifiant.

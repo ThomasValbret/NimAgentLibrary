@@ -1,0 +1,684 @@
+{
+  "sourceSha": "f9d1a2726e28c2604976abc4d580d5fc4ae88050",
+  "baseSha": "2b3971a1c647f832fca3db6f7a4d57b5286e251a",
+  "integrations": [
+    {
+      "pr": 34,
+      "head": "f183e7ccdac7ec0c19da76299478693e70638805",
+      "merge": "fb75689070e380da3a9249f9c730b5fb15066d8e",
+      "includedInBase": true
+    },
+    {
+      "pr": 35,
+      "head": "8c37ce597a28aeca69121d872a5dcd22404a318a",
+      "merge": "2b3971a1c647f832fca3db6f7a4d57b5286e251a",
+      "includedInBase": true,
+      "tree": "dd93630ae7a567df50ae457f79cae21729d3b734",
+      "testedSource": "edf76804cb506c4edcf99e43ee2e70a0955d7d57",
+      "deltaFromTestedSource": [
+        "docs/qa/provider-turns-ci.json"
+      ]
+    }
+  ],
+  "pullRequest": 36,
+  "compiler": "Nim 2.4.0",
+  "realProviderPosts": 0,
+  "spendEUR": 0,
+  "installChecks": {
+    "before": {
+      "source": "2b3971a1c647f832fca3db6f7a4d57b5286e251a",
+      "installedModules": 125,
+      "manifestSha256": "7ea8d0885257b5414b7eda846a61347cba54a72395ed409e37a1b38199a46ed2"
+    },
+    "after": {
+      "source": "f9d1a2726e28c2604976abc4d580d5fc4ae88050",
+      "installedModules": 126,
+      "manifestSha256": "a43aec6d1d4d57e02ee772536685bf7c36a02781915f206f2005284200bd9450"
+    }
+  },
+  "focusedCommands": [
+    "nimble --useSystemNim --offline -y install",
+    "nim c -d:ssl --listFullPaths:on --processing:filenames --nimblePath:$NIMBLE_DIR/pkgs2 accept_provider_turn.nim",
+    "python3 provider_turns.py /absolute/path/to/client"
+  ],
+  "focusedEnvironment": "Separate NIMBLE_DIR and external consumer directory, real HTTP on loopback only.",
+  "beforeAfter": {
+    "before": {
+      "wireExit": 1,
+      "wireLogSha256": "8ce48f91edd0f0550ebc10feab3d1ba91f1c7cde6adba66a553996d08b846bf5",
+      "extraSnapshots": {
+        "single_total": {
+          "usage": {
+            "reported": false,
+            "input": 0,
+            "output": 0,
+            "total": 7
+          },
+          "export": null
+        },
+        "single_zero": {
+          "usage": {
+            "reported": false,
+            "input": 0,
+            "output": 0,
+            "total": 0
+          },
+          "export": null
+        },
+        "cumulative": {
+          "usage": {
+            "reported": false,
+            "input": 0,
+            "output": 0,
+            "total": 7
+          },
+          "export": null
+        }
+      },
+      "observations": [
+        {
+          "provider": "gemini",
+          "mode": "react",
+          "case": "react-full",
+          "usage": {
+            "reported": false,
+            "input": 3,
+            "output": 2,
+            "total": 5
+          },
+          "export": null
+        },
+        {
+          "provider": "gemini",
+          "mode": "react",
+          "case": "react-zero",
+          "usage": {
+            "reported": false,
+            "input": 0,
+            "output": 0,
+            "total": 0
+          },
+          "export": null
+        },
+        {
+          "provider": "gemini",
+          "mode": "react",
+          "case": "react-absent",
+          "usage": {
+            "reported": false,
+            "input": 0,
+            "output": 0,
+            "total": 0
+          },
+          "export": null
+        },
+        {
+          "provider": "gemini",
+          "mode": "react",
+          "case": "react-total",
+          "usage": {
+            "reported": false,
+            "input": 0,
+            "output": 0,
+            "total": 5
+          },
+          "export": null
+        },
+        {
+          "provider": "gemini",
+          "mode": "react",
+          "case": "react-input",
+          "usage": {
+            "reported": false,
+            "input": 3,
+            "output": 0,
+            "total": 3
+          },
+          "export": null
+        },
+        {
+          "provider": "gemini",
+          "mode": "react",
+          "case": "react-details",
+          "usage": {
+            "reported": false,
+            "input": 3,
+            "output": 2,
+            "total": 5
+          },
+          "export": null
+        },
+        {
+          "provider": "gemini",
+          "mode": "react",
+          "case": "react-total-zero",
+          "usage": {
+            "reported": false,
+            "input": 0,
+            "output": 0,
+            "total": 0
+          },
+          "export": null
+        },
+        {
+          "provider": "gemini",
+          "mode": "stream",
+          "case": "stream-full",
+          "usage": {
+            "reported": false,
+            "input": 3,
+            "output": 2,
+            "total": 5
+          },
+          "export": null
+        },
+        {
+          "provider": "gemini",
+          "mode": "stream",
+          "case": "stream-zero",
+          "usage": {
+            "reported": false,
+            "input": 3,
+            "output": 2,
+            "total": 5
+          },
+          "export": null
+        },
+        {
+          "provider": "gemini",
+          "mode": "stream",
+          "case": "stream-absent",
+          "usage": {
+            "reported": false,
+            "input": 0,
+            "output": 0,
+            "total": 0
+          },
+          "export": null
+        },
+        {
+          "provider": "gemini",
+          "mode": "stream",
+          "case": "stream-total",
+          "usage": {
+            "reported": false,
+            "input": 0,
+            "output": 0,
+            "total": 5
+          },
+          "export": null
+        },
+        {
+          "provider": "gemini",
+          "mode": "stream",
+          "case": "stream-input",
+          "usage": {
+            "reported": false,
+            "input": 3,
+            "output": 0,
+            "total": 3
+          },
+          "export": null
+        },
+        {
+          "provider": "gemini",
+          "mode": "stream",
+          "case": "stream-details",
+          "usage": {
+            "reported": false,
+            "input": 3,
+            "output": 2,
+            "total": 5
+          },
+          "export": null
+        },
+        {
+          "provider": "gemini",
+          "mode": "stream",
+          "case": "stream-total-zero",
+          "usage": {
+            "reported": false,
+            "input": 3,
+            "output": 2,
+            "total": 5
+          },
+          "export": null
+        },
+        {
+          "provider": "anthropic",
+          "mode": "react",
+          "case": "zero",
+          "usage": {
+            "reported": true,
+            "input": 0,
+            "output": 0,
+            "total": 0
+          },
+          "export": {
+            "input_tokens": 0,
+            "cached_tokens": 0,
+            "cache_tokens": 0,
+            "output_tokens": 0,
+            "reasoning_tokens": 0
+          }
+        },
+        {
+          "provider": "anthropic",
+          "mode": "react",
+          "case": "absent",
+          "usage": {
+            "reported": false,
+            "input": 0,
+            "output": 0,
+            "total": 0
+          },
+          "export": null
+        }
+      ]
+    },
+    "after": {
+      "wireExit": 0,
+      "wireLogSha256": "6a57aa923ff710ab2c0391d0a7a0bd7cb3fd7fb1e269278412e76a5fd0a623ba",
+      "extraSnapshots": {
+        "single_total": {
+          "usage": {
+            "reported": true,
+            "input": 0,
+            "output": 0,
+            "total": 7
+          },
+          "export": {
+            "total_tokens": 7
+          }
+        },
+        "single_zero": {
+          "usage": {
+            "reported": true,
+            "input": 0,
+            "output": 0,
+            "total": 0
+          },
+          "export": {
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "total_tokens": 0
+          }
+        },
+        "cumulative": {
+          "usage": {
+            "reported": true,
+            "input": 0,
+            "output": 0,
+            "total": 7
+          },
+          "export": {
+            "total_tokens": 7
+          }
+        }
+      },
+      "observations": [
+        {
+          "provider": "gemini",
+          "mode": "react",
+          "case": "react-full",
+          "usage": {
+            "reported": true,
+            "input": 3,
+            "output": 2,
+            "total": 5
+          },
+          "export": {
+            "input_tokens": 3,
+            "output_tokens": 2,
+            "total_tokens": 5
+          }
+        },
+        {
+          "provider": "gemini",
+          "mode": "react",
+          "case": "react-zero",
+          "usage": {
+            "reported": true,
+            "input": 0,
+            "output": 0,
+            "total": 0
+          },
+          "export": {
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "total_tokens": 0
+          }
+        },
+        {
+          "provider": "gemini",
+          "mode": "react",
+          "case": "react-absent",
+          "usage": {
+            "reported": false,
+            "input": 0,
+            "output": 0,
+            "total": 0
+          },
+          "export": null
+        },
+        {
+          "provider": "gemini",
+          "mode": "react",
+          "case": "react-total",
+          "usage": {
+            "reported": true,
+            "input": 0,
+            "output": 0,
+            "total": 5
+          },
+          "export": {
+            "total_tokens": 5
+          }
+        },
+        {
+          "provider": "gemini",
+          "mode": "react",
+          "case": "react-input",
+          "usage": {
+            "reported": true,
+            "input": 3,
+            "output": 0,
+            "total": 0
+          },
+          "export": {
+            "input_tokens": 3
+          }
+        },
+        {
+          "provider": "gemini",
+          "mode": "react",
+          "case": "react-details",
+          "usage": {
+            "reported": true,
+            "input": 3,
+            "output": 2,
+            "total": 5
+          },
+          "export": {
+            "input_tokens": 3,
+            "output_tokens": 2,
+            "cached_tokens": 0,
+            "reasoning_tokens": 1,
+            "total_tokens": 5,
+            "cache_tokens": 0
+          }
+        },
+        {
+          "provider": "gemini",
+          "mode": "react",
+          "case": "react-total-zero",
+          "usage": {
+            "reported": true,
+            "input": 0,
+            "output": 0,
+            "total": 0
+          },
+          "export": {
+            "total_tokens": 0
+          }
+        },
+        {
+          "provider": "gemini",
+          "mode": "stream",
+          "case": "stream-full",
+          "usage": {
+            "reported": true,
+            "input": 3,
+            "output": 2,
+            "total": 5
+          },
+          "export": {
+            "input_tokens": 3,
+            "output_tokens": 2,
+            "total_tokens": 5
+          }
+        },
+        {
+          "provider": "gemini",
+          "mode": "stream",
+          "case": "stream-zero",
+          "usage": {
+            "reported": true,
+            "input": 0,
+            "output": 0,
+            "total": 0
+          },
+          "export": {
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "total_tokens": 0
+          }
+        },
+        {
+          "provider": "gemini",
+          "mode": "stream",
+          "case": "stream-absent",
+          "usage": {
+            "reported": false,
+            "input": 0,
+            "output": 0,
+            "total": 0
+          },
+          "export": null
+        },
+        {
+          "provider": "gemini",
+          "mode": "stream",
+          "case": "stream-total",
+          "usage": {
+            "reported": true,
+            "input": 0,
+            "output": 0,
+            "total": 5
+          },
+          "export": {
+            "total_tokens": 5
+          }
+        },
+        {
+          "provider": "gemini",
+          "mode": "stream",
+          "case": "stream-input",
+          "usage": {
+            "reported": true,
+            "input": 3,
+            "output": 0,
+            "total": 0
+          },
+          "export": {
+            "input_tokens": 3
+          }
+        },
+        {
+          "provider": "gemini",
+          "mode": "stream",
+          "case": "stream-details",
+          "usage": {
+            "reported": true,
+            "input": 3,
+            "output": 2,
+            "total": 5
+          },
+          "export": {
+            "input_tokens": 3,
+            "output_tokens": 2,
+            "cached_tokens": 0,
+            "reasoning_tokens": 1,
+            "total_tokens": 5,
+            "cache_tokens": 0
+          }
+        },
+        {
+          "provider": "gemini",
+          "mode": "stream",
+          "case": "stream-total-zero",
+          "usage": {
+            "reported": true,
+            "input": 0,
+            "output": 0,
+            "total": 0
+          },
+          "export": {
+            "total_tokens": 0
+          }
+        },
+        {
+          "provider": "anthropic",
+          "mode": "react",
+          "case": "zero",
+          "usage": {
+            "reported": true,
+            "input": 0,
+            "output": 0,
+            "total": 0
+          },
+          "export": {
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "cached_tokens": 0,
+            "reasoning_tokens": 0,
+            "cache_tokens": 0
+          }
+        },
+        {
+          "provider": "anthropic",
+          "mode": "react",
+          "case": "absent",
+          "usage": {
+            "reported": false,
+            "input": 0,
+            "output": 0,
+            "total": 0
+          },
+          "export": null
+        }
+      ]
+    }
+  },
+  "integrationCommand": "bash scripts/qa/integration_ci.sh",
+  "integrationExit": 0,
+  "docker": "Linux, --network none; installed consumer and all loopback protocol tests repeated in A2.",
+  "exhaustive": {
+    "passed": 887,
+    "failed": 0,
+    "skipped": [
+      "[SKIPPED] independent reference filesystem server reads the expected local bytes"
+    ]
+  },
+  "integration": {
+    "integration-receipt": {
+      "allExitCodes": 0,
+      "logsSha256": {
+        "isolation": "d41611fbe362c51d48a51b69e4cf4a1e6fa240a9af1207e54355af513938f190",
+        "toolchain": "bf4a496f9b291066f97899e0aaddd96025c0e0898c32f4531b1ba1c974dbc2b2",
+        "whitespace": "4b809008732840152c546ea7beedcaa877c63b9c0ad3851c03e938d5b16b080a",
+        "legal": "cb77cb42c2b42b53f955c3da795702fb9a5a4def60f2db7c5ae8ad24274ce55b",
+        "metadata": "dc3707898bcb3f08c6f94c1ceca90259656065f8b7bc2b3bd3bb9e3725be5ef8",
+        "sqlite": "326af6e089501b1c0a24b5b2c24c423900abeb34a096d4520a703508afee1fa8",
+        "exhaustive": "49eb472a74faaa77409179c13d5a5f3abf0e069d5eac54b6106e5f59e92d96f2",
+        "a1": "fe23cb5c73f5bb7d275140d935b2edd0e6ba4f1e455fd403499fb6fb9aed686e",
+        "a2": "988f03d87805760a7875da25a01686b669d297f38dea1c18bf5c44c25547afc1"
+      },
+      "skipped": [
+        "SKIPPED live inference: no authorized API budget"
+      ]
+    },
+    "receipt": {
+      "allExitCodes": 0,
+      "logsSha256": {
+        "checkout": "c3780b75a5dca77592f6762a79c54f260116a5fde78181e75aa92ad7506cd588",
+        "toolchain": "9a37709fe9a31ab03620fe9a48eabf812657ad7abb7dc04638d71702a5701689",
+        "network": "d7376da42ddbb3c26d0fad358428939455bf87feca86f65d275e621db181733e",
+        "whitespace": "9d03e35cbb097cf9e9e6925e2c830c92edaee47786507f3e91e8436abce43a93",
+        "test_autonomy_goals": "4e919c8d765046434dc564f33e76383d5b004ca221ef7201e6e2644a44d4b4d1",
+        "test_simple_procedures": "d814158a4a209913b868bca4c8145d49f5154ca39878956fb0069d225d4cc54f",
+        "test_sdk_simple_api": "2209e27b9ccdfe587e63e68a3231adb8c793b252a5b4f7ef37c5ca8d627047fa",
+        "test_run_result": "e2bc005cd48ac9ceab03b916375e2db93c385446a34713a79b90b27937e00c52",
+        "install": "189f03e03603bba4791e2456f59767e5baab8a47b834dfd960788178e45aeefe",
+        "offline_simple": "89ff5397ad1c71c3ff259d6ec8ce2654f765a8ee42b90819555f5a16787f8f07",
+        "offline_durable": "ad17d4556925ee5410919f8d11b1f647466840ebeed7e8d0efb51ff7f9f1302d",
+        "standard_simple": "1dfaedec9dfa13b2986f6c502f7dad57a419091a99ff0c386924285c3c4b4c38",
+        "standard_durable": "6696f915f49b3856299c0c0503118c4e2c9ba754b68be2d46d080ea3979f667a",
+        "openai_simple": "c27397ed1ea991398bf9f298e5da6a6dd73beadae5c6ba11245e31aebdbebae2",
+        "openai_durable": "75a6f419ba9f4698613f8f071d350bd80488c35a04bb588735ae383c9b1a9414",
+        "installed_simple": "d1ea5f9ccea994ab651d9f5df207e0f3e5038b7d06625c2019d7d60b7ca705eb",
+        "durable_process_one": "2a36511c9e3290773488dbead77db59a1b46546813e753a2c4b56c35c68bbd0c",
+        "durable_process_two": "434a3fa213d638d77be486ae4ca01da70dbf3aa56e3fe9ebb3de9d9f5aeecb62",
+        "examples": "126bfad227f72e0250d2e5daf51c855104b953c206585e093a46a61d0062ac90"
+      },
+      "skipped": [
+        "SKIPPED live inference (deterministic campaign only)"
+      ]
+    },
+    "receipts": {
+      "allExitCodes": 0,
+      "logsSha256": {
+        "isolation": "512a1ecb5f0ae4d63fcfe85d0eaaec502b29801e6f605216ba21a36a61ddf5e0",
+        "compiler": "7966b6a1cd923841fbc3205836a1e1945111171c984079303b5bc5a93a96aec0",
+        "diff": "4b809008732840152c546ea7beedcaa877c63b9c0ad3851c03e938d5b16b080a",
+        "test_work_tools": "29c12f88b4654f2b811e8ec404f3e4cf9c354475684d6050c4262ae39c50a176",
+        "test_code_zero": "3338e5b4d4fa873bef3def11e7a5f6200ef8b46c68e6e06db3361760656c244d",
+        "test_core_and_cli": "f6703bb6a8690c0f177cecfde9cab0ba117e75e7cd2d972c61330e9d92eabfa3",
+        "benchmark": "a725207268fb950d2e0eab79afec4b35a423040099854f5213519fed1ecd3346",
+        "install": "264310f3f2a8413d845eaee4d38c8624d0646c51214d63b37f8edf2c2b6b85e8",
+        "consumer_dependencies": "7464a4ad6bbdda1a5c06bd1394307a56e459eac86bf058ad28d314ea75382060",
+        "provider_turn_build": "8df2e8d85166d220b3784261e4696257d626032bf97412e522580ac1628adcb6",
+        "provider_turn_recovery": "c15f57cca190b5511f341ff10fb1f21fe3cec7d010d0b3a919e873022c1e07a7",
+        "usage_projection_build": "177b79a22a7d8b904821e1550d3d7072f0627e7f995325afa621b69631ac49e1",
+        "usage_projection_no_http": "8e91b663657796bc0ee9bcb3f14e109533f730e5f2bca4e09f090733efb0ce3f",
+        "usage_projection_record": "b58b85f8809b66c1e8239856706148e5d9e61c6df1f37821731f023890952ea3",
+        "usage_projection_drain": "d41e0c270f201d817bf206a1b657b228bfdc355d5b12d57fffc8977ffd475153",
+        "usage_bridge_offline": "0284ef672dafafe0f9971a951100809ab7ea81fd0256f9edc06fd29b84809c41",
+        "usage_bridge_openai": "a2506ef21794442161f099c6a02d541bdf32231f05f9eda6f6f0444e277f5b5c",
+        "usage_bridge_standard": "3811a60c24a2594bbbe9da792b8fba877fd72d26f9c4286e83d4ed676c6d8652",
+        "b3_installed_lookup": "ef485bb55069ebbef70170f7db5d41abd1f212756c14833a7baf88f57a95cd1b",
+        "b3_installed_build": "2f6eb60db11882403a3209853c19d3f34902100f7bf92f46831806b1f374c6cc",
+        "corrective_editor": "353d669f7792a21f51fcf01296654b9d541a1c7370d37dacff25db569d6f6f6b",
+        "corrective_lookup": "8b51b278baef1a7534e961e976fe8d824a7aaebd9b2fe6c2e7b93babaf0e1e38",
+        "b3_replay_build": "3562c9ecaa510f83430cbdc112509b5bca87feb299a0680cee5749907976d83c",
+        "b3_mechanics": "e8f3a8be5e6867e9f40590f9f64039fe7dcfedfb915dcf712cca5c9e3d7d747d",
+        "b3_fixture_controls": "07e801d1d3e4604b9f1896d650c5122aa38350bedaabdeaacb5bc5b013e4b90d",
+        "corrective_resume_build": "23d5d0e480b6285ae05cce3f09782f37eb626f05b570828ebd392d486d55ecf2",
+        "corrective_start": "86a87b4d95501399fe5e99b021e9d6f8ad1228df05cf30147688604dfe2d6116",
+        "corrective_resume": "fba6c89e4a63c16dfe56066e1b15b8ba2e105b4271f9786eb19125cc8b34afcd",
+        "b3_installed_consumer": "efed3cf0149ab519878d6ab00fb3e460dd2960c2da5e939e3c782b3b641952a5",
+        "composed_editor_build": "a68afbb38b87edf0df042b7b5ee446e33dd82590d3eafc9c9bb38524b85eda37",
+        "composed_hashline_write": "cb1b6808095e57a2e7bf0d1a933267b04a1c9dffa5689e2ddf25a32ad665818b",
+        "composed_hashline_reopen": "7c26aa257bf1292474e6663e10c9e098818cd9837ec15a2b7a9c234ec1742398",
+        "composed_patch_write": "e4d1ada9759e58c5d7e281d722bdae9eead407668d678048c9167f6c1621ace3",
+        "composed_patch_reopen": "9849f19dd6780db7a7b3345f0b32fb8b497dcb28ae9be1ec2deacd09d4877973",
+        "corrective_switch": "e2cfc0b5811eb540342bcb0d0d07cdefe5c4d3dd4a4210b85658e66e4c54821e",
+        "adaptive_nimagentMinimal": "5b1600581838fce51449d33c9b00a69bea87e5d9abc5feb264c0079a5cff8bdc",
+        "adaptive_nimagentProfile=offline": "68d3728d8dc436654e726f95e2b65069dc00070c88ad14bec0e33a35de505975",
+        "adaptive_nimagentProfile=standard": "681424adb006070035fb3457d34fbc87b676ef99f7c615e24c10bc04cb35423b",
+        "adaptive_nimagentProfile=openai": "a9b3459238258d4ec6838dc6e42f4083110909c0055a43deb300b759b48a7c69",
+        "red_oracle": "c4d48454d830ce90e4e5a414d5c318f5f50c1dede00657e4bda0a0e1e239b661",
+        "consumer_offline": "fa874678b9b4cd25ce982565ca2e04dc383b6aef1ef0600ec2af58ea88ab7a45",
+        "oracle_offline": "d36408d129d66c473cb42ea2f661a1ef7c5b7cf590d1403f88e484d68297966b",
+        "consumer_standard": "eba504c5553da31e2bda0deadfeab771aa118c5e6da0c3f444352f783dd50e51",
+        "oracle_standard": "ad64d28a0392e44a35facab991041974efbadf60fc8043a89331ead11ca91e46",
+        "consumer_openai": "ada03c2f5e62e90648c85d25a3ab4deb8c4134fbde47220b713da0ef9458b8f7",
+        "oracle_openai": "c9dee72edabfd44f15db00865ae6df5e342c5b20fef3add5711cee1611e2bb05",
+        "durable_cli": "349de21eb5fa0c334a51aa3062e1c28074d309e582d525f0f60c90bb9e6c0cd3",
+        "prepare_openai": "0c58376edc3c9ea22ec26c194eb0588f130f9527b11aeaa3e188a7925bd56374",
+        "verify_preparation": "e96147a503d8541de336390b9344aeb7cf190485ee3250e33068c1ebc6f277d6",
+        "openai_wire": "10716d57214387fba7a2ebc2b426b288e93645a72a107e7187787f755ff0353d",
+        "installed_campaign": "f027bccd90dd67500b97d4d6e97333984c18fce46a836499d74a080384fb73db",
+        "campaign_preparation": "7bef60e26caf42c28bc93e0598c9634e66f21dd0a53aef878f9d8c525f6b1e48",
+        "campaign_rolling_budget": "96319f9529e492a81dd1cffa819bf9cb0b389df5c17ae2a0f1da239e7ea607a7",
+        "oracle_status": "18d28796b45f7db0424e63847e3a180c1ba3c6c687968b81cf31683bb0341a88",
+        "installed_confinement": "cb1baddb78e485068942b596fa8485f89f063f5ba8b895cd92e82af3bc5749ff"
+      },
+      "skipped": []
+    }
+  },
+  "archive": {
+    "path": "/opt/NimAgentLibrary-qualification/gemini-usage-f9d1a2726e28.tar.gz",
+    "sha256": "95d7a05c5994cbdf492394b2096c60b6d1450c40453a9995fba83fdbc3f70604"
+  }
+}

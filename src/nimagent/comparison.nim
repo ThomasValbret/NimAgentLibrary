@@ -140,7 +140,7 @@ proc runTrial*(trial: ComparisonTrial, verify: TrialOracle, exercise: TrialExerc
       promptEstimates.add(if estimate == nil: newJNull() else: estimate)
       let size = event.attributes{"schemaBytes"}
       schemaBytesByInference.add(if size == nil: newJNull() else: size)
-    if event.kind == jekInferenceCompleted and event.usage.isReported:
+    if event.kind == jekInferenceCompleted and event.usage.hasCounter(ucTotal):
       inc reportedCalls
       reportedTokens += event.usage.totalTokens
     if event.kind == jekToolRequested and event.attributes{"toolName"}.getStr == WorkEditToolName:

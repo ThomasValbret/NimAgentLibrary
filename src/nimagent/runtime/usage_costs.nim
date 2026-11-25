@@ -474,6 +474,20 @@ proc scrubSecretLines*(text: string): string =
 proc wireExchange(prompt, response: JsonNode): WireExchange =
   (jsonNodeToText(prompt), jsonNodeToText(response))
 
+proc addUsageFields(node: JsonNode, usage: TokenUsage, inputKey, outputKey: string) =
+  if usage.hasCounter(ucInput): node[inputKey] = %usage.promptTokens
+  if usage.hasCounter(ucOutput): node[outputKey] = %usage.completionTokens
+  if usage.hasCounter(ucCache): node["cached_tokens"] = %usage.cacheTokens
+  if usage.hasCounter(ucReasoning): node["reasoning_tokens"] = %usage.reasoningTokens
+  if usage.counterPresence.isSome and usage.hasCounter(ucTotal):
+    node["total_tokens"] = %usage.totalTokens
+
+proc tokenUsageToCostsJson*(usage: TokenUsage): JsonNode =
+  if not usage.isReported: return newJNull()
+  result = newJObject()
+  result.addUsageFields(usage, "input_tokens", "output_tokens")
+  if usage.hasCounter(ucCache): result["cache_tokens"] = %usage.cacheTokens  # legacy alias
+
 proc attemptToJson*(ev: UsageCostAttemptEvent, projection = qpExcludeSources): JsonNode =
   ## Manual events use projection. Recorded attempts retain their original export view.
   ## Schema v2 wire attempt fields expected by the remote usage-cost collector.
@@ -492,14 +506,12 @@ proc attemptToJson*(ev: UsageCostAttemptEvent, projection = qpExcludeSources): J
   }
   if ev.customId.len > 0:
     result["custom_id"] = %ev.customId
-  if ev.usage.isReported:
-    result["prompt_tokens"] = %ev.usage.promptTokens
-    result["completion_tokens"] = %ev.usage.completionTokens
-    result["usage_unknown"] = %false
-    result["cached_tokens"] = %ev.usage.cacheTokens
-    result["reasoning_tokens"] = %ev.usage.reasoningTokens
-  else:
-    result["usage_unknown"] = %true
+  result.addUsageFields(ev.usage, "prompt_tokens", "completion_tokens")
+  result["usage_unknown"] = %not (ev.usage.hasCounter(ucInput) and ev.usage.hasCounter(ucOutput))
+  # Legacy attempts omit total_tokens. An explicit null keeps a sparse receipt
+  # distinguishable on queue replay when the provider supplied no total.
+  if ev.usage.isReported and ev.usage.counterPresence.isSome and not ev.usage.hasCounter(ucTotal):
+    result["total_tokens"] = newJNull()
   let (promptText, responseText) =
     if ev.recordedExchange.isSome: ev.recordedExchange.get()
     else:
@@ -513,7 +525,21 @@ proc attemptToJson*(ev: UsageCostAttemptEvent, projection = qpExcludeSources): J
 proc attemptFromJson*(node: JsonNode): UsageCostAttemptEvent =
   var usage = TokenUsage()
   let usageUnknown = node{"usage_unknown"}.getBool(false)
-  if node.hasKey("prompt_tokens") or node.hasKey("completion_tokens") or
+  if node.hasKey("total_tokens"):
+    var present: set[UsageCounter]
+    template readField(key: string, counter: UsageCounter, field: untyped) =
+      if node{key} != nil and node[key].kind == JInt:
+        usage.field = node[key].getInt
+        present.incl(counter)
+    readField("total_tokens", ucTotal, totalTokens)
+    readField("prompt_tokens", ucInput, promptTokens)
+    readField("completion_tokens", ucOutput, completionTokens)
+    readField("cached_tokens", ucCache, cacheTokens)
+    readField("reasoning_tokens", ucReasoning, reasoningTokens)
+    # A legacy producer can explicitly disavow even a numeric allocation.
+    usage.isReported = not (usageUnknown and {ucInput, ucOutput} <= present)
+    usage.counterPresence = some(present)
+  elif node.hasKey("prompt_tokens") or node.hasKey("completion_tokens") or
      node.hasKey("cached_tokens") or node.hasKey("cache_tokens") or
      node.hasKey("reasoning_tokens"):
     usage = TokenUsage(
@@ -1076,7 +1102,9 @@ proc buildScrubbedUsageCostReportMarkdown*(
       lines.add("- status: `" & a.status & "`")
       if a.requestId.len > 0:
         lines.add("- request_id: `" & a.requestId & "`")
-      if a.usage.isReported:
+      if a.usage.counterPresence.isSome:
+        lines.add("- usage: " & $tokenUsageToCostsJson(a.usage))
+      elif a.usage.isReported:
         lines.add(
           "- usage: input=" & $a.usage.promptTokens &
           " cache=" & $a.usage.cacheTokens &
@@ -1143,14 +1171,3 @@ proc drainUsageCostsQueueCli*(queueDir: string = "", endpoint: string = ""): int
   if failed > 0:
     return 1
   return 0
-
-proc tokenUsageToCostsJson*(usage: TokenUsage): JsonNode =
-  if not usage.isReported:
-    return newJNull()
-  result = %*{
-    "input_tokens": usage.promptTokens,
-    "cached_tokens": usage.cacheTokens,
-    "cache_tokens": usage.cacheTokens, ## legacy read alias for older local tools
-    "output_tokens": usage.completionTokens,
-    "reasoning_tokens": usage.reasoningTokens
-  }

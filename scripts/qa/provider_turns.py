@@ -65,8 +65,11 @@ class Wire(unittest.TestCase):
             events = [{"candidates": [{"content": content}]},
                       {"candidates": [{"finishReason": finish}]},
                       {"usageMetadata": {"totalTokenCount": 5}}]
-            payload = "".join(f"data: {json.dumps(e)}\n\n" for e in events)
-            self.responses.append(("text/event-stream", payload.encode()))
+            self.sse(events)
+
+    def sse(self, events):
+        payload = "".join(f"data: {json.dumps(e)}\n\n" for e in events)
+        self.responses.append(("text/event-stream", payload.encode()))
 
     def test_gemini(self):
         call = {"functionCall": {"name": "record", "args": {}}}
@@ -101,6 +104,58 @@ class Wire(unittest.TestCase):
             self.assertIn("Unrepresentable tool arguments", out["message"])
             self.assertEqual(out["executions"], 0)
             self.assertEqual(self.requests, [])
+
+    def test_gemini_usage(self):
+        full = {"promptTokenCount": 3, "candidatesTokenCount": 2, "totalTokenCount": 5}
+        zero = dict.fromkeys(full, 0)
+        for mode in ("react", "stream"):
+            for label, metadata, counts, costs in [
+                ("full", full, (3, 2, 5), {"input_tokens": 3, "output_tokens": 2, "total_tokens": 5}),
+                ("zero", zero, (0, 0, 0), {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}),
+                ("absent", None, (0, 0, 0), None),
+                ("total", {"totalTokenCount": 5}, (0, 0, 5), {"total_tokens": 5}),
+                ("input", {"promptTokenCount": 3}, (3, 0, 0), {"input_tokens": 3}),
+                ("details", dict(full, cachedContentTokenCount=0, thoughtsTokenCount=1),
+                 (3, 2, 5), dict(input_tokens=3, output_tokens=2, total_tokens=5,
+                                  cached_tokens=0, cache_tokens=0, reasoning_tokens=1)),
+                ("total-zero", {"totalTokenCount": 0}, (0, 0, 0), {"total_tokens": 0}),
+            ]:
+                with self.subTest(mode=mode, case=label):
+                    self.requests.clear()
+                    reply = {"candidates": [{"content": {"parts": [{"text": "Done"}]}, "finishReason": "STOP"}]}
+                    if mode == "react":
+                        if metadata is not None:
+                            reply["usageMetadata"] = metadata
+                        self.reply(reply)
+                    else:
+                        events = [reply]
+                        if metadata is not None:
+                            # Each event is a cumulative observation of this one inference.
+                            events.extend([{"usageMetadata": full}, {"usageMetadata": metadata},
+                                           {"usageMetadata": metadata}])
+                        self.sse(events)
+                    out = self.client("gemini", mode, f"{mode}-{label}", "Measure")
+                    self.assertEqual((out["status"], out["text"], out["executions"], len(self.requests)),
+                                     ("rsCompleted", "Done", 0, 1))
+                    self.assertEqual(out["usage"], dict(reported=metadata is not None, input=counts[0],
+                                                        output=counts[1], total=counts[2]))
+                    self.assertEqual(out["costs"], costs)
+                    recovered = self.client("gemini", mode, f"{mode}-{label}", "inspect-usage")
+                    self.assertEqual(recovered, {"session": costs, "journal": costs})
+                    self.assertEqual(len(self.requests), 1)
+
+    def test_anthropic_usage_witness(self):
+        for label, metadata in [("zero", {"input_tokens": 0, "output_tokens": 0}), ("absent", None)]:
+            reply = {"content": [text("Done")], "stop_reason": "end_turn"}
+            if metadata is not None:
+                reply["usage"] = metadata
+            self.reply(reply)
+            out = self.client("anthropic", "react", label, "Measure")
+            self.assertEqual(out["status"], "rsCompleted")
+            self.assertEqual(out["usage"], dict(reported=metadata is not None, input=0, output=0, total=0))
+            self.assertEqual(out["costs"], None if metadata is None else
+                             dict(input_tokens=0, cached_tokens=0, cache_tokens=0, output_tokens=0,
+                                  reasoning_tokens=0))
 
     def test_mixed(self):
         image = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AQID"}}
