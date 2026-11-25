@@ -1,0 +1,84 @@
+{
+  "lot": "runtime-composition-events",
+  "date": "2026-11-25",
+  "base_sha": "8c3de09532c7e42eee54efa9d7da710cb9319d09",
+  "qualified_code_sha": "60b55f8f456aa4c3ac52164591263b51c156d753",
+  "published_head": "60b55f8f456aa4c3ac52164591263b51c156d753",
+  "branch": "feat/runtime-composition-events",
+  "toolchain": "Nim 2.4.0",
+  "integration_ci": {
+    "command": "bash scripts/qa/integration_ci.sh",
+    "receipt_dir": "/tmp/nimagent-integration-ci.KXHh7FYR/work/integration-receipt",
+    "summary": [
+      "PASS isolation exit=0",
+      "PASS toolchain exit=0",
+      "PASS whitespace exit=0",
+      "PASS legal exit=0",
+      "PASS metadata exit=0",
+      "PASS sqlite exit=0",
+      "PASS exhaustive exit=0",
+      "PASS a1 exit=0",
+      "PASS a2 exit=0",
+      "SKIPPED live inference: no authorized API budget"
+    ],
+    "logs_sha256": {
+      "isolation.log": "d41611fbe362c51d48a51b69e4cf4a1e6fa240a9af1207e54355af513938f190",
+      "toolchain.log": "bf4a496f9b291066f97899e0aaddd96025c0e0898c32f4531b1ba1c974dbc2b2",
+      "whitespace.log": "4b809008732840152c546ea7beedcaa877c63b9c0ad3851c03e938d5b16b080a",
+      "legal.log": "cb77cb42c2b42b53f955c3da795702fb9a5a4def60f2db7c5ae8ad24274ce55b",
+      "metadata.log": "dc3707898bcb3f08c6f94c1ceca90259656065f8b7bc2b3bd3bb9e3725be5ef8",
+      "sqlite.log": "326af6e089501b1c0a24b5b2c24c423900abeb34a096d4520a703508afee1fa8",
+      "exhaustive.log": "ae88e8f0fd53d99ed6882282e0bc62c777173a0ca10b4430d238c48c2cb94a13",
+      "a1.log": "fe23cb5c73f5bb7d275140d935b2edd0e6ba4f1e455fd403499fb6fb9aed686e",
+      "a2.log": "988f03d87805760a7875da25a01686b669d297f38dea1c18bf5c44c25547afc1"
+    }
+  },
+  "composition_suite": {
+    "file": "tests/test_runtime_composition.nim",
+    "results": [
+      "A PlanAndExecute+onChunk+observe",
+      "onChunk does not replace PlanAndExecute",
+      "B complete vs progressive tool call",
+      "C exhausted registry JSON+SSE OpenAI/Anthropic/Gemini",
+      "C-retry reservation per attempt",
+      "D progressive fragment before finish (std HTTP)",
+      "E fragmented tool deltas / incomplete args",
+      "F planning without missing-action reminder",
+      "G observer best-effort vs strict sink",
+      "H second-process reopen",
+      "I Option[enum] + unsupported schema",
+      "legacy emStream / Direct+onChunk / resolveRunDimensions"
+    ],
+    "failures": 0
+  },
+  "installed_consumers": {
+    "nimble_dir": "/tmp/nimagent-rce-nimble",
+    "package": "nimagent-0.2.0",
+    "workdir": "/tmp/nimagent-rce-external-consumers",
+    "programs": {
+      "generalist.nim": {
+        "sha256": "c1221b3241fb5cd52a2e7693f26529e2f55e5ce3851bcd632c044c0d1cd92dd2",
+        "exit": 0,
+        "output": "generalist consumer OK"
+      },
+      "file_worker.nim": {
+        "sha256": "b53c383affbd44f0bd4d6525fa3de423105524da0bf5cc59fcf7271aa250f9d7",
+        "exit": 0,
+        "output": "file_worker consumer OK"
+      }
+    },
+    "note": "Compiled without --path:src after nimble install of the candidate."
+  },
+  "limitations": [
+    "Chronos SSE remains buffered (fragments after full body); progressive reception qualified on standard HTTP.",
+    "No live provider spend; Gemini/OpenAI/Anthropic transport fixtures are local HTTP only.",
+    "Speculative tool execution during streaming is out of scope.",
+    "GitHub Actions runner_id=0/steps=[] infra failure (if still present) is distinct from this local Docker receipt."
+  ],
+  "preserved_local": {
+    "main_checkout": "/opt/NimAgentLibrary @ 8c3de09",
+    "agents_md": "preserved modified AGENTS.md",
+    "agents_md_bak": "untracked AGENTS.md.bak preserved",
+    "worktree": "/tmp/nimagent-runtime-composition on feat/runtime-composition-events"
+  }
+}
