@@ -3,7 +3,7 @@
   "date": "2026-11-25",
   "base_sha": "8c3de09532c7e42eee54efa9d7da710cb9319d09",
   "qualified_code_sha": "60b55f8f456aa4c3ac52164591263b51c156d753",
-  "published_head": "820f6b1936262923d8dbc5daed268a17acf1c01e",
+  "published_head": "63168522008781a326541c59cda6711018f00e01",
   "branch": "feat/runtime-composition-events",
   "toolchain": "Nim 2.4.0",
   "integration_ci": {
