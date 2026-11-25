@@ -3,7 +3,7 @@
   "date": "2026-11-25",
   "base_sha": "8c3de09532c7e42eee54efa9d7da710cb9319d09",
   "qualified_code_sha": "60b55f8f456aa4c3ac52164591263b51c156d753",
-  "published_head": "60b55f8f456aa4c3ac52164591263b51c156d753",
+  "published_head": "353fad4c72e2851b1a197a5ea46c54a60a48a76f",
   "branch": "feat/runtime-composition-events",
   "toolchain": "Nim 2.4.0",
   "integration_ci": {
@@ -80,5 +80,7 @@
     "agents_md": "preserved modified AGENTS.md",
     "agents_md_bak": "untracked AGENTS.md.bak preserved",
     "worktree": "/tmp/nimagent-runtime-composition on feat/runtime-composition-events"
-  }
+  },
+  "receipt_commit": "353fad4c72e2851b1a197a5ea46c54a60a48a76f",
+  "receipt_only_diff": true
 }
