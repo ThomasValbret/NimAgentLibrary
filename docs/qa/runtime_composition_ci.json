@@ -3,7 +3,7 @@
   "date": "2026-11-25",
   "base_sha": "8c3de09532c7e42eee54efa9d7da710cb9319d09",
   "qualified_code_sha": "60b55f8f456aa4c3ac52164591263b51c156d753",
-  "published_head": "353fad4c72e2851b1a197a5ea46c54a60a48a76f",
+  "published_head": "820f6b1936262923d8dbc5daed268a17acf1c01e",
   "branch": "feat/runtime-composition-events",
   "toolchain": "Nim 2.4.0",
   "integration_ci": {
@@ -82,5 +82,7 @@
     "worktree": "/tmp/nimagent-runtime-composition on feat/runtime-composition-events"
   },
   "receipt_commit": "353fad4c72e2851b1a197a5ea46c54a60a48a76f",
-  "receipt_only_diff": true
+  "receipt_only_diff": true,
+  "receipt_only_after_qualification": true,
+  "note": "Executable candidate qualified at qualified_code_sha; commits after that only add docs/receipts."
 }

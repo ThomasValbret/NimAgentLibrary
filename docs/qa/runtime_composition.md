@@ -3,7 +3,8 @@
 | Champ | Valeur |
 | --- | --- |
 | Base | `8c3de09532c7e42eee54efa9d7da710cb9319d09` (main après clôture #36) |
-| Code qualifié / tête | `60b55f8f456aa4c3ac52164591263b51c156d753` |
+| Code qualifié | `60b55f8f456aa4c3ac52164591263b51c156d753` |
+| Tête publiée (reçu/docs) | `820f6b1936262923d8dbc5daed268a17acf1c01e` |
 | Branche | `feat/runtime-composition-events` |
 | Recette | `bash scripts/qa/integration_ci.sh` → PASS isolation…a2 ; live SKIPPED |
 | Suite | `test_runtime_composition` 14 OK (A–I + alias) dans exhaustive |
