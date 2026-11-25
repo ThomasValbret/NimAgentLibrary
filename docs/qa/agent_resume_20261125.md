@@ -1,64 +1,67 @@
-# Reprise agent — 25 novembre 2026
+# Clôture du lot usage Gemini — 25 novembre 2026
 
-## Objectif du lot (dernier mandat Codex)
-
-Session Codex `01a1fefc-157e-7752-9fdb-07c8fbe50a3c`, mandat utilisateur du 24 novembre 02:34 UTC :
-
-1. Fusionner les PR #34 et #35 déjà qualifiées.
-2. Depuis le `main` intégré, corriger la fidélité des compteurs d’usage Gemini (JSON et SSE) et publier le lot dans une PR distincte.
-
-Budget fournisseur : 0 € (aucun appel payant). Budget modèle de la session précédente : 2 € autorisés, non consommés pour ce lot.
-
-## Point de départ constaté à la reprise
+## Lot intégré
 
 | Élément | Valeur |
 | --- | --- |
-| Dépôt | `/opt/NimAgentLibrary` → `ThomasValbret/NimAgentLibrary` |
-| Checkout principal VPS | branche `main` @ `c59e0a1` (en retard sur `origin/main`) |
-| Modifications locales à préserver | `AGENTS.md` (modifié), `AGENTS.md.bak` (non suivi) |
-| Worktree du lot | `/tmp/nimagent-usage-fidelity` → `fix/gemini-usage-fidelity` @ `5270822` |
-| `origin/main` | `2b3971a` (fusion #35) |
-| Opération Git en cours | aucune |
-| Processus Codex concurrents sur NimAgent | aucun (sessions Codex actives sous `/opt/cantilever`) |
+| PR | [#36](https://github.com/ThomasValbret/NimAgentLibrary/pull/36) — fusionnée |
+| Commit de fusion | `b88528e5acdd0e8482f03666902017c69b7939f0` |
+| Source fonctionnelle qualifiée | `f9d1a2726e28c2604976abc4d580d5fc4ae88050` |
+| Reçu de qualification | `52708221f542de5e9d0749c5ba26532387f5aa45` → `docs/qa/gemini-usage-ci.json` |
+| Passation puis clôture documentaire | `4a7eb6f` puis mise à jour sur `main` après fusion |
+| Tête examinée avant fusion | `4a7eb6f2de48ac0012d040762de583ba7273c803` |
+| Delta depuis le candidat qualifié | uniquement `docs/qa/gemini-usage-ci.json` et `docs/qa/agent_resume_20261125.md` |
 
-## Changements déjà présents (livrés par Codex)
+Le correctif usage (`hasCounter` / `counterPresence`, parseur Gemini, export) est ancêtre de `main@b88528e`. L’arbre `src/`, `tests/` et `scripts/qa/provider_turns.py` de `main` est identique à `f9d1a27`.
 
-| Étape | Résultat |
+## Contrôles GitHub
+
+### Avant fusion (tête `4a7eb6f`)
+
+- Run : https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/45645721105
+- Job : https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/45645721105/job/139316083446 (`test (2.4.0)`)
+- Conclusion affichée : `failure`
+- `runner_id=0`, `runner_name` vide, `steps=[]`
+- Durée ≈ 2 s ; journaux absents (`BlobNotFound`)
+- Annotations inaccessibles (PAT sans `checks:read`)
+
+Diagnostic : échec **avant démarrage du runner** GitHub-hosted (`ubuntu-latest`). Aucune compilation ni aucun test n’a été exécuté. Le même schéma apparaît sur `f9d1a27` et `5270822`.
+
+### Après fusion (`b88528e`)
+
+- Run : https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/45647425410
+- Job : `test (2.4.0)`, `runner_id=0`, `steps=[]`, durée ≈ 2 s, conclusion `failure`
+
+Même cause d’infrastructure. Ce n’est **pas** un contrôle réussi, et ce n’est **pas** un défaut de compilation ou de test du lot.
+
+## Qualifications locales retenues
+
+| Contrôle | Portée | Résultat |
+| --- | --- | --- |
+| `docs/qa/gemini-usage-ci.json` | CI Docker hors réseau Nim 2.4.0 sur `f9d1a27` | 887 réussis, 0 échec (MCP optionnel ignoré) |
+| Reprise VPS 25 nov. | `test_usage_costs` + `provider_turns.py` sur `5270822` | 128/0 et 5/0, dont `test_gemini_usage` |
+
+Les essais HTTP locaux portent sur des réponses déterministes d’un serveur de fixture. Ils ne constituent pas un essai auprès du service Gemini réel. Aucun appel fournisseur payant.
+
+## État opérationnel VPS
+
+| Élément | Valeur |
 | --- | --- |
-| PR #34 | Fusionnée : `fb75689` |
-| PR #35 | Fusionnée : `2b3971a` |
-| Correctif usage Gemini | `f9d1a27` sur `fix/gemini-usage-fidelity` |
-| Reçu QA | `5270822` → `docs/qa/gemini-usage-ci.json` |
-| PR #36 | Ouverte, non brouillon, mergeable ; URL : https://github.com/ThomasValbret/NimAgentLibrary/pull/36 |
+| Chemin à ouvrir | `/opt/NimAgentLibrary` |
+| Branche | `main` |
+| SHA | `b88528e5acdd0e8482f03666902017c69b7939f0` (= `origin/main`) |
+| Modifications locales conservées | `AGENTS.md` (modifié), `AGENTS.md.bak` (non suivi) |
+| Worktree du lot | `/tmp/nimagent-usage-fidelity` (conservé, non nettoyé) |
+| Sauvegarde privée | `/opt/NimAgentLibrary-archives/private-resume-20261125T152722Z` |
 
-Le dernier message Codex (24 nov. 03:11 UTC) annonçait la clôture de ce mandat. Aucune modification NimAgent postérieure à cette livraison n’a été trouvée.
+Mise à jour : avance rapide `c59e0a1` → `b88528e` sans reset ni clean. Les instructions locales n’ont pas été poussées.
 
-## Vérifications reprises (25 nov.)
+## Non vérifié
 
-Toolchain : Nim 2.4.0 (`~/.choosenim/toolchains/nim-2.4.0`), worktree `/tmp/nimagent-usage-fidelity` @ `5270822`.
+- Exécution réelle des jobs GitHub Actions (aucun runner attribué).
+- Appel au service Gemini réel.
+- Rejeu de la suite Docker complète de 887 contrôles après les seuls ajouts documentaires.
 
-| Contrôle | Résultat |
-| --- | --- |
-| `tests/test_usage_costs.nim` | 128 réussis, 0 échec |
-| `scripts/qa/provider_turns.py` (5 tests, dont `test_gemini_usage`) | OK en 3,4 s |
+## Lot
 
-La CI Docker hors réseau (887 contrôles) n’a pas été rejouée : le reçu `docs/qa/gemini-usage-ci.json` et le bilan Codex restent la preuve d’intégration ; la reprise a seulement reconfirmé le périmètre usage.
-
-## Sauvegarde privée
-
-Emplacement : `/opt/NimAgentLibrary-archives/private-resume-20261125T152722Z`  
-Contenu : patchs locaux du checkout principal, `AGENTS.md` / `.bak`, bundles `origin/main` et `fix/gemini-usage-fidelity`, preuves d’usage (hors binaires), métadonnées worktree, extrait de session Codex, journaux de re-vérification.  
-Exclusions : caches nim, binaires de preuve, paquets nimble.
-
-## Travail restant
-
-Le mandat « publier la PR d’usage » est rempli. Il reste :
-
-1. **Décision de fusion de la PR #36** — non demandée explicitement par le dernier mandat (qui demandait la publication). `mergeable_state=unstable` côté GitHub (contrôles hébergés non concluants / crédits runners) ; la qualification Docker hors réseau du dépôt reste la référence.
-2. Poursuite éventuelle de l’unification SDK (mandat plus large du 24 nov. 01:51) : chercher le prochain écart démontrable entre parcours publics, hors périmètre déjà couvert par #34–#36.
-
-## Prochaine action utile
-
-Fusionner la PR #36 dans `main` lorsqu’une autorisation explicite de fusion est donnée, puis éventuellement reprendre l’unification sur le prochain écart observé via l’API publique.
-
-Ne pas écraser le checkout principal `c59e0a1` ni ses fichiers `AGENTS.md` / `AGENTS.md.bak` sans sauvegarde.
+Ce lot usage Gemini est clos. Aucun nouveau chantier d’unification n’est ouvert ici.
