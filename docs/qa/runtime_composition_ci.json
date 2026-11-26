@@ -88,7 +88,7 @@
     "worktree": "/tmp/nimagent-runtime-composition on feat/runtime-composition-events"
   },
   "receipt_only_after_qualification": true,
-  "published_head": "6479b57faecb2653f28384e2fe8f590a722e5b72",
-  "note": "Executable candidate qualified at qualified_code_sha; subsequent commits are receipt/docs only unless stated otherwise.",
-  "receipt_commit": "6479b57faecb2653f28384e2fe8f590a722e5b72"
+  "published_head": "d4a8bb0c78e748dffb41073482b59eb5eb62e9c3",
+  "note": "Executable candidate qualified at qualified_code_sha; commits after that only receipts. published_head names the tip before this pin commit when a further pin exists; prefer git rev-parse of branch tip for the absolute published head.",
+  "receipt_commit": "d4a8bb0c78e748dffb41073482b59eb5eb62e9c3"
 }
