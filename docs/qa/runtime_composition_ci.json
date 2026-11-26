@@ -78,7 +78,7 @@
     "HTTP timeoutMs is per attempt, not a bound on the whole inference including retries/backoff.",
     "No live provider spend.",
     "Speculative tool execution during streaming out of scope.",
-    "Primary complete-stream positive fixture is OpenAI; Anthropic/Gemini prove incomplete → zero effect.",
+    "Primary complete-stream positive fixture is OpenAI; Anthropic/Gemini prove incomplete \u2192 zero effect.",
     "GitHub Actions runner assignment remains a separate infra concern from this Docker receipt."
   ],
   "preserved_local": {
@@ -88,6 +88,7 @@
     "worktree": "/tmp/nimagent-runtime-composition on feat/runtime-composition-events"
   },
   "receipt_only_after_qualification": true,
-  "published_head": "PENDING_SEAL",
-  "note": "Executable candidate qualified at qualified_code_sha; subsequent commits are receipt/docs only unless stated otherwise."
+  "published_head": "1cb36bb5b268bc77421995bbdd0a3ba59e61b898",
+  "note": "Executable candidate qualified at qualified_code_sha; subsequent commits are receipt/docs only unless stated otherwise.",
+  "receipt_commit": "1cb36bb5b268bc77421995bbdd0a3ba59e61b898"
 }
