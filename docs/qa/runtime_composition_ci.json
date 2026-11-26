@@ -1,18 +1,16 @@
 {
-  "lot": "runtime-composition-events-pr37-guarantees",
+  "lot": "runtime-composition-events-pr37-corrective-final",
   "date": "2026-11-26",
   "base_sha": "8c3de09532c7e42eee54efa9d7da710cb9319d09",
-  "qualified_code_sha": "5701702380ea9978a1672dcbfc0d33f17943263a",
-  "ci_candidate_sha": "ed4cdd6aad3c55e95aadd8aedfe7e049ed78365f",
+  "qualified_code_sha": "20b50d2df8bd340880652fbb6fd9e57a84980534",
   "branch": "feat/runtime-composition-events",
   "pr": 37,
   "toolchain": "Nim 2.4.0",
-  "diff_qualified_to_ci_candidate": "docs/qa/runtime_composition.md trailing whitespace only",
   "integration_ci": {
     "command": "bash scripts/qa/integration_ci.sh",
-    "receipt_dir": "/tmp/nimagent-integration-ci.gA4Z8VZg/work/integration-receipt",
+    "receipt_dir": "/tmp/nimagent-integration-ci.TSOPAxRS/work/integration-receipt",
     "summary": [
-      "ed4cdd6aad3c55e95aadd8aedfe7e049ed78365f",
+      "20b50d2df8bd340880652fbb6fd9e57a84980534",
       "PASS isolation exit=0",
       "PASS toolchain exit=0",
       "PASS whitespace exit=0",
@@ -31,7 +29,7 @@
       "legal.log": "cb77cb42c2b42b53f955c3da795702fb9a5a4def60f2db7c5ae8ad24274ce55b",
       "metadata.log": "dc3707898bcb3f08c6f94c1ceca90259656065f8b7bc2b3bd3bb9e3725be5ef8",
       "sqlite.log": "326af6e089501b1c0a24b5b2c24c423900abeb34a096d4520a703508afee1fa8",
-      "exhaustive.log": "d52067b427970fcb31d8171ccd398461937ced8c34a7ed89eae4a930aee9b193",
+      "exhaustive.log": "21431971ce9984090a8d59820d40a31f6ef31b8befb6dbdb5fb290ff099c3f11",
       "a1.log": "fe23cb5c73f5bb7d275140d935b2edd0e6ba4f1e455fd403499fb6fb9aed686e",
       "a2.log": "988f03d87805760a7875da25a01686b669d297f38dea1c18bf5c44c25547afc1"
     }
@@ -41,40 +39,47 @@
     "failures": 0,
     "covers": [
       "A beforeInference blocks planning",
-      "B presentation/effective tools/schema cleared",
+      "B host systemPrompt + phase plan directive + context source",
+      "B-structured PlanAndExecute without final JSON in plan",
       "C chatAccounting stream refused before send",
-      "C exhausted registry JSON+SSE",
-      "C-retry reservation per attempt",
+      "C exhausted registry OpenAI/Anthropic/Gemini JSON+SSE",
+      "C-retry reservation per attempt + ceiling",
       "D progressive fragment before finish",
-      "E incomplete SSE no effect",
+      "E incomplete SSE no effect OpenAI/Anthropic/Gemini",
+      "E-direct incomplete OpenAI not typed success",
       "E-positive finished stream executes once",
       "F adaptive policy not consumed by planning",
       "G observer after effect; strict sink; autosave order",
-      "H second-process reopen",
-      "I typed API Option[enum]/nested unsupported",
-      "observe close; timeoutMs"
+      "H1 reopen finite posts budget + observation",
+      "H2 reopen refuses indeterminate effect",
+      "H3 procedure resume without effect replay",
+      "I Option[enum] null-in-enum; explicit enum rejects null; tool path",
+      "D-typed usage/manifest; raw terminal; storage vs validation",
+      "observe self-close during notify; timeoutMs variants"
     ]
   },
   "installed_consumers": {
-    "nimble_dir": "/tmp/nimagent-rce-nimble2",
-    "workdir": "/tmp/nimagent-rce-external-consumers2",
+    "nimble_dir": "/tmp/nimagent-rce-nimble-corr",
+    "workdir": "/tmp/nimagent-rce-external-consumers-corr",
     "programs": {
       "generalist.nim": {
-        "sha256": "13f3d75aff8db74b20f04b39c23caa4991da1df81559548463bf10eda2f58af1",
+        "sha256": "65b1eb6d3a7267b93272d5d8403ec36a6a6fe872be04b53a15bb31570348015c",
         "exit": 0
       },
       "file_worker.nim": {
-        "sha256": "8b920a7a1cdb08832dc341e99866d4a07761c4430e4d502068a4096670e5ff42",
+        "sha256": "3ebb28232eed309b28d8c52e1adaa96230653ffb951ece4f11f4f0dbb767a965",
         "exit": 0
       }
     },
-    "note": "Compiled without --path:src after nimble install of 5701702."
+    "note": "Compiled without --path:src after nimble install of 20b50d2."
   },
   "limitations": [
-    "Chronos SSE remains buffered; progressive reception and fine timeouts qualified on standard HTTP.",
+    "Chronos SSE remains buffered; timeoutMs is accepted but not consumed by Chronos send/getBodyBytes.",
+    "HTTP timeoutMs is per attempt, not a bound on the whole inference including retries/backoff.",
     "No live provider spend.",
     "Speculative tool execution during streaming out of scope.",
-    "GitHub Actions runner_id=0/steps=[] infra failure remains distinct from this Docker receipt."
+    "Primary complete-stream positive fixture is OpenAI; Anthropic/Gemini prove incomplete → zero effect.",
+    "GitHub Actions runner assignment remains a separate infra concern from this Docker receipt."
   ],
   "preserved_local": {
     "main_checkout": "/opt/NimAgentLibrary @ 8c3de09",
@@ -83,7 +88,6 @@
     "worktree": "/tmp/nimagent-runtime-composition on feat/runtime-composition-events"
   },
   "receipt_only_after_qualification": true,
-  "published_head": "eb51e8379cdbcc877ce378cc80a3f1e6bacbc431",
-  "receipt_commit": "eb51e8379cdbcc877ce378cc80a3f1e6bacbc431",
-  "note": "Executable candidate qualified at qualified_code_sha; ci_candidate_sha adds doc whitespace only; commits after that only receipts."
+  "published_head": "PENDING_SEAL",
+  "note": "Executable candidate qualified at qualified_code_sha; subsequent commits are receipt/docs only unless stated otherwise."
 }
