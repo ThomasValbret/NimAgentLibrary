@@ -83,6 +83,7 @@
     "worktree": "/tmp/nimagent-runtime-composition on feat/runtime-composition-events"
   },
   "receipt_only_after_qualification": true,
-  "published_head": "80669b8a5972eeac3f6c6cabdd2f565c33990064",
-  "receipt_commit": "80669b8a5972eeac3f6c6cabdd2f565c33990064"
+  "published_head": "PENDING",
+  "receipt_commit": "80669b8a5972eeac3f6c6cabdd2f565c33990064",
+  "note": "Executable candidate qualified at qualified_code_sha; ci_candidate_sha adds doc whitespace only; commits after that only receipts."
 }
