@@ -63,12 +63,23 @@ proc resolveRunDimensions*(
   let form = if forceJson or mode == emStructured: rfStructured else: rfText
   (org, (if progressive: ctProgressive else: ctComplete), form, progressive)
 
-proc observe*(agent: Agent, listener: JournalListener) =
-  ## Best-effort presentation observer. Listener errors never repeat effects.
+proc observe*(
+  agent: Agent,
+  listener: JournalListener,
+  projection: ObservationProjection = opPresentation
+): ObservationSubscription {.discardable.} =
+  ## Best-effort presentation observer. Returns a closable subscription.
   ## Closing the subscription does not cancel the run; use runtime cancellation.
+  ## Listener errors never repeat effects. Default projection redacts free text
+  ## while preserving structured attributes such as `phase`.
   if agent == nil or agent.journal == nil or listener == nil:
     raise newException(ValueError, "observe requires an agent with a journal and a non-nil listener")
-  agent.journal.addListener(listener)
+  result = agent.journal.subscribeListener(listener, projection)
+
+proc unobserve*(sub: ObservationSubscription) =
+  ## Detaches an observer. Alias of `close` for hosts that prefer verb naming.
+  if sub != nil:
+    sub.close()
 
 type
   ToolDispatchResult* = object
@@ -811,17 +822,39 @@ proc finalizeRunResult(
   agent: Agent,
   run: var RunResult,
   runStartMs: int64,
-  step: int
+  step: int,
+  emitTerminal = true
 ): RunResult =
   ## Attach a checkpoint that belongs to this run without duplicating mid-loop saves.
+  ## Durable auto-save runs before the public terminal event so observers never see
+  ## a definitive success while finalization can still fail.
   var cpId = latestCheckpointIdForRun(agent, run.runId)
   if cpId.len == 0:
     cpId = saveEndCheckpoint(agent, run.runId, step)
   run.checkpointId = cpId
-  emitTerminalRunEvent(agent, run, runStartMs)
   if agent.config.autoSaveMemory:
     agent.memory.saveToDisk(agent.config.autoSavePath)
+  if emitTerminal:
+    emitTerminalRunEvent(agent, run, runStartMs)
   return run
+
+proc progressiveTransmissionGate(
+  agent: Agent,
+  streaming: bool,
+  runId = "run_0"
+): Option[RunResult] =
+  ## Refuse known progressive incompatibilities before the first provider send.
+  if not streaming or agent == nil or agent.provider == nil:
+    return none(RunResult)
+  if not agent.provider.supportsProgressiveTransmission():
+    let reason = agent.provider.progressiveRefusalReason()
+    return some(blockedRun(
+      runId = runId,
+      code = RunCodeStreamUnsupported,
+      message = (if reason.len > 0: reason else:
+        "Provider cannot honour progressive transmission for this configuration")
+    ))
+  none(RunResult)
 
 # ── 1. Direct Single-Shot Execution (`emDirect`) ──
 
@@ -885,12 +918,15 @@ proc runDirectResult*(
   hasRequestOptions: bool = false,
   sessionOwner: string = "",
   streaming: bool = false,
-  onChunk: StreamCallback = nil
+  onChunk: StreamCallback = nil,
+  emitTerminalEvent: bool = true
 ): Future[RunResult] {.async.} =
   ## Typed single-pass LLM inference without tool looping.
   var runUsage = TokenUsage()
   let gate = behaviorGate(agent, emDirect, streaming = streaming)
   if gate.isSome: return gate.get
+  let streamGate = progressiveTransmissionGate(agent, streaming)
+  if streamGate.isSome: return streamGate.get
   let acquiredHere = sessionOwner.len == 0
   var lockOwner = sessionOwner
   var holdSession = false
@@ -956,7 +992,7 @@ proc runDirectResult*(
       runId = runId,
       manifestId = built.manifest.manifestId
     )
-    return finalizeRunResult(agent, sus, runStartMs, 1)
+    return finalizeRunResult(agent, sus, runStartMs, 1, emitTerminal = emitTerminalEvent)
 
   if agent.presentation != nil and agent.journal != nil:
     discard agent.journal.emitEvent(jekPolicyDecision, runId = runId, attributes = %*{
@@ -973,7 +1009,7 @@ proc runDirectResult*(
         manifestId = built.manifest.manifestId,
         usage = runUsage
       )
-      return finalizeRunResult(agent, blocked, runStartMs, 1)
+      return finalizeRunResult(agent, blocked, runStartMs, 1, emitTerminal = emitTerminalEvent)
 
   let infActId = if agent.journal != nil: agent.journal.newActionId("inf") else: "inf_1"
   let infStartMs = nowUnixMs()
@@ -1021,7 +1057,7 @@ proc runDirectResult*(
       manifestId = built.manifest.manifestId,
       usage = runUsage
     )
-    return finalizeRunResult(agent, failed, runStartMs, 1)
+    return finalizeRunResult(agent, failed, runStartMs, 1, emitTerminal = emitTerminalEvent)
   except ProviderSendExhaustedError as e:
     let infDur = max(0'i64, nowUnixMs() - infStartMs)
     if agent.journal != nil:
@@ -1041,7 +1077,7 @@ proc runDirectResult*(
       manifestId = built.manifest.manifestId,
       usage = runUsage
     )
-    return finalizeRunResult(agent, exh, runStartMs, 1)
+    return finalizeRunResult(agent, exh, runStartMs, 1, emitTerminal = emitTerminalEvent)
   except CatchableError as e:
     let infDur = max(0'i64, nowUnixMs() - infStartMs)
     if agent.journal != nil:
@@ -1063,7 +1099,7 @@ proc runDirectResult*(
       manifestId = built.manifest.manifestId,
       usage = runUsage
     )
-    return finalizeRunResult(agent, failed, runStartMs, 1)
+    return finalizeRunResult(agent, failed, runStartMs, 1, emitTerminal = emitTerminalEvent)
 
   let infDur = max(0'i64, nowUnixMs() - infStartMs)
   if agent.journal != nil:
@@ -1090,7 +1126,7 @@ proc runDirectResult*(
       manifestId = built.manifest.manifestId,
       usage = runUsage
     )
-    return finalizeRunResult(agent, part, runStartMs, 1)
+    return finalizeRunResult(agent, part, runStartMs, 1, emitTerminal = emitTerminalEvent)
 
   discard agent.session.appendMessage(response)
   let finalResponse = response.content
@@ -1104,7 +1140,7 @@ proc runDirectResult*(
     manifestId = built.manifest.manifestId,
     usage = runUsage
   )
-  return finalizeRunResult(agent, ok, runStartMs, 1)
+  return finalizeRunResult(agent, ok, runStartMs, 1, emitTerminal = emitTerminalEvent)
 
 proc runDirect*(
   agent: Agent,
@@ -1129,11 +1165,15 @@ proc runReActLoopResult*(
   requestOptions: GenerationOptions = defaultGenerationOptions(),
   forceJsonOverride: bool = false,
   hasRequestOptions: bool = false,
-  sessionOwner: string = ""
+  sessionOwner: string = "",
+  emitTerminalEvent: bool = true
 ): Future[RunResult] {.async.} =
   var runUsage = priorUsage
   let gate = behaviorGate(agent, emReAct, streaming = streaming)
   if gate.isSome: return gate.get
+  let streamGate = progressiveTransmissionGate(agent, streaming,
+    runId = (if existingRunId.len > 0: existingRunId else: "run_0"))
+  if streamGate.isSome: return streamGate.get
   let acquiredHere = sessionOwner.len == 0
   var lockOwner = sessionOwner
   var holdSession = false
@@ -1218,7 +1258,7 @@ proc runReActLoopResult*(
         manifestId = built.manifest.manifestId,
         usage = runUsage
       )
-      return finalizeRunResult(agent, sus, runStartMs, steps)
+      return finalizeRunResult(agent, sus, runStartMs, steps, emitTerminal = emitTerminalEvent)
 
     if agent.presentation != nil:
       var presented: seq[string]
@@ -1285,7 +1325,7 @@ proc runReActLoopResult*(
         manifestId = built.manifest.manifestId,
         usage = runUsage
       )
-      return finalizeRunResult(agent, failed, runStartMs, steps)
+      return finalizeRunResult(agent, failed, runStartMs, steps, emitTerminal = emitTerminalEvent)
     except ProviderSendExhaustedError as e:
       let infDur = max(0'i64, nowUnixMs() - infStartMs)
       if agent.journal != nil:
@@ -1306,7 +1346,7 @@ proc runReActLoopResult*(
         manifestId = built.manifest.manifestId,
         usage = runUsage
       )
-      return finalizeRunResult(agent, exh, runStartMs, steps)
+      return finalizeRunResult(agent, exh, runStartMs, steps, emitTerminal = emitTerminalEvent)
     except CatchableError as e:
       let infDur = max(0'i64, nowUnixMs() - infStartMs)
       if agent.journal != nil:
@@ -1329,7 +1369,7 @@ proc runReActLoopResult*(
         manifestId = built.manifest.manifestId,
         usage = runUsage
       )
-      return finalizeRunResult(agent, failed, runStartMs, steps)
+      return finalizeRunResult(agent, failed, runStartMs, steps, emitTerminal = emitTerminalEvent)
 
     let infDur = max(0'i64, nowUnixMs() - infStartMs)
     var traceSummary = if agent.normalizeArguments == nil: response.content else: ""
@@ -1364,11 +1404,35 @@ proc runReActLoopResult*(
         manifestId = built.manifest.manifestId,
         usage = runUsage
       )
-      return finalizeRunResult(agent, part, runStartMs, steps)
+      return finalizeRunResult(agent, part, runStartMs, steps, emitTerminal = emitTerminalEvent)
+
+    # Progressive turn incomplete (transport done, protocol finish missing): no effects.
+    # OpenAI SSE marks this via protocol=openai_sse_incomplete or empty finish_reason
+    # when the adapter detected a missing terminal finish_reason.
+    let incompleteProgressive =
+      streaming and (
+        response.protocol == "openai_sse_incomplete" or
+        (response.protocol.startsWith("openai") and response.toolCalls.len > 0 and
+          not isOpenAiStreamTurnComplete(response.finishReason))
+      )
+    if incompleteProgressive:
+      discard agent.session.appendMessage(truncatedContent(response, Role.Assistant))
+      finalResponse = response.content
+      if agent.hooks.onCycleEnd != nil:
+        await agent.hooks.onCycleEnd(agent, steps, finalResponse)
+      var part = partialRun(
+        finalResponse,
+        runId = runId,
+        manifestId = built.manifest.manifestId,
+        usage = runUsage,
+        message = "Progressive provider turn incomplete; tool effects withheld."
+      )
+      part.code = RunCodeIncompleteStream
+      return finalizeRunResult(agent, part, runStartMs, steps, emitTerminal = emitTerminalEvent)
 
     if response.role != Role.Assistant:
       var bad = failedRun(RunCodeProviderError,"Provider returned a non-assistant decision",runId=runId)
-      return finalizeRunResult(agent,bad,runStartMs,steps)
+      return finalizeRunResult(agent, bad, runStartMs, steps, emitTerminal = emitTerminalEvent)
     var originals: seq[OriginalToolArguments]
     var adjustments: seq[CallAdjustment]
     template preparedAt(i: int): CallAdjustment =
@@ -1431,7 +1495,7 @@ proc runReActLoopResult*(
       if advice.suspension.len > 0:
         var stopped = suspendedRun(advice.suspension, advice.resumeCondition,
           runId, finalResponse, lastManifestId, runUsage)
-        return finalizeRunResult(agent, stopped, runStartMs, steps)
+        return finalizeRunResult(agent, stopped, runStartMs, steps, emitTerminal = emitTerminalEvent)
       if advice.reminder.len > 0:
         discard agent.session.appendMessage(userMsg(advice.reminder))
         isDone = false
@@ -1445,7 +1509,7 @@ proc runReActLoopResult*(
       manifestId = lastManifestId,
       usage = runUsage
     )
-    return finalizeRunResult(agent, blocked, runStartMs, steps)
+    return finalizeRunResult(agent, blocked, runStartMs, steps, emitTerminal = emitTerminalEvent)
 
   if not isDone and agent.config.maxSteps > 0 and steps >= agent.config.maxSteps:
     let limitMsg = "[Limit reached after " & $steps & " steps] " & finalResponse
@@ -1457,7 +1521,7 @@ proc runReActLoopResult*(
       manifestId = lastManifestId,
       usage = runUsage
     )
-    return finalizeRunResult(agent, sus, runStartMs, steps)
+    return finalizeRunResult(agent, sus, runStartMs, steps, emitTerminal = emitTerminalEvent)
 
   var ok = completedRun(
     finalResponse,
@@ -1465,7 +1529,7 @@ proc runReActLoopResult*(
     manifestId = lastManifestId,
     usage = runUsage
   )
-  return finalizeRunResult(agent, ok, runStartMs, steps)
+  return finalizeRunResult(agent, ok, runStartMs, steps, emitTerminal = emitTerminalEvent)
 
 proc runReActLoop*(
   agent: Agent,
@@ -1488,13 +1552,17 @@ proc runPlanAndExecuteResult*(
   hasRequestOptions: bool = false,
   sessionOwner: string = "",
   streaming: bool = false,
-  onChunk: StreamCallback = nil
+  onChunk: StreamCallback = nil,
+  emitTerminalEvent: bool = true
 ): Future[RunResult] {.async.} =
   ## Two-phase execution with a shared `runId`. Truncated/failed planning skips ReAct.
-  ## Planning stays a complete turn; progressive transmission applies to execution only.
+  ## Planning stays a complete turn on the common inference path; progressive
+  ## transmission applies to execution only. Final responseSchema is cleared for planning.
   var runUsage = TokenUsage()
   let gate = behaviorGate(agent, emPlanAndExecute, streaming = streaming)
   if gate.isSome: return gate.get
+  let streamGate = progressiveTransmissionGate(agent, streaming)
+  if streamGate.isSome: return streamGate.get
   let acquiredHere = sessionOwner.len == 0
   var lockOwner = sessionOwner
   var holdSession = false
@@ -1510,8 +1578,11 @@ proc runPlanAndExecuteResult*(
   defer:
     if holdSession:
       releaseSessionRun(agent.session, lockOwner)
-  let planOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
+  # Clear structured final schema for every planning origin (provider defaults + overrides).
+  var planOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                  else: makeAgentRequestOptions(agent, clearSchema = true)
+  planOpts.responseSchema = nil
+  planOpts.schemaName = ""
   if agent.provider == nil:
     return failedRun(
       RunCodeProviderMissing,
@@ -1521,6 +1592,14 @@ proc runPlanAndExecuteResult*(
   agent.syncTracerConfig()
   let runStartMs = nowUnixMs()
   let runId = if agent.journal != nil: agent.journal.newRunId() else: "run_0"
+  when not NimAgentNoNetwork:
+    setProviderCaptureRunId(runId)
+    if agent.session != nil:
+      setProviderCaptureSessionId(agent.session.sessionId)
+  defer:
+    when not NimAgentNoNetwork:
+      setProviderCaptureRunId("")
+      setProviderCaptureSessionId("")
 
   if agent.journal != nil:
     discard agent.journal.emitEvent(
@@ -1535,21 +1614,60 @@ proc runPlanAndExecuteResult*(
       }
     )
 
+  # Effective (presented) tools only — never the full unfiltered registry.
   var availableTools: seq[string] = @[]
-  if agent.tools != nil:
-    for tName in agent.tools.tools.keys:
-      availableTools.add(tName)
-  if isAutoArtifactReadActive(agent):
-    availableTools.add(ArtifactReadToolName)
-
+  let effectiveSchema = getEffectiveToolsSchema(agent)
+  if effectiveSchema != nil and effectiveSchema.kind == JArray:
+    for spec in effectiveSchema:
+      let name = spec{"function", "name"}.getStr()
+      if name.len > 0:
+        availableTools.add(name)
   let toolsHint =
     if availableTools.len > 0: "Available tools: " & availableTools.join(", ") & "."
     else: "No external tools registered."
 
-  let planningContext = @[
-    systemMsg("Create a concise numbered step-by-step plan to solve the user's goal. " & toolsHint),
-    userMsg(prompt, images)
-  ]
+  let (ragPrompt, ragIds, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt)
+  # Planning intent is explicit in the session so shared context prep applies.
+  let planDirective = "Create a concise numbered step-by-step plan to solve the user's goal. " &
+    toolsHint & " Do not call tools in this phase."
+  discard agent.session.appendMessage(systemMsg(planDirective))
+  discard agent.session.appendMessage(userMsg(prompt, images))
+
+  let (built, auxiliaryUsage, _) = await prepareBudgetedInferenceContext(
+    agent, runId, step = 0, toolsSchema = nil,
+    ragPrompt, ragIds, skillPrompt, skillNames
+  )
+  runUsage += auxiliaryUsage
+  if built.manifest.budgetFailureCode.len > 0:
+    var sus = suspendedRun(
+      built.manifest.budgetFailureCode,
+      "Indispensable context exceeds usable input budget during planning.",
+      runId = runId,
+      manifestId = built.manifest.manifestId,
+      usage = runUsage
+    )
+    return finalizeRunResult(agent, sus, runStartMs, 0, emitTerminal = emitTerminalEvent)
+
+  if agent.presentation != nil and agent.journal != nil:
+    discard agent.journal.emitEvent(jekPolicyDecision, runId = runId, attributes = %*{
+      "presentationDigest": agent.presentation.digest,
+      "phase": "planning",
+      "tools": availableTools,
+      "fragments": agent.presentation.manifest(availableTools, skillNames)
+    })
+
+  # Planning must not be treated as a missing required action / edit stagnation.
+  # Behavior presenting is skipped here; afterTurn is not invoked for this phase.
+
+  if agent.hooks.beforeInference != nil:
+    let shouldContinue = await agent.hooks.beforeInference(agent, built.messages)
+    if not shouldContinue:
+      var blocked = blockedRun(
+        runId = runId,
+        manifestId = built.manifest.manifestId,
+        usage = runUsage
+      )
+      return finalizeRunResult(agent, blocked, runStartMs, 0, emitTerminal = emitTerminalEvent)
 
   var planText = ""
   var planMsg: Message
@@ -1560,18 +1678,24 @@ proc runPlanAndExecuteResult*(
       kind = jekInferenceStarted,
       runId = runId,
       actionId = planInfId,
+      manifestId = built.manifest.manifestId,
       message = "Plan-and-execute planning phase",
-      attributes = %*{"phase": "planning", "expectsTools": false}
+      attributes = %*{
+        "phase": "planning",
+        "expectsTools": false,
+        "messageContentBytes": messageContentBytes(built.messages),
+        "estimatedPromptTokens": built.manifest.estimatedPromptTokens
+      }
     )
   try:
     agent.reserveInference()
-    # Planning is always a complete turn: no tools, no missing-action adaptation,
-    # and no structured final-result schema.
     planMsg = await agent.provider.generate(
-      planningContext, toolsSchema = nil, forceJson = false, requestOptions = planOpts)
+      built.messages, toolsSchema = nil, forceJson = false, requestOptions = planOpts)
     agent.totalUsage += planMsg.usage
     runUsage += planMsg.usage
     planText = planMsg.content.strip()
+    if agent.hooks.afterInference != nil:
+      await agent.hooks.afterInference(agent, planMsg)
     if agent.journal != nil:
       discard agent.journal.emitEvent(
         kind = jekInferenceCompleted,
@@ -1579,6 +1703,7 @@ proc runPlanAndExecuteResult*(
         actionId = planInfId,
         durationMs = max(0'i64, nowUnixMs() - planStartMs),
         usage = planMsg.usage,
+        manifestId = built.manifest.manifestId,
         attributes = %*{"phase": "planning", "finishReason": planMsg.finishReason}
       )
       discard agent.journal.emitEvent(
@@ -1593,14 +1718,34 @@ proc runPlanAndExecuteResult*(
   except RunCancelledError:
     raise
   except ProviderSendExhaustedError as e:
+    if agent.journal != nil:
+      discard agent.journal.emitEvent(
+        kind = jekInferenceFailed,
+        runId = runId,
+        actionId = planInfId,
+        durationMs = max(0'i64, nowUnixMs() - planStartMs),
+        manifestId = built.manifest.manifestId,
+        message = e.msg,
+        attributes = %*{"phase": "planning", "code": RunCodeProviderSendExhausted}
+      )
     var exh = suspendedRun(
       RunCodeProviderSendExhausted,
       e.msg,
       runId = runId,
       usage = runUsage
     )
-    return finalizeRunResult(agent, exh, runStartMs, 0)
+    return finalizeRunResult(agent, exh, runStartMs, 0, emitTerminal = emitTerminalEvent)
   except CatchableError as e:
+    if agent.journal != nil:
+      discard agent.journal.emitEvent(
+        kind = jekInferenceFailed,
+        runId = runId,
+        actionId = planInfId,
+        durationMs = max(0'i64, nowUnixMs() - planStartMs),
+        manifestId = built.manifest.manifestId,
+        message = e.msg,
+        attributes = %*{"phase": "planning", "code": RunCodeProviderError}
+      )
     if agent.hooks.onError != nil:
       await agent.hooks.onError(agent, e)
     var failed = failedRun(
@@ -1609,7 +1754,9 @@ proc runPlanAndExecuteResult*(
       runId = runId,
       usage = runUsage
     )
-    return finalizeRunResult(agent, failed, runStartMs, 0)
+    return finalizeRunResult(agent, failed, runStartMs, 0, emitTerminal = emitTerminalEvent)
+
+  discard agent.session.appendMessage(planMsg)
 
   if isTruncatedFinishReason(planMsg.finishReason):
     var part = partialRun(
@@ -1618,7 +1765,7 @@ proc runPlanAndExecuteResult*(
       usage = runUsage,
       message = "Planning output truncated; ReAct phase skipped."
     )
-    return finalizeRunResult(agent, part, runStartMs, 0)
+    return finalizeRunResult(agent, part, runStartMs, 0, emitTerminal = emitTerminalEvent)
 
   let guidedPrompt =
     if planText.len > 0:
@@ -1627,17 +1774,19 @@ proc runPlanAndExecuteResult*(
       prompt
 
   # ReAct continues under the same runId; planning already consumed one provider send.
-  # Progressive fragments apply only to the execution phase.
+  # Progressive fragments apply only to the execution phase. Final schema restored via requestOptions.
+  var execOpts = if hasRequestOptions: requestOptions else: makeAgentRequestOptions(agent)
   return await runReActLoopResult(
     agent, guidedPrompt, images,
     streaming = streaming, onChunk = onChunk,
     existingRunId = runId,
     priorUsage = runUsage,
     priorProviderSends = 1,
-    requestOptions = (if hasRequestOptions: requestOptions else: makeAgentRequestOptions(agent)),
+    requestOptions = execOpts,
     forceJsonOverride = forceJsonOverride,
     hasRequestOptions = true,
-    sessionOwner = lockOwner
+    sessionOwner = lockOwner,
+    emitTerminalEvent = emitTerminalEvent
   )
 
 proc runPlanAndExecute*(
@@ -1819,53 +1968,100 @@ proc runStructuredRaw*(
   agent: Agent,
   prompt: string,
   targetSchema: JsonNode,
-  images: seq[string] = @[]
+  images: seq[string] = @[],
+  onChunk: StreamCallback = nil
 ): Future[string] {.async.} =
+  ## Runs the agent's configured work organization with a structured result form.
+  ## Progressive transmission is optional via `onChunk`. The public terminal journal
+  ## event is emitted only after the caller validates/deserializes the text.
+  raiseIfUnsupportedSchema(targetSchema)
   let lockOwner = agent.name & ":structured:" & $nowUnixMs()
   if not tryAcquireSessionRun(agent.session, lockOwner):
     raise newException(ValueError, "Session is busy with another run.")
   defer: releaseSessionRun(agent.session, lockOwner)
   let reqOpts = makeAgentRequestOptions(
     agent, responseSchema = targetSchema, schemaName = "structured_output")
-  let structuredRes = await runReActLoopResult(
-    agent,
-    prompt & "\n\nRespond strictly with valid JSON matching this schema:\n" & $targetSchema,
-    images = images,
-    streaming = false,
-    onChunk = nil,
-    requestOptions = reqOpts,
-    forceJsonOverride = true,
-    hasRequestOptions = true,
-    sessionOwner = lockOwner
-  )
+  let mode = agent.executionMode
+  let org = workOrganization(mode)
+  let dims = resolveRunDimensions(mode, onChunk, forceJson = true)
+  let structuredPrompt =
+    prompt & "\n\nRespond strictly with valid JSON matching this schema:\n" & $targetSchema
+  var structuredRes: RunResult
+  case org
+  of emDirect:
+    structuredRes = await runDirectResult(
+      agent, structuredPrompt, images, requestOptions = reqOpts,
+      forceJsonOverride = true, hasRequestOptions = true,
+      sessionOwner = lockOwner, streaming = dims.streaming, onChunk = onChunk,
+      emitTerminalEvent = false)
+  of emPlanAndExecute:
+    structuredRes = await runPlanAndExecuteResult(
+      agent, structuredPrompt, images, requestOptions = reqOpts,
+      forceJsonOverride = true, hasRequestOptions = true,
+      sessionOwner = lockOwner, streaming = dims.streaming, onChunk = onChunk,
+      emitTerminalEvent = false)
+  else:
+    structuredRes = await runReActLoopResult(
+      agent,
+      structuredPrompt,
+      images = images,
+      streaming = dims.streaming,
+      onChunk = onChunk,
+      requestOptions = reqOpts,
+      forceJsonOverride = true,
+      hasRequestOptions = true,
+      sessionOwner = lockOwner,
+      emitTerminalEvent = false
+    )
   if structuredRes.status == rsPartial:
+    emitTerminalRunEvent(agent, structuredRes, nowUnixMs())
     raise newException(ValueError, "Structured output truncated (finish_reason=length)")
   if structuredRes.status == rsBlocked and structuredRes.code == RunCodeSessionBusy:
+    emitTerminalRunEvent(agent, structuredRes, nowUnixMs())
     raise newException(ValueError, structuredRes.message)
   if structuredRes.status != rsCompleted:
+    emitTerminalRunEvent(agent, structuredRes, nowUnixMs())
     raise newException(ValueError, runResultToLegacyString(structuredRes))
+  # Stash run id on a fact for the typed wrapper's terminal event.
+  if agent.session != nil:
+    agent.session.setFact("_nimagent.structured.runId", structuredRes.runId)
   return structuredRes.text
 
 proc runStructured*[T](
   agent: Agent,
   prompt: string,
-  images: seq[string] = @[]
+  images: seq[string] = @[],
+  onChunk: StreamCallback = nil
 ): Future[T] =
-  ## Executes the agent with a strict JSON Schema generated at compile time from `T`,
-  ## validates the resulting JSON against the schema, and deserializes it into `T`.
-  ## Truncated provider output is rejected even when the bytes form valid JSON.
+  ## Executes with a compile-time JSON Schema for `T`, validating and deserializing
+  ## into a real Nim value. Honours `agent.executionMode` and optional progressive
+  ## transmission. Historical default remains ReAct when `executionMode` is ReAct
+  ## or the `emStructured` alias. Truncated provider output is rejected.
+  ## Terminal journal success is emitted only after typed validation succeeds.
   let targetSchema = schemaForType[T]()
   raiseIfUnsupportedSchema(targetSchema)
   proc stepImpl(): Future[T] {.async.} =
-    let rawReply = await runStructuredRaw(agent, prompt, targetSchema, images)
-    return parseStructuredReply[T](rawReply, targetSchema)
+    let runStartMs = nowUnixMs()
+    let rawReply = await runStructuredRaw(agent, prompt, targetSchema, images, onChunk)
+    let runId = if agent.session != nil: agent.session.getFact("_nimagent.structured.runId") else: ""
+    try:
+      let value = parseStructuredReply[T](rawReply, targetSchema)
+      var ok = completedRun(rawReply, runId = (if runId.len > 0: runId else: "run_0"))
+      emitTerminalRunEvent(agent, ok, runStartMs)
+      return value
+    except CatchableError as e:
+      var failed = failedRun("structured_validation_failed", e.msg,
+        runId = (if runId.len > 0: runId else: "run_0"))
+      emitTerminalRunEvent(agent, failed, runStartMs)
+      raise
   return stepImpl()
 
 proc runStructured*[T](
   agent: Agent,
   targetType: typedesc[T],
   prompt: string,
-  images: seq[string] = @[]
+  images: seq[string] = @[],
+  onChunk: StreamCallback = nil
 ): Future[T] =
   ## UFCS-friendly overload (`await agent.runStructured(MyType, prompt)`), mirroring `std/json.to(T)`.
-  return runStructured[T](agent, prompt, images)
+  return runStructured[T](agent, prompt, images, onChunk)

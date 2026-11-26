@@ -285,7 +285,7 @@ method generateStream*(
     $body,
     onData = handleEvent,
     headers = provider.geminiHeaders(),
-    timeoutMs = max(opts.timeoutMs, 120_000),
+    timeoutMs = opts.timeoutMs,
     sendRegistry = streamRegistry,
     sendId = newProviderSendId("gem_sse")
   )

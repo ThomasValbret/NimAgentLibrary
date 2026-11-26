@@ -346,7 +346,7 @@ method generateStream*(
     $body,
     onData = handleEvent,
     headers = provider.anthropicHeaders(),
-    timeoutMs = max(opts.timeoutMs, 120_000),
+    timeoutMs = opts.timeoutMs,
     sendRegistry = streamRegistry,
     sendId = newProviderSendId("anth_sse")
   )

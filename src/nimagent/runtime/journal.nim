@@ -118,6 +118,17 @@ type
     ## Listeners must not forward raw payloads to shared diagnostic channels
     ## without an explicit `demFull` / capture policy.
 
+  ObservationProjection* = enum
+    opPresentation ## Metadata projection: correlations + structured attrs; free text redacted
+    opFull         ## Explicit full-fidelity view for the host (same fields as the journal event)
+
+  ObservationSubscription* = ref object
+    ## Closable observer handle. Closing does not cancel the run.
+    journal: ExecutionJournal
+    listener: JournalListener
+    projection*: ObservationProjection
+    active*: bool
+
   JournalSinkMode* = enum
     jsmBestEffort  ## Telemetry/presentation sink: sink failures never interrupt agent execution
     jsmStrict      ## Operational/audit sink: sink failures propagate immediately (fail-closed)
@@ -212,7 +223,8 @@ const DiagnosticSafeAttrKeys* = [
   "event", "actionId", "parentActionId", "runId", "sessionId",
   "status", "businessStatus", "suspensionCode", "policy", "source",
   "reservedActionId", "reservedInferenceAttempt", "decisionKey",
-  "stepName", "legacyState", "providerInvoked"
+  "stepName", "legacyState", "providerInvoked",
+  "phase", "transmission", "form", "expectsTools", "organization"
 ]
 
 proc projectDiagnosticAttributes*(attrs: JsonNode): JsonNode =
@@ -528,6 +540,51 @@ proc addListener*(j: ExecutionJournal, listener: JournalListener) =
   if j != nil and listener != nil:
     j.listeners.add(listener)
 
+proc removeListener*(j: ExecutionJournal, listener: JournalListener) =
+  ## Detaches one listener by identity. Does not cancel an in-flight run.
+  if j == nil or listener == nil:
+    return
+  var kept: seq[JournalListener] = @[]
+  for item in j.listeners:
+    if item != listener:
+      kept.add(item)
+  j.listeners = kept
+
+proc projectEventForObservation*(ev: JournalEvent, projection: ObservationProjection): JournalEvent =
+  ## Returns a listener-safe copy. Attributes are deep-copied so observers cannot
+  ## mutate the durable in-memory journal event through a shared JsonNode.
+  result = ev
+  case projection
+  of opFull:
+    result.attributes = if ev.attributes != nil: copy(ev.attributes) else: newJObject()
+  of opPresentation:
+    result.message = projectDiagnosticMessage(ev, demMetadata)
+    result.attributes = projectDiagnosticAttributes(ev.attributes)
+
+proc subscribeListener*(
+  j: ExecutionJournal,
+  listener: JournalListener,
+  projection: ObservationProjection = opPresentation
+): ObservationSubscription =
+  ## Registers a closable subscription. Prefer this over raw `addListener` for hosts.
+  if j == nil or listener == nil:
+    raise newException(ValueError, "subscribeListener requires a journal and listener")
+  let wrapped = proc(ev: JournalEvent) =
+    listener(projectEventForObservation(ev, projection))
+  result = ObservationSubscription(
+    journal: j, listener: wrapped, projection: projection, active: true)
+  j.addListener(wrapped)
+
+proc close*(sub: ObservationSubscription) =
+  ## Stops delivering events to this observer. Does not cancel the run.
+  if sub == nil or not sub.active:
+    return
+  if sub.journal != nil:
+    sub.journal.removeListener(sub.listener)
+  sub.active = false
+  sub.listener = nil
+  sub.journal = nil
+
 proc flushSinks*(j: ExecutionJournal) =
   if j == nil:
     return
@@ -834,7 +891,11 @@ proc dispatchEventToSinks(j: ExecutionJournal, ev: JournalEvent) =
 
   for listener in j.listeners:
     try:
-      listener(ev)
+      # Always hand a deep-copied attributes node so a listener cannot mutate the
+      # durable in-memory event (or subsequent listeners) via a shared JsonNode.
+      var view = ev
+      view.attributes = if ev.attributes != nil: copy(ev.attributes) else: newJObject()
+      listener(view)
     except CatchableError:
       discard
 

@@ -141,6 +141,15 @@ proc failedRun*(
 proc isTruncatedFinishReason*(finishReason: string): bool =
   finishReason.strip().toLowerAscii() in ["length", "max_tokens", "model_context_window_exceeded"]
 
+proc isOpenAiStreamTurnComplete*(finishReason: string): bool =
+  ## OpenAI Chat Completions SSE: a progressive turn is complete only when a
+  ## non-empty finish_reason was observed (including tool_calls / stop).
+  ## Transport EOF alone is not sufficient to authorize tool effects.
+  finishReason.strip().len > 0
+
+const RunCodeIncompleteStream* = "incomplete_stream"
+const RunCodeStreamUnsupported* = "stream_unsupported"
+
 proc runResultToLegacyString*(r: RunResult): string =
   ## Historical string adapters: success/partial text, empty blocked, Error:/limit prefixes.
   case r.status

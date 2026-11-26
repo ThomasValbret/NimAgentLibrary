@@ -36,8 +36,22 @@ proc validateType*(value: JsonNode, expectedType: string, path: string): seq[str
     result.add("[" & path & "] Expected type '" & expectedType &
                "', got '" & jsonNodeTypeName(value) & "'")
 
+proc schemaAllowsNull(schema: JsonNode): bool =
+  if schema == nil or schema.kind != JObject or not schema.hasKey("type"):
+    return false
+  if schema["type"].kind == JString:
+    return schema["type"].getStr() == "null"
+  if schema["type"].kind == JArray:
+    for tNode in schema["type"].items:
+      if tNode.kind == JString and tNode.getStr() == "null":
+        return true
+  false
+
 proc validateEnumConstraint(value: JsonNode, schema: JsonNode, path: string): seq[string] =
   result = @[]
+  # Null is validated by the type union, not by enum membership (Option[enum]).
+  if value.kind == JNull and schemaAllowsNull(schema):
+    return
   if schema.hasKey("enum") and schema["enum"].kind == JArray:
     var matched = false
     for allowed in schema["enum"].items:
@@ -261,7 +275,26 @@ proc schemaForType*[T](): JsonNode =
     }
 
 proc schemaIsUnsupported*(schema: JsonNode): bool =
-  schema != nil and schema.kind == JObject and schema{"x-nimagent-unsupported"}.getBool(false)
+  ## True when this node or any nested schema carries the unsupported marker.
+  if schema == nil or schema.kind != JObject:
+    return false
+  if schema{"x-nimagent-unsupported"}.getBool(false):
+    return true
+  if schema.hasKey("items") and schemaIsUnsupported(schema["items"]):
+    return true
+  if schema.hasKey("properties") and schema["properties"].kind == JObject:
+    for _, child in schema["properties"].pairs:
+      if schemaIsUnsupported(child):
+        return true
+  if schema.hasKey("additionalProperties") and schema["additionalProperties"].kind == JObject:
+    if schemaIsUnsupported(schema["additionalProperties"]):
+      return true
+  for key in ["anyOf", "oneOf", "allOf"]:
+    if schema.hasKey(key) and schema[key].kind == JArray:
+      for child in schema[key].items:
+        if schemaIsUnsupported(child):
+          return true
+  false
 
 proc raiseIfUnsupportedSchema*(schema: JsonNode) =
   if schemaIsUnsupported(schema):

@@ -11,9 +11,18 @@
 
 import ./async_compat
 import ./provider_send_registry
-import std/strutils
+import std/[strutils, monotimes, times]
 
 export provider_send_registry
+
+proc remainingTimeoutMs*(deadline: MonoTime, totalMs: int): int =
+  ## Milliseconds left until a wall-clock total deadline. 0 means already elapsed.
+  if totalMs <= 0:
+    return 0
+  let left = (deadline - getMonoTime()).inMilliseconds
+  if left <= 0: return 0
+  if left > high(int): return high(int)
+  int(left)
 
 type
   HttpCompatResponse* = object
@@ -266,19 +275,23 @@ else:
   proc postSseStream*(client: HttpCompatClient, url: string, body: string,
                       onData: SseDataHandler,
                       headers: seq[(string, string)] = @[],
-                      timeoutMs: int = 120_000,
+                      timeoutMs: int = 60_000,
                       sendRegistry: ProviderSendRegistry = nil,
                       sendId: string = ""): Future[HttpCompatResponse] {.async.} =
-    ## Sends an HTTP POST and reads Server-Sent Events (`data: ...`) incrementally
-    ## from `AsyncResponse.bodyStream` in real time. Reserves the POST before connect.
+    ## Sends an HTTP POST and reads Server-Sent Events (`data: ...`) incrementally.
+    ## `timeoutMs` is the total wall-clock budget for connect + body (including error
+    ## bodies). Each read also uses the remaining budget as an inactivity ceiling.
+    ## Reserves the POST before connect.
     let attemptId = reserveSsePost(sendRegistry, sendId)
     var sseHeaders = headers
     sseHeaders.add(("Accept", "text/event-stream"))
     let reqHeaders = buildMergedHttpHeaders(client.defaultHeaders, sseHeaders)
+    let deadline = if timeoutMs > 0: getMonoTime() + initDuration(milliseconds = timeoutMs)
+                   else: MonoTime()
     try:
       let reqFut = client.client.request(url, httpMethod = HttpPost, body = body, headers = reqHeaders)
       if timeoutMs > 0:
-        let connected = await withTimeout(reqFut, timeoutMs)
+        let connected = await withTimeout(reqFut, remainingTimeoutMs(deadline, timeoutMs))
         if not connected:
           client.client.close()
           client.client = newAsyncHttpClient()
@@ -287,16 +300,28 @@ else:
       let response = await reqFut
       let statusCode = int(response.code)
       if not response.code.is2xx:
-        let errBody = await response.body
+        let errFut = response.body
+        if timeoutMs > 0:
+          let left = remainingTimeoutMs(deadline, timeoutMs)
+          if left <= 0 or not await withTimeout(errFut, left):
+            client.client.close()
+            client.client = newAsyncHttpClient()
+            raiseNetworkError("SSE error body timed out after " & $timeoutMs & "ms: " & url)
+        let errBody = await errFut
         noteProviderExchange(attemptId, body, errBody, statusCode, ecoSent)
         return HttpCompatResponse(code: statusCode, body: errBody, is2xx: false)
 
       var lineBuffer = ""
       var fullRawBody = ""
       while true:
+        if timeoutMs > 0 and remainingTimeoutMs(deadline, timeoutMs) <= 0:
+          client.client.close()
+          client.client = newAsyncHttpClient()
+          raiseNetworkError("SSE stream total timed out after " & $timeoutMs & "ms: " & url)
         let readFut = response.bodyStream.read()
         if timeoutMs > 0:
-          let ok = await withTimeout(readFut, timeoutMs)
+          let left = remainingTimeoutMs(deadline, timeoutMs)
+          let ok = await withTimeout(readFut, left)
           if not ok:
             client.client.close()
             client.client = newAsyncHttpClient()
