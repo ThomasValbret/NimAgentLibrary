@@ -1,26 +1,29 @@
-# Recette — homogénéité runtime / composition / observation
+# Recette — homogénéité runtime / composition / observation (PR #37)
 
 | Champ | Valeur |
 | --- | --- |
-| Base | `8c3de09532c7e42eee54efa9d7da710cb9319d09` (main après clôture #36) |
-| Code qualifié | `60b55f8f456aa4c3ac52164591263b51c156d753` |
-| Tête publiée (reçu/docs) | `63168522008781a326541c59cda6711018f00e01` |
-| Branche | `feat/runtime-composition-events` |
+| Base | `8c3de09532c7e42eee54efa9d7da710cb9319d09` |
+| Code fonctionnel qualifié | `5701702380ea9978a1672dcbfc0d33f17943263a` |
+| Candidat CI (whitespace doc) | `ed4cdd6aad3c55e95aadd8aedfe7e049ed78365f` |
 | Recette | `bash scripts/qa/integration_ci.sh` → PASS isolation…a2 ; live SKIPPED |
-| Suite | `test_runtime_composition` 14 OK (A–I + alias) dans exhaustive |
-| Consommateurs installés | `generalist`, `file_worker` exit 0 (sans `--path:src`) |
+| Suite | `test_runtime_composition` (garanties A–I renforcées) |
+| Consommateurs installés | `generalist`, `file_worker` exit 0 sans `--path:src` |
 
 Machine : [runtime_composition_ci.json](runtime_composition_ci.json).
 Matrice : [runtime_composition_matrix.md](runtime_composition_matrix.md).
 Note API : [../runtime_composition.md](../runtime_composition.md).
 
-## Défaut reproduit puis corrigé
+## Corrections de cette passe (reproduites puis corrigées)
 
-`runResult(..., onChunk=...)` forçait `emStream` (ReAct streamé) même si
-`executionMode == emPlanAndExecute`. Corrigé : `onChunk` active seulement la
-transmission progressive ; l’organisation reste celle de l’agent.
+| Défaut | Preuve |
+| --- | --- |
+| Planification hors hooks/contexte/outils présentés | A, B |
+| `responseSchema` final sur le plan ; streaming incompatible après plan | B, C chatAccounting |
+| `runStructured` forçait ReAct non streamé | I + consommateurs |
+| SSE sans `finish_reason` exécutait des outils | E / E-positive |
+| `max(timeoutMs, 120000)` | timeoutMs honouré |
+| `jekRunCompleted` avant autoSave / validation typée | G-autosave, I |
+| `observe` void sans détachement ; attrs mutables | observe close |
+| `Option[enum]` null rejeté ; unsupported imbriqué ignoré | I |
 
-## Limites restantes
-
-Chronos bufferise le corps SSE ; réception progressive qualifiée sur HTTP
-standard. Pas de budget d’appel fournisseur réel dans ce lot.
+Diff `5701702..ed4cdd6` : uniquement espaces en fin de ligne dans ce reçu (pas de code exécutable).
