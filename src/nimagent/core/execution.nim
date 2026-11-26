@@ -1128,6 +1128,22 @@ proc runDirectResult*(
     )
     return finalizeRunResult(agent, part, runStartMs, 1, emitTerminal = emitTerminalEvent)
 
+  # Progressive Direct: refuse definitive success when the protocol turn is incomplete
+  # (valid JSON/text in an unfinished OpenAI/Anthropic/Gemini SSE turn).
+  if isIncompleteProgressiveTurn(response, streaming):
+    discard agent.session.appendMessage(truncatedContent(response, response.role))
+    if agent.hooks.onCycleEnd != nil:
+      await agent.hooks.onCycleEnd(agent, 1, response.content)
+    var part = partialRun(
+      response.content,
+      runId = runId,
+      manifestId = built.manifest.manifestId,
+      usage = runUsage,
+      message = "Progressive provider turn incomplete; definitive result withheld."
+    )
+    part.code = RunCodeIncompleteStream
+    return finalizeRunResult(agent, part, runStartMs, 1, emitTerminal = emitTerminalEvent)
+
   discard agent.session.appendMessage(response)
   let finalResponse = response.content
 
@@ -1407,15 +1423,8 @@ proc runReActLoopResult*(
       return finalizeRunResult(agent, part, runStartMs, steps, emitTerminal = emitTerminalEvent)
 
     # Progressive turn incomplete (transport done, protocol finish missing): no effects.
-    # OpenAI SSE marks this via protocol=openai_sse_incomplete or empty finish_reason
-    # when the adapter detected a missing terminal finish_reason.
-    let incompleteProgressive =
-      streaming and (
-        response.protocol == "openai_sse_incomplete" or
-        (response.protocol.startsWith("openai") and response.toolCalls.len > 0 and
-          not isOpenAiStreamTurnComplete(response.finishReason))
-      )
-    if incompleteProgressive:
+    # Adapters mark incompleteness via protocol-specific markers (OpenAI / Anthropic / Gemini).
+    if isIncompleteProgressiveTurn(response, streaming):
       discard agent.session.appendMessage(truncatedContent(response, Role.Assistant))
       finalResponse = response.content
       if agent.hooks.onCycleEnd != nil:
@@ -1553,11 +1562,14 @@ proc runPlanAndExecuteResult*(
   sessionOwner: string = "",
   streaming: bool = false,
   onChunk: StreamCallback = nil,
-  emitTerminalEvent: bool = true
+  emitTerminalEvent: bool = true,
+  executionPromptExtra: string = ""
 ): Future[RunResult] {.async.} =
   ## Two-phase execution with a shared `runId`. Truncated/failed planning skips ReAct.
   ## Planning stays a complete turn on the common inference path; progressive
   ## transmission applies to execution only. Final responseSchema is cleared for planning.
+  ## `executionPromptExtra` (e.g. structured JSON instruction) is applied only on the
+  ## execution leg — never during planning.
   var runUsage = TokenUsage()
   let gate = behaviorGate(agent, emPlanAndExecute, streaming = streaming)
   if gate.isSome: return gate.get
@@ -1627,26 +1639,37 @@ proc runPlanAndExecuteResult*(
     else: "No external tools registered."
 
   let (ragPrompt, ragIds, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt)
-  # Planning intent is explicit in the session so shared context prep applies.
+  # Phase-scoped planning directive: injected into the planning request only.
+  # Never persisted as a turnId=0 system entry (that would replace the host systemPrompt).
   let planDirective = "Create a concise numbered step-by-step plan to solve the user's goal. " &
     toolsHint & " Do not call tools in this phase."
-  discard agent.session.appendMessage(systemMsg(planDirective))
   discard agent.session.appendMessage(userMsg(prompt, images))
 
-  let (built, auxiliaryUsage, _) = await prepareBudgetedInferenceContext(
+  let (builtBase, auxiliaryUsage, _) = await prepareBudgetedInferenceContext(
     agent, runId, step = 0, toolsSchema = nil,
     ragPrompt, ragIds, skillPrompt, skillNames
   )
   runUsage += auxiliaryUsage
-  if built.manifest.budgetFailureCode.len > 0:
+  if builtBase.manifest.budgetFailureCode.len > 0:
     var sus = suspendedRun(
-      built.manifest.budgetFailureCode,
+      builtBase.manifest.budgetFailureCode,
       "Indispensable context exceeds usable input budget during planning.",
       runId = runId,
-      manifestId = built.manifest.manifestId,
+      manifestId = builtBase.manifest.manifestId,
       usage = runUsage
     )
     return finalizeRunResult(agent, sus, runStartMs, 0, emitTerminal = emitTerminalEvent)
+
+  # Copy messages and append the phase directive to the system block for this send only.
+  var built = builtBase
+  built.messages = @[]
+  for m in builtBase.messages:
+    built.messages.add(m)
+  if built.messages.len > 0 and built.messages[0].role == Role.System:
+    if planDirective notin built.messages[0].content:
+      built.messages[0].content = built.messages[0].content & "\n\n" & planDirective
+  else:
+    built.messages.insert(systemMsg(planDirective), 0)
 
   if agent.presentation != nil and agent.journal != nil:
     discard agent.journal.emitEvent(jekPolicyDecision, runId = runId, attributes = %*{
@@ -1767,11 +1790,13 @@ proc runPlanAndExecuteResult*(
     )
     return finalizeRunResult(agent, part, runStartMs, 0, emitTerminal = emitTerminalEvent)
 
-  let guidedPrompt =
+  var guidedPrompt =
     if planText.len > 0:
       prompt & "\n\n[Execution Plan]\n" & planText & "\n\nFollow the plan step by step and provide the final answer."
     else:
       prompt
+  if executionPromptExtra.len > 0:
+    guidedPrompt.add(executionPromptExtra)
 
   # ReAct continues under the same runId; planning already consumed one provider send.
   # Progressive fragments apply only to the execution phase. Final schema restored via requestOptions.
@@ -1964,6 +1989,118 @@ proc parseStructuredReply*[T](rawReply: string, targetSchema: JsonNode): T =
 
   return parsed.to(T)
 
+proc runStructuredResult(
+  agent: Agent,
+  prompt: string,
+  targetSchema: JsonNode,
+  images: seq[string] = @[],
+  onChunk: StreamCallback = nil,
+  emitTerminalOnOutcome: bool = true
+): Future[RunResult] {.async.} =
+  ## Internal: runs structured organization and returns the real `RunResult` with
+  ## usage / manifest / checkpoint. When `emitTerminalOnOutcome` is true (public
+  ## `runStructuredRaw`), a terminal journal event is emitted for every outcome
+  ## including success. Typed `runStructured[T]` sets it false and emits only after
+  ## validation, preserving the real metadata.
+  raiseIfUnsupportedSchema(targetSchema)
+  let lockOwner = agent.name & ":structured:" & $nowUnixMs()
+  if not tryAcquireSessionRun(agent.session, lockOwner):
+    var busy = blockedRun(
+      runId = "run_0",
+      code = RunCodeSessionBusy,
+      message = "Session is busy with another run."
+    )
+    if emitTerminalOnOutcome:
+      emitTerminalRunEvent(agent, busy, nowUnixMs())
+    return busy
+  var holdSession = true
+  defer:
+    if holdSession:
+      releaseSessionRun(agent.session, lockOwner)
+  let reqOpts = makeAgentRequestOptions(
+    agent, responseSchema = targetSchema, schemaName = "structured_output")
+  let mode = agent.executionMode
+  let org = workOrganization(mode)
+  let dims = resolveRunDimensions(mode, onChunk, forceJson = true)
+  let jsonInstruction =
+    "\n\nRespond strictly with valid JSON matching this schema:\n" & $targetSchema
+  let structuredPrompt = prompt & jsonInstruction
+  let usageBefore = agent.totalUsage
+  let eventsBefore = if agent.journal != nil: agent.journal.events.len else: 0
+  var structuredRes: RunResult
+  try:
+    case org
+    of emDirect:
+      structuredRes = await runDirectResult(
+        agent, structuredPrompt, images, requestOptions = reqOpts,
+        forceJsonOverride = true, hasRequestOptions = true,
+        sessionOwner = lockOwner, streaming = dims.streaming, onChunk = onChunk,
+        emitTerminalEvent = false)
+    of emPlanAndExecute:
+      # Plan on the original user goal; JSON instruction + schema apply only at execution.
+      structuredRes = await runPlanAndExecuteResult(
+        agent, prompt, images, requestOptions = reqOpts,
+        forceJsonOverride = true, hasRequestOptions = true,
+        sessionOwner = lockOwner, streaming = dims.streaming, onChunk = onChunk,
+        emitTerminalEvent = false,
+        executionPromptExtra = jsonInstruction)
+    else:
+      structuredRes = await runReActLoopResult(
+        agent,
+        structuredPrompt,
+        images = images,
+        streaming = dims.streaming,
+        onChunk = onChunk,
+        requestOptions = reqOpts,
+        forceJsonOverride = true,
+        hasRequestOptions = true,
+        sessionOwner = lockOwner,
+        emitTerminalEvent = false
+      )
+  except ProviderSendExhaustedError, RunCancelledError, ToolOutcomeUnknownError, ToolCallBudgetExhaustedError:
+    let e = getCurrentException()
+    var runId = "run_0"
+    var startedAt = nowUnixMs()
+    if agent.journal != nil:
+      for i in countdown(agent.journal.events.high, 0):
+        let ev = agent.journal.events[i]
+        if ev.kind == jekRunStarted and ev.sessionId == agent.session.sessionId:
+          runId = ev.runId
+          startedAt = ev.timestampMs
+          break
+    let code =
+      if e of RunCancelledError: "run_cancelled"
+      elif e of ToolOutcomeUnknownError: "tool_outcome_unknown"
+      elif e of ToolCallBudgetExhaustedError: "tool_call_budget_exhausted"
+      else: RunCodeProviderSendExhausted
+    var knownUsage = TokenUsage(
+      promptTokens: max(0, agent.totalUsage.promptTokens - usageBefore.promptTokens),
+      completionTokens: max(0, agent.totalUsage.completionTokens - usageBefore.completionTokens),
+      totalTokens: max(0, agent.totalUsage.totalTokens - usageBefore.totalTokens),
+      cacheTokens: max(0, agent.totalUsage.cacheTokens - usageBefore.cacheTokens),
+      reasoningTokens: max(0, agent.totalUsage.reasoningTokens - usageBefore.reasoningTokens),
+      isReported: agent.totalUsage.isReported and not usageBefore.isReported)
+    if agent.journal != nil:
+      for i in eventsBefore ..< agent.journal.events.len:
+        if agent.journal.events[i].runId == runId and agent.journal.events[i].usage.isReported:
+          knownUsage.counterPresence = combinedPresence(knownUsage, agent.journal.events[i].usage)
+          knownUsage.isReported = true
+    let manifestId =
+      if agent.lastContextManifest.isSome and agent.lastContextManifest.get().runId == runId:
+        agent.lastContextManifest.get().manifestId
+      else: ""
+    var exhausted = suspendedRun(code, e.msg, runId = runId,
+      manifestId = manifestId, usage = knownUsage)
+    holdSession = false
+    releaseSessionRun(agent.session, lockOwner)
+    return finalizeRunResult(agent, exhausted, startedAt, 0, emitTerminal = emitTerminalOnOutcome)
+  except StorageError:
+    raise
+  if emitTerminalOnOutcome:
+    # Public raw path: define a complete terminal cycle for every outcome, including success.
+    emitTerminalRunEvent(agent, structuredRes, nowUnixMs())
+  return structuredRes
+
 proc runStructuredRaw*(
   agent: Agent,
   prompt: string,
@@ -1972,57 +2109,17 @@ proc runStructuredRaw*(
   onChunk: StreamCallback = nil
 ): Future[string] {.async.} =
   ## Runs the agent's configured work organization with a structured result form.
-  ## Progressive transmission is optional via `onChunk`. The public terminal journal
-  ## event is emitted only after the caller validates/deserializes the text.
-  raiseIfUnsupportedSchema(targetSchema)
-  let lockOwner = agent.name & ":structured:" & $nowUnixMs()
-  if not tryAcquireSessionRun(agent.session, lockOwner):
-    raise newException(ValueError, "Session is busy with another run.")
-  defer: releaseSessionRun(agent.session, lockOwner)
-  let reqOpts = makeAgentRequestOptions(
-    agent, responseSchema = targetSchema, schemaName = "structured_output")
-  let mode = agent.executionMode
-  let org = workOrganization(mode)
-  let dims = resolveRunDimensions(mode, onChunk, forceJson = true)
-  let structuredPrompt =
-    prompt & "\n\nRespond strictly with valid JSON matching this schema:\n" & $targetSchema
-  var structuredRes: RunResult
-  case org
-  of emDirect:
-    structuredRes = await runDirectResult(
-      agent, structuredPrompt, images, requestOptions = reqOpts,
-      forceJsonOverride = true, hasRequestOptions = true,
-      sessionOwner = lockOwner, streaming = dims.streaming, onChunk = onChunk,
-      emitTerminalEvent = false)
-  of emPlanAndExecute:
-    structuredRes = await runPlanAndExecuteResult(
-      agent, structuredPrompt, images, requestOptions = reqOpts,
-      forceJsonOverride = true, hasRequestOptions = true,
-      sessionOwner = lockOwner, streaming = dims.streaming, onChunk = onChunk,
-      emitTerminalEvent = false)
-  else:
-    structuredRes = await runReActLoopResult(
-      agent,
-      structuredPrompt,
-      images = images,
-      streaming = dims.streaming,
-      onChunk = onChunk,
-      requestOptions = reqOpts,
-      forceJsonOverride = true,
-      hasRequestOptions = true,
-      sessionOwner = lockOwner,
-      emitTerminalEvent = false
-    )
+  ## Progressive transmission is optional via `onChunk`. Emits a terminal journal
+  ## event for the outcome (including success). Prefer `runStructured[T]` when a
+  ## typed value is required — that path validates before emitting success.
+  let structuredRes = await runStructuredResult(
+    agent, prompt, targetSchema, images, onChunk, emitTerminalOnOutcome = true)
   if structuredRes.status == rsPartial:
-    emitTerminalRunEvent(agent, structuredRes, nowUnixMs())
     raise newException(ValueError, "Structured output truncated (finish_reason=length)")
   if structuredRes.status == rsBlocked and structuredRes.code == RunCodeSessionBusy:
-    emitTerminalRunEvent(agent, structuredRes, nowUnixMs())
     raise newException(ValueError, structuredRes.message)
   if structuredRes.status != rsCompleted:
-    emitTerminalRunEvent(agent, structuredRes, nowUnixMs())
     raise newException(ValueError, runResultToLegacyString(structuredRes))
-  # Stash run id on a fact for the typed wrapper's terminal event.
   if agent.session != nil:
     agent.session.setFact("_nimagent.structured.runId", structuredRes.runId)
   return structuredRes.text
@@ -2037,21 +2134,44 @@ proc runStructured*[T](
   ## into a real Nim value. Honours `agent.executionMode` and optional progressive
   ## transmission. Historical default remains ReAct when `executionMode` is ReAct
   ## or the `emStructured` alias. Truncated provider output is rejected.
-  ## Terminal journal success is emitted only after typed validation succeeds.
+  ## Terminal journal success is emitted only after typed validation succeeds,
+  ## preserving usage / manifest / checkpoint from the real execution result.
   let targetSchema = schemaForType[T]()
   raiseIfUnsupportedSchema(targetSchema)
   proc stepImpl(): Future[T] {.async.} =
     let runStartMs = nowUnixMs()
-    let rawReply = await runStructuredRaw(agent, prompt, targetSchema, images, onChunk)
-    let runId = if agent.session != nil: agent.session.getFact("_nimagent.structured.runId") else: ""
+    let structuredRes = await runStructuredResult(
+      agent, prompt, targetSchema, images, onChunk, emitTerminalOnOutcome = false)
+    if structuredRes.status == rsPartial:
+      emitTerminalRunEvent(agent, structuredRes, runStartMs)
+      raise newException(ValueError, "Structured output truncated (finish_reason=length)")
+    if structuredRes.status == rsBlocked and structuredRes.code == RunCodeSessionBusy:
+      emitTerminalRunEvent(agent, structuredRes, runStartMs)
+      raise newException(ValueError, structuredRes.message)
+    if structuredRes.status != rsCompleted:
+      emitTerminalRunEvent(agent, structuredRes, runStartMs)
+      raise newException(ValueError, runResultToLegacyString(structuredRes))
     try:
-      let value = parseStructuredReply[T](rawReply, targetSchema)
-      var ok = completedRun(rawReply, runId = (if runId.len > 0: runId else: "run_0"))
+      let value = parseStructuredReply[T](structuredRes.text, targetSchema)
+      var ok = completedRun(
+        structuredRes.text,
+        runId = structuredRes.runId,
+        manifestId = structuredRes.manifestId,
+        usage = structuredRes.usage,
+        checkpointId = structuredRes.checkpointId
+      )
       emitTerminalRunEvent(agent, ok, runStartMs)
       return value
+    except StorageError:
+      raise
     except CatchableError as e:
-      var failed = failedRun("structured_validation_failed", e.msg,
-        runId = (if runId.len > 0: runId else: "run_0"))
+      var failed = failedRun(
+        "structured_validation_failed", e.msg,
+        runId = structuredRes.runId,
+        manifestId = structuredRes.manifestId,
+        usage = structuredRes.usage,
+        checkpointId = structuredRes.checkpointId
+      )
       emitTerminalRunEvent(agent, failed, runStartMs)
       raise
   return stepImpl()

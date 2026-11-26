@@ -42,6 +42,7 @@ type Pair = object
 proc main() =
   var cfg = defaultConfig()
   cfg.enableTracing = false
+  cfg.maxProviderPosts = 8  # finite budget for the composition qualification path
   let prov = Scripted(replies: @[
     assistantMsg("1. echo"),
     assistantMsg("", @[ToolCall(id: "1", name: "echo_v", arguments: "{\"v\":\"ok\"}")]),
@@ -61,6 +62,8 @@ proc main() =
   doAssert prov.streamHits >= 1
   doAssert prov.i >= 2
   doAssert prov.lastForce[0] == false  # planning not forced JSON
+  doAssert agent.session.providerPosts != nil
+  doAssert agent.session.providerPosts.maxPosts == 8
   sub.close()
 
   let prov2 = Scripted(replies: @[
@@ -70,6 +73,20 @@ proc main() =
   let plain = agent2.runSync("just plan")
   doAssert plain.status == rsCompleted, $plain
   doAssert prov2.streamHits == 0
+
+  # Public typed API including PlanAndExecute organization.
+  type PairPlan = object
+    a: int
+    b: int
+  let typedPlanProv = Scripted(replies: @[
+    assistantMsg("1. emit JSON"),
+    assistantMsg("{\"a\":7,\"b\":8}")
+  ], options: defaultGenerationOptions())
+  let typedPlanAgent = newAgent(provider = typedPlanProv, config = cfg,
+    executionMode = emPlanAndExecute)
+  let planPair = waitFor typedPlanAgent.runStructured(PairPlan, "pair via plan")
+  doAssert planPair.a == 7 and planPair.b == 8
+  doAssert typedPlanProv.lastForce[0] == false
 
   # Public typed API (not manual parseStructuredReply).
   let typedProv = Scripted(replies: @[assistantMsg("{\"a\":1,\"b\":2}")],
@@ -100,41 +117,92 @@ proc main() =
     action: proc(args: JsonNode): Future[string] {.async.} =
       writeFile(root / "effect.receipt", "ok")
       return "committed")
-  var offlineCfg = cfg
+  let finish = Tool(name: "finish", description: "finish",
+    schema: %*{"type": "object", "properties": {}},
+    permissions: {tpSafe},
+    action: proc(args: JsonNode): Future[string] {.async.} = return "finished")
+  var offlineCfg = defaultConfig()
+  offlineCfg.enableTracing = false
   offlineCfg.workspaceRoot = root
-  let offline = newAgent(offline = true, tools = [tool], storage = storage, config = offlineCfg)
+  # Procedure resume uses a portable checkpoint; keep provider ledgers unset here.
+  let offline = newAgent(offline = true, tools = [tool, finish], storage = storage, config = offlineCfg)
   var procEvents: seq[string]
   discard offline.observe(proc(ev: JournalEvent) = procEvents.add($ev.kind))
-  let procedure = newProcedure("tick", "one effect", @[
+  let procedure = newProcedure("tick", "one effect then finish", @[
     newProcedureStep("effect", "Commit once", referencedTools = @["commitEffect"],
       isApplicable = proc(v: TaskStateView): bool = not v.isStepVerified("effect"),
       proposeAction = proc(v: TaskStateView): ProposedToolAction =
         ProposedToolAction(toolName: "commitEffect", arguments: %*{}),
       verify = proc(v: TaskStateView, a: Option[StepAttemptRecord]): StepCheckOutcome =
         if a.isSome and a.get.rawOutput == "committed": passOutcome("ok")
+        else: failCheckOutcome("missing")),
+    newProcedureStep("done", "Finish", referencedTools = @["finish"],
+      isApplicable = proc(v: TaskStateView): bool =
+        v.isStepVerified("effect") and not v.isStepVerified("done"),
+      proposeAction = proc(v: TaskStateView): ProposedToolAction =
+        ProposedToolAction(toolName: "finish", arguments: %*{}),
+      verify = proc(v: TaskStateView, a: Option[StepAttemptRecord]): StepCheckOutcome =
+        if a.isSome and a.get.rawOutput == "finished": passOutcome("done")
         else: failCheckOutcome("missing"))
   ])
-  let procRes = waitFor offline.runProcedure(procedure)
-  doAssert procRes.status == tosCompleted, $procRes.status
+  let procRes = waitFor offline.runProcedure(procedure, stopAfterStep = "effect")
+  doAssert procRes.status == tosSuspended, $procRes.status
   doAssert fileExists(root / "effect.receipt")
+  let checkpointPath = root / "checkpoint.json"
+  offline.exportTaskCheckpoint(procRes.state, checkpointPath)
   storage.close()
 
   let childSrc = root / "resume_proc.nim"
   writeFile(childSrc, """
-import std/[os]
+import std/[os, asyncdispatch, json, options]
 import nimagent
 proc main() =
   let storeRoot = paramStr(1)
   let receipt = paramStr(2)
+  let checkpointPath = paramStr(3)
+  let root = paramStr(4)
   let storage = newFileStorageBackend(storeRoot, "rce-generalist")
   defer: storage.close()
   var cfg = defaultConfig()
   cfg.enableTracing = false
-  let agent = newAgent(offline = true, storage = storage, config = cfg)
-  doAssert agent.session != nil
-  doAssert fileExists(receipt)
+  cfg.workspaceRoot = root
+  let tool = Tool(name: "commitEffect", description: "one effect",
+    schema: %*{"type": "object", "properties": {}},
+    permissions: {tpSafe},
+    action: proc(args: JsonNode): Future[string] {.async.} =
+      # Must not re-run: receipt already exists.
+      doAssert fileExists(receipt)
+      writeFile(receipt, "replayed")
+      return "committed")
+  let finish = Tool(name: "finish", description: "finish",
+    schema: %*{"type": "object", "properties": {}},
+    permissions: {tpSafe},
+    action: proc(args: JsonNode): Future[string] {.async.} = return "finished")
+  let procedure = newProcedure("tick", "one effect then finish", @[
+    newProcedureStep("effect", "Commit once", referencedTools = @["commitEffect"],
+      isApplicable = proc(v: TaskStateView): bool = not v.isStepVerified("effect"),
+      proposeAction = proc(v: TaskStateView): ProposedToolAction =
+        ProposedToolAction(toolName: "commitEffect", arguments: %*{}),
+      verify = proc(v: TaskStateView, a: Option[StepAttemptRecord]): StepCheckOutcome =
+        if a.isSome and a.get.rawOutput == "committed": passOutcome("ok")
+        else: failCheckOutcome("missing")),
+    newProcedureStep("done", "Finish", referencedTools = @["finish"],
+      isApplicable = proc(v: TaskStateView): bool =
+        v.isStepVerified("effect") and not v.isStepVerified("done"),
+      proposeAction = proc(v: TaskStateView): ProposedToolAction =
+        ProposedToolAction(toolName: "finish", arguments: %*{}),
+      verify = proc(v: TaskStateView, a: Option[StepAttemptRecord]): StepCheckOutcome =
+        if a.isSome and a.get.rawOutput == "finished": passOutcome("done")
+        else: failCheckOutcome("missing"))
+  ])
+  let agent = newAgent(offline = true, tools = [tool, finish], storage = storage, config = cfg)
   var saw = 0
   let sub = agent.observe(proc(ev: JournalEvent) = inc saw)
+  let resumed = waitFor agent.resumeFromCheckpoint(checkpointPath,
+    newProcedureRegistry([procedure]), root)
+  doAssert resumed.status == tosCompleted, $resumed.status
+  doAssert readFile(receipt) == "ok"
+  doAssert saw > 0
   sub.close()
   echo "proc-resume-ok"
 main()
@@ -149,7 +217,9 @@ main()
       "nim c -d:ssl --hints:off -o:" & childBin & " " & childSrc
   let (cout, ccode) = execCmdEx(compileCmd)
   doAssert ccode == 0, cout
-  let (outp, code) = execCmdEx(childBin & " " & storeRoot & " " & (root / "effect.receipt"))
+  let (outp, code) = execCmdEx(
+    childBin & " " & storeRoot & " " & (root / "effect.receipt") & " " &
+    checkpointPath & " " & root)
   doAssert code == 0, outp
   doAssert "proc-resume-ok" in outp
   echo "generalist consumer OK"

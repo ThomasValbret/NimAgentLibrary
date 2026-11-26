@@ -256,6 +256,15 @@ proc applyAnthropicSseEvent*(
       let outTok = ev["usage"]{"output_tokens"}.getInt(accUsage.completionTokens)
       accUsage.completionTokens = outTok
       accUsage.totalTokens = accUsage.promptTokens + accUsage.completionTokens
+  of "message_stop":
+    # Terminal protocol event; callers may also require a non-empty stop_reason.
+    if finish != nil and finish[].len == 0:
+      # Distinguish "saw message_stop without stop_reason" from total absence by
+      # leaving finish empty; generateStream tracks message_stop separately.
+      discard
+  of "error":
+    let errMsg = ev{"error", "message"}.getStr(ev{"message"}.getStr("Anthropic stream error"))
+    raise newException(ValueError, "Anthropic stream error: " & errMsg)
   else:
     discard
 
@@ -334,8 +343,24 @@ method generateStream*(
   var accContent = ""
   var accTools: seq[ToolCall] = @[]
   var accUsage = TokenUsage()
+  var openBlocks = 0
+  var sawMessageStop = false
 
   proc handleEvent(dataPayload: string): Future[void] {.async.} =
+    # Track block open/close and message_stop for protocol completeness.
+    try:
+      let ev = parseJson(dataPayload)
+      case ev{"type"}.getStr("")
+      of "content_block_start":
+        inc openBlocks
+      of "content_block_stop":
+        if openBlocks > 0: dec openBlocks
+      of "message_stop":
+        sawMessageStop = true
+      else:
+        discard
+    except CatchableError:
+      discard
     let deltaText = applyAnthropicSseEvent(dataPayload, accContent, accTools, accUsage, addr stopReason,addr toolBlocks)
     if deltaText.len > 0 and onChunk != nil:
       await onChunk(deltaText)
@@ -357,6 +382,19 @@ method generateStream*(
   for i in 0 ..< accTools.len:
     if accTools[i].arguments.strip().len == 0:
       accTools[i].arguments = "{}"
+
+  # Transport EOF is not an Anthropic message completion. Require stop_reason,
+  # message_stop, and closed content blocks before authorizing tool effects.
+  let protocolComplete = stopReason.len > 0 and sawMessageStop and openBlocks == 0
+  if not protocolComplete:
+    return Message(
+      role: Role.Assistant,
+      content: accContent,
+      toolCalls: accTools,
+      usage: accUsage,
+      finishReason: "",
+      protocol: "anthropic_sse_incomplete"
+    )
 
   return Message(
     role: Role.Assistant,

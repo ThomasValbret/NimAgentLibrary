@@ -69,7 +69,7 @@ proc runScenario(progressive: bool): string =
   var cfg = defaultConfig()
   cfg.enableTracing = false
   cfg.workspaceRoot = root
-  cfg.maxProviderPosts = 0
+  cfg.maxProviderPosts = 6  # finite posts ceiling (not disabled)
   let storage = newFileStorageBackend(storeRoot, "rce-files")
   let session = newSession(storage = storage)
   let tools = newToolRegistry()
@@ -97,16 +97,18 @@ proc runScenario(progressive: bool): string =
   doAssert before == "alpha\n"
   doAssert after == "beta\n", after
   doAssert "jekToolCompleted" in kinds
+  doAssert agent.session.providerPosts != nil
+  doAssert agent.session.providerPosts.maxPosts == 6
   if progressive:
     doAssert prov.streamHits >= 1
   else:
     doAssert prov.streamHits == 0
 
   storage.close()
-  # Second process: finite reopen of durable state + file oracle.
+  # Second process: reopen durable state, reattach observation, perform an offline op.
   let childSrc = root / "reopen.nim"
   writeFile(childSrc, """
-import std/[os]
+import std/[os, asyncdispatch, json]
 import nimagent
 proc main() =
   let storeRoot = paramStr(1)
@@ -115,12 +117,21 @@ proc main() =
   defer: storage.close()
   var cfg = defaultConfig()
   cfg.enableTracing = false
+  cfg.maxProviderPosts = 6
   let agent = newAgent(offline = true, storage = storage, config = cfg)
   doAssert agent.session != nil
   doAssert agent.session.entries.len > 0
   doAssert readFile(note) == "beta" & "\n"
+  doAssert agent.session.providerPosts != nil
+  doAssert agent.session.providerPosts.maxPosts == 6
   var saw = 0
   let sub = agent.observe(proc(ev: JournalEvent) = inc saw)
+  # Effective operation after reopen: emit a journal heartbeat via public observe path
+  # and verify the file oracle still holds (no silent rewrite).
+  discard agent.journal.emitEvent(jekPolicyDecision, runId = "reopen", message = "alive",
+    attributes = %*{"phase": "reopen"})
+  doAssert saw > 0
+  doAssert readFile(note) == "beta" & "\n"
   sub.close()
   echo "file-reopen-ok"
 main()

@@ -293,12 +293,25 @@ method generateStream*(
   if not response.is2xx:
     raise newException(ValueError, fmt"Gemini Streaming Error: HTTP {response.code} - {response.body}")
 
+  # Transport EOF is not a Gemini candidate completion. A missing finishReason
+  # after a 2xx SSE body means the progressive turn is incomplete.
+  if finishReason.strip().len == 0:
+    return Message(
+      role: Role.Assistant,
+      content: accContent,
+      toolCalls: accTools,
+      usage: accUsage,
+      finishReason: "",
+      protocol: "gemini_sse_incomplete"
+    )
+
   return Message(
     role: Role.Assistant,
     content: accContent,
     toolCalls: accTools,
     usage: accUsage,
-    finishReason: finishReason
+    finishReason: finishReason,
+    protocol: "gemini.generateContent"
   )
 
 method generateStream*(

@@ -889,7 +889,15 @@ proc dispatchEventToSinks(j: ExecutionJournal, ev: JournalEvent) =
         except CatchableError:
           discard
 
-  for listener in j.listeners:
+  # Snapshot listeners before delivery. Closing a subscription (including self-close
+  # inside a callback) replaces `j.listeners`; Nim 2.4 seq iterators assert length
+  # stability, so iterating the live sequence can abort the run with a Defect.
+  # Semantics: the snapshot is fixed at emit time — listeners added during this
+  # notification are not invoked for the current event; closed ones are skipped.
+  let listenersSnapshot = j.listeners
+  for listener in listenersSnapshot:
+    if listener == nil or listener notin j.listeners:
+      continue
     try:
       # Always hand a deep-copied attributes node so a listener cannot mutate the
       # durable in-memory event (or subsequent listeners) via a shared JsonNode.

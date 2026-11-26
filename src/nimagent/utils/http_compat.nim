@@ -180,11 +180,14 @@ when defined(useChronos):
   proc postSseStream*(client: HttpCompatClient, url: string, body: string,
                       onData: SseDataHandler,
                       headers: seq[(string, string)] = @[],
-                      timeoutMs: int = 120_000,
+                      timeoutMs: int = 60_000,
                       sendRegistry: ProviderSendRegistry = nil,
                       sendId: string = ""): Future[HttpCompatResponse] {.async.} =
     ## Chronos path: reservation is enforced before POST. Fragment delivery is
     ## buffered after the full response (not incremental on the wire).
+    ## `timeoutMs` is accepted for API parity with the standard backend but is
+    ## not consumed by Chronos `send`/`getBodyBytes` — there is no wall-clock
+    ## deadline for the Chronos POST or buffered SSE body in this backend.
     let attemptId = reserveSsePost(sendRegistry, sendId)
     try:
       let resp = await client.post(url, body, headers, timeoutMs)

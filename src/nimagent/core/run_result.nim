@@ -147,6 +147,23 @@ proc isOpenAiStreamTurnComplete*(finishReason: string): bool =
   ## Transport EOF alone is not sufficient to authorize tool effects.
   finishReason.strip().len > 0
 
+proc isProgressiveProtocolIncomplete*(protocol: string): bool =
+  ## Adapter-authored incomplete markers. Prefer these over provider-name prefixes.
+  case protocol.strip()
+  of "openai_sse_incomplete", "anthropic_sse_incomplete", "gemini_sse_incomplete":
+    true
+  else:
+    false
+
+proc isIncompleteProgressiveTurn*(response: Message, streaming: bool): bool =
+  ## Transport EOF is not a completed protocol turn. Adapters must mark incompleteness;
+  ## the runtime withholds effects and definitive success when streaming and incomplete.
+  if not streaming:
+    return false
+  if isProgressiveProtocolIncomplete(response.protocol):
+    return true
+  false
+
 const RunCodeIncompleteStream* = "incomplete_stream"
 const RunCodeStreamUnsupported* = "stream_unsupported"
 
