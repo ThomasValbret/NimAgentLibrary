@@ -82,5 +82,7 @@
     "agents_md_bak": "untracked AGENTS.md.bak preserved",
     "worktree": "/tmp/nimagent-runtime-composition on feat/runtime-composition-events"
   },
-  "receipt_only_after_qualification": true
+  "receipt_only_after_qualification": true,
+  "published_head": "80669b8a5972eeac3f6c6cabdd2f565c33990064",
+  "receipt_commit": "80669b8a5972eeac3f6c6cabdd2f565c33990064"
 }
