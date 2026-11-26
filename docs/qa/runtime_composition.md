@@ -5,7 +5,7 @@
 | Base | `8c3de09532c7e42eee54efa9d7da710cb9319d09` |
 | Code fonctionnel qualifié | `5701702380ea9978a1672dcbfc0d33f17943263a` |
 | Candidat CI (whitespace doc) | `ed4cdd6aad3c55e95aadd8aedfe7e049ed78365f` |
-| Tête publiée (reçu) | `PENDING` |
+| Tête publiée (reçu) | `eb51e8379cdbcc877ce378cc80a3f1e6bacbc431` |
 | Recette | `bash scripts/qa/integration_ci.sh` → PASS isolation…a2 ; live SKIPPED |
 | Suite | `test_runtime_composition` (garanties A–I renforcées) |
 | Consommateurs installés | `generalist`, `file_worker` exit 0 sans `--path:src` |
