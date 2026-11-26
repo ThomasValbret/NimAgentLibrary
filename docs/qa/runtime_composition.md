@@ -10,8 +10,8 @@
 | Suite | `test_runtime_composition` 14 OK (A–I + alias) dans exhaustive |
 | Consommateurs installés | `generalist`, `file_worker` exit 0 (sans `--path:src`) |
 
-Machine : [runtime_composition_ci.json](runtime_composition_ci.json).  
-Matrice : [runtime_composition_matrix.md](runtime_composition_matrix.md).  
+Machine : [runtime_composition_ci.json](runtime_composition_ci.json).
+Matrice : [runtime_composition_matrix.md](runtime_composition_matrix.md).
 Note API : [../runtime_composition.md](../runtime_composition.md).
 
 ## Défaut reproduit puis corrigé
