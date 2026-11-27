@@ -16,17 +16,20 @@ Légende : oui = pris en charge et couvert par un test ou un consommateur ; limi
 | Adaptateur | Incomplet → zéro effet | Complet → effet une fois | Direct sans succès définitif |
 | --- | --- | --- | --- |
 | OpenAI SSE | oui (E) | oui (E-positive) | oui (E-direct) |
-| Anthropic SSE | oui (E-anthropic) | (même chemin runtime ; témoin complet OpenAI) | via marqueur commun |
-| Gemini SSE | oui (E-gemini) | (même chemin runtime ; témoin complet OpenAI) | via marqueur commun |
+| Anthropic SSE | oui (E-anthropic) | oui (E-complete) | via marqueur commun |
+| Gemini SSE | oui (E-gemini) | oui (E-complete) | via marqueur commun |
 
 ## Budgets / reprises
 
 | Scénario | Preuve |
 | --- | --- |
-| Reprise avec plafond posts fini | H1 (2e processus) |
-| Reprise bloquée par effet indéterminé | H2 |
-| Procédure offline reprise sans rejeu | H3 + consommateur generalist |
-| Réservations OpenAI / Anthropic / Gemini | C + C-retry |
+| Reprise avec plafond posts fini | H1, stockage récupéré dans un second processus, réservations 2 → 2 → 3 → 3 |
+| Reprise bloquée par effet indéterminé | H2, refus de sécurité corrélé à m2 et action indéterminée conservée |
+| Procédure offline reprise sans rejeu | H3 et generalist, checkpoint portable sans ledger POST |
+| Réservations OpenAI / Anthropic / Gemini | C (JSON et SSE avant envoi), C-retry (HTTP 500, budgets 1 et 2, transport JSON commun) |
+| Travail sur fichiers après réouverture | file_worker, lecture corrélée après édition complète et progressive |
+| Budget du plan | B, B-budget et B-window, manifeste et messages transmis |
+| Finalisation structurée | D-typed, D-raw, D-publication et D-owner |
 
 ## Limites restantes
 
@@ -38,4 +41,3 @@ Légende : oui = pris en charge et couvert par un test ou un consommateur ; limi
 | OpenAI `chatAccounting` + streaming | refusé avant envoi (`stream_unsupported`) |
 | Exécution spéculative d’outils pendant le stream | hors périmètre ; frontière après tour protocole complet |
 | Service fournisseur réel | non couvert ; fixtures HTTP locales uniquement |
-| Témoin « effet une fois » Anthropic/Gemini HTTP | même barrière runtime ; fixture complète OpenAI comme témoin positif principal |

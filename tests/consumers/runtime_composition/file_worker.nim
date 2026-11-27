@@ -7,13 +7,21 @@ import nimagent/composition
 type Scripted = ref object of LLMProvider
   i: int
   streamHits: int
+  readOnly: bool
 
 method generate(p: Scripted, messages: seq[Message], toolsSchema: JsonNode = nil,
     forceJson = false): Future[Message] {.async.} =
   inc p.i
   if p.i == 1:
-    return assistantMsg("", @[ToolCall(id: "r1", name: WorkReadToolName,
+    let callId = if p.readOnly: "read-after-reopen" else: "r1"
+    return assistantMsg("", @[ToolCall(id: callId, name: WorkReadToolName,
       arguments: "{\"path\":\"note.txt\"}")])
+  if p.readOnly:
+    let reply = messages[^1]
+    doAssert reply.role == Role.Tool and reply.toolCallId == "read-after-reopen"
+    let read = parseJson(reply.content)
+    doAssert read{"path"}.getStr == "note.txt" and read{"status"}.getStr == "ok"
+    return assistantMsg(read{"content"}.getStr)
   var revision = ""
   for i in countdown(messages.high, 0):
     if messages[i].role == Role.Tool and messages[i].toolName == WorkReadToolName:
@@ -32,6 +40,8 @@ method generate(p: Scripted, messages: seq[Message], toolsSchema: JsonNode = nil
 
 method generate(p: Scripted, messages: seq[Message], toolsSchema: JsonNode,
     forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
+  if requestOptions.sendRegistry != nil:
+    raiseIfNotReservable(requestOptions.sendRegistry, newProviderSendId("simulated"))
   return await p.generate(messages, toolsSchema, forceJson)
 
 method generateStream(p: Scripted, messages: seq[Message], onChunk: StreamCallback,
@@ -44,6 +54,8 @@ method generateStream(p: Scripted, messages: seq[Message], onChunk: StreamCallba
 
 method generateStream(p: Scripted, messages: seq[Message], onChunk: StreamCallback,
     toolsSchema: JsonNode, forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
+  if requestOptions.sendRegistry != nil:
+    raiseIfNotReservable(requestOptions.sendRegistry, newProviderSendId("simulated"))
   return await p.generateStream(messages, onChunk, toolsSchema, forceJson)
 
 proc git(root, args: string) =
@@ -69,15 +81,17 @@ proc runScenario(progressive: bool): string =
   var cfg = defaultConfig()
   cfg.enableTracing = false
   cfg.workspaceRoot = root
-  cfg.maxProviderPosts = 6  # finite posts ceiling (not disabled)
+  cfg.maxProviderPosts = 5  # finite posts ceiling (not disabled)
   let storage = newFileStorageBackend(storeRoot, "rce-files")
   let session = newSession(storage = storage)
   let tools = newToolRegistry()
-  tools.registerAll(newWorkTools(root, session, modifiableFiles = @["note.txt"]))
+  let editor = newWorkEditor(esExact)
+  tools.registerAll(newWorkTools(root, session, modifiableFiles = @["note.txt"], editor = editor))
 
   let prov = Scripted(options: defaultGenerationOptions())
   let agent = newAgent(provider = prov, tools = tools, session = session, storage = storage,
     config = cfg, executionMode = emReAct)
+  editor.forceEditStrategy(agent, esExact)
   customizePrompt(agent, "host", "module.instruction",
     PromptChange(replacement: some("Edit only note.txt with work tools.")))
   var kinds: seq[string]
@@ -98,57 +112,55 @@ proc runScenario(progressive: bool): string =
   doAssert after == "beta\n", after
   doAssert "jekToolCompleted" in kinds
   doAssert agent.session.providerPosts != nil
-  doAssert agent.session.providerPosts.maxPosts == 6
+  doAssert reservedCount(agent.session.providerPosts) == 3 and prov.i == 3
   if progressive:
     doAssert prov.streamHits >= 1
   else:
     doAssert prov.streamHits == 0
 
   storage.close()
-  # Second process: reopen durable state, reattach observation, perform an offline op.
-  let childSrc = root / "reopen.nim"
-  writeFile(childSrc, """
-import std/[os, asyncdispatch, json]
-import nimagent
-proc main() =
-  let storeRoot = paramStr(1)
-  let note = paramStr(2)
+  let (outp, code) = execCmdEx(quoteShellCommand(@[getAppFilename(), "--reopen",
+    root, storeRoot, r.runId]))
+  doAssert code == 0, outp
+  doAssert "file-reopen-ok" in outp
+  after
+
+proc reopen(root, storeRoot, editedRunId: string) =
   let storage = newFileStorageBackend(storeRoot, "rce-files")
   defer: storage.close()
   var cfg = defaultConfig()
   cfg.enableTracing = false
-  cfg.maxProviderPosts = 6
-  let agent = newAgent(offline = true, storage = storage, config = cfg)
-  doAssert agent.session != nil
-  doAssert agent.session.entries.len > 0
-  doAssert readFile(note) == "beta" & "\n"
-  doAssert agent.session.providerPosts != nil
-  doAssert agent.session.providerPosts.maxPosts == 6
-  var saw = 0
-  let sub = agent.observe(proc(ev: JournalEvent) = inc saw)
-  # Effective operation after reopen: emit a journal heartbeat via public observe path
-  # and verify the file oracle still holds (no silent rewrite).
-  discard agent.journal.emitEvent(jekPolicyDecision, runId = "reopen", message = "alive",
-    attributes = %*{"phase": "reopen"})
-  doAssert saw > 0
-  doAssert readFile(note) == "beta" & "\n"
+  cfg.workspaceRoot = root
+  cfg.maxProviderPosts = 5
+  let prov = Scripted(readOnly: true, options: defaultGenerationOptions())
+  let agent = newAgent(provider = prov, storage = storage, config = cfg, executionMode = emReAct)
+  let editor = newWorkEditor(esExact)
+  agent.tools.registerAll(newWorkTools(root, agent.session, modifiableFiles = @["note.txt"], editor = editor))
+  doAssert editor.forcedStrategy == some(esExact)
+  customizePrompt(agent, "host", "module.instruction",
+    PromptChange(replacement: some("Edit only note.txt with work tools.")))
+  var originalEdits = 0
+  for ev in agent.journal.events:
+    if ev.kind == jekToolCompleted and ev.runId == editedRunId and
+        ev.attributes{"toolName"}.getStr == WorkEditToolName: inc originalEdits
+  doAssert originalEdits == 1
+  doAssert reservedCount(agent.session.providerPosts) == 3
+  var tools, terminals: seq[JournalEvent]
+  let sub = agent.observe(proc(ev: JournalEvent) =
+    if ev.kind == jekToolCompleted: tools.add(ev)
+    if ev.kind == jekRunCompleted: terminals.add(ev))
+  let read = agent.runSync("read note.txt")
+  doAssert read.status == rsCompleted and read.text == "beta\n", $read
+  doAssert read.runId != editedRunId and tools.len == 1
+  doAssert tools[0].runId == read.runId and tools[0].attributes{"toolName"}.getStr == WorkReadToolName
+  doAssert terminals.len == 1 and terminals[0].runId == read.runId
+  doAssert reservedCount(agent.session.providerPosts) == 5 and prov.i == 2
+  let refused = agent.runSync("over")
+  doAssert refused.status == rsSuspended and refused.code == RunCodeProviderSendExhausted
+  doAssert reservedCount(agent.session.providerPosts) == 5 and prov.i == 2
+  doAssert tools.len == 1 and readFile(root / "note.txt") == read.text
   sub.close()
   echo "file-reopen-ok"
-main()
-""")
-  let childBin = root / "reopen"
-  let srcPath = getEnv("NIMAGENT_SRC")
-  let compileCmd =
-    if srcPath.len > 0:
-      "nim c -d:ssl --path:" & srcPath & " --hints:off -o:" & childBin & " " & childSrc
-    else:
-      "nim c -d:ssl --hints:off -o:" & childBin & " " & childSrc
-  let (cout, ccode) = execCmdEx(compileCmd)
-  doAssert ccode == 0, cout
-  let (outp, code) = execCmdEx(childBin & " " & storeRoot & " " & (root / "note.txt"))
-  doAssert code == 0, outp
-  doAssert "file-reopen-ok" in outp
-  after
 
 proc main() =
   let a = runScenario(false)
@@ -158,4 +170,5 @@ proc main() =
   echo "file_worker consumer OK"
 
 when isMainModule:
-  main()
+  if paramCount() == 4 and paramStr(1) == "--reopen": reopen(paramStr(2), paramStr(3), paramStr(4))
+  else: main()

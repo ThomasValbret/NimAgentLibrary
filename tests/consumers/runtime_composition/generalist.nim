@@ -18,6 +18,8 @@ method generate(p: Scripted, messages: seq[Message], toolsSchema: JsonNode = nil
 
 method generate(p: Scripted, messages: seq[Message], toolsSchema: JsonNode,
     forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
+  if requestOptions.sendRegistry != nil:
+    raiseIfNotReservable(requestOptions.sendRegistry, newProviderSendId("simulated"))
   return await p.generate(messages, toolsSchema, forceJson)
 
 method generateStream(p: Scripted, messages: seq[Message], onChunk: StreamCallback,
@@ -30,6 +32,8 @@ method generateStream(p: Scripted, messages: seq[Message], onChunk: StreamCallba
 
 method generateStream(p: Scripted, messages: seq[Message], onChunk: StreamCallback,
     toolsSchema: JsonNode, forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
+  if requestOptions.sendRegistry != nil:
+    raiseIfNotReservable(requestOptions.sendRegistry, newProviderSendId("simulated"))
   return await p.generateStream(messages, onChunk, toolsSchema, forceJson)
 
 llmTool "Renvoie la valeur":
@@ -42,11 +46,11 @@ type Pair = object
 proc main() =
   var cfg = defaultConfig()
   cfg.enableTracing = false
-  cfg.maxProviderPosts = 8  # finite budget for the composition qualification path
+  cfg.maxProviderPosts = 4  # finite budget for the composition qualification path
   let prov = Scripted(replies: @[
     assistantMsg("1. echo"),
     assistantMsg("", @[ToolCall(id: "1", name: "echo_v", arguments: "{\"v\":\"ok\"}")]),
-    assistantMsg("done")
+    assistantMsg("done"), assistantMsg("last post")
   ], options: defaultGenerationOptions())
   let agent = newAgent(tools = [echo_vTool()], provider = prov, config = cfg,
     executionMode = emPlanAndExecute, systemPrompt = "Be brief.")
@@ -60,10 +64,15 @@ proc main() =
   doAssert withFragments.status == rsCompleted, $withFragments
   doAssert "jekPlanGenerated" in events
   doAssert prov.streamHits >= 1
-  doAssert prov.i >= 2
+  doAssert prov.i == 3
   doAssert prov.lastForce[0] == false  # planning not forced JSON
   doAssert agent.session.providerPosts != nil
-  doAssert agent.session.providerPosts.maxPosts == 8
+  doAssert reservedCount(agent.session.providerPosts) == 3
+  agent.executionMode = emDirect
+  doAssert agent.runSync("consume remaining post").text == "last post"
+  let exhausted = agent.runSync("over")
+  doAssert exhausted.status == rsSuspended and exhausted.code == RunCodeProviderSendExhausted
+  doAssert reservedCount(agent.session.providerPosts) == 4 and prov.i == 4
   sub.close()
 
   let prov2 = Scripted(replies: @[
@@ -101,8 +110,8 @@ proc main() =
   var raised = false
   try:
     discard waitFor badAgent.runStructured(Pair, "bad")
-  except CatchableError:
-    raised = true
+  except ValueError as e:
+    raised = e.msg.startsWith("Structured output failed schema validation")
   doAssert raised
 
   # Offline procedure without a provider, observed then resumed in a second process.
@@ -152,15 +161,17 @@ proc main() =
   offline.exportTaskCheckpoint(procRes.state, checkpointPath)
   storage.close()
 
-  let childSrc = root / "resume_proc.nim"
-  writeFile(childSrc, """
-import std/[os, asyncdispatch, json, options]
-import nimagent
-proc main() =
-  let storeRoot = paramStr(1)
-  let receipt = paramStr(2)
-  let checkpointPath = paramStr(3)
-  let root = paramStr(4)
+  let (outp, code) = execCmdEx(quoteShellCommand(@[getAppFilename(), "--resume",
+    storeRoot, root / "effect.receipt", checkpointPath, root]))
+  doAssert code == 0, outp
+  doAssert "proc-resume-ok" in outp
+  echo "generalist consumer OK"
+
+proc resumeProcedure() =
+  let storeRoot = paramStr(2)
+  let receipt = paramStr(3)
+  let checkpointPath = paramStr(4)
+  let root = paramStr(5)
   let storage = newFileStorageBackend(storeRoot, "rce-generalist")
   defer: storage.close()
   var cfg = defaultConfig()
@@ -205,24 +216,7 @@ proc main() =
   doAssert saw > 0
   sub.close()
   echo "proc-resume-ok"
-main()
-""")
-  let childBin = root / "resume_proc"
-  # Prefer installed package; allow NIMAGENT_SRC for local smoke before install.
-  let srcPath = getEnv("NIMAGENT_SRC")
-  let compileCmd =
-    if srcPath.len > 0:
-      "nim c -d:ssl --path:" & srcPath & " --hints:off -o:" & childBin & " " & childSrc
-    else:
-      "nim c -d:ssl --hints:off -o:" & childBin & " " & childSrc
-  let (cout, ccode) = execCmdEx(compileCmd)
-  doAssert ccode == 0, cout
-  let (outp, code) = execCmdEx(
-    childBin & " " & storeRoot & " " & (root / "effect.receipt") & " " &
-    checkpointPath & " " & root)
-  doAssert code == 0, outp
-  doAssert "proc-resume-ok" in outp
-  echo "generalist consumer OK"
 
 when isMainModule:
-  main()
+  if paramCount() == 5 and paramStr(1) == "--resume": resumeProcedure()
+  else: main()

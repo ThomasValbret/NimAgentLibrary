@@ -40,11 +40,15 @@ sub.close()  # n’annule pas le run
 - Fermer un abonnement n’annule pas le run, y compris en se détachant depuis le callback.
 - Sémantique d’ajout pendant une notification : l’abonnement ajouté n’est pas invoqué pour l’événement en cours (instantané) ; les événements suivants peuvent le livrer.
 
+Le run structuré garde la session jusqu’à la fin de la publication. La sauvegarde et le checkpoint précèdent le terminal. Sur le chemin typé, la conversion a lieu avant le succès. Le terminal porte le même identifiant de run, le manifeste, le checkpoint disponible et l’usage déclaré par le résultat. Un tour progressif incomplet lève une `ValueError` portant `incomplete_stream`. Le journal enregistre alors `outcome=partial`.
+
+Le journal écrit l’événement dans le stockage, actualise sa vue en mémoire, puis appelle les sinks et les observateurs. Si un sink strict lève une exception, l’appelant la reçoit et le verrou est libéré. L’événement déjà écrit reste consultable. Les sinks suivants peuvent ne pas l’avoir reçu. La validation typée et la livraison ont des causes d’échec distinctes.
+
 ## Plan puis exécution
 
 La planification passe par le chemin commun : contexte budgété, présentation, `beforeInference`, réservation, journal. Elle utilise les outils **effectifs** (pas le registre masqué), sans `responseSchema` final ni `forceJson`, et sans l’instruction textuelle JSON du résultat structuré.
 
-La directive de planification est une **instruction de phase** injectée dans la requête de planification uniquement. Elle ne remplace pas `session.systemPrompt` et n’est pas persistée comme entrée système `turnId=0`. Le prompt système hôte reste donc actif pendant le plan, l’exécution et les runs suivants (y compris après réouverture).
+L’assembleur inclut la directive et la liste des outils présentés dans le bloc système avant de calculer le coût indispensable, de sélectionner les tours et de publier le manifeste du plan. Ce coût utilise l’estimateur du fournisseur. Elle ne remplace pas `session.systemPrompt` et n’est pas persistée comme entrée système `turnId=0`. Le prompt système hôte reste donc actif pendant le plan, l’exécution et les runs suivants (y compris après réouverture).
 
 Elle n’est pas une édition manquée : l’adaptation `requiredAction` n’est pas invoquée sur cette phase.
 
@@ -71,6 +75,10 @@ Sur le backend HTTP **standard** :
 - `timeoutMs` est un budget total par tentative POST (connexion + lectures + corps d’erreur).
 - Il n’y a plus de plancher silencieux à 120 s.
 - Avec retries, chaque tentative a son propre budget ; le délai **ne borne pas** toute l’inférence cumulée (tentatives + backoff). Documenté et couvert par les tests de timeout.
+
+La réservation d’une inférence et celle d’un POST ont des compteurs distincts. Les adaptateurs JSON utilisant `postWithRetry` réservent chaque tentative avant envoi. Si le registre refuse le retry après un 5xx, la cause remontée est `ProviderSendExhaustedError`. La capture conserve la réponse HTTP déjà reçue. Un fournisseur personnalisé peut appliquer ce contrat avec `requestOptions.sendRegistry` et `raiseIfNotReservable`.
+
+Le stockage de session restaure les réservations de POST. La procédure offline peut reprendre son checkpoint portable. Ce format exclut le ledger de POST et l’export refuse les configurations incompatibles à plafond fini.
 
 Sur le backend **Chronos** (`-d:useChronos`) :
 

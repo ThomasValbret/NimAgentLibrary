@@ -405,8 +405,6 @@ proc postWithRetry*(
       if reserved == psrExhausted or reserved == psrAlreadyReserved:
         # Refused before POST — do not record a sent exchange.
         noteProviderExchange(attemptId, body, "", 0, ecoNotSent)
-        if haveResp:
-          return lastResp
         var err = newException(ProviderSendExhaustedError,
           "HTTP POST ceiling reached (maxProviderPosts or explicit provider budget), or attempt already reserved; no new request was sent.")
         err.sendId = attemptId

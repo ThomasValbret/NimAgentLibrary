@@ -233,7 +233,7 @@ proc maybeCompactSession*(
     else:
       uncoveredCompleted.add(t)
 
-  if uncoveredCompleted.len == 0:
+  if uncoveredCompleted.len == 0 or (not force and fixedOverheadTokens + activeTurnTokens > usableBudget):
     return CompactionOutcome()
 
   var turnTokenCosts = newSeq[int](uncoveredCompleted.len)

@@ -583,7 +583,8 @@ proc prepareBudgetedInferenceContext(
   ragPrompt: string,
   ragIds: seq[string],
   skillPrompt: string,
-  skillNames: seq[string]
+  skillNames: seq[string],
+  phaseInstruction = ""
 ): Future[tuple[context: BuiltContext, usage: TokenUsage, toolsSchema: JsonNode]] {.async.} =
   let fullToolsSchema = if toolsSchema != nil: copy(toolsSchema) else: nil
   var selectedToolsSchema = fullToolsSchema
@@ -612,7 +613,7 @@ proc prepareBudgetedInferenceContext(
     maxCtx = await agent.provider.getMaxContextTokens()
 
   let (fixedOverhead, _) = estimateFixedContextOverhead(
-    agent.session, agent.provider, selectedToolsSchema, ragPrompt, skillPrompt
+    agent.session, agent.provider, selectedToolsSchema, ragPrompt, skillPrompt, phaseInstruction
   )
 
   # Budget-driven pre-inference compaction check (80% trigger -> 60% target)
@@ -675,7 +676,8 @@ proc prepareBudgetedInferenceContext(
       compactionTriggered = compOutcome.triggered,
       compactionFallbackUsed = compOutcome.fallbackUsed,
       persistManifest = contextRequest.isNone,
-      completedTurnLimit = completedTurnLimit
+      completedTurnLimit = completedTurnLimit,
+      phaseInstruction = phaseInstruction
     )
     built = history
     if contextRequest.isNone or history.manifest.budgetFailureCode.len > 0:
@@ -788,6 +790,8 @@ proc emitTerminalRunEvent(
     "code": run.code,
     "status": outcomeAttribute(run.status)
   }
+  if run.checkpointId.len > 0:
+    attrs["checkpointId"] = %run.checkpointId
   let dur = max(0'i64, nowUnixMs() - runStartMs)
   if run.status == rsFailed:
     discard agent.journal.emitEvent(
@@ -1645,31 +1649,20 @@ proc runPlanAndExecuteResult*(
     toolsHint & " Do not call tools in this phase."
   discard agent.session.appendMessage(userMsg(prompt, images))
 
-  let (builtBase, auxiliaryUsage, _) = await prepareBudgetedInferenceContext(
+  let (built, auxiliaryUsage, _) = await prepareBudgetedInferenceContext(
     agent, runId, step = 0, toolsSchema = nil,
-    ragPrompt, ragIds, skillPrompt, skillNames
+    ragPrompt, ragIds, skillPrompt, skillNames, phaseInstruction = planDirective
   )
   runUsage += auxiliaryUsage
-  if builtBase.manifest.budgetFailureCode.len > 0:
+  if built.manifest.budgetFailureCode.len > 0:
     var sus = suspendedRun(
-      builtBase.manifest.budgetFailureCode,
+      built.manifest.budgetFailureCode,
       "Indispensable context exceeds usable input budget during planning.",
       runId = runId,
-      manifestId = builtBase.manifest.manifestId,
+      manifestId = built.manifest.manifestId,
       usage = runUsage
     )
     return finalizeRunResult(agent, sus, runStartMs, 0, emitTerminal = emitTerminalEvent)
-
-  # Copy messages and append the phase directive to the system block for this send only.
-  var built = builtBase
-  built.messages = @[]
-  for m in builtBase.messages:
-    built.messages.add(m)
-  if built.messages.len > 0 and built.messages[0].role == Role.System:
-    if planDirective notin built.messages[0].content:
-      built.messages[0].content = built.messages[0].content & "\n\n" & planDirective
-  else:
-    built.messages.insert(systemMsg(planDirective), 0)
 
   if agent.presentation != nil and agent.journal != nil:
     discard agent.journal.emitEvent(jekPolicyDecision, runId = runId, attributes = %*{
@@ -1995,28 +1988,17 @@ proc runStructuredResult(
   targetSchema: JsonNode,
   images: seq[string] = @[],
   onChunk: StreamCallback = nil,
-  emitTerminalOnOutcome: bool = true
-): Future[RunResult] {.async.} =
-  ## Internal: runs structured organization and returns the real `RunResult` with
-  ## usage / manifest / checkpoint. When `emitTerminalOnOutcome` is true (public
-  ## `runStructuredRaw`), a terminal journal event is emitted for every outcome
-  ## including success. Typed `runStructured[T]` sets it false and emits only after
-  ## validation, preserving the real metadata.
+  validate: proc(text: string) {.closure.} = nil
+): Future[string] {.async.} =
   raiseIfUnsupportedSchema(targetSchema)
-  let lockOwner = agent.name & ":structured:" & $nowUnixMs()
+  let runStartMs = nowUnixMs()
+  let lockOwner = newProviderSendId("structured")
   if not tryAcquireSessionRun(agent.session, lockOwner):
-    var busy = blockedRun(
-      runId = "run_0",
-      code = RunCodeSessionBusy,
-      message = "Session is busy with another run."
-    )
-    if emitTerminalOnOutcome:
-      emitTerminalRunEvent(agent, busy, nowUnixMs())
-    return busy
-  var holdSession = true
-  defer:
-    if holdSession:
-      releaseSessionRun(agent.session, lockOwner)
+    let busy = blockedRun(runId = "run_0", code = RunCodeSessionBusy,
+      message = "Session is busy with another run.")
+    emitTerminalRunEvent(agent, busy, runStartMs)
+    raise newException(ValueError, busy.message)
+  defer: releaseSessionRun(agent.session, lockOwner)
   let reqOpts = makeAgentRequestOptions(
     agent, responseSchema = targetSchema, schemaName = "structured_output")
   let mode = agent.executionMode
@@ -2091,15 +2073,30 @@ proc runStructuredResult(
       else: ""
     var exhausted = suspendedRun(code, e.msg, runId = runId,
       manifestId = manifestId, usage = knownUsage)
-    holdSession = false
-    releaseSessionRun(agent.session, lockOwner)
-    return finalizeRunResult(agent, exhausted, startedAt, 0, emitTerminal = emitTerminalOnOutcome)
-  except StorageError:
-    raise
-  if emitTerminalOnOutcome:
-    # Public raw path: define a complete terminal cycle for every outcome, including success.
-    emitTerminalRunEvent(agent, structuredRes, nowUnixMs())
-  return structuredRes
+    structuredRes = finalizeRunResult(agent, exhausted, startedAt, 0, emitTerminal = false)
+
+  if structuredRes.status == rsCompleted and validate != nil:
+    try:
+      validate(structuredRes.text)
+    except StorageError:
+      raise
+    except CatchableError as e:
+      var failed = structuredRes
+      failed.status = rsFailed
+      failed.code = "structured_validation_failed"
+      failed.message = e.msg
+      emitTerminalRunEvent(agent, failed, runStartMs)
+      raise
+
+  emitTerminalRunEvent(agent, structuredRes, runStartMs)
+  case structuredRes.status
+  of rsCompleted: return structuredRes.text
+  of rsPartial:
+    if structuredRes.code == RunCodeIncompleteStream:
+      raise newException(ValueError, structuredRes.code & ": " & structuredRes.message)
+    raise newException(ValueError, "Structured output truncated (finish_reason=length)")
+  else:
+    raise newException(ValueError, structuredRes.code & ": " & structuredRes.message)
 
 proc runStructuredRaw*(
   agent: Agent,
@@ -2112,17 +2109,7 @@ proc runStructuredRaw*(
   ## Progressive transmission is optional via `onChunk`. Emits a terminal journal
   ## event for the outcome (including success). Prefer `runStructured[T]` when a
   ## typed value is required — that path validates before emitting success.
-  let structuredRes = await runStructuredResult(
-    agent, prompt, targetSchema, images, onChunk, emitTerminalOnOutcome = true)
-  if structuredRes.status == rsPartial:
-    raise newException(ValueError, "Structured output truncated (finish_reason=length)")
-  if structuredRes.status == rsBlocked and structuredRes.code == RunCodeSessionBusy:
-    raise newException(ValueError, structuredRes.message)
-  if structuredRes.status != rsCompleted:
-    raise newException(ValueError, runResultToLegacyString(structuredRes))
-  if agent.session != nil:
-    agent.session.setFact("_nimagent.structured.runId", structuredRes.runId)
-  return structuredRes.text
+  return await runStructuredResult(agent, prompt, targetSchema, images, onChunk)
 
 proc runStructured*[T](
   agent: Agent,
@@ -2139,41 +2126,10 @@ proc runStructured*[T](
   let targetSchema = schemaForType[T]()
   raiseIfUnsupportedSchema(targetSchema)
   proc stepImpl(): Future[T] {.async.} =
-    let runStartMs = nowUnixMs()
-    let structuredRes = await runStructuredResult(
-      agent, prompt, targetSchema, images, onChunk, emitTerminalOnOutcome = false)
-    if structuredRes.status == rsPartial:
-      emitTerminalRunEvent(agent, structuredRes, runStartMs)
-      raise newException(ValueError, "Structured output truncated (finish_reason=length)")
-    if structuredRes.status == rsBlocked and structuredRes.code == RunCodeSessionBusy:
-      emitTerminalRunEvent(agent, structuredRes, runStartMs)
-      raise newException(ValueError, structuredRes.message)
-    if structuredRes.status != rsCompleted:
-      emitTerminalRunEvent(agent, structuredRes, runStartMs)
-      raise newException(ValueError, runResultToLegacyString(structuredRes))
-    try:
-      let value = parseStructuredReply[T](structuredRes.text, targetSchema)
-      var ok = completedRun(
-        structuredRes.text,
-        runId = structuredRes.runId,
-        manifestId = structuredRes.manifestId,
-        usage = structuredRes.usage,
-        checkpointId = structuredRes.checkpointId
-      )
-      emitTerminalRunEvent(agent, ok, runStartMs)
-      return value
-    except StorageError:
-      raise
-    except CatchableError as e:
-      var failed = failedRun(
-        "structured_validation_failed", e.msg,
-        runId = structuredRes.runId,
-        manifestId = structuredRes.manifestId,
-        usage = structuredRes.usage,
-        checkpointId = structuredRes.checkpointId
-      )
-      emitTerminalRunEvent(agent, failed, runStartMs)
-      raise
+    var value: T
+    discard await runStructuredResult(agent, prompt, targetSchema, images, onChunk,
+      validate = proc(text: string) = value = parseStructuredReply[T](text, targetSchema))
+    return value
   return stepImpl()
 
 proc runStructured*[T](

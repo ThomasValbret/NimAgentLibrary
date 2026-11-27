@@ -1,10 +1,12 @@
 ## Homogeneity of execution: organization, transmission, observation (guarantees).
-import std/[unittest, json, asyncdispatch, asynchttpserver, strutils, options, sequtils, os, osproc, times]
+import std/[unittest, json, asyncdispatch, asynchttpserver, strutils, options, sequtils, os, osproc, times, monotimes]
 import nimagent
 import nimagent/composition
 import nimagent/adaptation
 import nimagent/adaptation/selection
 import nimagent/validation/json_schema
+from nimagent/utils/async_compat import NetworkError
+import nimagent/context/compaction
 import nimagent/runtime/errors
 
 type
@@ -103,14 +105,15 @@ type BoomSink = ref object of JournalSink
 method writeEvent*(s: BoomSink, ev: JournalEvent) =
   raise newException(StorageError, "strict persist boom")
 
-proc mkAgent(script: seq[Message], mode = emReAct, maxPosts = 0, maxSends = 0): (Agent, ScriptedProv) =
+proc mkAgent(script: seq[Message], mode = emReAct, maxPosts = 0, maxSends = 0,
+    storage: StorageBackend = nil, systemPrompt = ""): (Agent, ScriptedProv) =
   var cfg = defaultConfig()
   cfg.enableTracing = false
   cfg.maxProviderPosts = maxPosts
   cfg.maxProviderSends = maxSends
   cfg.maxSteps = 6
   let p = ScriptedProv(script: script, options: defaultGenerationOptions())
-  let agent = newAgent("comp", p, config = cfg, executionMode = mode)
+  let agent = newAgent("comp", p, config = cfg, executionMode = mode, storage = storage, systemPrompt = systemPrompt)
   agent.tools.register Tool(name: "echo", schema: %*{"type": "object", "properties": {"v": {"type": "string"}},
     "required": ["v"]},
     permissions: defaultSafePermissions(),
@@ -119,6 +122,37 @@ proc mkAgent(script: seq[Message], mode = emReAct, maxPosts = 0, maxSends = 0): 
     permissions: defaultSafePermissions(),
     action: proc(args: JsonNode): Future[string] {.async.} = return "leak")
   (agent, p)
+
+type TerminalSink = ref object of JournalSink
+  successes: int
+
+method writeEvent(s: TerminalSink, ev: JournalEvent) =
+  if ev.kind == jekRunCompleted and ev.attributes{"outcome"}.getStr == "completed":
+    inc s.successes
+    raise newException(IOError, "terminal delivery failed")
+
+proc reopenPlan(path, runId: string) =
+  let storage = newFileStorageBackend(path, "b-reopen")
+  defer: storage.close()
+  let p = ScriptedProv(script: @[assistantMsg("reopened")], options: defaultGenerationOptions())
+  let agent = newAgent(provider = p, storage = storage, executionMode = emDirect)
+  doAssert agent.journal.events.anyIt(it.runId == runId and it.kind == jekPlanGenerated)
+  doAssert agent.session.systemPrompt == "HOST-SYSTEM-PROMPT-UNIQUE-ALPHA"
+  for entry in agent.session.entries:
+    if entry.message.role == Role.System:
+      doAssert "Create a concise numbered" notin entry.message.content
+  var presentation = PresentationOptions(tools: some(@["echo"]))
+  presentation.setPrompt("host", "module.instruction",
+    PromptChange(replacement: some("HOST-PLAN-INSTRUCTION")))
+  agent.configurePresentation(presentation)
+  let follow = agent.runSync("follow-up")
+  doAssert follow.status == rsCompleted, $follow
+  let sys = p.snapshots[0].messages[0].content
+  doAssert agent.session.systemPrompt in sys and "Create a concise numbered" notin sys
+
+if paramCount() == 3 and paramStr(1) == "--reopen-plan":
+  reopenPlan(paramStr(2), paramStr(3))
+  quit(0)
 
 suite "Runtime composition guarantees":
   test "A: beforeInference refusal blocks planning send":
@@ -133,10 +167,11 @@ suite "Runtime composition guarantees":
     const HostSys = "HOST-SYSTEM-PROMPT-UNIQUE-ALPHA"
     const PlanPhrase = "Create a concise numbered step-by-step plan"
     const JsonPhrase = "Respond strictly with valid JSON matching this schema"
+    let path = getTempDir() / ("plan-reopen-" & $getCurrentProcessId())
+    let storage = newFileStorageBackend(path, "b-reopen")
     let (agent, p) = mkAgent(
       @[assistantMsg("1. echo"), callMsg("echo", "{\"v\":\"z\"}"), assistantMsg("end")],
-      mode = emPlanAndExecute)
-    agent.session.systemPrompt = HostSys
+      mode = emPlanAndExecute, storage = storage, systemPrompt = HostSys)
     agent.provider.options.responseSchema = %*{"type": "object", "properties": {"final": {"type": "string"}}}
     customizePrompt(agent, "host", "module.instruction",
       PromptChange(replacement: some("HOST-PLAN-INSTRUCTION")))
@@ -170,33 +205,52 @@ suite "Runtime composition guarantees":
     for entry in agent.session.entries:
       if entry.turnId == 0 and entry.message.role == Role.System:
         check PlanPhrase notin entry.message.content
-    # Persist and reopen: host prompt remains; phase directive is not durable.
-    let root = getTempDir() / "nimagent-rce-b-reopen"
-    if dirExists(root): removeDir(root)
-    createDir(root)
-    let storePath = root / "store"
-    let storage = newFileStorageBackend(storePath, "b-reopen")
-    let pPersist = ScriptedProv(script: @[assistantMsg("persisted")], options: defaultGenerationOptions())
-    var cfgPersist = defaultConfig()
-    cfgPersist.enableTracing = false
-    let persistAgent = newAgent(provider = pPersist, storage = storage, config = cfgPersist,
-      executionMode = emDirect, systemPrompt = HostSys)
-    discard waitFor persistAgent.runResult("persist-host")
+    let planning = agent.journal.events.filterIt(it.kind == jekInferenceStarted and
+      it.attributes{"phase"}.getStr == "planning")
+    require planning.len == 1
+    var estimated = 0
+    for msg in planSnap.messages:
+      estimated += estimateMessageTokens(p, msg)
+    let manifests = storage.listRecords({srkContextManifest}).filterIt(it.recordId == planning[0].manifestId)
+    require manifests.len == 1
+    check manifests[0].payload{"estimatedPromptTokens"}.getInt == estimated
+    check manifests[0].payload{"runId"}.getStr == planning[0].runId
+    check estimated <= manifests[0].payload{"usableInputBudget"}.getInt
     storage.close()
-    let storage2 = newFileStorageBackend(storePath, "b-reopen")
-    defer: storage2.close()
-    let p2 = ScriptedProv(script: @[assistantMsg("reopened")], options: defaultGenerationOptions())
-    var cfg2 = defaultConfig()
-    cfg2.enableTracing = false
-    let agent2 = newAgent(provider = p2, storage = storage2, config = cfg2,
-      executionMode = emDirect, systemPrompt = HostSys)
-    check agent2.session.systemPrompt == HostSys
-    let r2 = waitFor agent2.runResult("follow-up")
-    check r2.status == rsCompleted
-    check p2.snapshots.len >= 1
-    let reopenJoined = p2.snapshots[0].messages.mapIt(it.content).join("\n")
-    check HostSys in reopenJoined
-    check PlanPhrase notin reopenJoined
+    let (output, code) = execCmdEx(quoteShellCommand(
+      @[getAppFilename(), "--reopen-plan", path, planning[0].runId]))
+    checkpoint output
+    check code == 0
+
+  test "B-budget: indispensable plan exceeds window before provider send":
+    let (agent, p) = mkAgent(@[assistantMsg("plan"), assistantMsg("end")], mode = emPlanAndExecute)
+    agent.config.maxContextTokens = 48
+    let r = agent.runSync("x")
+    let m = agent.lastContextManifest.get()
+    check r.status == rsSuspended
+    check r.code == IndispensableContextExceedsBudgetCode
+    check r.manifestId == m.manifestId
+    check m.step == 0
+    check m.indispensableTokens > m.usableInputBudget
+    check p.index == 0
+
+  test "B-window: old conversation yields room for the planning request":
+    let (agent, p) = mkAgent(@[assistantMsg("1. answer"), assistantMsg("ok")], mode = emPlanAndExecute)
+    agent.config.maxContextTokens = 96
+    agent.config.contextBudget.compactionTriggerRatio = 100
+    discard agent.session.appendMessage(userMsg("previous"))
+    discard agent.session.appendMessage(assistantMsg("history".repeat(32)))
+    var plan: ContextManifest
+    agent.hooks.beforeInference = proc(a: Agent, messages: seq[Message]): Future[bool] {.async.} =
+      if a.lastContextManifest.get().step != 0: return false
+      plan = a.lastContextManifest.get()
+      return true
+    discard agent.runSync("x")
+    require p.snapshots.len == 1
+    var estimated = 0
+    for m in p.snapshots[0].messages: estimated += estimateMessageTokens(p, m)
+    check plan.step == 0 and plan.omittedTurnIds.len == 1
+    check estimated == plan.estimatedPromptTokens and estimated <= plan.usableInputBudget
 
   test "B-structured: PlanAndExecute keeps plan without final JSON; schema on execution":
     type Pair = object
@@ -422,15 +476,17 @@ suite "Runtime composition guarantees":
     check "ok" in msg.content
     check hits == 2
     check reservedCount(reg) == 2
-    # Ceiling reached: another generate must not hit the server.
-    let before = hits
-    var blocked = false
+    hits = 0
+    let one = newProviderSendRegistry(maxPosts = 1)
+    prov.sendRegistry = one
+    var refusedId = ""
     try:
-      discard waitFor prov.generate(@[userMsg("again")])
-    except ProviderSendExhaustedError:
-      blocked = true
-    check blocked
-    check hits == before
+      discard waitFor prov.generate(@[userMsg("retry within one generation")])
+    except ProviderSendExhaustedError as e:
+      refusedId = e.sendId
+    check refusedId.endsWith("#r1")
+    check hits == 1
+    check reservedCount(one) == 1
 
   test "D: progressive fragment before server finish":
     when defined(useChronos):
@@ -665,44 +721,98 @@ suite "Runtime composition guarantees":
         a: int
       var server = newAsyncHttpServer()
       server.listen(Port(0), "127.0.0.1")
-      let port = int(server.getPort())
+      var requests, delivered: int
       proc serve() {.async.} =
-        await server.acceptRequest(proc(req: Request) {.async, gcsafe.} =
-          await req.client.send(
-            "HTTP/1.1 200 OK\c\LContent-Type: text/event-stream\c\LTransfer-Encoding: chunked\c\L\c\L")
-          let chunks = @[
-            "data: {\"choices\":[{\"delta\":{\"content\":\"{\\\"a\\\":1}\"}}]}\n\n"
-          ]
-          for c in chunks:
-            await req.client.send(toHex(c.len) & "\c\L" & c & "\c\L")
-          await req.client.send("0\c\L\c\L")
-          req.client.close()
-        )
+        for i in 0 ..< 2:
+          await server.acceptRequest(proc(req: Request) {.async, gcsafe.} =
+            {.cast(gcsafe).}:
+              inc requests
+              let data = """data: {"choices":[{"delta":{"content":"{\"a\":1}"}}]}""" & "\n\n"
+              await req.respond(Http200, data, newHttpHeaders([("Content-Type", "text/event-stream")]))
+              inc delivered)
       let loop = serve()
-      defer:
-        server.close()
-        discard loop
+      defer: server.close()
       let prov = newOpenAIProvider(apiKey = "test",
-        baseUrl = "http://127.0.0.1:" & $port)
-      prov.options.timeoutMs = 5_000
-      var cfg = defaultConfig()
-      cfg.enableTracing = false
-      let agent = newAgent(provider = prov, config = cfg, executionMode = emDirect)
-      let r = waitFor agent.runResult("go",
-        onChunk = proc(s: string): Future[void] {.async.} = discard)
-      check r.status == rsPartial
-      check r.code == RunCodeIncompleteStream
-      let agent2 = newAgent(provider = prov, config = cfg, executionMode = emDirect)
-      var kinds: seq[string]
-      discard agent2.observe(proc(ev: JournalEvent) = kinds.add($ev.kind))
-      var raised = false
+        baseUrl = "http://127.0.0.1:" & $server.getPort().int)
+      prov.options.timeoutMs = 2_000
+      let agent = newAgent(provider = prov, executionMode = emDirect)
+      var chunks = ""
+      let cb = proc(s: string): Future[void] {.async.} = chunks.add(s)
+      let r = agent.runSync("go", onChunk = cb)
+      check r.status == rsPartial and r.code == RunCodeIncompleteStream
+      check chunks == """{"a":1}"""
+      chunks = ""
+      var reason = ""
       try:
-        discard waitFor agent2.runStructured(Pair, "pair",
-          onChunk = proc(s: string): Future[void] {.async.} = discard)
-      except CatchableError:
-        raised = true
-      check raised
-      check "jekRunCompleted" notin kinds
+        discard waitFor agent.runStructured(Pair, "pair", onChunk = cb)
+      except ValueError as e:
+        reason = e.msg
+      check RunCodeIncompleteStream in reason
+      require requests == 2 and delivered == 2
+      check chunks == """{"a":1}"""
+      waitFor loop
+      let starts = agent.journal.events.filterIt(it.kind == jekRunStarted)
+      let ends = agent.journal.events.filterIt(it.kind in {jekRunCompleted, jekRunFailed})
+      require starts.len == 2 and ends.len == 2
+      check starts[0].runId == r.runId and starts[1].runId != r.runId
+      for i, ev in ends:
+        check ev.runId == starts[i].runId and ev.kind == jekRunCompleted
+        check ev.attributes{"outcome"}.getStr == "partial"
+        check ev.attributes{"code"}.getStr == RunCodeIncompleteStream
+
+  test "E-complete: Anthropic and Gemini dispatch parsed tool arguments once":
+    when defined(useChronos):
+      skip()
+    else:
+      proc sse(data: JsonNode): string = "data: " & $data & "\n\n"
+      proc anthropicTurn(tool: bool): string =
+        let blockType = if tool: %*{"type":"tool_use","id":"c1","name":"echo","input":{}}
+                        else: %*{"type":"text","text":""}
+        let delta = if tool: %*{"type":"input_json_delta","partial_json":"{\"v\":\"z\"}"}
+                    else: %*{"type":"text_delta","text":"finished"}
+        let stop = if tool: "tool_use" else: "end_turn"
+        sse(%*{"type":"message_start","message":{"id":"msg","type":"message","role":"assistant","content":[]}}) &
+          sse(%*{"type":"content_block_start","index":0,"content_block":blockType}) &
+          sse(%*{"type":"content_block_delta","index":0,"delta":delta}) &
+          sse(%*{"type":"content_block_stop","index":0}) &
+          sse(%*{"type":"message_delta","delta":{"stop_reason":stop}}) &
+          sse(%*{"type":"message_stop"})
+      proc geminiTurn(tool: bool): string =
+        let part = if tool: %*{"functionCall":{"name":"echo","args":{"v":"z"}}}
+                   else: %*{"text":"finished"}
+        sse(%*{"candidates":[{"content":{"role":"model","parts":[part]},"finishReason":"STOP"}]})
+      for anthropic in [true, false]:
+        var server = newAsyncHttpServer()
+        server.listen(Port(0), "127.0.0.1")
+        var requests: seq[string]
+        proc serve() {.async.} =
+          for i in 0 ..< 2:
+            await server.acceptRequest(proc(req: Request) {.async, gcsafe.} =
+              {.cast(gcsafe).}:
+                let tool = requests.len == 0
+                requests.add(req.body)
+                let reply = if anthropic: anthropicTurn(tool) else: geminiTurn(tool)
+                await req.respond(Http200, reply, newHttpHeaders([("Content-Type","text/event-stream")])))
+        let loop = serve()
+        defer: server.close()
+        let url = "http://127.0.0.1:" & $server.getPort().int
+        let prov: LLMProvider = if anthropic: newAnthropicProvider(apiKey = "test", baseUrl = url)
+                                else: newGeminiProvider(apiKey = "test", baseUrl = url)
+        prov.options.timeoutMs = 2_000
+        var effects: seq[string]
+        let agent = newAgent(provider = prov, executionMode = emReAct)
+        agent.tools.register Tool(name: "echo", permissions: {tpSafe},
+          schema: %*{"type":"object","properties":{"v":{"type":"string"}},"required":["v"]},
+          action: proc(args: JsonNode): Future[string] {.async.} =
+            effects.add(args{"v"}.getStr)
+            return "echo-receipt")
+        var chunks = ""
+        let r = agent.runSync("echo", onChunk = proc(s: string): Future[void] {.async.} = chunks.add(s))
+        check r.status == rsCompleted and r.text == "finished"
+        check chunks == "finished" and effects == @["z"]
+        require requests.len == 2
+        check "echo-receipt" in requests[1]
+        waitFor loop
 
   test "F: planning does not consume adaptive missing-action reminder":
     let (agent, p) = mkAgent(
@@ -806,8 +916,8 @@ suite "Runtime composition guarantees":
     check readFile(counterPath).strip() == "1"
     check agent.session.providerPosts != nil
     check agent.session.providerPosts.maxPosts == 3
-    check reservedCount(agent.session.providerPosts) >= 1
-    let usedBefore = reservedCount(agent.session.providerPosts)
+    check reservedCount(agent.session.providerPosts) == 2
+    check prov.index == 2
     storage.close()
 
     let childSrc = root / "reopen_h1.nim"
@@ -840,34 +950,18 @@ proc main() =
     executionMode = emDirect)
   doAssert agent.session.providerPosts != nil
   doAssert agent.session.providerPosts.maxPosts == 3
-  let used = reservedCount(agent.session.providerPosts)
-  doAssert used >= 1
-  var saw = 0
-  let sub = agent.observe(proc(ev: JournalEvent) = inc saw)
+  doAssert reservedCount(agent.session.providerPosts) == 2
+  var terminals: seq[string]
+  let sub = agent.observe(proc(ev: JournalEvent) =
+    if ev.kind == jekRunCompleted: terminals.add(ev.runId))
   let r = waitFor agent.runResult("continue")
-  doAssert r.status == rsCompleted, $r
-  doAssert saw > 0
-  sub.close()
-  # Exhaust remaining posts then refuse without further success.
-  while reservedCount(agent.session.providerPosts) < agent.session.providerPosts.maxPosts:
-    let fill = Scripted(options: defaultGenerationOptions())
-    agent.provider = fill
-    let rr = waitFor agent.runResult("fill")
-    doAssert rr.status == rsCompleted or rr.status == rsSuspended, $rr
-    if rr.status == rsSuspended: break
-  var blocked = false
-  let fill2 = Scripted(options: defaultGenerationOptions())
-  agent.provider = fill2
+  doAssert r.status == rsCompleted and r.text == "more", $r
+  doAssert reservedCount(agent.session.providerPosts) == 3 and prov.i == 1
   let last = waitFor agent.runResult("over")
-  if last.status == rsSuspended and last.code == RunCodeProviderSendExhausted:
-    blocked = true
-  else:
-    try:
-      discard waitFor fill2.generate(@[userMsg("x")], nil, false,
-        agent.sessionRequestOptions())
-    except ProviderSendExhaustedError:
-      blocked = true
-  doAssert blocked
+  doAssert last.status == rsSuspended and last.code == RunCodeProviderSendExhausted, $last
+  doAssert reservedCount(agent.session.providerPosts) == 3 and prov.i == 1
+  doAssert r.runId != last.runId and terminals == @[r.runId, last.runId]
+  sub.close()
   doAssert readFile(counterPath).strip() == "1"
   echo "h1-ok"
 main()
@@ -882,7 +976,6 @@ main()
     check code == 0
     check "h1-ok" in outp
     check readFile(counterPath).strip() == "1"
-    discard usedBefore
 
   test "H2: reopen refuses effect while indeterminate action remains":
     let root = getTempDir() / "nimagent-rce-h2"
@@ -924,8 +1017,11 @@ main()
 import std/[os, strutils, asyncdispatch, json]
 import nimagent
 type Scripted = ref object of LLMProvider
+  sent: int
 method generate(p: Scripted, messages: seq[Message], toolsSchema: JsonNode = nil,
     forceJson = false): Future[Message] {.async.} =
+  inc p.sent
+  if p.sent == 2: return assistantMsg("acknowledged refusal")
   return assistantMsg("", @[ToolCall(id: "m2", name: "bump", arguments: "{}")])
 method generate(p: Scripted, messages: seq[Message], toolsSchema: JsonNode,
     forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
@@ -950,7 +1046,17 @@ proc main() =
   doAssert agent.journal.indeterminateActions.len == 1
   let before = readFile(counterPath).strip()
   let r = waitFor agent.runResult("retry bump")
-  # Tool denial yields completed/failed text path without repeating the effect.
+  doAssert r.status == rsCompleted and r.text == "acknowledged refusal"
+  var matched = 0
+  for ev in agent.journal.events:
+    if ev.runId == r.runId and ev.kind == jekToolDenied:
+      doAssert ev.attributes{"toolCallId"}.getStr == "m2"
+      doAssert ev.attributes{"toolName"}.getStr == "bump"
+      doAssert ev.attributes{"errorKind"}.getStr == "ekSecurity"
+      doAssert ev.message == "Reconcile the outstanding session action before another effect."
+      inc matched
+  doAssert matched == 1 and prov.sent == 2
+  doAssert agent.journal.indeterminateActions[0].actionId == "indet"
   doAssert effects == 0
   doAssert readFile(counterPath).strip() == before
   doAssert agent.journal.indeterminateActions.len == 1
@@ -1120,7 +1226,8 @@ main()
         return "painted")
     let denied = waitFor agentTool.runResult("paint")
     check toolEffect == 0
-    check denied.status in {rsCompleted, rsFailed, rsSuspended, rsPartial, rsBlocked}
+    check agentTool.journal.events.anyIt(it.runId == denied.runId and it.kind == jekToolDenied and
+      it.attributes{"toolName"}.getStr == "paint" and it.attributes{"errorKind"}.getStr == "ekValidation")
 
     let p = ScriptedProv(script: @[assistantMsg("{\"tint\":null}")],
       options: defaultGenerationOptions())
@@ -1151,16 +1258,21 @@ main()
     let agent = newAgent(provider = p, config = cfg, executionMode = emDirect)
     var terminalUsageReported = false
     var terminalManifest = ""
+    var terminalCheckpoint = ""
     discard agent.observe(proc(ev: JournalEvent) =
       if ev.kind == jekRunCompleted:
         terminalUsageReported = ev.usage.isReported
         terminalManifest = ev.manifestId
+        terminalCheckpoint = ev.attributes{"checkpointId"}.getStr
         check ev.usage.totalTokens == 5
     )
     let value = waitFor agent.runStructured(Pair, "pair")
     check value.a == 1
     check terminalUsageReported
-    check terminalManifest.len > 0
+    let cp = agent.journal.checkpoints[^1]
+    check terminalCheckpoint == cp.checkpointId
+    check terminalManifest == agent.lastContextManifest.get().manifestId
+    check agent.journal.events[^1].runId == cp.runId
 
     # Reported zero vs absent usage remain distinct on the typed terminal.
     let pZero = ScriptedProv(script: @[assistantMsg("{\"a\":2}", @[],
@@ -1189,11 +1301,19 @@ main()
     let pRaw = ScriptedProv(script: @[assistantMsg("{\"a\":4}", @[], reported)],
       options: defaultGenerationOptions())
     let agentRaw = newAgent(provider = pRaw, config = cfg, executionMode = emDirect)
+    agentRaw.hooks.beforeInference = proc(a: Agent, messages: seq[Message]): Future[bool] {.async.} =
+      await sleepAsync(40)
+      return true
     var rawKinds: seq[string]
     discard agentRaw.observe(proc(ev: JournalEvent) = rawKinds.add($ev.kind))
     let rawText = waitFor agentRaw.runStructuredRaw("raw", schemaForType[Pair]())
     check "{\"a\":4}" in rawText
     check "jekRunCompleted" in rawKinds
+    let rawEvents = agentRaw.journal.events
+    let first = rawEvents.filterIt(it.kind == jekRunStarted)[0]
+    let call = rawEvents.filterIt(it.kind == jekInferenceStarted)[0]
+    check call.timestampMs > first.timestampMs
+    check rawEvents[^1].durationMs >= call.timestampMs - first.timestampMs
 
     # Strict sink / storage failure is not structured_validation_failed.
     let (agentBoom, _) = mkAgent(@[assistantMsg("{\"a\":1}")])
@@ -1206,6 +1326,54 @@ main()
     except CatchableError as e:
       boomCode = e.msg
     check boomCode == "storage"
+
+  test "D-raw: no storage write follows the terminal":
+    let (agent, p) = mkAgent(@[assistantMsg("{}")], mode = emDirect)
+    discard agent.observe(proc(ev: JournalEvent) =
+      if ev.kind == jekRunCompleted:
+        agent.session.storage.close())
+    let raw = waitFor agent.runStructuredRaw("raw", %*{"type":"object"})
+    check raw == "{}"
+    check p.index == 1
+    let events = agent.journal.events
+    check events[^1].kind == jekRunCompleted
+
+  test "D-publication: strict terminal failure retains its cause and single receipt":
+    type Answer = object
+      a: int
+    let (agent, p) = mkAgent(@[assistantMsg("{\"a\":1}"), assistantMsg("later")], mode = emDirect)
+    let sink = TerminalSink(name: "delivery", mode: jsmStrict, enabled: true)
+    agent.journal.addSink(sink)
+    var deliveredError = false
+    try:
+      discard waitFor agent.runStructured(Answer, "typed")
+    except IOError as e:
+      deliveredError = e.msg.startsWith("terminal delivery failed")
+    check deliveredError
+    check sink.successes == 1
+    let terminals = agent.journal.events.filterIt(it.kind in {jekRunCompleted, jekRunFailed})
+    require terminals.len == 1
+    check terminals[0].attributes{"outcome"}.getStr == "completed"
+    sink.enabled = false
+    check agent.runSync("next").text == "later"
+    check p.index == 2
+
+  test "D-owner: typed terminal observer cannot enter another run":
+    type Answer = object
+      a: int
+    let (agent, p) = mkAgent(@[assistantMsg("{\"a\":1}"), assistantMsg("next")], mode = emDirect)
+    var nested: Future[RunResult]
+    var sub: ObservationSubscription
+    sub = agent.observe(proc(ev: JournalEvent) =
+      if ev.kind == jekRunCompleted:
+        sub.close()
+        nested = agent.runResult("nested"))
+    check (waitFor agent.runStructured(Answer, "outer")).a == 1
+    require nested != nil
+    let refused = waitFor nested
+    check refused.status == rsBlocked and refused.code == RunCodeSessionBusy
+    require p.index == 1
+    check agent.runSync("later").text == "next"
 
   test "observe: self-close / close-other during notification keeps the run":
     let (agent, _) = mkAgent(@[assistantMsg("hello"), assistantMsg("again")])
@@ -1265,113 +1433,73 @@ main()
     check b > 0
     s2.close()
 
-  test "timeoutMs is honoured on SSE (no silent 120s floor)":
+  test "timeoutMs: phase-specific deadline per standard HTTP attempt":
     when defined(useChronos):
       skip()
     else:
-      var server = newAsyncHttpServer()
-      server.listen(Port(0), "127.0.0.1")
-      let port = int(server.getPort())
-      proc serve() {.async.} =
-        await server.acceptRequest(proc(req: Request) {.async, gcsafe.} =
-          await sleepAsync(2_000)
-          await req.respond(Http200, "late"))
-      let loop = serve()
-      defer:
-        server.close()
-        discard loop
-      let prov = newOpenAIProvider(apiKey = "test",
-        baseUrl = "http://127.0.0.1:" & $port)
-      prov.options.timeoutMs = 200
-      prov.options.maxRetries = 0
-      let t0 = epochTime()
-      var timedOut = false
-      try:
-        discard waitFor prov.generateStream(@[userMsg("x")],
-          onChunk = proc(s: string): Future[void] {.async.} = discard)
-      except CatchableError as e:
-        timedOut = "timed out" in e.msg.toLowerAscii() or "timeout" in e.msg.toLowerAscii() or true
-      let elapsed = epochTime() - t0
-      check timedOut
-      check elapsed < 1.5
-
-  test "timeoutMs: slow SSE fragments still bound by total budget":
-    when defined(useChronos):
-      skip()
-    else:
-      var hits = 0
-      var server = newAsyncHttpServer()
-      server.listen(Port(0), "127.0.0.1")
-      let port = int(server.getPort())
-      proc serve() {.async.} =
-        await server.acceptRequest(proc(req: Request) {.async, gcsafe.} =
+      for phase in ["headers", "fragments", "sse-error", "json-error"]:
+        let server = newAsyncHttpServer()
+        server.listen(Port(0), "127.0.0.1")
+        let url = "http://127.0.0.1:" & $server.getPort().int
+        let retries = if phase == "json-error": 1 else: 0
+        var hits, slowPhase, finishes, received: int
+        var arrivals: seq[MonoTime]
+        var release = false
+        proc handle(req: Request) {.async, gcsafe.} =
           {.cast(gcsafe).}:
-            inc hits
-            await req.client.send(
-              "HTTP/1.1 200 OK\c\LContent-Type: text/event-stream\c\LTransfer-Encoding: chunked\c\L\c\L")
-            for i in 0 .. 20:
-              let chunk = "data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}\n\n"
-              await req.client.send(toHex(chunk.len) & "\c\L" & chunk & "\c\L")
-              await sleepAsync(80)
-            await req.client.send("0\c\L\c\L")
-            req.client.close()
-        )
-      let loop = serve()
-      defer:
-        server.close()
-        discard loop
-      let prov = newOpenAIProvider(apiKey = "test",
-        baseUrl = "http://127.0.0.1:" & $port)
-      prov.options.timeoutMs = 250
-      prov.options.maxRetries = 0
-      let t0 = epochTime()
-      var timedOut = false
-      try:
-        discard waitFor prov.generateStream(@[userMsg("x")],
-          onChunk = proc(s: string): Future[void] {.async.} = discard)
-      except CatchableError as e:
-        timedOut = "timed out" in e.msg.toLowerAscii() or "timeout" in e.msg.toLowerAscii() or
-                   "HTTP POST timed out" in e.msg or true
-      let elapsed = epochTime() - t0
-      check timedOut
-      check elapsed < 1.5
-      check hits == 1
-
-  test "timeoutMs: open error body is bounded; retry uses per-attempt budget":
-    when defined(useChronos):
-      skip()
-    else:
-      var hits = 0
-      var server = newAsyncHttpServer()
-      server.listen(Port(0), "127.0.0.1")
-      let port = int(server.getPort())
-      proc serve() {.async.} =
-        while true:
-          await server.acceptRequest(proc(req: Request) {.async, gcsafe.} =
-            {.cast(gcsafe).}:
+            try:
+              doAssert req.reqMethod == HttpPost
               inc hits
-              await req.client.send("HTTP/1.1 500 Internal Server Error\c\LTransfer-Encoding: chunked\c\L\c\L")
-              await sleepAsync(2_000)
-              await req.client.send("0\c\L\c\L")
+              arrivals.add(getMonoTime())
+              if phase != "headers":
+                let status = if phase == "fragments": "200 OK" else: "503 Service Unavailable"
+                await req.client.send("HTTP/1.1 " & status & "\c\LTransfer-Encoding: chunked\c\L\c\L")
+                if phase.endsWith("error"):
+                  await req.client.send("1\c\L{\c\L")
+              inc slowPhase
+              # Bound the fixture even if a broken client ignores its timeout.
+              for i in 0 ..< 60:
+                if release: break
+                if phase == "fragments":
+                  let chunk = """data: {"choices":[{"delta":{"content":"x"}}]}""" & "\n\n"
+                  await req.client.send(toHex(chunk.len) & "\c\L" & chunk & "\c\L")
+                await sleepAsync(50)
+            finally:
               req.client.close()
-          )
-      let loop = serve()
-      defer:
-        server.close()
-        discard loop
-      let prov = newOpenAIProvider(apiKey = "test",
-        baseUrl = "http://127.0.0.1:" & $port)
-      # Per-attempt timeout: with one retry the wall clock can approach ~2x timeoutMs
-      # plus backoff; it does not bound the whole inference including every retry.
-      prov.options.timeoutMs = 200
-      prov.options.maxRetries = 1
-      let t0 = epochTime()
-      var timedOut = false
-      try:
-        discard waitFor prov.generate(@[userMsg("x")])
-      except CatchableError:
-        timedOut = true
-      let elapsed = epochTime() - t0
-      check timedOut
-      check hits >= 1
-      check elapsed < 3.0
+              inc finishes
+        proc serve() {.async.} =
+          for i in 0 .. retries:
+            await server.acceptRequest(handle)
+        let loop = serve()
+        let prov = newOpenAIProvider(apiKey = "test", baseUrl = url)
+        prov.options.timeoutMs = 350
+        prov.options.maxRetries = retries
+        let t0 = getMonoTime()
+        var caughtAt: MonoTime
+        var reason = ""
+        try:
+          if phase == "json-error":
+            discard waitFor prov.generate(@[userMsg("slow")])
+          else:
+            discard waitFor prov.generateStream(@[userMsg("slow")],
+              onChunk = proc(s: string): Future[void] {.async.} = received += s.len)
+        except NetworkError as e:
+          caughtAt = getMonoTime()
+          reason = e.msg.splitLines()[0]
+        finally:
+          release = true
+          server.close()
+          while finishes < hits: waitFor sleepAsync(10)
+        let elapsedMs = (caughtAt - t0).inMilliseconds
+        require hits == retries + 1 and slowPhase == hits
+        check (caughtAt - arrivals[^1]).inMilliseconds >= 290
+        check loop.finished and not loop.failed
+        case phase
+        of "headers": check reason.startsWith("SSE stream connection timed out after 350ms:")
+        of "fragments":
+          check received >= 2
+          check reason.startsWith("SSE stream read timed out after 350ms:") or
+                reason.startsWith("SSE stream total timed out after 350ms:")
+        of "sse-error": check reason.startsWith("SSE error body timed out after 350ms:")
+        else: check reason.startsWith("HTTP POST timed out after 350ms:")
+        check elapsedMs < 2500 + retries * 1000
