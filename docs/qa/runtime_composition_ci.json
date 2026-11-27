@@ -1,94 +1,382 @@
 {
-  "lot": "runtime-composition-events-pr37-corrective-final",
-  "date": "2026-11-26",
-  "base_sha": "8c3de09532c7e42eee54efa9d7da710cb9319d09",
-  "qualified_code_sha": "20b50d2df8bd340880652fbb6fd9e57a84980534",
-  "branch": "feat/runtime-composition-events",
+  "lot": "runtime-composition R1–R6",
+  "date": "2026-11-27",
   "pr": 37,
-  "toolchain": "Nim 2.4.0",
-  "integration_ci": {
-    "command": "bash scripts/qa/integration_ci.sh",
-    "receipt_dir": "/tmp/nimagent-integration-ci.TSOPAxRS/work/integration-receipt",
-    "summary": [
-      "20b50d2df8bd340880652fbb6fd9e57a84980534",
-      "PASS isolation exit=0",
-      "PASS toolchain exit=0",
-      "PASS whitespace exit=0",
-      "PASS legal exit=0",
-      "PASS metadata exit=0",
-      "PASS sqlite exit=0",
-      "PASS exhaustive exit=0",
-      "PASS a1 exit=0",
-      "PASS a2 exit=0",
-      "SKIPPED live inference: no authorized API budget"
-    ],
-    "logs_sha256": {
-      "isolation.log": "d41611fbe362c51d48a51b69e4cf4a1e6fa240a9af1207e54355af513938f190",
-      "toolchain.log": "bf4a496f9b291066f97899e0aaddd96025c0e0898c32f4531b1ba1c974dbc2b2",
-      "whitespace.log": "4b809008732840152c546ea7beedcaa877c63b9c0ad3851c03e938d5b16b080a",
-      "legal.log": "cb77cb42c2b42b53f955c3da795702fb9a5a4def60f2db7c5ae8ad24274ce55b",
-      "metadata.log": "dc3707898bcb3f08c6f94c1ceca90259656065f8b7bc2b3bd3bb9e3725be5ef8",
-      "sqlite.log": "326af6e089501b1c0a24b5b2c24c423900abeb34a096d4520a703508afee1fa8",
-      "exhaustive.log": "21431971ce9984090a8d59820d40a31f6ef31b8befb6dbdb5fb290ff099c3f11",
-      "a1.log": "fe23cb5c73f5bb7d275140d935b2edd0e6ba4f1e455fd403499fb6fb9aed686e",
-      "a2.log": "988f03d87805760a7875da25a01686b669d297f38dea1c18bf5c44c25547afc1"
+  "base_sha": "8c3de09532c7e42eee54efa9d7da710cb9319d09",
+  "branch": "feat/runtime-composition-events",
+  "audited_head": "70d746951a3774db0fd4fa101210a2a625a2e30c",
+  "qualified_code_sha": "bef75b10a3a3d606e002e8be78aaf41b6282e732",
+  "delivery_diff": [
+    "docs/qa/runtime_composition.md",
+    "docs/qa/runtime_composition_ci.json"
+  ],
+  "published_head_reference": "PR #37 description, checked after the fast-forward push of this receipt",
+  "environment": {
+    "host": "Linux x86_64",
+    "nim": "2.4.0",
+    "compiler_commit": "14991af742d0833503741fd9a0918133d1bcf8a4",
+    "local_bin": "/root/.choosenim/toolchains/nim-2.4.0/bin",
+    "docker_toolchain_log": {
+      "path": "/tmp/nimagent-integration-ci.gl5g4OzH/work/integration-receipt/toolchain.log",
+      "sha256": "bf4a496f9b291066f97899e0aaddd96025c0e0898c32f4531b1ba1c974dbc2b2",
+      "exit": 0,
+      "command": "bash -ec nim\\ --version\\;\\ nimble\\ --version\\;\\ cc\\ --version\\;\\ git\\ --version\\;\\ python3\\ --version\\;\\ nim\\ --version\\ \\|\\ grep\\ -F\\ \\\"Version\\ 2.4.0\\ \\[\\\" "
     }
   },
-  "composition_suite": {
-    "file": "tests/test_runtime_composition.nim",
-    "failures": 0,
-    "covers": [
-      "A beforeInference blocks planning",
-      "B host systemPrompt + phase plan directive + context source",
-      "B-structured PlanAndExecute without final JSON in plan",
-      "C chatAccounting stream refused before send",
-      "C exhausted registry OpenAI/Anthropic/Gemini JSON+SSE",
-      "C-retry reservation per attempt + ceiling",
-      "D progressive fragment before finish",
-      "E incomplete SSE no effect OpenAI/Anthropic/Gemini",
-      "E-direct incomplete OpenAI not typed success",
-      "E-positive finished stream executes once",
-      "F adaptive policy not consumed by planning",
-      "G observer after effect; strict sink; autosave order",
-      "H1 reopen finite posts budget + observation",
-      "H2 reopen refuses indeterminate effect",
-      "H3 procedure resume without effect replay",
-      "I Option[enum] null-in-enum; explicit enum rejects null; tool path",
-      "D-typed usage/manifest; raw terminal; storage vs validation",
-      "observe self-close during notify; timeoutMs variants"
-    ]
-  },
-  "installed_consumers": {
-    "nimble_dir": "/tmp/nimagent-rce-nimble-corr",
-    "workdir": "/tmp/nimagent-rce-external-consumers-corr",
-    "programs": {
-      "generalist.nim": {
-        "sha256": "65b1eb6d3a7267b93272d5d8403ec36a6a6fe872be04b53a15bb31570348015c",
-        "exit": 0
+  "reproduction": {
+    "workdir": "/tmp/pr37-r1r6/baseline",
+    "tempdir": "/tmp/pr37-r1r6/baseline-tmp",
+    "setup": "git archive 70d7469 src config.nims; copy the candidate tests/test_runtime_composition.nim into this extracted tree",
+    "build": {
+      "path": "/tmp/pr37-r1r6/logs/baseline-build",
+      "sha256": "508f72ee0056ef332399a4c37eaca2fcbe77d47c53556672155506c89dbabfd1",
+      "exit": 0,
+      "command": "nim c --path:src --parallelBuild:4 --hints:off --nimcache:/tmp/pr37-r1r6/cache-baseline -o:baseline test_runtime_composition.nim"
+    },
+    "runs": [
+      {
+        "command": [
+          "./baseline",
+          "B:*"
+        ],
+        "log": "/tmp/pr37-r1r6/logs/baseline-B.log",
+        "exit": 1,
+        "sha256": "c9b4df90fd9277fa1e46b9ffee9ec1574a61cf48655862902fc0549fa9ba06c0"
       },
-      "file_worker.nim": {
-        "sha256": "3ebb28232eed309b28d8c52e1adaa96230653ffb951ece4f11f4f0dbb767a965",
-        "exit": 0
+      {
+        "command": [
+          "./baseline",
+          "B-budget:*"
+        ],
+        "log": "/tmp/pr37-r1r6/logs/baseline-B-budget.log",
+        "exit": 1,
+        "sha256": "b17fcefb1047bd5b00e39d9292aa065ae887000dc61af1b66ec1151034ec7a5e"
+      },
+      {
+        "command": [
+          "./baseline",
+          "B-window:*"
+        ],
+        "log": "/tmp/pr37-r1r6/logs/baseline-B-window.log",
+        "exit": 1,
+        "sha256": "f955ac945354e0a015443e423d20fa4ddacd7481e1c9211f9790d064ffc96548"
+      },
+      {
+        "command": [
+          "./baseline",
+          "C-retry:*"
+        ],
+        "log": "/tmp/pr37-r1r6/logs/baseline-C-retry.log",
+        "exit": 1,
+        "sha256": "8b7c74fc3005a16c1f1fd95221854e5e13d27ec6826664de968d3e4e853d3865"
+      },
+      {
+        "command": [
+          "./baseline",
+          "D-typed:*"
+        ],
+        "log": "/tmp/pr37-r1r6/logs/baseline-D-typed.log",
+        "exit": 1,
+        "sha256": "ded4935c74d14f78465a7c4c69f11b8a71062d90827a6dfca40e11117f82a90a"
+      },
+      {
+        "command": [
+          "./baseline",
+          "D-raw:*"
+        ],
+        "log": "/tmp/pr37-r1r6/logs/baseline-D-raw.log",
+        "exit": 1,
+        "sha256": "88904af6eb88a1588656f3f71dc98212dc3a4c0d1cde63447a297fd7d67c149b"
+      },
+      {
+        "command": [
+          "./baseline",
+          "D-publication:*"
+        ],
+        "log": "/tmp/pr37-r1r6/logs/baseline-D-publication.log",
+        "exit": 1,
+        "sha256": "7c873519d70bf390693c13b99b38c65522cf3049e693dc18f65820ab0f50cf95"
+      },
+      {
+        "command": [
+          "./baseline",
+          "D-owner:*"
+        ],
+        "log": "/tmp/pr37-r1r6/logs/baseline-D-owner.log",
+        "exit": 1,
+        "sha256": "f772cd572ff24cdbd9e69aa09ec8483801eb0d828a2e56ca5c257d6eb7b78869"
+      },
+      {
+        "command": [
+          "./baseline",
+          "E-direct:*"
+        ],
+        "log": "/tmp/pr37-r1r6/logs/baseline-E-direct.log",
+        "exit": 1,
+        "sha256": "21c78458cf9b3f150d5be549d63fac2316f580938ac6b437ba08711e26734499"
+      },
+      {
+        "command": [
+          "./baseline",
+          "E-complete:*"
+        ],
+        "log": "/tmp/pr37-r1r6/logs/baseline-E-complete.log",
+        "exit": 0,
+        "sha256": "899536727431f1b38408edc4c0cdf08c8046072456ba9e60875475e90b3f8aab"
+      },
+      {
+        "command": [
+          "./baseline",
+          "timeoutMs:*"
+        ],
+        "log": "/tmp/pr37-r1r6/logs/baseline-timeoutMs.log",
+        "exit": 0,
+        "sha256": "7898dd711d857859b521e29f962c4c35c4dcda05a32cb5d8d8436f7170ad5eda"
+      },
+      {
+        "command": [
+          "./baseline",
+          "H1:*"
+        ],
+        "log": "/tmp/pr37-r1r6/logs/baseline-H1.log",
+        "exit": 0,
+        "sha256": "af8a329d8fd44bf4780b12becba6ad6899ba00c7219c24c5ac773b6a330ecb55"
+      },
+      {
+        "command": [
+          "./baseline",
+          "H2:*"
+        ],
+        "log": "/tmp/pr37-r1r6/logs/baseline-H2.log",
+        "exit": 0,
+        "sha256": "82751ef4d6c921a5e08177af4d14998e462d578d95f84b02d9ad61624415cd92"
+      }
+    ],
+    "consumer_controls": {
+      "generalist": {
+        "path": "/tmp/pr37-r1r6/logs/red-generalist",
+        "sha256": "364b1801a4fb901eb0c652f8bcbfa439cfee11d389ce9082025b1fcfc8cdfa2e",
+        "exit": 1,
+        "command": "nim c -r -d:ssl --hints:off --nimblePath:/tmp/nimagent-rce-nimble-corr/pkgs2 --nimcache:/tmp/pr37-r1r6/cache-generalist generalist.nim"
+      },
+      "file_worker": {
+        "path": "/tmp/pr37-r1r6/logs/red-file_worker",
+        "sha256": "93d67140adc67469981a1a863dc9c5841c8e1de1c5e7a9cb1e259d5bc04768c9",
+        "exit": 1,
+        "command": "nim c -r -d:ssl --hints:off --nimblePath:/tmp/nimagent-rce-nimble-corr/pkgs2 --nimcache:/tmp/pr37-r1r6/cache-file_worker file_worker.nim"
       }
     },
-    "note": "Compiled without --path:src after nimble install of 20b50d2."
+    "consumer_controls_cwd": "/tmp/pr37-r1r6/before-consumers",
+    "consumer_controls_note": "Initial simulated methods, strengthened exact reservation assertions. Existing installed runtime, execution.nim sha256 fd3d88a852b14c47abda3a546dca785342802569011e59c15008896a2c6f1904 identical to audited head.",
+    "timeout_mutation": {
+      "change": "In an external copy of the candidate replace only the NetworkError message for SSE error-body deadline with unrelated local fixture error.",
+      "build": {
+        "path": "/tmp/pr37-r1r6/logs/mutant-build",
+        "sha256": "bd7033c2443926623b3a4acf067b65662d106ab651668fa2c72ff263bfc3d146",
+        "exit": 0,
+        "command": "nim c --parallelBuild:4 --hints:off --path:src --nimcache:/tmp/pr37-r1r6/cache-mut -o:mutant tests/test_runtime_composition.nim"
+      },
+      "test": {
+        "path": "/tmp/pr37-r1r6/logs/mutant-timeout",
+        "sha256": "4aeba554013046a7f00dcadecd84be4e10b1214ecf0680677c2c1d67a4e7297b",
+        "exit": 1,
+        "command": "/tmp/pr37-r1r6/mutant/mutant 'timeoutMs:*'"
+      }
+    }
+  },
+  "local": {
+    "worktree": "/tmp/nimagent-runtime-composition",
+    "tmpdir": "/tmp/pr37-r1r6/tmp",
+    "build": {
+      "path": "/tmp/pr37-r1r6/logs/fix-build2",
+      "sha256": "ee3b35577e826a605523deb528f2a43bde0b53a1f5881e39b175d08bf1e34fdb",
+      "exit": 0,
+      "command": "nim c --parallelBuild:4 --hints:off --path:src --nimcache:/tmp/pr37-r1r6/cache -o:/tmp/pr37-r1r6/test tests/test_runtime_composition.nim"
+    },
+    "run": {
+      "path": "/tmp/pr37-r1r6/logs/local-suite-final",
+      "sha256": "98950fcecef98fe3bf7593288079dda6197d963dab4242a59cd9e6f702e8cfa4",
+      "exit": 0,
+      "command": "/tmp/pr37-r1r6/test"
+    },
+    "passed": 31,
+    "failed": 0,
+    "skipped": 0
+  },
+  "installed": {
+    "sha": "bef75b10a3a3d606e002e8be78aaf41b6282e732",
+    "commands": [
+      {
+        "argv": [
+          "nimble",
+          "--useSystemNim",
+          "--offline",
+          "--nimbleDir:/tmp/pr37-r1r6/installed-bef75b10a3a3/packages",
+          "-y",
+          "install"
+        ],
+        "cwd": "/tmp/nimagent-runtime-composition",
+        "exit": 0,
+        "log": "/tmp/pr37-r1r6/installed-bef75b10a3a3/install.log",
+        "sha256": "0026ebd218148c72fdb9115f0ed0960c957cf7fd4e9ef4332769d756cfc1cffa"
+      },
+      {
+        "argv": [
+          "nim",
+          "c",
+          "-d:ssl",
+          "--processing:filenames",
+          "--listFullPaths:on",
+          "--nimblePath:/tmp/pr37-r1r6/installed-bef75b10a3a3/packages/pkgs2",
+          "--nimcache:/tmp/pr37-r1r6/installed-bef75b10a3a3/cache-generalist",
+          "generalist.nim"
+        ],
+        "cwd": "/tmp/pr37-r1r6/installed-bef75b10a3a3/consumer",
+        "exit": 0,
+        "log": "/tmp/pr37-r1r6/installed-bef75b10a3a3/generalist-compile.log",
+        "sha256": "44225af583f6f8c8893331fd3a5fc21cf645c80a87f1aa71af2e007a089d8440",
+        "package": "/tmp/pr37-r1r6/installed-bef75b10a3a3/packages/pkgs2/nimagent-0.2.0-71623e6af39947603d61ce5c97bf90ce3c947c1c",
+        "verified_sdk_modules": 62,
+        "source_sha256": "aaf4b52c744c6a7e532c25b62f6cc83fe37c6b852489d21669df623ed38be185"
+      },
+      {
+        "argv": [
+          "/tmp/pr37-r1r6/installed-bef75b10a3a3/consumer/generalist"
+        ],
+        "cwd": "/tmp/pr37-r1r6/installed-bef75b10a3a3/consumer",
+        "exit": 0,
+        "log": "/tmp/pr37-r1r6/installed-bef75b10a3a3/generalist-run.log",
+        "sha256": "361a9a5d0b13fd75c84d80efe73012917f3eac76ef674fad79558bab331b2715"
+      },
+      {
+        "argv": [
+          "nim",
+          "c",
+          "-d:ssl",
+          "--processing:filenames",
+          "--listFullPaths:on",
+          "--nimblePath:/tmp/pr37-r1r6/installed-bef75b10a3a3/packages/pkgs2",
+          "--nimcache:/tmp/pr37-r1r6/installed-bef75b10a3a3/cache-file_worker",
+          "file_worker.nim"
+        ],
+        "cwd": "/tmp/pr37-r1r6/installed-bef75b10a3a3/consumer",
+        "exit": 0,
+        "log": "/tmp/pr37-r1r6/installed-bef75b10a3a3/file_worker-compile.log",
+        "sha256": "ee0df21c61ed644494fa26f2abdd0c27f91420d1b972b15845763ac42f8c2f89",
+        "package": "/tmp/pr37-r1r6/installed-bef75b10a3a3/packages/pkgs2/nimagent-0.2.0-71623e6af39947603d61ce5c97bf90ce3c947c1c",
+        "verified_sdk_modules": 72,
+        "source_sha256": "0de2153fe321e74ca3062a0551630814e759b00e9ad08b90f6997e906b996863"
+      },
+      {
+        "argv": [
+          "/tmp/pr37-r1r6/installed-bef75b10a3a3/consumer/file_worker"
+        ],
+        "cwd": "/tmp/pr37-r1r6/installed-bef75b10a3a3/consumer",
+        "exit": 0,
+        "log": "/tmp/pr37-r1r6/installed-bef75b10a3a3/file_worker-run.log",
+        "sha256": "5f52193e2e072ef56c35756a83cea362b6f02cd3c3e6fc4b9824e1dbd825ea03"
+      }
+    ]
+  },
+  "docker": {
+    "command": "bash scripts/qa/integration_ci.sh",
+    "exit": 0,
+    "receipt": {
+      "path": "/tmp/nimagent-integration-ci.gl5g4OzH/work/integration-receipt/summary",
+      "sha256": "a09fdd392ff9d49d492e7c9d232b4edce1b6ad81919d6a6a1649f2bf7e605533"
+    },
+    "steps": {
+      "isolation": {
+        "path": "/tmp/nimagent-integration-ci.gl5g4OzH/work/integration-receipt/isolation.log",
+        "sha256": "d41611fbe362c51d48a51b69e4cf4a1e6fa240a9af1207e54355af513938f190",
+        "exit": 0,
+        "command": "bash -ec test\\ \\\"\\$\\(id\\ -u\\)\\\"\\ =\\ 65534\\;\\ test\\ \\\"\\$\\(ls\\ /sys/class/net\\)\\\"\\ =\\ lo\\;\\ test\\ -z\\ \\\"\\$\\(git\\ status\\ --porcelain\\)\\\" "
+      },
+      "toolchain": {
+        "path": "/tmp/nimagent-integration-ci.gl5g4OzH/work/integration-receipt/toolchain.log",
+        "sha256": "bf4a496f9b291066f97899e0aaddd96025c0e0898c32f4531b1ba1c974dbc2b2",
+        "exit": 0,
+        "command": "bash -ec nim\\ --version\\;\\ nimble\\ --version\\;\\ cc\\ --version\\;\\ git\\ --version\\;\\ python3\\ --version\\;\\ nim\\ --version\\ \\|\\ grep\\ -F\\ \\\"Version\\ 2.4.0\\ \\[\\\" "
+      },
+      "whitespace": {
+        "path": "/tmp/nimagent-integration-ci.gl5g4OzH/work/integration-receipt/whitespace.log",
+        "sha256": "4b809008732840152c546ea7beedcaa877c63b9c0ad3851c03e938d5b16b080a",
+        "exit": 0,
+        "command": "git diff --check 7a5ae5c635845b37931811fc179fb4ba4f42df7d HEAD "
+      },
+      "legal": {
+        "path": "/tmp/nimagent-integration-ci.gl5g4OzH/work/integration-receipt/legal.log",
+        "sha256": "cb77cb42c2b42b53f955c3da795702fb9a5a4def60f2db7c5ae8ad24274ce55b",
+        "exit": 0,
+        "command": "git diff --exit-code 7a5ae5c635845b37931811fc179fb4ba4f42df7d HEAD -- LICENSE docs/legal "
+      },
+      "metadata": {
+        "path": "/tmp/nimagent-integration-ci.gl5g4OzH/work/integration-receipt/metadata.log",
+        "sha256": "dc3707898bcb3f08c6f94c1ceca90259656065f8b7bc2b3bd3bb9e3725be5ef8",
+        "exit": 0,
+        "command": "grep -Ex license\\[\\[:space:\\]\\]\\*=\\[\\[:space:\\]\\]\\*\\\"Proprietary\\\" nimagent.nimble "
+      },
+      "sqlite": {
+        "path": "/tmp/nimagent-integration-ci.gl5g4OzH/work/integration-receipt/sqlite.log",
+        "sha256": "326af6e089501b1c0a24b5b2c24c423900abeb34a096d4520a703508afee1fa8",
+        "exit": 0,
+        "command": "python3 -c import\\ sqlite3\\;\\ print\\(sqlite3.sqlite_version\\) "
+      },
+      "exhaustive": {
+        "path": "/tmp/nimagent-integration-ci.gl5g4OzH/work/integration-receipt/exhaustive.log",
+        "sha256": "16d72b39a80d82dbd3a72da7ec36f2de27516c91522fc3d0f86a3e46ad3d94f0",
+        "exit": 0,
+        "command": "nimble --useSystemNim --offline -y test "
+      },
+      "a1": {
+        "path": "/tmp/nimagent-integration-ci.gl5g4OzH/work/integration-receipt/a1.log",
+        "sha256": "fe23cb5c73f5bb7d275140d935b2edd0e6ba4f1e455fd403499fb6fb9aed686e",
+        "exit": 0,
+        "command": "bash scripts/qa/ci_external.sh --inside "
+      },
+      "a2": {
+        "path": "/tmp/nimagent-integration-ci.gl5g4OzH/work/integration-receipt/a2.log",
+        "sha256": "988f03d87805760a7875da25a01686b669d297f38dea1c18bf5c44c25547afc1",
+        "exit": 0,
+        "command": "bash scripts/qa/a2_ci.sh --inside "
+      }
+    },
+    "children": [
+      {
+        "path": "/tmp/nimagent-integration-ci.gl5g4OzH/work/receipt/summary.md",
+        "sha256": "b4b0d726df2123898a2d626db68a5e0cf75533c95cdf859f35b067d845e664af"
+      },
+      {
+        "path": "/tmp/nimagent-integration-ci.gl5g4OzH/work/receipts/summary",
+        "sha256": "e265d9b1603c2528a7055168bf744fcf4de5b453a26b058c6a89446b7ace2e5b"
+      }
+    ],
+    "exhaustive_ok": 918,
+    "skipped": [
+      "independent reference filesystem server reads the expected local bytes: optional external Node MCP fixture absent (NIMAGENT_MCP_FILESYSTEM_JS unset)",
+      "live inference: outside mandate; A1 and integration recipes explicitly skip it"
+    ]
+  },
+  "github_actions": {
+    "sha": "bef75b10a3a3d606e002e8be78aaf41b6282e732",
+    "run": 46079287455,
+    "job": 140774244249,
+    "conclusion": "failure",
+    "runner_id": 0,
+    "runner_name": "",
+    "steps": [],
+    "url": "https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/46079287455/job/140774244249",
+    "annotations_http": 403,
+    "receipt_tip_status": "Checked independently after publication in the PR description."
   },
   "limitations": [
-    "Chronos SSE remains buffered; timeoutMs is accepted but not consumed by Chronos send/getBodyBytes.",
-    "HTTP timeoutMs is per attempt, not a bound on the whole inference including retries/backoff.",
-    "No live provider spend.",
-    "Speculative tool execution during streaming out of scope.",
-    "Primary complete-stream positive fixture is OpenAI; Anthropic/Gemini prove incomplete \u2192 zero effect.",
-    "GitHub Actions runner assignment remains a separate infra concern from this Docker receipt."
+    "Chronos SSE buffered; timeoutMs unused by Chronos send/body.",
+    "Standard HTTP deadline per attempt; backoff and retries extend inference time.",
+    "Portable checkpoint excludes session POST ledger; incompatible finite ceilings rejected on export.",
+    "No real-provider inference in the SDK qualification."
   ],
-  "preserved_local": {
-    "main_checkout": "/opt/NimAgentLibrary @ 8c3de09",
-    "agents_md": "preserved modified AGENTS.md",
-    "agents_md_bak": "untracked AGENTS.md.bak preserved",
-    "worktree": "/tmp/nimagent-runtime-composition on feat/runtime-composition-events"
-  },
-  "receipt_only_after_qualification": true,
-  "published_head": "d4a8bb0c78e748dffb41073482b59eb5eb62e9c3",
-  "note": "Executable candidate qualified at qualified_code_sha; commits after that only receipts. published_head names the tip before this pin commit when a further pin exists; prefer git rev-parse of branch tip for the absolute published head.",
-  "receipt_commit": "d4a8bb0c78e748dffb41073482b59eb5eb62e9c3"
+  "local_preservation": {
+    "AGENTS.md": "9d486b1aeeaab478e013b1ccd48e4195ac2d4ba7a9062beb2728e56ebf4e0a78",
+    "AGENTS.md.bak": "657d774980e50642d1fd7552e2197ed22d1ffcf53426dc6ed84a7d6a7abbfc60"
+  }
 }
