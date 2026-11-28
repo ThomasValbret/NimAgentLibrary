@@ -74,3 +74,40 @@ discard agent.controlRole("edit", "style", "Réponse courte")
 `--role=review` choisit un rôle pour le run. La sélection du rôle et les autres mutations de configuration sont soumises séparément. En interactif, `/role show` affiche l’identifiant et la révision, `/role list` les choix accordés et `/role select ID` sélectionne. `/role edit style` lit la valeur à l’invite suivante. La valeur peut être visible sur le terminal. L’aide expose les contrôles déclarés. Pour un rôle fixé, omettre les droits de rôle. Un hôte autorisant `allowCustom` et au moins un champ éditable peut aussi proposer `/role create custom`. Ce rôle possède uniquement les préférences fournies par l’utilisateur.
 
 Les changements se font entre runs sur une session réconciliée. Ils gardent la même identité d’agent, le même fournisseur, les mêmes outils et le même registre de réservations. Le mode persistant utilise le stockage privé de session. À la réouverture, l’application rattache ses profils et callbacks. Le SDK valide la déclaration du constructeur et les champs restaurés avant utilisation. Une déclaration incompatible refuse la restauration. Avec `persist: false`, chaque construction repart de son choix initial. Les manifestes conservent l’identifiant et l’empreinte des instructions utilisées. [Exemple à rôle fixe](../examples/example_compiled_role.nim) · [Programme à rôles sélectionnables](../tests/consumers/sdk_cli/researcher.nim)
+
+## Déclarer un contrôle
+
+Le constructeur place ses déclarations dans `ControlPolicy.commands`. Les canaux effectifs sont l’intersection de ceux de la déclaration et de la politique. `nimagent/controls` fonctionne avec une application embarquée. Importer `nimagent/cli/agentcli` ajoute la projection terminal. Aucun outil n’est enregistré par une déclaration.
+
+```nim
+import std/options
+import nimagent
+import nimagent/controls
+
+type Detail = enum bref, complet
+let modes = {cmEmbedded, cmArguments}
+let detail = hostSetting("detail", "Détail du rapport", bref, modes, modes, persistent=true)
+let identite = declareQuery("identity", "Nom de l'agent", modes, proc(a: Agent): string = a.name)
+let cfg = AgentConfig(control:some(ControlPolicy(modes:modes,
+  commands:detail.declarations() & @[identite])))
+let agent = newAgent("inventaire", offline=true, config=cfg)
+doAssert (waitFor agent.invokeControl("detail","complet")) == "complet"
+doAssert detail.value(agent) == complet
+# Dans un binaire terminal, importer nimagent/cli/agentcli et appeler runCliMain(agent).
+```
+
+La même déclaration de `Detail` produit les choix `bref|complet`, leur conversion, le refus d’une valeur hors domaine et le routage de `--detail=complet`. Le getter généré est `--show-detail`. Ajouter `cmInteractive` à la politique et à la déclaration produit aussi `/detail complet`. La spécialisation générique sur le type Nim évite une liste de chaînes et deux parseurs distincts. Les procédures ordinaires restent disponibles pour attacher les modules.
+
+| Choix du constructeur | Résultat |
+| --- | --- |
+| Exclure un import avec `when` | L’adaptateur correspondant peut être absent de la compilation. L’exemple `example_compiled_role` se compile avec ou sans terminal. |
+| Déclarer uniquement une lecture | L’identité ou la valeur initiale est consultable. La commande de modification est absente. |
+| `hostSetting[T]` avec canaux d’écriture | Valeur propre à l’agent, borne `accepts` et persistance facultative dans sa session. Une valeur persistée devenue inadmissible est refusée à la lecture. |
+| `declareControl[T]`, `declareCommand`, `declareQuery` | Le constructeur fournit l’opération. Le SDK contrôle le canal et le type. Une mutation exige une session libre et réconciliée. Les lectures déclarées peuvent servir au diagnostic. |
+| `toolControl` | Le constructeur désigne un outil enregistré. Les arguments sont validés par le dispatch. Les confirmations, les refus et les actions indéterminées restent effectifs. |
+
+Le contrat accepte `string`, `int`, `bool`, les énumérations et `JsonNode`. Une déclaration peut demander une condition `permitted`, des identifiants de contrôles requis ou un nom interactif composé. Les identifiants réservés, doublons, chemins de commande ambigus et dépendances absentes sont refusés lors de la construction. Les prédicats de validation doivent être purs. Les contrôles ordinaires s’invoquent seuls, éventuellement avec une sélection de session durable. Les options historiques de démarrage du modèle, du rôle et du fournisseur gardent leur syntaxe et leurs verrous.
+
+Pour ajouter un effet, utiliser le dispatch de l’outil ou la primitive SDK qui en possède le verrou. Un callback fourni par l’hôte conserve la responsabilité de ses propres effets asynchrones. La déclaration d’un contrôle ne crée ni transaction distribuée ni autorité système.
+
+Les commandes locales, le périmètre extensible et les mesures de contexte sont détaillés dans le [contrat des modules locaux](local_agent_modules.md).

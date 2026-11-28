@@ -22,7 +22,13 @@ nimcoder --resume=correction --stream --prompt "Montre le diff et les vérificat
 nimcoder --resume=correction --history
 ```
 
-La racine par défaut est le répertoire courant. Il faut la racine d'un worktree ayant un commit. Le stockage par défaut est `~/.local/state/nimcoder`. L'historique JSONL comprend les identifiants de run, d'action, les appels et les réponses associées sans ambiguïté. Une reprise exige un état existant, le même workspace et la même identité de répertoire Git. L'hôte rattache les outils et les confirmations à chaque démarrage. Un identifiant de session est affiché même si l'utilisateur laisse le programme le choisir.
+La racine par défaut est le répertoire courant. Le mode projet utilise la racine d’un worktree ayant un commit. Pour un dossier ordinaire, le constructeur propose aussi `NIMCODER_FILES=directory`. Le stockage par défaut est `~/.local/state/nimcoder`. L'historique JSONL comprend les identifiants de run, d'action, les appels et les réponses associées sans ambiguïté. Une reprise exige un état existant, le même workspace et la même identité de répertoire Git. L'hôte rattache les outils et les confirmations à chaque démarrage. Un identifiant de session est affiché même si l'utilisateur laisse le programme le choisir.
+
+## Au terminal
+
+`/git-status` affiche le HEAD, la branche et l’état local. `/session-info` donne l’identifiant et les réservations. `/context` indique la dernière sélection. Avec le shell autorisé, `/shell make check` présente la commande à confirmer. `/shell-context make check` sélectionne aussi sa sortie pour la prochaine inférence. Une commande seule fonctionne également depuis le shell du système avec `nimcoder --resume=correction --git-status`.
+
+Pour une dépendance locale, définir `NIMCODER_EXTRA_ROOT` à son chemin absolu avant de lancer le programme. Le modèle peut la demander ; `/workspace-roots` montre le chemin, les droits, la durée et l’identifiant à passer à `/workspace-approve` ou `/workspace-deny`. Les préférences autorisées sont accessibles par `/practices` et `/practice`. Le réglage `NIMCODER_ROLE_CONTROL=editable` ouvre le champ de style et la sélection d’un rôle utilisateur. [Contrats des modules locaux](../../docs/local_agent_modules.md)
 
 ## Choix de l'hôte
 

@@ -3,7 +3,7 @@ import std/[base64, json, monotimes, options, os, sequtils, strtabs, strutils, u
 import ./utils/async_compat
 import ./tools/[permissions, registry]
 import ./workspace/[fingerprint, types, patch_guard]
-import ./core/security
+import ./core/[security,runtime]
 import ./memory/session
 import ./storage/backend
 import ./runtime/errors
@@ -29,18 +29,18 @@ type
     executor*: proc(request: ShellRequest, environment: StringTableRef,
                     timeoutMs, outputBytes, maxProcesses: int): SubprocessRunResult {.closure.}
 
-proc localProcess(req: ShellRequest, env: StringTableRef, timeout, cap, processes: int): SubprocessRunResult =
+proc localProcess(req: ShellRequest, env: StringTableRef, timeout, cap, processes: int, stop:proc():bool {.closure.}): SubprocessRunResult =
   let program = if req.mode == smScript: "/bin/sh" else: req.executable
   let argv = if req.mode == smScript: @["-c", req.script] else: req.args
   runSubprocessArgv(program, argv, req.cwd, env=env, timeoutMs=timeout, separateOutput=true,
-    maxOutputBytes=cap, sandbox=SubprocessSandboxOptions(closeInheritedFds:true, enforceSandboxLimits:true, umaskOctal:0o077,
+    maxOutputBytes=cap,stopRequested=stop, sandbox=SubprocessSandboxOptions(closeInheritedFds:true, enforceSandboxLimits:true, umaskOctal:0o077,
       disableCoreDump:true, maxOpenFiles:256, maxProcesses:processes, noNewPrivs:true))
 
 proc outputField(raw: string): JsonNode =
   if validateUtf8(raw) < 0: return %raw
   %*{"encoding":"base64","data":base64.encode(raw)}
 
-proc newShellTool*(root: string, session: Session, policy: ShellPolicy): Tool =
+proc newShellTool*(root: string, session: Session, policy: ShellPolicy, stop:proc():bool {.closure.} = nil): Tool =
   if session == nil or session.storage == nil or policy.authorize == nil or policy.modes == {}:
     raise newException(ValueError,"Shell requires a session, explicit modes and authorization callback")
   if policy.timeoutMs <= 0 or policy.outputBytes <= 0 or policy.previewBytes <= 0 or policy.maxProcesses < 0:
@@ -106,10 +106,12 @@ proc newShellTool*(root: string, session: Session, policy: ShellPolicy): Tool =
     var completed: SubprocessRunResult
     try:
       if policy.executor == nil:
-        completed = localProcess(req, env, policy.timeoutMs, policy.outputBytes, policy.maxProcesses)
+        completed = localProcess(req, env, policy.timeoutMs, policy.outputBytes, policy.maxProcesses,stop)
       else:
         completed = policy.executor(req, env, policy.timeoutMs, policy.outputBytes, policy.maxProcesses)
-      let status = if completed.launchFailed: "launch_failed"
+      if completed.groupUnconfirmed: raise newException(ToolOutcomeUnknownError,"Process group termination unconfirmed")
+      let status = if completed.cancelled: "cancelled"
+                   elif completed.launchFailed: "launch_failed"
                    elif completed.timedOut: "timed_out"
                    elif completed.outputLimitExceeded: "output_limit"
                    elif completed.exitCode != 0: "nonzero_exit" else: "ok"
@@ -118,7 +120,7 @@ proc newShellTool*(root: string, session: Session, policy: ShellPolicy): Tool =
       var record = %*{"operationId":operation,"command":a,"cwd":req.cwd,"status":status,
         "exitCode":completed.exitCode,"stdout":outputField(completed.stdout),"stderr":outputField(completed.stderr),
         "stdoutBytes":completed.stdoutBytes,"stderrBytes":completed.stderrBytes,
-        "timedOut":completed.timedOut,"outputLimitExceeded":completed.outputLimitExceeded,
+        "cancelled":completed.cancelled,"timedOut":completed.timedOut,"outputLimitExceeded":completed.outputLimitExceeded,
         "launchError":completed.launchError,"durationMs":completed.durationMs}
       let meta = session.storage.putArtifact(session.sessionId, operation, operation, "workShell",
         $record, status, some(completed.exitCode))
@@ -134,3 +136,10 @@ proc newShellTool*(root: string, session: Session, policy: ShellPolicy): Tool =
       raise newException(ToolOutcomeUnknownError,"Reconcile " & operation & ": " & err.msg)
   Tool(name:"workShell", owner:"shell", description:"Execute a host-authorized argv or explicit shell script. Inspect exitCode and bounded output.",
     schema:schema, securityLevel:secStandard, permissions:permissions, mandatoryConfirmation:policy.requireConfirmation, requiresResolvedActions:true, action:action)
+
+
+proc attachShell*(agent:Agent,root:string,policy:ShellPolicy) =
+  agent.requireModuleIdle()
+  if agent.tools.hasTool("workShell"): raise newException(ValueError,"Shell already registered")
+  agent.tools.register(newShellTool(root,agent.session,policy,
+    proc():bool = agent.runCancellation.cancellationRequested()))

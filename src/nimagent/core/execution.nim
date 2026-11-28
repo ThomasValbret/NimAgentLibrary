@@ -1143,6 +1143,7 @@ proc runDirectResult*(
 
   if agent.hooks.afterInference != nil:
     await agent.hooks.afterInference(agent, response)
+  agent.runCancellation.raiseIfCancelled()
 
   if isTruncatedFinishReason(response.finishReason):
     discard agent.session.appendMessage(truncatedContent(response, response.role))
@@ -1434,6 +1435,7 @@ proc runReActLoopResult*(
 
     if agent.hooks.afterInference != nil:
       await agent.hooks.afterInference(agent, response)
+    agent.runCancellation.raiseIfCancelled()
 
     # Truncation must be handled before any tool effect.
     if isTruncatedFinishReason(response.finishReason):

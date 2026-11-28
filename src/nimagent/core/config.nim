@@ -43,6 +43,16 @@ type
   ControlMode* = enum
     cmEmbedded, cmArguments, cmInteractive
 
+  ControlBinding* = ref object of RootObj
+    ## The implementation remains in the optional module that supplies the control.
+
+  ControlDeclaration* = object
+    id*, description*, parameter*: string
+    interactiveName*, promptForValue*: string
+    choices*, dependencies*: seq[string]
+    channels*: set[ControlMode]
+    binding*: ControlBinding
+
   RoleControls* = object
     inspect*: bool
     selectable*: seq[string] ## Host role identifiers allowed as control targets.
@@ -52,12 +62,14 @@ type
     maxUserBytes*: int = 4096
 
   ControlPolicy* = object
+    commands*: seq[ControlDeclaration]
     roles*: RoleControls
     ## Host-owned authority. Selections are fully configured adapters, including
     ## credentials, endpoint and request options. Reattach this policy on reopen.
     modes*: set[ControlMode]
     features*: set[ConfigFeature]
     selections*: seq[LLMProvider]
+    terminalInterrupt*: bool ## Opt in to cooperative foreground SIGINT handling.
     allowGoals*: bool
     ## Optional further restriction for ordinary configuration values. Receives
     ## a validated field and its JSON value, for example an allowed workspace.

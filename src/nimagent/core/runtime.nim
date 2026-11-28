@@ -130,6 +130,7 @@ type
     maxContextTokens*, reservedOutputTokens*: int ## Optional tighter request envelope.
 
   Agent* = ref object
+    localPreferences:JsonNode
     contributors: seq[ContextContributor]
     roleHandler: proc(verb, key, value: string): string {.closure.}
     callNormalizer: CallNormalizer
@@ -201,6 +202,10 @@ proc removeContributor*(agent: Agent, id: string) =
   raise newException(ValueError, "Unknown contributor: " & id)
 
 proc hasContributors*(agent: Agent): bool = agent.contributors.len > 0
+
+proc activeRoleId*(agent:Agent):string =
+  for source in agent.contributors:
+    if source.collectRole != nil: return source.collectRole().id
 
 proc collectContributions*(agent: Agent, request: var DecisionContextRequest) =
   for source in agent.contributors:
@@ -470,6 +475,32 @@ proc initAgentControl*(agent: Agent) =
   if agent.controlInitialized: raise newException(ValueError, "Control policy is already bound")
   let policy = agent.config.control
   if policy.isSome:
+    var ids: seq[string]
+    const reserved = ["help","h","interactive","i","stream","no-security","nosecurity",
+      "workspace","w","provider","model","models","m","role","base-url","baseurl","prompt","p",
+      "security","s","mode","execution","config","c","goal","session","resume","history","quit","exit","more"]
+    var paths:seq[string]
+    for item in policy.get.commands:
+      if item.binding == nil or item.id.len == 0 or item.id[0] notin {'a'..'z'} or
+          not item.id.allCharsInSet({'a'..'z','0'..'9','-'}) or item.id in ids or
+          item.id in reserved or item.description.strip.len == 0 or item.channels == {}:
+        raise newException(ValueError, "Invalid or conflicting control: " & item.id)
+      let path = if item.interactiveName.len == 0: item.id else: item.interactiveName
+      let words = path.split(' ')
+      if item.id.startsWith("role-") or words[0] in reserved or path in paths or
+          (item.promptForValue.len > 0 and item.parameter.len == 0):
+        raise newException(ValueError,"Conflicting interactive control: " & path)
+      for word in words:
+        if word.len == 0 or not word.allCharsInSet(IdentChars + {'-'}): raise newException(ValueError,"Invalid control path")
+      for prior in paths:
+        if prior.startsWith(path & " ") or path.startsWith(prior & " "):
+          raise newException(ValueError,"Ambiguous interactive control: " & path)
+      paths.add(path)
+      ids.add(item.id)
+    for item in policy.get.commands:
+      for dependency in item.dependencies:
+        if dependency notin ids or dependency == item.id:
+          raise newException(ValueError, "Missing or invalid control dependency: " & dependency)
     var keys: seq[(string, string)]
     for candidate in policy.get.selections:
       if candidate == nil: raise newException(ValueError, "Host selection has no provider")
@@ -494,6 +525,22 @@ proc allowsControl*(agent: Agent, channel: ControlMode): bool =
 proc requireControl*(agent: Agent, channel: ControlMode) =
   if not agent.allowsControl(channel):
     raise newException(ValueError, "Control channel is disabled: " & $channel)
+
+proc localPreference*(agent:Agent,key:string):string =
+  agent.localPreferences{key}.getStr
+
+proc setLocalPreference*(agent:Agent,key,value:string) =
+  agent.requireModuleIdle()
+  if agent.localPreferences == nil: agent.localPreferences = newJObject()
+  agent.localPreferences[key] = %value
+
+proc declaredControls*(agent: Agent, channel: ControlMode): seq[ControlDeclaration] =
+  if agent.control.isSome and agent.allowsControl(channel):
+    for item in agent.control.get.commands:
+      if channel in item.channels: result.add(item)
+
+proc allowsTerminalInterrupt*(agent:Agent):bool =
+  agent.control.isSome and agent.control.get.terminalInterrupt
 
 proc roleControls*(agent: Agent): RoleControls =
   if agent.control.isSome: agent.control.get.roles else: RoleControls()

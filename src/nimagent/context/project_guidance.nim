@@ -4,16 +4,18 @@ import ../core/runtime
 import ../utils/async_compat
 import ../tools/registry
 import ../workspace/[project_files, project_policy]
-import ./[selection, evidence, store_contract, task_assembler]
+import ./[prepared_sources, selection, evidence, store_contract, task_assembler]
 
 type
   GuidanceTarget* = object
     tool*: string
     fields*: seq[string]
+    absolutePaths*: bool
     beforeEffect*: bool
   ProjectGuidance* = object
     id*: string = "project-guidance"
     names*: seq[string]
+    admitsSource*:proc(root,path:string):bool {.closure.} ## Host read policy for non-Git directories.
     targets*: seq[GuidanceTarget]
     nearestFirst*: bool
     maxContextTokens*: int ## Zero inherits the agent context ceiling.
@@ -40,7 +42,7 @@ proc attachProjectGuidance*(agent: Agent, root: string, policy: ProjectFilePolic
       checkProjectPath(path,true)
       var current = ""
       for part in path.parentDir.split('/'):
-        if part.len == 0: continue
+        if part in ["", "."]: continue
         current = current / part
         if current notin directories: directories.add(current)
     if guidance.nearestFirst:
@@ -52,7 +54,9 @@ proc attachProjectGuidance*(agent: Agent, root: string, policy: ProjectFilePolic
 
   proc sources(candidates: seq[string]): seq[tuple[path, content:string]] =
     for path in candidates:
-      if not policy.projectAllows(canonical,path,paRead): continue
+      let permitted = if guidance.admitsSource == nil: policy.projectAllows(canonical,path,paRead)
+                      else: guidance.admitsSource(canonical,path)
+      if not permitted: continue
       try:
         let content = projectText(canonical,path,guidance.maxSourceBytes,allowHidden=true)
         if content.len > 0:
@@ -64,7 +68,11 @@ proc attachProjectGuidance*(agent: Agent, root: string, policy: ProjectFilePolic
 
   proc pathsFor(rule: GuidanceTarget, args: JsonNode): seq[string] =
     for field in rule.fields:
-      let path = args{field}.getStr
+      var path = args{field}.getStr
+      if rule.absolutePaths and path.len > 0:
+        if not path.isAbsolute: raise newException(ProjectFileError,"Expected absolute workspace path")
+        path = relativePath(path,canonical)
+        if path == ".." or path.startsWith("../"): continue
       if path.len > 0:
         checkProjectPath(path,true)
         result.add(path)
@@ -82,13 +90,12 @@ proc attachProjectGuidance*(agent: Agent, root: string, policy: ProjectFilePolic
                 if focus.len > 0: break restore
               except JsonParsingError, ProjectFileError: discard
 
+  var cache:PreparedSources
   proc collect(active: Agent): FragmentContribution =
-    let store = newAutonomousContextStore()
-    result = FragmentContribution(store:store, allowedScopes: @["context"])
+    var current:seq[PreparedSource]
     for source in sources(sourcePaths(focus)):
-      let meta = store.putContextSource(source.path,source.content)
-      result.pins.add(PinnedFragmentRequest(fragmentId:meta.fragmentId,revision:meta.revision,
-        startLine:1,maxLines:meta.range.endLine,exactRange:true,reason:"Scoped project guidance"))
+      current.add(PreparedSource(uri:source.path,text:source.content))
+    cache.prepareSources("context",current)
 
   agent.attachContributor(ContextContributor(id:guidance.id, collect:collect,
     permanent:guidance.targets.len > 0, maxContextTokens:ceiling, reservedOutputTokens:guidance.reservedOutputTokens))
@@ -96,6 +103,7 @@ proc attachProjectGuidance*(agent: Agent, root: string, policy: ProjectFilePolic
   proc selectTarget(active: Agent, rule: GuidanceTarget, args: JsonNode): string =
     try: focus = pathsFor(rule,args)
     except ProjectFileError as err: return err.msg
+    if rule.absolutePaths and focus.len == 0: return "" # No target in this guidance root.
     if rule.beforeEffect:
       let applicable = sourcePaths(focus)
       let current = sources(applicable)

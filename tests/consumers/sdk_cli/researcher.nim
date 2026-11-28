@@ -2,7 +2,7 @@
 import std/[os, options]
 import nimagent
 import nimagent/cli/agentcli
-import nimagent/roles
+import nimagent/[roles, controls, session_controls]
 import nimagent/context/[project_guidance, contributors, selection, store_contract]
 import nimagent/workspace/project_files
 import nimagent/workspace/project_policy
@@ -12,7 +12,9 @@ let provider = newOpenAIProvider(apiKey="fixture", baseUrl=getEnv("RESEARCH_ENDP
 let modes = if getEnv("RESEARCH_EMBEDDED_ONLY") == "1": {cmEmbedded}
             elif getEnv("RESEARCH_TERMINAL") == "1": {cmArguments,cmInteractive}
             else: {cmArguments}
-let cfg = AgentConfig(control:some(ControlPolicy(modes:modes, roles:RoleControls(
+let recordLines = hostSetting[int]("record-lines","Maximum lines to present from the corpus record",12,
+  modes,modes,persistent=true,accepts=proc(n:int):bool = n in 1..40)
+let cfg = AgentConfig(control:some(ControlPolicy(modes:modes, commands:sessionControls(modes) & recordLines.declarations(), roles:RoleControls(
     inspect:true, selectable: @["research","review"], editableFields: @["style"], persist:true))),
   enableTracing:false, maxContextTokens:8192, maxProviderPosts:2)
 let host = CliSessionHost(directory:getEnv("RESEARCH_SESSIONS"),
@@ -31,7 +33,7 @@ let host = CliSessionHost(directory:getEnv("RESEARCH_SESSIONS"),
       let path = "local/record"
       if policy.projectAllows(root,path,paRead):
         let meta = store.putContextSource(path,projectText(root,path,4096),scope="catalog")
-        result.pins.add(PinnedFragmentRequest(fragmentId:meta.fragmentId,revision:meta.revision))
+        result.pins.add(PinnedFragmentRequest(fragmentId:meta.fragmentId,revision:meta.revision,startLine:1,maxLines:recordLines.value(active),exactRange:true))
     result.attachContributor(ContextContributor(id:"catalog-record", collect:collect))
     result.attachProjectGuidance(getEnv("RESEARCH_CORPUS"),defaultProjectFilePolicy(),
       ProjectGuidance(names: @["CATALOG.md"], initialPaths: @["local/record"],

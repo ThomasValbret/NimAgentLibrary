@@ -35,6 +35,7 @@ type
   ToolCallBudgetExhaustedError* = object of CatchableError
 
   RunCancellation* = ref object
+    poll: proc():bool {.closure.}
     requested: bool
     lock: Lock
 
@@ -70,8 +71,9 @@ const
   ## Raised when SQL journal events were written with `demMetadata` and cannot
   ## supply tool arguments / free-text needed for indeterminate-action resume.
 
-proc newRunCancellation*(): RunCancellation =
+proc newRunCancellation*(poll:proc():bool {.closure.} = nil): RunCancellation =
   new(result)
+  result.poll = poll
   initLock(result.lock)
 
 proc requestCancellation*(token: RunCancellation) =
@@ -80,8 +82,9 @@ proc requestCancellation*(token: RunCancellation) =
     withLock token.lock: token.requested = true
 
 proc cancellationRequested*(token: RunCancellation): bool =
-  if token != nil:
-    withLock token.lock: result = token.requested
+  if token == nil: return false
+  withLock token.lock: result = token.requested
+  if not result and token.poll != nil: result = token.poll()
 
 proc raiseIfCancelled*(token: RunCancellation) =
   if token.cancellationRequested():
