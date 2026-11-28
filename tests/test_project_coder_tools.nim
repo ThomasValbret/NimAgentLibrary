@@ -102,6 +102,15 @@ suite "opt-in project tools and authorized processes":
   test "local shell closes inherited high descriptors and rejects an unenforceable root process quota":
     let fd = posix.open((root / "tracked").cstring, O_RDONLY)
     doAssert fd >= 0
+    # Create the witness even on hosts with a 1024 soft limit. Only this test
+    # process changes its soft limit, and only within the existing hard limit.
+    var original: RLimit
+    doAssert getrlimit(RLIMIT_NOFILE, original) == 0
+    if original.rlim_cur <= 2048:
+      var raised = original
+      raised.rlim_cur = 2049
+      doAssert setrlimit(RLIMIT_NOFILE, raised) == 0, "The high-FD witness requires a hard limit above 2048"
+    defer: doAssert setrlimit(RLIMIT_NOFILE, original) == 0
     let inherited = fcntl(fd, F_DUPFD, 2048)
     defer:
       discard close(fd)
