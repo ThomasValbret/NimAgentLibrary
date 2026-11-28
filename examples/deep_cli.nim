@@ -13,7 +13,7 @@
 
 import std/[json, options, os, parseopt, strutils]
 import nimagent
-import nimagent/deep
+import ./deep/agent_app
 
 proc main() =
   var initDemoDir = ""

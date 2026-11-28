@@ -1,12 +1,12 @@
-## nimagent/deep/types - Deep v0 Console Document Investigation & Synthesis Types
+## examples/deep/types - Deep v0 Console Document Investigation & Synthesis Types
 ## ==============================================================================
-## Opt-in non-coding domain module (`import nimagent/deep`) built on NimAgent's
+## Example-specific document investigation policy built on NimAgent's
 ## shared task runtime, `ContextFragmentStore`, `EvidenceLedger`, and `assembleDecisionContext`.
 
 import std/[json, strutils]
-import ../core/procedure
-import ../context/evidence
-import ../context/passages
+import nimagent/core/procedure
+import nimagent/context/evidence
+import nimagent/context/passages
 
 type
   DeepStorageProfileKind* = enum

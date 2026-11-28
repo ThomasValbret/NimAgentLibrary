@@ -7,15 +7,15 @@
 ## (`verifyDeepSynthesisReport`), which re-reads the corpus on disk.
 
 import std/[json, options, os, strutils, tables]
-import ../utils/async_compat
-import ../messages
-import ../providers/base
-import ../deep
-import ../core/task_runtime
-import ../context/passages
-import ../context/evidence
-import ./context_lab
-import ./scenarios_deep
+import nimagent/utils/async_compat
+import nimagent/messages
+import nimagent/providers/base
+import ./agent_app
+import nimagent/core/task_runtime
+import nimagent/context/passages
+import nimagent/context/evidence
+import nimagent/lab/context_lab
+import nimagent/lab/scenarios_deep
 
 type
   DeepExtractiveProvider* = ref object of LLMProvider

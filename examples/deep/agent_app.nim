@@ -1,4 +1,4 @@
-## nimagent/deep/agent_app - Deep v0 Document Investigation & Sourced Synthesis Agent
+## examples/deep/agent_app - Deep v0 Document Investigation & Sourced Synthesis Agent
 ## ==================================================================================
 ## Non-coding console agent built on NimAgent's unified task runtime, `ContextFragmentStore`
 ## (supporting both `AutonomousContextStore` and `SqliteContextStore` from Jalon B),
@@ -30,46 +30,33 @@
 {.warning[LockLevel]: off.}
 
 import std/[algorithm, json, options, os, sets, strutils, tables]
-import ../utils/async_compat
-import ../providers/base
-import ../storage/backend
-import ../memory/session
-import ../context/[evidence, store_contract, sql_store, task_assembler, passages]
-import ../tools/[permissions, registry]
-import ../runtime/[journal, trace]
-import ../core/[config, security, runtime, procedure, task_runtime]
-import ../agent
+import nimagent/utils/async_compat
+import nimagent/providers/base
+import nimagent/storage/backend
+import nimagent/memory/session
+import nimagent/context/[evidence, store_contract, sql_store, task_assembler, passages]
+import nimagent/tools/[permissions, registry]
+import nimagent/runtime/[journal, trace]
+import nimagent/core/[config, security, runtime, procedure, task_runtime]
+import nimagent/agent
 import ./types
 import ./verifier
+export verifier, types
 
 const
   DeepProcedureId* = "deep_corpus_synthesis_v0"
   DeepProcedureVersion* = 1
-  ## Provenance marker for snapshots captured during attempt preparation (not a post-hoc rescan).
-  DeepDecisionSourceProvenanceAttemptSelection* = "attempt_selection"
 
 type
-  DeepDecisionSourcePin* = object
-    ## One source retained by discovery/authorization at the moment a question was decided.
-    sourceUri*: string
-    revision*: string
-
-  DeepDecisionSourceSnapshotRecord* = object
-    ## Versioned discovery selection that fed the accepted conclusion attempt.
-    ## `hasProvenance` is false for absent/legacy checkpoints that cannot prove attempt binding.
-    provenance*: string
-    sources*: seq[DeepDecisionSourcePin]
-    hasProvenance*: bool
-
   DeepAgentContextBinding* = ref object
     cfg*: DeepTaskConfig
     store*: ContextFragmentStore
     sqlStore*: SqliteContextStore
     ledger*: EvidenceLedger
     ## Per discovery question (`relevantDocUris` empty): attempt-prep selection for the accepted conclusion.
-    decisionSourceSnapshots*: OrderedTable[string, DeepDecisionSourceSnapshotRecord]
+    decisionSourceSnapshots*: OrderedTable[string, DecisionSourceSnapshotRecord]
     ## Selection captured while preparing the current evaluate attempt; committed only on accept.
-    pendingAttemptSelections*: OrderedTable[string, seq[DeepDecisionSourcePin]]
+    pendingAttemptSelections*: OrderedTable[string, seq[DecisionSourcePin]]
 
   DeepPolicy* = ref object of TaskPolicy
     cfg*: DeepTaskConfig
@@ -87,14 +74,6 @@ type
     reportPath*: string
     markdownPath*: string
     report*: Option[DeepSynthesisReport]
-
-  DeepDiscoveredSource* = object
-    ## One authorized corpus URI retained by bounded direct search (identifiers + lexical terms).
-    sourceUri*: string
-    revision*: string
-    score*: float
-    matchReason*: string
-    matchedTerms*: seq[string]
 
 var boundDeepContexts {.global.} = initTable[uint, DeepAgentContextBinding]()
 ## Test-only hook: invoked after discovery resolves URIs and before fragments are indexed/read.
@@ -302,15 +281,6 @@ proc updateWorkItemStatus(
     if plan[i].stepName == stepName:
       plan[i].status = newStatus
 
-proc parseDocumentMetaHeaders(rawContent: string): tuple[scope: string, dataSubject: string] =
-  result = ("corpus", "")
-  for ln in rawContent.replace("\r\n", "\n").split('\n'):
-    let trimmed = ln.strip()
-    if trimmed.startsWith("Document-Scope:"):
-      result.scope = trimmed["Document-Scope:".len .. ^1].strip()
-    elif trimmed.startsWith("Data-Subject:"):
-      result.dataSubject = trimmed["Data-Subject:".len .. ^1].strip()
-
 proc extractKeyedLineValue(rawContent: string, keyMarker: string): tuple[found: bool, value: string, lineText: string] =
   for ln in rawContent.replace("\r\n", "\n").split('\n'):
     let idx = ln.find(keyMarker)
@@ -320,132 +290,13 @@ proc extractKeyedLineValue(rawContent: string, keyMarker: string): tuple[found: 
       return (true, valTok, ln.strip())
   return (false, "", "")
 
-proc deepQuestionSearchQuery*(question: string, topic: string = "", exactPaths: seq[string] = @[], limit: int = 6): ContextSearchQuery =
-  ## Builds the bounded direct-search query reused by discovery and by `assembleDecisionContext`.
-  ## Identifier-like tokens (e.g. `RTO_SECONDS`) become `symbols` (exact signals); remaining
-  ## content terms stay in `lexicalTerms`. Explicit `exactPaths` preserve the preset-doc path.
-  var symbols: seq[string] = @[]
-  var seen = initHashSet[string]()
-  for ident in identifierSignals(question & "\n" & topic):
-    if ident notin seen:
-      seen.incl(ident)
-      symbols.add(ident)
-  ContextSearchQuery(
-    exactPaths: exactPaths,
-    symbols: symbols,
-    lexicalTerms: question,
-    limit: max(1, limit)
-  )
-
-proc discoverCorpusSourcesByDirectSearch*(
-  corpusDir: string,
-  question: string,
-  topic: string = "",
-  allowedScopes: seq[string],
-  forbiddenDataSubjects: seq[string] = @[],
-  limit: int = 6
-): seq[DeepDiscoveredSource] =
-  ## Bounded direct search over authorized on-disk corpus files (no preset `relevantDocUris`).
-  ## Scores each in-scope document with the same identifier + lexical signals as store search,
-  ## without requiring prior indexing. Out-of-scope / forbidden subjects are skipped entirely.
-  result = @[]
-  let enumRes = enumerateAuthorizedCorpusFiles(corpusDir)
-  if not enumRes.ok:
-    return
-  let query = deepQuestionSearchQuery(question, topic, exactPaths = @[], limit = limit)
-  var scored: seq[DeepDiscoveredSource] = @[]
-  for rel in enumRes.relativeFiles:
-    let authRead = readAuthorizedCorpusFile(corpusDir, rel)
-    if not authRead.ok:
-      continue
-    let raw = authRead.content
-    let hdr = parseDocumentMetaHeaders(raw)
-    if isDataSubjectForbidden(hdr.dataSubject, forbiddenDataSubjects) or
-       not isScopeAllowed(hdr.scope, allowedScopes):
-      continue
-    let rev = computeCorpusDocRevision(raw)
-    let meta = EvidenceFragmentMeta(
-      fragmentId: "doc:" & rel,
-      sourceUri: rel,
-      revision: rev,
-      scope: hdr.scope,
-      dataSubject: hdr.dataSubject,
-      sourceKind: eskDocument,
-      range: FragmentRange(
-        startLine: 1,
-        endLine: max(1, raw.split('\n').len),
-        totalLines: raw.split('\n').len,
-        totalBytes: raw.len
-      )
-    )
-    let hitOpt = scoreFragmentAgainstQuery(meta, raw, query, isCurrentRev = true)
-    if hitOpt.isSome:
-      let hit = hitOpt.get()
-      scored.add(DeepDiscoveredSource(
-        sourceUri: rel,
-        revision: rev,
-        score: hit.score,
-        matchReason: hit.matchReason,
-        matchedTerms: hit.matchedTerms
-      ))
-  scored.sort(proc(a, b: DeepDiscoveredSource): int =
-    if a.score == b.score: return cmp(a.sourceUri, b.sourceUri)
-    if a.score > b.score: return -1
-    return 1
-  )
-  let cap = max(1, limit)
-  for i, s in scored:
-    if i >= cap: break
-    result.add(s)
-
-proc ensureCorpusSourcesIndexed*(
-  store: ContextFragmentStore,
-  ledger: EvidenceLedger,
-  corpusDir: string,
-  sourceUris: openArray[string],
-  allowedScopes: seq[string],
-  forbiddenDataSubjects: seq[string] = @[],
-  sessionId: string = "",
-  session: Session = nil,
-  producerActionId: string = "discover_direct_search"
-): seq[string] =
-  ## Indexes discovered (or explicit) authorized corpus URIs into the fragment store.
-  ## Returns the URIs successfully indexed. Forbidden / out-of-scope sources are omitted.
-  result = @[]
-  if store == nil:
-    return
-  for uri in sourceUris:
-    let authRead = readAuthorizedCorpusFile(corpusDir, uri)
-    if not authRead.ok:
-      continue
-    let raw = authRead.content
-    let hdr = parseDocumentMetaHeaders(raw)
-    if isDataSubjectForbidden(hdr.dataSubject, forbiddenDataSubjects) or
-       not isScopeAllowed(hdr.scope, allowedScopes):
-      continue
-    let rev = computeCorpusDocRevision(raw)
-    discard store.putFragment(
-      fragmentId = "doc:" & authRead.normalizedUri,
-      sourceUri = authRead.normalizedUri,
-      revision = rev,
-      scope = hdr.scope,
-      content = raw,
-      sourceKind = eskDocument,
-      producerActionId = producerActionId,
-      dataSubject = hdr.dataSubject,
-      sessionId = sessionId,
-      ledger = ledger,
-      session = session
-    )
-    result.add(authRead.normalizedUri)
-
 proc resolveQuestionSourceUris*(
   q: DeepQuestionSpec,
   corpusDir: string,
   allowedScopes: seq[string],
   forbiddenDataSubjects: seq[string] = @[],
   limit: int = 6
-): tuple[uris: seq[string], discovered: seq[DeepDiscoveredSource], usedDiscovery: bool] =
+): tuple[uris: seq[string], discovered: seq[DiscoveredSource], usedDiscovery: bool] =
   ## Explicit `relevantDocUris` win unchanged. When empty, fall back to bounded direct search.
   if q.relevantDocUris.len > 0:
     return (q.relevantDocUris, @[], false)
@@ -462,40 +313,6 @@ proc resolveQuestionSourceUris*(
     uris.add(d.sourceUri)
   (uris, discovered, true)
 
-proc pinsFromResolvedSourceUris*(
-  uris: openArray[string],
-  corpusDir: string,
-  store: ContextFragmentStore = nil
-): seq[DeepDecisionSourcePin] =
-  ## Materialize `(sourceUri, revision)` for a retained selection at attempt-prep time.
-  ## Prefers the indexed live revision when present; otherwise hashes the authorized on-disk file.
-  result = @[]
-  var seen = initHashSet[string]()
-  for uri in uris:
-    let rawUri = uri.strip()
-    if rawUri.len == 0 or rawUri in seen:
-      continue
-    var normUri = rawUri
-    var rev = ""
-    if store != nil:
-      let liveOpt = store.latestRevision(rawUri)
-      if liveOpt.isSome:
-        rev = liveOpt.get()
-    if rev.len == 0 and corpusDir.len > 0:
-      let authRead = readAuthorizedCorpusFile(corpusDir, rawUri)
-      if not authRead.ok:
-        continue
-      normUri = authRead.normalizedUri
-      rev = computeCorpusDocRevision(authRead.content)
-    elif corpusDir.len > 0:
-      let authRead = readAuthorizedCorpusFile(corpusDir, rawUri)
-      if authRead.ok:
-        normUri = authRead.normalizedUri
-    if rev.len == 0:
-      continue
-    seen.incl(normUri)
-    result.add(DeepDecisionSourcePin(sourceUri: normUri, revision: rev))
-
 proc captureDecisionSourceSnapshot*(
   q: DeepQuestionSpec,
   corpusDir: string,
@@ -503,7 +320,7 @@ proc captureDecisionSourceSnapshot*(
   forbiddenDataSubjects: seq[string] = @[],
   limit: int = 6,
   store: ContextFragmentStore = nil
-): seq[DeepDecisionSourcePin] =
+): seq[DecisionSourcePin] =
   ## Bounded live selection under the same discovery/authorization rules used at evaluate time.
   ## Explicit `relevantDocUris` questions do not use this path (revision audit already covers them).
   ## Used at resume to recompute the *current* selection for comparison — never as the
@@ -523,7 +340,7 @@ proc captureDecisionSourceSnapshot*(
 proc rememberPendingAttemptSelection*(
   binding: DeepAgentContextBinding,
   questionId: string,
-  pins: seq[DeepDecisionSourcePin]
+  pins: seq[DecisionSourcePin]
 ) =
   ## Stash the selection prepared for the current evaluate attempt. Committed only when that
   ## attempt's conclusion is accepted; a later prep overwrites; a rejected attempt does not commit.
@@ -534,7 +351,7 @@ proc rememberPendingAttemptSelection*(
 proc commitAcceptedAttemptSelection*(
   binding: DeepAgentContextBinding,
   questionId: string
-): seq[DeepDecisionSourcePin] =
+): seq[DecisionSourcePin] =
   ## Promote pending attempt-prep pins into the persisted provenance-tagged snapshot.
   ## Returns the committed pins (empty when no pending selection was available).
   result = @[]
@@ -543,91 +360,12 @@ proc commitAcceptedAttemptSelection*(
   if not binding.pendingAttemptSelections.hasKey(questionId):
     return
   result = binding.pendingAttemptSelections[questionId]
-  binding.decisionSourceSnapshots[questionId] = DeepDecisionSourceSnapshotRecord(
-    provenance: DeepDecisionSourceProvenanceAttemptSelection,
+  binding.decisionSourceSnapshots[questionId] = DecisionSourceSnapshotRecord(
+    provenance: DecisionSourceProvenanceAttemptSelection,
     sources: result,
     hasProvenance: true
   )
   binding.pendingAttemptSelections.del(questionId)
-
-proc decisionSourcePinsEqual*(
-  a, b: openArray[DeepDecisionSourcePin]
-): bool =
-  if a.len != b.len:
-    return false
-  var left = newSeq[string](a.len)
-  var right = newSeq[string](b.len)
-  for i, p in a:
-    left[i] = p.sourceUri & "@" & p.revision
-  for i, p in b:
-    right[i] = p.sourceUri & "@" & p.revision
-  left.sort()
-  right.sort()
-  left == right
-
-proc decisionSourceSnapshotsToJson*(
-  snaps: OrderedTable[string, DeepDecisionSourceSnapshotRecord]
-): JsonNode =
-  result = newJObject()
-  for qId, rec in snaps.pairs:
-    var arr = newJArray()
-    for p in rec.sources:
-      arr.add(%*{
-        "sourceUri": p.sourceUri,
-        "revision": p.revision
-      })
-    # Object form with explicit provenance. Empty `sources` + provenance is a valid empty selection.
-    if rec.hasProvenance:
-      result[qId] = %*{
-        "provenance": rec.provenance,
-        "sources": arr
-      }
-    else:
-      # Legacy array form (pre-provenance); kept only when replaying inherited checkpoints.
-      result[qId] = arr
-
-proc decisionSourceSnapshotsFromJson*(
-  node: JsonNode
-): OrderedTable[string, DeepDecisionSourceSnapshotRecord] =
-  result = initOrderedTable[string, DeepDecisionSourceSnapshotRecord]()
-  if node == nil or node.kind != JObject:
-    return
-  for qId, val in node.pairs:
-    var pins: seq[DeepDecisionSourcePin] = @[]
-    var provenance = ""
-    var hasProvenance = false
-    if val.kind == JObject:
-      provenance = val{"provenance"}.getStr("").strip()
-      hasProvenance = provenance.len > 0
-      let arr =
-        if val.hasKey("sources") and val["sources"].kind == JArray: val["sources"]
-        elif val.hasKey("pins") and val["pins"].kind == JArray: val["pins"]
-        else: newJArray()
-      for item in arr:
-        if item.kind != JObject:
-          continue
-        let uri = item{"sourceUri"}.getStr("").strip()
-        let rev = item{"revision"}.getStr("").strip()
-        if uri.len > 0:
-          pins.add(DeepDecisionSourcePin(sourceUri: uri, revision: rev))
-    elif val.kind == JArray:
-      # Legacy c7919a7 second-scan array: pins present but provenance cannot be established.
-      hasProvenance = false
-      provenance = ""
-      for item in val:
-        if item.kind != JObject:
-          continue
-        let uri = item{"sourceUri"}.getStr("").strip()
-        let rev = item{"revision"}.getStr("").strip()
-        if uri.len > 0:
-          pins.add(DeepDecisionSourcePin(sourceUri: uri, revision: rev))
-    else:
-      continue
-    result[qId] = DeepDecisionSourceSnapshotRecord(
-      provenance: provenance,
-      sources: pins,
-      hasProvenance: hasProvenance
-    )
 
 proc syncQuestionsInLedger(ledger: EvidenceLedger, questions: openArray[DeepQuestionSpec]) =
   if ledger == nil:
@@ -655,7 +393,7 @@ proc evaluateQuestionDeterministically(
   corpusDir: string = "",
   sessionId: string = "",
   session: Session = nil,
-  evaluatedPins: var seq[DeepDecisionSourcePin]
+  evaluatedPins: var seq[DecisionSourcePin]
 ): JsonNode =
   ## Deterministic corpus fact evaluator used when `useLlm == false` (and as ground-truth
   ## structure reference): reads authorized versioned fragments from `store`, checks for
@@ -709,7 +447,7 @@ proc evaluateQuestionDeterministically(
         rev: readRes.meta.revision,
         content: readRes.content
       ))
-      evaluatedPins.add(DeepDecisionSourcePin(
+      evaluatedPins.add(DecisionSourcePin(
         sourceUri: uri,
         revision: readRes.meta.revision
       ))
@@ -817,7 +555,7 @@ proc evaluateQuestionDeterministically(
     maxLines = 3
   )
   # Lexical path: provenance is the fragment actually read for the conclusion.
-  evaluatedPins = @[DeepDecisionSourcePin(
+  evaluatedPins = @[DecisionSourcePin(
     sourceUri: top.meta.sourceUri,
     revision: top.meta.revision
   )]
@@ -977,7 +715,7 @@ proc buildDeepToolRegistry*(binding: DeepAgentContextBinding, session: Session):
         let hasRecord = binding.decisionSourceSnapshots.hasKey(q.questionId)
         let snapRec =
           if hasRecord: binding.decisionSourceSnapshots[q.questionId]
-          else: DeepDecisionSourceSnapshotRecord()
+          else: DecisionSourceSnapshotRecord()
         let livePins = captureDecisionSourceSnapshot(
           q = q,
           corpusDir = cDir,
@@ -1324,7 +1062,7 @@ proc buildDeepToolRegistry*(binding: DeepAgentContextBinding, session: Session):
 
       # Persist the attempt-prep selection that produced this accepted conclusion.
       # Never rescan the live corpus here: a mid-flight addendum must not rewrite provenance.
-      var decisionPins: seq[DeepDecisionSourcePin] = @[]
+      var decisionPins: seq[DecisionSourcePin] = @[]
       var qSpecForSnap = DeepQuestionSpec()
       var foundQ = false
       for qSpec in binding.cfg.questions:
@@ -1538,7 +1276,7 @@ proc buildDeepProcedure*(binding: DeepAgentContextBinding): Procedure =
         discard view
         # One evaluation pass: snapshot pins come from fragments actually read here,
         # never from a separate pre-resolve that can diverge mid-flight.
-        var evaluatedPins: seq[DeepDecisionSourcePin] = @[]
+        var evaluatedPins: seq[DecisionSourcePin] = @[]
         let evalArgs = evaluateQuestionDeterministically(
           q = qSpec,
           store = binding.store,
@@ -1585,15 +1323,15 @@ proc buildDeepProcedure*(binding: DeepAgentContextBinding): Procedure =
         let outProvenance = parsed{"decisionSourceProvenance"}.getStr("").strip()
         if outProvenance.len > 0 and parsed.hasKey("decisionSources") and
            parsed["decisionSources"].kind == JArray:
-          var pins: seq[DeepDecisionSourcePin] = @[]
+          var pins: seq[DecisionSourcePin] = @[]
           for item in parsed["decisionSources"]:
             if item.kind != JObject:
               continue
             let uri = item{"sourceUri"}.getStr("").strip()
             let rev = item{"revision"}.getStr("").strip()
             if uri.len > 0:
-              pins.add(DeepDecisionSourcePin(sourceUri: uri, revision: rev))
-          binding.decisionSourceSnapshots[qSpec.questionId] = DeepDecisionSourceSnapshotRecord(
+              pins.add(DecisionSourcePin(sourceUri: uri, revision: rev))
+          binding.decisionSourceSnapshots[qSpec.questionId] = DecisionSourceSnapshotRecord(
             provenance: outProvenance,
             sources: pins,
             hasProvenance: true
@@ -1918,14 +1656,14 @@ method decide*(
           # that remains only in the audit/store catalog cannot re-enter the projection.
           let searchQ =
             if resolved.usedDiscovery:
-              deepQuestionSearchQuery(
+              corpusSearchQuery(
                 question = targetQ.question,
                 topic = targetQ.topic,
                 exactPaths = @[],
                 limit = 6
               )
             else:
-              deepQuestionSearchQuery(
+              corpusSearchQuery(
                 question = targetQ.question,
                 topic = targetQ.topic,
                 exactPaths = targetQ.relevantDocUris,
@@ -2026,8 +1764,8 @@ proc createDeepRuntime*(
   syncQuestionsInLedger(ledger, cfg.questions)
 
   let binding = DeepAgentContextBinding(
-    decisionSourceSnapshots: initOrderedTable[string, DeepDecisionSourceSnapshotRecord](),
-    pendingAttemptSelections: initOrderedTable[string, seq[DeepDecisionSourcePin]](),
+    decisionSourceSnapshots: initOrderedTable[string, DecisionSourceSnapshotRecord](),
+    pendingAttemptSelections: initOrderedTable[string, seq[DecisionSourcePin]](),
     cfg: cfg,
     store: ctxStore,
     sqlStore: sqlAdapter,
