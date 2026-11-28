@@ -7,8 +7,26 @@ import nimagent/context/store_contract
 
 const embedded = {cmEmbedded}
 
+template isolateFixtureGit() =
+  when defined(posix):
+    # runGit deliberately scrubs caller-supplied GIT_* variables. Apply the
+    # fixture's config at the Git executable boundary, including every dispatch.
+    let realGit = findExe("git")
+    doAssert realGit.len > 0
+    let binDir = createTempDir("authority-git-bin-", "")
+    let previousPath = getEnv("PATH")
+    defer:
+      putEnv("PATH", previousPath)
+      removeDir(binDir)
+    let shim = binDir / "git"
+    writeFile(shim, "#!/bin/sh\nexport GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null\nexec " &
+      quoteShell(realGit) & " \"$@\"\n")
+    setFilePermissions(shim, {fpUserRead, fpUserWrite, fpUserExec})
+    putEnv("PATH", binDir & PathSep & previousPath)
+
 suite "Local tool authority and receipts":
   test "reviewed index and HEAD control local Git effects through real dispatch":
+    isolateFixtureGit()
     let root = createTempDir("git-authority-", "")
     defer: removeDir(root)
     proc git(args: openArray[string]): string =
@@ -80,8 +98,11 @@ suite "Local tool authority and receipts":
     check dest in parseJson(waitFor linked.invokeControl("git-worktrees"))["stdout"].getStr
     check a.journal.events[^1].attributes{"decisionSource"}.getStr == "user:cmEmbedded"
     expect ValueError: discard waitFor a.invokeControl("git-push", "{}")
+    discard git(["config", "filter.fixture.clean", "cat"])
+    check info()["status"].getStr == "refused"
 
   test "initialization requires its own declared operation on a non-Git directory":
+    isolateFixtureGit()
     let root = createTempDir("git-init-", "")
     defer: removeDir(root)
     let policy = GitPolicy(operations: {status, init, stage, commit}, confirm: {})
