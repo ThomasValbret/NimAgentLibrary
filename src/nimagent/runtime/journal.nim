@@ -60,6 +60,8 @@ type
     jekCheckpointImported
     jekConfigUpdated
     jekPlanGenerated
+    jekApprovalRequested
+    jekApprovalDecided
 
   ActionState* = enum
     asRequested             ## Tool requested by LLM or policy, execution not started yet
