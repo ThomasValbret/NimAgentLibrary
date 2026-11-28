@@ -246,6 +246,11 @@ proc scopeTools*(s: WorkspaceScopes): seq[Tool] =
       except CatchableError as err: return err.msg
     Tool(name: "scope" & ($op).capitalizeAscii, owner: "workspace", securityLevel: secStandard,
         description: "Authorized absolute path: " & $op,
+      pathInputs: ToolPathInputs(absolutePaths: true, beforeEffect: op notin {discover, readFile},
+        fields: (case op
+                 of discover: @[]
+                 of moveFile: @["path", "destination"]
+                 else: @["path"])),
       schema: %*{"type": "object", "properties": props, "required": required, "additionalProperties": false},
       permissions: (if op in {discover, readFile}: {tpReadOnly} else: {tpWriteOnly}), requiresResolvedActions: op notin
           {discover, readFile},

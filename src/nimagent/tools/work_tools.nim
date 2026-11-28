@@ -757,7 +757,7 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
     editor.pinned = some(strategy)
   let active = actionsFor(strategy)
   result = @[
-    Tool(owner: "worktools", name: WorkReadToolName, description: readDescription(strategy),
+    Tool(owner: "worktools", name: WorkReadToolName, pathInputs: ToolPathInputs(fields: @["path"]), description: readDescription(strategy),
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"path": pathProp,
         "startLine": integerProp, "maxLines": integerProp, "maxBytes": integerProp}, "required": ["path"]},
       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: active.read),
@@ -765,7 +765,7 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"query": pathProp},
         "required": ["query"]},
       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.searchResult(a))),
-    Tool(owner: "worktools", name: WorkEditToolName, requiresResolvedActions: true, revisionCheckedWrite: true, description: editDescription(strategy),
+    Tool(owner: "worktools", name: WorkEditToolName, pathInputs: ToolPathInputs(fields: @["path"], beforeEffect: true), requiresResolvedActions: true, revisionCheckedWrite: true, description: editDescription(strategy),
       schema: editSchema(strategy),
       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly}, action: active.edit, guardedPatchAction: active.guardedPatch),
     Tool(owner: "worktools", name: WorkCommandToolName, requiresResolvedActions: true, description: "Execute one host-approved structured argv command with its fixed cwd/timeout, sanitized environment, bounded separate streams and session artifact.",
@@ -797,7 +797,9 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
     proc mutation(permission: ProjectPermission, name, description: string, props, required: JsonNode): Tool =
       var perms = defaultWritePermissions()
       if permission notin confirmations: perms.excl(tpRequiresConfirmation)
-      Tool(name:name, owner:"worktools", description:description, mandatoryConfirmation:permission in confirmations, requiresResolvedActions:true,
+      Tool(name:name, owner:"worktools", description:description,
+        pathInputs: ToolPathInputs(fields: (if permission == pfMove: @["path", "destination"] else: @["path"]), beforeEffect: true),
+        mandatoryConfirmation:permission in confirmations, requiresResolvedActions:true,
         securityLevel:secStandard, permissions:perms,
         schema: %*{"type":"object","additionalProperties":false,"properties":props,"required":required},
         action:guarded(proc(a:JsonNode):JsonNode = state.projectMutation(name,a), exclusive=true))
