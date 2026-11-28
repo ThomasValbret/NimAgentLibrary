@@ -221,7 +221,7 @@ proc buildAgentInternal(
 
   result.initAgentControl()
   when NimAgentWithCli:
-    if result.confirmationHandler == nil and result.allowsControl(cmInteractive):
+    if result.confirmationHandler == nil and not result.hasControlPolicy():
       result.confirmationHandler = defaultCliConfirmation
 
   when NimAgentWithSecurity:

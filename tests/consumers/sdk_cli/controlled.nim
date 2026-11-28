@@ -31,6 +31,7 @@ proc main(): int =
   let agent = newAgent(first, tools = [readNoteTool()], storage = store,
     config = AgentConfig(control: some(policy), workspaceRoot: root, maxProviderPosts: 4))
   agent.tools.setToolSecurity("readNote", secStandard)
+  doAssert agent.confirmationHandler == nil  # Enabling a CLI channel cannot supply effect approval.
   let before = agent.session.providerPosts.reservedCount
   result = waitFor agent.runCliMain()
   stderr.writeLine("HOST ", $(%*{"pid": getCurrentProcessId(), "session": agent.session.sessionId,
