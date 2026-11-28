@@ -146,7 +146,8 @@ suite "opt-in project tools and authorized processes":
     check call("workRead",%*{"path":"ignored.txt"})["code"].getStr == "mandate_denied"
     var policy = defaultProjectFilePolicy()
     policy.hiddenPaths = @[".editorconfig", ".gitignore", ".git"]
-    policy.reservedPaths = @["private"]
+    policy.reservedPaths = @["private/"]
+    policy.hiddenGrants = {paList,paRead,paSearch}
     policy.grants[pcIgnored] = {paList,paRead,paSearch}
     let tools = newToolRegistry(newProjectTools(root,session,{pfCreate,pfEdit},
       policy=policy,confirmations={pfEdit}))
@@ -165,6 +166,10 @@ suite "opt-in project tools and authorized processes":
     check ".env" notin dispatch("workspaceList",%*{}).rawOutput
     check ".env" notin parseJson(dispatch("workChanges",%*{}).rawOutput)["output"].getStr
     check parseJson(dispatch("workRead",%*{"path":".editorconfig"}).rawOutput)["content"].getStr == "config token"
+    let hiddenEdit = dispatch("workEdit",%*{"path":".editorconfig","expectedRevision":sha256Hex("config token"),
+      "oldText":"config","newText":"bad"})
+    check hiddenEdit.state == asDenied and hiddenEdit.diagnosticCode == "tool_forbidden"
+    check readFile(root/".editorconfig") == "config token"
     for dest in [".git/config", ".env", "private/file", "ignored-new.txt"]:
       let denied = dispatch("workCreate",%*{"path":dest,"content":"bad"})
       check denied.state == asDenied and denied.diagnosticCode == "tool_forbidden"

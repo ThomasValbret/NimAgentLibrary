@@ -25,13 +25,14 @@ import nimagent/worktools
 
 var files = defaultProjectFilePolicy()
 files.hiddenPaths = @[".gitignore", ".github/workflows"]
+files.hiddenGrants = {paList, paRead, paSearch}
 files.reservedPaths = @["secrets"]
 files.grants[pcIgnored] = {paList}
 let tools = newProjectTools(root, session, permissions = {pfCreate, pfEdit},
   policy = files, confirmations = {pfEdit})
 ```
 
-Cet hôte permet une création dans une catégorie autorisée, soumet l’édition à confirmation et laisse déplacement et suppression hors du registre. Les préfixes cachés sont explicites. Un chemin réservé prime sur toutes les autorisations et tout composant `.git` reste interdit. Le profil par défaut conserve la confirmation de création, déplacement et suppression. Une politique plus restrictive ou un contrôle commun du SDK peut encore refuser un appel. La politique est réévaluée avant l’effet, sous le verrou de travail. Elle s’applique aux outils de fichiers. Les accès OS d’un processus lancé par le shell dépendent de son exécuteur.
+Cet hôte permet une création dans une catégorie autorisée, soumet l’édition à confirmation et laisse déplacement et suppression hors du registre. La liste de chemins cachés et le plafond `hiddenGrants` limitent ce que chaque opération peut faire sur ces chemins. Les règles Git sont lues à chaque décision. Autoriser une édition de `.gitignore` peut donc changer la catégorie des fichiers. Un préfixe sensible peut être réservé indépendamment de Git. Un chemin réservé prime sur toutes les autorisations et tout composant `.git` reste interdit. Le profil par défaut conserve la confirmation de création, déplacement et suppression. Une politique plus restrictive ou un contrôle commun du SDK peut encore refuser un appel. La politique est réévaluée avant l’effet, sous le verrou de travail. Elle s’applique aux outils de fichiers. Les accès OS d’un processus lancé par le shell dépendent de son exécuteur.
 
 ## Documents hiérarchisés
 
