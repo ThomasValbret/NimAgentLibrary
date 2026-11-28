@@ -1,9 +1,6 @@
-## Optional PCRE dependency. A single anchored capture between escaped literals.
-import std/re
+## Compatibility entry point for one anchored capture between literal delimiters.
 import ./normalizer
 
 proc regexEnvelopeRule*(id, version, opening, closing: string, tool = ""): NormalizationRule =
-  let pattern = re("(?s)\\A" & escapeRe(opening) & "(.*)" & escapeRe(closing) & "\\z")
-  envelopeRule(id,version,opening,closing,tool,proc(input: string): string =
-    var captures: array[1,string]
-    if input.match(pattern,captures): captures[0] else: "")
+  # The normalizer already checks both boundaries and takes this exact byte slice.
+  envelopeRule(id, version, opening, closing, tool)

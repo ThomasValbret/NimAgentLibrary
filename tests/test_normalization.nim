@@ -58,6 +58,16 @@ suite "Bounded structural normalization":
     rules.maxBytes = 4
     check rules.normalizeCall(request(obj),shape).refusal == "normalization_size_limit"
 
+  test "legacy regex envelope preserves multiline bytes and treats metacharacters literally":
+    let opening = "<[.]*(>"
+    let closing = "<)$+|>"
+    let payload = "{\r\n  \"x\": \"café\"\r\n}"
+    var rules = defaultNormalization()
+    rules.putRule(regexEnvelopeRule("host.literal", "1", opening, closing))
+    check rules.normalizeCall(request(opening & payload & closing), shape).arguments == payload
+    for raw in ["extra" & opening & payload & closing, opening & payload & closing & "\n"]:
+      check rules.normalizeCall(request(raw), shape).refusal.len > 0
+
   test "standard-library JSON extensions cannot enter the dispatch":
     let schema = %*{"type":"object"}
     let rules = defaultNormalization()
