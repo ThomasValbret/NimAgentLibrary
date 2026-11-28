@@ -15,7 +15,7 @@ import nimagent/core/task_runtime
 import nimagent/context/passages
 import nimagent/context/evidence
 import nimagent/lab/context_lab
-import nimagent/lab/scenarios_deep
+import ../context_lab/scenarios_deep
 
 type
   DeepExtractiveProvider* = ref object of LLMProvider

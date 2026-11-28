@@ -5,7 +5,7 @@ Le développeur choisit le fournisseur, les permissions, les fichiers accessible
 | Besoin | Import public | Contrat |
 | --- | --- | --- |
 | Agent et session | `nimagent` | `newAgent`, procédures, reprise, événements, actions indéterminées et stockage des artefacts |
-| Outils de travail | `nimagent/worktools` | `newWorkTools` avec fichiers modifiables et lisibles, stratégie d’édition et commandes approuvées choisies par l’hôte |
+| Outils de travail | `nimagent/tools/work_tools` | `newWorkTools` avec fichiers modifiables et lisibles, stratégie d’édition et commandes approuvées choisies par l’hôte |
 | Mandat et périmètre Git | `nimagent/workspace/[types, access, fingerprint]` | `WorkspaceMandate`, `prepareDedicatedWorktree`, contrôle du dépôt et du commit, empreinte du contenu suivi |
 | Proposition de patch et reprise | `nimagent/workspace/[fingerprint, patch_guard]` | Contrôle des chemins réels dans le diff, prévisualisation de l’empreinte après application, comparaison d’une intention persistée aux octets du patch et à l’état Git observé |
 | Vérification | `nimagent/workspace/[runner, verification]` | `executeApprovedCommand`, captures et limites. `RevisionChecks` relie les vérifications aux révisions éditées |
@@ -15,6 +15,23 @@ Pour une application sous mandat, conserver avant écriture l'identité de l'op�
 
 ## Migration des imports
 
-Les anciens imports `nimagent/codezero` et `nimagent/codezero/{types,access,fingerprint,patch_guard,runner}` réexportent les primitives workspace correspondantes. Le nom historique `CodeZeroMandate` reste un alias de `WorkspaceMandate`. Le format d’empreinte conserve son préfixe historique pour la relecture des intentions et preuves durables.
+Les consommateurs de `nimagent/codezero` importent les modules de workspace du tableau ci-dessus et utilisent `WorkspaceMandate`. Pour les anciens imports `deep` et `deep/verifier`, utiliser `context/corpus` et `context/corpus_files`. Le calcul des empreintes conserve le préfixe historique `codezero-source-v1`.
+
+Autres imports publics modifiés, relatifs à `nimagent/` :
+
+| Ancien import | Import actuel |
+| --- | --- |
+| `worktools` | `tools/work_tools` pour les outils et leur attachement, `workspace/session_binding` pour l’identité durable du projet |
+| `candidate`, `localgit`, `confinement` | modules de même nom sous `workspace/` |
+| `shell` | `tools/shell` |
+| `controls` | `controls/declarations` |
+| `session_controls`, `tool_controls`, `shell_controls` | modules de même nom sous `controls/` |
+| `config`, `inspection` | `core/config`, `runtime/inspection` |
+| `roles`, `adaptation`, `normalization` | `roles/profiles`, `adaptation/behavior`, `normalization/normalizer` |
+| `composition`, `comparison` | `context/presentation`, `lab/comparison` |
+
+Pour les attachements de modules et de comportements, le contrôle partagé est `agent.requireModuleIdle()` (`core/runtime`).
+
+Les procédures de diagnostic et de décision de livraison sont des exemples sous `examples/procedures/`. Les constructeurs génériques de procédures restent disponibles via `import nimagent`. Les scénarios NimRed et les jeux de données du laboratoire de contexte se trouvent sous `examples/nimred/` et `examples/context_lab/`.
 
 L’application de démonstration complète se trouve sous `examples/codezero/`. Pour continuer à exploiter ce workflow dans un projet, prendre ce répertoire comme code applicatif et importer son module `application`. Il comprend les anciens modules `agent_app`, `types` applicatifs, `fixture`, `campaign_fixtures` et `costs_recipe`. Le scénario de laboratoire dépendant de cette application est désormais `examples/codezero/scenarios.nim`. Le dépôt continue de compiler les deux anciens points d’entrée de démonstration. [Application](../examples/codezero/application.nim) · [CLI de démonstration](../examples/code_zero_cli.nim)

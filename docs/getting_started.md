@@ -71,7 +71,7 @@ For a portable conversation export, `MemoryHistory.saveToDisk` writes projected 
 
 ## Controlled execution and advanced modules
 
-Use `runSync` or `await runResult` and inspect the structured status. `nimagent/inspection` exports `constructionManifest()`. It reports adapter availability in the compiled profile separately from registered tools, declared channels, mutable features, session ledgers and attached context. Individual actions remain subject to live permissions, confirmations, presentation and revision checks. Diagnostic IDs are public host labels. Prompts, file contents, endpoint URLs, credentials and preference values are excluded.
+Use `runSync` or `await runResult` and inspect the structured status. `nimagent/runtime/inspection` exports `constructionManifest()`. It reports adapter availability in the compiled profile separately from registered tools, declared channels, mutable features, session ledgers and attached context. Individual actions remain subject to live permissions, confirmations, presentation and revision checks. Diagnostic IDs are public host labels. Prompts, file contents, endpoint URLs, credentials and preference values are excluded.
 
 Read the [limits and execution contract](explicit_execution.md) for ceilings, observation, cancellation and recovery. Procedures, bounded delegation, editable memory, adaptation and mandates each have their own opt-in contracts in the [capability map](sdk_capabilities.md).
 
@@ -317,7 +317,7 @@ and report its model.
 ## Compose working tools, memory, MCP and a bounded reader
 
 The complete [repair example](../examples/example_usage_repair.nim) uses
-`nimagent` and `nimagent/worktools`. The complete
+`nimagent` and `nimagent/tools/work_tools`. The complete
 [revision example](../examples/example_usage_revision.nim) uses `nimagent`,
 `nimagent/memory`, `nimagent/mcp` and `nimagent/delegation`. These extensions stay
 optional; the first agent above still imports only `nimagent`.

@@ -42,7 +42,7 @@ Publier les résultats par tâche avec le statut de l’oracle, les refus, la co
 
 Le choix `profile` s’applique aux deux variantes. Avec `historical`, l’hôte
 utilise les clones A2 et le feedback minimal. Avec `integrated`, il utilise
-`nimagent/candidate` et vérifie une projection privée de l’arbre candidat.
+`nimagent/workspace/candidate` et vérifie une projection privée de l’arbre candidat.
 Les deux profils confient toute compilation et toute exécution de code
 candidat au même backend de confinement. Le profil historique conserve les
 limites et le dispatch de la commande publique. Le correctif de l’oracle

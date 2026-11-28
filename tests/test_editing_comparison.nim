@@ -1,7 +1,8 @@
 ## Independent byte oracle and controlled Git fixtures. No inference or credentials.
 import std/[os, osproc, streams, strutils, json, tempfiles, options]
 import nimagent
-import nimagent/[comparison, worktools]
+import nimagent/lab/comparison
+import nimagent/tools/work_tools
 
 proc git(root: string, args: varargs[string]): string =
   let p = startProcess("git", workingDir = root, args = args, options = {poUsePath, poStdErrToStdOut})

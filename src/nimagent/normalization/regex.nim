@@ -1,6 +1,6 @@
 ## Optional PCRE dependency. A single anchored capture between escaped literals.
 import std/re
-import ../normalization
+import ./normalizer
 
 proc regexEnvelopeRule*(id, version, opening, closing: string, tool = ""): NormalizationRule =
   let pattern = re("(?s)\\A" & escapeRe(opening) & "(.*)" & escapeRe(closing) & "\\z")

@@ -2,7 +2,8 @@
 import std/[os, options]
 import nimagent
 import nimagent/cli/agentcli
-import nimagent/[roles, controls, session_controls]
+import nimagent/roles/profiles
+import nimagent/controls/[declarations, session_controls]
 import nimagent/context/[project_guidance, contributors, selection, store_contract]
 import nimagent/workspace/project_files
 import nimagent/workspace/project_policy

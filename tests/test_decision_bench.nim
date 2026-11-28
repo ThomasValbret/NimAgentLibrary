@@ -19,6 +19,7 @@
 
 import std/[unittest, json, options, os, osproc, strutils, times]
 import nimagent
+import ../examples/procedures/release_decision_bench
 
 when defined(posix):
   proc cExit(status: cint) {.importc: "_exit", header: "<unistd.h>", noreturn.}

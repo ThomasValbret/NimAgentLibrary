@@ -1,5 +1,5 @@
 import nimagent
-import nimagent/worktools
+import nimagent/tools/work_tools
 
 proc codingAgent*(provider: LLMProvider, root: string, files: seq[string],
     strategy = esExact, commands: seq[ApprovedCommandSpec] = @[]): Agent =

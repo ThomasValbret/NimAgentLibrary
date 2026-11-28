@@ -3,7 +3,7 @@
 import std/[json, os, strutils, options, sequtils]
 import ./[project_files, native_edit]
 import ../core/runtime
-import ../controls
+import ../controls/declarations
 import ../context/store_contract
 import ../storage/backend
 import ../runtime/errors

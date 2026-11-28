@@ -290,6 +290,3 @@ proc toJson*(snap: WorktreeSnapshot): JsonNode =
     "symlinkPaths": snap.symlinkPaths,
     "trackedFiles": trackedArr
   }
-
-
-type CodeZeroMandate* = WorkspaceMandate ## Historical spelling of the public workspace contract.

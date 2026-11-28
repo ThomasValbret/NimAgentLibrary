@@ -8,7 +8,7 @@
 ##     current & peak RSS (`VmRSS` / `VmHWM` KiB), and native binary size in bytes.
 
 import std/[json, monotimes, os, osproc, parseopt, strutils, times]
-import nimagent/nimred_lab
+import ./nimred/nimred_lab
 
 proc main() =
   let tProcessEntry = getMonoTime()

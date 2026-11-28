@@ -591,7 +591,7 @@ echo "DYNAMIC_SUITE_OK"
 
   var cfg1 = CodeZeroTaskConfig(
     sessionId: "cz_dyn_diag_sess",
-    mandate: CodeZeroMandate(
+    mandate: WorkspaceMandate(
       mandateId: "mandate_dyn_diag",
       repoPath: repoDir,
       baseCommit: baseCommit,

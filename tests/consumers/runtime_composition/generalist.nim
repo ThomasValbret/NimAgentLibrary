@@ -1,7 +1,7 @@
 ## Consommateur 1 — agent généraliste (imports publics uniquement).
 import std/[asyncdispatch, json, os, osproc, strutils, options]
 import nimagent
-import nimagent/composition
+import nimagent/context/presentation
 
 type Scripted = ref object of LLMProvider
   replies: seq[Message]

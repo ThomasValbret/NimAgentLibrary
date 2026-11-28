@@ -508,7 +508,7 @@ proc createCodeZeroCampaignCase*(
     if sessionId.strip().len > 0: sessionId.strip()
     else: "cz_campaign_" & caseId
 
-  let mandate = CodeZeroMandate(
+  let mandate = WorkspaceMandate(
     mandateId: "mandate_" & caseId,
     repoPath: repoDir,
     baseCommit: baseCommit,

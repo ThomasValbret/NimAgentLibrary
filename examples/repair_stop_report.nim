@@ -7,7 +7,7 @@
 ## certify the final state.
 import std/[json, strutils]
 import nimagent
-import nimagent/worktools
+import nimagent/tools/work_tools
 
 type
   RepairStopSummary* = object

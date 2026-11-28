@@ -11,11 +11,11 @@ import std/[json, options, os, osproc, strutils, tables, unittest]
 import nimagent
 import nimagent/context/[evidence, store_contract, task_assembler, passages, relations, experience]
 import nimagent/lab/context_lab
-import nimagent/lab/scenarios_deep
+import ../examples/context_lab/scenarios_deep
 import ../examples/deep/scenarios_deep_mission
-import nimagent/lab/scenarios_nimred
+import ../examples/context_lab/scenarios_nimred
 import ../examples/codezero/scenarios
-import nimagent/lab/scenarios_refresh
+import ../examples/context_lab/scenarios_refresh
 
 proc find(rows: seq[LabRow], scenario, variantPrefix, budget: string): LabRow =
   for r in rows:

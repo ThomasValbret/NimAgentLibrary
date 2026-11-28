@@ -20,7 +20,7 @@
 ##      ZERO `sqlite3` symbols and ZERO network/HTTP client modules.
 
 import std/[json, options, os, osproc, strutils, unittest]
-import nimagent/nimred_lab
+import ../examples/nimred/nimred_lab
 
 type
   UnavailableMockProvider = ref object of LLMProvider

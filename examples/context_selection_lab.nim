@@ -6,11 +6,11 @@
 
 import std/[json, os, strutils]
 import nimagent/lab/context_lab
-import nimagent/lab/scenarios_deep
-import nimagent/lab/scenarios_nimred
+import ./context_lab/scenarios_deep
+import ./context_lab/scenarios_nimred
 import ./codezero/scenarios
 import ./deep/scenarios_deep_mission
-import nimagent/lab/scenarios_refresh
+import ./context_lab/scenarios_refresh
 
 proc fmtRow(r: LabRow): string =
   alignLeft(r.scenario, 26) & " " & alignLeft(r.variant, 22) & " " & alignLeft(r.budget, 7) &

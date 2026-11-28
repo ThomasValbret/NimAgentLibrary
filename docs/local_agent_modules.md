@@ -2,11 +2,11 @@
 
 | Import public | Choix du constructeur | Opération |
 | --- | --- | --- |
-| `nimagent/controls` | Déclarations, canaux, contraintes | Appels embarqués et descriptions pour adaptateurs |
-| `nimagent/session_controls` | `sessionControls`, éventuellement `compactControl` | Diagnostic, journal et compaction sous budget |
-| `nimagent/localgit` | `GitPolicy`, `newLocalGitTools`, `gitControls` | Outils Git et contrôles utilisateur sélectionnés indépendamment |
+| `nimagent/controls/declarations` | Déclarations, canaux, contraintes | Appels embarqués et descriptions pour adaptateurs |
+| `nimagent/controls/session_controls` | `sessionControls`, éventuellement `compactControl` | Diagnostic, journal et compaction sous budget |
+| `nimagent/workspace/localgit` | `GitPolicy`, `newLocalGitTools`, `gitControls` | Outils Git et contrôles utilisateur sélectionnés indépendamment |
 | `nimagent/workspace/scopes` | `ScopePolicy`, `newWorkspaceScopes`, `bindSession`, `scopeTools`, `scopeControls` | Fichiers locaux et décisions d’extension |
-| `nimagent/shell`, `nimagent/shell_controls` | `attachShell`, `shellControls`, `attachShellOutput` | Processus local et sélection explicite d’un résultat |
+| `nimagent/tools/shell`, `nimagent/controls/shell_controls` | `attachShell`, `shellControls`, `attachShellOutput` | Processus local et sélection explicite d’un résultat |
 | `nimagent/context/practices` | Règles portant des `Skill`, champs personnalisables, canaux | Contribution révisionnée, consultation et préférences |
 | `nimagent/context/prepared_sources` | Un cache par attachement | Réutilisation d’un lot de fragments sous une portée explicite |
 

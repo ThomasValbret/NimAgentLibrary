@@ -1,6 +1,7 @@
 import std/[json, options, os, strutils, tempfiles, unittest]
 import nimagent
-import nimagent/[controls, localgit, tool_controls]
+import nimagent/controls/[declarations, tool_controls]
+import nimagent/workspace/localgit
 import nimagent/workspace/[fingerprint, scopes]
 import nimagent/context/store_contract
 

@@ -1,5 +1,5 @@
 include common
-import nimagent/worktools
+import nimagent/tools/work_tools
 block:
   # Resolve the campaign provider first so an API campaign without credentials
   # fails before local worktree setup and never falls back to a local model.

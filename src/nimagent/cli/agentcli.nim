@@ -12,7 +12,7 @@ import ../providers/base
 when defined(posix): import ./interrupt
 import ../runtime/errors
 import std/rdstdin
-import ../controls
+import ../controls/declarations
 import ../core/config
 import ../core/runtime
 import ../core/execution

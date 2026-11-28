@@ -2,7 +2,8 @@
 import std/[os, json, options, strutils]
 import nimagent
 import smoke_provider
-import nimagent/[comparison, adaptation/editing]
+import nimagent/lab/comparison
+import nimagent/adaptation/editing
 import nimagent/workspace/[fingerprint, verification, types]
 
 when isMainModule:

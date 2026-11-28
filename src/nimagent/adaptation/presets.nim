@@ -1,10 +1,10 @@
 ## Optional suggestions driven by task and tested protocol facts, independent of vendor.
 import std/options
-import ../adaptation
-import ../normalization
+import ./behavior
+import ../normalization/normalizer
 import ../core/runtime
 import ../memory/session
-export adaptation
+export behavior
 
 type
   BehaviorPreset* = enum bpConversation, bpStructured, bpGuided

@@ -2,7 +2,7 @@
 ## The provider and repository below are consumer-owned deterministic fixtures.
 import std/[os, osproc, streams, strutils]
 import nimagent
-import nimagent/worktools
+import nimagent/tools/work_tools
 
 type
   EvidenceFixture = ref object of LLMProvider

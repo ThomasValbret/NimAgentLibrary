@@ -1,7 +1,7 @@
 ## A scripted fixture for the separate development task. Never uses a transport.
 import std/json
 import nimagent
-import nimagent/worktools
+import nimagent/tools/work_tools
 
 type SmokeProvider* = ref object of LLMProvider
   turn: int

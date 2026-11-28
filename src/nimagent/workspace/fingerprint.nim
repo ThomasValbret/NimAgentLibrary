@@ -792,6 +792,13 @@ proc parseUntrackedFromStatusZ(raw: string): seq[string] =
       inc i
   result.sort()
 
+proc requireWorktreeRoot*(path: string): string =
+  ## Resolve a top-level Git worktree, including a linked worktree.
+  result = expandFilename(path)
+  let top = runGit(result, ["rev-parse", "--show-toplevel"])
+  if top.launchFailed or top.timedOut or top.exitCode != 0 or top.output.strip != result:
+    raise newException(ValueError, "Project root must be the top of a Git working tree")
+
 proc resolveCanonicalGitCommonDir*(path: string): string =
   if not dirExists(path):
     return ""

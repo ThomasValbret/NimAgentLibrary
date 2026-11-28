@@ -41,7 +41,7 @@ Pour une dépendance locale, définir `NIMCODER_EXTRA_ROOT` à son chemin absolu
 | `NIMCODER_SHELL=confirm` | Attache `workShell`, avec confirmation par commande. Défaut `off`. Une confirmation nécessite un terminal. |
 | `NIMCODER_DELETE=confirm` | Attache la suppression avec confirmation. Par défaut, lecture, recherche, édition vérifiée, création et déplacement sont disponibles. Création et déplacement demandent confirmation. |
 
-Les réglages d'environnement appartiennent au lanceur. La CLI expose uniquement les contrôles de la politique de l'agent. L'hôte peut importer la composition `codingAgent` du consommateur et lui passer son fournisseur SDK, un stockage, les instructions, les permissions ainsi qu'un `ShellPolicy` facultatif. Pour une autre application, `nimagent/worktools` et `nimagent/shell` s'importent séparément.
+Les réglages d'environnement appartiennent au lanceur. La CLI expose uniquement les contrôles de la politique de l'agent. L'hôte peut importer la composition `codingAgent` du consommateur et lui passer son fournisseur SDK, un stockage, les instructions, les permissions ainsi qu'un `ShellPolicy` facultatif. Pour une autre application, `nimagent/tools/work_tools` et `nimagent/tools/shell` s'importent séparément.
 
 Les adaptateurs présents dans le binaire dépendent de ses imports et du profil Nim. Cet exemple lit ses variables d’environnement au démarrage, construit une connexion puis fixe sa politique pour la session. Un changement de modèle depuis le terminal exige une sélection prévue par cette politique.
 

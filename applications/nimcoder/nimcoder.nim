@@ -1,7 +1,11 @@
 ## Standalone terminal consumer. The SDK owns inference, dispatch and persistence.
 import std/[json, options, os, strutils]
+import nimagent/workspace/session_binding
 import nimagent
-import nimagent/[roles, shell, worktools, controls, session_controls, localgit, tool_controls, shell_controls]
+import nimagent/roles/profiles
+import nimagent/tools/[shell, work_tools]
+import nimagent/controls/[declarations, session_controls, tool_controls, shell_controls]
+import nimagent/workspace/localgit
 import nimagent/workspace/scopes
 import nimagent/context/practices
 import nimagent/skills/skill_manager

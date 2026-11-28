@@ -1,6 +1,6 @@
 ## The application owns the catalogue and its independent acceptance criterion.
 import nimagent
-import nimagent/adaptation
+import nimagent/adaptation/behavior
 
 llmTool "Look up a station by its unique catalogue name":
   proc station(name: string): string =

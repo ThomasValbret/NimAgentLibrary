@@ -1,6 +1,6 @@
 ## Optional process boundary for non-Nim callers, using the public SDK only.
 import std/[json, os, streams]
-import nimagent/confinement
+import nimagent/workspace/confinement
 
 proc allowed(obj: JsonNode, names: openArray[string]) =
   if obj.kind != JObject: raise newException(ValueError,"expected policy object")

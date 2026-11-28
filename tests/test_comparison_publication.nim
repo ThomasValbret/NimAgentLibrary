@@ -1,7 +1,8 @@
 ## A successful byte oracle does not authorize publishing an interrupted or unmetered run.
 import std/[json, os, strutils, tempfiles, unittest]
 import nimagent
-import nimagent/[comparison, worktools]
+import nimagent/lab/comparison
+import nimagent/tools/work_tools
 import nimagent/workspace/fingerprint
 
 type

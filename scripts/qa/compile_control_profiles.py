@@ -25,7 +25,7 @@ PROGRAMS = {
     "facade": ("import nimagent", ""),
     "cli": ("import nimagent\nimport nimagent/cli/agentcli",
             'doAssert (waitFor probe.runCliMain(@["--help"])) == 0'),
-    "worktools": ("import nimagent\nimport nimagent/worktools\nimport std/os", """
+    "worktools": ("import nimagent\nimport nimagent/tools/work_tools\nimport std/os", """
 probe.bindWorkTools(paramStr(1), modifiableFiles = @[], readableFiles = @["note"],
   readablePrefixes = @[])
 let read = waitFor probe.dispatchToolCall(

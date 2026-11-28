@@ -1,0 +1,407 @@
+## Optional Git candidate workspaces and create-only publication to an authorized ref.
+import std/[algorithm, json, os, sets, strtabs, strutils, tables, tempfiles]
+when defined(posix):
+  import std/posix
+  proc openAt(fd: cint, path: cstring, flags: cint): cint {.importc: "openat", header: "<fcntl.h>".}
+  var dirFlag {.importc: "O_DIRECTORY", header: "<fcntl.h>".}: cint
+  var noFollow {.importc: "O_NOFOLLOW", header: "<fcntl.h>".}: cint
+import ../core/procedure
+import ../runtime/journal
+import ../storage/backend
+import ./[fingerprint, types]
+
+type
+  CandidateWorkspace* = ref object
+    repo, root, base, objects, target, identity, repoIdentity: string
+    edits, additions, removals, requiredChecks: seq[string]
+  CandidateOracle* = proc(workspace: string): bool {.closure.}
+  CandidateVerification* = object
+    passed*: bool
+    revision*, reason*, eventId*: string
+  PublicationReceipt* = object
+    published*, reconciliationRequired*: bool
+    reason*, commit*, actionId*: string
+  CandidateSnapshot = object
+    tree: string
+    changes: JsonNode
+  GitEntry = tuple[mode, blob: string]
+
+const
+  MaxEntries = 8192
+  MaxFileBytes = 16 * 1024 * 1024
+  MaxTotalBytes = 128 * 1024 * 1024
+  PublicationPrefix = "refs/nimagent/candidates/"
+
+proc require(ok: bool, reason: string) =
+  if not ok: raise newException(ValueError, reason)
+
+proc git(dir: string, args: openArray[string], input = "", index = ""): string =
+  var env = newStringTable(modeCaseSensitive)
+  env["PATH"] = getEnv("PATH")
+  env["LC_ALL"] = "C"
+  env["GIT_CONFIG_NOSYSTEM"] = "1"
+  env["GIT_CONFIG_GLOBAL"] = "/dev/null"
+  env["GIT_TERMINAL_PROMPT"] = "0"
+  env["GIT_NO_REPLACE_OBJECTS"] = "1"
+  env["GIT_ALLOW_PROTOCOL"] = "file"
+  if index.len > 0: env["GIT_INDEX_FILE"] = index
+  let run = runSubprocessArgv("git", @["-c", "core.hooksPath=/dev/null",
+    "-c", "core.fsync=all", "-c", "user.name=NimAgent", "-c",
+    "user.email=candidate@localhost", "-C", dir] & @args, stdinData = input,
+    env = env, separateOutput = true, maxOutputBytes = 2 * 1024 * 1024)
+  if run.exitCode != 0 or run.launchFailed or run.timedOut or run.outputLimitExceeded:
+    raise newException(IOError, "Candidate Git operation failed: " & run.stderr.strip())
+  result = run.stdout
+
+proc validOid(id: string): bool =
+  id.len in [40, 64] and id.allCharsInSet({'a'..'f', '0'..'9'})
+
+proc checkPath(path: string) =
+  require(not hasUnsafeRepoRelSegments(path) and normalizeRepoRelPath(path) == path and
+    path.len < 4096 and '\t' notin path and '\\' notin path, "Unsupported repository path")
+  for part in path.split('/'):
+    require(part.len > 0 and part != "." and part.toLowerAscii != ".git",
+      "Unsupported path segment")
+
+proc repositoryIdentity(repo: string): string =
+  let common = git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"]).strip()
+  let dir = expandFilename(common)
+  result = dir & "|" & $getFileInfo(dir).id
+
+proc describe(repository, baseCommit, workspace: string, modifiableFiles, addableFiles,
+    removableFiles: seq[string], publishRef: string, requiredChecks: seq[string]): CandidateWorkspace =
+  require(validOid(baseCommit), "An exact Git commit ID is required")
+  let repo = expandFilename(repository)
+  let root = expandFilename(parentDir(absolutePath(workspace))) / lastPathPart(workspace)
+  require(not isSubpathOf(root, repo) and not isSubpathOf(repo, root),
+    "Candidate and destination must be independent directories")
+  if publishRef.len > 0:
+    require(publishRef.startsWith(PublicationPrefix), "Publication requires a candidate ref")
+    discard git(repo, ["check-ref-format", publishRef])
+  for path in modifiableFiles & addableFiles & removableFiles: checkPath(path)
+  let repoId = repositoryIdentity(repo)
+  let key = sha256Hex($(%*[repo, repoId, root, baseCommit, publishRef,
+    modifiableFiles, addableFiles, removableFiles, requiredChecks]))
+  result = CandidateWorkspace(repo: repo, root: root, base: baseCommit,
+    objects: root & ".candidate-objects", target: publishRef, identity: key,
+    edits: modifiableFiles, additions: addableFiles, removals: removableFiles,
+    requiredChecks: requiredChecks, repoIdentity: repoId)
+
+proc validateIdentity(c: CandidateWorkspace) =
+  require(c.repoIdentity == repositoryIdentity(c.repo), "Destination repository identity changed")
+  require(readFile(c.objects / "nimagent-candidate-id") == c.identity,
+    "Candidate identity or host policy changed")
+
+proc checkJournalOwner(c: CandidateWorkspace, j: ExecutionJournal, claim: bool) =
+  # Bind once even if a restarted host accidentally opens an unrelated session.
+  # The immutable metadata ref records ownership; action state lives in the journal.
+  const ownerRef = "refs/nimagent/session-owner"
+  var scope = j.sessionId
+  if j.storage != nil and j.storage of FileStorageBackend:
+    let directory = expandFilename(FileStorageBackend(j.storage).sessionDir)
+    scope.add("\0" & directory & "\0" & $getFileInfo(directory).id)
+  let owner = git(c.objects, ["hash-object", "-w", "--stdin"], sha256Hex(scope)).strip()
+  if claim and git(c.objects, ["for-each-ref", "--format=%(objectname)", ownerRef]).strip().len == 0:
+    try:
+      discard git(c.objects, ["update-ref", "--no-deref", ownerRef, owner, repeat('0', owner.len)])
+    except IOError:
+      discard  # A concurrent claimant may have established the same owner.
+  require(git(c.objects, ["for-each-ref", "--format=%(objectname)", ownerRef]).strip() == owner,
+    "The candidate is bound to another execution journal")
+
+proc workspace*(candidate: CandidateWorkspace): string = candidate.root
+proc baseCommit*(candidate: CandidateWorkspace): string = candidate.base
+
+proc baseTree(c: CandidateWorkspace): Table[string, GitEntry] =
+  let listing = git(c.objects, ["ls-tree", "-rz", c.base])
+  for item in listing.split('\0'):
+    if item.len == 0: continue
+    let fields = item.split('\t', maxsplit = 1)
+    require(fields.len == 2, "Invalid Git tree")
+    let header = fields[0].split(' ')
+    checkPath(fields[1])
+    require(header.len == 3 and header[0] in ["100644", "100755"] and
+      header[1] == "blob" and validOid(header[2]), "Unsupported Git entry: " & fields[1])
+    result[fields[1]] = (header[0], header[2])
+    require(result.len <= MaxEntries, "Candidate file count exceeded")
+
+proc readBounded(root, rel: string, maxBytes: int): tuple[data, mode: string] =
+  var file: File
+  when defined(posix):
+    # Resolve each component relative to a directory descriptor and refuse links.
+    let flags = O_RDONLY or O_CLOEXEC or noFollow
+    var dir = posix.open(root.cstring, flags or dirFlag)
+    require(dir >= 0, "Cannot open candidate directory")
+    var fd: cint
+    try:
+      let parts = rel.split('/')
+      for i in 0 ..< parts.high:
+        let next = openAt(dir, parts[i].cstring, flags or dirFlag)
+        require(next >= 0, "Unsafe ancestor of " & rel)
+        discard posix.close(dir)
+        dir = next
+      fd = openAt(dir, parts[^1].cstring, flags or O_NONBLOCK)
+    finally:
+      discard posix.close(dir)
+    require(fd >= 0, "Cannot open candidate file: " & rel)
+    if not open(file, FileHandle(fd), fmRead):
+      discard posix.close(fd)
+      raise newException(IOError, "Cannot read candidate file")
+    var stat: Stat
+    if fstat(fd, stat) != 0 or not S_ISREG(stat.st_mode) or (stat.st_mode and 0o7000) != 0:
+      close(file)
+      raise newException(ValueError, "Special file or mode: " & rel)
+  else:
+    let path = root / rel
+    if symlinkExists(path) or not open(file, path): raise newException(IOError, "Unsafe file: " & rel)
+  defer: close(file)
+  let info = getFileInfo(file)
+  require(info.kind == pcFile and not info.isSpecial and info.linkCount == 1,
+    "Only independent regular files may be published: " & rel)
+  require(info.size in 0'i64 .. int64(maxBytes), "Candidate byte limit exceeded")
+  result.mode = if (info.permissions * {fpUserExec, fpGroupExec, fpOthersExec}).len > 0:
+      "100755" else: "100644"
+  result.data = newString(info.size.int)
+  if result.data.len > 0:
+    require(file.readBuffer(addr result.data[0], result.data.len) == result.data.len,
+      "File shrank during snapshot: " & rel)
+  var extra: char
+  require(file.readBuffer(addr extra, 1) == 0, "File grew during snapshot: " & rel)
+
+proc snapshot(c: CandidateWorkspace, root: string, projectInto = ""): CandidateSnapshot =
+  ## Assemble Git objects from actual disk bytes, without using the candidate index,
+  ## clean/smudge filters, .gitignore or executable configuration from the checkout.
+  let original = c.baseTree()
+  var actual = initOrderedTable[string, GitEntry]()
+  var visited, total = 0
+  var pending = @[""]
+  require(dirExists(root) and not symlinkExists(root), "Candidate directory unavailable")
+  while pending.len > 0:
+    let parent = pending.pop()
+    var entriesInDirectory = 0
+    for kind, path in walkDir(root / parent, relative = true, checkDir = true):
+      if parent == "" and path == ".git": continue
+      inc entriesInDirectory
+      let rel = if parent == "": path else: parent & "/" & path
+      checkPath(rel)
+      inc visited
+      require(visited <= MaxEntries, "Candidate entry count exceeded")
+      case kind
+      of pcDir:
+        if projectInto.len > 0:
+          let projected = projectInto / rel
+          createDir(projected)
+          setFilePermissions(projected, {fpUserRead, fpUserWrite, fpUserExec, fpGroupRead,
+            fpGroupExec, fpOthersRead, fpOthersExec})
+        pending.add(rel)
+      of pcFile:
+        let (bytes, mode) = readBounded(root, rel, min(MaxFileBytes, MaxTotalBytes - total))
+        if rel in original:
+          require(mode == original[rel].mode, "Git mode changed: " & rel)
+        else:
+          require(rel in c.additions and mode == "100644", "Addition outside mandate: " & rel)
+        total += bytes.len
+        if projectInto.len > 0:
+          let destination = projectInto / rel
+          createDir(destination.parentDir)
+          writeFile(destination, bytes)
+          var permissions = {fpUserRead, fpUserWrite, fpGroupRead, fpOthersRead}
+          if mode == "100755": permissions = permissions + {fpUserExec, fpGroupExec, fpOthersExec}
+          setFilePermissions(destination, permissions)
+        let blob = git(c.objects, ["hash-object", "--no-filters", "-w", "--stdin"], bytes).strip()
+        require(validOid(blob), "Git returned an invalid blob ID")
+        if rel in original and blob != original[rel].blob:
+          require(rel in c.edits, "Modification outside mandate: " & rel)
+        actual[rel] = (mode, blob)
+      else:
+        require(false, "Symbolic links are outside the candidate profile: " & rel)
+    require(parent == "" or entriesInDirectory > 0, "Empty directory outside Git tree: " & parent)
+  var paths = initHashSet[string]()
+  for path in original.keys: paths.incl(path)
+  for path in actual.keys: paths.incl(path)
+  var sorted: seq[string]
+  for path in paths: sorted.add(path)
+  sorted.sort()
+  result.changes = newJArray()
+  var records = ""
+  for path in sorted:
+    let oldEntry = original.getOrDefault(path)
+    let newEntry = actual.getOrDefault(path)
+    if newEntry.mode.len == 0:
+      require(path in c.removals, "Removal outside mandate: " & path)
+    else:
+      records.add(newEntry.mode & " " & newEntry.blob & "\t" & path & '\0')
+    if oldEntry != newEntry:
+      result.changes.add(%*{"path":path, "oldMode":oldEntry.mode, "newMode":newEntry.mode,
+        "oldBlob":oldEntry.blob, "newBlob":newEntry.blob})
+  let scratch = createTempDir("index-", "", c.objects)
+  try:
+    let index = scratch / "index"
+    discard git(c.objects, ["read-tree", "--empty"], index = index)
+    if records.len > 0:
+      discard git(c.objects, ["update-index", "-z", "--index-info"], records, index)
+    result.tree = git(c.objects, ["write-tree"], index = index).strip()
+    require(validOid(result.tree), "Git returned an invalid tree")
+  finally:
+    removeDir(scratch)
+
+proc prepareCandidate*(repository, baseCommit, workspace: string, modifiableFiles: seq[string],
+    addableFiles: seq[string] = @[], removableFiles: seq[string] = @[],
+    publishRef = "", requiredChecks: seq[string] = @[]): CandidateWorkspace =
+  result = describe(repository, baseCommit, workspace, modifiableFiles, addableFiles,
+    removableFiles, publishRef, requiredChecks)
+  let c = result
+  require(not (fileExists(c.root) or dirExists(c.root) or symlinkExists(c.root) or
+    fileExists(c.objects) or dirExists(c.objects) or symlinkExists(c.objects)),
+    "Candidate paths must be new")
+  require(git(c.repo, ["rev-parse", "--verify", baseCommit & "^{commit}"]).strip() == baseCommit,
+    "Candidate base is unavailable")
+  discard git(c.root.parentDir, ["clone", "--quiet", "--bare", "--no-local",
+    "--", c.repo, c.objects])
+  writeFile(c.objects / "nimagent-candidate-id", c.identity)
+  discard c.baseTree()
+  discard git(c.root.parentDir, ["clone", "--quiet", "--local", "--no-hardlinks",
+    "--no-checkout", "--", c.objects, c.root])
+  discard git(c.root, ["checkout", "--quiet", "--detach", c.base])
+  require(c.snapshot(c.root).tree == git(c.objects, ["rev-parse", c.base & "^{tree}"]).strip(),
+    "Initial candidate differs from its base")
+
+proc reopenCandidate*(repository, baseCommit, workspace: string, modifiableFiles: seq[string],
+    addableFiles: seq[string] = @[], removableFiles: seq[string] = @[],
+    publishRef = "", requiredChecks: seq[string] = @[]): CandidateWorkspace =
+  result = describe(repository, baseCommit, workspace, modifiableFiles, addableFiles,
+    removableFiles, publishRef, requiredChecks)
+  require(dirExists(result.objects) and dirExists(result.root), "Candidate state unavailable")
+  result.validateIdentity()
+
+proc verifyCandidate*(c: CandidateWorkspace, journal: ExecutionJournal, name: string,
+    verify: CandidateOracle): CandidateVerification =
+  require(journal != nil and name.strip().len > 0 and verify != nil, "Named verifier required")
+  var manifest = newJArray()
+  try:
+    c.validateIdentity()
+    c.checkJournalOwner(journal, claim = true)
+    # Materialize the exact inputs once. A verifier cannot observe a transient
+    # concurrent mutation followed by restoration in the writable candidate.
+    let verificationDir = createTempDir("verification-", "", c.objects.parentDir)
+    defer: removeDir(verificationDir)
+    let projection = verificationDir / "workspace"
+    discard git(verificationDir, ["clone", "--quiet", "--local", "--no-hardlinks",
+      "--no-checkout", "--", c.objects, projection])
+    discard git(projection, ["update-ref", "--no-deref", "HEAD", c.base])
+    discard git(projection, ["read-tree", c.base])
+    setFilePermissions(projection, {fpUserRead, fpUserWrite, fpUserExec, fpGroupRead,
+      fpGroupExec, fpOthersRead, fpOthersExec})
+    let before = c.snapshot(c.root, projection)
+    result.revision = before.tree
+    manifest = before.changes
+    if not verify(projection):
+      result.reason = "Verifier rejected the candidate"
+    elif c.snapshot(projection).tree != before.tree or c.snapshot(c.root).tree != before.tree:
+      result.reason = "Candidate changed during verification"
+    else:
+      result.passed = true
+  except CatchableError as error:
+    result.reason = error.msg
+  let event = journal.emitEvent(jekStepVerified, message = "candidate verification",
+    attributes = %*{"candidate":c.identity, "base":c.base, "name":name,
+      "tree":result.revision, "passed":result.passed, "reason":result.reason, "changes":manifest})
+  result.eventId = event.eventId
+
+proc publicationAction(c: CandidateWorkspace): string =
+  "publish_" & c.identity
+
+proc observedCommit(c: CandidateWorkspace): string =
+  for row in git(c.repo, ["for-each-ref", "--format=%(refname) %(objectname)", c.target]).splitLines():
+    let fields = row.split(' ')
+    if fields.len == 2 and fields[0] == c.target: return fields[1]
+
+proc previousPublication(c: CandidateWorkspace, journal: ExecutionJournal): PublicationReceipt =
+  c.validateIdentity()
+  c.checkJournalOwner(journal, claim = false)
+  result.actionId = c.publicationAction()
+  for ev in journal.events:
+    if ev.sessionId != journal.sessionId or ev.actionId != result.actionId: continue
+    case ev.kind
+    of jekToolStarted:
+      result.commit = ev.attributes{"commit"}.getStr()
+      result.reconciliationRequired = true
+      result.reason = "Unresolved publication intent"
+    of jekToolCompleted, jekActionReconciled:
+      result.published = true
+      result.reconciliationRequired = false
+      result.reason = "Previously published"
+    else: discard
+  if result.reconciliationRequired and validOid(result.commit) and c.observedCommit() == result.commit:
+    journal.markActionReconciled(result.actionId, "Destination ref matches journalled commit")
+    result.reconciliationRequired = false
+    result.published = true
+    result.reason = "Publication confirmed by destination ref"
+
+proc recoverPublication*(c: CandidateWorkspace, journal: ExecutionJournal): PublicationReceipt =
+  ## Read the destination to settle a durable intent. Never mutates a Git ref.
+  require(journal != nil and c.target.len > 0, "Candidate destination and journal required")
+  result = previousPublication(c, journal)
+
+proc publishCandidate*(c: CandidateWorkspace, journal: ExecutionJournal,
+    proof: CandidateVerification): PublicationReceipt =
+  ## The sole external effect is a create-only Git ref transaction. Objects may
+  ## be transferred before the transaction and remain unreachable on failure.
+  if journal == nil or journal.storage == nil or not journal.storage.isDurable or
+      journal.storage.syncPolicy != sspFsync or journal.storage.closed:
+    return PublicationReceipt(reason: "Publication requires an open fsync-backed execution journal")
+  if c.target.len == 0:
+    return PublicationReceipt(reason: "No publication destination authorized")
+  var intent = false
+  try:
+    result = previousPublication(c, journal)
+    if result.published or result.reconciliationRequired: return
+    var checks = initTable[string, JournalEvent]()
+    var latest: JournalEvent
+    for ev in journal.events:
+      if ev.sessionId == journal.sessionId and ev.kind == jekStepVerified and
+          ev.attributes{"candidate"}.getStr == c.identity:
+        latest = ev
+        checks[ev.attributes{"name"}.getStr] = ev
+    for name in c.requiredChecks:
+      require(name in checks and checks[name].attributes{"passed"}.getBool() and
+        checks[name].attributes{"tree"}.getStr() == proof.revision, "Missing successful check: " & name)
+    require(proof.passed and proof.eventId.len > 0 and latest.eventId == proof.eventId and
+      latest.attributes{"passed"}.getBool() and latest.attributes{"tree"}.getStr() == proof.revision,
+      "Current successful verification from this candidate and session required")
+    let snapshot = c.snapshot(c.root)
+    require(snapshot.tree == proof.revision, "Candidate changed since verification")
+    require(snapshot.changes.len > 0, "Empty publication")
+    require(c.observedCommit().len == 0, "Destination ref already exists")
+    require(git(c.repo, ["rev-parse", "--verify", "HEAD^{commit}"]).strip() == c.base,
+      "Destination base changed")
+    let message = "NimAgent candidate " & c.identity & "\nverification " & proof.eventId &
+      "\nsession " & journal.sessionId & "\n"
+    result.commit = git(c.objects, ["commit-tree", snapshot.tree, "-p", c.base], message).strip()
+    require(validOid(result.commit), "Invalid candidate commit")
+    discard git(c.repo, ["fetch", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance",
+      "--", c.objects, result.commit])
+    require(git(c.repo, ["rev-parse", result.commit & "^{tree}"]).strip() == snapshot.tree,
+      "Transferred tree differs")
+    result.actionId = c.publicationAction()
+    let attrs = %*{"toolName":"candidatePublication", "candidate":c.identity,
+      "base":c.base, "target":c.target, "commit":result.commit, "tree":snapshot.tree,
+      "verification":proof.eventId}
+    intent = true
+    journal.emitEvent(jekToolStarted, actionId = result.actionId,
+      message = "Publish verified candidate", attributes = attrs)
+    discard git(c.repo, ["update-ref", "--stdin"],
+      "start\nverify HEAD " & c.base & "\noption no-deref\ncreate " & c.target & " " & result.commit &
+      "\nprepare\ncommit\n")
+    require(c.observedCommit() == result.commit, "Destination ref differs after transaction")
+    journal.emitEvent(jekToolCompleted, actionId = result.actionId,
+      message = "Candidate ref created", attributes = attrs)
+    result.published = true
+    result.reason = "Published"
+  except CatchableError as error:
+    result.reconciliationRequired = intent
+    result.reason = error.msg
+    if not intent:
+      journal.emitEvent(jekPolicyDecision, message = "Candidate publication refused",
+        attributes = %*{"candidate":c.identity, "target":c.target, "verification":proof.eventId,
+          "reason":result.reason})

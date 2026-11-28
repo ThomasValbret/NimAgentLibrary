@@ -7,7 +7,7 @@
 ## prefixes only; other secrets may remain) before append; file mode 0600.
 import std/[os, options, strutils]
 import nimagent
-import nimagent/worktools
+import nimagent/tools/work_tools
 when defined(usageFixture): import ./usage_fixture
 else: import ./journey_api_provider
 import ./repair_stop_report

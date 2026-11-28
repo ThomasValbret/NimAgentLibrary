@@ -1,7 +1,9 @@
 ## Installed consumer. Invoke write then reopen in separate processes on one Git fixture.
 import std/[asyncdispatch, json, options, os, strutils]
 import nimagent
-import nimagent/[adaptation/editing, composition, normalization]
+import nimagent/adaptation/editing
+import nimagent/context/presentation
+import nimagent/normalization/normalizer
 
 const
   instruction = "Use the revision returned by workRead."

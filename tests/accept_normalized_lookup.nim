@@ -22,7 +22,7 @@ doAssert agent.runSync("Convert two hours").text == "120"
 doAssert p.turns == 2
 
 # Replacing an envelope by id changes only that rule and its audit version.
-import nimagent/normalization
+import nimagent/normalization/normalizer
 let shape = %*{"type":"object","properties":{"hours":{"type":"integer"}},"required":["hours"]}
 var rules = defaultNormalization()
 proc checkRule(tag, version: string, accepted: bool) =

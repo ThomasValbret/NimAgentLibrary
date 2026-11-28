@@ -1,7 +1,7 @@
 ## Tests for configuration
 
 import std/[unittest, os, strutils]
-import nimagent/config
+import nimagent/core/config
 
 suite "Configuration":
   test "getApiKey from environment":

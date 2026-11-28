@@ -1,7 +1,7 @@
 ## One Linux measurement per process. scripts/qa/native_edit_bench.py prepares fresh fixtures.
 import std/[json, os, strutils, monotimes, times, posix]
 import nimagent
-import nimagent/worktools
+import nimagent/tools/work_tools
 import nimagent/workspace/fingerprint
 
 proc call(agent: Agent, name: string, args: JsonNode): JsonNode =

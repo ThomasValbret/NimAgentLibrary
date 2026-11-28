@@ -3,6 +3,7 @@
 
 import std/[unittest, asyncdispatch, json, options, os, osproc, streams, strutils, tables]
 import ../src/nimagent
+import ../examples/procedures/service_diagnostic
 
 type
   ScriptedTaskProvider = ref object of LLMProvider

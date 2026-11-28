@@ -27,7 +27,7 @@ for name in programs:
     imports = [Path(p) for p in re.findall(r"import: (.+?\.nim) \[Processing\]", (out / (name+".log")).read_text())]
     modules = {str(p.relative_to(pkg)) for p in imports if p.is_relative_to(pkg)}
     assert modules and not any(p.is_relative_to(repo) for p in imports)
-    assert not {"nimagent/localgit.nim", "nimagent/shell.nim", "nimagent/memory/vector_memory.nim"} & modules
+    assert not {"nimagent/workspace/localgit.nim", "nimagent/tools/shell.nim", "nimagent/memory/vector_memory.nim"} & modules
     assert ("nimagent/cli/agentcli.nim" in modules) == (name == "metronome")
     assert ("nimagent/providers/openai_compatible.nim" in modules) == (name == "metronome")
     assert not any(p.name == "pick_operations.nim" for p in imports if name != "pick_operations")

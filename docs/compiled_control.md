@@ -55,7 +55,7 @@ Hors terminal, `nimagent/runtime/session_history` expose le même itérateur `se
 
 ## Rôles de l’exécutable
 
-Le constructeur importe `nimagent/roles` pour attacher un ou plusieurs `RoleProfile`. Un profil peut être une constante compilée ou une valeur choisie au lancement. Dans les deux cas, les instructions fixes sont définies par l’hôte. La politique du canal et les droits du rôle doivent tous deux autoriser le changement.
+Le constructeur importe `nimagent/roles/profiles` pour attacher un ou plusieurs `RoleProfile`. Un profil peut être une constante compilée ou une valeur choisie au lancement. Dans les deux cas, les instructions fixes sont définies par l’hôte. La politique du canal et les droits du rôle doivent tous deux autoriser le changement.
 
 ```nim
 let cfg = AgentConfig(control: some(ControlPolicy(
@@ -77,12 +77,12 @@ Les changements se font entre runs sur une session réconciliée. Ils gardent la
 
 ## Déclarer un contrôle
 
-Le constructeur place ses déclarations dans `ControlPolicy.commands`. Les canaux effectifs sont l’intersection de ceux de la déclaration et de la politique. `nimagent/controls` fonctionne avec une application embarquée. Importer `nimagent/cli/agentcli` ajoute la projection terminal. Aucun outil n’est enregistré par une déclaration.
+Le constructeur place ses déclarations dans `ControlPolicy.commands`. Les canaux effectifs sont l’intersection de ceux de la déclaration et de la politique. `nimagent/controls/declarations` fonctionne avec une application embarquée. Importer `nimagent/cli/agentcli` ajoute la projection terminal. Aucun outil n’est enregistré par une déclaration.
 
 ```nim
 import std/options
 import nimagent
-import nimagent/controls
+import nimagent/controls/declarations
 
 type Detail = enum bref, complet
 let modes = {cmEmbedded, cmArguments}

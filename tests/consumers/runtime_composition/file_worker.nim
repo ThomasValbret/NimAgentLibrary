@@ -1,8 +1,8 @@
 ## Consommateur 2 — travail sur fichiers avec composition, observation et budgets.
 import std/[asyncdispatch, json, os, osproc, strutils, sequtils, tables]
 import nimagent
-import nimagent/worktools
-import nimagent/composition
+import nimagent/tools/work_tools
+import nimagent/context/presentation
 
 type Scripted = ref object of LLMProvider
   i: int

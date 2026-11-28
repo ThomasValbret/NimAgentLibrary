@@ -1,7 +1,7 @@
 # Optional behavior policy
 
 Existing `import nimagent` and `newAgent()` retain their defaults. Import
-`nimagent/adaptation` to bind behavior to the existing non-streaming ReAct path.
+`nimagent/adaptation/behavior` to bind behavior to the existing non-streaming ReAct path.
 A model identity includes the adapter, opaque endpoint/model selection ID,
 snapshot, protocol, inference engine, quantization, adapter settings digest and
 optional host configuration fingerprint. Supplying a profile never queries the
@@ -10,7 +10,7 @@ are separate. Different tool-calling protocols require distinct qualifications.
 
 ```nim
 import nimagent
-import nimagent/adaptation
+import nimagent/adaptation/behavior
 
 proc configureLookup(agent: Agent) =
   let task = TaskProfile(domain: "research", relevantTools: @["lookup"],

@@ -221,7 +221,7 @@ proc createCodeZeroNimFixture*(
   let baseCommit = headRes.output.strip().toLowerAscii()
 
   let nimBin = resolveNimBinary()
-  let mandate = CodeZeroMandate(
+  let mandate = WorkspaceMandate(
     mandateId: "mandate_quota_fix_v0",
     repoPath: repoDir,
     baseCommit: baseCommit,

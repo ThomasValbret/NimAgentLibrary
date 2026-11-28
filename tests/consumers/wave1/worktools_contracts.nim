@@ -1,7 +1,7 @@
 ## External consumer: reusable tools, shared dispatch, real local argv processes.
 import std/[os, osproc, streams, strutils]
 import nimagent
-import nimagent/worktools
+import nimagent/tools/work_tools
 
 proc setup(): tuple[root, repo, state: string] =
   result.root = getTempDir() / ("wave1_Q_work_" & $getCurrentProcessId())

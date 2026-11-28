@@ -1,6 +1,7 @@
 import std/[json, options, sequtils, strutils, unittest]
 import nimagent
-import nimagent/[context, roles]
+import nimagent/context
+import nimagent/roles/profiles
 import nimagent/context/[contributors, agent_binding]
 
 type Capture = ref object of LLMProvider

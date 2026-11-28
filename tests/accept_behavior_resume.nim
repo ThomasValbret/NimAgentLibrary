@@ -1,7 +1,7 @@
 ## Invoke successively with 'start DIR' and 'resume DIR' in separate processes.
 import std/[os, json, asyncdispatch]
 import nimagent
-import nimagent/adaptation
+import nimagent/adaptation/behavior
 
 type TextFixture = ref object of LLMProvider
   sends: int

@@ -1,7 +1,8 @@
 ## Prepare two OpenAI configurations without credentials or inference.
 import std/[os, json]
 import nimagent
-import nimagent/[comparison, worktools]
+import nimagent/lab/comparison
+import nimagent/tools/work_tools
 
 when isMainModule:
   if paramCount() != 5: quit("Usage: prepare_comparison REPO FILE OBJECTIVE MODEL OUTPUT_DIR", 64)

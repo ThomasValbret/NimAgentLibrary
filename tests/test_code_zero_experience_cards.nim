@@ -74,7 +74,7 @@ method generate*(
 
 proc freshCloneVerified(
   repoPath, baseCommit, runDir, probeRoot: string,
-  mandate: CodeZeroMandate,
+  mandate: WorkspaceMandate,
   rep: CodeZeroDeliveryReport
 ): bool =
   if dirExists(probeRoot): removeDir(probeRoot)

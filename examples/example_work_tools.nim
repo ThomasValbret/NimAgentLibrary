@@ -2,7 +2,7 @@
 ## Reads only; no model call, command launch or edit is performed by this example.
 import std/os
 import nimagent
-import nimagent/worktools
+import nimagent/tools/work_tools
 
 let root = if paramCount() > 0: paramStr(1) else: getCurrentDir()
 let session = newSession()
