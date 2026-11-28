@@ -1,0 +1,1087 @@
+[
+  {
+    "name": "docs/qa-client-audit",
+    "tip": "3907b0533a396064b7bf504220a1eda6ca637a14",
+    "base": "3907b0533a396064b7bf504220a1eda6ca637a14",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": true,
+    "prs": [],
+    "worktree": null
+  },
+  {
+    "name": "docs/v3r1-final-receipt",
+    "tip": "3c1abe172c9a8fc70e63a480b17063cd8ef23d33",
+    "base": "4703a83546a5a96b0a79964c393c94292a21ab04",
+    "own": [
+      "3c1abe172c9a8fc70e63a480b17063cd8ef23d33"
+    ],
+    "files_since_merge_base": [
+      "docs/qa/v3r1_delivery.md"
+    ],
+    "local": true,
+    "remote": true,
+    "prs": [
+      16
+    ],
+    "worktree": "/tmp/nimagent-v3r1-20261118/receipt"
+  },
+  {
+    "name": "feat/a1-goal-resume-ci",
+    "tip": "4f448eb625e4ee6fa49afe6a12559a8fce02fc8f",
+    "base": "4f448eb625e4ee6fa49afe6a12559a8fce02fc8f",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": false,
+    "prs": [
+      20
+    ],
+    "worktree": "/tmp/nimagent-a1-followup"
+  },
+  {
+    "name": "feat/a1-goal-resume-ci",
+    "tip": "41d3e0420a3710eace0363593c4f753e6592ddbe",
+    "base": "41d3e0420a3710eace0363593c4f753e6592ddbe",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": false,
+    "remote": true,
+    "prs": [
+      20
+    ],
+    "worktree": null
+  },
+  {
+    "name": "feat/a2-editing",
+    "tip": "8a31cd0441d1d66c178150107cc75737818f8c0f",
+    "base": "8a31cd0441d1d66c178150107cc75737818f8c0f",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": false,
+    "prs": [
+      22
+    ],
+    "worktree": "/tmp/nimagent-a2-editing"
+  },
+  {
+    "name": "feat/a2-editing",
+    "tip": "5bda68cb437a971ffff0976a8a06c4e0022ad281",
+    "base": "5bda68cb437a971ffff0976a8a06c4e0022ad281",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": false,
+    "remote": true,
+    "prs": [
+      22
+    ],
+    "worktree": null
+  },
+  {
+    "name": "feat/ab-campaign-preflight",
+    "tip": "f704bd717c63483a0b21f3b74de4bb0d8ced1928",
+    "base": "f704bd717c63483a0b21f3b74de4bb0d8ced1928",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": false,
+    "remote": true,
+    "prs": [
+      25
+    ],
+    "worktree": null
+  },
+  {
+    "name": "feat/autonomy-goals-v0",
+    "tip": "02997d172313b85046ab7857a015e73d8e854d42",
+    "base": "02997d172313b85046ab7857a015e73d8e854d42",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": true,
+    "prs": [
+      19
+    ],
+    "worktree": "/tmp/nimagent-a1-20261119/W"
+  },
+  {
+    "name": "feat/b3-message-composition",
+    "tip": "4ae36d29659078ff4970c3989ec7ca2a2ed7dc6a",
+    "base": "4ae36d29659078ff4970c3989ec7ca2a2ed7dc6a",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": false,
+    "remote": true,
+    "prs": [
+      31
+    ],
+    "worktree": null
+  },
+  {
+    "name": "feat/code-zero-compatible-provider",
+    "tip": "50d3450977330f69621d0f9b03d589287f831b10",
+    "base": "50d3450977330f69621d0f9b03d589287f831b10",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": false,
+    "prs": [
+      4
+    ],
+    "worktree": null
+  },
+  {
+    "name": "feat/code-zero-compatible-provider",
+    "tip": "1aff804d19ee6061f70b31253c99c8debdc3803f",
+    "base": "76be4e0537c95eb26968581e51f637b38bccc8c2",
+    "own": [
+      "1aff804d19ee6061f70b31253c99c8debdc3803f",
+      "1d145b7d85e7786d54074cb659bca9b4e4a8a6fc",
+      "7d3641664b5fc773f9976317cc73f28e13eed347",
+      "9ba7af03ac80e8e9af1d72d9d2097367f2092401"
+    ],
+    "files_since_merge_base": [
+      "examples/code_zero_cli.nim",
+      "nimagent.nimble",
+      "src/nimagent/codezero.nim",
+      "src/nimagent/codezero/agent_app.nim",
+      "src/nimagent/codezero/costs_recipe.nim",
+      "src/nimagent/codezero/fingerprint.nim",
+      "src/nimagent/core/config.nim",
+      "src/nimagent/messages.nim",
+      "src/nimagent/providers/base.nim",
+      "src/nimagent/providers/openai_compatible.nim",
+      "src/nimagent/runtime/chiasme_costs.nim",
+      "src/nimagent/runtime/chiasme_costs_http.nim",
+      "tests/test_chiasme_costs.nim",
+      "tests/test_code_zero_openai_compatible.nim"
+    ],
+    "local": false,
+    "remote": true,
+    "prs": [
+      4
+    ],
+    "worktree": null
+  },
+  {
+    "name": "feat/context-selection-lab",
+    "tip": "a102bc0312b335dbf7be1a7cb7c2822420dfd1e5",
+    "base": "3b0a7d92289bd84982c1dd804e8ee8358c6ea437",
+    "own": [
+      "a102bc0312b335dbf7be1a7cb7c2822420dfd1e5",
+      "dd99c12a8c8228f57a1b8d794e7cdf354721f60e",
+      "6123b2b015b2019f13d584cef5b4268e3a9e621f",
+      "5def40a58341ba468318f3e6457f331c8718be34"
+    ],
+    "files_since_merge_base": [
+      "docs/context_selection.md",
+      "examples/context_selection_lab.nim",
+      "examples/nimred_state_lab.nim",
+      "nimagent.nimble",
+      "src/nimagent/codezero/agent_app.nim",
+      "src/nimagent/codezero/campaign_fixtures.nim",
+      "src/nimagent/codezero/types.nim",
+      "src/nimagent/context/experience.nim",
+      "src/nimagent/context/passages.nim",
+      "src/nimagent/context/relations.nim",
+      "src/nimagent/context/task_assembler.nim",
+      "src/nimagent/deep/agent_app.nim",
+      "src/nimagent/deep/types.nim",
+      "src/nimagent/lab/context_lab.nim",
+      "src/nimagent/lab/scenarios_codezero.nim",
+      "src/nimagent/lab/scenarios_deep.nim",
+      "src/nimagent/lab/scenarios_deep_mission.nim",
+      "src/nimagent/lab/scenarios_nimred.nim",
+      "src/nimagent/lab/scenarios_refresh.nim",
+      "src/nimagent/nimred_lab.nim",
+      "tests/test_context_selection_lab.nim"
+    ],
+    "local": false,
+    "remote": true,
+    "prs": [],
+    "worktree": null
+  },
+  {
+    "name": "feat/evidence-guided-adaptation",
+    "tip": "a94a43e1b684f5487850748623864df368c9d0ed",
+    "base": "a94a43e1b684f5487850748623864df368c9d0ed",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": false,
+    "remote": true,
+    "prs": [
+      29
+    ],
+    "worktree": null
+  },
+  {
+    "name": "feat/integrated-editing-pilot",
+    "tip": "c17dad675e459a5dd3896f91d1580634beba4ea3",
+    "base": "c17dad675e459a5dd3896f91d1580634beba4ea3",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": false,
+    "remote": true,
+    "prs": [
+      26
+    ],
+    "worktree": null
+  },
+  {
+    "name": "feat/observation-corrections",
+    "tip": "d07843c65f05e5360bebdc86a84385f75a291679",
+    "base": "d07843c65f05e5360bebdc86a84385f75a291679",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": false,
+    "remote": true,
+    "prs": [
+      30
+    ],
+    "worktree": null
+  },
+  {
+    "name": "feat/pilot-rolling-budget",
+    "tip": "24887b4d31fa5a42cebc5dafeda0e389830a980b",
+    "base": "24887b4d31fa5a42cebc5dafeda0e389830a980b",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": false,
+    "remote": true,
+    "prs": [
+      27
+    ],
+    "worktree": null
+  },
+  {
+    "name": "feat/run-result",
+    "tip": "0b13ace6e756e0b2cd32e8166f08137a7142a719",
+    "base": "0b13ace6e756e0b2cd32e8166f08137a7142a719",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": false,
+    "prs": [],
+    "worktree": null
+  },
+  {
+    "name": "feat/runtime-composition-events",
+    "tip": "42f585514d6d48d7f0bbdd8f37feeb9cf4164fbe",
+    "base": "42f585514d6d48d7f0bbdd8f37feeb9cf4164fbe",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": true,
+    "prs": [
+      37
+    ],
+    "worktree": "/tmp/nimagent-runtime-composition"
+  },
+  {
+    "name": "feat/sdk-coherent-runtime",
+    "tip": "9d06c48dc12ee21634af6110eb1504d9b26d1c3f",
+    "base": "9d06c48dc12ee21634af6110eb1504d9b26d1c3f",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": true,
+    "prs": [
+      8
+    ],
+    "worktree": null
+  },
+  {
+    "name": "feat/sdk-simple-api",
+    "tip": "434e9c9736609ab865930eb9e2e92bf24f72fed5",
+    "base": "434e9c9736609ab865930eb9e2e92bf24f72fed5",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": true,
+    "prs": [
+      5
+    ],
+    "worktree": null
+  },
+  {
+    "name": "feat/sdk-tool-async-meta",
+    "tip": "de886e394684e2f4d2d229f19712e0048504dd05",
+    "base": "de886e394684e2f4d2d229f19712e0048504dd05",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": true,
+    "prs": [
+      6
+    ],
+    "worktree": null
+  },
+  {
+    "name": "feat/ten-edit-campaign",
+    "tip": "7f697025fa2a1d4211f68031e262c4f9baf57ca4",
+    "base": "7f697025fa2a1d4211f68031e262c4f9baf57ca4",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": false,
+    "remote": true,
+    "prs": [
+      28
+    ],
+    "worktree": null
+  },
+  {
+    "name": "feat/usage-cost-qa-projection",
+    "tip": "a65dd61a7be968ffb3e415d8feb8c719cb725dae",
+    "base": "a65dd61a7be968ffb3e415d8feb8c719cb725dae",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": false,
+    "remote": true,
+    "prs": [
+      33
+    ],
+    "worktree": null
+  },
+  {
+    "name": "fix/cli-results-model-selection",
+    "tip": "f615556041ea3e0cc6d037e314106749bae9112c",
+    "base": "f615556041ea3e0cc6d037e314106749bae9112c",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": true,
+    "prs": [
+      9
+    ],
+    "worktree": null
+  },
+  {
+    "name": "fix/gemini-usage-fidelity",
+    "tip": "4a7eb6f2de48ac0012d040762de583ba7273c803",
+    "base": "4a7eb6f2de48ac0012d040762de583ba7273c803",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": false,
+    "remote": true,
+    "prs": [
+      36
+    ],
+    "worktree": null
+  },
+  {
+    "name": "fix/sdk-installation-guide",
+    "tip": "1f5aefe9ae4cccd6a2df3a954acef52401c5b1d9",
+    "base": "1f5aefe9ae4cccd6a2df3a954acef52401c5b1d9",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": true,
+    "prs": [
+      7
+    ],
+    "worktree": null
+  },
+  {
+    "name": "integration/a1-convergence",
+    "tip": "a911b02c3edd224a2eef0dbe8946edf75b2df442",
+    "base": "a911b02c3edd224a2eef0dbe8946edf75b2df442",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": true,
+    "prs": [
+      23
+    ],
+    "worktree": "/tmp/nimagent-integration-a1"
+  },
+  {
+    "name": "integration/a2-convergence",
+    "tip": "7d0e392cb87e09ccc7b939383d8f51afb1ae5a53",
+    "base": "7d0e392cb87e09ccc7b939383d8f51afb1ae5a53",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": false,
+    "remote": true,
+    "prs": [
+      24
+    ],
+    "worktree": null
+  },
+  {
+    "name": "integration/stack-25-31",
+    "tip": "25a13e0141017e8e15449c80bb697915b04335a0",
+    "base": "25a13e0141017e8e15449c80bb697915b04335a0",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": false,
+    "remote": true,
+    "prs": [
+      32
+    ],
+    "worktree": null
+  },
+  {
+    "name": "legal/private-sdk-interim-20261121",
+    "tip": "01b68ab49e83d47c363b5e35d1ec443417d33aab",
+    "base": "01b68ab49e83d47c363b5e35d1ec443417d33aab",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": false,
+    "remote": true,
+    "prs": [
+      21
+    ],
+    "worktree": null
+  },
+  {
+    "name": "main",
+    "tip": "7cce6db1482e2144884de5ee0ada51821f54dde0",
+    "base": "7cce6db1482e2144884de5ee0ada51821f54dde0",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": true,
+    "prs": [],
+    "worktree": "/opt/NimAgentLibrary"
+  },
+  {
+    "name": "postv3/api-chain",
+    "tip": "84b4ae523577b44c759ec6fe01fa2d092c37e0b7",
+    "base": "84b4ae523577b44c759ec6fe01fa2d092c37e0b7",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": true,
+    "prs": [
+      17
+    ],
+    "worktree": "/tmp/nimagent-postv3-20261119/I"
+  },
+  {
+    "name": "postv3/repair-outcome",
+    "tip": "7eb2f89e27cb36a4cb08df029bfdacf6dd74da4a",
+    "base": "7eb2f89e27cb36a4cb08df029bfdacf6dd74da4a",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": true,
+    "prs": [
+      18
+    ],
+    "worktree": "/tmp/nimagent-postv3-20261119/R"
+  },
+  {
+    "name": "recovery/context-lab-20261117",
+    "tip": "4fac55ab23b1c4605ba8fdbda998738bd3c56254",
+    "base": "4fac55ab23b1c4605ba8fdbda998738bd3c56254",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": true,
+    "prs": [
+      11
+    ],
+    "worktree": "/tmp/nimagent-recovery-20261117"
+  },
+  {
+    "name": "unification/gemini-tool-turns",
+    "tip": "f183e7ccdac7ec0c19da76299478693e70638805",
+    "base": "f183e7ccdac7ec0c19da76299478693e70638805",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": false,
+    "remote": true,
+    "prs": [
+      34
+    ],
+    "worktree": null
+  },
+  {
+    "name": "unification/truncated-content",
+    "tip": "8c37ce597a28aeca69121d872a5dcd22404a318a",
+    "base": "8c37ce597a28aeca69121d872a5dcd22404a318a",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": false,
+    "remote": true,
+    "prs": [
+      35
+    ],
+    "worktree": null
+  },
+  {
+    "name": "v3r1/analysis",
+    "tip": "116d38b420545e40190cca96f3c7a41685630778",
+    "base": "116d38b420545e40190cca96f3c7a41685630778",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": false,
+    "prs": [],
+    "worktree": "/tmp/nimagent-v3r1-20261118/R"
+  },
+  {
+    "name": "v3r1/integration",
+    "tip": "fa8e05cccb39cd2af9d9d78f0b866cb9a897b622",
+    "base": "116d38b420545e40190cca96f3c7a41685630778",
+    "own": [
+      "fa8e05cccb39cd2af9d9d78f0b866cb9a897b622",
+      "f16808f4eff23893fe5c1a563b759fcd110fde34",
+      "fd101496756c979b00c42cb3b15b013be1e05dff",
+      "50cf60f4cd5a55e4d138503b5614330efa3a5c73",
+      "d3f139a94537729a74a9d83d64f57d1094910238",
+      "d2a305f136bb2e868ed0163e86fc2b71caa87bce",
+      "e4b1546f46aac4907ae4b054b2e5c74f08e72c80",
+      "105ab0255cbf145da635ba3c444d888bbdcb98d1",
+      "a2e6ced2b63fe63073f0171bfe1c307be0c28fee",
+      "8276fabc1194c60e4709632552930c8ab7a2b354",
+      "279034873c1db34783740b1d22574f876cbbe707",
+      "d337d475d15da7311a839f5cc16beceab613b054",
+      "d4b3f8b2b90aa5a0432ebf12270a43c8f606ba66"
+    ],
+    "files_since_merge_base": [
+      "docs/parallel_development.md",
+      "docs/qa/v3r1_code.patch",
+      "docs/qa/v3r1_delivery.md",
+      "docs/qa/v3r1_memory_criteria.md",
+      "docs/sdk_capabilities.md",
+      "docs/work_tools.md",
+      "nimagent.nimble",
+      "src/nimagent/tools/work_tools.nim",
+      "tests/consumers/v3r1_memory/memory_case.nim",
+      "tests/consumers/v3r1_memory/provider_fixture.nim",
+      "tests/consumers/v3r1_memory/source_server.py",
+      "tests/consumers/wave1/worktools_contracts.nim",
+      "tests/consumers/wave3_real/revision.nim",
+      "tests/fixtures/wave3/A-r1-reserve/README.md",
+      "tests/fixtures/wave3/A-r1-reserve/project/retry_policy.py",
+      "tests/fixtures/wave3/A-r1-reserve/request.txt",
+      "tests/test_work_tools.nim",
+      "tests/v3r1_memory_acceptance.py",
+      "tests/wave3_real.py",
+      "tests/wave3_verify.py"
+    ],
+    "local": true,
+    "remote": true,
+    "prs": [
+      15
+    ],
+    "worktree": "/tmp/nimagent-v3r1-20261118/I"
+  },
+  {
+    "name": "v3r1/usability",
+    "tip": "f122dde15dd3ac7180732acc168329e9243e5948",
+    "base": "116d38b420545e40190cca96f3c7a41685630778",
+    "own": [
+      "f122dde15dd3ac7180732acc168329e9243e5948",
+      "8df840662e79fe87b4a11c62bca7655f9d5eab92"
+    ],
+    "files_since_merge_base": [
+      "tests/consumers/v3r1_memory/memory_case.nim",
+      "tests/consumers/v3r1_memory/provider_fixture.nim",
+      "tests/consumers/v3r1_memory/source_server.py",
+      "tests/consumers/wave3_real/revision.nim",
+      "tests/v3r1_memory_acceptance.py"
+    ],
+    "local": true,
+    "remote": false,
+    "prs": [],
+    "worktree": "/tmp/nimagent-v3r1-20261118/U"
+  },
+  {
+    "name": "v3r1/verification",
+    "tip": "d8fc4b40d7c0d7b04053dbce64368a6244f8995f",
+    "base": "116d38b420545e40190cca96f3c7a41685630778",
+    "own": [
+      "d8fc4b40d7c0d7b04053dbce64368a6244f8995f"
+    ],
+    "files_since_merge_base": [
+      "docs/qa/v3r1_criteria.md",
+      "tests/fixtures/wave3/A-r1-reserve/README.md",
+      "tests/fixtures/wave3/A-r1-reserve/project/retry_policy.py",
+      "tests/fixtures/wave3/A-r1-reserve/request.txt",
+      "tests/wave3_verify.py"
+    ],
+    "local": true,
+    "remote": false,
+    "prs": [],
+    "worktree": "/tmp/nimagent-v3r1-20261118/Q"
+  },
+  {
+    "name": "wave1/consumer",
+    "tip": "c27415d748c2c0728094dd70e9b80c100e87598e",
+    "base": "bf22665ece77d7149dbe61df959a6024bf6b26f3",
+    "own": [
+      "c27415d748c2c0728094dd70e9b80c100e87598e",
+      "a19e190dfe7175f8b8d416f2f9ef49d7a428b3cd",
+      "34076972c58b38428013c4913d1e3899e51c53d3",
+      "23c620b5a0561298c96a335f8f133389a2edae5b",
+      "78e963245a6ffef054c985bc814ce7fb7468f5b1",
+      "1122b7f2f6537e2df62d29410af23bc4ce5e771b",
+      "c9387e7f08324bf3d9ad5c5fd6e16cef3bba0fb7",
+      "90a1fa846819add2f6050dd342054cc89a8265d9",
+      "df36408f04658ede93b7aac8b75e4df510a69ce3",
+      "f12ac4acfe8d72563dcde38f29e50016b810f0c4",
+      "daf2b5d7f265006d4980c256ec64eb8640402184",
+      "fc1e8cb558b62e7e56f96b6233ece8429ba0e8f2"
+    ],
+    "files_since_merge_base": [
+      "docs/procedure_recipe.md",
+      "docs/qa/wave1_consumer.md",
+      "docs/qa/wave1_consumer_evidence.json",
+      "docs/targeted_context_recipe.md",
+      "docs/work_tools.md",
+      "examples/example_procedure_resume.nim",
+      "examples/example_targeted_context.nim",
+      "examples/example_work_tools.nim",
+      "src/nimagent.nim",
+      "src/nimagent/codezero/access.nim",
+      "src/nimagent/codezero/agent_app.nim",
+      "src/nimagent/codezero/fingerprint.nim",
+      "src/nimagent/codezero/runner.nim",
+      "src/nimagent/codezero/types.nim",
+      "src/nimagent/context.nim",
+      "src/nimagent/context/agent_binding.nim",
+      "src/nimagent/context/builder.nim",
+      "src/nimagent/context/selection.nim",
+      "src/nimagent/context/task_assembler.nim",
+      "src/nimagent/core/execution.nim",
+      "src/nimagent/core/runtime.nim",
+      "src/nimagent/tools/work_tools.nim",
+      "src/nimagent/worktools.nim",
+      "tests/consumers/wave1/composed.nim",
+      "tests/consumers/wave1/context_contracts.nim",
+      "tests/consumers/wave1/context_only.nim",
+      "tests/consumers/wave1/provider_fixture.nim",
+      "tests/consumers/wave1/quickstart.nim",
+      "tests/consumers/wave1/worktools_contracts.nim",
+      "tests/test_context_selection_api.nim",
+      "tests/test_simple_procedures.nim",
+      "tests/test_work_tools.nim",
+      "tests/wave1_acceptance.py"
+    ],
+    "local": true,
+    "remote": false,
+    "prs": [],
+    "worktree": "/tmp/nimagent-wave1-20261117/Q"
+  },
+  {
+    "name": "wave1/context",
+    "tip": "b42314d346602a023ac6ec7330ab386097e784be",
+    "base": "bf22665ece77d7149dbe61df959a6024bf6b26f3",
+    "own": [
+      "b42314d346602a023ac6ec7330ab386097e784be",
+      "2065e25c0ec482326b8318de5d184fcbbed91292"
+    ],
+    "files_since_merge_base": [
+      "docs/targeted_context_recipe.md",
+      "examples/example_targeted_context.nim",
+      "src/nimagent/context.nim",
+      "src/nimagent/context/agent_binding.nim",
+      "src/nimagent/context/builder.nim",
+      "src/nimagent/context/selection.nim",
+      "src/nimagent/context/task_assembler.nim",
+      "src/nimagent/core/execution.nim",
+      "src/nimagent/core/runtime.nim",
+      "tests/test_context_selection_api.nim"
+    ],
+    "local": true,
+    "remote": false,
+    "prs": [],
+    "worktree": "/tmp/nimagent-wave1-20261117/F2"
+  },
+  {
+    "name": "wave1/heritage",
+    "tip": "f0ebd66168f004fa2ed1c119ca63222fc6d5e287",
+    "base": "bf22665ece77d7149dbe61df959a6024bf6b26f3",
+    "own": [
+      "f0ebd66168f004fa2ed1c119ca63222fc6d5e287"
+    ],
+    "files_since_merge_base": [
+      "docs/qa/heritage_wave1.md",
+      "docs/qa/heritage_wave1_sources.json"
+    ],
+    "local": true,
+    "remote": false,
+    "prs": [],
+    "worktree": "/tmp/nimagent-wave1-20261117/H"
+  },
+  {
+    "name": "wave1/integration",
+    "tip": "d7eefaba6bf743c366386b73b35176aa2dcbff0f",
+    "base": "d7eefaba6bf743c366386b73b35176aa2dcbff0f",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": true,
+    "prs": [
+      12
+    ],
+    "worktree": "/tmp/nimagent-wave1-20261117/I"
+  },
+  {
+    "name": "wave1/procedures",
+    "tip": "cbdf8ae97942f47fbb8dc4b9c1a1e50279443c1f",
+    "base": "bf22665ece77d7149dbe61df959a6024bf6b26f3",
+    "own": [
+      "cbdf8ae97942f47fbb8dc4b9c1a1e50279443c1f",
+      "fedee162b8640e8ee8027ac3045749dc9d1f2350",
+      "be5d1b57bd194af2906c18701f1bde2aec917656",
+      "6f44b770320f012a052b10e3b981f877b7600b3b",
+      "04791c09cc23ae64cdaa836bde74b91a6a87c919",
+      "317761e0e378fd4a9d35741e4e33473a299c0937"
+    ],
+    "files_since_merge_base": [
+      "docs/procedure_recipe.md",
+      "docs/targeted_context_recipe.md",
+      "examples/example_procedure_resume.nim",
+      "examples/example_targeted_context.nim",
+      "src/nimagent.nim",
+      "src/nimagent/context.nim",
+      "src/nimagent/context/agent_binding.nim",
+      "src/nimagent/context/builder.nim",
+      "src/nimagent/context/selection.nim",
+      "src/nimagent/context/task_assembler.nim",
+      "src/nimagent/core/execution.nim",
+      "src/nimagent/core/runtime.nim",
+      "tests/test_context_selection_api.nim",
+      "tests/test_simple_procedures.nim"
+    ],
+    "local": true,
+    "remote": false,
+    "prs": [],
+    "worktree": "/tmp/nimagent-wave1-20261117/F3"
+  },
+  {
+    "name": "wave1/work-tools",
+    "tip": "6519bfd2251ff905ad40b7f46de18c2a035fec6a",
+    "base": "bf22665ece77d7149dbe61df959a6024bf6b26f3",
+    "own": [
+      "6519bfd2251ff905ad40b7f46de18c2a035fec6a",
+      "7ba16959d628d79ba007a57aa68d8066e7f82441"
+    ],
+    "files_since_merge_base": [
+      "docs/work_tools.md",
+      "examples/example_work_tools.nim",
+      "src/nimagent/codezero/access.nim",
+      "src/nimagent/codezero/agent_app.nim",
+      "src/nimagent/codezero/fingerprint.nim",
+      "src/nimagent/codezero/runner.nim",
+      "src/nimagent/codezero/types.nim",
+      "src/nimagent/tools/work_tools.nim",
+      "src/nimagent/worktools.nim",
+      "tests/test_work_tools.nim"
+    ],
+    "local": true,
+    "remote": false,
+    "prs": [],
+    "worktree": "/tmp/nimagent-wave1-20261117/F1"
+  },
+  {
+    "name": "wave2/consumer",
+    "tip": "0f4439ca3853dd872999aeedc8bb1004915772b7",
+    "base": "10deff20f0ca3215676f31a629aa7d71c932da92",
+    "own": [
+      "0f4439ca3853dd872999aeedc8bb1004915772b7",
+      "0124f0f1240b00ae75b633625f79f3bd036f6787",
+      "74cb68e587ca1970e3559cd3c42ccf9a1666da74",
+      "78ed070d888154227ceb220d6f90a253289b2484",
+      "557ddf0c05a9860b9fb004ee74ed7fea2339075a",
+      "04f833f365ccd08b846124f832b05f8556dd4402",
+      "c08559cc6d46635321847485612701438006d142",
+      "00b9054495815febf12710eb155cffbd4b9d6c62",
+      "92f1dd2a3bd3abd6f97aebfacc0d5286c2a907f3",
+      "fe606db51ae41eddd246609e1f38a59b7dfbdcb1",
+      "bdc89eecfbfb15ea0f9ae7005c70cd29c7cf4e8e",
+      "a74fc80f37cc8fdd014b76d772b39a26a1b01fd1",
+      "2ba9c87e5a4ad8f65aafc80ad512e1a869fddd84",
+      "a480c45d7ad9f0a7aac6baf0f3198ee32dec0259",
+      "f00ffe78e4fa4ace7f3af31ea8a485d91912a473",
+      "4529508d20df21a8aeddaed06efeb038830c6eac",
+      "5d2388db9d4b0a02b0dc55b228980eb0af75b0e5",
+      "01b2ee7504a100e242133eac8b52699d0f1a24df",
+      "656910aa0e79d3ba249456c9ffcddc205ad0b671",
+      "7708dffe72f189ea74462c4769d071e4085b8eac",
+      "013b789948d2e463a68c45a09264ce818df22985",
+      "99ac1e9b0930561fcb2952313cd8425e99d820d4",
+      "124eb5caf98d7541950e99f13871ff1b291f333a",
+      "e75210bd37f504c30c050ab2caf9bad411e3a0f8"
+    ],
+    "files_since_merge_base": [
+      "docs/bounded_delegation.md",
+      "docs/contracts/delegation.md",
+      "docs/contracts/editable_memory.md",
+      "docs/contracts/mcp.md",
+      "docs/editable_memory.md",
+      "docs/mcp_local.md",
+      "docs/qa/wave2_consumer.md",
+      "docs/qa/wave2_consumer_evidence.json",
+      "examples/example_bounded_delegation.nim",
+      "examples/example_editable_memory.nim",
+      "examples/example_mcp_local.nim",
+      "src/nimagent/codezero/fingerprint.nim",
+      "src/nimagent/core/execution.nim",
+      "src/nimagent/core/runtime.nim",
+      "src/nimagent/core/task_runtime.nim",
+      "src/nimagent/delegation.nim",
+      "src/nimagent/delegation/bounded.nim",
+      "src/nimagent/mcp.nim",
+      "src/nimagent/mcp/client.nim",
+      "src/nimagent/memory.nim",
+      "src/nimagent/memory/editable.nim",
+      "src/nimagent/runtime/errors.nim",
+      "src/nimagent/storage/backend.nim",
+      "src/nimagent/utils/process_groups.nim",
+      "src/nimagent/utils/provider_send_registry.nim",
+      "tests/consumers/wave2/composed.nim",
+      "tests/consumers/wave2/delegation_contracts.nim",
+      "tests/consumers/wave2/mcp_contracts.nim",
+      "tests/consumers/wave2/memory_contracts.nim",
+      "tests/consumers/wave2/memory_only.nim",
+      "tests/consumers/wave2/provider_fixture.nim",
+      "tests/consumers/wave2/quickstart.nim",
+      "tests/consumers/wave2/runtime_contracts.nim",
+      "tests/consumers/wave2/source_server.py",
+      "tests/fixtures/mcp/independent/package-lock.json",
+      "tests/fixtures/mcp/independent/package.json",
+      "tests/fixtures/mcp/server.py",
+      "tests/test_bounded_delegation.nim",
+      "tests/test_editable_memory.nim",
+      "tests/test_mcp_client.nim",
+      "tests/test_wave2_runtime.nim",
+      "tests/wave2_acceptance.py"
+    ],
+    "local": true,
+    "remote": false,
+    "prs": [],
+    "worktree": "/tmp/nimagent-wave2-20261117/Q"
+  },
+  {
+    "name": "wave2/delegation",
+    "tip": "482aac7ff2084196d011792422fb750447e0dbb8",
+    "base": "10deff20f0ca3215676f31a629aa7d71c932da92",
+    "own": [
+      "482aac7ff2084196d011792422fb750447e0dbb8",
+      "0a586322f343ef8c512a3aa48f9dd963a78f2fe9",
+      "0af1276ae04a60cf54edf7c716fc21a6b4c39568",
+      "bb149c5443051a3ba77a638f138b99e0ec2ab2d3",
+      "a064eb8e74144262d61e6e390f0cdbe47d70a419"
+    ],
+    "files_since_merge_base": [
+      "docs/bounded_delegation.md",
+      "docs/contracts/delegation.md",
+      "examples/example_bounded_delegation.nim",
+      "src/nimagent/codezero/fingerprint.nim",
+      "src/nimagent/core/execution.nim",
+      "src/nimagent/core/runtime.nim",
+      "src/nimagent/core/task_runtime.nim",
+      "src/nimagent/delegation.nim",
+      "src/nimagent/delegation/bounded.nim",
+      "src/nimagent/runtime/errors.nim",
+      "src/nimagent/storage/backend.nim",
+      "src/nimagent/utils/process_groups.nim",
+      "src/nimagent/utils/provider_send_registry.nim",
+      "tests/test_bounded_delegation.nim",
+      "tests/test_wave2_runtime.nim"
+    ],
+    "local": true,
+    "remote": false,
+    "prs": [],
+    "worktree": "/tmp/nimagent-wave2-20261117/D"
+  },
+  {
+    "name": "wave2/integration",
+    "tip": "00c5a183bcabb8f186c8ebfae34ee490e11a373d",
+    "base": "00c5a183bcabb8f186c8ebfae34ee490e11a373d",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": true,
+    "prs": [
+      13
+    ],
+    "worktree": "/tmp/nimagent-wave2-20261117/I"
+  },
+  {
+    "name": "wave2/mcp",
+    "tip": "952bc7b0b614decdacbd8160431f65266ad87e85",
+    "base": "10deff20f0ca3215676f31a629aa7d71c932da92",
+    "own": [
+      "952bc7b0b614decdacbd8160431f65266ad87e85",
+      "bc89dc614b3ec0e2dd152654991d3b9ea52c488a",
+      "a26146bd7a3a63fde31c34593a6bc89c9fc82c8a"
+    ],
+    "files_since_merge_base": [
+      "docs/contracts/mcp.md",
+      "docs/mcp_local.md",
+      "examples/example_mcp_local.nim",
+      "src/nimagent/codezero/fingerprint.nim",
+      "src/nimagent/core/execution.nim",
+      "src/nimagent/core/runtime.nim",
+      "src/nimagent/core/task_runtime.nim",
+      "src/nimagent/mcp.nim",
+      "src/nimagent/mcp/client.nim",
+      "src/nimagent/runtime/errors.nim",
+      "src/nimagent/storage/backend.nim",
+      "src/nimagent/utils/process_groups.nim",
+      "src/nimagent/utils/provider_send_registry.nim",
+      "tests/fixtures/mcp/independent/package-lock.json",
+      "tests/fixtures/mcp/independent/package.json",
+      "tests/fixtures/mcp/server.py",
+      "tests/test_mcp_client.nim",
+      "tests/test_wave2_runtime.nim"
+    ],
+    "local": true,
+    "remote": false,
+    "prs": [],
+    "worktree": "/tmp/nimagent-wave2-20261117/X"
+  },
+  {
+    "name": "wave2/memory",
+    "tip": "3f64b1f9ccccda2a1fb845768734820a450946e0",
+    "base": "10deff20f0ca3215676f31a629aa7d71c932da92",
+    "own": [
+      "3f64b1f9ccccda2a1fb845768734820a450946e0"
+    ],
+    "files_since_merge_base": [
+      "docs/contracts/editable_memory.md",
+      "docs/editable_memory.md",
+      "examples/example_editable_memory.nim",
+      "src/nimagent/memory.nim",
+      "src/nimagent/memory/editable.nim",
+      "tests/test_editable_memory.nim"
+    ],
+    "local": true,
+    "remote": false,
+    "prs": [],
+    "worktree": "/tmp/nimagent-wave2-20261117/M"
+  },
+  {
+    "name": "wave3/integration",
+    "tip": "aa2f48d8b771488e4c931031dad575734a5063cc",
+    "base": "aa2f48d8b771488e4c931031dad575734a5063cc",
+    "own": [],
+    "files_since_merge_base": [],
+    "local": true,
+    "remote": true,
+    "prs": [
+      14
+    ],
+    "worktree": "/tmp/nimagent-wave3-20261118/I"
+  },
+  {
+    "name": "wave3/real-usage",
+    "tip": "5a1bdbf3c1b3e21a20839d4921ea35f2f5f7aa29",
+    "base": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+    "own": [
+      "5a1bdbf3c1b3e21a20839d4921ea35f2f5f7aa29",
+      "d140cc0c08fc86d7be0cf1e0d57f7a26143ec943",
+      "5ad65ce3dc770237ed7b518c8a706b3266247b12",
+      "af29e2c61d4a2ea677957754151b31c4bf2ac89c",
+      "29b92e1d27e42b156041161bd96d018d30695fb3",
+      "8fab11d58e910b876126d469cb1be720970abd75",
+      "d678b4b85596eefddea0315711bda3b04279687a",
+      "213fa37630fb76044dadeea367d00d2a9210d5a8",
+      "9d1689ded5438243544ece81134646c9b27c83dd",
+      "1833ef86eb0ddc6f1960d5857ba7facf98c04513",
+      "278cb72bd2b525796ff52bbbf6d79efbd3b7a005",
+      "a0bd253414c503d964644de0535d3ff0a4dae221",
+      "d621fb0721f9a5e0741c1774b7232f86c95a5f55"
+    ],
+    "files_since_merge_base": [
+      "docs/qa/wave3_real.md",
+      "docs/qa/wave3_real_comparison_design.md",
+      "docs/qa/wave3_real_evidence.json",
+      "docs/qa/wave3_real_review.json",
+      "tests/consumers/wave3_real/common.nim",
+      "tests/consumers/wave3_real/comparison.nim",
+      "tests/consumers/wave3_real/repair.nim",
+      "tests/consumers/wave3_real/revision.nim",
+      "tests/consumers/wave3_real/smoke.nim",
+      "tests/consumers/wave3_real/source_server.py",
+      "tests/wave3_real.py"
+    ],
+    "local": true,
+    "remote": true,
+    "prs": [],
+    "worktree": "/tmp/nimagent-wave3-20261118/R"
+  },
+  {
+    "name": "wave3/usability",
+    "tip": "42285b28a7916a4cd5dc35a810f806bf080d9512",
+    "base": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+    "own": [
+      "42285b28a7916a4cd5dc35a810f806bf080d9512",
+      "5e4d1c10fa457384c179f9c0c0180d4812f95c24",
+      "e0a2ffd61df589d96e95bedfd4bd1c93d7f0e485",
+      "57d11ed0fee22e74b4ac31c899e772dc3373f431",
+      "3ea6cdfa2399dde6ec4d7a3185fa03c575ebb339",
+      "2e0ad4dc265e4b68c4e1b26d0f8fe360c65820c3",
+      "70a97caf7ff917e9d60910cfbc9b0e2717723ac4",
+      "a8b07ed0a775817ebbb2283e419fa1c622f865f5",
+      "4db9b59cb048f2047b419a91634a3dd0c1e494e5",
+      "10260781d15b586d0f42643a5838e27a87362afe",
+      "6dcc134a30fd3c7f9ca2b515511ceb15fba15eee"
+    ],
+    "files_since_merge_base": [
+      "docs/getting_started.md",
+      "docs/qa/wave3_consumer.md",
+      "docs/qa/wave3_consumer_evidence.json",
+      "docs/qa/wave3_consumer_identity_review.json",
+      "docs/qa/wave3_consumer_mcp_closed_evidence.json",
+      "docs/qa/wave3_consumer_requalified_evidence.json",
+      "docs/qa/wave3_consumer_review.json",
+      "docs/qa/wave3_consumer_review_delivery.json",
+      "examples/example_usage_repair.nim",
+      "examples/example_usage_revision.nim",
+      "tests/consumers/wave3/inspect.nim",
+      "tests/consumers/wave3/provider_fixture.nim",
+      "tests/consumers/wave3/quickstart.nim",
+      "tests/consumers/wave3/source_server.py",
+      "tests/consumers/wave3/usage_fixture.nim",
+      "tests/wave3_acceptance.py"
+    ],
+    "local": true,
+    "remote": true,
+    "prs": [],
+    "worktree": "/tmp/nimagent-wave3-20261118/U"
+  },
+  {
+    "name": "wave3/verification",
+    "tip": "67dbe0da58b09e85ab14327a65a4547e3451178f",
+    "base": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+    "own": [
+      "67dbe0da58b09e85ab14327a65a4547e3451178f",
+      "532b3e5e45e3a50bd9bd89d5e8332f68605d3ee6",
+      "7ca52e1a7e6c7beb9b082cfda3f2eeee296a419d",
+      "9b599eec9669f3d3e92a6da0e159dee45d6acc24",
+      "7aa9ba4f09d6c29a8ddab043c5d242824a78df9b",
+      "f32309e39124008068d44a825f76992bc3423123",
+      "fb0ab21e36db33f467c758bd783af49bb609dc9d",
+      "b9e1f07c207ecb95990f2c7675e5f186e0db250e"
+    ],
+    "files_since_merge_base": [
+      "docs/qa/wave3_criteria.md",
+      "docs/qa/wave3_verification.md",
+      "docs/qa/wave3_verification_evidence.json",
+      "docs/qa/wave3_verification_identity.json",
+      "docs/qa/wave3_verification_real.json",
+      "tests/fixtures/wave3/A-main/README.md",
+      "tests/fixtures/wave3/A-main/project/catalog.py",
+      "tests/fixtures/wave3/A-main/request.txt",
+      "tests/fixtures/wave3/A-reserve/README.md",
+      "tests/fixtures/wave3/A-reserve/project/windowing.py",
+      "tests/fixtures/wave3/A-reserve/request.txt",
+      "tests/fixtures/wave3/B/corpus/limits.txt",
+      "tests/fixtures/wave3/B/corpus/recovery.txt",
+      "tests/fixtures/wave3/B/request.txt",
+      "tests/fixtures/wave3/probe_consumer.py",
+      "tests/wave3_verify.py"
+    ],
+    "local": true,
+    "remote": true,
+    "prs": [],
+    "worktree": "/tmp/nimagent-wave3-20261118/Q"
+  }
+]
