@@ -12,6 +12,7 @@ type
     fields*: seq[string]
     beforeEffect*: bool
   ProjectGuidance* = object
+    id*: string = "project-guidance"
     names*: seq[string]
     targets*: seq[GuidanceTarget]
     nearestFirst*: bool
@@ -23,8 +24,6 @@ type
 
 proc attachProjectGuidance*(agent: Agent, root: string, policy: ProjectFilePolicy, guidance: ProjectGuidance) =
   agent.requireModuleIdle()
-  if agent.contextRequestFactory != nil:
-    raise newException(ValueError, "A decision context factory is already attached")
   if guidance.maxSourceBytes <= 0 or guidance.maxSources <= 0 or guidance.names.len == 0:
     raise newException(ValueError, "Set positive project guidance limits and source names")
   let ceiling = if guidance.maxContextTokens > 0: guidance.maxContextTokens else: agent.config.maxContextTokens
@@ -83,13 +82,16 @@ proc attachProjectGuidance*(agent: Agent, root: string, policy: ProjectFilePolic
                 if focus.len > 0: break restore
               except JsonParsingError, ProjectFileError: discard
 
-  agent.contextRequestFactory = proc(active: Agent): DecisionContextRequest =
+  proc collect(active: Agent): FragmentContribution =
     let store = newAutonomousContextStore()
-    result = store.contextRequest("Applicable project guidance",ceiling,guidance.reservedOutputTokens)
+    result = FragmentContribution(store:store, allowedScopes: @["context"])
     for source in sources(sourcePaths(focus)):
       let meta = store.putContextSource(source.path,source.content)
-      result.pinnedFragments.add(PinnedFragmentRequest(fragmentId:meta.fragmentId,revision:meta.revision,
+      result.pins.add(PinnedFragmentRequest(fragmentId:meta.fragmentId,revision:meta.revision,
         startLine:1,maxLines:meta.range.endLine,exactRange:true,reason:"Scoped project guidance"))
+
+  agent.attachContributor(ContextContributor(id:guidance.id, collect:collect,
+    permanent:guidance.targets.len > 0, maxContextTokens:ceiling, reservedOutputTokens:guidance.reservedOutputTokens))
 
   proc selectTarget(active: Agent, rule: GuidanceTarget, args: JsonNode): string =
     try: focus = pathsFor(rule,args)
@@ -99,12 +101,12 @@ proc attachProjectGuidance*(agent: Agent, root: string, policy: ProjectFilePolic
       let current = sources(applicable)
       if active.lastContextManifest.isSome:
         for fragment in active.lastContextManifest.get.includedFragments:
-          if fragment.sourceUri in applicable and not current.anyIt(it.path == fragment.sourceUri):
+          if fragment.contributorId == guidance.id and fragment.sourceUri in applicable and not current.anyIt(it.path == fragment.sourceUri):
             return "Review the refreshed project guidance before retrying this operation."
       for source in current:
         let revision = computeContentSha256(source.content)
         if active.lastContextManifest.isNone or not active.lastContextManifest.get.includedFragments.anyIt(
-            it.sourceUri == source.path and it.revision == revision and it.completeSource):
+            it.contributorId == guidance.id and it.sourceUri == source.path and it.revision == revision and it.completeSource):
           return "Review the refreshed project guidance before retrying this operation."
 
   proc guard(rule: GuidanceTarget, tool: Tool): proc(args:JsonNode):string {.closure.} =

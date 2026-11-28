@@ -77,6 +77,7 @@ task test, "Run all unit and integration tests":
     "test_nimred_lab",
     "test_context_selection_deep",
     "test_context_selection_api",
+    "test_context_roles",
     "test_repair_stop_report",
     "test_capture_scrub",
     "test_context_selection_lab",

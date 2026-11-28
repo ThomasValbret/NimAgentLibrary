@@ -38,7 +38,7 @@ Cet hôte permet une création dans une catégorie autorisée, soumet l’éditi
 
 Le module opt-in `nimagent/context/project_guidance` attache une `ProjectGuidance` à l’agent. Le constructeur choisit les noms de documents, les chemins initiaux, l’ordre racine ou proximité en premier, les champs d’arguments qui désignent de nouvelles cibles, le plafond par source, le nombre de sources et le budget de contexte. Seuls les documents lisibles de la chaîne d’ancêtres des cibles entrent dans le magasin de fragments. L’inférence relit leurs octets. L’assembleur du SDK les présente comme données de projet et publie leurs révisions dans le manifeste.
 
-Pour une cible marquée `beforeEffect`, le dispatch exige que le manifeste couvre intégralement les révisions applicables. Une proposition de création peut donc être différée avant confirmation afin que le prochain tour examine les consignes de la destination. Un déplacement prend les deux chemins en compte. Le contrôle est répété après la confirmation. Une limite de taille ou de contexte peut empêcher l’effet tant que les documents ne tiennent pas. L’attachement préserve le hook de préappel de l’hôte et refuse de remplacer une fabrique de contexte déjà attachée. [Consommateur documentaire](../tests/consumers/sdk_cli/researcher.nim)
+Pour une cible marquée `beforeEffect`, le dispatch exige que le manifeste couvre intégralement les révisions applicables. Une proposition de création peut donc être différée avant confirmation afin que le prochain tour examine les consignes de la destination. Un déplacement prend les deux chemins en compte. Le contrôle est répété après la confirmation. Une limite de taille ou de contexte peut empêcher l’effet tant que les documents ne tiennent pas. L’attachement préserve le hook de préappel de l’hôte et contribue au même assemblage que la fabrique de contexte existante et les autres sources. [Consommateur documentaire](../tests/consumers/sdk_cli/researcher.nim)
 
 ## Exécution de processus
 
@@ -51,3 +51,26 @@ Le résultat associe commande, répertoire, identifiant d'opération, durée, co
 L'exécuteur local requiert Linux avec `close_range(CLOSE_RANGE_CLOEXEC)`. Il lance la commande sous l'UID du programme, filtre l'environnement et ferme les descripteurs hérités à l'exécution. Il applique `no_new_privs` et utilise un groupe de processus. Le quota facultatif `maxProcesses` emploie `RLIMIT_NPROC` par UID réel. L'exécuteur refuse une demande de ce quota sous UID 0. La valeur zéro conserve la limite héritée.
 
 **Le shell local dispose des accès aux fichiers et au réseau de l'UID hôte.** Il peut lancer le code du projet, écrire ailleurs et engendrer des descendants qui quittent son groupe. Pour du code non fiable, fournir `ShellPolicy.executor` relié à un environnement isolé, avec montages, réseau, ressources et terminaison maîtrisés par l'hôte. Ce callback doit respecter le délai et les limites de sortie, restituer les deux flux et signaler une issue incertaine par une exception. Le SDK conserve le dispatch, la confirmation, le journal et le stockage.
+
+## Contributions au contexte d’une décision
+
+Un hôte peut garder sa `contextRequestFactory` ou sa sélection `useContext` et y ajouter plusieurs sources indépendantes. `nimagent/context/contributors` expose les attachements. La fonction `collect` fournit une sélection actualisée à chaque décision. Le contenu reste dans le magasin choisi par l’hôte. L’assembleur commun ouvre les fragments sous leurs portées et vérifie la révision.
+
+```nim
+import nimagent
+import nimagent/context
+import nimagent/context/contributors
+
+let store = newAutonomousContextStore()
+let note = store.putContextSource("catalog:17", "Edition 2026, page 12", scope="catalog")
+agent.attachContributor(ContextContributor(id: "catalog", collect:
+  proc(active: Agent): FragmentContribution =
+    FragmentContribution(store: store, allowedScopes: @["catalog"], maxTokens: 400,
+      pins: @[PinnedFragmentRequest(fragmentId: note.fragmentId, revision: note.revision)])))
+```
+
+L’identifiant appartient au constructeur. Chaque lot de fragments déclare les portées admises, les sujets interdits, les références et éventuellement une priorité et un plafond. Le type de contenu vient des métadonnées du fragment. Une référence sans révision suit la révision courante. Une ancienne révision exige une admission historique explicite. Le registre s’ajuste entre runs avec `attachContributor` et `removeContributor`. Une contribution permanente, notamment liée à un garde d’effet, refuse le retrait isolé.
+
+Tous les candidats concourent pour le même budget d’entrée, après réservation des instructions, de la conversation, des outils et de la sortie. Un plafond propre à un contributeur peut seulement réduire la place qui lui est accordée. Avec `requireComplete: true`, chaque référence doit être présente en entier dans la projection finale, sinon le run est suspendu avec `required_contribution_unavailable`. Le manifeste précise le contributeur, la source, la révision, la plage et les motifs d’omission. Les anciennes décisions conservent leur propre manifeste.
+
+L’assembleur garde les instructions de l’hôte et les instructions fixes du rôle au niveau système. Les préférences éditables du rôle sont étiquetées dans un message utilisateur. Documents et résultats d’outils conservent leur statut de données. Un changement de texte ne peut pas enregistrer un outil, modifier la connexion ou approuver un effet. [Contrôle des rôles](compiled_control.md)

@@ -43,7 +43,16 @@ type
   ControlMode* = enum
     cmEmbedded, cmArguments, cmInteractive
 
+  RoleControls* = object
+    inspect*: bool
+    selectable*: seq[string] ## Host role identifiers allowed as control targets.
+    editableFields*: seq[string]
+    allowCustom*: bool ## Permits one user-defined role, named "custom".
+    persist*: bool
+    maxUserBytes*: int = 4096
+
   ControlPolicy* = object
+    roles*: RoleControls
     ## Host-owned authority. Selections are fully configured adapters, including
     ## credentials, endpoint and request options. Reattach this policy on reopen.
     modes*: set[ControlMode]

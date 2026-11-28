@@ -53,7 +53,20 @@ type
     allowHistorical*: bool
     exactRange*: bool ## true: `startLine`/`maxLines` are a REQUIRED range, never re-windowed by `cspTargetedPassages`
 
+  FragmentContribution* = object
+    store*: ContextFragmentStore
+    allowedScopes*, forbiddenDataSubjects*: seq[string]
+    pins*: seq[PinnedFragmentRequest]
+    requireComplete*: bool ## Each pin must be admitted in full before inference.
+    maxTokens*: int ## Optional shared ceiling for all pins from this contributor.
+    priority*: int ## Higher values are examined first within the pinned tier.
+
+  RoleInstructions* = object
+    id*, revision*, fixed*, preference*: string
+
   DecisionContextRequest* = object
+    contributions*: seq[tuple[id: string, fragments: FragmentContribution]]
+    role*: RoleInstructions
     decisionId*: string
     purpose*: string
     mode*: DecisionContextMode
@@ -89,6 +102,7 @@ type
     manifest*: ContextManifest
 
   CandidateWorkItem = object
+    contribution: int ## One-based; zero uses the primary store.
     priorityTier: int
     score: float
     fragmentId: string
@@ -228,6 +242,9 @@ proc composeIndispensableBlocks(
   elif session != nil and session.systemPrompt.strip().len > 0:
     sysParts.add(session.systemPrompt.strip())
 
+  if req.role.fixed.len > 0:
+    sysParts.add("Host-selected role " & req.role.id & " (subordinate to host instructions):\n" & req.role.fixed)
+
   if req.continuity.mandateSummary.strip().len > 0 or req.continuity.constraints.len > 0:
     var mLines = @["APPLICABLE MANDATE & CONSTRAINTS:"]
     if req.continuity.mandateSummary.strip().len > 0:
@@ -249,6 +266,9 @@ proc composeIndispensableBlocks(
     (if req.stepName.len > 0: "\nStep: " & req.stepName else: ""),
     "[TASK GOAL]\n" & req.continuity.goal.strip()
   ]
+
+  if req.role.preference.len > 0:
+    headerParts.add("[User preferences for role " & req.role.id & "]\n" & req.role.preference)
 
   var stateLines: seq[string] = @[]
   if req.continuity.budgetSummary.strip().len > 0:
@@ -479,6 +499,7 @@ proc assembleDecisionContext*(
       "), exceeding usable input budget of " & $usableBudget &
       " tokens (maxContextTokens=" & $effMax & ")."
     let failManifest = ContextManifest(
+      roleId: req.role.id, roleRevision: req.role.revision,
       manifestId: manId,
       sessionId: (if session != nil: session.sessionId else: ""),
       runId: runId,
@@ -526,11 +547,13 @@ proc assembleDecisionContext*(
   var recordedOmissions = initHashSet[string]()
   var artifactRefs: seq[string] = @[]
 
+  var contributorId = ""
   proc recordOmissionOnce(fragId, srcUri, rev, sc, omReason: string, estTok: int = 0) =
-    let k = fragId & "@" & rev & ":" & omReason
+    let k = contributorId & "\x00" & fragId & "@" & rev & ":" & omReason
     if k notin recordedOmissions:
       recordedOmissions.incl(k)
       omittedRefs.add(ManifestOmissionRef(
+        contributorId: contributorId,
         fragmentId: fragId,
         sourceUri: srcUri,
         revision: rev,
@@ -780,6 +803,16 @@ proc assembleDecisionContext*(
           recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope,
             "not_selected_by_query_or_limit")
 
+  for index, source in req.contributions:
+    if source.fragments.store == nil and source.fragments.pins.len > 0:
+      raise newException(ValueError, "Missing fragment store for " & source.id)
+    for pin in source.fragments.pins:
+      workItems.add(CandidateWorkItem(contribution: index + 1, priorityTier: (if source.fragments.requireComplete: 0 else: 1),
+        score: 500.0 + float(source.fragments.priority), fragmentId: pin.fragmentId,
+        revision: pin.revision, startLine: max(1, pin.startLine), maxLines: pin.maxLines,
+        reason: "contributor:" & source.id, allowHistorical: pin.allowHistorical,
+        requiredRange: pin.startLine > 1 or pin.exactRange))
+
   workItems.sort(proc(a, b: CandidateWorkItem): int =
     let t = cmp(a.priorityTier, b.priorityTier)
     if t != 0: return t
@@ -793,14 +826,24 @@ proc assembleDecisionContext*(
   var missingRequiredPointers: seq[string] = @[]
   var coveredRanges: seq[tuple[sourceUri, revision: string, startLine, endLine: int]] = @[]
 
-  if req.store != nil:
+  var consumption = newSeq[int](req.contributions.len)
+  block projectCandidates:
     for item in workItems:
+      let extra = item.contribution > 0
+      let idx = item.contribution - 1
+      let source = if extra: req.contributions[idx].fragments else: FragmentContribution(
+        store: req.store, allowedScopes: req.allowedScopes, forbiddenDataSubjects: req.forbiddenDataSubjects)
+      contributorId = if extra: req.contributions[idx].id else: ""
+      if source.store == nil: continue
+      let available = if source.maxTokens > 0:
+          min(usableBudget - runningTokens, source.maxTokens - consumption[idx])
+        else: usableBudget - runningTokens
       # Preliminary scope & data check via store.getFragment (full text or requested slice)
-      let initialRead = req.store.getFragment(
+      let initialRead = source.store.getFragment(
         fragmentId = item.fragmentId,
         revision = item.revision,
-        allowedScopes = req.allowedScopes,
-        forbiddenDataSubjects = req.forbiddenDataSubjects,
+        allowedScopes = source.allowedScopes,
+        forbiddenDataSubjects = source.forbiddenDataSubjects & req.forbiddenDataSubjects,
         startLine = 1,
         maxLines = 0,
         maxBytes = 0
@@ -829,7 +872,8 @@ proc assembleDecisionContext*(
         continue
 
       let meta = initialRead.meta
-      let latestOpt = req.store.latestRevision(meta.sourceUri)
+      let latestOpt = source.store.latestRevision(meta.sourceUri)
+      let coverageKey = contributorId & "\x00" & meta.sourceUri
       let isLatest = latestOpt.isNone or latestOpt.get() == meta.revision
       if not isLatest and not item.isContradictionSide and not item.allowHistorical:
         recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope, "stale_revision_superseded")
@@ -849,7 +893,7 @@ proc assembleDecisionContext*(
       if item.requiredRange and origReqEnd >= origReqStart:
         # A required range is covered ONLY when ALL of its lines are already visible.
         # If overlap is partial, keep the missing bounding part (or the full range if both ends are uncovered).
-        let uncov = findUncoveredBoundingSpan(coveredRanges, meta.sourceUri, meta.revision, origReqStart, origReqEnd)
+        let uncov = findUncoveredBoundingSpan(coveredRanges, coverageKey, meta.revision, origReqStart, origReqEnd)
         if not uncov.hasUncovered:
           recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope, "deduplicated_overlap")
           continue
@@ -906,21 +950,21 @@ proc assembleDecisionContext*(
         nextLine = sliced.nextStartLine
 
       if not item.requiredRange:
-        if rangesOverlapOrCovered(coveredRanges, meta.sourceUri, meta.revision, excerptRange.startLine, excerptRange.endLine) or
+        if rangesOverlapOrCovered(coveredRanges, coverageKey, meta.revision, excerptRange.startLine, excerptRange.endLine) or
            (req.selectionPolicy == cspTargetedPassages and
-            rangesMostlyOverlap(coveredRanges, meta.sourceUri, meta.revision, excerptRange.startLine, excerptRange.endLine)):
+            rangesMostlyOverlap(coveredRanges, coverageKey, meta.revision, excerptRange.startLine, excerptRange.endLine)):
           recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope, "deduplicated_overlap")
           continue
 
       let vKey = fragmentVersionKey(meta.fragmentId, meta.revision)
-      let contraNote = contradictionNotes.getOrDefault(vKey, "")
+      let contraNote = if extra: "" else: contradictionNotes.getOrDefault(vKey, "")
 
       var missingDesc = ""
       var effectiveReason = itemReason
       var missingNotice = ""
       if item.requiredRange:
         missingDesc = formatMissingLineIntervals(
-          coveredRanges, meta.sourceUri, meta.revision,
+          coveredRanges, coverageKey, meta.revision,
           origReqStart, origReqEnd,
           excerptRange.startLine, excerptRange.endLine
         )
@@ -946,7 +990,7 @@ proc assembleDecisionContext*(
       var blockTokens = estimateTextTokens(provider, formattedBlock) + 4
 
       # If full mode window exceeds remaining budget, attempt a tighter 14-line focal excerpt before omitting
-      if runningTokens + blockTokens > usableBudget and excerptRange.endLine - excerptRange.startLine >= 14:
+      if blockTokens > available and excerptRange.endLine - excerptRange.startLine >= 14:
         let compactStart =
           if targetedAnchor > 0:
             clamp(targetedAnchor - 3, excerptRange.startLine, max(excerptRange.startLine, excerptRange.endLine - 13))
@@ -963,7 +1007,7 @@ proc assembleDecisionContext*(
         var compactMissingNotice = ""
         if item.requiredRange:
           compactMissingDesc = formatMissingLineIntervals(
-            coveredRanges, meta.sourceUri, meta.revision,
+            coveredRanges, coverageKey, meta.revision,
             origReqStart, origReqEnd,
             compactSlice.sliceRange.startLine, compactSlice.sliceRange.endLine
           )
@@ -987,7 +1031,7 @@ proc assembleDecisionContext*(
           missingRequiredNotice = compactMissingNotice
         )
         let compactTokens = estimateTextTokens(provider, compactBlock) + 4
-        if runningTokens + compactTokens <= usableBudget:
+        if compactTokens <= available:
           formattedBlock = compactBlock
           blockTokens = compactTokens
           excerptRange = compactSlice.sliceRange
@@ -995,13 +1039,15 @@ proc assembleDecisionContext*(
           effectiveReason = compactReason
           missingDesc = compactMissingDesc
 
-      if runningTokens + blockTokens <= usableBudget:
+      if blockTokens <= available:
         dataBlocks.add(formattedBlock)
         runningTokens += blockTokens
-        coveredRanges.add((meta.sourceUri, meta.revision, excerptRange.startLine, excerptRange.endLine))
+        if extra: consumption[idx] += blockTokens
+        coveredRanges.add((coverageKey, meta.revision, excerptRange.startLine, excerptRange.endLine))
         if meta.artifactId.len > 0 and meta.artifactId notin artifactRefs:
           artifactRefs.add(meta.artifactId)
         includedRefs.add(ManifestFragmentRef(
+          contributorId: contributorId,
           fragmentId: meta.fragmentId,
           sourceUri: meta.sourceUri,
           revision: meta.revision,
@@ -1032,7 +1078,7 @@ proc assembleDecisionContext*(
       else:
         if item.requiredRange:
           let fullMissing = formatMissingLineIntervals(
-            coveredRanges, meta.sourceUri, meta.revision,
+            coveredRanges, coverageKey, meta.revision,
             origReqStart, origReqEnd
           )
           let effMissing = if fullMissing.len > 0: fullMissing else: $origReqStart & ".." & $origReqEnd
@@ -1050,7 +1096,7 @@ proc assembleDecisionContext*(
         else:
           recordOmissionOnce(
             meta.fragmentId, meta.sourceUri, meta.revision, meta.scope,
-            "budget_exceeded_available_by_ref", blockTokens
+            (if available < usableBudget - runningTokens: "contributor_ceiling" else: "budget_exceeded_available_by_ref"), blockTokens
           )
         byRefPointers.add(
           "- fragmentId=\"" & meta.fragmentId & "\" source=\"" & meta.sourceUri &
@@ -1058,6 +1104,7 @@ proc assembleDecisionContext*(
           (if meta.artifactId.len > 0: " artifact=\"" & meta.artifactId & "\"" else: "")
         )
 
+  contributorId = ""
   # Include non-stale Session summary only when valid and within remaining budget
   var usedSummaryVersion = req.conversation.manifest.summaryVersion
   var usedSummaryId = req.conversation.manifest.summaryId
@@ -1132,6 +1179,7 @@ proc assembleDecisionContext*(
         usedSummaryId = ""
       elif includedRefs.len > 0:
         let dropped = includedRefs[^1]
+        contributorId = dropped.contributorId
         recordOmissionOnce(dropped.fragmentId, dropped.sourceUri, dropped.revision,
           dropped.scope, "final_render_budget_exceeded:lines_" & $dropped.startLine & ".." & $dropped.endLine, dropped.estimatedTokens)
         includedRefs.setLen(includedRefs.len - 1)
@@ -1152,7 +1200,23 @@ proc assembleDecisionContext*(
     if included.artifactId.len > 0 and included.artifactId notin artifactRefs:
       artifactRefs.add(included.artifactId)
 
+  var failureCode = if finalEstimatedTokens > usableBudget: IndispensableBudgetExceededCode else: ""
+  for source in req.contributions:
+    if source.fragments.requireComplete:
+      for pin in source.fragments.pins:
+        var admitted = false
+        for item in includedRefs:
+          if item.contributorId == source.id and item.fragmentId == pin.fragmentId and
+              (pin.revision.len == 0 or pin.revision == item.revision) and item.completeSource:
+            admitted = true
+            break
+        if not admitted:
+          failureCode = "required_contribution_unavailable"
+          contributorId = source.id
+          recordOmissionOnce(pin.fragmentId, "", pin.revision, "", failureCode)
+
   let manifest = ContextManifest(
+    roleId: req.role.id, roleRevision: req.role.revision,
     manifestId: manId,
     sessionId: (if session != nil: session.sessionId else: ""),
     runId: runId,
@@ -1170,7 +1234,7 @@ proc assembleDecisionContext*(
     indispensableTokens: indispensableTokens,
     toolsSchemaTokens: toolsTokens,
     estimatedPromptTokens: finalEstimatedTokens,
-    budgetFailureCode: (if finalEstimatedTokens > usableBudget: IndispensableBudgetExceededCode else: ""),
+    budgetFailureCode: failureCode,
     selectedMessageIds: req.conversation.manifest.selectedMessageIds,
     selectedTurnIds: req.conversation.manifest.selectedTurnIds,
     omittedTurnIds: req.conversation.manifest.omittedTurnIds,
@@ -1196,7 +1260,8 @@ proc assembleDecisionContext*(
   return DecisionContextOutcome(
     ok: manifest.budgetFailureCode.len == 0,
     failureCode: manifest.budgetFailureCode,
-    failureReason: (if manifest.budgetFailureCode.len > 0: "Rendered indispensable context exceeds budget." else: ""),
+    failureReason: (if failureCode == "required_contribution_unavailable": "Required source was not fully admitted."
+                    elif failureCode.len > 0: "Rendered indispensable context exceeds budget." else: ""),
     messages: (if manifest.budgetFailureCode.len > 0: @[] else: outMessages),
     toolsSchema: filteredTools,
     manifest: manifest
@@ -1209,6 +1274,7 @@ proc buildManifestJournalAttributes*(manifest: ContextManifest, stepName: string
   var incSummary = newJArray()
   for f in manifest.includedFragments:
     incSummary.add(%*{
+      "contributorId": f.contributorId,
       "fragmentId": f.fragmentId,
       "sourceUri": f.sourceUri,
       "revision": f.revision,
@@ -1222,6 +1288,7 @@ proc buildManifestJournalAttributes*(manifest: ContextManifest, stepName: string
   var omSummary = newJArray()
   for o in manifest.omittedFragments:
     omSummary.add(%*{
+      "contributorId": o.contributorId,
       "fragmentId": o.fragmentId,
       "sourceUri": o.sourceUri,
       "revision": o.revision,
@@ -1231,6 +1298,7 @@ proc buildManifestJournalAttributes*(manifest: ContextManifest, stepName: string
     })
   %*{
     "stepName": stepName,
+    "roleId": manifest.roleId, "roleRevision": manifest.roleRevision,
     "decisionId": manifest.decisionId,
     "decisionPurpose": manifest.decisionPurpose,
     "decisionMode": manifest.decisionMode,

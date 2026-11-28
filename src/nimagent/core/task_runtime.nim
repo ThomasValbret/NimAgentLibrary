@@ -1459,12 +1459,21 @@ proc runTask*(
 
       let infActId = if agent.journal != nil: agent.journal.newActionId("inf") else: "inf_1"
       let infStartMs = nowUnixMs()
-      let hasDecisionContext = decision.decisionContext.isSome
+      let hasDecisionContext = decision.decisionContext.isSome or agent.hasContributors
       var assembledOutcome: DecisionContextOutcome
       var activeManifestId = ""
 
       if hasDecisionContext:
-        var dcReq = decision.decisionContext.get()
+        var dcReq = if decision.decisionContext.isSome: decision.decisionContext.get()
+                    else: DecisionContextRequest(
+                      stepName: decision.stepName, decisionDirective: decision.inferencePrompt,
+                      relevantToolNames: decision.relevantToolNames,
+                      systemRoleInstruction: agent.session.systemPrompt & "\nSelect the next admissible action for procedure " & procedure.id)
+        if agent.hasContributors:
+          agent.collectContributions(dcReq)
+          if agent.config.maxContextTokens > 0 and (dcReq.maxContextTokens <= 0 or
+              dcReq.maxContextTokens > agent.config.maxContextTokens):
+            dcReq.maxContextTokens = agent.config.maxContextTokens
         if dcReq.maxContextTokens <= 0 and activeProv != nil:
           dcReq.maxContextTokens = await activeProv.getMaxContextTokens()
         assembledOutcome = assembleDecisionContext(
@@ -1897,7 +1906,7 @@ proc runTask*(
             if retriesInTurn < options.maxDecisionFormatRetries and not budgetCeilingHit:
               let retriesTotal = curView.getObservationInt("decision_format_retries_total", 0) + 1
               let allowedList =
-                if hasDecisionContext: decision.decisionContext.get().relevantToolNames
+                if decision.decisionContext.isSome: decision.decisionContext.get().relevantToolNames
                 else: decision.relevantToolNames
               var allowedArr = newJArray()
               for tn in allowedList:
@@ -2110,7 +2119,8 @@ proc runTask*(
 
         if parsedDecision.kind == pdkExecuteTool:
           if hasDecisionContext:
-            let allowedForDecision = decision.decisionContext.get().relevantToolNames
+            let allowedForDecision = if decision.decisionContext.isSome: decision.decisionContext.get().relevantToolNames
+                                     else: decision.relevantToolNames
             if allowedForDecision.len > 0 and parsedDecision.toolAction.toolName notin allowedForDecision:
               let argsNode =
                 if parsedDecision.toolAction.arguments != nil: parsedDecision.toolAction.arguments

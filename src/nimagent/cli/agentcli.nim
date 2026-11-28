@@ -28,6 +28,7 @@ type
   CliOptions* = object
     workspace*: string
     provider*: string
+    role*: string
     model*: string
     baseUrl*: string
     prompt*: string
@@ -77,7 +78,7 @@ proc parseCliOptions*(args: seq[string] = commandLineParams(), durable = false):
       of "nosecurity": "no-security"
       else: raw
     let sessionFlag = durable and key in ["session", "resume", "history"]
-    if not sessionFlag and key notin ["help", "interactive", "stream", "no-security", "provider", "model",
+    if not sessionFlag and key notin ["help", "interactive", "stream", "no-security", "provider", "model", "role",
                    "workspace", "base-url", "prompt", "security", "mode", "config"]:
       raise newException(ValueError, "Unknown CLI option: " & arg)
     let field = if key == "no-security": "security" else: key
@@ -111,6 +112,7 @@ proc parseCliOptions*(args: seq[string] = commandLineParams(), durable = false):
     of "no-security": result.security = some(false)
     of "workspace": result.workspace = value
     of "model": result.model = value
+    of "role": result.role = value
     of "provider": result.provider = value
     of "base-url": result.baseUrl = value
     of "prompt": result.prompt = value
@@ -155,6 +157,8 @@ proc cliHelpText*(agent: Agent): string =
     result.add("\n      --goal                start | show | list | advance | cancel")
   if agent.canConfigure(cfgWorkspace): result.add("\n  -w, --workspace=<dir>     Set the agent workspace")
   if agent.canConfigure(cfgProvider): result.add("\n      --provider=<kind>     Select an authorized adapter")
+  if agent.roleControls.selectable.len > 0 or agent.roleControls.allowCustom:
+    result.add("\n      --role=<id>           Select role: " & agent.roleControls.selectable.join(", "))
   if agent.canConfigure(cfgModel): result.add("\n  -m, --model=<name>        Select an authorized model")
   if agent.canConfigureEndpoint(): result.add("\n      --base-url=<url>      Set an authorized provider endpoint")
   if agent.canConfigure(cfgSecurity): result.add("\n  -s, --security=<on|off>   Set tool security within host policy")
@@ -206,10 +210,13 @@ proc applyCliOptions*(agent: Agent, opts: CliOptions, respectLocks: bool = true)
       cfg["provider"].setCliField("kind", %opts.provider)
       if opts.model.len > 0: cfg["provider"].setCliField("model", %opts.model)
     if opts.baseUrl.len > 0: cfg["provider"].setCliField("baseUrl", %opts.baseUrl)
-  if cfg.len > 0: agent.applyRuntimeConfig(cfg, channel = cmArguments)
+  if opts.role.len > 0:
+    if cfg.len > 0: raise newException(ValueError, "Apply role and runtime settings separately")
+    discard agent.controlRole("select", opts.role, channel=cmArguments)
+  elif cfg.len > 0: agent.applyRuntimeConfig(cfg, channel = cmArguments)
 
 proc hasStartupChanges(opts: CliOptions): bool =
-  opts.provider.len > 0 or opts.model.len > 0 or opts.baseUrl.len > 0 or opts.workspace.len > 0 or
+  opts.role.len > 0 or opts.provider.len > 0 or opts.model.len > 0 or opts.baseUrl.len > 0 or opts.workspace.len > 0 or
     opts.configPath.len > 0 or opts.executionMode.isSome or opts.security.isSome
 
 proc configureFromCli*(agent: Agent, args: seq[string] = commandLineParams(),
@@ -230,6 +237,12 @@ proc interactiveHelp(agent: Agent): string =
   if agent.canConfigure(cfgProvider):
     result.add("\n/provider KIND [MODEL]")
   if agent.hasConfigFields(): result.add("\n/config JSON")
+  let roles = agent.roleControls
+  if roles.inspect: result.add("\n/role show | /role list")
+  if roles.selectable.len > 0 or roles.allowCustom:
+    result.add("\n/role select ID  " & roles.selectable.join(" "))
+  if roles.editableFields.len > 0: result.add("\n/role edit FIELD  " & roles.editableFields.join(" "))
+  if roles.allowCustom: result.add("\n/role create custom")
   let choices = agent.controlModels()
   if choices.len > 0 and (agent.canConfigure(cfgModel) or agent.canConfigure(cfgProvider)):
     result.add("\nModel choices: " & choices.join(", "))
@@ -310,7 +323,23 @@ proc chatLoop*(agent: Agent, stream = false) {.async.} =
       continue
     if line.startsWith("/"):
       let parts = line.splitWhitespace(maxsplit = 1)
-      if parts[0] in ["/model", "/config", "/provider"]:
+      if parts[0] == "/role":
+        try:
+          let words = line.splitWhitespace()
+          if words.len notin 2..3: raise newException(ValueError, "Invalid role command")
+          let verb = words[1]
+          let key = if words.len == 3: words[2] else: ""
+          if (verb in ["show","list"]) != (words.len == 2):
+            raise newException(ValueError, "Unexpected role argument")
+          var value = ""
+          if verb == "edit":
+            if key notin agent.roleControls.editableFields: raise newException(ValueError, "Role field is locked")
+            stdout.write("New preference: ")
+            stdout.flushFile()
+            if not stdin.readLine(value): raise newException(ValueError, "No preference supplied")
+          echo agent.controlRole(verb,key,value,cmInteractive)
+        except ValueError as e: echo "Configuration refused: " & e.msg
+      elif parts[0] in ["/model", "/config", "/provider"]:
         try:
           if parts.len < 2: raise newException(ValueError, "Missing command argument")
           agent.configureInteractive(parts[0], parts[1])
