@@ -30,6 +30,8 @@ type
     maxReadBytes*: int
     maxWriteBytes*: int
     allowOverwrite*: bool
+    listAllowed*: proc(path: string): bool {.closure.} ## Host filter applied before listing or descending.
+    rejectSymlinks*: bool ## Refuse symbolic links in both selected paths and directory enumeration.
     allowHidden*: bool
     maxDepth*: int
     maxFiles*: int
@@ -117,6 +119,12 @@ proc validateWorkspacePath*(config: WorkspaceConfig, path: string): tuple[isVali
     else:
       absolutePath(config.root)
 
+  if config.rejectSymlinks:
+    var current = absRoot
+    for part in rawParts:
+      current = current / part
+      if symlinkExists(current): return (false, "Symbolic links are disabled for this workspace.")
+
   let fullCandidate = normalizedPath(absRoot / path)
   if not isWithinRoot(fullCandidate, absRoot):
     return (false, "Path escapes workspace root.")
@@ -139,15 +147,17 @@ proc listDirectoryBounded(
   for kind, entryPath in walkDir(currentDir):
     if entries.len >= config.maxFiles:
       break
+    if config.rejectSymlinks and kind in {pcLinkToDir, pcLinkToFile}: continue
     let entryName = extractFilename(entryPath)
     if not config.allowHidden and entryName.len > 0 and entryName[0] == '.':
       continue
+    let relPath = relativePath(entryPath, baseRoot).replace('\\', '/')
+    if config.listAllowed != nil and not config.listAllowed(relPath): continue
     let realEntry = resolveSafeRealPath(entryPath)
     let realRoot = resolveSafeRealPath(baseRoot)
     if not isWithinRoot(realEntry, realRoot):
       continue
 
-    let relPath = relativePath(entryPath, baseRoot).replace('\\', '/')
     let isDir = kind in {pcDir, pcLinkToDir}
     let isFile = kind in {pcFile, pcLinkToFile}
     let entry = %*{
@@ -173,6 +183,7 @@ proc workspaceListWithConfig*(config: WorkspaceConfig, path: string = ".", inclu
 
     let cleanRel = if path.strip().len == 0: "." else: path
     if cleanRel != ".":
+      if cfg.listAllowed != nil and not cfg.listAllowed(cleanRel): return "Error: Listing denied"
       let (isValid, errorMsg) = validateWorkspacePath(cfg, cleanRel)
       if not isValid:
         return "Error: " & errorMsg

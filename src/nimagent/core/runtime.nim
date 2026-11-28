@@ -438,6 +438,10 @@ proc initAgentControl*(agent: Agent) =
   agent.control = policy
   agent.controlInitialized = true
 
+proc hasConstructionControl*(agent: Agent, declaration: ControlPolicy): bool =
+  ## Compare the original host declaration. Restored session locks may narrow it.
+  agent.control.isSome and agent.control.get == declaration
+
 proc hasControlPolicy*(agent: Agent): bool = agent.control.isSome
 
 proc allowsControl*(agent: Agent, channel: ControlMode): bool =

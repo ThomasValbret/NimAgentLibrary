@@ -1,0 +1,127 @@
+## Revisioned workspace documents for the next inference and pending effect.
+import std/[json, os, strutils, options, sequtils, algorithm, tables]
+import ../core/runtime
+import ../utils/async_compat
+import ../tools/registry
+import ../workspace/[project_files, project_policy]
+import ./[selection, evidence, store_contract, task_assembler]
+
+type
+  GuidanceTarget* = object
+    tool*: string
+    fields*: seq[string]
+    beforeEffect*: bool
+  ProjectGuidance* = object
+    names*: seq[string]
+    targets*: seq[GuidanceTarget]
+    nearestFirst*: bool
+    maxContextTokens*: int ## Zero inherits the agent context ceiling.
+    reservedOutputTokens*: int = 512
+    maxSourceBytes*: int = 8192
+    maxSources*: int = 16
+    initialPaths*: seq[string]
+
+proc attachProjectGuidance*(agent: Agent, root: string, policy: ProjectFilePolicy, guidance: ProjectGuidance) =
+  agent.requireModuleIdle()
+  if agent.contextRequestFactory != nil:
+    raise newException(ValueError, "A decision context factory is already attached")
+  if guidance.maxSourceBytes <= 0 or guidance.maxSources <= 0 or guidance.names.len == 0:
+    raise newException(ValueError, "Set positive project guidance limits and source names")
+  let ceiling = if guidance.maxContextTokens > 0: guidance.maxContextTokens else: agent.config.maxContextTokens
+  if guidance.reservedOutputTokens <= 0 or ceiling <= guidance.reservedOutputTokens:
+    raise newException(ValueError, "Set a project context ceiling above the output reserve")
+  for name in guidance.names:
+    checkProjectPath(name, true)
+    if '/' in name: raise newException(ValueError, "Expected a guidance filename")
+  let canonical = expandFilename(root)
+  var focus = guidance.initialPaths
+  proc sourcePaths(paths: seq[string]): seq[string] =
+    var directories = @[""]
+    for path in paths:
+      checkProjectPath(path,true)
+      var current = ""
+      for part in path.parentDir.split('/'):
+        if part.len == 0: continue
+        current = current / part
+        if current notin directories: directories.add(current)
+    if guidance.nearestFirst:
+      directories.reverse()
+    for dir in directories:
+      for name in guidance.names:
+        let path = dir / name
+        result.add(path)
+
+  proc sources(candidates: seq[string]): seq[tuple[path, content:string]] =
+    for path in candidates:
+      if not policy.projectAllows(canonical,path,paRead): continue
+      try:
+        let content = projectText(canonical,path,guidance.maxSourceBytes,allowHidden=true)
+        if content.len > 0:
+          if result.len >= guidance.maxSources:
+            raise newException(ValueError,"Scoped project guidance exceeds source limit")
+          result.add((path,content))
+      except ProjectFileError as err:
+        if err.code != "absent": raise
+
+  proc pathsFor(rule: GuidanceTarget, args: JsonNode): seq[string] =
+    for field in rule.fields:
+      let path = args{field}.getStr
+      if path.len > 0:
+        checkProjectPath(path,true)
+        result.add(path)
+
+  # Recover the most recent targeted operation, including both ends of a move.
+  # The original durable conversation remains the source of its arguments.
+  if focus.len == 0:
+    block restore:
+      for i in countdown(agent.session.entries.high,0):
+        for call in agent.session.entries[i].message.toolCalls:
+          for rule in guidance.targets:
+            if call.name == rule.tool:
+              try:
+                focus = pathsFor(rule,parseJson(call.arguments))
+                if focus.len > 0: break restore
+              except JsonParsingError, ProjectFileError: discard
+
+  agent.contextRequestFactory = proc(active: Agent): DecisionContextRequest =
+    let store = newAutonomousContextStore()
+    result = store.contextRequest("Applicable project guidance",ceiling,guidance.reservedOutputTokens)
+    for source in sources(sourcePaths(focus)):
+      let meta = store.putContextSource(source.path,source.content)
+      result.pinnedFragments.add(PinnedFragmentRequest(fragmentId:meta.fragmentId,revision:meta.revision,
+        startLine:1,maxLines:meta.range.endLine,exactRange:true,reason:"Scoped project guidance"))
+
+  proc selectTarget(active: Agent, rule: GuidanceTarget, args: JsonNode): string =
+    try: focus = pathsFor(rule,args)
+    except ProjectFileError as err: return err.msg
+    if rule.beforeEffect:
+      let applicable = sourcePaths(focus)
+      let current = sources(applicable)
+      if active.lastContextManifest.isSome:
+        for fragment in active.lastContextManifest.get.includedFragments:
+          if fragment.sourceUri in applicable and not current.anyIt(it.path == fragment.sourceUri):
+            return "Review the refreshed project guidance before retrying this operation."
+      for source in current:
+        let revision = computeContentSha256(source.content)
+        if active.lastContextManifest.isNone or not active.lastContextManifest.get.includedFragments.anyIt(
+            it.sourceUri == source.path and it.revision == revision and it.completeSource):
+          return "Review the refreshed project guidance before retrying this operation."
+
+  proc guard(rule: GuidanceTarget, tool: Tool): proc(args:JsonNode):string {.closure.} =
+    let prior = tool.authorizeArgs
+    result = proc(args:JsonNode):string =
+      if prior != nil:
+        result = prior(args)
+        if result.len > 0: return
+      result = selectTarget(agent,rule,args)
+
+  for rule in guidance.targets:
+    if rule.beforeEffect and agent.tools.hasTool(rule.tool):
+      agent.tools.tools[rule.tool].authorizeArgs = guard(rule,agent.tools.getTool(rule.tool))
+  # Refresh again after confirmation; the operator may have waited or edited guidance.
+  let previous = agent.hooks.beforeToolCall
+  agent.hooks.beforeToolCall = proc(active: Agent, name: string, args: JsonNode): Future[bool] {.async.} =
+    if previous != nil and not await previous(active,name,args): return false
+    for rule in guidance.targets:
+      if name == rule.tool and selectTarget(active,rule,args).len > 0: return false
+    return true

@@ -14,6 +14,8 @@ Development package **0.2.0**, obtained from identified sources and installed
 locally. Repository access is required; installation by name in the public
 Nimble index has not been established. No release is published by this work.
 
+Build a terminal programming agent with revision-checked editing, host-approved commands and durable sessions. [nimcoder quick start](applications/nimcoder/README.md)
+
 ## Install from sources
 
 Verified: Linux x86_64, Nim **2.4.0**, Nimble **0.26.2**, GCC **13.3.0**.
