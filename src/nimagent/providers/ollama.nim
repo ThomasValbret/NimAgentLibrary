@@ -179,6 +179,9 @@ proc parseOllamaChatResponse*(jsonResp: JsonNode): Message =
   if jsonResp.kind == JObject and jsonResp.hasKey("choices"):
     return parseOpenAIChatResponse(jsonResp)
 
+  var present: set[UsageCounter]
+  for (key, counter) in [("prompt_eval_count", ucInput), ("eval_count", ucOutput)]:
+    if jsonResp{key} != nil and jsonResp[key].kind == JInt: present.incl(counter)
   let pTok = jsonResp{"prompt_eval_count"}.getInt(0)
   let cTok = jsonResp{"eval_count"}.getInt(0)
   let doneReason = jsonResp{"done_reason"}.getStr("")
@@ -190,7 +193,7 @@ proc parseOllamaChatResponse*(jsonResp: JsonNode): Message =
       promptTokens: pTok,
       completionTokens: cTok,
       totalTokens: pTok + cTok,
-      isReported: jsonResp.hasKey("prompt_eval_count") or jsonResp.hasKey("eval_count")
+      isReported: present != {}, counterPresence: some(present)
     ),
     finishReason: doneReason
   )

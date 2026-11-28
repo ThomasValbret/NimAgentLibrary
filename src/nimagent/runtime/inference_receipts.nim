@@ -8,8 +8,11 @@ proc providerAttemptReceipts*(journal: ExecutionJournal): seq[JsonNode] =
   type Action = tuple[run, action: string]
   var rows = initOrderedTable[string, JsonNode]()
   var responses = initTable[Action, seq[string]]()
+  var actionEvents = initTable[Action, JournalEventKind]()
   for ev in journal.events:
     let key: Action = (ev.runId, ev.actionId)
+    if ev.kind in {jekInferenceCompleted, jekInferenceFailed, jekCompactionCompleted, jekCompactionFallback}:
+      actionEvents[key] = ev.kind
     if ev.kind == jekProviderAttempt:
       let a = ev.attributes
       let id = a["attemptId"].getStr
@@ -37,4 +40,7 @@ proc providerAttemptReceipts*(journal: ExecutionJournal): seq[JsonNode] =
           if ev.usage.hasCounter(counter) and (ev.usage.counterPresence.isSome or value != 0):
             usage[$counter] = %value
         if usage.len > 0: rows[ids[0]]["usage"] = usage
-  for row in rows.values: result.add(row)
+  for row in rows.values:
+    let key: Action = (row["runId"].getStr, row["actionId"].getStr)
+    row["actionEvent"] = if key in actionEvents: %($actionEvents[key]) else: newJNull()
+    result.add(row)

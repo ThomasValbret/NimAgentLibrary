@@ -54,6 +54,12 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
         assert len(requests) == data["reserved"] == sum(r["reserved"] for r in rows)
         for row in rows:
             assert row["sessionId"] == mode and row["runId"] and row["actionId"]
+            expected_event = "jekInferenceCompleted"
+            if mode == "compact":
+                expected_event = "jekCompactionCompleted"
+            elif row["outcome"] in ("indeterminate", "not_sent"):
+                expected_event = "jekInferenceFailed"
+            assert row["actionEvent"] == expected_event, row
             if row["httpCode"] == 200 and mode != "no-usage":
                 assert row["usage"] == {"ucInput": 7, "ucOutput": 2, "ucCache": 0}, row
             else:
