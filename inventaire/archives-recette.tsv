@@ -1,0 +1,11 @@
+archive	membre	blob_git	contrepartie_par_octets
+/opt/NimAgentLibrary-qualification/gemini-usage-f9d1a2726e28.tar.gz	focused/consumer/accept_provider_turn.nim	44aa99ef2b2dbc8ac8340772e9c1f7d9b815ccc8	tests/accept_provider_turn.nim
+/opt/NimAgentLibrary-qualification/nimagent-b2-123fb91-wlcr9uRb.tar.gz	(aucun module Nim ou manifeste)	—	—
+/opt/NimAgentLibrary-qualification/nimagent-b3-0c9179530d4c-evidence.tar.gz	red/b3_formal_probe.nim	a5cf5949d3d535d0ace148df27af736ba875815b	—
+/opt/NimAgentLibrary-qualification/nimagent-b3-fidelity-13111f83602a-evidence.tar.gz	focused/review_probes.nim	8eeb3be9bd72c9fc628c4efc383a0b1e4054c61e	—
+/opt/NimAgentLibrary-qualification/nimagent-pilot-qualification-0939689.tar.gz	pilot-qualification/stale-green-before.nim	4785728eedd0fbc816b8692b178ddadd45586db6	—
+/opt/NimAgentLibrary-qualification/nimagent-qa-projection-348c5a8464d1-evidence.tar.gz	focused/qr_key_probe.nim	1b0c2b8acb98bec13fd440dcf55ce02d64a06bc3	—
+/opt/NimAgentLibrary-qualification/provider-turns-edf76804cb50.tar.gz	targeted/accept_provider_turn.nim	39d69d8bfc091a7cb1a198b21d611fef7f51c690	tests/accept_provider_turn.nim
+/tmp/nimagent-b2-check/nimagent-b2-123fb91-wlcr9uRb.tar.gz	(aucun module Nim ou manifeste)	—	—
+/tmp/nimagent-b3-0c9179530d4c-evidence.tar.gz	red/b3_formal_probe.nim	a5cf5949d3d535d0ace148df27af736ba875815b	—
+/tmp/nimagent-b3-fidelity-13111f83602a-evidence.tar.gz	focused/review_probes.nim	8eeb3be9bd72c9fc628c4efc383a0b1e4054c61e	—

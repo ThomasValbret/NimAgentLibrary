@@ -1,0 +1,13 @@
+commande_essentielle	dependance	exit	oracle	chemin_log_hote	sha256
+unshare --net -- nim c -r tests/f1/test_artifacts.nim	bf22665	0	test_artifacts: ok	/tmp/nim-survey-20261128/test_artifacts.log	de09a52f84e406565750be343c6713a43eee7b987b7076ef3627684d90a66c9a
+unshare --net -- nim c -r tests/f1/test_artifacts.nim	66cb592	0	test_artifacts: ok	/tmp/nim-survey-20261128/current-test_artifacts.log	c67ef3924fe7f248baf2b3d4840c6f7ae7497408846eaab58103d0eb7456e921
+unshare --net -- nim c -r tests/f4/test_graph.nim	bf22665	0	test_graph: ok	/tmp/nim-survey-20261128/test_graph.log	4d41641cbe690a2ee7b2d4f8147adc981bf028d630221a60834be593652875de
+unshare --net -- nim c -r tests/f4/test_graph.nim	66cb592	0	test_graph: ok	/tmp/nim-survey-20261128/current-test_graph.log	becedcaf69bfc4196a856b0c7d1ab7fce27b5e906e2e65b0eb32607bfce9b5c7
+unshare --net -- nim c -r tests/f14/test_budget.nim	bf22665	0	test_budget: ok	/tmp/nim-survey-20261128/test_budget.log	486145e183ba5c742bd06c24fc0df85992125580647999cfc8ef7eb479d4f364
+unshare --net -- nim c -r tests/f14/test_budget.nim	66cb592	0	test_budget: ok	/tmp/nim-survey-20261128/current-test_budget.log	e2e509f0f4496a56c62d92b5b4af3e5e8ae2a03ae46e337fcc9ca7bdd90026c2
+unshare --net -- nim c -r tests/f0/test_message_roundtrip.nim	bf22665	0	test_message_roundtrip: ok	/tmp/nim-survey-20261128/factory-check-roundtrip.log	d4db4108d4710504a0b8f449e20e7dfafb6c5be0bde5b69c8d7d99fdbb06acda
+unshare --net -- nim c -r tests/f0/test_message_roundtrip.nim	66cb592	0	test_message_roundtrip: ok	/tmp/nim-survey-20261128/factory-current-roundtrip.log	03ca0fe33081dcaaca1d7174c7d99dc1678dfa23325c6d79690b74ab69c9f094
+nim c -r --nimblePath:<packages>/pkgs2 sources/sondes/b3_formal_probe.nim	paquet installé, sources 66cb592	0	6 refus invalid_json	/tmp/nim-survey-20261128/probe.log	ec6d8841e74dbcf775dee1c12dd392d8dbe6eb2a1d19a9e9340a9b44a970203b
+nim c --path:<Factory>/src --nimblePath:<packages>/pkgs2 sources/sondes/roundtrip_actuel.nim	Factory 87be7e9, paquet SDK installé, sources 66cb592	0	compilation	/tmp/nim-survey-20261128/codec-build.log	f28df1829995729e8524e7aa5307424a4fd689a81d76d2ebef2f52768c0ede96
+roundtrip_actuel sdk	Factory 87be7e9, paquet SDK installé, sources 66cb592	0	"{""payload"":true,""protocol"":true,""parts"":true,""counterPresence"":true}"	/tmp/nim-survey-20261128/codec-sdk.log	e049dd2de764152a88632203091fa78f6829c4e4a5471ebae7e0d6135196886f
+roundtrip_actuel factory	Factory 87be7e9, paquet SDK installé, sources 66cb592	1	"{""payload"":true,""protocol"":false,""parts"":false,""counterPresence"":false}"	/tmp/nim-survey-20261128/codec-factory.log	8241713b0a904b550863aa0d61dd27cab7a4e3eaab50373c372abc10f0300c27

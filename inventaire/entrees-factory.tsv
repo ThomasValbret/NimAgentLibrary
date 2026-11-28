@@ -1,0 +1,47 @@
+commit	version_namespace	entree	blob_vide_si_absent	place
+05ea3b77d69e9c254f1268d6fdac9879dc36b3a3	33fa745f567bc1eb1cd2	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+05ea3b77d69e9c254f1268d6fdac9879dc36b3a3	33fa745f567bc1eb1cd2	src/nimfactory_studio.nim	0661776f4ef7cc13da35c39878683c28ed09726b	serveur Studio, sans équivalent opérateur dans le SDK
+1503725590595440b5ed59d36d4971e085394f7c	be23c27ba7bdeaf662b9	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+1503725590595440b5ed59d36d4971e085394f7c	be23c27ba7bdeaf662b9	src/nimfactory_studio.nim	bba5d44c8f1bf08a64ac0159bc59123778177e33	serveur Studio, sans équivalent opérateur dans le SDK
+18c004d50d8823034b81e19b46b316689d205360	3a8fb0664849617df2ba	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+18c004d50d8823034b81e19b46b316689d205360	3a8fb0664849617df2ba	src/nimfactory_studio.nim	bba5d44c8f1bf08a64ac0159bc59123778177e33	serveur Studio, sans équivalent opérateur dans le SDK
+267e07d68bba489a376ad522073d5d961041c2c2	9a3e9de018d0227f438d	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+267e07d68bba489a376ad522073d5d961041c2c2	9a3e9de018d0227f438d	src/nimfactory_studio.nim	—	serveur Studio, sans équivalent opérateur dans le SDK
+2cd338b27dcb9bca3ea5dbd11da4f9db9adba0d3	9b4b8535c70bbd60df36	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+2cd338b27dcb9bca3ea5dbd11da4f9db9adba0d3	9b4b8535c70bbd60df36	src/nimfactory_studio.nim	—	serveur Studio, sans équivalent opérateur dans le SDK
+42593ca83df962cfcea1c634eaca43af816389f5	eb36653bac29b9d01115	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+42593ca83df962cfcea1c634eaca43af816389f5	eb36653bac29b9d01115	src/nimfactory_studio.nim	76bd5b3a2f0f4fec574c489ea0ee7c06e7c5553e	serveur Studio, sans équivalent opérateur dans le SDK
+49ba13529484f156491d4c1abdd631328779aa76	51d10890e4932681c04f	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+49ba13529484f156491d4c1abdd631328779aa76	51d10890e4932681c04f	src/nimfactory_studio.nim	bba5d44c8f1bf08a64ac0159bc59123778177e33	serveur Studio, sans équivalent opérateur dans le SDK
+4de8a3dd5c38c56f8b6973480b816ccfea00c2d4	b2de9fbc353c410b3dc8	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+4de8a3dd5c38c56f8b6973480b816ccfea00c2d4	b2de9fbc353c410b3dc8	src/nimfactory_studio.nim	—	serveur Studio, sans équivalent opérateur dans le SDK
+598ca8ea283135995740b6a90dfbb0da8ee08285	7dc2bdc9712493920226	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+598ca8ea283135995740b6a90dfbb0da8ee08285	7dc2bdc9712493920226	src/nimfactory_studio.nim	bba5d44c8f1bf08a64ac0159bc59123778177e33	serveur Studio, sans équivalent opérateur dans le SDK
+655f7ea190b1ec5dbd6f250365f47dd342225045	ddd6f76fc5bde99bc2d3	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+655f7ea190b1ec5dbd6f250365f47dd342225045	ddd6f76fc5bde99bc2d3	src/nimfactory_studio.nim	76bd5b3a2f0f4fec574c489ea0ee7c06e7c5553e	serveur Studio, sans équivalent opérateur dans le SDK
+67b4a27a7d91e2079c5bd0ca554c627faaab3e2f	d77d8a995a36b164f736	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+67b4a27a7d91e2079c5bd0ca554c627faaab3e2f	d77d8a995a36b164f736	src/nimfactory_studio.nim	76bd5b3a2f0f4fec574c489ea0ee7c06e7c5553e	serveur Studio, sans équivalent opérateur dans le SDK
+6c69981d28c3065ed3e6c3f77bb64c389c52c73c	82944ca96f1452b1dc5b	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+6c69981d28c3065ed3e6c3f77bb64c389c52c73c	82944ca96f1452b1dc5b	src/nimfactory_studio.nim	bba5d44c8f1bf08a64ac0159bc59123778177e33	serveur Studio, sans équivalent opérateur dans le SDK
+83638434eba07be204879de1fe84300fff66e2e9	b0f4c48e89707564561c	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+83638434eba07be204879de1fe84300fff66e2e9	b0f4c48e89707564561c	src/nimfactory_studio.nim	—	serveur Studio, sans équivalent opérateur dans le SDK
+87be7e90fdb12a1167ba3bc4ae4a1fdd0aa99e8b	d855ffbd0d098ca6f9f4	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+87be7e90fdb12a1167ba3bc4ae4a1fdd0aa99e8b	d855ffbd0d098ca6f9f4	src/nimfactory_studio.nim	bba5d44c8f1bf08a64ac0159bc59123778177e33	serveur Studio, sans équivalent opérateur dans le SDK
+a153cebf6d60f230f4e71e21fc4c8b6737200f81	cb836fe5186947957cfd	src/nimfactory_cli.nim	—	CLI du produit, voir cli/agentcli pour le contrôle SDK
+a153cebf6d60f230f4e71e21fc4c8b6737200f81	cb836fe5186947957cfd	src/nimfactory_studio.nim	—	serveur Studio, sans équivalent opérateur dans le SDK
+a6506d42b52d8fa06b2b5881119895e83b4bc0bc	e79aa46551f7483bc177	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+a6506d42b52d8fa06b2b5881119895e83b4bc0bc	e79aa46551f7483bc177	src/nimfactory_studio.nim	3bc144f7f4ad9de73bd62b5831d349b16792a0a3	serveur Studio, sans équivalent opérateur dans le SDK
+aad1a9b55858526c15658dffade6439e822cf721	33fa745f567bc1eb1cd2	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+aad1a9b55858526c15658dffade6439e822cf721	33fa745f567bc1eb1cd2	src/nimfactory_studio.nim	0661776f4ef7cc13da35c39878683c28ed09726b	serveur Studio, sans équivalent opérateur dans le SDK
+ae331bd57f7db6cbfdde8d02a74e6b819be7e872	cb836fe5186947957cfd	src/nimfactory_cli.nim	—	CLI du produit, voir cli/agentcli pour le contrôle SDK
+ae331bd57f7db6cbfdde8d02a74e6b819be7e872	cb836fe5186947957cfd	src/nimfactory_studio.nim	—	serveur Studio, sans équivalent opérateur dans le SDK
+b2b6b667762a25038303f03ca7316b149fa8a066	51d10890e4932681c04f	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+b2b6b667762a25038303f03ca7316b149fa8a066	51d10890e4932681c04f	src/nimfactory_studio.nim	bba5d44c8f1bf08a64ac0159bc59123778177e33	serveur Studio, sans équivalent opérateur dans le SDK
+b5f5cd493ca593e558faabcf3dd5c4910890a3ad	cb836fe5186947957cfd	src/nimfactory_cli.nim	—	CLI du produit, voir cli/agentcli pour le contrôle SDK
+b5f5cd493ca593e558faabcf3dd5c4910890a3ad	cb836fe5186947957cfd	src/nimfactory_studio.nim	—	serveur Studio, sans équivalent opérateur dans le SDK
+d519d49ac8c149186d873fa9d6470ce8d0974c04	be23c27ba7bdeaf662b9	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+d519d49ac8c149186d873fa9d6470ce8d0974c04	be23c27ba7bdeaf662b9	src/nimfactory_studio.nim	bba5d44c8f1bf08a64ac0159bc59123778177e33	serveur Studio, sans équivalent opérateur dans le SDK
+dd4fcf57e801c69cf0257edf06c140ef5a37b235	d78d3fba8bd49f9d9575	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+dd4fcf57e801c69cf0257edf06c140ef5a37b235	d78d3fba8bd49f9d9575	src/nimfactory_studio.nim	—	serveur Studio, sans équivalent opérateur dans le SDK
+fe5b28d5eec97ae3541f0311397659303a197d13	2f7a9013407a1fddae42	src/nimfactory_cli.nim	da2535827d6b02e871612d5984bacb564ea35b42	CLI du produit, voir cli/agentcli pour le contrôle SDK
+fe5b28d5eec97ae3541f0311397659303a197d13	2f7a9013407a1fddae42	src/nimfactory_studio.nim	27f4f93afb193da060fdf1545bcae1274cc12091	serveur Studio, sans équivalent opérateur dans le SDK

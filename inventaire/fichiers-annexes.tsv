@@ -1,0 +1,502 @@
+blob_git	nom	nature_observee	contrepartie	appels_exportes_observes
+0015bf2d19327ad51a8a2b886838f76d427793a0	provider_fixture.nim	octets présents dans main	tests/consumers/v3r1_memory/provider_fixture.nim	fixtureProvider
+007405ead04460295efcc0fe39cbda1e43cfcfc2	reopen_h2.nim	variante de recette / sonde	—	—
+01183d65d758fd9f7a89180cc139027587bb97b3	test_deep_source_discovery.nim	ascendance NimAgent	tests/test_deep_source_discovery.nim	generate;getMaxContextTokens;supportsTools
+019a4ecf41e0071267980fb7067795174ba087b8	test_revision_checks.nim	ascendance NimAgent	tests/test_revision_checks.nim	—
+0288ddd244b9dd9118bc2b2ef309be2b274a0476	m1_f5_wait_hang_child.nim	production de recette / application Factory	—	—
+02efceeb54bbeb166c788c29ce93bc5c3f1fca13	fix_cart.nim	source ou fixture NimFactory	fixtures/e2e_novel_followcall/reference/fix_cart.nim	cartTotal;lineTotal
+04992035c8390fd6f8ed611a410d90689af0ee6a	test_codec_suite.nim	scratch historique	—	—
+04bbd180d7ece4c3feef2b14f12e2745e18e90e7	memory_case.nim	variante de recette / sonde	homonyme seulement tests/consumers/v3r1_memory/memory_case.nim	—
+050ce0b6c9bfe87fce0934994592c6db41aeecf5	file_worker.nim	ascendance NimAgent	tests/consumers/runtime_composition/file_worker.nim	—
+0534496c32881b795c605ee654fed329e9da8658	test_code_zero.nim	ascendance NimAgent	tests/test_code_zero.nim	—
+059c6ed95a8a61a353f5eb81c0ec88d869f49de6	test_targeted_invoice.nim	scratch historique	—	—
+0616c773a9cc68b75f8303233656893b4e7e07c2	test_code_zero_openai_compatible.nim	octets présents dans main	tests/test_code_zero_openai_compatible.nim	—
+0635ce029ca05c9e33787973669a2ead26d6ba44	test_m1_resume_recipe.nim	source ou fixture NimFactory	tests/f17/test_m1_resume_recipe.nim	—
+0661776f4ef7cc13da35c39878683c28ed09726b	nimfactory_studio.nim	source ou fixture NimFactory	src/nimfactory_studio.nim	—
+068b24d506bf4f3d5cafef8c474c30f08d8e9ae5	example_work_tools.nim	octets présents dans main	examples/example_work_tools.nim	—
+06be741e1ee2bbc3a042a44789118fbbf2179150	composed.nim	octets présents dans main	tests/consumers/wave2/composed.nim	—
+06dc042cf88fe5cca685437016b361978baa00c8	util_misc.nim	production de recette / application Factory	—	stamp
+084ebbbe6cc2b434240855653ec6f800bba17db7	confirmation.nim	octets présents dans main	tests/consumers/sdk_simple/confirmation.nim	—
+08907f48827d1a7f6b550cd7f1df1be586fe89b5	test_journal_sinks.nim	octets présents dans main	tests/test_journal_sinks.nim	generate
+08b22502ad109d2f2b8cd44e6890f641e6880820	test_targeted_burst.nim	scratch historique	—	—
+0907cd4e353b30e4a5d0c1d1149da3c081f9ede5	corrective_lookup.nim	octets présents dans main	examples/composition/corrective_lookup.nim	findStation
+09084cb8fe745046b85b8d2bc73b37deacee9e27	nimred_lab_demo.nim	scratch historique	homonyme seulement examples/nimred_lab_demo.nim	—
+097710924d7dce974e9cfc3f2073f7a36cac2fd1	evidence_immutability_contract.nim	octets présents dans main	tests/support/evidence_immutability_contract.nim	runEvidenceImmutabilityContract
+0a1445d58543b97a6fed549ed18a8e577bc98cf9	test_code_zero_v1.nim	ascendance NimAgent	tests/test_code_zero_v1.nim	generate;getMaxContextTokens
+0ac8be425c02c9e9765c397103d6741e79d682b4	test_qualification_smoke.nim	source ou fixture NimFactory	tests/f17/test_qualification_smoke.nim	—
+0bcd35725d2f8589b65a72552f2d299f3226f69a	future_alias_false.nim	octets présents dans main	tests/consumers/sdk_async/invalid/future_alias_false.nim	—
+0c1b8b5d877db0ae37fa1e5b34fc1bb9b5160e8f	persistence_failure.nim	octets présents dans main	tests/consumers/sdk_convergence/persistence_failure.nim	—
+0cb5c7d615dbe815f5fb9a5a30378a544067b83b	code_zero_v1_campaign.nim	octets présents dans main	examples/code_zero_v1_campaign.nim	generate;getMaxContextTokens;newInstrumentingRealProvider;supportsTools
+0d1f7553c91c446e3acb2b4346bb4113a24ef8a3	normalized_lookup.nim	octets présents dans main	examples/composition/normalized_lookup.nim	lookupAgent
+0d94ea760bd6dfe4d3b312b3a6a02fe7f8f9b4ef	adaptive.nim	octets présents dans main	examples/composition/adaptive.nim	sourceAssistant
+0df131a8fcf5e7f87a3c07dac3f8c37195b38b92	reopen.nim	variante de recette / sonde	—	—
+0e1d193de92c1f3ca425dad2f9b16aeca7fa8805	reopen.nim	variante de recette / sonde	—	—
+0e64b436970cc16e39cfdbd3b607cc52fa220ccf	wave_a1_facade.nim	source ou fixture NimFactory	examples/wave_a1_facade.nim	—
+0ee24578c34ab5eedf1761e531fb75d4f0c0488a	types.nim	octets présents dans main	examples/codezero/types.nim	parseCodeZeroPromptMode;parseDefectReproductionKind;patchProposalFromJson;taskConfigFromJson;toJson;validationEvidenceFromJson
+0f310b1e3af3fd64c453541ab0a3a64aa3b334f3	test_targeted_backoff.nim	scratch historique	—	—
+0f31a12e03ec107f5d9fdcc9d344ba6cabb5c1bc	test_installed_composition.nim	octets présents dans main	tests/test_installed_composition.nim	—
+0f6071267f1e71cd4e36946a38a4fca5db15b88a	logging.nim	source ou fixture NimFactory	fixtures/e2e_intervention/repo_a/src/logging.nim	note
+103a0505f19d2fe8c11bf372c9c9f79343cd7625	test_editable_memory.nim	octets présents dans main	tests/test_editable_memory.nim	—
+117ea2f677226a4b1445c2b15da21c2058c77c6d	slug_normalizer.nim	scratch historique	—	normalizeSlug
+13466765be56a455a51c5c361b5ae7be0636da2e	reopen_h1.nim	variante de recette / sonde	—	—
+13c2f34fc66aaff25a2b654abc942a064d5393d5	runtime_contracts.nim	octets présents dans main	tests/consumers/wave2/runtime_contracts.nim	—
+1471150d4c5068a543dc0ec367dadcfc40189ec8	test_project_run_regressions.nim	source ou fixture NimFactory	tests/project/test_project_run_regressions.nim	—
+15be17de03ee9cadaa135ed050bfcc486e124493	glob.nim	source ou fixture NimFactory	fixtures/e2e_real_unknown_module/repo/src/glob.nim	glob;globToRegex;hasMagic;matches;splitPattern;walkGlob;walkGlobKinds
+166a50957a75a4e22c634f8b90ab15a8fe1fcd6d	test_normalization.nim	ascendance NimAgent	tests/test_normalization.nim	—
+172fe56c5e98100d46f4765e349ec6596de27ad7	usage_fixture.nim	octets présents dans main	tests/consumers/wave3/usage_fixture.nim	usageProvider
+183e84e1044b09f797ffd27712d477fdabacd042	example_advanced_rag_stream.nim	ascendance NimAgent	examples/example_advanced_rag_stream.nim	—
+18a25a86922fc54b4c120254bb456ef675eedd99	sample.nim	variante de recette / sonde	—	answer
+18a5222a632200d0041a8a0d579cd66527fee53c	string_value.nim	octets présents dans main	tests/consumers/sdk_async/invalid/string_value.nim	—
+19077e709d9abda4ecbae842dfd61fd10c3593bd	tasks.nim	production de recette / application Factory	—	csvQuote;defaultTasksPath;formatCsv;formatList;loadTasks
+19d156df5358c99df2db0b0020a320fce22cef9d	fix_a_textutil.nim	source ou fixture NimFactory	fixtures/e2e_intervention/reference/fix_a_textutil.nim	isBlank;trimText
+19d156df5358c99df2db0b0020a320fce22cef9d	textutil.nim	source ou fixture NimFactory	fixtures/e2e_intervention/reference/fix_a_textutil.nim	isBlank;trimText
+1a2dd3c3f86e03fdb126d1dbcc41454b3a70b1f6	controlled.nim	ascendance NimAgent	tests/consumers/sdk_cli/controlled.nim	—
+1ab7db2d85f3d7b061dff03f1f42e2ccb2ad4efe	test_context_selection_api.nim	octets présents dans main	tests/test_context_selection_api.nim	—
+1b0c2b8acb98bec13fd440dcf55ce02d64a06bc3	qr_key_probe.nim	variante de recette / sonde	—	—
+1ba97b8abf9969227ab039db9a7063d0fc412f2f	test_context_storage_profiles.nim	scratch historique	homonyme seulement tests/test_context_storage_profiles.nim	—
+1c5b7f27c9e3728e51755e85187f1b885b66d545	delegation_contracts.nim	octets présents dans main	tests/consumers/wave2/delegation_contracts.nim	—
+1c5ded8f9231c5b7945dafb7a66a1c7cd3c526ea	facade.nim	variante de recette / sonde	—	—
+1c995c1128b99be65715fbd25ac00fac35eb8f40	provider_fixture.nim	variante de recette / sonde	homonyme seulement tests/consumers/v3r1_memory/provider_fixture.nim;tests/consumers/wave3/provider_fixture.nim	fixtureProvider
+1d3fdf4e020412094ddcf9db05851814cc6f63d4	replay_normalization.nim	ascendance NimAgent	examples/comparison/replay_normalization.nim	—
+20f58c56c049af9dee859fb278958faccedb2bca	revision.nim	ascendance NimAgent	tests/consumers/wave3_real/revision.nim	—
+21f56e9815d137968ac9a9001d4a23ec35afd8db	test_posix_syms.nim	scratch historique	—	—
+2302ee6522de360afaea44efc73d4f4f8a4c9ffa	test_runtime_invariants.nim	octets présents dans main	tests/test_runtime_invariants.nim	generate;generateStream;getMaxContextTokens
+23a50b1ada7c440941d2b68952ef9bcb2edba3a1	oracle_test.nim	source ou fixture NimFactory	fixtures/e2e_intervention/oracle_false/test_labels.nim	—
+23a50b1ada7c440941d2b68952ef9bcb2edba3a1	test_labels.nim	source ou fixture NimFactory	fixtures/e2e_intervention/oracle_false/test_labels.nim	—
+23e715501bb82537360f6ec528d02e0f7055c2ad	test_tool_async_meta.nim	octets présents dans main	tests/test_tool_async_meta.nim	—
+25b9a21c2c88e9cb77a6b8f5a49113579eb6e2ea	mcp_contracts.nim	octets présents dans main	tests/consumers/wave2/mcp_contracts.nim	—
+266f9ff07f1f9641743e72dc7cf72a7f039049de	test_answer.nim	variante de recette / sonde	—	—
+275de1fb4aec64ea06b24001df22fb2cba9dff03	test_tools.nim	octets présents dans main	tests/test_tools.nim	—
+278a91221de3409b08f319035cef086193141715	test_normalization.nim	ascendance NimAgent	tests/test_normalization.nim	—
+27f4f93afb193da060fdf1545bcae1274cc12091	nimfactory_studio.nim	source ou fixture NimFactory	src/nimfactory_studio.nim	—
+27fc58a2d56a982202a21ad106ac7e52b57c2626	revision.nim	ascendance NimAgent	tests/consumers/wave3_real/revision.nim	—
+28776e5dc9bfa8bc68342a9208136eec67be5583	test_tool_registry.nim	octets présents dans main	tests/test_tool_registry.nim	—
+28bcd2f4b56e23147b37361395e676a8848bb9c7	test_context_selection_lab.nim	ascendance NimAgent	tests/test_context_selection_lab.nim	—
+29727c1aa8a23a919ab6af7528290d6ca4adad5c	context_selection_lab.nim	octets présents dans main	examples/context_selection_lab.nim	—
+29a35a03fa65a5e5371cf72f6b921be92354c794	test_task_context_v1.nim	octets présents dans main	tests/test_task_context_v1.nim	decide;generate;getMaxContextTokens;validatePromptAgainstManifest
+2a718617b04f0019e2d66455313bda099490764a	example_usage_revision.nim	octets présents dans main	examples/example_usage_revision.nim	—
+2a9a131b512296cad466290c059fc4eef89c727c	tax_table.nim	scratch historique	—	computeRegionTaxCents;regionalHandlingCents
+2b4cbdf19e1459cb52ee7b68bff31a94eaa90314	nimred_lab.nim	scratch historique	homonyme seulement src/nimagent/nimred_lab.nim	buildNimRedProcedure;computeEdgeFileRevision;createNimRedRuntime;decide;initNimRedSimulatedFixture;loadNimRedConfigJson;parseEdgeHeaders;readLinuxProcMemoryKiB;resumeNimRedMission;runNimRedMission;saveNimRedConfigJson
+2baccf8f72ba1b5951e71a40f1ebfa81d3f97ed4	rate_limiter.nim	scratch historique	—	allowBurstRequest
+2bff6091bdda8c02f6f16500eb989fc90328e22c	test_budget.nim	source ou fixture NimFactory	tests/f14/test_budget.nim	—
+2c6153b56399f1c2cf771a8ae126562c33366d1d	normalize.nim	source ou fixture NimFactory	fixtures/e2e_bugfix/variant_a/src/normalize.nim	normalize
+2cf25e5f610d96eeda77fca90d71752520e94f3a	test_autonomy_goals.nim	octets présents dans main	tests/test_autonomy_goals.nim	—
+2d4dfcd98891ad14e7c70a6ee861d5f7d5564092	test_code_zero_experience_cards.nim	ascendance NimAgent	tests/test_code_zero_experience_cards.nim	generate;getMaxContextTokens
+2dd687d4b0bd45724b0ca249df908b7e075d82db	budget.nim	octets présents dans main	tests/consumers/sdk_convergence/budget.nim	—
+2e3a89e307bd382787d3b0eaa42e22e03fa91046	test_corpus_evidence.nim	octets présents dans main	tests/test_corpus_evidence.nim	—
+2e5a3afc4d792054d2e4505a5e8dc3fd24cdddbd	example_procedure_resume.nim	octets présents dans main	examples/example_procedure_resume.nim	newDiagnosticProcedure
+2e9e61a84719aa4edd1ea091b44ac0be23842592	file_worker.nim	ascendance NimAgent	tests/consumers/runtime_composition/file_worker.nim	—
+2ee6704cb4ae8d8602c9c8951c1baf86e305fb40	edition_trial.nim	octets présents dans main	examples/comparison/edition_trial.nim	—
+2fc00a1c52c997c8ab4d24ddabed8bf289ca24ef	pragma_only.nim	octets présents dans main	tests/consumers/sdk_async/invalid/pragma_only.nim	—
+315cc5885b916bff47aaf5370a34ae1ca0b92426	example_run_result.nim	octets présents dans main	examples/example_run_result.nim	generate
+3185a07badbe622d68b168cad7845735ed51ddf5	test_nimred_validity_order.nim	octets présents dans main	tests/test_nimred_validity_order.nim	—
+31b8273c56cf739b32d37857e47967f384bc5e5f	test_core_and_cli.nim	ascendance NimAgent	tests/test_core_and_cli.nim	generate
+3270b12b20987f05c27d43750c84728235864b92	corpus.nim	source ou fixture NimFactory	tests/qualification/corpus.nim	loadCorpusManifest;verifyFrozenCorpus
+33a77ab497d413870bb7b4cc2acd7795292b135d	test_providers_protocol.nim	ascendance NimAgent	tests/test_providers_protocol.nim	—
+343c0ec61797ffc894caddcca07e1039c6d9150b	demo_tasks.nim	fixture projet de tâches	—	—
+347da0ba872527a7d518129aef5c8a8736358747	controlled.nim	variante de recette / sonde	homonyme seulement tests/consumers/sdk_cli/controlled.nim	—
+348d01bc4df764fb327672dee832ce56c90d1b3a	test_code_zero_format_retry_crash.nim	ascendance NimAgent	tests/test_code_zero_format_retry_crash.nim	generate;getMaxContextTokens
+34c1421d11af183738b20a9770024fcb00e3ade0	test_a1_r5.nim	source ou fixture NimFactory	tests/f0/test_a1_r5.nim	—
+3584989ba41ee274badb01cfce201fd270fc0d65	repair.nim	ascendance NimAgent	tests/consumers/wave3_real/repair.nim	—
+35a0482f42e3a33d7d8df101fc723842736025ef	selective.nim	variante de recette / sonde	—	—
+35d2b4161bb1dff692b997cb7342d82354cfc1f9	test_validation.nim	octets présents dans main	tests/test_validation.nim	—
+35ea89d7a79d364a8261b0b046c2156340fd70ba	m1_f5_gaps_green_probe.nim	source ou fixture NimFactory	docs/qa/m1_f5_gaps_green_probe.nim	—
+362fc97802f6c4669bee677e64a80d14c3f31780	accept_normalized_lookup.nim	octets présents dans main	tests/accept_normalized_lookup.nim	—
+36564be4b9292770b03668ada6491c9e9f86dd34	test_resume_saturation_start_legacy.nim	source ou fixture NimFactory	tests/f5/test_resume_saturation_start_legacy.nim	—
+36787b47203aded432e33a3dd883ba52562529a5	example_decision_bench.nim	octets présents dans main	examples/example_decision_bench.nim	generate;generateStream
+36cc58d088dad658e60a4f58b577ce12fc58fffb	worktools_contracts.nim	octets présents dans main	tests/consumers/wave1/worktools_contracts.nim	—
+370d1b876aaa5555a89a6839b87cee09cc8d75d5	test_tool_qualification.nim	octets présents dans main	tests/test_tool_qualification.nim	—
+374c49670e211dd7bcfbcf24a47faa6b576d2493	test_code_zero_openai_compatible.nim	ascendance NimAgent	tests/test_code_zero_openai_compatible.nim	—
+3768264a9e7979d4efbfa7f68546f3b2534fe11a	errors.nim	octets présents dans main	tests/consumers/sdk_convergence/errors.nim	—
+37ba5fce9f8035bb7d035ad34de100e2330f99a0	test_native_edit.nim	octets présents dans main	tests/test_native_edit.nim	—
+3890266c4efda47aa52850e45e333f1c7541ebd4	code_zero_cli.nim	ascendance NimAgent	examples/code_zero_cli.nim	—
+38974c1c24078c70e5b386d02502910c9247d8b0	demo_tasks.nim	source ou fixture NimFactory	docs/qa/project_cli_journey/20261122T004817Z/artifacts/trees/wire_export_csv/src/demo_tasks.nim	—
+39d69d8bfc091a7cb1a198b21d611fef7f51c690	accept_provider_turn.nim	ascendance NimAgent	tests/accept_provider_turn.nim	—
+39e11c0cc01911be31770b8bd16818e46b47e5aa	test_rate_suite.nim	scratch historique	—	—
+3a48aae6e516f1830ed5c0784c5ee4328ef44136	test_code_zero.nim	ascendance NimAgent	tests/test_code_zero.nim	—
+3b1d293ad903757a53c7b1e7a45a4b1aeb996d21	demo_tasks.nim	production de recette / application Factory	—	—
+3b53dd93368378ede4ee4431557ceb015bcecbec	test_runtime_composition.nim	ascendance NimAgent	tests/test_runtime_composition.nim	writeEvent
+3c27a924bed78066f4189a17c4311fd4a02c856d	test_usage_costs.nim	octets présents dans main	tests/test_usage_costs.nim	—
+3d04d366abda4246090bc4545931845376c49c64	inspect.nim	octets présents dans main	tests/consumers/wave3/inspect.nim	—
+3debef9e4dc9414c5c8d310725f2976c4b89fbda	provider_fixture.nim	octets présents dans main	tests/consumers/wave3/provider_fixture.nim	answerFixture
+3e3ea6c292b96afebed727f64fcba9352b6ef91e	memory_case.nim	variante de recette / sonde	homonyme seulement tests/consumers/v3r1_memory/memory_case.nim	—
+3e6095f1decb29a546977fc543459a6b9231121f	corrective_editor.nim	octets présents dans main	examples/composition/corrective_editor.nim	editAndCheck
+3fe9064d292d4e57f6011d79eb99c380dd98102e	test_work_tools.nim	ascendance NimAgent	tests/test_work_tools.nim	—
+41173c23940ac6c9c5fbf6f8787cd5404417da9e	example_deterministic_runtime.nim	octets présents dans main	examples/example_deterministic_runtime.nim	generate
+41edeea68e710689bf0c148fff53b35ee73a1467	trace_coerce.nim	variante de recette / sonde	—	—
+425360f580f42c83f532cc08bdeac261d0511ed7	example_tool_calling.nim	octets présents dans main	examples/example_tool_calling.nim	—
+42c150187bf6a4f43a94f45b467d0b6ce98fc092	test_journal.nim	source ou fixture NimFactory	tests/f3/test_journal.nim	—
+42e991c10b0050c2c1282f7843d39ad8df1b1b66	test_sample.nim	source ou fixture NimFactory	fixtures/e2e_edits_apply/oracle/test_sample.nim	—
+44543c79e2e4b4ca4315fa797d974fa1929475b2	providers.nim	variante de recette / sonde	—	—
+44aa99ef2b2dbc8ac8340772e9c1f7d9b815ccc8	accept_provider_turn.nim	octets présents dans main	tests/accept_provider_turn.nim	—
+4553a7e3d6bd1f5b34c5092ea21f4deefb1b0de8	test_compaction.nim	ascendance NimAgent	tests/test_compaction.nim	generate;getMaxContextTokens
+45cd257e5127d6de91966507a3500ee3b05ca406	tasks.nim	source ou fixture NimFactory	fixtures/demo_tasks_cli_neg/src/tasks.nim	defaultTasksPath;loadTasks;renderLines;toCsvRows
+45dada9c4be5d88ed2a14c4189ed38a45edbe379	test_code_zero_decision_recovery.nim	octets présents dans main	tests/test_code_zero_decision_recovery.nim	generate;getMaxContextTokens
+460b54f8cef8797f5719af9137ba5c96b3689573	test_a1_component_probes.nim	source ou fixture NimFactory	tests/f17/test_a1_component_probes.nim	—
+46e775ff3240437d9c82084406e47fd993afbd1d	invoice_calc.nim	scratch historique	—	computeInvoiceNetCents
+489003b704c5725d2492b6b0992d988b690e1160	example_tool_calling.nim	ascendance NimAgent	examples/example_tool_calling.nim	—
+490c22011ae4c1a69c78406d9b71401ad5c7885a	textutil.nim	source ou fixture NimFactory	fixtures/e2e_intervention/repo_a/src/textutil.nim	isBlank;trimText
+4957ff4cd6f036081abf70820c0491fcaa6d58b6	slug_normalizer.nim	scratch historique	—	normalizeSlug
+49a951c21ecc7d4bae83b378822b825a5f68651f	test_deep_resume_corpus_changes.nim	octets présents dans main	tests/test_deep_resume_corpus_changes.nim	generate;getMaxContextTokens;supportsTools
+4a4ec9f6fa3660f5b31b3edba31f1472d2cf5523	journey_api_provider.nim	ascendance NimAgent	examples/journey_api_provider.nim	requireApiJourneyProvider
+4ad17e4a91cea7997ad42a3bed9c22f2d58453e2	memory_case.nim	variante de recette / sonde	homonyme seulement tests/consumers/v3r1_memory/memory_case.nim	—
+4b2831ceac2d981d47acde07251eaf5026347bdf	test_sql_resume_and_capture.nim	ascendance NimAgent	tests/test_sql_resume_and_capture.nim	—
+4b4ebb9a39c85aa5391421d92dc683828568716b	util_misc.nim	source ou fixture NimFactory	fixtures/e2e_bugfix/variant_a/src/util_misc.nim	stamp
+4ba10d4005d0cabcab6ec0aa1866648ad3f0b086	verifier.nim	ascendance NimAgent	src/nimagent/deep/verifier.nim	computeCorpusDocRevision;verifyDeepSynthesisReport
+4d2646874e712271f2e155496db964d1a4fc2647	m1_resume_defect_probe.nim	source ou fixture NimFactory	docs/qa/m1_resume_defect_probe.nim	—
+4daeb7b87a9297dd9bb8367767fb2876f4e5384e	test_providers.nim	octets présents dans main	tests/test_providers.nim	generate;getEmbedding
+512aae13159cc517be3953dbf5bde9dd0d15ea1d	memory_case.nim	variante de recette / sonde	homonyme seulement tests/consumers/v3r1_memory/memory_case.nim	—
+51728a5f3b23190cb1203aef921616b60dd22c33	test_nimred_lab.nim	octets présents dans main	tests/test_nimred_lab.nim	generate;supportsTools
+52538c86fd7de8f8d4f76609354b91f94cc5009d	deep_cli.nim	ascendance NimAgent	examples/deep_cli.nim	—
+529a8dd496a9719fbf1c030d43e48b3647905962	test_core_and_cli.nim	ascendance NimAgent	tests/test_core_and_cli.nim	generate
+52c7db86c22d84f43fce83224fdc97e403ee560d	test_code_zero.nim	octets présents dans main	tests/test_code_zero.nim	—
+532cd210579d0c5b99f326d92c07e3766860867d	repro_obs_close.nim	variante de recette / sonde	—	—
+53553c138754c3d4aac6eac20bf82c45de6ef7ed	test_deep_v0.nim	ascendance NimAgent	tests/test_deep_v0.nim	generate;supportsTools
+538ac78e5285fb1f8587a7824d5f8ab332291d4d	test_repair_stop_report.nim	octets présents dans main	tests/test_repair_stop_report.nim	—
+54b44c0b9df1b8e0bb2ade967a7d6d35d607951a	file_worker.nim	octets présents dans main	tests/consumers/runtime_composition/file_worker.nim	—
+54cea2f1557f85a8a5da6b47422f719aa0d083cb	slug_normalizer.nim	scratch historique	—	normalizeSlug
+54e2d4baeba8b408e29fab019ec98dc517ae27f3	test_project_run_regressions.nim	source ou fixture NimFactory	tests/project/test_project_run_regressions.nim	—
+550c4a74db4eeaab0fdb5a86afd5b83bec6d93aa	common.nim	ascendance NimAgent	tests/consumers/wave3_real/common.nim	—
+5514a8591fef2616c1bcaa07f4b39fe0c9b3feb5	verify_legacy_over_ceiling_det.nim	scratch historique	—	generate
+5529d46f6c83f5d43517c68fbfc0899ee9ee7c29	repair_stop_report.nim	ascendance NimAgent	examples/repair_stop_report.nim	formatRepairStop;summarizeRepairStop
+5769d5019165bd5b7690d44fc874570eccdd5292	regexer.nim	source ou fixture NimFactory	fixtures/e2e_real_unknown_module/repo/src/glob/regexer.nim	globToRegexString
+579a7414b8df82a4b716e91627f6fffc9b40081d	test_fixture_consumers.nim	source ou fixture NimFactory	tests/f0/test_fixture_consumers.nim	—
+57b1a55df69f753b4669246fee18aaf48dd54119	test_noop_recovery.nim	source ou fixture NimFactory	tests/mission/test_noop_recovery.nim	—
+58101632ca6815eafc07afd4e8df7ead4564358d	test_decision_bench.nim	octets présents dans main	tests/test_decision_bench.nim	generate;generateStream;writeCheckpoint;writeEvent
+59e1dc265d215cbb36aae156ebd3f644dfbd2546	future_only.nim	octets présents dans main	tests/consumers/sdk_async/invalid/future_only.nim	—
+5a1627b1008c266b3a4aae4665748f200a4fd41b	repro_seq_iter.nim	autre source sans filiation établie	—	—
+5ae6503dd1f71ba08e5d286a7e1797e04a206bb7	usage_profile.nim	variante de recette / sonde	—	—
+5c8f7b40c2d1622997c62fb90f75f1da340d5067	test_json_serialization.nim	octets présents dans main	tests/test_json_serialization.nim	—
+5ca8bb3580d181eb760ce75c97e1b8da14e61654	confinement_cli.nim	octets présents dans main	examples/comparison/confinement_cli.nim	—
+5dad46db66b685eeb12f9fff528a8c21d9045be6	test_revision_checks.nim	octets présents dans main	tests/test_revision_checks.nim	—
+5db80b06f25d71eba3c4dc3a287849f267a260e6	test_deep_resume_corpus_changes.nim	ascendance NimAgent	tests/test_deep_resume_corpus_changes.nim	generate;getMaxContextTokens;supportsTools
+5dc92104d117f1019b8837bd8792b3372f0056d9	example_compiled_binary.nim	ascendance NimAgent	examples/example_compiled_binary.nim	—
+5df888593101f430d3ca333d4325ddd050652251	test_code_zero_format_retry_crash.nim	octets présents dans main	tests/test_code_zero_format_retry_crash.nim	generate;getMaxContextTokens
+5f82db82dc88437336cb6fe8726e7ff64f73a01b	repair_stop_report.nim	octets présents dans main	examples/repair_stop_report.nim	formatRepairStop;repairSucceeded;summarizeRepairStop
+5fa9c9f39140771c4542a377a8d8820a858c05c0	generalist.nim	ascendance NimAgent	tests/consumers/runtime_composition/generalist.nim	—
+601b6877468b9b1eadbdd0e31e62705055d0b37a	test_deterministic_runtime.nim	octets présents dans main	tests/test_deterministic_runtime.nim	generate;supportsVision
+6036859cdb249250d516b0b3ee65706c09fe97ca	tasks.nim	production de recette / application Factory	—	defaultTasksPath;formatList;loadTasks
+607eaef63e42b765b85663f244aecc84a18a21f3	test_context_selection_deep.nim	ascendance NimAgent	tests/test_context_selection_deep.nim	generate;getMaxContextTokens;supportsTools
+60939918b0f4ce5fb31d51d62e6aad9deb99d7b7	agent_app.nim	octets présents dans main	examples/deep/agent_app.nim	buildDeepProcedure;buildDeepToolRegistry;buildDefaultDeepWorkPlan;captureDecisionSourceSnapshot;closeDeepRuntime;commitAcceptedAttemptSelection;createDeepRuntime;decide;docStepSlug;initDeepContradictionFixture;loadDeepConfigJson;rememberPendingAttemptSelection;replaceContradictingRunbookWithAlignedV2;resolveQuestionSourceUris;resumeDeepTask;runDeepTask;saveDeepConfigJson
+61076d3e3fd8f3f097cfdbea45870699c56718b4	loader.nim	source ou fixture NimFactory	tests/qualification/loader.nim	listScenarioFiles;loadAllScenarios;loadScenario
+61718767c316a0b783f587965bab3096c868e967	test_loan_adapter.nim	source ou fixture NimFactory	tests/project/test_loan_adapter.nim	—
+621a0cf6269625eac556f941f6c355c097680835	verify_ours.nim	source ou fixture NimFactory	src/nimfactory/project/verify.nim	compileDemo;controlNode;csvHelpersPresent;expectedCsvOutput;expectedListOutput;fileContentFingerprint;loadProjectRecipe;loanPersistAssign;loanTransactionCancelled;localizeCompileDiagnosis;proofCoversCriteria;runCmd;stripPyComments;verifyCsvJourney;verifyForRecipe;verifyGenericProgram;verifyLoanNotebook;verifyStepCriteria;verifyToJson
+62bdfeb3af8e2c0c9f0c1663b1acf605a136c971	a1_independent_probe.nim	source ou fixture NimFactory	docs/qa/a1_independent_probe.nim	—
+62c60ef5dbb42eddbe509e954eed8d77288d0e2b	test_normalize.nim	source ou fixture NimFactory	fixtures/e2e_bugfix/oracle/test_normalize.nim	normalize
+630ddbc1a446ed099bc7fd37fc60a64574c96e95	worktools_contracts.nim	ascendance NimAgent	tests/consumers/wave1/worktools_contracts.nim	—
+631c9463b58ea4596f4efad27bbec7ec4b63d357	tasks.nim	production de recette / application Factory	—	csvQuote;defaultTasksPath;formatCsv;formatList;loadTasks
+63bd0961b9b514ec0eb9cf4f17491323702bc8e6	retry_backoff.nim	scratch historique	—	computeBackoffMs
+63fcd0f503f02b3fe82be336d8fe3f1d62a66697	emit_usage_costs_batch.nim	octets présents dans main	examples/emit_usage_costs_batch.nim	—
+642ed8376dbd6213851349524d43f4cae115fa0a	example_mcp_local.nim	octets présents dans main	examples/example_mcp_local.nim	—
+64b2aeed014947fdecbef53d843689bb71605e93	pair.nim	octets présents dans main	examples/comparison/pair.nim	—
+64c4396aed3d08ac9455a7e9489cc4a7fa0e3312	prepare_comparison.nim	octets présents dans main	examples/composition/prepare_comparison.nim	—
+64cf1bb2026361e8f88b967d30f4ef25a90d8703	rce_repro_schema.nim	variante de recette / sonde	—	—
+656336421f1bb01c4fe2b4c438b7338fda1de2ae	snapshot_cold_reload.nim	source ou fixture NimFactory	tests/f1/snapshot_cold_reload.nim	—
+6585d87c32ba3e3a6687838ec7cea2817d1f7673	example_local_calibrated.nim	octets présents dans main	examples/example_local_calibrated.nim	—
+658e328540f78fec6a14c661deca8e9d910ff78b	normalize.nim	production de recette / application Factory	—	normalize
+665b97af28f0cda07cd4c2cee88be9fbe0aab72e	accept_edit_verdict.nim	octets présents dans main	tests/accept_edit_verdict.nim	—
+6697f1bc14deb1c848fe02e0ad1292ac8a65a0fd	debug_t6.nim	scratch historique	—	generate;getMaxContextTokens
+66f79fbf55eb09397917eb297205fa94be5b3331	test_hooks.nim	octets présents dans main	tests/test_hooks.nim	—
+67f27c5b6bbfa3d47d85f3017966a593d889c182	test_sdk_simple_api.nim	octets présents dans main	tests/test_sdk_simple_api.nim	—
+68490dc579ce0aa6c681ce01d0637d523a3c18af	nimred_audit_cli.nim	octets présents dans main	examples/nimred_audit_cli.nim	—
+691bacca1099d38c5ddb442b7bb890e5d4a5264a	a1_frozen_previous_probe.nim	source ou fixture NimFactory	docs/qa/a1_frozen_previous_probe.nim	—
+695ffa2599ae6d4c8f4e46a87a3c2a6cb5859a6a	test_work_tools.nim	ascendance NimAgent	tests/test_work_tools.nim	—
+6978cd3a0ded6f10c28f340ef74aa9d19c43939f	revision.nim	ascendance NimAgent	tests/consumers/wave3_real/revision.nim	—
+697da5fea37ca2427dc35e2c44aa1428c3c9b573	test_usage_costs.nim	ascendance NimAgent	tests/test_usage_costs.nim	—
+699d7b9d757757edfa1aa38d3ec309f505cb0401	test_labels.nim	source ou fixture NimFactory	fixtures/e2e_intervention/oracle/test_labels.nim	—
+6a324d7daadb0b6b4e7ef76188f46c950337ba2e	memory_case.nim	variante de recette / sonde	homonyme seulement tests/consumers/v3r1_memory/memory_case.nim	—
+6aa69ea341960a28aebabeb81090510903f9479b	diag_multi.nim	variante de recette / sonde	—	—
+6ac0bcc123509ae2e388510de7347cca60849887	example_usage_repair.nim	octets présents dans main	examples/example_usage_repair.nim	—
+6ac6eda90d92480a0091ed3fe54d2a4beeb370bd	test_mcp_client.nim	octets présents dans main	tests/test_mcp_client.nim	—
+6b4dbd06e5b0b0a019cd2333c1ceff60827fd212	false_future.nim	octets présents dans main	tests/consumers/sdk_async/invalid/false_future.nim	—
+6b792cebd3fd178a1c5cab8ffe46f2b4102742d9	scenarios_deep_mission.nim	octets présents dans main	examples/deep/scenarios_deep_mission.nim	generate;getMaxContextTokens;runDeepRealMission;supportsTools
+6c330dbc71dd74e712a12ae7acd9ccd5bc9d217b	example_advanced_rag_stream.nim	octets présents dans main	examples/example_advanced_rag_stream.nim	—
+6c89af77bb4b0786fc81e6cb19978e0040b8939e	test_backoff_suite.nim	scratch historique	—	—
+6dc5e5075baefc9f9dc92ec3c789cd48049ff66b	code_zero_v1_campaign.nim	ascendance NimAgent	examples/code_zero_v1_campaign.nim	generate;getMaxContextTokens;newInstrumentingRealProvider;supportsTools
+6e0ca3fe004191ead8d4b4def790759c196a3c39	glob_after_fix.nim	source ou fixture NimFactory	fixtures/e2e_real_unknown_module/reference/glob_after_fix.nim	glob;globToRegex;hasMagic;matches;splitPattern;walkGlob;walkGlobKinds
+6e231a30c48305c5186e33d52907aa6ce885b467	test_context_and_inject.nim	source ou fixture NimFactory	tests/mission/test_context_and_inject.nim	—
+6e441a606b7ab16ca8f085cfdb9e59a8a70f4810	campaign_fixtures.nim	octets présents dans main	examples/codezero/campaign_fixtures.nim	allowBurstRequest;applyOrderFloorCents;computeBackoffMs;computeFrameChecksum;computeInvoiceNetCents;computeRegionTaxCents;createCodeZeroCampaignCase;encodeFrameHeader;normalizePayload;normalizeSlug;regionalHandlingCents;runDeterministicGitCommit;tierDiscountCents
+6e5103b96684d927f9601edce6c7ef383a2b726d	test_storage_and_artifacts.nim	octets présents dans main	tests/test_storage_and_artifacts.nim	generate
+6e6cdf0603f3e08755e975310028d1589fa4e72e	replay_behavior.nim	octets présents dans main	examples/comparison/replay_behavior.nim	—
+6f41a27598f69cffe0b9ffeea40eff86cf5f86ec	comparison.nim	ascendance NimAgent	tests/consumers/wave3_real/comparison.nim	—
+700d91c9ef57fa6c93bdd3305d6e0083ffe8cf71	test_pending_resume.nim	source ou fixture NimFactory	tests/f5/test_pending_resume.nim	—
+71e59b3e69c4e500224cca23035d0e9778ee1719	test_walk_shallow.nim	source ou fixture NimFactory	fixtures/e2e_real_unknown_module/oracle/test_walk_shallow.nim	—
+720a6d764ad98f545c1080852aa94e9cbf4a1d94	counterproof_f5.nim	source ou fixture NimFactory	docs/qa/m1_requal_2026-11-19/counterproof_f5.nim	—
+72f64185366b5b2d5155519a2b846f5f33b2f794	test_tools_integration.nim	octets présents dans main	tests/test_tools_integration.nim	—
+7302002978376b9897e43c97111f81f4dbd85865	example_runtime_hooks.nim	octets présents dans main	examples/example_runtime_hooks.nim	—
+7603dcac3274ca31aab437909cf6e36c856be64b	test_session_and_context.nim	octets présents dans main	tests/test_session_and_context.nim	generate;getMaxContextTokens
+76bd5b3a2f0f4fec574c489ea0ee7c06e7c5553e	nimfactory_studio.nim	source ou fixture NimFactory	src/nimfactory_studio.nim	—
+7758831812de360c5880abf873db5bf642408a40	example_targeted_context.nim	octets présents dans main	examples/example_targeted_context.nim	—
+77d0da968b61d7084a0f0790e875692999f6d42e	example_basic_chat.nim	ascendance NimAgent	examples/example_basic_chat.nim	—
+77fbf57c6b2cb7bac09ef6061facac5861421af9	test_work_tools.nim	octets présents dans main	tests/test_work_tools.nim	—
+78732e71426856e5020bbb0d719913e677946ad3	test_project_run_regressions.nim	source ou fixture NimFactory	tests/project/test_project_run_regressions.nim	—
+794bcc93c5432fab9eab01819fcc42865bd15ff5	tasks.nim	source ou fixture NimFactory	docs/qa/project_cli_journey/20261122T004817Z/artifacts/trees/add_csv_helpers/src/tasks.nim	csvFieldNeedsQuote;csvQuote;defaultTasksPath;formatCsv;formatList;loadTasks
+797b8701177fcebf485ac056eef21a3b6b64343b	example_corpus_inquiry.nim	octets présents dans main	examples/example_corpus_inquiry.nim	investigate
+7989cd0802f1056cddbc4e71333832a39304f05d	memory_only.nim	octets présents dans main	tests/consumers/wave2/memory_only.nim	—
+79a1778aacba496472c47b0658b06ef95c86a2df	reopen_h2.nim	variante de recette / sonde	—	—
+7a2cee3d81306e8d81a216760e95430ea483db52	smoke_provider.nim	octets présents dans main	examples/comparison/smoke_provider.nim	generate;providerKind
+7aacd0a2edf5901bcb0766d86efcfeb53159e402	repro_async.nim	scratch historique	—	gen
+7bdbdbaea6ba45901041083001056d116c5fd052	test_journal_and_trace.nim	octets présents dans main	tests/test_journal_and_trace.nim	generate
+7bddf4e2d45d9961fd87e591d3ba6e876145efa1	counterproof.nim	variante de recette / sonde	—	—
+7ca320c966d56b22bc7e7358495e8cf692da2c3f	test_runtime_composition.nim	ascendance NimAgent	tests/test_runtime_composition.nim	writeEvent
+7d1d5945aad506698091357a6fda9ff7d576c7aa	future_alias.nim	octets présents dans main	tests/consumers/sdk_async/invalid/future_alias.nim	—
+7e563675a7b8398d56ae2942c9a16bde7e781824	code_zero_cli.nim	ascendance NimAgent	examples/code_zero_cli.nim	buildOpenAICompatibleProvider
+7edc79f7088d5f19fc1cd2b9adc9ad0b3fe9048e	test_agent.nim	octets présents dans main	tests/test_agent.nim	generate;getEmbedding
+7f2b18f41d33913016bd64215109504b9cb459b4	memory_case.nim	octets présents dans main	tests/consumers/v3r1_memory/memory_case.nim	—
+7f2b18f41d33913016bd64215109504b9cb459b4	memory_case.orig.nim	octets présents dans main	tests/consumers/v3r1_memory/memory_case.nim	—
+7f4667c18a5c3708810df48d5a66b0c54f001129	repro_timeout_pgid.nim	scratch historique	—	—
+7f950836fc3db9f9e25362a18d12529bae0fac4e	test_normalization.nim	ascendance NimAgent	tests/test_normalization.nim	—
+801c7410de9ce9bde98a4d9eb05022a8df9fc2f2	test_sql_resume_and_capture.nim	ascendance NimAgent	tests/test_sql_resume_and_capture.nim	—
+80dc8d38b60210033f46b8f00002afc30e461cad	accept_normalized_lookup.nim	ascendance NimAgent	tests/accept_normalized_lookup.nim	—
+8103c19e0d6d5bd82c53cb5249bae51a44d20534	legacy.nim	octets présents dans main	tests/consumers/sdk_simple/legacy.nim	—
+81289f39fe2188986190bfffc654b841ce8f672d	common.nim	ascendance NimAgent	tests/consumers/wave3_real/common.nim	—
+81a4ebf88b95e9060546f98035e42722f8b7e433	f1_minimal.nim	source ou fixture NimFactory	examples/f1_minimal.nim	—
+81a9c01f04a0e0a401b0c79cf42136063537886f	resume_proc.nim	variante de recette / sonde	—	—
+81b28e2f51440b27ff281af74e511964f21be4d9	test_adaptation.nim	ascendance NimAgent	tests/test_adaptation.nim	—
+8234bb8064b9b9e160143382b4a05ad1896050a3	test_nimred_lab.nim	scratch historique	homonyme seulement tests/test_nimred_lab.nim	generate;supportsTools
+824e0a968d1a835348438a7c1be70111120930c3	tasks.nim	source ou fixture NimFactory	fixtures/demo_tasks_cli/src/tasks.nim	defaultTasksPath;formatList;loadTasks
+82964c03e597c42f0562db3426d77816773cabf1	sample.nim	source ou fixture NimFactory	fixtures/e2e_edits_apply/repo/src/sample.nim	values
+82b265bba79ad448e7c99f9f03f2d7bcd857d5fe	cli_agent.nim	octets présents dans main	tests/consumers/sdk_convergence/cli_agent.nim	—
+839d2c9470efbf877940197bd9c3283b89448e13	probe_journey_api.nim	ascendance NimAgent	examples/probe_journey_api.nim	—
+84945f569ad5d552de10a19b6a430aaf89b472d5	tasks.nim	production de recette / application Factory	—	defaultTasksPath;formatList;loadTasks
+84f0009ff3961ea3743ec06bd212f786f05ac7f8	a1r_boundary_probe.nim	source ou fixture NimFactory	docs/qa/a1r_boundary_probe.nim	—
+850009aec87311445fda2272430d33be4a2a423c	false_pragma.nim	octets présents dans main	tests/consumers/sdk_async/invalid/false_pragma.nim	—
+8544cee1fcb68193541aaea43ff7adb0e9de7fde	test_usage_costs.nim	ascendance NimAgent	tests/test_usage_costs.nim	—
+865a9cf12464421ac1deb86ced653cc575e57fc3	main.nim	octets présents dans main	tests/consumers/sdk_cli/main.nim	—
+8774236301d6617082a16592f4e31ac76a47e362	test_project_run_regressions.nim	source ou fixture NimFactory	tests/project/test_project_run_regressions.nim	—
+884aff41d370ffc705171368442513ad4fb33640	normalize.nim	source ou fixture NimFactory	fixtures/e2e_bugfix/variant_b/src/normalize.nim	normalize
+892664eb0eab1ba685811575d7e56c91ecd3bcca	main.nim	ascendance NimAgent	tests/consumers/sdk_capabilities/main.nim	—
+892664eb0eab1ba685811575d7e56c91ecd3bcca	usage_bridge.nim	ascendance NimAgent	tests/consumers/sdk_capabilities/main.nim	—
+89477b4907c34f4a0b5bc18d9eccf3689f4d15c6	test_deep_v0.nim	scratch historique	homonyme seulement tests/test_deep_v0.nim	generate;supportsTools
+8976857700c236be865e6fb3ad5350a721633d5a	invoice_calc.nim	scratch historique	—	computeInvoiceNetCents
+89c78e54cf9a117742ddf9f2a20b4a21d38b3310	repro_case1_trace.nim	scratch historique	—	—
+89e326a96ac7d177b131dd86aaae66ba44d5fa43	test_providers_protocol.nim	ascendance NimAgent	tests/test_providers_protocol.nim	—
+8a094e214447abaa82cf71289b687ea6e84b6ac9	test_code_zero_experience_cards.nim	octets présents dans main	tests/test_code_zero_experience_cards.nim	generate;getMaxContextTokens
+8a208fbf46cf29cc1ec8ea6076c2db88e2db83ec	generalist.nim	variante de recette / sonde	homonyme seulement tests/consumers/runtime_composition/generalist.nim	—
+8a8881595ce1820bba438964e429f30389fe0500	test_sdk_convergence.nim	octets présents dans main	tests/test_sdk_convergence.nim	—
+8aca1e0447b328d68851e4c2d0f056491cf594cf	frame_codec.nim	scratch historique	—	computeFrameChecksum;encodeFrameHeader;normalizePayload
+8ae7c0d45cc3ae47dc08f55fc972c8ed0c113cc5	test_normalization.nim	ascendance NimAgent	tests/test_normalization.nim	—
+8c2fb424313e1646f6b5c6ea41293a398b69e2a5	test_mcp_client.nim	ascendance NimAgent	tests/test_mcp_client.nim	—
+8eeb3be9bd72c9fc628c4efc383a0b1e4054c61e	review_probes.nim	variante de recette / sonde	—	—
+8f45442cf4e83d8ceec0eff5995ee9ded1b3cbcf	test_nimred_audit_pilot.nim	octets présents dans main	tests/test_nimred_audit_pilot.nim	—
+8f66caa30b46584452d62f975e689e82ed57d2f4	run_h_only.nim	variante de recette / sonde	—	—
+8fe70162686b98be8b36f53ce55d062f105f2f52	test_slug_suite.nim	scratch historique	—	—
+90719cd95759a2788ec296563ac59d90b31b41a4	test_sql_resume_and_capture.nim	octets présents dans main	tests/test_sql_resume_and_capture.nim	—
+923040f59daf981e27c91ee96ded687ee9a15c76	costs_recipe.nim	octets présents dans main	examples/codezero/costs_recipe.nim	attachCodeZeroUsageCostsEmitter;finalizeCodeZeroUsageCosts;recipeIncomplete;usageCostsAfterPolicyDecision
+927a69d9a73c0a38b90bdd48df7a8013b34a0c87	test_graph.nim	source ou fixture NimFactory	tests/f4/test_graph.nim	—
+930ec01457348aae2cd52bdafc7c055160c27ee7	verify_studio.nim	source ou fixture NimFactory	src/nimfactory/project/verify.nim	compileDemo;expectedCsvOutput;expectedListOutput;loadProjectRecipe;localizeCompileDiagnosis;proofCoversCriteria;runCmd;runLoanOracleAdapter;verifyCsvJourney;verifyForRecipe;verifyLoanNotebook;verifyStepCriteria;verifyToJson
+9329497c609022fd58739576f7841929d09aa13f	test_provider_options_isolation.nim	octets présents dans main	tests/test_provider_options_isolation.nim	generate;getMaxContextTokens
+94b3795a7e2a9a42da3b028be59b417d2590536a	test_runtime_composition.nim	ascendance NimAgent	tests/test_runtime_composition.nim	writeEvent
+94f1636f470a68fb206fde1a09acfccc052ce21d	progressive.nim	octets présents dans main	examples/composition/progressive.nim	configure
+95232abc1ae864c408e08dba969f26ccd2a8c5ab	dump_fw.nim	variante de recette / sonde	—	—
+960d55b89de5af3aa20bb1b1ff0a72b4628a87db	seq_mut_probe.nim	autre source sans filiation établie	—	—
+975bfbaf8001c00973f6787520c8116855a4d40a	composed.nim	octets présents dans main	tests/consumers/wave1/composed.nim	—
+97f2f408928fe3c90689089e2784be5f3d1c8b0f	example_usage_repair.nim	ascendance NimAgent	examples/example_usage_repair.nim	—
+97f77e123f5b776952c20813e4ae44e59fe1f687	example_bounded_delegation.nim	octets présents dans main	examples/example_bounded_delegation.nim	—
+988e071ac7e2184c111bc2920f462a5481eef34e	tasks.nim	production de recette / application Factory	—	defaultTasksPath;formatList;loadTasks
+98e2cda04a313b0e824110071a75f1d858c13d46	replay_normalization.nim	ascendance NimAgent	examples/comparison/replay_normalization.nim	—
+999849d17eb8ef95a574f5925d23f09dcc065b86	test_project_command.nim	source ou fixture NimFactory	tests/studio/test_project_command.nim	—
+99e8d107dea55d2744642897ccc8ead0adf22839	deep.nim	ascendance NimAgent	src/nimagent/deep.nim	—
+9ac8fe4556ad73d441f8330a9578c2bcc58f8b35	capture_scrub.nim	octets présents dans main	examples/capture_scrub.nim	scrubCaptureBody
+9b54bddd8d6ec57cf744d1bcf10765fa134240e6	smoke.nim	octets présents dans main	tests/consumers/wave3_real/smoke.nim	—
+9bab6c51f0f0481ef4be427828493a1258928e1f	rate_limiter.nim	scratch historique	—	allowBurstRequest
+9d17fdf362ebf49a16580efd28d7b4bcded53d5a	frame_codec.nim	scratch historique	—	computeFrameChecksum;encodeFrameHeader;normalizePayload
+9d8a9ef1149f0c1fd423dc87570977ad9753f991	test_targeted_codec.nim	scratch historique	—	—
+9de476f3ab0bee054c797df4245aed53e68cd1c7	accept_behavior_switch.nim	octets présents dans main	tests/accept_behavior_switch.nim	—
+9e5f6259423ad340ce3df7f4aac54b887158390c	test_bounded_delegation.nim	octets présents dans main	tests/test_bounded_delegation.nim	—
+9f18dcc5f879caf8084fdb2b49304410bab324b0	tasks.nim	production de recette / application Factory	—	defaultTasksPath;formatList;loadTasks
+9f1ab9097669961f794e1484b325f70e951446dd	diag_bench.nim	variante de recette / sonde	—	—
+9f382e5d3041a1abc10edb096ab9d250a4253e71	types.nim	octets présents dans main	examples/deep/types.nim	citationRefFromJson;deepConfigFromJson;findingFromJson;parseSelectionPolicy;parseStorageProfileKind;parseWorkItemKind;parseWorkItemStatus;questionSpecFromJson;synthesisReportFromJson;toJson;workItemFromJson
+9fa600af46b8a7453b77a2ff99d2bfd444adf5d8	m1_f5_gaps_red_probe.nim	source ou fixture NimFactory	docs/qa/m1_f5_gaps_red_probe.nim	—
+a1d3b04beeaa60015b07e983adf3fc94a2855833	sql_store.nim	ascendance NimAgent	src/nimagent/context/sql_store.nim	close;fragmentsTable;ftsTable;getFragment;latestRevision;listAllFragments;newSqliteContextStore;putFragment;rebuildIndex;revisionsTable;searchCandidates;storeProfileName
+a1ff211cae50834b694c7c20109dc2b330deac00	main.nim	octets présents dans main	tests/consumers/sdk_convergence/main.nim	—
+a33699e20c8c625fd165d384535ca27459a253eb	test_contracts.nim	source ou fixture NimFactory	tests/f0/test_contracts.nim	—
+a495ddb824abb04cf85cf4d24ff5df9f38a5ffce	test_executor.nim	source ou fixture NimFactory	tests/f5/test_executor.nim	—
+a4d59ef27c6474e1d6864643d388095624c70e72	test_sql_resume_and_capture.nim	ascendance NimAgent	tests/test_sql_resume_and_capture.nim	—
+a4f745375f90aec2c31d748cf0034d3713c33bfe	test_context_selection_deep.nim	octets présents dans main	tests/test_context_selection_deep.nim	generate;getMaxContextTokens;supportsTools
+a5a4887c0a7e6d4d2358b4129914ac7b605fa59d	test_messages.nim	octets présents dans main	tests/test_messages.nim	—
+a5cf5949d3d535d0ace148df27af736ba875815b	b3-formal-probe.nim	variante de recette / sonde	—	—
+a5cf5949d3d535d0ace148df27af736ba875815b	b3_formal_probe.nim	variante de recette / sonde	—	—
+a5d4752b6601cd10a384c9ea213ecb9d49224705	agent_app.nim	scratch historique	homonyme seulement examples/codezero/agent_app.nim;examples/deep/agent_app.nim;src/nimagent/nimred_audit/agent_app.nim	buildDeepProcedure;buildDeepToolRegistry;buildDefaultDeepWorkPlan;closeDeepRuntime;createDeepRuntime;decide;docStepSlug;initDeepContradictionFixture;loadDeepConfigJson;replaceContradictingRunbookWithAlignedV2;resumeDeepTask;runDeepTask;saveDeepConfigJson
+a628a0cdf28bb869a1d0bc500f2dc80b9cfeb3c0	test_run_result.nim	octets présents dans main	tests/test_run_result.nim	generate;generateStream;getMaxContextTokens
+a878b8ce673d76f8c99a715400fa760f56b90890	example_compiled_binary.nim	octets présents dans main	examples/example_compiled_binary.nim	—
+a88cc52ad19ec6a13a16b4e5faf2e87d36941f46	test_runtime.nim	octets présents dans main	tests/test_runtime.nim	—
+a9a3bf9dc2b006d5ee72b7a435fb79a50ce51818	oracle.nim	source ou fixture NimFactory	tests/qualification/oracle.nim	evaluateCheck;evaluateOracle;selfConsistentChecks
+aaf5e173defc5a0f08e1732bad15265a01fdda22	tasks.nim	production de recette / application Factory	—	csvFieldNeedsQuote;csvQuote;defaultTasksPath;formatCsv;formatList;loadTasks
+aafb9169ee72c92e12d5dd9385f1ed195e525efb	test_simple_procedures.nim	octets présents dans main	tests/test_simple_procedures.nim	—
+ab3443d2d67f4c7071b0fadbcd02de08cfcf1814	replay_normalization.nim	ascendance NimAgent	examples/comparison/replay_normalization.nim	—
+ad16f7014fd12568cde589ac11634142364ee087	memory_case.nim	variante de recette / sonde	homonyme seulement tests/consumers/v3r1_memory/memory_case.nim	—
+ad47d6f114b4e44b9c7b70227a8925d18bf73da9	demo_tasks.nim	production de recette / application Factory	—	—
+ad53cd35aff85af4a95b65993404bade0fc4682e	probe_standard_agent.nim	variante de recette / sonde	—	—
+ad8f41dce7440e9bc56a6bc5fd49878dd7e68f56	test_core_and_cli.nim	ascendance NimAgent	tests/test_core_and_cli.nim	generate
+ada3beb10c873a4f3bf46c4874e76afee5a0547f	scenarios.nim	octets présents dans main	examples/codezero/scenarios.nim	generate;getMaxContextTokens;runCodeZeroCrossSession;runCodeZeroForeignRepo
+b012f7fd540720666424f3d188c34984fde232c6	probe_journey_api.nim	octets présents dans main	examples/probe_journey_api.nim	—
+b08868bbe6607094329becb84cfd48e0945e9716	test_context_selection_lab.nim	octets présents dans main	tests/test_context_selection_lab.nim	—
+b12d227095774acc1eedc2be5ec665cd48fbefe0	main.nim	octets présents dans main	tests/consumers/sdk_async/main.nim	—
+b257bbc7e6c807538a2e1c2db8b9c207cef5768b	test_basic_memory.nim	octets présents dans main	tests/test_basic_memory.nim	—
+b38728147c6289722f79eee65aaab92d2200455a	file_worker.nim	ascendance NimAgent	tests/consumers/runtime_composition/file_worker.nim	—
+b3eeacdb85ecbca2b9b5e8b0dd4e27d84ea4149f	smoke.nim	ascendance NimAgent	tests/consumers/wave3_real/smoke.nim	—
+b403ca03c23e8b2653ce577e0f503dda0d1971c3	dump_real_unknown_context.nim	source ou fixture NimFactory	tests/mission/dump_real_unknown_context.nim	—
+b428ccfdb2149a72efd595d3d8cdae2d087f2156	test_quit.nim	source ou fixture NimFactory	fixtures/e2e_intervention/oracle_quit1/test_quit.nim	—
+b4e9cb42541e9e55424f481f08557b2a1045a94b	file_worker.nim	variante de recette / sonde	homonyme seulement tests/consumers/runtime_composition/file_worker.nim	—
+b59633be131432c7f957b4f29d8b4d9b1fce82bf	context_selection_lab.nim	ascendance NimAgent	examples/context_selection_lab.nim	—
+b615349c435f055108bb98601671eabd33a87549	test_cli.nim	source ou fixture NimFactory	tests/f16/test_cli.nim	—
+b6ab8ab575545136ac37e61565d78b02ae46eaa6	test_normalization.nim	ascendance NimAgent	tests/test_normalization.nim	—
+b6e47aabfd8da6ef4206c262b99396ededb5f132	test_code_zero_decision_recovery.nim	ascendance NimAgent	tests/test_code_zero_decision_recovery.nim	generate;getMaxContextTokens
+b6e73974673c63d59ffe01294b77c4035942a14a	test_project_view.nim	source ou fixture NimFactory	tests/studio/test_project_view.nim	—
+b6ea772f6ce3c76777affed82b30412acc8a82e1	demo_tasks.nim	source ou fixture NimFactory	docs/qa/project_cli_journey/20261122T004817Z/artifacts/trees/add_csv_helpers/src/demo_tasks.nim	—
+b7e7041151a8008a55642dc7604e8c49d73067b7	test_phase3_features.nim	ascendance NimAgent	tests/test_phase3_features.nim	generate;generateStream;getEmbedding;getMaxContextTokens
+b863753cd368991af9e7ffcb124ba06727a575dc	accept_usage_projection.nim	octets présents dans main	tests/accept_usage_projection.nim	—
+b89f2e54364ede3bd845db8120dcca546cfa337e	test_runtime_invariants.nim	ascendance NimAgent	tests/test_runtime_invariants.nim	generate;generateStream;getMaxContextTokens
+b90d15b1d890eb01639134fe3c61614762eefff8	test_sdk_convergence.nim	ascendance NimAgent	tests/test_sdk_convergence.nim	—
+b950d3c708c85e7b9a541352ee4d75c8bb730ffa	retry_backoff.nim	scratch historique	—	computeBackoffMs
+ba3a1381ad97618698b64d3ae0d10aaca3358ba8	controlled.nim	octets présents dans main	tests/consumers/sdk_cli/controlled.nim	—
+baf85a08a34f08e685c331763993600e802cf1eb	verifier.nim	octets présents dans main	examples/deep/verifier.nim	verifyDeepSynthesisReport
+bba5d44c8f1bf08a64ac0159bc59123778177e33	nimfactory_studio.nim	source ou fixture NimFactory	src/nimfactory_studio.nim	—
+bbd113cb5ab39d2813777e0dca745d073fc80d38	generalist.nim	ascendance NimAgent	tests/consumers/runtime_composition/generalist.nim	—
+bc2b84ccf26b603a194ef5775f5e706797ec9274	file_worker.nim	ascendance NimAgent	tests/consumers/runtime_composition/file_worker.nim	—
+bc8f18d497dd2eba3581709b9ebf2109c90a505b	test_deep_source_discovery.nim	octets présents dans main	tests/test_deep_source_discovery.nim	generate;getMaxContextTokens;supportsTools
+bc939d9b0e30d07666611204a013d80d2a428f8d	duration.nim	octets présents dans main	examples/composition/duration.nim	durationAgent
+bc9c21a2048fb8732a7421ffdf764ab73257d9a1	repair.nim	octets présents dans main	tests/consumers/wave3_real/repair.nim	—
+bcc9d38851a4ba4109d80c6d5a91cc4f47319c7d	test_step_contract.nim	source ou fixture NimFactory	tests/project/test_step_contract.nim	—
+bcf7c46d7348fa55c66e3925f61544c8734851c1	test_end_to_end.nim	octets présents dans main	tests/test_end_to_end.nim	generate;getEmbedding
+bcfc545ca57d34cf0ed92ba70319626605ae825b	repro.nim	source ou fixture NimFactory	fixtures/e2e_novel_followcall/repo/src/repro.nim	demoTwoLineTotal
+bd50da3dcf21e3347493ddebe3e72d55f46aed5e	logging.nim	autre source sans filiation établie	—	note
+bd8cb0263a0f3412c9b7eab7bbbeb301fbf695f6	journey_api_provider.nim	octets présents dans main	examples/journey_api_provider.nim	requireApiJourneyProvider
+bda5a466a09fb7ed243fe616aea598c3652859a8	test_builtin_tools.nim	octets présents dans main	tests/test_builtin_tools.nim	—
+bdcb879a174a934967b30573640ca1341b021ac5	accept_corrective_lookup.nim	octets présents dans main	tests/accept_corrective_lookup.nim	—
+bdf417de164eea2a72b25e7de9c7635b28fbd684	void_alias.nim	octets présents dans main	tests/consumers/sdk_async/void_alias.nim	—
+befb32905ab3982ca0d740db9432471cfb9261d2	reopen_h3.nim	variante de recette / sonde	—	—
+bfce2304e6593279c33978d8ba8d39a502999faa	tasks.nim	production de recette / application Factory	—	csvQuote;defaultTasksPath;formatList;loadTasks
+c0171b7e7e4293bead92ebbc828b7da5a0a072fa	common.nim	octets présents dans main	tests/consumers/wave3_real/common.nim	—
+c02a598aba4cbc740b73dc907928482181d1f7d6	test_project_view.nim	source ou fixture NimFactory	tests/studio/test_project_view.nim	—
+c0451e0f212c32b42c2690bad6683ef3aacac40a	test_editing_comparison.nim	octets présents dans main	tests/test_editing_comparison.nim	—
+c097b792c2060c418d0fffc25611a6986a341559	test_context_storage_profiles.nim	ascendance NimAgent	tests/test_context_storage_profiles.nim	—
+c1285eeec24d2fc43cfdb9fdc3558fcdc5cbc510	test_context_storage_profiles.nim	octets présents dans main	tests/test_context_storage_profiles.nim	—
+c17deb09a3c5696ee32f86a76b18c3f228e483dd	example_ollama.nim	octets présents dans main	examples/example_ollama.nim	—
+c1b2fb1b7ac08c9b075e66e150d7245aadf93dbd	diagnostics.nim	octets présents dans main	tests/consumers/sdk_convergence/diagnostics.nim	—
+c2a7ffb3e529976f97c4bce3d16c8595b970f445	test_wave2_runtime.nim	octets présents dans main	tests/test_wave2_runtime.nim	—
+c4b729f13d2d17348643cbec94032a67d08f72e0	accept_behavior_resume.nim	octets présents dans main	tests/accept_behavior_resume.nim	—
+c4c0868b9bbb17757ee4e716c5d368c704377935	example_autonomy_simple.nim	octets présents dans main	examples/example_autonomy_simple.nim	—
+c54c18d0bc7c154998b3c16fa88ce19b96166dd2	example_editable_memory.nim	octets présents dans main	examples/example_editable_memory.nim	—
+c55e6cf72ce1f1064e218d541c05a88d37663e23	types.nim	ascendance NimAgent	src/nimagent/deep/types.nim	citationRefFromJson;deepConfigFromJson;findingFromJson;parseStorageProfileKind;parseWorkItemKind;parseWorkItemStatus;questionSpecFromJson;synthesisReportFromJson;toJson;workItemFromJson
+c655a931c9e6bb22b9d603ceec5314bcca3d2ea7	test_capture_scrub.nim	octets présents dans main	tests/test_capture_scrub.nim	—
+c6b8a119b958b1346733eea1a3ef5f3175a84bde	provider_ollama.nim	variante de recette / sonde	—	ollamaProvider
+c83b3cbb061efffc26c274e05216daba3c0e85bf	example_autonomy_durable.nim	octets présents dans main	examples/example_autonomy_durable.nim	—
+c95c5bbd3ff97a2feea1fbf36a8190facd57846f	labels.nim	source ou fixture NimFactory	fixtures/e2e_intervention/repo_b/src/labels.nim	formatUserLabel
+c9ddb24014aa2380587a86189036d4298d1012a3	test_static.nim	source ou fixture NimFactory	fixtures/e2e_intervention/oracle_static_fail/test_static.nim	—
+ca29c82d13bba57d565a9a0d01fc596e58c8f6a2	types.nim	source ou fixture NimFactory	tests/qualification/types.nim	fixturesDir;observationFromJson;parseOracleChecks;qualRoot;scenariosDir
+ca2b2e8c666ffab0b490dbd0abe27e944dbaaf0c	test_cart_total.nim	source ou fixture NimFactory	fixtures/e2e_novel_followcall/oracle/test_cart_total.nim	—
+ca2b8adebf876a6b1d6f6275e3e70bcf9420eea4	context_only.nim	octets présents dans main	tests/consumers/wave1/context_only.nim	—
+cae811e5cd7ea30ecad2a23cf2b0343c652f1766	test_config.nim	octets présents dans main	tests/test_config.nim	—
+cb6f9595e9582ae41bb988b74f380deb14ea9302	demo_tasks.nim	production de recette / application Factory	—	—
+cbc267c9de692dc4e918a3315b6c43ac7096e9f1	contract.nim	octets présents dans main	tests/consumers/sdk_async/contract.nim	—
+cbc267c9de692dc4e918a3315b6c43ac7096e9f1	example_async_tool.nim	octets présents dans main	tests/consumers/sdk_async/contract.nim	—
+cc0868cded3afe6574635b8f0ebca469e0883e60	test_runtime_composition.nim	octets présents dans main	tests/test_runtime_composition.nim	writeEvent
+cc6299ee3418f5efb38ed3493f8a4a5b4ec2f460	run_b_only.nim	variante de recette / sonde	—	—
+ccc5df97a6a79b22bdd703fa652cac217a39557d	test_usage_costs.nim	ascendance NimAgent	tests/test_usage_costs.nim	—
+cce0d1bfc44d9828150ea309c0c0189f6420c0cf	test_edits_apply.nim	source ou fixture NimFactory	tests/mission/test_edits_apply.nim	—
+cfd849956902a22cb31658a76c1227fa45725ae4	main.nim	octets présents dans main	tests/consumers/sdk_live/main.nim	—
+cfda2b5dd6feb46aa9a9603c45a264488f9b2e90	main.nim	octets présents dans main	tests/consumers/sdk_simple/main.nim	—
+cffa58537622836afa2acca68785e473a44bf079	code_zero_cli.nim	octets présents dans main	examples/code_zero_cli.nim	buildOpenAICompatibleProvider
+d083f084b9174ff86e2b4776209ebbb829f4794e	demo_tasks.nim	production de recette / application Factory	—	—
+d17adf8a138e7c06a38275345aa617d982f5aa9d	inspect.nim	octets présents dans main	tests/consumers/sdk_live/inspect.nim	—
+d19d7ccfbcef29090e285a59a764641126464bbc	comparison.nim	octets présents dans main	tests/consumers/wave3_real/comparison.nim	—
+d2469d5c4f7e83ce96b3d822c5aca4d2a5981ee8	demo_tasks.nim	source ou fixture NimFactory	fixtures/demo_tasks_cli_neg/src/demo_tasks.nim	—
+d2f838bdb6ca17bf7824fb5a848ea0908cb03bec	fixture.nim	octets présents dans main	examples/codezero/fixture.nim	buildDefaultFixtureCommands;createCodeZeroNimFixture;generate;newCodeZeroSimulatedProvider;quotaPercentUsed;remainingQuota;resolveNimBinary
+d412396999998dc09056b3753ae3a9b55af4a16c	test_memory.nim	octets présents dans main	tests/test_memory.nim	—
+d59fa0912e7195d244ee509e5f52b53421334052	common.nim	ascendance NimAgent	tests/consumers/wave3_real/common.nim	—
+d602206b439ad8492a13b5232f4e351975ff96a8	file_worker.nim	ascendance NimAgent	tests/consumers/runtime_composition/file_worker.nim	—
+d62920aac9f2d71bb7a068689167e1689a9b6d7d	nimred_state_lab.nim	octets présents dans main	examples/nimred_state_lab.nim	—
+d63dc4fa46ae31e8acda0c5d4d4924dfa8289f5c	application.nim	octets présents dans main	examples/codezero/application.nim	—
+d678730070b364fbb7f9ceee1d19437332b4be4f	confirmation.nim	octets présents dans main	tests/consumers/sdk_async/confirmation.nim	—
+d6d800e5bb79f446a7aa14b8ddf7fff45adc0258	cli.nim	variante de recette / sonde	—	—
+d6f3bc76c29f4d380a120fe8ff736958a84f89c4	nested_future.nim	octets présents dans main	tests/consumers/sdk_async/invalid/nested_future.nim	—
+d74cfd572ebbfedb1ffdfd0c088e6abe664ffc51	fake_preparer.nim	source ou fixture NimFactory	tests/qualification/fake_preparer.nim	loadFakeConstantObservation
+d76c877ab3f5a4a99bc2c63b9293360c4fd6ccc0	fix_b_labels.nim	source ou fixture NimFactory	fixtures/e2e_intervention/reference/fix_b_labels.nim	formatUserLabel
+d76c877ab3f5a4a99bc2c63b9293360c4fd6ccc0	labels.nim	source ou fixture NimFactory	fixtures/e2e_intervention/reference/fix_b_labels.nim	formatUserLabel
+d7bfa78ecfd86f19c9242c8fb71ae0589b34bccc	test_normalization.nim	octets présents dans main	tests/test_normalization.nim	—
+d8673afb1f98d3388ec2407935a035a5fade2b1b	nested_future_alias.nim	octets présents dans main	tests/consumers/sdk_async/invalid/nested_future_alias.nim	—
+d87c45c9cc428d8be71a1c3e25cc950b1146b629	example_basic_chat.nim	octets présents dans main	examples/example_basic_chat.nim	—
+d9083f3ccb902cba7ff58dd98f78097832efe6a2	quickstart.nim	octets présents dans main	tests/consumers/wave3/quickstart.nim	—
+d988f3cebd6edbdb6e018f2f5f273e1eacf869e7	example_usage_repair.nim	ascendance NimAgent	examples/example_usage_repair.nim	—
+da2535827d6b02e871612d5984bacb564ea35b42	nimfactory_cli.nim	source ou fixture NimFactory	src/nimfactory_cli.nim	—
+db2d168de07ae9f0504c300698b6293bf47f07a8	rce-file-debug.nim	variante de recette / sonde	—	—
+db78664e17a8fd0d471cb925f0cfe2b52fff7e16	main.nim	ascendance NimAgent	tests/consumers/sdk_capabilities/main.nim	—
+dc6bb772eb988a02247204cf0e1035a8385ac84e	test_targeted_slug.nim	scratch historique	—	—
+dd02b945af5673912768d7203131af452521ad3c	progressive.nim	ascendance NimAgent	examples/composition/progressive.nim	configure
+ddee21eed4f2b0eb55efed524c299883ce92bc6e	test_compaction.nim	octets présents dans main	tests/test_compaction.nim	generate;getMaxContextTokens
+de9fbd802bbe98fb3a2b9f00bc49498c8969ec8b	test_context_selection_api.nim	ascendance NimAgent	tests/test_context_selection_api.nim	—
+deb14232d0318408dc281e904bcc01e129cb5a49	accept_composed_editor.nim	octets présents dans main	tests/accept_composed_editor.nim	—
+deb4a4d90306fbb56e5335ee33ba59e36f1b024c	bench_native_edit.nim	octets présents dans main	tests/bench_native_edit.nim	—
+df2e734c2a08312d3b029665228b3b19d5af262a	test_code_zero_experience_cards.nim	ascendance NimAgent	tests/test_code_zero_experience_cards.nim	generate;getMaxContextTokens
+e15ce2a3597b8cb6e12febebaefee76c6bada71c	test_adaptation.nim	octets présents dans main	tests/test_adaptation.nim	—
+e1baa372bb4981130e8eb3569f018c536186ba84	dynamic_value.nim	octets présents dans main	tests/consumers/sdk_async/invalid/dynamic_value.nim	—
+e2443e5e222a3ced3b6ba0851feffcbddccb4d1a	test_candidate.nim	octets présents dans main	tests/test_candidate.nim	—
+e28ed580cfdf25b9bf9bc8ac5effaa684582a3fe	sample.nim	variante de recette / sonde	—	answer
+e37f5f93ecd871e95139896d19da1a253946672c	test_task_context_v1.nim	ascendance NimAgent	tests/test_task_context_v1.nim	decide;generate;getMaxContextTokens;validatePromptAgainstManifest
+e3ae5e294acdbf8a1fb0f53ae9fd7993461ece2d	cart.nim	source ou fixture NimFactory	fixtures/e2e_novel_followcall/repo/src/cart.nim	cartTotal;lineTotal
+e46b8f48438f0639a6d14d50af5a119a07cc7235	test_core_and_cli.nim	octets présents dans main	tests/test_core_and_cli.nim	generate
+e4b1b51cdd61b45f04d010b0c5c1389a18375cdc	test_intervention_bench.nim	source ou fixture NimFactory	tests/mission/test_intervention_bench.nim	—
+e5ae668ea161ffceb6bf828fb520cce3baa9d1aa	generalist.nim	ascendance NimAgent	tests/consumers/runtime_composition/generalist.nim	—
+e61ce27e532cd13663c9224acae4128132d0487f	test_message_roundtrip.nim	source ou fixture NimFactory	tests/f0/test_message_roundtrip.nim	—
+e630c279d599cb28b174c2b247db380365305ebf	revision.nim	octets présents dans main	tests/consumers/wave3_real/revision.nim	—
+e650b0a935c2e7f27720fc16c283a0b3b12ed289	demo_tasks.nim	production de recette / application Factory	—	—
+e6929999cc9d912354e9bd6b5442497c91b570d2	test_oracle_phases.nim	source ou fixture NimFactory	tests/mission/test_oracle_phases.nim	—
+e69de29bb2d1d6434b8b29ae775ad8c2e48c5391	qr-secret-key.nim	source ou fixture NimFactory	docs/qa/e2e_intervention/campaigns/20261119T120527Z/build_api_context_dump.err	—
+e721049c9296673c2d4de679e9063e1c9b1ffbac	test_project_run_regressions.nim	source ou fixture NimFactory	tests/project/test_project_run_regressions.nim	—
+e78e6b3183f866bcd65e1b3f02568ce5bce980e0	debug_helper.nim	variante de recette / sonde	—	—
+e7a0e37413e157795ace2310960782febc4aa0cc	worktools.nim	variante de recette / sonde	homonyme seulement src/nimagent/worktools.nim	—
+e830f7455131c6ef406f74627ede5f2528406e7a	test_artifacts.nim	source ou fixture NimFactory	tests/f1/test_artifacts.nim	—
+e85917160d266a0917a994398cab6322cf2dad6b	coding.nim	octets présents dans main	examples/composition/coding.nim	codingAgent
+e89dc012001ed7757f6fc666c3d2e20ea6669318	catalog.nim	source ou fixture NimFactory	fixtures/e2e_novel_followcall/repo/src/catalog.nim	lookupUnitCents;sku
+e8e160338073aee2e0f518649692dd2e083e1e22	wave_a_facade.nim	source ou fixture NimFactory	examples/wave_a_facade.nim	—
+ea534784e6d94d33d8f3168a1abf92b539c92c15	confirmation.nim	variante de recette / sonde	homonyme seulement tests/consumers/sdk_async/confirmation.nim;tests/consumers/sdk_simple/confirmation.nim	—
+ea89f0adec5c46f6b9142fcd4dc8e2e7b27560f7	reopen.nim	variante de recette / sonde	—	—
+eadb287ff2855b0d1bc80e9e15c99a854f244eca	context_contracts.nim	octets présents dans main	tests/consumers/wave1/context_contracts.nim	—
+eb22a888ca5fc5a652d927778d3fbeaeeef41462	test_runtime_invariants.nim	ascendance NimAgent	tests/test_runtime_invariants.nim	generate;generateStream;getMaxContextTokens
+eb4f47e7e74943306790461557f9bdd06579b593	seq_mut_catch.nim	autre source sans filiation établie	—	—
+ebc5a0a5e97a0a8f240717fb146ecf704e48470d	pricing_rules.nim	scratch historique	—	applyOrderFloorCents;tierDiscountCents
+ec0834ef0f481aa78a8dbaf3ea06c0b3bb39d69d	deep_cli.nim	octets présents dans main	examples/deep_cli.nim	—
+ed0d557da904fa8b0697a37588088f734292caff	example_ollama.nim	ascendance NimAgent	examples/example_ollama.nim	—
+ed10a175caa6a80c0c947f408e2444cebd5f48ad	reopen_h1.nim	variante de recette / sonde	—	—
+ed43fc0f370d88aa7f231701d36cafd3057a2628	example_usage_revision.nim	ascendance NimAgent	examples/example_usage_revision.nim	—
+ee2b5e11662cc5645d68aaf7501fa4076efc84b8	agent_app.nim	octets présents dans main	examples/codezero/agent_app.nim	assertMandateGuardsActive;buildCodeZeroProcedure;buildCodeZeroProposalContext;buildProposalPrompt;closeCodeZeroAgent;computeDiagnosticCaptureRevision;decide;defaultCheckpointPath;getOrCreateAgentContextState;loadDeliveryReportIfPresent;newCodeZeroAgent;newCodeZeroMandateChecker;newCodeZeroPolicy;registerCodeZeroTools;resumeCodeZero;reverifyMandateActive;runCodeZero;validateMandateDefinition
+ee3e0b890207df75d0ab09367212f747b3ecb2c7	replay_normalization.nim	octets présents dans main	examples/comparison/replay_normalization.nim	—
+ee5a75ef6b92b7035ac5b1ce763069f4de19a194	test_journal_sinks.nim	ascendance NimAgent	tests/test_journal_sinks.nim	generate
+eecb5d1f4946faf2d1169d50701a879a11c74a0f	usage_costs_schema2_smoke.nim	octets présents dans main	examples/usage_costs_schema2_smoke.nim	—
+ef02a64ccba8a194a66e2a396a0ac6038dc9dda5	nimred_lab_demo.nim	octets présents dans main	examples/nimred_lab_demo.nim	—
+ef06c87f392fe3fcf6a43bfd0a0641ca3cf23c2c	test_work_tools.nim	ascendance NimAgent	tests/test_work_tools.nim	—
+f02885135c5ee3e73d117a732db3fa2ddbedc235	test_edit_feedback.nim	octets présents dans main	tests/test_edit_feedback.nim	—
+f02cfda9f220fa9f39b5ecd2d2840eaf7509a5d5	memory_contracts.nim	octets présents dans main	tests/consumers/wave2/memory_contracts.nim	—
+f03b2aef1ad11f5d23b017c250847f36872c6606	retry_backoff.nim	scratch historique	—	computeBackoffMs
+f04b7c36b5db74dcc529a2106fdf87fafdabce1c	measurement.nim	octets présents dans main	tests/consumers/sdk_convergence/measurement.nim	—
+f12322aefac9b38a3c6c5c2baf30a615d3145b66	tasks.nim	production de recette / application Factory	—	csvQuote;defaultTasksPath;formatList;loadTasks
+f156d80c0672ca7523bca576ea4cfa5975a681c0	test_invoice_suite.nim	scratch historique	—	—
+f3882211c90e7dc546e754c977ea2459389c00d8	startup_probe.nim	variante de recette / sonde	—	—
+f394d11ff19c97c0d768a36631dca51878c94404	test_errors.nim	octets présents dans main	tests/test_errors.nim	—
+f4458fa70df21811c9694356ad2a6e7046a1d079	test_providers_protocol.nim	octets présents dans main	tests/test_providers_protocol.nim	—
+f4863bd274c0f2bd819039779c040d6b5b283247	test_react.nim	octets présents dans main	tests/test_react.nim	generate
+f54ed61a1ef209f39ce47b409a60e8686e556e1a	main.nim	octets présents dans main	tests/consumers/sdk_capabilities/main.nim	—
+f54ed61a1ef209f39ce47b409a60e8686e556e1a	usage_bridge.nim	octets présents dans main	tests/consumers/sdk_capabilities/main.nim	—
+f6469bce2c3230428fd5079ca114c91fa97bf993	qualify.nim	octets présents dans main	tests/consumers/sdk_live/qualify.nim	—
+f69d9e6da63f6579c5ebe7dc95a3cef9b50e77d5	test_project_run_regressions.nim	source ou fixture NimFactory	tests/project/test_project_run_regressions.nim	—
+f69e28c27ff5df2348eb1a0937f4208222753cf0	debug_h.nim	variante de recette / sonde	—	—
+f6f8bf60c4e9b030ff9fa39117ca14f87ec3b7b7	repro.nim	source ou fixture NimFactory	fixtures/e2e_real_unknown_module/public/repro.nim	—
+f8c677d3b3b79e230d2269c2054fa1d3f32d68d8	test_phase3_features.nim	octets présents dans main	tests/test_phase3_features.nim	generate;generateStream;getEmbedding;getMaxContextTokens
+f8fa06b9bf82b0b4901e67906982c86ad0a7e9c4	agent_app_v1_fixed.nim	ascendance NimAgent	src/nimagent/codezero/agent_app.nim	assertMandateGuardsActive;buildCodeZeroProcedure;buildCodeZeroProposalContext;buildProposalPrompt;closeCodeZeroAgent;computeDiagnosticCaptureRevision;decide;defaultCheckpointPath;enumerateAuthorizedTrackedFiles;getOrCreateAgentContextState;isRepoPathModifiable;isRepoPathReadable;loadDeliveryReportIfPresent;newCodeZeroAgent;newCodeZeroMandateChecker;newCodeZeroPolicy;registerCodeZeroTools;resumeCodeZero;reverifyMandateActive;runCodeZero;validateMandateDefinition
+f96dce39eb25ca935f01d2ec9354fc5ec9394f27	demo_tasks.nim	production de recette / application Factory	—	formatCsv
+f9dd8a0de62f91d079184a07d1c81a65bf4dd8ce	repair.nim	ascendance NimAgent	examples/example_usage_repair.nim	—
+fa090aac6b1cf42fe58e60a911834e880611516a	test_agent.nim	ascendance NimAgent	tests/test_agent.nim	generate;getEmbedding
+fa8a9a5d45b5c1e96a5a439c19bdf8ec1952c1ff	test_deep_v0.nim	octets présents dans main	tests/test_deep_v0.nim	generate;supportsTools
+fabc1d2589e3dec353c9bf7ffba000cccff2e29a	test_security.nim	octets présents dans main	tests/test_security.nim	generate
+fac0b160cef3d6b978f902657e2fcb0e8e9b946a	test_validation_strict.nim	source ou fixture NimFactory	tests/f0/test_validation_strict.nim	—
+fb060c7039416d727332413d8576f2ab62999087	worktools_contracts.nim	ascendance NimAgent	tests/consumers/wave1/worktools_contracts.nim	—
+fb0c1ee966be603a29a8aceb248636166ea595ad	test_comparison_publication.nim	octets présents dans main	tests/test_comparison_publication.nim	—
+fb2315c1e31459a0430812173702dfce34a340b9	test_context_relations.nim	octets présents dans main	tests/test_context_relations.nim	—
+fb33323cb4f15743a9614f57d4a52968d5c3bd4b	money.nim	source ou fixture NimFactory	fixtures/e2e_novel_followcall/repo/src/money.nim	cents;formatCents
+fb7cac4a5205a2c516a244fe7ae0997e231dc0ad	test_diagnostic_export_privacy.nim	octets présents dans main	tests/test_diagnostic_export_privacy.nim	generate;getMaxContextTokens
+fb86b0f0bd0f2d0b9b86143062f181c62479623d	test_code_zero_v1.nim	octets présents dans main	tests/test_code_zero_v1.nim	generate;getMaxContextTokens
+fbbfaf3a5dfe45b729022e2e110b295a22f15c06	telemetry_offline.nim	variante de recette / sonde	—	—
+fc3d294a8cc1aa4747232fed9dda9d4cb610e760	generalist.nim	octets présents dans main	tests/consumers/runtime_composition/generalist.nim	—
+fcceb4ca8025d9eb7d19e0c2c0bc231c6fc0072d	m1_resume_defect_probe_green.nim	source ou fixture NimFactory	docs/qa/m1_resume_defect_probe_green.nim	—
