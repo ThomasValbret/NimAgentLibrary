@@ -93,11 +93,12 @@ proc qualify(repo, split: string) =
   else:
     doAssert count == inventory.hits.len
     doAssert (waitFor engine.prepareEmbeddings(100)) == 0
-    var wins = 0
+    var vectorOnlyRescues = 0
     for entry in questions[split]:
       let q = entry[0].getStr
       let gold = entry[1].getStr
       var positions: array[RetrievalMode, int]
+      var recoveredIndependently = false
       for mode in RetrievalMode:
         let first = dispatch(q, mode)
         doAssert first == dispatch(q, mode)
@@ -107,13 +108,16 @@ proc qualify(repo, split: string) =
         for hit in first["hits"]:
           let l = hit["lexicalRank"].getInt
           let v = hit["vectorRank"].getInt
+          if mode == hybrid and hit["qualifiedName"].getStr.endsWith("/" & gold) and l == 0 and v > 0:
+            recoveredIndependently = true
           let score = (if l > 0: 1.0/float(60+l) else: 0.0) + (if v > 0: 1.0/float(60+v) else: 0.0)
           doAssert abs(hit["score"].getFloat - score) < 1e-12
           doAssert hit["arms"].len == ord(l > 0) + ord(v > 0)
         if q == "tryAcquireSessionRun": doAssert positions[mode] == 1 or mode == vector
-      if positions[lexical] == 0 and positions[hybrid] > 0: inc wins
+      if positions[lexical] == 0 and positions[hybrid] > 0 and recoveredIndependently:
+        inc vectorOnlyRescues
       echo split, " | ", q, " | ", positions[lexical], " ", positions[vector], " ", positions[hybrid]
-    if split == "development": doAssert wins > 0
+    if split == "development": doAssert vectorOnlyRescues > 0
     let query = "tryAcquireSessionRun"
     let hits = waitFor engine.searchRelevantPassages(query)
     let guard = hits.hits.filterIt(it.qualifiedName.endsWith(".tryAcquireSessionRun"))[0]
@@ -139,6 +143,7 @@ proc qualify(repo, split: string) =
     p.beforeReply = nil
     discard idx.prepare("refresh")
     let fresh = dispatch(query, hybrid)
+    doAssert expectedRank(fresh, "session.tryAcquireSessionRun") > 0
     for hit in fresh["hits"]:
       if hit["sourceUri"].getStr.endsWith(target): doAssert hit["vectorRank"].getInt == 0
     doAssert engine.rootAuthorized and fresh["comparableVectors"].getInt < count
