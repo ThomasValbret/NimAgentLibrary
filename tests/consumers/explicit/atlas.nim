@@ -1,4 +1,4 @@
-import std/[json, options, os]
+import std/[json, options, os, strutils]
 import nimagent
 import nimagent/[roles, inspection]
 import nimagent/context/[contributors, prepared_sources]
@@ -10,16 +10,18 @@ let context = ContextContributor(id: "atlas-entry", collect: proc(a: Agent): Fra
 llmTool "Return the local catalog edition", secStandard, {tpReadOnly, tpNoNetwork}:
   proc edition(): string = "v2"
 
-let rules = RoleControls(inspect: true, selectable: @["reader", "editor"])
+let rules = RoleControls(inspect: true, selectable: @["reader", "editor"], editableFields: @["style"])
 let config = AgentConfig(control: some(ControlPolicy(modes: {cmEmbedded}, roles: rules)),
   maxSteps: 0, maxProviderPosts: 0, maxProviderSends: 0, enableTracing: false)
 let a = buildAgent("Atlas", AgentOptions(offline: true, config: config, contributors: @[context],
   tools: (if "--edition" in commandLineParams(): @[editionTool()] else: @[])))
 a.attachRoles([RoleProfile(id: "reader", instructions: "Read the entry."),
-               RoleProfile(id: "editor", instructions: "Review its attribution.")], "reader")
+               RoleProfile(id: "editor", instructions: "Review its attribution.", fields: @[RoleField(name: "style")])], "reader")
 discard a.controlRole("select", "editor", "", cmEmbedded)
+discard a.controlRole("edit", "style", "Cite the catalog edition.", cmEmbedded)
 var request = DecisionContextRequest(purpose: "north sector", maxContextTokens: 4096, reservedOutputTokens: 256)
 a.collectContributions(request)
+doAssert "Cite the catalog edition." in request.role.preference
 let snapshot = prepareContext(request, session = a.session, toolsSchema = a.getEffectiveToolsSchema())
 doAssert snapshot.ok and snapshot.manifest.roleId == "editor"
 var info = a.constructionManifest()

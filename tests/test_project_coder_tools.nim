@@ -33,6 +33,19 @@ suite "opt-in project tools and authorized processes":
   teardown:
     removeDir(sandbox)
 
+  test "guidance projects the installed path contracts and rejects a stale field":
+    let rules = reg.guidanceTargets()
+    check rules.mapIt(it.tool) == @["workCreate", "workDelete", "workEdit", "workMove", "workRead"]
+    check rules.allIt(not it.absolutePaths and it.beforeEffect == (it.tool != "workRead"))
+    check rules[3].fields == @["path", "destination"]
+    var malformed = reg.getTool("workMove")
+    malformed.pathInputs.fields = @["target"]
+    reg.register(malformed)
+    var refusal = ""
+    try: discard reg.guidanceTargets()
+    except ValueError as err: refusal = err.msg
+    check refusal == "Invalid path declaration for workMove.target"
+
   test "absent create, exclusive destination, dirty edit, move and revision-checked removal":
     let path = "new/unit.txt"
     check call("workRead", %*{"path":path})["code"].getStr == "absent"

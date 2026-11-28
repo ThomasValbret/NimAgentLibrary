@@ -9,9 +9,9 @@ unset NIMPATH NIMAGENT_SRC OPENAI_API_KEY
 mkdir -p "$out"/{pkg,bin,project}
 printf '[]\n' > "$out/pkg/packages_official.json"
 nimble --offline --useSystemNim --nimbleDir:"$out/pkg" -y install > "$out/install.log" 2>&1
-cp tests/consumers/explicit/*.nim "$out/project/"
+cp tests/consumers/{explicit,composition}/*.nim "$out/project/"
 cd "$out/project"
-for target in slate:offline metronome:openai atlas:offline; do
+for target in slate:offline metronome:openai atlas:offline office:offline pick_operations:offline records:offline; do
   name=${target%:*}
   nim c -d:nimagentProfile="${target#*:}" -d:release --parallelBuild:4 \
     --processing:filenames --listFullPaths:on --nimblePath:"$out/pkg/pkgs2" \

@@ -1,6 +1,6 @@
-# nimcoder
+# Exemple de composition · nimcoder
 
-Un terminal ReAct pour découvrir, corriger et vérifier un projet Git sous Linux. Le modèle peut choisir son fichier, son édition et sa commande de compilation. Le SDK assure le dispatch, la vérification des révisions et la reprise.
+Ce programme illustre l’assemblage d’un agent ReAct pour découvrir, corriger et vérifier un projet Git sous Linux. Le nom du binaire, le rôle et les plafonds sont des choix de cet exemple. Le modèle peut choisir son fichier, son édition et sa commande de compilation. Le SDK assure le dispatch, la vérification des révisions et la reprise.
 
 ## Lancer le codeur
 

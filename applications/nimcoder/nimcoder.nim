@@ -49,18 +49,8 @@ proc codingAgent(provider: LLMProvider, session: Session, root: string,
     if directoryFiles: session.rememberDirectoryWorkspace(canonical)
     else: session.rememberProjectWorkspace(canonical)
   result.attachProjectGuidance(canonical, files, ProjectGuidance(names: @["AGENTS.md"],
-    admitsSource:(if directoryFiles: (proc(root,path:string):bool = true) else: nil),targets: @[
-    GuidanceTarget(tool:"scopeReadFile",fields: @["path"],absolutePaths:true),
-    GuidanceTarget(tool:"scopeMakeDir",fields: @["path"],absolutePaths:true,beforeEffect:true),
-    GuidanceTarget(tool:"scopeCreateFile",fields: @["path"],absolutePaths:true,beforeEffect:true),
-    GuidanceTarget(tool:"scopeEditFile",fields: @["path"],absolutePaths:true,beforeEffect:true),
-    GuidanceTarget(tool:"scopeDeleteFile",fields: @["path"],absolutePaths:true,beforeEffect:true),
-    GuidanceTarget(tool:"scopeMoveFile",fields: @["path","destination"],absolutePaths:true,beforeEffect:true),
-    GuidanceTarget(tool:"workRead", fields: @["path"]),
-    GuidanceTarget(tool:"workEdit", fields: @["path"], beforeEffect:true),
-    GuidanceTarget(tool:"workCreate", fields: @["path"], beforeEffect:true),
-    GuidanceTarget(tool:"workDelete", fields: @["path"], beforeEffect:true),
-    GuidanceTarget(tool:"workMove", fields: @["path","destination"], beforeEffect:true)]))
+    admitsSource:(if directoryFiles: (proc(root,path:string):bool = true) else: nil),
+    targets: registry.guidanceTargets()))
 
 proc codingAgent*(provider: LLMProvider, storage: StorageBackend, root: string,
                   config: AgentConfig, permissions: set[ProjectPermission],

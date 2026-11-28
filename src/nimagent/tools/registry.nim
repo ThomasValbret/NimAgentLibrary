@@ -19,7 +19,14 @@ else:
     ToolAction* = proc(args: JsonNode): Future[string] {.closure.}
 
 type
+  ToolPathInputs* = object
+    ## Named string arguments identifying resources for optional project guidance.
+    ## Descriptive metadata only. It grants no access and changes no model schema.
+    fields*: seq[string]
+    absolutePaths*, beforeEffect*: bool
+
   Tool* = object
+    pathInputs*: ToolPathInputs
     owner*: string ## Optional module for host exposure and description controls.
     guardedPatchAction*: ToolAction ## Same dispatch, with an additional preimage check for LF repairs.
     name*: string

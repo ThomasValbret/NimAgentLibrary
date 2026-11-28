@@ -24,6 +24,20 @@ type
     maxSources*: int = 16
     initialPaths*: seq[string]
 
+proc guidanceTargets*(registry: ToolRegistry): seq[GuidanceTarget] =
+  ## Snapshot the path declarations of the currently registered tools. Hosts can
+  ## inspect, narrow or replace these targets before attaching their guidance.
+  for name, tool in registry.tools:
+    let inputs = tool.pathInputs
+    if inputs.fields.len > 0:
+      for field in inputs.fields:
+        if tool.schema{"properties", field, "type"}.getStr != "string" or
+            (inputs.beforeEffect and %field notin tool.schema{"required"}.getElems(@[])):
+          raise newException(ValueError, "Invalid path declaration for " & name & "." & field)
+      result.add(GuidanceTarget(tool: name, fields: inputs.fields,
+        absolutePaths: inputs.absolutePaths, beforeEffect: inputs.beforeEffect))
+  result.sort(proc(a, b: GuidanceTarget): int = cmp(a.tool, b.tool))
+
 proc attachProjectGuidance*(agent: Agent, root: string, policy: ProjectFilePolicy, guidance: ProjectGuidance) =
   agent.requireModuleIdle()
   if guidance.maxSourceBytes <= 0 or guidance.maxSources <= 0 or guidance.names.len == 0:
