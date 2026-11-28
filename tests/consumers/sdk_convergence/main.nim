@@ -20,7 +20,7 @@ p.options.timeoutMs = 1000
 let store: StorageBackend = if mode in ["seed", "resume", "locks-seed", "locks-resume", "model-locks-seed", "model-locks-resume"]:
   newFileStorageBackend(paramStr(2), "campaign") else: newMemoryStorageBackend()
 let a = newAgent(p, tools = [addTool(), addLaterTool()], storage = store,
-  config = AgentConfig(enableTracing: false, maxProviderPosts: 4, maxProviderSends: 8))
+  config = AgentConfig(enableTracing: false, maxContextTokens: 8192, maxProviderPosts: 4, maxProviderSends: 8))
 let sessionId = a.session.sessionId
 if mode.startsWith("cli"):
   when NimAgentWithCli:
@@ -41,6 +41,15 @@ elif mode in ["locks-resume", "model-locks-resume"]:
     except ValueError: refused = true
     doAssert refused and a.provider == previous
   if mode == "locks-resume":
+    # The fixture supplies a local envelope for switches with retained history.
+    # Withhold it first to verify the refusal without a provider probe.
+    let window = a.config.maxContextTokens
+    a.config.maxContextTokens = 0
+    var unknownWindow = false
+    try: a.setModel("next-model")
+    except ValueError as e: unknownWindow = "capacity is unknown locally" in e.msg
+    doAssert unknownWindow and a.provider == previous
+    a.config.maxContextTokens = window
     a.setModel("next-model")
     doAssert a.config.model == "next-model"
   else:

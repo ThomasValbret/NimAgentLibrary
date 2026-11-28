@@ -16,7 +16,8 @@ else:
     newOllamaProvider(baseUrl = getEnv("OLLAMA_HOST"), model = scenario)
 provider.options.maxRetries = 0
 let a = newAgent(provider, tools = (if interactive: @[] else: @[addTool()]),
-  config = AgentConfig(enableTracing: false, maxProviderPosts: (if scenario == "suspended": 1 else: 8)))
+  config = AgentConfig(enableTracing: false, maxContextTokens: 8192,
+    maxProviderPosts: (if scenario == "suspended": 1 else: 8)))
 if scenario == "blocked":
   a.hooks.beforeInference = proc(a: Agent, messages: seq[Message]): Future[bool] {.async.} = return false
 if scenario == "suspended":
