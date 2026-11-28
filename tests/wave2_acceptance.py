@@ -12,11 +12,25 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def check_author_contracts(path, output, interop_server):
+    # These installed consumers are copies of the author suites at --revision.
+    expected = set(re.findall(r'^\s*test "([^"\n]+)":\s*$', path.read_text(), re.M))
+    if sys.platform != 'linux':
+        expected.discard('confirmed close includes the exit status of a threaded server')
+    optional = {'independent reference filesystem server reads the expected local bytes'}
+    allowed_skips = expected & optional if not interop_server else set()
+    passed = re.findall(r'^\s*\[OK\] (.+)$', output, re.M)
+    skipped = re.findall(r'^\s*\[SKIPPED\] (.+)$', output, re.M)
+    assert expected and sorted(passed) == sorted(expected - allowed_skips), output
+    assert sorted(skipped) == sorted(allowed_skips) and '[FAILED]' not in output, output
 
 
 def run(args, cwd, env):
@@ -123,8 +137,7 @@ def main():
                 output, elapsed = run([binary], consumer, env)
                 assert marker in output, output
                 if name.endswith('-author'):
-                    expected = {'memory-author': 5, 'delegation-author': 6, 'mcp-author': 7 if args.interop_server else 6}[name]
-                    assert output.count('[OK]') == expected and '[FAILED]' not in output, output
+                    check_author_contracts(path, output, args.interop_server)
                 if name == 'mcp' and args.interop_server:
                     assert 'PASS independent MCP filesystem' in output, output
                 modules = sorted(set(re.findall(r'import: (.+\.nim) \[Processing\]', log)))
