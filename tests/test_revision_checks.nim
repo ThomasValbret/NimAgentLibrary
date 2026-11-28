@@ -22,3 +22,33 @@ late.recordEdit(change("A","B"))
 late.recordCheck(check("B",false))
 late.recordCheck(check("B",true))
 doAssert not late.verifiedRevision("B")
+
+import std/[os, options, strutils, tempfiles]
+import nimagent/workspace/[types, fingerprint, patch_guard]
+
+block appliedPatchObservation:
+  let root = createTempDir("confirmed-patch-", "")
+  defer: removeDir(root)
+  let repo = root / "repo"
+  createDir(repo)
+  doAssert runGit(repo, ["init", "-q"]).exitCode == 0
+  writeFile(repo / "count", "40\n")
+  doAssert runGit(repo, ["add", "count"]).exitCode == 0
+  doAssert runGit(repo, ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
+    "commit", "-qm", "fixture"]).exitCode == 0
+  let mandate = WorkspaceMandate(repoPath: repo, worktreePath: repo,
+    baseCommit: runGit(repo, ["rev-parse", "HEAD"]).output.strip,
+    buildRootPath: root / "build", modifiableFiles: @["count"])
+  let patch = "diff --git a/count b/count\n--- a/count\n+++ b/count\n@@ -1 +1 @@\n-40\n+42\n"
+  let inspected = inspectUnifiedPatch(patch, repo, mandate.baseCommit, mandate.modifiableFiles)
+  doAssert inspected.verdict == pvkValid
+  let preview = computeExpectedPostPatchFingerprint(mandate, patch)
+  doAssert preview.ok, preview.error
+  doAssert confirmAppliedPatch(mandate, patch, inspected.patchSha256, preview.fingerprint).isNone
+  doAssert runGit(repo, ["apply", "-"], stdinData = patch).exitCode == 0
+  let observed = confirmAppliedPatch(mandate, patch, inspected.patchSha256, preview.fingerprint)
+  doAssert observed.isSome and observed.get.touchedPaths == @["count"]
+  doAssert confirmAppliedPatch(mandate, patch & "\n", inspected.patchSha256, preview.fingerprint).isNone
+  writeFile(repo / "count", "43\n")
+  doAssert confirmAppliedPatch(mandate, patch, inspected.patchSha256, preview.fingerprint).isNone
+  doAssert readFile(repo / "count") == "43\n"

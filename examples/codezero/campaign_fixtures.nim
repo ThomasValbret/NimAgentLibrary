@@ -1,4 +1,4 @@
-## nimagent/codezero/campaign_fixtures - Reproducible Git Nim Defect Fixtures for Code Zero v1
+## examples/codezero/campaign_fixtures - Reproducible Git Nim Defect Fixtures for Code Zero v1
 ## ==========================================================================================
 ## Provides 5 deterministic local Git Nim defect repositories (pinned commit timestamps so
 ## `baseCommit` SHAs are reproducible across runs) exercising Section 4 (Jalon A):
@@ -10,9 +10,9 @@
 ##   5. `czcResumeStaleProof`  — Real fix + cross-process offline resume after authorized file drift
 
 import std/[os, strtabs, strutils]
-import ../core/procedure
+import nimagent/core/procedure
 import ./types
-import ./fingerprint
+import nimagent/workspace/fingerprint
 import ./fixture
 
 type

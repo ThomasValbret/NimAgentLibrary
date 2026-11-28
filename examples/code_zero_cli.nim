@@ -32,7 +32,7 @@
 
 import std/[os, json, strutils, options, asyncdispatch]
 import nimagent
-import nimagent/codezero
+import ./codezero/application
 when NimAgentWithUsageCostsHttp:
   import nimagent/runtime/usage_costs_http
 # nowUnixMs via nimagent storage backend export

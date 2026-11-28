@@ -18,7 +18,7 @@ import nimagent/utils/async_compat
 import nimagent/messages
 import nimagent/providers/base
 import nimagent/context/[task_assembler, experience]
-import nimagent/codezero
+import ../examples/codezero/application
 import nimagent/core/[procedure, task_runtime]
 
 const

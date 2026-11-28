@@ -21,7 +21,7 @@
 
 import std/[asyncdispatch, asynchttpserver, json, net, options, os, strutils]
 import nimagent
-import nimagent/codezero
+import ../examples/codezero/application
 import nimagent/providers/[ollama, openai_compatible]
 import nimagent/core/task_runtime
 

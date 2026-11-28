@@ -1,4 +1,4 @@
-## nimagent/codezero/fixture - Controlled Nim Git Fixture & Reproducible Simulated Provider
+## examples/codezero/fixture - Controlled Nim Git Fixture & Reproducible Simulated Provider
 ## ========================================================================================
 ## Provides:
 ## - `createCodeZeroNimFixture`: initializes a deterministic local Git repository containing
@@ -11,13 +11,13 @@
 ##   renames, mode changes, ambiguous diff formats, and `set_config` security-disable attempts.
 
 import std/[os, json, strutils]
-import ../utils/async_compat
-import ../messages
-import ../providers/base
-import ../runtime/errors
-import ../core/procedure
+import nimagent/utils/async_compat
+import nimagent/messages
+import nimagent/providers/base
+import nimagent/runtime/errors
+import nimagent/core/procedure
 import ./types
-import ./fingerprint
+import nimagent/workspace/fingerprint
 
 const
   FixtureBuggyQuotaCalc* = """## Quota calculation module for Code Zero v0 fixture

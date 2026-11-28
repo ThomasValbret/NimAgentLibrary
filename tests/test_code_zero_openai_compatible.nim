@@ -4,7 +4,7 @@
 
 import std/[asyncdispatch, asynchttpserver, json, net, options, os, osproc, strtabs, strutils, streams]
 import nimagent
-import nimagent/codezero
+import ../examples/codezero/application
 import nimagent/providers/openai_compatible
 
 var passedCount = 0

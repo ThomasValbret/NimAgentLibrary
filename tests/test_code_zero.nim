@@ -14,7 +14,7 @@
 
 import std/[os, json, strutils, options, asyncdispatch]
 import nimagent
-import nimagent/codezero
+import ../examples/codezero/application
 import nimagent/core/execution
 
 var passedTests = 0

@@ -18,7 +18,7 @@
 
 import std/[json, options, os, strutils, tables]
 import nimagent
-import nimagent/codezero
+import ../examples/codezero/application
 
 var passedCount = 0
 var failedCount = 0

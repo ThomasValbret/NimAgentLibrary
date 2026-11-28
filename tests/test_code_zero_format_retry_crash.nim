@@ -17,7 +17,7 @@
 
 import std/[asyncdispatch, json, options, os, osproc, strutils]
 import nimagent
-import nimagent/codezero
+import ../examples/codezero/application
 import nimagent/core/task_runtime
 
 when defined(posix):
