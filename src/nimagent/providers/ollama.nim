@@ -271,6 +271,7 @@ method generate*(
     headers = provider.ollamaAuthHeaders(),
     timeoutMs = opts.timeoutMs,
     maxRetries = opts.maxRetries,
+    attemptObserver = opts.attemptObserver,
     sendRegistry = (if opts.sendRegistry != nil: opts.sendRegistry else: provider.sendRegistry),
     sendId = newProviderSendId("ollama")
   )

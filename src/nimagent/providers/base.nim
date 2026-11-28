@@ -24,6 +24,7 @@ else:
 
 type
   GenerationOptions* = object
+    attemptObserver*: AttemptObserver ## Per-request transport metadata; never receives bodies.
     sendRegistry*: ProviderSendRegistry ## Per-request session budget; never attach it to a shared provider
     temperature*: Option[float]
     maxTokens*: Option[int] = some(2048)

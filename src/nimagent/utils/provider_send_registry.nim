@@ -10,6 +10,11 @@
 import std/[locks, tables, strutils, json, sysrand]
 
 type
+  AttemptPhase* = enum
+    apReserved, apNotSent, apResponse, apIndeterminate
+  AttemptObserver* = proc(receiptId, reservationId: string, retry: int,
+    phase: AttemptPhase, httpCode: int) {.closure.}
+
   ProviderSendReserveResult* = enum
     psrReservedNew       ## New slot taken; caller may perform exactly one POST for this id
     psrAlreadyReserved   ## Id already reserved (reopen / retry of same logical send) — 0 new POST

@@ -176,13 +176,21 @@ proc parseOpenAIUsage*(jsonResp: JsonNode): TokenUsage =
       cacheTok = u["cache_tokens"].getInt(cacheTok)
     if u.hasKey("reasoning_tokens"):
       reasoningTok = u["reasoning_tokens"].getInt(reasoningTok)
+    var present: set[UsageCounter]
+    for (field, counter) in [("prompt_tokens", ucInput), ("completion_tokens", ucOutput),
+        ("total_tokens", ucTotal), ("cache_tokens", ucCache), ("reasoning_tokens", ucReasoning)]:
+      if u{field} != nil and u{field}.kind == JInt: present.incl(counter)
+    let cached = u{"prompt_tokens_details", "cached_tokens"}
+    if cached != nil and cached.kind == JInt: present.incl(ucCache)
+    let reasoning = u{"completion_tokens_details", "reasoning_tokens"}
+    if reasoning != nil and reasoning.kind == JInt: present.incl(ucReasoning)
     return TokenUsage(
       promptTokens: pTok,
       completionTokens: cTok,
       totalTokens: tTok,
       cacheTokens: cacheTok,
       reasoningTokens: reasoningTok,
-      isReported: true
+      counterPresence: some(present), isReported: present != {}
     )
 
 proc parseOpenAIRequestId*(jsonResp: JsonNode): string =
@@ -416,6 +424,7 @@ method generate*(
       headers = headers,
       timeoutMs = opts.timeoutMs,
       maxRetries = opts.maxRetries,
+      attemptObserver = opts.attemptObserver,
       sendRegistry = (if opts.sendRegistry != nil: opts.sendRegistry else: provider.sendRegistry),
       sendId = sendId
     )
@@ -518,6 +527,7 @@ method generateStream*(
       onData = handleEvent,
       headers = headers,
       timeoutMs = opts.timeoutMs,
+      attemptObserver = opts.attemptObserver,
       sendRegistry = streamRegistry,
       sendId = newProviderSendId("oai_sse")
     )
@@ -626,6 +636,7 @@ method getEmbedding*(provider: OpenAIProvider, text: string, requestOptions: Gen
     headers = headers,
     timeoutMs = opts.timeoutMs,
     maxRetries = opts.maxRetries,
+    attemptObserver = opts.attemptObserver,
     sendRegistry = (if opts.sendRegistry != nil: opts.sendRegistry else: provider.sendRegistry),
     sendId = newProviderSendId("oai_emb")
   )

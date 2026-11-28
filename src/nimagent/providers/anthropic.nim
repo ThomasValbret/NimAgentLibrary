@@ -305,6 +305,7 @@ method generate*(
     headers = provider.anthropicHeaders(),
     timeoutMs = opts.timeoutMs,
     maxRetries = opts.maxRetries,
+    attemptObserver = opts.attemptObserver,
     sendRegistry = (if opts.sendRegistry != nil: opts.sendRegistry else: provider.sendRegistry),
     sendId = newProviderSendId("anth")
   )
@@ -372,6 +373,7 @@ method generateStream*(
     onData = handleEvent,
     headers = provider.anthropicHeaders(),
     timeoutMs = opts.timeoutMs,
+    attemptObserver = opts.attemptObserver,
     sendRegistry = streamRegistry,
     sendId = newProviderSendId("anth_sse")
   )

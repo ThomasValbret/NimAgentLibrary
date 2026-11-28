@@ -62,6 +62,7 @@ type
     jekPlanGenerated
     jekApprovalRequested
     jekApprovalDecided
+    jekProviderAttempt
 
   ActionState* = enum
     asRequested             ## Tool requested by LLM or policy, execution not started yet
