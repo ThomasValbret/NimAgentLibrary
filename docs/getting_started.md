@@ -2,49 +2,70 @@
 
 ## First steps with explicit construction
 
-Use Nim 2.4.0 and its Nimble. From an authorized checkout of the candidate identified in the [qualification receipt](qa/explicit_construction.md), install into a fresh local package directory. A consumer can then build outside that checkout.
+Build three small native programs from an installed copy of NimAgent. This walkthrough uses the consolidated [pilot revision](https://github.com/ThomasValbret/NimAgentLibrary/commit/4ff0a71e4633d27416b20896d2c0bfd41fa7dd57). You need an authorized checkout of that revision, Linux x86-64, Bash, Nim 2.4.0 with Nimble, a C compiler, Python 3 and `readelf` (binutils). The examples use a loopback HTTP fixture and need no model account or key. Pilot participants can record their experience on the [worksheet](sdk_pilot.md).
 
-```sh
-SDK_SOURCE=$(pwd)
-SDK_PACKAGES=$(mktemp -d)
-printf '[]\n' > "$SDK_PACKAGES/packages_official.json"
-nimble --useSystemNim --offline --nimbleDir:"$SDK_PACKAGES" -y install
-mkdir -p ../first-slate && cd ../first-slate
+Start in the checkout, in a Bash shell. Keep the same shell for the following steps.
+
+```bash
+set -e
+SDK=$(git rev-parse --show-toplevel)
+test "$(git -C "$SDK" rev-parse HEAD)" = 4ff0a71e4633d27416b20896d2c0bfd41fa7dd57
+nim --version
+nimble --version
+PILOT=$(mktemp -d)
+echo "$PILOT"
+mkdir -p "$PILOT"/{pkg,project,bin}
+printf '[]\n' > "$PILOT/pkg/packages_official.json"
+(cd "$SDK" && nimble --useSystemNim --offline --nimbleDir:"$PILOT/pkg" -y install)
+cp "$SDK"/tests/consumers/explicit/{slate,metronome,atlas}.nim "$PILOT/project/"
+cd "$PILOT/project"
+unset NIMPATH NIMAGENT_SRC
+build_example() {
+  nim c -d:release --parallelBuild:4 -d:nimagentProfile="$2" \
+    --nimblePath:"$PILOT/pkg/pkgs2" -o:"$PILOT/bin/$1" \
+    --processing:filenames --listFullPaths:on "$1.nim" >"$PILOT/$1.log" 2>&1 ||
+    { tail -30 "$PILOT/$1.log"; return 1; }
+}
 ```
 
-Save this program as `slate.nim`:
+**1. Build an agent without a provider.** Open the copied [Slate program](../tests/consumers/explicit/slate.nim). It imports `nimagent` and calls `buildAgent("Slate", AgentOptions(offline: true, ...))`. The SDK creates its session and journal. Running the binary prints `Slate`.
 
-```nim
-import nimagent
-
-let agent = buildAgent("Slate", AgentOptions(offline: true,
-  config: AgentConfig(systemPrompt: "Keep an inventory.", enableTracing: false)))
-doAssert agent.offline and agent.provider == nil
-echo agent.name
+```bash
+build_example slate offline
+"$PILOT/bin/slate"
 ```
 
-```sh
-nim c -r -d:nimagentProfile=offline --nimblePath:"$SDK_PACKAGES/pkgs2" slate.nim
+**2. Add a typed tool and a user preference.** Open the copied [Metronome program](../tests/consumers/explicit/metronome.nim). The host chooses a provider, registers the Nim procedure `seconds(minutes: int)` with explicit read-only and no-network permissions, and declares the persistent `depth` preference with allowed values 1–5. Inspect the generated help, set the preference, then reopen the session in another process.
+
+```bash
+build_example metronome openai
+export CLOCK_STATE="$PILOT/manual-state" CLOCK_ENDPOINT=http://127.0.0.1:1/v1 CLOCK_API_KEY=fixture
+"$PILOT/bin/metronome" --help
+"$PILOT/bin/metronome" --session=clock --depth=4
+"$PILOT/bin/metronome" --resume=clock --show-depth
 ```
 
-It prints `Slate`. `buildAgent(name, AgentOptions(...))` requires exactly one of a provider instance and `offline: true`. The facade enables strict tool registration by default. `requireExplicitPermissions: false` selects compatibility with inferred legacy tool metadata. Native procedures execute with the authority of their implementation. The registry checks declarations and contradictory flags. It cannot establish the effects of arbitrary Nim code. Construction sends no inference. The SDK supplies in-memory history, session, reservation registries and journal. The default control policy for this entrance permits embedded control with fixed provider and model. The direct constructors `newAgent` and `newOfflineAgent` remain available, including injection of an existing tool registry, session or journal. Existing `newAgent` overloads retain historical defaults, including Ollama in profiles that incorporate it and skill-directory loading in skills-enabled builds.
+The help lists `--depth` and omits model selection. The last command prints `4`. These controls run locally. The fixture step below supplies its own listening endpoint when exercising inference.
+
+**3. Compose a role, a source and embedded control.** Open the copied [Atlas program](../tests/consumers/explicit/atlas.nim). The host allows the roles `reader` and `editor`; it selects `editor` through `controlRole` on the embedded channel. A contributor supplies a revisioned catalog entry. The second launch explicitly registers and dispatches the local `edition` tool. Inspect the JSON fields `role`, `entryRevision`, `tools` and `edition`.
+
+```bash
+build_example atlas offline
+"$PILOT/bin/atlas"
+"$PILOT/bin/atlas" --edition
+```
+
+**Verify the tool exchange.** Run the supplied fixture once per fresh pilot directory. It uses the three binaries you just built. For Metronome it requests `seconds(3)` over loopback and checks that the SDK sends back the tool result `180` in the second POST. It also checks the bounded preference, model lock, role and manifest, and confirms the compiler imported the installed package. The final line starts with `PASS three external consumers`.
+
+```bash
+python3 "$SDK/tests/explicit_consumers.py" "$PILOT" "$SDK"
+```
 
 ## Compose tools, roles, context and controls
 
-Start with the [complete Metronome program](../tests/consumers/explicit/metronome.nim). It supplies a locked adapter and one read-only Nim procedure, requests explicit tool permissions and exposes a persistent integer preference bounded to 1–5. `CliSessionHost` supplies the recovered session to the builder. The same typed declaration validates startup arguments and interactive commands.
+`buildAgent` is a convenience facade. Its strict registry requires explicit tool permissions by default. `requireExplicitPermissions: false` opts into legacy metadata. Native code remains the tool author's responsibility. The direct constructors `newAgent` and `newOfflineAgent` support injection of an existing tool registry, session or journal. Historical defaults include Ollama in profiles that incorporate it. Choose the provider or offline mode explicitly for a new program.
 
-```sh
-cp "$SDK_SOURCE/tests/consumers/explicit/metronome.nim" .
-nim c -d:nimagentProfile=openai --nimblePath:"$SDK_PACKAGES/pkgs2" metronome.nim
-export CLOCK_STATE="$PWD/sessions" CLOCK_ENDPOINT=http://127.0.0.1:8000/v1
-./metronome --help
-./metronome --session=clock --depth=4
-./metronome --resume=clock --show-depth
-```
-
-For inference, configure a tool-capable OpenAI-compatible server at that endpoint, the model alias `clock` and the server credential in `CLOCK_API_KEY`; add `-d:ssl` for HTTPS. For a local automated example, `bash scripts/qa/explicit_consumers.sh` from the SDK runs the actual HTTP adapter against a loopback fixture. The third program [Atlas](../tests/consumers/explicit/atlas.nim) uses a revisioned contributor, selectable roles, an optional local catalog tool and embedded inspection. It imports neither the terminal nor programming tools.
-
-Use `AgentOptions.storage` for automatic recovery from a selected backend, or pass an existing `session`. Use `memory` for a supplied history, `hooks` for runtime callbacks, and `contributors` for the ordinary context assembler. Optional roles attach with `attachRoles`. Skills or vector memory are attached only when supplied to the explicit constructor in a supporting profile. Construct editable durable memory separately with `openMemory` and the allowed scopes. [Memory contract](editable_memory.md)
+Use `AgentOptions.storage` for recovery from a selected backend, or pass an existing `session`. Use `memory` for a supplied history, `hooks` for callbacks and `contributors` for the context assembler. Attach optional roles with `attachRoles`. [Memory contract](editable_memory.md)
 
 ## Controlled execution and advanced modules
 
