@@ -248,6 +248,14 @@ suite "Storage Backends, Crash Recovery & Dual-Representation Artifacts":
     check hasToolInSchema(provA.seenSchemas[0], "artifactRead") == false
     check hasToolInSchema(provA.seenSchemas[1], "artifactRead") == true
 
+    let first = provA.seenContexts[0][0]
+    let second = provA.seenContexts[1][0]
+    check first.role == Role.System and second.role == Role.System
+    check first.content == second.content
+    check $provA.seenSchemas[0] != $provA.seenSchemas[1]
+    echo "Observed system bytes ", first.content.len, " and schema bytes ",
+      ($provA.seenSchemas[0]).len, " -> ", ($provA.seenSchemas[1]).len
+
     # 2. Shared ToolRegistry was NEVER mutated, and Agent B does NOT have `artifactRead`!
     check sharedReg.hasTool("artifactRead") == false
     discard waitFor agentB.run("Hello B")

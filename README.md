@@ -1,5 +1,7 @@
 # nimagent
 
+New consumers can use the [explicit construction guide](docs/getting_started.md#first-steps-with-explicit-construction) to choose an adapter or offline execution, attach typed controls and inspect the resulting agent.
+
 A Nim agent framework and SDK for composing native-capable agents with typed
 tools and inspectable results. Coding agents, DeepAgents, CLIs, and other
 applications are consumers of the framework, not the framework itself.
