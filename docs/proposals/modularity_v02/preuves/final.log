@@ -1,0 +1,32 @@
+EVIDENCE=/tmp/nimagent-v02-pilote.M0a1O9Tz
+Nim Compiler Version 2.4.0 [Linux: amd64]
+Compiled at 2026-10-28
+Copyright (c) 2006-2026 by Andreas Rumpf
+
+git hash: 14991af742d0833503741fd9a0918133d1bcf8a4
+active boot switches: -d:release
+nimagent-0.2.0-779d6dd4968aabbbcd423b7ffae52632281e8929 141 matching sources
+slate 42 1965664 ['libc.so.6']
+metronome 49 6766760 ['libm.so.6', 'libc.so.6']
+atlas 47 3253536 ['libm.so.6', 'libc.so.6']
+PASS three external consumers; typed preference recovered; one dispatched tool; two loopback POSTs
+Independent sessions, effects and controls; shared transport reservations 1 + 2.
+heures
+CLI configuration: Value refused for unit
+Exception message: Value refused for unit
+La mémoire a atteint la requête; la session et le run sont sauvegardés.
+Session et terminal corrélés retrouvés sans mémoire de corpus.
+Message et prompt restaurés; fait de travail absent.
+[30m[2m16:17:11 [35m[1m[ACTION] [dossier] [39m[act=act_0001] jekToolStarted[0m
+[30m[2m16:17:11 [35m[1m[ACTION] [inspection] [39m[act=act_0001 RECONCILED] jekActionReconciled[0m
+Journal complet reconstruit; projection incomplète refusée; un seul effet.
+141 fichiers Nim identiques au SDK source
+atlas 47 e5ed786a7f534f799df9aa20805223dab94e65dc2fc1c09b4001aa402c3b5abd
+cli_ephemere 46 e5b3309b3aa78604b41dc4381414b55f7dfd22b76556b61fb3c87aaf40ce7ccf
+instantane 42 ef99404b2fdc78d6062282c127188f489d612c84c79e19db09b2af521747e9f3
+metronome 49 ab0ff2a61c21a0ad4ff72f9439ab28fed4ab44cc0e0742373d0f8e0105fce63b
+office 44 bceab4458fd30c2672c6c6f1ce36c1d5bb2cc2473ff85f1ad678e273bd23d2a4
+read_memory 44 1df6e0eb14bfd91dce9a76cd911851a465b88671ca6c119c3e89bf4c174bc371
+reprise_sql 43 39067cf1be1653414e7d4f0e98cea7d97793f852ffaaa4a9dede304fc7aa8691
+resume_api 42 ef99404b2fdc78d6062282c127188f489d612c84c79e19db09b2af521747e9f3
+slate 42 ef99404b2fdc78d6062282c127188f489d612c84c79e19db09b2af521747e9f3

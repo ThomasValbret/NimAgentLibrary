@@ -1,0 +1,4 @@
+chat - Compiled NimAgent CLI
+  --help   Show controls available for this agent
+      --stream              Display provisional text on stderr as it arrives
+  -p, --prompt=<text>       Run one prompt (or supply it positionally)
