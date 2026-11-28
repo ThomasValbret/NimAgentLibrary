@@ -72,12 +72,12 @@ suite "Tools Integration":
       action: addAction
     ))
 
-    let result = waitFor registry.callTool("calculator", "{\"a\": 5, \"b\": 3}")
+    let result = waitFor registry.invokeToolRaw("calculator", "{\"a\": 5, \"b\": 3}")
     check result == "8"
 
   test "Non-existing tool call":
     let registry = newToolRegistry()
-    let result = waitFor registry.callTool("nonexistent", "{}")
+    let result = waitFor registry.invokeToolRaw("nonexistent", "{}")
     check "does not exist" in result
 
   test "Call with invalid JSON":
@@ -93,7 +93,7 @@ suite "Tools Integration":
       action: dummyAction
     ))
 
-    let result = waitFor registry.callTool("dummy", "{invalid json")
+    let result = waitFor registry.invokeToolRaw("dummy", "{invalid json")
     check "Error" in result
 
   test "Tool with execution failure":
@@ -109,7 +109,7 @@ suite "Tools Integration":
       action: failingAction
     ))
 
-    let result = waitFor registry.callTool("failing", "{}")
+    let result = waitFor registry.invokeToolRaw("failing", "{}")
     check "Error" in result
 
   test "Tool replacement":

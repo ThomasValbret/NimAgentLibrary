@@ -43,13 +43,13 @@ suite "ToolRegistry":
   test "callTool success and automatic JSON Schema rejection":
     let reg = newToolRegistry()
     reg.register(testAddTool())
-    check (waitFor reg.callTool("testAdd", "{\"a\": 2, \"b\": 3}")) == "5"
-    let badType = waitFor reg.callTool("testAdd", "{\"a\": \"oops\", \"b\": 3}")
+    check (waitFor reg.invokeToolRaw("testAdd", "{\"a\": 2, \"b\": 3}")) == "5"
+    let badType = waitFor reg.invokeToolRaw("testAdd", "{\"a\": \"oops\", \"b\": 3}")
     check "Error validating arguments" in badType
 
   test "callTool missing tool and runtime exception":
     let reg = newToolRegistry()
-    check "does not exist" in (waitFor reg.callTool("missing", "{}"))
+    check "does not exist" in (waitFor reg.invokeToolRaw("missing", "{}"))
     reg.register(Tool(
       name: "fail",
       description: "Always fails",
@@ -58,7 +58,7 @@ suite "ToolRegistry":
       action: proc(args: JsonNode): Future[string] {.async.} =
         raise newException(ValueError, "boom")
     ))
-    let errRes = waitFor reg.callTool("fail", "{}")
+    let errRes = waitFor reg.invokeToolRaw("fail", "{}")
     check "Error executing tool" in errRes
     check "boom" in errRes
 

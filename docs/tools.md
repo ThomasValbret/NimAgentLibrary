@@ -232,3 +232,20 @@ registry.register(
     proc multiply(a, b: int): int = a * b
 )
 ```
+
+### Invocation depuis un contrôleur externe
+
+L’hôte construit son agent, puis passe un appel au même dispatch que la boucle d’inférence. Utiliser la source de décision par défaut conserve aussi les restrictions de présentation applicables aux propositions du modèle. L’hôte possède les identifiants de run et les callbacks. Un appel externe doit être sérialisé avec les autres opérations de la session.
+
+```nim
+let runId = agent.journal.newRunId()
+let issued = await agent.dispatchToolCall(
+  ToolCall(id: "lookup-1", name: "lookup", arguments: """{"key":"A"}"""),
+  "Consulter A", runId)
+case issued.state
+of asCompleted: echo issued.rawOutput
+of asDenied: echo issued.diagnosticCode, " ", issued.denial.code
+else: echo issued.state, " ", issued.actionId
+```
+
+`ToolRegistry.invokeToolRaw(name, argsStr)` appelle du code natif de confiance après validation JSON et schéma. Cette primitive ignore les politiques de l’agent, la confirmation, le budget et le journal. Son résultat historique est une chaîne. `ToolRegistry.callTool` reste un alias déprécié avec cette même sémantique. Réserver cette API brute aux hôtes et aux tests de primitives. Une opération distante, une requête utilisateur ou un appel issu d’un modèle doit passer par le dispatch gouverné. Pour établir si un effet a commencé ou reste indéterminé, consulter les événements corrélés par session, run et action.

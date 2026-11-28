@@ -194,17 +194,17 @@ suite "llmTool async metadata":
     let tools = newToolRegistry([notifyTool(), notifyImplicitTool(), notifyOldTool(),
       structuredTool(), inferredAnswerTool(), aliasedAnswerTool(), alreadyAsyncTool(), oldFutureFactoryTool(), explicitSyncTool(), inlinePure, inlineAsync])
     for name in ["notify", "notifyImplicit", "notifyOld"]:
-      check (waitFor tools.callTool(name, "{}")) == ""
+      check (waitFor tools.invokeToolRaw(name, "{}")) == ""
     check voidEffects == 3
-    check parseJson(waitFor tools.callTool("structured", "{\"value\":42}")) ==
+    check parseJson(waitFor tools.invokeToolRaw("structured", "{\"value\":42}")) ==
       %*{"value":42,"ready":true}
-    check (waitFor tools.callTool("inferredAnswer", "{}")) == "42"
-    check (waitFor tools.callTool("aliasedAnswer", "{}")) == "42"
-    check (waitFor tools.callTool("alreadyAsync", "{}")) == "42"
-    check (waitFor tools.callTool("oldFutureFactory", "{}")) == "42"
-    check (waitFor tools.callTool("explicitSync", "{\"a\":42}")) == "42"
-    check (waitFor tools.callTool("inlineMultiply", "{\"a\":6,\"b\":7}")) == "42"
-    check (waitFor tools.callTool("inlineLater", "{}")) == "42"
+    check (waitFor tools.invokeToolRaw("inferredAnswer", "{}")) == "42"
+    check (waitFor tools.invokeToolRaw("aliasedAnswer", "{}")) == "42"
+    check (waitFor tools.invokeToolRaw("alreadyAsync", "{}")) == "42"
+    check (waitFor tools.invokeToolRaw("oldFutureFactory", "{}")) == "42"
+    check (waitFor tools.invokeToolRaw("explicitSync", "{\"a\":42}")) == "42"
+    check (waitFor tools.invokeToolRaw("inlineMultiply", "{\"a\":6,\"b\":7}")) == "42"
+    check (waitFor tools.invokeToolRaw("inlineLater", "{}")) == "42"
 
   test "void aliases await completion once and keep historical forms":
     aliasEntered = newFuture[void]("aliasEntered")
@@ -212,7 +212,7 @@ suite "llmTool async metadata":
     aliasEffects = 0
     let tools = newToolRegistry([notifyAliasTool(), notifyOldAliasTool(), notifyPureAliasTool()])
     proc exerciseAlias() {.async.} =
-      let pending = tools.callTool("notifyAlias", "{}")
+      let pending = tools.invokeToolRaw("notifyAlias", "{}")
       await aliasEntered
       check aliasEffects == 0
       check not pending.finished
@@ -220,18 +220,18 @@ suite "llmTool async metadata":
       check (await pending) == ""
       check aliasEffects == 1
     waitFor exerciseAlias()
-    check (waitFor tools.callTool("notifyOldAlias", "{}")) == ""
+    check (waitFor tools.invokeToolRaw("notifyOldAlias", "{}")) == ""
     check aliasEffects == 2
-    check (waitFor tools.callTool("notifyPureAlias", "{}")) == ""
+    check (waitFor tools.invokeToolRaw("notifyPureAlias", "{}")) == ""
     check aliasEffects == 3
 
   test "wrong argument type is refused before any effect; exception after await is explicit":
     resetBarrier()
     let tools = newToolRegistry([addLaterTool(), failsLaterTool()])
-    check "Error validating arguments" in (waitFor tools.callTool("addLater", "{\"a\":\"20\"}"))
+    check "Error validating arguments" in (waitFor tools.invokeToolRaw("addLater", "{\"a\":\"20\"}"))
     check effects == 0
     check events.len == 0
-    let failure = waitFor tools.callTool("failsLater", "{}")
+    let failure = waitFor tools.invokeToolRaw("failsLater", "{}")
     check "Error executing tool" in failure
     check "failure after await" in failure
 

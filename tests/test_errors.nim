@@ -68,13 +68,13 @@ suite "Error Handling":
       action: failingTool
     ))
 
-    let result = waitFor registry.callTool("failing", "{}")
+    let result = waitFor registry.invokeToolRaw("failing", "{}")
     check "Error" in result
     check "Tool failed" in result
 
   test "Tool not found error":
     let registry = newToolRegistry()
-    let result = waitFor registry.callTool("nonexistent", "{}")
+    let result = waitFor registry.invokeToolRaw("nonexistent", "{}")
     check "does not exist" in result
     check "nonexistent" in result
 
@@ -90,7 +90,7 @@ suite "Error Handling":
       action: dummyTool
     ))
 
-    let result = waitFor registry.callTool("dummy", "{broken json")
+    let result = waitFor registry.invokeToolRaw("dummy", "{broken json")
     check "Error" in result
 
   test "Missing required field caught automatically by ToolRegistry JSON Schema validation":
@@ -109,6 +109,6 @@ suite "Error Handling":
       action: needsField
     ))
 
-    let result = waitFor registry.callTool("needs_field", "{\"other\": 1}")
+    let result = waitFor registry.invokeToolRaw("needs_field", "{\"other\": 1}")
     check "Error validating arguments" in result
     check "required_field" in result

@@ -125,8 +125,9 @@ proc getToolsSchema*(registry: ToolRegistry): JsonNode =
     })
   return arr
 
-proc callTool*(registry: ToolRegistry, name: string, argsStr: string): Future[string] {.async.} =
-  ## Parses JSON arguments, validates them against `tool.schema`, and invokes `tool.action`.
+proc invokeToolRaw*(registry: ToolRegistry, name: string, argsStr: string): Future[string] {.async.} =
+  ## Trusted host primitive. Checks JSON/schema only, then invokes the native action.
+  ## For agent policy, approval, budgets and journal use agent.dispatchToolCall.
   if registry == nil or not registry.tools.hasKey(name):
     return "Error: Tool '" & name & "' does not exist."
 
@@ -149,6 +150,10 @@ proc callTool*(registry: ToolRegistry, name: string, argsStr: string): Future[st
     return await tool.action(argsJson)
   except CatchableError as e:
     return "Error executing tool '" & name & "': " & e.msg
+
+proc callTool*(registry: ToolRegistry, name, argsStr: string): Future[string]
+    {.deprecated: "Raw host invocation: use invokeToolRaw, or agent.dispatchToolCall for a governed action".} =
+  registry.invokeToolRaw(name, argsStr)
 
 # =============================================================================
 # `llmTool` Macro Implementation

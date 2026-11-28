@@ -9,4 +9,4 @@ llmTool("Nested Future through an alias", async = true):
     return pending
 
 let registry = newToolRegistry([nestedAliasTool()])
-echo waitFor registry.callTool("nestedAlias", "{}")
+echo waitFor registry.invokeToolRaw("nestedAlias", "{}")
