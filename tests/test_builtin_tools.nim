@@ -1,6 +1,6 @@
 ## Unit tests for Built-in Tools: Calculator, Echo, Time, Sandboxed Workspace, Web SSRF, Computer Control
 
-import std/[unittest, asyncdispatch, json, os, strutils]
+import std/[unittest, asyncdispatch, json, os, strutils, uri, asynchttpserver]
 import ../src/nimagent/tools/registry
 import ../src/nimagent/tools/builtin/calculator
 import ../src/nimagent/tools/builtin/echo_tool
@@ -168,3 +168,61 @@ suite "Built-in Tools Suite":
     check not validateScreenshotSavePath("../escape.png").isValid
     check not validateScreenshotSavePath("/etc/passwd.png").isValid
     check not validateScreenshotSavePath("/tmp/not_an_image.sh").isValid
+
+llmTool "Legacy pure function":
+  proc lengthOf(s: string): int = s.len
+llmTool "Declared pure function", secStandard, {tpReadOnly, tpNoNetwork}:
+  proc countLetters(s: string): int = s.len
+
+suite "Explicit network and tool boundaries":
+  test "public targets pin one numeric destination and reject unusable destinations":
+    var calls = 0
+    proc lookup(host: string): seq[string] {.gcsafe.} =
+      doAssert host == "fixture.example"
+      inc calls
+      if calls == 1: @["93.184.216.34"] else: @["127.0.0.1"]
+    let url = parseUri("http://fixture.example/page")
+    let pinned = publicFetchTarget(url, lookup)
+    check $pinned == "http://93.184.216.34/page"
+    expect ValueError: discard publicFetchTarget(url, lookup)
+    check calls == 2 and pinned.hostname == "93.184.216.34"
+    for target in ["http://127.1/", "http://2130706433/", "http://0177.0.0.1/",
+                   "http://[::1]/", "http://[::ffff:127.0.0.1]/", "http://[fc00::1]/",
+                   "http://10.2.3.4/", "http://93.184.216.34:22/", "ftp://fixture.example/",
+                   "https://fixture.example/"]:
+      expect ValueError: discard publicFetchTarget(parseUri(target), lookup)
+    check calls == 2
+
+  test "authorized local transport returns the redirect without contacting either destination":
+    proc exercise() {.async.} =
+      let server = newAsyncHttpServer()
+      server.listen(Port(0), "127.0.0.1")
+      defer: server.close()
+      let base = "http://127.0.0.1:" & $server.getPort.uint16
+      var seen: seq[string]
+      proc receive(req: Request) {.async, gcsafe.} =
+        seen.add(req.url.path)
+        case req.url.path
+        of "/allowed": await req.respond(Http200, "witness")
+        of "/redirect": await req.respond(Http302, "", newHttpHeaders({"Location":base & "/forbidden"}))
+        else: await req.respond(Http404, "")
+      let fetch = httpFetchTool(allowPrivateNetworks = true)
+      for path in ["/allowed", "/redirect"]:
+        let accepted = server.acceptRequest(receive)
+        let output = await fetch.action(%*{"url":base & path})
+        await accepted
+        check output == (if path == "/allowed": "witness" else: "Error: HTTP 302")
+      check seen == @["/allowed", "/redirect"]
+    waitFor exercise()
+
+  test "strict registry requires explicit coherent capability assertions":
+    let old = newToolRegistry([lengthOfTool()])
+    check old.hasTool("lengthOf")
+    let strict = newToolRegistry(requireExplicitPermissions = true)
+    expect ValueError: strict.register(lengthOfTool())
+    check not strict.hasTool("lengthOf")
+    strict.register(countLettersTool())
+    check (waitFor strict.callTool("countLetters", """{"s":"abc"}""")) == "3"
+    var invalid = countLettersTool()
+    invalid.permissions = {tpNetwork, tpNoNetwork}
+    expect ValueError: strict.register(invalid)
