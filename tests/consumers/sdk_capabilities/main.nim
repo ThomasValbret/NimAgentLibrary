@@ -2,7 +2,7 @@
 import std/os
 import nimagent
 import nimagent/providers/openai_compatible
-import nimagent/[codezero, deep]
+import nimagent/runtime/provider_usage
 import nimagent/context/[passages, relations, experience]
 
 let backend = newMemoryStorageBackend()
@@ -33,13 +33,9 @@ doAssert loadLinkRegistry(backend).links.len == 1
 let card = ExperienceCard(cardId: "card", repoId: "repo", result: "verified failure")
 doAssert cardFromText(cardToText(card)).get().cardId == "card"
 
-let coding = CodeZeroTaskConfig(experienceDir: "")
-let research = DeepTaskConfig(selectionPolicy: cspTargetedPassages)
-doAssert coding.experienceDir.len == 0
-doAssert research.selectionPolicy == cspTargetedPassages
 let provider = newOpenAIProvider(apiKey = "", model = "fixture", baseUrl = "http://127.0.0.1:1")
 let queueDir = "costs-" & NimAgentProfile
-let emitter = attachCodeZeroUsageCostsEmitter(provider, coding, "installed-bridge", queueDir = queueDir,
+let emitter = attachUsageCostsEmitter(provider, "installed-bridge", queueDir = queueDir,
   qaProjection = qpKeepSources)
 when NimAgentWithUsageCosts:
   doAssert emitter != nil and emitter.qaProjection == qpKeepSources
@@ -49,4 +45,4 @@ else:
   doAssert usageCostsEmitterFromProvider(provider) == nil
   doAssert not dirExists(queueDir)
 
-echo "PASS installed capabilities: memory, scoped fragments, passages, links, cards; Code Zero/Deep types"
+echo "PASS installed capabilities: memory, scoped fragments, passages, links, cards; provider usage attachment"

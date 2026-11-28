@@ -12,9 +12,9 @@ import nimagent
 import nimagent/context/[evidence, store_contract, task_assembler, passages, relations, experience]
 import nimagent/lab/context_lab
 import nimagent/lab/scenarios_deep
-import nimagent/lab/scenarios_deep_mission
+import ../examples/deep/scenarios_deep_mission
 import nimagent/lab/scenarios_nimred
-import nimagent/lab/scenarios_codezero
+import ../examples/codezero/scenarios
 import nimagent/lab/scenarios_refresh
 
 proc find(rows: seq[LabRow], scenario, variantPrefix, budget: string): LabRow =

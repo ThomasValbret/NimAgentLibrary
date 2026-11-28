@@ -18,7 +18,7 @@
 
 import std/[json, options, os, strutils, tables]
 import nimagent
-import nimagent/codezero
+import ../examples/codezero/application
 import ./support/evidence_immutability_contract
 
 var suitePassed = 0
