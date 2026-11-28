@@ -292,6 +292,24 @@ proc dispatchToolCall*(
       agent.journal != nil and agent.journal.indeterminateActions.len > 0:
     return denyTool("Reconcile the outstanding session action before another effect.", ekSecurity)
 
+  # Validate the shape before consulting host callbacks.
+  let targetSchema =
+    if autoRead: artifactReadSchema()
+    else: agent.tools.getTool(tc.name).schema
+  if targetSchema != nil and targetSchema.kind == JObject and targetSchema.len > 0:
+    let validationErrors = validateToolArguments(argsNode, targetSchema)
+    if validationErrors.len > 0:
+      return denyTool(
+        "Error validating arguments for tool '" & tc.name & "': " & validationErrors.join("; "),
+        ekValidation, diagnosticCode=(if "Missing required field" in validationErrors.join(" "): "missing_argument" else: "invalid_arguments")
+      )
+
+  if toolExists:
+    let check = agent.tools.getTool(tc.name).authorizeArgs
+    if check != nil:
+      let refusal = check(argsNode)
+      if refusal.len > 0: return denyTool(refusal, ekSecurity, diagnosticCode="tool_forbidden")
+
   if toolExists and agent.tools.getTool(tc.name).mandatoryConfirmation:
     when NimAgentWithSecurity:
       if agent.getToolSecurity(tc.name) == secNone:
@@ -329,18 +347,6 @@ proc dispatchToolCall*(
         let approved = await agent.confirmationHandler(agent, tc.name, argsNode, reason)
         if not approved:
           return denyTool("[Denied by user confirmation] Tool '" & tc.name & "' was not approved.", ekSecurity)
-
-  # 4. JSON Schema argument validation (checked BEFORE starting tool execution!)
-  let targetSchema =
-    if autoRead: artifactReadSchema()
-    else: agent.tools.getTool(tc.name).schema
-  if targetSchema != nil and targetSchema.kind == JObject and targetSchema.len > 0:
-    let validationErrors = validateToolArguments(argsNode, targetSchema)
-    if validationErrors.len > 0:
-      return denyTool(
-        "Error validating arguments for tool '" & tc.name & "': " & validationErrors.join("; "),
-        ekValidation, diagnosticCode=(if "Missing required field" in validationErrors.join(" "): "missing_argument" else: "invalid_arguments")
-      )
 
   # 5. Runtime hook: `beforeToolCall`
   if agent.hooks.beforeToolCall != nil:
@@ -1497,12 +1503,14 @@ proc runReActLoopResult*(
         for fut in pendingFutures:
           let item = await fut
           if agent.behavior != nil: observations.add(item.observation)
-          discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId)
+          discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId,
+            runId=runId, actionId=item.observation.actionId)
       else:
         for i, tc in response.toolCalls:
           let item = await executeSingleToolCallInternal(agent, tc, prompt, runId, parentActionId = infActId, adjustment=preparedAt(i))
           if agent.behavior != nil: observations.add(item.observation)
-          discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId)
+          discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId,
+            runId=runId, actionId=item.observation.actionId)
     else:
       discard agent.session.appendMessage(response)
       finalResponse = response.content

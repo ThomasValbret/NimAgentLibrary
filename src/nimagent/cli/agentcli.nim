@@ -15,6 +15,11 @@ import ../core/execution
 import ../core/run_result
 import ../core/goal
 import ../memory/session
+import ../storage/backend
+import ../runtime/session_history
+import ../core/features
+when NimAgentWithWorkspace:
+  from ../core/workspace import resolveSafeRealPath
 import ../runtime/trace
 import std/[os, sets, strutils, options, terminal]
 
@@ -33,19 +38,28 @@ type
     configPath*: string
     showHelp*: bool
     positionalArgs*: seq[string]
+    sessionId: string
+    resume, history: bool
+    executionArgs: seq[string]
 
-proc parseCliOptions*(args: seq[string] = commandLineParams()): CliOptions =
+proc parseCliOptions*(args: seq[string] = commandLineParams(), durable = false): CliOptions =
   ## A flag consumes one value. A literal positional prompt starting with "-" follows "--".
   var i = 0
   var seen = initHashSet[string]()
   while i < args.len:
+    let first = i
     let arg = args[i]
     inc i
+    if durable and arg == "--goal":
+      result.executionArgs.add(args[first..^1])
+      break
     if arg == "--":
+      if durable: result.executionArgs.add(args[first..^1])
       result.positionalArgs.add(args[i ..< args.len])
       break
     if not arg.startsWith("-") or arg == "-":
       result.positionalArgs.add(arg)
+      if durable: result.executionArgs.add(arg)
       continue
     let start = if arg.startsWith("--"): 2 else: 1
     let sep = arg.find({'=', ':'}, start)
@@ -62,7 +76,8 @@ proc parseCliOptions*(args: seq[string] = commandLineParams()): CliOptions =
       of "baseurl": "base-url"
       of "nosecurity": "no-security"
       else: raw
-    if key notin ["help", "interactive", "stream", "no-security", "provider", "model",
+    let sessionFlag = durable and key in ["session", "resume", "history"]
+    if not sessionFlag and key notin ["help", "interactive", "stream", "no-security", "provider", "model",
                    "workspace", "base-url", "prompt", "security", "mode", "config"]:
       raise newException(ValueError, "Unknown CLI option: " & arg)
     let field = if key == "no-security": "security" else: key
@@ -70,7 +85,7 @@ proc parseCliOptions*(args: seq[string] = commandLineParams()): CliOptions =
       raise newException(ValueError, "Repeated CLI option: " & field)
     seen.incl(field)
     var value = ""
-    if key in ["help", "interactive", "stream", "no-security"]:
+    if key in ["help", "interactive", "stream", "no-security", "history"]:
       if sep >= 0:
         raise newException(ValueError, "--" & key & " takes no value")
     else:
@@ -81,7 +96,15 @@ proc parseCliOptions*(args: seq[string] = commandLineParams()): CliOptions =
         inc i
       if value.strip().len == 0:
         raise newException(ValueError, "--" & key & " requires a value")
+    if durable and not sessionFlag: result.executionArgs.add(args[first..<i])
     case key
+    of "resume", "session":
+      if result.sessionId.len > 0: raise newException(ValueError, "Specify one session")
+      if value.len > 100 or not value.allCharsInSet(IdentChars + {'-'}):
+        raise newException(ValueError,"Invalid session identifier")
+      result.sessionId = value
+      result.resume = key == "resume"
+    of "history": result.history = true
     of "help": result.showHelp = true
     of "interactive": result.interactive = true
     of "stream": result.stream = true
@@ -104,6 +127,10 @@ proc parseCliOptions*(args: seq[string] = commandLineParams()): CliOptions =
     result.prompt = result.positionalArgs.join(" ")
   if result.interactive and result.prompt.len > 0:
     raise newException(ValueError, "--interactive and a one-shot prompt cannot be combined")
+  seen.excl("resume")
+  seen.excl("session")
+  if result.history and (not result.resume or result.executionArgs.len > 0):
+    raise newException(ValueError,"--history requires --resume=ID and no run arguments")
   if result.showHelp and (seen.len != 1 or result.positionalArgs.len != 0):
     raise newException(ValueError, "Use --help on its own")
 
@@ -426,3 +453,78 @@ proc runCli*(
   ## discard waitFor agent.runCli() to quit(waitFor agent.runCliMain()).
   let reply = await executeCli(agent, args, respectLocks, typedOutput = false)
   return runResultToLegacyString(reply)
+
+type CliSessionHost* = object
+  ## The factory runs only after opening the selected single-writer store.
+  directory*: string
+  excludedWorkspace*: string
+  openSession*: proc(storage: StorageBackend): Session {.closure.}
+  build*: proc(session: Session): Agent {.closure.}
+
+proc runCliMain*(name: string, provider: LLMProvider, config: AgentConfig,
+                 host: CliSessionHost, args = commandLineParams(),
+                 interactiveDefaults: seq[string] = @[]): Future[int] {.async.} =
+  ## Durable entry point. Help uses only the constructor's control declaration.
+  try:
+    if config.control.isNone: raise newException(ValueError,"Declare control modes for the durable CLI")
+    let controls = Agent(name:name, provider:provider, config:config, allowedRuntimeConfigs:{cfgProvider,cfgModel})
+    controls.initAgentControl()
+    let opts = parseCliOptions(args, durable=true)
+    var id = opts.sessionId
+    let resume = opts.resume
+    let history = opts.history
+    var rest = opts.executionArgs
+    if opts.showHelp:
+      if not controls.allowsControl(cmInteractive): controls.requireControl(cmArguments)
+      echo controls.cliHelpText()
+      echo "--session=ID creates a session; --resume=ID reopens it."
+      if controls.allowsControl(cmArguments): echo "--history prints its journal."
+      return 0
+    if history: controls.requireControl(cmArguments)
+    else:
+      if rest.len == 0: rest = interactiveDefaults
+      if rest.len > 0 and rest[0] == "--goal": controls.requireControl(cmArguments)
+      else:
+        let opts = parseCliOptions(rest)
+        controls.requireControl(if opts.interactive or opts.prompt.len == 0: cmInteractive else: cmArguments)
+        if opts.hasStartupChanges(): controls.requireControl(cmArguments)
+    if host.directory.len == 0 or host.build == nil: raise newException(ValueError, "Missing session host")
+    if id.len == 0: id = newSession().sessionId
+    let home = absolutePath(host.directory)
+    if host.excludedWorkspace.len > 0:
+      when NimAgentWithWorkspace:
+        let workspace = expandFilename(host.excludedWorkspace)
+        let destination = resolveSafeRealPath(home / id)
+        let rel = relativePath(destination, workspace)
+        if rel != ".." and not rel.startsWith(".." & DirSep):
+          raise newException(ValueError, "Place session storage outside workspace")
+      else:
+        raise newException(ValueError,"Workspace exclusions require workspace support in this build")
+    if resume and not dirExists(home / id): raise newException(IOError, "Unknown session: " & id)
+    if not dirExists(home):
+      createDir(home)
+      setFilePermissions(home,{fpUserRead,fpUserWrite,fpUserExec})
+    let storage = newFileStorageBackend(home,id)
+    defer: storage.close()
+    if storage.hasStoredState() != resume:
+      raise newException(IOError, if resume: "Session has no saved state" else: "Session exists; use --resume=" & id)
+    let session = if host.openSession == nil: recoverSession(storage) else: host.openSession(storage)
+    if session == nil or session.sessionId != id or session.storage != storage:
+      raise newException(ValueError, "Expected the selected durable session")
+    stderr.writeLine("Session " & id)
+    if history:
+      let journal = recoverJournal(id,storage)
+      for row in sessionHistory(session,journal): stdout.writeLine($row)
+      return 0
+    let agent = host.build(session)
+    if agent.session != session or agent.storage != storage:
+      raise newException(ValueError, "Factory must attach the selected durable session")
+    if agent.provider != provider or not agent.hasConstructionControl(config.control.get):
+      raise newException(ValueError,"Session factory changed the declared provider or control policy")
+    return await agent.runCliMain(rest)
+  except ValueError as err:
+    stderr.writeLine("CLI configuration: " & err.msg)
+    return 64
+  except CatchableError as err:
+    stderr.writeLine("CLI: " & err.msg)
+    return 1

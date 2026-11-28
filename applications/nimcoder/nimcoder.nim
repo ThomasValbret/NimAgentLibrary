@@ -1,9 +1,9 @@
 ## Standalone terminal consumer. The SDK owns inference, dispatch and persistence.
-import std/[json, options, os, strutils, tables]
+import std/[json, options, os, strutils]
 import nimagent
-import nimagent/[context, shell, worktools]
+import nimagent/[shell, worktools]
 import nimagent/cli/agentcli
-import nimagent/workspace/[project_files, fingerprint]
+import nimagent/context/project_guidance
 
 when not NimAgentWithSecurity:
   {.error: "nimcoder requires SDK security checks".}
@@ -17,64 +17,39 @@ Use the exact revision from workRead. Inspect actual compiler output and exit
 status, fix the cause and repeat the check when authorized. Inspect workChanges.
 Report files, diff, actual commands and results, and anything left unverified."""
 
-proc projectContext(root: string, agent: Agent): DecisionContextRequest =
-  # Select just the root and the ancestors of the most recently read file.
-  var directories = @[""]
-  for i in countdown(agent.session.entries.high, 0):
-    let m = agent.session.entries[i].message
-    if m.role == Role.Tool and m.toolName == WorkReadToolName:
-      try:
-        let reply = parseJson(agent.session.getFullEntryContent(i))
-        if reply{"status"}.getStr != "ok": continue
-        let path = reply{"path"}.getStr
-        checkProjectPath(path)
-        var dir = ""
-        for part in path.parentDir.split('/'):
-          if part.len > 0:
-            dir = dir / part
-            directories.add(dir)
-        break
-      except JsonParsingError, ProjectFileError: continue
-  let store = newAutonomousContextStore()
-  result = store.contextRequest("Applicable project guidance", agent.config.maxContextTokens)
-  for dir in directories:
-    let path = dir / "AGENTS.md"
-    try:
-      let contents = projectText(root, path, 8192)
-      if contents.len == 0: continue
-      let source = store.putContextSource(path, contents)
-      result.pinnedFragments.add(PinnedFragmentRequest(fragmentId:source.fragmentId,
-        revision:source.revision, startLine:1, maxLines:contents.countLines,
-        reason:"Current scoped project guidance"))
-    except ProjectFileError as err:
-      if err.code != "absent": raise
-
-proc codingAgent*(provider: LLMProvider, storage: StorageBackend, root: string,
+proc codingAgent(provider: LLMProvider, session: Session, root: string,
                   config: AgentConfig, permissions: set[ProjectPermission],
                   shellPolicy = none(ShellPolicy), instructions = "",
                   confirm: ConfirmationCallback = nil): Agent =
   if not provider.supportsTools(): raise newException(ValueError, "Provider must support tools")
   let canonical = expandFilename(root)
-  let existing = storage.hasStoredState()
-  let session = if existing: recoverSession(storage) else: newSession(storage=storage)
-  let repository = resolveCanonicalGitCommonDir(canonical)
-  if existing and (session.getFact("nimcoder.workspace") != canonical or
-                   session.getFact("nimcoder.repository") != repository):
-    raise newException(ValueError, "Session belongs to a different workspace")
+  let storage = session.storage
+  let fresh = not storage.hasStoredState()
+  var files = defaultProjectFilePolicy()
+  files.hiddenPaths = @[".gitignore", ".editorconfig", ".github/workflows"]
   var cfg = config
   cfg.workspaceRoot = canonical
   if cfg.maxContextTokens <= 512: raise newException(ValueError, "Set a context budget above 512 tokens")
   let registry = newToolRegistry()
-  registry.registerAll(newProjectTools(canonical, session, permissions))
+  registry.registerAll(newProjectTools(canonical, session, permissions, policy=files))
   if shellPolicy.isSome: registry.register(newShellTool(canonical, session, shellPolicy.get))
   result = newAgent("nimcoder", provider=provider, config=cfg, tools=registry,
     storage=storage, session=session, executionMode=emReAct, confirmationHandler=confirm,
     systemPrompt=instructions & "\n" & programmer)
-  result.contextRequestFactory = proc(active: Agent): DecisionContextRequest =
-    projectContext(canonical, active)
-  if not existing:
-    session.setFact("nimcoder.workspace", canonical)
-    session.setFact("nimcoder.repository", repository)
+  if fresh: session.rememberProjectWorkspace(canonical)
+  result.attachProjectGuidance(canonical, files, ProjectGuidance(names: @["AGENTS.md"], targets: @[
+    GuidanceTarget(tool:"workRead", fields: @["path"]),
+    GuidanceTarget(tool:"workEdit", fields: @["path"], beforeEffect:true),
+    GuidanceTarget(tool:"workCreate", fields: @["path"], beforeEffect:true),
+    GuidanceTarget(tool:"workDelete", fields: @["path"], beforeEffect:true),
+    GuidanceTarget(tool:"workMove", fields: @["path","destination"], beforeEffect:true)]))
+
+proc codingAgent*(provider: LLMProvider, storage: StorageBackend, root: string,
+                  config: AgentConfig, permissions: set[ProjectPermission],
+                  shellPolicy = none(ShellPolicy), instructions = "",
+                  confirm: ConfirmationCallback = nil): Agent =
+  let session = openProjectSession(root,storage,"nimcoder.workspace","nimcoder.repository")
+  codingAgent(provider,session,root,config,permissions,shellPolicy,instructions,confirm)
 
 proc showToolReply(name, reply: string) =
   # Keep diff and compiler line breaks readable. Escape control bytes from the repository.
@@ -92,23 +67,7 @@ proc showToolReply(name, reply: string) =
     stderr.writeLine(escape(line, "", ""))
   if preview.len > 4096: stderr.writeLine("[terminal preview truncated]")
 
-const sessionHelp = "--session=ID creates a session; --resume=ID reopens it; --history prints its journal."
-
 proc main(): int =
-  var args: seq[string]
-  var id = ""
-  var resume, history: bool
-  for arg in commandLineParams():
-    if arg.startsWith("--resume=") or arg.startsWith("--session="):
-      if id.len > 0: raise newException(ValueError, "Specify one session")
-      resume = arg.startsWith("--resume=")
-      id = arg.split('=', 1)[1]
-      if id.len == 0 or id.len > 100 or not id.allCharsInSet(IdentChars + {'-'}):
-        raise newException(ValueError, "Invalid session identifier")
-    elif arg == "--history": history = true
-    else: args.add(arg)
-  if history and (not resume or args.len > 0):
-    raise newException(ValueError, "--history requires --resume=ID and no run arguments")
   let defaultModel = if getEnv("NIMCODER_PROVIDER") == "ollama": "qwen2.5-coder:7b" else: "gpt-4o-mini"
   let model = getEnv("NIMCODER_MODEL", defaultModel)
   let choices = getEnv("NIMCODER_MODELS", model).split(',')
@@ -144,49 +103,17 @@ proc main(): int =
       requireConfirmation:true, authorize:proc(req: ShellRequest): bool = true))
   of "off": discard
   else: raise newException(ValueError, "NIMCODER_SHELL expects off or confirm")
-  if not resume and args in [@["--help"], @["-h"]]:
-    let preview = newAgent("nimcoder", provider=provider, config=cfg)
-    echo preview.cliHelpText()
-    echo sessionHelp
-    return 0
-  if id.len == 0: id = newSession().sessionId
-  let root = expandFilename(getEnv("NIMCODER_ROOT", getCurrentDir()))
-  let home = absolutePath(getEnv("NIMCODER_HOME", getHomeDir() / ".local/state/nimcoder"))
-  if isSubpathOf(home, root): raise newException(ValueError, "Place session storage outside workspace")
-  if resume and not dirExists(home / id): raise newException(ValueError, "Unknown session: " & id)
-  if not dirExists(home):
-    createDir(home)
-    setFilePermissions(home, {fpUserRead, fpUserWrite, fpUserExec})
-  if isSubpathOf(expandFilename(home), root): raise newException(ValueError, "Storage resolves into workspace")
-  let storage = newFileStorageBackend(home, id)
-  defer: storage.close()
-  if storage.hasStoredState() != resume:
-    raise newException(ValueError, if resume: "Session has no saved state" else: "Session exists; use --resume=" & id)
-  let agent = codingAgent(provider, storage, root, cfg, permissions, shellPolicy,
-    confirm=defaultCliConfirmation)
-  stderr.writeLine("Session " & id & " | " & root)
-  if history:
-    var replies = initTable[string, seq[SessionEntry]]()
-    for entry in agent.session.entries:
-      if entry.message.role == Role.Tool:
-        replies.mgetOrPut(entry.message.toolCallId, @[]).add(entry)
-    for ev in agent.journal.events:
-      if ev.kind in {jekRunStarted, jekRunCompleted, jekToolCompleted}:
-        var row = %*{"runId":ev.runId,"event": $ev.kind,"actionId":ev.actionId,"attributes":ev.attributes}
-        if ev.kind == jekToolCompleted:
-          let callId = ev.attributes{"toolCallId"}.getStr
-          # Providers may reuse a tool-call ID across turns. Only attach a unique reply.
-          if replies.getOrDefault(callId).len == 1:
-            let entry = replies[callId][0]
-            row["result"] = %entry.message.content
-            row["artifactId"] = %entry.artifactId
-        stdout.writeLine($row)
-    return 0
-  agent.hooks.afterToolCall = proc(a: Agent, name, reply: string): Future[void] {.async.} =
-    showToolReply(name, reply)
-  if args.len == 0: args = @["-i", "--stream"]
-  if args in [@["--help"], @["-h"]]: stderr.writeLine(sessionHelp)
-  return waitFor agent.runCliMain(args)
+  let root = getEnv("NIMCODER_ROOT", getCurrentDir())
+  let host = CliSessionHost(
+    directory:getEnv("NIMCODER_HOME", getHomeDir() / ".local/state/nimcoder"),
+    excludedWorkspace:root,
+    openSession:proc(storage:StorageBackend):Session =
+      openProjectSession(root,storage,"nimcoder.workspace","nimcoder.repository"),
+    build:proc(session:Session):Agent =
+      result = codingAgent(provider,session,root,cfg,permissions,shellPolicy,confirm=defaultCliConfirmation)
+      result.hooks.afterToolCall = proc(a:Agent, name, reply:string):Future[void] {.async.} =
+        showToolReply(name,reply))
+  return waitFor runCliMain("nimcoder",provider,cfg,host,interactiveDefaults= @["-i","--stream"])
 
 when isMainModule:
   try: quit(main())

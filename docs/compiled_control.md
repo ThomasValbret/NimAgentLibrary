@@ -36,3 +36,19 @@ Le contrôle embarqué utilise `agent.applyRuntimeConfig`, `setModel` ou `setPro
 **Migration.** Sans politique explicite, les canaux historiques demeurent disponibles pour les hôtes qui les appellent. Le réglage historique `allowedRuntimeConfigs` autorise par défaut les seules sélections fournisseur/modèle. Les anciens appels utilisant `respectLocks = false` doivent désormais autoriser explicitement leurs réglages. Le paramètre est conservé pour la compatibilité source. Dans l’ancienne API, `lockProvider` fixe la famille d’adaptateur, `lockModel` fixe l’identité modèle/endpoint. Sous une politique explicite les credentials et endpoints appartiennent aux connexions de l’hôte. Le contrôle gouverne la surface exposée par le binaire. Le code Nim hôte garde accès à ses propres objets.
 
 [Agent de programmation](workspace_migration.md) · [Agent documentaire composé](../examples/example_corpus_inquiry.nim) · [Deux binaires de contrôle qualifiés](../tests/consumers/sdk_cli/controlled.nim)
+
+## Point d’entrée durable commun
+
+`runCliMain(name, provider, config, host)` reçoit une politique de contrôle explicite et un `CliSessionHost`. L’aide utilise la déclaration du constructeur en mémoire. Elle fonctionne hors projet, sans ouvrir le stockage, appeler la fabrique, envoyer une requête ou réserver un POST. La fabrique d’agent n’intervient que pour exécuter une commande, après l’ouverture de la session choisie. Le constructeur doit lui rattacher le même fournisseur et la même déclaration de contrôle. Les verrous restaurés peuvent encore restreindre les choix. La surcharge historique `agent.runCliMain()` reste disponible aux hôtes qui gèrent déjà leur cycle de vie.
+
+```nim
+let cfg = AgentConfig(control: some(ControlPolicy(modes: {cmArguments})))
+let host = CliSessionHost(directory: privateStateDir,
+  build: proc(s: Session): Agent =
+    newAgent("assistant", provider, config=cfg, storage=s.storage, session=s))
+quit(waitFor runCliMain("assistant", provider, cfg, host))
+```
+
+Avec ce constructeur, `assistant --help` propose le prompt, la session et son historique. Le canal interactif et la mutation du modèle sont absents. `--session=ID` crée, `--resume=ID` exige un état existant, et `--resume=ID --history` exporte les entrées et événements en JSONL. L’hôte peut fournir `openSession` pour vérifier une identité de workspace avant la consultation ou l’exécution. Il doit protéger son répertoire de stockage. Cet export local contient le contenu des messages et les arguments des outils.
+
+Hors terminal, `nimagent/runtime/session_history` expose le même itérateur `sessionHistory(session, journal)`. La réponse projetée conserve la référence à l’artefact. Les nouvelles entrées de réponse portent les identifiants durables de run et d’action. Pour les entrées anciennes, l’export utilise les métadonnées des artefacts ou une correspondance unique dans la session entre appel et outil. Une association ambiguë est marquée `unresolved`. Les entrées elles-mêmes restent consultables. [Exécutable documentaire complet](../tests/consumers/sdk_cli/researcher.nim)

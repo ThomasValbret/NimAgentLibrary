@@ -11,9 +11,10 @@ import ./edit_formats
 import ../core/runtime
 import ./registry
 import ./permissions
-import ../workspace/[types, fingerprint, patch_guard, runner, access, native_edit, project_files]
+import ../workspace/[types, fingerprint, patch_guard, runner, access, native_edit, project_files, project_policy]
 import ./builtin/workspace_tools
 
+export project_policy
 export EditStrategy
 export CodeZeroMandate, WorkspaceMandate, ApprovedCommandSpec, ApprovedCommandRole
 
@@ -49,6 +50,7 @@ type
 
   WorkToolState = ref object
     project: bool
+    policy: ProjectFilePolicy
     mandate: WorkspaceMandate
     session: Session
     limits: WorkToolLimits
@@ -146,19 +148,21 @@ proc verifyActive(state: WorkToolState) =
   let actual = resolveCanonicalGitCommonDir(mandate.worktreePath)
   if expected.len == 0 or actual != expected:
     raise newException(WorkspaceMandateError, "Worktree repository identity changed.")
+  if state.project: return
   let head = runGit(mandate.worktreePath, ["rev-parse", "--verify", "HEAD^{commit}"])
   if head.launchFailed or head.timedOut or head.exitCode != 0 or
      head.output.strip().toLowerAscii() != mandate.baseCommit.toLowerAscii():
     raise newException(WorkspaceMandateError, "Worktree HEAD differs from the bound base commit.")
 
-proc readablePath(state: WorkToolState, raw: string): string =
+proc readablePath(state: WorkToolState, raw: string, access = paRead): string =
   let check = validateWorkspacePath(state.workspace, raw)
   if not check.isValid:
     raise newException(WorkspaceMandateError, check.error)
   if raw.find({'\n', '\r', '\t', '"'}) >= 0:
     raise newException(WorkspaceMandateError, "Control/quoted characters in paths are unsupported.")
   if state.project:
-    checkProjectPath(raw)
+    if not state.policy.projectAllows(state.mandate.worktreePath, raw, access):
+      raise newException(WorkspaceMandateError, "Project file policy denies " & $access & " for this path")
     return raw
   let allowed = isRepoPathReadable(state.mandate, raw)
   if not allowed.allowed:
@@ -167,7 +171,7 @@ proc readablePath(state: WorkToolState, raw: string): string =
 
 proc boundedFile(state: WorkToolState, rel: string): string =
   ## Cap IO/heap even if a non-cooperating writer grows a file during this read.
-  if state.project: return projectText(state.mandate.worktreePath, rel, state.limits.maxFileBytes)
+  if state.project: return projectText(state.mandate.worktreePath, rel, state.limits.maxFileBytes, allowHidden=true)
   var f: File
   if not open(f, state.mandate.worktreePath / rel, fmRead):
     raise newException(IOError, "Cannot open authorized file.")
@@ -301,6 +305,11 @@ proc searchResult(state: WorkToolState, args: JsonNode): JsonNode =
     if files.exitCode != 0 or files.outputLimitExceeded or files.timedOut:
       return failure("listing_limit", "Cannot enumerate project within limits")
     candidates = files.stdout.split('\0')
+    if paSearch in state.policy.grants[pcIgnored]:
+      let ignored = runGit(state.mandate.worktreePath, ["-c","core.fsmonitor=false","ls-files","-z",
+        "--others","--ignored","--exclude-standard"], separateOutput=true, maxOutputBytes=4_194_304)
+      if ignored.exitCode != 0 or ignored.outputLimitExceeded: return failure("listing_limit", "Ignored inventory exceeds limit")
+      candidates.add(ignored.stdout.split('\0'))
   else:
     let paths = enumerateAuthorizedTrackedFiles(state.mandate)
     candidates = paths.modifiable & paths.readableOnly
@@ -318,7 +327,7 @@ proc searchResult(state: WorkToolState, args: JsonNode): JsonNode =
       break
     inc examined
     try:
-      discard state.readablePath(rel)
+      discard state.readablePath(rel, paSearch)
       let text = state.boundedFile(rel)
       let revision = sha256Hex(text)
       examinedPaths.add(%rel)
@@ -403,7 +412,7 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy, re
       result["applicable"] = if applicable == nil: newJNull() else: applicable
   withWorktreeExclusiveLock(worktreeLockPath(state.mandate)):
     state.verifyActive()
-    let rel = state.readablePath(args["path"].getStr())
+    let rel = state.readablePath(args["path"].getStr(), paEdit)
     if not state.project and not isRepoPathModifiable(state.mandate, rel):
       return failure("read_only_path", "The path is not explicitly modifiable.")
     let text = state.boundedFile(rel)
@@ -451,6 +460,7 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy, re
       let intent = state.storeArtifact(WorkEditToolName, $(%*{"path":rel,"expectedRevision":actual,
         "revision":sha256Hex(next),"patch":patch}), "prepared")
       state.verifyActive()
+      discard state.readablePath(rel, paEdit)
       let published = applyNativeEdit(state.mandate.worktreePath, rel, text, next, state.limits.maxFileBytes)
       case published.state
       of nesRefused: return failure("edit_refused", published.reason)
@@ -581,10 +591,11 @@ proc commandResult(state: WorkToolState, args: JsonNode): JsonNode =
 proc projectMutation(state: WorkToolState, name: string, args: JsonNode): JsonNode =
   withWorktreeExclusiveLock(worktreeLockPath(state.mandate)):
     state.verifyActive()
-    let path = state.readablePath(args["path"].getStr)
+    let access = if name == "workCreate": paCreate elif name == "workMove": paMove else: paDelete
+    let path = state.readablePath(args["path"].getStr, access)
     let create = name == "workCreate"
     let move = name == "workMove"
-    let target = if move: state.readablePath(args["destination"].getStr) else: ""
+    let target = if move: state.readablePath(args["destination"].getStr, paMove) else: ""
     let original = if create: "" else: state.boundedFile(path)
     let revision = sha256Hex(original)
     if not create and revision != args["expectedRevision"].getStr:
@@ -597,8 +608,10 @@ proc projectMutation(state: WorkToolState, name: string, args: JsonNode): JsonNo
       "postRevision":(if create: sha256Hex(content) elif move: revision else: "absent")}
     let intent = state.storeArtifact(name, $proof, "prepared")
     state.verifyActive()
+    discard state.readablePath(path, access)
+    if move: discard state.readablePath(target, paMove)
     changeProjectFile(state.mandate.worktreePath, path, target, content, original,
-                      create, move, state.limits.maxFileBytes)
+                      create, move, state.limits.maxFileBytes, allowHidden=true)
     proof["intentArtifactId"] = %intent
     proof["status"] = %"ok"
     proof["applied"] = %true
@@ -607,6 +620,9 @@ proc projectMutation(state: WorkToolState, name: string, args: JsonNode): JsonNo
 proc inspectChanges(state: WorkToolState, args: JsonNode): JsonNode =
   state.verifyActive()
   let root = state.mandate.worktreePath
+  let head = runGit(root, ["rev-parse","--verify","HEAD^{commit}"])
+  if head.exitCode != 0: return failure("git_failed","Cannot resolve the current commit")
+  let commit = head.output.strip
   let path = args{"path"}.getStr
   var gitOptions = @["--no-pager", "--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false"]
   # Inspect the bytes on disk. A repository can select an installed clean filter
@@ -620,11 +636,14 @@ proc inspectChanges(state: WorkToolState, args: JsonNode): JsonNode =
     gitOptions.add(@["-c", key & "=", "-c", key[0 .. key.rfind('.')] & "required=false"])
   var argv = gitOptions & @["status", "--short", "--untracked-files=all", "--ignore-submodules=all"]
   var newFile = false
+  if path.len == 0:
+    argv.add(@["--porcelain=v1", "-z", "--no-renames"])
+    if paList in state.policy.grants[pcIgnored]: argv.add("--ignored")
   if path.len > 0:
     discard state.readablePath(path)
     if hasSymlinkAlongRelPath(root, path): return failure("unsafe_path", "Symlink in path")
     if dirExists(root / path): return failure("unsafe_file", "Select a regular file for diff")
-    let tracked = runGit(root, ["--literal-pathspecs", "ls-tree", "-z", "HEAD", "--", path])
+    let tracked = runGit(root, ["--literal-pathspecs", "ls-tree", "-z", commit, "--", path])
     if tracked.exitCode != 0: return failure("git_failed", "Cannot inspect HEAD")
     newFile = tracked.output.len == 0
     try:
@@ -633,15 +652,23 @@ proc inspectChanges(state: WorkToolState, args: JsonNode): JsonNode =
       if newFile or err.code != "absent": raise
     argv = gitOptions & @["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=all"]
     if newFile: argv.add(@["--no-index", "--", "/dev/null", path])
-    else: argv.add(@["HEAD", "--", path])
+    else: argv.add(@[commit, "--", path])
   let cmd = runGit(root, argv, separateOutput=true, maxOutputBytes=state.limits.maxReadBytes)
   let ok = cmd.exitCode == 0 or (newFile and cmd.exitCode == 1)
-  return %*{"status":(if cmd.outputLimitExceeded: "partial" elif ok: "ok" else: "failed"),
-            "output":utf8Prefix(cmd.stdout,state.limits.maxReadBytes),"stderr":cmd.stderr,"truncated":cmd.outputLimitExceeded}
+  var output = cmd.stdout
+  if path.len == 0:
+    output = ""
+    # A truncated final record has no terminator and is never disclosed.
+    for record in cmd.stdout.split('\0')[0 ..< cmd.stdout.count('\0')]:
+      if record.len > 3 and state.policy.projectAllows(root, record[3..^1], paList):
+        output.add(record & "\n")
+  return %*{"head":head.output.strip, "status":(if cmd.outputLimitExceeded: "partial" elif ok: "ok" else: "failed"),
+            "output":utf8Prefix(output,state.limits.maxReadBytes),"stderr":(if path.len > 0: cmd.stderr else: ""),"truncated":cmd.outputLimitExceeded}
 
 proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
   limits: WorkToolLimits = defaultWorkToolLimits(), clock: WorkspaceClockProc = nil,
-  editor: WorkEditor = nil, project = false, permissions: set[ProjectPermission] = {}): seq[Tool] =
+  editor: WorkEditor = nil, project = false, permissions: set[ProjectPermission] = {},
+  policy = defaultProjectFilePolicy(), confirmations = {pfCreate,pfMove,pfDelete}): seq[Tool] =
   ## Low-level overload for an already defined Code Zero mandate, without its application.
   if session == nil or session.storage == nil:
     raise newException(ValueError, "Working tools require a Session with StorageBackend.")
@@ -672,13 +699,15 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
       raise newException(ValueError, "Approved commands need unique ids, executable and positive timeout.")
     ids.add(cmd.commandId)
   var ws = defaultWorkspaceConfig(mandate.worktreePath)
-  ws.allowHidden = not project and limits.allowHidden
+  ws.allowHidden = (if project: policy.hiddenPaths.len > 0 else: limits.allowHidden)
+  if project:
+    ws.listAllowed = proc(path:string):bool = policy.projectAllows(mandate.worktreePath,path,paList)
   ws.rejectSymlinks = project
   ws.maxReadBytes = limits.maxFileBytes
   ws.maxWriteBytes = limits.maxFileBytes
   let state = WorkToolState(mandate: mandateFromJson(toJson(mandate)), session: session,
     repositoryIdentity: resolveCanonicalGitCommonDir(mandate.repoPath),
-    limits: limits, workspace: ws, clock: clock, project: project,
+    limits: limits, workspace: ws, clock: clock, project: project, policy:policy,
     runId: "work_" & $getCurrentProcessId() & "_" & $getMonoTime().ticks)
   state.verifyActive()
   let gitDir = runGit(mandate.worktreePath, ["rev-parse", "--absolute-git-dir"])
@@ -749,7 +778,15 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
     for tool in result.mitems:
       if tool.name == WorkSearchToolName:
         tool.description = "Search tracked and non-ignored new UTF-8 files for a literal substring within host limits."
+      if tool.name == WorkEditToolName and pfEdit in confirmations:
+        tool.mandatoryConfirmation = true
+        tool.permissions.incl(tpRequiresConfirmation)
     var listing = workspaceListTool(ws)
+    let listFiles = listing.action
+    listing.action = proc(args: JsonNode): Future[string] {.async.} =
+      try: state.verifyActive()
+      except WorkspaceMandateError as err: return $failure("mandate_denied",err.msg)
+      return await listFiles(args)
     listing.schema["properties"].delete("includeHidden")
     listing.schema["additionalProperties"] = %false
     result.add(listing)
@@ -757,20 +794,38 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
       permissions:defaultSafePermissions(), securityLevel:secStandard,
       schema: %*{"type":"object","additionalProperties":false,"properties":{"path":pathProp}},
       action:guarded(proc(a:JsonNode):JsonNode = state.inspectChanges(a))))
-    proc mutation(name, description: string, props, required: JsonNode): Tool =
-      Tool(name:name, owner:"worktools", description:description, mandatoryConfirmation:true, requiresResolvedActions:true,
-        securityLevel:secStandard, permissions:defaultWritePermissions(),
+    proc mutation(permission: ProjectPermission, name, description: string, props, required: JsonNode): Tool =
+      var perms = defaultWritePermissions()
+      if permission notin confirmations: perms.excl(tpRequiresConfirmation)
+      Tool(name:name, owner:"worktools", description:description, mandatoryConfirmation:permission in confirmations, requiresResolvedActions:true,
+        securityLevel:secStandard, permissions:perms,
         schema: %*{"type":"object","additionalProperties":false,"properties":props,"required":required},
         action:guarded(proc(a:JsonNode):JsonNode = state.projectMutation(name,a), exclusive=true))
     if pfCreate in permissions:
-      result.add(mutation("workCreate","Create an absent UTF-8 file and necessary parents without overwriting.",
+      result.add(mutation(pfCreate, "workCreate","Create an absent UTF-8 file and necessary parents without overwriting.",
         %*{"path":pathProp,"content":pathProp}, %*["path","content"]))
     if pfMove in permissions:
-      result.add(mutation("workMove","Move a revision-checked file to an absent destination in an existing directory.",
+      result.add(mutation(pfMove, "workMove","Move a revision-checked file to an absent destination in an existing directory.",
         %*{"path":pathProp,"destination":pathProp,"expectedRevision":pathProp}, %*["path","destination","expectedRevision"]))
     if pfDelete in permissions:
-      result.add(mutation("workDelete","Delete a regular file only at the observed revision.",
+      result.add(mutation(pfDelete, "workDelete","Delete a regular file only at the observed revision.",
         %*{"path":pathProp,"expectedRevision":pathProp}, %*["path","expectedRevision"]))
+
+    proc fileAuthorization(access: ProjectAccess): proc(args:JsonNode):string {.closure.} =
+      result = proc(args: JsonNode): string =
+        try:
+          state.verifyActive()
+          discard state.readablePath(args{"path"}.getStr, access)
+          if access == paMove: discard state.readablePath(args{"destination"}.getStr, access)
+        except WorkspaceMandateError, ProjectFileError:
+          return getCurrentExceptionMsg()
+    for tool in result.mitems:
+      case tool.name
+      of WorkEditToolName: tool.authorizeArgs = fileAuthorization(paEdit)
+      of "workCreate": tool.authorizeArgs = fileAuthorization(paCreate)
+      of "workMove": tool.authorizeArgs = fileAuthorization(paMove)
+      of "workDelete": tool.authorizeArgs = fileAuthorization(paDelete)
+      else: discard
 
   if editor != nil:
     if editor.session != nil: raise newException(ValueError, "WorkEditor is already bound")
@@ -787,7 +842,8 @@ proc bindRoot(root: string, session: Session,
   modifiableFiles: seq[string] = @[], readableFiles: seq[string] = @[],
   readablePrefixes: seq[string] = @["."], commands: seq[ApprovedCommandSpec] = @[],
   stateDir: string = "", limits: WorkToolLimits = defaultWorkToolLimits(),
-  editor: WorkEditor = nil, project = false, permissions: set[ProjectPermission] = {}): seq[Tool] =
+  editor: WorkEditor = nil, project = false, permissions: set[ProjectPermission] = {},
+  policy = defaultProjectFilePolicy(), confirmations = {pfCreate,pfMove,pfDelete}): seq[Tool] =
   ## Binds the current Git HEAD; execution/edits still require a valid shared worktree snapshot.
   let worktree = absolutePath(root)
   let head = runGit(worktree, ["rev-parse", "--verify", "HEAD^{commit}"])
@@ -799,7 +855,7 @@ proc bindRoot(root: string, session: Session,
     worktreePath: worktree, baseCommit: head.output.strip(), buildRootPath: stateRoot / "build",
     runDir: stateRoot / "run", modifiableFiles: modifiableFiles,
     readableFiles: readableFiles, readablePrefixes: readablePrefixes, approvedCommands: commands)
-  buildWorkTools(mandate, session, limits, editor = editor, project = project, permissions = permissions)
+  buildWorkTools(mandate, session, limits, editor = editor, project = project, permissions = permissions, policy=policy, confirmations=confirmations)
 
 proc newWorkTools*(root: string, session: Session,
   modifiableFiles: seq[string] = @[], readableFiles: seq[string] = @[],
@@ -809,9 +865,10 @@ proc newWorkTools*(root: string, session: Session,
   bindRoot(root, session, modifiableFiles, readableFiles, readablePrefixes, commands, stateDir, limits, editor)
 
 proc newProjectTools*(root: string, session: Session, permissions: set[ProjectPermission] = {},
-                      stateDir = "", limits = defaultWorkToolLimits()): seq[Tool] =
+                      stateDir = "", limits = defaultWorkToolLimits(),
+                      policy = defaultProjectFilePolicy(), confirmations = {pfCreate,pfMove,pfDelete}): seq[Tool] =
   ## Open working tree, exact revision edits, independent host grants. Linux.
   when not defined(linux): raise newException(ValueError, "Project tools require Linux")
   if expandFilename(root) != runGit(root, ["rev-parse","--show-toplevel"]).output.strip:
     raise newException(ValueError, "Project root must be the top of a Git working tree")
-  bindRoot(root, session, limits=limits, stateDir=stateDir, project=true, permissions=permissions)
+  bindRoot(root, session, limits=limits, stateDir=stateDir, project=true, permissions=permissions, policy=policy, confirmations=confirmations)

@@ -1,5 +1,8 @@
 ## Public opt-in working tools. Core `import nimagent` does not load process/patch tooling.
 ## Compose with newAgent(session = session, tools = newWorkTools(root, session, ...)).
+import std/[os, strutils, json]
+import ./storage/backend
+import ./workspace/fingerprint
 import ./tools/work_tools
 export work_tools
 
@@ -22,3 +25,29 @@ proc bindWorkTools*(agent: Agent, root: string, modifiableFiles: seq[string],
   result = newWorkEditor(strategy)
   agent.tools.registerAll(newWorkTools(root, agent.session, modifiableFiles, readableFiles,
     readablePrefixes, commands, stateDir, limits, result))
+
+proc openProjectSession*(root: string, storage: StorageBackend,
+    legacyWorkspaceKey = "", legacyRepositoryKey = ""): Session =
+  ## Bind an ordinary project session to its worktree and Git directory, across commits.
+  let canonical = expandFilename(root)
+  let repository = resolveCanonicalGitCommonDir(canonical)
+  if repository.len == 0 or runGit(canonical, ["rev-parse","--show-toplevel"]).output.strip != canonical:
+    raise newException(ValueError, "Project root must be the top of a Git working tree")
+  let existing = storage.hasStoredState()
+  result = recoverSession(storage)
+  let oldRoot = if legacyWorkspaceKey.len > 0: result.getFact(legacyWorkspaceKey) else: ""
+  let oldRepository = if legacyRepositoryKey.len > 0: result.getFact(legacyRepositoryKey) else: ""
+  if existing:
+    let binding = result.getFact("_nimagent.workspace.binding")
+    let identity = if binding.len > 0: parseJson(binding) else: %*{"root":oldRoot,"repository":oldRepository}
+    if identity{"root"}.getStr != canonical or identity{"repository"}.getStr != repository:
+      raise newException(ValueError, "Session belongs to a different workspace")
+
+proc rememberProjectWorkspace*(session: Session, root: string) =
+  ## Initialize the workspace binding after the constructor installs the budget ledger.
+  let canonical = expandFilename(root)
+  let repository = resolveCanonicalGitCommonDir(canonical)
+  if repository.len == 0: raise newException(ValueError, "Missing Git workspace")
+  if session.getFact("_nimagent.workspace.binding").len > 0:
+    raise newException(ValueError, "Workspace binding already exists")
+  session.setFact("_nimagent.workspace.binding", $(%*{"root":canonical,"repository":repository}))

@@ -133,3 +133,64 @@ suite "opt-in project tools and authorized processes":
     check agent.journal.indeterminateActions.len == 1
     let retry = waitFor agent.dispatchToolCall(tc,"test","r4")
     check retry.state == asDenied and "Reconcile" in retry.rawOutput and count == 1
+
+  test "one host policy governs ignored files, hidden paths, visibility and confirmations at dispatch":
+    writeFile(root/".gitignore","ignored*.txt\n")
+    writeFile(root/"ignored.txt","private token")
+    writeFile(root/".editorconfig","config token")
+    writeFile(root/".env","secret token")
+    proc names(registry:ToolRegistry, tool:string, args:JsonNode):string =
+      waitFor registry.getTool(tool).action(args)
+    check "ignored.txt" notin names(reg,"workspaceList",%*{})
+    check "ignored.txt" notin names(reg,"workSearch",%*{"query":"token"})
+    check call("workRead",%*{"path":"ignored.txt"})["code"].getStr == "mandate_denied"
+    var policy = defaultProjectFilePolicy()
+    policy.hiddenPaths = @[".editorconfig", ".gitignore", ".git"]
+    policy.reservedPaths = @["private"]
+    policy.grants[pcIgnored] = {paList,paRead,paSearch}
+    let tools = newToolRegistry(newProjectTools(root,session,{pfCreate,pfEdit},
+      policy=policy,confirmations={pfEdit}))
+    var confirmations: seq[string]
+    let agent = newAgent(provider=newOpenAIProvider(apiKey="unused"),session=session,tools=tools,
+      config=AgentConfig(enableTracing:false), confirmationHandler=
+        proc(a:Agent,name:string,args:JsonNode,reason:string):Future[bool] {.async.} =
+          confirmations.add(name)
+          return false)
+    proc dispatch(name:string,args:JsonNode):ToolDispatchResult =
+      waitFor agent.dispatchToolCall(ToolCall(id:"repeat",name:name,arguments: $args),"scenario","scope")
+    check "ignored.txt" in dispatch("workspaceList",%*{}).rawOutput
+    check "ignored.txt" in dispatch("workSearch",%*{"query":"token"}).rawOutput
+    check parseJson(dispatch("workRead",%*{"path":"ignored.txt"}).rawOutput)["content"].getStr == "private token"
+    check "ignored.txt" in parseJson(dispatch("workChanges",%*{}).rawOutput)["output"].getStr
+    check ".env" notin dispatch("workspaceList",%*{}).rawOutput
+    check ".env" notin parseJson(dispatch("workChanges",%*{}).rawOutput)["output"].getStr
+    check parseJson(dispatch("workRead",%*{"path":".editorconfig"}).rawOutput)["content"].getStr == "config token"
+    for dest in [".git/config", ".env", "private/file", "ignored-new.txt"]:
+      let denied = dispatch("workCreate",%*{"path":dest,"content":"bad"})
+      check denied.state == asDenied and denied.diagnosticCode == "tool_forbidden"
+    let reject = dispatch("workEdit",%*{"path":"ignored.txt","expectedRevision":sha256Hex("private token"),
+      "oldText":"private","newText":"bad"})
+    check reject.state == asDenied and reject.diagnosticCode == "tool_forbidden"
+    check confirmations.len == 0 and readFile(root/"ignored.txt") == "private token"
+    let created = dispatch("workCreate",%*{"path":"new/file","content":"safe"})
+    check created.state == asCompleted and parseJson(created.rawOutput)["applied"].getBool
+    check readFile(root/"new/file") == "safe" and confirmations.len == 0
+    let refused = dispatch("workEdit",%*{"path":"new/file","expectedRevision":sha256Hex("safe"),"oldText":"safe","newText":"bad"})
+    check refused.state == asDenied and "not approved" in refused.rawOutput
+    check confirmations == @["workEdit"] and readFile(root/"new/file") == "safe"
+    for name in ["workDelete","workMove"]:
+      check dispatch(name,%*{"path":"new/file"}).diagnosticCode == "wrong_tool"
+
+  test "a commit advances ordinary workspace inspection but leaves mandate pinned":
+    let mandate = newToolRegistry(newWorkTools(root,session,modifiableFiles= @["tracked"]))
+    let before = runGit(root,["rev-parse","HEAD"]).output.strip
+    writeFile(root/"tracked","next")
+    doAssert runGit(root,["add","tracked"]).exitCode == 0
+    doAssert runGit(root,["-c","user.name=T","-c","user.email=t@example.org","commit","-qm","next"]).exitCode == 0
+    let head = runGit(root,["rev-parse","HEAD"]).output.strip
+    check head != before and call("workChanges",%*{})["head"].getStr == head
+    check call("workRead",%*{"path":"tracked"})["revision"].getStr == sha256Hex("next")
+    check call("workEdit",%*{"path":"tracked","expectedRevision":sha256Hex("original"),
+      "oldText":"next","newText":"replacement"})["code"].getStr == "stale_revision"
+    let response = parseJson(waitFor mandate.getTool("workRead").action(%*{"path":"tracked"}))
+    check response["code"].getStr == "mandate_denied" and "HEAD differs" in response["message"].getStr

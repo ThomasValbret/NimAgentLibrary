@@ -23,7 +23,8 @@ class Conversation(BaseHTTPRequestHandler):
             if args is None:
                 content["content"] = name
             else:
-                content["tool_calls"] = [{"type": "function", "id": f"call{len(self.server.posts)}",
+                call_id = "shared-read" if name == "workRead" else f"call{len(self.server.posts)}"
+                content["tool_calls"] = [{"type": "function", "id": call_id,
                                           "function": {"name": name, "arguments": json.dumps(args)}}]
             reason = "stop" if args is None else "tool_calls"
             if body.get("stream"):
@@ -47,7 +48,7 @@ class Conversation(BaseHTTPRequestHandler):
             self.send_error(400, "Unexpected request")
 
 
-def run_fixture(binary, tmp):
+def run_fixture(binary, tmp, researcher=None, legacy=None):
     root = tmp / "repo"
     (root / "src").mkdir(parents=True)
     (root / "other").mkdir()
@@ -77,6 +78,14 @@ def run_fixture(binary, tmp):
         server.posts.append(body)
         msgs = body["messages"]
         wire = json.dumps(msgs)
+        if body["model"] == "desk":
+            assert "PROJECT_ROOT_GUIDANCE" not in wire and "workEdit" not in str(body.get("tools", []))
+            assert wire.index("REGIONAL_INDEX") < wire.index("GENERAL_INDEX") and "OTHER_INDEX" not in wire
+            if step == 19:
+                assert "catalogue-17" in wire
+                return "Shelf blue", None
+            assert step == 20 and "Shelf blue" in wire and "catalogue-17" in wire
+            return "Shelf blue, retained", None
         assert "PROJECT_ROOT_GUIDANCE" in wire and "UNRELATED_GUIDANCE" not in wire
         def last():
             msg = next(m for m in reversed(msgs) if m["role"] == "tool")
@@ -119,6 +128,41 @@ def run_fixture(binary, tmp):
         if step == 9:
             assert body["model"] == "fixture-two"
             return "Chosen model " + body["model"], None
+        create = {"path": "src/new.c", "content": "int result;\n"}
+        move = {"path": "src/new.c", "destination": "archive/new.c"}
+        target = root/create["path"]
+        if step in (10, 11, 12):
+            assert not target.exists()
+            if step == 10:
+                assert "SCOPED_GUIDANCE_B" not in wire
+            else:
+                assert "Review the refreshed project guidance" in msgs[-1]["content"]
+                assert ("SCOPED_GUIDANCE_B" if step == 11 else "SCOPED_GUIDANCE_C") in wire
+            if step == 11:
+                guide.write_text("SCOPED_GUIDANCE_C")
+            return "workCreate", create
+        if step in (13, 14):
+            assert target.read_text() == create["content"] and not (root/move["destination"]).exists()
+            if step == 13:
+                assert last()["applied"] and "ARCHIVE_GUIDANCE" not in wire
+            else:
+                assert "Review the refreshed project guidance" in msgs[-1]["content"]
+                assert "SCOPED_GUIDANCE_C" in wire and "ARCHIVE_GUIDANCE" in wire
+            import hashlib
+            move["expectedRevision"] = hashlib.sha256(create["content"].encode()).hexdigest()
+            return "workMove", move
+        if step == 15:
+            assert last()["applied"] and not target.exists()
+            assert (root/move["destination"]).read_text() == create["content"]
+            return "Scoped mutation verified", None
+        if step == 16:
+            return "workCreate", {"path":"ignored.txt", "content":"forbidden"}
+        if step == 17:
+            assert "Project file policy denies paCreate" in msgs[-1]["content"] and not (root/"ignored.txt").exists()
+            return "workRead", {"path":".editorconfig"}
+        if step == 18:
+            assert last()["path"] == ".editorconfig" and last()["content"] == "host selection"
+            return "Policy observed", None
         raise AssertionError("Extra POST")
     server.next_reply = reply
     thread = threading.Thread(target=server.serve_forever)
@@ -127,12 +171,12 @@ def run_fixture(binary, tmp):
            "NIMCODER_ENDPOINT": f"http://127.0.0.1:{server.server_port}/v1",
            "NIMCODER_PROVIDER": "openai", "NIMCODER_MODEL": "fixture", "NIMCODER_MODELS": "fixture", "OPENAI_API_KEY": "offline",
            "NIMCODER_POSTS": "9", "NIMCODER_SHELL": "confirm"}
-    def invoke(*args, answers=b"", code=0):
+    def invoke(*args, answers=b"", code=0, exe=binary):
         master, slave = pty.openpty()
         try:
             if answers:
                 os.write(master, answers)
-            proc = subprocess.run([binary, *args], env=env, cwd=root, stdin=slave, capture_output=True,
+            proc = subprocess.run([exe, *args], env=env, cwd=root, stdin=slave, capture_output=True,
                                   text=True, timeout=60)
         finally:
             os.close(master)
@@ -140,14 +184,14 @@ def run_fixture(binary, tmp):
         assert proc.returncode == code and not server.errors, (proc.returncode, proc.stderr[-1800:], proc.stdout, server.errors)
         return proc
     try:
-        a = invoke("--session=repair", "--stream", "--prompt", "Repair the compilation", answers=b"yes\nyes\n")
+        a = invoke("--session=repair", "--stream", "--prompt", "Repair the compilation", answers=b"yes\nyes\n", exe=legacy or binary)
         assert a.stderr.count("Allow?") == 2 and "Verified syntax and diff" in a.stdout
         assert (root/path).read_text() == good
         subprocess.run(compile_cmd, cwd=root, check=True)
         assert git("diff", "--name-only") == path+"\n"
         guide.write_text("SCOPED_GUIDANCE_B")
         env["NIMCODER_SHELL"] = "off"
-        b = invoke("--resume=repair", "--prompt", "Read the repaired file")
+        b = invoke("--resume=repair", "--prompt", "Read the repaired file", exe=legacy or binary)
         assert "Resumed verified file" in b.stdout and sentinel.read_bytes() == b"unchanged"
         history = [json.loads(line) for line in invoke("--resume=repair", "--history").stdout.splitlines()]
         completed = [e for e in history if e["event"] == "jekRunCompleted"]
@@ -157,6 +201,18 @@ def run_fixture(binary, tmp):
                     if e["event"] == "jekToolCompleted" and e["runId"] == completed[i]["runId"]]
         assert tools(0) == ["workspaceList", "workRead", "workShell", "workEdit", "workShell", "workChanges"]
         assert tools(1) == ["workRead"]
+        reads = [e for e in history if e["event"] == "jekToolCompleted" and e["attributes"]["toolName"] == "workRead"]
+        assert [e["attributes"]["toolCallId"] for e in reads] == ["shared-read"] * 2
+        if legacy:
+            assert len({e["actionId"] for e in reads}) == 2
+            assert all(e["correlation"] == "unresolved" and "result" not in e for e in reads)
+            assert len(server.posts) == 9 and "provider_send_registry_exhausted" in invoke(
+                "--resume=repair","--prompt","One over budget",code=4).stderr
+            print("PASS: old binary wrote both turns; new SDK reports ambiguous legacy IDs and preserves the exhausted ledger.")
+            return
+        assert len({e["actionId"] for e in reads}) == len({e["messageId"] for e in reads}) == 2
+        assert all(e["sessionId"] == "repair" and e["correlation"] == "matched" for e in reads)
+        assert [json.loads(e["result"])["content"] for e in reads] == [bad, good]
         over = invoke("--resume=repair", "--prompt", "One over budget", code=4)
         assert "provider_send_registry_exhausted" in (over.stderr+over.stdout).lower(), over
         assert len(server.posts) == 9
@@ -173,9 +229,48 @@ def run_fixture(binary, tmp):
                                       "/config {\"security\":false}", "Identify model", "/quit"], root, env)
         assert transcript.count("Configuration refused:") == 2 and "Chosen model fixture-two" in transcript
         assert len(server.posts) == 10
+        (root/"archive").mkdir()
+        (root/"archive/AGENTS.md").write_text("ARCHIVE_GUIDANCE")
+        scoped = invoke("--session=guidance", "--prompt", "Create and move", answers=b"yes\nyes\n")
+        assert "Scoped mutation verified" in scoped.stdout and scoped.stderr.count("Allow?") == 2
+        assert len(server.posts) == 16
+        print("PASS: reused call ID in two durable runs; unseen and changed guidance defers create and move before confirmation.")
         print("PASS: locked startup, finite interactive model selection, security override refused; 1 extra fixture POST.")
         print("PASS: streamed repair, two confirmations, failed/successful cc, exact Git diff, scoped context refresh,"
               " independent reopen, journal, nine reserved POSTs and pre-send exhaustion.")
+        (root/".gitignore").write_text("ignored.txt\n")
+        (root/".editorconfig").write_text("host selection")
+        access = invoke("--session=files", "--prompt", "Check workspace policy")
+        assert "Policy observed" in access.stdout and "Allow?" not in access.stderr
+        assert not (root/"ignored.txt").exists()
+        if researcher:
+            directory = tmp/"research-state"
+            corpus = tmp/"corpus"
+            env.update(RESEARCH_ENDPOINT=env["NIMCODER_ENDPOINT"], RESEARCH_SESSIONS=str(directory),
+                       RESEARCH_CORPUS=str(corpus))
+            def research(*args, code=0):
+                p = subprocess.run([researcher, *args], cwd=tmp, env=env, text=True, capture_output=True, timeout=15)
+                assert p.returncode == code and not server.errors, (p, server.errors)
+                return p
+            help_text = research("--resume=absent", "--help").stdout
+            assert "researcher" in help_text and "--history" in help_text
+            assert "-i," not in help_text and "--provider" not in help_text and "--model" not in help_text
+            assert not directory.exists() and len(server.posts) == 19
+            research("-i", code=64)
+            assert not directory.exists()
+            (corpus/"local").mkdir(parents=True)
+            (corpus/"other").mkdir()
+            (corpus/"CATALOG.md").write_text("GENERAL_INDEX")
+            (corpus/"local/CATALOG.md").write_text("REGIONAL_INDEX")
+            (corpus/"other/CATALOG.md").write_text("OTHER_INDEX")
+            subprocess.run(["git", "init", "-q"], cwd=corpus, check=True)
+            assert research("--session=catalog", "catalogue-17").stdout.strip() == "Shelf blue"
+            assert research("--resume=catalog", "recall").stdout.strip() == "Shelf blue, retained"
+            transcript = [json.loads(line) for line in research("--resume=catalog","--history").stdout.splitlines()]
+            assert {e["sessionId"] for e in transcript} == {"catalog"}
+            assert len({e["runId"] for e in transcript if e["event"] == "jekRunCompleted"}) == 2
+            assert len(server.posts) == 21
+            print("PASS: independent researcher executable, no interactive or model control, side-effect-free help, durable dialogue and SDK history.")
     finally:
         server.shutdown()
         server.server_close()
@@ -185,6 +280,8 @@ def run_fixture(binary, tmp):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path)
+    parser.add_argument("--researcher", type=Path)
+    parser.add_argument("--legacy", type=Path, help="Create the session using the previously qualified binary")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="nimcoder-") as tmp:
-        run_fixture(args.binary.resolve(), Path(tmp))
+        run_fixture(args.binary.resolve(), Path(tmp), args.researcher.resolve() if args.researcher else None, args.legacy.resolve() if args.legacy else None)

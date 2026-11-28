@@ -2,7 +2,7 @@
 
 ## Périmètre des effets fichier
 
-`newProjectTools(root, session, permissions)` lie les outils à un worktree Git Linux et à son HEAD pour la durée du processus. Les quatre permissions `pfEdit`, `pfCreate`, `pfMove` et `pfDelete` sont indépendantes. L'ensemble vide expose la découverte, la lecture, la recherche et l'inspection des changements. Les mandats existants conservent `newWorkTools` et `workCommand` pour leurs commandes préapprouvées.
+`newProjectTools(root, session, permissions)` lie les outils à un worktree Git Linux et à son répertoire Git. Un commit peut avancer pendant la session. Les révisions de fichier sont revérifiées à la publication et le champ `head` de `workChanges` identifie le commit utilisé pour la comparaison. Les quatre permissions `pfEdit`, `pfCreate`, `pfMove` et `pfDelete` sont indépendantes. L'ensemble vide expose la découverte, la lecture, la recherche et l'inspection des changements. Le profil sous mandat de `newWorkTools` conserve le commit fixé, les chemins déclarés et les commandes préapprouvées de `workCommand`. Hors Git, `newWorkspaceTools` fournit la liste, la lecture, la recherche et l’écriture du workspace. Le classement Git et le profil d’édition révisionnée de projet exigent un worktree avec un premier commit.
 
 | Outil | Précondition et témoin |
 | --- | --- |
@@ -12,9 +12,32 @@
 | `workMove`, `workDelete` | Révision attendue obligatoire. Le déplacement requiert un parent existant et un renommage sans écrasement sur le même système de fichiers. Une préimage obsolète renvoie `stale_revision`. |
 | `workChanges` | Sans chemin, statut Git court, y compris les noms des fichiers nouveaux. Avec un chemin de fichier, diff borné contre HEAD, ou contre `/dev/null` pour un nouveau fichier. Les pilotes externes de diff, textconv, moniteur de fichiers et filtres de nettoyage sont désactivés pour la prévisualisation. |
 
-Les actions sur le contenu excluent les composants cachés, traversées, liens symboliques, fichiers spéciaux, liens physiques multiples et contenu binaire. L'énumération peut montrer des noms sans donner accès au contenu. Les écritures utilisent le verrou de worktree entre écrivains coopérants. Les opérations natives emploient des descripteurs de répertoire et revérifient source et destination avant publication. Un écrivain extérieur hostile qui déplace des répertoires simultanément exige une isolation OS. L'hôte doit contrôler les métadonnées Git, la racine et le stockage. Les opérations concurrentes entre un shell et un éditeur externe sont soumises aux mêmes limites.
+`ProjectFilePolicy` exclut par défaut les fichiers ignorés et les chemins cachés. Les actions sur le contenu excluent les traversées, liens symboliques, fichiers spéciaux, liens physiques multiples et contenu binaire. L'énumération peut montrer des noms sans donner accès au contenu. Les écritures utilisent le verrou de worktree entre écrivains coopérants. Les opérations natives emploient des descripteurs de répertoire et revérifient source et destination avant publication. Un écrivain extérieur hostile qui déplace des répertoires simultanément exige une isolation OS. L'hôte doit contrôler les métadonnées Git, la racine et le stockage. Les opérations concurrentes entre un shell et un éditeur externe sont soumises aux mêmes limites.
 
 Un résultat d'outil contient son statut métier. L'événement de fin d'appel atteste que le SDK a reçu ce résultat. Une publication dont l'effet a pu commencer et dont l'issue reste inconnue laisse l'action à réconcilier. L'artefact d'intention indique chemins et révisions attendus. Plusieurs créations de répertoire et de fichier peuvent laisser un état partiel.
+
+## Autorité de fichiers et confirmations
+
+`newProjectTools` accepte `policy`, `permissions` et `confirmations`. La politique distingue les chemins inscrits dans l’index Git (`pcTracked`), nouveaux (`pcNew`) et ignorés (`pcIgnored`). Chaque catégorie a un ensemble de droits de liste, recherche, lecture, création, édition, déplacement et suppression. La liste respecte aussi la visibilité des répertoires parcourus. Une recherche autorisée révèle les noms et extraits correspondants. L’inspection globale des changements filtre les noms selon le droit de liste et un diff individuel demande le droit de lecture.
+
+```nim
+import nimagent/worktools
+
+var files = defaultProjectFilePolicy()
+files.hiddenPaths = @[".gitignore", ".github/workflows"]
+files.reservedPaths = @["secrets"]
+files.grants[pcIgnored] = {paList}
+let tools = newProjectTools(root, session, permissions = {pfCreate, pfEdit},
+  policy = files, confirmations = {pfEdit})
+```
+
+Cet hôte permet une création dans une catégorie autorisée, soumet l’édition à confirmation et laisse déplacement et suppression hors du registre. Les préfixes cachés sont explicites. Un chemin réservé prime sur toutes les autorisations et tout composant `.git` reste interdit. Le profil par défaut conserve la confirmation de création, déplacement et suppression. Une politique plus restrictive ou un contrôle commun du SDK peut encore refuser un appel. La politique est réévaluée avant l’effet, sous le verrou de travail. Elle s’applique aux outils de fichiers. Les accès OS d’un processus lancé par le shell dépendent de son exécuteur.
+
+## Documents hiérarchisés
+
+Le module opt-in `nimagent/context/project_guidance` attache une `ProjectGuidance` à l’agent. Le constructeur choisit les noms de documents, les chemins initiaux, l’ordre racine ou proximité en premier, les champs d’arguments qui désignent de nouvelles cibles, le plafond par source, le nombre de sources et le budget de contexte. Seuls les documents lisibles de la chaîne d’ancêtres des cibles entrent dans le magasin de fragments. L’inférence relit leurs octets. L’assembleur du SDK les présente comme données de projet et publie leurs révisions dans le manifeste.
+
+Pour une cible marquée `beforeEffect`, le dispatch exige que le manifeste couvre intégralement les révisions applicables. Une proposition de création peut donc être différée avant confirmation afin que le prochain tour examine les consignes de la destination. Un déplacement prend les deux chemins en compte. Le contrôle est répété après la confirmation. Une limite de taille ou de contexte peut empêcher l’effet tant que les documents ne tiennent pas. L’attachement préserve le hook de préappel de l’hôte et refuse de remplacer une fabrique de contexte déjà attachée. [Consommateur documentaire](../tests/consumers/sdk_cli/researcher.nim)
 
 ## Exécution de processus
 

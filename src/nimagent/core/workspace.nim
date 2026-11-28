@@ -30,6 +30,7 @@ type
     maxReadBytes*: int
     maxWriteBytes*: int
     allowOverwrite*: bool
+    listAllowed*: proc(path: string): bool {.closure.} ## Host filter applied before listing or descending.
     rejectSymlinks*: bool ## Refuse symbolic links in both selected paths and directory enumeration.
     allowHidden*: bool
     maxDepth*: int
@@ -150,12 +151,13 @@ proc listDirectoryBounded(
     let entryName = extractFilename(entryPath)
     if not config.allowHidden and entryName.len > 0 and entryName[0] == '.':
       continue
+    let relPath = relativePath(entryPath, baseRoot).replace('\\', '/')
+    if config.listAllowed != nil and not config.listAllowed(relPath): continue
     let realEntry = resolveSafeRealPath(entryPath)
     let realRoot = resolveSafeRealPath(baseRoot)
     if not isWithinRoot(realEntry, realRoot):
       continue
 
-    let relPath = relativePath(entryPath, baseRoot).replace('\\', '/')
     let isDir = kind in {pcDir, pcLinkToDir}
     let isFile = kind in {pcFile, pcLinkToFile}
     let entry = %*{
@@ -181,6 +183,7 @@ proc workspaceListWithConfig*(config: WorkspaceConfig, path: string = ".", inclu
 
     let cleanRel = if path.strip().len == 0: "." else: path
     if cleanRel != ".":
+      if cfg.listAllowed != nil and not cfg.listAllowed(cleanRel): return "Error: Listing denied"
       let (isValid, errorMsg) = validateWorkspacePath(cfg, cleanRel)
       if not isValid:
         return "Error: " & errorMsg

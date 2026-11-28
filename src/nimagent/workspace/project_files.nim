@@ -13,13 +13,13 @@ proc refuse(code, message: string) {.noreturn.} =
   err.code = code
   raise err
 
-proc checkProjectPath*(rel: string) =
+proc checkProjectPath*(rel: string, allowHidden = false) =
   if hasUnsafeRepoRelSegments(rel) or rel.strip != rel or '\\' in rel:
     refuse("unsafe_path", "Expected a relative project path")
   for c in rel:
     if ord(c) < 32 or ord(c) == 127: refuse("unsafe_path", "Control character in path")
   for part in rel.split('/'):
-    if part.len == 0 or part.startsWith("."):
+    if part in ["", ".", ".."] or part.toLowerAscii == ".git" or (not allowHidden and part.startsWith(".")):
       refuse("unsafe_path", "Empty, hidden or traversing path component")
 
 when defined(linux):
@@ -35,8 +35,8 @@ when defined(linux):
   proc renameat2(fd: cint, name: cstring, dest: cint, leaf: cstring, flags: cuint): cint {.importc, header: "<stdio.h>".}
   var noReplace {.importc: "RENAME_NOREPLACE", header: "<stdio.h>".}: cuint
 
-  proc directory(root, rel: string, parents: bool, changed: var bool): cint =
-    checkProjectPath(rel)
+  proc directory(root, rel: string, parents: bool, changed: var bool, allowHidden: bool): cint =
+    checkProjectPath(rel, allowHidden)
     let flags = O_RDONLY or dirFlag or noFollow or cloexec
     var fd = posix.open(root.cstring, flags)
     if fd < 0: refuse("invalid_root", "Cannot open project root")
@@ -59,9 +59,9 @@ when defined(linux):
       discard close(fd)
       raise
 
-  proc projectText*(root, rel: string, limit: int): string =
+  proc projectText*(root, rel: string, limit: int, allowHidden = false): string =
     var changed = false
-    let parent = directory(root, rel, false, changed)
+    let parent = directory(root, rel, false, changed, allowHidden)
     defer: discard close(parent)
     let leaf = rel.extractFilename
     var st: Stat
@@ -87,10 +87,10 @@ when defined(linux):
     if '\0' in result or validateUtf8(result) >= 0: refuse("not_text", "Expected UTF-8 text")
 
   proc changeProjectFile*(root, rel, target, content, original: string,
-                          create, move: bool, limit: int) =
+                          create, move: bool, limit: int, allowHidden = false) =
     var changed = false
     try:
-      let source = directory(root, rel, create, changed)
+      let source = directory(root, rel, create, changed, allowHidden)
       defer: discard close(source)
       let leaf = rel.extractFilename
       if create:
@@ -108,20 +108,20 @@ when defined(linux):
             inc offset, n
           if fsync(fd) != 0: raiseOSError(osLastError())
         finally: discard close(fd)
-        if projectText(root, rel, limit) != content: raise newException(IOError, "Create readback differs")
+        if projectText(root, rel, limit, allowHidden) != content: raise newException(IOError, "Create readback differs")
       else:
         # Missing move parents are refused. Directory creation is a create-file permission.
-        let dest = if move: directory(root, target, false, changed) else: -1.cint
+        let dest = if move: directory(root, target, false, changed, allowHidden) else: -1.cint
         defer:
           if dest >= 0: discard close(dest)
-        if projectText(root, rel, limit) != original: refuse("stale_revision", "File changed before effect")
+        if projectText(root, rel, limit, allowHidden) != original: refuse("stale_revision", "File changed before effect")
         if move:
           let destName = target.extractFilename
           if renameat2(source, leaf.cstring, dest, destName.cstring, noReplace) != 0:
             if errno == EEXIST: refuse("destination_occupied", "Destination exists")
             raiseOSError(osLastError())
           changed = true
-          if fsync(dest) != 0 or projectText(root, target, limit) != original:
+          if fsync(dest) != 0 or projectText(root, target, limit, allowHidden) != original:
             raise newException(IOError, "Move could not be confirmed")
         else:
           if unlinkat(source, leaf.cstring, 0) != 0: raiseOSError(osLastError())
@@ -134,6 +134,6 @@ when defined(linux):
       if changed: raise newException(ToolOutcomeUnknownError, "Reconcile file operation: " & err.msg)
       raise
 else:
-  proc projectText*(root, rel: string, limit: int): string = refuse("unsupported", "Project files require Linux")
-  proc changeProjectFile*(root, rel, target, content, original: string, create, move: bool, limit: int) =
+  proc projectText*(root, rel: string, limit: int, allowHidden = false): string = refuse("unsupported", "Project files require Linux")
+  proc changeProjectFile*(root, rel, target, content, original: string, create, move: bool, limit: int, allowHidden = false) =
     refuse("unsupported", "Project files require Linux")

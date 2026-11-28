@@ -20,6 +20,7 @@ type
     arguments*: string
 
   SessionEntry* = object
+    runId*, actionId*: string ## Durable dispatch identity for tool replies. Empty on legacy entries.
     messageId*: string
     turnId*: int
     timestampMs*: int64
@@ -166,6 +167,9 @@ proc entryToJson(e: SessionEntry): JsonNode =
     "artifactId": e.artifactId
   }
 
+  if e.actionId.len > 0:
+    result["actionId"] = %e.actionId
+    result["runId"] = %e.runId
   if e.originalToolArguments.len > 0:
     let originals = newJArray()
     for item in e.originalToolArguments:
@@ -174,6 +178,7 @@ proc entryToJson(e: SessionEntry): JsonNode =
 
 proc entryFromJson(node: JsonNode): SessionEntry =
   result = SessionEntry(
+    actionId: node{"actionId"}.getStr, runId: node{"runId"}.getStr,
     messageId: node{"messageId"}.getStr(""),
     turnId: node{"turnId"}.getInt(0),
     timestampMs: (if node.hasKey("timestampMs"): node["timestampMs"].getBiggestInt() else: 0'i64),
@@ -481,7 +486,8 @@ proc appendMessage*(
   msg: Message,
   projectedContent: string = "",
   artifactId: string = "",
-  originalToolArguments: seq[OriginalToolArguments] = @[]
+  originalToolArguments: seq[OriginalToolArguments] = @[],
+  runId = "", actionId = ""
 ): SessionEntry =
   ## Appends a message to the session's non-destructive history and persists it to `s.storage`.
   inc s.nextMsgSeq
@@ -505,7 +511,7 @@ proc appendMessage*(
     storedMsg.content = projectedContent
 
   let entry = SessionEntry(
-    messageId: msgId,
+    actionId: actionId, runId: runId, messageId: msgId,
     turnId: assignedTurn,
     timestampMs: ts,
     message: storedMsg,
