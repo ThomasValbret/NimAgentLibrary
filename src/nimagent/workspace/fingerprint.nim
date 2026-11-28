@@ -14,7 +14,7 @@ when defined(posix):
   import std/posix
 else:
   import std/[osproc, streams]
-import ../core/procedure
+import ../utils/digest
 import ./types
 import ../utils/process_groups
 

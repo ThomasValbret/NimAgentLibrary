@@ -1,6 +1,6 @@
 ## Host mandates, tracked-worktree snapshots and approved argv commands.
 import std/[json, strutils, algorithm]
-import ../core/procedure
+import ../utils/digest
 
 type
   WorkspaceClockProc* = proc(): int64 {.closure.}
