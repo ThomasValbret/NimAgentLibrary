@@ -1,5 +1,36 @@
 # Qualification du contrôle des agents compilés · PR #39
 
+## Qualification finale de fusion
+
+La revue de clôture a trouvé un cas où le garde avant effet acceptait une révision partiellement présentée. Sur `c784b7c`, une ligne d’instructions de 5,5 ko dépassait la fenêtre d’extrait. La requête envoyée contenait `[line truncated]` et omettait le témoin de fin. Malgré cela, `workCreate` réalisait l’écriture. Le manifeste indiquait « ligne 1 à 1 sur 1 ». Le correctif conserve aussi l’indicateur de source intégralement présentée, calculé par la projection effectivement retenue. La garde exige cet indicateur. Les anciens manifestes dépourvus du champ ne peuvent attester une lecture complète.
+
+Le correctif SDK exécuté est `2fe233a408717218b0f19ccd8edce49d5a9e54b4`. Le même scénario atteint le dispatch et reçoit le refus de consignes incomplètes, sans créer le fichier. Les huit cas de `tests/test_project_coder_tools.nim` passent. La fixture positive du codeur installé conserve la création et le déplacement après présentation des consignes complètes. Le paquet isolé est `nimagent-0.2.0-be7576b932e981d2621b7f0f844d30327b1adb55`. Les commandes de compilation et de recette figurent plus bas dans le présent reçu.
+
+Le premier Docker lancé sur `c784b7c` a été arrêté après la reproduction du défaut, avec un code de sortie de 137. Cette tentative partielle est exclue des cas qualifiés. Le Docker du candidat corrigé utilise la commande `bash scripts/qa/integration_ci.sh`.
+
+Le Docker de `2fe233a` a ensuite reproduit un défaut de préparation de la fixture de descripteur élevé. Le conteneur avait une limite NOFILE souple de 1024 et dure de 524288. La duplication du descripteur 2048 échouait avant de pouvoir observer le comportement du shell. Le correctif de test relève temporairement la limite souple à 2049 et restaure sa valeur initiale. La vérification du descripteur et le code de l’exécuteur demeurent identiques. Les huit tests sont passés avec une limite initiale de 1024. Le Docker final porte sur `482123faae1644bca5409a746ee955867071e427`. Son seul écart avec `2fe233a` est la préparation de la fixture dans `tests/test_project_coder_tools.nim`.
+
+GitHub Actions a enregistré le job de la tête précédente avec `runner_id=0` et aucune étape. Aucune compilation ni exécution de test n’y est attestée. La description de la PR indique le contrôle GitHub de la tête publiée. [Exécution GitHub Actions](https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/46104869471)
+
+
+**Docker sur `482123faae1644bca5409a746ee955867071e427`.** La commande `bash scripts/qa/integration_ci.sh` retourne 0. Les neuf étapes passent, dont `exhaustive`, A1 et A2. Le journal exhaustif contient **933 cas réussis** et **un cas MCP sauté**. La fixture externe Node indiquée par `NIMAGENT_MCP_FILESYSTEM_JS` est absente du conteneur hors réseau. La mention « SKIPPED live inference » du lanceur concerne ce conteneur. Le reçu de la campagne payante appartient à la branche de composition et rôles.
+
+Les journaux complets sont conservés sur le serveur sous `/opt/NimAgentLibrary-qualification/20261128-astra-context-roles/pr39`. Le fichier `logs.sha256` a été vérifié contre chacun des neuf journaux.
+
+| Preuve | SHA-256 |
+| --- | --- |
+| summary | `5fd6ca72eae16fb2f01b5a26bc3b95b6f92f11c8992da708f610a13ea673ea52` |
+| logs.sha256 | `b080ffd2e2f546bc2dcce8a0c9f03398b730ab80b38c28613955fb44e5a7517b` |
+| exhaustive.log | `0d9b0ff7cefb29acd9cecfe964f26f522afcb2af0aa84586b5dd94c8f1910ec0` |
+| a1.log | `fe23cb5c73f5bb7d275140d935b2edd0e6ba4f1e455fd403499fb6fb9aed686e` |
+| a2.log | `988f03d87805760a7875da25a01686b669d297f38dea1c18bf5c44c25547afc1` |
+| clip-repro.log | `630f343269c99b1856298e703d33e9e9f980340002822a68b5e1383725d84660` |
+| clip-final.log | `42be0f1445147da5272b8c68eceefbf3eaec19b60c35a9039bd4dbc772d8a1ff` |
+| fd-test.log | `42be0f1445147da5272b8c68eceefbf3eaec19b60c35a9039bd4dbc772d8a1ff` |
+| installed-positive.log | `35b576054af4b728522fcb698e55190dc0ade52a70a17a7f6df507837a2a25cc` |
+
+## Audit ciblé préalable à la clôture
+
 Candidat exécuté `b8977bd51e7bccfd6764b223f43220436e6fcc4e`, base `66cb592d09da230b8ed281b69be14ccd0ce2013d`. Le commit de livraison suivant ne contient que ce reçu. Linux x86_64 6.8.0-149-generic, Ubuntu 24.04.5, Nim 2.4.0, Nimble 0.26.2, GCC 13.3.0, Git 2.43.0. La qualification est locale. Les deux consommateurs utilisent le paquet SDK installé et le transport HTTP standard sur loopback. [Reçu initial du codeur et du shell](https://github.com/ThomasValbret/NimAgentLibrary/blob/19f338b/docs/qa/minimal_coder.md)
 
 ## Répartition des responsabilités
