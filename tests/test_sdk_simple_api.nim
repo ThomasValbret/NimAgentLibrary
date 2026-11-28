@@ -51,7 +51,9 @@ suite "Simple SDK entrypoints":
                   newAgent(nil, tools = toolList), newAgent("Named", nil, tools = [addTool()])]:
       check agent.tools.hasTool("add")
       check agent.tools.getToolSecurity("add") == secNone
-      check (waitFor agent.tools.callTool("add", "{\"a\":20,\"b\":22}")) == "42"
+      let issued = waitFor agent.dispatchToolCall(ToolCall(id: "sum", name: "add",
+        arguments: """{"a":20,"b":22}"""), "Compute", agent.journal.newRunId())
+      check issued.state == asCompleted and issued.rawOutput == "42"
     for agent in [newAgent(), newAgent("Named"), newAgent(tools = []),
                   newAgent(tools = @[]), newAgent("Named", tools = []),
                   newAgent("Named", tools = @[]), newAgent(nil, tools = []),

@@ -25,7 +25,7 @@ suite "Tool Registry":
 
   test "Calling non-existent tool":
     let registry = newToolRegistry()
-    let result = waitFor registry.callTool("nonexistent", "{}")
+    let result = waitFor registry.invokeToolRaw("nonexistent", "{}")
     check "does not exist" in result
 
   test "Tool schema for the API":

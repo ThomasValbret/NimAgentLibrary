@@ -128,7 +128,10 @@ suite "Core Modules, Execution Modes, Heartbeat Runtime & CLI":
     ag.tools.registerAll(newWorkspaceTools(ag.workspace))
     check ag.getWorkspaceRoot() == tmpWsA
 
-    let readBefore = waitFor ag.tools.callTool("workspaceRead", """{"path":"note.txt"}""")
+    let issuedBefore = waitFor ag.dispatchToolCall(ToolCall(id: "readBefore", name: "workspaceRead",
+      arguments: """{"path":"note.txt"}"""), "Read workspace", ag.journal.newRunId())
+    check issuedBefore.state == asCompleted
+    let readBefore = issuedBefore.rawOutput
     check readBefore == "From Workspace A"
 
     # Parse space-separated AND `=` CLI flags, overriding workspace -> tmpWsB, model, security, mode
@@ -151,7 +154,10 @@ suite "Core Modules, Execution Modes, Heartbeat Runtime & CLI":
     check ag.executionMode == emDirect
 
     # Only this agent's tools follow its workspace change.
-    let readAfter = waitFor ag.tools.callTool("workspaceRead", """{"path":"note.txt"}""")
+    let issuedAfter = waitFor ag.dispatchToolCall(ToolCall(id: "readAfter", name: "workspaceRead",
+      arguments: """{"path":"note.txt"}"""), "Read workspace", ag.journal.newRunId())
+    check issuedAfter.state == asCompleted
+    let readAfter = issuedAfter.rawOutput
     check readAfter == "From Workspace B"
 
     # Shared `agent.workspace` handle tools also follow `ag.setWorkspace(...)` live

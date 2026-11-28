@@ -23,13 +23,13 @@ suite "Built-in Tools Suite":
     let reg = newToolRegistry()
     reg.register(calculatorTool())
 
-    let okRes = waitFor reg.callTool("calculator", """{"expression":"2 + 3 * 4"}""")
+    let okRes = waitFor reg.invokeToolRaw("calculator", """{"expression":"2 + 3 * 4"}""")
     check okRes == "14.0"
 
-    let divZeroRes = waitFor reg.callTool("calculator", """{"expression":"10 / (5 - 5)"}""")
+    let divZeroRes = waitFor reg.invokeToolRaw("calculator", """{"expression":"10 / (5 - 5)"}""")
     check "Division by zero" in divZeroRes
 
-    let badExprRes = waitFor reg.callTool("calculator", """{"expression":"2 + * 3"}""")
+    let badExprRes = waitFor reg.invokeToolRaw("calculator", """{"expression":"2 + * 3"}""")
     check badExprRes.startsWith("Error:")
 
   test "Echo tool and Time tool (ISO8601, RFC2822 GMT, Unix)":
@@ -37,20 +37,20 @@ suite "Built-in Tools Suite":
     reg.register(echoTool())
     reg.register(timeNowTool())
 
-    let echoed = waitFor reg.callTool("echo", """{"message":"Hello NimAgent!"}""")
+    let echoed = waitFor reg.invokeToolRaw("echo", """{"message":"Hello NimAgent!"}""")
     check echoed == "Hello NimAgent!"
 
     # Extra unknown argument rejected by echoTool's strict schema
-    let badEcho = waitFor reg.callTool("echo", """{"message":"hi","unexpected":1}""")
+    let badEcho = waitFor reg.invokeToolRaw("echo", """{"message":"hi","unexpected":1}""")
     check "Error validating arguments" in badEcho
 
-    let isoStr = waitFor reg.callTool("timeNow", """{"format":"ISO8601"}""")
+    let isoStr = waitFor reg.invokeToolRaw("timeNow", """{"format":"ISO8601"}""")
     check "T" in isoStr and isoStr.len >= 19
 
-    let rfcStr = waitFor reg.callTool("timeNow", """{"format":"RFC2822"}""")
+    let rfcStr = waitFor reg.invokeToolRaw("timeNow", """{"format":"RFC2822"}""")
     check rfcStr.endsWith("GMT")
 
-    let unixStr = waitFor reg.callTool("timeNow", """{"format":"Unix"}""")
+    let unixStr = waitFor reg.invokeToolRaw("timeNow", """{"format":"Unix"}""")
     check parseBiggestInt(unixStr) > 1_700_000_000
 
   test "Workspace sandboxed tools: write/overwrite/read/list(maxDepth)/search & symlink/traversal defense":
@@ -71,23 +71,23 @@ suite "Built-in Tools Suite":
       reg.register(t)
 
     # 1. Write new file
-    let w1 = waitFor reg.callTool("workspaceWrite", """{"path":"notes/todo.txt","content":"Buy milk\nImplement RAG"}""")
+    let w1 = waitFor reg.invokeToolRaw("workspaceWrite", """{"path":"notes/todo.txt","content":"Buy milk\nImplement RAG"}""")
     check w1.startsWith("Successfully wrote")
 
     # 2. Overwrite blocked by default
-    let w2 = waitFor reg.callTool("workspaceWrite", """{"path":"notes/todo.txt","content":"Overwrite attempt"}""")
+    let w2 = waitFor reg.invokeToolRaw("workspaceWrite", """{"path":"notes/todo.txt","content":"Overwrite attempt"}""")
     check "overwrite is disabled" in w2
 
     # 3. Overwrite allowed when allowOverwrite=true
-    let w3 = waitFor reg.callTool("workspaceWrite", """{"path":"notes/todo.txt","content":"Line1\nSecretToken42","allowOverwrite":true}""")
+    let w3 = waitFor reg.invokeToolRaw("workspaceWrite", """{"path":"notes/todo.txt","content":"Line1\nSecretToken42","allowOverwrite":true}""")
     check w3.startsWith("Successfully wrote")
 
     # 4. Read back
-    let r1 = waitFor reg.callTool("workspaceRead", """{"path":"notes/todo.txt"}""")
+    let r1 = waitFor reg.invokeToolRaw("workspaceRead", """{"path":"notes/todo.txt"}""")
     check "SecretToken42" in r1
 
     # 5. Search across workspace
-    let s1 = waitFor reg.callTool("workspaceSearch", """{"query":"secrettoken42"}""")
+    let s1 = waitFor reg.invokeToolRaw("workspaceSearch", """{"query":"secrettoken42"}""")
     let searchArr = parseJson(s1)
     check searchArr.kind == JArray
     check searchArr.len == 1
@@ -99,7 +99,7 @@ suite "Built-in Tools Suite":
     writeFile(tmpRoot / "d1" / "d2" / "inside_d2.txt", "ok")
     writeFile(tmpRoot / "d1" / "d2" / "d3" / "too_deep.txt", "hidden by depth")
 
-    let listJson = parseJson(waitFor reg.callTool("workspaceList", """{}"""))
+    let listJson = parseJson(waitFor reg.invokeToolRaw("workspaceList", """{}"""))
     var listedPaths: seq[string] = @[]
     for item in listJson:
       listedPaths.add(item["path"].getStr())
@@ -148,13 +148,13 @@ suite "Built-in Tools Suite":
     let reg = newToolRegistry()
     reg.register(httpFetchTool())
 
-    let ssrf1 = waitFor reg.callTool("httpFetch", """{"url":"http://127.0.0.1:8080/admin"}""")
+    let ssrf1 = waitFor reg.invokeToolRaw("httpFetch", """{"url":"http://127.0.0.1:8080/admin"}""")
     check "blocked" in ssrf1
 
-    let ssrf2 = waitFor reg.callTool("httpFetch", """{"url":"http://169.254.169.254/latest/meta-data/"}""")
+    let ssrf2 = waitFor reg.invokeToolRaw("httpFetch", """{"url":"http://169.254.169.254/latest/meta-data/"}""")
     check "blocked" in ssrf2
 
-    let badScheme = waitFor reg.callTool("httpFetch", """{"url":"file:///etc/passwd"}""")
+    let badScheme = waitFor reg.invokeToolRaw("httpFetch", """{"url":"file:///etc/passwd"}""")
     check "\"code\":\"blocked_scheme\"" in badScheme
 
   test "Computer control shell quoting and screenshot path validation":
@@ -228,7 +228,7 @@ suite "Explicit network and tool boundaries":
     expect ValueError: strict.register(lengthOfTool())
     check not strict.hasTool("lengthOf")
     strict.register(countLettersTool())
-    check (waitFor strict.callTool("countLetters", """{"s":"abc"}""")) == "3"
+    check (waitFor strict.invokeToolRaw("countLetters", """{"s":"abc"}""")) == "3"
     var invalid = countLettersTool()
     invalid.permissions = {tpNetwork, tpNoNetwork}
     expect ValueError: strict.register(invalid)
