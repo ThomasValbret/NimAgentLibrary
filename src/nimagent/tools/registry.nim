@@ -49,6 +49,7 @@ proc newToolRegistry*(requireExplicitPermissions = false): ToolRegistry =
   )
 
 proc register*(registry: ToolRegistry, tool: Tool) =
+  var registered = tool
   if registry.requireExplicitPermissions:
     let p = tool.permissions
     if tool.permissionsInferred or p == {}:
@@ -56,7 +57,11 @@ proc register*(registry: ToolRegistry, tool: Tool) =
     if {tpReadOnly, tpWriteOnly} <= p or {tpNetwork, tpNoNetwork} <= p or
         {tpSafe, tpDangerous} <= p:
       raise newException(ValueError, "Conflicting tool permissions for " & tool.name)
-  registry.tools[tool.name] = tool
+    if tool.mandatoryConfirmation or p.requiresConfirmation:
+      if tool.securityLevel == secNone:
+        raise newException(ValueError, "Confirmation requires an active security level for " & tool.name)
+      registered.mandatoryConfirmation = true
+  registry.tools[tool.name] = registered
   registry.toolSecurity[tool.name] = tool.securityLevel
 
 proc registerAll*(registry: ToolRegistry, tools: openArray[Tool]) =

@@ -226,3 +226,9 @@ suite "Explicit network and tool boundaries":
     var invalid = countLettersTool()
     invalid.permissions = {tpNetwork, tpNoNetwork}
     expect ValueError: strict.register(invalid)
+    invalid.permissions = defaultWritePermissions()
+    invalid.securityLevel = secNone
+    expect ValueError: strict.register(invalid)
+    invalid.securityLevel = secStandard
+    strict.register(invalid)
+    check strict.getTool("countLetters").mandatoryConfirmation
