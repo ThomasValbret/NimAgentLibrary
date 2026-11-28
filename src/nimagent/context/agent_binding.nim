@@ -6,7 +6,7 @@ import ../memory/session
 import ../messages
 import ./[selection, evidence, store_contract, task_assembler]
 
-proc useContext*(
+proc replaceContext*(
   agent: Agent,
   store: ContextFragmentStore,
   maxContextTokens: int,
@@ -15,11 +15,12 @@ proc useContext*(
   forbiddenDataSubjects: seq[string] = @[],
   ledger: EvidenceLedger = nil
 ) =
+  ## Replace the primary source factory, preserving all explicitly attached contributors.
   ## Bind live selection to the ordinary runResult/runSync inference boundary.
   ## This replaces no run/tool loop: the shared runtime calls this factory before
   ## each inference, preserving its own history, budgets, journal and dispatch.
   if agent == nil:
-    raise newException(ValueError, "useContext requires an agent")
+    raise newException(ValueError, "replaceContext requires an agent")
   agent.requireModuleIdle()
   # Validate before replacing any existing factory.
   discard contextRequest(store, "", maxContextTokens, reservedOutputTokens,
@@ -38,3 +39,24 @@ proc useContext*(
           break
     contextRequest(store, query, maxContextTokens, reservedOutputTokens,
       scopes, subjects, ledger)
+
+proc useContext*(agent: Agent, store: ContextFragmentStore, maxContextTokens: int,
+                 reservedOutputTokens: int = 512, allowedScopes: seq[string] = @["context"],
+                 forbiddenDataSubjects: seq[string] = @[], ledger: EvidenceLedger = nil) =
+  ## Compatibility name for replacing the primary context selection.
+  agent.replaceContext(store, maxContextTokens, reservedOutputTokens, allowedScopes,
+    forbiddenDataSubjects, ledger)
+
+proc addContextSource*(agent: Agent, id: string, store: ContextFragmentStore,
+                       fragmentId: string, revision = "", required = false,
+                       allowedScopes: seq[string] = @["context"],
+                       forbiddenDataSubjects: seq[string] = @[]) =
+  ## Add one named live source. An empty revision follows the current edition.
+  ## A specified old revision cannot satisfy a required source.
+  if store == nil or fragmentId.len == 0:
+    raise newException(ValueError, "A context source needs a store and fragment ID")
+  agent.attachContributor(ContextContributor(id: id,
+    collect: proc(active: Agent): FragmentContribution =
+      FragmentContribution(store: store, allowedScopes: allowedScopes,
+        forbiddenDataSubjects: forbiddenDataSubjects, requireComplete: required,
+        pins: @[PinnedFragmentRequest(fragmentId: fragmentId, revision: revision)])))

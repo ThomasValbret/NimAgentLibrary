@@ -587,7 +587,7 @@ proc executeSingleToolCall*(
 proc gatherAuxiliaryContexts(
   agent: Agent,
   prompt, runId: string
-): Future[tuple[rag: string, ragIds: seq[string], skills: string, skillNames: seq[string]]] {.async.} =
+): Future[tuple[vectorQuery: Option[seq[float]], skills: string, skillNames: seq[string]]] {.async.} =
   var skillPrompt = ""
   var sNames: seq[string] = @[]
   when NimAgentWithSkills:
@@ -606,23 +606,16 @@ proc gatherAuxiliaryContexts(
               sNames.add(sk.name)
         skillPrompt = SkillManager(skills:selected).getSkillPrompt()
 
-  var ragPrompt = ""
-  var rIds: seq[string] = @[]
+  var vectorQuery = none(seq[float])
   when NimAgentWithRag:
-    if agent.vectorMemory != nil and agent.vectorMemory.documents.len > 0 and agent.config.ragTopK > 0:
-      let topK = agent.config.ragTopK
-      let hits = await agent.vectorMemory.search(agent.provider, prompt, topK = topK,
-        requestOptions = agent.observedOptions(agent.sessionRequestOptions(), runId, agent.receiptActionId("embedding"), "embedding", agent.provider))
-      if hits.len > 0:
-        var parts: seq[string] = @[]
-        for idx, hit in hits:
-          let srcLabel = hit.document.id
-          if srcLabel.len > 0 and srcLabel notin rIds:
-            rIds.add(srcLabel)
-          parts.add("[" & $(idx + 1) & "] (" & srcLabel & ") " & hit.document.text)
-        ragPrompt = parts.join("\n\n")
+    if agent.vectorMemory != nil and agent.config.ragTopK > 0:
+      var embedding: seq[float]
+      if agent.vectorMemory.documents.len > 0:
+        embedding = await agent.provider.safeGetEmbedding(prompt, agent.observedOptions(
+          agent.sessionRequestOptions(), runId, agent.receiptActionId("embedding"), "embedding", agent.provider))
+      vectorQuery = some(embedding)
+  return (vectorQuery, skillPrompt, sNames)
 
-  return (ragPrompt, rIds, skillPrompt, sNames)
 
 proc contextFailure(manifest: ContextManifest): string =
   if manifest.budgetFailureCode == "required_contribution_unavailable":
@@ -635,8 +628,7 @@ proc prepareBudgetedInferenceContext(
   runId: string,
   step: int,
   toolsSchema: JsonNode,
-  ragPrompt: string,
-  ragIds: seq[string],
+  vectorQuery: Option[seq[float]],
   skillPrompt: string,
   skillNames: seq[string],
   phaseInstruction = ""
@@ -648,11 +640,19 @@ proc prepareBudgetedInferenceContext(
     maxCtx = await agent.provider.getMaxContextTokens()
   var contextRequest = none(DecisionContextRequest)
   var contextCfg = agent.config.contextBudget
-  if agent.hasContributors or agent.contextRequestFactory != nil or agent.behavior != nil or agent.presentation != nil:
+  if vectorQuery.isSome or agent.hasContributors or agent.contextRequestFactory != nil or agent.behavior != nil or agent.presentation != nil:
     var request: DecisionContextRequest
     if agent.contextRequestFactory != nil: request = agent.contextRequestFactory(agent)
     if agent.behavior != nil: agent.behavior.context(agent, request)
     agent.collectContributions(request)
+    when NimAgentWithRag:
+      if vectorQuery.isSome:
+        let scopes = if agent.contextRequestFactory != nil or request.store != nil:
+            request.allowedScopes
+          else: @["context"]
+        let ranked = agent.vectorMemory.rankDocuments(vectorQuery.get(), agent.config.ragTopK,
+          allowedScopes = scopes, forbiddenDataSubjects = request.forbiddenDataSubjects)
+        request.contributions.add(("sdk:vector", ranked.vectorContribution(scopes)))
     let (filteredTools, selectedNames, _) = filterToolsSchemaForDecision(fullToolsSchema, request.relevantToolNames)
     if agent.presentation != nil:
       let instructions = agent.presentation.instructions(selectedNames, skillNames)
@@ -663,11 +663,11 @@ proc prepareBudgetedInferenceContext(
     request.maxContextTokens = maxCtx
     if request.reservedOutputTokens > 0:
       contextCfg.reservedOutputTokens = request.reservedOutputTokens
-    if agent.hasContributors or request.systemRoleInstruction.len > 0 or agent.contextRequestFactory != nil or (agent.behavior != nil and not agent.behavior.compactContext):
+    if vectorQuery.isSome or agent.hasContributors or request.systemRoleInstruction.len > 0 or agent.contextRequestFactory != nil or (agent.behavior != nil and not agent.behavior.compactContext):
       contextRequest = some(request)
 
   let (fixedOverhead, _) = estimateFixedContextOverhead(
-    agent.session, agent.provider, selectedToolsSchema, ragPrompt, skillPrompt, phaseInstruction
+    agent.session, agent.provider, selectedToolsSchema, "", skillPrompt, phaseInstruction
   )
 
   # Budget-driven pre-inference compaction check (80% trigger -> 60% target)
@@ -721,8 +721,6 @@ proc prepareBudgetedInferenceContext(
       maxContextTokens = maxCtx,
       cfg = contextCfg,
       toolsSchema = selectedToolsSchema,
-      ragContext = ragPrompt,
-      ragSourceIds = ragIds,
       skillsContext = skillPrompt,
       skillNames = skillNames,
       runId = runId,
@@ -765,6 +763,10 @@ proc prepareBudgetedInferenceContext(
     if retainedCompleted == 0:
       break
     completedTurnLimit = retainedCompleted - 1
+
+  for fragment in built.manifest.includedFragments:
+    if fragment.contributorId == "sdk:vector" and fragment.sourceUri notin built.manifest.ragSourceIds:
+      built.manifest.ragSourceIds.add(fragment.sourceUri)
 
   if contextRequest.isSome and agent.session.storage != nil:
     discard agent.session.storage.appendRecord(srkContextManifest,
@@ -1040,12 +1042,12 @@ proc runDirectResult*(
       }
     )
 
-  let (ragPrompt, ragIds, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt, runId)
+  let (vectorQuery, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt, runId)
   discard agent.session.appendMessage(userMsg(prompt, images))
 
   let (built, auxiliaryUsage, preparedToolsSchema) = await prepareBudgetedInferenceContext(
     agent, runId, step = 1, toolsSchema = nil,
-    ragPrompt, ragIds, skillPrompt, skillNames
+    vectorQuery, skillPrompt, skillNames
   )
   runUsage += auxiliaryUsage
   if built.manifest.budgetFailureCode.len > 0:
@@ -1306,7 +1308,7 @@ proc runReActLoopResult*(
       }
     )
 
-  let (ragPrompt, ragIds, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt, runId)
+  let (vectorQuery, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt, runId)
   discard agent.session.appendMessage(userMsg(prompt, images))
 
   var isDone = false
@@ -1322,7 +1324,7 @@ proc runReActLoopResult*(
     var toolsSchema = getEffectiveToolsSchema(agent)
     let (built, auxiliaryUsage, preparedToolsSchema) = await prepareBudgetedInferenceContext(
       agent, runId, step = steps, toolsSchema = toolsSchema,
-      ragPrompt, ragIds, skillPrompt, skillNames
+      vectorQuery, skillPrompt, skillNames
     )
     toolsSchema = preparedToolsSchema
     runUsage += auxiliaryUsage
@@ -1709,7 +1711,7 @@ proc runPlanAndExecuteResult*(
     if availableTools.len > 0: "Available tools: " & availableTools.join(", ") & "."
     else: "No external tools registered."
 
-  let (ragPrompt, ragIds, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt, runId)
+  let (vectorQuery, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt, runId)
   # Phase-scoped planning directive: injected into the planning request only.
   # Never persisted as a turnId=0 system entry (that would replace the host systemPrompt).
   let planDirective = "Create a concise numbered step-by-step plan to solve the user's goal. " &
@@ -1718,7 +1720,7 @@ proc runPlanAndExecuteResult*(
 
   let (built, auxiliaryUsage, _) = await prepareBudgetedInferenceContext(
     agent, runId, step = 0, toolsSchema = nil,
-    ragPrompt, ragIds, skillPrompt, skillNames, phaseInstruction = planDirective
+    vectorQuery, skillPrompt, skillNames, phaseInstruction = planDirective
   )
   runUsage += auxiliaryUsage
   if built.manifest.budgetFailureCode.len > 0:

@@ -409,7 +409,7 @@ proc enumerateAuthorizedCorpusFiles*(corpusDir: string): ControlledCorpusEnumRes
 
   proc walkSubdir(absDir: string, relPrefix: string) =
     var entries: seq[tuple[kind: PathComponent, name: string]] = @[]
-    for kind, name in walkDir(absDir, relative = true):
+    for kind, name in walkDir(absDir, relative = true, checkDir = true):
       entries.add((kind, name))
     entries.sort(proc(a, b: tuple[kind: PathComponent, name: string]): int = cmp(a.name, b.name))
 
@@ -440,7 +440,11 @@ proc enumerateAuthorizedCorpusFiles*(corpusDir: string): ControlledCorpusEnumRes
       of pcLinkToFile, pcLinkToDir:
         discard
 
-  walkSubdir(canonRoot, "")
+  try:
+    walkSubdir(canonRoot, "")
+  except OSError:
+    return ControlledCorpusEnumResult(code: "corpus_enumeration_failed", canonicalRoot: canonRoot,
+      reason: "Cannot enumerate the authorized corpus.")
   collected.sort()
   return ControlledCorpusEnumResult(
     ok: true,

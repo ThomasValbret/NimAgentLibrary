@@ -135,12 +135,13 @@ suite "Phase 3 Features: VectorMemory RAG, Skills, Streaming, Structured Output,
     check "native" in answer
     check ag.totalUsage.totalTokens == 40
 
-    # Verify both RAG context and Skill context were injected into the system message without duplicating base System
+    # Skills remain instructions and retrieved passages are presented as data.
     check prov.lastContext.len >= 2
     check prov.lastContext[0].role == Role.System
-    check "arch_doc" in prov.lastContext[0].content
+    check "arch_doc" notin prov.lastContext[0].content
+    check prov.lastContext.anyIt(it.role == Role.User and "arch_doc" in it.content and "native standalone binaries" in it.content)
     check "Always prefer pure enums." in prov.lastContext[0].content
-    check "finance_doc" notin prov.lastContext[0].content
+    check not prov.lastContext.anyIt("finance_doc" in it.content)
 
   test "runStream streams live chunks across multi-step tool loop":
     let reg = newToolRegistry()

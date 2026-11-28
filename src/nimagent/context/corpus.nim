@@ -32,6 +32,12 @@ type
     matchReason*: string
     matchedTerms*: seq[string]
 
+  CorpusSearchOutcome* = object
+    ## "ok" covers both matches and a completed search with no hits.
+    ## A read failure can leave partial results in sources.
+    code*: string
+    sources*: seq[DiscoveredSource]
+
 proc parseDocumentMetaHeaders*(rawContent: string): tuple[scope: string, dataSubject: string] =
   result = ("corpus", "")
   for ln in rawContent.replace("\r\n", "\n").split('\n'):
@@ -58,26 +64,27 @@ proc corpusSearchQuery*(question: string, topic: string = "", exactPaths: seq[st
     limit: max(1, limit)
   )
 
-proc discoverCorpusSourcesByDirectSearch*(
+proc searchCorpusSources*(
   corpusDir: string,
   question: string,
   topic: string = "",
   allowedScopes: seq[string],
   forbiddenDataSubjects: seq[string] = @[],
   limit: int = 6
-): seq[DiscoveredSource] =
+): CorpusSearchOutcome =
   ## Rank files in the authorized corpus and return up to `max(1, limit)` matches.
   ## Scores each in-scope document with the same identifier + lexical signals as store search,
   ## without requiring prior indexing. Out-of-scope / forbidden subjects are skipped entirely.
-  result = @[]
   let enumRes = enumerateAuthorizedCorpusFiles(corpusDir)
   if not enumRes.ok:
-    return
+    return CorpusSearchOutcome(code: enumRes.code)
+  result.code = "ok"
   let query = corpusSearchQuery(question, topic, exactPaths = @[], limit = limit)
   var scored: seq[DiscoveredSource] = @[]
   for rel in enumRes.relativeFiles:
     let authRead = readAuthorizedCorpusFile(corpusDir, rel)
     if not authRead.ok:
+      if result.code == "ok": result.code = authRead.code
       continue
     let raw = authRead.content
     let hdr = parseDocumentMetaHeaders(raw)
@@ -117,7 +124,13 @@ proc discoverCorpusSourcesByDirectSearch*(
   let cap = max(1, limit)
   for i, s in scored:
     if i >= cap: break
-    result.add(s)
+    result.sources.add(s)
+
+proc discoverCorpusSourcesByDirectSearch*(corpusDir, question: string, topic = "",
+    allowedScopes: seq[string], forbiddenDataSubjects: seq[string] = @[],
+    limit = 6): seq[DiscoveredSource] =
+  ## Historical projection. Use searchCorpusSources to distinguish a failed scan.
+  searchCorpusSources(corpusDir, question, topic, allowedScopes, forbiddenDataSubjects, limit).sources
 
 proc ensureCorpusSourcesIndexed*(
   store: ContextFragmentStore,
