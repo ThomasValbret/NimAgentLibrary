@@ -8,7 +8,7 @@
 | `maxContextTokens` | Zero requests automatic adapter sizing. Positive values limit the context. A locally known adapter window further bounds input assembly and explicit compaction. An adapter-reported or estimated window can differ from actual server configuration. For a server with no reliably known window, supply its confirmed capacity. Estimates include indispensable instructions, tools and output reserve; optional data can be omitted. |
 | Output and compaction | Provider generation options constrain output; compaction has its own threshold, reserved output and maximum summary input. An additional compaction inference consumes an inference reservation. Those settings serve technical admission; they are not prices. |
 | Spend | No default currency, monetary ledger or price lookup. Token usage, when returned, remains available whether or not the host attaches usage/cost observation. Missing counters remain unknown. The optional usage-cost receiver does not enforce a spend ceiling. |
-| Time and cancellation | The standard HTTP timeout applies per attempt, and retries and backoff can extend an inference. A host can request cooperative cancellation; there is no mandatory whole-run deadline. Chronos has separate documented transport limits. |
+| Time and cancellation | The standard HTTP timeout applies per attempt, and retries and backoff can extend an inference. A host can request cooperative cancellation; there is no mandatory whole-run deadline. This release rejects `-d:useChronos` at compile time. |
 
 ## Optional spend ceiling
 
@@ -25,3 +25,9 @@ Reopening a session restores retained messages, actions, ledgers and journal. A 
 The session-scoped artifact reader appears in the effective tool schema after an artifact exists. The shared registry stays unchanged. This changes the wire schema even when the system message is identical. The existing setting `autoArtifactRead = false` disables automatic exposure; the host then chooses how an artifact is read. Stable exposure before authorization would change the visible action space. No provider cache hit rate is inferred. [Context and cache limits](local_agent_modules.md)
 
 Optional contracts and consumers are listed in the [SDK capability map](sdk_capabilities.md). Behavior binding and experience mechanisms are qualified for their documented fixture paths. Mandates enforce host checks at the effect boundary. None of these contracts promises autonomous progress on arbitrary input.
+
+## Concurrent agents
+
+Each default construction owns its session, journal, tools and ledgers. Distinct agents may run concurrently on one event loop. When sharing an adapter, use its per-request options overload and keep its configuration fixed during overlapping requests. An explicitly shared adapter POST registry acts as a common parent: both session registries charge it before transport. Reservation admission is locked. Host callbacks, sinks and stores have their own contracts. An injected session has a single-run lock. Opening two independent writers on the same durable store is not a substitute for sharing that session. This qualification covers asynchronous overlap on one thread.
+
+The historical raw-provider capture hook and its run/session correlation are thread-local. Install it only for a serialized capture scope. Overlapping runs on the same thread must leave raw capture disabled to avoid ambiguous attribution. Agent journals and explicitly attached per-agent observers provide run-scoped records.

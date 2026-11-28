@@ -5,7 +5,7 @@ description   = "A lightweight Nim SDK for building small, inspectable AI agents
 license       = "Proprietary"
 srcDir        = "src"
 
-# Dependencies (pure stdlib by default; jsony & chronos optional via -d:useJsony / -d:useChronos)
+# Dependencies (pure stdlib by default; jsony optional via -d:useJsony; useChronos currently excluded)
 requires "nim >= 2.4.0"
 
 task test, "Run all unit and integration tests":

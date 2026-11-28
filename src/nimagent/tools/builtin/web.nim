@@ -4,68 +4,27 @@
 
 import ../../utils/async_compat
 import ../../utils/json_compat
-import ../../utils/http_compat
+import ../../runtime/errors
+import ../../core/features
 import ../registry
 import ../permissions
-import std/[uri, strutils]
+import ./web_address
+import std/[uri, strutils, monotimes, times]
+when defined(linux) and not NimAgentNoNetwork: import ./web_transfer
 
-type WebResolver* = proc(host: string): seq[string] {.closure, gcsafe.}
+export web_address
 
-proc publicIPv4(host: string): bool =
-  let parts = host.split('.')
-  if parts.len != 4: return false
-  var ip: array[4, int]
-  for i, part in parts:
-    if part.len notin 1..3 or not part.allCharsInSet(Digits): return false
-    ip[i] = parseInt(part)
-    if ip[i] > 255 or $ip[i] != part: return false
-  let a = ip[0]
-  let b = ip[1]
-  let c = ip[2]
-  # Conservative unicast subset. Exclude special-purpose, shared, test and
-  # transition space as well as loopback, link-local and private networks.
-  result = a notin [0, 10, 127] and a < 224 and
-    not (a == 100 and b in 64..127) and not (a == 169 and b == 254) and
-    not (a == 172 and b in 16..31) and not (a == 192 and
-      (b == 168 or (b == 0 and c in [0, 2]) or (b == 88 and c == 99))) and
-    not (a == 198 and (b in [18, 19] or (b == 51 and c == 100))) and
-    not (a == 203 and b == 0 and c == 113)
+type WebFetchError* = object of CatchableError
+  code*: string
+  httpStatus*: int
 
-proc dnsName(host: string): bool =
-  if host.len > 253 or '.' notin host: return false
-  let labels = host.split('.')
-  if not labels[^1].allCharsInSet(Letters): return false
-  for label in labels:
-    if label.len notin 1..63 or not label.allCharsInSet(Letters + Digits + {'-'}) or
-        label[0] == '-' or label[^1] == '-': return false
-  not (host.endsWith(".localhost") or host.endsWith(".local") or host.endsWith(".internal"))
-
-proc isPrivateOrBlockedHost*(rawHost: string): bool =
-  ## Lexical screen only. DNS candidates still require destination pinning.
-  let host = rawHost.toLowerAscii()
-  not publicIPv4(host) and not dnsName(host)
-
-proc publicFetchTarget*(input: Uri, resolve: WebResolver): Uri =
-  ## Returns the exact numeric URL that may be passed to a redirect-disabled client.
-  let host = input.hostname.toLowerAscii()
-  if input.scheme notin ["http", "https"] or
-      (input.port.len > 0 and input.port != (if input.scheme == "http": "80" else: "443")):
-    raise newException(ValueError, "blocked scheme or port")
-  if input.username.len > 0 or input.password.len > 0 or isPrivateOrBlockedHost(host):
-    raise newException(ValueError, "blocked host or credentials")
-  result = input
-  if publicIPv4(host): return
-  if input.scheme == "https":
-    raise newException(ValueError, "blocked named HTTPS: transport cannot pin a peer while verifying the original TLS name")
-  let ips = resolve(host)
-  if ips.len == 0: raise newException(ValueError, "blocked empty DNS answer")
-  for ip in ips:
-    if not publicIPv4(ip): raise newException(ValueError, "blocked non-public DNS answer")
-  result.hostname = ips[0]
-
-when not defined(useChronos):
-  import std/nativesockets
-  proc systemIPv4(host: string): seq[string] = getHostByName(host).addrList
+proc reject(code: string, status = 0) {.noreturn.} =
+  var error = %*{"code": code}
+  if status != 0: error["httpStatus"] = %status
+  var exc = newException(WebFetchError, $(%*{"error": error}))
+  exc.code = code
+  exc.httpStatus = status
+  raise exc
 
 proc stripTagBlock(html: string, tagName: string): string =
   result = html
@@ -122,7 +81,9 @@ proc httpFetchTool*(
   maxBytes: int = 262_144,
   timeoutMs: int = 15_000,
   allowPrivateNetworks: bool = false,
-  resolver: WebResolver = nil
+  resolver: WebResolver = nil,
+  caFile: string = "",
+  cancellation: RunCancellation = nil
 ): Tool =
   ## Creates a safe HTTP/HTTPS GET tool with SSRF protection and size limits.
   let schema = %*{
@@ -140,45 +101,50 @@ proc httpFetchTool*(
     "required": ["url"]
   }
 
-  let capBytes = max(1024, maxBytes)
-  let reqTimeout = max(1000, timeoutMs)
-  let allowPrivate = allowPrivateNetworks
+  if maxBytes <= 0 or timeoutMs <= 0:
+    raise newException(ValueError, "HTTP fetch requires positive body and timeout limits")
 
   proc action(args: JsonNode): Future[string] {.async.} =
-    let rawUrl = args["url"].getStr().strip()
-    let extractTxt = if args.hasKey("extractText"): args["extractText"].getBool() else: true
-
+    when NimAgentNoNetwork: reject("network_disabled")
+    let deadline = getMonoTime() + initDuration(milliseconds = timeoutMs)
+    let raw = args{"url"}.getStr()
+    if raw.len == 0 or raw.contains({'\x00'..' ', '\x7f', '\\'}):
+      reject("invalid_url")
+    var url = parseUri(raw)
+    if url.scheme notin ["http", "https"]: reject("blocked_scheme")
+    if not raw.startsWith(url.scheme & "://") or url.hostname.len == 0 or
+        url.username.len != 0 or url.password.len != 0:
+      reject("blocked_authority")
+    url.anchor = ""
+    var port = if url.scheme == "https": 443 else: 80
+    var route = ""
     try:
-      if rawUrl.len == 0 or rawUrl.contains({'\x00'..' ', '\x7f', '\\'}):
-        return "Error: blocked malformed URL."
-      let parsed = parseUri(rawUrl)
-      if parsed.scheme notin ["http", "https"]:
-        return "Error: Only http:// and https:// URLs are allowed."
-      var target = parsed
-      var headers = @[("User-Agent", "nimagent/0.2")]
-      when defined(useChronos):
-        if not allowPrivate: return "Error: blocked public fetch: Chronos cannot disable redirects."
-        let client = newHttpCompatClient(headers)
-      else:
-        if not allowPrivate:
-          let lookup: WebResolver = if resolver != nil: resolver else: systemIPv4
-          target = publicFetchTarget(parsed, lookup)
-          headers.add(("Host", parsed.hostname))
-        let client = newHttpCompatClient(headers, followRedirects = false)
-      defer: client.close()
-      let resp = await client.get($target, timeoutMs = reqTimeout)
-      if not resp.is2xx:
-        return "Error: HTTP " & $resp.code
-
-      var body = resp.body
-      if body.len > capBytes:
-        body = body[0 ..< capBytes]
-
-      if extractTxt and ("<html" in body.toLowerAscii() or "<body" in body.toLowerAscii() or "<p>" in body.toLowerAscii()):
-        return extractReadableText(body)
+      if url.port.len > 0:
+        port = parseInt(url.port)
+        if port notin 1..65535 or $port != url.port: reject("blocked_port")
+      if not allowPrivateNetworks: validatePublicUrl(url)
+      if cancellation.cancellationRequested(): reject("cancelled")
+      if resolver != nil and not publicLiteral(url.hostname) and not allowPrivateNetworks:
+        let target = publicFetchTarget(url, resolver)
+        let numeric = if target.isIpv6: "[" & target.hostname & "]" else: target.hostname
+        route = url.hostname & ":" & $port & ":" & numeric
+    except WebFetchError as e: raise e
+    except CatchableError:
+      reject("blocked_destination")
+    when defined(linux) and not NimAgentNoNetwork:
+      let remaining = (deadline - getMonoTime()).inNanoseconds
+      if remaining <= 0: reject("timeout")
+      let reply = await fetchBounded(url, port, maxBytes, int((remaining + 999_999) div 1_000_000), allowPrivateNetworks,
+                                     route, caFile, cancellation)
+      if reply.error.len > 0: reject(reply.error, reply.status)
+      let body = reply.body
+      if args{"extractText"}.getBool(true):
+        let lower = body.toLowerAscii()
+        if "<html" in lower or "<body" in lower or "<p>" in lower:
+          return extractReadableText(body)
       return body
-    except CatchableError as e:
-      return "Error fetching URL: " & e.msg
+    else:
+      reject("transport_unavailable")
 
   Tool(
     name: "httpFetch",

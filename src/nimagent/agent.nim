@@ -238,7 +238,7 @@ type AgentOptions* = object
   offline*: bool
   config*: AgentConfig = defaultConfig()
   tools*: seq[Tool]
-  requireExplicitPermissions*: bool
+  requireExplicitPermissions*: bool = true ## Set false only for legacy tool metadata.
   hooks*: RuntimeHooks
   confirmationHandler*: ConfirmationCallback
   security*: bool = true
