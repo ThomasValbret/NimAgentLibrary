@@ -1,0 +1,17 @@
+{
+  "base": "972877826de87f1771858d940e46df8d86546b43",
+  "corpus": ["src/nimagent/memory/session.nim", "src/nimagent/context/passages.nim"],
+  "selection": "All column-one declarations in both modules, including overloads and undocumented routines.",
+  "fusion": {"constant": 60, "depth": 8, "topK": 3},
+  "development": [
+    ["Où le SDK empêche-t-il deux exécutions concurrentes de modifier la même session ?", "session.tryAcquireSessionRun"],
+    ["How do I reconstruct an entire conversation turn including replies from tools?", "session.computeTurns"],
+    ["Which operation fetches the original payload when only a shortened preview remains?", "session.getFullEntryContent"],
+    ["tryAcquireSessionRun", "session.tryAcquireSessionRun"]
+  ],
+  "heldOut": [
+    ["How do I split a transcript into user requests and their subsequent responses?", "session.computeTurns"],
+    ["Comment retrouver les identifiants en notation pointée au milieu d’une phrase ?", "passages.identifierSignals"],
+    ["Which function stores a precise key-value assertion for later use?", "session.setFact"]
+  ]
+}
