@@ -113,6 +113,14 @@ method validateConfiguration*(provider: LLMProvider) {.base.} =
   validateGenerationOptions(provider.options)
   if provider.resolvedModel().len > 0: validateModelId(provider.resolvedModel())
 
+method supportsProgressiveTransmission*(provider: LLMProvider): bool {.base.} =
+  ## Hosts must refuse progressive transmission before the first provider send when false.
+  true
+
+method progressiveRefusalReason*(provider: LLMProvider): string {.base.} =
+  ## Machine-readable reason when `supportsProgressiveTransmission` is false.
+  ""
+
 method generate*(
   provider: LLMProvider,
   messages: seq[Message],

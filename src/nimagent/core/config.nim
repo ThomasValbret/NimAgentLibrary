@@ -15,12 +15,20 @@ import ../context/compaction
 export backend, artifacts, compaction
 
 type
+  ContentTransmission* = enum
+    ctComplete     ## Deliver the full model turn before tool/result handling
+    ctProgressive  ## Optionally emit provisional text fragments during the turn
+
+  ResultForm* = enum
+    rfText         ## Free-form / tool-calling textual result
+    rfStructured   ## Schema-validated JSON / typed Nim result
+
   ExecutionMode* = enum
-    emReAct          ## Iterative Reason + Act tool-calling loop (default)
-    emDirect         ## Single-pass direct LLM inference without tool loop
-    emPlanAndExecute ## Two-phase: generate step-by-step plan, then execute via ReAct
-    emStructured     ## Schema-validated typed JSON output
-    emStream         ## Streaming SSE token-by-token ReAct execution
+    emReAct          ## Work organization: iterative Reason + Act (default)
+    emDirect         ## Work organization: single-pass inference without tool loop
+    emPlanAndExecute ## Work organization: plan phase, then ReAct execution
+    emStructured     ## Compatibility alias: ReAct + structured result form
+    emStream         ## Compatibility alias: ReAct + progressive transmission
 
   AgentConfig* = object
     maxSteps*: int = 10

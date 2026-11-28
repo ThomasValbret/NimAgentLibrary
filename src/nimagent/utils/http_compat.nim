@@ -11,9 +11,18 @@
 
 import ./async_compat
 import ./provider_send_registry
-import std/strutils
+import std/[strutils, monotimes, times]
 
 export provider_send_registry
+
+proc remainingTimeoutMs*(deadline: MonoTime, totalMs: int): int =
+  ## Milliseconds left until a wall-clock total deadline. 0 means already elapsed.
+  if totalMs <= 0:
+    return 0
+  let left = (deadline - getMonoTime()).inMilliseconds
+  if left <= 0: return 0
+  if left > high(int): return high(int)
+  int(left)
 
 type
   HttpCompatResponse* = object
@@ -171,15 +180,30 @@ when defined(useChronos):
   proc postSseStream*(client: HttpCompatClient, url: string, body: string,
                       onData: SseDataHandler,
                       headers: seq[(string, string)] = @[],
-                      timeoutMs: int = 120_000): Future[HttpCompatResponse] {.async.} =
-    let resp = await client.post(url, body, headers, timeoutMs)
-    if resp.is2xx:
-      var buf = ""
-      for payload in extractSseDataPayloads(buf, resp.body & "\n"):
-        if payload == "[DONE]":
-          break
-        await onData(payload)
-    return resp
+                      timeoutMs: int = 60_000,
+                      sendRegistry: ProviderSendRegistry = nil,
+                      sendId: string = ""): Future[HttpCompatResponse] {.async.} =
+    ## Chronos path: reservation is enforced before POST. Fragment delivery is
+    ## buffered after the full response (not incremental on the wire).
+    ## `timeoutMs` is accepted for API parity with the standard backend but is
+    ## not consumed by Chronos `send`/`getBodyBytes` — there is no wall-clock
+    ## deadline for the Chronos POST or buffered SSE body in this backend.
+    let attemptId = reserveSsePost(sendRegistry, sendId)
+    try:
+      let resp = await client.post(url, body, headers, timeoutMs)
+      noteProviderExchange(attemptId, body, resp.body, resp.code, ecoSent)
+      if resp.is2xx:
+        var buf = ""
+        for payload in extractSseDataPayloads(buf, resp.body & "\n"):
+          if payload == "[DONE]":
+            break
+          await onData(payload)
+      return resp
+    except ProviderSendExhaustedError:
+      raise
+    except CatchableError as e:
+      noteProviderExchange(attemptId, body, "", 0, ecoUnknown)
+      raise e
 
 else:
   import std/[httpclient, httpcore, asyncfutures]
@@ -187,17 +211,29 @@ else:
   type
     HttpCompatClient* = ref object
       client: AsyncHttpClient
+      maxRedirects: int
       defaultHeaders: seq[(string, string)]
 
   proc newHttpCompatClient*(defaultHeaders: seq[(string, string)] = @[], followRedirects = true): HttpCompatClient =
+    let redirects = if followRedirects: 5 else: 0
     HttpCompatClient(
-      client: newAsyncHttpClient(maxRedirects = (if followRedirects: 5 else: 0)),
+      client: newAsyncHttpClient(maxRedirects = redirects), maxRedirects: redirects,
       defaultHeaders: defaultHeaders
     )
 
   proc close*(client: HttpCompatClient) =
     if client != nil and client.client != nil:
       client.client.close()
+
+  proc transportForPosts(client: HttpCompatClient, registry: ProviderSendRegistry): HttpCompatClient =
+    # A redirect inside std/httpclient would send again below the reservation layer.
+    if registry != nil and client.maxRedirects > 0:
+      return newHttpCompatClient(client.defaultHeaders, followRedirects = false)
+    client
+
+  proc resetConnection(client: HttpCompatClient) =
+    client.client.close()
+    client.client = newAsyncHttpClient(maxRedirects = client.maxRedirects)
 
   proc buildMergedHttpHeaders(baseHeaders, extraHeaders: seq[(string, string)]): HttpHeaders =
     ## Builds a fresh per-request HttpHeaders table without mutating shared client state.
@@ -233,8 +269,7 @@ else:
     if timeoutMs > 0:
       let completed = await withTimeout(fut, timeoutMs)
       if not completed:
-        client.client.close()
-        client.client = newAsyncHttpClient()
+        client.resetConnection()
         raiseNetworkError("HTTP GET timed out after " & $timeoutMs & "ms: " & url)
     return await fut
 
@@ -246,64 +281,88 @@ else:
     if timeoutMs > 0:
       let completed = await withTimeout(fut, timeoutMs)
       if not completed:
-        client.client.close()
-        client.client = newAsyncHttpClient()
+        client.resetConnection()
         raiseNetworkError("HTTP POST timed out after " & $timeoutMs & "ms: " & url)
     return await fut
 
   proc postSseStream*(client: HttpCompatClient, url: string, body: string,
                       onData: SseDataHandler,
                       headers: seq[(string, string)] = @[],
-                      timeoutMs: int = 120_000): Future[HttpCompatResponse] {.async.} =
-    ## Sends an HTTP POST and reads Server-Sent Events (`data: ...`) incrementally
-    ## from `AsyncResponse.bodyStream` in real time.
+                      timeoutMs: int = 60_000,
+                      sendRegistry: ProviderSendRegistry = nil,
+                      sendId: string = ""): Future[HttpCompatResponse] {.async.} =
+    ## Sends an HTTP POST and reads Server-Sent Events (`data: ...`) incrementally.
+    ## `timeoutMs` is the total wall-clock budget for connect + body (including error
+    ## bodies). Each read also uses the remaining budget as an inactivity ceiling.
+    ## Reserves the POST before connect.
+    let attemptId = reserveSsePost(sendRegistry, sendId)
+    let transport = client.transportForPosts(sendRegistry)
+    defer:
+      if transport != client: transport.close()
     var sseHeaders = headers
     sseHeaders.add(("Accept", "text/event-stream"))
-    let reqHeaders = buildMergedHttpHeaders(client.defaultHeaders, sseHeaders)
-
-    let reqFut = client.client.request(url, httpMethod = HttpPost, body = body, headers = reqHeaders)
-    if timeoutMs > 0:
-      let connected = await withTimeout(reqFut, timeoutMs)
-      if not connected:
-        client.client.close()
-        client.client = newAsyncHttpClient()
-        raiseNetworkError("SSE stream connection timed out after " & $timeoutMs & "ms: " & url)
-
-    let response = await reqFut
-    let statusCode = int(response.code)
-    if not response.code.is2xx:
-      let errBody = await response.body
-      return HttpCompatResponse(code: statusCode, body: errBody, is2xx: false)
-
-    var lineBuffer = ""
-    var fullRawBody = ""
-    while true:
-      let readFut = response.bodyStream.read()
+    let reqHeaders = buildMergedHttpHeaders(transport.defaultHeaders, sseHeaders)
+    let deadline = if timeoutMs > 0: getMonoTime() + initDuration(milliseconds = timeoutMs)
+                   else: MonoTime()
+    try:
+      let reqFut = transport.client.request(url, httpMethod = HttpPost, body = body, headers = reqHeaders)
       if timeoutMs > 0:
-        let ok = await withTimeout(readFut, timeoutMs)
-        if not ok:
-          client.client.close()
-          client.client = newAsyncHttpClient()
-          raiseNetworkError("SSE stream read timed out after " & $timeoutMs & "ms: " & url)
-      let (hasData, chunk) = await readFut
-      if not hasData:
-        break
-      fullRawBody.add(chunk)
-      let payloads = extractSseDataPayloads(lineBuffer, chunk)
-      for payload in payloads:
-        if payload == "[DONE]":
-          return HttpCompatResponse(code: statusCode, body: fullRawBody, is2xx: true)
-        if onData != nil:
-          await onData(payload)
+        let connected = await withTimeout(reqFut, remainingTimeoutMs(deadline, timeoutMs))
+        if not connected:
+          transport.resetConnection()
+          raiseNetworkError("SSE stream connection timed out after " & $timeoutMs & "ms: " & url)
 
-    # Flush any trailing data line without trailing newline
-    if lineBuffer.strip().len > 0:
-      let trailing = extractSseDataPayloads(lineBuffer, "\n")
-      for payload in trailing:
-        if payload != "[DONE]" and onData != nil:
-          await onData(payload)
+      let response = await reqFut
+      let statusCode = int(response.code)
+      if not response.code.is2xx:
+        let errFut = response.body
+        if timeoutMs > 0:
+          let left = remainingTimeoutMs(deadline, timeoutMs)
+          if left <= 0 or not await withTimeout(errFut, left):
+            transport.resetConnection()
+            raiseNetworkError("SSE error body timed out after " & $timeoutMs & "ms: " & url)
+        let errBody = await errFut
+        noteProviderExchange(attemptId, body, errBody, statusCode, ecoSent)
+        return HttpCompatResponse(code: statusCode, body: errBody, is2xx: false)
 
-    return HttpCompatResponse(code: statusCode, body: fullRawBody, is2xx: true)
+      var lineBuffer = ""
+      var fullRawBody = ""
+      while true:
+        if timeoutMs > 0 and remainingTimeoutMs(deadline, timeoutMs) <= 0:
+          transport.resetConnection()
+          raiseNetworkError("SSE stream total timed out after " & $timeoutMs & "ms: " & url)
+        let readFut = response.bodyStream.read()
+        if timeoutMs > 0:
+          let left = remainingTimeoutMs(deadline, timeoutMs)
+          let ok = await withTimeout(readFut, left)
+          if not ok:
+            transport.resetConnection()
+            raiseNetworkError("SSE stream read timed out after " & $timeoutMs & "ms: " & url)
+        let (hasData, chunk) = await readFut
+        if not hasData:
+          break
+        fullRawBody.add(chunk)
+        let payloads = extractSseDataPayloads(lineBuffer, chunk)
+        for payload in payloads:
+          if payload == "[DONE]":
+            noteProviderExchange(attemptId, body, fullRawBody, statusCode, ecoSent)
+            return HttpCompatResponse(code: statusCode, body: fullRawBody, is2xx: true)
+          if onData != nil:
+            await onData(payload)
+
+      if lineBuffer.strip().len > 0:
+        let trailing = extractSseDataPayloads(lineBuffer, "\n")
+        for payload in trailing:
+          if payload != "[DONE]" and onData != nil:
+            await onData(payload)
+
+      noteProviderExchange(attemptId, body, fullRawBody, statusCode, ecoSent)
+      return HttpCompatResponse(code: statusCode, body: fullRawBody, is2xx: true)
+    except ProviderSendExhaustedError:
+      raise
+    except CatchableError as e:
+      noteProviderExchange(attemptId, body, "", 0, ecoUnknown)
+      raise e
 
 # =============================================================================
 # JSON & Retry Helpers
@@ -336,6 +395,12 @@ proc postWithRetry*(
   ## When `sendRegistry` is set, every real POST consumes a durable reservation:
   ## attempt 0 uses `sendId`; subsequent retries use `sendId#rN` and stop without
   ## posting when the shared ceiling is exhausted (reservation from prior attempts kept).
+  when defined(useChronos):
+    let transport = client
+  else:
+    let transport = client.transportForPosts(sendRegistry)
+    defer:
+      if transport != client: transport.close()
   let attempts = max(1, maxRetries + 1)
   var lastException: ref CatchableError = nil
   var lastResp: HttpCompatResponse
@@ -355,14 +420,12 @@ proc postWithRetry*(
       if reserved == psrExhausted or reserved == psrAlreadyReserved:
         # Refused before POST — do not record a sent exchange.
         noteProviderExchange(attemptId, body, "", 0, ecoNotSent)
-        if haveResp:
-          return lastResp
         var err = newException(ProviderSendExhaustedError,
           "HTTP POST ceiling reached (maxProviderPosts or explicit provider budget), or attempt already reserved; no new request was sent.")
         err.sendId = attemptId
         raise err
     try:
-      let resp = await client.post(url, body, headers, timeoutMs)
+      let resp = await transport.post(url, body, headers, timeoutMs)
       noteProviderExchange(attemptId, body, resp.body, resp.code, ecoSent)
       lastResp = resp
       haveResp = true

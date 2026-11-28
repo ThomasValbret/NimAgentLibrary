@@ -7,6 +7,7 @@ import ../utils/http_compat
 import ./base
 import ../messages
 import ../core/config
+import ../core/run_result
 when NimAgentWithUsageCosts:
   import ../runtime/usage_costs
 import std/[strformat, strutils, options, sha1]
@@ -373,6 +374,16 @@ method resolvedModel*(provider: OpenAIProvider): string =
 method providerKind*(provider: OpenAIProvider): string =
   "OpenAICompatible"
 
+method supportsProgressiveTransmission*(provider: OpenAIProvider): bool =
+  ## Accounted Chat Completions cover non-streaming POSTs only.
+  provider.chatAccounting == nil
+
+method progressiveRefusalReason*(provider: OpenAIProvider): string =
+  if provider.chatAccounting != nil:
+    "openai_chat_accounting_non_streaming"
+  else:
+    ""
+
 method generate*(
   provider: OpenAIProvider,
   messages: seq[Message],
@@ -496,15 +507,6 @@ method generateStream*(
       await onChunk(textDelta)
 
   let streamRegistry = if opts.sendRegistry != nil: opts.sendRegistry else: provider.sendRegistry
-  if streamRegistry != nil:
-    let streamSendId = newProviderSendId("oai_sse")
-    let reserved = tryReservePost(streamRegistry, streamSendId)
-    if reserved != psrReservedNew:
-      var err = newException(ProviderSendExhaustedError,
-        "Provider send registry refused SSE POST (" & $reserved & ").")
-      err.sendId = streamSendId
-      raise err
-
   let promptNode =
     if body.hasKey("messages"): body["messages"]
     else: newJNull()
@@ -515,7 +517,9 @@ method generateStream*(
       $body,
       onData = handleEvent,
       headers = headers,
-      timeoutMs = max(opts.timeoutMs, 120_000)
+      timeoutMs = opts.timeoutMs,
+      sendRegistry = streamRegistry,
+      sendId = newProviderSendId("oai_sse")
     )
 
     if not response.is2xx:
@@ -532,12 +536,36 @@ method generateStream*(
       recorded = true
       raise newException(ValueError, fmt"Streaming API Error: HTTP {response.code} - {response.body}")
 
+    # Transport EOF is not an OpenAI turn completion. Missing finish_reason means
+    # the progressive turn is incomplete — callers must not execute tool calls.
+    if not isOpenAiStreamTurnComplete(accFinishReason):
+      emitOpenAIUsageCostAttempt(
+        provider,
+        opts = opts,
+        status = "error",
+        usage = accUsage,
+        providerRequestId = "",
+        effectiveModel = provider.model,
+        prompt = promptNode,
+        response = %*{"error": "incomplete_stream", "finish_reason": accFinishReason}
+      )
+      recorded = true
+      return Message(
+        role: Role.Assistant,
+        content: accContent,
+        toolCalls: accTools,
+        usage: accUsage,
+        finishReason: "",
+        protocol: "openai_sse_incomplete"
+      )
+
     let msg = Message(
       role: Role.Assistant,
       content: accContent,
       toolCalls: accTools,
       usage: accUsage,
-      finishReason: accFinishReason
+      finishReason: accFinishReason,
+      protocol: "openai_chat_completions_sse"
     )
     emitOpenAIUsageCostAttempt(
       provider,

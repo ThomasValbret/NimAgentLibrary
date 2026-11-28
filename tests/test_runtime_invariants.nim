@@ -49,6 +49,39 @@ proc silentConfig(): AgentConfig =
   result.enableTracing = false
   result.autoSaveMemory = false
 
+when not defined(useChronos):
+  suite "Standard HTTP transport reservations":
+    test "one reserved POST cannot follow a redirect in JSON or SSE":
+      let server = newAsyncHttpServer()
+      server.listen(Port(0), "127.0.0.1")
+      defer: server.close()
+      let url = "http://127.0.0.1:" & $server.getPort().int
+      var original, forwarded: int
+      proc handle(req: Request) {.async, gcsafe.} =
+        if req.url.path == "/forwarded":
+          inc forwarded
+          await req.respond(Http400, "unexpected redirect")
+        else:
+          inc original
+          await req.respond(Http307, "use the canonical endpoint",
+            newHttpHeaders([("Location", "/forwarded")]))
+      proc accept() {.async.} =
+        while true: await server.acceptRequest(handle)
+      let serving = accept()
+      for progressive in [false, true]:
+        let agent = newAgent(provider = newOpenAIProvider(apiKey = "fixture", baseUrl = url),
+          config = silentConfig(), executionMode = emDirect)
+        agent.config.maxProviderPosts = 1
+        agent.provider.options.maxRetries = 0
+        let cb = if progressive: (proc(s: string): Future[void] {.async.} = discard) else: nil
+        let r = agent.runSync("check endpoint", onChunk = cb)
+        check r.status == rsFailed and r.code == RunCodeProviderError
+        check "HTTP 307" in r.message
+        check reservedCount(agent.session.providerPosts) == 1
+      check original == 2
+      check forwarded == 0
+      discard serving
+
 when NimAgentWithGemini:
   suite "Gemini uses the common tool-turn boundary":
     test "a truncated native call stays partial in both JSON and SSE":

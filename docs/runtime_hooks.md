@@ -2,6 +2,11 @@
 
 Runtime hooks let you observe, audit, or gate every phase of the ReAct lifecycle without modifying the core agent loop.
 
+For **presentation observers** that must not change work organization or repeat
+effects, prefer `agent.observe` (best-effort `JournalListener`). See
+[runtime_composition.md](runtime_composition.md). Hooks remain the place to
+**gate** inference or tool calls.
+
 ## Available extension points
 
 | Hook | Runs before/after | Can stop execution? |

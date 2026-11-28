@@ -251,7 +251,8 @@ proc composeSystemInstructionBlock*(
   session: Session,
   ragContext: string = "",
   skillsContext: string = "",
-  omittedTurnIds: seq[int] = @[]
+  omittedTurnIds: seq[int] = @[],
+  phaseInstruction = ""
 ): string =
   var baseSys =
     if session != nil and session.entries.len > 0 and
@@ -294,6 +295,8 @@ proc composeSystemInstructionBlock*(
   if extra.strip().len > 0:
     parts.add(extra.strip())
 
+  if phaseInstruction.len > 0:
+    parts.add(phaseInstruction)
   return parts.join("\n\n")
 
 proc estimateFixedContextOverhead*(
@@ -301,9 +304,10 @@ proc estimateFixedContextOverhead*(
   provider: LLMProvider,
   toolsSchema: JsonNode = nil,
   ragContext: string = "",
-  skillsContext: string = ""
+  skillsContext: string = "",
+  phaseInstruction = ""
 ): tuple[totalFixedTokens: int, toolsTokens: int] =
-  let sysText = composeSystemInstructionBlock(session, ragContext, skillsContext)
+  let sysText = composeSystemInstructionBlock(session, ragContext, skillsContext, phaseInstruction = phaseInstruction)
   let sysTokens = if sysText.len > 0: 4 + estimateTextTokens(provider, sysText) else: 0
   let tTokens = if toolsSchema != nil: estimateTextTokens(provider, $toolsSchema) else: 0
   return (sysTokens + tTokens, tTokens)
@@ -324,7 +328,8 @@ proc buildContextView*(
   compactionTriggered: bool = false,
   compactionFallbackUsed: bool = false,
   persistManifest: bool = true,
-  completedTurnLimit: int = -1
+  completedTurnLimit: int = -1,
+  phaseInstruction = ""
 ): BuiltContext =
   ## Constructs the exact `seq[Message]` sent to the model under budget along with its `ContextManifest`.
   ## Guarantees:
@@ -339,7 +344,7 @@ proc buildContextView*(
   let usableBudget = computeUsableInputBudget(provider, effMax, cfg)
 
   let (baseFixedTokens, toolsTokens) = estimateFixedContextOverhead(
-    session, provider, toolsSchema, ragContext, skillsContext
+    session, provider, toolsSchema, ragContext, skillsContext, phaseInstruction
   )
 
   let coveredSet = if session != nil: session.coveredMessageIdSet() else: initHashSet[string]()
@@ -406,12 +411,22 @@ proc buildContextView*(
     session,
     ragContext = ragContext,
     skillsContext = skillsContext,
-    omittedTurnIds = omittedReversed
+    omittedTurnIds = omittedReversed,
+    phaseInstruction = phaseInstruction
   )
 
   var outMsgs: seq[Message] = @[]
   if budgetFailure.len == 0 and finalSysBlock.len > 0:
-    outMsgs.add(systemMsg(finalSysBlock))
+    # The optional omission notice can itself exceed the remaining window.
+    let withNotice = systemMsg(finalSysBlock)
+    if omittedReversed.len > 0 and runningTokens - baseFixedTokens + toolsTokens +
+        estimateMessageTokens(provider, withNotice, cfg.imageTokenEstimate) > usableBudget:
+      let required = composeSystemInstructionBlock(session, ragContext, skillsContext,
+        phaseInstruction = phaseInstruction)
+      if required.len > 0:
+        outMsgs.add(systemMsg(required))
+    else:
+      outMsgs.add(withNotice)
 
   var selectedMsgIds: seq[string] = @[]
   var selectedTurnIds: seq[int] = @[]

@@ -139,3 +139,12 @@ proc raiseIfNotReservable*(reg: ProviderSendRegistry, sendId: string) =
       "Provider send registry exhausted (maxPosts=" & $reg.maxPosts & ").")
     err.sendId = sendId
     raise err
+
+proc reserveSsePost*(reg: ProviderSendRegistry, sendId: string): string =
+  ## Reserves one SSE POST before any bytes leave the process. Returns the id used.
+  ## A nil registry leaves streaming uncapped (same contract as JSON `postWithRetry`).
+  if reg == nil:
+    return sendId
+  let id = if sendId.strip().len > 0: sendId.strip() else: newProviderSendId("sse")
+  raiseIfNotReservable(reg, id)
+  id

@@ -281,12 +281,13 @@ suite "Exchange capture vs transport + console projection":
     let serveFut = serveLoop()
     let client = newHttpCompatClient()
     let reg1 = newProviderSendRegistry(maxPosts = 1)
-    discard waitFor client.postWithRetry(
-      "http://127.0.0.1:" & $portNum & "/v1",
-      """{"m":2}""",
-      timeoutMs = 2000, maxRetries = 3, baseBackoffMs = 5,
-      sendRegistry = reg1, sendId = "one_only"
-    )
+    expect ProviderSendExhaustedError:
+      discard waitFor client.postWithRetry(
+        "http://127.0.0.1:" & $portNum & "/v1",
+        """{"m":2}""",
+        timeoutMs = 2000, maxRetries = 3, baseBackoffMs = 5,
+        sendRegistry = reg1, sendId = "one_only"
+      )
     client.close()
     srv.close()
     discard serveFut

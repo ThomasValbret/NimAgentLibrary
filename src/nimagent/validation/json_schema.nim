@@ -38,6 +38,9 @@ proc validateType*(value: JsonNode, expectedType: string, path: string): seq[str
 
 proc validateEnumConstraint(value: JsonNode, schema: JsonNode, path: string): seq[string] =
   result = @[]
+  # Enum membership is authoritative, including for null: Option[enum] schemas must
+  # list null in `enum` when null is allowed. Explicit schemas that omit null from
+  # enum while advertising a null type still reject null here.
   if schema.hasKey("enum") and schema["enum"].kind == JArray:
     var matched = false
     for allowed in schema["enum"].items:
@@ -226,6 +229,16 @@ proc schemaForType*[T](): JsonNode =
     if innerSchema.hasKey("type") and innerSchema["type"].kind == JString:
       var copySchema = copy(innerSchema)
       copySchema["type"] = %*[innerSchema["type"].getStr(), "null"]
+      # JSON Schema enum validation does not treat type:null as an enum exemption.
+      # Option[enum] must include null in the enum list so null is actually valid.
+      if copySchema.hasKey("enum") and copySchema["enum"].kind == JArray:
+        var hasNull = false
+        for item in copySchema["enum"].items:
+          if item.kind == JNull:
+            hasNull = true
+            break
+        if not hasNull:
+          copySchema["enum"].add(newJNull())
       copySchema
     else:
       innerSchema
@@ -253,4 +266,36 @@ proc schemaForType*[T](): JsonNode =
       "additionalProperties": false
     }
   else:
-    %*{"type": "string"}
+    ## Explicit unsupported marker — never silently coerce to string.
+    %*{
+      "type": "string",
+      "x-nimagent-unsupported": true,
+      "description": "unsupported Nim type for schemaForType"
+    }
+
+proc schemaIsUnsupported*(schema: JsonNode): bool =
+  ## True when this node or any nested schema carries the unsupported marker.
+  if schema == nil or schema.kind != JObject:
+    return false
+  if schema{"x-nimagent-unsupported"}.getBool(false):
+    return true
+  if schema.hasKey("items") and schemaIsUnsupported(schema["items"]):
+    return true
+  if schema.hasKey("properties") and schema["properties"].kind == JObject:
+    for _, child in schema["properties"].pairs:
+      if schemaIsUnsupported(child):
+        return true
+  if schema.hasKey("additionalProperties") and schema["additionalProperties"].kind == JObject:
+    if schemaIsUnsupported(schema["additionalProperties"]):
+      return true
+  for key in ["anyOf", "oneOf", "allOf"]:
+    if schema.hasKey(key) and schema[key].kind == JArray:
+      for child in schema[key].items:
+        if schemaIsUnsupported(child):
+          return true
+  false
+
+proc raiseIfUnsupportedSchema*(schema: JsonNode) =
+  if schemaIsUnsupported(schema):
+    raise newException(ValueError,
+      "schemaForType does not support this Nim type; use a scalar, enum, Option, seq, object or JsonNode")

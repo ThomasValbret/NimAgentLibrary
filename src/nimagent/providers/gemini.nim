@@ -279,23 +279,39 @@ method generateStream*(
     for tc in partial.toolCalls:
       accTools.add(tc)
 
+  let streamRegistry = if opts.sendRegistry != nil: opts.sendRegistry else: provider.sendRegistry
   let response = await client.postSseStream(
     apiUrl,
     $body,
     onData = handleEvent,
     headers = provider.geminiHeaders(),
-    timeoutMs = max(opts.timeoutMs, 120_000)
+    timeoutMs = opts.timeoutMs,
+    sendRegistry = streamRegistry,
+    sendId = newProviderSendId("gem_sse")
   )
 
   if not response.is2xx:
     raise newException(ValueError, fmt"Gemini Streaming Error: HTTP {response.code} - {response.body}")
+
+  # Transport EOF is not a Gemini candidate completion. A missing finishReason
+  # after a 2xx SSE body means the progressive turn is incomplete.
+  if finishReason.strip().len == 0:
+    return Message(
+      role: Role.Assistant,
+      content: accContent,
+      toolCalls: accTools,
+      usage: accUsage,
+      finishReason: "",
+      protocol: "gemini_sse_incomplete"
+    )
 
   return Message(
     role: Role.Assistant,
     content: accContent,
     toolCalls: accTools,
     usage: accUsage,
-    finishReason: finishReason
+    finishReason: finishReason,
+    protocol: "gemini.generateContent"
   )
 
 method generateStream*(

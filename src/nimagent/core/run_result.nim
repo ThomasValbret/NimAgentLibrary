@@ -141,6 +141,32 @@ proc failedRun*(
 proc isTruncatedFinishReason*(finishReason: string): bool =
   finishReason.strip().toLowerAscii() in ["length", "max_tokens", "model_context_window_exceeded"]
 
+proc isOpenAiStreamTurnComplete*(finishReason: string): bool =
+  ## OpenAI Chat Completions SSE: a progressive turn is complete only when a
+  ## non-empty finish_reason was observed (including tool_calls / stop).
+  ## Transport EOF alone is not sufficient to authorize tool effects.
+  finishReason.strip().len > 0
+
+proc isProgressiveProtocolIncomplete*(protocol: string): bool =
+  ## Adapter-authored incomplete markers. Prefer these over provider-name prefixes.
+  case protocol.strip()
+  of "openai_sse_incomplete", "anthropic_sse_incomplete", "gemini_sse_incomplete":
+    true
+  else:
+    false
+
+proc isIncompleteProgressiveTurn*(response: Message, streaming: bool): bool =
+  ## Transport EOF is not a completed protocol turn. Adapters must mark incompleteness;
+  ## the runtime withholds effects and definitive success when streaming and incomplete.
+  if not streaming:
+    return false
+  if isProgressiveProtocolIncomplete(response.protocol):
+    return true
+  false
+
+const RunCodeIncompleteStream* = "incomplete_stream"
+const RunCodeStreamUnsupported* = "stream_unsupported"
+
 proc runResultToLegacyString*(r: RunResult): string =
   ## Historical string adapters: success/partial text, empty blocked, Error:/limit prefixes.
   case r.status
