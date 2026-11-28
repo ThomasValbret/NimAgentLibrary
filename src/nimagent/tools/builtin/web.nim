@@ -9,46 +9,63 @@ import ../registry
 import ../permissions
 import std/[uri, strutils]
 
+type WebResolver* = proc(host: string): seq[string] {.closure, gcsafe.}
+
+proc publicIPv4(host: string): bool =
+  let parts = host.split('.')
+  if parts.len != 4: return false
+  var ip: array[4, int]
+  for i, part in parts:
+    if part.len notin 1..3 or not part.allCharsInSet(Digits): return false
+    ip[i] = parseInt(part)
+    if ip[i] > 255 or $ip[i] != part: return false
+  let a = ip[0]
+  let b = ip[1]
+  let c = ip[2]
+  # Conservative unicast subset. Exclude special-purpose, shared, test and
+  # transition space as well as loopback, link-local and private networks.
+  result = a notin [0, 10, 127] and a < 224 and
+    not (a == 100 and b in 64..127) and not (a == 169 and b == 254) and
+    not (a == 172 and b in 16..31) and not (a == 192 and
+      (b == 168 or (b == 0 and c in [0, 2]) or (b == 88 and c == 99))) and
+    not (a == 198 and (b in [18, 19] or (b == 51 and c == 100))) and
+    not (a == 203 and b == 0 and c == 113)
+
+proc dnsName(host: string): bool =
+  if host.len > 253 or '.' notin host: return false
+  let labels = host.split('.')
+  if not labels[^1].allCharsInSet(Letters): return false
+  for label in labels:
+    if label.len notin 1..63 or not label.allCharsInSet(Letters + Digits + {'-'}) or
+        label[0] == '-' or label[^1] == '-': return false
+  not (host.endsWith(".localhost") or host.endsWith(".local") or host.endsWith(".internal"))
+
 proc isPrivateOrBlockedHost*(rawHost: string): bool =
-  ## Returns true if `rawHost` targets localhost, loopback, link-local metadata, or RFC1918 private IPs.
-  let host = rawHost.strip().toLowerAscii().strip(chars = {'[', ']'})
-  if host.len == 0:
-    return true
-  if host in ["localhost", "0.0.0.0", "::1", "0:0:0:0:0:0:0:1", "metadata.google.internal"]:
-    return true
-  if host.endsWith(".localhost") or host.endsWith(".local") or host.endsWith(".internal"):
-    return true
+  ## Lexical screen only. DNS candidates still require destination pinning.
+  let host = rawHost.toLowerAscii()
+  not publicIPv4(host) and not dnsName(host)
 
-  let octets = host.split('.')
-  if octets.len == 4:
-    var nums: array[4, int]
-    var allDigits = true
-    for i in 0 .. 3:
-      try:
-        nums[i] = parseInt(octets[i])
-        if nums[i] < 0 or nums[i] > 255:
-          allDigits = false
-          break
-      except ValueError:
-        allDigits = false
-        break
+proc publicFetchTarget*(input: Uri, resolve: WebResolver): Uri =
+  ## Returns the exact numeric URL that may be passed to a redirect-disabled client.
+  let host = input.hostname.toLowerAscii()
+  if input.scheme notin ["http", "https"] or
+      (input.port.len > 0 and input.port != (if input.scheme == "http": "80" else: "443")):
+    raise newException(ValueError, "blocked scheme or port")
+  if input.username.len > 0 or input.password.len > 0 or isPrivateOrBlockedHost(host):
+    raise newException(ValueError, "blocked host or credentials")
+  result = input
+  if publicIPv4(host): return
+  if input.scheme == "https":
+    raise newException(ValueError, "blocked named HTTPS: transport cannot pin a peer while verifying the original TLS name")
+  let ips = resolve(host)
+  if ips.len == 0: raise newException(ValueError, "blocked empty DNS answer")
+  for ip in ips:
+    if not publicIPv4(ip): raise newException(ValueError, "blocked non-public DNS answer")
+  result.hostname = ips[0]
 
-    if allDigits:
-      if nums[0] in [0, 10, 127]:
-        return true
-      if nums[0] == 169 and nums[1] == 254:
-        return true
-      if nums[0] == 192 and nums[1] == 168:
-        return true
-      if nums[0] == 172 and nums[1] >= 16 and nums[1] <= 31:
-        return true
-      if nums[0] == 100 and nums[1] >= 64 and nums[1] <= 127:
-        return true
-
-  if host.startsWith("fc") or host.startsWith("fd") or host.startsWith("fe80:"):
-    return true
-
-  return false
+when not defined(useChronos):
+  import std/nativesockets
+  proc systemIPv4(host: string): seq[string] = getHostByName(host).addrList
 
 proc stripTagBlock(html: string, tagName: string): string =
   result = html
@@ -104,7 +121,8 @@ proc extractReadableText*(html: string): string =
 proc httpFetchTool*(
   maxBytes: int = 262_144,
   timeoutMs: int = 15_000,
-  allowPrivateNetworks: bool = false
+  allowPrivateNetworks: bool = false,
+  resolver: WebResolver = nil
 ): Tool =
   ## Creates a safe HTTP/HTTPS GET tool with SSRF protection and size limits.
   let schema = %*{
@@ -130,19 +148,25 @@ proc httpFetchTool*(
     let rawUrl = args["url"].getStr().strip()
     let extractTxt = if args.hasKey("extractText"): args["extractText"].getBool() else: true
 
-    let parsed = parseUri(rawUrl)
-    let scheme = parsed.scheme.toLowerAscii()
-    if scheme notin ["http", "https"]:
-      return "Error: Only http:// and https:// URLs are allowed."
-
-    if not allowPrivate and isPrivateOrBlockedHost(parsed.hostname):
-      return "Error: Access to private, loopback, or metadata hosts is blocked (" & parsed.hostname & ")."
-
-    let client = newHttpCompatClient(@[("User-Agent", "nimagent/0.2")])
-    defer: client.close()
-
     try:
-      let resp = await client.get(rawUrl, timeoutMs = reqTimeout)
+      if rawUrl.len == 0 or rawUrl.contains({'\x00'..' ', '\x7f', '\\'}):
+        return "Error: blocked malformed URL."
+      let parsed = parseUri(rawUrl)
+      if parsed.scheme notin ["http", "https"]:
+        return "Error: Only http:// and https:// URLs are allowed."
+      var target = parsed
+      var headers = @[("User-Agent", "nimagent/0.2")]
+      when defined(useChronos):
+        if not allowPrivate: return "Error: blocked public fetch: Chronos cannot disable redirects."
+        let client = newHttpCompatClient(headers)
+      else:
+        if not allowPrivate:
+          let lookup: WebResolver = if resolver != nil: resolver else: systemIPv4
+          target = publicFetchTarget(parsed, lookup)
+          headers.add(("Host", parsed.hostname))
+        let client = newHttpCompatClient(headers, followRedirects = false)
+      defer: client.close()
+      let resp = await client.get($target, timeoutMs = reqTimeout)
       if not resp.is2xx:
         return "Error: HTTP " & $resp.code
 

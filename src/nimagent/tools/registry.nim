@@ -26,6 +26,7 @@ type
     description*: string
     schema*: JsonNode
     securityLevel*: SecurityLevel
+    permissionsInferred*: bool ## Legacy llmTool default, not an assertion by the host.
     permissions*: ToolPermissions
     authorizeArgs*: proc(args: JsonNode): string {.closure.} ## Empty permits; checked before any confirmation.
     mandatoryConfirmation*: bool ## Refuse dispatch if the host-required confirmation path is disabled.
@@ -34,28 +35,42 @@ type
     action*: ToolAction
 
   ToolRegistry* = ref object
+    requireExplicitPermissions: bool
     tools*: Table[string, Tool]
     security*: bool
     toolSecurity*: Table[string, SecurityLevel]
 
-proc newToolRegistry*(): ToolRegistry =
+proc newToolRegistry*(requireExplicitPermissions = false): ToolRegistry =
   ToolRegistry(
+    requireExplicitPermissions: requireExplicitPermissions,
     tools: initTable[string, Tool](),
     security: true,
     toolSecurity: initTable[string, SecurityLevel]()
   )
 
 proc register*(registry: ToolRegistry, tool: Tool) =
-  registry.tools[tool.name] = tool
+  var registered = tool
+  if registry.requireExplicitPermissions:
+    let p = tool.permissions
+    if tool.permissionsInferred or p == {}:
+      raise newException(ValueError, "Explicit tool permissions required for " & tool.name)
+    if {tpReadOnly, tpWriteOnly} <= p or {tpNetwork, tpNoNetwork} <= p or
+        {tpSafe, tpDangerous} <= p:
+      raise newException(ValueError, "Conflicting tool permissions for " & tool.name)
+    if tool.mandatoryConfirmation or p.requiresConfirmation:
+      if tool.securityLevel == secNone:
+        raise newException(ValueError, "Confirmation requires an active security level for " & tool.name)
+      registered.mandatoryConfirmation = true
+  registry.tools[tool.name] = registered
   registry.toolSecurity[tool.name] = tool.securityLevel
 
 proc registerAll*(registry: ToolRegistry, tools: openArray[Tool]) =
   for t in tools:
     registry.register(t)
 
-proc newToolRegistry*(tools: openArray[Tool]): ToolRegistry =
+proc newToolRegistry*(tools: openArray[Tool], requireExplicitPermissions = false): ToolRegistry =
   ## One-liner constructor registering an initial array/sequence of tools.
-  result = newToolRegistry()
+  result = newToolRegistry(requireExplicitPermissions)
   result.registerAll(tools)
 
 proc getToolSecurity*(registry: ToolRegistry, name: string): SecurityLevel =
@@ -148,8 +163,9 @@ proc buildLlmToolAst(
   secExpr: NimNode,
   permsExpr: NimNode,
   procDefNode: NimNode,
-  asyncMode: ToolAsyncMode = tamHistorical
+  asyncMode: ToolAsyncMode = tamHistorical, inferredExpr: NimNode = nil
 ): NimNode =
+  let inferred = if inferredExpr == nil: newLit(false) else: inferredExpr
   var procDef = procDefNode
   if procDef.kind == nnkStmtList and procDef.len > 0:
     procDef = procDef[0]
@@ -365,6 +381,7 @@ proc buildLlmToolAst(
           schema: schema,
           securityLevel: `secExpr`,
           permissions: `permsExpr`,
+          permissionsInferred: `inferred`,
           action: proc(`argsJsonIdent`: JsonNode): Future[string] {.async, closure.} =
             `actionBody`
         )
@@ -387,9 +404,13 @@ proc buildLlmToolAst(
           schema: schema,
           securityLevel: `secExpr`,
           permissions: `permsExpr`,
+          permissionsInferred: `inferred`,
           action: proc(`argsJsonIdent`: JsonNode): Future[string] {.async, closure.} =
             `actionBody`
         )
+
+template inferredPermissions*(meta: SecurityLevel): bool = true
+template inferredPermissions*(meta: ToolPermissions): bool = false
 
 proc resolveSecExpr*(meta: SecurityLevel): SecurityLevel = meta
 proc resolveSecExpr*(meta: ToolPermissions): SecurityLevel = secNone
@@ -401,14 +422,14 @@ macro llmTool*(description: static[string], procDefNode: untyped): untyped =
   ## Defaults to `secNone` when no security level is specified, and `defaultSafePermissions()`.
   let defaultSec = ident("secNone")
   let defaultPerms = newCall(ident("defaultSafePermissions"))
-  result = buildLlmToolAst(description, defaultSec, defaultPerms, procDefNode)
+  result = buildLlmToolAst(description, defaultSec, defaultPerms, procDefNode, inferredExpr = newLit(true))
 
 macro llmTool*(description: static[string], metaExpr: untyped, procDefNode: untyped): untyped =
   ## Transforms a sync or async Nim procedure into `<name>Tool*()`, accepting either an
   ## explicit `SecurityLevel` (e.g. `secStandard`, `secCognitif`, `secAlways`) OR `ToolPermissions`.
   let secCall = newCall(ident("resolveSecExpr"), metaExpr)
   let permsCall = newCall(ident("resolvePermsExpr"), metaExpr)
-  result = buildLlmToolAst(description, secCall, permsCall, procDefNode)
+  result = buildLlmToolAst(description, secCall, permsCall, procDefNode, inferredExpr = newCall(ident("inferredPermissions"), metaExpr))
 
 macro llmTool*(
   description: static[string],
@@ -426,7 +447,7 @@ macro llmTool*(description: static[string], async: static[bool],
   ## The Future and async pragma come from the selected async_compat backend.
   result = buildLlmToolAst(description, ident("secNone"),
     newCall(ident("defaultSafePermissions")), procDefNode,
-    if async: tamAsync else: tamSync)
+    if async: tamAsync else: tamSync, newLit(true))
 
 macro llmTool*(description: static[string], metaExpr: untyped,
                async: static[bool], procDefNode: untyped): untyped =
@@ -434,7 +455,7 @@ macro llmTool*(description: static[string], metaExpr: untyped,
   result = buildLlmToolAst(description,
     newCall(ident("resolveSecExpr"), metaExpr),
     newCall(ident("resolvePermsExpr"), metaExpr), procDefNode,
-    if async: tamAsync else: tamSync)
+    if async: tamAsync else: tamSync, newCall(ident("inferredPermissions"), metaExpr))
 
 macro llmTool*(description: static[string], securityExpr: untyped,
                permissionsExpr: untyped, async: static[bool],

@@ -1,16 +1,13 @@
-# Security Policy
+# Security policy
 
-`nimagent` is an early-stage SDK.
+Report security issues privately to the maintainers. Tool implementations and host callbacks execute with the authority of the application process.
 
-Please do not report security issues through public GitHub issues.
-For now, contact the maintainers privately.
+## Tools and effects
 
-## Security-sensitive areas
-
-- tool execution
-- filesystem/workspace tools
-- shell or process execution, if added later
-- local model runtime integration
-- secrets handling
-
-The project does not claim production-grade security at this stage.
+- The common dispatch validates arguments, consults mandate and tool policies, asks for required confirmation and journals actions. Reconcile an indeterminate effect before launching another operation that requires resolved actions.
+- The historical `llmTool` overload supplies read-only, workspace-only, safe metadata. A macro cannot establish those properties for an arbitrary Nim procedure. Use explicit permissions and `newToolRegistry(requireExplicitPermissions = true)` to refuse inferred, empty or contradictory declarations. Host code remains responsible for the implementation. Name-based checks do not isolate code.
+- Linux workspace tools enforce their documented descriptor, revision, file type and root policies. Local Git tools act on a host-selected trusted worktree with separate operation grants. Neither grant authorizes a shell. A local shell inherits the authority of its UID. Use a separately confined executor for untrusted commands. See [local module contracts](docs/local_agent_modules.md).
+- MCP servers and subprocesses are host attachments. Trust, tool allowlists, quotas, cancellation and unknown outcomes apply at the SDK boundary. Isolate the server separately when required. See [MCP contracts](docs/contracts/).
+- The public HTTP tool on standard transport accepts HTTP(S) on the corresponding default port, with a conservative globally routable IPv4 policy. For HTTP DNS names it checks all returned IPv4 addresses, connects to one validated numeric address and supplies the original Host header. Redirects are disabled. Named HTTPS and IPv6 are refused because this adapter cannot pin those destinations with the required identity checks. A numeric HTTPS destination still requires a valid certificate under the transport's TLS configuration. DNS lookup is synchronous. The output limit applies after buffering the response. Network routing and resource confinement remain host responsibilities.
+- Chronos public-only fetch is refused before opening a client. Explicit private-network mode enables unrestricted HTTP(S) destinations under the transport's own redirect and timeout behavior. Do not expose that mode to users who should only reach the public network.
+- Provider adapters read the environment variables documented for each adapter. Agent construction does not load a local secrets file. `loadLocalSecretsFile(path)` and `loadDefaultLocalSecrets()` modify the process environment when the host explicitly calls them. Choose a trusted path. The latter searches a set of locations including the current working directory. Protect durable session files, private exchange captures and any user-provided sinks as application data.
