@@ -2,7 +2,7 @@
 ## Covers: VectorMemory (RAG + persistence), SkillManager injection, `runStream`,
 ## `runStructured[T]`, `parallelToolCalls`, `TokenUsage` accounting, and `compactContext`.
 
-import std/[unittest, asyncdispatch, json, os, strutils, times]
+import std/[unittest, asyncdispatch, json, os, strutils, times, sequtils, tempfiles, options]
 import ../src/nimagent
 import ../src/nimagent/skills/skill_manager
 
@@ -199,13 +199,17 @@ suite "Phase 3 Features: VectorMemory RAG, Skills, Streaming, Structured Output,
     check prov.options.responseSchema == nil
 
   test "parallelToolCalls executes multiple tools concurrently while preserving deterministic result order":
+    var active, maximum = 0
     let slowToolA = Tool(
       name: "slowA",
       description: "Sleeps 80ms and returns A",
       schema: %*{"type": "object", "properties": {}, "required": []},
       permissions: defaultSafePermissions(),
       action: proc(args: JsonNode): Future[string] {.async.} =
-        await sleepAsync(80)
+        inc active
+        maximum = max(maximum, active)
+        await sleepAsync(10)
+        dec active
         return "ResultA"
     )
     let slowToolB = Tool(
@@ -214,7 +218,10 @@ suite "Phase 3 Features: VectorMemory RAG, Skills, Streaming, Structured Output,
       schema: %*{"type": "object", "properties": {}, "required": []},
       permissions: defaultSafePermissions(),
       action: proc(args: JsonNode): Future[string] {.async.} =
-        await sleepAsync(80)
+        inc active
+        maximum = max(maximum, active)
+        await sleepAsync(10)
+        dec active
         return "ResultB"
     )
 
@@ -239,13 +246,10 @@ suite "Phase 3 Features: VectorMemory RAG, Skills, Streaming, Structured Output,
     cfg.parallelToolCalls = true
     let ag = newAgent("ParallelAgent", prov, tools = reg, config = cfg)
 
-    let t0 = epochTime()
     let ans = waitFor ag.run("Run A and B")
-    let elapsedMs = (epochTime() - t0) * 1000.0
 
     check ans == "Both finished"
-    # Concurrent 80ms + 80ms should complete well below sequential 160ms+ overhead
-    check elapsedMs < 155.0
+    check maximum == 2
     check ag.memory.messages[2].toolCallId == "p1" and ag.memory.messages[2].content == "ResultA"
     check ag.memory.messages[3].toolCallId == "p2" and ag.memory.messages[3].content == "ResultB"
 
@@ -268,3 +272,153 @@ suite "Phase 3 Features: VectorMemory RAG, Skills, Streaming, Structured Output,
     check ag.memory.messages.len < countBefore
     check ag.memory.messages[0].role == Role.System
     check ag.memory.messages[0].content.startsWith("[SUMMARY]")
+
+suite "Admission to parallel tool groups":
+  test "only independently declared reads overlap; confirmations and effects keep proposal order":
+    for kinds in [@[tpReadOnly,tpReadOnly], @[tpWriteOnly,tpWriteOnly], @[tpReadOnly,tpWriteOnly]]:
+      var active, peak, confirmed, confirming, maxConfirming: int
+      var completed: seq[string]
+      proc make(name:string, kind:ToolPermission):Tool =
+        result = Tool(name:name, schema: %*{"type":"object","properties":{}},
+          permissions:{kind}, securityLevel:secStandard, mandatoryConfirmation: kind == tpWriteOnly,
+          action:proc(args:JsonNode):Future[string] {.async.} =
+            inc active
+            peak = max(peak,active)
+            await sleepAsync(10)
+            completed.add(name)
+            dec active
+            return name)
+      let p = Phase3MockProvider(replies: @[Message(role:Role.Assistant, toolCalls: @[
+        ToolCall(id:"a",name:"first",arguments:"{}"),ToolCall(id:"b",name:"second",arguments:"{}")]), assistantMsg("done")])
+      let a = newAgent("batch",p,tools = [make("first",kinds[0]), make("second",kinds[1])],
+        config=AgentConfig(enableTracing:false,parallelToolCalls:true),
+        confirmationHandler=proc(agent:Agent,name:string,args:JsonNode,reason:string):Future[bool] {.async.} =
+          inc confirming
+          maxConfirming=max(maxConfirming,confirming)
+          await sleepAsync(10)
+          dec confirming
+          inc confirmed
+          return true)
+      check a.runSync("exercise batch").status == rsCompleted
+      check completed == @["first","second"]
+      check peak == (if kinds == @[tpReadOnly,tpReadOnly]: 2 else: 1)
+      check confirmed == kinds.count(tpWriteOnly)
+      check maxConfirming <= 1
+
+  test "a failing read cannot abandon an already started sibling":
+    var finished = false
+    var heldUntilFinish = false
+    var owner: Agent
+    let a = Tool(name:"readOne",permissions:{tpReadOnly},
+      action:proc(args:JsonNode):Future[string] {.async.} =
+        await sleepAsync(4)
+        raise newException(StorageError, "fixture storage failure"))
+    let b = Tool(name:"readTwo",permissions:{tpReadOnly},
+      action:proc(args:JsonNode):Future[string] {.async.} =
+        await sleepAsync(25)
+        heldUntilFinish = not owner.session.tryAcquireSessionRun("probe")
+        if not heldUntilFinish: owner.session.releaseSessionRun("probe")
+        finished = true
+        return "received")
+    let p = Phase3MockProvider(replies: @[Message(role:Role.Assistant, toolCalls: @[
+      ToolCall(id:"1",name:"readOne",arguments:"{}"), ToolCall(id:"2",name:"readTwo",arguments:"{}")])])
+    owner = newAgent("read-group",p,tools = [a,b],
+      config=AgentConfig(enableTracing:false,parallelToolCalls:true))
+    var failed = false
+    try: discard owner.runSync("read")
+    except StorageError as err: failed = "fixture storage failure" in err.msg
+    check failed and finished and heldUntilFinish
+    check owner.session.tryAcquireSessionRun("next")
+    owner.session.releaseSessionRun("next")
+
+  test "automatic steps and session inference reservations retain distinct semantics":
+    let noop = Tool(name:"readValue", permissions:{tpReadOnly},
+      action:proc(args:JsonNode): Future[string] {.async.} = return "one")
+    let p = Phase3MockProvider()
+    for i in 0..<11:
+      p.replies.add(Message(role:Role.Assistant,toolCalls: @[ToolCall(id: $i,name:"readValue",arguments:"{}")]))
+    p.replies.add(assistantMsg("twelve"))
+    let a = buildAgent("unlimited", AgentOptions(provider:p,tools: @[noop],
+      config:AgentConfig(maxSteps:0,maxProviderSends:0,maxProviderPosts:0, enableTracing:false)))
+    check a.runSync("observe until done").text == "twelve"
+    check p.idx == 12 and a.session.providerSends.reservedCount() == 12
+
+type NarrowProvider = ref object of Phase3MockProvider
+method knownContextTokens(p: NarrowProvider): int = 512
+
+suite "Explicit construction boundaries":
+  test "a known adapter window bounds a larger host ceiling before inference":
+    let p = NarrowProvider(replies: @[assistantMsg("unexpected")])
+    let a = buildAgent("window", AgentOptions(provider:p,executionMode:emDirect,
+      config:AgentConfig(maxContextTokens:32000,systemPrompt:"indispensable ".repeat(800),enableTracing:false)))
+    let outcome = a.runSync("hello")
+    check outcome.status == rsSuspended and p.idx == 0
+    check outcome.code == a.lastContextManifest.get.budgetFailureCode
+    check a.lastContextManifest.get.maxContextTokens == 512
+    check a.lastContextManifest.get.indispensableTokens > a.lastContextManifest.get.usableInputBudget
+
+  test "reopen preserves reservations and disallows an implicit increase":
+    let dir = createTempDir("explicit-budget-", "")
+    defer: removeDir(dir)
+    let p = Phase3MockProvider(replies: @[assistantMsg("one"),assistantMsg("two")])
+    for limit in [2,0,20]:
+      let storage = newFileStorageBackend(dir,"bounded")
+      let a = buildAgent("bounded", AgentOptions(provider:p,storage:storage,executionMode:emDirect,
+        config:AgentConfig(maxProviderSends:limit,enableTracing:false)))
+      check a.config.maxProviderSends == 2
+      case limit
+      of 2:
+        check a.session.providerSends.reservedCount() == 0
+        check a.runSync("first").text == "one"
+      of 0:
+        check a.session.providerSends.reservedCount() == 1
+        check a.runSync("second").text == "two"
+      else:
+        let outcome = a.runSync("over")
+        check outcome.status == rsSuspended and outcome.code == RunCodeProviderSendExhausted
+        check p.idx == 2 and a.session.providerSends.reservedCount() == 2
+      storage.close()
+
+  test "construction is explicit and does not import cwd secrets":
+    let dir = createTempDir("explicit-env-", "")
+    let prior = getCurrentDir()
+    const key = "NIMAGENT_TEST_EXPLICIT_FILE_ONLY"
+    let previous = getEnv(key)
+    let present = existsEnv(key)
+    defer:
+      setCurrentDir(prior)
+      removeDir(dir)
+      if present: putEnv(key,previous)
+      else: delEnv(key)
+    setCurrentDir(dir)
+    delEnv(key)
+    writeFile(".env",key & "=from-file\n")
+    writeFile(".envkey",key & "=other-file\n")
+    expect ValueError: discard buildAgent("ambiguous",AgentOptions())
+    expect ValueError: discard buildAgent("both",AgentOptions(provider:Phase3MockProvider(),offline:true))
+    discard newAgent("compatibility")
+    discard buildAgent("offline",AgentOptions(offline:true))
+    check not existsEnv(key)
+    check loadLocalSecretsFile(dir/".env") == 1
+    check getEnv(key) == "from-file"
+
+  test "cancellation during an overlapping read waits before unlocking and prevents another inference":
+    var finished = 0
+    let token = newRunCancellation()
+    proc reader(name:string, stop:bool): Tool =
+      Tool(name:name,permissions:{tpReadOnly},action:proc(args:JsonNode): Future[string] {.async.} =
+        await sleepAsync(if stop: 5 else: 25)
+        if stop: token.requestCancellation()
+        inc finished
+        return "observed")
+    let p = Phase3MockProvider(replies: @[Message(role:Role.Assistant, toolCalls: @[
+      ToolCall(id:"1",name:"early",arguments:"{}"), ToolCall(id:"2",name:"late",arguments:"{}")]),
+      assistantMsg("unexpected")])
+    let a = buildAgent("stop",AgentOptions(provider:p,tools: @[reader("early",true),reader("late",false)],
+      config:AgentConfig(enableTracing:false,parallelToolCalls:true)))
+    a.runCancellation = token
+    let outcome = a.runSync("read pair")
+    check outcome.status == rsSuspended and outcome.code == "run_cancelled"
+    check finished == 2 and p.idx == 1
+    check a.session.tryAcquireSessionRun("next")
+    a.session.releaseSessionRun("next")

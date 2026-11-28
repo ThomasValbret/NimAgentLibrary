@@ -1,5 +1,61 @@
 # Getting started with nimagent
 
+## First steps with explicit construction
+
+Use Nim 2.4.0 and its Nimble. From an authorized checkout of the candidate identified in the [qualification receipt](qa/explicit_construction.md), install into a fresh local package directory. A consumer can then build outside that checkout.
+
+```sh
+SDK_SOURCE=$(pwd)
+SDK_PACKAGES=$(mktemp -d)
+printf '[]\n' > "$SDK_PACKAGES/packages_official.json"
+nimble --useSystemNim --offline --nimbleDir:"$SDK_PACKAGES" -y install
+mkdir -p ../first-slate && cd ../first-slate
+```
+
+Save this program as `slate.nim`:
+
+```nim
+import nimagent
+
+let agent = buildAgent("Slate", AgentOptions(offline: true,
+  config: AgentConfig(systemPrompt: "Keep an inventory.", enableTracing: false)))
+doAssert agent.offline and agent.provider == nil
+echo agent.name
+```
+
+```sh
+nim c -r -d:nimagentProfile=offline --nimblePath:"$SDK_PACKAGES/pkgs2" slate.nim
+```
+
+It prints `Slate`. `buildAgent(name, AgentOptions(...))` requires exactly one of a provider instance and `offline: true`. Construction sends no inference. The SDK supplies in-memory history, session, reservation registries and journal. The default control policy for this entrance permits embedded control with fixed provider and model. Existing `newAgent` overloads retain historical defaults, including Ollama in profiles that incorporate it and skill-directory loading in skills-enabled builds.
+
+## Compose tools, roles, context and controls
+
+Start with the [complete Metronome program](../tests/consumers/explicit/metronome.nim). It supplies a locked adapter and one read-only Nim procedure, requests explicit tool permissions and exposes a persistent integer preference bounded to 1–5. `CliSessionHost` supplies the recovered session to the builder. The same typed declaration validates startup arguments and interactive commands.
+
+```sh
+cp "$SDK_SOURCE/tests/consumers/explicit/metronome.nim" .
+nim c -d:nimagentProfile=openai --nimblePath:"$SDK_PACKAGES/pkgs2" metronome.nim
+export CLOCK_STATE="$PWD/sessions" CLOCK_ENDPOINT=http://127.0.0.1:8000/v1
+./metronome --help
+./metronome --session=clock --depth=4
+./metronome --resume=clock --show-depth
+```
+
+For inference, configure a tool-capable OpenAI-compatible server at that endpoint, the model alias `clock` and the server credential in `CLOCK_API_KEY`; add `-d:ssl` for HTTPS. For a local automated example, `bash scripts/qa/explicit_consumers.sh` from the SDK runs the actual HTTP adapter against a loopback fixture. The third program [Atlas](../tests/consumers/explicit/atlas.nim) uses a revisioned contributor, selectable roles, an optional local catalog tool and embedded inspection. It imports neither the terminal nor programming tools.
+
+Use `AgentOptions.storage` for automatic recovery from a selected backend, or pass an existing `session`. Use `memory` for a supplied history, `hooks` for runtime callbacks, and `contributors` for the ordinary context assembler. Optional roles attach with `attachRoles`. Skills or vector memory are attached only when supplied to the explicit constructor in a supporting profile. Construct editable durable memory separately with `openMemory` and the allowed scopes. [Memory contract](editable_memory.md)
+
+## Controlled execution and advanced modules
+
+Use `runSync` or `await runResult` and inspect the structured status. `nimagent/inspection` exports `constructionManifest()`. It reports adapter availability in the compiled profile separately from registered tools, declared channels, mutable features, session ledgers and attached context. Individual actions remain subject to live permissions, confirmations, presentation and revision checks. Diagnostic IDs are public host labels. Prompts, file contents, endpoint URLs, credentials and preference values are excluded.
+
+Read the [limits and execution contract](explicit_execution.md) for ceilings, observation, cancellation and recovery. Procedures, bounded delegation, editable memory, adaptation and mandates each have their own opt-in contracts in the [capability map](sdk_capabilities.md).
+
+## Historical one-line construction and pinned installation exercise
+
+The following installation exercise reproduces the **earlier pinned SDK** and its compatibility constructor. Use the explicit path above for new agents on this revision.
+
 ## Prerequisites
 
 Verified on Linux x86_64 with Nim **2.4.0**, Nimble **0.26.2**, GCC **13.3.0**

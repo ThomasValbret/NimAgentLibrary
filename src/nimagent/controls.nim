@@ -67,6 +67,10 @@ proc declareQuery*(id, description: string, channels: set[ControlMode],
     return read(agent))
   CommandBinding(result.binding).inspection = true
 
+proc isQuery*(item: ControlDeclaration): bool =
+  ## Host-declared inspection, allowed while a run owns the session.
+  item.binding of CommandBinding and CommandBinding(item.binding).inspection
+
 proc validateControl*(item: ControlDeclaration, raw: string) =
   if not (item.binding of CommandBinding): raise newException(ValueError, "Unbound control")
   CommandBinding(item.binding).parse(raw)

@@ -201,6 +201,9 @@ proc removeContributor*(agent: Agent, id: string) =
       return
   raise newException(ValueError, "Unknown contributor: " & id)
 
+proc contributorIds*(agent: Agent): seq[string] =
+  for source in agent.contributors: result.add(source.id)
+
 proc hasContributors*(agent: Agent): bool = agent.contributors.len > 0
 
 proc activeRoleId*(agent:Agent):string =
@@ -619,6 +622,14 @@ proc acquireControl(agent: Agent): string =
     agent.session.releaseSessionRun(result)
     raise newException(ValueError, "Session has an unresolved action or active goal advance; reconcile before changing configuration.")
 
+proc boundedContextWindow*(provider: LLMProvider, requested: int): int =
+  ## Zero means unknown locally. Callers may still query the adapter when needed.
+  if provider == nil: return requested
+  let known = provider.knownContextTokens()
+  if requested <= 0: return known
+  if known <= 0: return requested
+  min(known, requested)
+
 proc checkProviderChange(agent: Agent, candidate: LLMProvider) =
   if candidate == nil:
     raise newException(ValueError, "provider must be a configured LLMProvider; use offline = true when constructing a local agent.")
@@ -632,7 +643,7 @@ proc checkProviderChange(agent: Agent, candidate: LLMProvider) =
     if entry.message.images.len > 0 and not candidate.supportsVision():
       raise newException(ValueError, "provider lacks vision required by retained history; choose a vision-capable provider. History was preserved.")
   if agent.session.entries.len > 0:
-    let limit = if agent.config.maxContextTokens > 0: agent.config.maxContextTokens else: candidate.knownContextTokens()
+    let limit = candidate.boundedContextWindow(agent.config.maxContextTokens)
     if limit <= 0:
       raise newException(ValueError, "provider context capacity is unknown locally; set config.maxContextTokens to a server-confirmed capacity before switching. No probe was sent.")
     let schema = if agent.tools == nil: nil else: agent.tools.getToolsSchema()
@@ -970,7 +981,7 @@ proc compactContext*(agent: Agent, force: bool = false): Future[void] {.async.} 
     raise newException(ValueError, "Session is busy; compact after the current run.")
   defer: agent.session.releaseSessionRun(owner)
   agent.syncTracerConfig()
-  var limit = agent.config.maxContextTokens
+  var limit = agent.provider.boundedContextWindow(agent.config.maxContextTokens)
   if limit <= 0 and agent.provider != nil:
     limit = await agent.provider.getMaxContextTokens()
 

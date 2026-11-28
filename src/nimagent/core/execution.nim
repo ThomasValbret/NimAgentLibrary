@@ -167,6 +167,22 @@ when NimAgentWithSecurity:
     of secAlways:
       return true
 
+proc independentReads(agent: Agent, calls: seq[ToolCall]): bool =
+  if calls.len < 2 or agent.tools == nil or agent.behavior != nil or
+      agent.hooks.beforeToolCall != nil or agent.hooks.afterToolCall != nil or
+      agent.mandateCheck != nil: return false
+  for call in calls:
+    if not agent.tools.hasTool(call.name): return false
+    let tool = agent.tools.getTool(call.name)
+    if tool.permissionsInferred or tpReadOnly notin tool.permissions or
+        (tool.permissions * {tpWriteOnly, tpShell, tpDangerous, tpRequiresConfirmation}) != {} or
+        tool.mandatoryConfirmation or tool.requiresResolvedActions or tool.authorizeArgs != nil:
+      return false
+    when NimAgentWithSecurity:
+      let level = agent.getToolSecurity(call.name)
+      if level == secCognitif or requiresHumanConfirmation(level, call.name, tool.permissions): return false
+  true
+
 proc dispatchToolCall*(
   agent: Agent,
   tc: ToolCall,
@@ -607,8 +623,8 @@ proc prepareBudgetedInferenceContext(
 ): Future[tuple[context: BuiltContext, usage: TokenUsage, toolsSchema: JsonNode]] {.async.} =
   let fullToolsSchema = if toolsSchema != nil: copy(toolsSchema) else: nil
   var selectedToolsSchema = fullToolsSchema
-  var maxCtx = agent.config.maxContextTokens
-  if agent.behavior != nil and maxCtx <= 0 and agent.provider != nil:
+  var maxCtx = agent.provider.boundedContextWindow(agent.config.maxContextTokens)
+  if maxCtx <= 0 and agent.provider != nil:
     maxCtx = await agent.provider.getMaxContextTokens()
   var contextRequest = none(DecisionContextRequest)
   var contextCfg = agent.config.contextBudget
@@ -629,8 +645,6 @@ proc prepareBudgetedInferenceContext(
       contextCfg.reservedOutputTokens = request.reservedOutputTokens
     if agent.hasContributors or request.systemRoleInstruction.len > 0 or agent.contextRequestFactory != nil or (agent.behavior != nil and not agent.behavior.compactContext):
       contextRequest = some(request)
-  if maxCtx <= 0 and agent.provider != nil:
-    maxCtx = await agent.provider.getMaxContextTokens()
 
   let (fixedOverhead, _) = estimateFixedContextOverhead(
     agent.session, agent.provider, selectedToolsSchema, ragPrompt, skillPrompt, phaseInstruction
@@ -1507,16 +1521,21 @@ proc runReActLoopResult*(
           discard agent.journal.emitEvent(jekPolicyDecision, runId=runId,
             parentActionId=infActId, attributes=metadata)
 
-      if agent.config.parallelToolCalls and response.toolCalls.len > 1 and
-          (agent.behavior == nil or agent.behavior.assessResult == nil):
+      if agent.config.parallelToolCalls and agent.independentReads(response.toolCalls):
         var pendingFutures: seq[Future[ExecutedToolEntry]] = @[]
         for i, tc in response.toolCalls:
           pendingFutures.add(executeSingleToolCallInternal(agent, tc, prompt, runId, parentActionId = infActId, adjustment=preparedAt(i)))
+        # Keep ownership of every launched read until it settles, even if a
+        # sibling or journal sink raises. Preserve provider order and the first error.
+        var firstError: ref CatchableError
         for fut in pendingFutures:
-          let item = await fut
-          if agent.behavior != nil: observations.add(item.observation)
-          discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId,
-            runId=runId, actionId=item.observation.actionId)
+          try:
+            let item = await fut
+            discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId,
+              runId=runId, actionId=item.observation.actionId)
+          except CatchableError as err:
+            if firstError == nil: firstError = err
+        if firstError != nil: raise firstError
       else:
         for i, tc in response.toolCalls:
           let item = await executeSingleToolCallInternal(agent, tc, prompt, runId, parentActionId = infActId, adjustment=preparedAt(i))

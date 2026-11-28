@@ -232,6 +232,58 @@ proc buildAgentInternal(
 
   result.syncTracerConfig()
 
+type AgentOptions* = object
+  ## Explicit construction, with no default provider or filesystem skill discovery.
+  provider*: LLMProvider
+  offline*: bool
+  config*: AgentConfig = defaultConfig()
+  tools*: seq[Tool]
+  requireExplicitPermissions*: bool
+  hooks*: RuntimeHooks
+  confirmationHandler*: ConfirmationCallback
+  security*: bool = true
+  executionMode*: ExecutionMode = emReAct
+  runtimeMode*: RuntimeMode = rtOneShot
+  storage*: StorageBackend
+  session*: Session
+  memory*: MemoryHistory
+  sinks*: seq[JournalSink]
+  contributors*: seq[ContextContributor]
+  when NimAgentWithSkills:
+    skills*: SkillManager
+  when NimAgentWithRag:
+    vectorMemory*: VectorMemory
+
+proc buildAgent*(name: string, options: AgentOptions): Agent =
+  if options.offline == (options.provider != nil):
+    raise newException(ValueError, "Choose exactly one of provider or offline = true")
+  if options.session != nil and options.storage != nil and options.session.storage != options.storage:
+    raise newException(ValueError, "The supplied session belongs to different storage")
+  if options.memory != nil and options.memory.session != nil and
+      ((options.session != nil and options.memory.session != options.session) or
+       (options.storage != nil and options.memory.session.storage != options.storage)):
+    raise newException(ValueError, "The supplied memory belongs to a different session or storage")
+  var config = options.config
+  if config.control.isNone:
+    config.control = some(ControlPolicy(modes: {cmEmbedded}))
+  let registry = newToolRegistry(requireExplicitPermissions = options.requireExplicitPermissions)
+  for tool in options.tools:
+    if registry.hasTool(tool.name):
+      raise newException(ValueError, "Duplicate tool: " & tool.name)
+    registry.register(tool)
+  let storage = if options.storage != nil: options.storage
+                elif options.session != nil: options.session.storage
+                elif options.memory != nil and options.memory.session != nil: options.memory.session.storage
+                else: nil
+  result = buildAgentInternal(name, options.provider, options.memory, options.session,
+    storage, nil, options.sinks, registry, config, options.hooks,
+    options.confirmationHandler, false, false, "", options.security, options.executionMode,
+    options.runtimeMode, options.offline)
+  when NimAgentWithSkills: result.skills = options.skills
+  when NimAgentWithRag: result.vectorMemory = options.vectorMemory
+  for contributor in options.contributors:
+    result.attachContributor(contributor)
+
 when NimAgentWithRag and NimAgentWithSkills:
   proc newAgent*(
     name: string,
