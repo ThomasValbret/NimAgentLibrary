@@ -95,6 +95,9 @@ task test, "Run all unit and integration tests":
     exec "nim c -d:ssl --path:src -o:build/tests/test_project_coder_tools -r tests/test_project_coder_tools.nim"
     exec "nim c -d:ssl --path:src -o:build/tests/test_local_authority -r tests/test_local_authority.nim"
     exec "nim c --path:src -o:build/tests/discovery_consumer -r tests/consumers/discovery/scoped_search.nim"
+    exec "nim c --path:src -o:build/tests/retrieval_consumer -r tests/consumers/retrieval/ranking.nim"
+    exec "build/tests/retrieval_consumer . heldOut"
+    exec "nim c -d:nimagentProfile=offline --path:src -o:build/tests/offline_retrieval -r tests/consumers/retrieval/ranking.nim"
 
 task examples, "Compile all example binaries":
   mkDir "build/examples"

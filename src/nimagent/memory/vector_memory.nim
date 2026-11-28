@@ -167,7 +167,7 @@ proc ingestText*(
   for doc in prepared: vm.appendEdition(doc)
   return chunks.len
 
-proc usableEmbedding(vector: seq[float]): bool =
+proc usableEmbedding*(vector: seq[float]): bool =
   var nonzero = false
   for value in vector:
     if classify(value) in {fcNan, fcInf, fcNegInf}: return false

@@ -8,7 +8,7 @@ export index, symbols
 
 const DiscoveryToolName* = "searchDiscovery"
 
-proc toolResult(r: SearchResult): JsonNode =
+proc toolResult*(r: SearchResult): JsonNode =
   result = %*{"preparation": $r.state, "outcome": $r.outcome, "coverage": toJson(r.coverage),
     "resultsTruncated": r.resultsTruncated, "hits": newJArray()}
   for hit in r.hits:

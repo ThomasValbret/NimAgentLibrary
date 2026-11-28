@@ -30,8 +30,10 @@ type
     adapter*, indexId*: string
   DiscoveryReference* = object
     meta*: EvidenceFragmentMeta
+    relativePath*: string
+    passageText*: string ## Populated only when the host requests the authorized passage inventory.
     qualifiedName*, kind*, signatureFingerprint*, freshness*, contentFreshness*, preparedByTaskId*: string
-  SearchResult* = object
+  SearchResult* = object of RootObj
     state*: PreparationState
     outcome*: SearchOutcome
     coverage*: Coverage
@@ -223,7 +225,7 @@ proc contentFreshness(idx: DiscoveryIndex, rel, scope: string, info: ProjectEntr
   "current"
 
 proc inspectFile(idx: DiscoveryIndex, rel, scope: string, info: ProjectEntryInfo, mode: SearchMode,
-                 pattern: string, limit: int, verifyBytes: var int,
+                 pattern: string, limit: int, verifyBytes: var int, passages: bool,
                  matchesPath: proc(rel: string): bool {.closure.}, r: var SearchResult) =
   let entry = idx.files.getOrDefault(rel)
   let uri = idx.root / rel
@@ -235,7 +237,7 @@ proc inspectFile(idx: DiscoveryIndex, rel, scope: string, info: ProjectEntryInfo
     inc r.coverage.filesIndexed
     if matchesPath(rel):
       meta.revision = entry.pathRevision
-      r.addHit(DiscoveryReference(meta: meta, kind: "file", freshness: "current", preparedByTaskId: entry.pathTaskId,
+      r.addHit(DiscoveryReference(meta: meta, relativePath: rel, kind: "file", freshness: "current", preparedByTaskId: entry.pathTaskId,
         contentFreshness: idx.contentFreshness(rel, scope, info, entry)), limit)
     return
   case idx.contentFreshness(rel, scope, info, entry)
@@ -270,18 +272,24 @@ proc inspectFile(idx: DiscoveryIndex, rel, scope: string, info: ProjectEntryInfo
       meta.contentSha256 = entry.revision
     meta.symbols = @[item.qualifiedName]
     meta.range = item.range
-    r.addHit(DiscoveryReference(meta: meta, qualifiedName: item.qualifiedName, kind: item.kind,
+    var text = ""
+    if passages:
+      text = item.signatureText
+      if item.docText.len > 0:
+        text.add("\n" & item.docText)
+        meta.range.endLine = max(meta.range.endLine, item.docEndLine)
+    r.addHit(DiscoveryReference(meta: meta, relativePath: rel, passageText: text, qualifiedName: item.qualifiedName, kind: item.kind,
       signatureFingerprint: item.signatureFingerprint, freshness: "current", contentFreshness: "current",
       preparedByTaskId: entry.taskId), limit)
   inc r.coverage.filesIndexed
 
-proc search*(idx: DiscoveryIndex, mode: SearchMode, pattern: string,
+proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool,
              maxResults = 20, maxEntries = 6000, maxMillis = 2000,
              maxVerifyBytes = 4 * 1024 * 1024): SearchResult =
   result = SearchResult(state: unavailable, outcome: impossible,
     coverage: Coverage(generation: idx.generation, adapter: idx.adapter.id, indexId: idx.id))
-  if idx.generation == 0 or pattern.len notin 1..256 or '\0' in pattern or
-      maxResults notin 1..64 or maxEntries <= 0 or maxMillis <= 0 or maxVerifyBytes <= 0: return
+  if idx.generation == 0 or (not passages and pattern.len notin 1..256) or '\0' in pattern or
+      maxResults notin 1..(if passages: 8192 else: 64) or maxEntries <= 0 or maxMillis <= 0 or maxVerifyBytes <= 0: return
   when defined(linux):
     var compiled {.noinit.}: PosixRegex
     if mode == regex and regcomp(addr compiled, pattern.cstring, extended or noSub) != 0: return
@@ -318,7 +326,7 @@ proc search*(idx: DiscoveryIndex, mode: SearchMode, pattern: string,
           if rel.len == 0: listedRoot = true
           continue
         inspectFile(idx, rel, current.scope, current.info, mode, pattern, maxResults,
-          verifyBytes, matchesPath, result)
+          verifyBytes, passages, matchesPath, result)
       except CatchableError:
         if rel.len == 0: inc result.coverage.rootsIgnored
         else: inc result.coverage.directoriesPending
@@ -328,6 +336,16 @@ proc search*(idx: DiscoveryIndex, mode: SearchMode, pattern: string,
     result.outcome = if result.hits.len > 0: found
                      elif result.state == partial and result.coverage.filesIndexed == 0: impossible
                      else: noMatchInCoverage
+
+proc search*(idx: DiscoveryIndex, mode: SearchMode, pattern: string,
+             maxResults = 20, maxEntries = 6000, maxMillis = 2000, maxVerifyBytes = 4 * 1024 * 1024): SearchResult =
+  idx.scan(mode, pattern, false, maxResults, maxEntries, maxMillis, maxVerifyBytes)
+
+proc authorizedPassages*(idx: DiscoveryIndex, limit = 2048): SearchResult =
+  ## Both rankers see the same bounded inventory. All names and text in this
+  ## snapshot are content-derived and must be reauthorized before admission.
+  result = idx.scan(symbol, "", true, maxResults = limit)
+  if result.resultsTruncated: result.state = partial
 
 proc exactPin*(reference: DiscoveryReference): PinnedFragmentRequest =
   let m = reference.meta

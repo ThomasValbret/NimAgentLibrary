@@ -1,7 +1,7 @@
 ## Indexes explicit, column-one Nim routine declarations. Ranges cover the
 ## declaration signature (inclusive, one-based), including multiline parameters.
-## Local/conditional declarations, types and macro-generated names are outside v1.
-import std/[os, strutils]
+## Local/conditional declarations, types and macro-generated names are outside this adapter. Adjacent Nim documentation after the signature is optional.
+import std/[os, strutils, tables]
 import packages/docutils/highlite
 import ../context/evidence
 import ../utils/digest
@@ -9,6 +9,8 @@ import ../utils/digest
 type
   DiscoveredSymbol* = object
     qualifiedName*, kind*, signatureFingerprint*: string
+    signatureText*, docText*: string
+    docEndLine*: int
     range*: FragmentRange
   SymbolAdapter* = object
     id*, extension*: string ## Version id is also the persistent cache namespace.
@@ -17,7 +19,7 @@ type
     start, stop, line, endLine, column: int
     kind: TokenClass
 
-proc sourceTokens(source: string): seq[Token] =
+proc sourceTokens(source: string, docs: var Table[int, Token]): seq[Token] =
   var tokenizer: GeneralTokenizer
   tokenizer.initGeneralTokenizer(source)
   defer: tokenizer.deinitGeneralTokenizer()
@@ -34,11 +36,14 @@ proc sourceTokens(source: string): seq[Token] =
         column = 0
       else: inc column
     token.endLine = line
-    if token.kind notin {gtWhitespace, gtComment, gtLongComment}: result.add(token)
+    if token.kind in {gtComment, gtLongComment}:
+      if source.continuesWith("##", token.start): docs[token.line] = token
+    elif token.kind != gtWhitespace: result.add(token)
 
 proc extractNim(relativePath, content: string): seq[DiscoveredSymbol] =
   let source = content.replace("\r\n", "\n").replace("\r", "\n")
-  let tokens = sourceTokens(source)
+  var docs: Table[int, Token]
+  let tokens = sourceTokens(source, docs)
   let total = source.count('\n') + ord(source.len > 0 and source[^1] != '\n')
   let moduleName = relativePath.changeFileExt("")
   template lex(i: int): string = source[tokens[i].start ..< tokens[i].stop]
@@ -69,9 +74,30 @@ proc extractNim(relativePath, content: string): seq[DiscoveredSymbol] =
       last = i
       inc i
     if depth != 0: continue
+    let signature = source[token.start ..< tokens[last].stop]
+    var docText = ""
+    var docEnd = 0
+    # Only the first indented documentation in the routine body, or an inline
+    # documentation comment immediately following the equals, belongs to it.
+    if i < tokens.len and lex(i) == "=":
+      let eq = tokens[i]
+      let nextCode = if i + 1 < tokens.len: tokens[i+1].start else: source.len
+      var line = if docs.hasKey(eq.line): eq.line else: eq.line + 1
+      var after = eq.stop
+      while docs.hasKey(line):
+        let d = docs[line]
+        if d.column <= token.column or d.start < after or d.start >= nextCode or
+            source[after ..< d.start].strip.len > 0: break
+        if d.stop - d.start > 4096 - docText.len - 1: break
+        if docText.len > 0: docText.add('\n')
+        docText.add(source[d.start ..< d.stop])
+        docEnd = d.endLine
+        after = d.stop
+        line = docEnd + 1
     result.add DiscoveredSymbol(qualifiedName: moduleName & "." & name, kind: kind,
-      signatureFingerprint: sha256Hex(source[token.start ..< tokens[last].stop]),
+      signatureText: signature, signatureFingerprint: sha256Hex(signature),
+      docText: docText, docEndLine: docEnd,
       range: FragmentRange(startLine: token.line, endLine: tokens[last].endLine, totalLines: total))
 
 proc nimSymbolAdapter*(): SymbolAdapter =
-  SymbolAdapter(id: "nim-routine-signatures-v1", extension: ".nim", extract: extractNim)
+  SymbolAdapter(id: "nim-routine-docs-v2", extension: ".nim", extract: extractNim)
