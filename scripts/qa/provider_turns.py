@@ -145,7 +145,13 @@ class Wire(unittest.TestCase):
                     self.assertEqual(len(self.requests), 1)
 
     def test_anthropic_usage_witness(self):
-        for label, metadata in [("zero", {"input_tokens": 0, "output_tokens": 0}), ("absent", None)]:
+        for label, metadata, costs in [
+            ("zero", {"input_tokens": 0, "output_tokens": 0}, {"input_tokens": 0, "output_tokens": 0}),
+            ("cache", {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0},
+             {"input_tokens": 0, "output_tokens": 0, "cached_tokens": 0, "cache_tokens": 0}),
+            ("absent", None, None),
+        ]:
+            self.requests.clear()
             reply = {"content": [text("Done")], "stop_reason": "end_turn"}
             if metadata is not None:
                 reply["usage"] = metadata
@@ -153,9 +159,10 @@ class Wire(unittest.TestCase):
             out = self.client("anthropic", "react", label, "Measure")
             self.assertEqual(out["status"], "rsCompleted")
             self.assertEqual(out["usage"], dict(reported=metadata is not None, input=0, output=0, total=0))
-            self.assertEqual(out["costs"], None if metadata is None else
-                             dict(input_tokens=0, cached_tokens=0, cache_tokens=0, output_tokens=0,
-                                  reasoning_tokens=0))
+            self.assertEqual(out["costs"], costs)
+            recovered = self.client("anthropic", "react", label, "inspect-usage")
+            self.assertEqual(recovered, {"session": costs, "journal": costs})
+            self.assertEqual(len(self.requests), 1)
 
     def test_mixed(self):
         image = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AQID"}}
