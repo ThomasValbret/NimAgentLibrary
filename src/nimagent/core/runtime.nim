@@ -154,6 +154,8 @@ type
       validator*: GenericValidator
     confirmationHandler*: ConfirmationCallback
     mandateCheck*: MandateCheckCallback
+    control: Option[ControlPolicy]
+    controlInitialized: bool
     allowedRuntimeConfigs*: set[ConfigFeature]
     budgetHistoryUnknown: bool
     selectionRestored: bool
@@ -415,11 +417,90 @@ proc availableProviders*(): seq[string] =
   when NimAgentWithLMStudio: result.add("lmstudio")
   when NimAgentWithLlamaCpp: result.add("llamacpp")
 
+proc selectionKind(label: string): string =
+  let kind = label.toLowerAscii()
+  if kind == "openaicompatible": "openai" else: kind
+
+proc initAgentControl*(agent: Agent) =
+  ## Constructor hook. Capture authority separately from ordinary mutable settings.
+  if agent.controlInitialized: raise newException(ValueError, "Control policy is already bound")
+  let policy = agent.config.control
+  if policy.isSome:
+    var keys: seq[(string, string)]
+    for candidate in policy.get.selections:
+      if candidate == nil: raise newException(ValueError, "Host selection has no provider")
+      candidate.validateConfiguration()
+      let key = (selectionKind(candidate.providerKind()), candidate.resolvedModel())
+      validateModelId(key[1])
+      if key in keys: raise newException(ValueError, "Duplicate provider/model in host selections")
+      keys.add(key)
+    agent.allowedRuntimeConfigs = policy.get.features
+  agent.control = policy
+  agent.controlInitialized = true
+
+proc hasControlPolicy*(agent: Agent): bool = agent.control.isSome
+
+proc allowsControl*(agent: Agent, channel: ControlMode): bool =
+  not agent.hasControlPolicy or channel in agent.control.get.modes
+
+proc requireControl*(agent: Agent, channel: ControlMode) =
+  if not agent.allowsControl(channel):
+    raise newException(ValueError, "Control channel is disabled: " & $channel)
+
+proc allowsGoalControl*(agent: Agent): bool =
+  not agent.hasControlPolicy or agent.control.get.allowGoals
+
+proc canConfigure*(agent: Agent, feature: ConfigFeature): bool =
+  if feature notin agent.allowedRuntimeConfigs: return false
+  if agent.hasControlPolicy and feature notin agent.control.get.features: return false
+  case feature
+  of cfgModel:
+    if agent.provider == nil: return false
+    if agent.modelLocked or (agent.provider != nil and agent.provider.lockModel): return false
+  of cfgProvider:
+    if not agent.hasControlPolicy and availableProviders().len == 0: return false
+    if agent.providerLocked or agent.modelLocked or
+        (agent.provider != nil and (agent.provider.lockProvider or agent.provider.lockModel)): return false
+  of cfgWorkspace:
+    when not NimAgentWithWorkspace: return false
+  else: discard
+  if feature in {cfgProvider, cfgModel} and agent.hasControlPolicy:
+    for candidate in agent.control.get.selections:
+      let sameKind = agent.provider != nil and candidate.providerKind() == agent.provider.providerKind()
+      if feature == cfgModel and sameKind and candidate.resolvedModel() != agent.provider.resolvedModel():
+        return true
+      if feature == cfgProvider and candidate != agent.provider and cfgModel in agent.allowedRuntimeConfigs and
+          cfgModel in agent.control.get.features: return true
+    return false
+  true
+
+proc canConfigureEndpoint*(agent: Agent): bool =
+  not agent.hasControlPolicy and agent.provider != nil and cfgProvider in agent.allowedRuntimeConfigs and
+    not agent.modelLocked and (agent.provider == nil or not agent.provider.lockModel)
+
+proc controlModels*(agent: Agent): seq[string] =
+  if agent.hasControlPolicy:
+    for candidate in agent.control.get.selections:
+      if candidate != nil and ((agent.provider != nil and agent.provider.providerKind() == candidate.providerKind() and
+          agent.canConfigure(cfgModel)) or agent.canConfigure(cfgProvider)):
+        result.add(selectionKind(candidate.providerKind()) & ":" & candidate.resolvedModel())
+
+proc admittedSelection(agent: Agent, kind, model: string): LLMProvider =
+  for candidate in agent.control.get.selections:
+    if selectionKind(candidate.providerKind()) == selectionKind(kind) and
+        candidate.resolvedModel() == model:
+      return candidate
+  raise newException(ValueError, "Provider/model choice is outside the host selection")
+
+proc acquireControl(agent: Agent): string =
+  result = newProviderSendId("config")
+  if not agent.session.tryAcquireSessionRun(result):
+    raise newException(ValueError, "Session is busy; change configuration after the current run.")
+  if agent.session.advancingGoal or agent.journal.unresolvedActions.len > 0:
+    agent.session.releaseSessionRun(result)
+    raise newException(ValueError, "Session has an unresolved action or active goal advance; reconcile before changing configuration.")
+
 proc checkProviderChange(agent: Agent, candidate: LLMProvider) =
-  if agent.journal != nil:
-    for _, action in agent.journal.actions:
-      if action.state in {asRequested, asStartedIndeterminate}:
-        raise newException(ValueError, "Session has an unresolved tool action; resolve/reconcile it before changing provider or model. No tool was replayed.")
   if candidate == nil:
     raise newException(ValueError, "provider must be a configured LLMProvider; use offline = true when constructing a local agent.")
   candidate.validateConfiguration()
@@ -444,10 +525,6 @@ proc checkProviderChange(agent: Agent, candidate: LLMProvider) =
 
 proc updateProvider(agent: Agent, candidate: LLMProvider, modelOnly: bool = false) =
   ## Atomic at an idle session boundary. Does not probe the network or replay tools.
-  let owner = newProviderSendId("config")
-  if not agent.session.tryAcquireSessionRun(owner):
-    raise newException(ValueError, "Session is busy; change provider/model after the current request and tools have finished.")
-  defer: agent.session.releaseSessionRun(owner)
   checkProviderChange(agent, candidate)
   let previous = agent.provider
   let different = not modelOnly and (previous == nil or previous.providerKind() != candidate.providerKind() or
@@ -479,26 +556,28 @@ proc updateProvider(agent: Agent, candidate: LLMProvider, modelOnly: bool = fals
   agent.config.model = candidate.resolvedModel()
   agent.session.providerPosts.parent = (if candidate.sendRegistry == agent.session.providerPosts: nil else: candidate.sendRegistry)
 
-proc setProvider*(agent: Agent, candidate: LLMProvider) =
-  agent.updateProvider(candidate)
+type ProviderSelection = tuple[provider: LLMProvider, modelOnly: bool]
 
-proc setModel*(agent: Agent, model: string) =
+proc modelChoice(agent: Agent, model: string): ProviderSelection =
   validateModelId(model)
-  if agent.session.isSessionRunBusy():
-    raise newException(ValueError, "Session is busy; change model after the current request and tools have finished.")
   if agent.provider == nil:
     raise newException(ValueError, "No provider is active; call setProvider first.")
-  if model == agent.provider.resolvedModel():
-    agent.config.model = model
-    return
-  if cfgModel notin agent.allowedRuntimeConfigs or agent.modelLocked or agent.provider.lockModel:
+  if not agent.canConfigure(cfgModel):
     raise newException(ValueError, "model choice is locked (cfgModel/lockModel); retain the active model or change host configuration.")
-  let candidate = agent.provider.copyWithModel(model)
-  agent.updateProvider(candidate, modelOnly = true)
+  let selected = if agent.hasControlPolicy: agent.admittedSelection(agent.provider.providerKind(), model) else: nil
+  let candidate = if model == agent.provider.resolvedModel(): agent.provider
+                  else: agent.provider.copyWithModel(model)
+  if selected != nil and candidate != selected and not candidate.sameModelSelection(selected):
+    raise newException(ValueError, "Selected model belongs to a different or unidentified endpoint")
+  return (candidate, true)
 
-proc setProvider*(agent: Agent, providerId, model: string, baseUrl: string = "", apiKey: string = "") =
-  ## Built-in adapter selection for CLI/config; the object overload supports custom providers.
+proc providerChoice(agent: Agent, providerId, model, baseUrl, apiKey: string): ProviderSelection =
   validateModelId(model)
+  if agent.hasControlPolicy:
+    if baseUrl.len > 0 or apiKey.len > 0:
+      raise newException(ValueError, "Provider credentials and endpoint are host attachments")
+    if not agent.canConfigure(cfgProvider): raise newException(ValueError, "provider choice is locked")
+    return (agent.admittedSelection(providerId, model), false)
   if providerId.toLowerAscii() notin availableProviders():
     raise newException(ValueError, "provider '" & providerId & "' is unknown or its adapter is absent in this compilation; available: " & availableProviders().join(", "))
   var candidate: LLMProvider
@@ -518,13 +597,37 @@ proc setProvider*(agent: Agent, providerId, model: string, baseUrl: string = "",
   else: discard
   if agent.provider != nil and candidate.providerKind() == agent.provider.providerKind() and
       baseUrl.len == 0 and apiKey.len == 0:
-    agent.setModel(model)
-    return
+    return agent.modelChoice(model)
   if baseUrl.len > 0: candidate.setBaseUrl(baseUrl)
   if apiKey.len > 0: candidate.setApiKey(apiKey)
-  # Preserve request controls (timeouts, retries, output caps, structured requirements).
   if agent.provider != nil: candidate.options = snapshotGenerationOptions(agent.provider.options)
-  agent.setProvider(candidate)
+  return (candidate, false)
+
+proc applyChoice(agent: Agent, choice: ProviderSelection) =
+  if choice.provider != agent.provider:
+    agent.updateProvider(choice.provider, modelOnly = choice.modelOnly)
+
+proc setModel*(agent: Agent, model: string) =
+  agent.requireControl(cmEmbedded)
+  let owner = agent.acquireControl()
+  defer: agent.session.releaseSessionRun(owner)
+  agent.applyChoice(agent.modelChoice(model))
+
+proc setProvider*(agent: Agent, candidate: LLMProvider) =
+  agent.requireControl(cmEmbedded)
+  let owner = agent.acquireControl()
+  defer: agent.session.releaseSessionRun(owner)
+  if agent.hasControlPolicy:
+    if candidate == nil or candidate != agent.admittedSelection(candidate.providerKind(), candidate.resolvedModel()):
+      raise newException(ValueError, "Only the configured host adapter may be selected")
+    if not agent.canConfigure(cfgProvider): raise newException(ValueError, "provider choice is locked")
+  agent.updateProvider(candidate)
+
+proc setProvider*(agent: Agent, providerId, model: string, baseUrl: string = "", apiKey: string = "") =
+  agent.requireControl(cmEmbedded)
+  let owner = agent.acquireControl()
+  defer: agent.session.releaseSessionRun(owner)
+  agent.applyChoice(agent.providerChoice(providerId, model, baseUrl, apiKey))
 
 proc toolActions*(agent: Agent, reply: RunResult): seq[ActionRecord] =
   ## Final text/status and individual tool outcomes answer different questions.
@@ -535,7 +638,7 @@ proc toolActions*(agent: Agent, reply: RunResult): seq[ActionRecord] =
 # ── Workspace & Prompt Runtime Helpers ──
 
 when NimAgentWithWorkspace:
-  proc setWorkspace*(agent: Agent, root: string) =
+  proc applyWorkspace(agent: Agent, root: string) =
     ## Updates the agent's workspace root in RAM (and initializes `agent.workspace` if needed).
     let cleaned = root.strip()
     agent.config.workspaceRoot = cleaned
@@ -552,6 +655,9 @@ when NimAgentWithWorkspace:
     return getDefaultWorkspaceRoot()
 
 proc setSystemPrompt*(agent: Agent, prompt: string) =
+  ## Host attachment, outside the serializable control interface.
+  let owner = agent.acquireControl()
+  defer: agent.session.releaseSessionRun(owner)
   if agent.session != nil:
     agent.session.systemPrompt = prompt
   if agent.memory != nil:
@@ -567,15 +673,32 @@ proc emitConfigRefusalEvent(agent: Agent, msg: string, attrs: JsonNode) =
       attributes = attrs
     )
 
+proc applyRuntimeConfig*(agent: Agent, config: JsonNode, channel = cmEmbedded)
+
+when NimAgentWithWorkspace:
+  proc setWorkspace*(agent: Agent, root: string) =
+    if agent.hasControlPolicy:
+      agent.applyRuntimeConfig(%*{"workspace": root})
+    else:
+      agent.requireModuleIdle()
+      agent.applyWorkspace(root)
+
 proc setToolSecurity*(agent: Agent, toolName: string, level: SecurityLevel) =
   ## Dynamically updates the security level of a tool inside the agent's ToolRegistry.
-  if agent != nil and agent.mandateRequired and level == secNone:
+  if agent.hasControlPolicy:
+    var levels = newJObject()
+    levels[toolName] = %($level)
+    agent.applyRuntimeConfig(%*{"toolSecurity": levels})
+    return
+  let owner = agent.acquireControl()
+  defer: agent.session.releaseSessionRun(owner)
+  if agent.mandateRequired and level == secNone:
     emitConfigRefusalEvent(
       agent,
       "Refused to downgrade tool '" & toolName & "' to secNone in mandateRequired profile",
       %*{"refused": true, "code": "mandate_security_locked", "tool": toolName, "requested": "secNone"}
     )
-    return
+    raise newException(ValueError, "mandate_security_locked")
   if agent.tools != nil:
     agent.tools.setToolSecurity(toolName, level)
 
@@ -587,8 +710,11 @@ proc getToolSecurity*(agent: Agent, toolName: string): SecurityLevel =
 
 # ── Dynamic Post-Compile Runtime Configuration (RAM) ──
 
-proc applyRuntimeConfig*(agent: Agent, config: JsonNode) =
+proc applyRuntimeConfig*(agent: Agent, config: JsonNode, channel = cmEmbedded) =
   ## Dynamically applies runtime configuration in RAM ONLY for features enabled in `agent.allowedRuntimeConfigs`.
+  agent.requireControl(channel)
+  let owner = agent.acquireControl()
+  defer: agent.session.releaseSessionRun(owner)
   if config == nil or config.kind != JObject:
     raise newException(ValueError, "runtime configuration expects a JSON object.")
 
@@ -625,90 +751,57 @@ proc applyRuntimeConfig*(agent: Agent, config: JsonNode) =
           " names an unregistered tool; register it in newAgent(tools = [...]) or correct the name.")
   if config.hasKey("heartbeatMs") and config["heartbeatMs"].getInt() < 0:
     raise newException(ValueError, "heartbeatMs must be >= 0; use 0 to disable heartbeat.")
-  if config.hasKey("enableVision") and config["enableVision"].getBool() and
-      (agent.provider == nil or not agent.provider.supportsVision()):
-    raise newException(ValueError, "enableVision requires a vision-capable provider/model; select one before enabling vision.")
   when not NimAgentWithWorkspace:
     if config.hasKey("workspace"):
       raise newException(ValueError, "workspace is unavailable in this compilation; rebuild without noWorkspace.")
 
-  if config.hasKey("security") or config.hasKey("toolSecurity"):
-    var secAllowed = cfgSecurity in agent.allowedRuntimeConfigs
-    if config.hasKey("security") and config["security"].kind == JBool:
-      let wantedSec = config["security"].getBool()
-      if agent.mandateRequired and not wantedSec:
-        emitConfigRefusalEvent(
-          agent,
-          "Refused to disable global security in mandateRequired profile",
-          %*{"refused": true, "code": "mandate_security_locked", "field": "security", "requested": false}
-        )
-      elif secAllowed:
-        agent.security = wantedSec
-        emitConfigEvent(agent, "Global security switch updated: " & $agent.security)
-      else:
-        emitConfigEvent(agent, "Security change ignored (cfgSecurity locked)")
-    if config.hasKey("toolSecurity") and config["toolSecurity"].kind == JObject:
-      if not secAllowed:
-        if not config.hasKey("security"):
-          emitConfigEvent(agent, "Security change ignored (cfgSecurity locked)")
-      elif agent.tools != nil:
-        var updatedAny = false
-        for tName, lvlNode in config["toolSecurity"].pairs:
-          if lvlNode.kind == JString:
-            let rawLvl = lvlNode.getStr()
-            if agent.mandateRequired and rawLvl == "secNone":
-              emitConfigRefusalEvent(
-                agent,
-                "Refused to downgrade tool '" & tName & "' to secNone in mandateRequired profile",
-                %*{"refused": true, "code": "mandate_security_locked", "tool": tName, "requested": "secNone"}
-              )
-              continue
-            let parsedLvl = case rawLvl
-              of "secNone": secNone
-              of "secStandard": secStandard
-              of "secCognitif": secCognitif
-              of "secAlways": secAlways
-              else: agent.tools.getToolSecurity(tName)
-            agent.tools.setToolSecurity(tName, parsedLvl)
-            updatedAny = true
-        if updatedAny:
-          emitConfigEvent(agent, "Per-tool security levels updated in ToolRegistry")
-
-  if config.hasKey("enableVision") and cfgVision in agent.allowedRuntimeConfigs:
-    let vision = config["enableVision"].getBool()
-    if vision: agent.modalities.incl(modVision)
-    else: agent.modalities.excl(modVision)
-    emitConfigEvent(agent, "Vision modality updated: " & $vision)
-  elif config.hasKey("enableVision"):
-    emitConfigEvent(agent, "Vision change ignored (cfgVision locked)")
-
+  # Validate the complete request before changing even one setting.
+  for field, value in config:
+    let feature = case field
+      of "workspace": cfgWorkspace
+      of "executionMode": cfgExecution
+      of "enableVision": cfgVision
+      of "heartbeatMs": cfgHeartbeat
+      of "security", "toolSecurity": cfgSecurity
+      of "model": cfgModel
+      else: cfgProvider
+    if field == "provider":
+      if value.len == 0: raise newException(ValueError, "Empty provider configuration")
+      if (value.hasKey("apiKey") or value.hasKey("baseUrl")) and not agent.canConfigureEndpoint():
+        raise newException(ValueError, "Provider endpoint and credentials are locked")
+    elif not (field == "model" and config.hasKey("provider")) and not agent.canConfigure(feature):
+      raise newException(ValueError, field & " is locked by the host")
+    if field == "executionMode": discard parseExecutionMode(value.getStr())
+    if agent.hasControlPolicy and field notin ["model", "provider"]:
+      let accept = agent.control.get.acceptsValue
+      if accept != nil and not accept(field, value):
+        raise newException(ValueError, field & " value is outside the host policy")
+    if agent.mandateRequired:
+      var refused = field == "security" and not value.getBool()
+      if field == "toolSecurity":
+        for _, level in value:
+          if level.getStr() == "secNone": refused = true
+      if refused:
+        emitConfigRefusalEvent(agent, "Mandate security is locked",
+          %*{"refused": true, "code": "mandate_security_locked", "field": field})
+        raise newException(ValueError, "mandate_security_locked")
+  var choice: ProviderSelection = (agent.provider, false)
   if config.hasKey("model") and not config.hasKey("provider"):
-    if config["model"].kind != JString:
-      raise newException(ValueError, "configuration.model expects a string model id.")
-    agent.setModel(config["model"].getStr())
-
-  if config.hasKey("heartbeatMs") and cfgHeartbeat in agent.allowedRuntimeConfigs:
-    agent.config.heartbeatMs = config["heartbeatMs"].getInt()
-    emitConfigEvent(agent, "Heartbeat updated: " & $agent.config.heartbeatMs & "ms")
-  elif config.hasKey("heartbeatMs"):
-    emitConfigEvent(agent, "Heartbeat change ignored (cfgHeartbeat locked)")
-
+    choice = agent.modelChoice(config["model"].getStr())
   if config.hasKey("provider"):
     var pc = copy(config["provider"])
     if config.hasKey("model"): pc["model"] = config["model"]
     if pc.kind != JObject:
       raise newException(ValueError, "configuration.provider expects an object with kind/model or baseUrl/apiKey.")
     if pc.hasKey("kind"):
-      agent.setProvider(pc{"kind"}.getStr(), pc{"model"}.getStr(agent.config.model),
+      choice = agent.providerChoice(pc{"kind"}.getStr(), pc{"model"}.getStr(agent.config.model),
         pc{"baseUrl"}.getStr(), pc{"apiKey"}.getStr())
     else:
       if pc.hasKey("model") and pc.len == 1:
-        agent.setModel(pc["model"].getStr())
+        choice = agent.modelChoice(pc["model"].getStr())
       else:
-        if cfgProvider notin agent.allowedRuntimeConfigs:
+        if not agent.canConfigureEndpoint():
           raise newException(ValueError, "provider connection settings are locked by cfgProvider.")
-        if agent.session.isSessionRunBusy():
-          raise newException(ValueError, "Session is busy; update provider connection settings after the run.")
         if agent.provider == nil:
           raise newException(ValueError, "No provider is active; specify provider.kind and provider.model first.")
         if pc.hasKey("baseUrl"): validateBaseUrl(pc["baseUrl"].getStr())
@@ -719,22 +812,32 @@ proc applyRuntimeConfig*(agent: Agent, config: JsonNode) =
         let candidate = agent.provider.copyWithModel(model)
         if pc.hasKey("baseUrl"): candidate.setBaseUrl(pc["baseUrl"].getStr())
         if pc.hasKey("apiKey"): candidate.setApiKey(pc["apiKey"].getStr())
-        agent.updateProvider(candidate)
+        choice = (candidate, false)
+  if config{"enableVision"}.getBool() and (choice.provider == nil or not choice.provider.supportsVision()):
+    raise newException(ValueError, "enableVision requires a vision-capable provider/model")
+  agent.applyChoice(choice)
 
+  if config.hasKey("security"):
+    agent.security = config["security"].getBool()
+    emitConfigEvent(agent, "Global security switch updated: " & $agent.security)
+  if config.hasKey("toolSecurity"):
+    for name, level in config["toolSecurity"]:
+      agent.tools.setToolSecurity(name, parseEnum[SecurityLevel](level.getStr()))
+    emitConfigEvent(agent, "Per-tool security levels updated")
+  if config.hasKey("enableVision"):
+    if config["enableVision"].getBool(): agent.modalities.incl(modVision)
+    else: agent.modalities.excl(modVision)
+    emitConfigEvent(agent, "Vision modality updated")
+  if config.hasKey("heartbeatMs"):
+    agent.config.heartbeatMs = config["heartbeatMs"].getInt()
+    emitConfigEvent(agent, "Heartbeat updated")
   when NimAgentWithWorkspace:
-    if config.hasKey("workspace") and cfgWorkspace in agent.allowedRuntimeConfigs:
-      let newWs = config["workspace"].getStr()
-      setDefaultWorkspaceRoot(newWs)
-      agent.setWorkspace(newWs)
+    if config.hasKey("workspace"):
+      agent.applyWorkspace(config["workspace"].getStr())
       emitConfigEvent(agent, "Workspace root updated: " & agent.getWorkspaceRoot())
-    elif config.hasKey("workspace"):
-      emitConfigEvent(agent, "Workspace change ignored (cfgWorkspace locked)")
-
-  if config.hasKey("executionMode") and cfgExecution in agent.allowedRuntimeConfigs:
+  if config.hasKey("executionMode"):
     agent.executionMode = parseExecutionMode(config["executionMode"].getStr())
     emitConfigEvent(agent, "Execution mode updated: " & $agent.executionMode)
-  elif config.hasKey("executionMode"):
-    emitConfigEvent(agent, "Execution mode change ignored (cfgExecution locked)")
 
 # ── Non-Destructive Context Compaction Entrypoint ──
 

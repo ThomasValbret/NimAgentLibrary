@@ -219,8 +219,9 @@ proc buildAgentInternal(
     totalUsage: activeJournal.computeDiagnostics().totalUsage
   )
 
+  result.initAgentControl()
   when NimAgentWithCli:
-    if result.confirmationHandler == nil:
+    if result.confirmationHandler == nil and result.allowsControl(cmInteractive):
       result.confirmationHandler = defaultCliConfirmation
 
   when NimAgentWithSecurity:

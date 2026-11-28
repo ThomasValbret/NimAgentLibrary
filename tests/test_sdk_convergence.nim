@@ -267,3 +267,61 @@ suite "SDK invalid per-tool configuration":
       check a.getToolSecurity("configProbe") == secAlways
     a.applyRuntimeConfig(%*{"toolSecurity": {"configProbe": "secStandard"}})
     check a.getToolSecurity("configProbe") == secStandard
+
+suite "Host control policy":
+  test "embedded and argument channels share bounded values and the session guard":
+    let p = newOpenAIProvider(apiKey = "fixture", model = "one", lockProvider = true)
+    let second = p.copyWithModel("two")
+    let policy = ControlPolicy(modes: {cmEmbedded, cmArguments}, features: {cfgModel, cfgHeartbeat},
+      selections: @[LLMProvider(p), second],
+      acceptsValue: proc(field: string, value: JsonNode): bool =
+        field == "heartbeatMs" and value.getInt() in [100, 200])
+    let a = newAgent(p, config = AgentConfig(enableTracing: false, control: some(policy)))
+    a.applyRuntimeConfig(%*{"heartbeatMs": 100, "model": "two"}, cmArguments)
+    check a.config.heartbeatMs == 100 and a.provider.resolvedModel() == "two"
+    check a.controlModels().len == 2
+    check not a.canConfigureEndpoint()
+    for changes in [%*{"model":"unknown","heartbeatMs":200}, %*{"heartbeatMs":201},
+                    %*{"provider":{"baseUrl":"http://localhost:1234"}}, %*{"security":false}]:
+      expect ValueError: a.applyRuntimeConfig(changes)
+      check a.config.heartbeatMs == 100 and a.provider.resolvedModel() == "two" and a.security
+    expect ValueError:
+      a.applyRuntimeConfig(%*{"model":"one"}, cmInteractive)
+    check a.session.tryAcquireSessionRun("live")
+    expect ValueError: a.applyRuntimeConfig(%*{"heartbeatMs":200})
+    a.session.releaseSessionRun("live")
+    # Replacing ordinary runtime settings cannot expand the constructor's authority.
+    a.config.control = none(ControlPolicy)
+    a.allowedRuntimeConfigs.incl(cfgProvider)
+    expect ValueError: a.setProvider(newOllamaProvider(model = "one"))
+    a.setModel("one")
+    check a.provider.providerKind() == p.providerKind() and a.provider.resolvedModel() == "one"
+
+  test "provider selection uses the host instance including endpoint and options":
+    let first = newOllamaProvider(model = "local")
+    let chosen = newOpenAIProvider(apiKey = "fixture", model = "selected", baseUrl = "http://127.0.0.1:1/v1")
+    chosen.options.maxRetries = 0
+    let policy = ControlPolicy(modes: {cmEmbedded}, features: {cfgProvider, cfgModel},
+      selections: @[LLMProvider(first), LLMProvider(chosen)])
+    let a = newAgent(first, config = AgentConfig(enableTracing: false, control: some(policy)))
+    a.applyRuntimeConfig(%*{"provider":{"kind":"openai"},"model":"selected"})
+    check a.provider == chosen
+    check a.session.providerPosts.reservedCount == 0
+    expect ValueError: a.setProvider(newOpenAIProvider(apiKey = "other", model = "selected"))
+    expect ValueError: a.setProvider("ollama", "selected")
+    check a.provider == chosen
+
+  test "a combined provider and vision change validates the selected host connection":
+    let text = newOpenAIProvider(apiKey = "fixture", model = "text", baseUrl = "http://localhost:1")
+    let vision = newOpenAIProvider(apiKey = "fixture", model = "fixture-vision", baseUrl = "http://localhost:2")
+    vision.options.timeoutMs = 1234
+    let policy = ControlPolicy(modes: {cmEmbedded}, features: {cfgProvider, cfgModel, cfgVision},
+      selections: @[LLMProvider(text), LLMProvider(vision)])
+    let a = newAgent(text, config = AgentConfig(enableTracing: false, control: some(policy)))
+    a.applyRuntimeConfig(%*{"provider":{"kind":"openai","model":"fixture-vision"},"enableVision":true})
+    check a.provider == vision and a.provider.options.timeoutMs == 1234 and modVision in a.modalities
+    expect ValueError:
+      a.applyRuntimeConfig(%*{"provider":{"kind":"openai","model":"text"},"enableVision":true})
+    check a.provider == vision and modVision in a.modalities
+    a.applyRuntimeConfig(%*{"provider":{"kind":"openai","model":"text"},"enableVision":false})
+    check a.provider == text and modVision notin a.modalities

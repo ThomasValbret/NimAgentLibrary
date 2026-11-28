@@ -1,7 +1,9 @@
 ## Optional OpenAI-compatible provider integration for usage-cost records.
-import std/strutils
 import ../core/features
-import ../providers/[base, openai_compatible]
+import ../providers/base
+when NimAgentWithUsageCosts and NimAgentWithOpenAI:
+  import std/strutils
+  import ../providers/openai_compatible
 import ./usage_costs
 export usage_costs
 
@@ -19,7 +21,7 @@ proc attachUsageCostsEmitter*(
   ## Creates a disk-backed usage-cost emitter under `runDir` (or custom
   ## `queueDir`) and binds it to an OpenAI-compatible provider when applicable.
   ## Returns nil without creating a queue when the compile-time profile disables telemetry.
-  when not NimAgentWithUsageCosts:
+  when not (NimAgentWithUsageCosts and NimAgentWithOpenAI):
     return nil
   else:
     if provider == nil or runId.strip().len == 0:
@@ -47,7 +49,7 @@ proc attachUsageCostsEmitter*(
     return emitter
 
 proc usageCostsEmitterFromProvider*(provider: LLMProvider): UsageCostEmitter =
-  when NimAgentWithUsageCosts:
+  when NimAgentWithUsageCosts and NimAgentWithOpenAI:
     if provider != nil and provider of OpenAIProvider:
       return OpenAIProvider(provider).usageCosts
   return nil
