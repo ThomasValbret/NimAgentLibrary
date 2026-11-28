@@ -20,9 +20,11 @@ import ../utils/process_groups
 
 type
   SubprocessSandboxOptions* = object
+    closeInheritedFds*: bool ## Linux: require close-on-exec for the full descriptor range.
     enforceSandboxLimits*: bool
     umaskOctal*: int
     disableCoreDump*: bool
+    maxProcesses*: int  ## Linux RLIMIT_NPROC, per real uid. Zero leaves the inherited limit.
     maxOpenFiles*: int
     noNewPrivs*: bool
 
@@ -46,6 +48,21 @@ when defined(posix):
   var c_rlimit_core {.importc: "RLIMIT_CORE", header: "<sys/resource.h>".}: cint
 
 when defined(linux):
+  {.emit: """
+  #include <sys/syscall.h>
+  #include <unistd.h>
+  #include <errno.h>
+  static int nimagent_cloexec_all(void) {
+  #ifdef SYS_close_range
+    return syscall(SYS_close_range, 3U, ~0U, 4U /* CLOSE_RANGE_CLOEXEC */);
+  #else
+    errno = ENOSYS;
+    return -1;
+  #endif
+  }
+  """.}
+  proc closeInheritedOnExec(): cint {.importc: "nimagent_cloexec_all", nodecl.}
+  var nprocLimit {.importc: "RLIMIT_NPROC", header: "<sys/resource.h>".}: cint
   proc c_prctl(option: cint, arg2, arg3, arg4, arg5: culong): cint {.importc: "prctl", header: "<sys/prctl.h>".}
   const PR_SET_NO_NEW_PRIVS_CONST = 38.cint
 
@@ -237,8 +254,23 @@ proc runSubprocessArgv*(
               curNoFile.rlim_max = reqSoft
             discard setrlimit(RLIMIT_NOFILE, curNoFile)
         when defined(linux):
+          if sandbox.maxProcesses > 0:
+            var current: RLimit
+            if getrlimit(nprocLimit, current) != 0 or getuid() == 0:
+              var ec = EPERM.cint
+              discard posix.write(errPipe[1], addr ec, sizeof(ec))
+              posix.exitnow(127)
+            let ceiling = min(current.rlim_max, typeof(current.rlim_max)(sandbox.maxProcesses))
+            var restricted = RLimit(rlim_cur: min(current.rlim_cur, ceiling), rlim_max: ceiling)
+            if setrlimit(nprocLimit, restricted) != 0:
+              var ec = errno
+              discard posix.write(errPipe[1], addr ec, sizeof(ec))
+              posix.exitnow(127)
           if sandbox.noNewPrivs:
-            discard c_prctl(PR_SET_NO_NEW_PRIVS_CONST, 1.culong, 0.culong, 0.culong, 0.culong)
+            if c_prctl(PR_SET_NO_NEW_PRIVS_CONST, 1.culong, 0.culong, 0.culong, 0.culong) != 0:
+              var ec = errno
+              discard posix.write(errPipe[1], addr ec, sizeof(ec))
+              posix.exitnow(127)
 
       while dup2(inPipe[0], STDIN_FILENO) < 0 and errno == EINTR: discard
       while dup2(outPipe[1], STDOUT_FILENO) < 0 and errno == EINTR: discard
@@ -253,6 +285,11 @@ proc runSubprocessArgv*(
       if separateOutput:
         discard posix.close(stderrPipe[0]); discard posix.close(stderrPipe[1])
 
+      when defined(linux):
+        if sandbox.closeInheritedFds and closeInheritedOnExec() != 0:
+          var ec = errno
+          discard posix.write(errPipe[1], addr ec, sizeof(ec))
+          posix.exitnow(127)
       for fd in 3.cint ..< maxFd:
         if fd != errPipe[1]:
           discard posix.close(fd)
@@ -517,7 +554,8 @@ proc runGit*(
   repoOrWorktree: string,
   gitArgs: openArray[string],
   stdinData: string = "",
-  timeoutMs: int = 20_000
+  timeoutMs: int = 20_000,
+  separateOutput = false, maxOutputBytes = 0
 ): SubprocessRunResult =
   var fullArgs = @["-C", repoOrWorktree]
   for a in gitArgs:
@@ -536,7 +574,7 @@ proc runGit*(
     stdinData = stdinData,
     env = env,
     usePath = true,
-    timeoutMs = timeoutMs
+    timeoutMs = timeoutMs, separateOutput = separateOutput, maxOutputBytes = maxOutputBytes
   )
 
 template withWorktreeExclusiveLock*(lockFilePath: string, body: untyped) =

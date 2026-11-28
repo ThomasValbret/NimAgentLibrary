@@ -30,6 +30,7 @@ type
     maxReadBytes*: int
     maxWriteBytes*: int
     allowOverwrite*: bool
+    rejectSymlinks*: bool ## Refuse symbolic links in both selected paths and directory enumeration.
     allowHidden*: bool
     maxDepth*: int
     maxFiles*: int
@@ -117,6 +118,12 @@ proc validateWorkspacePath*(config: WorkspaceConfig, path: string): tuple[isVali
     else:
       absolutePath(config.root)
 
+  if config.rejectSymlinks:
+    var current = absRoot
+    for part in rawParts:
+      current = current / part
+      if symlinkExists(current): return (false, "Symbolic links are disabled for this workspace.")
+
   let fullCandidate = normalizedPath(absRoot / path)
   if not isWithinRoot(fullCandidate, absRoot):
     return (false, "Path escapes workspace root.")
@@ -139,6 +146,7 @@ proc listDirectoryBounded(
   for kind, entryPath in walkDir(currentDir):
     if entries.len >= config.maxFiles:
       break
+    if config.rejectSymlinks and kind in {pcLinkToDir, pcLinkToFile}: continue
     let entryName = extractFilename(entryPath)
     if not config.allowHidden and entryName.len > 0 and entryName[0] == '.':
       continue

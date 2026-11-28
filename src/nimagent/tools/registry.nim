@@ -27,6 +27,7 @@ type
     schema*: JsonNode
     securityLevel*: SecurityLevel
     permissions*: ToolPermissions
+    mandatoryConfirmation*: bool ## Refuse dispatch if the host-required confirmation path is disabled.
     requiresResolvedActions*: bool ## Refuse new effects while a prior session action is indeterminate.
     revisionCheckedWrite*: bool ## Host contract: writes require an exact preimage and attest the postimage.
     action*: ToolAction

@@ -89,6 +89,9 @@ task test, "Run all unit and integration tests":
   ]:
     exec "nim c -d:ssl --path:src -o:build/tests/" & testFile & " -r tests/" & testFile & ".nim"
 
+  when defined(linux):
+    exec "nim c -d:ssl --path:src -o:build/tests/test_project_coder_tools -r tests/test_project_coder_tools.nim"
+
 task examples, "Compile all example binaries":
   mkDir "build/examples"
   for exFile in [

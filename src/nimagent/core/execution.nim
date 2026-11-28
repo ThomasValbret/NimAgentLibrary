@@ -292,6 +292,13 @@ proc dispatchToolCall*(
       agent.journal != nil and agent.journal.indeterminateActions.len > 0:
     return denyTool("Reconcile the outstanding session action before another effect.", ekSecurity)
 
+  if toolExists and agent.tools.getTool(tc.name).mandatoryConfirmation:
+    when NimAgentWithSecurity:
+      if agent.getToolSecurity(tc.name) == secNone:
+        return denyTool("Required host confirmation is disabled.", ekSecurity)
+    else:
+      return denyTool("Required host confirmation is unavailable in this build.", ekSecurity)
+
   when NimAgentWithSecurity:
     if not autoRead:
       let toolPerms = agent.tools.getTool(tc.name).permissions
@@ -312,7 +319,7 @@ proc dispatchToolCall*(
           return denyTool("[Cognitive security supervisor blocked] " & cogRes.reason, ekSecurity, cogRes.usage)
 
       # 3. Human-in-the-loop confirmation
-      if requiresHumanConfirmation(effLevel, tc.name, toolPerms):
+      if agent.tools.getTool(tc.name).mandatoryConfirmation or requiresHumanConfirmation(effLevel, tc.name, toolPerms):
         if agent.confirmationHandler == nil:
           return denyTool(
             "[Confirmation required] Tool '" & tc.name & "' requires human approval under " & $effLevel & ".",
