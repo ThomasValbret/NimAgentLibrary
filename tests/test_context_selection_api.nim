@@ -68,7 +68,11 @@ suite "Public relevant context API":
         sourceUri: first.sourceUri, requiredRevision: first.revision)]))
     let request = store.contextRequest("What is RETENTION_DAYS?", 3072, ledger = ledger)
     let before = request.prepareContext()
-    check before.ok
+    let repeated = request.prepareContext()
+    check before.ok and repeated.ok
+    check repeated.prompt() == before.prompt()
+    check repeated.manifest.includedFragments == before.manifest.includedFragments
+    check repeated.manifest.estimatedPromptTokens == before.manifest.estimatedPromptTokens
     check "RETENTION_DAYS: 400" in before.prompt()
     check before.manifest.includedFragments.len == 1
     check before.manifest.includedFragments[0].startLine > 60
