@@ -23,10 +23,11 @@ suite "Host-selected role and context contributions":
     let first = store.putContextSource("note","FIRST WITNESS",scope="desk")
     var required = false
     var cap = 0
+    var pinnedId = first.fragmentId
     var revision = first.revision
     agent.attachContributor(ContextContributor(id:"desk",collect:proc(a:Agent):FragmentContribution =
       FragmentContribution(store:store,allowedScopes: @["desk"], requireComplete:required,
-        maxTokens:cap,pins: @[PinnedFragmentRequest(fragmentId:first.fragmentId,revision:revision)])))
+        maxTokens:cap,pins: @[PinnedFragmentRequest(fragmentId:pinnedId,revision:revision)])))
     check agent.runSync("Find primary witness").status == rsCompleted
     let before = agent.lastContextManifest.get
     check before.includedFragments.anyIt(it.contributorId == "desk" and it.revision == first.revision)
@@ -40,9 +41,19 @@ suite "Host-selected role and context contributions":
     check agent.runSync("Find primary again").status == rsCompleted
     check agent.lastContextManifest.get.omittedFragments.anyIt(it.contributorId == "desk" and
       it.omissionReason == "stale_revision_superseded")
+    required = true
+    let sendsBeforeRefusal = p.sent.len
+    for id in [first.fragmentId, "unknown-document"]:
+      pinnedId = id
+      let denied = agent.runSync("Use the required document")
+      check denied.status == rsSuspended and denied.code == "required_contribution_unavailable"
+      check agent.lastContextManifest.get.budgetFailureCode == "required_contribution_unavailable"
+      check agent.lastContextManifest.get.omittedFragments.anyIt(it.fragmentId == id and
+        it.contributorId == "desk" and it.omissionReason == "required_contribution_unavailable")
+      check p.sent.len == sendsBeforeRefusal
+    pinnedId = first.fragmentId
     revision = second.revision
     cap = 1
-    required = true
     let denied = agent.runSync("Need the complete note")
     check denied.code == "required_contribution_unavailable" and p.sent.len == 2
     check agent.lastContextManifest.get.omittedFragments.anyIt(it.contributorId == "desk" and it.revision == revision)
