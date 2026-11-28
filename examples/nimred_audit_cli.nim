@@ -31,7 +31,7 @@
 
 import std/[json, options, os, parseopt]
 import nimagent/utils/async_compat
-import nimagent/nimred_audit
+import ./nimred/nimred_audit
 
 proc usage() =
   stderr.writeLine("""

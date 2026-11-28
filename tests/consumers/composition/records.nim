@@ -1,7 +1,9 @@
 ## Local records host, compiled independently of the optional selection interface.
 import std/[json, options, os, sequtils, strutils]
 import nimagent
-import nimagent/[controls, inspection, roles]
+import nimagent/controls/declarations
+import nimagent/runtime/inspection
+import nimagent/roles/profiles
 import nimagent/context/project_guidance
 import nimagent/workspace/[scopes, project_policy]
 

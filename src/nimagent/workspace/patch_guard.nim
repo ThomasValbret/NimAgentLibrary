@@ -16,7 +16,7 @@
 import std/[os, strutils, sets, options]
 when defined(posix):
   import std/posix
-import ../core/procedure
+import ../utils/digest
 import ./types
 import ./fingerprint
 

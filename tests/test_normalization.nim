@@ -1,6 +1,9 @@
 import std/[json, unittest, options, strutils, os, tempfiles, asyncdispatch, times]
 import nimagent
-import nimagent/[composition, normalization, normalization/regex, worktools, adaptation/presets]
+import nimagent/context/presentation
+import nimagent/normalization/[normalizer, regex]
+import nimagent/tools/work_tools
+import nimagent/adaptation/presets
 import nimagent/providers/[anthropic, ollama, openai_compatible]
 import nimagent/adaptation/editing
 import nimagent/workspace/fingerprint

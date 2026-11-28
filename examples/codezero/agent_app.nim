@@ -52,7 +52,7 @@ type
   CodeZeroPolicy* = ref object of TaskPolicy
     useLlmForProposal*: bool
     auditedInCurrentProcess*: bool
-    mandate*: CodeZeroMandate
+    mandate*: WorkspaceMandate
     promptMode*: CodeZeroPromptMode
     enableInvestigationLoop*: bool
     enableRevisionLoop*: bool
@@ -98,7 +98,7 @@ proc getOrCreateAgentContextState*(agent: Agent): CodeZeroAgentContextState =
   boundAgentContextStates[key] = st
   return st
 
-proc isSearchPrefixAuthorized(mandate: CodeZeroMandate, rawPrefix: string): bool =
+proc isSearchPrefixAuthorized(mandate: WorkspaceMandate, rawPrefix: string): bool =
   let cleaned = rawPrefix.strip()
   if cleaned.len == 0 or cleaned == ".":
     return true
@@ -126,7 +126,7 @@ proc assertMandateGuardsActive*(agent: Agent) =
       "Code Zero mandate enforcement is inactive (mandateRequired/security/mandateCheck missing)."
     )
 
-proc validateMandateDefinition*(mandate: CodeZeroMandate) =
+proc validateMandateDefinition*(mandate: WorkspaceMandate) =
   if mandate.mandateId.strip().len == 0:
     raise newException(CodeZeroMandateConfigError, "Mandate requires a non-empty mandateId.")
   if mandate.repoPath.strip().len == 0 or mandate.baseCommit.strip().len == 0:
@@ -155,7 +155,7 @@ proc validateMandateDefinition*(mandate: CodeZeroMandate) =
 
 proc reverifyMandateActive*(
   agent: Agent,
-  mandate: CodeZeroMandate,
+  mandate: WorkspaceMandate,
   clock: CodeZeroClockProc = nil,
   subject: string = ""
 ) =
@@ -347,13 +347,13 @@ proc excerptOutput(raw: string, maxChars: int = 600): string =
     return trimmed
   return trimmed[0 ..< maxChars] & "...[truncated]"
 
-proc targetedCommandSpec(mandate: CodeZeroMandate): ApprovedCommandSpec =
+proc targetedCommandSpec(mandate: WorkspaceMandate): ApprovedCommandSpec =
   for cmd in mandate.approvedCommands:
     if cmd.role == acrReproduceTargeted:
       return cmd
   raise newException(CodeZeroMandateConfigError, "No acrReproduceTargeted command in mandate.")
 
-proc suiteCommandSpecs(mandate: CodeZeroMandate): seq[ApprovedCommandSpec] =
+proc suiteCommandSpecs(mandate: WorkspaceMandate): seq[ApprovedCommandSpec] =
   for cmd in mandate.approvedCommands:
     if cmd.role == acrRegressionSuite:
       result.add(cmd)
@@ -400,7 +400,7 @@ proc stripLineNumberPrefixesIfAllNumbered(raw: string): tuple[hadPrefix: bool, t
   return (true, strippedLines.join("\n"))
 
 proc synthesizeUnifiedDiffFromEdits(
-  mandate: CodeZeroMandate,
+  mandate: WorkspaceMandate,
   editsNode: JsonNode
 ): tuple[patchBytes: string, synthError: string] =
   if editsNode == nil or editsNode.kind != JArray or editsNode.len == 0:
@@ -2328,7 +2328,7 @@ proc mergeViewObservations(view: TaskStateView, extra: JsonNode): TaskStateView 
       result.observations[k] = v
 
 proc computeProposalInvestigationState(
-  mandate: CodeZeroMandate,
+  mandate: WorkspaceMandate,
   view: TaskStateView
 ): tuple[
   readRelPaths: seq[string],
@@ -2400,7 +2400,7 @@ proc selectProposalStepTools(
     result.add("read_context_fragment")
 
 proc buildProposalPrompt*(
-  mandate: CodeZeroMandate,
+  mandate: WorkspaceMandate,
   view: TaskStateView,
   enableInvestigationLoop: bool = false
 ): string =
@@ -2489,14 +2489,14 @@ proc compactRejectedDiffSummary(rawDiff: string): string =
     return kept.join("\n")
   rawDiff.strip()
 
-proc codeZeroExperiencePaths(mandate: CodeZeroMandate): seq[string] =
+proc codeZeroExperiencePaths(mandate: WorkspaceMandate): seq[string] =
   ## Files authorized by the current mandate (`modifiableFiles`, `readableFiles`, and tracked files
   ## under `readablePrefixes`) whose revisions govern trial applicability.
   ## Files outside the mandate (e.g. unexposed regression test scripts) are NEVER listed here so
   ## no out-of-mandate file reference can enter the card or prompt; their revisions are folded into
   ## the opaque `validation_commands` digests instead.
   var seen = initHashSet[string]()
-  proc addAuthorizedPath(acc: var seq[string], seen: var HashSet[string], mandate: CodeZeroMandate, rel: string) =
+  proc addAuthorizedPath(acc: var seq[string], seen: var HashSet[string], mandate: WorkspaceMandate, rel: string) =
     let norm = normalizeRepoRelPath(rel)
     if norm.len == 0 or hasUnsafeRepoRelSegments(norm) or norm in seen:
       return
@@ -2509,7 +2509,7 @@ proc codeZeroExperiencePaths(mandate: CodeZeroMandate): seq[string] =
   for f in enumFiles.modifiable: addAuthorizedPath(result, seen, mandate, f)
   for f in enumFiles.readableOnly: addAuthorizedPath(result, seen, mandate, f)
 
-proc normalizeScratchPathsInArg(raw: string, mandate: CodeZeroMandate): string =
+proc normalizeScratchPathsInArg(raw: string, mandate: WorkspaceMandate): string =
   result = raw
   if mandate.buildRootPath.len > 0:
     result = result.replace(mandate.buildRootPath, "<BUILD_ROOT>")
@@ -2518,7 +2518,7 @@ proc normalizeScratchPathsInArg(raw: string, mandate: CodeZeroMandate): string =
   if mandate.runDir.len > 0:
     result = result.replace(mandate.runDir, "<RUN_DIR>")
 
-proc codeZeroValidationCommandDigest(cmd: ApprovedCommandSpec, mandate: CodeZeroMandate): string =
+proc codeZeroValidationCommandDigest(cmd: ApprovedCommandSpec, mandate: WorkspaceMandate): string =
   ## Computes an opaque digest for a validation command (`ApprovedCommandSpec`) normalized across
   ## scratch directories (`buildRootPath`, `worktreePath`, `runDir`), plus the content digest of any
   ## worktree script/test file referenced in `cmd.args`.
@@ -2549,13 +2549,13 @@ proc codeZeroValidationCommandDigest(cmd: ApprovedCommandSpec, mandate: CodeZero
   }
   sha256Hex($canonical)[0 ..< 16]
 
-proc codeZeroCurrentCommandDigests(mandate: CodeZeroMandate): Table[string, string] =
+proc codeZeroCurrentCommandDigests(mandate: WorkspaceMandate): Table[string, string] =
   result = initTable[string, string]()
   for cmd in mandate.approvedCommands:
     if cmd.commandId.strip().len > 0:
       result[cmd.commandId] = codeZeroValidationCommandDigest(cmd, mandate)
 
-proc sanitizeTextForMandate(raw: string, mandate: CodeZeroMandate): string =
+proc sanitizeTextForMandate(raw: string, mandate: WorkspaceMandate): string =
   ## Strips scratch host prefixes and redacts any source path/filename token not authorized by
   ## `mandate` so out-of-mandate paths (such as unexposed suite files) never enter a card or prompt.
   var cleaned = raw
@@ -2589,7 +2589,7 @@ proc sanitizeTextForMandate(raw: string, mandate: CodeZeroMandate): string =
     outTokens.add(rawTok)
   outTokens.join(" ")
 
-proc isCardAuthorizedByCodeZeroMandate(c: ExperienceCard, mandate: CodeZeroMandate): bool =
+proc isCardAuthorizedByCodeZeroMandate(c: ExperienceCard, mandate: WorkspaceMandate): bool =
   let (verifiable, paths) = extractCardReferencedPaths(c)
   if not verifiable or paths.len == 0:
     return false
@@ -2605,7 +2605,7 @@ proc isCardAuthorizedByCodeZeroMandate(c: ExperienceCard, mandate: CodeZeroManda
       return false
   true
 
-proc codeZeroCurrentFileRevisions(mandate: CodeZeroMandate): Table[string, string] =
+proc codeZeroCurrentFileRevisions(mandate: WorkspaceMandate): Table[string, string] =
   result = initTable[string, string]()
   if mandate.worktreePath.len == 0: return
   for rel in codeZeroExperiencePaths(mandate):
@@ -3345,7 +3345,7 @@ proc checkRemainingBudgetForInference(
 
 proc newCodeZeroPolicy*(
   useLlmForProposal: bool,
-  mandate: CodeZeroMandate = CodeZeroMandate(),
+  mandate: WorkspaceMandate = WorkspaceMandate(),
   id: string = "",
   promptMode: CodeZeroPromptMode = czpmUnifiedContextV1,
   enableInvestigationLoop: bool = false,

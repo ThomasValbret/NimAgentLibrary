@@ -5,7 +5,7 @@ import std/[asyncdispatch, asynchttpserver, httpcore, json, os, strutils, tables
 import ../src/nimagent
 import nimagent/tools/registry
 import nimagent/tools/permissions
-import nimagent/procedures/service_diagnostic
+import ../examples/procedures/service_diagnostic
 
 type
   ScriptedProvider = ref object of LLMProvider

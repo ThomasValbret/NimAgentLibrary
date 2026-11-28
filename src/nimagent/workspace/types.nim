@@ -1,6 +1,6 @@
 ## Host mandates, tracked-worktree snapshots and approved argv commands.
 import std/[json, strutils, algorithm]
-import ../core/procedure
+import ../utils/digest
 
 type
   WorkspaceClockProc* = proc(): int64 {.closure.}
@@ -290,6 +290,3 @@ proc toJson*(snap: WorktreeSnapshot): JsonNode =
     "symlinkPaths": snap.symlinkPaths,
     "trackedFiles": trackedArr
   }
-
-
-type CodeZeroMandate* = WorkspaceMandate ## Historical spelling of the public workspace contract.

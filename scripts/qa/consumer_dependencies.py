@@ -35,7 +35,7 @@ def measure(source, output):
                 sdk_units = sorted(u for u in units if re.search(r"@[ps]nimagent(?:@s|\.nim\.c$)", u))
                 assert modules and sdk_units
                 if name == "duration":
-                    assert not any("/workspace/" in p or "/codezero/" in p or p.endswith(("/work_tools.nim","/candidate.nim","/confinement.nim","/normalization.nim","/composition.nim","/presets.nim")) for p in modules)
+                    assert not any("/workspace/" in p or "/codezero/" in p or p.endswith(("/work_tools.nim","/candidate.nim","/confinement.nim","/normalizer.nim","/presentation.nim","/presets.nim")) for p in modules)
                 if not os.environ.get("NIMAGENT_DEPENDENCY_BASELINE"):
                     assert not any("/codezero/" in p for p in modules)
                 results.append(dict(consumer=name,profile=profile,sdkImports=len(modules),

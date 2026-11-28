@@ -1,6 +1,6 @@
 ## This consumer does not import working tools or a provider adapter.
 import nimagent
-import nimagent/adaptation
+import nimagent/adaptation/behavior
 
 proc sourceAssistant*(provider: LLMProvider): Agent =
   result = newAgent(provider)

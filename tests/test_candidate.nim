@@ -1,5 +1,5 @@
 import std/[json, os, strutils, tempfiles, unittest]
-import nimagent/candidate
+import nimagent/workspace/candidate
 import nimagent/runtime/journal
 import nimagent/storage/backend
 import nimagent/workspace/fingerprint

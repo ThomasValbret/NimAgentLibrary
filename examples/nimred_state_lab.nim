@@ -8,7 +8,7 @@
 
 import std/[json, os, times]
 import nimagent/lab/context_lab
-import nimagent/lab/scenarios_nimred
+import ./context_lab/scenarios_nimred
 
 proc main() =
   let base = getTempDir() / ("nimred_state_lab_" & $getCurrentProcessId())

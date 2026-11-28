@@ -1,9 +1,9 @@
 # Confined commands
 
-Import `nimagent/confinement` explicitly. The host resolves its approved command and scope first. The backend takes an argv and a host-owned policy. Dispatch and the journal retain responsibility for permission decisions and recording tool results.
+Import `nimagent/workspace/confinement` explicitly. The host resolves its approved command and scope first. The backend takes an argv and a host-owned policy. Dispatch and the journal retain responsibility for permission decisions and recording tool results.
 
 ```nim
-import nimagent/confinement
+import nimagent/workspace/confinement
 
 var policy = defaultConfinedPolicy(trustedImageDigest)
 policy.mounts = @[ConfinedMount(source: frozenSource, target: "/src")]

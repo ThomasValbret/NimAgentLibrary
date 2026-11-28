@@ -1,7 +1,8 @@
-## Reusable, opt-in working tools on the shared Code Zero execution boundaries.
+## Reusable, opt-in working tools on the shared workspace execution boundaries.
 ## A bound Session owns all artifacts. No agent runtime or demonstration is imported.
 import std/[os, strutils, options, json, monotimes, unicode, tempfiles, sequtils]
 import ../utils/async_compat
+import ../providers/base
 import ../messages
 import ../core/[workspace, procedure]
 import ../memory/session
@@ -16,7 +17,7 @@ import ./builtin/workspace_tools
 
 export project_policy
 export EditStrategy
-export CodeZeroMandate, WorkspaceMandate, ApprovedCommandSpec, ApprovedCommandRole
+export WorkspaceMandate, ApprovedCommandSpec, ApprovedCommandRole
 
 const
   WorkReadToolName* = "workRead"
@@ -871,6 +872,20 @@ proc newProjectTools*(root: string, session: Session, permissions: set[ProjectPe
                       policy = defaultProjectFilePolicy(), confirmations = {pfCreate,pfMove,pfDelete}): seq[Tool] =
   ## Open working tree, exact revision edits, independent host grants. Linux.
   when not defined(linux): raise newException(ValueError, "Project tools require Linux")
-  if expandFilename(root) != runGit(root, ["rev-parse","--show-toplevel"]).output.strip:
-    raise newException(ValueError, "Project root must be the top of a Git working tree")
-  bindRoot(root, session, limits=limits, stateDir=stateDir, project=true, permissions=permissions, policy=policy, confirmations=confirmations)
+  let canonical = requireWorktreeRoot(root)
+  bindRoot(canonical, session, limits=limits, stateDir=stateDir, project=true, permissions=permissions, policy=policy, confirmations=confirmations)
+
+proc bindWorkTools*(agent: Agent, root: string, modifiableFiles: seq[string],
+    strategy = esExact, commands: seq[ApprovedCommandSpec] = @[],
+    readableFiles: seq[string] = @[], readablePrefixes = @["."],
+    limits = defaultWorkToolLimits(), stateDir = ""): WorkEditor {.discardable.} =
+  ## Attach a host mandate to an existing agent without replacing its validators,
+  ## registry, confirmation policy or other tools.
+  agent.requireIdleEditor()
+  if agent.provider != nil and not agent.provider.supportsTools():
+    raise newException(ValueError, "Provider lacks tool calling")
+  for name in [WorkReadToolName, WorkSearchToolName, WorkEditToolName, WorkCommandToolName]:
+    if agent.tools.hasTool(name): raise newException(ValueError, "Tool already registered: " & name)
+  result = newWorkEditor(strategy)
+  agent.tools.registerAll(newWorkTools(root, agent.session, modifiableFiles, readableFiles,
+    readablePrefixes, commands, stateDir, limits, result))

@@ -1,7 +1,8 @@
 ## Single-use consumer. Each invocation constructs an empty session in prepareTrial.
 import std/[json, os, options, strutils, times]
 import nimagent
-import nimagent/[comparison, worktools]
+import nimagent/lab/comparison
+import nimagent/tools/work_tools
 import nimagent/providers/ollama
 import nimagent/workspace/fingerprint
 

@@ -15,6 +15,7 @@
 
 import std/[json, options, os, parseopt, strutils, tables]
 import ../src/nimagent
+import ./procedures/service_diagnostic
 
 proc c_exit(status: cint) {.importc: "_exit", header: "<unistd.h>", noreturn.}
 

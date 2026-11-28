@@ -1,6 +1,7 @@
 import std/[json, options, os, strutils]
 import nimagent
-import nimagent/[roles, inspection]
+import nimagent/roles/profiles
+import nimagent/runtime/inspection
 import nimagent/context/[contributors, prepared_sources]
 
 let reference = PreparedSource(uri: "atlas/reference", text: "North sector: N4.")

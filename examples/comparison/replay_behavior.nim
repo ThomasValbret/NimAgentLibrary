@@ -1,7 +1,8 @@
 ## Real recorded assistant turns, fake transport, original tools, fresh checkout for each arm.
 import std/[os, json, strutils, asyncdispatch]
 import nimagent
-import nimagent/[comparison, adaptation/editing]
+import nimagent/lab/comparison
+import nimagent/adaptation/editing
 import nimagent/utils/digest
 
 type Recording = ref object of LLMProvider

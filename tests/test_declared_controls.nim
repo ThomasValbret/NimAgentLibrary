@@ -1,6 +1,6 @@
 import std/[options, strutils, unittest]
 import nimagent
-import nimagent/controls
+import nimagent/controls/declarations
 import nimagent/cli/agentcli
 
 type Detail = enum brief, full

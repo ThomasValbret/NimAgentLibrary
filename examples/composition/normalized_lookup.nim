@@ -1,6 +1,7 @@
 ## A non-coding consumer. The tool has no filesystem or network effects.
 import nimagent
-import nimagent/[normalization, composition]
+import nimagent/normalization/normalizer
+import nimagent/context/presentation
 
 llmTool "Convert whole hours to minutes":
   proc toMinutes(hours: int): int = hours * 60

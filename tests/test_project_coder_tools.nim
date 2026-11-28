@@ -1,7 +1,7 @@
 import std/[json, os, sequtils, strtabs, strutils, tempfiles, unittest]
 import std/posix
 import nimagent
-import nimagent/[shell, worktools]
+import nimagent/tools/[shell, work_tools]
 import nimagent/workspace/fingerprint
 import nimagent/runtime/errors
 import nimagent/context/project_guidance

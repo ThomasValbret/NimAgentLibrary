@@ -2,14 +2,14 @@
 
 ## First steps with explicit construction
 
-Build three small native programs from an installed copy of NimAgent. This walkthrough uses the consolidated [pilot revision](https://github.com/ThomasValbret/NimAgentLibrary/commit/4ff0a71e4633d27416b20896d2c0bfd41fa7dd57). You need an authorized checkout of that revision, Linux x86-64, Bash, Nim 2.4.0 with Nimble, a C compiler, Python 3 and `readelf` (binutils). The examples use a loopback HTTP fixture and need no model account or key. Pilot participants can record their experience on the [worksheet](sdk_pilot.md).
+Build three small native programs from an installed copy of NimAgent. Use the checkout or extracted source archive containing this guide. You need Linux x86-64, Bash, Nim 2.4.0 with Nimble, a C compiler, Python 3 and `readelf` (binutils). The examples use a loopback HTTP fixture and need no model account or key. Pilot participants can record their experience on the [worksheet](sdk_pilot.md).
 
-Start in the checkout, in a Bash shell. Keep the same shell for the following steps.
+Start in the SDK source directory, in a Bash shell. Keep the same shell for the following steps.
 
 ```bash
 set -e
-SDK=$(git rev-parse --show-toplevel)
-test "$(git -C "$SDK" rev-parse HEAD)" = 4ff0a71e4633d27416b20896d2c0bfd41fa7dd57
+SDK=$(pwd -P)
+test -f "$SDK/nimagent.nimble"
 nim --version
 nimble --version
 PILOT=$(mktemp -d)
@@ -58,7 +58,7 @@ build_example atlas offline
 **Verify the tool exchange.** Run the supplied fixture once per fresh pilot directory. It uses the three binaries you just built. For Metronome it requests `seconds(3)` over loopback and checks that the SDK sends back the tool result `180` in the second POST. It also checks the bounded preference, model lock, role and manifest, and confirms the compiler imported the installed package. The final line starts with `PASS three external consumers`.
 
 ```bash
-python3 "$SDK/tests/explicit_consumers.py" "$PILOT" "$SDK"
+python3 "$SDK/tests/explicit_consumers.py" "$PILOT" "$SDK" --first-steps
 ```
 
 ## Compose tools, roles, context and controls
@@ -67,9 +67,11 @@ python3 "$SDK/tests/explicit_consumers.py" "$PILOT" "$SDK"
 
 Use `AgentOptions.storage` for recovery from a selected backend, or pass an existing `session`. Use `memory` for a supplied history, `hooks` for callbacks and `contributors` for the context assembler. Attach optional roles with `attachRoles`. [Memory contract](editable_memory.md)
 
+For a portable conversation export, `MemoryHistory.saveToDisk` writes projected messages, the system prompt and summaries. `loadHistoryFromDisk` reconstructs a history from this JSON, including existing exports. To recover working facts and committed limits across processes, open the same durable session storage with the same session ID. The conversation export omits those records.
+
 ## Controlled execution and advanced modules
 
-Use `runSync` or `await runResult` and inspect the structured status. `nimagent/inspection` exports `constructionManifest()`. It reports adapter availability in the compiled profile separately from registered tools, declared channels, mutable features, session ledgers and attached context. Individual actions remain subject to live permissions, confirmations, presentation and revision checks. Diagnostic IDs are public host labels. Prompts, file contents, endpoint URLs, credentials and preference values are excluded.
+Use `runSync` or `await runResult` and inspect the structured status. `nimagent/runtime/inspection` exports `constructionManifest()`. It reports adapter availability in the compiled profile separately from registered tools, declared channels, mutable features, session ledgers and attached context. Individual actions remain subject to live permissions, confirmations, presentation and revision checks. Diagnostic IDs are public host labels. Prompts, file contents, endpoint URLs, credentials and preference values are excluded.
 
 Read the [limits and execution contract](explicit_execution.md) for ceilings, observation, cancellation and recovery. Procedures, bounded delegation, editable memory, adaptation and mandates each have their own opt-in contracts in the [capability map](sdk_capabilities.md).
 
@@ -315,7 +317,7 @@ and report its model.
 ## Compose working tools, memory, MCP and a bounded reader
 
 The complete [repair example](../examples/example_usage_repair.nim) uses
-`nimagent` and `nimagent/worktools`. The complete
+`nimagent` and `nimagent/tools/work_tools`. The complete
 [revision example](../examples/example_usage_revision.nim) uses `nimagent`,
 `nimagent/memory`, `nimagent/mcp` and `nimagent/delegation`. These extensions stay
 optional; the first agent above still imports only `nimagent`.

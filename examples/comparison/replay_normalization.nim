@@ -1,7 +1,9 @@
 ## A private input document on stdin, a single recorded proposal, a fresh SDK trial.
 import std/[os, strutils, json, asyncdispatch]
 import nimagent
-import nimagent/[comparison, normalization, worktools]
+import nimagent/lab/comparison
+import nimagent/normalization/normalizer
+import nimagent/tools/work_tools
 import nimagent/utils/digest
 
 type Recorded = ref object of LLMProvider

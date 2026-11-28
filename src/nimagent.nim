@@ -81,14 +81,6 @@ export task_runtime
 import nimagent/core/goal
 export goal
 
-when NimAgentProfile == "standard":
-  import nimagent/procedures/service_diagnostic
-  export service_diagnostic
-
-when NimAgentProfile == "standard":
-  import nimagent/procedures/release_decision_bench
-  export release_decision_bench
-
 import nimagent/agent
 export agent
 

@@ -3,7 +3,7 @@
 Base historique `a5d98ac`, récupération intégrée dans `bf22665`, puis première
 vague F1/F2/F3 puis vague M/X/D qualifiées le 17 novembre 2026 (voir les reçus ci-dessous). Les mandats Git, les empreintes, les contrôles de patch et les commandes
 approuvées sont des primitives optionnelles du SDK sous `nimagent/workspace/`.
-Les applications illustratives sous `examples/codezero/` et `examples/deep/` composent ces briques. Le paquet exporte les primitives de travail et de corpus.
+Les applications illustratives sous `examples/codezero/` et `examples/deep/` composent ces briques. Les imports actuels sont `nimagent/tools/work_tools` et `nimagent/context/corpus`. [Migration des imports](workspace_migration.md#migration-des-imports)
 
 Le parcours usuel reste un seul import :
 
@@ -26,12 +26,12 @@ les tâches Nimble, sans appel distant à un modèle.
 | Capacité | Implémenté | Accès public / imports nécessaires | Documenté | Test depuis paquet installé |
 |---|---|---|---|---|
 | Agent, outils sync/async, résultat typé | oui, `Agent`, `llmTool`, `ToolRegistry`, `dispatchToolCall`, `RunResult` | `import nimagent` | `sdk_simple_api.md`, `tools.md` | oui : sdk_acceptance, sdk_async_acceptance, sdk_cli_acceptance |
-| Édition et comparaison A2 | un seul workEdit, remplacement exact, patch Git et Hashline | `nimagent/worktools`, essais isolés via `nimagent/comparison` | [contrat et exemples](work_tools.md#choisir-et-changer-le-format-dédition) | recette Docker `bash scripts/qa/a2_ci.sh` |
-| Outils de travail composables F1 | oui : lecture/recherche bornées, édition CAS, commande structurée, captures séparées et artefacts | `nimagent` + `nimagent/worktools` ; aucun import interne | [work_tools.md](work_tools.md) | oui : wave1_acceptance offline/standard, processus réels locaux, refus périmé, timeout et artefacts après reprise; V3-R1 recherche littérale sans maxResults modèle; retour `examinedPaths` après recherche |
+| Édition et comparaison A2 | un seul workEdit, remplacement exact, patch Git et Hashline | `nimagent/tools/work_tools`, essais isolés via `nimagent/lab/comparison` | [contrat et exemples](work_tools.md#choisir-et-changer-le-format-dédition) | recette Docker `bash scripts/qa/a2_ci.sh` |
+| Outils de travail composables F1 | oui : lecture/recherche bornées, édition CAS, commande structurée, captures séparées et artefacts | `nimagent` + `nimagent/tools/work_tools` ; aucun import interne | [work_tools.md](work_tools.md) | oui : wave1_acceptance offline/standard, processus réels locaux, refus périmé, timeout et artefacts après reprise; V3-R1 recherche littérale sans maxResults modèle; retour `examinedPaths` après recherche |
 | Contexte générique F2 | oui : `putContextSource`, `contextRequest`, `prepareContext`, `useContext`, `localCalibratedContextRequest` sur le store/assembleur commun | `nimagent` pour agent et helpers ; `nimagent/context` seul pour préparation sans runtime | [targeted_context_recipe.md](targeted_context_recipe.md) | oui : wave1_acceptance, preuve tardive, révisions/snapshots, budgets et schémas ; suites source complémentaires ; contexte local calibré déterministe |
 | Procédures courtes F3 | API existante suffisante : conditions, étapes déterministes/modèle, checkpoints et réconciliation | `nimagent` | [procedure_recipe.md](procedure_recipe.md) | oui : exemple et 5 contrats offline/standard, arrêt de processus réel ; décisions modèle simulées |
 | Fichiers : liste, lecture, écriture, recherche | oui, `core/workspace` + adaptateurs `tools/builtin/workspace_tools` | `nimagent`, profils standard/cli avec builtins ; import spécialisé `nimagent/tools/builtin/workspace_tools` si voulu hors de la sélection de façade | `tools.md`, manuel QA | compilation de façade mesurée ; comportements par suites source `test_builtin_tools`, `test_core_and_cli` |
-| Lecture code, recherche dans mandat, patch | oui : `workRead`, `workSearch`, `workEdit`, vérification de patch et réconciliation | `nimagent/worktools` et `nimagent/workspace/patch_guard` | manuel QA, exemples Code Zero | imports/types : sdk_capabilities_acceptance ; missions et protections testées depuis source |
+| Lecture code, recherche dans mandat, patch | oui : `workRead`, `workSearch`, `workEdit`, vérification de patch et réconciliation | `nimagent/tools/work_tools` et `nimagent/workspace/patch_guard` | manuel QA, exemples Code Zero | imports/types : sdk_capabilities_acceptance ; missions et protections testées depuis source |
 | Commandes/processus | oui, `executeApprovedCommand`, `runSubprocessArgv`, environnement épuré, timeout/groupe de processus | `nimagent/workspace/runner` ; pas d’outil shell général implicite | manuel Code Zero, commentaires runner | namespace compilé ; exécution, timeout, verrou : suites source Code Zero |
 | Contexte et pagination | oui, `ContextFragmentStore`, `AutonomousContextStore`, `assembleDecisionContext`, manifeste et `registerContextPaginationTool` | `nimagent` ; pagination à enregistrer là où requise | `context_selection.md` | fragments autorisés/refusés : sdk_capabilities_acceptance ; pagination/assemblage : suites source |
 | Passages ciblés | oui, `selectionPolicy`, `selectBestPassage` | politique via `nimagent` ; fonction spécialisée : `nimagent/context/passages` | `context_selection.md` | sélection : sdk_capabilities_acceptance ; chevauchements/troncature : test_context_selection_deep |
@@ -57,12 +57,12 @@ La [recette consommateur](qa/wave1_consumer.md) et son
 [relevé machine](qa/wave1_consumer_evidence.json) qualifient sept programmes dans
 chacun des profils offline et standard, après installation et déplacement de la
 source. Le premier agent conserve neuf lignes et un import SDK. La composition
-outils/contexte/procédure utilise deux imports : `nimagent`, `nimagent/worktools`.
+outils/contexte/procédure utilise deux imports : `nimagent`, `nimagent/tools/work_tools`.
 
 | Parcours | Imports SDK explicites | Modules SDK transitifs offline / standard |
 |---|---|---|
 | Agent et contexte lié | `nimagent` | 37 / 56 (base avant vague : 35 / 54) |
-| Outils ou composition complète | `nimagent`, `nimagent/worktools` | 44 / 63 |
+| Outils ou composition complète (ancien import mesuré) | `nimagent`, `nimagent/worktools` | 44 / 63 |
 | Préparation de contexte seule | `nimagent/context` | 25 / 25 |
 
 Il s’agit de modules analysés, pas du poids binaire. Ces parcours ne chargent
@@ -129,7 +129,7 @@ Voir [le rapport de vague 2](qa/wave2_delivery.md) pour garanties et limites.
 
 Les [exemples du guide](getting_started.md#compose-working-tools-memory-mcp-and-a-bounded-reader)
 assemblent les API précédentes, sans nouveau runtime ni export global.
-`example_usage_repair.nim` emploie deux imports (`nimagent`, `nimagent/worktools`) ;
+`example_usage_repair.nim` emploie deux imports (`nimagent`, `nimagent/tools/work_tools`) ;
 `example_usage_revision.nim` en emploie quatre (façade, mémoire, MCP et délégation).
 Le premier agent reste neuf lignes et un import. Le [reçu consommateur](qa/wave3_consumer.md)
 distingue compilation des branches Ollama et exécution des fournisseurs simulés,
@@ -206,7 +206,7 @@ erroné. Aucun taux de réussite de raisonnement ne mélange des révisions de
 paquet.
 
 La politique optionnelle de sélection et de feedback est accessible depuis
-`nimagent/adaptation`. Le pont vers l'éditeur est un import distinct.
+`nimagent/adaptation/behavior`. Le pont vers l'éditeur est un import distinct.
 [Contrat, reprise et exemple consommateur](adaptation.md)
 
 Optional corrective behavior, offline protocol qualification, domain-neutral lookup and guarded goal revision are documented in [the adaptation contract](adaptation.md).

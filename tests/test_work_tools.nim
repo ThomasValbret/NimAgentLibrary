@@ -1,7 +1,7 @@
 ## Acceptance of reusable work tools through the shared dispatch, without Code Zero apps.
 import std/[os, strutils, json, options, unittest, osproc, sequtils]
 import nimagent
-import nimagent/worktools
+import nimagent/tools/work_tools
 
 type FailingArtifactStorage = ref object of MemoryStorageBackend
 method putArtifact(b: FailingArtifactStorage,

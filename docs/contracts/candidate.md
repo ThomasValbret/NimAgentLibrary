@@ -1,13 +1,13 @@
 # Workspaces candidats Git
 
-L'import optionnel `nimagent/candidate` prépare un checkout à partir d'un
+L'import optionnel `nimagent/workspace/candidate` prépare un checkout à partir d'un
 commit complet. Le mandat énumère séparément les chemins modifiables,
 ajoutables et supprimables. Les outils de l'agent continuent à utiliser
 `newWorkTools` et les contrôles du runtime. La publication relève de l'hôte.
 
 ```nim
 import nimagent
-import nimagent/candidate
+import nimagent/workspace/candidate
 
 let candidate = prepareCandidate(repo, sha, trialDir / "workspace",
   @["src/main.nim"], publishRef = "refs/nimagent/candidates/experiment-1",

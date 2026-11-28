@@ -6,7 +6,7 @@
 ## 4. CLI compile + subprocess smoke (no network)
 
 import std/[json, options, os, osproc, strutils, unittest]
-import nimagent/nimred_audit
+import ../examples/nimred/nimred_audit
 
 proc findingByRule(rep: AuditReport, ruleId: string): Option[AuditFinding] =
   for f in rep.findings:

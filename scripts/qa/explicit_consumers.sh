@@ -17,5 +17,8 @@ for target in slate:offline metronome:openai atlas:offline office:offline pick_o
     --processing:filenames --listFullPaths:on --nimblePath:"$out/pkg/pkgs2" \
     -o:"$out/bin/$name" "$name.nim" > "$out/$name.log" 2>&1
 done
+nim c -d:nimagentProfile=offline --nimblePath:"$out/pkg/pkgs2" -o:"$out/bin/history_export" history_export.nim > "$out/history_export.log" 2>&1
+"$out/bin/history_export" "$out/history" write
+"$out/bin/history_export" "$out/history" read
 python3 "$repo/tests/explicit_consumers.py" "$out" "$repo" | tee "$out/consumer.log"
 (cd "$out" && sha256sum *.log project/*.nim bin/* > hashes)

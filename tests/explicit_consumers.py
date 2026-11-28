@@ -1,25 +1,33 @@
 """Run independently compiled consumers with an HTTP fixture on loopback."""
+import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-out, repo = map(Path, sys.argv[1:])
+parser = argparse.ArgumentParser()
+parser.add_argument('out', type=Path)
+parser.add_argument('repo', type=Path)
+parser.add_argument('--first-steps', action='store_true')
+options = parser.parse_args()
+out, repo = options.out, options.repo
 pkg, = (out / "pkg/pkgs2").glob("nimagent-*")
 files = list((repo / "src").rglob("*.nim"))
 assert all(p.read_bytes() == (pkg / p.relative_to(repo / "src")).read_bytes() for p in files)
 print(pkg.name, len(files), "matching sources")
-for name in ("slate", "metronome", "atlas", "office", "pick_operations", "records"):
+programs = ["slate", "metronome", "atlas"]
+if not options.first_steps:
+    programs.extend(["office", "pick_operations", "records"])
+for name in programs:
     binary = out / "bin" / name
     imports = [Path(p) for p in re.findall(r"import: (.+?\.nim) \[Processing\]", (out / (name+".log")).read_text())]
     modules = {str(p.relative_to(pkg)) for p in imports if p.is_relative_to(pkg)}
     assert modules and not any(p.is_relative_to(repo) for p in imports)
-    assert not {"nimagent/localgit.nim", "nimagent/shell.nim", "nimagent/memory/vector_memory.nim"} & modules
+    assert not {"nimagent/workspace/localgit.nim", "nimagent/tools/shell.nim", "nimagent/memory/vector_memory.nim"} & modules
     assert ("nimagent/cli/agentcli.nim" in modules) == (name == "metronome")
     assert ("nimagent/providers/openai_compatible.nim" in modules) == (name == "metronome")
     assert not any(p.name == "pick_operations.nim" for p in imports if name != "pick_operations")
@@ -64,35 +72,36 @@ with ThreadingHTTPServer(("127.0.0.1",0), Fixture) as server:
             assert [t["name"] for t in m["tools"]] == (["edition"] if args else [])
             assert m["offline"] and m["posts"]["ceiling"]==m["inferences"]["ceiling"]==m["maxSteps"]==0
             assert list(m["channels"]) == ["cmEmbedded"]
-        assert "shared transport reservations 1 + 2" in call("office")
-        operations = ["readFile", "createFile", "moveFile"]
-        choices = call("pick_operations", "--help").splitlines()
-        assert set(operations) < set(choices) and "deleteFile" in choices
-        choice_file = out / "construction-options.json"
-        choice_file.write_text(call("pick_operations", *operations))
-        assert json.loads(choice_file.read_text()) == operations
-        # Only the configuration data crosses the construction boundary.
-        receipts = {}
-        for method in ("direct", "projected"):
-            root = out / method / "root"
-            (root / "section").mkdir(parents=True)
-            (root / "section/CATALOG.md").write_text("Keep accession numbers.")
-            args = [choice_file] if method == "projected" else []
+        if not options.first_steps:
+            assert "shared transport reservations 1 + 2" in call("office")
+            operations = ["readFile", "createFile", "moveFile"]
+            choices = call("pick_operations", "--help").splitlines()
+            assert set(operations) < set(choices) and "deleteFile" in choices
+            choice_file = out / "construction-options.json"
+            choice_file.write_text(call("pick_operations", *operations))
+            assert json.loads(choice_file.read_text()) == operations
+            # Only the configuration data crosses the construction boundary.
+            receipts = {}
+            for method in ("direct", "projected"):
+                root = out / method / "root"
+                (root / "section").mkdir(parents=True)
+                (root / "section/CATALOG.md").write_text("Keep accession numbers.")
+                args = [choice_file] if method == "projected" else []
+                for phase in ("start", "resume"):
+                    receipt = json.loads(call("records", root, root.parent / "sessions", phase, *args))
+                    receipts[method, phase] = receipt
+                    assert receipt["offline"] and receipt["storage"] == "file"
+                    assert sorted(t["name"] for t in receipt["tools"]) == ["scopeCreateFile", "scopeMoveFile", "scopeReadFile"]
+                    assert receipt["posts"] == {"ceiling": 3, "reserved": 0}
+                    assert receipt["role"] == "curator" and "project-guidance" in receipt["contributors"]
+                    assert (root / "record").read_text() == "N4" and not (root / "section/new").exists()
+            limited = out / "read-operations.json"
+            limited.write_text(call("pick_operations", "readFile"))
+            restricted = json.loads(call("records", root, out / "read-state", "read-only", limited))
+            assert [t["name"] for t in restricted["tools"]] == ["scopeReadFile"]
             for phase in ("start", "resume"):
-                receipt = json.loads(call("records", root, root.parent / "sessions", phase, *args))
-                receipts[method, phase] = receipt
-                assert receipt["offline"] and receipt["storage"] == "file"
-                assert sorted(t["name"] for t in receipt["tools"]) == ["scopeCreateFile", "scopeMoveFile", "scopeReadFile"]
-                assert receipt["posts"] == {"ceiling": 3, "reserved": 0}
-                assert receipt["role"] == "curator" and "project-guidance" in receipt["contributors"]
-                assert (root / "record").read_text() == "N4" and not (root / "section/new").exists()
-        limited = out / "read-operations.json"
-        limited.write_text(call("pick_operations", "readFile"))
-        restricted = json.loads(call("records", root, out / "read-state", "read-only", limited))
-        assert [t["name"] for t in restricted["tools"]] == ["scopeReadFile"]
-        for phase in ("start", "resume"):
-            assert receipts["direct", phase] == receipts["projected", phase]
-        print("PASS direct and projected records hosts, effect refusal at move destination, two independent reopens")
+                assert receipts["direct", phase] == receipts["projected", phase]
+            print("PASS direct and projected records hosts, effect refusal at move destination, two independent reopens")
         helptext = call("metronome","--help")
         assert "--depth" in helptext and "--model=" not in helptext and not state.exists()
         assert "4" in call("metronome","--session=lab","--depth=4")

@@ -1,9 +1,9 @@
 ## Optional bridge to the sole registered workEdit implementation.
 import std/[json, strutils, options]
-import ../adaptation
-import ../worktools
+import ./behavior
+import ../tools/work_tools
 import ../core/runtime
-export adaptation, worktools
+export behavior, work_tools
 
 proc diagnoseWorkTool*(tool, output: string): Diagnosis =
   if tool notin [WorkReadToolName,WorkEditToolName,WorkSearchToolName,WorkCommandToolName]:
@@ -93,7 +93,7 @@ type EditSwitchSuggestion* = object
 proc suggestEditSwitch*(agent: Agent, editor: WorkEditor, previousRun: string,
     task: TaskProfile, policy: AdaptivePolicy, profile: ModelProfile,
     permitted = {esExact,esPatch,esHashline}): EditSwitchSuggestion =
-  agent.requireBehaviorIdle()
+  agent.requireModuleIdle()
   var latestRun = ""
   for event in agent.journal.events:
     if event.kind in {jekRunCompleted,jekRunFailed}: latestRun = event.runId

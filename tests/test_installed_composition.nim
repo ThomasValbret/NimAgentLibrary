@@ -1,7 +1,8 @@
 ## Consumer programs and fixture compile together outside the source checkout.
 import std/[os, json, strutils]
 import nimagent
-import nimagent/[worktools, comparison]
+import nimagent/tools/work_tools
+import nimagent/lab/comparison
 import nimagent/cli/agentcli
 import coding, duration
 

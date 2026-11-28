@@ -1,6 +1,7 @@
 import std/[options, os]
 import nimagent
-import nimagent/[controls, roles]
+import nimagent/controls/declarations
+import nimagent/roles/profiles
 import nimagent/cli/agentcli
 
 llmTool "Convert minutes to seconds", secStandard, {tpReadOnly, tpNoNetwork}:

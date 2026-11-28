@@ -4,7 +4,7 @@ The context helpers reuse `ContextFragmentStore`, the targeted passage selector,
 `assembleDecisionContext`, the evidence ledger and the ordinary `ContextManifest`.
 They require neither Code Zero/Deep, a vector database, SQL nor a service.
 
-The ordinary agent path is `import nimagent` and `agent.useContext(sources, 2048)`.
+The ordinary agent path is `import nimagent` and `agent.replaceContext(sources, 2048)`.
 The main façade exposes the helpers and binding. The optional `nimagent/context`
 namespace exposes preparation/storage helpers without importing the agent runtime
 or provider adapters. Preparing a selection takes a few lines:
@@ -22,9 +22,44 @@ For an agent with its own tools/provider, bind the same store once:
 
 ```nim
 # agent is an ordinary Agent created by newAgent(...).
-agent.useContext(sources, maxContextTokens = 2048)
+agent.replaceContext(sources, maxContextTokens = 2048)
 # let result = agent.runSync("What is RETENTION_DAYS?")
 ```
+
+`replaceContext` replaces the primary selection factory. The historical
+`useContext` name does the same. To keep the primary selection and add an
+independent source, attach its fragment under a unique contributor ID.
+
+```nim
+let notes = newAutonomousContextStore()
+let label = notes.putContextSource("labels", "Edition N4.", scope = "desk")
+agent.addContextSource("labels", notes, label.fragmentId,
+  revision = label.revision, allowedScopes = @["desk"], required = true)
+```
+
+Omit the revision to follow the current edition. A required missing, stale,
+denied or incomplete fragment suspends generation before the provider receives
+the decision. Use `contributorIds` and `removeContributor` between runs.
+
+With the optional vector module, `addPrecomputed` and `addDocument` insert a new
+ID or supersede its previous edition. `getDocument(id)` selects the current
+passage. Supplying its content revision also permits a historical read.
+`ingestText` replaces a chunked source after all embeddings are ready, including
+retiring surplus chunks. Its passage URIs are `sourceId#chunkIndex` and share
+the digest of the ingested edition. Old exports without that digest use each
+passage's text digest.
+
+The agent uses the primary selection's scopes for vector retrieval (default
+`context` without a primary selection), and excludes forbidden data subjects
+before ranking. Host-supplied vector metadata may label a passage with
+`scope` and `dataSubject`. Ranked passages go through the decision assembler
+under its global budget. Inspect `includedFragments` for the revision, URI,
+scope and lines actually sent. `preparations["sdk:vector"].status` describes the
+search before budget selection: `matched`, `empty` or `unavailable`. Optional
+retrieval can be unavailable while the agent still answers. The host can use
+`searchOutcome` directly. For a directory corpus, `searchCorpusSources` reports
+`code == "ok"` even for zero matches; a failed enumeration or file read carries
+the corresponding error code alongside any partial matches.
 
 For `runSync`/`runResult`, the factory selects against the latest user request
 before every inference. The

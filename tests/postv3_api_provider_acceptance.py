@@ -180,8 +180,6 @@ def main():
 
         # examinedPaths regression via installed worktools source test is covered by
         # test_work_tools in CI; here reaffirm the public contract helper still ships.
-        worktools = installed / 'nimagent' / 'worktools.nim'
-        assert worktools.is_file(), worktools
         tools_src = (installed / 'nimagent' / 'tools' / 'work_tools.nim').read_text()
         assert 'examinedPaths' in tools_src
         proof['examined_paths_in_installed_package'] = True

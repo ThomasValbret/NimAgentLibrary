@@ -1,7 +1,9 @@
 ## Configure one agent in small steps. Takes a clean Git fixture containing sample.txt.
 import std/[options, os, json]
 import nimagent
-import nimagent/[composition, normalization, worktools]
+import nimagent/context/presentation
+import nimagent/normalization/normalizer
+import nimagent/tools/work_tools
 
 proc configure*(root: string): Agent =
   let agent = newAgent(offline=true)

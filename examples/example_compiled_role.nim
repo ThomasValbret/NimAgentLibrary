@@ -4,7 +4,8 @@ import nimagent
 let provider = newOpenAIProvider(model="gpt-4o-mini", lockProvider=true, lockModel=true)
 when defined(terminalRole):
   import std/[options, os]
-  import nimagent/[roles, controls]
+  import nimagent/roles/profiles
+  import nimagent/controls/declarations
   import nimagent/cli/agentcli
   const role = RoleProfile(id:"reader", instructions:"Read the user's question and answer concisely.")
   let cfg = AgentConfig(control:some(ControlPolicy(modes:{cmArguments},commands: @[

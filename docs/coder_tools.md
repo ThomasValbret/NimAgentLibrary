@@ -21,7 +21,7 @@ Un résultat d'outil contient son statut métier. L'événement de fin d'appel a
 `newProjectTools` accepte `policy`, `permissions` et `confirmations`. La politique distingue les chemins inscrits dans l’index Git (`pcTracked`), nouveaux (`pcNew`) et ignorés (`pcIgnored`). Chaque catégorie a un ensemble de droits de liste, recherche, lecture, création, édition, déplacement et suppression. La liste respecte aussi la visibilité des répertoires parcourus. Une recherche autorisée révèle les noms et extraits correspondants. L’inspection globale des changements filtre les noms selon le droit de liste et un diff individuel demande le droit de lecture.
 
 ```nim
-import nimagent/worktools
+import nimagent/tools/work_tools
 
 var files = defaultProjectFilePolicy()
 files.hiddenPaths = @[".gitignore", ".github/workflows"]

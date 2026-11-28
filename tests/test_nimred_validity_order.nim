@@ -1,7 +1,7 @@
 ## tests/test_nimred_validity_order.nim - Lot 4 Integration Suite for NimRed Lab Validity Order
 ## =============================================================================================
 ## Verifies integration of `reconstructApplicableEdgeSource` into the real `verify_gateway_link`
-## step (`src/nimagent/nimred_lab.nim#L667`) across `runNimRedMission`, closing and reopening
+## step (`examples/nimred/nimred_lab.nim#L667`) across `runNimRedMission`, closing and reopening
 ## durable storage (`FileStorageBackend`), and resuming via `resumeNimRedMission`:
 ##   1. Orderable observations (`OBS_SEQ`): when a newer observation (`OBS_SEQ=7`, UP) is ingested
 ##      in `runNimRedMission`, storage is closed, and a late older observation (`OBS_SEQ=5`, DOWN)
@@ -28,7 +28,7 @@
 ##      with `-d:release -d:nimagentNoNetwork -u:ssl`.
 
 import std/[json, options, os, osproc, strutils, tables, unittest]
-import nimagent/nimred_lab
+import ../examples/nimred/nimred_lab
 import nimagent/context/relations
 
 proc formatGatewayObs(
@@ -358,7 +358,7 @@ suite "Lot 4 — NimRed Lab validity-order integration in verify_gateway_link":
     let harnessSrc = tmpRoot / "nimred_validity_mission_runner.nim"
     writeFile(harnessSrc, """
 import std/[json, options, os]
-import nimagent/nimred_lab
+import nimred_lab
 
 proc runCheck() =
   let work = getTempDir() / ("nimred_lot4_exec_" & $getCurrentProcessId())
@@ -399,7 +399,7 @@ runCheck()
     check nimExe.len > 0
 
     let (compOut, compCode) = execCmdEx(
-      nimExe & " c -d:release -d:nimagentNoNetwork -u:ssl --hints:off --warnings:off --path:src " &
+      nimExe & " c -d:release -d:nimagentNoNetwork -u:ssl --hints:off --warnings:off --path:src --path:examples/nimred " &
       "--nimcache:" & quoteShell(nimcacheDir) & " -o:" & quoteShell(binPath) & " " &
       quoteShell(harnessSrc)
     )

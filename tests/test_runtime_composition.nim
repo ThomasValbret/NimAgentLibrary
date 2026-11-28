@@ -1,8 +1,8 @@
 ## Homogeneity of execution: organization, transmission, observation (guarantees).
 import std/[unittest, json, asyncdispatch, asynchttpserver, strutils, options, sequtils, os, osproc, times, monotimes]
 import nimagent
-import nimagent/composition
-import nimagent/adaptation
+import nimagent/context/presentation
+import nimagent/adaptation/behavior
 import nimagent/adaptation/selection
 import nimagent/validation/json_schema
 from nimagent/utils/async_compat import NetworkError

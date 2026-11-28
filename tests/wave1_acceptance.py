@@ -103,7 +103,7 @@ def main():
                 path = consumer / program
                 assert path.exists(), f"missing consumer: {program}"
                 imports = sdk_imports(path)
-                assert set(imports) <= {"nimagent", "nimagent/worktools", "nimagent/context"}, imports
+                assert set(imports) <= {"nimagent", "nimagent/tools/work_tools", "nimagent/context"}, imports
                 cache = directory / f"cache-{profile}-{name}"
                 binary = consumer / f"{profile}-{name}"
                 cmd = ["nim", "c", "--processing:filenames", "--listFullPaths:on", *flags,

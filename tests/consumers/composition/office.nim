@@ -1,7 +1,8 @@
 ## Two independent hosts in one process, deliberately sharing a transport allowance.
 import std/[options, sequtils, strutils]
 import nimagent
-import nimagent/[controls, roles]
+import nimagent/controls/declarations
+import nimagent/roles/profiles
 import nimagent/utils/provider_send_registry
 
 type DeskProvider = ref object of LLMProvider

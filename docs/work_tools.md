@@ -2,12 +2,12 @@
 
 Les outils de fichiers, édition et commandes sont disponibles indépendamment des
 applications Code Zero, Deep et de leurs démonstrateurs. Le namespace public
-`nimagent/worktools` est optionnel ; `import nimagent` seul ne le charge pas.
+`nimagent/tools/work_tools` est optionnel ; `import nimagent` seul ne le charge pas.
 Aucun paquet Nim tiers, base SQL ou service externe n’est nécessaire.
 
 ```nim
 import nimagent
-import nimagent/worktools
+import nimagent/tools/work_tools
 
 let session = newSession()
 let agent = newAgent(session = session, tools = newWorkTools("/path/to/checkout", session,
@@ -26,9 +26,7 @@ suit le parcours SDK habituel. Les outils se composent aussi avec `runProcedure`
 d’état temporaire **extérieur** au checkout. Pour le stockage durable, fournir une
 `Session` sur `newFileStorageBackend`, puis le même objet à l’agent et aux outils.
 L’overload avancé `newWorkTools(mandate, session, limits, clock)` consomme directement
-`CodeZeroMandate`. Le namespace spécialisé expose uniquement le mandat, les
-commandes approuvées et les types des limites nécessaires à cette composition ;
-il n’importe pas le barrel d’application Code Zero.
+`WorkspaceMandate`. Le module exporte le mandat, les commandes approuvées et les limites nécessaires à cette composition.
 
 ## Contrats des outils
 
@@ -140,7 +138,7 @@ les messages complets persistés, même lorsque leur projection inline était co
 
 ```nim
 import nimagent
-import nimagent/worktools
+import nimagent/tools/work_tools
 
 let agent = newAgent(offline = true)
 let editor = agent.bindWorkTools(repo, @["src/module.nim"], esHashline)
@@ -186,7 +184,7 @@ fichier courant.
 
 ## Comparer deux assemblages
 
-Le module public optionnel `nimagent/comparison` fige le commit de départ avec
+Le module public optionnel `nimagent/lab/comparison` fige le commit de départ avec
 `newComparison`. `prepareTrial` crée un clone indépendant et une session sur
 backend de fichiers sous le répertoire choisi. Les modifications locales non
 committées du dépôt initial restent hors des variantes. Une fabrique de
@@ -234,9 +232,7 @@ autorisées par l’hôte s’exécutent avec les droits du processus. Une campa
 qui exécute du code fourni par un modèle doit isoler ce code au niveau système.
 
 Les primitives de mandat Git, de lecture, de contrôle de patch, d’empreinte et
-d’exécution sont sous `nimagent/workspace/`. Les imports historiques sous
-`nimagent/codezero/` réexportent les mêmes implémentations. Les empreintes et
-les formats de stockage existants sont conservés.
+d’exécution sont sous `nimagent/workspace/`. Le type public du mandat est `WorkspaceMandate`. Les empreintes et les formats de stockage existants sont conservés.
 
 Dans un résultat de comparaison, `schemaBytes` mesure le registre initial.
 `schemaBytesByInference` décrit les schémas projetés aux inférences observées
@@ -246,7 +242,7 @@ l’essai. Un coût financier inconnu reste `null`.
 
 La [campagne Patch / Hashline](../examples/comparison/README.md) fournit un
 protocole réservé, ses oracles et une préparation sans clé. Elle s’appuie sur
-`nimagent/comparison` et le connecteur OpenAI du SDK.
+`nimagent/lab/comparison` et le connecteur OpenAI du SDK.
 
 ## Retour d’édition et publication expérimentale
 
@@ -277,7 +273,7 @@ reste l’application Git. [Mesures par taille de fichier](qa/native_edit/qualif
 
 ## Extensions envisagées du workspace
 
-Le consommateur CLI de cette livraison utilise la lecture. Les éditions ciblées, la recherche et les commandes approuvées existent déjà dans `nimagent/worktools`. Pour créer un fichier dans un workspace classique, l’hôte peut enregistrer le builtin `workspaceWriteTool(ws)` avec sa politique de racine et d’écrasement. Un mandat exigeant aussi une preuve d’absence ou une révision attendue nécessite une primitive dédiée.
+Le consommateur CLI de cette livraison utilise la lecture. Les éditions ciblées, la recherche et les commandes approuvées existent déjà dans `nimagent/tools/work_tools`. Pour créer un fichier dans un workspace classique, l’hôte peut enregistrer le builtin `workspaceWriteTool(ws)` avec sa politique de racine et d’écrasement. Un mandat exigeant aussi une preuve d’absence ou une révision attendue nécessite une primitive dédiée.
 
 | Extension future | Contrat public à fournir |
 | --- | --- |

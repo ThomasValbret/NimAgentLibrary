@@ -1,7 +1,7 @@
 ## A fixed, two-edit script uses the feedback when present and otherwise rereads.
 import std/[os, json, tempfiles, strutils]
 import nimagent
-import nimagent/worktools
+import nimagent/tools/work_tools
 import nimagent/workspace/fingerprint
 
 let root = createTempDir("feedback-", "")

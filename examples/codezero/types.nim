@@ -14,7 +14,7 @@ type
 
   CodeZeroTaskConfig* = object
     sessionId*: string
-    mandate*: CodeZeroMandate
+    mandate*: WorkspaceMandate
     budget*: TaskBudget
     diagnosticJsonlPath*: string
     enableConsoleTrace*: bool

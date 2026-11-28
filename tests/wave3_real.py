@@ -341,7 +341,7 @@ def prepare_install(args):
         'criteria_sha': args.criteria_sha, 'criteria_initial_sha': 'b9e1f07c207ecb95990f2c7675e5f186e0db250e', 'install': install, 'compile': compiled,
         'consumer_hashes': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in consumer.iterdir() if p.suffix in ['.nim', '.py']},
         'consumer_binary_hashes': {name: hashlib.sha256((consumer / name).read_bytes()).hexdigest() for name in ['smoke', 'repair', 'revision', 'comparison']},
-        'source_moved': True, 'explicit_sdk_imports': {'smoke': ['nimagent'], 'repair': ['nimagent', 'nimagent/worktools'],
+        'source_moved': True, 'explicit_sdk_imports': {'smoke': ['nimagent'], 'repair': ['nimagent', 'nimagent/tools/work_tools'],
             'revision': ['nimagent', 'nimagent/memory', 'nimagent/mcp', 'nimagent/delegation'],
             'comparison': ['nimagent', 'nimagent/delegation']}}
     (args.workspace / 'installation.json').write_text(json.dumps(metadata, indent=2) + '\n')

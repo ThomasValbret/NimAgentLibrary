@@ -18,6 +18,14 @@ def main():
         consumer = directory / "consumer"
         consumer.mkdir()
         shutil.copy2(ROOT / "tests/consumers/sdk_capabilities/main.nim", consumer)
+        # Checking the guard in isolation catches accidental imports of the agent runtime.
+        probe = consumer / "patch_consumer.nim"
+        probe.write_text("import nimagent/workspace/patch_guard\n")
+        log = run(["nim", "check", "--processing:filenames", "--listFullPaths:on",
+                   f"--nimblePath:{packages / 'pkgs2'}", probe.name], consumer, env)
+        assert str(packages) in log and "/nimagent/workspace/patch_guard.nim [Processing]" in log
+        for domain in ("core/procedure", "core/execution", "memory/session", "providers/base"):
+            assert f"/nimagent/{domain}.nim [Processing]" not in log, domain
         for profile in ["standard", "offline", "openai"]:
             output = run(["nim", "c", "-r", f"-d:nimagentProfile={profile}",
                           f"--nimblePath:{packages / 'pkgs2'}",

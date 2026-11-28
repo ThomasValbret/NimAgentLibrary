@@ -73,7 +73,7 @@ def main():
                 program = consumer / f'{name}.nim'
                 imports = sorted(set(re.findall(r'\bnimagent(?:/[A-Za-z0-9_/]+)?', '\n'.join(
                     line for line in program.read_text().splitlines() if line.startswith('import ')))))
-                allowed = {'nimagent', 'nimagent/worktools', 'nimagent/memory', 'nimagent/mcp', 'nimagent/delegation'}
+                allowed = {'nimagent', 'nimagent/tools/work_tools', 'nimagent/memory', 'nimagent/mcp', 'nimagent/delegation'}
                 assert set(imports) <= allowed, imports
                 binary = consumer / f'{profile}-{name}'
                 log, compiled = run(['nim', 'c', '--processing:filenames', '--listFullPaths:on', *flags,
@@ -87,7 +87,7 @@ def main():
                 if name != 'revision':
                     assert all(item not in sdk for item in ['nimagent/memory/editable.nim', 'nimagent/mcp.nim', 'nimagent/delegation.nim'])
                 if name == 'quickstart':
-                    assert 'nimagent/worktools.nim' not in sdk
+                    assert 'nimagent/tools/work_tools.nim' not in sdk
                 if profile == 'offline':
                     assert not any('httpclient' in item or 'openssl' in item for item in modules)
                     assert 'nimagent/memory/vector_memory.nim' not in sdk

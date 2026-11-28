@@ -1,7 +1,7 @@
 ## Optional, deterministic selection of Skill documents under the common assembler.
 import std/[json, options, strutils, sequtils, tables]
 import ../skills/skill_manager
-import ../controls
+import ../controls/declarations
 import ../core/runtime
 import ../messages
 import ../tools/registry
