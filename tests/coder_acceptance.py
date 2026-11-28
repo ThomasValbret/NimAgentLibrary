@@ -162,9 +162,12 @@ def run_fixture(binary, tmp):
         assert len(server.posts) == 9
         assert "Unknown session" in invoke("--resume=missing", code=1).stderr
         assert not (tmp/"state/missing").exists()
+        env["NIMCODER_ROOT"] = str(tmp)
         fixed = invoke("--session=locked", "--help")
+        assert not (tmp/"state/locked").exists()
+        env["NIMCODER_ROOT"] = str(root)
         assert "--model" not in fixed.stdout and "--provider" not in fixed.stdout
-        assert "CLI configuration:" in invoke("--resume=locked", "--model=other", "test", code=64).stderr
+        assert "CLI configuration:" in invoke("--session=locked", "--model=other", "test", code=64).stderr
         env["NIMCODER_MODELS"] = "fixture,fixture-two"
         transcript = terminal_session(binary, "-i", ["/model unlisted", "/model fixture-two",
                                       "/config {\"security\":false}", "Identify model", "/quit"], root, env)

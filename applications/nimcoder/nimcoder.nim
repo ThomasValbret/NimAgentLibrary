@@ -92,6 +92,8 @@ proc showToolReply(name, reply: string) =
     stderr.writeLine(escape(line, "", ""))
   if preview.len > 4096: stderr.writeLine("[terminal preview truncated]")
 
+const sessionHelp = "--session=ID creates a session; --resume=ID reopens it; --history prints its journal."
+
 proc main(): int =
   var args: seq[string]
   var id = ""
@@ -107,19 +109,6 @@ proc main(): int =
     else: args.add(arg)
   if history and (not resume or args.len > 0):
     raise newException(ValueError, "--history requires --resume=ID and no run arguments")
-  if id.len == 0: id = newSession().sessionId
-  let root = expandFilename(getEnv("NIMCODER_ROOT", getCurrentDir()))
-  let home = absolutePath(getEnv("NIMCODER_HOME", getHomeDir() / ".local/state/nimcoder"))
-  if isSubpathOf(home, root): raise newException(ValueError, "Place session storage outside workspace")
-  if resume and not dirExists(home / id): raise newException(ValueError, "Unknown session: " & id)
-  if not dirExists(home):
-    createDir(home)
-    setFilePermissions(home, {fpUserRead, fpUserWrite, fpUserExec})
-  if isSubpathOf(expandFilename(home), root): raise newException(ValueError, "Storage resolves into workspace")
-  let storage = newFileStorageBackend(home, id)
-  defer: storage.close()
-  if storage.hasStoredState() != resume:
-    raise newException(ValueError, if resume: "Session has no saved state" else: "Session exists; use --resume=" & id)
   let defaultModel = if getEnv("NIMCODER_PROVIDER") == "ollama": "qwen2.5-coder:7b" else: "gpt-4o-mini"
   let model = getEnv("NIMCODER_MODEL", defaultModel)
   let choices = getEnv("NIMCODER_MODELS", model).split(',')
@@ -155,6 +144,24 @@ proc main(): int =
       requireConfirmation:true, authorize:proc(req: ShellRequest): bool = true))
   of "off": discard
   else: raise newException(ValueError, "NIMCODER_SHELL expects off or confirm")
+  if not resume and args in [@["--help"], @["-h"]]:
+    let preview = newAgent("nimcoder", provider=provider, config=cfg)
+    echo preview.cliHelpText()
+    echo sessionHelp
+    return 0
+  if id.len == 0: id = newSession().sessionId
+  let root = expandFilename(getEnv("NIMCODER_ROOT", getCurrentDir()))
+  let home = absolutePath(getEnv("NIMCODER_HOME", getHomeDir() / ".local/state/nimcoder"))
+  if isSubpathOf(home, root): raise newException(ValueError, "Place session storage outside workspace")
+  if resume and not dirExists(home / id): raise newException(ValueError, "Unknown session: " & id)
+  if not dirExists(home):
+    createDir(home)
+    setFilePermissions(home, {fpUserRead, fpUserWrite, fpUserExec})
+  if isSubpathOf(expandFilename(home), root): raise newException(ValueError, "Storage resolves into workspace")
+  let storage = newFileStorageBackend(home, id)
+  defer: storage.close()
+  if storage.hasStoredState() != resume:
+    raise newException(ValueError, if resume: "Session has no saved state" else: "Session exists; use --resume=" & id)
   let agent = codingAgent(provider, storage, root, cfg, permissions, shellPolicy,
     confirm=defaultCliConfirmation)
   stderr.writeLine("Session " & id & " | " & root)
@@ -178,8 +185,7 @@ proc main(): int =
   agent.hooks.afterToolCall = proc(a: Agent, name, reply: string): Future[void] {.async.} =
     showToolReply(name, reply)
   if args.len == 0: args = @["-i", "--stream"]
-  if "--help" in args:
-    stderr.writeLine("--session=ID creates a session; --resume=ID reopens it; --history prints its journal.")
+  if args in [@["--help"], @["-h"]]: stderr.writeLine(sessionHelp)
   return waitFor agent.runCliMain(args)
 
 when isMainModule:
