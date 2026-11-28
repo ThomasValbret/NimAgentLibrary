@@ -33,6 +33,7 @@ type
     selectionReason*: string
     estimatedTokens*: int
     completeSource*: bool ## All source lines and bytes survived projection.
+    completeLines*: bool ## All lines in the displayed interval survived the byte ceiling.
     isContradiction*: bool
 
   ManifestOmissionRef* = object
@@ -112,6 +113,7 @@ proc manifestToJson*(m: ContextManifest): JsonNode =
       "selectionReason": f.selectionReason,
       "estimatedTokens": f.estimatedTokens,
       "completeSource": f.completeSource,
+      "completeLines": f.completeLines,
       "isContradiction": f.isContradiction
     })
   var omArr = newJArray()
@@ -191,6 +193,7 @@ proc manifestFromJson*(node: JsonNode): ContextManifest =
           selectionReason: f{"selectionReason"}.getStr(""),
           estimatedTokens: f{"estimatedTokens"}.getInt(0),
           completeSource: f{"completeSource"}.getBool(false),
+          completeLines: f{"completeLines"}.getBool(f{"completeSource"}.getBool(false)),
           isContradiction: f{"isContradiction"}.getBool(false)
         ))
   var omList: seq[ManifestOmissionRef] = @[]

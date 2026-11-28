@@ -144,7 +144,9 @@ proc formatUntrustedDataBlock*(
   contradictionNote: string = "",
   missingRequiredNotice: string = ""
 ): string =
-  let safeBody = escapeUntrustedEnvelope(formatNumberedExcerpt(excerpt, sliceRange.startLine))
+  let safeBody = if excerpt.len == 0 and sliceRange.startLine > 0:
+                   $sliceRange.startLine & ": "
+                 else: escapeUntrustedEnvelope(formatNumberedExcerpt(excerpt, sliceRange.startLine))
   var headerAttrs =
     "id=\"" & meta.fragmentId & "\" " &
     "source=\"" & meta.sourceUri & "\" " &
@@ -430,6 +432,36 @@ proc rangesMostlyOverlap(
       if hi >= lo and float(hi - lo + 1) / float(span) >= minFraction:
         return true
   return false
+
+proc admitsRequiredPin(retained: seq[ManifestFragmentRef], contributor: string,
+                       pin: PinnedFragmentRequest): bool =
+  let first = max(1, pin.startLine)
+  let explicitRange = pin.exactRange or first > 1
+  var spans: seq[tuple[revision: string, first, last, requiredLast: int]]
+  for item in retained:
+    if item.contributorId != contributor or item.fragmentId != pin.fragmentId or
+        (pin.revision.len > 0 and item.revision != pin.revision): continue
+    if not explicitRange:
+      if item.completeSource: return true
+      continue
+    if first > item.totalLines or pin.maxLines > item.totalLines - first + 1: continue
+    let requiredLast = if pin.maxLines > 0: first - 1 + pin.maxLines else: item.totalLines
+    let last = item.endLine - ord(not item.completeLines)
+    if item.startLine <= requiredLast and last >= first:
+      spans.add((item.revision, item.startLine, last, requiredLast))
+
+  # Overlap trimming can split a pin across blocks. Only retained, contiguous
+  # complete lines of a single revision can discharge the requirement.
+  spans.sort()
+  var revision = ""
+  var through = first - 1
+  for span in spans:
+    if span.revision != revision:
+      revision = span.revision
+      through = first - 1
+    if span.first - 1 <= through:
+      through = max(through, span.last)
+      if through >= span.requiredLast: return true
 
 proc assembleDecisionContext*(
   req: DecisionContextRequest,
@@ -896,9 +928,17 @@ proc assembleDecisionContext*(
       var targetedAnchor = 0
 
       let origReqStart = itemStartLine
-      let origReqEnd =
-        if meta.range.totalLines > 0: min(meta.range.totalLines, origReqStart + effMaxLines - 1)
-        else: origReqStart + effMaxLines - 1
+      let sourceLines = if meta.range.totalLines > 0: meta.range.totalLines
+                        else: initialRead.returnedRange.totalLines
+      let origReqEnd = if origReqStart > sourceLines: sourceLines
+                       else: origReqStart - 1 + min(effMaxLines, sourceLines - origReqStart + 1)
+
+      # getFragment returns normalized lines joined without the final delimiter.
+      # Preserve a final empty line when projecting that full read a second time.
+      var fullText = initialRead.content
+      if (fullText.len == 0 or fullText.endsWith("\n")) and
+          splitNormalizedLines(fullText).len < sourceLines:
+        fullText.add('\n')
 
       if item.requiredRange and origReqEnd >= origReqStart:
         # A required range is covered ONLY when ALL of its lines are already visible.
@@ -916,7 +956,7 @@ proc assembleDecisionContext*(
       # Required ranges (explicit pin ranges) and error-window logs keep their existing behaviour.
       if req.selectionPolicy == cspTargetedPassages and not item.requiredRange and
          meta.sourceKind notin {eskDiagnosticLog, eskTestResult}:
-        let sel = selectBestPassage(initialRead.content, req.searchQuery, effMaxLines, item.extraTerms)
+        let sel = selectBestPassage(fullText, req.searchQuery, effMaxLines, item.extraTerms)
         if sel.found:
           itemStartLine = sel.startLine
           effMaxLines = sel.lineCount
@@ -927,10 +967,10 @@ proc assembleDecisionContext*(
       var excerptRange = FragmentRange()
       var nextLine = 0
 
-      if meta.sourceKind in {eskDiagnosticLog, eskTestResult} and item.startLine <= 1 and
+      if not item.requiredRange and meta.sourceKind in {eskDiagnosticLog, eskTestResult} and item.startLine <= 1 and
          meta.range.totalLines > effMaxLines:
         let errWin = extractLogErrorWindow(
-          fullText = initialRead.content,
+          fullText = fullText,
           errorHints = req.searchQuery.errorSignals,
           contextBefore = 8,
           contextAfter = max(8, effMaxLines - 9),
@@ -945,12 +985,13 @@ proc assembleDecisionContext*(
           byteOffset: 0,
           byteLen: errWin.excerpt.len,
           totalBytes: initialRead.content.len,
-          hasMore: errWin.nextStartLine > 0
+          hasMore: errWin.nextStartLine > 0 or errWin.lastLineTruncated,
+          lastLineTruncated: errWin.lastLineTruncated
         )
         nextLine = errWin.nextStartLine
       else:
         let sliced = sliceLinesBounded(
-          fullText = initialRead.content,
+          fullText = fullText,
           startLine = max(1, itemStartLine),
           maxLines = effMaxLines,
           maxBytes = defMaxBytes
@@ -976,7 +1017,7 @@ proc assembleDecisionContext*(
         missingDesc = formatMissingLineIntervals(
           coveredRanges, coverageKey, meta.revision,
           origReqStart, origReqEnd,
-          excerptRange.startLine, excerptRange.endLine
+          excerptRange.startLine, excerptRange.endLine - ord(excerptRange.lastLineTruncated)
         )
         if missingDesc.len > 0:
           effectiveReason =
@@ -1007,7 +1048,7 @@ proc assembleDecisionContext*(
           else:
             excerptRange.startLine
         let compactSlice = sliceLinesBounded(
-          fullText = initialRead.content,
+          fullText = fullText,
           startLine = compactStart,
           maxLines = 14,
           maxBytes = 900
@@ -1019,7 +1060,7 @@ proc assembleDecisionContext*(
           compactMissingDesc = formatMissingLineIntervals(
             coveredRanges, coverageKey, meta.revision,
             origReqStart, origReqEnd,
-            compactSlice.sliceRange.startLine, compactSlice.sliceRange.endLine
+            compactSlice.sliceRange.startLine, compactSlice.sliceRange.endLine - ord(compactSlice.sliceRange.lastLineTruncated)
           )
           if compactMissingDesc.len > 0:
             compactReason.add(
@@ -1053,7 +1094,8 @@ proc assembleDecisionContext*(
         dataBlocks.add(formattedBlock)
         runningTokens += blockTokens
         if extra: consumption[idx] += blockTokens
-        coveredRanges.add((coverageKey, meta.revision, excerptRange.startLine, excerptRange.endLine))
+        coveredRanges.add((coverageKey, meta.revision, excerptRange.startLine,
+          excerptRange.endLine - ord(excerptRange.lastLineTruncated)))
         if meta.artifactId.len > 0 and meta.artifactId notin artifactRefs:
           artifactRefs.add(meta.artifactId)
         includedRefs.add(ManifestFragmentRef(
@@ -1069,6 +1111,7 @@ proc assembleDecisionContext*(
           selectionReason: effectiveReason,
           estimatedTokens: blockTokens,
           completeSource: excerptRange.startLine == 1 and not excerptRange.hasMore,
+          completeLines: not excerptRange.lastLineTruncated,
           isContradiction: item.isContradictionSide
         ))
         if item.requiredRange and missingDesc.len > 0:
@@ -1221,13 +1264,7 @@ proc assembleDecisionContext*(
   for source in req.contributions:
     if source.fragments.requireComplete:
       for pin in source.fragments.pins:
-        var admitted = false
-        for item in includedRefs:
-          if item.contributorId == source.id and item.fragmentId == pin.fragmentId and
-              (pin.revision.len == 0 or pin.revision == item.revision) and item.completeSource:
-            admitted = true
-            break
-        if not admitted:
+        if not includedRefs.admitsRequiredPin(source.id, pin):
           failureCode = "required_contribution_unavailable"
           contributorId = source.id
           recordOmissionOnce(pin.fragmentId, "", pin.revision, "", failureCode)

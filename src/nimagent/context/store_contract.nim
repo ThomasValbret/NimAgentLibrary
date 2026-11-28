@@ -66,6 +66,7 @@ type
 
   LogErrorWindow* = object
     excerpt*: string
+    lastLineTruncated*: bool
     startLine*: int
     endLine*: int
     totalLines*: int
@@ -204,7 +205,7 @@ proc sliceLinesBounded*(
     byteOffset: byteOffset,
     byteLen: joined.len,
     totalBytes: totalBytes,
-    hasMore: hasMore
+    hasMore: hasMore, lastLineTruncated: truncatedLine
   )
   return (joined, r, nextStart)
 
@@ -259,6 +260,7 @@ proc extractLogErrorWindow*(
   )
   return LogErrorWindow(
     excerpt: sliced.text,
+    lastLineTruncated: sliced.sliceRange.lastLineTruncated,
     startLine: sliced.sliceRange.startLine,
     endLine: sliced.sliceRange.endLine,
     totalLines: total,

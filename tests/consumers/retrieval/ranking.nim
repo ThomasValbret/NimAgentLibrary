@@ -1,5 +1,5 @@
 ## Public consumer. Inputs are real, precomputed encoder outputs, keyed by SHA-256 of text.
-import std/[base64, json, os, sequtils, strutils, tempfiles]
+import std/[base64, json, options, os, sequtils, strutils, tempfiles]
 import nimagent
 import nimagent/discovery
 import nimagent/retrieval
@@ -8,7 +8,15 @@ import nimagent/workspace/scopes
 type Replay = ref object of LLMProvider
   vectors: JsonNode
   calls: int
+  sends: int
+  lastMessages: seq[Message]
   beforeReply: proc() {.closure.}
+
+method generate(p: Replay, messages: seq[Message], toolsSchema: JsonNode = nil,
+                forceJson: bool = false): Future[Message] {.async.} =
+  inc p.sends
+  p.lastMessages = messages
+  return assistantMsg("observed")
 
 method getEmbedding(p: Replay, text: string): Future[seq[float]] {.async.} =
   inc p.calls
@@ -53,7 +61,8 @@ proc qualify(repo, split: string) =
     createDir(dest.parentDir)
     copyFile(repo / name.getStr, dest)
   let p = Replay(vectors: parseFile(files / "embeddings.json")["inputs"], options: defaultGenerationOptions())
-  let agent = newAgent("retrieval-consumer", provider = p, config = AgentConfig(enableTracing: false))
+  let agent = newAgent("retrieval-consumer", provider = p, executionMode = emDirect,
+    config = AgentConfig(enableTracing: false))
   var readable = true
   var revokeAtRead = 0
   let target = "src/nimagent/memory/session.nim"
@@ -125,11 +134,22 @@ proc qualify(repo, split: string) =
     var ctx = contextRequest(idx.passageStore(), query, 4096, allowedScopes = @[root])
     ctx.pinnedFragments = @[pin]
     doAssert prepareContext(ctx).messages.anyIt("concurrent mutations cannot interleave" in it.content)
+    agent.replaceContext(newAutonomousContextStore(), 8192)
+    agent.addContextSource("selected", idx.passageStore(), pin, required = true, allowedScopes = @[root])
+    doAssert agent.runSync("Inspect the selected declaration").status == rsCompleted
+    doAssert p.sends == 1 and p.lastMessages.anyIt("concurrent mutations cannot interleave" in it.content)
+    let admitted = agent.lastContextManifest.get.includedFragments.filterIt(it.contributorId == "selected")
+    doAssert admitted.len == 1 and admitted[0].completeLines and not admitted[0].completeSource
+    doAssert admitted[0].startLine == pin.startLine and admitted[0].endLine == pin.startLine + pin.maxLines - 1
+    proc expectSuspension() =
+      let run = agent.runSync("Verify the selected declaration again")
+      doAssert run.status == rsSuspended and run.code == "required_contribution_unavailable" and p.sends == 1
     # Revocation during the query embedding must precede both candidate lists and all wire metadata.
     p.beforeReply = proc() = readable = false
     let denied = dispatch(query, hybrid)
     doAssert "tryAcquireSessionRun" notin $denied and target notin $denied and denied["comparableVectors"].getInt < count
     doAssert not prepareContext(ctx).messages.anyIt("concurrent mutations cannot interleave" in it.content)
+    expectSuspension()
     readable = true
     p.beforeReply = nil
     revokeAtRead = 3 # Inventory metadata + content reads precede the final live pin.
@@ -140,10 +160,19 @@ proc qualify(repo, split: string) =
       writeFile(root / target, readFile(root / target) & "\n# new revision\n")
     let stale = dispatch(query, hybrid)
     doAssert stale["coverage"]["staleFiles"].getInt == 1 and target notin $stale
+    expectSuspension()
     p.beforeReply = nil
     discard idx.prepare("refresh")
+    expectSuspension() # A refreshed index still cannot satisfy the previous revision.
     let fresh = dispatch(query, hybrid)
     doAssert expectedRank(fresh, "session.tryAcquireSessionRun") > 0
+    let current = (waitFor engine.searchRelevantPassages(query, lexical)).hits.filterIt(
+      it.qualifiedName == guard.qualifiedName)[0]
+    doAssert current.meta.revision != pin.revision
+    agent.removeContributor("selected")
+    agent.addContextSource("selected", idx.passageStore(), current.exactPin(), required = true,
+      allowedScopes = @[root])
+    doAssert agent.runSync("Inspect the refreshed declaration").status == rsCompleted and p.sends == 2
     for hit in fresh["hits"]:
       if hit["sourceUri"].getStr.endsWith(target): doAssert hit["vectorRank"].getInt == 0
     doAssert engine.rootAuthorized and fresh["comparableVectors"].getInt < count

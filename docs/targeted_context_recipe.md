@@ -41,6 +41,19 @@ Omit the revision to follow the current edition. A required missing, stale,
 denied or incomplete fragment suspends generation before the provider receives
 the decision. Use `contributorIds` and `removeContributor` between runs.
 
+To require a specific result from passage retrieval, attach its exact pin on
+the discovery index that produced it:
+
+```nim
+agent.addContextSource("selected", index.passageStore(), hit.exactPin(),
+  required = true, allowedScopes = @[root])
+```
+
+Admission checks the contributor, fragment, revision and every requested line
+after final budget trimming. The manifest records `completeLines` for a fully
+rendered interval and `completeSource` for a fully rendered document. After a
+file changes, select its new revision before running the task again.
+
 With the optional vector module, `addPrecomputed` and `addDocument` insert a new
 ID or supersede its previous edition. `getDocument(id)` selects the current
 passage. Supplying its content revision also permits a historical read.

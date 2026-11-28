@@ -13,6 +13,33 @@ method generate(p: Capture, messages: seq[Message], toolsSchema: JsonNode = nil,
   return assistantMsg("ok")
 
 suite "Host-selected role and context contributions":
+  test "required pins cover complete retained lines of one revision":
+    let store = newAutonomousContextStore()
+    let meta = store.putContextSource("unit", "one\ntwo\nthree\nfour\n\n", scope = "desk")
+    var req = contextRequest(newAutonomousContextStore(), "read", 4096)
+    proc pin(first, count: int): PinnedFragmentRequest =
+      PinnedFragmentRequest(fragmentId: meta.fragmentId, revision: meta.revision,
+        startLine: first, maxLines: count, exactRange: true)
+    proc admits(pins: seq[PinnedFragmentRequest]): bool =
+      req.contributions = @[("desk", FragmentContribution(store: store, allowedScopes: @["desk"],
+        pins: pins, requireComplete: true))]
+      prepareContext(req).ok
+    check admits(@[pin(2, 2), pin(3, 2)])
+    check admits(@[pin(5, 1)])  # trailing blank line
+    check prepareContext(req).messages.anyIt("5: " in it.content)
+    check not admits(@[pin(4, 3)])
+    check not admits(@[pin(high(int), 2)])
+    var fromSecond = pin(2, 2)
+    fromSecond.exactRange = false
+    check admits(@[fromSecond]) # existing startLine > 1 range convention
+    let clipped = store.putContextSource("long-line", "one\n" & repeat("x", 8192) & "\nthree", scope = "desk")
+    let requiredLine = PinnedFragmentRequest(fragmentId: clipped.fragmentId, revision: clipped.revision,
+      startLine: 2, maxLines: 1, exactRange: true)
+    check not admits(@[requiredLine])
+    let incomplete = prepareContext(req).manifest.includedFragments
+    check incomplete.len == 1 and incomplete[0].endLine == 2 and not incomplete[0].completeLines
+    check not admits(@[PinnedFragmentRequest(fragmentId: clipped.fragmentId, revision: clipped.revision)])
+
   test "one request admits current sources, enforces ceilings, and preserves the previous manifest":
     let p = Capture(options:defaultGenerationOptions())
     let agent = newAgent("example",p,config=AgentConfig(maxContextTokens:8192,enableTracing:false),

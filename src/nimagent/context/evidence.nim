@@ -56,6 +56,7 @@ type
     byteLen*: int
     totalBytes*: int
     hasMore*: bool
+    lastLineTruncated*: bool ## The last reported line contains only a byte-limited preview.
 
   EvidenceFragmentMeta* = object
     fragmentId*: string
@@ -557,7 +558,7 @@ proc staleOrContradictedConclusions*(ledger: EvidenceLedger): seq[EvidenceConclu
 # ── JSON Serialization for Checkpoints & Durable Task Observations ──
 
 proc rangeToJson*(r: FragmentRange): JsonNode =
-  %*{
+  result = %*{
     "startLine": r.startLine,
     "endLine": r.endLine,
     "totalLines": r.totalLines,
@@ -566,6 +567,7 @@ proc rangeToJson*(r: FragmentRange): JsonNode =
     "totalBytes": r.totalBytes,
     "hasMore": r.hasMore
   }
+  if r.lastLineTruncated: result["lastLineTruncated"] = %true
 
 proc rangeFromJson*(node: JsonNode): FragmentRange =
   if node == nil or node.kind != JObject:
@@ -577,7 +579,8 @@ proc rangeFromJson*(node: JsonNode): FragmentRange =
     byteOffset: node{"byteOffset"}.getInt(0),
     byteLen: node{"byteLen"}.getInt(0),
     totalBytes: node{"totalBytes"}.getInt(0),
-    hasMore: node{"hasMore"}.getBool(false)
+    hasMore: node{"hasMore"}.getBool(false),
+    lastLineTruncated: node{"lastLineTruncated"}.getBool(false)
   )
 
 proc fragmentMetaToJson*(m: EvidenceFragmentMeta): JsonNode =

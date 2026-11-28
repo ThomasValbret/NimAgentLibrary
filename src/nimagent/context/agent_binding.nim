@@ -48,15 +48,22 @@ proc useContext*(agent: Agent, store: ContextFragmentStore, maxContextTokens: in
     forbiddenDataSubjects, ledger)
 
 proc addContextSource*(agent: Agent, id: string, store: ContextFragmentStore,
-                       fragmentId: string, revision = "", required = false,
+                       pin: PinnedFragmentRequest, required = false,
                        allowedScopes: seq[string] = @["context"],
                        forbiddenDataSubjects: seq[string] = @[]) =
-  ## Add one named live source. An empty revision follows the current edition.
-  ## A specified old revision cannot satisfy a required source.
-  if store == nil or fragmentId.len == 0:
+  ## Attach a live pin, including a versioned line range returned by discovery.
+  if store == nil or pin.fragmentId.len == 0:
     raise newException(ValueError, "A context source needs a store and fragment ID")
   agent.attachContributor(ContextContributor(id: id,
     collect: proc(active: Agent): FragmentContribution =
       FragmentContribution(store: store, allowedScopes: allowedScopes,
         forbiddenDataSubjects: forbiddenDataSubjects, requireComplete: required,
-        pins: @[PinnedFragmentRequest(fragmentId: fragmentId, revision: revision)])))
+        pins: @[pin])))
+
+proc addContextSource*(agent: Agent, id: string, store: ContextFragmentStore,
+                       fragmentId: string, revision = "", required = false,
+                       allowedScopes: seq[string] = @["context"],
+                       forbiddenDataSubjects: seq[string] = @[]) =
+  ## Add one whole source. An empty revision follows its current edition.
+  agent.addContextSource(id, store, PinnedFragmentRequest(fragmentId: fragmentId, revision: revision),
+    required, allowedScopes, forbiddenDataSubjects)
