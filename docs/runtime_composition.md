@@ -78,6 +78,8 @@ Sur le backend HTTP **standard** :
 
 La réservation d’une inférence et celle d’un POST ont des compteurs distincts. Les adaptateurs JSON utilisant `postWithRetry` réservent chaque tentative avant envoi. Si le registre refuse le retry après un 5xx, la cause remontée est `ProviderSendExhaustedError`. La capture conserve la réponse HTTP déjà reçue. Un fournisseur personnalisé peut appliquer ce contrat avec `requestOptions.sendRegistry` et `raiseIfNotReservable`.
 
+Avec le transport HTTP standard et un registre de POST, configurez l’URL finale du fournisseur. En JSON comme en SSE, une redirection est renvoyée à l’adaptateur comme réponse HTTP. Cela empêche le client HTTP d’émettre un deuxième POST sous la même réservation.
+
 Le stockage de session restaure les réservations de POST. La procédure offline peut reprendre son checkpoint portable. Ce format exclut le ledger de POST et l’export refuse les configurations incompatibles à plafond fini.
 
 Sur le backend **Chronos** (`-d:useChronos`) :

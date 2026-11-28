@@ -17,8 +17,33 @@ Les anciens acquis C et E ont également été réexécutés. Le cas I vérifie 
 
 - **Locale** — 31 tests de composition réussis. Les contre-épreuves utilisent le runtime extrait de `70d7469` et les oracles définitifs. Le reçu JSON contient les codes individuels, les commandes, les chemins et les SHA-256.
 - **Paquet installé** — installation Nimble offline, compilation hors checkout et exécution réussies. Le journal de résolution du compilateur identifie le paquet isolé. Les 62 modules SDK de generalist et les 72 de file_worker ont été comparés octet par octet au candidat. Chaque enfant relance le binaire déjà compilé.
-- **Docker** — `bash scripts/qa/integration_ci.sh` a réussi les neuf étapes, dont les suites exhaustive, A1 et A2. Le journal exhaustif contient 918 cas réussis et un cas MCP indépendant sauté. La recette hors réseau ne fournit pas la fixture Node indiquée par NIMAGENT_MCP_FILESYSTEM_JS. Les parcours live sont exclus du mandat.
+- **Docker** — `bash scripts/qa/integration_ci.sh` a réussi les neuf étapes, dont les suites exhaustive, A1 et A2. Le journal exhaustif contient 918 cas réussis et un cas MCP indépendant sauté. La recette hors réseau ne fournit pas la fixture Node indiquée par NIMAGENT_MCP_FILESYSTEM_JS. Cette exécution Docker utilise exclusivement les fixtures locales.
 - **GitHub Actions** — sur le candidat fonctionnel, le job s’est terminé en échec avec runner_id=0, sans nom de runner ni étape exécutée. Le jeton ne pouvait pas lire les annotations du check (403). Le résultat GitHub du commit des reçus figure dans la description de la PR. [Job du candidat](https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/46079287455/job/140774244249)
 - **Revue indépendante** — revue du diff et des oracles, puis vérification du candidat et de la provenance installée. Les remarques sur l’horloge du retry, le manifeste durable, l’attente E-direct et la compatibilité typée ont été intégrées. Aucun point bloquant à la seconde lecture.
 
-Le commit qui publie ce reçu modifie exclusivement `docs/qa/runtime_composition.md` et `docs/qa/runtime_composition_ci.json`. Le SHA publié et le diff vérifié sont consignés dans la description de la PR pour éviter une référence à soi-même dans Git. [Reçu machine](runtime_composition_ci.json) · [PR #37](https://github.com/ThomasValbret/NimAgentLibrary/pull/37)
+Le commit historique `f036d0f` qui publie ce reçu R1–R6 modifie exclusivement `docs/qa/runtime_composition.md` et `docs/qa/runtime_composition_ci.json`. Le SHA publié et le diff vérifié sont consignés dans la description de la PR pour éviter une référence à soi-même dans Git. [Reçu machine](runtime_composition_ci.json) · [PR #37](https://github.com/ThomasValbret/NimAgentLibrary/pull/37)
+
+## Intégration avec le service OpenAI
+
+Le 28 novembre 2026, le consommateur `file_worker` a exécuté le SDK `4cb14176cfc7a8a6c4ce3f103eeb4c6956df9ee4`. Nim 2.4.0 a résolu ses 72 modules SDK dans le paquet Nimble installé hors checkout. Le modèle était `gpt-4o-mini-2024-07-18`, en service standard, sur le backend HTTP standard avec zéro retry. Le programme hôte a fixé les octets attendus avant A. Les captures privées, les empreintes, les commandes, les PID et les usages par inférence sont référencés dans le [reçu machine](runtime_composition_ci.json).
+
+| Processus | Parcours effectivement exécuté | Résultat |
+| --- | --- | --- |
+| A, PID 1562755, sortie 0 | `run_0001` a planifié sans schéma final, puis exécuté trois tours SSE avec schéma. Le modèle a demandé `workRead` et proposé `workEdit` avec la révision lue. Cinq rappels de fragments ont livré 12 octets pendant l’inférence finale. | Édition confirmée `act_0005`, résultat typé entier 42 et fichier exactement égal à `value=42\n`. Quatre réservations durables. |
+| B, PID 1563570, lancé après la fin de A, sortie 1 du conducteur initial | Nouvelle instance de l’agent et du fournisseur sur la même session disque. Le processus a retrouvé l’édition confirmée et les quatre réservations avant son run ReAct. Le modèle a appelé `workRead`, puis répondu `{"value":42}`. | `run_0002` terminé, lecture `act_0008`, six réservations. Après le run, le conducteur exigeait le texte littéral `42` et a échoué sur la présentation JSON. |
+| Vérificateur hors ligne, sortie 0 | Le conducteur corrigé en `2df2de2d4dcd3c6068e4a6979b0c431cac1ac762` a relu une copie de la session et les captures de B. L’oracle de valeur accepte le nombre ou l’objet JSON à un seul champ. | Résultat de l’outil et fichier tous deux égaux aux neuf octets attendus, un seul `workEdit` sur les deux runs. Terminal, assistant, action de lecture, tentatives et préfixe des réservations concordent. Aucun appel supplémentaire. |
+
+Les six POST ont reçu HTTP 200. La borne préalable est de 0,0195072 USD par réservation, calculée sur les 128 000 jetons de la fenêtre du modèle au tarif d’entrée non mis en cache et 512 jetons maximum de sortie. Le SDK borne aussi le contexte estimé à 8 192. Huit réservations représentent au plus 0,1560576 USD. Les six utilisées ont immobilisé 0,1170432 USD. Trois réponses déclarent au total 2 364 jetons d’entrée et 118 de sortie, soit 0,0004254 USD. Les trois flux sans mesure conservent leur borne complète. Le majorant après exécution est donc **0,058947 USD**. Ce parcours mesure une seule combinaison de modèle, de fournisseur et de configuration. [Tarifs et fenêtre du modèle](https://developers.openai.com/api/docs/models/gpt-4o-mini)
+
+Le seul défaut SDK nouveau concernait le suivi automatique d’un HTTP 307. Avec un plafond d’un POST, chacune des deux variantes JSON et SSE atteignait la destination redirigée sur `f036d0f`. Sur le SDK corrigé, chaque appel public rapporte le 307, garde une réservation et la destination reçoit zéro requête. Les 9 cas d’invariants, 7 cas ciblés de composition et 9 cas SQL de reprise et de capture ont réussi. La simulation du consommateur installé a également réussi après la correction de son oracle. La qualification Docker de 918 cas reste celle de `bef75b1`. Les limites Chronos, checkpoint portable et sinks sont celles du guide.
+
+### Reproduction du parcours
+
+Préparer un dépôt Git temporaire avec `note.txt` suivi contenant exactement `value=40\n`, un répertoire de preuves privé neuf et deux chemins absolus `ROOT` et `STATE`. Installer le candidat avec Nimble dans un répertoire isolé, puis copier uniquement le fichier du consommateur dans un répertoire externe et compiler avec le chemin du paquet installé. Le reçu détaille les commandes. Le fichier privé désigné par `CREDENTIAL_FILE` fournit la clé seule sur l’entrée standard. Ces deux commandes constituent une campagne payante séparée et doivent être exécutées dans l’ordre, avec un tarif et une enveloppe vérifiés pour cette campagne.
+
+```sh
+"$BIN" --live-edit "$ROOT" "$STATE" < "$CREDENTIAL_FILE" &&
+  "$BIN" --live-read "$ROOT" "$STATE" < "$CREDENTIAL_FILE"
+```
+
+Pour vérifier une capture existante, copier `session/`, `A.json` et `B-private.jsonl` dans un répertoire privé distinct. La commande `"$BIN" --audit-read "$ROOT" "$COPY"` vérifie les preuves de B hors ligne. Les corps des requêtes et réponses demeurent hors du dépôt.

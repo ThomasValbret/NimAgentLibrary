@@ -40,4 +40,4 @@ Légende : oui = pris en charge et couvert par un test ou un consommateur ; limi
 | Adaptation sur Direct | pas de boucle d’outils à adapter |
 | OpenAI `chatAccounting` + streaming | refusé avant envoi (`stream_unsupported`) |
 | Exécution spéculative d’outils pendant le stream | hors périmètre ; frontière après tour protocole complet |
-| Service fournisseur réel | non couvert ; fixtures HTTP locales uniquement |
+| Portée fournisseur réelle | OpenAI gpt-4o-mini-2024-07-18, HTTP standard. PlanAndExecute observé et typé avec édition progressive, puis ReAct avec lecture en processus indépendant. Les autres configurations restent couvertes par les seules fixtures. [Résultats et limite du conducteur B](runtime_composition.md#intégration-avec-le-service-openai) |

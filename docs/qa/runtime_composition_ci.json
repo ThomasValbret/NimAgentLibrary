@@ -378,5 +378,242 @@
   "local_preservation": {
     "AGENTS.md": "9d486b1aeeaab478e013b1ccd48e4195ac2d4ba7a9062beb2728e56ebf4e0a78",
     "AGENTS.md.bak": "657d774980e50642d1fd7552e2197ed22d1ffcf53426dc6ed84a7d6a7abbfc60"
+  },
+  "integration_api": {
+    "date": "2026-11-28",
+    "scope": "Independent of the 2026-11-27 R1–R6 Docker qualification above. One real campaign, two live processes, six POSTs total.",
+    "sdk_and_live_driver_sha": "4cb14176cfc7a8a6c4ce3f103eeb4c6956df9ee4",
+    "offline_verifier_and_final_driver_sha": "2df2de2d4dcd3c6068e4a6979b0c431cac1ac762",
+    "package": "/opt/NimAgentLibrary-qualification/20261128-pr37-live/packages/pkgs2/nimagent-0.2.0-c68304c2819372e82945f8ad1d77c77cd0cf9c39",
+    "modules_byte_verified": 72,
+    "nim": "2.4.0",
+    "live_driver_source_sha256": "44f17d540cdce70e2201fafc066b6b4423c812f11082d7606b6e5e60c5a37e9a",
+    "live_binary_sha256": "cb8c391b87e99a6df2642b05b96a6ece4ce0e8ca276eac0925ced65346edc5c7",
+    "setup": {
+      "install": "nimble --useSystemNim --offline --nimbleDir:\"$NIMBLE_DIR\" -y install",
+      "external_build": "nim c -d:ssl --processing:filenames --listFullPaths:on --nimblePath:\"$NIMBLE_DIR/pkgs2\" --nimcache:\"$CACHE\" file_worker.nim",
+      "inputs": "Only file_worker.nim copied to external directory. No --path:src or NIMAGENT_SRC. Dedicated Nimble directory, compiler trace and byte comparisons for provenance.",
+      "live_args_and_exit": [
+        {
+          "phase": "A",
+          "pid": 1562755,
+          "argv": [
+            "/opt/NimAgentLibrary-qualification/20261128-pr37-live/consumer/file_worker",
+            "--live-edit",
+            "/opt/NimAgentLibrary-qualification/20261128-pr37-live/workspace",
+            "/opt/NimAgentLibrary-qualification/20261128-pr37-live"
+          ],
+          "startNs": 1795826259501709752,
+          "exitNs": 1795826266054156036,
+          "exit": 0
+        },
+        {
+          "phase": "B",
+          "pid": 1563570,
+          "argv": [
+            "/opt/NimAgentLibrary-qualification/20261128-pr37-live/consumer/file_worker",
+            "--live-read",
+            "/opt/NimAgentLibrary-qualification/20261128-pr37-live/workspace",
+            "/opt/NimAgentLibrary-qualification/20261128-pr37-live"
+          ],
+          "startNs": 1795826266054672529,
+          "exitNs": 1795826267591285929,
+          "exit": 1
+        }
+      ],
+      "offline_verify": "file_worker --audit-read \"$ROOT\" \"$COPY\"",
+      "offline_verify_exit": 0,
+      "installed_simulated_command": "./file_worker",
+      "installed_simulated_exit": 0
+    },
+    "model": "gpt-4o-mini-2024-07-18",
+    "provider": "OpenAI",
+    "endpoint": "https://api.openai.com/v1",
+    "service_tier": "default",
+    "backend": "std HTTP",
+    "max_retries": 0,
+    "max_estimated_context": 8192,
+    "pricing": {
+      "source": "https://developers.openai.com/api/docs/models/gpt-4o-mini",
+      "access_date": "2026-11-28",
+      "usd_per_million_tokens": {
+        "input_uncached": 0.15,
+        "output": 0.6
+      },
+      "upper_input_per_post": 128000,
+      "max_completion_tokens": 512,
+      "authorized_posts": 8,
+      "authorized_usd": 0.5,
+      "hold_per_post_usd": "0.0195072",
+      "max_for_8_usd": "0.1560576",
+      "held_for_6_usd": "0.1170432",
+      "reported_input_uncached": 2364,
+      "reported_output": 118,
+      "reported_subtotal_usd": "0.0004254",
+      "unreported_posts": 3,
+      "unreported_hold_usd": "0.0585216",
+      "overall_upper_bound_usd": "0.0589470"
+    },
+    "session": "runtime-composition-api",
+    "oracle_before_sha256": "5ac2676c62a93d68faa703fa8a7ed31e8cc5d2455bc5d2e253057694a1a31d0b",
+    "oracle_after_and_observed_sha256": "72cc615c7f451bd58658f7340952569373e16ebde0afbaeda1bd21dd0b00894a",
+    "phases": {
+      "A": {
+        "runId": "run_0001",
+        "manifestId": "man_0008",
+        "checkpointId": "chk_0003",
+        "planCount": 1,
+        "chunkCalls": 5,
+        "chunkBytes": 12,
+        "chunkActions": [
+          "inf_0006"
+        ],
+        "tools": [
+          "workRead",
+          "workEdit"
+        ],
+        "readAction": "act_0003",
+        "editAction": "act_0005",
+        "readBytes": "value=40\n",
+        "fileBytes": "value=42\n",
+        "answer": "42",
+        "usage": [
+          {
+            "actionId": "plan_0001",
+            "reported": true,
+            "input": 254,
+            "output": 97
+          },
+          {
+            "actionId": "inf_0002",
+            "reported": false
+          },
+          {
+            "actionId": "inf_0004",
+            "reported": false
+          },
+          {
+            "actionId": "inf_0006",
+            "reported": false
+          }
+        ],
+        "sdk_run_outcome": "completed",
+        "ledger_counts": [
+          0,
+          4
+        ],
+        "http_200": 4
+      },
+      "B": {
+        "runId": "run_0002",
+        "manifestId": "man_0004",
+        "checkpointId": "chk_0005",
+        "planCount": 0,
+        "chunkCalls": 0,
+        "chunkBytes": 0,
+        "chunkActions": [],
+        "tools": [
+          "workRead"
+        ],
+        "readAction": "act_0008",
+        "editAction": "act_0005",
+        "readBytes": "value=42\n",
+        "fileBytes": "value=42\n",
+        "answer": "{\"value\":42}",
+        "usage": [
+          {
+            "actionId": "inf_0007",
+            "reported": true,
+            "input": 1002,
+            "output": 15
+          },
+          {
+            "actionId": "inf_0009",
+            "reported": true,
+            "input": 1108,
+            "output": 6
+          }
+        ],
+        "sdk_run_outcome": "completed",
+        "ledger_counts": [
+          4,
+          6
+        ],
+        "http_200": 2,
+        "live_driver_exit_detail": "Exit 1 after completed ReAct workRead. Original harness required literal 42. Offline verification of real persisted response {\"value\":42} and bytes succeeded, with no additional inference."
+      }
+    },
+    "fixture_test": {
+      "before_sha": "f036d0f1edec68ad3a12e94ae22ff5d42f96587b",
+      "expected_failure_exit": 1,
+      "before": "JSON and SSE each reached the redirect target on a single reservation. Public error was HTTP 400 from the target.",
+      "after": "HTTP 307 returned for each public call. Two original requests, zero forwarded; one reservation each.",
+      "targeted_runs": [
+        {
+          "program": "tests/test_runtime_invariants.nim",
+          "cases": 9,
+          "exit": 0
+        },
+        {
+          "program": "tests/test_runtime_composition.nim",
+          "selectors": [
+            "C:*",
+            "C-retry:*",
+            "D: progressive*",
+            "E-direct:*",
+            "E-complete:*",
+            "timeoutMs:*"
+          ],
+          "cases": 7,
+          "exit": 0
+        },
+        {
+          "program": "tests/test_sql_resume_and_capture.nim",
+          "cases": 9,
+          "exit": 0
+        }
+      ]
+    },
+    "gha_diagnostic": {
+      "head": "f036d0f",
+      "run": 46079867248,
+      "job": 140776122010,
+      "runner_id": 0,
+      "steps": 0,
+      "annotations_http": 403,
+      "latest_head_status_reference": "PR #37 description"
+    },
+    "independent_review": "Read-only review of redirect red/green, installed source and binary, A/B reservation prefix and captures, B lexical failure and persisted oracle, reported/missing usage and costs. No blocking finding.",
+    "private_evidence": {
+      "root": "/opt/NimAgentLibrary-qualification/20261128-pr37-live",
+      "sha256": {
+        "execution.json": "851c42ab7ce26e499ae21dba857e7f4da9cd24448069b080252e4996d68703e7",
+        "install.log": "0026ebd218148c72fdb9115f0ed0960c957cf7fd4e9ef4332769d756cfc1cffa",
+        "compile.log": "bc8d0f7f15722ab07b49c62a06642392391f3a1635a567a1c188e0ba194eca5b",
+        "A.json": "7409ff051a6f6d723fa40d6031e4f103994c07cc6a0ceee8bd32579af8f48f84",
+        "A.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "B.log": "406c1b3acc3a20152ac1ab29b835f4739c22b5159a7916f1cc1f5532d18e7403",
+        "A-private.jsonl": "e9f87fa0c3f9a49fd795a5a9964742c184f75036f77df85def115e329dbeda31",
+        "B-private.jsonl": "08e9212c51d3bca604b5bbbdb0b33ead636583541792fadb68ad2d49e02e836a",
+        "session/runtime-composition-api/records.jsonl": "2eb613aed12dee2b6b2ea5625da82b97839d9f21ccad18a180f343315ca6b27b",
+        "audit/compile.log": "48b8771799e9cec4014ef07f82ee1030095176817f41e11adea3dae42636e3fc",
+        "audit/audit.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "audit/simulated.log": "5f52193e2e072ef56c35756a83cea362b6f02cd3c3e6fc4b9824e1dbd825ea03",
+        "audit/file_worker.nim": "52311d70863a5ea10f3135fe7e05386b0cb8f8acaa4119bc762e71862099ddb2",
+        "audit/file_worker": "13657859cdd28f8982c2e435919fb7feb8f1ed9d43221b4773e40a3ded287700",
+        "audit/B-audit.json": "92ea72454801209f0dd5c4a6955e2080c20c7d2ccb53a9b020bf6e89a88bf692"
+      },
+      "local_tests": {
+        "/tmp/pr37-integration-20261128/logs/composition": "584994da5df302c5ba2e853892a09d2fde4c4dfebd730c10fd4914624cb1728f",
+        "/tmp/pr37-integration-20261128/logs/composition-build": "ee3b35577e826a605523deb528f2a43bde0b53a1f5881e39b175d08bf1e34fdb",
+        "/tmp/pr37-integration-20261128/logs/driver-check": "470b69abd2719ecd03f0d336765bb41e29aa64b21fb26418e79090a41928d43c",
+        "/tmp/pr37-integration-20261128/logs/invariants": "89a5febaab0d14f8ed15d0f25f525634c6965bebba78a99fe3e5996ab4f53201",
+        "/tmp/pr37-integration-20261128/logs/invariants-build": "134787ad6beb926a3417bc5ebd7c974bea428eeea4b0a9c83bf14f7d7ab1bd20",
+        "/tmp/pr37-integration-20261128/logs/invariants-build-before": "134787ad6beb926a3417bc5ebd7c974bea428eeea4b0a9c83bf14f7d7ab1bd20",
+        "/tmp/pr37-integration-20261128/logs/redirect-before": "379595c4ac2b1e51a2f840a26521c5a71cb01486933ff63bb30670391f432e35",
+        "/tmp/pr37-integration-20261128/logs/sql": "529dc611a01e3fce95d08291c04598373b13115171323fe32f96380794f137f9",
+        "/tmp/pr37-integration-20261128/logs/sql-build": "657703625b9d521e2bf658a4e4a65b36b0155201537d9c2d7601e6155ad3ed77"
+      }
+    }
   }
 }
