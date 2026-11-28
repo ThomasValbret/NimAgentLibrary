@@ -7,7 +7,8 @@ import nimagent/workspace/project_policy
 
 let provider = newOpenAIProvider(apiKey="fixture", baseUrl=getEnv("RESEARCH_ENDPOINT"),
   model="desk", lockProvider=true, lockModel=true)
-let cfg = AgentConfig(control:some(ControlPolicy(modes:{cmArguments})),
+let modes = if getEnv("RESEARCH_EMBEDDED_ONLY") == "1": {cmEmbedded} else: {cmArguments}
+let cfg = AgentConfig(control:some(ControlPolicy(modes:modes)),
   enableTracing:false, maxContextTokens:8192, maxProviderPosts:2)
 let host = CliSessionHost(directory:getEnv("RESEARCH_SESSIONS"),
   build:proc(session:Session):Agent =

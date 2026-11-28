@@ -252,6 +252,14 @@ def run_fixture(binary, tmp, researcher=None, legacy=None):
                 p = subprocess.run([researcher, *args], cwd=tmp, env=env, text=True, capture_output=True, timeout=15)
                 assert p.returncode == code and not server.errors, (p, server.errors)
                 return p
+            env["RESEARCH_EMBEDDED_ONLY"] = "1"
+            minimal_help = research("--help").stdout
+            assert "researcher" in minimal_help and "--help" in minimal_help
+            for command in ("--session", "--resume", "--history", "--prompt", "-i,", "--stream"):
+                assert command not in minimal_help
+            research("catalogue-17", code=64)
+            assert not directory.exists() and len(server.posts) == 19
+            del env["RESEARCH_EMBEDDED_ONLY"]
             help_text = research("--resume=absent", "--help").stdout
             assert "researcher" in help_text and "--history" in help_text
             assert "-i," not in help_text and "--provider" not in help_text and "--model" not in help_text

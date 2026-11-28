@@ -338,7 +338,6 @@ proc executeCli(agent: Agent, args: seq[string], respectLocks: bool,
                 typedOutput: bool): Future[RunResult] {.async.} =
   let opts = parseCliOptions(args)
   if opts.showHelp:
-    if not agent.allowsControl(cmInteractive): agent.requireControl(cmArguments)
     echo cliHelpText(agent)
     return completedRun("", runId = "")
   let interactive = opts.interactive or opts.prompt.len == 0
@@ -475,9 +474,9 @@ proc runCliMain*(name: string, provider: LLMProvider, config: AgentConfig,
     let history = opts.history
     var rest = opts.executionArgs
     if opts.showHelp:
-      if not controls.allowsControl(cmInteractive): controls.requireControl(cmArguments)
       echo controls.cliHelpText()
-      echo "--session=ID creates a session; --resume=ID reopens it."
+      if controls.allowsControl(cmInteractive) or controls.allowsControl(cmArguments):
+        echo "--session=ID creates a session; --resume=ID reopens it."
       if controls.allowsControl(cmArguments): echo "--history prints its journal."
       return 0
     if history: controls.requireControl(cmArguments)
