@@ -177,7 +177,7 @@ when defined(useChronos):
     let code = response.status
     return HttpCompatResponse(code: code, body: respBodyStr, is2xx: code >= 200 and code < 300)
 
-  proc postSseStream*(client: HttpCompatClient, url: string, body: string,
+  proc receiveSse(client: HttpCompatClient, url: string, body: string,
                       onData: SseDataHandler,
                       headers: seq[(string, string)] = @[],
                       timeoutMs: int = 60_000,
@@ -188,7 +188,7 @@ when defined(useChronos):
     ## `timeoutMs` is accepted for API parity with the standard backend but is
     ## not consumed by Chronos `send`/`getBodyBytes` — there is no wall-clock
     ## deadline for the Chronos POST or buffered SSE body in this backend.
-    let attemptId = reserveSsePost(sendRegistry, sendId)
+    let attemptId = sendId
     try:
       let resp = await client.post(url, body, headers, timeoutMs)
       noteProviderExchange(attemptId, body, resp.body, resp.code, ecoSent)
@@ -285,7 +285,7 @@ else:
         raiseNetworkError("HTTP POST timed out after " & $timeoutMs & "ms: " & url)
     return await fut
 
-  proc postSseStream*(client: HttpCompatClient, url: string, body: string,
+  proc receiveSse(client: HttpCompatClient, url: string, body: string,
                       onData: SseDataHandler,
                       headers: seq[(string, string)] = @[],
                       timeoutMs: int = 60_000,
@@ -295,7 +295,7 @@ else:
     ## `timeoutMs` is the total wall-clock budget for connect + body (including error
     ## bodies). Each read also uses the remaining budget as an inactivity ceiling.
     ## Reserves the POST before connect.
-    let attemptId = reserveSsePost(sendRegistry, sendId)
+    let attemptId = sendId
     let transport = client.transportForPosts(sendRegistry)
     defer:
       if transport != client: transport.close()
@@ -380,6 +380,28 @@ proc postJson*(
 ): Future[HttpCompatResponse] {.async.} =
   return await client.post(url, jsonBody, extraHeaders, timeoutMs)
 
+proc reserveObserved(registry: ProviderSendRegistry, id, receiptId: string, retry: int,
+                     observer: AttemptObserver): string =
+  try:
+    result = reserveSsePost(registry, id)
+  except ProviderSendExhaustedError as err:
+    if observer != nil: observer(receiptId, err.sendId, retry, apNotSent, 0)
+    raise
+  if registry != nil and observer != nil: observer(receiptId, result, retry, apReserved, 0)
+
+proc postSseStream*(client: HttpCompatClient, url, body: string, onData: SseDataHandler,
+                    headers: seq[(string, string)] = @[], timeoutMs = 60_000,
+                    sendRegistry: ProviderSendRegistry = nil, sendId = "",
+                    attemptObserver: AttemptObserver = nil): Future[HttpCompatResponse] {.async.} =
+  let receiptId = if attemptObserver == nil: "" else: newProviderSendId("receipt")
+  let id = reserveObserved(sendRegistry, sendId, receiptId, 0, attemptObserver)
+  try:
+    result = await client.receiveSse(url, body, onData, headers, timeoutMs, sendRegistry, id)
+  except CatchableError:
+    if attemptObserver != nil: attemptObserver(receiptId, id, 0, apIndeterminate, 0)
+    raise
+  if attemptObserver != nil: attemptObserver(receiptId, id, 0, apResponse, result.code)
+
 proc postWithRetry*(
   client: HttpCompatClient,
   url: string,
@@ -389,7 +411,8 @@ proc postWithRetry*(
   maxRetries: int = 2,
   baseBackoffMs: int = 500,
   sendRegistry: ProviderSendRegistry = nil,
-  sendId: string = ""
+  sendId: string = "",
+  attemptObserver: AttemptObserver = nil
 ): Future[HttpCompatResponse] {.async.} =
   ## Executes an HTTP POST with exponential backoff on network errors and 429/5xx codes.
   ## When `sendRegistry` is set, every real POST consumes a durable reservation:
@@ -408,38 +431,26 @@ proc postWithRetry*(
   let baseId = if sendId.len > 0: sendId else: (if sendRegistry != nil: newProviderSendId() else: "")
 
   for attempt in 0 ..< attempts:
-    let attemptId =
-      if sendRegistry != nil and baseId.len > 0:
-        (if attempt == 0: baseId else: baseId & "#r" & $attempt)
-      elif baseId.len > 0:
-        (if attempt == 0: baseId else: baseId & "#r" & $attempt)
-      else:
-        ""
-    if sendRegistry != nil and attemptId.len > 0:
-      let reserved = tryReservePost(sendRegistry, attemptId)
-      if reserved == psrExhausted or reserved == psrAlreadyReserved:
-        # Refused before POST — do not record a sent exchange.
-        noteProviderExchange(attemptId, body, "", 0, ecoNotSent)
-        var err = newException(ProviderSendExhaustedError,
-          "HTTP POST ceiling reached (maxProviderPosts or explicit provider budget), or attempt already reserved; no new request was sent.")
-        err.sendId = attemptId
-        raise err
+    let id = if attempt == 0 or baseId.len == 0: baseId else: baseId & "#r" & $attempt
+    let receiptId = if attemptObserver == nil: "" else: newProviderSendId("receipt")
+    let attemptId = reserveObserved(sendRegistry, id, receiptId, attempt, attemptObserver)
+    var received = false
     try:
-      let resp = await transport.post(url, body, headers, timeoutMs)
-      noteProviderExchange(attemptId, body, resp.body, resp.code, ecoSent)
-      lastResp = resp
+      lastResp = await transport.post(url, body, headers, timeoutMs)
+      received = true
       haveResp = true
-      if resp.is2xx or not isRetryableHttpCode(resp.code) or attempt == attempts - 1:
-        return resp
     except ProviderSendExhaustedError:
       raise
     except CatchableError as e:
-      # Timeout / network error: reservation for this attemptId stays consumed;
-      # outcome is explicitly unknown (not a successful send).
       noteProviderExchange(attemptId, body, "", 0, ecoUnknown)
+      if attemptObserver != nil: attemptObserver(receiptId, attemptId, attempt, apIndeterminate, 0)
       lastException = e
-      if attempt == attempts - 1:
-        raise e
+      if attempt == attempts - 1: raise e
+    if received:
+      noteProviderExchange(attemptId, body, lastResp.body, lastResp.code, ecoSent)
+      if attemptObserver != nil: attemptObserver(receiptId, attemptId, attempt, apResponse, lastResp.code)
+      if lastResp.is2xx or not isRetryableHttpCode(lastResp.code) or attempt == attempts - 1:
+        return lastResp
 
     let delayMs = baseBackoffMs * (1 shl attempt)
     await sleepAsync(delayMs)

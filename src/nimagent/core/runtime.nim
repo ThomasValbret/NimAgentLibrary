@@ -172,6 +172,7 @@ type
     mandateRequired*: bool ## Fail-closed profile: requires `security == true` and `mandateCheck != nil` before any tool runs
     when NimAgentWithSecurity:
       validator*: GenericValidator
+    recordProviderAttempts*: bool ## Opt in to body-free, per-request transport events in this journal.
     approvalHandler*: ApprovalHandler ## Optional routed confirmation; takes precedence over the legacy callback.
     confirmationHandler*: ConfirmationCallback
     mandateCheck*: MandateCheckCallback
@@ -420,16 +421,26 @@ proc persistSelection(agent: Agent, provider: LLMProvider, providerLocked: bool 
     else: agent.session.workingMemory.structuredFacts.del(ProviderBudgetFact)
     raise
 
-proc reserveInference*(agent: Agent) =
+proc reserveInference*(agent: Agent, runId, actionId: string, purpose = "inference",
+                       provider: LLMProvider = nil) =
   agent.runCancellation.raiseIfCancelled()
   agent.ensureProviderSendRegistry()
   agent.persistSelection(agent.provider)
   try:
     agent.session.providerSends.raiseIfNotReservable(newProviderSendId("inference"))
   except ProviderSendExhaustedError as error:
+    if agent.recordProviderAttempts:
+      let adapter = if provider != nil: provider else: agent.provider
+      discard agent.journal.emitEvent(jekProviderAttempt, runId = runId, actionId = actionId,
+        attributes = %*{"attemptId": newProviderSendId("receipt"), "reservationId": error.sendId,
+          "retry": nil, "phase": $apNotSent, "httpCode": 0, "source": "inference_reservation",
+          "provider": (if adapter == nil: "" else: adapter.providerKind()), "purpose": purpose})
     error.msg = "Session maxProviderSends exhausted (used " & $agent.session.providerSends.reservedCount &
       ", limit " & $agent.config.maxProviderSends & "); earlier runs and auxiliary inference share this ceiling."
     raise
+
+proc reserveInference*(agent: Agent) =
+  agent.reserveInference("", "")
 
 proc sessionRequestOptions*(agent: Agent, requestOptions: GenerationOptions): GenerationOptions =
   ## Explicit generation options cannot replace the session-owned POST ceiling.
@@ -439,6 +450,22 @@ proc sessionRequestOptions*(agent: Agent, requestOptions: GenerationOptions): Ge
 
 proc sessionRequestOptions*(agent: Agent): GenerationOptions =
   agent.sessionRequestOptions(if agent.provider == nil: defaultGenerationOptions() else: agent.provider.options)
+
+proc receiptActionId*(agent: Agent, prefix: string): string =
+  if agent.recordProviderAttempts: agent.journal.newActionId(prefix) else: ""
+
+proc observedOptions*(agent: Agent, opts: GenerationOptions, runId, actionId, purpose: string,
+                      provider: LLMProvider): GenerationOptions =
+  result = opts
+  if not agent.recordProviderAttempts or provider == nil: return
+  let journal = agent.journal
+  let family = provider.providerKind()
+  let previous = opts.attemptObserver
+  result.attemptObserver = proc(id, reservation: string, retry: int, phase: AttemptPhase, code: int) =
+    discard journal.emitEvent(jekProviderAttempt, runId = runId, actionId = actionId,
+      attributes = %*{"attemptId": id, "reservationId": reservation, "retry": retry, "phase": $phase,
+        "httpCode": code, "provider": family, "purpose": purpose})
+    if previous != nil: previous(id, reservation, retry, phase, code)
 
 proc syncTracerConfig*(agent: Agent) =
   ## Synchronizes built-in console and JSONL sinks attached to `agent.journal`
@@ -997,6 +1024,7 @@ proc compactContext*(agent: Agent, force: bool = false): Future[void] {.async.} 
     limit = await agent.provider.getMaxContextTokens()
 
   let (fixedOverhead, _) = estimateFixedContextOverhead(agent.session, agent.provider)
+  let receiptAction = agent.receiptActionId("compact")
   let outcome = await maybeCompactSession(
     session = agent.session,
     provider = agent.provider,
@@ -1004,8 +1032,8 @@ proc compactContext*(agent: Agent, force: bool = false): Future[void] {.async.} 
     fixedOverheadTokens = fixedOverhead,
     cfg = agent.config.contextBudget,
     force = force,
-    requestOptions = agent.sessionRequestOptions(),
-    beforeSend = proc() = agent.reserveInference()
+    requestOptions = agent.observedOptions(agent.sessionRequestOptions(), owner, receiptAction, "compaction", agent.provider),
+    beforeSend = proc() = agent.reserveInference(owner, receiptAction, "compaction")
   )
 
   agent.totalUsage += outcome.usage
@@ -1015,6 +1043,7 @@ proc compactContext*(agent: Agent, force: bool = false): Future[void] {.async.} 
       if agent.journal != nil:
         discard agent.journal.emitEvent(
           kind = jekCompactionCompleted,
+          runId = (if receiptAction.len > 0: owner else: ""), actionId = receiptAction,
           usage = outcome.usage,
           message = "Summary v" & $s.version & " covering " & $s.coveredMessageIds.len & " messages",
           attributes = %*{
@@ -1028,6 +1057,7 @@ proc compactContext*(agent: Agent, force: bool = false): Future[void] {.async.} 
       if agent.journal != nil:
         discard agent.journal.emitEvent(
           kind = jekCompactionFallback,
+          runId = (if receiptAction.len > 0: owner else: ""), actionId = receiptAction,
           usage = outcome.usage,
           message = "Compaction fallback activated: " & outcome.error
         )

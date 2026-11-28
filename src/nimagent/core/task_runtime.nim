@@ -1637,9 +1637,10 @@ proc runTask*(
           )
 
         generateInvoked = true
-        agent.reserveInference()
+        agent.reserveInference(runId, infActId, "procedure", activeProv)
         var taskReqOpts = snapshotGenerationOptions(activeProv.options)
         taskReqOpts.sendRegistry = agent.session.providerPosts
+        taskReqOpts = agent.observedOptions(taskReqOpts, runId, infActId, "procedure", activeProv)
         agent.session.providerPosts.parent = activeProv.sendRegistry
         if hasDecisionContext:
           resp = await activeProv.generate(

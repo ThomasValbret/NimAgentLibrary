@@ -347,7 +347,7 @@ proc dispatchToolCall*(
       # 2. Cognitive supervisor LLM reflection (`secCognitif`)
       if effLevel == secCognitif:
         let cogRes = await evaluateCognitiveSecurity(agent.provider, userPrompt, tc.name, tc.arguments,
-          requestOptions = agent.sessionRequestOptions(), beforeSend = proc() = agent.reserveInference())
+          requestOptions = agent.observedOptions(agent.sessionRequestOptions(), runId, actId, "supervision", agent.provider), beforeSend = proc() = agent.reserveInference(runId, actId, "supervision"))
         agent.totalUsage += cogRes.usage
         if not cogRes.isValid:
           return denyTool("[Cognitive security supervisor blocked] " & cogRes.reason, ekSecurity, cogRes.usage)
@@ -586,7 +586,7 @@ proc executeSingleToolCall*(
 
 proc gatherAuxiliaryContexts(
   agent: Agent,
-  prompt: string
+  prompt, runId: string
 ): Future[tuple[rag: string, ragIds: seq[string], skills: string, skillNames: seq[string]]] {.async.} =
   var skillPrompt = ""
   var sNames: seq[string] = @[]
@@ -612,7 +612,7 @@ proc gatherAuxiliaryContexts(
     if agent.vectorMemory != nil and agent.vectorMemory.documents.len > 0 and agent.config.ragTopK > 0:
       let topK = agent.config.ragTopK
       let hits = await agent.vectorMemory.search(agent.provider, prompt, topK = topK,
-        requestOptions = agent.sessionRequestOptions())
+        requestOptions = agent.observedOptions(agent.sessionRequestOptions(), runId, agent.receiptActionId("embedding"), "embedding", agent.provider))
       if hits.len > 0:
         var parts: seq[string] = @[]
         for idx, hit in hits:
@@ -671,6 +671,7 @@ proc prepareBudgetedInferenceContext(
   )
 
   # Budget-driven pre-inference compaction check (80% trigger -> 60% target)
+  let compId = agent.receiptActionId("compact")
   var compOutcome: CompactionOutcome
   try:
     compOutcome = await maybeCompactSession(
@@ -680,8 +681,8 @@ proc prepareBudgetedInferenceContext(
       fixedOverheadTokens = fixedOverhead,
       cfg = contextCfg,
       force = false,
-      requestOptions = agent.sessionRequestOptions(),
-      beforeSend = proc() = agent.reserveInference()
+      requestOptions = agent.observedOptions(agent.sessionRequestOptions(), runId, compId, "compaction", agent.provider),
+      beforeSend = proc() = agent.reserveInference(runId, compId, "compaction")
     )
   except ProviderSendExhaustedError as e:
     # No summarization request sent. The primary reservation below will return
@@ -693,7 +694,7 @@ proc prepareBudgetedInferenceContext(
     if compOutcome.succeeded and compOutcome.summary.isSome:
       let s = compOutcome.summary.get()
       discard agent.journal.emitEvent(
-        kind = jekCompactionCompleted,
+        kind = jekCompactionCompleted, actionId = compId,
         runId = runId,
         usage = compOutcome.usage,
         message = "Summary v" & $s.version & " covering " & $s.coveredMessageIds.len & " messages",
@@ -705,7 +706,7 @@ proc prepareBudgetedInferenceContext(
       )
     elif compOutcome.fallbackUsed:
       discard agent.journal.emitEvent(
-        kind = jekCompactionFallback,
+        kind = jekCompactionFallback, actionId = compId,
         runId = runId,
         usage = compOutcome.usage,
         message = "Compaction fallback used: " & compOutcome.error
@@ -1039,7 +1040,7 @@ proc runDirectResult*(
       }
     )
 
-  let (ragPrompt, ragIds, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt)
+  let (ragPrompt, ragIds, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt, runId)
   discard agent.session.appendMessage(userMsg(prompt, images))
 
   let (built, auxiliaryUsage, preparedToolsSchema) = await prepareBudgetedInferenceContext(
@@ -1089,21 +1090,21 @@ proc runDirectResult*(
 
   var response: Message
   try:
-    agent.reserveInference()
+    agent.reserveInference(runId, infActId)
     if streaming:
       response = await agent.provider.generateStream(
         built.messages,
         onChunk = onChunk,
         toolsSchema = preparedToolsSchema,
         forceJson = forceJson,
-        requestOptions = reqOpts
+        requestOptions = agent.observedOptions(reqOpts, runId, infActId, "inference", agent.provider)
       )
     else:
       response = await agent.provider.generate(
         built.messages,
         toolsSchema = preparedToolsSchema,
         forceJson = forceJson,
-        requestOptions = reqOpts
+        requestOptions = agent.observedOptions(reqOpts, runId, infActId, "inference", agent.provider)
       )
     agent.totalUsage += response.usage
     runUsage += response.usage
@@ -1305,7 +1306,7 @@ proc runReActLoopResult*(
       }
     )
 
-  let (ragPrompt, ragIds, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt)
+  let (ragPrompt, ragIds, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt, runId)
   discard agent.session.appendMessage(userMsg(prompt, images))
 
   var isDone = false
@@ -1372,21 +1373,21 @@ proc runReActLoopResult*(
 
     var response: Message
     try:
-      agent.reserveInference()
+      agent.reserveInference(runId, infActId)
       if streaming:
         response = await agent.provider.generateStream(
           built.messages,
           onChunk = onChunk,
           toolsSchema = toolsSchema,
           forceJson = forceJson,
-          requestOptions = reqOpts
+          requestOptions = agent.observedOptions(reqOpts, runId, infActId, "inference", agent.provider)
         )
       else:
         response = await agent.provider.generate(
           built.messages,
           toolsSchema = toolsSchema,
           forceJson = forceJson,
-          requestOptions = reqOpts
+          requestOptions = agent.observedOptions(reqOpts, runId, infActId, "inference", agent.provider)
         )
       agent.totalUsage += response.usage
       runUsage += response.usage
@@ -1708,7 +1709,7 @@ proc runPlanAndExecuteResult*(
     if availableTools.len > 0: "Available tools: " & availableTools.join(", ") & "."
     else: "No external tools registered."
 
-  let (ragPrompt, ragIds, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt)
+  let (ragPrompt, ragIds, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt, runId)
   # Phase-scoped planning directive: injected into the planning request only.
   # Never persisted as a turnId=0 system entry (that would replace the host systemPrompt).
   let planDirective = "Create a concise numbered step-by-step plan to solve the user's goal. " &
@@ -1770,9 +1771,9 @@ proc runPlanAndExecuteResult*(
       }
     )
   try:
-    agent.reserveInference()
+    agent.reserveInference(runId, planInfId, "planning")
     planMsg = await agent.provider.generate(
-      built.messages, toolsSchema = nil, forceJson = false, requestOptions = planOpts)
+      built.messages, toolsSchema = nil, forceJson = false, requestOptions = agent.observedOptions(planOpts, runId, planInfId, "planning", agent.provider))
     agent.totalUsage += planMsg.usage
     runUsage += planMsg.usage
     planText = planMsg.content.strip()

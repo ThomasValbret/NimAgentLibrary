@@ -226,6 +226,7 @@ method generate*(
     headers = provider.geminiHeaders(),
     timeoutMs = opts.timeoutMs,
     maxRetries = opts.maxRetries,
+    attemptObserver = opts.attemptObserver,
     sendRegistry = (if opts.sendRegistry != nil: opts.sendRegistry else: provider.sendRegistry),
     sendId = newProviderSendId("gem")
   )
@@ -286,6 +287,7 @@ method generateStream*(
     onData = handleEvent,
     headers = provider.geminiHeaders(),
     timeoutMs = opts.timeoutMs,
+    attemptObserver = opts.attemptObserver,
     sendRegistry = streamRegistry,
     sendId = newProviderSendId("gem_sse")
   )
@@ -342,6 +344,7 @@ method getEmbedding*(provider: GeminiProvider, text: string, requestOptions: Gen
     headers = provider.geminiHeaders(),
     timeoutMs = opts.timeoutMs,
     maxRetries = opts.maxRetries,
+    attemptObserver = opts.attemptObserver,
     sendRegistry = (if opts.sendRegistry != nil: opts.sendRegistry else: provider.sendRegistry),
     sendId = newProviderSendId("gem")
   )
