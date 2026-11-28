@@ -354,13 +354,33 @@ proc dispatchToolCall*(
 
       # 3. Human-in-the-loop confirmation
       if agent.tools.getTool(tc.name).mandatoryConfirmation or requiresHumanConfirmation(effLevel, tc.name, toolPerms):
-        if agent.confirmationHandler == nil:
+        if agent.approvalHandler == nil and agent.confirmationHandler == nil:
           return denyTool(
             "[Confirmation required] Tool '" & tc.name & "' requires human approval under " & $effLevel & ".",
             ekSecurity
           )
         let reason = "Confirmation required for tool '" & tc.name & "' (" & $effLevel & ")"
-        let approved = await agent.confirmationHandler(agent, tc.name, argsNode, reason)
+        var approved: bool
+        if agent.approvalHandler != nil:
+          agent.runCancellation.raiseIfCancelled()
+          let request = ApprovalRequest(sessionId: agent.session.sessionId, runId: runId,
+            actionId: actId, toolCallId: tc.id, toolName: tc.name, reason: reason, arguments: argsNode.copy())
+          let metadata = %*{"toolName": tc.name, "toolCallId": tc.id}
+          discard agent.journal.emitEvent(jekApprovalRequested, runId = runId, actionId = actId,
+            parentActionId = parentActionId, attributes = metadata)
+          let decision = await agent.approvalHandler(request)
+          if decision.sessionId != request.sessionId or decision.runId != runId or
+              decision.actionId != actId or decision.decisionId.len == 0:
+            return denyTool("Approval decision does not identify this action.", ekSecurity,
+              diagnosticCode = "approval_mismatch")
+          let responseAttrs = metadata.copy()
+          responseAttrs["decisionId"] = %decision.decisionId
+          responseAttrs["approved"] = %decision.approved
+          discard agent.journal.emitEvent(jekApprovalDecided, runId = runId, actionId = actId,
+            parentActionId = parentActionId, attributes = responseAttrs)
+          approved = decision.approved
+        else:
+          approved = await agent.confirmationHandler(agent, tc.name, argsNode, reason)
         if not approved:
           return denyTool("[Denied by user confirmation] Tool '" & tc.name & "' was not approved.", ekSecurity)
 

@@ -59,6 +59,16 @@ type
     modSoundToSound   ## Pure audio
     modVisionToVision ## Pure video
 
+  ApprovalRequest* = object
+    sessionId*, runId*, actionId*, toolCallId*, toolName*, reason*: string
+    arguments*: JsonNode  ## Private copy for the trusted controller.
+
+  ApprovalDecision* = object
+    sessionId*, runId*, actionId*, decisionId*: string
+    approved*: bool
+
+  ApprovalHandler* = proc(request: ApprovalRequest): Future[ApprovalDecision] {.closure.}
+
   ConfirmationCallback* = proc(
     agent: Agent,
     toolName: string,
@@ -162,6 +172,7 @@ type
     mandateRequired*: bool ## Fail-closed profile: requires `security == true` and `mandateCheck != nil` before any tool runs
     when NimAgentWithSecurity:
       validator*: GenericValidator
+    approvalHandler*: ApprovalHandler ## Optional routed confirmation; takes precedence over the legacy callback.
     confirmationHandler*: ConfirmationCallback
     mandateCheck*: MandateCheckCallback
     control: Option[ControlPolicy]
