@@ -104,7 +104,7 @@ proc attachProjectGuidance*(agent: Agent, root: string, policy: ProjectFilePolic
       for source in current:
         let revision = computeContentSha256(source.content)
         if active.lastContextManifest.isNone or not active.lastContextManifest.get.includedFragments.anyIt(
-            it.sourceUri == source.path and it.revision == revision and it.startLine == 1 and it.endLine == it.totalLines):
+            it.sourceUri == source.path and it.revision == revision and it.completeSource):
           return "Review the refreshed project guidance before retrying this operation."
 
   proc guard(rule: GuidanceTarget, tool: Tool): proc(args:JsonNode):string {.closure.} =

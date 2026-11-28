@@ -1012,6 +1012,7 @@ proc assembleDecisionContext*(
           artifactId: meta.artifactId,
           selectionReason: effectiveReason,
           estimatedTokens: blockTokens,
+          completeSource: excerptRange.startLine == 1 and not excerptRange.hasMore,
           isContradiction: item.isContradictionSide
         ))
         if item.requiredRange and missingDesc.len > 0:

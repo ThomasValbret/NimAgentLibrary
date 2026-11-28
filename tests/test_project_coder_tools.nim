@@ -4,6 +4,18 @@ import nimagent
 import nimagent/[shell, worktools]
 import nimagent/workspace/fingerprint
 import nimagent/runtime/errors
+import nimagent/context/project_guidance
+
+type GuidanceProbe = ref object of LLMProvider
+  sent: seq[seq[Message]]
+
+method generate(p: GuidanceProbe, messages: seq[Message], toolsSchema: JsonNode = nil,
+                forceJson: bool = false): Future[Message] {.async.} =
+  p.sent.add(messages)
+  if p.sent.len == 1:
+    return assistantMsg("", @[ToolCall(id:"propose", name:"workCreate",
+      arguments: $ %*{"path":"new-file", "content":"proposal"})])
+  return assistantMsg("done")
 
 suite "opt-in project tools and authorized processes":
   setup:
@@ -199,3 +211,19 @@ suite "opt-in project tools and authorized processes":
       "oldText":"next","newText":"replacement"})["code"].getStr == "stale_revision"
     let response = parseJson(waitFor mandate.getTool("workRead").action(%*{"path":"tracked"}))
     check response["code"].getStr == "mandate_denied" and "HEAD differs" in response["message"].getStr
+
+  test "a clipped single instruction line cannot authorize a file mutation":
+    writeFile(root/"AGENTS.md", repeat("line ", 1100) & "FINAL_INSTRUCTION")
+    let provider = GuidanceProbe(options:defaultGenerationOptions())
+    let tools = newToolRegistry(newProjectTools(root,session,{pfCreate},confirmations={}))
+    let agent = newAgent("probe",provider,tools=tools,session=session,executionMode=emReAct,
+      config=AgentConfig(maxContextTokens:16384, enableTracing:false))
+    agent.attachProjectGuidance(root,defaultProjectFilePolicy(),
+      ProjectGuidance(names: @["AGENTS.md"],targets: @[
+        GuidanceTarget(tool:"workCreate",fields: @["path"],beforeEffect:true)]))
+    check agent.runSync("Propose a file").status == rsCompleted
+    require provider.sent.len == 2
+    let projected = provider.sent[0].mapIt(it.content).join("\n")
+    check "[line truncated]" in projected and "FINAL_INSTRUCTION" notin projected
+    check provider.sent[1].anyIt(it.role == Role.Tool and "refreshed project guidance" in it.content)
+    check not fileExists(root/"new-file")

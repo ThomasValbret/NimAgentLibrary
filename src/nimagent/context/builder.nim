@@ -31,6 +31,7 @@ type
     artifactId*: string
     selectionReason*: string
     estimatedTokens*: int
+    completeSource*: bool ## All source lines and bytes survived projection.
     isContradiction*: bool
 
   ManifestOmissionRef* = object
@@ -103,6 +104,7 @@ proc manifestToJson*(m: ContextManifest): JsonNode =
       "artifactId": f.artifactId,
       "selectionReason": f.selectionReason,
       "estimatedTokens": f.estimatedTokens,
+      "completeSource": f.completeSource,
       "isContradiction": f.isContradiction
     })
   var omArr = newJArray()
@@ -176,6 +178,7 @@ proc manifestFromJson*(node: JsonNode): ContextManifest =
           artifactId: f{"artifactId"}.getStr(""),
           selectionReason: f{"selectionReason"}.getStr(""),
           estimatedTokens: f{"estimatedTokens"}.getInt(0),
+          completeSource: f{"completeSource"}.getBool(false),
           isContradiction: f{"isContradiction"}.getBool(false)
         ))
   var omList: seq[ManifestOmissionRef] = @[]
