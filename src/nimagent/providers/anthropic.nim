@@ -170,14 +170,25 @@ proc buildAnthropicRequestBody*(
       })
     result["tools"] = anthropicTools
 
+proc updateUsage(usage: var TokenUsage, node: JsonNode) =
+  if node == nil or node.kind != JObject: return
+  var present = usage.counterPresence.get({})
+  template readCounter(key: string, counter: UsageCounter, target: untyped) =
+    if node{key} != nil and node[key].kind == JInt:
+      target = node[key].getInt()
+      present.incl(counter)
+  readCounter("input_tokens", ucInput, usage.promptTokens)
+  readCounter("output_tokens", ucOutput, usage.completionTokens)
+  readCounter("cache_read_input_tokens", ucCache, usage.cacheTokens)
+  usage.isReported = present != {}
+  usage.counterPresence = some(present)
+  # Retain the legacy convenience sum separately from wire-counter presence.
+  usage.totalTokens = usage.promptTokens + usage.completionTokens
+
 proc parseAnthropicResponse*(jsonResp: JsonNode): Message =
   checkAssistantRole(jsonResp)
-  var usage = TokenUsage()
-  if jsonResp.hasKey("usage") and jsonResp["usage"].kind == JObject:
-    let u = jsonResp["usage"]
-    let inTok = if u.hasKey("input_tokens"): u["input_tokens"].getInt() else: 0
-    let outTok = if u.hasKey("output_tokens"): u["output_tokens"].getInt() else: 0
-    usage = TokenUsage(isReported: u.hasKey("input_tokens") and u.hasKey("output_tokens"), promptTokens: inTok, completionTokens: outTok, totalTokens: inTok + outTok)
+  var usage: TokenUsage
+  usage.updateUsage(jsonResp{"usage"})
 
   result = Message(protocol:"anthropic.messages",role: Role.Assistant, content: "", usage: usage, finishReason: jsonResp{"stop_reason"}.getStr)
 
@@ -219,12 +230,7 @@ proc applyAnthropicSseEvent*(
 
   case evType
   of "message_start":
-    if ev.hasKey("message") and ev["message"].hasKey("usage"):
-      let u = ev["message"]["usage"]
-      accUsage.isReported = u.hasKey("input_tokens") and u.hasKey("output_tokens")
-      accUsage.promptTokens = u{"input_tokens"}.getInt(0)
-      accUsage.completionTokens = u{"output_tokens"}.getInt(0)
-      accUsage.totalTokens = accUsage.promptTokens + accUsage.completionTokens
+    accUsage.updateUsage(ev{"message", "usage"})
   of "content_block_start":
     if ev.hasKey("content_block") and ev["content_block"]{"type"}.getStr("") == "tool_use":
       let cb = ev["content_block"]
@@ -252,10 +258,7 @@ proc applyAnthropicSseEvent*(
   of "message_delta":
     if finish != nil and ev{"delta","stop_reason"}.getStr.len > 0:
       finish[] = ev["delta"]["stop_reason"].getStr
-    if ev.hasKey("usage"):
-      let outTok = ev["usage"]{"output_tokens"}.getInt(accUsage.completionTokens)
-      accUsage.completionTokens = outTok
-      accUsage.totalTokens = accUsage.promptTokens + accUsage.completionTokens
+    accUsage.updateUsage(ev{"usage"})
   of "message_stop":
     # Terminal protocol event; callers may also require a non-empty stop_reason.
     if finish != nil and finish[].len == 0:

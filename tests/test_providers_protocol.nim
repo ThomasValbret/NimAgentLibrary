@@ -9,6 +9,24 @@ import ../src/nimagent/providers/[base, openai_compatible, ollama, lmstudio, lla
 
 suite "Provider Wire Protocols & SSE Parsing (Offline)":
 
+  test "native usage retains explicit zero and absent counters":
+    let native = parseOllamaChatResponse(%*{"eval_count": 0, "message": {"content": "ok"}})
+    check native.usage.hasCounter(ucOutput)
+    check not native.usage.hasCounter(ucInput)
+    check not native.usage.hasCounter(ucTotal)
+    let partial = parseAnthropicResponse(%*{"usage": {"cache_read_input_tokens": 0}, "content": []})
+    check partial.usage.hasCounter(ucCache) and partial.usage.cacheTokens == 0
+    check not partial.usage.hasCounter(ucOutput)
+    var usage: TokenUsage
+    var content: string
+    var calls: seq[ToolCall]
+    discard applyAnthropicSseEvent("""{"type":"message_start","message":{"usage":{"input_tokens":7,"cache_read_input_tokens":3}}}""", content, calls, usage)
+    discard applyAnthropicSseEvent("""{"type":"message_delta","usage":{"output_tokens":0}}""", content, calls, usage)
+    check usage.hasCounter(ucInput) and usage.promptTokens == 7
+    check usage.hasCounter(ucCache) and usage.cacheTokens == 3
+    check usage.hasCounter(ucOutput) and usage.completionTokens == 0
+    check not usage.hasCounter(ucTotal)
+
   test "Ollama forwards schema and only native calls become actions":
     let schema = %*[{"type":"function","function":{"name":"inspect","parameters":{"type":"object"}}}]
     check buildOllamaChatRequestBody("fixture", @[userMsg("inspect")], schema)["tools"] == schema
