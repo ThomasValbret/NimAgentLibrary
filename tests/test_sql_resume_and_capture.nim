@@ -4,7 +4,7 @@ import std/[asyncdispatch, asynchttpserver, httpcore, json, os, osproc, strutils
 import ../src/nimagent
 import ../src/nimagent/runtime/journal_sql
 import ../src/nimagent/runtime/errors
-import ../src/nimagent/codezero/[costs_recipe, types]
+import ../src/nimagent/runtime/provider_usage
 import ../src/nimagent/providers/openai_compatible
 import ../src/nimagent/runtime/trace
 import ../src/nimagent/utils/http_compat
@@ -189,7 +189,7 @@ suite "Exchange capture vs transport + console projection":
         setProviderExchangeCapture(proc(id, req, resp: string, code: int,
             outcome: ExchangeCaptureOutcome) =
           store.recordExchangeCapture("run", id, req, resp, code))
-      let costs = attachCodeZeroUsageCostsEmitter(provider, CodeZeroTaskConfig(), $policy,
+      let costs = attachUsageCostsEmitter(provider, $policy,
         queueDir = dir, qaProjection = policy)
       let served = srv.acceptRequest(proc(req: Request) {.async, gcsafe.} =
         await req.respond(Http200, """{"choices":[{"message":{"role":"assistant","content":"ok"}}]}"""))

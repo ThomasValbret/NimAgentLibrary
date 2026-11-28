@@ -22,7 +22,7 @@ import nimagent/providers/base
 import nimagent/storage/backend
 import nimagent/core/[procedure, task_runtime]
 import nimagent/context/[evidence, store_contract, task_assembler, passages]
-import nimagent/deep
+import ../examples/deep/agent_app
 
 const
   DeepLabScope = "corpus"

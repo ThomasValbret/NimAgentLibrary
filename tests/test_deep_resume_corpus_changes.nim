@@ -22,7 +22,7 @@ import nimagent/messages
 import nimagent/providers/base
 import nimagent/core/[procedure, task_runtime]
 import nimagent/context/evidence
-import nimagent/deep
+import ../examples/deep/agent_app
 
 const
   DeepScope = "corpus"
@@ -644,7 +644,7 @@ suite "Deep resume — mid-flight addendum and legacy snapshot provenance":
     check snapNode.hasKey("failover_rto")
     let q1Snap = snapNode["failover_rto"]
     check q1Snap.kind == JObject
-    check q1Snap{"provenance"}.getStr("") == DeepDecisionSourceProvenanceAttemptSelection
+    check q1Snap{"provenance"}.getStr("") == DecisionSourceProvenanceAttemptSelection
     check q1Snap.hasKey("sources") and q1Snap["sources"].kind == JArray
     for item in q1Snap["sources"]:
       check item{"sourceUri"}.getStr("") != AddendumUri
@@ -773,7 +773,7 @@ suite "Deep resume — mid-flight addendum and legacy snapshot provenance":
     # Updated checkpoint must carry attempt provenance so a stable second resume reuses Q1.
     let snapAfter = out2.taskResult.state.observations{"decision_source_snapshots"}{"failover_rto"}
     check snapAfter != nil and snapAfter.kind == JObject
-    check snapAfter{"provenance"}.getStr("") == DeepDecisionSourceProvenanceAttemptSelection
+    check snapAfter{"provenance"}.getStr("") == DecisionSourceProvenanceAttemptSelection
     let q1Stable = countEvaluateAttempts(out2.taskResult.state, "evaluate_failover_rto")
     let q2Stable = countEvaluateAttempts(out2.taskResult.state, "evaluate_encryption_at_rest")
     let prov3 = newResumeProvider()
@@ -819,7 +819,7 @@ suite "Deep resume — mid-flight addendum and legacy snapshot provenance":
     check snapNode.hasKey("failover_rto")
     let q1Snap = snapNode["failover_rto"]
     check q1Snap.kind == JObject
-    check q1Snap{"provenance"}.getStr("") == DeepDecisionSourceProvenanceAttemptSelection
+    check q1Snap{"provenance"}.getStr("") == DecisionSourceProvenanceAttemptSelection
     check q1Snap.hasKey("sources") and q1Snap["sources"].kind == JArray
     for item in q1Snap["sources"]:
       check item{"sourceUri"}.getStr("") != AddendumUri

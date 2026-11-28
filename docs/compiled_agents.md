@@ -1,5 +1,8 @@
 # Compiled agents
 
+A host selects the adapters present in its binary with the profiles below. At construction it can independently restrict interactive, argument and embedded control, the selectable connections and the settings that may change between runs. [Control policy and migration](compiled_control.md)
+
+
 Start with the identified source installation and complete consumer in
 [Getting started](getting_started.md). The supported recipe is Linux x86_64,
 Nim 2.4.0 / Nimble 0.26.2 / GCC 13.3.0, native C backend.

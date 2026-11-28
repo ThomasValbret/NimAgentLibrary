@@ -19,7 +19,7 @@ import std/[json, options, os, sets, strtabs, strutils, tables]
 import nimagent
 import nimagent/context/sql_store
 import nimagent/runtime/journal_sql
-import nimagent/codezero/fingerprint
+import nimagent/workspace/fingerprint
 import ./support/evidence_immutability_contract
 
 var passed = 0

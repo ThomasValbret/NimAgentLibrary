@@ -125,7 +125,9 @@ ceilings default to **0 = unlimited**; set them explicitly for a bounded session
 They count compaction and retries at their respective levels and survive a switch
 or a durable-storage reopen. These are request ceilings, not dollar budgets.
 
-The CLI profile includes all six built-in adapters. `/model` displays the active
+The host can limit the compiled agent to arguments, an interactive terminal, an embedded controller, or a combination. It can expose a finite model menu while retaining its own connection, tool permissions and effect-approval callback. [Compiled control and migration](docs/compiled_control.md)
+
+With the historical selection defaults, the CLI profile includes all six built-in adapters. `/model` displays the active
 choice and compiled adapters; `/model ollama:llama3.2` changes the selection between
 runs. Tagged model ids such as `/model qwen2.5-coder:3b` keep the active connection;
 only built-in adapter prefixes select a provider. Use `quit(waitFor agent.runCliMain())`

@@ -18,7 +18,7 @@ import nimagent/messages
 import nimagent/providers/base
 import nimagent/core/[procedure, task_runtime]
 import nimagent/context/[evidence, store_contract, task_assembler, passages]
-import nimagent/deep
+import ../examples/deep/agent_app
 
 const
   DeepScope = "corpus"
@@ -363,7 +363,7 @@ suite "Deep v1 - direct source discovery without relevantDocUris":
         ))
       # Same candidate pins; searchQuery carries identifier/lexical signals for targeted
       # passage selection without enqueueing a second window on the pinned fragment.
-      let searchQ = deepQuestionSearchQuery(RtoQuestion, RtoTopic, exactPaths = @[], limit = 6)
+      let searchQ = corpusSearchQuery(RtoQuestion, RtoTopic, exactPaths = @[], limit = 6)
       var reqHead = DecisionContextRequest(
         decisionId: "disc_head_" & $budgetTok,
         purpose: "evaluate discovery",

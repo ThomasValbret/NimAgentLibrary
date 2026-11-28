@@ -13,7 +13,7 @@
 ## - Runs `git apply --check -` on the exact in-memory patch bytes ONLY after perimeter
 ##   and profile validation succeed.
 
-import std/[os, strutils, sets]
+import std/[os, strutils, sets, options]
 when defined(posix):
   import std/posix
 import ../core/procedure
@@ -466,3 +466,19 @@ proc checkPatchApplicabilityOnWorktree*(
   if res.exitCode != 0:
     return (false, "git apply --check rejected patch: " & res.output.strip())
   return (true, "Patch applies cleanly according to git apply --check.")
+
+proc confirmAppliedPatch*(mandate: WorkspaceMandate, patchBytes, expectedDigest,
+    expectedPostFingerprint: string): Option[PatchInspectionResult] =
+  ## Compare a persisted patch intent to the real worktree during reconciliation.
+  ## The caller supplies the trusted digest and post-state recorded before the write.
+  ## The result identifies the touched paths. The runtime owns the action transition.
+  if expectedPostFingerprint.len == 0 or expectedDigest != sha256Hex(patchBytes):
+    return none(PatchInspectionResult)
+  let inspection = inspectUnifiedPatch(patchBytes, mandate.worktreePath,
+    mandate.baseCommit, mandate.modifiableFiles)
+  if inspection.verdict != pvkValid:
+    return none(PatchInspectionResult)
+  let snap = computeWorktreeSnapshot(mandate)
+  if snap.status == wasAuthorizedModified and snap.sourceFingerprint == expectedPostFingerprint:
+    return some(inspection)
+  return none(PatchInspectionResult)

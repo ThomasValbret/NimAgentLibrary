@@ -274,3 +274,15 @@ proposition explicite pour modifier le fichier.
 Sur Linux, `limits.nativeEdit = true` active le chemin expérimental par
 intervalles et `writev` au point de publication de l’édition. Le défaut
 reste l’application Git. [Mesures par taille de fichier](qa/native_edit/qualification.md)
+
+## Extensions envisagées du workspace
+
+Le consommateur CLI de cette livraison utilise la lecture. Les éditions ciblées, la recherche et les commandes approuvées existent déjà dans `nimagent/worktools`. Pour créer un fichier dans un workspace classique, l’hôte peut enregistrer le builtin `workspaceWriteTool(ws)` avec sa politique de racine et d’écrasement. Un mandat exigeant aussi une preuve d’absence ou une révision attendue nécessite une primitive dédiée.
+
+| Extension future | Contrat public à fournir |
+| --- | --- |
+| Création, suppression, déplacement et renommage sous mandat | L’hôte autorise explicitement les chemins source et destination. Le dispatch revalide la révision source, l’absence ou la révision de destination et le mandat juste avant l’effet. Le reçu conserve les deux chemins, les révisions et l’issue. Une interruption d’issue inconnue demande réconciliation. |
+| Shell dynamique opt-in | Le modèle fournit la commande, l’hôte fournit la politique d’acceptation, la racine de travail, l’environnement, le délai, les limites de sortie et l’exécuteur isolé. Utiliser le même dispatch et les mêmes reçus d’effet. Le lancement, la fin observée et les sorties tronquées sont des états distincts. |
+| Commandes préapprouvées | `workCommand` continue à accepter un identifiant de commande dont les arguments et le programme sont fixés par l’hôte. |
+
+Le runner POSIX actuel dispose de groupes de processus, d’un environnement filtré, de limites de descripteurs et d’un timeout. Ces mesures et la validation des chemins du workspace laissent au processus ses droits système sur les autres fichiers et le réseau. Un hôte donnant au modèle une commande libre doit fournir l’isolation appropriée, par exemple un processus en conteneur à montages et réseau restreints. Aucun shell libre n’est enregistré par le profil CLI.

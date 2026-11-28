@@ -8,8 +8,8 @@ import std/[json, os, strutils]
 import nimagent/lab/context_lab
 import nimagent/lab/scenarios_deep
 import nimagent/lab/scenarios_nimred
-import nimagent/lab/scenarios_codezero
-import nimagent/lab/scenarios_deep_mission
+import ./codezero/scenarios
+import ./deep/scenarios_deep_mission
 import nimagent/lab/scenarios_refresh
 
 proc fmtRow(r: LabRow): string =

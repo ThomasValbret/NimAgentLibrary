@@ -20,7 +20,7 @@
 
 import std/[json, options, os, osproc, strutils, unittest]
 import nimagent
-import nimagent/deep
+import ../examples/deep/agent_app
 
 type
   DeepInspectingProvider = ref object of LLMProvider

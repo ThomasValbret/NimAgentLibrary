@@ -1,5 +1,10 @@
 # Context selection, experience reuse and memory capabilities
 
+For a new document agent, import `nimagent/context/corpus` with the ordinary SDK. Discovery, indexing and the decision-time source pins are separate from the evidence a conclusion actually cites. `verifyCorpusCitation` reopens the source and checks scope, subject, revision, fragment identity and the supplied excerpt. A changed revision or missing excerpt invalidates that citation. The ledger and task APIs retain explicit dependencies and support selective reevaluation. Source labels apply within a host-admitted corpus. Discovery bounds the number of results and scans the authorized tree.
+
+`nimagent/deep` now re-exports corpus primitives and `nimagent/deep/verifier` re-exports the controlled file reader. Consumers of `deep/types`, `deep/agent_app`, the old synthesis verifier or the mission-lab driver can take the example application under `examples/deep/` with its task types. The historical experimental results below describe that application's workflow. [Independent document consumer](../examples/example_corpus_inquiry.nim) · [Example application](../examples/deep/agent_app.nim)
+
+
 This document records what a decision actually sees in NimAgent, what was measured when that view
 was improved, and which memory capabilities should be public options, profile members or internal.
 **Historical measurements (before the recovery of 2026-11-17):** figures below come from `examples/context_selection_lab.nim` and `tests/test_context_selection_lab.nim`

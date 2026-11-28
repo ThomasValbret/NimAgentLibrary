@@ -122,8 +122,10 @@ suite "Core Modules, Execution Modes, Heartbeat Runtime & CLI":
     var cfg = defaultConfig()
     cfg.enableTracing = false
 
-    # Register zero-arg workspace tools BEFORE CLI overrides workspace!
-    let ag = newAgent("CliBot", prov, tools = newToolRegistry(newWorkspaceTools()), config = cfg)
+    # Host attaches tools to this agent's workspace handle before any CLI change.
+    let ag = newAgent("CliBot", prov, config = cfg)
+    ag.allowedRuntimeConfigs = {cfgWorkspace, cfgExecution, cfgSecurity, cfgModel}
+    ag.tools.registerAll(newWorkspaceTools(ag.workspace))
     check ag.getWorkspaceRoot() == tmpWsA
 
     let readBefore = waitFor ag.tools.callTool("workspaceRead", """{"path":"note.txt"}""")
@@ -141,14 +143,14 @@ suite "Core Modules, Execution Modes, Heartbeat Runtime & CLI":
     check parsed.workspace == tmpWsB
     check parsed.prompt == "Read my notes"
     check ag.getWorkspaceRoot() == tmpWsB
-    check getDefaultWorkspaceRoot() == tmpWsB
+    check getDefaultWorkspaceRoot() == tmpWsA
     check ag.config.model == "gpt-4o"
     check ag.provider.resolvedModel() == "gpt-4o"
     check prov.model == "gpt-4o-mini"
     check ag.security == false
     check ag.executionMode == emDirect
 
-    # Existing zero-arg workspaceRead tool now reads from tmpWsB in RAM!
+    # Only this agent's tools follow its workspace change.
     let readAfter = waitFor ag.tools.callTool("workspaceRead", """{"path":"note.txt"}""")
     check readAfter == "From Workspace B"
 
@@ -176,9 +178,32 @@ suite "Core Modules, Execution Modes, Heartbeat Runtime & CLI":
     ag.allowedRuntimeConfigs = {cfgWorkspace}
     expect ValueError:
       ag.applyCliOptions(opts, respectLocks = true)
+    check ag.getWorkspaceRoot() != "/tmp/blocked"
+    expect ValueError:
+      ag.applyCliOptions(opts, respectLocks = false)
+    check ag.getWorkspaceRoot() != "/tmp/blocked"
+    ag.applyCliOptions(parseCliOptions(@["--workspace=/tmp/blocked"]))
     check ag.getWorkspaceRoot() == "/tmp/blocked"
     check ag.security == true # Still locked!
     setDefaultWorkspaceRoot("")
+
+  test "CLI rejects unknown, missing, misspelled and conflicting arguments before configuration":
+    for args in [@["--mdoel=test"], @["--model"], @["--workspace", "--stream"],
+                 @["--security=perhaps"], @["--mode=bogus"], @["--stream=false"],
+                 @["--prompt=a", "ignored"], @["--interactive", "--prompt=test"]]:
+      expect ValueError: discard parseCliOptions(args)
+    check parseCliOptions(@["--", "--literal"]).prompt == "--literal"
+
+  test "a startup mutation remains an argument control even when launching the REPL":
+    var cfg = defaultConfig()
+    cfg.control = some(ControlPolicy(modes: {cmInteractive}, features: {cfgSecurity}))
+    let agent = newAgent(offline = true, config = cfg)
+    let help = cliHelpText(agent)
+    check "--interactive" in help
+    check "--security" notin help and "--model" notin help and "--goal" notin help
+    expect ValueError:
+      discard agent.configureFromCli(@["-i", "--no-security"])
+    check agent.security
 
   test "goal command clients see the same durable state":
     let p = ScriptedCoreProvider(options: defaultGenerationOptions(), responses: @[assistantMsg("42")])

@@ -14,7 +14,7 @@
 
 import std/[os, json, strutils, options, asyncdispatch]
 import nimagent
-import nimagent/codezero
+import ../examples/codezero/application
 import nimagent/core/execution
 
 var passedTests = 0
@@ -94,11 +94,21 @@ runTest "SDK mandateRequired profile locks security against applyRuntimeConfig a
     allowMandate()
 
   # Attempt to disable security via applyRuntimeConfig even with cfgSecurity unlocked
-  ag.applyRuntimeConfig(%*{"security": false, "toolSecurity": {"writeSample": "secNone"}})
+  var rejected = false
+  try:
+    ag.applyRuntimeConfig(%*{"security": false, "toolSecurity": {"writeSample": "secNone"}})
+  except ValueError as error:
+    rejected = error.msg == "mandate_security_locked"
+  doAssert rejected
   doAssert ag.security == true, "mandateRequired must block disabling global security"
   doAssert ag.getToolSecurity("writeSample") == secStandard, "mandateRequired must block secNone downgrade"
 
-  ag.setToolSecurity("writeSample", secNone)
+  rejected = false
+  try:
+    ag.setToolSecurity("writeSample", secNone)
+  except ValueError as error:
+    rejected = error.msg == "mandate_security_locked"
+  doAssert rejected
   doAssert ag.getToolSecurity("writeSample") == secStandard
 
   var sawConfigRefusal = false

@@ -1,4 +1,4 @@
-## nimagent/codezero/agent_app - Code Zero v0 Console Programming Agent on NimAgent SDK
+## examples/codezero/agent_app - Code Zero v0 Console Programming Agent on NimAgent SDK
 ## ====================================================================================
 ## Orchestrates the complete Code Zero v0 lifecycle on top of NimAgent's shared
 ## executor (`dispatchToolCall`), `TaskBudget`, `ExecutionJournal`, `FileStorageBackend`,
@@ -18,20 +18,20 @@
 import std/[os, json, strutils, options, tables, sets, algorithm]
 when defined(posix):
   import std/posix
-import ../utils/async_compat
-import ../providers/base
-import ../storage/backend
-import ../memory/session
-import ../context/[evidence, store_contract, task_assembler, experience]
-import ../tools/[registry, permissions]
-import ../runtime/journal
-import ../core/[config, security, runtime, procedure, task_runtime]
-import ../agent
+import nimagent/utils/async_compat
+import nimagent/providers/base
+import nimagent/storage/backend
+import nimagent/memory/session
+import nimagent/context/[evidence, store_contract, task_assembler, experience]
+import nimagent/tools/[registry, permissions]
+import nimagent/runtime/journal
+import nimagent/core/[config, security, runtime, procedure, task_runtime]
+import nimagent/agent
 import ./types
-import ./fingerprint
-import ./patch_guard
-import ./runner
-import ./access
+import nimagent/workspace/fingerprint
+import nimagent/workspace/patch_guard
+import nimagent/workspace/runner
+import nimagent/workspace/access
 export access
 import ./costs_recipe
 
@@ -1856,12 +1856,12 @@ proc buildCodeZeroProcedure*(agent: Agent, cfg: CodeZeroTaskConfig): Procedure =
       let patchRel = view.getObservationStr("proposal_rel_path", "")
       let expSha = view.getObservationStr("proposal_patch_sha256", "")
       let intentPath = mandate.buildRootPath / "staging" / "apply_intent.json"
-      if patchRel.len == 0 or expSha.len == 0 or not fileExists(mandate.runDir / patchRel) or not fileExists(intentPath):
+      if patchRel.len == 0 or hasUnsafeRepoRelSegments(patchRel) or
+          hasSymlinkAlongRelPath(mandate.runDir, patchRel) or not fileExists(mandate.runDir / patchRel) or
+          not fileExists(intentPath):
         return none(StepCheckOutcome)
 
       let rawPatch = readFile(mandate.runDir / patchRel)
-      if sha256Hex(rawPatch) != expSha:
-        return none(StepCheckOutcome)
 
       var intentNode: JsonNode
       try:
@@ -1871,15 +1871,14 @@ proc buildCodeZeroProcedure*(agent: Agent, cfg: CodeZeroTaskConfig): Procedure =
 
       let expectedPostFp = intentNode{"expectedPostSourceFingerprint"}.getStr("")
       let intentSha = intentNode{"patchSha256"}.getStr("")
-      if expectedPostFp.len == 0 or intentSha != expSha:
+      if intentSha != expSha or intentNode{"proposalId"}.getStr != view.getObservationStr("proposal_id", "") or
+          intentNode{"patchRelPath"}.getStr != patchRel or
+          intentNode{"preSourceFingerprint"}.getStr != view.getObservationStr("proposal_base_fingerprint", ""):
         return none(StepCheckOutcome)
 
-      let snap = computeWorktreeSnapshot(mandate)
-      if snap.status == wasAuthorizedModified and snap.sourceFingerprint == expectedPostFp:
-        var touched: seq[string] = @[]
-        if intentNode.hasKey("touchedPaths") and intentNode["touchedPaths"].kind == JArray:
-          for tp in intentNode["touchedPaths"]:
-            touched.add(tp.getStr(""))
+      let observed = confirmAppliedPatch(mandate, rawPatch, expSha, expectedPostFp)
+      if observed.isSome:
+        let touched = observed.get().touchedPaths
         var propRec =
           if view.observations != nil and view.observations.hasKey("proposal_record"):
             patchProposalFromJson(view.observations["proposal_record"])

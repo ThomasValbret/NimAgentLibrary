@@ -3,8 +3,7 @@
 Base historique `a5d98ac`, récupération intégrée dans `bf22665`, puis première
 vague F1/F2/F3 puis vague M/X/D qualifiées le 17 novembre 2026 (voir les reçus ci-dessous). Les mandats Git, les empreintes, les contrôles de patch et les commandes
 approuvées sont des primitives optionnelles du SDK sous `nimagent/workspace/`.
-Code Zero les compose avec ses règles de vérification et de livraison. Les
-imports historiques de Code Zero restent utilisables.
+Les applications illustratives sous `examples/codezero/` et `examples/deep/` composent ces briques. Le paquet exporte les primitives de travail et de corpus.
 
 Le parcours usuel reste un seul import :
 
@@ -32,23 +31,23 @@ les tâches Nimble, sans appel distant à un modèle.
 | Contexte générique F2 | oui : `putContextSource`, `contextRequest`, `prepareContext`, `useContext`, `localCalibratedContextRequest` sur le store/assembleur commun | `nimagent` pour agent et helpers ; `nimagent/context` seul pour préparation sans runtime | [targeted_context_recipe.md](targeted_context_recipe.md) | oui : wave1_acceptance, preuve tardive, révisions/snapshots, budgets et schémas ; suites source complémentaires ; contexte local calibré déterministe |
 | Procédures courtes F3 | API existante suffisante : conditions, étapes déterministes/modèle, checkpoints et réconciliation | `nimagent` | [procedure_recipe.md](procedure_recipe.md) | oui : exemple et 5 contrats offline/standard, arrêt de processus réel ; décisions modèle simulées |
 | Fichiers : liste, lecture, écriture, recherche | oui, `core/workspace` + adaptateurs `tools/builtin/workspace_tools` | `nimagent`, profils standard/cli avec builtins ; import spécialisé `nimagent/tools/builtin/workspace_tools` si voulu hors de la sélection de façade | `tools.md`, manuel QA | compilation de façade mesurée ; comportements par suites source `test_builtin_tools`, `test_core_and_cli` |
-| Lecture code, recherche dans mandat, patch | oui : `readWorktreeFile`, `searchWorktree`, `recordPatchProposal`, `patch_guard` | `nimagent/codezero` ; peut accompagner `nimagent` | manuel QA, exemples Code Zero | imports/types : sdk_capabilities_acceptance ; missions et protections testées depuis source |
-| Commandes/processus | oui, `executeApprovedCommand`, `runSubprocessArgv`, environnement épuré, timeout/groupe de processus | `nimagent/codezero` ou `nimagent/codezero/runner` ; pas d’outil shell général implicite | manuel Code Zero, commentaires runner | namespace compilé ; exécution, timeout, verrou : suites source Code Zero |
+| Lecture code, recherche dans mandat, patch | oui : `workRead`, `workSearch`, `workEdit`, vérification de patch et réconciliation | `nimagent/worktools` et `nimagent/workspace/patch_guard` | manuel QA, exemples Code Zero | imports/types : sdk_capabilities_acceptance ; missions et protections testées depuis source |
+| Commandes/processus | oui, `executeApprovedCommand`, `runSubprocessArgv`, environnement épuré, timeout/groupe de processus | `nimagent/workspace/runner` ; pas d’outil shell général implicite | manuel Code Zero, commentaires runner | namespace compilé ; exécution, timeout, verrou : suites source Code Zero |
 | Contexte et pagination | oui, `ContextFragmentStore`, `AutonomousContextStore`, `assembleDecisionContext`, manifeste et `registerContextPaginationTool` | `nimagent` ; pagination à enregistrer là où requise | `context_selection.md` | fragments autorisés/refusés : sdk_capabilities_acceptance ; pagination/assemblage : suites source |
 | Passages ciblés | oui, `selectionPolicy`, `selectBestPassage` | politique via `nimagent` ; fonction spécialisée : `nimagent/context/passages` | `context_selection.md` | sélection : sdk_capabilities_acceptance ; chevauchements/troncature : test_context_selection_deep |
 | Relations observées | oui, registre borné, scope/subject/révision à chaque saut | paramètres de `DecisionContextRequest` via façade ; helpers : `nimagent/context/relations` | `context_selection.md` | persistance/relecture : sdk_capabilities_acceptance ; traversée : test_context_relations |
 | Artefacts, sources, preuves | oui, artefacts de stockage, `EvidenceLedger`, révisions, dépendances, contradictions | `nimagent` | `context_selection.md`, manuel | budget/diagnostic par sdk_convergence_acceptance ; ledger/citations : suites source |
 | Mémoire durable éditable M | oui : fiches sur FileStorageBackend/fragments/ledger, CAS, portées explicites, retrait et invalidation ciblée | `nimagent/memory` seul ; avec agent : `nimagent` + ce namespace | [editable_memory.md](editable_memory.md) | oui : wave2_acceptance, cinq contrats source dans chaque profil et consommateur indépendant, autre processus/deux écrivains réels |
 | Mémoire/session éditable | oui, `setGoal`, `setFact`, contraintes/décisions/questions, `resolveOpenQuestion`, `MemoryHistory.replaceMessages`, historique et résumés | `nimagent` ; toutes mutations ne sont pas exposées comme outils au modèle | getting_started, cette carte ; futur exemple utilisateur à simplifier | faits persistés/repris et questions résolues : sdk_capabilities_acceptance ; budgets : sdk_convergence_acceptance |
-| Cartes d’expérience | oui, stockage par fragments, droits, applicabilité live et handoff borné | CodeZeroTaskConfig via `nimagent/codezero` ; édition/sérialisation spécialisée : `nimagent/context/experience` | `context_selection.md` | sérialisation carte : sdk_capabilities_acceptance ; mandats/revalidation/handoff : test_code_zero_experience_cards |
+| Cartes d’expérience | oui, stockage par fragments, droits, applicabilité live et handoff borné | édition et sérialisation via `nimagent/context/experience` | `context_selection.md` | sérialisation carte : sdk_capabilities_acceptance ; mandats/revalidation/handoff : test_code_zero_experience_cards |
 | Méthodes/planification | oui, `Procedure`, étapes dépendantes, `TaskState`, `DeterministicPolicy`, `LLMProcedurePolicy`, `HybridFallbackPolicy` et reprise | `nimagent` ; pas de second planner nécessaire | manuel, commentaires procedure, exemples déterministes | vraie procédure locale installée : sdk_profile_acceptance ; reprise/politiques : suites source |
 | Objectifs durables A1 | oui : `startGoal` / `advanceGoal` / `GoalAttainment`, stratégie révisable, reprise session | `nimagent` ; pas de GoalStore obligatoire | [autonomy_goals.md](autonomy_goals.md) | suites source `test_autonomy_goals` ; CI externe `scripts/qa/ci_external.sh` |
 | Journal/décisions/hooks | oui, journal par exécution, exports de diagnostic projetés, traces, `RuntimeHooks` | `nimagent` ; SQL opt-in `nimagent/runtime/journal_sql` | `runtime_hooks.md`, manuel | diagnostics : sdk_convergence_acceptance ; SQLite/reprise : test_sql_resume_and_capture |
 | Composition runtime (org / transmission / résultat / observation) | oui : `executionMode`, `onChunk` sans remplacer l’org, `observe`, `resolveRunDimensions`, réservation SSE+JSON | `import nimagent` | [runtime_composition.md](runtime_composition.md), [matrice](qa/runtime_composition_matrix.md) | suite `test_runtime_composition` ; consommateurs `tests/consumers/runtime_composition/` |
-| Deep : enquête et synthèse sourcée | oui, découverte, inspection, plan de travail, vérification indépendante, reprise sur changement de corpus | `nimagent/deep` | manuel, `context_selection.md`, deep_cli | imports/types : sdk_capabilities_acceptance ; workflows : test_deep_v0, source_discovery, resume_corpus_changes |
+| Corpus, citations et fraîcheur | découverte bornée et vérification indépendante, reprises composées dans l’exemple | `nimagent/context/corpus` | manuel, `context_selection.md`, deep_cli | example_corpus_inquiry installé, test_corpus_evidence et tests de reprise de l’application |
 | Contexte SQLite/FTS5 | oui, adaptateur sur le même contrat de fragments et les mêmes artefacts | `nimagent/context/sql_store`, jamais dans la façade par défaut | commentaires du module, manuel | import vérifié depuis paquet installé ; comportements source : test_context_storage_profiles |
-| CLI | oui, arguments, confirmation terminal, code de sortie, sélection fournisseur/modèle | `nimagent` + `-d:withCli` / `-d:nimagentProfile=cli` | getting_started, compiled_agents | oui, PTY et sorties/processus : sdk_cli_acceptance et sdk_convergence_acceptance |
-| Banc de comparaison | oui, six modules opt-in récupérés sous `nimagent/lab` | imports spécialisés décrits dans le rapport de récupération | `context_selection.md`, rapport | hors façade ; suite source et exemples exécutables, pas de revendication de campagne modèle |
+| CLI | oui, arguments, confirmation terminal, code de sortie, sélection fournisseur/modèle | `nimagent` + `-d:withCli` / `-d:nimagentProfile=cli` | [contrôle du binaire](compiled_control.md) | oui, PTY et sorties/processus : sdk_cli_acceptance et sdk_convergence_acceptance |
+| Banc de comparaison | oui, comparaisons génériques sous `nimagent/lab`, scénarios applicatifs dans les exemples | imports spécialisés décrits dans le rapport de récupération | `context_selection.md`, rapport | hors façade ; suite source et exemples exécutables, pas de revendication de campagne modèle |
 | MCP local X | oui : protocole 2025-06-18, stdio borné, négociation/list/call/close, statut inconnu préservé | `nimagent` + `nimagent/mcp`, jamais chargé par la façade | [mcp_local.md](mcp_local.md), [contrat](contracts/mcp.md) | oui : sept contrats regroupés offline/standard et interop serveur officiel filesystem2025.8.21/Node22.21.1 |
 | Délégation bornée D | oui : un niveau/deux enfants, sessions/contextes distincts, lecture locale, quotas durables et reprise conservatrice | `nimagent` + `nimagent/delegation` ; handoff spécialisé reste dans `nimagent/context/experience` | [bounded_delegation.md](bounded_delegation.md), [contrat](contracts/delegation.md) | oui : six contrats dans chaque profil, vrais crashs, délais/demande vs arrêt après drain, parent/enfants sous mêmes plafonds |
 
@@ -159,10 +158,7 @@ non ajoutés par la récupération. Chronos reste non qualifié (limite antérie
 décrite dans la livraison async). Les outils natifs requièrent un compilateur C.
 HTTP/TLS utilise les unités stdlib et OpenSSL suivant les profils. Les adaptateurs
 SQL chargent SQLite lorsqu’utilisés ; le cœur des fragments n’en dépend pas.
-Deep importe son adaptateur SQLite, donc ne doit pas servir de preuve d’un
-parcours sans unités SQL ; NimRed est la recette séparée sans SQL.
-Code Zero importe ses fixtures/runner/coûts et son bridge fournisseur explicitement :
-il est spécialisé, plus lourd qu’un simple agent, sans poids implicite sur la façade.
+Les dépendances des deux applications illustratives relèvent de leurs imports explicites. Leurs orchestrateurs et fixtures se trouvent hors du paquet installé.
 
 Mesure **historique de récupération**, avant F1/F2/F3 : `nim check --processing:filenames --listFullPaths:on` sur des
 consommateurs hors checkout d’un paquet réellement installé, sans `-d:ssl`
@@ -197,7 +193,7 @@ politiques, état des tâches, preuves, sessions et journal existants. Un import
 interne déjà disponible ne justifie ni nouvelle macro, ni stockage parallèle,
 ni exports globaux supplémentaires.
 
-Le pont télémétrie Code Zero respecte désormais `NimAgentWithUsageCosts` : les
+Le module `nimagent/runtime/provider_usage` respecte `NimAgentWithUsageCosts` : les
 profils offline/openai qui retirent le champ fournisseur compilent le namespace
 spécialisé et n’attachent aucun émetteur, sans créer de queue. La recette capacités
 installe et exécute ce cas ainsi que le rattachement actif sous standard.

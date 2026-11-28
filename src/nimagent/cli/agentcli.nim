@@ -15,117 +15,127 @@ import ../core/execution
 import ../core/run_result
 import ../core/goal
 import ../memory/session
-import std/[parseopt, os, strutils, options, terminal]
+import ../runtime/trace
+import std/[os, sets, strutils, options, terminal]
 
-when NimAgentWithWorkspace:
-  import ../core/workspace
 
 type
   CliOptions* = object
     workspace*: string
+    provider*: string
     model*: string
     baseUrl*: string
     prompt*: string
     security*: Option[bool]
     interactive*: bool
+    stream*: bool
     executionMode*: Option[ExecutionMode]
     configPath*: string
     showHelp*: bool
     positionalArgs*: seq[string]
 
-proc parseBoolFlag(val: string): Option[bool] =
-  let norm = val.strip().toLowerAscii()
-  if norm in ["true", "on", "1", "yes", "y", "o", "oui", ""]:
-    return some(true)
-  if norm in ["false", "off", "0", "no", "n", "non"]:
-    return some(false)
-  return none(bool)
-
 proc parseCliOptions*(args: seq[string] = commandLineParams()): CliOptions =
-  ## Parses CLI arguments supporting `--key=val`, `--key:val`, and space-separated `--key val`.
-  var p = initOptParser(args)
-  var pendingKey = ""
-
-  proc assignValue(opts: var CliOptions, key, val: string) =
-    case key.toLowerAscii()
-    of "w", "workspace":
-      opts.workspace = val
-    of "m", "model":
-      opts.model = val
-    of "base-url", "baseurl":
-      opts.baseUrl = val
-    of "p", "prompt":
-      opts.prompt = val
-    of "s", "security":
-      opts.security = parseBoolFlag(val)
-    of "mode", "execution":
-      opts.executionMode = some(parseExecutionMode(val))
-    of "c", "config":
-      opts.configPath = val
-    else:
-      discard
-
-  while true:
-    p.next()
-    case p.kind
-    of cmdEnd:
-      if pendingKey == "security" or pendingKey == "s":
-        result.security = some(true)
+  ## A flag consumes one value. A literal positional prompt starting with "-" follows "--".
+  var i = 0
+  var seen = initHashSet[string]()
+  while i < args.len:
+    let arg = args[i]
+    inc i
+    if arg == "--":
+      result.positionalArgs.add(args[i ..< args.len])
       break
-
-    of cmdShortOption, cmdLongOption:
-      if pendingKey == "security" or pendingKey == "s":
-        result.security = some(true)
-      pendingKey = ""
-
-      let key = p.key.toLowerAscii()
-      case key
-      of "h", "help":
-        result.showHelp = true
-      of "i", "interactive":
-        result.interactive = true
-      of "no-security", "nosecurity":
-        result.security = some(false)
-      of "w", "workspace", "m", "model", "base-url", "baseurl", "p", "prompt", "s", "security", "mode", "execution", "c", "config":
-        if p.val.len > 0:
-          assignValue(result, key, p.val)
-        else:
-          pendingKey = key
-      else:
-        discard
-
-    of cmdArgument:
-      if pendingKey.len > 0:
-        assignValue(result, pendingKey, p.key)
-        pendingKey = ""
-      else:
-        result.positionalArgs.add(p.key)
-
-  if result.prompt.len == 0 and result.positionalArgs.len > 0:
+    if not arg.startsWith("-") or arg == "-":
+      result.positionalArgs.add(arg)
+      continue
+    let start = if arg.startsWith("--"): 2 else: 1
+    let sep = arg.find({'=', ':'}, start)
+    let raw = (if sep < 0: arg[start .. ^1] else: arg[start ..< sep]).toLowerAscii()
+    let key = case raw
+      of "h": "help"
+      of "i": "interactive"
+      of "w": "workspace"
+      of "m": "model"
+      of "p": "prompt"
+      of "s": "security"
+      of "c": "config"
+      of "execution": "mode"
+      of "baseurl": "base-url"
+      of "nosecurity": "no-security"
+      else: raw
+    if key notin ["help", "interactive", "stream", "no-security", "provider", "model",
+                   "workspace", "base-url", "prompt", "security", "mode", "config"]:
+      raise newException(ValueError, "Unknown CLI option: " & arg)
+    let field = if key == "no-security": "security" else: key
+    if field in seen:
+      raise newException(ValueError, "Repeated CLI option: " & field)
+    seen.incl(field)
+    var value = ""
+    if key in ["help", "interactive", "stream", "no-security"]:
+      if sep >= 0:
+        raise newException(ValueError, "--" & key & " takes no value")
+    else:
+      if sep >= 0:
+        value = arg[sep + 1 .. ^1]
+      elif i < args.len and not args[i].startsWith("-"):
+        value = args[i]
+        inc i
+      if value.strip().len == 0:
+        raise newException(ValueError, "--" & key & " requires a value")
+    case key
+    of "help": result.showHelp = true
+    of "interactive": result.interactive = true
+    of "stream": result.stream = true
+    of "no-security": result.security = some(false)
+    of "workspace": result.workspace = value
+    of "model": result.model = value
+    of "provider": result.provider = value
+    of "base-url": result.baseUrl = value
+    of "prompt": result.prompt = value
+    of "config": result.configPath = value
+    of "mode": result.executionMode = some(parseExecutionMode(value))
+    of "security":
+      case value.strip().toLowerAscii()
+      of "true", "on", "1", "yes", "y", "o", "oui": result.security = some(true)
+      of "false", "off", "0", "no", "n", "non": result.security = some(false)
+      else: raise newException(ValueError, "--security expects on or off")
+  if result.positionalArgs.len > 0:
+    if result.prompt.len > 0:
+      raise newException(ValueError, "Specify a positional prompt or --prompt")
     result.prompt = result.positionalArgs.join(" ")
+  if result.interactive and result.prompt.len > 0:
+    raise newException(ValueError, "--interactive and a one-shot prompt cannot be combined")
+  if result.showHelp and (seen.len != 1 or result.positionalArgs.len != 0):
+    raise newException(ValueError, "Use --help on its own")
 
 proc cliHelpText*(agentName: string = "NimAgent"): string =
-  result =
-    agentName & " - Compiled NimAgent CLI\n" &
-    "Usage:\n" &
-    "  " & agentName & " [options] [prompt]\n\n" &
-    "  " & agentName & " --goal start|show|advance|cancel <text-or-id>\n" &
-    "  " & agentName & " --goal list\n\n" &
-    "Options:\n" &
-    "  -w, --workspace=<dir>     Override sandbox workspace root in RAM\n" &
-    "  -m, --model=<name>        Override LLM model name\n" &
-    "      --base-url=<url>      Override provider endpoint base URL\n" &
-    "  -s, --security=<on|off>   Enable or disable active tool security\n" &
-    "      --no-security         Disable active tool security\n" &
-    "      --mode=<mode>         Execution mode: react | direct | plan | stream | structured\n" &
-    "  -c, --config=<file.json>  Load runtime JSON configuration\n" &
-    "  -p, --prompt=<text>       Prompt to run in one-shot mode\n" &
-    "  -i, --interactive         Start interactive REPL chat loop\n" &
-    "  -h, --help                Display this help message\n\n" &
-    "Interactive: /model [provider:model | MODEL_ID], /help, /quit.\n" &
-    "A built-in adapter prefix selects a provider; other colons belong to MODEL_ID.\n" &
-    "/model -- MODEL_ID forces a literal model id (including reserved prefixes).\n" &
-    "Compiled adapters: " & availableProviders().join(", ")
+  ## Without an agent instance, only present the common entry point.
+  agentName & " - Compiled NimAgent CLI\n  --help   Show controls available for this agent"
+
+proc hasConfigFields(agent: Agent): bool =
+  for feature in ConfigFeature:
+    if agent.canConfigure(feature): return true
+  agent.canConfigureEndpoint()
+
+proc cliHelpText*(agent: Agent): string =
+  result = cliHelpText(agent.name)
+  if agent.allowsControl(cmInteractive):
+    result.add("\n  -i, --interactive         Start an interactive terminal session")
+  if agent.allowsControl(cmInteractive) or agent.allowsControl(cmArguments):
+    result.add("\n      --stream              Display provisional text on stderr as it arrives")
+  if not agent.allowsControl(cmArguments): return
+  result.add("\n  -p, --prompt=<text>       Run one prompt (or supply it positionally)")
+  if agent.allowsGoalControl():
+    result.add("\n      --goal                start | show | list | advance | cancel")
+  if agent.canConfigure(cfgWorkspace): result.add("\n  -w, --workspace=<dir>     Set the agent workspace")
+  if agent.canConfigure(cfgProvider): result.add("\n      --provider=<kind>     Select an authorized adapter")
+  if agent.canConfigure(cfgModel): result.add("\n  -m, --model=<name>        Select an authorized model")
+  if agent.canConfigureEndpoint(): result.add("\n      --base-url=<url>      Set an authorized provider endpoint")
+  if agent.canConfigure(cfgSecurity): result.add("\n  -s, --security=<on|off>   Set tool security within host policy")
+  if agent.canConfigure(cfgExecution): result.add("\n      --mode=<mode>         Select an authorized execution mode")
+  if agent.hasConfigFields(): result.add("\n  -c, --config=<file.json>  Apply permitted settings from a file")
+  let models = agent.controlModels()
+  if models.len > 0 and (agent.canConfigure(cfgModel) or agent.canConfigure(cfgProvider)):
+    result.add("\n  Model choices: " & models.join(", "))
 
 proc defaultCliConfirmation*(
   agent: Agent,
@@ -144,148 +154,197 @@ proc defaultCliConfirmation*(
   except IOError:
     return false
 
-proc applyCliOptions*(agent: Agent, opts: CliOptions, respectLocks: bool = false) =
-  ## Applies parsed CLI options to `agent` in RAM.
-  ## When `respectLocks` is true, checks `agent.allowedRuntimeConfigs` before mutating fields.
-  if opts.configPath.len > 0:
-    let fileCfg = loadRuntimeConfig(opts.configPath, useEnv = true)
-    agent.applyRuntimeConfig(fileCfg)
+proc setCliField(target: JsonNode, key: string, value: JsonNode) =
+  if target.hasKey(key) and target[key] != value:
+    raise newException(ValueError, "Conflicting CLI and configuration file settings for " & key)
+  target[key] = value
 
-  when NimAgentWithWorkspace:
-    if opts.workspace.len > 0 and (not respectLocks or cfgWorkspace in agent.allowedRuntimeConfigs):
-      setDefaultWorkspaceRoot(opts.workspace)
-      agent.setWorkspace(opts.workspace)
+proc applyCliOptions*(agent: Agent, opts: CliOptions, respectLocks: bool = true) =
+  ## The historical parameter is retained for source compatibility. Host policy always applies.
+  discard respectLocks
+  agent.requireControl(cmArguments)
+  if opts.configPath.len > 0 and not agent.hasConfigFields():
+    raise newException(ValueError, "File configuration is disabled by the host")
+  let cfg = if opts.configPath.len > 0: loadRuntimeConfig(opts.configPath, useEnv = false) else: newJObject()
+  if opts.workspace.len > 0: cfg.setCliField("workspace", %opts.workspace)
+  if opts.model.len > 0 and opts.provider.len == 0: cfg.setCliField("model", %opts.model)
+  if opts.security.isSome: cfg.setCliField("security", %opts.security.get())
+  if opts.executionMode.isSome: cfg.setCliField("executionMode", %($opts.executionMode.get()))
+  if opts.provider.len > 0 or opts.baseUrl.len > 0:
+    if not cfg.hasKey("provider"): cfg["provider"] = newJObject()
+    if cfg["provider"].kind != JObject:
+      raise newException(ValueError, "configuration.provider expects an object")
+    if opts.provider.len > 0:
+      if not agent.canConfigure(cfgProvider): raise newException(ValueError, "Provider selection is fixed by the host")
+      cfg["provider"].setCliField("kind", %opts.provider)
+      if opts.model.len > 0: cfg["provider"].setCliField("model", %opts.model)
+    if opts.baseUrl.len > 0: cfg["provider"].setCliField("baseUrl", %opts.baseUrl)
+  if cfg.len > 0: agent.applyRuntimeConfig(cfg, channel = cmArguments)
 
-  # Selection locks apply at startup too; respectLocks retains its historical
-  # meaning for unrelated security/workspace/execution startup overrides.
-  if opts.model.len > 0:
-    agent.setModel(opts.model)
-  if opts.baseUrl.len > 0:
-    agent.applyRuntimeConfig(%*{"provider": {"baseUrl": opts.baseUrl}})
+proc hasStartupChanges(opts: CliOptions): bool =
+  opts.provider.len > 0 or opts.model.len > 0 or opts.baseUrl.len > 0 or opts.workspace.len > 0 or
+    opts.configPath.len > 0 or opts.executionMode.isSome or opts.security.isSome
 
-  if opts.security.isSome:
-    let wantedSec = opts.security.get()
-    if agent.mandateRequired and not wantedSec:
-      if agent.journal != nil:
-        discard agent.journal.emitEvent(
-          kind = jekConfigUpdated,
-          message = "Refused CLI attempt to disable security in mandateRequired profile",
-          attributes = %*{"refused": true, "code": "mandate_security_locked", "source": "cli", "requested": false}
-        )
-    elif not respectLocks or cfgSecurity in agent.allowedRuntimeConfigs:
-      agent.security = wantedSec
-
-  if opts.executionMode.isSome and (not respectLocks or cfgExecution in agent.allowedRuntimeConfigs):
-    agent.executionMode = opts.executionMode.get()
-
-proc configureFromCli*(
-  agent: Agent,
-  args: seq[string] = commandLineParams(),
-  respectLocks: bool = false
-): CliOptions =
-  ## Parses `args` and applies them immediately to `agent`.
+proc configureFromCli*(agent: Agent, args: seq[string] = commandLineParams(),
+                       respectLocks: bool = true): CliOptions =
   result = parseCliOptions(args)
-  agent.applyCliOptions(result, respectLocks)
+  if result.showHelp:
+    if not agent.allowsControl(cmInteractive): agent.requireControl(cmArguments)
+    return
+  if result.interactive or result.prompt.len == 0: agent.requireControl(cmInteractive)
+  else: agent.requireControl(cmArguments)
+  if result.hasStartupChanges(): agent.applyCliOptions(result, respectLocks)
 
-proc modelSelectionText(agent: Agent): string =
+proc interactiveHelp(agent: Agent): string =
   result = "Active: " & (if agent.provider == nil: "offline" else: agent.provider.providerKind()) &
-    ":" & agent.config.model & "\nCompiled adapters: " & availableProviders().join(", ") &
-    "\n/model provider:model selects a built-in adapter; /model MODEL_ID keeps the connection.\n" &
-    "Other colons belong to MODEL_ID; /model -- MODEL_ID forces a literal id."
+    ":" & agent.config.model & "\n/help, /quit"
+  if agent.canConfigure(cfgModel):
+    result.add("\n/model MODEL_ID  (use /model -- MODEL_ID for a literal provider prefix)")
+  if agent.canConfigure(cfgProvider):
+    result.add("\n/provider KIND [MODEL]")
+  if agent.hasConfigFields(): result.add("\n/config JSON")
+  let choices = agent.controlModels()
+  if choices.len > 0 and (agent.canConfigure(cfgModel) or agent.canConfigure(cfgProvider)):
+    result.add("\nModel choices: " & choices.join(", "))
 
-proc chatLoop*(agent: Agent) {.async.} =
-  ## Starts an interactive CLI loop (`rtInteractive`) with default terminal HITL confirmation.
+proc configureInteractive(agent: Agent, command, argument: string) =
+  var cfg = newJObject()
+  case command
+  of "/config":
+    if not agent.hasConfigFields(): raise newException(ValueError, "Configuration is fixed by the host")
+    try: cfg = parseJson(argument)
+    except CatchableError: raise newException(ValueError, "/config expects a JSON object")
+  of "/provider":
+    if not agent.canConfigure(cfgProvider): raise newException(ValueError, "Provider selection is fixed by the host")
+    let parts = argument.splitWhitespace(maxsplit = 1)
+    if parts.len == 0: raise newException(ValueError, "/provider requires an adapter")
+    cfg["provider"] = %*{"kind": parts[0]}
+    if parts.len == 2: cfg["provider"]["model"] = %parts[1]
+  of "/model":
+    let colon = argument.find(':')
+    if argument.startsWith("-- "):
+      cfg["model"] = %argument[3 .. ^1].strip()
+    elif colon >= 0 and argument[0 ..< colon].toLowerAscii() in
+        ["openai", "ollama", "anthropic", "gemini", "lmstudio", "llamacpp"]:
+      if colon + 1 == argument.len: raise newException(ValueError, "/model requires a model id")
+      cfg["provider"] = %*{"kind": argument[0 ..< colon], "model": argument[colon + 1 .. ^1]}
+    elif argument == "--" or argument.len == 0:
+      raise newException(ValueError, "/model requires a model id")
+    else: cfg["model"] = %argument
+  else: raise newException(ValueError, "Unknown configuration command")
+  agent.applyRuntimeConfig(cfg, channel = cmInteractive)
+
+proc cliRun(agent: Agent, prompt: string, stream: bool): Future[RunResult] {.async.} =
+  let subscription = agent.observe(proc(ev: JournalEvent) =
+    if ev.kind == jekToolStarted:
+      stderr.writeLine("Tool " & ev.attributes{"toolName"}.getStr() & " " & $ev.kind &
+        " [run=" & ev.runId & " action=" & ev.actionId & "]")
+      stderr.flushFile())
+  defer: subscription.close()
+  var chunks: StreamCallback
+  var received = false
+  if stream:
+    chunks = proc(chunk: string): Future[void] {.async.} =
+      if chunk.len > 0:
+        if not received: stderr.write("[provisional] ")
+        received = true
+        stderr.write(chunk)
+        stderr.flushFile()
+  defer:
+    if received: stderr.writeLine("")
+  return await agent.runResult(prompt, onChunk = chunks)
+
+proc chatLoop*(agent: Agent, stream = false) {.async.} =
+  agent.requireControl(cmInteractive)
   if not stdin.isatty():
     raise newException(IOError, "Interactive CLI requires a terminal; use --prompt for one-shot execution")
-  agent.runtimeMode = rtInteractive
-  if agent.confirmationHandler == nil:
-    agent.confirmationHandler = defaultCliConfirmation
-
-  echo "--- " & agent.name & " online. /help, /model, /quit ---"
-  echo agent.modelSelectionText()
+  let previousRuntime = agent.runtimeMode
+  if not agent.hasControlPolicy(): agent.runtimeMode = rtInteractive
+  defer:
+    if not agent.hasControlPolicy(): agent.runtimeMode = previousRuntime
+  let attachConfirmation = agent.confirmationHandler == nil and not agent.hasControlPolicy()
+  if attachConfirmation: agent.confirmationHandler = defaultCliConfirmation
+  defer:
+    if attachConfirmation: agent.confirmationHandler = nil
+  echo agent.interactiveHelp()
   while true:
     stdout.write("\nUser: ")
     stdout.flushFile()
-    var userInput = ""
-    try:
-      userInput = stdin.readLine()
-    except EOFError:
-      break
-    if userInput.strip().toLowerAscii() in ["quit", "exit", "/quit", "/exit"]:
+    var input: string
+    if not stdin.readLine(input): break
+    let line = input.strip()
+    if line.toLowerAscii() in ["quit", "exit", "/quit", "/exit"]:
       echo "Disconnected."
       break
-
-    let line = userInput.strip()
     if line in ["/help", "/model", "/models"]:
-      echo agent.modelSelectionText()
-      continue
-    if line.startsWith("/model "):
-      let choice = line[7 .. ^1].strip()
-      try:
-        let colon = choice.find(':')
-        if choice.startsWith("-- "):
-          agent.setModel(choice[3 .. ^1].strip())
-        elif colon >= 0 and choice[0 ..< colon].toLowerAscii() in
-            ["openai", "ollama", "anthropic", "gemini", "lmstudio", "llamacpp"]:
-          # Recognize built-ins even when absent from this compilation so the
-          # existing setProvider diagnostic names the missing adapter.
-          agent.setProvider(choice[0 ..< colon], choice[colon + 1 .. ^1])
-        else:
-          agent.setModel(choice)
-        echo agent.modelSelectionText()
-      except ValueError as e:
-        echo "Configuration refused: " & e.msg
+      if line != "/help" and not agent.canConfigure(cfgModel) and not agent.canConfigure(cfgProvider):
+        echo "Configuration refused: model selection is fixed"
+      else: echo agent.interactiveHelp()
       continue
     if line.startsWith("/"):
-      echo "Unknown command. Use /help, /model [provider:model | model], /quit."
+      let parts = line.splitWhitespace(maxsplit = 1)
+      if parts[0] in ["/model", "/config", "/provider"]:
+        try:
+          if parts.len < 2: raise newException(ValueError, "Missing command argument")
+          agent.configureInteractive(parts[0], parts[1])
+          echo agent.interactiveHelp()
+        except ValueError as e: echo "Configuration refused: " & e.msg
+      else: echo "Unknown command. Use /help."
       continue
-    let reply = await agent.runResult(userInput)
+    if line.len == 0: continue
+    let reply = await agent.cliRun(input, stream)
     echo "\n" & agent.name & ": " & reply.text
     echo "Status: " & $reply.status & " " & reply.code
-    if reply.message.len > 0: echo reply.message
+    if reply.message.len > 0 and reply.message != reply.text: echo reply.message
     for action in agent.toolActions(reply):
       echo "Tool " & action.toolName & ": " & $action.state
 
+proc setCliConsoleTracing(agent: Agent, enabled: bool) =
+  ## Only the built-in console competes with machine-readable stdout. Syncing all
+  ## runtime sinks here would also perform unnecessary durable configuration writes.
+  agent.config.enableTracing = enabled
+  if agent.journal != nil:
+    for sink in agent.journal.sinks:
+      if sink of ConsoleJournalSink: ConsoleJournalSink(sink).enabled = enabled
 
-proc executeCli(
-  agent: Agent,
-  args: seq[string],
-  respectLocks: bool,
-  typedOutput: bool
-): Future[RunResult] {.async.} =
-  let tracing = agent.config.enableTracing
-  if typedOutput: agent.config.enableTracing = false
-  defer:
-    if typedOutput:
-      agent.config.enableTracing = tracing
-      agent.syncTracerConfig()
-  let opts = agent.configureFromCli(args, respectLocks)
+proc executeCli(agent: Agent, args: seq[string], respectLocks: bool,
+                typedOutput: bool): Future[RunResult] {.async.} =
+  let opts = parseCliOptions(args)
   if opts.showHelp:
-    echo cliHelpText(agent.name)
+    if not agent.allowsControl(cmInteractive): agent.requireControl(cmArguments)
+    echo cliHelpText(agent)
+    return completedRun("", runId = "")
+  let interactive = opts.interactive or opts.prompt.len == 0
+  agent.requireControl(if interactive: cmInteractive else: cmArguments)
+  if opts.hasStartupChanges(): agent.requireControl(cmArguments)
+  if interactive and not stdin.isatty():
+    raise newException(IOError, "Interactive CLI requires a terminal; use --prompt for one-shot execution")
+  let tracing = agent.config.enableTracing
+  if typedOutput and not interactive: agent.setCliConsoleTracing(false)
+  defer:
+    if typedOutput and not interactive:
+      agent.setCliConsoleTracing(tracing)
+  if opts.hasStartupChanges(): agent.applyCliOptions(opts, respectLocks)
+  if interactive:
+    await agent.chatLoop(opts.stream)
     return completedRun("", runId = "")
 
-  if agent.confirmationHandler == nil:
-    agent.confirmationHandler = defaultCliConfirmation
-
-  if opts.interactive or opts.prompt.strip().len == 0:
-    if typedOutput:
-      agent.config.enableTracing = tracing
-      agent.syncTracerConfig()
-    await agent.chatLoop()
-    return completedRun("", runId = "")
-
-  agent.runtimeMode = rtOneShot
-  let reply = await agent.runResult(opts.prompt)
+  let attachConfirmation = agent.confirmationHandler == nil and not agent.hasControlPolicy()
+  if attachConfirmation: agent.confirmationHandler = defaultCliConfirmation
+  defer:
+    if attachConfirmation: agent.confirmationHandler = nil
+  let previousRuntime = agent.runtimeMode
+  if not agent.hasControlPolicy(): agent.runtimeMode = rtOneShot
+  defer:
+    if not agent.hasControlPolicy(): agent.runtimeMode = previousRuntime
+  let reply = await agent.cliRun(opts.prompt, opts.stream)
   if typedOutput:
-    # Built-in console tracing is scoped off for machine-readable one-shot
-    # output. The operational journal, JSONL and custom sinks remain available.
     if reply.text.len > 0: stdout.writeLine(reply.text)
     stderr.writeLine($reply.status & " " & reply.code & " [run=" & reply.runId & "]")
-    if reply.message.len > 0: stderr.writeLine(reply.message)
+    if reply.message.len > 0 and reply.message != reply.text: stderr.writeLine(reply.message)
     for action in agent.toolActions(reply):
       stderr.writeLine("Tool " & action.toolName & ": " & $action.state)
-  else:
-    echo runResultToLegacyString(reply)
+  else: echo runResultToLegacyString(reply)
   return reply
 
 proc cliExitCode*(status: RunStatus): int =
@@ -298,8 +357,10 @@ proc cliExitCode*(status: RunStatus): int =
   of rsSuspended: 4
 
 proc goalCommand*(agent: Agent, args: seq[string],
-    advance = GoalAdvanceOptions()): Future[JsonNode] {.async.} =
+    advance = GoalAdvanceOptions(), channel = cmEmbedded): Future[JsonNode] {.async.} =
   ## Host-selected agent/session, same semantics for embedded and process clients.
+  agent.requireControl(channel)
+  if not agent.allowsGoalControl(): raise newException(ValueError, "Goal control is disabled by the host")
   if args == @["list"]:
     result = newJArray()
     for g in agent.listGoals(): result.add(goalToJson(g))
@@ -322,18 +383,19 @@ proc goalCommand*(agent: Agent, args: seq[string],
 proc runCliMain*(
   agent: Agent,
   args: seq[string] = commandLineParams(),
-  respectLocks: bool = false
+  respectLocks: bool = true
 ): Future[int] {.async.} =
   ## Recommended process entry: quit(waitFor agent.runCliMain()). No quit in
   ## the SDK engine. Answer/partial text on stdout; status/actions/diagnostics
   ## on stderr. Configuration errors return 64, I/O and other exceptions 1.
   try:
     if args.len > 0 and args[0] == "--goal":
+      agent.requireControl(cmArguments)
+      if not agent.allowsGoalControl(): raise newException(ValueError, "Goal control is disabled by the host")
       let tracing = agent.config.enableTracing
-      agent.config.enableTracing = false
-      agent.syncTracerConfig()
+      agent.setCliConsoleTracing(false)
       try:
-        let response = await agent.goalCommand(args[1..^1])
+        let response = await agent.goalCommand(args[1..^1], channel = cmArguments)
         stdout.writeLine($response)
         if response.kind == JObject:
           case response{"attainment"}.getStr
@@ -342,8 +404,7 @@ proc runCliMain*(
           else: discard
         return 0
       finally:
-        agent.config.enableTracing = tracing
-        agent.syncTracerConfig()
+        agent.setCliConsoleTracing(tracing)
     let reply = await executeCli(agent, args, respectLocks, typedOutput = true)
     return cliExitCode(reply.status)
   except ValueError as error:
@@ -359,7 +420,7 @@ proc runCliMain*(
 proc runCli*(
   agent: Agent,
   args: seq[string] = commandLineParams(),
-  respectLocks: bool = false
+  respectLocks: bool = true
 ): Future[string] {.async.} =
   ## Compatibility text entry. It does not set the process exit status. Migrate
   ## discard waitFor agent.runCli() to quit(waitFor agent.runCliMain()).

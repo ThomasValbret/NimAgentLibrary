@@ -1,19 +1,19 @@
 ## nimagent/nimred_audit/io - Shared bounded reader for run / resume / verify
 ## =========================================================================
-## Reuses Deep's `readAuthorizedCorpusFile` so admitted export bytes (and their
+## Reuses the SDK's `readAuthorizedCorpusFile` so admitted export bytes (and their
 ## fingerprints) are resolved under the same authorized input root for every
 ## command. Manifest validation rejects unsafe or unreadable entries up front.
 
 import std/[json, options, strutils, tables]
 import ../context/store_contract
-import ../deep/verifier as deepVerifier
+import ../context/corpus_files
 import ./types
 import ./rules
 
-export deepVerifier.ControlledCorpusReadResult
-export deepVerifier.readAuthorizedCorpusFile
-export deepVerifier.resolveAuthorizedCorpusRoot
-export deepVerifier.hasUnsafeCorpusRelPath
+export corpus_files.ControlledCorpusReadResult
+export corpus_files.readAuthorizedCorpusFile
+export corpus_files.resolveAuthorizedCorpusRoot
+export corpus_files.hasUnsafeCorpusRelPath
 
 type
   AdmittedReadResult* = object

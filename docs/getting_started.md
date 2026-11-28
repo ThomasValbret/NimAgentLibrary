@@ -157,6 +157,8 @@ nim c --nimblePath:"$NIMBLE_ROOT/pkgs2" -d:nimagentProfile=cli --nimcache:build/
 ./cli_agent -i
 ```
 
+The example uses the historical selection defaults. For a compiled agent with fixed connections, a finite model menu or an embedded-only interface, supply `AgentConfig.control` when constructing it. The help and startup options follow that policy. [Host control policy](compiled_control.md)
+
 Use `/help`, `/model`, `/model ollama:llama3.2` or `/model openai:MODEL_ID`.
 `/model MODEL_ID` keeps the active connection, including ids such as
 `/model qwen2.5-coder:3b`. Only the six built-in adapter prefixes are reserved

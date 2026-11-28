@@ -11,12 +11,12 @@
 ## re-applying the delivered diff on a fresh checkout of the base commit.
 
 import std/[json, os, strutils]
-import ../utils/async_compat
-import ../messages
-import ../providers/base
-import ../codezero
-import ../core/task_runtime
-import ./context_lab
+import nimagent/utils/async_compat
+import nimagent/messages
+import nimagent/providers/base
+import ./application
+import nimagent/core/task_runtime
+import nimagent/lab/context_lab
 
 const
   CzWrongFix = """{"name":"recordPatchProposal","arguments":{"declaredFiles":["src/rate_limiter.nim"],"rationale":"Return success on the fallback path.","edits":[{"filePath":"src/rate_limiter.nim","oldText":"  return (false, tokensAvailable)","newText":"  return (true, tokensAvailable - cost)"}]}}"""

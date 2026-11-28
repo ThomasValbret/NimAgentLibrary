@@ -19,7 +19,7 @@
 
 import std/[asyncdispatch, httpclient, json, monotimes, options, os, strtabs, strutils, times]
 import nimagent
-import nimagent/codezero
+import ./codezero/application
 
 type
   RecordedExchange* = object

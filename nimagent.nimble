@@ -72,6 +72,7 @@ task test, "Run all unit and integration tests":
     "test_usage_costs",
     "test_code_zero_format_retry_crash",
     "test_context_storage_profiles",
+    "test_corpus_evidence",
     "test_deep_v0",
     "test_nimred_lab",
     "test_context_selection_deep",
@@ -116,6 +117,7 @@ task examples, "Compile all example binaries":
     "emit_usage_costs_batch",
     "usage_costs_schema2_smoke",
     "deep_cli",
+    "example_corpus_inquiry",
     "context_selection_lab"
   ]:
     exec "nim c -d:release -d:ssl --path:src -o:build/examples/" & exFile & " examples/" & exFile & ".nim"

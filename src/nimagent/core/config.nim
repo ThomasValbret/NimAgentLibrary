@@ -4,6 +4,7 @@
 ## `ContextBudgetConfig`, `RetentionPolicy`, `ConfigFeature`, `ExecutionMode`,
 ## `RuntimeConfig`, environment helpers, and API key / local host resolution.
 
+import ../providers/base
 import ./features
 export features
 import std/[os, strutils, json, options]
@@ -30,7 +31,31 @@ type
     emStructured     ## Compatibility alias: ReAct + structured result form
     emStream         ## Compatibility alias: ReAct + progressive transmission
 
+  ConfigFeature* = enum
+    cfgSecurity,  ## Allows updating global security switch & per-tool levels at runtime
+    cfgModel,     ## Allows updating target model name at runtime
+    cfgVision,    ## Allows enabling/disabling vision modality at runtime
+    cfgProvider,  ## Allows changing provider choice / connection settings; cfgModel separately controls model
+    cfgHeartbeat, ## Allows updating heartbeatMs at runtime
+    cfgWorkspace, ## Allows updating workspace directory at runtime
+    cfgExecution  ## Allows updating execution mode at runtime
+
+  ControlMode* = enum
+    cmEmbedded, cmArguments, cmInteractive
+
+  ControlPolicy* = object
+    ## Host-owned authority. Selections are fully configured adapters, including
+    ## credentials, endpoint and request options. Reattach this policy on reopen.
+    modes*: set[ControlMode]
+    features*: set[ConfigFeature]
+    selections*: seq[LLMProvider]
+    allowGoals*: bool
+    ## Optional further restriction for ordinary configuration values. Receives
+    ## a validated field and its JSON value, for example an allowed workspace.
+    acceptsValue*: proc(field: string, value: JsonNode): bool {.closure.}
+
   AgentConfig* = object
+    control*: Option[ControlPolicy]
     maxSteps*: int = 10
     maxContextTokens*: int          ## 0 = auto-query provider
     maxProviderSends*: int          ## Session-wide inference ceiling, including compaction; 0 = unlimited
@@ -48,15 +73,6 @@ type
     diagnosticJsonlPath*: string    ## Optional path for live JSONL diagnostic trace export
     contextBudget*: ContextBudgetConfig = defaultContextBudgetConfig()
     retention*: RetentionPolicy = defaultRetentionPolicy()
-
-  ConfigFeature* = enum
-    cfgSecurity,  ## Allows updating global security switch & per-tool levels at runtime
-    cfgModel,     ## Allows updating target model name at runtime
-    cfgVision,    ## Allows enabling/disabling vision modality at runtime
-    cfgProvider,  ## Allows changing provider choice / connection settings; cfgModel separately controls model
-    cfgHeartbeat, ## Allows updating heartbeatMs at runtime
-    cfgWorkspace, ## Allows updating workspace directory at runtime
-    cfgExecution  ## Allows updating execution mode at runtime
 
   RuntimeConfig* = object
     security*: Option[bool]
