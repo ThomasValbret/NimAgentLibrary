@@ -211,17 +211,29 @@ else:
   type
     HttpCompatClient* = ref object
       client: AsyncHttpClient
+      maxRedirects: int
       defaultHeaders: seq[(string, string)]
 
   proc newHttpCompatClient*(defaultHeaders: seq[(string, string)] = @[], followRedirects = true): HttpCompatClient =
+    let redirects = if followRedirects: 5 else: 0
     HttpCompatClient(
-      client: newAsyncHttpClient(maxRedirects = (if followRedirects: 5 else: 0)),
+      client: newAsyncHttpClient(maxRedirects = redirects), maxRedirects: redirects,
       defaultHeaders: defaultHeaders
     )
 
   proc close*(client: HttpCompatClient) =
     if client != nil and client.client != nil:
       client.client.close()
+
+  proc transportForPosts(client: HttpCompatClient, registry: ProviderSendRegistry): HttpCompatClient =
+    # A redirect inside std/httpclient would send again below the reservation layer.
+    if registry != nil and client.maxRedirects > 0:
+      return newHttpCompatClient(client.defaultHeaders, followRedirects = false)
+    client
+
+  proc resetConnection(client: HttpCompatClient) =
+    client.client.close()
+    client.client = newAsyncHttpClient(maxRedirects = client.maxRedirects)
 
   proc buildMergedHttpHeaders(baseHeaders, extraHeaders: seq[(string, string)]): HttpHeaders =
     ## Builds a fresh per-request HttpHeaders table without mutating shared client state.
@@ -257,8 +269,7 @@ else:
     if timeoutMs > 0:
       let completed = await withTimeout(fut, timeoutMs)
       if not completed:
-        client.client.close()
-        client.client = newAsyncHttpClient()
+        client.resetConnection()
         raiseNetworkError("HTTP GET timed out after " & $timeoutMs & "ms: " & url)
     return await fut
 
@@ -270,8 +281,7 @@ else:
     if timeoutMs > 0:
       let completed = await withTimeout(fut, timeoutMs)
       if not completed:
-        client.client.close()
-        client.client = newAsyncHttpClient()
+        client.resetConnection()
         raiseNetworkError("HTTP POST timed out after " & $timeoutMs & "ms: " & url)
     return await fut
 
@@ -286,18 +296,20 @@ else:
     ## bodies). Each read also uses the remaining budget as an inactivity ceiling.
     ## Reserves the POST before connect.
     let attemptId = reserveSsePost(sendRegistry, sendId)
+    let transport = client.transportForPosts(sendRegistry)
+    defer:
+      if transport != client: transport.close()
     var sseHeaders = headers
     sseHeaders.add(("Accept", "text/event-stream"))
-    let reqHeaders = buildMergedHttpHeaders(client.defaultHeaders, sseHeaders)
+    let reqHeaders = buildMergedHttpHeaders(transport.defaultHeaders, sseHeaders)
     let deadline = if timeoutMs > 0: getMonoTime() + initDuration(milliseconds = timeoutMs)
                    else: MonoTime()
     try:
-      let reqFut = client.client.request(url, httpMethod = HttpPost, body = body, headers = reqHeaders)
+      let reqFut = transport.client.request(url, httpMethod = HttpPost, body = body, headers = reqHeaders)
       if timeoutMs > 0:
         let connected = await withTimeout(reqFut, remainingTimeoutMs(deadline, timeoutMs))
         if not connected:
-          client.client.close()
-          client.client = newAsyncHttpClient()
+          transport.resetConnection()
           raiseNetworkError("SSE stream connection timed out after " & $timeoutMs & "ms: " & url)
 
       let response = await reqFut
@@ -307,8 +319,7 @@ else:
         if timeoutMs > 0:
           let left = remainingTimeoutMs(deadline, timeoutMs)
           if left <= 0 or not await withTimeout(errFut, left):
-            client.client.close()
-            client.client = newAsyncHttpClient()
+            transport.resetConnection()
             raiseNetworkError("SSE error body timed out after " & $timeoutMs & "ms: " & url)
         let errBody = await errFut
         noteProviderExchange(attemptId, body, errBody, statusCode, ecoSent)
@@ -318,16 +329,14 @@ else:
       var fullRawBody = ""
       while true:
         if timeoutMs > 0 and remainingTimeoutMs(deadline, timeoutMs) <= 0:
-          client.client.close()
-          client.client = newAsyncHttpClient()
+          transport.resetConnection()
           raiseNetworkError("SSE stream total timed out after " & $timeoutMs & "ms: " & url)
         let readFut = response.bodyStream.read()
         if timeoutMs > 0:
           let left = remainingTimeoutMs(deadline, timeoutMs)
           let ok = await withTimeout(readFut, left)
           if not ok:
-            client.client.close()
-            client.client = newAsyncHttpClient()
+            transport.resetConnection()
             raiseNetworkError("SSE stream read timed out after " & $timeoutMs & "ms: " & url)
         let (hasData, chunk) = await readFut
         if not hasData:
@@ -386,6 +395,12 @@ proc postWithRetry*(
   ## When `sendRegistry` is set, every real POST consumes a durable reservation:
   ## attempt 0 uses `sendId`; subsequent retries use `sendId#rN` and stop without
   ## posting when the shared ceiling is exhausted (reservation from prior attempts kept).
+  when defined(useChronos):
+    let transport = client
+  else:
+    let transport = client.transportForPosts(sendRegistry)
+    defer:
+      if transport != client: transport.close()
   let attempts = max(1, maxRetries + 1)
   var lastException: ref CatchableError = nil
   var lastResp: HttpCompatResponse
@@ -410,7 +425,7 @@ proc postWithRetry*(
         err.sendId = attemptId
         raise err
     try:
-      let resp = await client.post(url, body, headers, timeoutMs)
+      let resp = await transport.post(url, body, headers, timeoutMs)
       noteProviderExchange(attemptId, body, resp.body, resp.code, ecoSent)
       lastResp = resp
       haveResp = true

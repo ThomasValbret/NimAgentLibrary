@@ -1,5 +1,5 @@
 ## Consommateur 2 — travail sur fichiers avec composition, observation et budgets.
-import std/[asyncdispatch, json, os, osproc, strutils]
+import std/[asyncdispatch, json, os, osproc, strutils, sequtils, tables]
 import nimagent
 import nimagent/worktools
 import nimagent/composition
@@ -162,6 +162,175 @@ proc reopen(root, storeRoot, editedRunId: string) =
   sub.close()
   echo "file-reopen-ok"
 
+# Explicit live acceptance, two separate command invocations over one file-backed session.
+# The caller seeds and commits note.txt and supplies the existing credential on stdin.
+const
+  LiveModel = "gpt-4o-mini-2024-07-18"
+  LiveSession = "runtime-composition-api"
+  MaxPosts = 8
+  MaxCompletion = 512
+  # Standard text USD per million, in nanodollars per token (uncached input).
+  HoldNanoUsd = 128_000'i64 * 150 + MaxCompletion * 600
+  Before = "value=40\n"
+  After = "value=42\n"
+
+static: doAssert MaxPosts * HoldNanoUsd <= 500_000_000
+
+proc confirmedEdit(agent: Agent): ActionRecord =
+  let edits = toSeq(agent.journal.actions.values).filterIt(it.toolName == WorkEditToolName)
+  doAssert edits.len == 1 and edits[0].state == asCompleted
+  let edit = edits[0]
+  let replies = agent.session.entries.filterIt(it.message.role == Role.Tool and
+    it.message.toolCallId == edit.toolCallId and it.message.toolName == WorkEditToolName)
+  doAssert replies.len == 1
+  let receipt = parseJson(agent.session.getFullEntryContent(replies[0]))
+  doAssert receipt{"status"}.getStr == "ok" and receipt{"applied"}.getBool
+  doAssert receipt{"path"}.getStr == "note.txt"
+  doAssert receipt{"previousRevision"}.getStr == parseJson(edit.arguments){"expectedRevision"}.getStr
+  return edit
+
+proc live(root, evidence: string, editing: bool) =
+  let secret = stdin.readAll().strip()
+  doAssert secret.len > 0 and root.isAbsolute and evidence.isAbsolute
+  let note = root / "note.txt"
+  doAssert readFile(note) == (if editing: Before else: After)
+  let storeRoot = evidence / "session"
+  doAssert dirExists(storeRoot / LiveSession) != editing
+  let storage = newFileStorageBackend(storeRoot, LiveSession)
+  defer: storage.close()
+  let provider = newOpenAIProvider(apiKey = secret, model = LiveModel,
+    baseUrl = "https://api.openai.com/v1", lockProvider = true, lockModel = true)
+  provider.standardServiceTier = true
+  provider.options.maxRetries = 0
+  provider.options.maxTokens = some(MaxCompletion)
+  provider.options.useMaxCompletionTokens = true
+  provider.options.temperature = some(0.0)
+  var cfg = defaultConfig()
+  cfg.enableTracing = false
+  cfg.workspaceRoot = root
+  cfg.maxContextTokens = 8192
+  cfg.maxProviderPosts = MaxPosts
+  cfg.maxProviderSends = MaxPosts
+  cfg.maxSteps = if editing: 4 else: 2
+  let agent = newAgent(provider = provider, storage = storage, config = cfg,
+    executionMode = (if editing: emPlanAndExecute else: emReAct))
+  doAssert agent.session.sessionId == LiveSession and agent.session.providerPosts.maxPosts == MaxPosts
+  let beforeLedger = agent.session.providerPosts.toJson()
+  let previousPosts = reservedCount(agent.session.providerPosts)
+  let firstEntry = agent.session.entries.len
+  let editor = newWorkEditor(esExact)
+  let writable = if editing: @["note.txt"] else: newSeq[string]()
+  agent.tools.registerAll(newWorkTools(root, agent.session, modifiableFiles = writable,
+    readableFiles = @["note.txt"], readablePrefixes = @[], editor = editor))
+  var presentation = PresentationOptions(tools: some(@[WorkReadToolName, WorkEditToolName]))
+  presentation.setPrompt("host", "module.instruction", PromptChange(replacement:
+    some("Use native workspace tool calls. Read note.txt before editing. Use the revision returned by workRead unchanged.")))
+  agent.configurePresentation(presentation)
+
+  let phase = if editing: "A" else: "B"
+  let exchanges = newExchangeCaptureStore(evidence / (phase & "-private.jsonl"))
+  setProviderExchangeCapture(proc(id, request, response: string, code: int, outcome: ExchangeCaptureOutcome) =
+    exchanges.recordExchangeCapture(providerCaptureRunId(), id, request, response,
+      httpCode = code, sessionId = providerCaptureSessionId(),
+      outcome = (if outcome == ecoUnknown: "unknown" else: "sent")))
+  defer: clearProviderExchangeCapture()
+
+  var previousRun = ""
+  if editing:
+    doAssert firstEntry == 0 and previousPosts == 0
+    editor.forceEditStrategy(agent, esExact)
+  else:
+    let prior = parseFile(evidence / "A.json")
+    doAssert prior["pid"].getInt != getCurrentProcessId()
+    doAssert prior["ledger"] == beforeLedger and prior["sessionId"].getStr == agent.session.sessionId
+    doAssert previousPosts + 2 <= MaxPosts
+    previousRun = prior["runId"].getStr
+    let priorEdit = agent.confirmedEdit()
+    doAssert priorEdit.actionId == prior["editAction"].getStr and priorEdit.runId == previousRun
+    doAssert agent.journal.indeterminateActions.len == 0 and editor.forcedStrategy == some(esExact)
+    exposeTools(agent, @[WorkReadToolName])
+
+  var events: seq[JournalEvent]
+  var chunks, chunkCalls: int
+  var activeInference = ""
+  var chunkActions: seq[string]
+  let sub = agent.observe(proc(ev: JournalEvent) =
+    events.add(ev)
+    if ev.kind == jekInferenceStarted: activeInference = ev.actionId
+    if ev.kind == jekInferenceCompleted: activeInference = "")
+  defer: sub.close()
+  var finalValue = ""
+  if editing:
+    type Answer = object
+      value: int
+    let value = waitFor agent.runStructured(Answer,
+      "In note.txt change the value from 40 to 42, preserving the exact line ending. " &
+      "Read it with workRead, apply the change using workEdit, then return the stored numeric value.",
+      onChunk = proc(s: string): Future[void] {.async.} =
+        doAssert activeInference.len > 0
+        if s.len > 0:
+          chunks += s.len
+          inc chunkCalls
+          if activeInference notin chunkActions: chunkActions.add(activeInference))
+    doAssert value.value == 42 and chunks > 0
+    finalValue = $value.value
+  else:
+    let read = agent.runSync("Use workRead now to read note.txt. Report just the numeric value found.")
+    doAssert read.status == rsCompleted, $read
+    finalValue = read.text.strip()
+    doAssert finalValue == "42"
+
+  let ends = events.filterIt(it.kind in {jekRunCompleted, jekRunFailed})
+  doAssert ends.len == 1 and ends[0].attributes{"outcome"}.getStr == "completed"
+  let runId = ends[0].runId
+  doAssert runId != previousRun and events.allIt(it.runId == runId and it.sessionId == LiveSession)
+  let plans = events.filterIt(it.kind == jekPlanGenerated)
+  doAssert plans.len == (if editing: 1 else: 0)
+  let completed = events.filterIt(it.kind == jekToolCompleted)
+  let names = completed.mapIt(it.attributes{"toolName"}.getStr)
+  doAssert names == (if editing: @[WorkReadToolName, WorkEditToolName] else: @[WorkReadToolName]), $names
+  let readAction = agent.journal.actions[completed[0].actionId]
+  doAssert readAction.state == asCompleted and readAction.runId == runId
+  let readMessages = agent.session.entries[firstEntry ..< agent.session.entries.len].filterIt(
+    it.message.role == Role.Tool and it.message.toolCallId == readAction.toolCallId)
+  doAssert readMessages.len == 1
+  let body = parseJson(agent.session.getFullEntryContent(readMessages[0]))
+  doAssert body{"status"}.getStr == "ok" and body{"path"}.getStr == "note.txt"
+  doAssert body{"content"}.getStr == (if editing: Before else: After)
+  let editAction = agent.confirmedEdit()
+  doAssert editAction.runId == (if editing: runId else: previousRun)
+  if editing:
+    doAssert parseJson(editAction.arguments){"expectedRevision"}.getStr == body{"revision"}.getStr
+  doAssert readFile(note) == After
+
+  let posts = reservedCount(agent.session.providerPosts)
+  let responses = events.filterIt(it.kind == jekInferenceCompleted)
+  doAssert responses.len == posts - previousPosts and posts <= MaxPosts
+  doAssert exchanges.records.len == responses.len
+  for i, exchange in exchanges.records:
+    let req = parseJson(exchange.requestBody)
+    doAssert exchange.runId == runId and exchange.sessionId == LiveSession
+    doAssert agent.session.providerPosts.hasReservation(exchange.attemptId)
+    doAssert exchange.httpCode == 200 and exchange.outcome == "sent"
+    doAssert req{"model"}.getStr == LiveModel and req{"service_tier"}.getStr == "default"
+    doAssert req{"max_completion_tokens"}.getInt == MaxCompletion
+    doAssert req{"stream"}.getBool == (editing and i > 0)
+    doAssert req.hasKey("response_format") == (editing and i > 0)
+  var usage = newJArray()
+  for ev in responses:
+    var row = %*{"actionId": ev.actionId, "reported": ev.usage.isReported}
+    if ev.usage.hasCounter(ucInput): row["input"] = %ev.usage.promptTokens
+    if ev.usage.hasCounter(ucOutput): row["output"] = %ev.usage.completionTokens
+    usage.add(row)
+  let report = %*{"sessionId":LiveSession, "pid":getCurrentProcessId(), "model":LiveModel,
+    "runId":runId, "manifestId":ends[0].manifestId, "checkpointId":ends[0].attributes{"checkpointId"},
+    "planCount":plans.len, "chunkCalls":chunkCalls, "chunkBytes":chunks, "chunkActions":chunkActions,
+    "tools":names, "readAction":readAction.actionId, "editAction":editAction.actionId,
+    "readBytes":body{"content"}, "fileBytes":After, "answer":finalValue, "usage":usage,
+    "ledgerBefore":beforeLedger, "ledger":agent.session.providerPosts.toJson(),
+    "reservedNanoUsd":posts * HoldNanoUsd}
+  writeFile(evidence / (phase & ".json"), pretty(report) & "\n")
+
 proc main() =
   let a = runScenario(false)
   let b = runScenario(true)
@@ -171,4 +340,6 @@ proc main() =
 
 when isMainModule:
   if paramCount() == 4 and paramStr(1) == "--reopen": reopen(paramStr(2), paramStr(3), paramStr(4))
+  elif paramCount() == 3 and paramStr(1) in ["--live-edit", "--live-read"]:
+    live(paramStr(2), paramStr(3), paramStr(1) == "--live-edit")
   else: main()
