@@ -32,7 +32,10 @@ import ./procedure
 export procedure
 
 type
+  TaskPreparation* = proc(agent: Agent, taskId: string): Option[SuspensionInfo] {.closure.}
+
   TaskExecutionOptions* = object
+    prepare*: TaskPreparation ## Optional host capability, after reconciliation and before the first policy turn.
     allowAdaptiveDenialRecovery*: bool ## Default false: non-OK tool call fails task; true: pre-execution security/mandate refusal (`asDenied`, `ekSecurity`) continues to next policy turn
     maxDecisionFormatRetries*: int ## Default 0: no format retry; 1 in Code Zero: allow at most 1 structured-action reformulation per decision turn
     relaunchUnresolvedFormatRetry*: bool ## Default false: ordinary resume ALWAYS suspends when a reformulation reservation (or its received-but-undecoded response) cannot be resolved; true = distinct, explicit operator action that consumes the right and lets the decision proceed as an ordinary call under ordinary budgets
@@ -1006,6 +1009,18 @@ proc runTask*(
           fallbackTriggered: fallbackTriggered,
           state: activeState
         )
+
+  if options.prepare != nil:
+    let stop = options.prepare(agent, activeState.taskId)
+    if stop.isSome:
+      activeState.status = tosSuspended
+      activeState.suspension = stop
+      syncTaskStateToSession(agent, activeState)
+      if agent.journal != nil:
+        discard agent.journal.emitEvent(jekTaskSuspended, runId = runId,
+          message = stop.get.reason, attributes = %*{"code": stop.get.code})
+      return TaskRunResult(taskId: activeState.taskId, runId: runId, status: tosSuspended,
+        state: activeState, summary: stop.get.reason)
 
   # ── Phase 1: Main Policy -> Runtime Verification & Execution Loop ──
   while true:

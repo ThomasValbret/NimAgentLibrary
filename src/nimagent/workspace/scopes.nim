@@ -34,6 +34,7 @@ type
     policy: ScopePolicy
     session: Session
     grants: seq[BoundGrant]
+    privateCacheDirs: seq[string]
     pending: JsonNode
 
 const grantFact = "_nimagent.workspace.grants.v1"
@@ -104,6 +105,8 @@ proc grantJson(b: BoundGrant): JsonNode =
 
 proc permitted(s: WorkspaceScopes, root, rel: string, op: FileOperation): bool =
   let path = if rel.len == 0: root else: root / rel
+  for dir in s.privateCacheDirs:
+    if containsPath(dir, path): return false
   if s.session.storage of FileStorageBackend and
       containsPath(expandFilename(FileStorageBackend(s.session.storage).baseDir), path): return false
   s.policy.admit == nil or s.policy.admit(root, rel, op)
@@ -120,6 +123,67 @@ proc choose(s: WorkspaceScopes, path: string, op: FileOperation): BoundGrant =
   elif op != discover: raise newException(ValueError, "Root entry is fixed")
   if not s.permitted(result.grant.root, if path == result.grant.root: "" else: rel, op):
     raise newException(ValueError, "Host path policy refused operation")
+
+proc belongsTo*(s: WorkspaceScopes, session: Session): bool =
+  session != nil and s.session == session
+
+proc protectPrivateCache*(s: WorkspaceScopes, cache: StorageBackend) =
+  if s.session == nil or s.session.storage == cache:
+    raise newException(ValueError, "Discovery requires a private cache distinct from agent artifacts")
+  if cache of FileStorageBackend:
+    let dir = expandFilename(FileStorageBackend(cache).sessionDir)
+    if s.session.storage of FileStorageBackend and dir == expandFilename(FileStorageBackend(s.session.storage).sessionDir):
+      raise newException(ValueError, "Discovery cache and session artifact namespaces overlap")
+    if dir notin s.privateCacheDirs: s.privateCacheDirs.add(dir)
+
+proc hasDynamicVisibility*(s: WorkspaceScopes): bool =
+  s.policy.admit != nil or s.policy.mode == extensibleRoots or s.privateCacheDirs.len > 0
+
+proc discoveryGrant(s: WorkspaceScopes, root, rel: string, op: FileOperation): BoundGrant =
+  if rel.len > 0: checkProjectPath(rel, s.policy.hidden)
+  var path = root
+  result = s.choose(root, discover)
+  for component in rel.split('/'):
+    if component.len == 0: continue
+    path = path / component
+    result = s.choose(path, discover)
+  if op != discover: result = s.choose(path, op)
+  # Never reuse a cached path through a replaced grant or a symlink ancestor.
+  if identity(result.grant.root) != result.identity:
+    raise newException(ValueError, "Workspace identity changed")
+
+template withDiscoveryPath(s: WorkspaceScopes, base, subpath: string, op: FileOperation, body: untyped) =
+  when defined(linux):
+    let bound = discoveryGrant(s, base, subpath, op)
+    let fd = posix.open(bound.grant.root.cstring, O_RDONLY or O_CLOEXEC)
+    if fd < 0: raise newException(ValueError, "Workspace inaccessible")
+    defer: discard close(fd)
+    if $getFileInfo(FileHandle(fd)).id != bound.identity:
+      raise newException(ValueError, "Workspace identity changed")
+    let anchor {.inject.} = "/proc/self/fd/" & $fd & "/."
+    let full = if subpath.len == 0: base else: base / subpath
+    let relative {.inject.} = if full == bound.grant.root: "" else: relativePath(full, bound.grant.root)
+    let grantRoot {.inject, used.} = bound.grant.root
+    body
+  else: raise newException(ValueError, "Scoped discovery requires Linux")
+
+proc inspectScopedEntry*(s: WorkspaceScopes, root, rel: string, content = false):
+    tuple[info: ProjectEntryInfo, scope: string] =
+  withDiscoveryPath(s, root, rel, (if content: FileOperation.readFile else: discover)):
+    return (projectEntryInfo(anchor, relative, s.policy.hidden), grantRoot)
+
+proc scopedEntryNames*(s: WorkspaceScopes, root, rel: string): seq[string] =
+  withDiscoveryPath(s, root, rel, discover):
+    for name in listProjectDirectory(anchor, relative, 4096, s.policy.hidden, maxVisited = 16384):
+      try:
+        discard s.choose(root / rel / name, discover)
+        result.add(name)
+      except ValueError, ProjectFileError: discard
+
+proc readScopedText*(s: WorkspaceScopes, root, rel: string, expectedSize: int): string =
+  if expectedSize < 0: raise newException(ValueError, "Expected bounded file size")
+  withDiscoveryPath(s, root, rel, FileOperation.readFile):
+    return projectText(anchor, relative, s.policy.maxBytes, s.policy.hidden, expectedSize = expectedSize)
 
 proc scopeControls*(s: WorkspaceScopes, channels: set[ControlMode]): seq[ControlDeclaration] =
   proc bound(a: Agent) =

@@ -5,6 +5,11 @@ import ../runtime/errors
 import ./types
 
 type
+  ProjectEntryInfo* = object
+    isDirectory*: bool
+    size*: int64
+    identity*, stamp*: string ## Private cache validator, including inode change time.
+
   ProjectFileError* = object of CatchableError
     code*: string
 
@@ -59,6 +64,20 @@ when defined(linux):
       discard close(fd)
       raise
 
+  proc projectEntryInfo*(root, rel: string, allowHidden = false): ProjectEntryInfo =
+    var changed = false
+    let parent = directory(root, if rel.len == 0: "leaf" else: rel, false, changed, allowHidden)
+    defer: discard close(parent)
+    var st: Stat
+    let leaf = if rel.len == 0: "." else: rel.extractFilename
+    if fstatat(parent, leaf.cstring, st, noFollowStat) != 0:
+      refuse("absent", "Directory entry unavailable")
+    if not S_ISDIR(st.st_mode) and not S_ISREG(st.st_mode):
+      refuse("unsafe_file", "Expected an ordinary file or directory")
+    ProjectEntryInfo(isDirectory: S_ISDIR(st.st_mode), size: st.st_size, identity: $st.st_dev & ":" & $st.st_ino,
+      stamp: $st.st_dev & ":" & $st.st_ino & ":" & $st.st_nlink & ":" & $st.st_size &
+        ":" & $int64(st.st_ctim.tv_sec) & ":" & $st.st_ctim.tv_nsec & ":" & $int64(st.st_mtim.tv_sec) & ":" & $st.st_mtim.tv_nsec)
+
   proc makeProjectDirectory*(root, rel:string, allowHidden=false) =
     var changed = false
     let parent = directory(root,rel,false,changed,allowHidden)
@@ -68,18 +87,21 @@ when defined(linux):
       raiseOSError(osLastError())
     if fsync(parent) != 0: raise newException(ToolOutcomeUnknownError,"Reconcile created directory")
 
-  proc listProjectDirectory*(root, rel:string, limit:int, allowHidden=false):seq[string] =
+  proc listProjectDirectory*(root, rel:string, limit:int, allowHidden=false, maxVisited=high(int)):seq[string] =
     var changed = false
     let fd = directory(root, if rel.len == 0: "leaf" else: rel / "leaf",false,changed,allowHidden)
     defer: discard close(fd)
+    var visited = 0
     for kind, name in walkDir("/proc/self/fd/" & $fd, relative=true, checkDir=true):
+      inc visited
+      if visited > maxVisited: refuse("entry_limit", "Directory exceeds traversal limit")
       if kind notin {pcFile,pcDir}: continue
       try: checkProjectPath(name,allowHidden)
       except ProjectFileError: continue
       if result.len >= limit: refuse("entry_limit","Directory exceeds listing limit")
       result.add(name)
 
-  proc projectText*(root, rel: string, limit: int, allowHidden = false): string =
+  proc projectText*(root, rel: string, limit: int, allowHidden = false, expectedSize = -1): string =
     var changed = false
     let parent = directory(root, rel, false, changed, allowHidden)
     defer: discard close(parent)
@@ -94,9 +116,12 @@ when defined(linux):
     defer: discard close(fd)
     if fstat(fd, st) != 0 or not S_ISREG(st.st_mode) or st.st_nlink != 1:
       refuse("unsafe_file", "Expected a singly linked regular file")
+    if expectedSize >= 0 and (st.st_size != expectedSize or expectedSize > limit):
+      refuse("file_limit", "File size differs from the authorized reservation")
     var buf: array[8192, char]
-    while true:
-      let n = read(fd, addr buf[0], buf.len)
+    while expectedSize < 0 or result.len < expectedSize:
+      let count = if expectedSize < 0: buf.len else: min(buf.len, expectedSize - result.len)
+      let n = read(fd, addr buf[0], count)
       if n < 0 and errno == EINTR: continue
       if n < 0: raiseOSError(osLastError())
       if n == 0: break
@@ -104,6 +129,8 @@ when defined(linux):
       let offset = result.len
       result.setLen(offset+n)
       copyMem(addr result[offset], addr buf[0], n)
+    if expectedSize >= 0 and (result.len != expectedSize or fstat(fd, st) != 0 or st.st_size != expectedSize):
+      refuse("stale_revision", "File size changed during read")
     if '\0' in result or validateUtf8(result) >= 0: refuse("not_text", "Expected UTF-8 text")
 
   proc changeProjectFile*(root, rel, target, content, original: string,
@@ -154,10 +181,12 @@ when defined(linux):
       if changed: raise newException(ToolOutcomeUnknownError, "Reconcile file operation: " & err.msg)
       raise
 else:
+  proc projectEntryInfo*(root, rel: string, allowHidden = false): ProjectEntryInfo =
+    refuse("unsupported", "Directory inspection requires Linux")
   proc makeProjectDirectory*(root, rel:string, allowHidden=false) =
     refuse("unsupported","Directory creation requires Linux")
-  proc listProjectDirectory*(root, rel:string, limit:int, allowHidden=false):seq[string] =
+  proc listProjectDirectory*(root, rel:string, limit:int, allowHidden=false, maxVisited=high(int)):seq[string] =
     refuse("unsupported","Directory listing requires Linux")
-  proc projectText*(root, rel: string, limit: int, allowHidden = false): string = refuse("unsupported", "Project files require Linux")
+  proc projectText*(root, rel: string, limit: int, allowHidden = false, expectedSize = -1): string = refuse("unsupported", "Project files require Linux")
   proc changeProjectFile*(root, rel, target, content, original: string, create, move: bool, limit: int, allowHidden = false, createParents = true) =
     refuse("unsupported", "Project files require Linux")
