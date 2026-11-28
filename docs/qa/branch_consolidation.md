@@ -60,4 +60,76 @@ Inventaire à la base `7cce6db1482e2144884de5ee0ada51821f54dde0`. 37 branches lo
 | wave3/usability | LR | `42285b28a7916a4cd5dc35a810f806bf080d9512` | `74c8336fe` | 11 | — | A. Correctifs équivalents par patch-id, intégration aa2f48d. docs(wave3): close distinct final audit and delivery review | supprimée |
 | wave3/verification | LR | `67dbe0da58b09e85ab14327a65a4547e3451178f` | `74c8336fe` | 8 | — | A. Correctifs équivalents par patch-id, intégration aa2f48d. docs: independently verify all real wave3 attempts and corrected receipts | supprimée |
 
-Les deux têtes d’un même nom sont affichées séparément si elles différaient. Le détail machine associe chaque SHA aux fichiers changés depuis sa base commune, commits propres et worktree initial. Pour les ancêtres, ce diff est vide par définition. Pour les ancêtres, le JSON fournit aussi la première inclusion sur la ligne principale, la base de comparaison de cette livraison et ses chemins. Pour les divergences, il donne le commit d’intégration comparé. Pour un commit isolé, utiliser `git show --stat <SHA>`. [Inventaire détaillé](branch_inventory.json)
+Les deux têtes d’un même nom sont affichées séparément si elles différaient. Le détail machine associe chaque SHA aux fichiers changés depuis sa base commune, commits propres et worktree initial. Le diff depuis la base commune est vide pour les ancêtres. Le JSON fournit alors la première inclusion sur la ligne principale, la base de comparaison de cette livraison et ses chemins. Pour les divergences, il donne le commit d’intégration comparé. Pour un commit isolé, utiliser `git show --stat <SHA>`. [Inventaire détaillé](branch_inventory.json)
+
+## Modules et contrôle du candidat intégré
+
+Le SDK fonctionnel `32c7a96fc4e2b1a58876309b0aec058840c8cfc1` contient les extractions, les nouvelles règles de contrôle et les consommateurs compilés. La séparation entre application et primitives est exercée par deux consommateurs différents. Aucun appel payant.
+
+| Domaine | Capacités retenues et déplacement | Vérification |
+| --- | --- | --- |
+| Workspace | Création et identification de worktree, mandat, empreintes, contrôles de chemin, édition CAS, commandes approuvées et vérification des révisions restent dans les modules publics. `workspace/patch_guard.confirmAppliedPatch` rapproche intention persistée, patch et état Git lors d’une réconciliation. `runtime/provider_usage` détache la télémétrie de l’application. | Test en dépôt Git réel avant écriture, après écriture et après dérive. Le `file_worker` installé édite puis rouvre pour lire sans rééditer. 72 modules du SDK vérifiés sur le candidat final. |
+| Corpus | `context/corpus` et son lecteur contrôlé exposent découverte, sélection, provenance et révisions. L’agent utilise le store et le ledger communs. Les étapes du workflow et son vérificateur de synthèse résident dans l’exemple. | L’enquêteur installé cite `policy.txt@54bb70554450cb18` et extrait 30. Après retrait du seul document autorisé, il retourne `insufficient_evidence` et quitte avec le code 1. 64 modules vérifiés sur le candidat final. Les tests couvrent aussi le changement de révision d’une seule conclusion. |
+| Contrôle | L’hôte fixe canaux, connexions, valeurs et permissions. Sous politique explicite, l’hôte fournit lui-même le callback de confirmation des effets. Les commandes sur des connexions configurées par l’hôte et le changement du seul modèle ont des effets distincts. | Sur la base, argv désactivait la sécurité avec les réglages verrouillés. Sur le candidat, refus avant mutation. Une modification fournisseur et vision évalue l’adaptateur sélectionné avant toute mutation. Le refus d’un outil sous approbation obligatoire conserve sa cause en compilation CLI. |
+| Binaires installés | Un même petit consommateur construit deux binaires, fixe et dynamique. La recette historique vérifie aussi les statuts du processus et la compatibilité du modèle. | Huit refus avant POST, session interactive sur PTY, fragments reçus avant la fin de la réponse HTTP, seul outil exposé appelé par le modèle fixture. Deux PID distincts et trois réservations durables en fin de reprise. Six POST loopback dans le scénario de contrôle. |
+
+Code Zero et Deep restent exécutables comme applications illustratives depuis le dépôt. Les shims historiques réexportent les primitives. Les anciens workflows, fixtures, politiques de livraison et de synthèse restent en dehors du paquet Nimble. Les limites de l’exploration du corpus, des callbacks d’hôte et du shell envisagé sont documentées. [Migration programmation](../workspace_migration.md) · [Migration corpus](../context_selection.md) · [Contrôle CLI et API](../compiled_control.md) · [Outils futurs](../work_tools.md#extensions-envisagées-du-workspace)
+
+## Mesures de compilation
+
+Linux amd64, Nim 2.4.0, Nimble 0.26.2, GCC 13.3. Chaque ligne compile hors checkout depuis le paquet installé, en release, avec `-d:ssl`, un seul compilateur C à la fois et un nouveau cache Nim/C. Le cache du système de fichiers est partagé. Les temps sont ceux d’une compilation par ligne sur cet hôte. La colonne C compte les unités compilées. Après une chauffe, 12 mesures alternées donnent la médiane de la durée du processus entier et de sa RSS maximale. Le cas workspace réalise une lecture contrôlée et des opérations Git pendant ce temps.
+
+| Programme | Profil | Modules analysés (SDK / total) | Unités C | Compilation, s | Binaire, octets | Durée, ms | RSS, Kio |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| selective | standard | 47 / 144 | 95 | 27.596 | 2 307 392 | 1.650 | 6400 |
+| facade | standard | 61 / 162 | 96 | 30.334 | 2 372 472 | 1.408 | 6400 |
+| cli | standard | 62 / 163 | 106 | 49.904 | 4 104 432 | 1.626 | 7424 |
+| worktools | standard | 71 / 173 | 115 | 39.247 | 3 129 616 | 24.146 | 8192 |
+| providers | standard | 61 / 162 | 96 | 29.807 | 2 428 072 | 1.704 | 6848 |
+| selective | offline | 37 / 127 | 65 | 14.126 | 1 036 520 | 1.527 | 6016 |
+| facade | offline | 42 / 132 | 65 | 14.027 | 1 036 520 | 1.415 | 5888 |
+
+Le programme sélectif et la façade réalisent la même opération sur une session. Sous `standard`, la façade ajoute 14 modules SDK, une unité C et 65 080 octets. Sous `offline`, elle ajoute cinq modules SDK et les deux exécutables ont la même taille. Les imports transitifs font donc travailler le compilateur sans entraîner une augmentation proportionnelle du binaire. La sélection du profil retire des adaptateurs dès la compilation. Une sélection de modèle ou un verrou de l’hôte agit à l’exécution dans le code déjà compilé. Aucun remplacement général de champs par des constantes ne découle de ces mesures.
+
+Sur cet hôte, `ldd` relève libc, le chargeur ELF et le vDSO sur toutes les lignes. La ligne CLI ajoute libm. Le relevé porte sur les bibliothèques chargées au lancement. Il ne mesure pas les chargements tardifs de bibliothèques lors d’une connexion TLS. [Conducteur des profils](../../scripts/qa/compile_control_profiles.py)
+
+## Reproduction et preuves
+
+Les commandes s’exécutent sur une extraction propre du candidat final avec Nim 2.4.0. Les deux premières recettes démarrent des processus locaux. Les quatre compilations des consommateurs programmation et documentaire, fixe et dynamique, résolvent les modules depuis le paquet installé hors checkout.
+
+```sh
+bash scripts/qa/integration_ci.sh
+python3 tests/sdk_cli_acceptance.py
+unshare --net -- python3 scripts/qa/compile_control_profiles.py "$OUT"
+```
+
+Pour reproduire le contrôle des deux applications composées, installer le paquet avec `nimble --useSystemNim --offline --nimbleDir:"$PACKAGES" -y install`. Copier uniquement `tests/consumers/runtime_composition/file_worker.nim` et `examples/example_corpus_inquiry.nim` dans un répertoire en dehors du dépôt. Pour chacun, compiler dans ce répertoire avec `nim c -d:ssl --processing:filenames --listFullPaths:on --nimblePath:"$PACKAGES/pkgs2" "$PROGRAM.nim"`. Lancer `./file_worker` sans argument. Pour l’enquête, passer à `./example_corpus_inquiry` un répertoire contenant une source publique avec la ligne `RETENTION_DAYS=30` et une autre source portant l’en-tête `Data-Subject: restricted`. Retirer la source publique et relancer pour exercer le refus.
+
+Les preuves locales conservées sont sous `/opt/NimAgentLibrary-qualification/sdk-consolidation/`. Les lignes de commandes exactes de la matrice, les listes des modules, les bibliothèques et les empreintes de chaque compilation y figurent. Les observations de processus utilisent des binaires déjà compilés. Les temps et les RSS peuvent varier d’un hôte à l’autre.
+
+| Preuve locale (sous cette racine) | SHA-256 |
+| --- | --- |
+| `C7/recipe.log` | `d682d7f828c3f27747a61c09e3b17b0e75031e2c0ff673274fedcba4e78aea2b` |
+| `C7/cli-after.json` | `cf8cc524f3ae87fa9c575de0729b56eb0a41e90a81c62a264a1b26f776d613a5` |
+| `installed-final/origin.json` | `1de660df7dc3de6b2f28bb8df9bdd754f32c083c57cd05ac4aef07f62dfac378` |
+| `installed-final/file_worker.run.log` | `5f52193e2e072ef56c35756a83cea362b6f02cd3c3e6fc4b9824e1dbd825ea03` |
+| `installed-final/doc-positive.log` | `47094db9e07595ee4bca5fd04bd8821b89616a6e8e14305fcbec03cc178929ed` |
+| `installed-final/doc-negative.log` | `e77c0814035977677f811bd9e343f634da846c7910be7d3cf97868d670e51c40` |
+| `compilation/receipt.json` | `94405ca7d8851da4620ab78f76aefa5f01e449a20e82146ffbb36ea5b9a218a9` |
+| `compilation/process-receipt.json` | `11cec037f2d4f313cbd240e3bf4dfdace27a82dc27dbcca76cdc49265a9daca4` |
+| `regressions/process-measurement.py` | `e62446688d02754ab8a4b9d058402ff8d3ede6046543a22a0d4fedbe24559f23` |
+| `regressions/convergence.log` | `4dedc25c2b563c556f1d9290999adfff23fa49d3105c014e2452f1e433dfae84` |
+| `regressions/usage-offline.log` | `4f4612b95eb9e39917db7ca4e97f4d7467d6717fa0e01c1477d6867a617fa448` |
+| `docker/summary` | `13eae3526cd383942a255b870335a6b14a18e5b85bff6587f1ee562a431c1c7a` |
+| `docker/exhaustive.log` | `7787895bd1ee4e3f0c8a740316d9355059abb581e7caa7a370f3c254b5b4c4f2` |
+| `docker/a1.log` | `fe23cb5c73f5bb7d275140d935b2edd0e6ba4f1e455fd403499fb6fb9aed686e` |
+| `docker/a2.log` | `988f03d87805760a7875da25a01686b669d297f38dea1c18bf5c44c25547afc1` |
+| `docker/logs.sha256` | `f75d2aa69841913d0755ba92d3e2b6e70aaa06174dcc62c09ece49741baed42a` |
+
+## Qualification Docker et GitHub Actions
+
+Le lanceur `bash scripts/qa/integration_ci.sh` a terminé avec le code 0 sur `32c7a96fc4e2b1a58876309b0aec058840c8cfc1`. Le conteneur Linux amd64 utilisait Nim 2.4.0, Nimble 0.26.2, GCC 12.2 et Python 3.11.18, sous UID 65534 et sans réseau externe. Les neuf étapes du reçu se sont terminées avec le code 0. La suite exhaustive compte 925 cas réussis. Le test MCP avec serveur de fichiers de référence a été sauté car la fixture Node facultative `NIMAGENT_MCP_FILESYSTEM_JS` était absente. Le lanceur a également exclu l’inférence réelle conformément au mandat.
+
+La recette A1 a réussi ses 19 étapes, dont les profils installés, la reprise en deux processus et les exemples. La recette A2 a réussi ses 55 étapes, dont les stratégies d’édition, le protocole fournisseur sur fixture locale, le contrôle des budgets et les consommateurs installés.
+
+GitHub Actions a enregistré un échec avant attribution de runner sur la première tête publiée de la PR, avec `runner_id=0` et zéro étape. L’accès aux annotations a retourné HTTP 403. Compilation et tests non exécutés par ce job. Le statut de la tête livrée figure dans la PR. [Job GitHub](https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/46094738680/job/140823405447) · [PR de consolidation](https://github.com/ThomasValbret/NimAgentLibrary/pull/38)
