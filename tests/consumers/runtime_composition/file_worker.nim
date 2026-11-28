@@ -189,6 +189,68 @@ proc confirmedEdit(agent: Agent): ActionRecord =
   doAssert receipt{"previousRevision"}.getStr == parseJson(edit.arguments){"expectedRevision"}.getStr
   return edit
 
+proc verifyLiveResult(agent: Agent, events: seq[JournalEvent], beforeLedger: JsonNode,
+    previousRun, finalValue, note, wirePath: string, editing: bool,
+    chunkCalls, chunks: int = 0, chunkActions: seq[string] = @[]): JsonNode =
+  let previousPosts = beforeLedger["reservedIds"].len
+  if not editing:
+    let answer = parseJson(finalValue)
+    doAssert answer == %42 or answer == %*{"value":42}
+  let ends = events.filterIt(it.kind in {jekRunCompleted, jekRunFailed})
+  doAssert ends.len == 1 and ends[0].attributes{"outcome"}.getStr == "completed"
+  let runId = ends[0].runId
+  doAssert runId != previousRun and events.allIt(it.runId == runId and it.sessionId == LiveSession)
+  let plans = events.filterIt(it.kind == jekPlanGenerated)
+  doAssert plans.len == (if editing: 1 else: 0)
+  let completed = events.filterIt(it.kind == jekToolCompleted)
+  let names = completed.mapIt(it.attributes{"toolName"}.getStr)
+  doAssert names == (if editing: @[WorkReadToolName, WorkEditToolName] else: @[WorkReadToolName]), $names
+  let readAction = agent.journal.actions[completed[0].actionId]
+  doAssert readAction.state == asCompleted and readAction.runId == runId
+  let readMessages = agent.session.entries.filterIt(
+    it.message.role == Role.Tool and it.message.toolCallId == readAction.toolCallId)
+  doAssert readMessages.len == 1
+  let body = parseJson(agent.session.getFullEntryContent(readMessages[0]))
+  doAssert body{"status"}.getStr == "ok" and body{"path"}.getStr == "note.txt"
+  doAssert body{"content"}.getStr == (if editing: Before else: After)
+  let editAction = agent.confirmedEdit()
+  doAssert editAction.runId == (if editing: runId else: previousRun)
+  if editing:
+    doAssert parseJson(editAction.arguments){"expectedRevision"}.getStr == body{"revision"}.getStr
+  doAssert readFile(note) == After
+
+  let posts = reservedCount(agent.session.providerPosts)
+  let responses = events.filterIt(it.kind == jekInferenceCompleted)
+  doAssert responses.len == posts - previousPosts and posts <= MaxPosts
+  for i, id in beforeLedger["reservedIds"].getElems:
+    doAssert id == agent.session.providerPosts.toJson()["reservedIds"][i]
+  let wire = readFile(wirePath).strip().splitLines()
+  doAssert wire.len == responses.len
+  for i, line in wire:
+    let exchange = parseJson(line)
+    let req = parseJson(exchange["requestBody"].getStr)
+    doAssert exchange["runId"].getStr == runId and exchange["sessionId"].getStr == LiveSession
+    doAssert agent.session.providerPosts.toJson()["reservedIds"][previousPosts + i].getStr ==
+      exchange["attemptId"].getStr
+    doAssert exchange["httpCode"].getInt == 200 and exchange["outcome"].getStr == "sent"
+    doAssert req{"model"}.getStr == LiveModel and req{"service_tier"}.getStr == "default"
+    doAssert req{"max_completion_tokens"}.getInt == MaxCompletion
+    doAssert req{"stream"}.getBool == (editing and i > 0)
+    doAssert req.hasKey("response_format") == (editing and i > 0)
+  var usage = newJArray()
+  for ev in responses:
+    var row = %*{"actionId": ev.actionId, "reported": ev.usage.isReported}
+    if ev.usage.hasCounter(ucInput): row["input"] = %ev.usage.promptTokens
+    if ev.usage.hasCounter(ucOutput): row["output"] = %ev.usage.completionTokens
+    usage.add(row)
+  result = %*{"sessionId":LiveSession, "model":LiveModel,
+    "runId":runId, "manifestId":ends[0].manifestId, "checkpointId":ends[0].attributes{"checkpointId"},
+    "planCount":plans.len, "chunkCalls":chunkCalls, "chunkBytes":chunks, "chunkActions":chunkActions,
+    "tools":names, "readAction":readAction.actionId, "editAction":editAction.actionId,
+    "readBytes":body{"content"}, "fileBytes":After, "answer":finalValue, "usage":usage,
+    "ledgerBefore":beforeLedger, "ledger":agent.session.providerPosts.toJson(),
+    "reservedNanoUsd":posts * HoldNanoUsd}
+
 proc live(root, evidence: string, editing: bool) =
   let secret = stdin.readAll().strip()
   doAssert secret.len > 0 and root.isAbsolute and evidence.isAbsolute
@@ -278,58 +340,28 @@ proc live(root, evidence: string, editing: bool) =
     let read = agent.runSync("Use workRead now to read note.txt. Report just the numeric value found.")
     doAssert read.status == rsCompleted, $read
     finalValue = read.text.strip()
-    doAssert finalValue == "42"
 
-  let ends = events.filterIt(it.kind in {jekRunCompleted, jekRunFailed})
-  doAssert ends.len == 1 and ends[0].attributes{"outcome"}.getStr == "completed"
-  let runId = ends[0].runId
-  doAssert runId != previousRun and events.allIt(it.runId == runId and it.sessionId == LiveSession)
-  let plans = events.filterIt(it.kind == jekPlanGenerated)
-  doAssert plans.len == (if editing: 1 else: 0)
-  let completed = events.filterIt(it.kind == jekToolCompleted)
-  let names = completed.mapIt(it.attributes{"toolName"}.getStr)
-  doAssert names == (if editing: @[WorkReadToolName, WorkEditToolName] else: @[WorkReadToolName]), $names
-  let readAction = agent.journal.actions[completed[0].actionId]
-  doAssert readAction.state == asCompleted and readAction.runId == runId
-  let readMessages = agent.session.entries[firstEntry ..< agent.session.entries.len].filterIt(
-    it.message.role == Role.Tool and it.message.toolCallId == readAction.toolCallId)
-  doAssert readMessages.len == 1
-  let body = parseJson(agent.session.getFullEntryContent(readMessages[0]))
-  doAssert body{"status"}.getStr == "ok" and body{"path"}.getStr == "note.txt"
-  doAssert body{"content"}.getStr == (if editing: Before else: After)
-  let editAction = agent.confirmedEdit()
-  doAssert editAction.runId == (if editing: runId else: previousRun)
-  if editing:
-    doAssert parseJson(editAction.arguments){"expectedRevision"}.getStr == body{"revision"}.getStr
-  doAssert readFile(note) == After
-
-  let posts = reservedCount(agent.session.providerPosts)
-  let responses = events.filterIt(it.kind == jekInferenceCompleted)
-  doAssert responses.len == posts - previousPosts and posts <= MaxPosts
-  doAssert exchanges.records.len == responses.len
-  for i, exchange in exchanges.records:
-    let req = parseJson(exchange.requestBody)
-    doAssert exchange.runId == runId and exchange.sessionId == LiveSession
-    doAssert agent.session.providerPosts.hasReservation(exchange.attemptId)
-    doAssert exchange.httpCode == 200 and exchange.outcome == "sent"
-    doAssert req{"model"}.getStr == LiveModel and req{"service_tier"}.getStr == "default"
-    doAssert req{"max_completion_tokens"}.getInt == MaxCompletion
-    doAssert req{"stream"}.getBool == (editing and i > 0)
-    doAssert req.hasKey("response_format") == (editing and i > 0)
-  var usage = newJArray()
-  for ev in responses:
-    var row = %*{"actionId": ev.actionId, "reported": ev.usage.isReported}
-    if ev.usage.hasCounter(ucInput): row["input"] = %ev.usage.promptTokens
-    if ev.usage.hasCounter(ucOutput): row["output"] = %ev.usage.completionTokens
-    usage.add(row)
-  let report = %*{"sessionId":LiveSession, "pid":getCurrentProcessId(), "model":LiveModel,
-    "runId":runId, "manifestId":ends[0].manifestId, "checkpointId":ends[0].attributes{"checkpointId"},
-    "planCount":plans.len, "chunkCalls":chunkCalls, "chunkBytes":chunks, "chunkActions":chunkActions,
-    "tools":names, "readAction":readAction.actionId, "editAction":editAction.actionId,
-    "readBytes":body{"content"}, "fileBytes":After, "answer":finalValue, "usage":usage,
-    "ledgerBefore":beforeLedger, "ledger":agent.session.providerPosts.toJson(),
-    "reservedNanoUsd":posts * HoldNanoUsd}
+  let report = verifyLiveResult(agent, events, beforeLedger, previousRun, finalValue, note,
+    exchanges.path, editing, chunkCalls, chunks, chunkActions)
+  report["pid"] = %getCurrentProcessId()
   writeFile(evidence / (phase & ".json"), pretty(report) & "\n")
+
+proc auditRead(root, evidence: string) =
+  # Run over a private copy. Agent construction can persist session configuration.
+  let prior = parseFile(evidence / "A.json")
+  let wire = evidence / "B-private.jsonl"
+  let runId = parseJson(readFile(wire).splitLines()[0])["runId"].getStr
+  let storage = newFileStorageBackend(evidence / "session", LiveSession)
+  defer: storage.close()
+  let agent = newAgent(offline = true, storage = storage)
+  let events = agent.journal.events.filterIt(it.runId == runId)
+  let reply = agent.session.entries[^1].message
+  doAssert reply.role == Role.Assistant
+  doAssert events[^1].kind == jekRunCompleted and events[^1].message == reply.content
+  let report = verifyLiveResult(agent, events, prior["ledger"], prior["runId"].getStr,
+    reply.content, root / "note.txt", wire, false)
+  report["verifierPid"] = %getCurrentProcessId()
+  writeFile(evidence / "B-audit.json", pretty(report) & "\n")
 
 proc main() =
   let a = runScenario(false)
@@ -342,4 +374,5 @@ when isMainModule:
   if paramCount() == 4 and paramStr(1) == "--reopen": reopen(paramStr(2), paramStr(3), paramStr(4))
   elif paramCount() == 3 and paramStr(1) in ["--live-edit", "--live-read"]:
     live(paramStr(2), paramStr(3), paramStr(1) == "--live-edit")
+  elif paramCount() == 3 and paramStr(1) == "--audit-read": auditRead(paramStr(2), paramStr(3))
   else: main()
