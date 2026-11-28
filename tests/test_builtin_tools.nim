@@ -155,7 +155,7 @@ suite "Built-in Tools Suite":
     check "blocked" in ssrf2
 
     let badScheme = waitFor reg.callTool("httpFetch", """{"url":"file:///etc/passwd"}""")
-    check "Only http:// and https://" in badScheme
+    check "\"code\":\"blocked_scheme\"" in badScheme
 
   test "Computer control shell quoting and screenshot path validation":
     let cmd = buildKeyboardKeyCommand("Return; rm -rf /")
@@ -188,8 +188,7 @@ suite "Explicit network and tool boundaries":
     check calls == 2 and pinned.hostname == "93.184.216.34"
     for target in ["http://127.1/", "http://2130706433/", "http://0177.0.0.1/",
                    "http://[::1]/", "http://[::ffff:127.0.0.1]/", "http://[fc00::1]/",
-                   "http://10.2.3.4/", "http://93.184.216.34:22/", "ftp://fixture.example/",
-                   "https://fixture.example/"]:
+                   "http://10.2.3.4/", "http://93.184.216.34:22/", "ftp://fixture.example/"]:
       expect ValueError: discard publicFetchTarget(parseUri(target), lookup)
     check calls == 2
 
@@ -209,9 +208,16 @@ suite "Explicit network and tool boundaries":
       let fetch = httpFetchTool(allowPrivateNetworks = true)
       for path in ["/allowed", "/redirect"]:
         let accepted = server.acceptRequest(receive)
-        let output = await fetch.action(%*{"url":base & path})
+        var code = ""
+        var status = 0
+        var output = ""
+        try: output = await fetch.action(%*{"url":base & path})
+        except WebFetchError as error:
+          code = error.code
+          status = error.httpStatus
         await accepted
-        check output == (if path == "/allowed": "witness" else: "Error: HTTP 302")
+        if path == "/allowed": check output == "witness" and code.len == 0
+        else: check code == "http_status" and status == 302
       check seen == @["/allowed", "/redirect"]
     waitFor exercise()
 

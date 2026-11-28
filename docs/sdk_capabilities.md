@@ -153,12 +153,7 @@ Ni pilote humain ni qualité générale de raisonnement n’est déduite de ces 
 ## Dépendances réellement observées
 
 Package : **Nim >= 2.4.0, aucune dépendance Nim tierce obligatoire**.
-`jsony` et `chronos` restent des choix explicites `-d:useJsony` / `-d:useChronos`,
-non ajoutés par la récupération. Chronos reste non qualifié (limite antérieure
-décrite dans la livraison async). Les outils natifs requièrent un compilateur C.
-HTTP/TLS utilise les unités stdlib et OpenSSL suivant les profils. Les adaptateurs
-SQL chargent SQLite lorsqu’utilisés ; le cœur des fragments n’en dépend pas.
-Les dépendances des deux applications illustratives relèvent de leurs imports explicites. Leurs orchestrateurs et fixtures se trouvent hors du paquet installé.
+Le dispatcher standard est pris en charge. Le backend Chronos 4.4.1 est exclu à la compilation en raison des contrats d’effets de ses callbacks. JSONy conserve son activation explicite par `-d:useJsony`.
 
 Mesure **historique de récupération**, avant F1/F2/F3 : `nim check --processing:filenames --listFullPaths:on` sur des
 consommateurs hors checkout d’un paquet réellement installé, sans `-d:ssl`

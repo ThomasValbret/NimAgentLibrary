@@ -82,7 +82,7 @@ Avec le transport HTTP standard et un registre de POST, configurez l’URL final
 
 Le stockage de session restaure les réservations de POST. La procédure offline peut reprendre son checkpoint portable. Ce format exclut le ledger de POST et l’export refuse les configurations incompatibles à plafond fini.
 
-Sur le backend **Chronos** (`-d:useChronos`) :
+**Chronos 4.4.1 est exclu de cette version à la compilation.** Utiliser le dispatcher standard. Les points suivants décrivent les limites du code historique :
 
 - La réservation SSE avant transport est appliquée.
 - Les fragments restent bufferisés après le corps complet (pas de livraison incrémentale sur le fil).

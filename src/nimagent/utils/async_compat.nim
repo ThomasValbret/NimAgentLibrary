@@ -1,23 +1,11 @@
 ## Async Compatibility Layer - Migration asyncdispatch → Chronos
 ## =============================================================================
 ##
-## This module provides an abstraction layer to facilitate migration
-## from asyncdispatch to Chronos. It enables gradual migration.
-##
-## Usage:
-##   import nimagent/utils/async_compat
-##   # Async code works with both backends
-##
-## To force Chronos: nim c -d:useChronos
-## For asyncdispatch: nim c (default, during transition)
-##
-
+## The maintained backend is the Nim 2.4 standard dispatcher.
 import ../core/features
 
 when defined(useChronos):
-  ## Chronos mode (new, performant)
-  import chronos
-  export chronos
+  {.fatal: "NimAgent: useChronos is unavailable (Chronos 4.4.1 callback effect contracts). Build without -d:useChronos for the supported standard backend.".}
 
 elif NimAgentNoNetwork:
   ## Pure local/autonomous mode without HTTP client or network socket imports
@@ -50,7 +38,4 @@ proc raiseNetworkError*(msg: string) {.noreturn.} =
 
 when isMainModule:
   echo "Async compat module loaded"
-  when defined(useChronos):
-    echo "Mode: CHRONOS"
-  else:
-    echo "Mode: asyncdispatch (legacy)"
+  echo "Mode: asyncdispatch"

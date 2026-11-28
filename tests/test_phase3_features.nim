@@ -5,6 +5,8 @@
 import std/[unittest, asyncdispatch, json, os, strutils, times, sequtils, tempfiles, options]
 import ../src/nimagent
 import ../src/nimagent/skills/skill_manager
+import ../src/nimagent/tools/builtin/web
+import ../src/nimagent/utils/provider_send_registry
 
 type
   Phase3MockProvider = ref object of LLMProvider
@@ -422,3 +424,91 @@ suite "Explicit construction boundaries":
     check finished == 2 and p.idx == 1
     check a.session.tryAcquireSessionRun("next")
     a.session.releaseSessionRun("next")
+
+type GatedProvider = ref object of LLMProvider
+  release: Future[void]
+  observed: ProviderSendRegistry
+  label: string
+  calls: int
+
+method generate(p: GatedProvider, messages: seq[Message], toolsSchema: JsonNode,
+                forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
+  p.observed = requestOptions.sendRegistry
+  discard reserveSsePost(p.observed, p.label & $p.calls)
+  inc p.calls
+  await p.release
+  return assistantMsg("answer from " & p.label)
+
+llmTool "Compatibility example without declared permissions":
+  proc oldLength(input: string): int = input.len
+
+suite "Construction and coexisting instances":
+  test "facade defaults to strict registration and direct injection retains its identity":
+    let legacy = oldLengthTool()
+    var denied = ""
+    try: discard buildAgent("strict", AgentOptions(offline:true, tools: @[legacy]))
+    except ValueError as e: denied = e.msg
+    check denied == "Explicit tool permissions required for oldLength"
+    var conflict = legacy
+    conflict.permissionsInferred = false
+    conflict.permissions = {tpNetwork, tpNoNetwork}
+    denied = ""
+    try: discard buildAgent("contradiction", AgentOptions(offline:true, tools: @[conflict]))
+    except ValueError as e: denied = e.msg
+    check denied == "Conflicting tool permissions for oldLength"
+    let compat = buildAgent("compat", AgentOptions(offline:true, tools: @[legacy],
+      requireExplicitPermissions:false))
+    check compat.tools.getTool("oldLength").permissionsInferred
+    let registry = newToolRegistry([legacy])
+    let direct = newOfflineAgent("direct", tools = registry)
+    check direct.tools == registry and direct.offline and direct.tools.hasTool("oldLength")
+
+  test "overlapping Direct and ReAct runs own their journals, policies, and allowances":
+    proc exercise() {.async.} =
+      # The only deliberately shared SDK object is the explicit transport parent.
+      let pool = newProviderSendRegistry(3)
+      let left = GatedProvider(label:"left", release:newFuture[void](), sendRegistry:pool)
+      let right = GatedProvider(label:"right", release:newFuture[void](), sendRegistry:pool)
+      let a = buildAgent("first", AgentOptions(provider:left, executionMode:emDirect,
+        config:AgentConfig(maxProviderPosts:1, maxProviderSends:1, enableTracing:false)))
+      let b = newAgent("second", provider=right, executionMode=emReAct,
+        config=AgentConfig(maxProviderPosts:2, maxProviderSends:0, enableTracing:false,
+          control:some(ControlPolicy(modes:{cmInteractive}))))
+      check a.session != b.session and a.journal != b.journal and a.storage != b.storage
+      check a.session.sessionId != b.session.sessionId
+      check a.allowsControl(cmEmbedded) and not a.allowsControl(cmInteractive)
+      check b.allowsControl(cmInteractive) and not b.allowsControl(cmEmbedded)
+      let one = a.runResult("first prompt")
+      let two = b.runResult("second prompt")
+      check left.calls == 1 and right.calls == 1 and not one.finished and not two.finished
+      check left.observed == a.session.providerPosts and right.observed == b.session.providerPosts
+      check left.observed != right.observed and pool.reservedCount() == 2
+      right.release.complete()
+      let second = await two
+      check not one.finished and second.status == rsCompleted and second.text == "answer from right"
+      left.release.complete()
+      let first = await one
+      check first.status == rsCompleted and first.text == "answer from left"
+      for (agent, outcome) in [(a, first), (b, second)]:
+        var terminals = 0
+        for event in agent.journal.events:
+          if event.kind == jekRunCompleted:
+            inc terminals
+            check event.runId == outcome.runId and event.sessionId == agent.session.sessionId
+        check terminals == 1 and agent.session.providerSends.reservedCount() == 1
+      let refused = await a.runResult("over")
+      check refused.status == rsSuspended and refused.code == RunCodeProviderSendExhausted
+      let extra = await b.runResult("again")
+      check extra.status == rsCompleted and extra.text == "answer from right"
+      check left.calls == 1 and right.calls == 2 and pool.reservedCount() == 3
+      check left.observed.reservedCount() == 1 and right.observed.reservedCount() == 2
+    waitFor exercise()
+
+  test "web policy refusal is recorded as a failed tool action":
+    let agent = buildAgent("reader", AgentOptions(offline:true, tools: @[httpFetchTool()]))
+    let run = agent.journal.newRunId()
+    let issued = waitFor agent.dispatchToolCall(ToolCall(id:"read", name:"httpFetch",
+      arguments:"""{"url":"file:///denied?privateMarker"}"""), "read", run)
+    check issued.state == asFailed and "blocked_scheme" in issued.rawOutput
+    check "privateMarker" notin issued.rawOutput
+    check agent.journal.events.anyIt(it.runId == run and it.actionId == issued.actionId and it.kind == jekToolFailed)

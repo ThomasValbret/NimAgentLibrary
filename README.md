@@ -141,5 +141,4 @@ confirmation requires the CLI profile; non-terminal input never approves a tool.
 Continue with [Getting started](docs/getting_started.md), [tools](docs/tools.md),
 [provider configuration](docs/provider_setup.md) and [selective builds](docs/compiled_agents.md).
 [The CLI and real-model report](docs/qa/sdk_cli_real_delivery.md) records tests,
-measurements, migrations and support limits. Windows, ARM64, JS and Chronos
-remain **not validated**.
+measurements, migrations and support limits. Windows, ARM64 and JS remain **not validated**. This revision explicitly excludes the Chronos backend.

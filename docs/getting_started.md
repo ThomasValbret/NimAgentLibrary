@@ -27,7 +27,7 @@ echo agent.name
 nim c -r -d:nimagentProfile=offline --nimblePath:"$SDK_PACKAGES/pkgs2" slate.nim
 ```
 
-It prints `Slate`. `buildAgent(name, AgentOptions(...))` requires exactly one of a provider instance and `offline: true`. Construction sends no inference. The SDK supplies in-memory history, session, reservation registries and journal. The default control policy for this entrance permits embedded control with fixed provider and model. Existing `newAgent` overloads retain historical defaults, including Ollama in profiles that incorporate it and skill-directory loading in skills-enabled builds.
+It prints `Slate`. `buildAgent(name, AgentOptions(...))` requires exactly one of a provider instance and `offline: true`. The facade enables strict tool registration by default. `requireExplicitPermissions: false` selects compatibility with inferred legacy tool metadata. Native procedures execute with the authority of their implementation. The registry checks declarations and contradictory flags. It cannot establish the effects of arbitrary Nim code. Construction sends no inference. The SDK supplies in-memory history, session, reservation registries and journal. The default control policy for this entrance permits embedded control with fixed provider and model. The direct constructors `newAgent` and `newOfflineAgent` remain available, including injection of an existing tool registry, session or journal. Existing `newAgent` overloads retain historical defaults, including Ollama in profiles that incorporate it and skill-directory loading in skills-enabled builds.
 
 ## Compose tools, roles, context and controls
 
