@@ -1,7 +1,7 @@
 ## Standalone terminal consumer. The SDK owns inference, dispatch and persistence.
 import std/[json, options, os, strutils]
 import nimagent
-import nimagent/[shell, worktools]
+import nimagent/[roles, shell, worktools]
 import nimagent/cli/agentcli
 import nimagent/context/project_guidance
 
@@ -35,7 +35,8 @@ proc codingAgent(provider: LLMProvider, session: Session, root: string,
   if shellPolicy.isSome: registry.register(newShellTool(canonical, session, shellPolicy.get))
   result = newAgent("nimcoder", provider=provider, config=cfg, tools=registry,
     storage=storage, session=session, executionMode=emReAct, confirmationHandler=confirm,
-    systemPrompt=instructions & "\n" & programmer)
+    systemPrompt=(if instructions.len > 0: instructions else: "Use only host-authorized workspace tools."))
+  result.attachRoles([RoleProfile(id:"programmer", instructions:programmer)], "programmer")
   if fresh: session.rememberProjectWorkspace(canonical)
   result.attachProjectGuidance(canonical, files, ProjectGuidance(names: @["AGENTS.md"], targets: @[
     GuidanceTarget(tool:"workRead", fields: @["path"]),

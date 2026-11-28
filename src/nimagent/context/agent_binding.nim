@@ -20,6 +20,7 @@ proc useContext*(
   ## each inference, preserving its own history, budgets, journal and dispatch.
   if agent == nil:
     raise newException(ValueError, "useContext requires an agent")
+  agent.requireModuleIdle()
   # Validate before replacing any existing factory.
   discard contextRequest(store, "", maxContextTokens, reservedOutputTokens,
     allowedScopes, forbiddenDataSubjects, ledger)

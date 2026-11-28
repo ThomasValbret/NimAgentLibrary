@@ -588,6 +588,12 @@ proc gatherAuxiliaryContexts(
 
   return (ragPrompt, rIds, skillPrompt, sNames)
 
+proc contextFailure(manifest: ContextManifest): string =
+  if manifest.budgetFailureCode == "required_contribution_unavailable":
+    return "A required context source was not fully admitted. See the decision manifest."
+  "Indispensable context exceeds usable input budget (" &
+    $manifest.indispensableTokens & "/" & $manifest.usableInputBudget & ")."
+
 proc prepareBudgetedInferenceContext(
   agent: Agent,
   runId: string,
@@ -606,10 +612,11 @@ proc prepareBudgetedInferenceContext(
     maxCtx = await agent.provider.getMaxContextTokens()
   var contextRequest = none(DecisionContextRequest)
   var contextCfg = agent.config.contextBudget
-  if agent.contextRequestFactory != nil or agent.behavior != nil or agent.presentation != nil:
+  if agent.hasContributors or agent.contextRequestFactory != nil or agent.behavior != nil or agent.presentation != nil:
     var request: DecisionContextRequest
     if agent.contextRequestFactory != nil: request = agent.contextRequestFactory(agent)
     if agent.behavior != nil: agent.behavior.context(agent, request)
+    agent.collectContributions(request)
     let (filteredTools, selectedNames, _) = filterToolsSchemaForDecision(fullToolsSchema, request.relevantToolNames)
     if agent.presentation != nil:
       let instructions = agent.presentation.instructions(selectedNames, skillNames)
@@ -620,7 +627,7 @@ proc prepareBudgetedInferenceContext(
     request.maxContextTokens = maxCtx
     if request.reservedOutputTokens > 0:
       contextCfg.reservedOutputTokens = request.reservedOutputTokens
-    if request.systemRoleInstruction.len > 0 or agent.contextRequestFactory != nil or (agent.behavior != nil and not agent.behavior.compactContext):
+    if agent.hasContributors or request.systemRoleInstruction.len > 0 or agent.contextRequestFactory != nil or (agent.behavior != nil and not agent.behavior.compactContext):
       contextRequest = some(request)
   if maxCtx <= 0 and agent.provider != nil:
     maxCtx = await agent.provider.getMaxContextTokens()
@@ -693,6 +700,9 @@ proc prepareBudgetedInferenceContext(
       phaseInstruction = phaseInstruction
     )
     built = history
+    if contextRequest.isSome:
+      built.manifest.roleId = contextRequest.get.role.id
+      built.manifest.roleRevision = contextRequest.get.role.revision
     if contextRequest.isNone or history.manifest.budgetFailureCode.len > 0:
       break
     var request = contextRequest.get()
@@ -735,6 +745,8 @@ proc prepareBudgetedInferenceContext(
       message = "Context built (" & $built.manifest.estimatedPromptTokens & "/" & $built.manifest.usableInputBudget & " tokens, " & $built.manifest.selectedTurnIds.len & " turns)",
       attributes = %*{
         "step": step,
+        "roleId": built.manifest.roleId,
+        "roleRevision": built.manifest.roleRevision,
         "selectedTurns": built.manifest.selectedTurnIds,
         "omittedTurns": built.manifest.omittedTurnIds,
         "summaryVersion": built.manifest.summaryVersion,
@@ -1004,8 +1016,7 @@ proc runDirectResult*(
   if built.manifest.budgetFailureCode.len > 0:
     var sus = suspendedRun(
       built.manifest.budgetFailureCode,
-      "Indispensable context exceeds usable input budget (" &
-        $built.manifest.indispensableTokens & "/" & $built.manifest.usableInputBudget & ").",
+      contextFailure(built.manifest),
       runId = runId,
       manifestId = built.manifest.manifestId
     )
@@ -1284,8 +1295,7 @@ proc runReActLoopResult*(
     if built.manifest.budgetFailureCode.len > 0:
       var sus = suspendedRun(
         built.manifest.budgetFailureCode,
-        "Indispensable context exceeds usable input budget (" &
-          $built.manifest.indispensableTokens & "/" & $built.manifest.usableInputBudget & ").",
+        contextFailure(built.manifest),
         runId = runId,
         text = finalResponse,
         manifestId = built.manifest.manifestId,
@@ -1672,7 +1682,7 @@ proc runPlanAndExecuteResult*(
   if built.manifest.budgetFailureCode.len > 0:
     var sus = suspendedRun(
       built.manifest.budgetFailureCode,
-      "Indispensable context exceeds usable input budget during planning.",
+      contextFailure(built.manifest),
       runId = runId,
       manifestId = built.manifest.manifestId,
       usage = runUsage

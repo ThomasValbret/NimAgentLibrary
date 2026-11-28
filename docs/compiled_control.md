@@ -52,3 +52,25 @@ quit(waitFor runCliMain("assistant", provider, cfg, host))
 Avec ce constructeur, `assistant --help` propose le prompt, la session et son historique. Le canal interactif et la mutation du modèle sont absents. `--session=ID` crée, `--resume=ID` exige un état existant, et `--resume=ID --history` exporte les entrées et événements en JSONL. L’hôte peut fournir `openSession` pour vérifier une identité de workspace avant la consultation ou l’exécution. Il doit protéger son répertoire de stockage. Cet export local contient le contenu des messages et les arguments des outils.
 
 Hors terminal, `nimagent/runtime/session_history` expose le même itérateur `sessionHistory(session, journal)`. La réponse projetée conserve la référence à l’artefact. Les nouvelles entrées de réponse portent les identifiants durables de run et d’action. Pour les entrées anciennes, l’export utilise les métadonnées des artefacts ou une correspondance unique dans la session entre appel et outil. Une association ambiguë est marquée `unresolved`. Les entrées elles-mêmes restent consultables. [Exécutable documentaire complet](../tests/consumers/sdk_cli/researcher.nim)
+
+## Rôles de l’exécutable
+
+Le constructeur importe `nimagent/roles` pour attacher un ou plusieurs `RoleProfile`. Un profil peut être une constante compilée ou une valeur choisie au lancement. Dans les deux cas, les instructions fixes sont définies par l’hôte. La politique du canal et les droits du rôle doivent tous deux autoriser le changement.
+
+```nim
+let cfg = AgentConfig(control: some(ControlPolicy(
+  modes: {cmEmbedded, cmInteractive, cmArguments},
+  roles: RoleControls(inspect: true, selectable: @["read", "review"],
+    editableFields: @["style"], maxUserBytes: 256, persist: true))))
+let agent = newAgent("assistant", provider, config=cfg, systemPrompt="Respectez la confidentialité.")
+agent.attachRoles([
+  RoleProfile(id: "read", instructions: "Localisez les passages pertinents."),
+  RoleProfile(id: "review", instructions: "Vérifiez les citations.",
+              fields: @[RoleField(name: "style")])], "read")
+discard agent.controlRole("select", "review")
+discard agent.controlRole("edit", "style", "Réponse courte")
+```
+
+`--role=review` choisit un rôle pour le run. La sélection du rôle et les autres mutations de configuration sont soumises séparément. En interactif, `/role show` affiche l’identifiant et la révision, `/role list` les choix accordés et `/role select ID` sélectionne. `/role edit style` lit la valeur à l’invite suivante. La valeur peut être visible sur le terminal. L’aide expose les contrôles déclarés. Pour un rôle fixé, omettre les droits de rôle. Un hôte autorisant `allowCustom` et au moins un champ éditable peut aussi proposer `/role create custom`. Ce rôle possède uniquement les préférences fournies par l’utilisateur.
+
+Les changements se font entre runs sur une session réconciliée. Ils gardent la même identité d’agent, le même fournisseur, les mêmes outils et le même registre de réservations. Le mode persistant utilise le stockage privé de session. À la réouverture, l’application rattache ses profils et callbacks. Le SDK valide la déclaration du constructeur et les champs restaurés avant utilisation. Une déclaration incompatible refuse la restauration. Avec `persist: false`, chaque construction repart de son choix initial. Les manifestes conservent l’identifiant et l’empreinte des instructions utilisées. [Exemple à rôle fixe](../examples/example_compiled_role.nim) · [Programme à rôles sélectionnables](../tests/consumers/sdk_cli/researcher.nim)

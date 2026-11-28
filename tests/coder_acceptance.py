@@ -81,9 +81,13 @@ def run_fixture(binary, tmp, researcher=None, legacy=None):
         if body["model"] == "desk":
             assert "PROJECT_ROOT_GUIDANCE" not in wire and "workEdit" not in str(body.get("tools", []))
             assert wire.index("REGIONAL_INDEX") < wire.index("GENERAL_INDEX") and "OTHER_INDEX" not in wire
+            assert "Verify each citation" in msgs[0]["content"]
+            assert "local/record" in wire and "source:" in wire
+            assert ("catalog-v1" if step == 19 else "catalog-v2") in wire
             if step == 19:
                 assert "catalogue-17" in wire
                 return "Shelf blue", None
+            assert "CONCISE_PREFERENCE" not in msgs[0]["content"] and "CONCISE_PREFERENCE" in wire
             assert step == 20 and "Shelf blue" in wire and "catalogue-17" in wire
             return "Shelf blue, retained", None
         assert "PROJECT_ROOT_GUIDANCE" in wire and "UNRELATED_GUIDANCE" not in wire
@@ -272,11 +276,24 @@ def run_fixture(binary, tmp, researcher=None, legacy=None):
             (corpus/"local/CATALOG.md").write_text("REGIONAL_INDEX")
             (corpus/"other/CATALOG.md").write_text("OTHER_INDEX")
             subprocess.run(["git", "init", "-q"], cwd=corpus, check=True)
-            assert research("--session=catalog", "catalogue-17").stdout.strip() == "Shelf blue"
+            (corpus/"local/record").write_text("catalog-v1")
+            assert research("--session=catalog", "--role=review", "catalogue-17").stdout.strip() == "Shelf blue"
+            env["RESEARCH_TERMINAL"] = "1"
+            terminal = terminal_session(researcher,"--resume=catalog",
+                ["/role show", "/role select unknown", "/role edit instructions",
+                 "/role edit style\nCONCISE_PREFERENCE", "/quit"],tmp,env)
+            assert terminal.count("Configuration refused:") == 2 and "New preference:" in terminal
+            assert len(server.posts) == 20
+            del env["RESEARCH_TERMINAL"]
+            (corpus/"local/record").write_text("catalog-v2")
             assert research("--resume=catalog", "recall").stdout.strip() == "Shelf blue, retained"
             transcript = [json.loads(line) for line in research("--resume=catalog","--history").stdout.splitlines()]
             assert {e["sessionId"] for e in transcript} == {"catalog"}
             assert len({e["runId"] for e in transcript if e["event"] == "jekRunCompleted"}) == 2
+            decisions = [e["attributes"] for e in transcript if e["event"] == "jekContextBuilt"]
+            assert len(decisions) == 2 and all(d["roleId"] == "review" for d in decisions)
+            assert len({d["roleRevision"] for d in decisions}) == 2
+            assert all("CONCISE_PREFERENCE" not in json.dumps(d) for d in decisions)
             assert len(server.posts) == 21
             print("PASS: independent researcher executable, no interactive or model control, side-effect-free help, durable dialogue and SDK history.")
     finally:

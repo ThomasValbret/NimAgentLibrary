@@ -122,7 +122,16 @@ type
     verifierResult*: proc(agent: Agent, runId, status: string, refs: seq[string]) {.closure.}
     afterTurn*: proc(agent: Agent, runId: string, actions: seq[TurnObservation]): TurnAdvice {.closure.}
 
+  ContextContributor* = object
+    id*: string
+    collect*: proc(agent: Agent): FragmentContribution {.closure.}
+    collectRole*: proc(): RoleInstructions {.closure.} ## Host-authorized role contribution.
+    permanent*: bool ## Effect-bound sources cannot be removed independently of their guards.
+    maxContextTokens*, reservedOutputTokens*: int ## Optional tighter request envelope.
+
   Agent* = ref object
+    contributors: seq[ContextContributor]
+    roleHandler: proc(verb, key, value: string): string {.closure.}
     callNormalizer: CallNormalizer
     activePresentation: PresentationBinding
     behavior*: BehaviorBinding ## Optional policy on the existing ReAct and context paths.
@@ -170,6 +179,41 @@ proc requireModuleIdle*(agent: Agent) =
   if agent == nil or agent.session == nil or agent.journal == nil or agent.session.advancingGoal or
       agent.session.isSessionRunBusy or agent.journal.indeterminateActions.len > 0:
     raise newException(ValueError, "Module changes require an idle reconciled session")
+
+proc attachContributor*(agent: Agent, contributor: ContextContributor) =
+  agent.requireModuleIdle()
+  if contributor.id.len == 0 or not contributor.id.allCharsInSet(IdentChars + {'-', '.'}) or
+      (contributor.collect == nil) == (contributor.collectRole == nil) or min(contributor.maxContextTokens, contributor.reservedOutputTokens) < 0:
+    raise newException(ValueError, "Invalid context contributor")
+  for existing in agent.contributors:
+    if existing.collectRole != nil and contributor.collectRole != nil:
+      raise newException(ValueError, "An active role is already attached")
+    if existing.id == contributor.id: raise newException(ValueError, "Duplicate contributor: " & contributor.id)
+  agent.contributors.add(contributor)
+
+proc removeContributor*(agent: Agent, id: string) =
+  agent.requireModuleIdle()
+  for i, source in agent.contributors:
+    if source.id == id:
+      if source.permanent: raise newException(ValueError, "Contributor is bound to a host policy")
+      agent.contributors.delete(i)
+      return
+  raise newException(ValueError, "Unknown contributor: " & id)
+
+proc hasContributors*(agent: Agent): bool = agent.contributors.len > 0
+
+proc collectContributions*(agent: Agent, request: var DecisionContextRequest) =
+  for source in agent.contributors:
+    if source.collectRole != nil:
+      request.role = source.collectRole()
+      continue
+    let batch = source.collect(agent)
+    if batch.maxTokens < 0: raise newException(ValueError, "Negative contributor ceiling")
+    request.contributions.add((source.id, batch))
+    if source.maxContextTokens > 0:
+      request.maxContextTokens = if request.maxContextTokens > 0: min(request.maxContextTokens, source.maxContextTokens)
+                                 else: source.maxContextTokens
+    request.reservedOutputTokens = max(request.reservedOutputTokens, source.reservedOutputTokens)
 
 proc normalizeArguments*(agent: Agent): CallNormalizer = agent.callNormalizer
 proc presentation*(agent: Agent): PresentationBinding = agent.activePresentation
@@ -450,6 +494,30 @@ proc allowsControl*(agent: Agent, channel: ControlMode): bool =
 proc requireControl*(agent: Agent, channel: ControlMode) =
   if not agent.allowsControl(channel):
     raise newException(ValueError, "Control channel is disabled: " & $channel)
+
+proc roleControls*(agent: Agent): RoleControls =
+  if agent.control.isSome: agent.control.get.roles else: RoleControls()
+
+proc attachRoleControl*(agent: Agent, source: ContextContributor,
+                        handler: proc(verb, key, value: string): string {.closure.}) =
+  if handler == nil or source.collectRole == nil or not source.permanent:
+    raise newException(ValueError, "Expected a host-owned role binding")
+  agent.attachContributor(source)
+  agent.roleHandler = handler
+
+proc controlRole*(agent: Agent, verb: string, key = "", value = "", channel = cmEmbedded): string =
+  agent.requireControl(channel)
+  let rules = agent.roleControls
+  let permitted = case verb
+    of "list", "show": rules.inspect
+    of "select": key in rules.selectable or (key == "custom" and rules.allowCustom)
+    of "edit": key in rules.editableFields
+    of "create": rules.allowCustom
+    else: false
+  if not permitted or agent.roleHandler == nil:
+    raise newException(ValueError, "Role control denied by host")
+  if verb notin ["list", "show"]: agent.requireModuleIdle()
+  agent.roleHandler(verb, key, value)
 
 proc allowsGoalControl*(agent: Agent): bool =
   not agent.hasControlPolicy or agent.control.get.allowGoals

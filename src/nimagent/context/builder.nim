@@ -21,6 +21,7 @@ const
 
 type
   ManifestFragmentRef* = object
+    contributorId*: string
     fragmentId*: string
     sourceUri*: string
     revision*: string
@@ -35,6 +36,7 @@ type
     isContradiction*: bool
 
   ManifestOmissionRef* = object
+    contributorId*: string
     fragmentId*: string
     sourceUri*: string
     revision*: string
@@ -43,6 +45,7 @@ type
     estimatedTokens*: int
 
   ContextManifest* = object
+    roleId*, roleRevision*: string
     manifestId*: string
     sessionId*: string
     runId*: string
@@ -94,6 +97,7 @@ proc manifestToJson*(m: ContextManifest): JsonNode =
   var incArr = newJArray()
   for f in m.includedFragments:
     incArr.add(%*{
+      "contributorId": f.contributorId,
       "fragmentId": f.fragmentId,
       "sourceUri": f.sourceUri,
       "revision": f.revision,
@@ -110,6 +114,7 @@ proc manifestToJson*(m: ContextManifest): JsonNode =
   var omArr = newJArray()
   for o in m.omittedFragments:
     omArr.add(%*{
+      "contributorId": o.contributorId,
       "fragmentId": o.fragmentId,
       "sourceUri": o.sourceUri,
       "revision": o.revision,
@@ -123,6 +128,7 @@ proc manifestToJson*(m: ContextManifest): JsonNode =
     "runId": m.runId,
     "step": m.step,
     "model": m.model,
+    "roleId": m.roleId, "roleRevision": m.roleRevision,
     "decisionId": m.decisionId,
     "decisionPurpose": m.decisionPurpose,
     "decisionMode": m.decisionMode,
@@ -168,6 +174,7 @@ proc manifestFromJson*(node: JsonNode): ContextManifest =
     for f in node["includedFragments"]:
       if f.kind == JObject:
         incList.add(ManifestFragmentRef(
+          contributorId: f{"contributorId"}.getStr(),
           fragmentId: f{"fragmentId"}.getStr(""),
           sourceUri: f{"sourceUri"}.getStr(""),
           revision: f{"revision"}.getStr(""),
@@ -186,6 +193,7 @@ proc manifestFromJson*(node: JsonNode): ContextManifest =
     for o in node["omittedFragments"]:
       if o.kind == JObject:
         omList.add(ManifestOmissionRef(
+          contributorId: o{"contributorId"}.getStr(),
           fragmentId: o{"fragmentId"}.getStr(""),
           sourceUri: o{"sourceUri"}.getStr(""),
           revision: o{"revision"}.getStr(""),
@@ -217,6 +225,7 @@ proc manifestFromJson*(node: JsonNode): ContextManifest =
     runId: node{"runId"}.getStr(""),
     step: node{"step"}.getInt(0),
     model: node{"model"}.getStr(""),
+    roleId: node{"roleId"}.getStr(), roleRevision: node{"roleRevision"}.getStr(),
     decisionId: node{"decisionId"}.getStr(""),
     decisionPurpose: node{"decisionPurpose"}.getStr(""),
     decisionMode: node{"decisionMode"}.getStr(""),
