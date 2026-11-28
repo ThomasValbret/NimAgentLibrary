@@ -45,6 +45,9 @@ type
     estimatedTokens*: int
 
   ContextManifest* = object
+    stablePrefixBytes*:int
+    stablePrefixSha256*, toolSchemaSha256*:string
+    preparations*:JsonNode
     roleId*, roleRevision*: string
     manifestId*: string
     sessionId*: string
@@ -128,6 +131,8 @@ proc manifestToJson*(m: ContextManifest): JsonNode =
     "runId": m.runId,
     "step": m.step,
     "model": m.model,
+    "stablePrefixBytes":m.stablePrefixBytes,"stablePrefixSha256":m.stablePrefixSha256,
+    "toolSchemaSha256":m.toolSchemaSha256,"preparations":(if m.preparations == nil: newJNull() else: m.preparations),
     "roleId": m.roleId, "roleRevision": m.roleRevision,
     "decisionId": m.decisionId,
     "decisionPurpose": m.decisionPurpose,
@@ -225,6 +230,8 @@ proc manifestFromJson*(node: JsonNode): ContextManifest =
     runId: node{"runId"}.getStr(""),
     step: node{"step"}.getInt(0),
     model: node{"model"}.getStr(""),
+    stablePrefixBytes:node{"stablePrefixBytes"}.getInt,stablePrefixSha256:node{"stablePrefixSha256"}.getStr,
+    toolSchemaSha256:node{"toolSchemaSha256"}.getStr,preparations:node{"preparations"},
     roleId: node{"roleId"}.getStr(), roleRevision: node{"roleRevision"}.getStr(),
     decisionId: node{"decisionId"}.getStr(""),
     decisionPurpose: node{"decisionPurpose"}.getStr(""),

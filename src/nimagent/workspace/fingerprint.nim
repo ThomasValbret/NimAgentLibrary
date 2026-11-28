@@ -36,6 +36,7 @@ type
     stdoutBytes*: int64
     stderrBytes*: int64
     outputLimitExceeded*: bool
+    cancelled*, groupUnconfirmed*:bool
     timedOut*: bool
     launchFailed*: bool
     launchError*: string
@@ -110,7 +111,8 @@ proc runSubprocessArgv*(
   timeoutMs: int = 30_000,
   sandbox: SubprocessSandboxOptions = SubprocessSandboxOptions(),
   separateOutput: bool = false,
-  maxOutputBytes: int = 0
+  maxOutputBytes: int = 0,
+  stopRequested: proc():bool {.closure.} = nil
 ): SubprocessRunResult =
   ## Launches `executable` directly with `args` (NEVER via `/bin/sh`) inside its own
   ## dedicated POSIX process group (`setpgid(0, 0)`), feeds `stdinData` without deadlock,
@@ -412,7 +414,7 @@ proc runSubprocessArgv*(
         discard posix.close(inFd)
         inClosed = true
 
-    var timedOut = false
+    var timedOut, cancelled = false
     var leaderReaped = false
     var rawStatus: cint = 0
 
@@ -420,6 +422,10 @@ proc runSubprocessArgv*(
       pumpStdin()
       drainAvailable()
       if outputLimitExceeded: break
+      if stopRequested != nil:
+        try: cancelled = stopRequested()
+        except CatchableError: cancelled = true
+        if cancelled: break
 
       while true:
         let wpid = waitpid(childPid, rawStatus, WNOHANG)
@@ -444,7 +450,7 @@ proc runSubprocessArgv*(
       discard posix.close(inFd)
       inClosed = true
 
-    if timedOut or outputLimitExceeded:
+    if timedOut or outputLimitExceeded or cancelled:
       discard posix.kill(-childPid, SIGTERM)
       for _ in 0 ..< 5:
         drainAvailable()
@@ -474,7 +480,7 @@ proc runSubprocessArgv*(
     if separateOutput: discard posix.close(stderrPipe[0])
 
     let finalCode =
-      if timedOut or outputLimitExceeded:
+      if timedOut or outputLimitExceeded or cancelled:
         -1
       elif WIFEXITED(rawStatus):
         int(WEXITSTATUS(rawStatus))
@@ -491,13 +497,13 @@ proc runSubprocessArgv*(
       stdoutBytes: stdoutBytes,
       stderrBytes: stderrBytes,
       outputLimitExceeded: outputLimitExceeded,
-      timedOut: timedOut,
+      timedOut: timedOut, cancelled:cancelled,groupUnconfirmed:hasLiveProcessInGroup(childPid),
       launchFailed: false,
       durationMs: elapsedMillis(startMono),
       sandboxLimitsApplied: sandbox.enforceSandboxLimits
     )
   else:
-    if separateOutput or maxOutputBytes > 0:
+    if separateOutput or maxOutputBytes > 0 or stopRequested != nil:
       return SubprocessRunResult(exitCode: -1, launchFailed: true,
         launchError: "Separated or bounded subprocess capture requires POSIX.", durationMs: elapsedMillis(startMono))
     var opts: set[ProcessOption] = {poStdErrToStdOut}
@@ -555,7 +561,7 @@ proc runGit*(
   gitArgs: openArray[string],
   stdinData: string = "",
   timeoutMs: int = 20_000,
-  separateOutput = false, maxOutputBytes = 0
+  separateOutput = false, maxOutputBytes = 0, localOnly = false
 ): SubprocessRunResult =
   var fullArgs = @["-C", repoOrWorktree]
   for a in gitArgs:
@@ -565,6 +571,10 @@ proc runGit*(
     let v = getEnv(k)
     if v.len > 0:
       env[k] = v
+  if localOnly:
+    env["GIT_ALLOW_PROTOCOL"] = ""
+    env["GIT_NO_LAZY_FETCH"] = "1"
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
   env["GIT_TERMINAL_PROMPT"] = "0"
   env["LC_ALL"] = "C"
   runSubprocessArgv(

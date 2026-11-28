@@ -78,6 +78,7 @@ task test, "Run all unit and integration tests":
     "test_context_selection_deep",
     "test_context_selection_api",
     "test_context_roles",
+    "test_declared_controls",
     "test_repair_stop_report",
     "test_capture_scrub",
     "test_context_selection_lab",
@@ -92,6 +93,7 @@ task test, "Run all unit and integration tests":
 
   when defined(linux):
     exec "nim c -d:ssl --path:src -o:build/tests/test_project_coder_tools -r tests/test_project_coder_tools.nim"
+    exec "nim c -d:ssl --path:src -o:build/tests/test_local_authority -r tests/test_local_authority.nim"
 
 task examples, "Compile all example binaries":
   mkDir "build/examples"

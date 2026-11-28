@@ -59,6 +59,26 @@ when defined(linux):
       discard close(fd)
       raise
 
+  proc makeProjectDirectory*(root, rel:string, allowHidden=false) =
+    var changed = false
+    let parent = directory(root,rel,false,changed,allowHidden)
+    defer: discard close(parent)
+    if mkdirat(parent,rel.extractFilename.cstring,0o755) != 0:
+      if errno == EEXIST: refuse("destination_occupied","Directory entry already exists")
+      raiseOSError(osLastError())
+    if fsync(parent) != 0: raise newException(ToolOutcomeUnknownError,"Reconcile created directory")
+
+  proc listProjectDirectory*(root, rel:string, limit:int, allowHidden=false):seq[string] =
+    var changed = false
+    let fd = directory(root, if rel.len == 0: "leaf" else: rel / "leaf",false,changed,allowHidden)
+    defer: discard close(fd)
+    for kind, name in walkDir("/proc/self/fd/" & $fd, relative=true, checkDir=true):
+      if kind notin {pcFile,pcDir}: continue
+      try: checkProjectPath(name,allowHidden)
+      except ProjectFileError: continue
+      if result.len >= limit: refuse("entry_limit","Directory exceeds listing limit")
+      result.add(name)
+
   proc projectText*(root, rel: string, limit: int, allowHidden = false): string =
     var changed = false
     let parent = directory(root, rel, false, changed, allowHidden)
@@ -87,10 +107,10 @@ when defined(linux):
     if '\0' in result or validateUtf8(result) >= 0: refuse("not_text", "Expected UTF-8 text")
 
   proc changeProjectFile*(root, rel, target, content, original: string,
-                          create, move: bool, limit: int, allowHidden = false) =
+                          create, move: bool, limit: int, allowHidden = false, createParents = true) =
     var changed = false
     try:
-      let source = directory(root, rel, create, changed, allowHidden)
+      let source = directory(root, rel, create and createParents, changed, allowHidden)
       defer: discard close(source)
       let leaf = rel.extractFilename
       if create:
@@ -134,6 +154,10 @@ when defined(linux):
       if changed: raise newException(ToolOutcomeUnknownError, "Reconcile file operation: " & err.msg)
       raise
 else:
+  proc makeProjectDirectory*(root, rel:string, allowHidden=false) =
+    refuse("unsupported","Directory creation requires Linux")
+  proc listProjectDirectory*(root, rel:string, limit:int, allowHidden=false):seq[string] =
+    refuse("unsupported","Directory listing requires Linux")
   proc projectText*(root, rel: string, limit: int, allowHidden = false): string = refuse("unsupported", "Project files require Linux")
-  proc changeProjectFile*(root, rel, target, content, original: string, create, move: bool, limit: int, allowHidden = false) =
+  proc changeProjectFile*(root, rel, target, content, original: string, create, move: bool, limit: int, allowHidden = false, createParents = true) =
     refuse("unsupported", "Project files require Linux")
