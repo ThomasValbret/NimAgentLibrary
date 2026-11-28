@@ -166,7 +166,8 @@ proc buildContext*(
     result.add(viewMsgs)
 
 proc saveToDisk*(mem: MemoryHistory, filepath: string) =
-  ## Persists the session's retained history, summaries, and working memory to a JSON snapshot file.
+  ## Exports the session ID, system prompt, window size, projected messages and summaries.
+  ## Recover working facts, artifacts and budget records from durable session storage.
   if mem == nil or mem.session == nil:
     return
 
@@ -198,7 +199,7 @@ proc saveToDisk*(mem: MemoryHistory, filepath: string) =
   writeFile(filepath, data.pretty())
 
 proc loadHistoryFromDisk*(filepath: string): MemoryHistory =
-  ## Restores a `Session` + `MemoryHistory` facade from a JSON snapshot file.
+  ## Builds a fresh history from the conversation export. An absent file gives an empty history.
   if not fileExists(filepath):
     return newMemoryHistory()
   let data = parseFile(filepath)

@@ -2,14 +2,14 @@
 
 ## First steps with explicit construction
 
-Build three small native programs from an installed copy of NimAgent. This walkthrough uses the consolidated [pilot revision](https://github.com/ThomasValbret/NimAgentLibrary/commit/4ff0a71e4633d27416b20896d2c0bfd41fa7dd57). You need an authorized checkout of that revision, Linux x86-64, Bash, Nim 2.4.0 with Nimble, a C compiler, Python 3 and `readelf` (binutils). The examples use a loopback HTTP fixture and need no model account or key. Pilot participants can record their experience on the [worksheet](sdk_pilot.md).
+Build three small native programs from an installed copy of NimAgent. Use the checkout or extracted source archive containing this guide. You need Linux x86-64, Bash, Nim 2.4.0 with Nimble, a C compiler, Python 3 and `readelf` (binutils). The examples use a loopback HTTP fixture and need no model account or key. Pilot participants can record their experience on the [worksheet](sdk_pilot.md).
 
-Start in the checkout, in a Bash shell. Keep the same shell for the following steps.
+Start in the SDK source directory, in a Bash shell. Keep the same shell for the following steps.
 
 ```bash
 set -e
-SDK=$(git rev-parse --show-toplevel)
-test "$(git -C "$SDK" rev-parse HEAD)" = 4ff0a71e4633d27416b20896d2c0bfd41fa7dd57
+SDK=$(pwd -P)
+test -f "$SDK/nimagent.nimble"
 nim --version
 nimble --version
 PILOT=$(mktemp -d)
@@ -58,7 +58,7 @@ build_example atlas offline
 **Verify the tool exchange.** Run the supplied fixture once per fresh pilot directory. It uses the three binaries you just built. For Metronome it requests `seconds(3)` over loopback and checks that the SDK sends back the tool result `180` in the second POST. It also checks the bounded preference, model lock, role and manifest, and confirms the compiler imported the installed package. The final line starts with `PASS three external consumers`.
 
 ```bash
-python3 "$SDK/tests/explicit_consumers.py" "$PILOT" "$SDK"
+python3 "$SDK/tests/explicit_consumers.py" "$PILOT" "$SDK" --first-steps
 ```
 
 ## Compose tools, roles, context and controls
@@ -66,6 +66,8 @@ python3 "$SDK/tests/explicit_consumers.py" "$PILOT" "$SDK"
 `buildAgent` is a convenience facade. Its strict registry requires explicit tool permissions by default. `requireExplicitPermissions: false` opts into legacy metadata. Native code remains the tool author's responsibility. The direct constructors `newAgent` and `newOfflineAgent` support injection of an existing tool registry, session or journal. Historical defaults include Ollama in profiles that incorporate it. Choose the provider or offline mode explicitly for a new program.
 
 Use `AgentOptions.storage` for recovery from a selected backend, or pass an existing `session`. Use `memory` for a supplied history, `hooks` for callbacks and `contributors` for the context assembler. Attach optional roles with `attachRoles`. [Memory contract](editable_memory.md)
+
+For a portable conversation export, `MemoryHistory.saveToDisk` writes projected messages, the system prompt and summaries. `loadHistoryFromDisk` reconstructs a history from this JSON, including existing exports. To recover working facts and committed limits across processes, open the same durable session storage with the same session ID. The conversation export omits those records.
 
 ## Controlled execution and advanced modules
 
