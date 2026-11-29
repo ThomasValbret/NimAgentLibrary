@@ -48,9 +48,9 @@ proc workspaceAgent(provider: LLMProvider, session: Session, root: string,
     targets: registry.guidanceTargets()))
 
 proc main(): int =
-  let endpoint = getEnv("WORKSPACE_TEST_ENDPOINT")
-  if not endpoint.startsWith("http://127.0.0.1:"):
-    raise newException(ValueError, "Expected the local fixture endpoint")
+  let port = parseInt(getEnv("WORKSPACE_TEST_PORT"))
+  if port notin 1..65535: raise newException(ValueError, "Invalid fixture port")
+  let endpoint = "http://127.0.0.1:" & $port & "/v1"
   let choices = getEnv("WORKSPACE_TEST_MODELS", "fixture").split(',')
   let provider = newOpenAIProvider(model="fixture", apiKey="fixture", baseUrl=endpoint,
     lockProvider=true, lockModel=choices.len == 1)

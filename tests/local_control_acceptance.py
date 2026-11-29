@@ -112,7 +112,7 @@ def exercise(bins, tmp):
     thread = threading.Thread(target=server.serve_forever,daemon=True)
     thread.start()
     env = dict(os.environ, TERM="dumb", WORKSPACE_TEST_HOME=str(state), WORKSPACE_TEST_ROOT=str(root),
-               WORKSPACE_TEST_ENDPOINT=f"http://127.0.0.1:{server.server_port}/v1",
+               WORKSPACE_TEST_PORT=str(server.server_port),
                OPENAI_API_KEY="local-fixture", WORKSPACE_TEST_SHELL="confirm", WORKSPACE_TEST_POSTS="8",
                WORKSPACE_TEST_ROLE_CONTROL="editable", WORKSPACE_TEST_EXTRA_ROOT=str(extra),
                RESEARCH_ENDPOINT=f"http://127.0.0.1:{server.server_port}/v1",

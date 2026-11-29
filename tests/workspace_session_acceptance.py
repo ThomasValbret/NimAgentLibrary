@@ -172,7 +172,7 @@ def run_fixture(binary, tmp, researcher=None):
     thread = threading.Thread(target=server.serve_forever)
     thread.start()
     env = {**os.environ, "WORKSPACE_TEST_ROOT": str(root), "WORKSPACE_TEST_HOME": str(tmp/"state"),
-           "WORKSPACE_TEST_ENDPOINT": f"http://127.0.0.1:{server.server_port}/v1",
+           "WORKSPACE_TEST_PORT": str(server.server_port),
            "WORKSPACE_TEST_MODELS": "fixture", "OPENAI_API_KEY": "offline",
            "WORKSPACE_TEST_POSTS": "9", "WORKSPACE_TEST_SHELL": "confirm"}
     def invoke(*args, answers=b"", code=0, exe=binary):
@@ -243,7 +243,7 @@ def run_fixture(binary, tmp, researcher=None):
         if researcher:
             directory = tmp/"research-state"
             corpus = tmp/"corpus"
-            env.update(RESEARCH_ENDPOINT=env["WORKSPACE_TEST_ENDPOINT"], RESEARCH_SESSIONS=str(directory),
+            env.update(RESEARCH_ENDPOINT=f"http://127.0.0.1:{server.server_port}/v1", RESEARCH_SESSIONS=str(directory),
                        RESEARCH_CORPUS=str(corpus))
             def research(*args, code=0):
                 p = subprocess.run([researcher, *args], cwd=tmp, env=env, text=True, capture_output=True, timeout=15)

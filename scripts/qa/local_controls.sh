@@ -45,6 +45,8 @@ print(json.dumps(info,indent=2))
 (out/'package.json').write_text(json.dumps(info,indent=2)+'\n')
 PY
 cd "$repo"
+# These consumers create their own Git fixtures independent of runner-level filters.
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 python3 tests/local_control_acceptance.py "$out/bin/fixed" "$out/bin/researcher" "$out/bin/workspace_host" | tee "$out/local.log"
 python3 tests/workspace_session_acceptance.py "$out/bin/workspace_host" --researcher "$out/bin/researcher" | tee "$out/compatibility.log"
 (cd "$out" && sha256sum *.log package.json > logs.sha256)
