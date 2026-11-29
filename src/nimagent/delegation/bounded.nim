@@ -212,6 +212,10 @@ proc newDelegator*(parent: Agent, maxToolCalls: int): Delegator =
   parent.toolCallBudget.persist(parent.toolCallBudget.toJson())
   Delegator(parent: parent)
 
+proc parentAgent*(controller: Delegator): Agent =
+  if controller == nil: raise newException(ValueError, "Delegator is required")
+  controller.parent
+
 proc resumeDelegation*(controller: Delegator, id: string): DelegationHandle =
   ## Reopens journal outcomes, NEVER relaunches a child or reclaims a reservation.
   if controller == nil: raise newException(ValueError, "Delegator is required")
@@ -265,7 +269,7 @@ proc runChild(h: DelegationHandle, index: int, prompt: string, opts: GenerationO
 
 proc watchDeadline(h: DelegationHandle, index: int, deadline: MonoTime): Future[void] {.async.} =
   while not h.futures[index].finished:
-    if getMonoTime() >= deadline:
+    if h.tokens[index].cancellationRequested() or getMonoTime() >= deadline:
       requestCancellation(h.tokens[index])
       h.state.children[index].control = dcCancellationRequested
       h.persist()
@@ -325,7 +329,8 @@ proc makeChild(h: DelegationHandle, index: int, spec: DelegationChildSpec): Agen
     return await confirmation(parent, name, args, reason)
   child.config.contextBudget.toolProjection.autoArtifactRead = false
   child.mandateRequired = true
-  let token = newRunCancellation()
+  let parentCancellation = parent.runCancellation
+  let token = newRunCancellation(proc(): bool = parentCancellation.cancellationRequested())
   child.runCancellation = token
   if spec.maxToolCalls > 0: child.toolCallBudget = newProviderSendRegistry(spec.maxToolCalls)
   let allowed = @(spec.toolNames)
@@ -335,6 +340,8 @@ proc makeChild(h: DelegationHandle, index: int, spec: DelegationChildSpec): Agen
     var tool = parent.tools.getTool(name)
     if tool.schema != nil: tool.schema = tool.schema.copy()
     child.tools.register(tool)
+    if parent.security and parent.tools.security:
+      child.tools.setToolSecurity(name, parent.getToolSecurity(name))
   child.mandateCheck = proc(active: Agent, name: string, args: JsonNode): MandateCheckResult =
     if name notin allowed:
       return denyMandate(msTool, "delegation_tool_denied", name, "Tool is outside the delegated allowlist")
@@ -357,6 +364,7 @@ proc startDelegation*(controller: Delegator, id: string,
   if children.len < 1 or children.len > 2:
     raise newException(ValueError, "One delegation accepts one or two children")
   let parent = controller.parent
+  parent.runCancellation.raiseIfCancelled()
   parent.ensureProviderSendRegistry()
   if parent.mandateRequired and (not parent.security or parent.mandateCheck == nil):
     raise newException(ValueError, "Parent mandate enforcement must remain active before delegation")

@@ -47,7 +47,7 @@ def main():
     parser.add_argument('--revision', default='HEAD')
     parser.add_argument('--report', type=Path, default=ROOT / 'build/Q/wave2-evidence.json')
     parser.add_argument('--interop-server', type=Path, help='Explicit installed independent server-filesystem JS; never installs npm automatically')
-    parser.add_argument('--only', choices=['quickstart', 'runtime', 'memory-only', 'memory', 'memory-author', 'mcp', 'mcp-author', 'delegation', 'delegation-author', 'composed'])
+    parser.add_argument('--only', choices=['quickstart', 'runtime', 'memory-only', 'memory', 'memory-author', 'mcp', 'mcp-author', 'delegation', 'delegation-author', 'delegation-subagent', 'composed'])
     args = parser.parse_args()
     source_repo = args.source_repo.resolve()
     env = os.environ.copy()
@@ -74,7 +74,9 @@ def main():
         with tarfile.open(fileobj=io.BytesIO(archive)) as stream:
             stream.extractall(install_source, filter='data')
         nimble = temporary / 'packages'
-        run(['nimble', f'--nimbleDir:{nimble}', '-y', 'install'], install_source, env)
+        nimble.mkdir()
+        (nimble / 'packages_official.json').write_text('[]\n')
+        run(['nimble', '--offline', '--useSystemNim', f'--nimbleDir:{nimble}', '-y', 'install'], install_source, env)
         installed = next((nimble / 'pkgs2').glob('nimagent-*/nimagent.nim')).parent
         retired = temporary / 'install-source-retired'
         install_source.rename(retired)
@@ -115,11 +117,12 @@ def main():
                                       ('mcp-author', 'mcp_author.nim', '[OK]'),
                                       ('delegation-author', 'delegation_author.nim', '[OK]'),
                                       ('delegation', 'delegation_contracts.nim', 'PASS delegation contracts'),
+                                      ('delegation-subagent', 'subagent.nim', 'PASS subagent constructor'),
                                       ('composed', 'composed.nim', 'PASS composed wave2')]:
             if (consumer / program).exists():
                 programs.append((name, program, marker))
         if not args.only:
-            assert len(programs) == 10, 'Complete wave2 acceptance requires every committed extension and composition consumer'
+            assert len(programs) == 11, 'Complete wave2 acceptance requires every committed extension and composition consumer'
         if args.only:
             programs = [item for item in programs if item[0] == args.only]
             assert programs, 'Requested consumer not committed in tested snapshot'

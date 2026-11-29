@@ -11,7 +11,7 @@ introduced. Memory editing and MCP are independent capabilities.
 `newDelegator(parent, maxToolCalls)` requires finite positive parent
 `maxProviderSends` and `maxProviderPosts`, plus a finite parent tool ceiling.
 `startDelegation(controller, stableId, specs)` validates all specifications before
-launch. A child has an explicit provider, question, scoped `DecisionContextRequest`,
+launch. A low-level child specification has an explicit provider, question, scoped `DecisionContextRequest`,
 tool names and optional narrower `toolCheck`. No parent entries, facts or system
 prompt are copied. The supplied `conversation` is cleared. The ordinary F2
 assembler prepares each child inference and records its manifest. Store references
@@ -87,3 +87,14 @@ terminal record becomes `dcIndeterminate` with
 `delegation_reconciliation_required`. Starting again with the same id is refused,
 even with a different prompt. Reconciliation is an explicit host action outside
 this initial API; fresh work requires a new stable id and fresh reserved quota.
+
+## Host communication
+
+`newSubagent` binds a reusable configuration to a parent session. The stable
+assignment key includes the subagent name and caller request ID. The host fixes
+model selection, scopes, tool allowlist and quotas. Only the question and ID
+are parameters of an installed model tool. The tool uses ordinary dispatch and
+is marked network-capable because the selected provider can send requests.
+Reading the private outcome is a separate host API operation. A prefix that
+fits the byte limit may still represent a partial model result; consumers must
+inspect both the run status and the truncation flag.

@@ -4,6 +4,46 @@ Use `import nimagent` and the optional `import nimagent/delegation`.
 The common first-agent import does not load this extension. There is no additional
 Nim package, process service, MCP server or vector database dependency.
 
+## Let a host consult a subagent
+
+```nim
+let controller = newDelegator(parent, maxToolCalls = 6)
+let evidence = store.contextRequest("", 3072, 256, allowedScopes = @["project:notes"])
+let reader = controller.newSubagent("consultNotes", evidence, replyBytes = 512)
+reader.installTool("Answer a focused question about the project notes.")
+```
+
+The ordinary ReAct host can now call `consultNotes` with a unique `requestId` and a
+`question`. A headless Nim caller can instead use `await reader.ask("retention-1",
+"How long are backups kept?")`. An empty lexical query uses the assignment question
+to select evidence within the configured scopes.
+
+The default constructor uses the current parent provider at assignment time and reserves
+one inference and one POST. To choose another model on that provider, pass
+`model = "model-id"` to the constructor. The adapter must support `copyWithModel`.
+To choose another endpoint, pass a configured `provider = secondary`. The parent
+keeps its own selection. The standard child has zero tools. The overload taking
+an ordinary `DelegationChildSpec` supports explicit local read tools, their limits,
+and fixed host guidance in `spec.prompt`.
+
+The caller receives the child status, stop state, code, UTF-8 reply prefix,
+original byte count and truncation flag. `replyBytes` bounds the text within
+the tool's JSON envelope. The host tool accepts up to 4096 UTF-8 bytes per
+question. The child sees the supplied question, scoped evidence and its own
+history. The parent model receives the compact reply. Each assignment gets
+a fresh child session. To inspect the full result, trusted host code uses
+`reader.resume("retention-1").snapshot()`. With file-backed sessions this
+also works after reopening the host. Reusing the request ID to start work
+again is rejected before a second model call.
+
+For an asynchronous host use `reader.start(id, question)`. It returns the
+ordinary handle for observation, cancellation and confirmed drain. A parent
+cancellation also reaches the child. For model-initiated assignments the
+ordinary tool dispatch writes the receipt. Direct API callers choose where
+to use the return value. The module works without a CLI.
+
+## Launch a bounded batch
+
 The [short runnable fixture](../examples/example_bounded_delegation.nim) projects
 two separate document scopes into two independent child sessions. The usual shape
 with a configured budget-aware provider is:

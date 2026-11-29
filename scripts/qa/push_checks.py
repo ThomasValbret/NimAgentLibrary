@@ -49,6 +49,9 @@ def commands(paths):
         yield nim("tests/consumers/runtime_composition/session_hooks.nim", "session-hooks", ["-d:withCli"])
     if domains & {"core", "tools", "runtime"} or any("metatools" in p.parts for p in paths):
         yield nim("tests/consumers/metatools/review_edit.nim", "review-edit")
+    if "delegation" in domains or any(p.name == "subagent.nim" for p in paths):
+        yield nim("tests/consumers/wave2/subagent.nim", "subagent", ["-d:nimagentProfile=offline"])
+        yield nim("tests/consumers/wave2/delegation_contracts.nim", "delegation-contracts", ["-d:ssl"])
     if domains & {"discovery", "workspace"} or any("discovery" in p.parts for p in paths):
         yield nim("tests/consumers/discovery/scoped_search.nim", "discovery")
     if domains & {"discovery", "retrieval", "memory", "context"} or any("retrieval" in p.parts for p in paths):
