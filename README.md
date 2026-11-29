@@ -15,7 +15,7 @@ Development package **0.2.0**, obtained from identified sources and installed
 locally. Repository access is required; installation by name in the public
 Nimble index has not been established. No release is published by this work.
 
-Choose modules for your own executable. [Composition guide](docs/agent_composition.md) · [Worked example using revision-checked editing and durable sessions](applications/nimcoder/README.md)
+Choose modules for your own executable. [Composition guide](docs/agent_composition.md)
 
 ## Install from sources
 

@@ -17,7 +17,7 @@ import threading
 import time
 from http.server import ThreadingHTTPServer
 
-from coder_acceptance import Conversation
+from workspace_session_acceptance import Conversation
 
 
 class Console:
@@ -111,10 +111,10 @@ def exercise(bins, tmp):
     server.next_reply = reply
     thread = threading.Thread(target=server.serve_forever,daemon=True)
     thread.start()
-    env = dict(os.environ, TERM="dumb", NIMCODER_HOME=str(state), NIMCODER_ROOT=str(root),
-               NIMCODER_ENDPOINT=f"http://127.0.0.1:{server.server_port}/v1",
-               OPENAI_API_KEY="local-fixture", NIMCODER_SHELL="confirm", NIMCODER_POSTS="8",
-               NIMCODER_ROLE_CONTROL="editable", NIMCODER_EXTRA_ROOT=str(extra),
+    env = dict(os.environ, TERM="dumb", WORKSPACE_TEST_HOME=str(state), WORKSPACE_TEST_ROOT=str(root),
+               WORKSPACE_TEST_ENDPOINT=f"http://127.0.0.1:{server.server_port}/v1",
+               OPENAI_API_KEY="local-fixture", WORKSPACE_TEST_SHELL="confirm", WORKSPACE_TEST_POSTS="8",
+               WORKSPACE_TEST_ROLE_CONTROL="editable", WORKSPACE_TEST_EXTRA_ROOT=str(extra),
                RESEARCH_ENDPOINT=f"http://127.0.0.1:{server.server_port}/v1",
                RESEARCH_SESSIONS=str(tmp/"research"), RESEARCH_CORPUS=str(root))
     def run(binary, *args, code=0, changes=None):
@@ -122,12 +122,12 @@ def exercise(bins, tmp):
                            capture_output=True,timeout=10)
         assert p.returncode == code,(args,p.stdout,p.stderr)
         return (p.stdout if code == 0 else p.stderr).strip()
-    minimal, doc, coder = bins
+    minimal, doc, workspace = bins
     try:
-        minimal_help, doc_help, coder_help = [run(b,"--help") for b in bins]
+        minimal_help, doc_help, workspace_help = [run(b,"--help") for b in bins]
         assert "--identity" in minimal_help and all(x not in minimal_help for x in ("--git-", "--shell", "--role=", "--record-lines"))
         assert "--record-lines" in doc_help and "--role=" in doc_help and "--git-" not in doc_help and "--shell" not in doc_help
-        assert "--git-status" in coder_help and "--shell" in coder_help and "--workspace-approve" in coder_help
+        assert "--git-status" in workspace_help and "--shell" in workspace_help and "--workspace-approve" in workspace_help
         run(minimal, "--git-status",code=64)
         run(doc,"--shell=id",code=64)
         run(doc,"--record-lines=41",code=64)
@@ -135,9 +135,9 @@ def exercise(bins, tmp):
         assert run(doc,"--session=reader","--record-lines=2") == "2"
         assert run(doc,"--resume=reader","--show-record-lines") == "2"
         assert run(minimal,"--identity",changes={"READER_STATE":str(tmp/"fixed")}) == "reader"
-        run(coder,"--session=local","--session-info")
+        run(workspace,"--session=local","--session-info")
         assert not server.posts
-        term = Console(coder,root,env,["--resume=local","-i","--stream"])
+        term = Console(workspace,root,env,["--resume=local","-i","--stream"])
         try:
             assert '"head":"' + git("rev-parse","HEAD") in term.command("/git-status")
             assert '"exitCode":1' in term.command("/shell cc -fsyntax-only src/main.c",True)
@@ -186,7 +186,7 @@ def exercise(bins, tmp):
         finally:
             pause.set()
             term.close()
-        edited = Console(coder,root,env | {"TERM":"xterm"},["--resume=local","-i"])
+        edited = Console(workspace,root,env | {"TERM":"xterm"},["--resume=local","-i"])
         try:
             for keys in ("/git-statuX\x7fs", "\x1b[A"):
                 os.write(edited.master,(keys+"\r").encode())
@@ -198,12 +198,12 @@ def exercise(bins, tmp):
             finally:
                 if edited.process.poll() is None: edited.process.kill(); edited.process.wait()
                 os.close(edited.master)
-        assert "dependency witness" in run(coder,"--resume=local","--read-scoped="+json.dumps({"path":str(extra/"note")}))
-        assert "Operation outside approved scope" in run(coder,"--resume=local","--mkdir="+json.dumps({"path":str(extra/"revoked")}),changes={"NIMCODER_EXTRA_ROOT":""},code=64)
+        assert "dependency witness" in run(workspace,"--resume=local","--read-scoped="+json.dumps({"path":str(extra/"note")}))
+        assert "Operation outside approved scope" in run(workspace,"--resume=local","--mkdir="+json.dumps({"path":str(extra/"revoked")}),changes={"WORKSPACE_TEST_EXTRA_ROOT":""},code=64)
         assert not (extra/"revoked").exists()
-        data = json.loads(run(coder,"--resume=local","--session-info"))
+        data = json.loads(run(workspace,"--resume=local","--session-info"))
         assert data["reservedPosts"] == 6 and data["remainingPosts"] == 2,data
-        ctx = json.loads(run(coder,"--resume=local","--context"))
+        ctx = json.loads(run(workspace,"--resume=local","--context"))
         assert ctx["cachedTokens"] is None and ctx["inputTokens"] is None,ctx
         rows = [json.loads(line) for line in (state/"local/records.jsonl").read_text().splitlines()]
         manifests = [r["payload"] for r in rows if r.get("kind") == "srkContextManifest"]
@@ -213,10 +213,10 @@ def exercise(bins, tmp):
         assert len(server.posts) == 6 and not server.errors
         plain = tmp/"ordinary"
         plain.mkdir()
-        plain_env = {"NIMCODER_ROOT":str(plain),"NIMCODER_FILES":"directory","NIMCODER_EXTRA_ROOT":""}
-        plain_status = json.loads(run(coder,"--session=plain","--git-status",changes=plain_env))
+        plain_env = {"WORKSPACE_TEST_ROOT":str(plain),"WORKSPACE_TEST_FILES":"directory","WORKSPACE_TEST_EXTRA_ROOT":""}
+        plain_status = json.loads(run(workspace,"--session=plain","--git-status",changes=plain_env))
         assert plain_status["status"] == "no_repository"
-        assert json.loads(run(coder,"--resume=plain","--mkdir="+json.dumps({"path":str(plain/"created")}),changes=plain_env))["status"] == "applied"
+        assert json.loads(run(workspace,"--resume=plain","--mkdir="+json.dumps({"path":str(plain/"created")}),changes=plain_env))["status"] == "applied"
         assert (plain/"created").is_dir() and not (plain/".git").exists()
         for body,m in zip(server.posts,manifests):
             assert hashlib.sha256(body["messages"][0]["content"].encode()).hexdigest() == m["stablePrefixSha256"]

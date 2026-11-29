@@ -19,7 +19,7 @@ method generate(p: GuidanceProbe, messages: seq[Message], toolsSchema: JsonNode 
 
 suite "opt-in project tools and authorized processes":
   setup:
-    let sandbox = createTempDir("nimcoder-test-", "")
+    let sandbox = createTempDir("project-tools-", "")
     let root = sandbox / "repo"
     createDir(root)
     writeFile(root / "tracked", "original")

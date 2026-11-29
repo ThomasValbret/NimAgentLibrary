@@ -31,7 +31,6 @@ for name in programs:
     assert ("nimagent/cli/agentcli.nim" in modules) == (name == "metronome")
     assert ("nimagent/providers/openai_compatible.nim" in modules) == (name == "metronome")
     assert not any(p.name == "pick_operations.nim" for p in imports if name != "pick_operations")
-    assert not any("applications/nimcoder" in str(p) for p in imports)
     deps = subprocess.check_output(["readelf","-d",binary],text=True)
     print(name, len(modules), binary.stat().st_size, re.findall(r"Shared library: \[(.+?)\]",deps))
 

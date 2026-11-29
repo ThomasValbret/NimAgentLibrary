@@ -1,4 +1,4 @@
-"""Run a compiled nimcoder against an offline OpenAI-compatible conversation."""
+"""Exercise SDK workspace sessions against an offline OpenAI-compatible conversation."""
 import argparse
 import json
 import os
@@ -48,7 +48,7 @@ class Conversation(BaseHTTPRequestHandler):
             self.send_error(400, "Unexpected request")
 
 
-def run_fixture(binary, tmp, researcher=None, legacy=None):
+def run_fixture(binary, tmp, researcher=None):
     root = tmp / "repo"
     (root / "src").mkdir(parents=True)
     (root / "other").mkdir()
@@ -171,10 +171,10 @@ def run_fixture(binary, tmp, researcher=None, legacy=None):
     server.next_reply = reply
     thread = threading.Thread(target=server.serve_forever)
     thread.start()
-    env = {**os.environ, "NIMCODER_ROOT": str(root), "NIMCODER_HOME": str(tmp/"state"),
-           "NIMCODER_ENDPOINT": f"http://127.0.0.1:{server.server_port}/v1",
-           "NIMCODER_PROVIDER": "openai", "NIMCODER_MODEL": "fixture", "NIMCODER_MODELS": "fixture", "OPENAI_API_KEY": "offline",
-           "NIMCODER_POSTS": "9", "NIMCODER_SHELL": "confirm"}
+    env = {**os.environ, "WORKSPACE_TEST_ROOT": str(root), "WORKSPACE_TEST_HOME": str(tmp/"state"),
+           "WORKSPACE_TEST_ENDPOINT": f"http://127.0.0.1:{server.server_port}/v1",
+           "WORKSPACE_TEST_MODELS": "fixture", "OPENAI_API_KEY": "offline",
+           "WORKSPACE_TEST_POSTS": "9", "WORKSPACE_TEST_SHELL": "confirm"}
     def invoke(*args, answers=b"", code=0, exe=binary):
         master, slave = pty.openpty()
         try:
@@ -188,14 +188,14 @@ def run_fixture(binary, tmp, researcher=None, legacy=None):
         assert proc.returncode == code and not server.errors, (proc.returncode, proc.stderr[-1800:], proc.stdout, server.errors)
         return proc
     try:
-        a = invoke("--session=repair", "--stream", "--prompt", "Repair the compilation", answers=b"yes\nyes\n", exe=legacy or binary)
+        a = invoke("--session=repair", "--stream", "--prompt", "Repair the compilation", answers=b"yes\nyes\n")
         assert a.stderr.count("Allow?") == 2 and "Verified syntax and diff" in a.stdout
         assert (root/path).read_text() == good
         subprocess.run(compile_cmd, cwd=root, check=True)
         assert git("diff", "--name-only") == path+"\n"
         guide.write_text("SCOPED_GUIDANCE_B")
-        env["NIMCODER_SHELL"] = "off"
-        b = invoke("--resume=repair", "--prompt", "Read the repaired file", exe=legacy or binary)
+        env["WORKSPACE_TEST_SHELL"] = "off"
+        b = invoke("--resume=repair", "--prompt", "Read the repaired file")
         assert "Resumed verified file" in b.stdout and sentinel.read_bytes() == b"unchanged"
         history = [json.loads(line) for line in invoke("--resume=repair", "--history").stdout.splitlines()]
         completed = [e for e in history if e["event"] == "jekRunCompleted"]
@@ -207,13 +207,6 @@ def run_fixture(binary, tmp, researcher=None, legacy=None):
         assert tools(1) == ["workRead"]
         reads = [e for e in history if e["event"] == "jekToolCompleted" and e["attributes"]["toolName"] == "workRead"]
         assert [e["attributes"]["toolCallId"] for e in reads] == ["shared-read"] * 2
-        if legacy:
-            assert len({e["actionId"] for e in reads}) == 2
-            assert all(e["correlation"] == "unresolved" and "result" not in e for e in reads)
-            assert len(server.posts) == 9 and "provider_send_registry_exhausted" in invoke(
-                "--resume=repair","--prompt","One over budget",code=4).stderr
-            print("PASS: old binary wrote both turns; new SDK reports ambiguous legacy IDs and preserves the exhausted ledger.")
-            return
         assert len({e["actionId"] for e in reads}) == len({e["messageId"] for e in reads}) == 2
         assert all(e["sessionId"] == "repair" and e["correlation"] == "matched" for e in reads)
         assert [json.loads(e["result"])["content"] for e in reads] == [bad, good]
@@ -222,13 +215,13 @@ def run_fixture(binary, tmp, researcher=None, legacy=None):
         assert len(server.posts) == 9
         assert "Unknown session" in invoke("--resume=missing", code=1).stderr
         assert not (tmp/"state/missing").exists()
-        env["NIMCODER_ROOT"] = str(tmp)
+        env["WORKSPACE_TEST_ROOT"] = str(tmp)
         fixed = invoke("--session=locked", "--help")
         assert not (tmp/"state/locked").exists()
-        env["NIMCODER_ROOT"] = str(root)
+        env["WORKSPACE_TEST_ROOT"] = str(root)
         assert "--model" not in fixed.stdout and "--provider" not in fixed.stdout
         assert "CLI configuration:" in invoke("--session=locked", "--model=other", "test", code=64).stderr
-        env["NIMCODER_MODELS"] = "fixture,fixture-two"
+        env["WORKSPACE_TEST_MODELS"] = "fixture,fixture-two"
         transcript = terminal_session(binary, "-i", ["/model unlisted", "/model fixture-two",
                                       "/config {\"security\":false}", "Identify model", "/quit"], root, env)
         assert transcript.count("Configuration refused:") == 2 and "Chosen model fixture-two" in transcript
@@ -250,7 +243,7 @@ def run_fixture(binary, tmp, researcher=None, legacy=None):
         if researcher:
             directory = tmp/"research-state"
             corpus = tmp/"corpus"
-            env.update(RESEARCH_ENDPOINT=env["NIMCODER_ENDPOINT"], RESEARCH_SESSIONS=str(directory),
+            env.update(RESEARCH_ENDPOINT=env["WORKSPACE_TEST_ENDPOINT"], RESEARCH_SESSIONS=str(directory),
                        RESEARCH_CORPUS=str(corpus))
             def research(*args, code=0):
                 p = subprocess.run([researcher, *args], cwd=tmp, env=env, text=True, capture_output=True, timeout=15)
@@ -306,7 +299,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path)
     parser.add_argument("--researcher", type=Path)
-    parser.add_argument("--legacy", type=Path, help="Create the session using the previously qualified binary")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="nimcoder-") as tmp:
-        run_fixture(args.binary.resolve(), Path(tmp), args.researcher.resolve() if args.researcher else None, args.legacy.resolve() if args.legacy else None)
+    with tempfile.TemporaryDirectory(prefix="workspace-session-") as tmp:
+        run_fixture(args.binary.resolve(), Path(tmp), args.researcher.resolve() if args.researcher else None)
