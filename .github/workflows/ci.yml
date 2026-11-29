@@ -30,6 +30,7 @@ jobs:
         uses: jiro4989/setup-nim-action@v2
         with:
           nim-version: ${{ matrix.nim-version }}
+          parent-nim-install-directory: ${{ runner.temp }}
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Node for independent MCP development tests
