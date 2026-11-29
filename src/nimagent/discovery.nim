@@ -4,17 +4,22 @@ import ./discovery/[index, symbols]
 from ./discovery/content import valid
 import ./core/[runtime, task_runtime]
 import ./tools/registry
+import ./runtime/hooks
 export index, symbols
 
 const DiscoveryToolName* = "searchDiscovery"
 
 proc installDiscovery*(agent: Agent, idx: DiscoveryIndex, limits = PreparationLimits(),
-                       requiredSymbol = "", contentLimits = ContentSearchLimits()): TaskPreparation =
+                       requiredSymbol = "", contentLimits = ContentSearchLimits(),
+                       refreshAfter = "", changed: proc(input: HookInput): bool = nil): TaskPreparation =
   ## Register the governed search and return the optional runTask preparation hook.
   ## A requiredSymbol is an exact qualified name. Other partial coverage is usable.
   if not valid(contentLimits): raise newException(ValueError, "Invalid content search limits")
   if not idx.boundTo(agent.session) or agent.tools.hasTool(DiscoveryToolName):
     raise newException(ValueError, "Discovery requires its bound session and a free tool name")
+  if (refreshAfter.len > 0) != (changed != nil) or
+      (refreshAfter.len > 0 and not agent.tools.hasTool(refreshAfter)):
+    raise newException(ValueError, "Supply a registered mutation tool and its receipt predicate together")
   proc authorize(args: JsonNode): string =
     if not idx.rootAuthorized(): return "Discovery root unavailable"
   proc action(args: JsonNode): Future[string] {.async.} =
@@ -34,6 +39,13 @@ proc installDiscovery*(agent: Agent, idx: DiscoveryIndex, limits = PreparationLi
       "pathGlob": {"type":"string", "maxLength":256},
       "query": {"type": "string", "minLength": 1, "maxLength": 256}},
       "required": ["mode", "query"], "additionalProperties": false}))
+  if changed != nil:
+    var dirty = false
+    agent.attachUtility(afterTool, refreshAfter, proc(input: HookInput) = dirty = true, enabled = changed)
+    agent.attachUtility(beforeTool, DiscoveryToolName, proc(input: HookInput) =
+      if dirty:
+        let id = if input.taskId.len > 0: input.taskId else: input.runId
+        dirty = idx.prepare(id, limits).state != ready)
   return proc(a: Agent, taskId: string): Option[SuspensionInfo] =
     if a != agent or not idx.boundTo(a.session):
       raise newException(ValueError, "Discovery preparation belongs to another agent")

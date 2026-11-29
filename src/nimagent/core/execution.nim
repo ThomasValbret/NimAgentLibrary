@@ -20,7 +20,7 @@ import ../memory/basic_memory
 import ../context/compaction
 import ../context/builder
 import ../context/task_assembler
-import ../tools/registry
+import ../tools/[registry, composition_contract]
 import ../runtime/errors
 import ../runtime/journal
 when not NimAgentNoNetwork:
@@ -86,6 +86,7 @@ type
     actionId*: string
     toolCallId*: string
     toolName*: string
+    followupFailed*: bool ## Native action completed, a configured after-hook did not.
     state*: ActionState       ## asCompleted, asDenied, asFailed
     errorKind*: ErrorKind     ## ekNone, ekSecurity, ekValidation, ekTool, ekConfig
     denial*: ToolDenialInfo   ## Minimal structured denial metadata on security/mandate refusal
@@ -128,7 +129,7 @@ proc getEffectiveToolsSchema*(agent: Agent): JsonNode =
   ## Builds the JSON tools schema for the current inference call without mutating `agent.tools`.
   var arr = newJArray()
   if agent.tools != nil and agent.tools.tools.len > 0:
-    let baseSchema = agent.tools.getToolsSchema()
+    let baseSchema = agent.registeredToolsSchema()
     if baseSchema != nil and baseSchema.kind == JArray:
       for item in baseSchema:
         let name = item{"function","name"}.getStr
@@ -170,6 +171,7 @@ when NimAgentWithSecurity:
 proc independentReads(agent: Agent, calls: seq[ToolCall]): bool =
   if calls.len < 2 or agent.tools == nil or agent.behavior != nil or
       agent.hooks.beforeToolCall != nil or agent.hooks.afterToolCall != nil or
+      agent.hooks.calls.len > 0 or agent.metaBindings.len > 0 or
       agent.mandateCheck != nil: return false
   for call in calls:
     if not agent.tools.hasTool(call.name): return false
@@ -183,27 +185,40 @@ proc independentReads(agent: Agent, calls: seq[ToolCall]): bool =
       if level == secCognitif or requiresHumanConfirmation(level, call.name, tool.permissions): return false
   true
 
-proc dispatchToolCall*(
-  agent: Agent,
-  tc: ToolCall,
-  userPrompt: string,
-  runId: string,
-  parentActionId: string = "",
-  decisionSource: string = "llm",
-  targetCriterion: string = "",
-  adjustment: CallAdjustment = CallAdjustment()
-): Future[ToolDispatchResult] {.async.} =
+type
+  DispatchScope = ref object
+    taskId: string
+    extraCalls: int
+    reserve: proc(): bool {.closure.}
+  DispatchPath = object
+    scope: DispatchScope
+    names: seq[string]
+    fromModel, nativeOwner: bool
+
+proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId,
+    decisionSource, targetCriterion: string, adjustment: CallAdjustment,
+    path: DispatchPath): Future[ToolDispatchResult] {.async.} =
   ## Shared tool validation, security/permission check, JSON Schema check, call-time mandate check,
   ## journaling, execution, and dual artifact projection pipeline used identically for LLM,
   ## deterministic procedure, and classifier tool invocations.
   let actId = if agent.journal != nil: agent.journal.newActionId("act") else: "act_0"
+  var meta: MetaBinding
+  for binding in agent.metaBindings:
+    if binding.owner == tc.name and not path.nativeOwner:
+      meta = binding
+      break
+
   var reqAttrs = %*{
     "toolCallId": tc.id,
     "toolName": tc.name,
     "arguments": tc.arguments,
     "decisionSource": decisionSource
   }
-  if agent.normalizeArguments != nil and decisionSource == "llm":
+  if meta.invoke != nil:
+    reqAttrs["toolName"] = %meta.name
+    reqAttrs["publicTool"] = %tc.name
+    reqAttrs["composition"] = %true
+  if agent.normalizeArguments != nil and path.fromModel:
     reqAttrs.delete("arguments")
     if adjustment.sessionMessageId.len > 0:
       reqAttrs["sessionMessageId"] = %adjustment.sessionMessageId
@@ -273,7 +288,7 @@ proc dispatchToolCall*(
       toolMessage: toolMsg(errMsg, tc.id, tc.name)
     )
 
-  if agent.presentation != nil and decisionSource == "llm":
+  if agent.presentation != nil and path.fromModel:
     let owner = agent.presentationOwner(tc.name)
     if not agent.presentation.allows(owner,tc.name):
       return denyTool("Tool outside the presented interface", ekSecurity, diagnosticCode="tool_forbidden")
@@ -282,7 +297,7 @@ proc dispatchToolCall*(
   if adjustment.refusal.len > 0:
     return denyTool("Invalid structured arguments: " & adjustment.refusal, ekValidation, diagnosticCode=adjustment.refusal)
 
-  if agent.behavior != nil and decisionSource == "llm" and
+  if agent.behavior != nil and path.fromModel and
       tc.name notin agent.behavior.presentedTools:
     if agent.tools == nil or not agent.tools.hasTool(tc.name):
       return denyTool("Unknown tool in active context", ekValidation, diagnosticCode="wrong_tool")
@@ -303,6 +318,111 @@ proc dispatchToolCall*(
 
   if not autoRead and not toolExists:
     return denyTool("Error: Tool '" & tc.name & "' does not exist.", ekValidation, diagnosticCode="wrong_tool")
+
+  var childFailure: ToolDispatchResult
+  proc children(source: string, ownerStep: bool): ChildDispatch =
+    return proc(name: string, args: JsonNode): Future[ChildResult] {.async.} =
+      let nativeOwner = ownerStep and name == tc.name
+      if args == nil or args.kind != JObject or not agent.tools.hasTool(name):
+        return ChildResult(visible: "Invalid bound tool or arguments")
+      if (name == tc.name and not nativeOwner) or name in path.names:
+        return ChildResult(visible: "Tool composition cycle")
+      if not nativeOwner:
+        for binding in agent.metaBindings:
+          if binding.owner == name: return ChildResult(visible: "A bound owner requires its own public invocation")
+      if path.scope.extraCalls >= 64 or (path.scope.reserve != nil and not path.scope.reserve()):
+        return ChildResult(visible: "Tool composition budget exhausted")
+      inc path.scope.extraCalls
+      let child = ToolCall(name: name, id: tc.id & "." & $path.scope.extraCalls, arguments: $args)
+      let childPath = DispatchPath(scope: path.scope, names: path.names & @[tc.name],
+        fromModel: path.fromModel, nativeOwner: nativeOwner)
+      var dispatched: ToolDispatchResult
+      try:
+        dispatched = await dispatchInner(agent, child, userPrompt, runId, actId,
+          source, targetCriterion, CallAdjustment(), childPath)
+      except ToolCallBudgetExhaustedError:
+        return ChildResult(visible: "Shared tool-call budget exhausted")
+
+      if dispatched.state in {asDenied, asFailed}: childFailure = dispatched
+      return ChildResult(completed: dispatched.state == asCompleted,
+        ok: dispatched.state == asCompleted and not dispatched.followupFailed,
+        output: dispatched.rawOutput, visible: dispatched.toolMessage.content)
+
+  proc runHooks(phase: HookPhase, output: string): Future[string] {.async.} =
+    for hook in agent.hooks.calls:
+      if hook.owner != tc.name or hook.phase != phase: continue
+      let input = HookInput(tool: tc.name, taskId: path.scope.taskId, runId: runId, actionId: actId,
+        arguments: argsNode.copy(), output: output)
+      agent.runCancellation.raiseIfCancelled()
+      try:
+        if hook.enabled != nil and not hook.enabled(input): continue
+        if hook.utility != nil:
+          hook.utility(input)
+        else:
+          let child = await children("hook", false)(hook.tool, hook.arguments(input))
+          if not child.ok or (hook.accepts != nil and not hook.accepts(child.output)):
+            return "Hook tool did not complete: " & hook.tool
+      except StorageError, ToolOutcomeUnknownError, RunCancelledError:
+        raise
+      except CatchableError as e:
+        return "Hook failed: " & e.msg
+    return ""
+
+  if meta.invoke != nil:
+    if validateToolArguments(argsNode, meta.schema).len > 0:
+      return denyTool("Invalid metatool arguments", ekValidation)
+    agent.runCancellation.raiseIfCancelled()
+    if agent.toolCallBudget != nil:
+      agent.ensureProviderSendRegistry()
+      if agent.toolCallBudget.tryReservePost(newProviderSendId("tool")) != psrReservedNew:
+        return denyTool("Shared tool-call budget exhausted", ekConfig)
+    let began = nowUnixMs()
+    let response = await meta.invoke(agent.session.sessionId, runId, argsNode, children("metatool", true))
+    let raw = $response
+    let projection = storeAndProjectToolOutput(backend = agent.storage, sessionId = agent.session.sessionId,
+      runId = runId, actionId = actId, toolName = tc.name, raw = raw,
+      cfg = agent.config.contextBudget.toolProjection, canReadArtifact = canAgentReadArtifacts(agent))
+    if projection.wasExternalized: agent.session.registerArtifact(projection.artifactId)
+    var visible = raw
+    if projection.wasExternalized:
+      # A clipped JSON prefix cannot carry a reliable continuation protocol.
+      let envelope = response.copy()
+      envelope.delete("results")
+      envelope["resultPreview"] = %projection.projectedContent
+      envelope["artifactId"] = %projection.artifactId
+      visible = $envelope
+    let status = response["status"].getStr
+    let ownerFinished = response{"ownerCompleted"}.getBool
+    var state = asCompleted
+    var error = ekNone
+    var denial: ToolDenialInfo
+    if not ownerFinished:
+      case status
+      of "step_failed":
+        if childFailure.errorKind != ekNone:
+          state = childFailure.state
+          error = childFailure.errorKind
+          denial = childFailure.denial
+        else:
+          state = asFailed
+          error = ekTool
+      of "busy", "invalid_start", "invalid_answer", "invalid_continuation", "binding_failed":
+        state = asDenied
+        error = ekValidation
+      else: discard
+    if agent.journal != nil:
+      var attrs = reqAttrs.copy()
+      attrs["metatoolStatus"] = %status
+      if error != ekNone: attrs["errorKind"] = %($error)
+      if denial.denied: attrs["denial"] = denialInfoToJson(denial)
+      let kind = if state == asDenied: jekToolDenied elif state == asFailed: jekToolFailed else: jekToolCompleted
+      discard agent.journal.emitEvent(kind, runId = runId, actionId = actId,
+        parentActionId = parentActionId, attributes = attrs, artifactId = projection.artifactId)
+    return ToolDispatchResult(actionId: actId, toolCallId: tc.id, toolName: tc.name,
+      state: state, errorKind: error, denial: denial, rawOutput: raw,
+      projectedOutput: (if projection.wasExternalized: visible else: ""),
+      artifactId: projection.artifactId, durationMs: max(0'i64, nowUnixMs() - began),
+      toolMessage: toolMsg(visible, tc.id, tc.name))
 
   if toolExists and agent.tools.getTool(tc.name).requiresResolvedActions and
       agent.journal != nil and agent.journal.indeterminateActions.len > 0:
@@ -391,32 +511,49 @@ proc dispatchToolCall*(
       return denyTool("[Blocked by beforeToolCall hook] Tool '" & tc.name & "' execution skipped.", ekSecurity)
 
   # 5b. Call-time mandate & permission enforcement (`agent.mandateCheck`, evaluated right before execution!)
-  if agent.mandateRequired and (not agent.security or agent.mandateCheck == nil):
-    let reason =
-      if not agent.security and agent.mandateCheck == nil:
-        "Mandated profile requires active security and a mandateCheck callback, both are disabled."
-      elif not agent.security:
-        "Mandated profile requires active security (agent.security == false)."
-      else:
-        "Mandated profile requires a non-nil mandateCheck callback."
-    let dInfo = ToolDenialInfo(
-      denied: true,
-      scope: msEffect,
-      code: "mandate_enforcement_disabled",
-      subject: tc.name,
-      reason: reason,
-      evaluatedAtMs: nowUnixMs()
-    )
-    return denyTool("[Mandate denied: mandate_enforcement_disabled] " & reason, ekSecurity, denial = dInfo)
+  proc mandateDenial(): Option[ToolDispatchResult] =
+    if agent.mandateRequired and (not agent.security or agent.mandateCheck == nil):
+      let reason =
+        if not agent.security and agent.mandateCheck == nil:
+          "Mandated profile requires active security and a mandateCheck callback, both are disabled."
+        elif not agent.security:
+          "Mandated profile requires active security (agent.security == false)."
+        else:
+          "Mandated profile requires a non-nil mandateCheck callback."
+      let dInfo = ToolDenialInfo(
+        denied: true,
+        scope: msEffect,
+        code: "mandate_enforcement_disabled",
+        subject: tc.name,
+        reason: reason,
+        evaluatedAtMs: nowUnixMs()
+      )
+      return some(denyTool("[Mandate denied: mandate_enforcement_disabled] " & reason, ekSecurity, denial = dInfo))
 
-  if agent.security and agent.mandateCheck != nil:
-    let mRes = agent.mandateCheck(agent, tc.name, argsNode)
-    if not mRes.allowed:
-      let dInfo = mRes.toDenialInfo()
-      let prefix =
-        if dInfo.code.len > 0: "[Mandate denied: " & dInfo.code & "] "
-        else: "[Mandate denied] "
-      return denyTool(prefix & dInfo.reason, ekSecurity, denial = dInfo)
+    if agent.security and agent.mandateCheck != nil:
+      let mRes = agent.mandateCheck(agent, tc.name, argsNode)
+      if not mRes.allowed:
+        let dInfo = mRes.toDenialInfo()
+        let prefix =
+          if dInfo.code.len > 0: "[Mandate denied: " & dInfo.code & "] "
+          else: "[Mandate denied] "
+        return some(denyTool(prefix & dInfo.reason, ekSecurity, denial = dInfo))
+    none(ToolDispatchResult)
+
+  let refusal = mandateDenial()
+  if refusal.isSome: return refusal.get()
+  for hook in agent.hooks.calls:
+    if hook.owner == tc.name and hook.phase == beforeTool:
+      let problem = await runHooks(beforeTool, "")
+      if problem.len > 0: return denyTool(problem, ekTool)
+      if toolExists:
+        let authorize = agent.tools.getTool(tc.name).authorizeArgs
+        if authorize != nil:
+          let reason = authorize(argsNode)
+          if reason.len > 0: return denyTool(reason, ekSecurity)
+      let current = mandateDenial()
+      if current.isSome: return current.get()
+      break
 
   agent.runCancellation.raiseIfCancelled()
   if agent.toolCallBudget != nil:
@@ -543,11 +680,19 @@ proc dispatchToolCall*(
   if agent.hooks.afterToolCall != nil:
     await agent.hooks.afterToolCall(agent, tc.name, resultStr)
 
+  var followup = ""
+  if agent.hooks.calls.len > 0:
+    followup = await runHooks(afterTool, resultStr)
+  if followup.len > 0:
+    # Preserve the native completion and its artifact, including on a refused post-check.
+    let visible = if artId.len > 0: projStr else: resultStr
+    projStr = $(%*{"status":"after_hook_failed","ownerCompleted":true,
+      "ownerResult":visible,"detail":followup})
   return ToolDispatchResult(
     actionId: actId,
     toolCallId: tc.id,
     toolName: tc.name,
-    state: asCompleted, diagnosis:diagnosis,
+    state: asCompleted, diagnosis:diagnosis, followupFailed: followup.len > 0,
     errorKind: ekNone,
     rawOutput: resultStr,
     projectedOutput: projStr,
@@ -555,6 +700,22 @@ proc dispatchToolCall*(
     durationMs: dur,
     toolMessage: toolMsg((if projStr.len > 0: projStr else: resultStr), tc.id, tc.name)
   )
+
+proc dispatchToolCall*(
+  agent: Agent,
+  tc: ToolCall,
+  userPrompt: string,
+  runId: string,
+  parentActionId: string = "",
+  decisionSource: string = "llm",
+  targetCriterion: string = "",
+  adjustment: CallAdjustment = CallAdjustment(),
+  reserveChild: proc(): bool {.closure.} = nil,
+  taskId = ""
+): Future[ToolDispatchResult] {.async.} =
+  let path = DispatchPath(scope: DispatchScope(reserve: reserveChild, taskId: taskId), fromModel: decisionSource == "llm")
+  return await dispatchInner(agent, tc, userPrompt, runId, parentActionId, decisionSource,
+    targetCriterion, adjustment, path)
 
 proc executeSingleToolCallInternal(
   agent: Agent,

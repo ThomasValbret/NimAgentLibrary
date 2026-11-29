@@ -16,7 +16,7 @@ import ../memory/basic_memory
 import ../context/compaction
 import ../context/builder
 import ../context/task_assembler
-import ../tools/registry
+import ../tools/[registry, composition_contract]
 import ../runtime/journal
 import ../runtime/trace
 import ./config
@@ -85,6 +85,7 @@ type
   HeartbeatCallback* = proc(agent: Agent, tick: int): Future[bool] {.closure.}
 
   RuntimeHooks* = ref object
+    calls*: seq[HookCall] ## Ordered optional tool calls and local host utilities.
     beforeInference*: proc(agent: Agent, messages: seq[Message]): Future[bool] {.closure.}
     afterInference*: proc(agent: Agent, response: Message): Future[void] {.closure.}
     beforeToolCall*: proc(agent: Agent, toolName: string, args: JsonNode): Future[bool] {.closure.}
@@ -162,6 +163,7 @@ type
     when NimAgentWithRag:
       vectorMemory*: VectorMemory
     tools*: ToolRegistry
+    metaBindings*: seq[MetaBinding]
     hooks*: RuntimeHooks
     when NimAgentWithSkills:
       skills*: SkillManager
@@ -668,6 +670,18 @@ proc boundedContextWindow*(provider: LLMProvider, requested: int): int =
   if known <= 0: return requested
   min(known, requested)
 
+proc registeredToolsSchema*(agent: Agent): JsonNode =
+  ## The host registry stays shareable across agent configurations.
+  if agent.tools == nil: return nil
+  result = agent.tools.getToolsSchema()
+  if result != nil:
+    for binding in agent.metaBindings:
+      for item in result:
+        if item{"function","name"}.getStr == binding.owner:
+          item["function"]["parameters"] = binding.schema.copy()
+          item["function"]["description"] = %binding.description
+          break
+
 proc checkProviderChange(agent: Agent, candidate: LLMProvider) =
   if candidate == nil:
     raise newException(ValueError, "provider must be a configured LLMProvider; use offline = true when constructing a local agent.")
@@ -684,7 +698,7 @@ proc checkProviderChange(agent: Agent, candidate: LLMProvider) =
     let limit = candidate.boundedContextWindow(agent.config.maxContextTokens)
     if limit <= 0:
       raise newException(ValueError, "provider context capacity is unknown locally; set config.maxContextTokens to a server-confirmed capacity before switching. No probe was sent.")
-    let schema = if agent.tools == nil: nil else: agent.tools.getToolsSchema()
+    let schema = agent.registeredToolsSchema()
     let (overhead, _) = estimateFixedContextOverhead(agent.session, candidate, schema)
     let required = if agent.lastContextManifest.isSome:
       max(overhead, agent.lastContextManifest.get().indispensableTokens) else: overhead

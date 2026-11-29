@@ -2,6 +2,7 @@
 import std/[json, options, os, sequtils, strutils, tempfiles]
 import nimagent
 import nimagent/discovery
+import nimagent/runtime/hooks
 import nimagent/workspace/scopes
 
 proc lookupProcedure(query: string): Procedure =
@@ -246,3 +247,29 @@ contentSearch()
 fixture()
 limitsAndPaths()
 dogfood(expandFilename(if paramCount() > 0: paramStr(1) else: "."))
+
+block refreshAfterRegisteredMutation:
+  let root = createTempDir("discovery-refresh-", "")
+  defer: removeDir(root)
+  let source = root / "sample.nim"
+  writeFile(source, "proc original() = discard")
+  let agent = newAgent(offline = true, config = AgentConfig(enableTracing: false))
+  let auth = newWorkspaceScopes(ScopePolicy(mode: singleRoot,
+    roots: @[FileGrant(root:root,operations:{discover,FileOperation.readFile})]))
+  auth.bindSession(agent.session)
+  let idx = newDiscoveryIndex(auth, root)
+  agent.tools.register(Tool(name:"change", schema: %*{"type":"object"},
+    permissions:{tpWriteOnly}, action:proc(args: JsonNode): Future[string] {.async.} =
+      writeFile(source, "proc renamed() = discard")
+      return "changed"))
+  let hook = agent.installDiscovery(idx, refreshAfter="change",
+    changed=proc(input: HookInput): bool = input.output == "changed")
+  discard hook(agent,"init")
+  let generation = idx.lastPreparation.get.generation
+  discard waitFor agent.dispatchToolCall(ToolCall(id:"change", name:"change", arguments:"{}"),"","run")
+  doAssert idx.lastPreparation.get.generation == generation
+  let result = waitFor agent.runTask(lookupProcedure("sample.renamed"))
+  doAssert result.status == tosCompleted and idx.lastPreparation.get.taskId == result.taskId
+  doAssert idx.lastPreparation.get.generation == generation + 1
+  discard waitFor agent.runTask(lookupProcedure("sample.renamed"))
+  doAssert idx.lastPreparation.get.generation == generation + 1

@@ -16,6 +16,40 @@ let agent = newAgent(tools = [addTool()])
 # let result = agent.runSync("Calcule 20 + 22 avec add")
 ```
 
+## Composer la préparation, les hooks et les outils
+
+La configuration de l’hôte peut passer une liste ordonnée de `PreparationStep` à
+`composePreparations`, puis affecter le résultat à `TaskExecutionOptions.prepare`.
+Chaque capacité garde ses limites. L’observateur reçoit son identifiant et son
+`PreparationReceipt`. Une suspension explicite arrête la liste. Un reçu partiel
+permet à la capacité suivante de démarrer.
+
+`nimagent/runtime/hooks` expose `attachTool` et `attachUtility` sur les événements
+`beforeTool` et `afterTool` d’un outil nommé. La liste est vide au départ.
+Une utilité est du code local de l’hôte, par exemple marquer un index à actualiser.
+`installDiscovery` accepte ainsi `refreshAfter` et un prédicat `changed` sur le
+reçu de mutation. La prochaine recherche effectue une préparation bornée.
+Un outil attaché passe par le dispatch habituel avec ses propres arguments,
+contrôles et événements de journal. Dans une tâche, l’invocation publique et
+chaque appel enfant consomment le budget d’appels. Les utilités locales
+n’incrémentent pas ce compteur.
+
+`nimagent/tools/metatools` expose `installMetatool`. L’hôte donne un nom à la
+composition, désigne l’outil `owner` et énumère les `MetaStep` dans l’ordre.
+L’agent appelle le nom public de l’owner avec sa description habituelle ou celle
+définie par l’hôte. Utiliser `fixedArgs` pour des paramètres constants ou
+`arguments` pour les calculer à partir de la cible initiale, de la réponse de
+l’agent et des reçus précédents. Un schéma `ask` sur une étape rend la main à
+l’agent avant cette étape. La réponse expose un jeton à usage unique et le
+schéma attendu pour continuer. L’agent peut aussi annuler ou terminer son tour.
+
+Le [consommateur editsecur](../tests/consumers/metatools/review_edit.nim) lie la
+cible à la révision de l’aperçu, puis vérifie la révision après l’édition.
+Le reçu `ownerCompleted` permet de reconnaître une écriture réussie suivie
+d’une relecture refusée. La configuration conserve un aperçu en mémoire par
+owner, lié à la session et au run. Une nouvelle demande ou un redémarrage
+exige un nouvel aperçu.
+
 ## Disponibilité et preuves
 
 « Public » signifie exporté par la façade ou un namespace importable du paquet,

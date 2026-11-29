@@ -3,6 +3,8 @@
 import std/[algorithm, deques, json, jsonutils, monotimes, options, os, sets, strutils, tables, times]
 import ../context/[evidence, store_contract, task_assembler]
 import ../workspace/[project_files, scopes]
+import ../runtime/preparation
+export preparation
 import ../storage/backend
 import ../memory/session
 import ../utils/provider_send_registry
@@ -10,7 +12,6 @@ import ./[symbols, content]
 export ContentSearchLimits
 
 type
-  PreparationState* = enum ready, partial, unavailable
   SearchOutcome* = enum found, noMatchInCoverage, impossible
   SearchMode* = enum path, glob, regex, symbol, contentLiteral, contentRegex
   PreparationLimits* = object
@@ -18,13 +19,6 @@ type
     maxEntries*: int = 6000
     maxBytes*: int = 8 * 1024 * 1024
     maxMillis*: int = 2000 ## Cooperative deadline between bounded filesystem operations.
-  PreparationReceipt* = object
-    state*: PreparationState
-    taskId*: string
-    elapsedUs*: int64
-    requiredVerified*: bool
-    filesVisited*, bytesReserved*, extracted*, reused*: int
-    generation*: int
   Coverage* = object
     filesIndexed*, filesPending*, staleFiles*, rootsIgnored*, directoriesPending*, generation*: int
     traversalComplete*: bool

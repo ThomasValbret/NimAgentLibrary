@@ -22,17 +22,22 @@ import ../memory/session
 import ../context/builder
 import ../context/task_assembler
 import ../runtime/errors
-import ../runtime/journal
+import ../runtime/[journal, preparation]
 import ./config
 import ./runtime
 import ./security
 import ./execution
 import ./procedure
 
-export procedure
+export procedure, preparation
 
 type
   TaskPreparation* = proc(agent: Agent, taskId: string): Option[SuspensionInfo] {.closure.}
+
+  PreparationStep* = object
+    capability*: string
+    prepare*: TaskPreparation
+    receipt*: proc(): Option[PreparationReceipt] {.closure.}
 
   TaskExecutionOptions* = object
     prepare*: TaskPreparation ## Optional host capability, after reconciliation and before the first policy turn.
@@ -70,6 +75,23 @@ type
     fallbackTriggered*: bool
     state*: TaskState
     pendingReconciliationActions*: seq[ActionRecord]
+
+proc composePreparations*(steps: openArray[PreparationStep],
+    observe: proc(capability: string, receipt: PreparationReceipt) = nil): TaskPreparation =
+  ## Use as TaskExecutionOptions.prepare. Each step owns its preparation limits.
+  let ordered = @steps
+  var ids: HashSet[string]
+  for step in ordered:
+    if step.capability.len == 0 or step.prepare == nil or ids.containsOrIncl(step.capability):
+      raise newException(ValueError, "Expected uniquely named preparation steps")
+  return proc(agent: Agent, taskId: string): Option[SuspensionInfo] =
+    for step in ordered:
+      let stop = step.prepare(agent, taskId)
+      if observe != nil and step.receipt != nil:
+        let receipt = step.receipt()
+        if receipt.isSome and receipt.get.taskId == taskId: observe(step.capability, receipt.get)
+      if stop.isSome: return stop
+    none(SuspensionInfo)
 
 proc syncTaskStateToSession(agent: Agent, state: TaskState) =
   if agent == nil or agent.session == nil or state == nil:
@@ -718,7 +740,14 @@ proc executeValidatedToolDecision(
       runId = runId,
       parentActionId = parentActionId,
       decisionSource = $decision.source,
-      targetCriterion = targetCrit
+      targetCriterion = targetCrit,
+      taskId = state.taskId,
+      reserveChild = proc(): bool =
+        if state.budget.maxToolCalls > 0 and state.budget.toolCallsUsed >= state.budget.maxToolCalls:
+          return false
+        inc state.budget.toolCallsUsed
+        syncTaskStateToSession(agent, state)
+        true
     )
   except ToolOutcomeUnknownError as error:
     return (false, asStartedIndeterminate, ekTool, error.msg)
