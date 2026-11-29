@@ -46,7 +46,11 @@ print(json.dumps(info,indent=2))
 PY
 cd "$repo"
 # These consumers create their own Git fixtures independent of runner-level filters.
-export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+# runGit removes caller-supplied GIT_* variables before each dispatch.
+mkdir "$out/fixture-bin"
+printf '#!/usr/bin/env bash\nexport GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null\nexec %q "$@"\n'   "$(command -v git)" > "$out/fixture-bin/git"
+chmod 700 "$out/fixture-bin/git"
+export PATH="$out/fixture-bin:$PATH"
 python3 tests/local_control_acceptance.py "$out/bin/fixed" "$out/bin/researcher" "$out/bin/workspace_host" | tee "$out/local.log"
 python3 tests/workspace_session_acceptance.py "$out/bin/workspace_host" --researcher "$out/bin/researcher" | tee "$out/compatibility.log"
 (cd "$out" && sha256sum *.log package.json > logs.sha256)

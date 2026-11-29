@@ -139,7 +139,8 @@ def exercise(bins, tmp):
         assert not server.posts
         term = Console(workspace,root,env,["--resume=local","-i","--stream"])
         try:
-            assert '"head":"' + git("rev-parse","HEAD") in term.command("/git-status")
+            status = term.command("/git-status")
+            assert '"head":"' + git("rev-parse","HEAD") in status, status
             assert '"exitCode":1' in term.command("/shell cc -fsyntax-only src/main.c",True)
             assert "rsCompleted" in term.command("build test")
             assert path.read_bytes() == b"int main(void){return 0;}\n"
