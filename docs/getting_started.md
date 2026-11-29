@@ -1,5 +1,65 @@
 # Getting started with nimagent
 
+## Open your agent directly in a terminal
+
+Save your program as `agent.nim`. With the SDK installed and an Ollama server
+running a tool-capable model, this is a complete interactive entry point.
+
+```nim
+import nimagent
+import nimagent/cli/interactive
+
+let agent = newAgent(newOllamaProvider(model = "qwen3:8b"))
+waitFor agent.runInteractive()
+```
+
+```sh
+nim c agent.nim
+./agent
+```
+
+Type a request at the prompt. By default a ReAct agent streams its response,
+dispatches its tools and accepts Ctrl-C during a run. The next prompt uses the
+same session. `runAuto(prompt, onChunk)` selects this policy for an SDK caller.
+The standard HTTP backend also interrupts an SSE request waiting for headers or
+the next chunk. A custom provider controls when it yields or checks cancellation.
+
+Inside the terminal, `/help` lists the available controls. `/goal TEXT` creates an
+objective, `/goal` lists objectives and `/goal advance ID` advances one. `/plan`
+switches subsequent requests to plan-and-execute. `/auto` restores streamed
+ReAct. `/model` uses the host's model choices. The simple interactive entry
+point enables execution and security settings. An explicit `ControlPolicy`
+selects the channels, features, goals and commands that an operator can use.
+
+| Module selected by the host | Command inside the terminal |
+| --- | --- |
+| `discovery/commands`: bind a scoped index, call `attachSearchCommands`, add `searchControls` | `/grep needle [0-9]+` searches authorized UTF-8 lines. `/find src/*.nim` matches relative paths. Both return coverage. The agent can use the same tools. |
+| `workspace/localgit`: install `newLocalGitTools`, add `gitControls` | `/git` lists the enabled operations. `/git status` reports the HEAD and index needed by mutating commands. |
+| `tools/shell` and `controls/shell_controls`: attach a `ShellPolicy` with an authorization callback and expose shell controls for script mode | `/shell COMMAND` displays stdout and stderr as the native process writes them. Timeout and the shared output limit apply during execution. The receipt retains the channels and final status. |
+| `context/practices`: attach a host catalogue; add its controls if desired | `/practices` explains which rules apply. A practice can match a task keyword or require its complete current text before a particular tool. |
+| File-backed project sessions, `gitControls(..., sessionForks=true)`, durable interactive host with `allowResumeInTerminal=true` | `/git fork {"session":"experiment","branch":"trial","turn":2}` forks at a completed turn on an existing authorized Git branch. After switching to that branch, `/resume experiment` opens the child from the prompt. |
+
+A fork records its parent, turn, full Git ref and commit. It carries the user
+requests and final assistant replies through that turn, plus the current budget
+ledger. Each session then charges its own future calls. Tool receipts and
+artifacts belong to the original session. The child acquires its own grants and
+context when opened. Use a host-level shared budget for a cap across branches.
+A switchable host builds independent module state each time it opens a session.
+
+Use `/security workShell secSudo` for a confirmed shell command that additionally
+requires system authentication. `/security workShell secStandard` changes the
+level back. On Linux the foreground user authenticates with the system sudo
+policy for the fixed command `/usr/bin/true`. Configure that policy to require
+a password. Cached tickets are ignored and passwordless rules are refused.
+The actual workspace command runs as the original user. The SDK sees an
+authentication outcome; password input goes directly to sudo on the terminal.
+
+Skill files enter a prompt through a matching practice or through a named
+selection with `exposeSkills` from `nimagent/context/presentation`. Hosts that
+used automatic loading of `./skills` can explicitly load a catalogue and select
+the names they want. The [terminal consumer](../tests/consumers/interactive/agent.nim)
+composes a complete session with search, Git, shell, practices and goals.
+
 ## First steps with explicit construction
 
 Build three small native programs from an installed copy of NimAgent. Use the checkout or extracted source archive containing this guide. You need Linux x86-64, Bash, Nim 2.4.0 with Nimble, a C compiler, Python 3 and `readelf` (binutils). The examples use a loopback HTTP fixture and need no model account or key. Pilot participants can record their experience on the [worksheet](sdk_pilot.md).

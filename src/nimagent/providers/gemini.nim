@@ -288,6 +288,7 @@ method generateStream*(
     headers = provider.geminiHeaders(),
     timeoutMs = opts.timeoutMs,
     attemptObserver = opts.attemptObserver,
+    cancellation = opts.cancellation,
     sendRegistry = streamRegistry,
     sendId = newProviderSendId("gem_sse")
   )

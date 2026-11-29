@@ -1,0 +1,195 @@
+"""Drive a consumer's ./agent without arguments, through a PTY and a loopback SSE provider."""
+import json
+import os
+import pty
+import select
+import time
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+from http.server import ThreadingHTTPServer
+
+from local_control_acceptance import Console
+from workspace_session_acceptance import Conversation
+
+
+def exercise(binary, base):
+    root = base / "project"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=root, check=True)
+    (root / "note.md").write_text("a needle 42 here\n")
+    subprocess.run(["git", "add", "note.md"], cwd=root, check=True)
+    subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@invalid",
+                    "commit", "-qm", "start"], cwd=root, check=True)
+    (root / "check").write_text("#!/bin/sh\nprintf 'CHECK-START\\n'\nprintf 'CHECK-ERR\\n' >&2\n"
+                                "while test ! -e ack; do sleep .05; done\nprintf 'CHECK-END\\n'\nexit 7\n")
+    (root / "flood").write_text("#!/bin/sh\nprintf '%0500d' 0\n")
+    for name in ("check", "flood"):
+        (root / name).chmod(0o700)
+    (root / "nested").mkdir()
+    (root / "nested/another.md").write_text("another file")
+    (root / "skills").mkdir()
+    (root / "skills/implicit.md").write_text("UNSELECTED_DISK_INSTRUCTION")
+    shutil.copy2(binary, root / "agent")
+    sessions = base / "sessions"
+    pending, release = threading.Event(), threading.Event()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Conversation)
+    server.posts, server.errors = [], []
+
+    def reply(body):
+        server.posts.append(body)
+        assert body["stream"] is True
+        wire = json.dumps(body["messages"])
+        assert "UNSELECTED_DISK_INSTRUCTION" not in wire
+        if len(server.posts) == 1:
+            assert "PRACTICE_VERIFY" in wire
+            return "grep", {"query": "needle [0-9]+"}
+        if len(server.posts) == 2:
+            assert "needle 42 here" in body["messages"][-1]["content"]
+            return "Verified the note.", None
+        if body["messages"][-1]["content"] == "wait for interrupt":
+            pending.set()
+            release.wait(timeout=12)
+        return "Reply received.", None
+
+    server.next_reply = reply
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    env = dict(os.environ, TERM="dumb", FIXTURE_URL=f"http://127.0.0.1:{server.server_port}/v1",
+               FIXTURE_SESSIONS=str(sessions))
+    terminal = None
+    try:
+        terminal = Console("./agent", root, env, [])
+        help_text = terminal.command("/help")
+        for command in ["/goal", "/plan", "/auto", "/security", "/grep", "/find", "/git fork", "/resume"]:
+            assert command in help_text, (command, help_text)
+        assert "/git status" in terminal.command("/git")
+        files = terminal.command("/find *.md")
+        assert "note.md" in files and "nested/another.md" in files
+        assert "needle 42 here" in terminal.command("/grep needle [0-9]+")
+        assert "Plan and execute" in terminal.command("/plan")
+        assert "Streamed ReAct" in terminal.command("/auto")
+        assert "Read the note" in terminal.command("/goal Read the note")
+        assert "Read the note" in terminal.command("/goal")
+        assert not server.posts
+        assert "rsCompleted" in terminal.command("verify note")
+        assert len(server.posts) == 2
+        terminal.write("/shell ./check")
+        terminal.until("Allow? [y/N]: ")
+        terminal.write("y")
+        terminal.until("CHECK-ERR")
+        (root / "ack").touch()
+        result = terminal.until("User: ")
+        assert "CHECK-END" in result and '"exitCode":7' in result, result
+        (root / "ack").unlink()
+        terminal.write("/shell ./check")
+        terminal.until("Allow? [y/N]: ")
+        terminal.write("y")
+        terminal.until("CHECK-ERR")
+        os.kill(terminal.process.pid, signal.SIGINT)
+        assert '"status":"cancelled"' in terminal.until("User: ")
+        (root / "ack").touch()
+        assert '"output_limit"' in terminal.command("/shell ./flood", True)
+        assert "secSudo" in terminal.command("/security workShell secSudo")
+        result = terminal.command("/shell ./check", True)
+        assert "sudo authentication" in result and "CHECK-START" not in result, result
+        assert "secStandard" in terminal.command("/security workShell secStandard")
+        assert '"exitCode":7' in terminal.command("/shell ./check", True)
+        parent_info = terminal.command("/session-info")
+        parent = json.loads(parent_info[parent_info.index("{"):parent_info.rindex("}") + 1])["session"]
+        status = terminal.command("/git status")
+        state = json.loads(status[status.index("{"):status.rindex("}") + 1])
+        change = {"expectedHead":state["head"], "expectedIndex":state["index"], "branch":"trial"}
+        assert '"status":"ok"' in terminal.command("/git branch " + json.dumps(change), True)
+        assert "rsCompleted" in terminal.command("ordinary question")
+        assert "PRACTICE_VERIFY" not in json.dumps(server.posts[-1]["messages"])
+        assert "Unknown completed turn" in terminal.command('/git fork {"session":"bad","turn":99}')
+        assert not (sessions / "bad").exists()
+        assert '"parent":"' + parent in terminal.command('/git fork {"session":"child","turn":1,"branch":"trial"}')
+        assert "Cannot publish" in terminal.command('/git fork {"session":"child","turn":1,"branch":"trial"}')
+        assert "Git branch" in terminal.command("/resume child")
+        subprocess.run(["git", "switch", "-q", "trial"], cwd=root, check=True)
+        assert "Session child" in terminal.command("/resume child")
+        assert '"session":"child"' in terminal.command("/session-info")
+        assert "rsCompleted" in terminal.command("explain the earlier answer")
+        history = json.dumps(server.posts[-1]["messages"])
+        assert "Verified the note." in history and "ordinary question" not in history and "Read the note" not in history
+        assert "Session " + parent in terminal.command("/resume " + parent)
+        terminal.write("wait for interrupt")
+        assert pending.wait(6)
+        os.kill(terminal.process.pid, signal.SIGINT)
+        # The provider is still waiting. The terminal must already accept another command.
+        assert "run_cancelled" in terminal.until("User: ")
+        assert '"session":"' + parent in terminal.command("/session-info")
+        release.set()
+        print("PASS ./agent: streamed ReAct, interrupt before headers, module commands, bounded shell, sudo refusal, task skills, Git session fork and resume")
+    finally:
+        release.set()
+        if terminal is not None:
+            terminal.close()
+        server.shutdown()
+        server.server_close()
+
+
+def check_authentication(binary, base):
+    if os.geteuid() == 0:
+        assert subprocess.check_output([binary, "/usr/bin/true"]).strip() == b"authenticated=false"
+        return
+    helper = base / "test-sudo"
+    helper.write_text("""#!/bin/sh
+case "$*" in
+  '-k -n -- /usr/bin/true')
+    if test -f "$0.nopass"; then exit 0; fi
+    echo 'sudo: a password is required' >&2
+    exit 1 ;;
+  '-k -- /usr/bin/true')
+    stty -echo </dev/tty
+    printf 'Test password: ' >/dev/tty
+    IFS= read -r response </dev/tty
+    stty echo </dev/tty
+    test "$response" = fixture-only-password ;;
+  *) exit 2 ;;
+esac
+""")
+    helper.chmod(0o700)
+    for entered, expected in [(b"wrong", False), (b"fixture-only-password", True), (None, False)]:
+        if entered is None:
+            (base / "test-sudo.nopass").touch()
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.execl(str(binary), str(binary), str(helper))
+        data = b""
+        sent = False
+        try:
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                if not select.select([fd], [], [], .1)[0]:
+                    continue
+                try:
+                    chunk = os.read(fd, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                data += chunk
+                if b"Test password: " in data and entered is not None and not sent:
+                    os.write(fd, entered + b"\n")
+                    sent = True
+            assert (b"authenticated=true" if expected else b"authenticated=false") in data, data
+            assert sent == (entered is not None)
+            if entered is not None:
+                assert entered not in data
+        finally:
+            os.close(fd)
+            os.waitpid(pid, 0)
+    print("PASS sudo dialogue double: authenticated, rejected, passwordless refused, no password echoed")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as directory:
+        exercise(Path(sys.argv[1]).resolve(), Path(directory))
+        if len(sys.argv) == 3:
+            check_authentication(Path(sys.argv[2]).resolve(), Path(directory))

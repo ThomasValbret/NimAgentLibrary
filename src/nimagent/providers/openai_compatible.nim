@@ -528,6 +528,7 @@ method generateStream*(
       headers = headers,
       timeoutMs = opts.timeoutMs,
       attemptObserver = opts.attemptObserver,
+      cancellation = opts.cancellation,
       sendRegistry = streamRegistry,
       sendId = newProviderSendId("oai_sse")
     )

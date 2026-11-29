@@ -12,6 +12,7 @@ import ../providers/base
 when defined(posix): import ./interrupt
 import ../runtime/errors
 import std/rdstdin
+import ./tool_preview
 import ../controls/declarations
 import ../core/config
 import ../core/runtime
@@ -37,6 +38,7 @@ type
     baseUrl*: string
     prompt*: string
     security*: Option[bool]
+    autoRun*: bool
     interactive*: bool
     stream*: bool
     executionMode*: Option[ExecutionMode]
@@ -89,7 +91,7 @@ proc parseCliOptions*(args: seq[string] = commandLineParams(), durable = false,
         declared = some(item)
         break
     let sessionFlag = durable and key in ["session", "resume", "history"]
-    if declared.isNone and not sessionFlag and key notin ["help", "interactive", "stream", "no-security", "provider", "model", "role",
+    if declared.isNone and not sessionFlag and key notin ["help", "interactive", "stream", "auto", "no-security", "provider", "model", "role",
                    "workspace", "base-url", "prompt", "security", "mode", "config"]:
       raise newException(ValueError, "Unknown CLI option: " & arg)
     let field = if key == "no-security": "security" else: key
@@ -97,7 +99,7 @@ proc parseCliOptions*(args: seq[string] = commandLineParams(), durable = false,
       raise newException(ValueError, "Repeated CLI option: " & field)
     seen.incl(field)
     var value = ""
-    if (declared.isSome and declared.get.parameter.len == 0) or key in ["help", "interactive", "stream", "no-security", "history"]:
+    if (declared.isSome and declared.get.parameter.len == 0) or key in ["help", "interactive", "stream", "auto", "no-security", "history"]:
       if sep >= 0:
         raise newException(ValueError, "--" & key & " takes no value")
     else:
@@ -123,6 +125,7 @@ proc parseCliOptions*(args: seq[string] = commandLineParams(), durable = false,
       result.resume = key == "resume"
     of "history": result.history = true
     of "help": result.showHelp = true
+    of "auto": result.autoRun = true
     of "interactive": result.interactive = true
     of "stream": result.stream = true
     of "no-security": result.security = some(false)
@@ -143,6 +146,8 @@ proc parseCliOptions*(args: seq[string] = commandLineParams(), durable = false,
     if result.prompt.len > 0:
       raise newException(ValueError, "Specify a positional prompt or --prompt")
     result.prompt = result.positionalArgs.join(" ")
+  if result.autoRun and result.executionMode.isSome:
+    raise newException(ValueError, "--auto already selects ReAct")
   if result.interactive and result.prompt.len > 0:
     raise newException(ValueError, "--interactive and a one-shot prompt cannot be combined")
   seen.excl("resume")
@@ -182,6 +187,7 @@ proc cliHelpText*(agent: Agent): string =
   if agent.allowsControl(cmInteractive):
     result.add(agent.commandsHelp(cmInteractive, "/"))
   if not agent.allowsControl(cmArguments): return
+  result.add("\n  --auto                    Use streamed ReAct with foreground interruption")
   result.add(agent.commandsHelp(cmArguments, "--"))
   result.add("\n  -p, --prompt=<text>       Run one prompt (or supply it positionally)")
   if agent.allowsGoalControl():
@@ -259,13 +265,17 @@ proc configureFromCli*(agent: Agent, args: seq[string] = commandLineParams(),
   else: agent.requireControl(cmArguments)
   if result.hasStartupChanges(): agent.applyCliOptions(result, respectLocks)
 
-proc interactiveHelp(agent: Agent): string =
+proc interactiveHelp(agent: Agent, canResume = false): string =
   result = "Active: " & (if agent.provider == nil: "offline" else: agent.provider.providerKind()) &
     ":" & agent.config.model & "\n/help, /quit"
+  if canResume: result.add("\n/resume ID  Open another saved project session")
   if agent.canConfigure(cfgModel):
     result.add("\n/model MODEL_ID  (use /model -- MODEL_ID for a literal provider prefix)")
   if agent.canConfigure(cfgProvider):
     result.add("\n/provider KIND [MODEL]")
+  if agent.canConfigure(cfgSecurity): result.add("\n/security [on | off | TOOL LEVEL]  Inspect or change security")
+  if agent.allowsGoalControl(): result.add("\n/goal [list | start TEXT | show ID | advance ID | cancel ID]")
+  if agent.canConfigure(cfgExecution): result.add("\n/plan  Plan then execute subsequent requests\n/auto  Stream ReAct for subsequent requests")
   if agent.hasConfigFields(): result.add("\n/config JSON")
   result.add(agent.commandsHelp(cmInteractive, "/"))
   let choices = agent.controlModels()
@@ -299,9 +309,9 @@ proc configureInteractive(agent: Agent, command, argument: string) =
   else: raise newException(ValueError, "Unknown configuration command")
   agent.applyRuntimeConfig(cfg, channel = cmInteractive)
 
-template guardTerminalInterrupt(agent:Agent) =
+template guardTerminalInterrupt(agent:Agent, autoRun = false) =
   when defined(posix):
-    let handleInterrupt = agent.allowsTerminalInterrupt() and stdin.isatty()
+    let handleInterrupt = (agent.allowsTerminalInterrupt() or autoRun) and stdin.isatty()
     let prior = agent.runCancellation
     if handleInterrupt:
       if not beginInterrupt(): raise newException(IOError,"Foreground interrupt handler unavailable")
@@ -311,12 +321,21 @@ template guardTerminalInterrupt(agent:Agent) =
         agent.runCancellation = prior
         endInterrupt()
 
-proc terminalCommand(agent:Agent,id,value:string,ch:ControlMode):Future[string] {.async.} =
-  guardTerminalInterrupt(agent)
+template showCommandProgress(agent: Agent) =
+  let previousObserver = agent.hooks.onCommandOutput
+  if previousObserver == nil:
+    agent.hooks.onCommandOutput = proc(stream: ProcessStream, chunk: string) =
+      writeCommandOutput(stderr, chunk)
+  defer: agent.hooks.onCommandOutput = previousObserver
+
+proc terminalCommand(agent:Agent,id,value:string,ch:ControlMode, autoRun = false):Future[string] {.async.} =
+  guardTerminalInterrupt(agent, autoRun)
+  showCommandProgress(agent)
   return await agent.invokeControl(id,value,ch)
 
-proc cliRun(agent: Agent, prompt: string, stream: bool): Future[RunResult] {.async.} =
-  guardTerminalInterrupt(agent)
+proc cliRun(agent: Agent, prompt: string, stream, autoRun: bool): Future[RunResult] {.async.} =
+  guardTerminalInterrupt(agent, autoRun)
+  showCommandProgress(agent)
   let subscription = agent.observe(proc(ev: JournalEvent) =
     if ev.kind == jekToolStarted:
       stderr.writeLine("Tool " & ev.attributes{"toolName"}.getStr() & " " & $ev.kind &
@@ -325,7 +344,7 @@ proc cliRun(agent: Agent, prompt: string, stream: bool): Future[RunResult] {.asy
   defer: subscription.close()
   var chunks: StreamCallback
   var received = false
-  if stream:
+  if stream or autoRun:
     chunks = proc(chunk: string): Future[void] {.async.} =
       if chunk.len > 0 and not agent.runCancellation.cancellationRequested():
         if not received: stderr.write("[provisional] ")
@@ -334,159 +353,8 @@ proc cliRun(agent: Agent, prompt: string, stream: bool): Future[RunResult] {.asy
         stderr.flushFile()
   defer:
     if received: stderr.writeLine("")
+  if autoRun: return await agent.runAuto(prompt, chunks)
   return await agent.runResult(prompt, onChunk = chunks)
-
-proc chatLoop*(agent: Agent, stream = false) {.async.} =
-  agent.requireControl(cmInteractive)
-  if not stdin.isatty():
-    raise newException(IOError, "Interactive CLI requires a terminal; use --prompt for one-shot execution")
-  let previousRuntime = agent.runtimeMode
-  if not agent.hasControlPolicy(): agent.runtimeMode = rtInteractive
-  defer:
-    if not agent.hasControlPolicy(): agent.runtimeMode = previousRuntime
-  let attachConfirmation = agent.confirmationHandler == nil and not agent.hasControlPolicy()
-  if attachConfirmation: agent.confirmationHandler = defaultCliConfirmation
-  defer:
-    if attachConfirmation: agent.confirmationHandler = nil
-  let openedHere = await agent.beginSession()
-  defer:
-    if openedHere: discard await agent.endSession()
-  var remainder = ""
-  proc display(text:string) =
-    const page = 4096
-    let length = min(text.len,page)
-    for c in text[0..<length]:
-      if c in {'\n','\t'} or (ord(c) >= 32 and ord(c) != 127): stdout.write(c)
-      else: stdout.write("\\x" & toHex(ord(c),2))
-    remainder = text[length..<text.len]
-    echo ""
-    if remainder.len > 0: echo "[", remainder.len, " more bytes; /more]"
-  echo agent.interactiveHelp()
-  while true:
-    proc readInput(prompt:string, input:var string):bool =
-      if stdout.isatty() and getEnv("TERM") notin ["","dumb"]:
-        return readLineFromStdin(prompt,input)
-      stdout.write(prompt)
-      stdout.flushFile()
-      stdin.readLine(input)
-    var input: string
-    if not readInput("\nUser: ",input): break
-    while input.endsWith("\\"):
-      var continuation:string
-      if not readInput("... ",continuation): return
-      input = input[0..<input.high] & "\n" & continuation
-    let line = input.strip()
-    if line.toLowerAscii() in ["quit", "exit", "/quit", "/exit"]:
-      echo "Disconnected."
-      break
-    if line in ["/help", "/model", "/models"]:
-      if line != "/help" and not agent.canConfigure(cfgModel) and not agent.canConfigure(cfgProvider):
-        echo "Configuration refused: model selection is fixed"
-      else: echo agent.interactiveHelp()
-      continue
-    if line == "/more" and remainder.len > 0:
-      display(remainder)
-      continue
-    if line.startsWith("/"):
-      let parts = line.splitWhitespace(maxsplit = 1)
-      if parts[0] in ["/model", "/config", "/provider"]:
-        try:
-          if parts.len < 2: raise newException(ValueError, "Missing command argument")
-          agent.configureInteractive(parts[0], parts[1])
-          echo agent.interactiveHelp()
-        except ValueError as e: echo "Configuration refused: " & e.msg
-      else:
-        try:
-          var matched = false
-          let input = line[1..^1]
-          for item in agent.controlSurface(cmInteractive):
-            let name = if item.interactiveName.len > 0: item.interactiveName else: item.id
-            if input == name or input.startsWith(name & " "):
-              var value = input[name.len..<input.len].strip
-              if item.promptForValue.len > 0:
-                if value.len > 0: raise newException(ValueError,"Enter the value at the prompt")
-                stdout.write(item.promptForValue)
-                stdout.flushFile()
-                if not stdin.readLine(value): raise newException(ValueError,"No value supplied")
-              display(await agent.terminalCommand(item.id,value,cmInteractive))
-              matched = true
-              break
-          if not matched: raise newException(ValueError,"Unknown command. Use /help.")
-        except CatchableError as err: echo "Configuration refused: " & err.msg
-      continue
-    if line.len == 0: continue
-    let reply = await agent.cliRun(input, stream)
-    display("\n" & agent.name & ": " & reply.text)
-    echo "Status: " & $reply.status & " " & reply.code
-    if reply.message.len > 0 and reply.message != reply.text: echo reply.message
-    for action in agent.toolActions(reply):
-      echo "Tool " & action.toolName & ": " & $action.state
-
-proc setCliConsoleTracing(agent: Agent, enabled: bool) =
-  ## Only the built-in console competes with machine-readable stdout. Syncing all
-  ## runtime sinks here would also perform unnecessary durable configuration writes.
-  agent.config.enableTracing = enabled
-  if agent.journal != nil:
-    for sink in agent.journal.sinks:
-      if sink of ConsoleJournalSink: ConsoleJournalSink(sink).enabled = enabled
-
-proc executeCli(agent: Agent, args: seq[string], respectLocks: bool,
-                typedOutput: bool): Future[RunResult] {.async.} =
-  let opts = parseCliOptions(args, declarations=agent.declaredControls(cmArguments))
-  if opts.showHelp:
-    echo cliHelpText(agent)
-    return completedRun("", runId = "")
-  if opts.command.len > 0:
-    let previous = agent.sessionOpening
-    defer:
-      if previous.len == 0 and agent.sessionOpening.len > 0: discard await agent.endSession()
-    let output = await agent.terminalCommand(opts.command,opts.commandValue,cmArguments)
-    echo output
-    return completedRun(output, runId = "")
-  let interactive = opts.interactive or opts.prompt.len == 0
-  agent.requireControl(if interactive: cmInteractive else: cmArguments)
-  if opts.hasStartupChanges(): agent.requireControl(cmArguments)
-  if interactive and not stdin.isatty():
-    raise newException(IOError, "Interactive CLI requires a terminal; use --prompt for one-shot execution")
-  let tracing = agent.config.enableTracing
-  if typedOutput and not interactive: agent.setCliConsoleTracing(false)
-  defer:
-    if typedOutput and not interactive:
-      agent.setCliConsoleTracing(tracing)
-  if opts.hasStartupChanges(): agent.applyCliOptions(opts, respectLocks)
-  if interactive:
-    await agent.chatLoop(opts.stream)
-    return completedRun("", runId = "")
-
-  let attachConfirmation = agent.confirmationHandler == nil and not agent.hasControlPolicy()
-  if attachConfirmation: agent.confirmationHandler = defaultCliConfirmation
-  defer:
-    if attachConfirmation: agent.confirmationHandler = nil
-  let previousRuntime = agent.runtimeMode
-  if not agent.hasControlPolicy(): agent.runtimeMode = rtOneShot
-  defer:
-    if not agent.hasControlPolicy(): agent.runtimeMode = previousRuntime
-  let openedHere = await agent.beginSession()
-  defer:
-    if openedHere: discard await agent.endSession()
-  let reply = await agent.cliRun(opts.prompt, opts.stream)
-  if typedOutput:
-    if reply.text.len > 0: stdout.writeLine(reply.text)
-    stderr.writeLine($reply.status & " " & reply.code & " [run=" & reply.runId & "]")
-    if reply.message.len > 0 and reply.message != reply.text: stderr.writeLine(reply.message)
-    for action in agent.toolActions(reply):
-      stderr.writeLine("Tool " & action.toolName & ": " & $action.state)
-  else: echo runResultToLegacyString(reply)
-  return reply
-
-proc cliExitCode*(status: RunStatus): int =
-  ## Run status only: rsCompleted can still contain a denied/failed tool action.
-  case status
-  of rsCompleted: 0
-  of rsFailed: 1
-  of rsPartial: 2
-  of rsBlocked: 3
-  of rsSuspended: 4
 
 proc goalCommand*(agent: Agent, args: seq[string],
     advance = GoalAdvanceOptions(), channel = cmEmbedded): Future[JsonNode] {.async.} =
@@ -514,6 +382,227 @@ proc goalCommand*(agent: Agent, args: seq[string],
     return %*{"goal":goalToJson(progress.goal), "attainment": $progress.attainment,
       "message":progress.message}
   else: raise newException(ValueError, "Unknown goal command")
+
+type SessionSelector = proc(id: string) {.closure.}
+
+proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: SessionSelector = nil) {.async.} =
+  agent.requireControl(cmInteractive)
+  if not stdin.isatty():
+    raise newException(IOError, "Interactive CLI requires a terminal; use --prompt for one-shot execution")
+  let previousRuntime = agent.runtimeMode
+  let interactiveFeatures = {cfgSecurity, cfgExecution} - agent.allowedRuntimeConfigs
+  if not agent.hasControlPolicy():
+    agent.allowedRuntimeConfigs = agent.allowedRuntimeConfigs + interactiveFeatures
+    agent.runtimeMode = rtInteractive
+  defer:
+    if not agent.hasControlPolicy(): agent.allowedRuntimeConfigs = agent.allowedRuntimeConfigs - interactiveFeatures
+  defer:
+    if not agent.hasControlPolicy(): agent.runtimeMode = previousRuntime
+  let attachConfirmation = agent.confirmationHandler == nil and not agent.hasControlPolicy()
+  if attachConfirmation: agent.confirmationHandler = defaultCliConfirmation
+  defer:
+    if attachConfirmation: agent.confirmationHandler = nil
+  let openedHere = await agent.beginSession()
+  defer:
+    if openedHere: discard await agent.endSession()
+  var automatic = autoRun or agent.executionMode in {emReAct, emStream}
+  var remainder = ""
+  proc display(text:string) =
+    const page = 4096
+    let length = min(text.len,page)
+    for c in text[0..<length]:
+      if c in {'\n','\t'} or (ord(c) >= 32 and ord(c) != 127): stdout.write(c)
+      else: stdout.write("\\x" & toHex(ord(c),2))
+    remainder = text[length..<text.len]
+    echo ""
+    if remainder.len > 0: echo "[", remainder.len, " more bytes; /more]"
+  echo agent.interactiveHelp(selectSession != nil)
+  while true:
+    proc readInput(prompt:string, input:var string):bool =
+      if stdout.isatty() and getEnv("TERM") notin ["","dumb"]:
+        return readLineFromStdin(prompt,input)
+      stdout.write(prompt)
+      stdout.flushFile()
+      stdin.readLine(input)
+    var input: string
+    if not readInput("\nUser: ",input): break
+    while input.endsWith("\\"):
+      var continuation:string
+      if not readInput("... ",continuation): return
+      input = input[0..<input.high] & "\n" & continuation
+    let line = input.strip()
+    if line.toLowerAscii() in ["quit", "exit", "/quit", "/exit"]:
+      echo "Disconnected."
+      break
+    if line in ["/help", "/model", "/models"]:
+      if line != "/help" and not agent.canConfigure(cfgModel) and not agent.canConfigure(cfgProvider):
+        echo "Configuration refused: model selection is fixed"
+      else: echo agent.interactiveHelp(selectSession != nil)
+      continue
+    if line == "/more" and remainder.len > 0:
+      display(remainder)
+      continue
+    if selectSession != nil and (line == "/resume" or line.startsWith("/resume ")):
+      try:
+        let id = line[7..<line.len].strip
+        if id.len notin 1..100 or not id.allCharsInSet(IdentChars + {'-'}):
+          raise newException(ValueError, "Supply a session identifier")
+        if id != agent.session.sessionId:
+          selectSession(id)
+          return
+        display("Current session " & id)
+      except CatchableError as err: echo "Session: " & err.msg
+      continue
+    if line == "/security" or line.startsWith("/security "):
+      try:
+        if not agent.canConfigure(cfgSecurity): raise newException(ValueError, "Security is fixed by the host")
+        let fields = line.splitWhitespace()
+        if fields.len == 1:
+          var levels = newJObject()
+          let schema = agent.getEffectiveToolsSchema()
+          if schema != nil:
+            for item in schema:
+              let name = item{"function","name"}.getStr
+              levels[name] = %($agent.getToolSecurity(name))
+          display($(%*{"enabled":agent.security,"tools":levels}))
+        elif fields.len == 2 and fields[1] in ["on","off"]:
+          agent.applyRuntimeConfig(%*{"security":fields[1] == "on"}, channel=cmInteractive)
+          display("Security " & fields[1])
+        elif fields.len == 3:
+          var levels = newJObject()
+          levels[fields[1]] = %fields[2]
+          agent.applyRuntimeConfig(%*{"toolSecurity":levels}, channel=cmInteractive)
+          display(fields[1] & " " & fields[2])
+        else: raise newException(ValueError, "Use /security on|off or /security TOOL LEVEL")
+      except CatchableError as err: echo "Configuration refused: " & err.msg
+      continue
+    if line == "/goal" or line.startsWith("/goal "):
+      try:
+        guardTerminalInterrupt(agent, automatic)
+        let value = line[5..<line.len].strip
+        var args = if value.len == 0: @["list"] else: value.splitWhitespace(maxsplit=1)
+        if args[0] notin ["list","start","show","advance","cancel"]: args = @["start", value]
+        display($(await agent.goalCommand(args, channel=cmInteractive)))
+      except CatchableError as err: echo "Goal: " & err.msg
+      continue
+    if line in ["/plan", "/auto"]:
+      try:
+        agent.applyRuntimeConfig(%*{"executionMode": (if line == "/plan": "plan" else: "react")}, channel=cmInteractive)
+        automatic = line == "/auto"
+        display(if automatic: "Streamed ReAct" else: "Plan and execute")
+      except CatchableError as err: echo "Configuration refused: " & err.msg
+      continue
+    if line.startsWith("/"):
+      let parts = line.splitWhitespace(maxsplit = 1)
+      if parts[0] in ["/model", "/config", "/provider"]:
+        try:
+          if parts.len < 2: raise newException(ValueError, "Missing command argument")
+          agent.configureInteractive(parts[0], parts[1])
+          if parts[0] == "/config" and parseJson(parts[1]).hasKey("executionMode"):
+            automatic = agent.executionMode in {emReAct, emStream}
+          echo agent.interactiveHelp(selectSession != nil)
+        except ValueError as e: echo "Configuration refused: " & e.msg
+      else:
+        try:
+          var matched = false
+          let input = line[1..^1]
+          for item in agent.controlSurface(cmInteractive):
+            let oldGitName = item.interactiveName.startsWith("git ") and (input == item.id or input.startsWith(item.id & " "))
+            let name = if oldGitName: item.id
+                       elif item.interactiveName.len > 0: item.interactiveName else: item.id
+            if input == name or input.startsWith(name & " "):
+              var value = input[name.len..<input.len].strip
+              if item.promptForValue.len > 0:
+                if value.len > 0: raise newException(ValueError,"Enter the value at the prompt")
+                stdout.write(item.promptForValue)
+                stdout.flushFile()
+                if not stdin.readLine(value): raise newException(ValueError,"No value supplied")
+              display(await agent.terminalCommand(item.id,value,cmInteractive,automatic))
+              matched = true
+              break
+          if not matched:
+            var group: seq[string]
+            for item in agent.controlSurface(cmInteractive):
+              if item.interactiveName.startsWith(input & " "): group.add("/" & item.interactiveName & "  " & item.description)
+            if group.len == 0: raise newException(ValueError,"Unknown command. Use /help.")
+            display(group.join("\n"))
+        except CatchableError as err: echo "Configuration refused: " & err.msg
+      continue
+    if line.len == 0: continue
+    let reply = await agent.cliRun(input, stream, automatic)
+    display("\n" & agent.name & ": " & reply.text)
+    echo "Status: " & $reply.status & " " & reply.code
+    if reply.message.len > 0 and reply.message != reply.text: echo reply.message
+    for action in agent.toolActions(reply):
+      echo "Tool " & action.toolName & ": " & $action.state
+
+proc setCliConsoleTracing(agent: Agent, enabled: bool) =
+  ## Only the built-in console competes with machine-readable stdout. Syncing all
+  ## runtime sinks here would also perform unnecessary durable configuration writes.
+  agent.config.enableTracing = enabled
+  if agent.journal != nil:
+    for sink in agent.journal.sinks:
+      if sink of ConsoleJournalSink: ConsoleJournalSink(sink).enabled = enabled
+
+proc executeCli(agent: Agent, args: seq[string], respectLocks: bool,
+                typedOutput: bool, selectSession: SessionSelector = nil): Future[RunResult] {.async.} =
+  let opts = parseCliOptions(args, declarations=agent.declaredControls(cmArguments))
+  if opts.showHelp:
+    echo cliHelpText(agent)
+    return completedRun("", runId = "")
+  if opts.command.len > 0:
+    let previous = agent.sessionOpening
+    defer:
+      if previous.len == 0 and agent.sessionOpening.len > 0: discard await agent.endSession()
+    let output = await agent.terminalCommand(opts.command,opts.commandValue,cmArguments)
+    echo output
+    return completedRun(output, runId = "")
+  let interactive = opts.interactive or opts.prompt.len == 0
+  agent.requireControl(if interactive: cmInteractive else: cmArguments)
+  if opts.hasStartupChanges(): agent.requireControl(cmArguments)
+  if interactive and not stdin.isatty():
+    raise newException(IOError, "Interactive CLI requires a terminal; use --prompt for one-shot execution")
+  let tracing = agent.config.enableTracing
+  if typedOutput and not interactive: agent.setCliConsoleTracing(false)
+  defer:
+    if typedOutput and not interactive:
+      agent.setCliConsoleTracing(tracing)
+  if opts.hasStartupChanges(): agent.applyCliOptions(opts, respectLocks)
+  if opts.autoRun and agent.hasControlPolicy and agent.executionMode.workOrganization != emReAct and not agent.canConfigure(cfgExecution):
+    raise newException(ValueError, "Execution mode is fixed by the host")
+  if interactive:
+    await agent.chatLoop(opts.stream, opts.autoRun, selectSession)
+    return completedRun("", runId = "")
+
+  let attachConfirmation = agent.confirmationHandler == nil and not agent.hasControlPolicy()
+  if attachConfirmation: agent.confirmationHandler = defaultCliConfirmation
+  defer:
+    if attachConfirmation: agent.confirmationHandler = nil
+  let previousRuntime = agent.runtimeMode
+  if not agent.hasControlPolicy(): agent.runtimeMode = rtOneShot
+  defer:
+    if not agent.hasControlPolicy(): agent.runtimeMode = previousRuntime
+  let openedHere = await agent.beginSession()
+  defer:
+    if openedHere: discard await agent.endSession()
+  let reply = await agent.cliRun(opts.prompt, opts.stream, opts.autoRun)
+  if typedOutput:
+    if reply.text.len > 0: stdout.writeLine(reply.text)
+    stderr.writeLine($reply.status & " " & reply.code & " [run=" & reply.runId & "]")
+    if reply.message.len > 0 and reply.message != reply.text: stderr.writeLine(reply.message)
+    for action in agent.toolActions(reply):
+      stderr.writeLine("Tool " & action.toolName & ": " & $action.state)
+  else: echo runResultToLegacyString(reply)
+  return reply
+
+proc cliExitCode*(status: RunStatus): int =
+  ## Run status only: rsCompleted can still contain a denied/failed tool action.
+  case status
+  of rsCompleted: 0
+  of rsFailed: 1
+  of rsPartial: 2
+  of rsBlocked: 3
+  of rsSuspended: 4
 
 proc runCliMain*(
   agent: Agent,
@@ -566,6 +655,7 @@ type CliSessionHost* = object
   ## The factory runs only after opening the selected single-writer store.
   directory*: string
   excludedWorkspace*: string
+  allowResumeInTerminal*: bool ## build must create independent bindings for each open session.
   openSession*: proc(storage: StorageBackend): Session {.closure.}
   build*: proc(session: Session): Agent {.closure.}
 
@@ -613,7 +703,9 @@ proc runCliMain*(name: string, provider: LLMProvider, config: AgentConfig,
       createDir(home)
       setFilePermissions(home,{fpUserRead,fpUserWrite,fpUserExec})
     let storage = newFileStorageBackend(home,id)
-    defer: storage.close()
+    var initialOpen = true
+    defer:
+      if initialOpen: storage.close()
     if storage.hasStoredState() != resume:
       raise newException(IOError, if resume: "Session has no saved state" else: "Session exists; use --resume=" & id)
     let session = if host.openSession == nil: recoverSession(storage) else: host.openSession(storage)
@@ -624,12 +716,41 @@ proc runCliMain*(name: string, provider: LLMProvider, config: AgentConfig,
       let journal = recoverJournal(id,storage)
       for row in sessionHistory(session,journal): stdout.writeLine($row)
       return 0
-    let agent = host.build(session)
-    if agent.session != session or agent.storage != storage:
-      raise newException(ValueError, "Factory must attach the selected durable session")
-    if agent.provider != provider or not agent.hasConstructionControl(config.control.get):
-      raise newException(ValueError,"Session factory changed the declared provider or control policy")
-    return await agent.runCliMain(rest)
+    proc build(s: Session): Agent =
+      result = host.build(s)
+      if result.session != s or result.storage != s.storage:
+        raise newException(ValueError, "Factory must attach the selected durable session")
+      if result.provider != provider or not result.hasConstructionControl(config.control.get):
+        raise newException(ValueError,"Session factory changed the declared provider or control policy")
+    var current = build(session)
+    if rest.len > 0 and rest[0] == "--goal": return await current.runCliMain(rest)
+    var selected: Agent
+    defer:
+      if current.storage != storage: current.storage.close()
+      if selected != nil: selected.storage.close()
+    proc selectSession(nextId: string) =
+      let path = home / nextId
+      if not dirExists(path) or symlinkExists(path):
+        raise newException(ValueError, "Unknown session: " & nextId)
+      let next = newFileStorageBackend(home,nextId)
+      try:
+        if not next.hasStoredState(): raise newException(ValueError, "Session has no saved state")
+        let s = if host.openSession == nil: recoverSession(next) else: host.openSession(next)
+        if s == nil or s.sessionId != nextId or s.storage != next:
+          raise newException(ValueError, "Expected the selected durable session")
+        selected = build(s)
+      except:
+        next.close()
+        raise
+    while true:
+      let reply = await executeCli(current, rest, true, typedOutput=true, selectSession=(if host.allowResumeInTerminal: selectSession else: nil))
+      if selected == nil: return cliExitCode(reply.status)
+      if current.storage == storage: initialOpen = false
+      current.storage.close()
+      current = selected
+      selected = nil
+      rest = @["--interactive"]
+      stderr.writeLine("Session " & current.session.sessionId)
   except ValueError as err:
     stderr.writeLine("CLI configuration: " & err.msg)
     return 64

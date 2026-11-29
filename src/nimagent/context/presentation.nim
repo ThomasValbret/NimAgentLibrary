@@ -54,7 +54,7 @@ proc configurePresentation*(agent: Agent, options: PresentationOptions) =
   callbacks.allows = proc(owner,name:string):bool =
     owner notin options.excludedModules and (options.tools.isNone or name in options.tools.get)
   callbacks.skillSelected = proc(name:string):bool =
-    "skills" notin options.excludedModules and (options.skills.isNone or name in options.skills.get)
+    "skills" notin options.excludedModules and (options.skills.isSome and name in options.skills.get)
   callbacks.fragment = proc(owner,id,content:string):string =
     if owner in options.excludedModules: return ""
     for e in options.entries:

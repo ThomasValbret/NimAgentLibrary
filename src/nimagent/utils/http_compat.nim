@@ -10,6 +10,7 @@
 ## `ExchangeCaptureStore` / `attachExchangeCapture` on the journal).
 
 import ./async_compat
+import ../runtime/errors
 import ./provider_send_registry
 import std/[strutils, monotimes, times]
 
@@ -182,13 +183,14 @@ when defined(useChronos):
                       headers: seq[(string, string)] = @[],
                       timeoutMs: int = 60_000,
                       sendRegistry: ProviderSendRegistry = nil,
-                      sendId: string = ""): Future[HttpCompatResponse] {.async.} =
+                      sendId: string = "", cancellation: RunCancellation = nil): Future[HttpCompatResponse] {.async.} =
     ## Chronos path: reservation is enforced before POST. Fragment delivery is
     ## buffered after the full response (not incremental on the wire).
     ## `timeoutMs` is accepted for API parity with the standard backend but is
     ## not consumed by Chronos `send`/`getBodyBytes` — there is no wall-clock
     ## deadline for the Chronos POST or buffered SSE body in this backend.
     let attemptId = sendId
+    cancellation.raiseIfCancelled()
     try:
       let resp = await client.post(url, body, headers, timeoutMs)
       noteProviderExchange(attemptId, body, resp.body, resp.code, ecoSent)
@@ -197,6 +199,7 @@ when defined(useChronos):
         for payload in extractSseDataPayloads(buf, resp.body & "\n"):
           if payload == "[DONE]":
             break
+          cancellation.raiseIfCancelled()
           await onData(payload)
       return resp
     except ProviderSendExhaustedError:
@@ -290,7 +293,7 @@ else:
                       headers: seq[(string, string)] = @[],
                       timeoutMs: int = 60_000,
                       sendRegistry: ProviderSendRegistry = nil,
-                      sendId: string = ""): Future[HttpCompatResponse] {.async.} =
+                      sendId: string = "", cancellation: RunCancellation = nil): Future[HttpCompatResponse] {.async.} =
     ## Sends an HTTP POST and reads Server-Sent Events (`data: ...`) incrementally.
     ## `timeoutMs` is the total wall-clock budget for connect + body (including error
     ## bodies). Each read also uses the remaining budget as an inactivity ceiling.
@@ -304,23 +307,31 @@ else:
     let reqHeaders = buildMergedHttpHeaders(transport.defaultHeaders, sseHeaders)
     let deadline = if timeoutMs > 0: getMonoTime() + initDuration(milliseconds = timeoutMs)
                    else: MonoTime()
+    proc ready[T](pending: Future[T]): Future[bool] {.async.} =
+      if cancellation == nil:
+        if timeoutMs <= 0: return true
+        return await withTimeout(pending, remainingTimeoutMs(deadline, timeoutMs))
+      while not pending.finished:
+        if cancellation.cancellationRequested():
+          transport.resetConnection()
+          cancellation.raiseIfCancelled()
+        let left = remainingTimeoutMs(deadline, timeoutMs)
+        if timeoutMs > 0 and left == 0: return false
+        await sleepAsync(if timeoutMs > 0: min(20, left) else: 20)
+      cancellation.raiseIfCancelled()
+      return true
     try:
       let reqFut = transport.client.request(url, httpMethod = HttpPost, body = body, headers = reqHeaders)
-      if timeoutMs > 0:
-        let connected = await withTimeout(reqFut, remainingTimeoutMs(deadline, timeoutMs))
-        if not connected:
-          transport.resetConnection()
-          raiseNetworkError("SSE stream connection timed out after " & $timeoutMs & "ms: " & url)
-
+      if not await ready(reqFut):
+        transport.resetConnection()
+        raiseNetworkError("SSE stream connection timed out after " & $timeoutMs & "ms: " & url)
       let response = await reqFut
       let statusCode = int(response.code)
       if not response.code.is2xx:
         let errFut = response.body
-        if timeoutMs > 0:
-          let left = remainingTimeoutMs(deadline, timeoutMs)
-          if left <= 0 or not await withTimeout(errFut, left):
-            transport.resetConnection()
-            raiseNetworkError("SSE error body timed out after " & $timeoutMs & "ms: " & url)
+        if not await ready(errFut):
+          transport.resetConnection()
+          raiseNetworkError("SSE error body timed out after " & $timeoutMs & "ms: " & url)
         let errBody = await errFut
         noteProviderExchange(attemptId, body, errBody, statusCode, ecoSent)
         return HttpCompatResponse(code: statusCode, body: errBody, is2xx: false)
@@ -332,12 +343,9 @@ else:
           transport.resetConnection()
           raiseNetworkError("SSE stream total timed out after " & $timeoutMs & "ms: " & url)
         let readFut = response.bodyStream.read()
-        if timeoutMs > 0:
-          let left = remainingTimeoutMs(deadline, timeoutMs)
-          let ok = await withTimeout(readFut, left)
-          if not ok:
-            transport.resetConnection()
-            raiseNetworkError("SSE stream read timed out after " & $timeoutMs & "ms: " & url)
+        if not await ready(readFut):
+          transport.resetConnection()
+          raiseNetworkError("SSE stream read timed out after " & $timeoutMs & "ms: " & url)
         let (hasData, chunk) = await readFut
         if not hasData:
           break
@@ -392,11 +400,12 @@ proc reserveObserved(registry: ProviderSendRegistry, id, receiptId: string, retr
 proc postSseStream*(client: HttpCompatClient, url, body: string, onData: SseDataHandler,
                     headers: seq[(string, string)] = @[], timeoutMs = 60_000,
                     sendRegistry: ProviderSendRegistry = nil, sendId = "",
-                    attemptObserver: AttemptObserver = nil): Future[HttpCompatResponse] {.async.} =
+                    attemptObserver: AttemptObserver = nil, cancellation: RunCancellation = nil): Future[HttpCompatResponse] {.async.} =
   let receiptId = if attemptObserver == nil: "" else: newProviderSendId("receipt")
+  cancellation.raiseIfCancelled()
   let id = reserveObserved(sendRegistry, sendId, receiptId, 0, attemptObserver)
   try:
-    result = await client.receiveSse(url, body, onData, headers, timeoutMs, sendRegistry, id)
+    result = await client.receiveSse(url, body, onData, headers, timeoutMs, sendRegistry, id, cancellation)
   except CatchableError:
     if attemptObserver != nil: attemptObserver(receiptId, id, 0, apIndeterminate, 0)
     raise

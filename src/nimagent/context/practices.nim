@@ -26,7 +26,7 @@ type
     policy: PracticePolicy
     agent: Agent
     cache: PreparedSources
-    target, path: string
+    target, path, turnMessageId, pendingTool: string
     active: seq[PreparedSource]
 
 const fact = "_nimagent.practices.v1"
@@ -81,12 +81,17 @@ proc selectSources(c: PracticeCatalog): seq[PreparedSource] =
   for i in countdown(c.agent.session.entries.high, 0):
     let msg = c.agent.session.entries[i].message
     if msg.role == Role.User:
+      let messageId = c.agent.session.entries[i].messageId
+      if messageId != c.turnMessageId:
+        c.target = ""
+        c.path = ""
+        c.turnMessageId = messageId
       prompt = msg.content.toLowerAscii
       break
   for rule in c.policy.catalog:
     let id = rule.skill.name
     if not prefs{"rules", id, "enabled"}.getBool(true): continue
-    let forced = c.target in rule.beforeTools
+    let forced = c.target in rule.beforeTools or c.pendingTool in rule.beforeTools
     if not forced:
       if rule.tools.len > 0 and not rule.tools.anyIt(c.agent.tools.hasTool(it)): continue
       if rule.roles.len > 0 and c.agent.activeRoleId() notin rule.roles: continue
@@ -116,7 +121,9 @@ proc attachPractices*(agent: Agent, c: PracticeCatalog) =
         let revision = computeContentSha256(rule.skill.content)
         if agent.lastContextManifest.isNone or not agent.lastContextManifest.get.includedFragments.anyIt(
             it.contributorId == "practices" and it.sourceUri == uri and it.revision == revision and it.completeSource):
+          c.pendingTool = name
           return "Review the required practice before retrying: " & rule.skill.name
+    if c.pendingTool == name: c.pendingTool = ""
   proc bindGuard(tool: Tool): proc(args: JsonNode): string {.closure.} =
     return proc(args: JsonNode): string =
       if tool.authorizeArgs != nil:

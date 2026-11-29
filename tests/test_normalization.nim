@@ -355,6 +355,7 @@ suite "Composition fidelity":
     let agent = newAgent(p)
     agent.skills = newSkillManager()
     agent.skills.skills = @[Skill(name:"guide",content:"guide body")]
+    agent.exposeSkills(@["guide"])
     agent.customizePrompt("skills","module.instruction",PromptChange(replacement:some("shared guidance")))
     discard agent.runSync("one")
     check "shared guidance" in p.seen[0][0].content

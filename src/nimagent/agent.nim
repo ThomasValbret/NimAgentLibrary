@@ -313,9 +313,8 @@ when NimAgentWithRag and NimAgentWithSkills:
       confirmationHandler, forceJson, autoSave, systemPrompt,
       security, executionMode, runtimeMode, offline
     )
-    let sk = if skills != nil: skills else: newSkillManager()
-    sk.loadSkills()
-    result.skills = sk
+    result.skills = if skills != nil: skills else: newSkillManager()
+    if skills != nil and skills.skills.len == 0: skills.loadSkills()
     result.vectorMemory = vectorMemory
 
   proc newAgent*(
@@ -467,10 +466,7 @@ else:
       confirmationHandler, forceJson, autoSave, systemPrompt,
       security, executionMode, runtimeMode, offline
     )
-    when NimAgentWithSkills:
-      let sk = newSkillManager()
-      sk.loadSkills()
-      result.skills = sk
+    when NimAgentWithSkills: result.skills = newSkillManager()
 
   proc newAgent*(
     provider: LLMProvider = nil,

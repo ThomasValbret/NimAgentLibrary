@@ -43,6 +43,9 @@ class Conversation(BaseHTTPRequestHandler):
             self.send_header("Content-Type", mime)
             self.end_headers()
             self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            # A foreground cancellation closes an in-flight SSE connection.
+            return
         except Exception as error:
             self.server.errors.append(repr(error))
             self.send_error(400, "Unexpected request")

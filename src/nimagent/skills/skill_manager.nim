@@ -1,4 +1,4 @@
-import std/[os, strutils]
+import std/[algorithm, os, strutils]
 
 type
   Skill* = object
@@ -28,6 +28,7 @@ proc loadSkills*(sm: SkillManager) =
         content: readFile(path),
         category: "general"
       ))
+  sm.skills.sort(proc(a, b: Skill): int = cmp(a.name, b.name))
   sm.loaded = true
 
 proc reloadSkills*(sm: SkillManager) =

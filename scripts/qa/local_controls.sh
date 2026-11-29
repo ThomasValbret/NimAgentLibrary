@@ -12,9 +12,9 @@ unset NIMAGENT_SRC NIMPATH OPENAI_API_KEY ANTHROPIC_API_KEY GEMINI_API_KEY
 mkdir "$out/pkg" "$out/src" "$out/bin"
 printf '[]\n' > "$out/pkg/packages_official.json"
 nimble --offline --useSystemNim --nimbleDir:"$out/pkg" -y install > "$out/install.log" 2>&1
-cp tests/consumers/sdk_cli/workspace_host.nim examples/example_compiled_role.nim tests/consumers/sdk_cli/researcher.nim "$out/src/"
+cp tests/consumers/interactive/agent.nim tests/consumers/interactive/sudo_probe.nim tests/consumers/sdk_cli/workspace_host.nim examples/example_compiled_role.nim tests/consumers/sdk_cli/researcher.nim "$out/src/"
 cd "$out/src"
-for name in embedded fixed researcher workspace_host; do
+for name in embedded fixed researcher workspace_host agent sudo_probe; do
   input=$name
   flag=()
   case "$name" in
@@ -34,12 +34,13 @@ files=list((repo/'src').rglob('*.nim'))
 assert all(sha(pkg/p.relative_to(repo/'src'))==sha(p) for p in files)
 info={'package':pkg.name, 'source_files':len(files), 'programs':{}}
 for exe in sorted((out/'bin').iterdir()):
-    paths=[Path(p) for p in re.findall(r'import: (.+?\.nim) \[Processing\]',(out/(exe.name+'.log')).read_text())]
+    paths=[Path(p) for p in re.findall(r'(?:import|include): (.+?\.nim) \[Processing\]',(out/(exe.name+'.log')).read_text())]
     assert not any(p.is_relative_to(repo) for p in paths)
     modules={str(p.relative_to(pkg)) for p in paths if p.is_relative_to(pkg)}
-    assert modules and ('nimagent/workspace/localgit.nim' in modules) == (exe.name=='workspace_host')
-    assert ('nimagent/tools/shell.nim' in modules) == (exe.name=='workspace_host')
-    assert ('nimagent/cli/agentcli.nim' in modules) == (exe.name!='embedded')
+    assert modules or exe.name=='sudo_probe'  # include-only consumer on compiler versions without include hints
+    assert ('nimagent/workspace/localgit.nim' in modules) == (exe.name in {'workspace_host','agent'})
+    assert ('nimagent/tools/shell.nim' in modules) == (exe.name in {'workspace_host','agent'})
+    assert ('nimagent/cli/agentcli.nim' in modules) == (exe.name not in {'embedded','sudo_probe'})
     info['programs'][exe.name]={'bytes':exe.stat().st_size,'sha256':sha(exe),'sdk_modules':len(modules)}
 print(json.dumps(info,indent=2))
 (out/'package.json').write_text(json.dumps(info,indent=2)+'\n')
@@ -51,6 +52,7 @@ mkdir "$out/fixture-bin"
 printf '#!/usr/bin/env bash\nexport GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null\nexec %q "$@"\n'   "$(command -v git)" > "$out/fixture-bin/git"
 chmod 700 "$out/fixture-bin/git"
 export PATH="$out/fixture-bin:$PATH"
+python3 tests/interactive_terminal_acceptance.py "$out/bin/agent" "$out/bin/sudo_probe" | tee "$out/interactive.log"
 python3 tests/local_control_acceptance.py "$out/bin/fixed" "$out/bin/researcher" "$out/bin/workspace_host" | tee "$out/local.log"
 python3 tests/workspace_session_acceptance.py "$out/bin/workspace_host" --researcher "$out/bin/researcher" | tee "$out/compatibility.log"
 (cd "$out" && sha256sum *.log package.json > logs.sha256)

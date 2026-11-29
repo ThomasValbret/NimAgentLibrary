@@ -6,6 +6,8 @@
 ## non-destructive context compaction, and background daemon heartbeat execution.
 
 import ../utils/async_compat
+import ../runtime/command_output
+export command_output
 import ../utils/json_compat
 import ../adaptation/correction
 import ../messages
@@ -85,6 +87,7 @@ type
   HeartbeatCallback* = proc(agent: Agent, tick: int): Future[bool] {.closure.}
 
   RuntimeHooks* = ref object
+    onCommandOutput*: ProcessOutputObserver
     sessionCalls*: seq[HookCall]
     calls*: seq[HookCall] ## Ordered optional tool calls and local host utilities.
     beforeInference*: proc(agent: Agent, messages: seq[Message]): Future[bool] {.closure.}
@@ -297,7 +300,7 @@ proc parseExecutionMode*(raw: string): ExecutionMode =
   else:
     raise newException(ValueError, "executionMode expects react, direct, plan, structured or stream; received: " & raw)
 
-const ProviderBudgetFact = "_nimagent.providerBudgets"
+const ProviderBudgetFact* = "_nimagent.providerBudgets"
 
 proc ensureProviderSendRegistry*(agent: Agent) =
   ## The existing working-memory snapshot durably retains the reservation ledger.
@@ -452,6 +455,7 @@ proc sessionRequestOptions*(agent: Agent, requestOptions: GenerationOptions): Ge
   result = snapshotGenerationOptions(requestOptions)
   agent.ensureProviderSendRegistry()
   result.sendRegistry = agent.session.providerPosts
+  if agent.runCancellation != nil: result.cancellation = agent.runCancellation
 
 proc sessionRequestOptions*(agent: Agent): GenerationOptions =
   agent.sessionRequestOptions(if agent.provider == nil: defaultGenerationOptions() else: agent.provider.options)
@@ -522,7 +526,7 @@ proc initAgentControl*(agent: Agent) =
   let policy = agent.config.control
   if policy.isSome:
     var ids: seq[string]
-    const reserved = ["help","h","interactive","i","stream","no-security","nosecurity",
+    const reserved = ["help","h","interactive","i","stream","plan","auto","no-security","nosecurity",
       "workspace","w","provider","model","models","m","role","base-url","baseurl","prompt","p",
       "security","s","mode","execution","config","c","goal","session","resume","history","quit","exit","more"]
     var paths:seq[string]
@@ -928,9 +932,9 @@ proc applyRuntimeConfig*(agent: Agent, config: JsonNode, channel = cmEmbedded) =
       raise newException(ValueError, "Conflicting model selections; specify one model at the top level or inside provider.")
   if config.hasKey("toolSecurity"):
     for name, level in config["toolSecurity"]:
-      if level.kind != JString or level.getStr() notin ["secNone", "secStandard", "secCognitif", "secAlways"]:
+      if level.kind != JString or level.getStr() notin ["secNone", "secStandard", "secCognitif", "secAlways", "secSudo"]:
         raise newException(ValueError, "configuration.toolSecurity." & name &
-          " expects secNone, secStandard, secCognitif or secAlways as a string; correct the tool security level.")
+          " expects secNone, secStandard, secCognitif, secAlways or secSudo as a string; correct the tool security level.")
       if agent.tools == nil or not agent.tools.hasTool(name):
         raise newException(ValueError, "configuration.toolSecurity." & name &
           " names an unregistered tool; register it in newAgent(tools = [...]) or correct the name.")

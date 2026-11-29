@@ -4,6 +4,7 @@
 
 import std/[unittest, asyncdispatch, json, os, strutils, times, sequtils, tempfiles, options]
 import ../src/nimagent
+import ../src/nimagent/context/presentation
 import ../src/nimagent/skills/skill_manager
 import ../src/nimagent/tools/builtin/web
 import ../src/nimagent/utils/provider_send_registry
@@ -131,6 +132,7 @@ suite "Phase 3 Features: VectorMemory RAG, Skills, Streaming, Structured Output,
     cfg.enableTracing = false
 
     let ag = newAgent("RagAgent", prov, vectorMemory = reloadedVm, skills = sm, config = cfg)
+    ag.exposeSkills(@["coding_style"])
     let answer = waitFor ag.run("How does Nim compile?")
     check "native" in answer
     check ag.totalUsage.totalTokens == 40

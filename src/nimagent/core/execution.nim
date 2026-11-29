@@ -35,6 +35,7 @@ import std/[strutils, tables, options, json]
 export run_result
 
 when NimAgentWithSecurity:
+  import ./sudo_auth
   import ../tools/permissions
 
 when NimAgentWithRag:
@@ -165,7 +166,7 @@ when NimAgentWithSecurity:
       return false
     of secStandard, secCognitif:
       return isDangerousAction(toolName) or requiresConfirmation(perms)
-    of secAlways:
+    of secAlways, secSudo:
       return true
 
 proc independentReads(agent: Agent, calls: seq[ToolCall]): bool =
@@ -446,6 +447,8 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
       let refusal = check(argsNode)
       if refusal.len > 0: return denyTool(refusal, ekSecurity, diagnosticCode="tool_forbidden")
 
+  if toolExists and agent.tools.getToolSecurity(tc.name) == secSudo and not agent.security:
+    return denyTool("Enable security or explicitly change the tool's sudo level.", ekSecurity)
   if toolExists and agent.tools.getTool(tc.name).mandatoryConfirmation:
     when NimAgentWithSecurity:
       if agent.getToolSecurity(tc.name) == secNone:
@@ -459,7 +462,7 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
       let effLevel = agent.getToolSecurity(tc.name)
 
       # 1. Technical security validation (`secStandard` & `secCognitif`)
-      if effLevel in {secStandard, secCognitif}:
+      if effLevel in {secStandard, secCognitif, secSudo}:
         let techRes = agent.validator.validateToolCall(tc.name, toolPerms, argsNode)
         if not techRes.isValid:
           return denyTool("[Security blocked] " & techRes.reason, ekSecurity)
@@ -503,6 +506,12 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
           approved = await agent.confirmationHandler(agent, tc.name, argsNode, reason)
         if not approved:
           return denyTool("[Denied by user confirmation] Tool '" & tc.name & "' was not approved.", ekSecurity)
+
+      if effLevel == secSudo and not authenticateTerminalUser():
+        return denyTool("Foreground sudo authentication required.", ekSecurity, diagnosticCode="sudo_auth_required")
+  else:
+    if toolExists and agent.tools.getToolSecurity(tc.name) == secSudo:
+      return denyTool("sudo authentication unavailable in this build.", ekSecurity)
 
   # 5. Runtime hook: `beforeToolCall`
   if agent.hooks.beforeToolCall != nil:
@@ -789,20 +798,16 @@ proc gatherAuxiliaryContexts(
   var skillPrompt = ""
   var sNames: seq[string] = @[]
   when NimAgentWithSkills:
-    if agent.skills != nil:
-      if agent.presentation == nil:
-        skillPrompt = agent.skills.getSkillPrompt()
-        for sk in agent.skills.skills: sNames.add(sk.name)
-      else:
-        var selected: seq[Skill]
-        for sk in agent.skills.skills:
-          if agent.presentation.skillSelected(sk.name):
-            var current = sk
-            current.content = agent.presentation.fragment("skills","skill." & sk.name,sk.content)
-            if current.content.len > 0:
-              selected.add(current)
-              sNames.add(sk.name)
-        skillPrompt = SkillManager(skills:selected).getSkillPrompt()
+    if agent.skills != nil and agent.presentation != nil:
+      var selected: seq[Skill]
+      for sk in agent.skills.skills:
+        if agent.presentation.skillSelected(sk.name):
+          var current = sk
+          current.content = agent.presentation.fragment("skills","skill." & sk.name,sk.content)
+          if current.content.len > 0:
+            selected.add(current)
+            sNames.add(sk.name)
+      skillPrompt = SkillManager(skills:selected).getSkillPrompt()
 
   var vectorQuery = none(seq[float])
   when NimAgentWithRag:
@@ -1635,6 +1640,7 @@ proc runReActLoopResult*(
       )
       return finalizeRunResult(agent, exh, runStartMs, steps, emitTerminal = emitTerminalEvent)
     except CatchableError as e:
+      agent.runCancellation.raiseIfCancelled()
       let infDur = max(0'i64, nowUnixMs() - infStartMs)
       if agent.journal != nil:
         discard agent.journal.emitEvent(
@@ -2215,6 +2221,15 @@ proc runResult*(
   ## A non-nil `onChunk` selects progressive transmission without replacing PlanAndExecute
   ## or Direct with ReAct. Legacy `emStream` still means ReAct + progressive.
   return await executeResult(agent, prompt, agent.executionMode, images, onChunk)
+
+proc runAuto*(agent: Agent, prompt: string, onChunk: StreamCallback = nil,
+              images: seq[string] = @[]): Future[RunResult] =
+  ## Bounded ReAct with progressive delivery and the agent's cancellation token.
+  proc deliver(chunk: string): Future[void] {.async.} =
+    agent.runCancellation.raiseIfCancelled()
+    if onChunk != nil: await onChunk(chunk)
+    agent.runCancellation.raiseIfCancelled()
+  executeResult(agent, prompt, emReAct, images, deliver)
 
 proc runSync*(
   agent: Agent,

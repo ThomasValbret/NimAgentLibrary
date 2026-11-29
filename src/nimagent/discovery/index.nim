@@ -344,7 +344,7 @@ proc inspectContent(idx: DiscoveryIndex, rel, scope: string, info: ProjectEntryI
 proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool,
              maxResults = 20, maxEntries = 6000, maxMillis = 2000,
              maxVerifyBytes = 4 * 1024 * 1024, pathGlob = "",
-             contentLimits = ContentSearchLimits()): SearchResult =
+             contentLimits = ContentSearchLimits(), matchBasename = false): SearchResult =
   result = SearchResult(state: unavailable, outcome: impossible,
     coverage: Coverage(generation: idx.generation, adapter: idx.adapter.id, indexId: idx.id))
   let searchContent = mode in {contentLiteral, contentRegex}
@@ -364,7 +364,9 @@ proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool
     proc matchesPath(rel: string): bool =
       case mode
       of path: rel == pattern
-      of glob: fnmatch(pattern.cstring, rel.cstring, FNM_PATHNAME) == 0
+      of glob:
+        let name = if matchBasename and '/' notin pattern: extractFilename(rel) else: rel
+        fnmatch(pattern.cstring, name.cstring, FNM_PATHNAME) == 0
       of regex: compiled.matchOffset(rel) >= 0
       of symbol, contentLiteral, contentRegex: false
     proc locate(line: string): int =
@@ -413,8 +415,8 @@ proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool
 
 proc search*(idx: DiscoveryIndex, mode: SearchMode, pattern: string,
              maxResults = 20, maxEntries = 6000, maxMillis = 2000, maxVerifyBytes = 4 * 1024 * 1024,
-             pathGlob = "", contentLimits = ContentSearchLimits()): SearchResult =
-  idx.scan(mode, pattern, false, maxResults, maxEntries, maxMillis, maxVerifyBytes, pathGlob, contentLimits)
+             pathGlob = "", contentLimits = ContentSearchLimits(), matchBasename = false): SearchResult =
+  idx.scan(mode, pattern, false, maxResults, maxEntries, maxMillis, maxVerifyBytes, pathGlob, contentLimits, matchBasename)
 
 proc authorizedPassages*(idx: DiscoveryIndex, limit = 2048): SearchResult =
   ## Both rankers see the same bounded inventory. All names and text in this

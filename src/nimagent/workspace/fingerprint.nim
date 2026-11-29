@@ -17,6 +17,8 @@ else:
 import ../utils/digest
 import ./types
 import ../utils/process_groups
+import ../runtime/command_output
+export command_output
 
 type
   SubprocessSandboxOptions* = object
@@ -112,7 +114,8 @@ proc runSubprocessArgv*(
   sandbox: SubprocessSandboxOptions = SubprocessSandboxOptions(),
   separateOutput: bool = false,
   maxOutputBytes: int = 0,
-  stopRequested: proc():bool {.closure.} = nil
+  stopRequested: proc():bool {.closure.} = nil,
+  onOutput: ProcessOutputObserver = nil
 ): SubprocessRunResult =
   ## Launches `executable` directly with `args` (NEVER via `/bin/sh`) inside its own
   ## dedicated POSIX process group (`setpgid(0, 0)`), feeds `stdinData` without deadlock,
@@ -368,6 +371,7 @@ proc runSubprocessArgv*(
     var stdoutCaptured, stderrCaptured: string
     var stdoutBytes, stderrBytes: int64
     var outputLimitExceeded = false
+    var observer = onOutput
     var buf: array[4096, char]
     proc drainFd(fd: cint, isStderr: bool) =
       while true:
@@ -383,6 +387,9 @@ proc runSubprocessArgv*(
             if separateOutput:
               if isStderr: stderrCaptured.add(chunk)
               else: stdoutCaptured.add(chunk)
+            if observer != nil:
+              try: observer(if isStderr: psStderr else: psStdout, chunk)
+              except CatchableError: observer = nil # Display failure must not change the command outcome.
           if keep < int(n):
             outputLimitExceeded = true
             break
@@ -503,7 +510,7 @@ proc runSubprocessArgv*(
       sandboxLimitsApplied: sandbox.enforceSandboxLimits
     )
   else:
-    if separateOutput or maxOutputBytes > 0 or stopRequested != nil:
+    if separateOutput or maxOutputBytes > 0 or stopRequested != nil or onOutput != nil:
       return SubprocessRunResult(exitCode: -1, launchFailed: true,
         launchError: "Separated or bounded subprocess capture requires POSIX.", durationMs: elapsedMillis(startMono))
     var opts: set[ProcessOption] = {poStdErrToStdOut}

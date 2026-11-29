@@ -377,6 +377,7 @@ method generateStream*(
     headers = provider.anthropicHeaders(),
     timeoutMs = opts.timeoutMs,
     attemptObserver = opts.attemptObserver,
+    cancellation = opts.cancellation,
     sendRegistry = streamRegistry,
     sendId = newProviderSendId("anth_sse")
   )

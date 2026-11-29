@@ -8,7 +8,7 @@ import ../memory/session
 import ../storage/backend
 import ../runtime/errors
 
-export SubprocessRunResult
+export SubprocessRunResult, ProcessStream, ProcessOutputObserver
 
 type
   ShellMode* = enum smArgv, smScript
@@ -23,17 +23,19 @@ type
     timeoutMs*: int = 30_000
     outputBytes*: int = 65_536
     previewBytes*: int = 4096
+    securityLevel*: SecurityLevel = secStandard
+    onOutput*: ProcessOutputObserver   ## Native executor, bounded by outputBytes across both streams.
     maxProcesses*: int
     environment*: seq[tuple[name, value: string]]
     authorize*: proc(request: ShellRequest): bool {.closure.}
     executor*: proc(request: ShellRequest, environment: StringTableRef,
                     timeoutMs, outputBytes, maxProcesses: int): SubprocessRunResult {.closure.}
 
-proc localProcess(req: ShellRequest, env: StringTableRef, timeout, cap, processes: int, stop:proc():bool {.closure.}): SubprocessRunResult =
+proc localProcess(req: ShellRequest, env: StringTableRef, timeout, cap, processes: int, stop:proc():bool {.closure.}, observer: ProcessOutputObserver): SubprocessRunResult =
   let program = if req.mode == smScript: "/bin/sh" else: req.executable
   let argv = if req.mode == smScript: @["-c", req.script] else: req.args
   runSubprocessArgv(program, argv, req.cwd, env=env, timeoutMs=timeout, separateOutput=true,
-    maxOutputBytes=cap,stopRequested=stop, sandbox=SubprocessSandboxOptions(closeInheritedFds:true, enforceSandboxLimits:true, umaskOctal:0o077,
+    maxOutputBytes=cap,onOutput=observer,stopRequested=stop, sandbox=SubprocessSandboxOptions(closeInheritedFds:true, enforceSandboxLimits:true, umaskOctal:0o077,
       disableCoreDump:true, maxOpenFiles:256, maxProcesses:processes, noNewPrivs:true))
 
 proc outputField(raw: string): JsonNode =
@@ -45,6 +47,8 @@ proc newShellTool*(root: string, session: Session, policy: ShellPolicy, stop:pro
     raise newException(ValueError,"Shell requires a session, explicit modes and authorization callback")
   if policy.timeoutMs <= 0 or policy.outputBytes <= 0 or policy.previewBytes <= 0 or policy.maxProcesses < 0:
     raise newException(ValueError,"Invalid shell limits")
+  if policy.onOutput != nil and policy.executor != nil:
+    raise newException(ValueError,"Live output requires the native executor")
   when not defined(linux):
     if policy.executor == nil: raise newException(ValueError,"Local shell executor requires Linux")
   let boundRoot = expandFilename(root)
@@ -101,12 +105,13 @@ proc newShellTool*(root: string, session: Session, policy: ShellPolicy, stop:pro
       if req.script.len == 0 or '\0' in req.script: return denied("invalid script")
     else: return denied("unknown execution mode")
     if not policy.authorize(req): return denied("host policy")
+    if stop != nil and stop(): return denied("cancelled before launch")
     if expandFilename(req.cwd) != req.cwd: return denied("working directory changed")
     let operation = "shell_" & $getCurrentProcessId() & "_" & $getMonoTime().ticks
     var completed: SubprocessRunResult
     try:
       if policy.executor == nil:
-        completed = localProcess(req, env, policy.timeoutMs, policy.outputBytes, policy.maxProcesses,stop)
+        completed = localProcess(req, env, policy.timeoutMs, policy.outputBytes, policy.maxProcesses,stop,policy.onOutput)
       else:
         completed = policy.executor(req, env, policy.timeoutMs, policy.outputBytes, policy.maxProcesses)
       if completed.groupUnconfirmed: raise newException(ToolOutcomeUnknownError,"Process group termination unconfirmed")
@@ -135,11 +140,15 @@ proc newShellTool*(root: string, session: Session, policy: ShellPolicy, stop:pro
     except CatchableError as err:
       raise newException(ToolOutcomeUnknownError,"Reconcile " & operation & ": " & err.msg)
   Tool(name:"workShell", owner:"shell", description:"Execute a host-authorized argv or explicit shell script. Inspect exitCode and bounded output.",
-    schema:schema, securityLevel:secStandard, permissions:permissions, mandatoryConfirmation:policy.requireConfirmation, requiresResolvedActions:true, action:action)
+    schema:schema, securityLevel:policy.securityLevel, permissions:permissions, mandatoryConfirmation:policy.requireConfirmation, requiresResolvedActions:true, action:action)
 
 
 proc attachShell*(agent:Agent,root:string,policy:ShellPolicy) =
   agent.requireModuleIdle()
   if agent.tools.hasTool("workShell"): raise newException(ValueError,"Shell already registered")
-  agent.tools.register(newShellTool(root,agent.session,policy,
+  var bound = policy
+  if bound.executor == nil and bound.onOutput == nil:
+    bound.onOutput = proc(stream: ProcessStream, chunk: string) =
+      if agent.hooks.onCommandOutput != nil: agent.hooks.onCommandOutput(stream, chunk)
+  agent.tools.register(newShellTool(root,agent.session,bound,
     proc():bool = agent.runCancellation.cancellationRequested()))

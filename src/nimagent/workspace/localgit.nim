@@ -1,6 +1,6 @@
 ## Local Git in a host-selected, trusted working tree. No user-supplied Git options.
 import std/[json, os, strutils, algorithm]
-import ./[fingerprint, project_files]
+import ./[fingerprint, project_files, session_forks]
 import ../context/store_contract
 import ../tools/registry
 import ../runtime/errors
@@ -219,8 +219,13 @@ proc newLocalGitTools*(workspace: string, policy: GitPolicy): seq[Tool] =
       mandatoryConfirmation: op in policy.confirm, action: action)
   for op in policy.operations: result.add(build(op))
 
-proc gitControls*(policy: GitPolicy, channels: set[ControlMode]): seq[ControlDeclaration] =
+proc gitControls*(policy: GitPolicy, channels: set[ControlMode], sessionForks = false): seq[ControlDeclaration] =
+  if sessionForks:
+    if status notin policy.operations: raise newException(ValueError, "Git session forks require status")
+    result.add(gitForkControl(channels, policy.branches))
   for op in policy.operations:
-    result.add(toolControl("git-" & $op, "Local Git " & $op & (if op in {status, history, files, worktrees,
+    var control = toolControl("git-" & $op, "Local Git " & $op & (if op in {status, history, files, worktrees,
         init}: "" else: " (JSON arguments)"),
-      "git" & ($op).capitalizeAscii, channels, noArguments = op in {status, history, files, worktrees, init}))
+      "git" & ($op).capitalizeAscii, channels, noArguments = op in {status, history, files, worktrees, init})
+    control.interactiveName = "git " & $op
+    result.add(control)

@@ -1,8 +1,14 @@
 ## Durable binding of an ordinary project session to a Git worktree.
-import std/[os, json]
+import std/[os, json, strutils]
 import ../storage/backend
 import ../memory/session
 import ./fingerprint
+
+const GitForkFact* = "_nimagent.session.gitFork"
+
+proc checkedOutRef*(root: string): string =
+  let r = runGit(root, ["symbolic-ref", "-q", "HEAD"], maxOutputBytes=512, localOnly=true)
+  if r.exitCode == 0 and not r.outputLimitExceeded: result = r.output.strip
 
 proc openProjectSession*(root: string, storage: StorageBackend,
     legacyWorkspaceKey = "", legacyRepositoryKey = ""): Session =
@@ -20,6 +26,14 @@ proc openProjectSession*(root: string, storage: StorageBackend,
     let identity = if binding.len > 0: parseJson(binding) else: %*{"root":oldRoot,"repository":oldRepository}
     if identity{"root"}.getStr != canonical or identity{"repository"}.getStr != repository:
       raise newException(ValueError, "Session belongs to a different workspace")
+    let lineage = result.getFact(GitForkFact)
+    if lineage.len > 0:
+      let source = parseJson(lineage)
+      let oid = source{"commit"}.getStr
+      if source{"ref"}.getStr != checkedOutRef(canonical) or oid.len notin [40,64] or
+          not oid.allCharsInSet(HexDigits) or
+          runGit(canonical, ["merge-base", "--is-ancestor", oid, "HEAD"], localOnly=true).exitCode != 0:
+        raise newException(ValueError, "Reopen the session on its Git branch and history")
 
 proc rememberProjectWorkspace*(session: Session, root: string) =
   ## Initialize the workspace binding after the constructor installs the budget ledger.

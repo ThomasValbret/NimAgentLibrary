@@ -8,6 +8,7 @@
 ##   secStandard — Context-aware technical validation + HITL on dangerous/confirmation tools
 ##   secCognitif — Technical validation + Cognitive LLM supervisor + HITL on dangerous tools
 ##   secAlways   — Require human confirmation on every tool invocation
+##   secSudo     — Confirm the action and authenticate locally with sudo
 
 import std/[json, strutils, os]
 import ../utils/async_compat
@@ -21,6 +22,7 @@ type
     secStandard ## Technical validation + HITL on dangerous actions
     secCognitif ## Technical validation + LLM supervisor reflection + HITL on dangerous actions
     secAlways   ## Always require human confirmation for all tool calls
+    secSudo     ## Confirm the action and authenticate on the foreground system terminal.
 
   MandateScope* = enum
     msNone            ## Allowed (not a denial)

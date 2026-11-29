@@ -9,6 +9,7 @@
 ## the overload raises `RequestOptionsUnsupportedError`.
 
 import ../utils/async_compat
+import ../runtime/errors
 import ../utils/json_compat
 import ../utils/provider_send_registry
 import ../validation/strict_json
@@ -24,6 +25,7 @@ else:
 
 type
   GenerationOptions* = object
+    cancellation*: RunCancellation ## Per-request interruption, never serialized.
     attemptObserver*: AttemptObserver ## Per-request transport metadata; never receives bodies.
     sendRegistry*: ProviderSendRegistry ## Per-request session budget; never attach it to a shared provider
     temperature*: Option[float]
