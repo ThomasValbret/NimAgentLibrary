@@ -26,6 +26,8 @@ agent.attachProjectGuidance(root, defaultProjectFilePolicy(),
 
 Slate choisit uniquement le mode offline. Metronome expose un outil de durée et une préférence bornée au moyen de la CLI commune. Atlas compose rôle, préférence de présentation et entrée documentaire révisionnée. Le programme researcher conserve sa sélection par nombre de lignes et son contrôle de lecture du corpus. Records utilise le workspace pour un fichier de catalogue. Office héberge deux agents dans un seul processus.
 
+Pour afficher les réponses des outils dans un terminal, le callback `afterToolCall` peut appeler `writeToolPreview(stderr, name, reply)` depuis [`nimagent/cli/tool_preview`](../src/nimagent/cli/tool_preview.nim). Il borne l’aperçu à 4 096 octets avant échappement des caractères de contrôle. La réponse intégrale reste disponible dans le résultat de l’outil.
+
 ### Budgets et propriété des ressources
 
 `maxSteps = 0` retire le plafond d’étapes ReAct. `maxProviderPosts = 0` et `maxProviderSends = 0` n’ajoutent aucun plafond. Une limite durable déjà engagée ou un registre parent fourni explicitement continue de s’appliquer. `maxContextTokens = 0` demande le dimensionnement technique automatique. Aucune de ces constructions ne demande de monnaie ou de tarif. Office fait chevaucher deux runs sur une boucle événementielle avec deux adaptateurs et un registre parent commun. Ce scénario ne qualifie pas le partage d’une session, d’un journal ou d’un adaptateur mutable entre threads.
