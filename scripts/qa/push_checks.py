@@ -58,7 +58,7 @@ def commands(paths):
         yield nim(source, "ranking-offline", ["-d:nimagentProfile=offline"])
     if domains & {"cli", "controls", "roles"} or any(
         "sdk_cli" in p.parts or p.name in {"local_controls.sh", "local_control_acceptance.py",
-        "workspace_session_acceptance.py"} for p in paths
+        "workspace_session_acceptance.py", "interactive_terminal_acceptance.py"} for p in paths
     ):
         yield ["bash", "scripts/qa/local_controls.sh"]
     yield nim("examples/example_compiled_binary.nim", "minimal",

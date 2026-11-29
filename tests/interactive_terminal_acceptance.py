@@ -141,7 +141,10 @@ def exercise_modules(binary, base):
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=root, check=True)
     outside = base / "extra"
     outside.mkdir()
-    (outside / "witness.txt").write_text("external witness")
+    nested = outside / "nested"
+    nested.mkdir()
+    (nested / "witness.txt").write_text("external witness")
+    (root / "witness.txt").write_text("project witness")
     other = base / "other"
     other.mkdir()
     (other / "other.txt").write_text("second witness")
@@ -157,6 +160,10 @@ def exercise_modules(binary, base):
             return "Finished tool.", None
         question = message["content"]
         turns.append(question)
+        if question == "search all text":
+            return "grep", {"query": "witness"}
+        if question == "find all files":
+            return "find", {"query": "witness.txt"}
         if question == "held search":
             hold.set()
             assert release.wait(10)
@@ -239,7 +246,28 @@ def exercise_modules(binary, base):
         terminal = None
         assert "Saved session mod" in cli("--load=mod", "--save")
         assert "Sandbox on" in cli("--load=mod", "--sandbox")
+        restored = json.loads(cli("--load=mod", "--grep=witness"))
+        assert [h["sourceUri"] for h in restored["hits"]] == [str(root / "witness.txt")]
+        terminal = Console(binary, root, env, ["--session=multi"])
+        expected = {str(root / "witness.txt"), str(nested / "witness.txt")}
+        for folder in (outside, nested):
+            assert str(folder) in terminal.command("/add-dir " + str(folder))
+        for question in ("search all text", "find all files"):
+            assert "rsCompleted" in terminal.command(question)
+            result = json.loads(server.posts[-1]["messages"][-1]["content"])
+            assert result["preparation"] == "ready" and result["outcome"] == "found", result
+            hits = [h["sourceUri"] for h in result["hits"]]
+            assert len(hits) == 2 and set(hits) == expected, hits
+            assert result["coverage"]["filesIndexed"] == 2, result
+        for shortcut in ("/find nested/*.txt", "/grep external"):
+            output = terminal.command(shortcut)
+            assert str(nested / "witness.txt") in output and str(root / "witness.txt") not in output, output
+        terminal.close()
+        terminal = None
+        one_shot = json.loads(cli("--session=one-shot", "--add-dir=" + str(outside), "--find=witness.txt"))
+        assert {h["sourceUri"] for h in one_shot["hits"]} == expected
         assert not server.errors, server.errors
+        print("PASS recursive automatic grep/find, overlapping roots, operator shortcuts, session-local grants")
         print("PASS shared module parameters, Direct ask, folded actions, FIFO across a refused approval, scoped search, save/load")
     finally:
         release.set()

@@ -95,7 +95,11 @@ operator commands are taken at the idle prompt. Queued messages stay in this
 terminal process.
 
 With an extensible workspace, `/add-dir PATH` grants an eligible directory for
-the current session. The agent can pass an absolute `root` to `grep` and `find`.
+the current session. Subsequent `grep` and `find` calls automatically search the
+initial workspace and added directories recursively, including through the optional
+`/grep` and `/find` shortcuts. Overlapping roots yield each file once. An explicit
+`root` restricts a tool call to one directory. Coverage and resource limits apply
+across the whole search.
 When the host enables `allowProcessAccess`, `/sandbox off` extends those tools
 up to the process root for the configured operations. `/sandbox on` removes
 that grant. More specific grants, host path filters, private state and OS

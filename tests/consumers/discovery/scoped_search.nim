@@ -2,6 +2,8 @@
 import std/[json, options, os, sequtils, strutils, tempfiles]
 import nimagent
 import nimagent/discovery
+import nimagent/discovery/commands
+import nimagent/controls/declarations
 import nimagent/runtime/hooks
 import nimagent/workspace/scopes
 
@@ -244,7 +246,53 @@ proc contentSearch() =
   echo "PASS content ERE, Markdown pin, read revocation, neutral coverage and bounded previews"
 
 contentSearch()
+proc addedDirectories() =
+  let base = createTempDir("workspace-search-", "")
+  defer: removeDir(base)
+  let home = base / "home"
+  let project = home / "src"
+  let extra = base / "extra"
+  let nested = extra / "sub"
+  for dir in [home, project, extra, nested]: createDir(dir)
+  writeFile(home / "outside-index.txt", "private outside index")
+  writeFile(project / "one.txt", "match")
+  writeFile(nested / "two.txt", "match secret")
+  var readable = true
+  let ops = {discover, FileOperation.readFile}
+  let scopes = newWorkspaceScopes(ScopePolicy(mode: extensibleRoots,
+    roots: @[FileGrant(root:home, operations:ops)], extensionCeiling:ops,
+    eligible: proc(g:FileGrant):bool = g.root == extra,
+    admit: proc(root, rel:string, op:FileOperation):bool =
+      root != extra or op != FileOperation.readFile or readable))
+  let channels = {cmEmbedded}
+  let cfg = AgentConfig(enableTracing:false,
+    control: some(ControlPolicy(modes:channels, commands:scopes.scopeControls(channels))))
+  let a = newAgent("library", offline=true, config=cfg)
+  scopes.bindSession(a.session)
+  let idx = newDiscoveryIndex(scopes, project)
+  a.attachSearchCommands(idx)
+  proc search(name, query:string): JsonNode =
+    let call = ToolCall(id:"search", name:name, arguments: $(%*{"query":query}))
+    parseJson((waitFor a.dispatchToolCall(call, "search", a.journal.newRunId())).rawOutput)
+  doAssert search("find", "*.txt")["hits"].len == 1
+  discard waitFor a.invokeControl("add-dir", extra)
+  let both = search("grep", "match")
+  doAssert both["hits"].len == 2 and both["coverage"]["filesIndexed"].getInt == 2
+  readable = false
+  let hidden = search("grep", "secret")
+  doAssert hidden["hits"].len == 0 and hidden["preparation"].getStr == "partial"
+  doAssert hidden["coverage"]["filesPending"].getInt == 1 and "two.txt" notin $hidden
+  doAssert search("find", "*.txt")["hits"].len == 2
+  let roots = @[idx, newDiscoveryIndex(scopes, extra)]
+  let small = PreparationLimits(maxEntries:1)
+  prepareWorkspace(roots, "tiny", small)
+  let bounded = searchWorkspace(roots, glob, "*.txt", small, "", ContentSearchLimits())
+  doAssert bounded.state == partial and bounded.coverage.rootsIgnored != 0
+  doAssert bounded.hits.len == 0 and not bounded.coverage.traversalComplete
+  echo "PASS shared root budgets, primary subtree and live per-file read permission"
+
 fixture()
+addedDirectories()
 limitsAndPaths()
 dogfood(expandFilename(if paramCount() > 0: paramStr(1) else: "."))
 

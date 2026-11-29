@@ -63,6 +63,18 @@ proc newDiscoveryIndex*(authority: WorkspaceScopes, root: string,
   if cache != nil: authority.protectPrivateCache(cache)
   DiscoveryIndex(authority: authority, root: root, adapter: adapter, cache: cache, id: newProviderSendId("discovery"))
 
+proc workspaceIndexes*(primary: DiscoveryIndex): proc(): seq[DiscoveryIndex] {.closure.} =
+  ## An index may deliberately start below its host grant. Extend its search
+  ## only with explicit session additions, never with ambient process access.
+  var cached: Table[string, DiscoveryIndex]
+  return proc(): seq[DiscoveryIndex] =
+    result.add(primary)
+    for root in primary.authority.additionalDiscoveryRoots:
+      if root == primary.root: continue
+      if root notin cached:
+        cached[root] = newDiscoveryIndex(primary.authority, root, primary.adapter, primary.cache)
+      result.add(cached[root])
+
 proc lastPreparation*(idx: DiscoveryIndex): Option[PreparationReceipt] = idx.last
 
 proc checkLimits(limits: PreparationLimits) =
@@ -98,9 +110,8 @@ proc rootAuthorized*(idx: DiscoveryIndex): bool =
   try: return idx.authority.inspectScopedEntry(idx.root, "").info.isDirectory
   except CatchableError: return false
 
-proc prepare*(idx: DiscoveryIndex, taskId: string, limits = PreparationLimits(),
-              requiredSymbol = ""): PreparationReceipt =
-  limits.checkLimits()
+proc prepareIndex(idx: DiscoveryIndex, taskId: string, limits: PreparationLimits, requiredSymbol: string,
+                  visited: var int): PreparationReceipt =
   if taskId.len == 0: raise newException(ValueError, "Expected existing task id")
   let started = getMonoTime()
   result.taskId = taskId
@@ -112,7 +123,6 @@ proc prepare*(idx: DiscoveryIndex, taskId: string, limits = PreparationLimits(),
     idx.missed = false
   result.generation = idx.generation
   let deadline = started + initDuration(milliseconds = limits.maxMillis)
-  var visited = 0
   var witness = ""
   var preferred = idx.symbolFiles.getOrDefault(requiredSymbol)
   while (idx.queue.len > 0 or preferred.len > 0) and visited < limits.maxEntries and result.filesVisited < limits.maxFiles and
@@ -341,10 +351,46 @@ proc inspectContent(idx: DiscoveryIndex, rel, scope: string, info: ProjectEntryI
   except CatchableError:
     inc r.coverage.filesPending
 
+proc prepare*(idx: DiscoveryIndex, taskId: string, limits = PreparationLimits(),
+              requiredSymbol = ""): PreparationReceipt =
+  limits.checkLimits()
+  var visited = 0
+  idx.prepareIndex(taskId, limits, requiredSymbol, visited)
+
+proc withinShare(remaining, rootsLeft: int): int =
+  ## Divide a shared positive budget among remaining roots, rounding up without overflow.
+  remaining div rootsLeft + ord(remaining mod rootsLeft != 0)
+
+proc remainingMillis(deadline: MonoTime): int =
+  let micros = (deadline - getMonoTime()).inMicroseconds
+  if micros > 0: int((micros - 1) div 1000 + 1) else: 0
+
+proc prepareWorkspace*(indexes: openArray[DiscoveryIndex], taskId: string, limits: PreparationLimits) =
+  limits.checkLimits()
+  var remaining = limits
+  let deadline = getMonoTime() + initDuration(milliseconds=limits.maxMillis)
+  for i, idx in indexes:
+    let left = indexes.len - i
+    let millis = remainingMillis(deadline)
+    if millis <= 0 or remaining.maxEntries <= 0 or remaining.maxFiles <= 0: break
+    let budget = PreparationLimits(maxFiles: withinShare(remaining.maxFiles,left),
+      maxEntries: withinShare(remaining.maxEntries,left), maxBytes: withinShare(remaining.maxBytes,left),
+      maxMillis: withinShare(millis,left))
+    var visited = 0
+    let receipt = idx.prepareIndex(taskId, budget, "", visited)
+    remaining.maxEntries -= visited
+    remaining.maxFiles -= receipt.filesVisited
+    remaining.maxBytes -= receipt.bytesReserved
+
+type ScanWork = object
+  entries, bytes: int
+
 proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool,
              maxResults = 20, maxEntries = 6000, maxMillis = 2000,
              maxVerifyBytes = 4 * 1024 * 1024, pathGlob = "",
-             contentLimits = ContentSearchLimits(), matchBasename = false): SearchResult =
+             contentLimits = ContentSearchLimits(), matchBasename = false,
+             rootBoundaries: ptr HashSet[string] = nil, prefixes: seq[string] = @[],
+             work: ptr ScanWork = nil): SearchResult =
   result = SearchResult(state: unavailable, outcome: impossible,
     coverage: Coverage(generation: idx.generation, adapter: idx.adapter.id, indexId: idx.id))
   let searchContent = mode in {contentLiteral, contentRegex}
@@ -353,7 +399,7 @@ proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool
     if ($toolResult(result)).len + 128 > contentLimits.maxOutputBytes:
       raise newException(ValueError, "Content output limit cannot hold the coverage metadata")
   if idx.generation == 0 or (not passages and pattern.len notin 1..256) or '\0' in pattern or
-      maxResults notin 1..(if passages: 8192 else: 64) or maxEntries <= 0 or maxMillis <= 0 or maxVerifyBytes <= 0: return
+      maxResults notin 1..(if passages: 8192 else: 64) or maxEntries <= 0 or maxMillis <= 0 or maxVerifyBytes < 0 or (maxVerifyBytes == 0 and work == nil): return
   if pathGlob.len > 256 or '\0' in pathGlob or (pathGlob.len > 0 and not searchContent): return
   when defined(linux):
     var compiled {.noinit.}: PosixRegex
@@ -361,12 +407,18 @@ proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool
     if useEre and not compiled.compileEre(pattern): return
     defer:
       if useEre: compiled.close()
+    proc matchesGlob(pattern, rel: string): bool =
+      if fnmatch(pattern.cstring, rel.cstring, FNM_PATHNAME) == 0: return true
+      for prefix in prefixes:
+        let fromParent = prefix / rel
+        if fnmatch(pattern.cstring, fromParent.cstring, FNM_PATHNAME) == 0: return true
     proc matchesPath(rel: string): bool =
       case mode
       of path: rel == pattern
       of glob:
-        let name = if matchBasename and '/' notin pattern: extractFilename(rel) else: rel
-        fnmatch(pattern.cstring, name.cstring, FNM_PATHNAME) == 0
+        if matchBasename and '/' notin pattern:
+          fnmatch(pattern.cstring, extractFilename(rel).cstring, FNM_PATHNAME) == 0
+        else: matchesGlob(pattern, rel)
       of regex: compiled.matchOffset(rel) >= 0
       of symbol, contentLiteral, contentRegex: false
     proc locate(line: string): int =
@@ -376,6 +428,8 @@ proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool
     pending.addLast("")
     var visited = 0
     var verifyBytes = maxVerifyBytes
+    defer:
+      if work != nil: work[] = ScanWork(entries: visited, bytes: maxVerifyBytes - verifyBytes)
     var listedRoot = false
     var interrupted = false
     while pending.len > 0:
@@ -384,6 +438,7 @@ proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool
         break
       let rel = pending.popFirst()
       inc visited
+      if rel.len > 0 and rootBoundaries != nil and idx.root / rel in rootBoundaries[]: continue
       try:
         let current = idx.authority.inspectScopedEntry(idx.root, rel)
         if current.info.isDirectory:
@@ -396,7 +451,7 @@ proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool
           if rel.len == 0: listedRoot = true
           continue
         if searchContent:
-          if pathGlob.len == 0 or fnmatch(pathGlob.cstring, rel.cstring, FNM_PATHNAME) == 0:
+          if pathGlob.len == 0 or matchesGlob(pathGlob, rel):
             idx.inspectContent(rel, current.scope, current.info, contentLimits, maxResults,
               verifyBytes, deadline, locate, result)
           continue
@@ -417,6 +472,70 @@ proc search*(idx: DiscoveryIndex, mode: SearchMode, pattern: string,
              maxResults = 20, maxEntries = 6000, maxMillis = 2000, maxVerifyBytes = 4 * 1024 * 1024,
              pathGlob = "", contentLimits = ContentSearchLimits(), matchBasename = false): SearchResult =
   idx.scan(mode, pattern, false, maxResults, maxEntries, maxMillis, maxVerifyBytes, pathGlob, contentLimits, matchBasename)
+
+proc searchWorkspace*(indexes: openArray[DiscoveryIndex], mode: SearchMode, pattern: string,
+                      limits: PreparationLimits, pathGlob: string, contentLimits: ContentSearchLimits): SearchResult =
+  ## Partition overlapping trees at each selected root. Paths can still match
+  ## a glob relative to any selected ancestor. Coverage counts each file once.
+  if indexes.len == 0: return SearchResult(state: unavailable, outcome: impossible)
+  const maxResults = 20
+  var boundaries = initHashSet[string]()
+  var identities: seq[string]
+  for idx in indexes:
+    boundaries.incl(idx.root)
+    identities.add(idx.id)
+    result.coverage.generation += idx.generation
+  result.coverage.indexId = computeContentSha256($(%identities))
+  result.coverage.adapter = indexes[0].adapter.id
+  result.coverage.traversalComplete = true
+  var entries = limits.maxEntries
+  var bytes = min(limits.maxBytes, 4 * 1024 * 1024)
+  let deadline = getMonoTime() + initDuration(milliseconds=limits.maxMillis)
+  var groups: seq[seq[DiscoveryReference]]
+  var usable, matched: bool
+  var complete = true
+  for i, idx in indexes:
+    let left = indexes.len - i
+    let millis = remainingMillis(deadline)
+    if entries <= 0 or millis <= 0:
+      result.coverage.rootsIgnored += left
+      complete = false
+      result.coverage.traversalComplete = false
+      break
+    var prefixes: seq[string]
+    var parent = idx.root
+    while parent != "/":
+      parent = parentDir(parent)
+      if parent in boundaries: prefixes.add(relativePath(idx.root, parent))
+    var used: ScanWork
+    let part = idx.scan(mode, pattern, false, maxResults, withinShare(entries,left),
+      withinShare(millis,left), withinShare(bytes,left), pathGlob, contentLimits, mode == glob,
+      addr boundaries, prefixes, addr used)
+    entries -= used.entries
+    bytes -= used.bytes
+    result.coverage.filesIndexed += part.coverage.filesIndexed
+    result.coverage.filesPending += part.coverage.filesPending
+    result.coverage.staleFiles += part.coverage.staleFiles
+    result.coverage.directoriesPending += part.coverage.directoriesPending
+    result.coverage.rootsIgnored += part.coverage.rootsIgnored
+    if part.state == unavailable and part.coverage.rootsIgnored == 0: inc result.coverage.rootsIgnored
+    result.coverage.traversalComplete = result.coverage.traversalComplete and part.coverage.traversalComplete
+    complete = complete and part.state == ready
+    usable = usable or part.state != unavailable
+    matched = matched or part.outcome == found
+    result.resultsTruncated = result.resultsTruncated or part.resultsTruncated
+    if part.hits.len > 0:
+      if groups.len < maxResults: groups.add(part.hits)
+      else: result.resultsTruncated = true
+  # Give each matching root a slot before taking its second result.
+  for rank in 0..<maxResults:
+    for group in groups:
+      if rank < group.len: result.addHit(group[rank], maxResults)
+  result.state = if complete: ready elif usable: partial else: unavailable
+  result.outcome = if matched: found
+                   elif result.state == ready or result.coverage.filesIndexed > 0: noMatchInCoverage
+                   else: impossible
+  result.boundOutput(contentLimits.maxOutputBytes)
 
 proc authorizedPassages*(idx: DiscoveryIndex, limit = 2048): SearchResult =
   ## Both rankers see the same bounded inventory. All names and text in this

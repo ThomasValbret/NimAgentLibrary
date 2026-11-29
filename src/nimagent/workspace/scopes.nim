@@ -30,7 +30,7 @@ type
   BoundGrant = object
     grant: FileGrant
     identity: string
-    persistent: bool
+    persistent, additional: bool
   WorkspaceScopes* = ref object
     policy: ScopePolicy
     session: Session
@@ -89,7 +89,7 @@ proc bindSession*(s: WorkspaceScopes, session: Session) =
       let g = FileGrant(root: item["path"].getStr, operations: operations(item["operations"]))
       if s.eligible(g) and dirExists(g.root) and expandFilename(g.root) == g.root and
           identity(g.root) == item["identity"].getStr:
-        s.insert(BoundGrant(grant: g, identity: identity(g.root), persistent: true))
+        s.insert(BoundGrant(grant: g, identity: identity(g.root), persistent: true, additional: true))
         retained.add(item)
     if retained.len != saved.len: session.setFact(grantFact, $retained)
     let request = session.getFact(requestFact)
@@ -140,6 +140,11 @@ proc protectPrivateCache*(s: WorkspaceScopes, cache: StorageBackend) =
     if s.session.storage of FileStorageBackend and dir == expandFilename(FileStorageBackend(s.session.storage).sessionDir):
       raise newException(ValueError, "Discovery cache and session artifact namespaces overlap")
     if dir notin s.privateCacheDirs: s.privateCacheDirs.add(dir)
+
+iterator additionalDiscoveryRoots*(s: WorkspaceScopes): string =
+  ## Accepted session extensions, including revalidated persistent grants.
+  for item in s.grants:
+    if item.additional and discover in item.grant.operations: yield item.grant.root
 
 proc hasDynamicVisibility*(s: WorkspaceScopes): bool =
   s.policy.admit != nil or s.policy.mode == extensibleRoots or s.privateCacheDirs.len > 0
@@ -204,7 +209,7 @@ proc scopeControls*(s: WorkspaceScopes, channels: set[ControlMode]): seq[Control
       bound(a)
       let grant = FileGrant(root: normalizedPath(absolutePath(path)), operations: s.policy.extensionCeiling)
       if not s.eligible(grant): raise newException(ValueError, "Directory refused by host")
-      s.insert(BoundGrant(grant: grant, identity: identity(grant.root)))
+      s.insert(BoundGrant(grant: grant, identity: identity(grant.root), additional: true))
       return grant.root, startupSetting = true))
   if s.policy.allowProcessAccess:
     result.add(declareControl[string]("sandbox", "Toggle directory limits on scoped workspace tools", channels,
@@ -229,7 +234,7 @@ proc scopeControls*(s: WorkspaceScopes, channels: set[ControlMode]): seq[Control
       let p = s.pending
       let g = FileGrant(root: p["path"].getStr, operations: operations(p["operations"]))
       if not s.eligible(g) or identity(g.root) != p["identity"].getStr: raise newException(ValueError, "Scope no longer eligible")
-      let grant = BoundGrant(grant: g, identity: identity(g.root), persistent: p["persistent"].getBool)
+      let grant = BoundGrant(grant: g, identity: identity(g.root), persistent: p["persistent"].getBool, additional: true)
       for item in s.grants:
         if item.grant.root == g.root: raise newException(ValueError, "Already granted")
       if grant.persistent:
