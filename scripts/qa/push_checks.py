@@ -1,0 +1,74 @@
+"""Run focused public SDK checks for the complete range of a push."""
+import argparse
+from pathlib import Path
+import subprocess
+
+# Representative unit contracts. The merge workflow runs the exhaustive suite.
+UNITS = {
+    "adaptation": ["adaptation"], "cli": ["core_and_cli", "declared_controls"],
+    "context": ["context_roles", "context_selection_api"], "controls": ["declared_controls"],
+    "core": ["runtime_invariants", "sdk_simple_api"], "delegation": ["bounded_delegation"],
+    "discovery": ["local_authority"], "lab": ["decision_bench"], "mcp": ["mcp_client"],
+    "memory": ["memory", "session_and_context"], "normalization": ["normalization"],
+    "providers": ["providers_protocol"], "retrieval": ["context_selection_api"],
+    "roles": ["context_roles"], "runtime": ["runtime", "journal_and_trace"],
+    "skills": ["phase3_features"], "storage": ["storage_and_artifacts"],
+    "tools": ["tool_registry", "work_tools"], "utils": ["runtime_invariants"],
+    "validation": ["validation"], "workspace": ["project_tools", "local_authority"],
+}
+
+def changed_paths(before, after):
+    if not before.strip("0"):
+        args = ["git", "ls-tree", "-rz", "--name-only", after]
+    else:
+        args = ["git", "diff", "-z", "--no-renames", "--name-only", before, after]
+    return [Path(p.decode()) for p in subprocess.check_output(args).split(b"\0") if p]
+
+
+def commands(paths):
+    domains, units = set(), set()
+    for p in paths:
+        if p.parts[:2] == ("src", "nimagent"):
+            domains.add(Path(p.parts[2]).stem)
+        elif p == Path("src/nimagent.nim"):
+            domains.add("core")
+        elif p.parent == Path("tests") and p.match("test_*.nim") and p.is_file():
+            units.add(p.stem.removeprefix("test_"))
+    for domain in domains:
+        units.update(UNITS.get(domain, ["sdk_simple_api"]))
+
+    def nim(source, output, flags=(), run=True):
+        return ["nim", "c", "--path:src", *flags, "-o:build/push/" + output,
+                *(["-r"] if run else []), source]
+
+    for name in sorted(units):
+        yield nim("tests/test_" + name + ".nim", name, ["-d:ssl"])
+    # This consumer installs the package outside the checkout.
+    yield ["nimble", "sdk_acceptance"]
+    if domains & {"discovery", "workspace"} or any("discovery" in p.parts for p in paths):
+        yield nim("tests/consumers/discovery/scoped_search.nim", "discovery")
+    if domains & {"discovery", "retrieval", "memory", "context"} or any("retrieval" in p.parts for p in paths):
+        source = "tests/consumers/retrieval/ranking.nim"
+        yield nim(source, "ranking")
+        yield ["build/push/ranking", ".", "heldOut"]
+        yield nim(source, "ranking-offline", ["-d:nimagentProfile=offline"])
+    if domains & {"cli", "controls", "roles"} or any(
+        "sdk_cli" in p.parts or p.name in {"local_controls.sh", "local_control_acceptance.py",
+        "workspace_session_acceptance.py"} for p in paths
+    ):
+        yield ["bash", "scripts/qa/local_controls.sh"]
+    yield nim("examples/example_compiled_binary.nim", "minimal",
+              ["-d:release", "-d:ssl", "-d:nimagentMinimal"], run=False)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("before")
+    parser.add_argument("after")
+    parser.add_argument("--list", action="store_true")
+    args = parser.parse_args()
+    Path("build/push").mkdir(parents=True, exist_ok=True)
+    for cmd in commands(changed_paths(args.before, args.after)):
+        print(" ".join(cmd), flush=True)
+        if not args.list:
+            subprocess.run(cmd, check=True)
