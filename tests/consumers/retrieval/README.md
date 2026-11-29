@@ -42,3 +42,16 @@ cmp /tmp/embeddings.json tests/consumers/retrieval/embeddings.json
 ```
 
 Le répertoire du modèle contient `model_quantized.onnx` et `tokenizer.json`. Versions de génération sous Linux x86-64 : ONNX Runtime 1.32.0, tokenizers 0.23.3, NumPy 2.5.5. [Modèle et tokenizer](https://huggingface.co/Xenova/multilingual-e5-small/tree/761b726dd34fb83930e26aab4e9ac3899aa1fa78)
+
+## Admission des passages
+
+1. L’hôte active l’admission avec `agent.installRetrieval(retrieval, admitPassages = true)`. L’outil renvoie les références, les rangs et la couverture. Dans la configuration autonome par défaut, il renvoie aussi le texte des passages.
+2. Les recherches successives d’un même tour ReAct s’accumulent, y compris de part et d’autre d’un appel d’outil. Le meilleur rang pour chaque tuple (source, révision, début, fin) est conservé. Un nouveau tour utilisateur ou une nouvelle exécution de tâche ouvre une sélection. L’historique conserve les reçus.
+3. Les exigences de l’hôte, les contradictions pertinentes et les épingles précèdent les candidats issus d’une recherche explicite. Viennent ensuite les résultats génériques du magasin. Dans la bande de recherche explicite, l’assembleur compare le rang entier à partir de 1, puis le score et enfin les coordonnées de source.
+4. L’assembleur relit les sources avant chaque inférence. Il réunit les lignes par source et révision, même si les deux magasins utilisent des identifiants distincts. Un intervalle déjà couvert disparaît. Un intervalle partiellement couvert fournit les lignes manquantes de chaque côté.
+5. `maxAdmissionTokens` fixe un plafond facultatif dans la fenêtre disponible. Le manifeste explique les omissions. Les pointeurs tiennent dans l’espace restant et `read_context_fragment` permet de redemander une plage exacte. Une révocation ou une nouvelle révision retire le passage. Une exigence explicite de l’hôte devenue invérifiable suspend l’inférence.
+6. La sélection vit en mémoire pour la décision. Le préfixe d’instructions, le dialogue antérieur conservé et le schéma d’outils précèdent les données variables ou sont sérialisés séparément. Le consommateur compare leurs octets hors ligne. En production, les compteurs de jetons en cache des reçus d’inférence renseignent la réutilisation lorsque le fournisseur les transmet.
+
+```sh
+nim c -d:nimagentProfile=offline --path:src -r tests/consumers/retrieval/admission.nim
+```

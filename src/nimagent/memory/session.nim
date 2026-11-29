@@ -75,6 +75,7 @@ type
     summaries*: seq[SummaryRecord]
     artifactIds*: seq[string]
     nextMsgSeq: int
+    runGeneration*: uint64 ## Live outermost run, including tasks without a user message.
     currentTurnId: int
     runLock: Lock
     runBusy: bool
@@ -378,6 +379,7 @@ proc tryAcquireSessionRun*(s: Session, owner: string): bool =
   withLock s.runLock:
     if s.runBusy and s.runOwner != oid:
       return false
+    if not s.runBusy: inc s.runGeneration
     s.runBusy = true
     s.runOwner = oid
     inc s.runDepth

@@ -53,14 +53,20 @@ type
     allowHistorical*: bool
     exactRange*: bool ## true: `startLine`/`maxLines` are a REQUIRED range, never re-windowed by `cspTargetedPassages`
 
+  RankedFragmentCandidate* = object
+    sourceUri*: string
+    pin*: PinnedFragmentRequest
+    rank*: int  ## One-based ordinal returned by an explicit search.
+
   FragmentContribution* = object
     preparation*:string
     preparationUs*:int64
     store*: ContextFragmentStore
     allowedScopes*, forbiddenDataSubjects*: seq[string]
     pins*: seq[PinnedFragmentRequest]
+    candidates*: seq[RankedFragmentCandidate]
     requireComplete*: bool ## Each pin must be admitted in full before inference.
-    maxTokens*: int ## Optional shared ceiling for all pins from this contributor.
+    maxTokens*: int ## Optional shared ceiling for pins and ranked candidates from this contributor.
     priority*: int ## Higher values are examined first within the pinned tier.
 
   RoleInstructions* = object
@@ -106,6 +112,8 @@ type
   CandidateWorkItem = object
     contribution: int ## One-based; zero uses the primary store.
     priorityTier: int
+    rank: int
+    sourceUri: string
     score: float
     fragmentId: string
     revision: string
@@ -391,14 +399,13 @@ proc findUncoveredBoundingSpan(
     return (false, 0, 0)
   return (true, firstU, lastU)
 
-proc formatMissingLineIntervals(
+proc uncoveredIntervals(
   existing: seq[tuple[sourceUri, revision: string, startLine, endLine: int]],
   sourceUri, revision: string,
   startLine, endLine: int,
   extraCoveredStart: int = 0,
   extraCoveredEnd: int = -1
-): string =
-  var parts: seq[string] = @[]
+): seq[tuple[first, last: int]] =
   var runStart = 0
   var runEnd = 0
   for ln in startLine .. endLine:
@@ -410,11 +417,19 @@ proc formatMissingLineIntervals(
       runEnd = ln
     else:
       if runStart > 0:
-        parts.add($runStart & ".." & $runEnd)
+        result.add((runStart, runEnd))
         runStart = 0
   if runStart > 0:
-    parts.add($runStart & ".." & $runEnd)
-  return parts.join(",")
+    result.add((runStart, runEnd))
+
+proc formatMissingLineIntervals(
+  existing: seq[tuple[sourceUri, revision: string, startLine, endLine: int]],
+  sourceUri, revision: string, startLine, endLine: int,
+  extraCoveredStart: int = 0, extraCoveredEnd: int = -1
+): string =
+  for gap in uncoveredIntervals(existing, sourceUri, revision, startLine, endLine, extraCoveredStart, extraCoveredEnd):
+    if result.len > 0: result.add(",")
+    result.add($gap.first & ".." & $gap.last)
 
 proc rangesMostlyOverlap(
   existing: seq[tuple[sourceUri, revision: string, startLine, endLine: int]],
@@ -614,7 +629,7 @@ proc assembleDecisionContext*(
       # demoted behind pinned items and search hits (still listed in the header, still available).
       let contraTier =
         if req.selectionPolicy == cspTargetedPassages and
-           contradictionRelevance(ct.topic & " " & ct.summary, req.searchQuery) == 0: 3
+           contradictionRelevance(ct.topic & " " & ct.summary, req.searchQuery) == 0: 4
         else: 0
       if leftKey notin queuedVersionKeys:
         queuedVersionKeys.incl(leftKey)
@@ -698,7 +713,7 @@ proc assembleDecisionContext*(
       if not alreadyQueued:
         queuedVersionKeys.incl(vKey)
         workItems.add(CandidateWorkItem(
-          priorityTier: 2,
+          priorityTier: 3,
           score: hit.score,
           fragmentId: hit.meta.fragmentId,
           revision: hit.meta.revision,
@@ -787,7 +802,7 @@ proc assembleDecisionContext*(
             wi.reason = wi.reason & "+linked:" & $l.kind & ":hop" & $hop.hop
             # Observed dependency: rank above ordinary lexical hits and drop the narrow hit window.
             wi.score = max(wi.score, 80.0 - 10.0 * float(hop.hop))
-            if wi.priorityTier > 2: wi.priorityTier = 2
+            if wi.priorityTier > 3: wi.priorityTier = 3
             wi.startLine = 1
             wi.maxLines = 0
             merged = true
@@ -796,7 +811,7 @@ proc assembleDecisionContext*(
           continue
         queuedVersionKeys.incl(lKey)
         workItems.add(CandidateWorkItem(
-          priorityTier: 2,
+          priorityTier: 3,
           score: 60.0 - 10.0 * float(hop.hop) - float(linkIdx),
           fragmentId: l.toFragmentId,
           revision: "",
@@ -845,8 +860,10 @@ proc assembleDecisionContext*(
           recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope,
             "not_selected_by_query_or_limit")
 
+  # Store-local fragment IDs can differ for the same versioned source.
+  var rankedSources = initTable[string, seq[tuple[source: int, fragmentId: string]]]()
   for index, source in req.contributions:
-    if source.fragments.store == nil and source.fragments.pins.len > 0:
+    if source.fragments.store == nil and (source.fragments.pins.len > 0 or source.fragments.candidates.len > 0):
       raise newException(ValueError, "Missing fragment store for " & source.id)
     for pin in source.fragments.pins:
       workItems.add(CandidateWorkItem(contribution: index + 1, priorityTier: (if source.fragments.requireComplete: 0 else: 1),
@@ -855,17 +872,41 @@ proc assembleDecisionContext*(
         reason: "contributor:" & source.id, allowHistorical: pin.allowHistorical,
         requiredRange: pin.startLine > 1 or pin.exactRange))
 
+    for candidate in source.fragments.candidates:
+      let pin = candidate.pin
+      if candidate.rank <= 0 or candidate.sourceUri.len == 0 or pin.fragmentId.len == 0 or
+          pin.revision.len == 0 or pin.startLine < 1 or pin.maxLines <= 0:
+        raise newException(ValueError, "Expected a ranked, versioned line range")
+      let key = candidate.sourceUri
+      let authority = (source: index, fragmentId: pin.fragmentId)
+      if authority notin rankedSources.getOrDefault(key):
+        rankedSources.mgetOrPut(key, @[]).add(authority)
+      workItems.add(CandidateWorkItem(contribution: index + 1, priorityTier: 2, rank: candidate.rank,
+        score: float(source.fragments.priority), sourceUri: candidate.sourceUri, fragmentId: pin.fragmentId,
+        revision: pin.revision, startLine: pin.startLine, maxLines: pin.maxLines, reason: "retrieval:" & source.id))
+
   workItems.sort(proc(a, b: CandidateWorkItem): int =
     let t = cmp(a.priorityTier, b.priorityTier)
     if t != 0: return t
-    return cmp(b.score, a.score)
+    let ordinal = cmp(a.rank, b.rank)
+    if ordinal != 0: return ordinal
+    let score = cmp(b.score, a.score)
+    if score != 0 or a.rank == 0: return score
+    return cmp((a.sourceUri, a.startLine, a.maxLines, a.revision, a.fragmentId, a.contribution),
+               (b.sourceUri, b.startLine, b.maxLines, b.revision, b.fragmentId, b.contribution))
   )
 
   # ── STEP 3 & STEP 4: Verify Scope/Freshness, Isolate Data & Project Under Budget ──
   var runningTokens = indispensableTokens
   var dataBlocks: seq[string] = @[]
   var byRefPointers: seq[string] = @[]
+  const referenceHeading = "[ADDITIONAL EVIDENCE AVAILABLE BY REFERENCE (`" & ContextPaginationToolName & "`)]"
+  proc addReference(id, uri, revision, artifact: string, first, last: int) =
+    let pointer = "- fragmentId=\"" & id & "\" source=\"" & uri & "\" revision=\"" & revision &
+      "\" lines=" & $first & ".." & $last & (if artifact.len > 0: " artifact=\"" & artifact & "\"" else: "")
+    if pointer notin byRefPointers: byRefPointers.add(pointer)
   var missingRequiredPointers: seq[string] = @[]
+  var rankedWindows = initHashSet[tuple[uri, revision: string, first, last: int]]()
   var coveredRanges: seq[tuple[sourceUri, revision: string, startLine, endLine: int]] = @[]
 
   var consumption = newSeq[int](req.contributions.len)
@@ -877,9 +918,6 @@ proc assembleDecisionContext*(
         store: req.store, allowedScopes: req.allowedScopes, forbiddenDataSubjects: req.forbiddenDataSubjects)
       contributorId = if extra: req.contributions[idx].id else: ""
       if source.store == nil: continue
-      let available = if source.maxTokens > 0:
-          min(usableBudget - runningTokens, source.maxTokens - consumption[idx])
-        else: usableBudget - runningTokens
       # Preliminary scope & data check via store.getFragment (full text or requested slice)
       let initialRead = source.store.getFragment(
         fragmentId = item.fragmentId,
@@ -915,7 +953,26 @@ proc assembleDecisionContext*(
 
       let meta = initialRead.meta
       let latestOpt = source.store.latestRevision(meta.sourceUri)
-      let coverageKey = contributorId & "\x00" & meta.sourceUri
+      let shared = meta.sourceUri in rankedSources
+      let shareCoverage = shared and (item.rank > 0 or (not extra and item.priorityTier == 3))
+      let sharedKey = "\x01" & meta.sourceUri
+      let coverageKey = if shareCoverage: sharedKey else: contributorId & "\x00" & meta.sourceUri
+      if item.rank > 0 and (meta.sourceUri != item.sourceUri or meta.revision != item.revision):
+        recordOmissionOnce(item.fragmentId, item.sourceUri, item.revision, "", "ranked_reference_mismatch")
+        continue
+      if shared and item.rank == 0:
+        # An indexed copy in the primary store cannot resurrect a revoked or stale live passage.
+        var denied = false
+        for authority in rankedSources[meta.sourceUri]:
+          if extra and idx == authority.source: continue
+          let live = req.contributions[authority.source].fragments
+          let read = live.store.getFragment(authority.fragmentId, meta.revision, live.allowedScopes,
+            live.forbiddenDataSubjects & req.forbiddenDataSubjects, startLine=1, maxLines=1, maxBytes=1)
+          if read.status != frsOk or read.meta.sourceUri != meta.sourceUri or read.meta.revision != meta.revision:
+            recordOmissionOnce(item.fragmentId, meta.sourceUri, meta.revision, meta.scope, "ranked_source_unavailable")
+            denied = true
+            break
+        if denied: continue
       let isLatest = latestOpt.isNone or latestOpt.get() == meta.revision
       if not isLatest and not item.isContradictionSide and not item.allowHistorical:
         recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope, "stale_revision_superseded")
@@ -954,7 +1011,7 @@ proc assembleDecisionContext*(
 
       # Targeted passages: centre the window on the evidence found by the exact + lexical signals.
       # Required ranges (explicit pin ranges) and error-window logs keep their existing behaviour.
-      if req.selectionPolicy == cspTargetedPassages and not item.requiredRange and
+      if req.selectionPolicy == cspTargetedPassages and not item.requiredRange and item.rank == 0 and
          meta.sourceKind notin {eskDiagnosticLog, eskTestResult}:
         let sel = selectBestPassage(fullText, req.searchQuery, effMaxLines, item.extraTerms)
         if sel.found:
@@ -967,7 +1024,7 @@ proc assembleDecisionContext*(
       var excerptRange = FragmentRange()
       var nextLine = 0
 
-      if not item.requiredRange and meta.sourceKind in {eskDiagnosticLog, eskTestResult} and item.startLine <= 1 and
+      if not item.requiredRange and item.rank == 0 and meta.sourceKind in {eskDiagnosticLog, eskTestResult} and item.startLine <= 1 and
          meta.range.totalLines > effMaxLines:
         let errWin = extractLogErrorWindow(
           fullText = fullText,
@@ -1000,162 +1057,188 @@ proc assembleDecisionContext*(
         excerptRange = sliced.sliceRange
         nextLine = sliced.nextStartLine
 
-      if not item.requiredRange:
-        if rangesOverlapOrCovered(coveredRanges, coverageKey, meta.revision, excerptRange.startLine, excerptRange.endLine) or
-           (req.selectionPolicy == cspTargetedPassages and
-            rangesMostlyOverlap(coveredRanges, coverageKey, meta.revision, excerptRange.startLine, excerptRange.endLine)):
+      let window = (first: excerptRange.startLine, last: excerptRange.endLine)
+      if shareCoverage:
+        let identity = if item.rank > 0:
+            (meta.sourceUri, meta.revision, origReqStart, origReqEnd)
+          else: (meta.sourceUri, meta.revision, window.first, window.last)
+        if identity in rankedWindows:
           recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope, "deduplicated_overlap")
           continue
+        if item.rank > 0: rankedWindows.incl(identity)
+      let gaps = if shareCoverage:
+          uncoveredIntervals(coveredRanges, coverageKey, meta.revision, window.first, window.last)
+        else: @[window]
+      if gaps.len == 0:
+        recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope, "deduplicated_overlap")
+        continue
+      for gap in gaps:
+        let available = if source.maxTokens > 0:
+            min(usableBudget - runningTokens, source.maxTokens - consumption[idx])
+          else: usableBudget - runningTokens
+        if gap != window:
+          let slice = sliceLinesBounded(fullText, gap.first, gap.last - gap.first + 1, defMaxBytes)
+          excerptText = slice.text
+          excerptRange = slice.sliceRange
+          nextLine = slice.nextStartLine
+        if not shareCoverage and not item.requiredRange:
+          if rangesOverlapOrCovered(coveredRanges, coverageKey, meta.revision, excerptRange.startLine, excerptRange.endLine) or
+             (req.selectionPolicy == cspTargetedPassages and
+              rangesMostlyOverlap(coveredRanges, coverageKey, meta.revision, excerptRange.startLine, excerptRange.endLine)):
+            recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope, "deduplicated_overlap")
+            continue
 
-      let vKey = fragmentVersionKey(meta.fragmentId, meta.revision)
-      let contraNote = if extra: "" else: contradictionNotes.getOrDefault(vKey, "")
+        let vKey = fragmentVersionKey(meta.fragmentId, meta.revision)
+        let contraNote = if extra: "" else: contradictionNotes.getOrDefault(vKey, "")
 
-      var missingDesc = ""
-      var effectiveReason = itemReason
-      var missingNotice = ""
-      if item.requiredRange:
-        missingDesc = formatMissingLineIntervals(
-          coveredRanges, coverageKey, meta.revision,
-          origReqStart, origReqEnd,
-          excerptRange.startLine, excerptRange.endLine - ord(excerptRange.lastLineTruncated)
-        )
-        if missingDesc.len > 0:
-          effectiveReason =
-            itemReason & "+incomplete_required_range(requested=" & $origReqStart & ".." & $origReqEnd &
-            ",sent=" & $excerptRange.startLine & ".." & $excerptRange.endLine &
-            ",missing=" & missingDesc & ")"
-          missingNotice =
-            "[MISSING_REQUIRED_RANGE: requested lines " & $origReqStart & ".." & $origReqEnd &
-            ", sent lines " & $excerptRange.startLine & ".." & $excerptRange.endLine &
-            "; missing required lines " & missingDesc & "]"
-
-      var formattedBlock = formatUntrustedDataBlock(
-        meta = meta,
-        excerpt = excerptText,
-        sliceRange = excerptRange,
-        nextStartLine = nextLine,
-        selectionReason = effectiveReason,
-        contradictionNote = contraNote,
-        missingRequiredNotice = missingNotice
-      )
-      var blockTokens = estimateTextTokens(provider, formattedBlock) + 4
-
-      # If full mode window exceeds remaining budget, attempt a tighter 14-line focal excerpt before omitting
-      if blockTokens > available and excerptRange.endLine - excerptRange.startLine >= 14:
-        let compactStart =
-          if targetedAnchor > 0:
-            clamp(targetedAnchor - 3, excerptRange.startLine, max(excerptRange.startLine, excerptRange.endLine - 13))
-          else:
-            excerptRange.startLine
-        let compactSlice = sliceLinesBounded(
-          fullText = fullText,
-          startLine = compactStart,
-          maxLines = 14,
-          maxBytes = 900
-        )
-        var compactReason = itemReason & "+budget_compacted"
-        var compactMissingDesc = ""
-        var compactMissingNotice = ""
+        var missingDesc = ""
+        var effectiveReason = itemReason
+        var missingNotice = ""
         if item.requiredRange:
-          compactMissingDesc = formatMissingLineIntervals(
+          missingDesc = formatMissingLineIntervals(
             coveredRanges, coverageKey, meta.revision,
             origReqStart, origReqEnd,
-            compactSlice.sliceRange.startLine, compactSlice.sliceRange.endLine - ord(compactSlice.sliceRange.lastLineTruncated)
+            excerptRange.startLine, excerptRange.endLine - ord(excerptRange.lastLineTruncated)
           )
-          if compactMissingDesc.len > 0:
-            compactReason.add(
-              "+incomplete_required_range(requested=" & $origReqStart & ".." & $origReqEnd &
-              ",sent=" & $compactSlice.sliceRange.startLine & ".." & $compactSlice.sliceRange.endLine &
-              ",missing=" & compactMissingDesc & ")"
-            )
-            compactMissingNotice =
+          if missingDesc.len > 0:
+            effectiveReason =
+              itemReason & "+incomplete_required_range(requested=" & $origReqStart & ".." & $origReqEnd &
+              ",sent=" & $excerptRange.startLine & ".." & $excerptRange.endLine &
+              ",missing=" & missingDesc & ")"
+            missingNotice =
               "[MISSING_REQUIRED_RANGE: requested lines " & $origReqStart & ".." & $origReqEnd &
-              ", sent lines " & $compactSlice.sliceRange.startLine & ".." & $compactSlice.sliceRange.endLine &
-              "; missing required lines " & compactMissingDesc & "]"
-        let compactBlock = formatUntrustedDataBlock(
-          meta = meta,
-          excerpt = compactSlice.text,
-          sliceRange = compactSlice.sliceRange,
-          nextStartLine = compactSlice.nextStartLine,
-          selectionReason = compactReason,
-          contradictionNote = contraNote,
-          missingRequiredNotice = compactMissingNotice
-        )
-        let compactTokens = estimateTextTokens(provider, compactBlock) + 4
-        if compactTokens <= available:
-          formattedBlock = compactBlock
-          blockTokens = compactTokens
-          excerptRange = compactSlice.sliceRange
-          nextLine = compactSlice.nextStartLine
-          effectiveReason = compactReason
-          missingDesc = compactMissingDesc
+              ", sent lines " & $excerptRange.startLine & ".." & $excerptRange.endLine &
+              "; missing required lines " & missingDesc & "]"
 
-      if blockTokens <= available:
-        dataBlocks.add(formattedBlock)
-        runningTokens += blockTokens
-        if extra: consumption[idx] += blockTokens
-        coveredRanges.add((coverageKey, meta.revision, excerptRange.startLine,
-          excerptRange.endLine - ord(excerptRange.lastLineTruncated)))
-        if meta.artifactId.len > 0 and meta.artifactId notin artifactRefs:
-          artifactRefs.add(meta.artifactId)
-        includedRefs.add(ManifestFragmentRef(
-          contributorId: contributorId,
-          fragmentId: meta.fragmentId,
-          sourceUri: meta.sourceUri,
-          revision: meta.revision,
-          scope: meta.scope,
-          startLine: excerptRange.startLine,
-          endLine: excerptRange.endLine,
-          totalLines: excerptRange.totalLines,
-          artifactId: meta.artifactId,
-          selectionReason: effectiveReason,
-          estimatedTokens: blockTokens,
-          completeSource: excerptRange.startLine == 1 and not excerptRange.hasMore,
-          completeLines: not excerptRange.lastLineTruncated,
-          isContradiction: item.isContradictionSide
-        ))
-        if item.requiredRange and missingDesc.len > 0:
-          recordOmissionOnce(
-            meta.fragmentId, meta.sourceUri, meta.revision, meta.scope,
-            "required_range_truncated:requested_" & $origReqStart & ".." & $origReqEnd &
-            "_sent_" & $excerptRange.startLine & ".." & $excerptRange.endLine &
-            "_missing_" & missingDesc,
-            0
-          )
-          missingRequiredPointers.add(
-            "- fragmentId=\"" & meta.fragmentId & "\" source=\"" & meta.sourceUri &
-            "\" revision=\"" & meta.revision & "\" requested_lines=" & $origReqStart & ".." & $origReqEnd &
-            " sent_lines=" & $excerptRange.startLine & ".." & $excerptRange.endLine &
-            " missing_lines=" & missingDesc & " reason=\"required_range_truncated\""
-          )
-      else:
-        if item.requiredRange:
-          let fullMissing = formatMissingLineIntervals(
-            coveredRanges, coverageKey, meta.revision,
-            origReqStart, origReqEnd
-          )
-          let effMissing = if fullMissing.len > 0: fullMissing else: $origReqStart & ".." & $origReqEnd
-          recordOmissionOnce(
-            meta.fragmentId, meta.sourceUri, meta.revision, meta.scope,
-            "required_range_budget_exceeded:requested_" & $origReqStart & ".." & $origReqEnd &
-            "_missing_" & effMissing,
-            blockTokens
-          )
-          missingRequiredPointers.add(
-            "- fragmentId=\"" & meta.fragmentId & "\" source=\"" & meta.sourceUri &
-            "\" revision=\"" & meta.revision & "\" requested_lines=" & $origReqStart & ".." & $origReqEnd &
-            " missing_lines=" & effMissing & " reason=\"required_range_budget_exceeded\""
-          )
-        else:
-          recordOmissionOnce(
-            meta.fragmentId, meta.sourceUri, meta.revision, meta.scope,
-            (if available < usableBudget - runningTokens: "contributor_ceiling" else: "budget_exceeded_available_by_ref"), blockTokens
-          )
-        byRefPointers.add(
-          "- fragmentId=\"" & meta.fragmentId & "\" source=\"" & meta.sourceUri &
-          "\" revision=\"" & meta.revision & "\" lines=1.." & $meta.range.totalLines &
-          (if meta.artifactId.len > 0: " artifact=\"" & meta.artifactId & "\"" else: "")
+        var formattedBlock = formatUntrustedDataBlock(
+          meta = meta,
+          excerpt = excerptText,
+          sliceRange = excerptRange,
+          nextStartLine = nextLine,
+          selectionReason = effectiveReason,
+          contradictionNote = contraNote,
+          missingRequiredNotice = missingNotice
         )
+        var blockTokens = estimateTextTokens(provider, formattedBlock) + 4
+
+        # If full mode window exceeds remaining budget, attempt a tighter 14-line focal excerpt before omitting
+        if blockTokens > available and excerptRange.endLine - excerptRange.startLine >= 14:
+          let compactStart =
+            if targetedAnchor > 0:
+              clamp(targetedAnchor - 3, excerptRange.startLine, max(excerptRange.startLine, excerptRange.endLine - 13))
+            else:
+              excerptRange.startLine
+          let compactSlice = sliceLinesBounded(
+            fullText = fullText,
+            startLine = compactStart,
+            maxLines = min(14, excerptRange.endLine - compactStart + 1),
+            maxBytes = 900
+          )
+          var compactReason = itemReason & "+budget_compacted"
+          var compactMissingDesc = ""
+          var compactMissingNotice = ""
+          if item.requiredRange:
+            compactMissingDesc = formatMissingLineIntervals(
+              coveredRanges, coverageKey, meta.revision,
+              origReqStart, origReqEnd,
+              compactSlice.sliceRange.startLine, compactSlice.sliceRange.endLine - ord(compactSlice.sliceRange.lastLineTruncated)
+            )
+            if compactMissingDesc.len > 0:
+              compactReason.add(
+                "+incomplete_required_range(requested=" & $origReqStart & ".." & $origReqEnd &
+                ",sent=" & $compactSlice.sliceRange.startLine & ".." & $compactSlice.sliceRange.endLine &
+                ",missing=" & compactMissingDesc & ")"
+              )
+              compactMissingNotice =
+                "[MISSING_REQUIRED_RANGE: requested lines " & $origReqStart & ".." & $origReqEnd &
+                ", sent lines " & $compactSlice.sliceRange.startLine & ".." & $compactSlice.sliceRange.endLine &
+                "; missing required lines " & compactMissingDesc & "]"
+          let compactBlock = formatUntrustedDataBlock(
+            meta = meta,
+            excerpt = compactSlice.text,
+            sliceRange = compactSlice.sliceRange,
+            nextStartLine = compactSlice.nextStartLine,
+            selectionReason = compactReason,
+            contradictionNote = contraNote,
+            missingRequiredNotice = compactMissingNotice
+          )
+          let compactTokens = estimateTextTokens(provider, compactBlock) + 4
+          if compactTokens <= available:
+            formattedBlock = compactBlock
+            blockTokens = compactTokens
+            excerptRange = compactSlice.sliceRange
+            nextLine = compactSlice.nextStartLine
+            effectiveReason = compactReason
+            missingDesc = compactMissingDesc
+
+        if blockTokens <= available:
+          dataBlocks.add(formattedBlock)
+          runningTokens += blockTokens
+          if extra: consumption[idx] += blockTokens
+          coveredRanges.add((coverageKey, meta.revision, excerptRange.startLine,
+            excerptRange.endLine - ord(excerptRange.lastLineTruncated)))
+          if shared and not shareCoverage:
+            coveredRanges.add((sharedKey, meta.revision, excerptRange.startLine,
+              excerptRange.endLine - ord(excerptRange.lastLineTruncated)))
+          if meta.artifactId.len > 0 and meta.artifactId notin artifactRefs:
+            artifactRefs.add(meta.artifactId)
+          includedRefs.add(ManifestFragmentRef(
+            contributorId: contributorId,
+            fragmentId: meta.fragmentId,
+            sourceUri: meta.sourceUri,
+            revision: meta.revision,
+            scope: meta.scope,
+            startLine: excerptRange.startLine,
+            endLine: excerptRange.endLine,
+            totalLines: excerptRange.totalLines,
+            artifactId: meta.artifactId,
+            selectionReason: effectiveReason,
+            estimatedTokens: blockTokens,
+            completeSource: excerptRange.startLine == 1 and not excerptRange.hasMore,
+            completeLines: not excerptRange.lastLineTruncated,
+            isContradiction: item.isContradictionSide
+          ))
+          if item.requiredRange and missingDesc.len > 0:
+            recordOmissionOnce(
+              meta.fragmentId, meta.sourceUri, meta.revision, meta.scope,
+              "required_range_truncated:requested_" & $origReqStart & ".." & $origReqEnd &
+              "_sent_" & $excerptRange.startLine & ".." & $excerptRange.endLine &
+              "_missing_" & missingDesc,
+              0
+            )
+            missingRequiredPointers.add(
+              "- fragmentId=\"" & meta.fragmentId & "\" source=\"" & meta.sourceUri &
+              "\" revision=\"" & meta.revision & "\" requested_lines=" & $origReqStart & ".." & $origReqEnd &
+              " sent_lines=" & $excerptRange.startLine & ".." & $excerptRange.endLine &
+              " missing_lines=" & missingDesc & " reason=\"required_range_truncated\""
+            )
+        else:
+          if item.requiredRange:
+            let fullMissing = formatMissingLineIntervals(
+              coveredRanges, coverageKey, meta.revision,
+              origReqStart, origReqEnd
+            )
+            let effMissing = if fullMissing.len > 0: fullMissing else: $origReqStart & ".." & $origReqEnd
+            recordOmissionOnce(
+              meta.fragmentId, meta.sourceUri, meta.revision, meta.scope,
+              "required_range_budget_exceeded:requested_" & $origReqStart & ".." & $origReqEnd &
+              "_missing_" & effMissing,
+              blockTokens
+            )
+            missingRequiredPointers.add(
+              "- fragmentId=\"" & meta.fragmentId & "\" source=\"" & meta.sourceUri &
+              "\" revision=\"" & meta.revision & "\" requested_lines=" & $origReqStart & ".." & $origReqEnd &
+              " missing_lines=" & effMissing & " reason=\"required_range_budget_exceeded\""
+            )
+          else:
+            recordOmissionOnce(
+              meta.fragmentId, meta.sourceUri, meta.revision, meta.scope,
+              (if available < usableBudget - runningTokens: "contributor_ceiling" else: "budget_exceeded_available_by_ref"), blockTokens
+            )
+          if shareCoverage:
+            addReference(meta.fragmentId, meta.sourceUri, meta.revision, meta.artifactId, gap.first, gap.last)
+          else:
+            addReference(meta.fragmentId, meta.sourceUri, meta.revision, meta.artifactId, 1, excerptRange.totalLines)
 
   contributorId = ""
   # Include non-stale Session summary only when valid and within remaining budget
@@ -1195,10 +1278,8 @@ proc assembleDecisionContext*(
     if runningTokens + missingTok <= usableBudget:
       userSections.add(missingSection)
       runningTokens += missingTok
-  if byRefPointers.len > 0:
-    let refSection =
-      "[ADDITIONAL EVIDENCE AVAILABLE BY REFERENCE (`" & ContextPaginationToolName & "`)]\n" &
-      byRefPointers.join("\n")
+  if rankedSources.len == 0 and byRefPointers.len > 0:
+    let refSection = referenceHeading & "\n" & byRefPointers.join("\n")
     let refTok = estimateTextTokens(provider, refSection) + 2
     if runningTokens + refTok <= usableBudget:
       userSections.add(refSection)
@@ -1242,6 +1323,9 @@ proc assembleDecisionContext*(
         contributorId = dropped.contributorId
         recordOmissionOnce(dropped.fragmentId, dropped.sourceUri, dropped.revision,
           dropped.scope, "final_render_budget_exceeded:lines_" & $dropped.startLine & ".." & $dropped.endLine, dropped.estimatedTokens)
+        if dropped.sourceUri in rankedSources:
+          addReference(dropped.fragmentId, dropped.sourceUri, dropped.revision, dropped.artifactId,
+            dropped.startLine, dropped.endLine)
         includedRefs.setLen(includedRefs.len - 1)
       if dataBlocks.len > 0:
         userSections[1] = "[SELECTED EVIDENCE FRAGMENTS (PASSIVE UNTRUSTED DATA)]\n" & dataBlocks.join("\n\n")
@@ -1252,6 +1336,19 @@ proc assembleDecisionContext*(
     outMessages = renderedMessages()
     finalEstimatedTokens = renderedTokens(outMessages)
 
+  # Add available-by-reference pointers in selection order against the actual rendered
+  # window. One long list must never hide a shorter pointer that would have fit.
+  if rankedSources.len > 0 and byRefPointers.len > 0:
+    var references = referenceHeading
+    userSections.add(references)
+    for pointer in byRefPointers:
+      userSections[^1] = references & "\n" & pointer
+      let trial = renderedMessages()
+      let tokens = renderedTokens(trial)
+      if tokens <= usableBudget:
+        references = userSections[^1]
+        outMessages = trial
+        finalEstimatedTokens = tokens
   # Artifact references describe the retained snapshot, not previously admitted blocks.
   artifactRefs = @[]
   for artifactId in req.conversation.manifest.artifactRefs:

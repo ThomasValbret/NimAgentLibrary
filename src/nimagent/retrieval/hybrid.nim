@@ -44,6 +44,7 @@ proc newPassageRetriever*(agent: Agent, index: DiscoveryIndex, encoder: LLMProvi
   PassageRetriever(index: index, agent: agent, encoder: encoder, prefixes: prefixes)
 
 proc owns*(r: PassageRetriever, agent: Agent): bool = r.agent == agent and r.index.boundTo(agent.session)
+proc passageStore*(r: PassageRetriever): ContextFragmentStore = r.index.passageStore()
 proc rootAuthorized*(r: PassageRetriever): bool = r.index.rootAuthorized()
 proc embeddingsEnabled*(r: PassageRetriever): bool =
   not NimAgentNoNetwork and not r.agent.offline and r.encoder != nil

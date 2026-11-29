@@ -996,7 +996,8 @@ proc registerContextPaginationTool*(
   tools: ToolRegistry,
   store: ContextFragmentStore,
   allowedScopesGetter: proc(): seq[string] {.closure.},
-  forbiddenSubjectsGetter: proc(): seq[string] {.closure.} = nil
+  forbiddenSubjectsGetter: proc(): seq[string] {.closure.} = nil,
+  handlesFragment: proc(fragmentId: string): bool {.closure.} = nil
 ) =
   ## Registers `read_context_fragment` so a model can request the next line range
   ## or specific `(fragmentId, revision)` slice when an excerpt is truncated under budget.
@@ -1013,7 +1014,7 @@ proc registerContextPaginationTool*(
     "required": ["fragmentId"],
     "additionalProperties": false
   }
-  tools.register(Tool(
+  let pager = Tool(
     name: ContextPaginationToolName,
     description: "Read a line-bounded slice of an authorized context fragment by fragmentId and optional revision.",
     schema: schema,
@@ -1052,4 +1053,27 @@ proc registerContextPaginationTool*(
         "nextStartLine": res.nextStartLine,
         "content": res.content
       })
-  ))
+  )
+  if handlesFragment == nil or not tools.hasTool(ContextPaginationToolName):
+    tools.register(pager)
+    return
+
+  # Keep the host schema, dispatch guards, configured security level and reader.
+  # Explicit not-found is the only response that delegates to the extra source.
+  let hostRead = tools.getTool(ContextPaginationToolName).action
+  tools.tools[ContextPaginationToolName].action = proc(args: JsonNode): Future[string] {.async.} =
+    if not handlesFragment(args{"fragmentId"}.getStr):
+      return await hostRead(args)
+    let live = await pager.action(args)
+    let checked = parseJson(live)
+    if not checked{"ok"}.getBool: return live
+    let existing = await hostRead(args)
+    var answer: JsonNode
+    try: answer = parseJson(existing)
+    except ValueError: return existing
+    if answer{"ok"} != nil and answer{"ok"}.kind == JBool and not answer["ok"].getBool and
+        answer{"status"}.getStr == $frsNotFound:
+      return live
+    if answer{"ok"}.getBool and answer{"revision"}.getStr != checked["revision"].getStr:
+      return $(%*{"ok": false, "status": $frsRevisionMismatch})
+    return existing
