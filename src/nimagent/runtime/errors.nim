@@ -31,6 +31,7 @@ type
     ## A request may have produced an effect; no completed/failed receipt exists.
     ## Preserve the journal's started-indeterminate action; never retry implicitly.
 
+  SessionHookError* = object of IOError
   RunCancelledError* = object of CatchableError
   ToolCallBudgetExhaustedError* = object of CatchableError
 

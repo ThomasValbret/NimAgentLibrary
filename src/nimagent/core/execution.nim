@@ -22,7 +22,7 @@ import ../context/builder
 import ../context/task_assembler
 import ../tools/[registry, composition_contract]
 import ../runtime/errors
-import ../runtime/journal
+import ../runtime/[journal, session_lifecycle]
 when not NimAgentNoNetwork:
   import ../utils/http_compat
 import ../validation/json_schema
@@ -351,7 +351,7 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
   proc runHooks(phase: HookPhase, output: string): Future[string] {.async.} =
     for hook in agent.hooks.calls:
       if hook.owner != tc.name or hook.phase != phase: continue
-      let input = HookInput(tool: tc.name, taskId: path.scope.taskId, runId: runId, actionId: actId,
+      let input = HookInput(phase: phase, sessionId: agent.session.sessionId, tool: tc.name, taskId: path.scope.taskId, runId: runId, actionId: actId,
         arguments: argsNode.copy(), output: output)
       agent.runCancellation.raiseIfCancelled()
       try:
@@ -701,6 +701,38 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
     toolMessage: toolMsg((if projStr.len > 0: projStr else: resultStr), tc.id, tc.name)
   )
 
+proc hookBoundary(agent: Agent, closing: bool, lockOwner, taskId: string,
+                  reserve: proc(): bool {.closure.}): Future[bool] {.async.} =
+  let scope = DispatchScope(reserve: reserve, taskId: taskId)
+  proc dispatch(input: HookInput, tool: string, args: JsonNode): Future[ChildResult] {.async.} =
+    if args == nil or args.kind != JObject: return ChildResult(visible: "Invalid session tool arguments")
+    for binding in agent.metaBindings:
+      if binding.owner == tool: return ChildResult(visible: "Metatool requires a public invocation")
+    if scope.extraCalls >= 64 or (reserve != nil and not reserve()):
+      raise newException(SessionHookError, "Session hook tool budget exhausted")
+    inc scope.extraCalls
+    let call = ToolCall(id: input.actionId & "." & $scope.extraCalls, name: tool, arguments: $args)
+    let reply = await dispatchInner(agent, call, $input.phase, input.runId, input.actionId,
+      "sessionHook", "", CallAdjustment(), DispatchPath(scope: scope))
+    return ChildResult(ok: reply.state == asCompleted and not reply.followupFailed,
+      completed: reply.state == asCompleted, output: reply.rawOutput, visible: reply.toolMessage.content)
+  return await sessionBoundary(agent, closing, dispatch, lockOwner, taskId)
+
+proc beginSession*(agent: Agent): Future[bool] =
+  ## Open once after assembling the agent. Also explicitly retries a failed lifecycle through recovery.
+  hookBoundary(agent, false, "", "", nil)
+
+proc endSession*(agent: Agent): Future[bool] =
+  ## Finish hooks before the host releases storage. Ending twice is harmless.
+  hookBoundary(agent, true, "", "", nil)
+
+proc ensureSessionStarted*(agent: Agent, lockOwner = "", taskId = "",
+                           reserve: proc(): bool {.closure.} = nil): Future[void] {.async.} =
+  if agent.storage.sessionTransition: raise newException(ValueError, "Session hook already in progress")
+  if agent.sessionHookFailed: raise newException(SessionHookError, "Explicit beginSession required after a failed hook")
+  if agent.sessionOpening.len == 0 and agent.hasSessionHooks:
+    discard await hookBoundary(agent, false, lockOwner, taskId, reserve)
+
 proc dispatchToolCall*(
   agent: Agent,
   tc: ToolCall,
@@ -713,6 +745,11 @@ proc dispatchToolCall*(
   reserveChild: proc(): bool {.closure.} = nil,
   taskId = ""
 ): Future[ToolDispatchResult] {.async.} =
+  await agent.ensureSessionStarted(taskId = taskId, reserve = reserveChild)
+  let tracked = agent.storage.liveSessionOpening.len > 0
+  if tracked: inc agent.storage.activeSessionDispatches
+  defer:
+    if tracked: dec agent.storage.activeSessionDispatches
   let path = DispatchPath(scope: DispatchScope(reserve: reserveChild, taskId: taskId), fromModel: decisionSource == "llm")
   return await dispatchInner(agent, tc, userPrompt, runId, parentActionId, decisionSource,
     targetCriterion, adjustment, path)
@@ -1169,6 +1206,10 @@ proc runDirectResult*(
   defer:
     if holdSession:
       releaseSessionRun(agent.session, lockOwner)
+  try:
+    await agent.ensureSessionStarted(lockOwner)
+  except SessionHookError as err:
+    return blockedRun(runId = "run_0", code = RunCodeSessionHookFailed, message = err.msg)
   if agent.provider == nil:
     var missing = failedRun(
       RunCodeProviderMissing,
@@ -1432,6 +1473,10 @@ proc runReActLoopResult*(
   defer:
     if holdSession:
       releaseSessionRun(agent.session, lockOwner)
+  try:
+    await agent.ensureSessionStarted(lockOwner)
+  except SessionHookError as err:
+    return blockedRun(runId = "run_0", code = RunCodeSessionHookFailed, message = err.msg)
   let reqOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                 else: makeAgentRequestOptions(agent)
   let forceJson = forceJsonOverride or agent.forceJson
@@ -1824,6 +1869,10 @@ proc runPlanAndExecuteResult*(
   defer:
     if holdSession:
       releaseSessionRun(agent.session, lockOwner)
+  try:
+    await agent.ensureSessionStarted(lockOwner)
+  except SessionHookError as err:
+    return blockedRun(runId = "run_0", code = RunCodeSessionHookFailed, message = err.msg)
   # Clear structured final schema for every planning origin (provider defaults + overrides).
   var planOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                  else: makeAgentRequestOptions(agent, clearSchema = true)

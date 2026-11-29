@@ -66,6 +66,7 @@ type
     providerPosts*: ProviderSendRegistry
     providerSends*: ProviderSendRegistry
     sessionId*: string
+    recoveredStoredState*: bool ## Existing session recovered before agent configuration.
     initialAutoSessionId: string
     systemPrompt*: string
     storage*: StorageBackend
@@ -351,6 +352,7 @@ proc newSession*(
   result = Session(
     sessionId: sid,
     initialAutoSessionId: autoSid,
+    recoveredStoredState: storage != nil and storage.hasStoredState(),
     systemPrompt: systemPrompt,
     storage: backend,
     entries: @[],
@@ -432,6 +434,7 @@ proc recoverSession*(
   result = Session(
     sessionId: sid,
     initialAutoSessionId: autoSid,
+    recoveredStoredState: storage != nil and storage.hasStoredState(),
     systemPrompt: defaultSystemPrompt,
     storage: storage,
     entries: @[],

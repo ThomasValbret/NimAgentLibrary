@@ -45,6 +45,8 @@ def commands(paths):
         yield nim("tests/test_" + name + ".nim", name, ["-d:ssl"])
     # This consumer installs the package outside the checkout.
     yield ["nimble", "sdk_acceptance"]
+    if domains & {"core", "cli", "memory", "storage", "runtime"} or any(p.name == "session_hooks.nim" for p in paths):
+        yield nim("tests/consumers/runtime_composition/session_hooks.nim", "session-hooks", ["-d:withCli"])
     if domains & {"core", "tools", "runtime"} or any("metatools" in p.parts for p in paths):
         yield nim("tests/consumers/metatools/review_edit.nim", "review-edit")
     if domains & {"discovery", "workspace"} or any("discovery" in p.parts for p in paths):

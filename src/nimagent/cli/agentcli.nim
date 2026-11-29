@@ -348,6 +348,9 @@ proc chatLoop*(agent: Agent, stream = false) {.async.} =
   if attachConfirmation: agent.confirmationHandler = defaultCliConfirmation
   defer:
     if attachConfirmation: agent.confirmationHandler = nil
+  let openedHere = await agent.beginSession()
+  defer:
+    if openedHere: discard await agent.endSession()
   var remainder = ""
   proc display(text:string) =
     const page = 4096
@@ -434,6 +437,9 @@ proc executeCli(agent: Agent, args: seq[string], respectLocks: bool,
     echo cliHelpText(agent)
     return completedRun("", runId = "")
   if opts.command.len > 0:
+    let previous = agent.sessionOpening
+    defer:
+      if previous.len == 0 and agent.sessionOpening.len > 0: discard await agent.endSession()
     let output = await agent.terminalCommand(opts.command,opts.commandValue,cmArguments)
     echo output
     return completedRun(output, runId = "")
@@ -460,6 +466,9 @@ proc executeCli(agent: Agent, args: seq[string], respectLocks: bool,
   if not agent.hasControlPolicy(): agent.runtimeMode = rtOneShot
   defer:
     if not agent.hasControlPolicy(): agent.runtimeMode = previousRuntime
+  let openedHere = await agent.beginSession()
+  defer:
+    if openedHere: discard await agent.endSession()
   let reply = await agent.cliRun(opts.prompt, opts.stream)
   if typedOutput:
     if reply.text.len > 0: stdout.writeLine(reply.text)
@@ -490,6 +499,9 @@ proc goalCommand*(agent: Agent, args: seq[string],
     return
   if args.len != 2: raise newException(ValueError, "Expected a goal command and one text or id")
   if agent.session.isSessionRunBusy: raise newException(ValueError, "Session is busy")
+  let openedHere = channel == cmArguments and args[0] in ["start","advance","cancel"] and (await agent.beginSession())
+  defer:
+    if openedHere: discard await agent.endSession()
   case args[0]
   of "start": return goalToJson(agent.startGoal(args[1]))
   of "show":

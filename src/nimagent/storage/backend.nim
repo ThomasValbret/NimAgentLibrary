@@ -91,6 +91,9 @@ type
     recoveredStaleLock*: bool
 
   StorageBackend* = ref object of RootObj
+    activeSessionDispatches*: int
+    sessionTransition*: bool
+    liveSessionOpening*: string ## Process-local owner while lifecycle hooks manage this backend.
     providerPosts*: ProviderSendRegistry ## One storage scope = one session reservation pool
     providerSends*: ProviderSendRegistry
     toolCallBudget*: ProviderSendRegistry ## Optional shared finite dispatch allowance

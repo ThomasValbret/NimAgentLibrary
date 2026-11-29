@@ -14,6 +14,7 @@ proc controlToolCall(agent: Agent, tool: string, args: JsonNode,
   let run = agent.journal.newRunId()
   if not agent.session.tryAcquireSessionRun(run): raise newException(ValueError, "Session is busy")
   defer: agent.session.releaseSessionRun(run)
+  await agent.ensureSessionStarted(run)
   let call = ToolCall(id: run & "-user", name: tool, arguments: $args)
   result = await agent.dispatchToolCall(call, "Explicit user control", run, decisionSource = "user:" & $channel)
   if record != nil and result.state == asCompleted: record(agent, result)

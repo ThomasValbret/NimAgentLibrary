@@ -142,6 +142,7 @@ proc buildAgentInternal(
     activeSession = newSession(finalConfig.systemPrompt, storage = activeStorage)
     activeMemory = newMemoryHistory(finalConfig.systemPrompt, backingSession = activeSession)
 
+  let recovering = storageArg != nil or activeSession.recoveredStoredState
   var activeJournal: ExecutionJournal
   if journalArg != nil:
     activeJournal = journalArg
@@ -152,11 +153,11 @@ proc buildAgentInternal(
       activeSession.sessionId = activeJournal.sessionId
     if activeJournal.storage == nil:
       activeJournal.storage = activeStorage
-      if storageArg != nil and activeJournal.events.len == 0 and
-         storageArg.listRecords({srkJournalEvent, srkCheckpoint}).len > 0:
-        let recovered = recoverJournal(activeSession.sessionId, activeStorage)
-        activeJournal.replayHistoricalRecords(recovered.events, recovered.checkpoints)
-  elif storageArg != nil and storageArg.listRecords({srkJournalEvent, srkCheckpoint}).len > 0:
+    if recovering and activeJournal.storage == activeStorage and activeJournal.events.len == 0 and
+        activeStorage.listRecords({srkJournalEvent, srkCheckpoint}).len > 0:
+      let recovered = recoverJournal(activeSession.sessionId, activeStorage)
+      activeJournal.replayHistoricalRecords(recovered.events, recovered.checkpoints)
+  elif recovering and activeStorage.listRecords({srkJournalEvent, srkCheckpoint}).len > 0:
     activeJournal = recoverJournal(activeSession.sessionId, activeStorage)
   else:
     activeJournal = newExecutionJournal(activeSession.sessionId, activeStorage)

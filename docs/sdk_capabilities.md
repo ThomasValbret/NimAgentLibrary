@@ -50,6 +50,41 @@ d’une relecture refusée. La configuration conserve un aperçu en mémoire par
 owner, lié à la session et au run. Une nouvelle demande ou un redémarrage
 exige un nouvel aperçu.
 
+### Ouverture et fermeture de session
+
+`nimagent/runtime/hooks` accepte des utilités et des outils sur quatre événements.
+
+| Événement | Déclenchement |
+|---|---|
+| `sessionStart` | Première ouverture d’une session neuve. |
+| `sessionResume` | Réouverture après fermeture confirmée, ou ouverture d’un historique antérieur à ces hooks. |
+| `sessionRecover` | Le journal contient une ouverture ou une fermeture commencée sans marque de fin. |
+| `sessionEnd` | Fermeture demandée par l’hôte, pendant que le stockage est encore accessible. |
+
+```nim
+agent.attachUtility(sessionRecover, proc(event: HookInput) =
+  echo event.previousOpeningId, " / actions à vérifier : ", event.indeterminateActions)
+discard await agent.beginSession()
+try:
+  discard await agent.runResult("Première demande")
+  discard await agent.runResult("Demande suivante")
+finally:
+  discard await agent.endSession()
+```
+
+Le premier tour ou la première tâche peut ouvrir la session automatiquement.
+Une tâche vérifie ses actions indéterminées avant cette ouverture implicite.
+Le terminal interactif la garde ouverte entre les tours et la ferme à la sortie
+ou à la fin de l’entrée. Un hôte embarqué choisit le moment de la fermeture,
+puis libère son stockage. Les listes de hooks sont vides par défaut.
+
+Avec le stockage fichier, le marqueur d’ouverture précède les callbacks et le
+marqueur de fermeture suit leur réussite. Une interruption pendant un outil de
+fin laisse son action dans le journal avec son dernier état connu. À la prochaine
+ouverture, l’hôte peut examiner cet état depuis `sessionRecover`. Une fermeture
+incomplète peut aussi provenir d’une exception ou d’une fermeture omise par
+l’hôte. En mémoire seule, l’observation s’arrête avec le processus.
+
 ## Disponibilité et preuves
 
 « Public » signifie exporté par la façade ou un namespace importable du paquet,

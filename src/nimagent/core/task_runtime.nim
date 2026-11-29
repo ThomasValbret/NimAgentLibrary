@@ -669,6 +669,14 @@ proc formatRetryUnresolvedReason(view: TaskStateView, toolCallsUsed: int): strin
     return "legacy_active_retry"
   ""
 
+proc taskHookReservation(agent: Agent, state: TaskState): proc(): bool {.closure.} =
+  return proc(): bool =
+    if state.budget.maxToolCalls > 0 and state.budget.toolCallsUsed >= state.budget.maxToolCalls:
+      return false
+    inc state.budget.toolCallsUsed
+    syncTaskStateToSession(agent, state)
+    true
+
 proc executeValidatedToolDecision(
   agent: Agent,
   procedure: Procedure,
@@ -742,12 +750,7 @@ proc executeValidatedToolDecision(
       decisionSource = $decision.source,
       targetCriterion = targetCrit,
       taskId = state.taskId,
-      reserveChild = proc(): bool =
-        if state.budget.maxToolCalls > 0 and state.budget.toolCallsUsed >= state.budget.maxToolCalls:
-          return false
-        inc state.budget.toolCallsUsed
-        syncTaskStateToSession(agent, state)
-        true
+      reserveChild = taskHookReservation(agent, state)
     )
   except ToolOutcomeUnknownError as error:
     return (false, asStartedIndeterminate, ekTool, error.msg)
@@ -1038,6 +1041,19 @@ proc runTask*(
           fallbackTriggered: fallbackTriggered,
           state: activeState
         )
+
+  try:
+    await agent.ensureSessionStarted(sessionOwner, activeState.taskId, taskHookReservation(agent, activeState))
+  except ToolOutcomeUnknownError as error:
+    return unknownToolTaskResult(agent, activeState, runId, error.msg, fallbackTriggered)
+  except SessionHookError as error:
+    activeState.status = tosSuspended
+    activeState.suspension = some(SuspensionInfo(code: "session_hook_failed", reason: error.msg))
+    syncTaskStateToSession(agent, activeState)
+    discard agent.journal.emitEvent(jekTaskSuspended, runId = runId,
+      message = error.msg, attributes = %*{"code":"session_hook_failed"})
+    return TaskRunResult(taskId: activeState.taskId, runId: runId, status: tosSuspended,
+      state: activeState, errorKind: ekTool, summary: error.msg)
 
   if options.prepare != nil:
     let stop = options.prepare(agent, activeState.taskId)

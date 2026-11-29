@@ -63,6 +63,9 @@ type
     jekApprovalRequested
     jekApprovalDecided
     jekProviderAttempt
+    jekSessionOpened
+    jekSessionClosing
+    jekSessionClosed
 
   ActionState* = enum
     asRequested             ## Tool requested by LLM or policy, execution not started yet

@@ -13,6 +13,7 @@ import ../messages
 
 const
   RunCodeOutputTruncated* = "output_truncated"
+  RunCodeSessionHookFailed* = "session_hook_failed"
   RunCodeInferenceBlocked* = "inference_blocked"
   RunCodeMaxSteps* = "max_steps_reached"
   RunCodeIndispensableBudget* = "indispensable_context_exceeds_budget"

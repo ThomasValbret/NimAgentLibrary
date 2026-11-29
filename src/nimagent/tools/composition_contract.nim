@@ -7,8 +7,12 @@ type
     ok*, completed*: bool
     output*, visible*: string
   ChildDispatch* = proc(name: string, args: JsonNode): Future[ChildResult] {.closure.}
-  HookPhase* = enum beforeTool, afterTool
+  HookPhase* = enum beforeTool, afterTool, sessionStart, sessionResume, sessionRecover, sessionEnd
+  SessionPhase* = range[sessionStart..sessionEnd]
   HookInput* = object
+    phase*: HookPhase
+    sessionId*, openingId*, previousOpeningId*: string
+    indeterminateActions*: int
     tool*, taskId*, runId*, actionId*: string
     arguments*: JsonNode
     output*: string

@@ -85,6 +85,7 @@ type
   HeartbeatCallback* = proc(agent: Agent, tick: int): Future[bool] {.closure.}
 
   RuntimeHooks* = ref object
+    sessionCalls*: seq[HookCall]
     calls*: seq[HookCall] ## Ordered optional tool calls and local host utilities.
     beforeInference*: proc(agent: Agent, messages: seq[Message]): Future[bool] {.closure.}
     afterInference*: proc(agent: Agent, response: Message): Future[void] {.closure.}
@@ -163,6 +164,8 @@ type
     when NimAgentWithRag:
       vectorMemory*: VectorMemory
     tools*: ToolRegistry
+    sessionOpening*: string ## Current lifecycle epoch, empty outside a managed session.
+    sessionHookFailed*: bool
     metaBindings*: seq[MetaBinding]
     hooks*: RuntimeHooks
     when NimAgentWithSkills:

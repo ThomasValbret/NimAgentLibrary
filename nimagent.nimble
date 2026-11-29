@@ -94,6 +94,7 @@ task test, "Run all unit and integration tests":
   when defined(linux):
     exec "nim c -d:ssl --path:src -o:build/tests/test_project_tools -r tests/test_project_tools.nim"
     exec "nim c -d:ssl --path:src -o:build/tests/test_local_authority -r tests/test_local_authority.nim"
+    exec "nim c -d:withCli --path:src -o:build/tests/session_hooks -r tests/consumers/runtime_composition/session_hooks.nim"
     exec "nim c --path:src -o:build/tests/metatools_consumer -r tests/consumers/metatools/review_edit.nim"
     exec "nim c --path:src -o:build/tests/discovery_consumer -r tests/consumers/discovery/scoped_search.nim"
     exec "nim c --path:src -o:build/tests/retrieval_consumer -r tests/consumers/retrieval/ranking.nim"
