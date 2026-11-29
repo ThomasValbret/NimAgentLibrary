@@ -27,7 +27,6 @@ Findings that motivated the change (verified on `main` at `3b0a7d9`):
   line ~60 is never visible**, and the truncation footer advertises `read_context_fragment`, which Deep does not expose.
 - Search hits only move off line 1 if the *first matched term* occurs in the text (usually an exact path, which does not).
 - *All* open contradictions are queued as tier-0 candidates regardless of the decision; off-topic ones consume budget.
-- NimRed "latest" means **last arrival**; a late older observation silently becomes the applicable state.
 - Code Zero keeps its failure history inside one session only; nothing is reused across sessions.
 
 ## 2. Variants
@@ -75,19 +74,6 @@ B costs about the same on the late-proof case (5 292 → 5 350 tok at normal bud
 Relations recover exactly one thing B cannot: a proof reachable only through a recorded dependency or reference whose
 text shares no signal with the question.
 
-### NimRed Lab (zero SQL / network / LLM; all arrival permutations; restart included)
-
-| Case | A (arrival order) | B (versioned observations + local rule, `OBS_SEQ`) | D (+ `supersedes` relations) |
-|---|---|---|---|
-| late observation (2 orders) | 1 ok / **1 wrong** | 2 ok | 2 ok |
-| stamped revision (6 orders) | 2 ok / **4 wrong** | 6 ok | 6 ok |
-| stamp-less correction (2 orders) | 1 ok / **1 wrong** | 0 ok / **2 explicit "unresolved"** | **2 ok** |
-| control: single observation | ok | ok | ok |
-
-B and D are never confidently wrong. Relations only matter when an observation has **no validity stamp of its own**.
-`examples/nimred_state_lab.nim` links zero SQL and zero HTTP (checked on the C units, `ldd`, `nm`) and reports
-`sqlLinked=false, networkUsed=false, llmUsed=false`.
-
 ### Code Zero (real sessions, real tests, simulated provider)
 
 | | A (no experience) | C (flat cards) |
@@ -119,13 +105,10 @@ One step = one decision = one `assembleDecisionContext` call (what `TaskBudget.i
 | Flat experience cards | **Option** `experienceDir` (Code Zero), off by default | measurable gain, needs a repo-level store directory the operator must choose |
 | Applicability / obsolescence status | **Internal, mandatory with cards** | never optional: a card without its status is unsafe |
 | Observed-link traversal | **Request-level option** (`linkRegistry`, `linkMaxHops`); **not enabled by default in any profile** | gain limited to dependency-only proofs; +0.6–1.2 k est. tokens |
-| NimRed validity ordering | **Part of the NimRed local profile** (`reconstructApplicableEdgeSource`) | fixes arrival-order errors with zero extra dependency |
-| `supersedes` relations in NimRed | **Optional, only for stamp-less sources** | B alone is safe (explicit "unresolved"); D resolves it |
 | Read-only handoff | **Internal helper** (`exportExperienceHandoff` / `readExperienceHandoff`) | bounded, versioned, hash-checked, re-assessed on the recipient's checkout; recipient without the `experience` scope gets nothing |
 | Index (re)build, reads, projection | **Internal**, but reported separately in the lab | no case needs to choose them |
 
 Profiles worth naming (documentation only, no new API): **evidence** (Deep: `selectionPolicy=targeted_passages`),
-**local-state** (NimRed: versioned observations + validity rule, relations only for stamp-less sources),
 **experience** (Code Zero: `experienceDir`).
 
 ### Not justified yet (and the test that would decide)
@@ -146,14 +129,12 @@ Profiles worth naming (documentation only, no new API): **evidence** (Deep: `sel
 - **Lot 1 — Targeted Passages for Deep (`fix/context-selection-deep`)**: Integrates `src/nimagent/context/passages.nim`, `DecisionContextRequest.selectionPolicy`, and `DeepTaskConfig.selectionPolicy` (default `head_window`, explicit `targeted_passages`), plus exact required-range coverage (`20..39` + `25..44` preserves `40..44`) and explicit missing-range / post-compaction manifest reporting (`tests/test_context_selection_deep.nim`).
 - **Lot 2 — Code Zero Experience Cards (`feat/code-zero-experience-cards`)**: Integrates `src/nimagent/context/experience.nim` and `CodeZeroTaskConfig.experienceDir` with per-decision applicability re-evaluation (file revisions + validation command digests) and strict mandate-scope visibility filtering (`tests/test_code_zero_experience_cards.nim`).
 - **Lot 3 — Bounded Relation Traversal (`feat/context-relations`)**: Integrates `src/nimagent/context/relations.nim` and hop-by-hop scope/data-subject/revision enforcement in `assembleDecisionContext`, halting traversal on forbidden targets or forbidden intermediates with zero metadata leakage (`tests/test_context_relations.nim`).
-- **Lot 4 — NimRed Lab Validity Ordering (`feat/nimred-validity-order`)**: Integrates `reconstructApplicableEdgeSource` directly into the real `verify_gateway_link` mission step, `record_local_proof`, and `NimRedLocalPolicy.decide` (`runNimRedMission` + `resumeNimRedMission` across storage close/reopen), ordering stamped observations by `OBS_SEQ`, suspending explicitly (`code = "unresolved_order"`, `verdict = "unresolved"`) when validity order is indeterminate, and supporting `supersedes` (`clkSupersedes` / `SUPERSEDES_REVISION`) under Lot 3's scope and data-subject admissibility checks with zero SQL, zero network, and zero LLM (`tests/test_nimred_validity_order.nim`).
 
 ```bash
 export PATH=<nim-2.4.0>/bin:$PATH
 nim c -d:ssl --path:src -r tests/test_context_selection_deep.nim                           # Lot 1 suite
 nim c -d:ssl --path:src -r tests/test_code_zero_experience_cards.nim                       # Lot 2 suite
 nim c -d:ssl --path:src -r tests/test_context_relations.nim                                # Lot 3 suite
-nim c -d:ssl --path:src -r tests/test_nimred_validity_order.nim                            # Lot 4 suite
 nimble test -Y && nimble examples -Y
 ```
 
@@ -161,11 +142,10 @@ Limits: the "agent" in offline suites is a deterministic extractive reader and a
 
 ## 6. Recovered measurement harness (2026-11-17)
 
-The six opt-in `nimagent/lab` modules and both examples are now recovered from
+The six opt-in `nimagent/lab` modules and the context selection example are now recovered from
 `a102bc0`, using the current runtime and strengthened integrated components.
 Run `nimble test` for the lab assertions, or compile `examples/context_selection_lab.nim`
-with `--out=build/lab.json` to inspect scenario rows. The native
-`examples/nimred_state_lab.nim` remains the SQL/network-free recipe.
+with `--out=build/lab.json` to inspect scenario rows. 
 
 These are controlled comparisons, not a model benchmark. In the new run Deep's
 real mission is verified by B at about 2,060 estimated tokens versus A's insufficient
@@ -173,8 +153,7 @@ evidence at about 2,021: provenance has changed the historical cost comparison.
 Code Zero cards remove a redundant trial when visible. Under a tight 3,072-token
 budget, longer absolute fixture paths can cause a card to be omitted; the verified
 fix still succeeds, but the one-call gain is not guaranteed. The lab tests both cases.
-NimRed's observation-only B passes an explicit empty link registry; `nil` now reloads
-persisted relations. No production selection, budget or policy was changed.
+No production selection, budget or policy was changed.
 
 See [recovery report and code diff](qa/recovery_20261117.md),
 [public capability/import map](sdk_capabilities.md) and

@@ -32,6 +32,6 @@ Autres imports publics modifiés, relatifs à `nimagent/` :
 
 Pour les attachements de modules et de comportements, le contrôle partagé est `agent.requireModuleIdle()` (`core/runtime`).
 
-Les procédures de diagnostic et de décision de livraison sont des exemples sous `examples/procedures/`. Les constructeurs génériques de procédures restent disponibles via `import nimagent`. Les scénarios NimRed et les jeux de données du laboratoire de contexte se trouvent sous `examples/nimred/` et `examples/context_lab/`.
+Les procédures de diagnostic et de décision de livraison sont des exemples sous `examples/procedures/`. Les constructeurs génériques de procédures restent disponibles via `import nimagent`. Les scénarios génériques du laboratoire de contexte se trouvent sous `examples/context_lab/`.
 
 L’application de démonstration complète se trouve sous `examples/codezero/`. Pour continuer à exploiter ce workflow dans un projet, prendre ce répertoire comme code applicatif et importer son module `application`. Il comprend les anciens modules `agent_app`, `types` applicatifs, `fixture`, `campaign_fixtures` et `costs_recipe`. Le scénario de laboratoire dépendant de cette application est désormais `examples/codezero/scenarios.nim`. Le dépôt continue de compiler les deux anciens points d’entrée de démonstration. [Application](../examples/codezero/application.nim) · [CLI de démonstration](../examples/code_zero_cli.nim)

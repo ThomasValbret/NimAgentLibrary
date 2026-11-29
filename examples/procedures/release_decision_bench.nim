@@ -1,6 +1,6 @@
 ## nimagent - Release Gate Decision Bench (`release_publication_gate`)
 ## ===================================================================
-## Simulated decision bench preparing `NimRed` on top of `TaskPolicy`, `PolicyDecision`,
+## Simulated release decision bench built on `TaskPolicy`, `PolicyDecision`,
 ## the shared `dispatchToolCall` executor, `ExecutionJournal`, checkpoints, and
 ## `FileStorageBackend`.
 ##
