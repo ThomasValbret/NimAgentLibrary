@@ -4,6 +4,7 @@ import ./[fingerprint, project_files, session_forks]
 import ../context/store_contract
 import ../tools/registry
 import ../runtime/errors
+import ../core/runtime
 import ../controls/tool_controls
 import ../controls/declarations
 
@@ -229,3 +230,8 @@ proc gitControls*(policy: GitPolicy, channels: set[ControlMode], sessionForks = 
       "git" & ($op).capitalizeAscii, channels, noArguments = op in {status, history, files, worktrees, init})
     control.interactiveName = "git " & $op
     result.add(control)
+
+proc gitModule*(root: string, policy: GitPolicy, channels = operatorChannels, sessionForks = false): ControlModule =
+  operatorModule(proc(): ModuleInstance =
+    result.commands = gitControls(policy, channels, sessionForks)
+    result.attach = proc(a: Agent) = a.tools.registerAll(newLocalGitTools(root, policy)))

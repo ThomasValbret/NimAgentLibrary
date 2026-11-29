@@ -23,6 +23,7 @@ type
     extensionCeiling*: set[FileOperation] ## Also used by processAccess, rooted at /.
     eligible*: proc(request: FileGrant): bool {.closure.}
     admit*: proc(root, relative: string, operation: FileOperation): bool {.closure.}
+    allowProcessAccess*: bool ## Operator may enable a session-local / grant within extensionCeiling.
     persistent*, hidden*: bool
     confirmations*: set[FileOperation] = {createFile, moveFile, deleteFile}
     maxBytes*: int = 65536
@@ -34,6 +35,7 @@ type
     policy: ScopePolicy
     session: Session
     grants: seq[BoundGrant]
+    processGrant: BoundGrant
     privateCacheDirs: seq[string]
     pending: JsonNode
 
@@ -60,6 +62,8 @@ proc newWorkspaceScopes*(policy: ScopePolicy): WorkspaceScopes =
       (policy.mode == extensibleRoots and policy.eligible == nil) or
       (policy.mode == processAccess and (policy.extensionCeiling == {} or policy.roots.len > 0)):
     raise newException(ValueError, "Invalid workspace scope declaration")
+  if policy.allowProcessAccess and (policy.mode != extensibleRoots or policy.extensionCeiling == {}):
+    raise newException(ValueError, "Switchable process access needs extensible roots and a ceiling")
   WorkspaceScopes(policy: policy)
 
 proc insert(scope: WorkspaceScopes, bound: BoundGrant) =
@@ -114,6 +118,7 @@ proc permitted(s: WorkspaceScopes, root, rel: string, op: FileOperation): bool =
 proc choose(s: WorkspaceScopes, path: string, op: FileOperation): BoundGrant =
   if s.session == nil or not path.isAbsolute or normalizedPath(path) != path:
     raise newException(ValueError, "Expected normalized absolute path")
+  result = s.processGrant
   for item in s.grants:
     if item.grant.root.containsPath(path) and item.grant.root.len > result.grant.root.len: result = item
   if result.grant.root.len == 0 or op notin result.grant.operations:
@@ -190,8 +195,29 @@ proc scopeControls*(s: WorkspaceScopes, channels: set[ControlMode]): seq[Control
     if s.session == nil or s.session != a.session: raise newException(ValueError, "Workspace is unattached")
   result.add(declareQuery("workspace-roots", "Show grants and pending request", channels, proc(a: Agent): string =
     bound(a)
-    return $(%*{"roots": s.grants.mapIt(grantJson(it)), "request": (if s.pending == nil: newJNull() else: s.pending)})))
+    var roots = s.grants.mapIt(grantJson(it))
+    if s.processGrant.identity.len > 0: roots.add(grantJson(s.processGrant))
+    return $(%*{"roots": roots, "request": (if s.pending == nil: newJNull() else: s.pending)})))
   if s.policy.mode != extensibleRoots: return
+  result.add(declareControl[string]("add-dir", "Grant an eligible directory for this session", channels,
+    proc(a: Agent, path: string, ch: ControlMode): Future[string] {.async.} =
+      bound(a)
+      let grant = FileGrant(root: normalizedPath(absolutePath(path)), operations: s.policy.extensionCeiling)
+      if not s.eligible(grant): raise newException(ValueError, "Directory refused by host")
+      s.insert(BoundGrant(grant: grant, identity: identity(grant.root)))
+      return grant.root, startupSetting = true))
+  if s.policy.allowProcessAccess:
+    result.add(declareControl[string]("sandbox", "Toggle directory limits on scoped workspace tools", channels,
+      proc(a: Agent, value: string, ch: ControlMode): Future[string] {.async.} =
+        bound(a)
+        case value
+        of "on": s.processGrant = BoundGrant()
+        of "off": s.processGrant = BoundGrant(grant: FileGrant(root: "/", operations: s.policy.extensionCeiling), identity: identity("/"))
+        of "status": discard
+        else: raise newException(ValueError, "Expected on or off")
+        return if s.processGrant.identity.len == 0: "Sandbox on" else: "Sandbox off",
+      defaultArgument = "status", startupSetting = true))
+    result[^1].choices = @["on", "off", "status"]
   proc decision(accept: bool): proc(a: Agent, id: string, ch: ControlMode): Future[string] {.closure.} =
     return proc(a: Agent, id: string, ch: ControlMode): Future[string] {.async.} =
       bound(a)

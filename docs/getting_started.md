@@ -31,13 +31,77 @@ ReAct. `/model` uses the host's model choices. The simple interactive entry
 point enables execution and security settings. An explicit `ControlPolicy`
 selects the channels, features, goals and commands that an operator can use.
 
+Modules can install their tools and operator controls together. For example, a durable
+host can reuse this configuration for every agent instance it builds.
+
+```nim
+import std/options
+import nimagent
+import nimagent/controls/[declarations, session_controls]
+import nimagent/context/practices
+import nimagent/skills/skill_manager
+
+var config = defaultConfig()
+config.control = some(ControlPolicy(modes: operatorChannels, modules: @[
+  sessionModule(durable = true),
+  practiceModule(PracticePolicy(catalog: @[
+    Practice(skill: Skill(name: "review", content: "Check the evidence."), keywords: @["review"])]))
+]))
+```
+
+With `runCliMain`, this exposes `/skill` in the terminal and `--skill` in the
+argument CLI. `runInteractive` opens the same terminal without parsing process
+arguments. Each module can restrict its channels. Help reads the declarations
+without opening storage. A fresh instance binds the handlers on each session load.
+Place a practice that guards a tool after the module that installs that tool.
+
+For a new module parameter, declare its type, default and channels once. For
+example, a module can define `depth` as follows.
+
+```nim
+let depth = hostSetting[int]("depth", "Maximum traversal depth", 3,
+  readModes = operatorChannels, writeModes = operatorChannels,
+  accepts = proc(n: int): bool = n in 1..8, startupSetting = true)
+```
+
+The module returns `depth.declarations()` in its `ModuleInstance.commands` and
+uses `depth.value(agent)` when traversing. The same validator serves `/depth 4`
+and `--depth=4 "inspect this project"`. Both interfaces also expose
+`show-depth`. The default is local to the agent. Set `persistent = true` to keep
+the value in its session.
+
 | Module selected by the host | Command inside the terminal |
 | --- | --- |
-| `discovery/commands`: bind a scoped index, call `attachSearchCommands`, add `searchControls` | `/grep needle [0-9]+` searches authorized UTF-8 lines. `/find src/*.nim` matches relative paths. Both return coverage. The agent can use the same tools. |
-| `workspace/localgit`: install `newLocalGitTools`, add `gitControls` | `/git` lists the enabled operations. `/git status` reports the HEAD and index needed by mutating commands. |
-| `tools/shell` and `controls/shell_controls`: attach a `ShellPolicy` with an authorization callback and expose shell controls for script mode | `/shell COMMAND` displays stdout and stderr as the native process writes them. Timeout and the shared output limit apply during execution. The receipt retains the channels and final status. |
+| `searchModule(policy, root, searchShortcuts = true)` (the agent gets `grep` and `find` with either setting) | `/grep needle [0-9]+` searches authorized UTF-8 lines. `/find src/*.nim` matches relative paths. Both return coverage. The agent can use the same tools. |
+| `gitModule(root, policy)` | `/git` lists the enabled operations. `/git status` reports the HEAD and index needed by mutating commands. |
+| `shellModule(root, policy)` with an authorization callback and script mode | `/shell COMMAND` displays stdout and stderr as the native process writes them. Timeout and the shared output limit apply during execution. The receipt retains the channels and final status. |
 | `context/practices`: attach a host catalogue; add its controls if desired | `/practices` explains which rules apply. A practice can match a task keyword or require its complete current text before a particular tool. |
 | File-backed project sessions, `gitControls(..., sessionForks=true)`, durable interactive host with `allowResumeInTerminal=true` | `/git fork {"session":"experiment","branch":"trial","turn":2}` forks at a completed turn on an existing authorized Git branch. After switching to that branch, `/resume experiment` opens the child from the prompt. |
+
+The session module supplies `/ask QUESTION` for one Direct turn, `/compact` to
+request compaction and `/actions` to list recent tool calls. `/expand ACTION_ID`
+shows bounded recorded arguments and the projected result. `/verbose` shows
+inference events, reported token counts and live shell output. `/verbose off`
+restores the folded display. `/effort` lists options for the current provider
+adapter. For example, `--effort=low --ask="What changed?"` applies the same
+setting and handler as their slash commands. The server determines model support.
+A durable host exposes `/save` to bookmark the current session, and `/load ID`
+when terminal session switching is enabled.
+
+On a POSIX terminal, complete lines typed during a run join a 16-message FIFO.
+Each starts a fresh user turn after completion or interruption. `/queue` reports
+the pending count. During approval, the confirmation prompt owns input. Other
+operator commands are taken at the idle prompt. Queued messages stay in this
+terminal process.
+
+With an extensible workspace, `/add-dir PATH` grants an eligible directory for
+the current session. The agent can pass an absolute `root` to `grep` and `find`.
+When the host enables `allowProcessAccess`, `/sandbox off` extends those tools
+up to the process root for the configured operations. `/sandbox on` removes
+that grant. More specific grants, host path filters, private state and OS
+permissions still apply. The shell uses its own execution policy. For tools
+registered in the agent, `/security always` changes their level in one policy
+check. `/security TOOL LEVEL` changes one tool.
 
 A fork records its parent, turn, full Git ref and commit. It carries the user
 requests and final assistant replies through that turn, plus the current budget

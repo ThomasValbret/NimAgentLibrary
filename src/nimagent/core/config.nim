@@ -48,9 +48,14 @@ type
 
   ControlDeclaration* = object
     id*, description*, parameter*: string
-    interactiveName*, promptForValue*: string
+    interactiveName*, promptForValue*, defaultArgument*: string
+    startupSetting*: bool
     choices*, dependencies*: seq[string]
     channels*: set[ControlMode]
+    binding*: ControlBinding
+
+  ControlModule* = object
+    commands*: seq[ControlDeclaration]
     binding*: ControlBinding
 
   RoleControls* = object
@@ -62,6 +67,7 @@ type
     maxUserBytes*: int = 4096
 
   ControlPolicy* = object
+    modules*: seq[ControlModule]
     commands*: seq[ControlDeclaration]
     roles*: RoleControls
     ## Host-owned authority. Selections are fully configured adapters, including

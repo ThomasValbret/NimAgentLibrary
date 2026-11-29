@@ -2,6 +2,7 @@
 import json
 import os
 import pty
+import re
 import select
 import time
 from pathlib import Path
@@ -134,6 +135,120 @@ def exercise(binary, base):
         server.server_close()
 
 
+def exercise_modules(binary, base):
+    root = base / "modules"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=root, check=True)
+    outside = base / "extra"
+    outside.mkdir()
+    (outside / "witness.txt").write_text("external witness")
+    other = base / "other"
+    other.mkdir()
+    (other / "other.txt").write_text("second witness")
+    hold, release = threading.Event(), threading.Event()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Conversation)
+    server.posts, server.errors = [], []
+    turns = []
+
+    def reply(body):
+        server.posts.append(body)
+        message = body["messages"][-1]
+        if message["role"] == "tool":
+            return "Finished tool.", None
+        question = message["content"]
+        turns.append(question)
+        if question == "held search":
+            hold.set()
+            assert release.wait(10)
+            return "find", {"query": "*.txt"}
+        if question.startswith("inspect "):
+            return "grep", {"query": "witness", "root": question[8:]}
+        if question == "direct question":
+            assert not body.get("tools") and not body.get("stream")
+            assert body["reasoning_effort"] == "low"
+            return "Direct answer.", None
+        if question == "unsolicited":
+            assert not body.get("tools")
+            return "find", {"query": "*"}
+        return "Received " + question, None
+
+    server.next_reply = reply
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    sessions = base / "module-sessions"
+    env = dict(os.environ, TERM="dumb", FIXTURE_URL=f"http://127.0.0.1:{server.server_port}/v1",
+               FIXTURE_SESSIONS=str(sessions))
+    def cli(*args):
+        return subprocess.run([binary, *args], cwd=root, env=env, capture_output=True, text=True, check=True).stdout
+    terminal = None
+    try:
+        help_text = cli("--help")
+        assert not sessions.exists()
+        for name in ("ask", "compact", "skill", "effort", "add-dir", "sandbox", "save", "expand", "verbose"):
+            assert "/" + name in help_text and "--" + name in help_text, name
+        assert "verification" in cli("--session=mod", "--skill")
+        assert "Direct answer." in cli("--load=mod", "--effort=low", "--ask=direct question")
+        terminal = Console(binary, root, env, ["--load=mod", "--interactive"])
+        assert "verification" in terminal.command("/skill")
+        assert "Verbose on" in terminal.command("/verbose")
+        assert "Unsupported" in terminal.command("/effort banana")
+        assert "Effort low" in terminal.command("/effort low")
+        assert "Direct answer." in terminal.command("/ask direct question")
+        assert "unexpected_direct_tool_call" in terminal.command("/ask unsolicited")
+        assert "No tool calls" in terminal.command("/actions")
+        assert "Saved session mod" in terminal.command("/save")
+        assert "Registered tools: secAlways" in terminal.command("/security always")
+        terminal.write("held search")
+        assert hold.wait(6)
+        for line in ("yes", "another message"):
+            terminal.write(line)
+            terminal.until("next user turn]")
+        assert turns[-1] == "held search"
+        release.set()
+        terminal.until("Allow? [y/N]: ")
+        assert turns[-1] == "held search"
+        terminal.write("n")
+        received = terminal.until("User: ")
+        assert "Received another message" in received
+        assert turns[-3:] == ["held search", "yes", "another message"], turns
+        listing = terminal.command("/actions")
+        denied = re.search(r"(act_\d+) find jekToolDenied", listing)
+        assert denied, listing
+        assert "Denied by user confirmation" in terminal.command("/expand " + denied[1])
+        assert "secStandard" in terminal.command("/security standard")
+        def inspect(path, witness=None):
+            live = terminal.command("inspect " + str(path))
+            assert "jekInferenceCompleted" in live
+            listing = terminal.command("/actions")
+            action = re.search(r"(act_\d+) grep jekTool(Completed|Denied)", listing)
+            assert action, listing
+            details = terminal.command("/expand " + action[1])
+            if witness:
+                assert action[2] == "Completed" and witness in details, details
+            else:
+                assert action[2] == "Denied" and "witness.txt" not in details and "other.txt" not in details, details
+        inspect(outside)
+        assert str(outside) in terminal.command("/add-dir " + str(outside))
+        inspect(outside, "external witness")
+        assert "Sandbox off" in terminal.command("/sandbox off")
+        inspect(other, "second witness")
+        assert "Sandbox on" in terminal.command("/sandbox on")
+        inspect(other)
+        compaction = terminal.command("/compact")
+        assert "Compaction finished" in compaction, compaction
+        terminal.close()
+        terminal = None
+        assert "Saved session mod" in cli("--load=mod", "--save")
+        assert "Sandbox on" in cli("--load=mod", "--sandbox")
+        assert not server.errors, server.errors
+        print("PASS shared module parameters, Direct ask, folded actions, FIFO across a refused approval, scoped search, save/load")
+    finally:
+        release.set()
+        if terminal is not None:
+            terminal.close()
+        server.shutdown()
+        server.server_close()
+
+
 def check_authentication(binary, base):
     if os.geteuid() == 0:
         assert subprocess.check_output([binary, "/usr/bin/true"]).strip() == b"authenticated=false"
@@ -191,5 +306,6 @@ esac
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         exercise(Path(sys.argv[1]).resolve(), Path(directory))
+        exercise_modules(Path(sys.argv[1]).resolve(), Path(directory))
         if len(sys.argv) == 3:
             check_authentication(Path(sys.argv[2]).resolve(), Path(directory))

@@ -141,6 +141,9 @@ proc attachPractices*(agent: Agent, c: PracticeCatalog) =
 proc practiceControls*(c: PracticeCatalog, channels: set[ControlMode]): seq[ControlDeclaration] =
   proc bound(a: Agent) =
     if c.agent != a: raise newException(ValueError, "Practice catalogue is unattached")
+  result.add(declareQuery("skill", "List skills in the host catalogue", channels, proc(a: Agent): string =
+    bound(a)
+    return $(%c.policy.catalog.mapIt(it.skill.name))))
   result.add(declareQuery("practices", "List selectable and applicable practices", channels, proc(a: Agent): string =
     bound(a)
     return $(%*{"catalog": c.policy.catalog.mapIt(it.skill.name), "applicable": c.selectSources().mapIt(it.uri),
@@ -171,3 +174,13 @@ proc practiceControls*(c: PracticeCatalog, channels: set[ControlMode]): seq[Cont
       if c.policy.save != nil: c.policy.save(before, $p)
       else: a.session.setFact(fact, $p)
       return "updated"))
+
+proc practiceModule*(policy: PracticePolicy, channels = operatorChannels): ControlModule =
+  operatorModule(proc(): ModuleInstance =
+    let catalog = newPracticeCatalog(policy)
+    result.commands = catalog.practiceControls(channels)
+    result.attach = proc(a: Agent) =
+      for rule in policy.catalog:
+        for tool in rule.beforeTools:
+          if not a.tools.hasTool(tool): raise newException(ValueError, "Install tool before practice guard: " & tool)
+      a.attachPractices(catalog))

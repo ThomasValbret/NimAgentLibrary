@@ -92,6 +92,8 @@ proc snapshotGenerationOptions*(opts: GenerationOptions): GenerationOptions =
   else:
     result.responseSchema = nil
 
+method reasoningEfforts*(provider: LLMProvider): seq[string] {.base.} = @[]
+
 method resolvedModel*(provider: LLMProvider): string {.base.} =
   ## Model id that will be sent on the wire for this provider instance.
   ""

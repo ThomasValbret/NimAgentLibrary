@@ -9,11 +9,12 @@
 import ../utils/async_compat
 import ../utils/json_compat
 import ../providers/base
+import ../messages
 when defined(posix): import ./interrupt
 import ../runtime/errors
 import std/rdstdin
-import ./tool_preview
-import ../controls/declarations
+import ./[tool_preview, inbox]
+import ../controls/[declarations, session_controls]
 import ../core/config
 import ../core/runtime
 import ../core/execution
@@ -26,7 +27,9 @@ import ../core/features
 when NimAgentWithWorkspace:
   from ../core/workspace import resolveSafeRealPath
 import ../runtime/trace
-import std/[os, sets, strutils, options, terminal]
+import std/[os, sets, strutils, options, terminal, tables]
+import ../core/security
+import ../tools/registry
 
 
 type
@@ -48,7 +51,19 @@ type
     sessionId: string
     resume, history: bool
     executionArgs: seq[string]
-    command, commandValue: string
+    command, commandValue, securityLevel: string
+    settings: seq[tuple[id, value: string]]
+
+proc canonicalSecurityLevel(input: string): string =
+  for level in SecurityLevel:
+    if input.toLowerAscii in [($level).toLowerAscii, ($level)[3..^1].toLowerAscii]:
+      return $level
+  raise newException(ValueError, "Expected on, off, none, standard, cognitif, always or sudo")
+
+proc allToolLevels(agent: Agent, level = ""): JsonNode =
+  result = newJObject()
+  for name in agent.tools.tools.keys:
+    result[name] = %(if level.len > 0: level else: $agent.getToolSecurity(name))
 
 proc parseCliOptions*(args: seq[string] = commandLineParams(), durable = false,
                       declarations: seq[ControlDeclaration] = @[]): CliOptions =
@@ -84,6 +99,7 @@ proc parseCliOptions*(args: seq[string] = commandLineParams(), durable = false,
       of "execution": "mode"
       of "baseurl": "base-url"
       of "nosecurity": "no-security"
+      of "load": (if durable: "resume" else: raw)
       else: raw
     var declared: Option[ControlDeclaration]
     for item in declarations:
@@ -102,6 +118,11 @@ proc parseCliOptions*(args: seq[string] = commandLineParams(), durable = false,
     if (declared.isSome and declared.get.parameter.len == 0) or key in ["help", "interactive", "stream", "auto", "no-security", "history"]:
       if sep >= 0:
         raise newException(ValueError, "--" & key & " takes no value")
+    elif declared.isSome and declared.get.defaultArgument.len > 0 and sep < 0:
+      if i < args.len and args[i] in declared.get.choices:
+        value = args[i]
+        inc i
+      else: value = declared.get.defaultArgument
     else:
       if sep >= 0:
         value = arg[sep + 1 .. ^1]
@@ -113,8 +134,11 @@ proc parseCliOptions*(args: seq[string] = commandLineParams(), durable = false,
     if durable and not sessionFlag: result.executionArgs.add(args[first..<i])
     if declared.isSome:
       declared.get.validateControl(value)
-      result.command = key
-      result.commandValue = value
+      if declared.get.startupSetting:
+        result.settings.add((key, value))
+      else:
+        result.command = key
+        result.commandValue = value
       continue
     case key
     of "resume", "session":
@@ -141,7 +165,7 @@ proc parseCliOptions*(args: seq[string] = commandLineParams(), durable = false,
       case value.strip().toLowerAscii()
       of "true", "on", "1", "yes", "y", "o", "oui": result.security = some(true)
       of "false", "off", "0", "no", "n", "non": result.security = some(false)
-      else: raise newException(ValueError, "--security expects on or off")
+      else: result.securityLevel = canonicalSecurityLevel(value)
   if result.positionalArgs.len > 0:
     if result.prompt.len > 0:
       raise newException(ValueError, "Specify a positional prompt or --prompt")
@@ -152,7 +176,7 @@ proc parseCliOptions*(args: seq[string] = commandLineParams(), durable = false,
     raise newException(ValueError, "--interactive and a one-shot prompt cannot be combined")
   seen.excl("resume")
   seen.excl("session")
-  if result.command.len > 0 and (seen.len != 1 or result.prompt.len > 0 or
+  if result.command.len > 0 and (seen.len != 1 + result.settings.len or result.prompt.len > 0 or
       (durable and "--goal" in result.executionArgs)):
     raise newException(ValueError, "Invoke a declared command separately")
   if result.history and (not result.resume or result.executionArgs.len > 0):
@@ -169,13 +193,20 @@ proc hasConfigFields(agent: Agent): bool =
     if agent.canConfigure(feature): return true
   agent.canConfigureEndpoint()
 
+proc terminalSurface(agent: Agent, channel: ControlMode): seq[ControlDeclaration] =
+  result = agent.controlSurface(channel)
+  if not agent.hasControlPolicy() and channel in operatorChannels:
+    result.add(runControls(operatorChannels))
+    result.add(compactControl(operatorChannels))
+
 proc commandsHelp(agent: Agent, channel: ControlMode, prefix: string): string =
-  for item in agent.controlSurface(channel):
+  for item in agent.terminalSurface(channel):
     let name = if channel == cmInteractive and item.interactiveName.len > 0: item.interactiveName else: item.id
     result.add("\n  " & prefix & name)
     if item.parameter.len > 0 and item.promptForValue.len == 0:
-      result.add((if channel == cmArguments: "=" else: " ") &
-        (if item.choices.len > 0: item.choices.join("|") else: "<" & item.parameter & ">"))
+      let value = if item.choices.len > 0: item.choices.join("|") else: "<" & item.parameter & ">"
+      let arg = (if channel == cmArguments: "=" else: " ") & value
+      result.add(if item.defaultArgument.len > 0: "[" & arg & "]" else: arg)
     result.add("  " & item.description)
 
 proc cliHelpText*(agent: Agent): string =
@@ -197,7 +228,7 @@ proc cliHelpText*(agent: Agent): string =
   result.add(agent.roleSelectionHelp())
   if agent.canConfigure(cfgModel): result.add("\n  -m, --model=<name>        Select an authorized model")
   if agent.canConfigureEndpoint(): result.add("\n      --base-url=<url>      Set an authorized provider endpoint")
-  if agent.canConfigure(cfgSecurity): result.add("\n  -s, --security=<on|off>   Set tool security within host policy")
+  if agent.canConfigure(cfgSecurity): result.add("\n  -s, --security=<on|off|LEVEL>   Set tool security within host policy")
   if agent.canConfigure(cfgExecution): result.add("\n      --mode=<mode>         Select an authorized execution mode")
   if agent.hasConfigFields(): result.add("\n  -c, --config=<file.json>  Apply permitted settings from a file")
   let models = agent.controlModels()
@@ -235,6 +266,9 @@ proc applyCliOptions*(agent: Agent, opts: CliOptions, respectLocks: bool = true)
   let cfg = if opts.configPath.len > 0: loadRuntimeConfig(opts.configPath, useEnv = false) else: newJObject()
   if opts.workspace.len > 0: cfg.setCliField("workspace", %opts.workspace)
   if opts.model.len > 0 and opts.provider.len == 0: cfg.setCliField("model", %opts.model)
+  if opts.securityLevel.len > 0:
+    cfg.setCliField("toolSecurity", agent.allToolLevels(opts.securityLevel))
+    cfg.setCliField("security", %true)
   if opts.security.isSome: cfg.setCliField("security", %opts.security.get())
   if opts.executionMode.isSome: cfg.setCliField("executionMode", %($opts.executionMode.get()))
   if opts.provider.len > 0 or opts.baseUrl.len > 0:
@@ -253,27 +287,37 @@ proc applyCliOptions*(agent: Agent, opts: CliOptions, respectLocks: bool = true)
 
 proc hasStartupChanges(opts: CliOptions): bool =
   opts.role.len > 0 or opts.provider.len > 0 or opts.model.len > 0 or opts.baseUrl.len > 0 or opts.workspace.len > 0 or
-    opts.configPath.len > 0 or opts.executionMode.isSome or opts.security.isSome
+    opts.configPath.len > 0 or opts.executionMode.isSome or opts.security.isSome or opts.securityLevel.len > 0 or opts.settings.len > 0
+
+proc invokeSetting(agent: Agent, id, value: string): Future[string] {.async.} =
+  for item in agent.terminalSurface(cmArguments):
+    if item.id == id and item.startupSetting: return await agent.invokeDefaultControl(item,value,cmArguments)
+  raise newException(ValueError, "Unavailable setting: " & id)
+
+proc standaloneSettings(opts: CliOptions): bool =
+  opts.settings.len > 0 and opts.command.len == 0 and opts.prompt.len == 0 and not opts.interactive and not opts.autoRun
 
 proc configureFromCli*(agent: Agent, args: seq[string] = commandLineParams(),
                        respectLocks: bool = true): CliOptions =
-  result = parseCliOptions(args, declarations=agent.declaredControls(cmArguments))
+  result = parseCliOptions(args, declarations=agent.terminalSurface(cmArguments))
   if result.showHelp:
     if not agent.allowsControl(cmInteractive): agent.requireControl(cmArguments)
     return
-  if result.command.len == 0 and (result.interactive or result.prompt.len == 0): agent.requireControl(cmInteractive)
+  if result.command.len == 0 and not result.standaloneSettings() and (result.interactive or result.prompt.len == 0): agent.requireControl(cmInteractive)
   else: agent.requireControl(cmArguments)
   if result.hasStartupChanges(): agent.applyCliOptions(result, respectLocks)
+  for setting in result.settings: discard waitFor agent.invokeSetting(setting.id, setting.value)
 
 proc interactiveHelp(agent: Agent, canResume = false): string =
   result = "Active: " & (if agent.provider == nil: "offline" else: agent.provider.providerKind()) &
     ":" & agent.config.model & "\n/help, /quit"
-  if canResume: result.add("\n/resume ID  Open another saved project session")
+  when defined(posix): result.add("\n/queue  Lines entered during a run start new turns in FIFO order")
+  if canResume: result.add("\n/load ID, /resume ID  Open another saved project session")
   if agent.canConfigure(cfgModel):
     result.add("\n/model MODEL_ID  (use /model -- MODEL_ID for a literal provider prefix)")
   if agent.canConfigure(cfgProvider):
     result.add("\n/provider KIND [MODEL]")
-  if agent.canConfigure(cfgSecurity): result.add("\n/security [on | off | TOOL LEVEL]  Inspect or change security")
+  if agent.canConfigure(cfgSecurity): result.add("\n/security [on | off | LEVEL | TOOL LEVEL]  Inspect or change security")
   if agent.allowsGoalControl(): result.add("\n/goal [list | start TEXT | show ID | advance ID | cancel ID]")
   if agent.canConfigure(cfgExecution): result.add("\n/plan  Plan then execute subsequent requests\n/auto  Stream ReAct for subsequent requests")
   if agent.hasConfigFields(): result.add("\n/config JSON")
@@ -321,26 +365,39 @@ template guardTerminalInterrupt(agent:Agent, autoRun = false) =
         agent.runCancellation = prior
         endInterrupt()
 
-template showCommandProgress(agent: Agent) =
+template showCommandProgress(agent: Agent, live = true) =
   let previousObserver = agent.hooks.onCommandOutput
-  if previousObserver == nil:
+  if previousObserver == nil and live:
     agent.hooks.onCommandOutput = proc(stream: ProcessStream, chunk: string) =
       writeCommandOutput(stderr, chunk)
   defer: agent.hooks.onCommandOutput = previousObserver
 
+proc observeTerminal(agent: Agent, reportTools: bool): ObservationSubscription =
+  let verbose = agent.localPreference("terminal-verbose") == "on"
+  agent.observe(proc(ev: JournalEvent) =
+    if verbose and ev.kind in {jekInferenceStarted, jekInferenceCompleted, jekInferenceFailed}:
+      let usage = if ev.usage.hasCounter(ucTotal): " tokens=" & $ev.usage.totalTokens else: ""
+      stderr.writeLine($ev.kind & " [run=" & ev.runId & " durationMs=" & $ev.durationMs & usage & "]")
+    if (reportTools or verbose) and ev.kind == jekToolStarted:
+      stderr.writeLine("Tool " & ev.attributes{"toolName"}.getStr & " " & $ev.kind &
+        " [run=" & ev.runId & " action=" & ev.actionId & "]")
+    stderr.flushFile())
+
 proc terminalCommand(agent:Agent,id,value:string,ch:ControlMode, autoRun = false):Future[string] {.async.} =
   guardTerminalInterrupt(agent, autoRun)
   showCommandProgress(agent)
-  return await agent.invokeControl(id,value,ch)
+  let subscription = agent.observeTerminal(reportTools = false)
+  defer: subscription.close()
+  for item in agent.terminalSurface(ch):
+    if item.id == id: return await agent.invokeDefaultControl(item,value,ch)
+  raise newException(ValueError, "Control unavailable: " & id)
 
 proc cliRun(agent: Agent, prompt: string, stream, autoRun: bool): Future[RunResult] {.async.} =
   guardTerminalInterrupt(agent, autoRun)
-  showCommandProgress(agent)
-  let subscription = agent.observe(proc(ev: JournalEvent) =
-    if ev.kind == jekToolStarted:
-      stderr.writeLine("Tool " & ev.attributes{"toolName"}.getStr() & " " & $ev.kind &
-        " [run=" & ev.runId & " action=" & ev.actionId & "]")
-      stderr.flushFile())
+  let verbose = agent.localPreference("terminal-verbose") == "on"
+  let folded = agent.runtimeMode == rtInteractive or stdin.isatty()
+  showCommandProgress(agent, verbose or not folded)
+  let subscription = agent.observeTerminal(reportTools = true)
   defer: subscription.close()
   var chunks: StreamCallback
   var received = false
@@ -349,8 +406,7 @@ proc cliRun(agent: Agent, prompt: string, stream, autoRun: bool): Future[RunResu
       if chunk.len > 0 and not agent.runCancellation.cancellationRequested():
         if not received: stderr.write("[provisional] ")
         received = true
-        stderr.write(chunk)
-        stderr.flushFile()
+        writeCommandOutput(stderr, chunk)
   defer:
     if received: stderr.writeLine("")
   if autoRun: return await agent.runAuto(prompt, chunks)
@@ -389,6 +445,16 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
   agent.requireControl(cmInteractive)
   if not stdin.isatty():
     raise newException(IOError, "Interactive CLI requires a terminal; use --prompt for one-shot execution")
+  let tracing = agent.config.enableTracing
+  var consoleStates: seq[tuple[sink: ConsoleJournalSink, enabled: bool]]
+  for sink in agent.journal.sinks:
+    if sink of ConsoleJournalSink:
+      consoleStates.add((ConsoleJournalSink(sink), sink.enabled))
+      sink.enabled = false
+  agent.config.enableTracing = false
+  defer:
+    agent.config.enableTracing = tracing
+    for state in consoleStates: state.sink.enabled = state.enabled
   let previousRuntime = agent.runtimeMode
   let interactiveFeatures = {cfgSecurity, cfgExecution} - agent.allowedRuntimeConfigs
   if not agent.hasControlPolicy():
@@ -406,13 +472,12 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
   defer:
     if openedHere: discard await agent.endSession()
   var automatic = autoRun or agent.executionMode in {emReAct, emStream}
+  let inbox = TerminalInbox()
   var remainder = ""
   proc display(text:string) =
     const page = 4096
     let length = min(text.len,page)
-    for c in text[0..<length]:
-      if c in {'\n','\t'} or (ord(c) >= 32 and ord(c) != 127): stdout.write(c)
-      else: stdout.write("\\x" & toHex(ord(c),2))
+    writeCommandOutput(stdout, text[0..<length])
     remainder = text[length..<text.len]
     echo ""
     if remainder.len > 0: echo "[", remainder.len, " more bytes; /more]"
@@ -425,8 +490,12 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       stdout.flushFile()
       stdin.readLine(input)
     var input: string
-    if not readInput("\nUser: ",input): break
-    while input.endsWith("\\"):
+    let queued = inbox.hasMessage()
+    if queued:
+      input = inbox.takeMessage()
+      echo "[starting queued turn]"
+    elif not readInput("\nUser: ",input): break
+    while not queued and input.endsWith("\\"):
       var continuation:string
       if not readInput("... ",continuation): return
       input = input[0..<input.high] & "\n" & continuation
@@ -434,6 +503,9 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
     if line.toLowerAscii() in ["quit", "exit", "/quit", "/exit"]:
       echo "Disconnected."
       break
+    if line == "/queue":
+      echo "[queued: 0]"
+      continue
     if line in ["/help", "/model", "/models"]:
       if line != "/help" and not agent.canConfigure(cfgModel) and not agent.canConfigure(cfgProvider):
         echo "Configuration refused: model selection is fixed"
@@ -442,10 +514,10 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
     if line == "/more" and remainder.len > 0:
       display(remainder)
       continue
-    if selectSession != nil and (line == "/resume" or line.startsWith("/resume ")):
+    if selectSession != nil and (line in ["/load", "/resume"] or line.startsWith("/load ") or line.startsWith("/resume ")):
       try:
-        let id = line[7..<line.len].strip
-        if id.len notin 1..100 or not id.allCharsInSet(IdentChars + {'-'}):
+        let id = line.substr(line.find(' ') + 1).strip
+        if line.find(' ') < 0 or id.len notin 1..100 or not id.allCharsInSet(IdentChars + {'-'}):
           raise newException(ValueError, "Supply a session identifier")
         if id != agent.session.sessionId:
           selectSession(id)
@@ -458,19 +530,17 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
         if not agent.canConfigure(cfgSecurity): raise newException(ValueError, "Security is fixed by the host")
         let fields = line.splitWhitespace()
         if fields.len == 1:
-          var levels = newJObject()
-          let schema = agent.getEffectiveToolsSchema()
-          if schema != nil:
-            for item in schema:
-              let name = item{"function","name"}.getStr
-              levels[name] = %($agent.getToolSecurity(name))
-          display($(%*{"enabled":agent.security,"tools":levels}))
+          display($(%*{"enabled":agent.security,"tools":agent.allToolLevels()}))
         elif fields.len == 2 and fields[1] in ["on","off"]:
           agent.applyRuntimeConfig(%*{"security":fields[1] == "on"}, channel=cmInteractive)
           display("Security " & fields[1])
+        elif fields.len == 2:
+          let level = canonicalSecurityLevel(fields[1])
+          agent.applyRuntimeConfig(%*{"security": true, "toolSecurity": agent.allToolLevels(level)}, channel=cmInteractive)
+          display("Registered tools: " & level)
         elif fields.len == 3:
           var levels = newJObject()
-          levels[fields[1]] = %fields[2]
+          levels[fields[1]] = %canonicalSecurityLevel(fields[2])
           agent.applyRuntimeConfig(%*{"toolSecurity":levels}, channel=cmInteractive)
           display(fields[1] & " " & fields[2])
         else: raise newException(ValueError, "Use /security on|off or /security TOOL LEVEL")
@@ -506,7 +576,7 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
         try:
           var matched = false
           let input = line[1..^1]
-          for item in agent.controlSurface(cmInteractive):
+          for item in agent.terminalSurface(cmInteractive):
             let oldGitName = item.interactiveName.startsWith("git ") and (input == item.id or input.startsWith(item.id & " "))
             let name = if oldGitName: item.id
                        elif item.interactiveName.len > 0: item.interactiveName else: item.id
@@ -517,24 +587,26 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
                 stdout.write(item.promptForValue)
                 stdout.flushFile()
                 if not stdin.readLine(value): raise newException(ValueError,"No value supplied")
-              display(await agent.terminalCommand(item.id,value,cmInteractive,automatic))
+              let id = item.id
+              display(await inbox.withInbox(agent, proc(): Future[string] =
+                agent.terminalCommand(id,value,cmInteractive,automatic)))
               matched = true
               break
           if not matched:
             var group: seq[string]
-            for item in agent.controlSurface(cmInteractive):
+            for item in agent.terminalSurface(cmInteractive):
               if item.interactiveName.startsWith(input & " "): group.add("/" & item.interactiveName & "  " & item.description)
             if group.len == 0: raise newException(ValueError,"Unknown command. Use /help.")
             display(group.join("\n"))
         except CatchableError as err: echo "Configuration refused: " & err.msg
       continue
     if line.len == 0: continue
-    let reply = await agent.cliRun(input, stream, automatic)
+    let reply = await inbox.withInbox(agent, proc(): Future[RunResult] = agent.cliRun(input, stream, automatic))
     display("\n" & agent.name & ": " & reply.text)
     echo "Status: " & $reply.status & " " & reply.code
     if reply.message.len > 0 and reply.message != reply.text: echo reply.message
     for action in agent.toolActions(reply):
-      echo "Tool " & action.toolName & ": " & $action.state
+      echo "Tool " & action.toolName & ": " & $action.state & " [" & action.actionId & "]"
 
 proc setCliConsoleTracing(agent: Agent, enabled: bool) =
   ## Only the built-in console competes with machine-readable stdout. Syncing all
@@ -546,11 +618,20 @@ proc setCliConsoleTracing(agent: Agent, enabled: bool) =
 
 proc executeCli(agent: Agent, args: seq[string], respectLocks: bool,
                 typedOutput: bool, selectSession: SessionSelector = nil): Future[RunResult] {.async.} =
-  let opts = parseCliOptions(args, declarations=agent.declaredControls(cmArguments))
+  let opts = parseCliOptions(args, declarations=agent.terminalSurface(cmArguments))
   if opts.showHelp:
     echo cliHelpText(agent)
     return completedRun("", runId = "")
-  if opts.command.len > 0:
+  if opts.command.len > 0 or opts.standaloneSettings():
+    agent.requireControl(cmArguments)
+    if opts.hasStartupChanges(): agent.applyCliOptions(opts, respectLocks)
+    var values: seq[string]
+    for setting in opts.settings:
+      values.add(await agent.invokeSetting(setting.id, setting.value))
+    if opts.command.len == 0:
+      let receipt = values.join("\n")
+      echo receipt
+      return completedRun(receipt, runId="")
     let previous = agent.sessionOpening
     defer:
       if previous.len == 0 and agent.sessionOpening.len > 0: discard await agent.endSession()
@@ -568,6 +649,8 @@ proc executeCli(agent: Agent, args: seq[string], respectLocks: bool,
     if typedOutput and not interactive:
       agent.setCliConsoleTracing(tracing)
   if opts.hasStartupChanges(): agent.applyCliOptions(opts, respectLocks)
+  for setting in opts.settings:
+    discard await agent.invokeSetting(setting.id, setting.value)
   if opts.autoRun and agent.hasControlPolicy and agent.executionMode.workOrganization != emReAct and not agent.canConfigure(cfgExecution):
     raise newException(ValueError, "Execution mode is fixed by the host")
   if interactive:
@@ -675,7 +758,7 @@ proc runCliMain*(name: string, provider: LLMProvider, config: AgentConfig,
     if opts.showHelp:
       echo controls.cliHelpText()
       if controls.allowsControl(cmInteractive) or controls.allowsControl(cmArguments):
-        echo "--session=ID creates a session; --resume=ID reopens it."
+        echo "--session=ID creates a session; --load=ID or --resume=ID reopens it."
       if controls.allowsControl(cmArguments): echo "--history prints its journal."
       return 0
     if history: controls.requireControl(cmArguments)
@@ -684,7 +767,7 @@ proc runCliMain*(name: string, provider: LLMProvider, config: AgentConfig,
       if rest.len > 0 and rest[0] == "--goal": controls.requireControl(cmArguments)
       else:
         let opts = parseCliOptions(rest, declarations=controls.declaredControls(cmArguments))
-        controls.requireControl(if opts.command.len == 0 and (opts.interactive or opts.prompt.len == 0): cmInteractive else: cmArguments)
+        controls.requireControl(if opts.command.len == 0 and not opts.standaloneSettings() and (opts.interactive or opts.prompt.len == 0): cmInteractive else: cmArguments)
         if opts.hasStartupChanges(): controls.requireControl(cmArguments)
     if host.directory.len == 0 or host.build == nil: raise newException(ValueError, "Missing session host")
     if id.len == 0: id = newSession().sessionId

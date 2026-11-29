@@ -2,7 +2,7 @@
 import std/json
 import ./[declarations, tool_controls]
 import ../core/[runtime, execution]
-import ../tools/registry
+import ../tools/[registry, shell]
 import ../context/[prepared_sources, task_assembler]
 
 const outputFact = "_nimagent.shell.selectedOutput"
@@ -22,3 +22,11 @@ proc shellControls*(channels: set[ControlMode], allowContext = false): seq[Contr
       channels, args,
       proc(a: Agent, res: ToolDispatchResult) =
       a.session.setFact(outputFact, if res.projectedOutput.len > 0: res.projectedOutput else: res.rawOutput)))
+
+proc shellModule*(root: string, policy: ShellPolicy, channels = operatorChannels,
+                  allowContext = false): ControlModule =
+  operatorModule(proc(): ModuleInstance =
+    if smScript in policy.modes: result.commands = shellControls(channels, allowContext)
+    result.attach = proc(a: Agent) =
+      a.attachShell(root, policy)
+      if allowContext: a.attachShellOutput())

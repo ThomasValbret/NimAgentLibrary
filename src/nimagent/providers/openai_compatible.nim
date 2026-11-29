@@ -379,6 +379,8 @@ proc authHeaders(provider: OpenAIProvider): seq[(string, string)] =
 method resolvedModel*(provider: OpenAIProvider): string =
   provider.model
 
+method reasoningEfforts*(provider: OpenAIProvider): seq[string] = @["low", "medium", "high"]
+
 method providerKind*(provider: OpenAIProvider): string =
   "OpenAICompatible"
 

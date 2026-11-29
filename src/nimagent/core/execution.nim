@@ -1008,6 +1008,8 @@ proc makeAgentRequestOptions*(
     result = defaultGenerationOptions()
   else:
     result = agent.sessionRequestOptions()
+    let effort = agent.localPreference("reasoning-effort")
+    if effort in agent.provider.reasoningEfforts(): result.reasoningEffort = effort
   if clearSchema:
     result.responseSchema = nil
   elif responseSchema != nil:
@@ -1416,6 +1418,13 @@ proc runDirectResult*(
     )
     part.code = RunCodeIncompleteStream
     return finalizeRunResult(agent, part, runStartMs, 1, emitTerminal = emitTerminalEvent)
+
+  if response.toolCalls.len > 0:
+    # Direct mode advertised no tools. Do not retain an unanswered protocol call.
+    discard agent.session.appendMessage(truncatedContent(response, response.role))
+    var refused = failedRun("unexpected_direct_tool_call", "Direct mode received an unsolicited tool call.",
+      runId = runId, manifestId = built.manifest.manifestId, usage = runUsage)
+    return finalizeRunResult(agent, refused, runStartMs, 1, emitTerminal = emitTerminalEvent)
 
   discard agent.session.appendMessage(response)
   let finalResponse = response.content

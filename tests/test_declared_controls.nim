@@ -33,6 +33,31 @@ suite "declared controls":
       discard newAgent("invalid", offline = true, config = AgentConfig(control: some(
         ControlPolicy(modes: {cmEmbedded}, commands: @[choice, choice]))))
 
+suite "module-owned controls":
+  test "one typed parameter works on both channels and belongs to each agent instance":
+    var installs = 0
+    let module = operatorModule(proc(): ModuleInstance =
+      var current = brief
+      result.commands = @[declareControl[Detail]("detail", "Detail level", operatorChannels,
+        proc(a: Agent, value: Detail, channel: ControlMode): Future[string] {.async.} =
+          current = value
+          return $value, startupSetting = true),
+        declareQuery("current-detail", "Effective detail", operatorChannels, proc(a: Agent): string = $current)]
+      result.attach = proc(a: Agent) = inc installs)
+    let cfg = AgentConfig(control: some(ControlPolicy(modes: operatorChannels, modules: @[module])))
+    check installs == 0
+    let first = newAgent("first", offline=true, config=cfg)
+    let second = newAgent("second", offline=true, config=cfg)
+    check installs == 2
+    check "/detail brief|full" in first.cliHelpText
+    check "--detail=brief|full" in first.cliHelpText
+    check (waitFor first.runCliMain(@["--detail=full", "--current-detail"])) == 0
+    check (waitFor first.invokeControl("current-detail", channel=cmInteractive)) == "full"
+    check (waitFor second.invokeControl("current-detail", channel=cmInteractive)) == "brief"
+    expect ValueError: discard waitFor first.invokeControl("detail", "full", channel=cmEmbedded)
+    expect ValueError: discard newAgent("duplicate", offline=true, config=AgentConfig(control:
+      some(ControlPolicy(modes: operatorChannels, modules: @[module,module]))))
+
 import std/[json, sequtils]
 import nimagent/context/practices
 import nimagent/skills/skill_manager

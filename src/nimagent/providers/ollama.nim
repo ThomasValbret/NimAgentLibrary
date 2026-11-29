@@ -242,6 +242,8 @@ proc ollamaAuthHeaders(provider: OllamaProvider): seq[(string, string)] =
 method resolvedModel*(provider: OllamaProvider): string =
   provider.model
 
+method reasoningEfforts*(provider: OllamaProvider): seq[string] = @["none"]
+
 method providerKind*(provider: OllamaProvider): string =
   "Ollama"
 

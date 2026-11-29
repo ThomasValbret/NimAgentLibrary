@@ -185,7 +185,8 @@ type
     confirmationHandler*: ConfirmationCallback
     mandateCheck*: MandateCheckCallback
     control: Option[ControlPolicy]
-    controlInitialized: bool
+    moduleControls: seq[ControlDeclaration]
+    controlInitialized, modulesInstalled: bool
     allowedRuntimeConfigs*: set[ConfigFeature]
     budgetHistoryUnknown: bool
     selectionRestored: bool
@@ -520,17 +521,43 @@ proc selectionKind(label: string): string =
   let kind = label.toLowerAscii()
   if kind == "openaicompatible": "openai" else: kind
 
+method install*(binding: ControlBinding, agent: Agent): seq[ControlDeclaration] {.base.} =
+  raise newException(ValueError, "Invalid control module")
+
+proc moduleDeclarations(module: ControlModule, live: seq[ControlDeclaration]): seq[ControlDeclaration] =
+  if live.len != module.commands.len: raise newException(ValueError, "Module control count changed")
+  for i, item in live:
+    var descriptor = item
+    descriptor.binding = module.commands[i].binding
+    if item.binding == nil or descriptor != module.commands[i]:
+      raise newException(ValueError, "Module control declaration changed: " & item.id)
+  live
+
+proc installControlModules*(agent: Agent) =
+  if agent.modulesInstalled: raise newException(ValueError, "Control modules already installed")
+  agent.modulesInstalled = true
+  if agent.control.isSome:
+    var installed: seq[ControlDeclaration]
+    for module in agent.control.get.modules:
+      installed.add(module.moduleDeclarations(module.binding.install(agent)))
+    agent.moduleControls = installed
+
 proc initAgentControl*(agent: Agent) =
   ## Constructor hook. Capture authority separately from ordinary mutable settings.
   if agent.controlInitialized: raise newException(ValueError, "Control policy is already bound")
   let policy = agent.config.control
   if policy.isSome:
+    var commands = policy.get.commands
+    for module in policy.get.modules:
+      if module.binding == nil: raise newException(ValueError, "Unbound module")
+      commands.add(module.commands)
+      agent.moduleControls.add(module.commands)
     var ids: seq[string]
     const reserved = ["help","h","interactive","i","stream","plan","auto","no-security","nosecurity",
       "workspace","w","provider","model","models","m","role","base-url","baseurl","prompt","p",
-      "security","s","mode","execution","config","c","goal","session","resume","history","quit","exit","more"]
+      "security","s","mode","execution","config","c","goal","session","resume","load","history","quit","exit","more","queue"]
     var paths:seq[string]
-    for item in policy.get.commands:
+    for item in commands:
       if item.binding == nil or item.id.len == 0 or item.id[0] notin {'a'..'z'} or
           not item.id.allCharsInSet({'a'..'z','0'..'9','-'}) or item.id in ids or
           item.id in reserved or item.description.strip.len == 0 or item.channels == {}:
@@ -547,7 +574,7 @@ proc initAgentControl*(agent: Agent) =
           raise newException(ValueError,"Ambiguous interactive control: " & path)
       paths.add(path)
       ids.add(item.id)
-    for item in policy.get.commands:
+    for item in commands:
       for dependency in item.dependencies:
         if dependency notin ids or dependency == item.id:
           raise newException(ValueError, "Missing or invalid control dependency: " & dependency)
@@ -587,6 +614,8 @@ proc setLocalPreference*(agent:Agent,key,value:string) =
 proc declaredControls*(agent: Agent, channel: ControlMode): seq[ControlDeclaration] =
   if agent.control.isSome and agent.allowsControl(channel):
     for item in agent.control.get.commands:
+      if channel in item.channels: result.add(item)
+    for item in agent.moduleControls:
       if channel in item.channels: result.add(item)
 
 proc allowsTerminalInterrupt*(agent:Agent):bool =

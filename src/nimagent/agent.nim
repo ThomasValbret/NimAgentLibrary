@@ -232,6 +232,9 @@ proc buildAgentInternal(
     result.workspace = newWorkspace(finalConfig.workspaceRoot)
 
   result.syncTracerConfig()
+  result.installControlModules()
+  if activeProvider != nil and reg.tools.len > 0 and not activeProvider.supportsTools():
+    raise newException(ValueError, "Provider lacks tool calling required by the installed modules")
 
 type AgentOptions* = object
   ## Explicit construction, with no default provider or filesystem skill discovery.
