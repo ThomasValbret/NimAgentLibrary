@@ -166,6 +166,83 @@ proc dogfood(root: string) =
   doAssert lines[hit.meta.range.endLine-1].contains("Future[TaskRunResult]")
   echo "PASS NimAgent checkout: ", hit.qualifiedName, " lines ", hit.meta.range.startLine, "-", hit.meta.range.endLine
 
+proc contentSearch() =
+  let root = createTempDir("discovery-lines-", "")
+  defer: removeDir(root)
+  let filename = root / "note.md"
+  writeFile(filename, "first neighbour\r\nCode FLAG-42 here\rlast neighbour\n")
+  writeFile(root / "hidden.md", "SECRET-ONLY")
+  var readNote = true
+  let authority = newWorkspaceScopes(ScopePolicy(mode: singleRoot, maxBytes: 3 * 1024 * 1024,
+    roots: @[FileGrant(root: root, operations: {discover, FileOperation.readFile})],
+    admit: proc(base, rel: string, op: FileOperation): bool =
+      op != FileOperation.readFile or (rel != "hidden.md" and (rel != "note.md" or readNote))))
+  let agent = newAgent(offline = true)
+  authority.bindSession(agent.session)
+  let idx = newDiscoveryIndex(authority, root)
+  let limits = ContentSearchLimits(maxMatchesPerFile: 2, maxPreviewBytes: 20, maxOutputBytes: 4096)
+  discard agent.installDiscovery(idx, contentLimits = limits)
+  discard idx.prepare("content-task")
+  proc lookup(mode, query: string, pathGlob = "*.md"): JsonNode =
+    let args = %*{"mode":mode, "query":query, "pathGlob":pathGlob}
+    let run = waitFor agent.dispatchToolCall(ToolCall(id: "lines", name: DiscoveryToolName,
+      arguments: $args), "content-task", agent.journal.newRunId())
+    doAssert run.state == asCompleted, run.rawOutput
+    doAssert run.rawOutput.len <= limits.maxOutputBytes
+    parseJson(run.rawOutput)
+  let report = lookup("contentRegex", "FLAG-[[:digit:]]{2}")
+  doAssert report["hits"].len == 1 and report["preparation"].getStr == "partial"
+  let hit = report["hits"][0]
+  doAssert hit["preview"].getStr == "Code FLAG-42 here" and hit["kind"].getStr == "line"
+  doAssert hit["preparedByTaskId"].getStr == "content-task"
+  let reference = DiscoveryReference(meta: fragmentMetaFromJson(hit))
+  let pin = reference.exactPin()
+  doAssert pin.startLine == 2 and pin.maxLines == 1 and pin.exactRange
+  var ctx = contextRequest(idx.passageStore(), "inspect", 4096, allowedScopes = @[root])
+  ctx.pinnedFragments = @[pin]
+  let selected = prepareContext(ctx)
+  doAssert selected.ok and selected.messages.anyIt("Code FLAG-42 here" in it.content)
+  doAssert not selected.messages.anyIt("neighbour" in it.content)
+  doAssert lookup("contentLiteral", "FLAG-[")["outcome"].getStr == "noMatchInCoverage"
+  doAssert lookup("contentRegex", "[")["outcome"].getStr == "impossible"
+  doAssert lookup("contentLiteral", "FLAG-42", "*.nim")["hits"].len == 0
+  doAssert lookup("contentLiteral", "SECRET-ONLY") == lookup("contentLiteral", "ABSENT")
+  readNote = false
+  let denied = lookup("contentLiteral", "FLAG-42")
+  doAssert denied == lookup("contentLiteral", "ABSENT") and denied["hits"].len == 0
+  doAssert denied["coverage"]["filesPending"].getInt == 2 and "note.md" notin $denied and "hidden.md" notin $denied
+  doAssert idx.passageStore().getFragment(pin.fragmentId, pin.revision, @[root]).status != frsOk
+  readNote = true
+  writeFile(filename, "replacement")
+  doAssert idx.passageStore().getFragment(pin.fragmentId, pin.revision, @[root]).status == frsRevisionMismatch
+  let line = repeat("é", 600000) & "HIT"
+  writeFile(filename, line & "\nHIT\nHIT\n")
+  let clipped = lookup("contentRegex", "HIT$")
+  doAssert clipped["resultsTruncated"].getBool and clipped["hits"].len == 2
+  let first = clipped["hits"][0]
+  let preview = first["preview"].getStr
+  doAssert preview.len <= limits.maxPreviewBytes and preview.endsWith("HIT") and first["previewTruncated"].getBool
+  doAssert line[first["previewStartByte"].getInt ..< first["previewStartByte"].getInt + preview.len] == preview
+  let longPin = DiscoveryReference(meta: fragmentMetaFromJson(first)).exactPin()
+  doAssert idx.passageStore().getFragment(longPin.fragmentId, longPin.revision, @[root],
+    startLine = longPin.startLine, maxLines = 1).content == line
+  let small = ContentSearchLimits(maxMatchesPerFile: 8, maxPreviewBytes: 256, maxOutputBytes: 1024)
+  let bounded = idx.search(contentLiteral, "HIT", contentLimits = small)
+  doAssert bounded.resultsTruncated and ($toolResult(bounded)).len <= small.maxOutputBytes
+  let noBytes = idx.search(contentLiteral, "HIT", maxVerifyBytes = 3)
+  doAssert noBytes.hits.len == 0 and noBytes.state == partial
+  let onlyNames = newWorkspaceScopes(ScopePolicy(mode: singleRoot,
+    roots: @[FileGrant(root: root, operations: {discover})]))
+  onlyNames.bindSession(agent.session)
+  let names = newDiscoveryIndex(onlyNames, root)
+  discard names.prepare("only-paths")
+  let privateHits = toolResult(names.search(contentRegex, "SECRET-ONLY"))
+  doAssert privateHits == toolResult(names.search(contentRegex, "not-present"))
+  doAssert privateHits["hits"].len == 0 and privateHits["coverage"]["filesPending"].getInt == 2
+  doAssert "hidden.md" notin $privateHits and "SECRET-ONLY" notin $privateHits
+  echo "PASS content ERE, Markdown pin, read revocation, neutral coverage and bounded previews"
+
+contentSearch()
 fixture()
 limitsAndPaths()
 dogfood(expandFilename(if paramCount() > 0: paramStr(1) else: "."))

@@ -6,12 +6,13 @@ import ../workspace/[project_files, scopes]
 import ../storage/backend
 import ../memory/session
 import ../utils/provider_send_registry
-import ./symbols
+import ./[symbols, content]
+export ContentSearchLimits
 
 type
   PreparationState* = enum ready, partial, unavailable
   SearchOutcome* = enum found, noMatchInCoverage, impossible
-  SearchMode* = enum path, glob, regex, symbol
+  SearchMode* = enum path, glob, regex, symbol, contentLiteral, contentRegex
   PreparationLimits* = object
     maxFiles*: int = 1200
     maxEntries*: int = 6000
@@ -31,7 +32,9 @@ type
   DiscoveryReference* = object
     meta*: EvidenceFragmentMeta
     relativePath*: string
-    passageText*: string ## Populated only when the host requests the authorized passage inventory.
+    passageText*: string ## Authorized routine text, or a bounded matching line preview.
+    previewStartByte*: int
+    previewTruncated*: bool
     qualifiedName*, kind*, signatureFingerprint*, freshness*, contentFreshness*, preparedByTaskId*: string
   SearchResult* = object of RootObj
     state*: PreparationState
@@ -41,6 +44,7 @@ type
     resultsTruncated*: bool
   Entry = object
     scope, pathIdentity, pathRevision, pathTaskId, stamp, revision, taskId: string
+    contentStamp, contentRevision: string ## Live full-text search witness, independent of symbol preparation.
     symbols: seq[DiscoveredSymbol]
   DiscoveryIndex* = ref object
     authority: WorkspaceScopes
@@ -204,12 +208,37 @@ proc prepare*(idx: DiscoveryIndex, taskId: string, limits = PreparationLimits(),
 
 when defined(linux):
   import std/posix
-  type PosixRegex {.importc: "regex_t", header: "<regex.h>", bycopy.} = object
-  var extended {.importc: "REG_EXTENDED", header: "<regex.h>".}: cint
-  var noSub {.importc: "REG_NOSUB", header: "<regex.h>".}: cint
-  proc regcomp(r: ptr PosixRegex, pattern: cstring, flags: cint): cint {.importc, header: "<regex.h>".}
-  proc regexec(r: ptr PosixRegex, s: cstring, n: csize_t, matches: pointer, flags: cint): cint {.importc, header: "<regex.h>".}
-  proc regfree(r: ptr PosixRegex) {.importc, header: "<regex.h>".}
+
+proc hitJson(hit: DiscoveryReference): JsonNode =
+  result = fragmentMetaToJson(hit.meta)
+  result["kind"] = %hit.kind
+  result["qualifiedName"] = %hit.qualifiedName
+  result["signatureFingerprint"] = %hit.signatureFingerprint
+  result["freshness"] = %hit.freshness
+  result["contentFreshness"] = %hit.contentFreshness
+  result["preparedByTaskId"] = %hit.preparedByTaskId
+  if hit.kind == "line":
+    result["preview"] = %hit.passageText
+    result["previewStartByte"] = %hit.previewStartByte
+    result["previewTruncated"] = %hit.previewTruncated
+
+proc toolResult*(r: SearchResult): JsonNode =
+  result = %*{"preparation": $r.state, "outcome": $r.outcome, "coverage": toJson(r.coverage),
+    "resultsTruncated": r.resultsTruncated, "hits": newJArray()}
+  for hit in r.hits: result["hits"].add(hitJson(hit))
+
+proc boundOutput(r: var SearchResult, budget: int) =
+  let hits = move(r.hits)
+  var used = ($toolResult(r)).len
+  if used > budget:
+    raise newException(ValueError, "Content output limit cannot hold the coverage metadata")
+  for hit in hits:
+    let size = ($hitJson(hit)).len + ord(r.hits.len > 0)
+    if size > budget - used:
+      r.resultsTruncated = true
+      break
+    used += size
+    r.hits.add(hit)
 
 proc addHit(r: var SearchResult, hit: DiscoveryReference, limit: int) =
   if r.hits.len < limit: r.hits.add(hit)
@@ -283,24 +312,69 @@ proc inspectFile(idx: DiscoveryIndex, rel, scope: string, info: ProjectEntryInfo
       preparedByTaskId: entry.taskId), limit)
   inc r.coverage.filesIndexed
 
+proc inspectContent(idx: DiscoveryIndex, rel, scope: string, info: ProjectEntryInfo,
+                    limits: ContentSearchLimits, limit: int, verifyBytes: var int,
+                    deadline: MonoTime, locate: proc(line: string): int {.closure.},
+                    r: var SearchResult) =
+  # Commit hits and match-dependent flags only after the last permission check.
+  let entry = idx.files.getOrDefault(rel)
+  try:
+    let before = idx.authority.inspectScopedEntry(idx.root, rel, content = true)
+    if before.scope != scope or entry.scope != scope or entry.pathIdentity != before.info.identity or
+        before.info.stamp != info.stamp or before.info.size > verifyBytes:
+      inc r.coverage.filesPending
+      return
+    verifyBytes -= int(before.info.size)
+    let text = idx.authority.readScopedText(idx.root, rel, int(before.info.size))
+    let matched = matchingLines(text, locate, limits, limit - r.hits.len, deadline)
+    let revision = if matched.lines.len > 0: computeContentSha256(text) else: ""
+    let after = idx.authority.inspectScopedEntry(idx.root, rel, content = true)
+    if matched.timedOut or getMonoTime() >= deadline or after.scope != scope or after.info.stamp != before.info.stamp:
+      inc r.coverage.filesPending
+      return
+    inc r.coverage.filesIndexed
+    r.resultsTruncated = r.resultsTruncated or matched.truncated
+    if matched.lines.len == 0: return
+    idx.files[rel].contentStamp = before.info.stamp
+    idx.files[rel].contentRevision = revision
+    let uri = idx.root / rel
+    for m in matched.lines:
+      let meta = EvidenceFragmentMeta(fragmentId: "source:" & uri, sourceUri: uri, scope: scope,
+        sourceKind: eskFile, revision: revision, contentSha256: revision, range: m.location)
+      r.hits.add(DiscoveryReference(meta: meta, relativePath: rel, kind: "line",
+        freshness: "current", contentFreshness: "current", preparedByTaskId: entry.pathTaskId,
+        passageText: m.preview, previewStartByte: m.previewStartByte, previewTruncated: m.previewTruncated))
+  except CatchableError:
+    inc r.coverage.filesPending
+
 proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool,
              maxResults = 20, maxEntries = 6000, maxMillis = 2000,
-             maxVerifyBytes = 4 * 1024 * 1024): SearchResult =
+             maxVerifyBytes = 4 * 1024 * 1024, pathGlob = "",
+             contentLimits = ContentSearchLimits()): SearchResult =
   result = SearchResult(state: unavailable, outcome: impossible,
     coverage: Coverage(generation: idx.generation, adapter: idx.adapter.id, indexId: idx.id))
+  let searchContent = mode in {contentLiteral, contentRegex}
+  if searchContent:
+    if not contentLimits.valid: raise newException(ValueError, "Invalid content search limits")
+    if ($toolResult(result)).len + 128 > contentLimits.maxOutputBytes:
+      raise newException(ValueError, "Content output limit cannot hold the coverage metadata")
   if idx.generation == 0 or (not passages and pattern.len notin 1..256) or '\0' in pattern or
       maxResults notin 1..(if passages: 8192 else: 64) or maxEntries <= 0 or maxMillis <= 0 or maxVerifyBytes <= 0: return
+  if pathGlob.len > 256 or '\0' in pathGlob or (pathGlob.len > 0 and not searchContent): return
   when defined(linux):
     var compiled {.noinit.}: PosixRegex
-    if mode == regex and regcomp(addr compiled, pattern.cstring, extended or noSub) != 0: return
+    let useEre = mode in {regex, contentRegex}
+    if useEre and not compiled.compileEre(pattern): return
     defer:
-      if mode == regex: regfree(addr compiled)
+      if useEre: compiled.close()
     proc matchesPath(rel: string): bool =
       case mode
       of path: rel == pattern
       of glob: fnmatch(pattern.cstring, rel.cstring, FNM_PATHNAME) == 0
-      of regex: regexec(addr compiled, rel.cstring, 0, nil, 0) == 0
-      of symbol: false
+      of regex: compiled.matchOffset(rel) >= 0
+      of symbol, contentLiteral, contentRegex: false
+    proc locate(line: string): int =
+      if mode == contentRegex: compiled.matchOffset(line) else: line.find(pattern)
     let deadline = getMonoTime() + initDuration(milliseconds = maxMillis)
     var pending = initDeque[string]()
     pending.addLast("")
@@ -325,6 +399,11 @@ proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool
           for name in names: pending.addLast(rel / name)
           if rel.len == 0: listedRoot = true
           continue
+        if searchContent:
+          if pathGlob.len == 0 or fnmatch(pathGlob.cstring, rel.cstring, FNM_PATHNAME) == 0:
+            idx.inspectContent(rel, current.scope, current.info, contentLimits, maxResults,
+              verifyBytes, deadline, locate, result)
+          continue
         inspectFile(idx, rel, current.scope, current.info, mode, pattern, maxResults,
           verifyBytes, passages, matchesPath, result)
       except CatchableError:
@@ -336,10 +415,12 @@ proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool
     result.outcome = if result.hits.len > 0: found
                      elif result.state == partial and result.coverage.filesIndexed == 0: impossible
                      else: noMatchInCoverage
+    if searchContent: result.boundOutput(contentLimits.maxOutputBytes)
 
 proc search*(idx: DiscoveryIndex, mode: SearchMode, pattern: string,
-             maxResults = 20, maxEntries = 6000, maxMillis = 2000, maxVerifyBytes = 4 * 1024 * 1024): SearchResult =
-  idx.scan(mode, pattern, false, maxResults, maxEntries, maxMillis, maxVerifyBytes)
+             maxResults = 20, maxEntries = 6000, maxMillis = 2000, maxVerifyBytes = 4 * 1024 * 1024,
+             pathGlob = "", contentLimits = ContentSearchLimits()): SearchResult =
+  idx.scan(mode, pattern, false, maxResults, maxEntries, maxMillis, maxVerifyBytes, pathGlob, contentLimits)
 
 proc authorizedPassages*(idx: DiscoveryIndex, limit = 2048): SearchResult =
   ## Both rankers see the same bounded inventory. All names and text in this
@@ -373,14 +454,20 @@ method getFragment(store: DiscoveryPassageStore, fragmentId: string, revision = 
     if not isScopeAllowed(live.scope, allowedScopes):
       return FragmentReadResult(status: frsForbiddenScope)
     let entry = idx.files.getOrDefault(rel)
-    if entry.scope != live.scope or entry.revision.len == 0: return FragmentReadResult(status: frsNotFound)
-    if live.info.stamp != entry.stamp or (revision.len > 0 and revision != entry.revision):
+    if entry.scope != live.scope or entry.pathIdentity != live.info.identity:
+      return FragmentReadResult(status: frsNotFound)
+    let wanted = if revision.len > 0: revision
+                 elif entry.revision.len > 0: entry.revision
+                 else: entry.contentRevision
+    if wanted.len == 0: return FragmentReadResult(status: frsNotFound)
+    if not ((wanted == entry.revision and live.info.stamp == entry.stamp) or
+            (wanted == entry.contentRevision and live.info.stamp == entry.contentStamp)):
       return FragmentReadResult(status: frsRevisionMismatch)
     let content = idx.authority.readScopedText(idx.root, rel, int(live.info.size))
-    if computeContentSha256(content) != entry.revision: return FragmentReadResult(status: frsRevisionMismatch)
+    if computeContentSha256(content) != wanted: return FragmentReadResult(status: frsRevisionMismatch)
     let sliced = sliceLinesBounded(content, startLine, maxLines, maxBytes)
     let meta = EvidenceFragmentMeta(fragmentId: fragmentId, sourceUri: idx.root / rel, scope: live.scope,
-      sourceKind: eskFile, revision: entry.revision, contentSha256: entry.revision,
+      sourceKind: eskFile, revision: wanted, contentSha256: wanted,
       range: FragmentRange(startLine: 1, endLine: sliced.sliceRange.totalLines,
         totalLines: sliced.sliceRange.totalLines, totalBytes: content.len))
     return FragmentReadResult(status: frsOk, meta: meta, content: sliced.text,
