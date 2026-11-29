@@ -1,5 +1,5 @@
 # Package
-version       = "0.2.0"
+version       = "0.3.0"
 author        = "nimagent maintainers"
 description   = "A lightweight Nim SDK for building small, inspectable AI agents that compile to native binaries."
 license       = "Proprietary"
