@@ -203,9 +203,9 @@ Use `runSync` or `await runResult` and inspect the structured status. `nimagent/
 
 Read the [limits and execution contract](explicit_execution.md) for ceilings, observation, cancellation and recovery. Procedures, bounded delegation, editable memory, adaptation and mandates each have their own opt-in contracts in the [capability map](sdk_capabilities.md).
 
-## Historical one-line construction and pinned installation exercise
+## Pinned installation and compatibility-constructor exercise
 
-The following installation exercise reproduces the **earlier pinned SDK** and its compatibility constructor. Use the explicit path above for new agents on this revision.
+The following installation exercise targets the current development package and its compatibility constructor. Use the explicit path above for new agents. Earlier qualification reports retain their original source revisions.
 
 ## Prerequisites
 
@@ -225,15 +225,27 @@ compile with `-d:ssl` and provide OpenSSL runtime libraries and CA certificates
 
 ## 1. Obtain sources and install
 
-This is development package **0.2.0**. Pin its commit as well as its package
-version. The repository is access controlled; use existing Git credentials or
-request an identified ZIP from the maintainer. Installation by name in the
-public Nimble index is not a verified channel.
+This is development package **0.3.0**, not yet released. Pin its commit as well
+as its package version. Use existing Git access or request an identified ZIP
+from the maintainer. Installation by name in the public Nimble index is not a
+verified channel.
+
+Choose the full commit SHA for the 0.3.0 source you intend to install. For an
+unreleased development version, use an explicitly selected commit (prefer one
+with successful full CI); after release, use the reference commit in
+`CHANGELOG.md`. Do not treat a moving branch or a package version as a source pin.
+In Bash, set `SDK_REV` to that SHA (for example, run `read -r -p 'SDK commit SHA: ' SDK_REV` and paste it),
+then validate the selection:
+
+<!-- sdk-revision-select -->
+```bash
+: "${SDK_REV:?Set SDK_REV to the full 40-character commit SHA of the selected source}"
+[[ "$SDK_REV" =~ ^[0-9a-f]{40}$ ]] || { printf '%s\n' 'SDK_REV must be a full lowercase commit SHA' >&2; exit 1; }
+```
 
 ```bash
 mkdir nimagent-evaluation
 cd nimagent-evaluation
-SDK_REV=59807e0dfd0155d5ba6adcff9a818204f200d926
 git clone --no-checkout https://github.com/ThomasValbret/NimAgentLibrary.git sdk-source
 git -C sdk-source checkout --detach "$SDK_REV"
 printf '%s\n' "$SDK_REV" > sdk-source/SOURCE_REVISION
@@ -261,7 +273,7 @@ Save `first_agent.nimble`:
 version = "0.1.0"
 bin = @["agent"]
 requires "nim >= 2.4.0"
-requires "nimagent == 0.2.0"
+requires "nimagent == 0.3.0"
 ```
 
 The exact-version requirement resolves the local installed copy. It does not
@@ -450,8 +462,9 @@ The complete [repair example](../examples/example_usage_repair.nim) uses
 `nimagent/memory`, `nimagent/mcp` and `nimagent/delegation`. These extensions stay
 optional; the first agent above still imports only `nimagent`.
 
-The `SDK_REV` above includes these examples and the qualified delegation identity
-fix. Install that same revision, and obtain its example files from `SDK_SOURCE`.
+Install the selected `SDK_REV` and obtain its example files from `SDK_SOURCE`;
+do not mix source revisions. Earlier qualification reports describe the commits
+they actually tested.
 The [consumer receipt](qa/wave3_consumer.md) preserves the earlier example trials;
 the [qualification report](qa/wave3_delivery.md) identifies the combined package.
 In your external consumer:
@@ -620,10 +633,11 @@ campaign's **4 POST / 1 USD remainder**, including its consumed unknown request.
 ## Identified ZIP alternative
 
 In a separate empty workspace, use existing authenticated GitHub CLI access or
-receive this archive from an authorized maintainer:
+receive this archive from an authorized maintainer. Set and validate `SDK_REV`
+using the same [source selection](#1-obtain-sources-and-install) above before
+running the following command:
 
 ```bash
-SDK_REV=59807e0dfd0155d5ba6adcff9a818204f200d926
 gh api "repos/ThomasValbret/NimAgentLibrary/zipball/$SDK_REV" > sdk-source.zip
 ```
 
@@ -636,10 +650,19 @@ import pathlib, sys, zipfile
 revision = sys.argv[1]
 with zipfile.ZipFile("sdk-source.zip") as archive:
     assert archive.comment.decode("ascii") == revision, "ZIP revision does not match"
-    root = f"ThomasValbret-NimAgentLibrary-{revision}/"
-    assert all(name.startswith(root) for name in archive.namelist()), "Unexpected ZIP layout"
+    prefix = "ThomasValbret-NimAgentLibrary-"
+    roots = {name.split("/", 1)[0] for name in archive.namelist()}
+    assert len(roots) == 1, "Unexpected ZIP layout"
+    root = roots.pop()
+    suffix = root.removeprefix(prefix)
+    assert root.startswith(prefix) and 7 <= len(suffix) <= 40 and revision.startswith(suffix), "Unexpected ZIP root"
+    assert all(name.startswith(root + "/") for name in archive.namelist()), "Unexpected ZIP layout"
     archive.extractall("archive-source")
-source = pathlib.Path("archive-source") / root.rstrip("/")
+source = pathlib.Path("archive-source") / root
+normalized = source.with_name(prefix + revision)
+if source != normalized:
+    source.rename(normalized)
+source = normalized
 assert not (source / ".git").exists()
 (source / "SOURCE_REVISION").write_text(revision + "\n")
 print("Source revision:", revision)
@@ -648,8 +671,8 @@ SDK_SOURCE="$PWD/archive-source/ThomasValbret-NimAgentLibrary-$SDK_REV"
 NIMBLE_ROOT="$PWD/nimble-local"
 ```
 
-Then use the same installation and consumer commands above. The package version
-stays 0.2.0; the older `v0.2.1` tag does not identify these APIs. No new tag or
-release is created. [Compiled agents](compiled_agents.md) contains profile and
+Then use the same installation and consumer commands above. The selected source
+must declare package version 0.3.0 for this recipe. The older `v0.2.1` tag does
+not identify these APIs. No new tag or release is created. [Compiled agents](compiled_agents.md) contains profile and
 cache details; [tools](tools.md) covers pure/new async/legacy declarations.
 Windows, ARM64, JS and Chronos are not validated by this recipe.

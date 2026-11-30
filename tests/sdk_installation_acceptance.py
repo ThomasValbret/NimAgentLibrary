@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -31,15 +32,34 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-repo", default=str(ROOT), help="Git source; defaults to local acquisition")
     parser.add_argument("--archive", type=Path, help="Identified ZIP already obtained with authorized access")
+    parser.add_argument("--revision", default="HEAD", help="Commit in the local repository to qualify; defaults to the current checkout")
     parser.add_argument("--report", type=Path, default=ROOT / "build/installation-evidence.json")
     args = parser.parse_args()
     guide = (ROOT / "docs/getting_started.md").read_text()
-    revision = re.search(r"^SDK_REV=([0-9a-f]{40})$", guide, re.M).group(1)
-    assert re.search(r"^SDK_REV=([0-9a-f]{40})$", (ROOT / "README.md").read_text(), re.M).group(1) == revision
+    readme = (ROOT / "README.md").read_text()
+    revision = run(["git", "rev-parse", "--verify", args.revision + "^{commit}"], ROOT, os.environ.copy()).strip()
+    assert re.fullmatch(r"[0-9a-f]{40}", revision), revision
+    selection = marked_block(guide, "sdk-revision-select", "bash")
+    assert selection == marked_block(readme, "sdk-revision-select", "bash")
+    # Exercise the exact documented Bash guard, including the negative cases.
+    selection_env = os.environ.copy()
+    selection_env.pop("SDK_REV", None)
+    for invalid in [None, "", "main", "59807e0", "g" * 40, "a" * 41]:
+        candidate_env = selection_env.copy()
+        if invalid is not None:
+            candidate_env["SDK_REV"] = invalid
+        rejected = subprocess.run(["bash", "-eu", "-c", selection], cwd=ROOT, env=candidate_env,
+                                  text=True, capture_output=True, timeout=10)
+        assert rejected.returncode != 0, (invalid, rejected.stdout, rejected.stderr)
+    selection_env["SDK_REV"] = revision
+    assert run(["bash", "-eu", "-c", selection + 'printf "%s\\n" "$SDK_REV"\n'], ROOT, selection_env).strip() == revision
     program = marked_block(guide, "sdk-consumer-program", "nim")
     manifest = marked_block(guide, "sdk-consumer-manifest", "nim")
-    assert program.strip() in (ROOT / "README.md").read_text()
-    assert manifest.strip() in (ROOT / "README.md").read_text()
+    assert program.strip() in readme
+    assert manifest.strip() in readme
+    package_version = re.search(r'^version\s*=\s*"([^"]+)"', (ROOT / "nimagent.nimble").read_text(), re.M).group(1)
+    assert f'requires "nimagent == {package_version}"' in manifest
+    assert f"**{package_version}**" in readme and f"**{package_version}**" in guide
     assert "import nimagent" in program and "newAgent(tools = [addTool()])" in program
     assert "runSync" in program and "case reply.status" in program
     nimble = shutil.which("nimble")
@@ -51,7 +71,7 @@ def main():
             env.pop(key)
     env["SDK_REV"] = revision
     OBSERVED.clear()
-    evidence = {"revision": revision, "package_version": "0.2.0", "model_execution": "not performed",
+    evidence = {"revision": revision, "package_version": package_version, "model_execution": "not performed",
                 "acquisition": args.source_repo, "archive_input": str(args.archive) if args.archive else "local git archive",
                 "channels": []}
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
@@ -98,10 +118,10 @@ def main():
                     assert not any(p.name == ".git" for p in source.rglob("*"))
                 assert (source / "SOURCE_REVISION").read_text().strip() == revision
                 version = re.search(r'^version\s*=\s*"([^"]+)"', (source / "nimagent.nimble").read_text(), re.M).group(1)
-                assert version == "0.2.0"
+                assert version == package_version, (revision, version, package_version)
                 packages = folder / "nimble-local"
                 step("install_local_package", [nimble, f"--nimbleDir:{packages}", "-y", "install"], source)
-                installed = list((packages / "pkgs2").glob("nimagent-0.2.0-*/nimagent.nim"))
+                installed = list((packages / "pkgs2").glob(f"nimagent-{package_version}-*/nimagent.nim"))
                 assert len(installed) == 1 and not installed[0].is_symlink(), installed
                 assert not any(p.is_symlink() for p in installed[0].parent.rglob("*"))
                 source_hashes = {}

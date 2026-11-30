@@ -26,12 +26,22 @@ libraries and CA certificates, plus `-d:ssl` in your consumer build.
 
 With Git read access already configured:
 
+Choose the full commit SHA for the 0.3.0 source you intend to install. For an
+unreleased development version, use an explicitly selected commit (prefer one
+with successful full CI); after release, use the reference commit in
+`CHANGELOG.md`. Do not treat a moving branch or a package version as a source pin.
+In Bash, set `SDK_REV` to that SHA (for example, run `read -r -p 'SDK commit SHA: ' SDK_REV` and paste it),
+then validate the selection:
+
+<!-- sdk-revision-select -->
+```bash
+: "${SDK_REV:?Set SDK_REV to the full 40-character commit SHA of the selected source}"
+[[ "$SDK_REV" =~ ^[0-9a-f]{40}$ ]] || { printf '%s\n' 'SDK_REV must be a full lowercase commit SHA' >&2; exit 1; }
+```
+
 ```bash
 mkdir nimagent-evaluation
 cd nimagent-evaluation
-# Pin the qualified revision of the version you target: the "Reference commit"
-# line of that version in CHANGELOG.md.
-SDK_REV=<reference-commit-of-the-targeted-version>
 git clone --no-checkout https://github.com/ThomasValbret/NimAgentLibrary.git sdk-source
 git -C sdk-source checkout --detach "$SDK_REV"
 printf '%s\n' "$SDK_REV" > sdk-source/SOURCE_REVISION
