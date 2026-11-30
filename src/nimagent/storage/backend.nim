@@ -530,6 +530,17 @@ proc enforceMemoryRetention(b: MemoryStorageBackend, currentMs: int64) =
   if b.retention.artifacts.maxAgeSeconds > 0 or
      b.retention.artifacts.maxArtifacts > 0 or
      b.retention.artifacts.maxTotalBytes > 0:
+    # An artifact still referenced by a stored record is a retention root: the
+    # strict reopen/publish-before-reference validation rejects dangling
+    # artifactId references, so pruning a referenced artifact would poison the
+    # session. Scan every record exactly like the reference validation does.
+    var referenced: Table[string, bool] = initTable[string, bool]()
+    for r in b.records:
+      if r.payload != nil and r.payload.kind == JObject and r.payload.hasKey("artifactId"):
+        let refArtId = r.payload["artifactId"].getStr()
+        if refArtId.len > 0:
+          referenced[refArtId] = true
+
     var keys: seq[string] = @[]
     for k in b.artifacts.keys:
       keys.add(k)
@@ -537,7 +548,8 @@ proc enforceMemoryRetention(b: MemoryStorageBackend, currentMs: int64) =
     if b.retention.artifacts.maxAgeSeconds > 0:
       let cutoff = ts - int64(b.retention.artifacts.maxAgeSeconds) * 1000
       for k in keys:
-        if b.artifacts.hasKey(k) and b.artifacts[k].meta.createdAtMs < cutoff:
+        if not referenced.hasKey(k) and
+           b.artifacts.hasKey(k) and b.artifacts[k].meta.createdAtMs < cutoff:
           b.artifacts.del(k)
 
     keys = @[]
@@ -546,8 +558,13 @@ proc enforceMemoryRetention(b: MemoryStorageBackend, currentMs: int64) =
 
     if b.retention.artifacts.maxArtifacts > 0 and keys.len > b.retention.artifacts.maxArtifacts:
       let excess = keys.len - b.retention.artifacts.maxArtifacts
-      for i in 0 ..< excess:
-        b.artifacts.del(keys[i])
+      var removed = 0
+      for k in keys:
+        if removed >= excess:
+          break
+        if not referenced.hasKey(k):
+          b.artifacts.del(k)
+          inc removed
 
     if b.retention.artifacts.maxTotalBytes > 0:
       var totalBytes = 0
@@ -558,7 +575,7 @@ proc enforceMemoryRetention(b: MemoryStorageBackend, currentMs: int64) =
       var idx = 0
       while totalBytes > b.retention.artifacts.maxTotalBytes and idx < keys.len:
         let k = keys[idx]
-        if b.artifacts.hasKey(k):
+        if b.artifacts.hasKey(k) and not referenced.hasKey(k):
           totalBytes -= b.artifacts[k].meta.byteSize
           b.artifacts.del(k)
         inc idx
@@ -1204,6 +1221,18 @@ method applyRetention*(b: FileStorageBackend, nowMs: int64 = 0) =
   if b.retention.artifacts.maxAgeSeconds > 0 or
      b.retention.artifacts.maxArtifacts > 0 or
      b.retention.artifacts.maxTotalBytes > 0:
+    # Artifacts still referenced by a stored record are retention roots. The
+    # strict reopen validation raises 'Dangling artifact reference' when a
+    # records.jsonl entry points to a pruned artifact, so retention must
+    # never delete a live reference. Scan recordsCache with the same
+    # payload-shape rule the reopen validation applies.
+    var referenced: Table[string, bool] = initTable[string, bool]()
+    for r in b.recordsCache:
+      if r.payload != nil and r.payload.kind == JObject and r.payload.hasKey("artifactId"):
+        let refArtId = r.payload["artifactId"].getStr()
+        if refArtId.len > 0:
+          referenced[refArtId] = true
+
     var keys: seq[string] = @[]
     for k in b.artifactsIndex.keys:
       keys.add(k)
@@ -1222,17 +1251,25 @@ method applyRetention*(b: FileStorageBackend, nowMs: int64 = 0) =
     if b.retention.artifacts.maxAgeSeconds > 0:
       let cutoff = ts - int64(b.retention.artifacts.maxAgeSeconds) * 1000
       for k in keys:
-        if b.artifactsIndex.hasKey(k) and b.artifactsIndex[k].createdAtMs < cutoff:
+        if not referenced.hasKey(k) and
+           b.artifactsIndex.hasKey(k) and b.artifactsIndex[k].createdAtMs < cutoff:
           removeArtifactFiles(k)
 
+    # Count and byte budgets remove the oldest unreferenced artifacts first;
+    # referenced artifacts survive until their records are themselves retained.
     keys = @[]
     for k in b.artifactsIndex.keys:
       keys.add(k)
 
     if b.retention.artifacts.maxArtifacts > 0 and keys.len > b.retention.artifacts.maxArtifacts:
       let excess = keys.len - b.retention.artifacts.maxArtifacts
-      for i in 0 ..< excess:
-        removeArtifactFiles(keys[i])
+      var removed = 0
+      for k in keys:
+        if removed >= excess:
+          break
+        if not referenced.hasKey(k):
+          removeArtifactFiles(k)
+          inc removed
 
     if b.retention.artifacts.maxTotalBytes > 0:
       var totalBytes = 0
@@ -1243,7 +1280,7 @@ method applyRetention*(b: FileStorageBackend, nowMs: int64 = 0) =
       var idx = 0
       while totalBytes > b.retention.artifacts.maxTotalBytes and idx < keys.len:
         let k = keys[idx]
-        if b.artifactsIndex.hasKey(k):
+        if b.artifactsIndex.hasKey(k) and not referenced.hasKey(k):
           totalBytes -= b.artifactsIndex[k].byteSize
           removeArtifactFiles(k)
         inc idx

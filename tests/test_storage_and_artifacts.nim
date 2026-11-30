@@ -351,6 +351,57 @@ suite "Storage Backends, Crash Recovery & Dual-Representation Artifacts":
     check store.hasArtifact(a1.artifactId) == false
     check store.hasArtifact(a2.artifactId) == true
 
+  test "Retention never deletes artifacts still referenced by records (reopen stays valid)":
+    # Regression: count-based retention used to prune the oldest artifact even
+    # when a records.jsonl entry still referenced it; the next open then failed
+    # with `Dangling artifact reference` and the session became unreadable.
+    let tmpBase = getTempDir() / ("nimagent_retref_" & $getCurrentProcessId())
+    if dirExists(tmpBase): removeDir(tmpBase)
+    defer:
+      if dirExists(tmpBase): removeDir(tmpBase)
+
+    var ret = defaultRetentionPolicy()
+    ret.artifacts.maxArtifacts = 1
+
+    let store = newFileStorageBackend(tmpBase, "sess_retref", syncPolicy = sspFsync, retention = ret)
+    let a1 = store.putArtifact("sess_retref", "run_1", "act_1", "tool", "first blob\n", "ok")
+    discard store.appendRecord(srkEntry, "ref_1", %*{"artifactId": a1.artifactId})
+    let a2 = store.putArtifact("sess_retref", "run_1", "act_2", "tool", "second blob\n", "ok")
+
+    store.applyRetention()
+
+    # The referenced artifact survives; only the unreferenced one is pruned.
+    check store.hasArtifact(a1.artifactId) == true
+    check store.hasArtifact(a2.artifactId) == false
+
+    store.close()
+
+    # Reopen must succeed instead of raising REOPEN_STORAGE_ERROR on a dangling reference.
+    let reopened = newFileStorageBackend(tmpBase, "sess_retref", syncPolicy = sspFsync)
+    defer: reopened.close()
+    check reopened.lastRecovery.recordsLoaded == 1
+    check reopened.hasArtifact(a1.artifactId) == true
+    check reopened.getArtifactRaw(a1.artifactId) == "first blob\n"
+
+    # Same contract in RAM: a referenced artifact is never pruned by count.
+    let mem = newMemoryStorageBackend(ret)
+    let m1 = mem.putArtifact("s", "r", "act_1", "t", "first", "ok")
+    discard mem.appendRecord(srkEntry, "ref", %*{"artifactId": m1.artifactId})
+    let m2 = mem.putArtifact("s", "r", "act_2", "t", "second", "ok")
+    mem.applyRetention()
+    check mem.hasArtifact(m1.artifactId) == true
+    check mem.hasArtifact(m2.artifactId) == false
+
+    # Age-based retention also refuses to delete a referenced artifact.
+    var retAge = defaultRetentionPolicy()
+    retAge.artifacts.maxAgeSeconds = 60
+    let memAge = newMemoryStorageBackend(retAge)
+    let aged = memAge.putArtifact("s", "r", "act_1", "t", "aged blob", "ok")
+    discard memAge.appendRecord(srkEntry, "ref", %*{"artifactId": aged.artifactId})
+    memAge.applyRetention(nowMs = nowUnixMs() + 120_000)
+    check memAge.hasArtifact(aged.artifactId) == true
+    check memAge.listRecords().len == 1
+
   test "Single-writer lock rejects aliased/symlink paths in same process and retains open identity on close":
     let rootDir = getTempDir() / ("nimagent_symlink_lock_" & $getCurrentProcessId())
     if dirExists(rootDir): removeDir(rootDir)
