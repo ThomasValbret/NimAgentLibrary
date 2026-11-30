@@ -127,6 +127,7 @@ les tâches Nimble, sans appel distant à un modèle.
 | Routeur fournisseurs | oui : `RouterLLMProvider`, `addRole`, `getTargetProvider`, sélection explicite par rôle, repli avec attribution des deux tentatives, pas de repli après premier chunk | `nimagent/providers/router` (hors façade) | commentaires module | suites source `test_provider_router` |
 | Extraction appels d’outils texte | oui : fences JSON / tags Cogito → `ToolCall` purs ; citation narrative reste texte ; args via `normalization` | `nimagent/providers/tool_call_adapter` | commentaires module | `test_provider_tool_call_adapter` |
 | Mission trace hors ligne | oui : redaction, compare (absent ≠ faux), replay/validateur journal ; format inconnu → non vérifié | `nimagent/mission_trace` (hors façade) | [mission_trace.md](mission_trace.md) | `test_mission_trace_*`, `test_trace_export_redaction` |
+| Outils optionnels A.5/A.10 | oui : lecture MD/texte, OCR/voix séparés (runners injectables), Gmail ops + bridge hôte, Obsidian vault autorisé, missions via Goal, configs skills/prompts/profiles distinctes ; pandoc/SQL/gmail Google API suspendus ; web_search scrape / browser / AutonomyEngine / MCP agent-spawned exclus | `nimagent/optional_tools` + `nimagent/skills/config_packs` (hors façade) | [optional_tools.md](optional_tools.md), [contrat](contracts/optional_tools.md) | `test_optional_*` ; exemple `example_optional_tools` |
 
 ## Mesures et recette de la première vague
 
