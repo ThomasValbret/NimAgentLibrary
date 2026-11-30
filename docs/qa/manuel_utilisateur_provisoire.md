@@ -16,7 +16,6 @@ Vous disposez de quatre briques :
 | Construire votre propre agent | **SDK** | `import nimagent` |
 | Corriger un bug sous mandat Git | **Réparateur local** | `import nimagent/codezero` · `code_zero_cli` |
 | Synthétiser un corpus Markdown | **Enquête documentaire** | `import nimagent/deep` · `deep_cli` |
-| Contrôler 3 exports de configuration | **Contrôle config** | `import nimagent/nimred_audit` · `nimred_audit_cli` |
 
 Règle d’or : **n’importez que ce dont vous avez besoin**. Le SDK de base ne lie pas les agents spécialisés.
 
@@ -238,56 +237,7 @@ nim c -d:ssl --path:src -r tests/test_deep_resume_corpus_changes.nim
 
 ---
 
-## 7. Contrôle de configuration (NimRed Audit)
-
-### 7.1 Quand l’utiliser
-
-Trois contrôles seulement : MFA admin, rétention des logs, date de **vérification** de sauvegarde — sur exports JSON + référentiel explicite.
-
-### 7.2 Compilation (profil hors-réseau)
-
-```bash
-mkdir -p build/examples
-nim c -d:release -d:nimagentNoNetwork -u:ssl --path:src \
-  -o:build/examples/nimred_audit_cli examples/nimred_audit_cli.nim
-```
-
-### 7.3 Fixture de développement
-
-```bash
-./build/examples/nimred_audit_cli --init-fixture=./tmp/audit_demo --variant=nominal --run
-./build/examples/nimred_audit_cli --config=./tmp/audit_demo/audit_task_config.json --verify
-```
-
-### 7.4 Parcours opérateur (exports réels)
-
-Suivre **`examples/nimred_audit_fixture/RECETTE.md`** :
-
-1. Préparer `inputDir/` (`manifest.json`, `reference.json`, `exports/…`)
-2. `runDir` **distinct**
-3. Mapper les champs étrangers (une donnée absente reste absente)
-4. Noter les verdicts attendus **avant** exécution
-5. `--run` puis `--verify` (processus séparés)
-6. Drill : copie + altération d’une preuve → verify doit échouer (exit 1)
-
-```bash
-BIN=./build/examples/nimred_audit_cli
-AUDIT_CONFIG=/chemin/absolu/audit_task_config.json
-"$BIN" --config="$AUDIT_CONFIG" --run
-"$BIN" --config="$AUDIT_CONFIG" --verify
-```
-
-Codes de sortie : `0` succès + verify OK · `1` échec / verify KO · `2` usage.
-
-### 7.5 Tests
-
-```bash
-nim c -d:nimagentNoNetwork -u:ssl --path:src -r tests/test_nimred_audit_pilot.nim
-```
-
----
-
-## 8. Validation globale du dépôt
+## 7. Validation globale du dépôt
 
 ```bash
 export PATH="<chemin-nim-2.4.0>/bin:$PATH"
@@ -299,7 +249,7 @@ CI de référence : `.github/workflows/ci.yml` (Nim 2.4.0, y compris profil mini
 
 ---
 
-## 9. Bonnes pratiques développeur
+## 8. Bonnes pratiques développeur
 
 1. **Figer le SHA** pour toute recette d’acceptation.
 2. **Séparer** secrets (environnement / `.envkey` local non versionné) et configs de mission.
@@ -307,11 +257,10 @@ CI de référence : `.github/workflows/ci.yml` (Nim 2.4.0, y compris profil mini
 4. Toujours exécuter le **verify / independentVerification** quand le produit le propose.
 5. Ne pas élargir le mandat « pour que ça passe » : élargir = revue de sécurité explicite.
 6. Pour Deep, tester les **longs documents** avec une politique de sélection adaptée.
-7. Pour NimRed, ne jamais substituer une date d’exécution à une date de vérification.
 
 ---
 
-## 10. Dépannage rapide
+## 9. Dépannage rapide
 
 | Symptôme | Piste |
 |----------|--------|
@@ -320,13 +269,11 @@ CI de référence : `.github/workflows/ci.yml` (Nim 2.4.0, y compris profil mini
 | Patch rejeté | Hors `modifiableFiles` ou forme de diff non supportée |
 | Tests Code Zero échouent hors Linux | Sandbox POSIX / droits process |
 | Deep « preuves insuffisantes » sur un doc long | Politique de sélection / fenêtre |
-| NimRed `indetermine` backup | Champ `lastVerifiedDate` absent — comportement attendu |
-| Verify NimRed échoue après copie | Empreinte source : entrée ou rapport altéré |
 | Import augmente beaucoup la taille binaire | Vérifier qu’un agent spécialisé n’a pas été importé par erreur |
 
 ---
 
-## 11. Où contribuer / signaler
+## 10. Où contribuer / signaler
 
 - Issues / PR : dépôt GitHub du projet
 - Guide contributeur : `CONTRIBUTING.md`
@@ -335,7 +282,7 @@ CI de référence : `.github/workflows/ci.yml` (Nim 2.4.0, y compris profil mini
 
 ---
 
-## 12. Historique de ce manuel
+## 11. Historique de ce manuel
 
 | Version | Date | SHA | Note |
 |---------|------|-----|------|

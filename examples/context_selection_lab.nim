@@ -7,7 +7,6 @@
 import std/[json, os, strutils]
 import nimagent/lab/context_lab
 import ./context_lab/scenarios_deep
-import ./context_lab/scenarios_nimred
 import ./codezero/scenarios
 import ./deep/scenarios_deep_mission
 import ./context_lab/scenarios_refresh
@@ -39,7 +38,6 @@ proc main() =
   rows.add(runDeepLinkTwoHops(base / "d6"))
   rows.add(runDeepLinkForbidden(base / "d7"))
   rows.add(runDeepRealMission(base / "d8"))
-  rows.add(runNimRed(base / "n1"))
   rows.add(runRefreshComparison(base / "r1"))
   rows.add(runCodeZeroCrossSession(base / "c1"))
   rows.add(runCodeZeroForeignRepo(base / "c2"))

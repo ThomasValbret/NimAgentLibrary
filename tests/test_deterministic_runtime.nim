@@ -143,7 +143,7 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
 
     writeFile(mismatchDir / "service.json", pretty(%*{
       "schemaVersion": 1,
-      "service": "nimred-probe",
+      "service": "fixture-probe",
       "mode": "production"
     }))
 
@@ -750,11 +750,11 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     let localWeightsProv = ScriptedTaskProvider(supportsVisionFlag: true, options: defaultGenerationOptions())
     let resolver = newStaticProviderResolver([
       ResolvedProvider(backendKind: mbkLocalService, providerId: "ollama-local", provider: localServiceProv),
-      ResolvedProvider(backendKind: mbkLocalWeights, providerId: "nimred-weights", provider: localWeightsProv)
+      ResolvedProvider(backendKind: mbkLocalWeights, providerId: "fixture-weights", provider: localWeightsProv)
     ])
 
     let selWeights = resolver.selectProvider(CapabilityRequirement(needsTools: true, preferredBackend: mbkLocalWeights))
-    check selWeights.isSome and selWeights.get().providerId == "nimred-weights"
+    check selWeights.isSome and selWeights.get().providerId == "fixture-weights"
 
     let selVision = resolver.selectProvider(CapabilityRequirement(needsTools: true, needsVision: true))
     check selVision.isSome and selVision.get().backendKind == mbkLocalWeights

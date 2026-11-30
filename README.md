@@ -9,7 +9,6 @@ tools and inspectable results. Applications choose their own roles, workspace to
 open-source SDK release. See [LICENSE](LICENSE) for the current proposed
 rights notice and the limits of changing terms for older Apache-2.0 revisions.
 No precompiled SDK binaries or public source releases are authorized by default.
-Future SDK publication is a separate decision from commercialization of NimRed.
 
 Development package **0.3.0** (unreleased; the changelog records the state of
 main), obtained from identified sources and installed

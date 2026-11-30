@@ -108,51 +108,6 @@ index 0000000..068b24d
 +    arguments: "{\"path\":\"README.md\",\"maxBytes\":1024}"),
 +  "Inspect the project", "example-work", decisionSource = "deterministic")
 +echo result.rawOutput
-diff --git a/nimagent.nimble b/nimagent.nimble
-index aa543e0..5e860e9 100644
---- a/nimagent.nimble
-+++ b/nimagent.nimble
-@@ -22,6 +22,7 @@ task test, "Run all unit and integration tests":
-     "test_tool_async_meta",
-     "test_tools_integration",
-     "test_builtin_tools",
-+    "test_work_tools",
-     "test_security",
-     "test_errors",
-     "test_hooks",
-@@ -46,6 +47,7 @@ task test, "Run all unit and integration tests":
-     "test_journal_and_trace",
-     "test_journal_sinks",
-     "test_deterministic_runtime",
-+    "test_simple_procedures",
-     "test_decision_bench",
-     "test_code_zero",
-     "test_task_context_v1",
-@@ -58,6 +60,7 @@ task test, "Run all unit and integration tests":
-     "test_deep_v0",
-     "test_nimred_lab",
-     "test_context_selection_deep",
-+    "test_context_selection_api",
-     "test_context_selection_lab",
-     "test_deep_source_discovery",
-     "test_deep_resume_corpus_changes",
-@@ -81,6 +84,9 @@ task examples, "Compile all example binaries":
-     "example_deterministic_runtime",
-     "example_decision_bench",
-     "example_run_result",
-+    "example_work_tools",
-+    "example_targeted_context",
-+    "example_procedure_resume",
-     "code_zero_cli",
-     "code_zero_v1_campaign",
-     "emit_usage_costs_batch",
-@@ -120,3 +126,6 @@ task sdk_profile_acceptance, "Measure compiled adapter profiles from the install
- 
- task sdk_cli_acceptance, "Installed CLI exit status/streams and model identifier PTY regressions":
-   exec "python3 tests/sdk_cli_acceptance.py"
-+
-+task wave1_acceptance, "Installed composable work tools, context and revisable procedures":
-+  exec "python3 tests/wave1_acceptance.py"
 diff --git a/src/nimagent.nim b/src/nimagent.nim
 index 8430dc0..59d4907 100644
 --- a/src/nimagent.nim

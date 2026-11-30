@@ -74,7 +74,6 @@ task test, "Run all unit and integration tests":
     "test_context_storage_profiles",
     "test_corpus_evidence",
     "test_deep_v0",
-    "test_nimred_lab",
     "test_context_selection_deep",
     "test_context_selection_api",
     "test_context_roles",
@@ -86,8 +85,6 @@ task test, "Run all unit and integration tests":
     "test_deep_resume_corpus_changes",
     "test_code_zero_experience_cards",
     "test_context_relations",
-    "test_nimred_validity_order",
-    "test_nimred_audit_pilot"
   ]:
     exec "nim c -d:ssl --path:src -o:build/tests/" & testFile & " -r tests/" & testFile & ".nim"
 
@@ -134,8 +131,6 @@ task examples, "Compile all example binaries":
     "context_selection_lab"
   ]:
     exec "nim c -d:release -d:ssl --path:src -o:build/examples/" & exFile & " examples/" & exFile & ".nim"
-  exec "nim c -d:release -d:nimagentNoNetwork -u:ssl --path:src -o:build/examples/nimred_lab_demo examples/nimred_lab_demo.nim"
-  exec "nim c -d:release -d:nimagentNoNetwork -u:ssl --path:src -o:build/examples/nimred_audit_cli examples/nimred_audit_cli.nim"
 
 task sdk_capabilities_acceptance, "Installed shared context/memory and specialized imports, no model":
   exec "python3 tests/sdk_capabilities_acceptance.py"

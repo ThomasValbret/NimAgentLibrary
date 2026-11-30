@@ -2,18 +2,16 @@
 ## ====================================================================================
 ## Verifies, with real entry points and a deterministic simulated provider:
 ##   - unit contracts: targeted passages, observed relations, flat experience cards, handoff,
-##   - the lab verdicts per scenario (Deep, NimRed Lab, Code Zero) under a normal and a tight budget,
+##   - the lab verdicts per scenario (Deep and Code Zero) under a normal and a tight budget,
 ##   - zero leak of forbidden content/references, zero stale revision shown as current,
 ##   - the legacy default (`cspHeadWindow`) is bit-for-bit unchanged,
-##   - the NimRed state profile binary links zero SQL / network and calls no model.
 
-import std/[json, options, os, osproc, strutils, tables, unittest]
+import std/[json, options, os, strutils, tables, unittest]
 import nimagent
 import nimagent/context/[evidence, store_contract, task_assembler, passages, relations, experience]
 import nimagent/lab/context_lab
 import ../examples/context_lab/scenarios_deep
 import ../examples/deep/scenarios_deep_mission
-import ../examples/context_lab/scenarios_nimred
 import ../examples/codezero/scenarios
 import ../examples/context_lab/scenarios_refresh
 
@@ -268,45 +266,6 @@ suite "Lab verdicts - Deep (real assembler + real runDeepTask)":
 
   removeDir(base)
 
-suite "Lab verdicts - NimRed Lab (zero SQL / network / LLM)":
-  let base = getTempDir() / ("ctxlab_nimred_" & $getCurrentProcessId())
-  createDir(base)
-  let rows = runNimRed(base)
-  removeDir(base)
-
-  test "arrival order != validity order: A fails, local rule B recovers, relations D close the stamp-less gap":
-    var aWrong = 0
-    var bWrong = 0
-    var dWrong = 0
-    var bUnresolved = 0
-    var dOk = 0
-    var total = 0
-    for r in rows:
-      if r.variant.startsWith("A_"):
-        inc total
-        if r.verdict == "wrong_state": inc aWrong
-      elif r.variant.startsWith("B_"):
-        if r.verdict == "wrong_state": inc bWrong
-        if r.verdict == "unresolved_order": inc bUnresolved
-      elif r.variant.startsWith("D_"):
-        if r.verdict == "wrong_state": inc dWrong
-        if r.verdictOk: inc dOk
-    check aWrong > 0                      # the historical arrival-only baseline fails when validity != arrival
-    check bWrong == 0 and dWrong == 0     # never confidently wrong
-    check bUnresolved > 0                 # stamp-less correction: explicit "unresolved", no guess
-    check dOk == total                    # observed correction relations resolve every case
-
-  test "control (single observation): all variants agree":
-    for r in rows:
-      if r.scenario.startsWith("nimred_control_single"):
-        check r.verdictOk
-
-  test "the applicable state is rebuilt after a restart and names the observations that establish it":
-    for r in rows:
-      if r.verdictOk:
-        check r.included.len == 1 and r.included[0].startsWith("edge:gateway_status.cfg@")
-      check r.indexRebuildMs >= 0.0
-
 suite "Lab verdicts - Code Zero (real sessions, real tests, simulated provider)":
   let base = getTempDir() / ("ctxlab_cz_" & $getCurrentProcessId())
   createDir(base)
@@ -344,36 +303,3 @@ suite "Lab verdicts - Code Zero (real sessions, real tests, simulated provider)"
     check rows.find("codezero_foreign_repo_control", "C_", "").leaks == 0
 
   removeDir(base)
-
-suite "NimRed state profile: native binary links zero SQL/network and calls no model":
-  test "examples/nimred_state_lab.nim under -d:nimagentNoNetwork -u:ssl":
-    let tmpRoot = getTempDir() / ("nimred_state_bin_" & $getCurrentProcessId())
-    createDir(tmpRoot)
-    defer: removeDir(tmpRoot)
-    let binPath = tmpRoot / "nimred_state_lab_bin"
-    let nimcacheDir = tmpRoot / "nimcache"
-    let nimExe = findExe("nim")
-    check nimExe.len > 0
-    let (compOut, compCode) = execCmdEx(
-      nimExe & " c -d:release -d:nimagentNoNetwork -u:ssl --hints:off --warnings:off --path:src " &
-      "--nimcache:" & quoteShell(nimcacheDir) & " -o:" & quoteShell(binPath) & " examples/nimred_state_lab.nim")
-    if compCode != 0: echo compOut
-    check compCode == 0
-    for kind, cPath in walkDir(nimcacheDir, relative = true):
-      if kind == pcFile and cPath.endsWith(".c"):
-        let low = cPath.toLowerAscii()
-        check "sql" notin low
-        check "httpclient" notin low
-        check "openssl" notin low
-    let (lddOut, lddCode) = execCmdEx("ldd " & quoteShell(binPath))
-    if lddCode == 0:
-      check "sqlite" notin lddOut.toLowerAscii()
-      check "libssl" notin lddOut.toLowerAscii()
-    let (runOut, runCode) = execCmdEx(quoteShell(binPath))
-    check runCode == 0
-    let j = parseJson(runOut.strip().splitLines()[^1])
-    check j["sqlLinked"].getBool() == false
-    check j["networkUsed"].getBool() == false
-    check j["llmUsed"].getBool() == false
-    check j["correctByVariant"]["D_plus_supersedes_relations"].getInt() ==
-          j["totalByVariant"]["D_plus_supersedes_relations"].getInt()

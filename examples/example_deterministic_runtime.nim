@@ -63,7 +63,7 @@ proc writeFixture(workdir: string, modeVal: string, unknownFormat: bool) =
   else:
     writeFile(cfgPath, pretty(%*{
       "schemaVersion": 1,
-      "service": "nimred-lab-collector",
+      "service": "fixture-lab-collector",
       "mode": modeVal
     }))
 
