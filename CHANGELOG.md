@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.0] - 2026-11-30
+
+**Reference commit:** to be set at release time (the release tag of this version records it).
+**Toolchain:** Nim `2.4.0`
+
+This entry consolidates the changes merged to `main` between 2026-11-15 (0.2.1)
+and 2026-11-29, and aligns the package version with the tag and changelog
+(the v0.2.1 tag shipped a package that still declared 0.2.0).
+
+### Added
+
+- **Scoped subagents (`nimagent/delegation/subagent`):** host-configured child agents returning bounded replies through host dispatch, with private scopes, per-dispatch usage attribution and documented failure semantics (`docs/contracts/delegation.md`).
+- **Governed session hooks with durable interruption recovery:** `sessionStart` / `sessionResume` / `sessionRecover` / `sessionEnd` utilities and tools; an interruption leaves actions in their last known state.
+- **Composed interactive terminal host:** a compiled agent opens directly in its composed terminal with scoped `grep`/`find` over automatically indexed workspace directories, grouped Git tools, Git-linked session forks, observable bounded process output and a configurable local sudo authentication level.
+- **Scoped preparation, tool hooks and metatools:** ordered `PreparationStep`s, `attachTool`/`attachUtility` on `beforeTool`/`afterTool`, and `installMetatool` compositions with one-shot continuation tokens and `ownerCompleted` receipts.
+- **Durable goals and verification (`nimagent/core/goal`):** immutable requested goal, revisable strategy, observations and proofs with bounded host-triggered advancement; `gaFinalAnswerReceived` stays distinct from `gaVerifiedSuccess`.
+- **CI by changed domain on push, full qualification on merge** (`scripts/qa/push_checks.py`), plus independent MCP, PTY and installed-package acceptance harnesses.
+
+### Changed
+
+- Named-agent APIs (`runDeepTask`, `newCodeZeroAgent`, `runCodeZero`) are dissolved into the public workspace, corpus and procedure domains (`docs/workspace_migration.md`); composition is the documented path.
+- Diagnostic sinks project payloads in metadata mode by default, and resuming indeterminate tool actions from metadata-projected journals is refused.
+
+### Fixed
+
+- **Artifact retention no longer deletes artifacts still referenced by stored records.** Age-, count- and byte-based retention now treat a live record reference as a retention root. Previously the oldest artifact could be pruned while `records.jsonl` still referenced it, and the next backend open failed with `Dangling artifact reference`, leaving the stored session unreadable. Regression test added in `tests/test_storage_and_artifacts.nim`.
+
 ## [0.2.1] - 2026-11-15
 
 **Reference commit:** `1b54c63` (from `76be4e0`)  

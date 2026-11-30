@@ -23,17 +23,25 @@ Delivered:
 - Typed Structured Outputs (`schemaForType[T]` + `agent.runStructured[T]`) and concurrent tool execution (`parallelToolCalls`).
 - Local `VectorMemory` (chunking, cosine similarity search, disk persistence, RAG prompt injection).
 - Hardened built-in tools: recursive-descent `calculatorTool`, `echoTool`, UTC `timeNowTool`, symlink-safe configurable `newWorkspaceTools` + `workspaceSearchTool`, SSRF-protected `httpFetchTool`, and shell-escaped `computer_control`.
-- Compatibility with both Nim 1.6.14+ and Nim 2.0+, plus GitHub Actions CI across 20 test suites and 6 examples.
+- GitHub Actions CI across the current suites and examples. The earlier Nim 1.6.14+ / 2.0+ compatibility claim is retired: the package requires Nim >= 2.4.0.
 
-## v0.3.x — Local-first runtime & multi-agent workflows
+## v0.3.0 — Local-first runtime & multi-agent workflows
 
-Planned candidates:
+Delivered in main (release pending):
 
-- Model Context Protocol (MCP) client/stdio bridge for external tool servers.
+- Model Context Protocol (MCP) client/stdio bridge (protocol 2025-06-18) with governed tool contracts.
+- Bounded delegation and scoped subagents with per-dispatch usage attribution.
+- Governed session hooks with durable interruption recovery.
+- JSONL / SQL journals and an OTEL-aligned trace projection; a complete OTLP exporter remains planned.
+- Git-linked session forks, grouped Git tools and a composed interactive terminal host.
+
+Still planned:
+
 - Optional managed process runner for local `llama-server` / Ollama lifecycles.
-- Structured OpenTelemetry / JSONL trace exporters.
-- Lightweight multi-agent handoff and router primitives.
 - CLI project scaffolding (`nimagent init`).
+- Durable mission scheduler around goals: wake-after-restart, leases and deadlines.
+
+This roadmap is refreshed at each release; between releases, the changelog is authoritative.
 
 ## Later
 

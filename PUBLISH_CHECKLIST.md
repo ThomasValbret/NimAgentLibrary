@@ -1,7 +1,9 @@
 # NimAgentLibrary — future publication gate (inactive)
 
-**Current decision:** NimAgentLibrary stays in a private repository and is
-not presently offered as an open-source SDK or as a precompiled SDK product.
+**Current decision:** the repository is currently visible publicly, while no
+open-source SDK release, precompiled SDK product or license change has been
+approved. Visibility is not a distribution decision. This gate stays inactive
+until the owner takes an explicit license and publication decision.
 NimRed is the intended separately commercialized product. Neither publication
 nor distribution is authorized by completing this checklist alone.
 

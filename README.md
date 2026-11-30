@@ -11,7 +11,8 @@ rights notice and the limits of changing terms for older Apache-2.0 revisions.
 No precompiled SDK binaries or public source releases are authorized by default.
 Future SDK publication is a separate decision from commercialization of NimRed.
 
-Development package **0.2.0**, obtained from identified sources and installed
+Development package **0.3.0** (unreleased; the changelog records the state of
+main), obtained from identified sources and installed
 locally. Repository access is required; installation by name in the public
 Nimble index has not been established. No release is published by this work.
 
@@ -29,7 +30,9 @@ With Git read access already configured:
 ```bash
 mkdir nimagent-evaluation
 cd nimagent-evaluation
-SDK_REV=59807e0dfd0155d5ba6adcff9a818204f200d926
+# Pin the qualified revision of the version you target: the "Reference commit"
+# line of that version in CHANGELOG.md.
+SDK_REV=<reference-commit-of-the-targeted-version>
 git clone --no-checkout https://github.com/ThomasValbret/NimAgentLibrary.git sdk-source
 git -C sdk-source checkout --detach "$SDK_REV"
 printf '%s\n' "$SDK_REV" > sdk-source/SOURCE_REVISION
@@ -50,7 +53,7 @@ Outside `sdk-source`, create a directory with `first_agent.nimble`:
 version = "0.1.0"
 bin = @["agent"]
 requires "nim >= 2.4.0"
-requires "nimagent == 0.2.0"
+requires "nimagent == 0.3.0"
 ```
 
 Save this complete program as `agent.nim`:
