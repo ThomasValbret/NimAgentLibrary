@@ -8,7 +8,8 @@ import subprocess
 UNITS = {
     "adaptation": ["adaptation"], "cli": ["core_and_cli", "declared_controls"],
     "context": ["context_roles", "context_selection_api"], "controls": ["declared_controls"],
-    "core": ["runtime_invariants", "sdk_simple_api"], "delegation": ["bounded_delegation"],
+    "core": ["runtime_invariants", "sdk_simple_api"],     "delegation": ["bounded_delegation"],
+    "docworkers": ["docworkers"],
     "discovery": ["local_authority"], "lab": ["decision_bench"], "mcp": ["mcp_client"],
     "memory": ["memory", "session_and_context"], "normalization": ["normalization"],
     "providers": ["providers_protocol"], "retrieval": ["context_selection_api"],
