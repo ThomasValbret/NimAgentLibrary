@@ -56,6 +56,7 @@ def commands(paths):
         yield nim("tests/consumers/discovery/scoped_search.nim", "discovery")
     if domains & {"discovery", "retrieval", "memory", "context"} or any("retrieval" in p.parts for p in paths):
         source = "tests/consumers/retrieval/ranking.nim"
+        yield nim("tests/consumers/retrieval/admission.nim", "admission", ["-d:nimagentProfile=offline"])
         yield nim(source, "ranking")
         yield ["build/push/ranking", ".", "heldOut"]
         yield nim(source, "ranking-offline", ["-d:nimagentProfile=offline"])
