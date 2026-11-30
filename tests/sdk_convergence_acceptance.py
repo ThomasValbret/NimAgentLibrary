@@ -43,11 +43,11 @@ class ProtocolFixture(Fixture):
                 return
             if model == "timeout":
                 time.sleep(.2)
-                try: self.respond_json({"choices": [{"message": {"role": "assistant", "content": "late"}, "finish_reason": "stop"}]})
+                try: self.respond_completion(request, {"role": "assistant", "content": "late"}, "stop")
                 except (BrokenPipeError, ConnectionResetError): pass
                 return
             if model == "partial":
-                self.respond_json({"choices": [{"message": {"role": "assistant", "content": "partial"}, "finish_reason": "length"}]})
+                self.respond_completion(request, {"role": "assistant", "content": "partial"}, "length")
                 return
             if model in ["tool-error", "bad-args"]:
                 results = [m for m in request["messages"] if m["role"] == "tool"]
@@ -60,11 +60,39 @@ class ProtocolFixture(Fixture):
                     arguments = {"a": "wrong" if model == "bad-args" else 20, "b": 22}
                     message = {"role": "assistant", "content": None, "tool_calls": [{"id": "error-tool", "type": "function", "function": {"name": "add", "arguments": json.dumps(arguments)}}]}
                     finish = "tool_calls"
-                self.respond_json({"choices": [{"message": message, "finish_reason": finish}]})
+                self.respond_completion(request, message, finish)
                 return
             if not request.get("tools"):
-                self.respond_json({"choices": [{"message": {"role": "assistant", "content": "done"},
-                                                "finish_reason": "stop"}]})
+                self.respond_completion(request, {"role": "assistant", "content": "done"}, "stop")
+            elif request.get("stream"):
+                # Ollama's streaming adapter uses this OpenAI-compatible route.
+                # Select a tool for the current turn, not from stale tool messages.
+                messages = request["messages"]
+                user_index = max((i for i, msg in enumerate(messages)
+                                  if msg["role"] == "user"), default=-1)
+                prior = [msg for msg in messages[:user_index] if msg["role"] == "tool"]
+                results = [msg for msg in messages[user_index + 1:] if msg["role"] == "tool"]
+                names = [tool["function"]["name"] for tool in request["tools"]]
+                if results:
+                    result = results[-1]
+                    content = result["content"]
+                    assert content == "42" or "Denied by user confirmation" in content, content
+                    OBSERVED.append(content)
+                    message = {"role": "assistant", "content": "42" if content == "42" else "denied"}
+                    finish = "stop"
+                else:
+                    # In the transition scenario, the second turn exercises the async tool.
+                    name = "addLater" if prior and model == "fixture" and "addLater" in names else "add"
+                    assert name in names, names
+                    if name == "addLater":
+                        assert any(msg["content"] == "42" for msg in prior), prior
+                    message = {"role": "assistant", "content": None, "tool_calls": [{
+                        "id": "fixture_" + name, "type": "function",
+                        "function": {"name": name, "arguments": '{"a":20,"b":22}'}}]}
+                    finish = "tool_calls"
+                self.respond_completion(request, message, finish,
+                                        {"prompt_tokens": 10, "completion_tokens": 2,
+                                         "total_tokens": 12})
             else:
                 super().do_POST()
             return
@@ -190,8 +218,16 @@ def main():
                 output = run([str(binary)], consumer, env)
                 assert "Tool result: 42" in output, output
             binary = compile_source("cli_agent.nim", "documented-cli", packages, ["-d:nimagentProfile=cli"])
+            before_cli = len(WIRE)
             transcript = terminal_session(binary, "-i", ["/model", "first", "/quit"], consumer, env)
             assert "Tool add: asCompleted" in transcript, transcript
+            assert "Status: rsCompleted" in transcript, transcript
+            cli_posts = WIRE[before_cli:]
+            assert len(cli_posts) == 2, cli_posts
+            assert all(p["path"] == "/v1/chat/completions" and p["body"].get("stream") is True
+                       for p in cli_posts), cli_posts
+            assert cli_posts[-1]["body"]["messages"][-1]["role"] == "tool", cli_posts
+            assert cli_posts[-1]["body"]["messages"][-1]["content"] == "42", cli_posts
             evidence["documented_programs"] = "default / ollama / CLI compiled and executed"
             profiles = [("standard", []), ("minimal", ["-d:nimagentMinimal"]),
                         ("cli", ["-d:nimagentProfile=cli"]),

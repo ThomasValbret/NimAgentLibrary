@@ -23,6 +23,50 @@ class Fixture(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
+    def respond_completion(self, request, message, finish, usage=None):
+        """Return the requested OpenAI wire format, with real fragmented SSE deltas."""
+        if request.get("stream"):
+            frames = []
+
+            def frame(delta, reason=None):
+                frames.append({"choices": [{"index": 0, "delta": delta,
+                                            "finish_reason": reason}]})
+
+            frame({"role": "assistant"})
+            for index, tool in enumerate(message.get("tool_calls", [])):
+                function = tool["function"]
+                arguments = function["arguments"]
+                split = max(1, len(arguments) // 2)
+                frame({"tool_calls": [{"index": index, "id": tool["id"],
+                                       "type": "function", "function": {
+                                           "name": function["name"],
+                                           "arguments": arguments[:split]}}]})
+                frame({"tool_calls": [{"index": index, "function": {
+                    "arguments": arguments[split:]}}]})
+            content = message.get("content")
+            if content:
+                split = max(1, len(content) // 2)
+                frame({"content": content[:split]})
+                if content[split:]:
+                    frame({"content": content[split:]})
+            frame({}, finish)
+            if usage is not None:
+                frames.append({"choices": [], "usage": usage})
+            body = ("".join("data: " + json.dumps(item) + "\n\n" for item in frames)
+                    + "data: [DONE]\n\n").encode()
+            mime = "text/event-stream"
+        else:
+            completion = {"choices": [{"message": message, "finish_reason": finish}]}
+            if usage is not None:
+                completion["usage"] = usage
+            body = json.dumps(completion).encode()
+            mime = "application/json"
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_POST(self):
         assert self.path == "/v1/chat/completions", self.path
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -40,14 +84,9 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                 "id": "fixture_add", "type": "function", "function": {
                     "name": "add", "arguments": '{"a":20,"b":22}'}}]}
             finish = "tool_calls"
-        body = json.dumps({"choices": [{"message": message, "finish_reason": finish}],
-                           "usage": {"prompt_tokens": 10, "completion_tokens": 2,
-                                     "total_tokens": 12}}).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        self.respond_completion(request, message, finish,
+                                {"prompt_tokens": 10, "completion_tokens": 2,
+                                 "total_tokens": 12})
 
 
 def run(command, cwd, env):

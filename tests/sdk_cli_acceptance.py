@@ -39,9 +39,10 @@ class ControlledFixture(ProtocolFixture):
             message = {'content': 'model=' + request['model']}
             finish = 'stop'
 
-        if not request.get('stream'):
-            self.respond_json({'choices': [{'message': {'role': 'assistant', **message},
-                                           'finish_reason': finish}]})
+        # Only the read-note final stream is deliberately held open for the
+        # callback timing test. Ordinary model queries must return their own text.
+        if not request.get('stream') or prompt != 'read note':
+            self.respond_completion(request, {'role': 'assistant', **message}, finish)
             return
 
         self.send_response(200)
