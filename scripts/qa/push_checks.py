@@ -1,5 +1,6 @@
 """Run focused public SDK checks for the complete range of a push."""
 import argparse
+import os
 from pathlib import Path
 import subprocess
 
@@ -45,6 +46,30 @@ def commands(paths):
         yield nim("tests/test_" + name + ".nim", name, ["-d:ssl"])
     # This consumer installs the package outside the checkout.
     yield ["nimble", "sdk_acceptance"]
+    # Full CI already executes these independently on main pushes. On PRs,
+    # exercise changed Python harnesses and their known shared-fixture consumers.
+    if os.environ.get("NIMAGENT_QA_FULL_CI") != "1":
+        changed = {p.as_posix() for p in paths}
+        acceptance = {
+            "tests/sdk_acceptance.py": ("sdk_async_acceptance", "sdk_installation_acceptance",
+                                        "sdk_convergence_acceptance", "sdk_cli_acceptance",
+                                        "sdk_profile_acceptance", "sdk_capabilities_acceptance"),
+            "tests/sdk_convergence_acceptance.py": ("sdk_convergence_acceptance",
+                                                    "sdk_installation_acceptance", "sdk_cli_acceptance"),
+            "README.md": ("sdk_installation_acceptance",),
+            "docs/getting_started.md": ("sdk_installation_acceptance", "sdk_convergence_acceptance"),
+            "nimagent.nimble": ("sdk_installation_acceptance",),
+        }
+        for task in ("sdk_async_acceptance", "sdk_installation_acceptance",
+                     "sdk_convergence_acceptance", "sdk_cli_acceptance",
+                     "sdk_profile_acceptance", "sdk_capabilities_acceptance",
+                     "wave1_acceptance", "wave2_acceptance", "wave3_acceptance"):
+            acceptance.setdefault("tests/" + task + ".py", (task,))
+        for name in ("wave3_verify", "wave3_real", "v3r1_memory_acceptance", "postv3_api_provider_acceptance"):
+            acceptance["tests/" + name + ".py"] = ("wave3_acceptance",)
+        selected = {task for path in changed for task in acceptance.get(path, ())}
+        for task in sorted(selected):
+            yield ["nimble", task]
     if domains & {"core", "cli", "memory", "storage", "runtime"} or any(p.name == "session_hooks.nim" for p in paths):
         yield nim("tests/consumers/runtime_composition/session_hooks.nim", "session-hooks", ["-d:withCli"])
     if domains & {"core", "tools", "runtime"} or any("metatools" in p.parts for p in paths):

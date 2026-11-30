@@ -1,4 +1,6 @@
 # Package
+import std/strutils
+
 version       = "0.3.0"
 author        = "nimagent maintainers"
 description   = "A lightweight Nim SDK for building small, inspectable AI agents that compile to native binaries."
@@ -8,9 +10,24 @@ srcDir        = "src"
 # Dependencies (pure stdlib by default; jsony optional via -d:useJsony; useChronos currently excluded)
 requires "nim >= 2.4.0"
 
+# CI selects disjoint shards; ordinary local invocations retain the full suite.
+proc qaShard(): tuple[index, count: int] =
+  let count = parseInt(getEnv("NIMAGENT_QA_SHARD_COUNT", "1"))
+  let index = parseInt(getEnv("NIMAGENT_QA_SHARD_INDEX", "0"))
+  if count < 1 or index < 0 or index >= count:
+    raise newException(ValueError, "Invalid QA shard index/count")
+  (index, count)
+
+proc qaExec(command: string) =
+  if getEnv("NIMAGENT_QA_LIST", "0") == "1":
+    echo "QA_COMMAND " & command
+  else:
+    exec command
+
 task test, "Run all unit and integration tests":
+  let shard = qaShard()
   mkDir "build/tests"
-  for testFile in [
+  for i, testFile in [
     "test_messages",
     "test_config",
     "test_json_serialization",
@@ -86,22 +103,26 @@ task test, "Run all unit and integration tests":
     "test_code_zero_experience_cards",
     "test_context_relations",
   ]:
-    exec "nim c -d:ssl --path:src -o:build/tests/" & testFile & " -r tests/" & testFile & ".nim"
+    if i mod shard.count == shard.index:
+      qaExec "nim c -d:ssl --path:src -o:build/tests/" & testFile & " -r tests/" & testFile & ".nim"
 
   when defined(linux):
-    exec "nim c -d:ssl --path:src -o:build/tests/test_project_tools -r tests/test_project_tools.nim"
-    exec "nim c -d:ssl --path:src -o:build/tests/test_local_authority -r tests/test_local_authority.nim"
-    exec "nim c -d:withCli --path:src -o:build/tests/session_hooks -r tests/consumers/runtime_composition/session_hooks.nim"
-    exec "nim c --path:src -o:build/tests/metatools_consumer -r tests/consumers/metatools/review_edit.nim"
-    exec "nim c --path:src -o:build/tests/discovery_consumer -r tests/consumers/discovery/scoped_search.nim"
-    exec "nim c --path:src -o:build/tests/retrieval_consumer -r tests/consumers/retrieval/ranking.nim"
-    exec "build/tests/retrieval_consumer . heldOut"
-    exec "nim c -d:nimagentProfile=offline --path:src -o:build/tests/retrieval_admission -r tests/consumers/retrieval/admission.nim"
-    exec "nim c -d:nimagentProfile=offline --path:src -o:build/tests/offline_retrieval -r tests/consumers/retrieval/ranking.nim"
+    # Keep the dependent retrieval commands together; run Linux extras once.
+    if shard.index == 0:
+      qaExec "nim c -d:ssl --path:src -o:build/tests/test_project_tools -r tests/test_project_tools.nim"
+      qaExec "nim c -d:ssl --path:src -o:build/tests/test_local_authority -r tests/test_local_authority.nim"
+      qaExec "nim c -d:withCli --path:src -o:build/tests/session_hooks -r tests/consumers/runtime_composition/session_hooks.nim"
+      qaExec "nim c --path:src -o:build/tests/metatools_consumer -r tests/consumers/metatools/review_edit.nim"
+      qaExec "nim c --path:src -o:build/tests/discovery_consumer -r tests/consumers/discovery/scoped_search.nim"
+      qaExec "nim c --path:src -o:build/tests/retrieval_consumer -r tests/consumers/retrieval/ranking.nim"
+      qaExec "build/tests/retrieval_consumer . heldOut"
+      qaExec "nim c -d:nimagentProfile=offline --path:src -o:build/tests/retrieval_admission -r tests/consumers/retrieval/admission.nim"
+      qaExec "nim c -d:nimagentProfile=offline --path:src -o:build/tests/offline_retrieval -r tests/consumers/retrieval/ranking.nim"
 
 task examples, "Compile all example binaries":
+  let shard = qaShard()
   mkDir "build/examples"
-  for exFile in [
+  for i, exFile in [
     "example_basic_chat",
     "example_ollama",
     "example_tool_calling",
@@ -130,7 +151,8 @@ task examples, "Compile all example binaries":
     "example_corpus_inquiry",
     "context_selection_lab"
   ]:
-    exec "nim c -d:release -d:ssl --path:src -o:build/examples/" & exFile & " examples/" & exFile & ".nim"
+    if i mod shard.count == shard.index:
+      qaExec "nim c -d:release -d:ssl --path:src -o:build/examples/" & exFile & " examples/" & exFile & ".nim"
 
 task sdk_capabilities_acceptance, "Installed shared context/memory and specialized imports, no model":
   exec "python3 tests/sdk_capabilities_acceptance.py"

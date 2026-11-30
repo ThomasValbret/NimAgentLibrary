@@ -8,6 +8,11 @@ on:
     branches: [main, feat/sdk-simple-api, feat/sdk-tool-async-meta]
   workflow_dispatch:
 
+# Cancel obsolete runs on the same ref/event, not independent manual qualifications.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
 jobs:
   push-checks:
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
@@ -21,21 +26,31 @@ jobs:
           nim-version: "2.4.0"
           parent-nim-install-directory: ${{ runner.temp }}
           repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install OpenSSL dev libraries
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+      - name: Verify shard coverage
+        run: python3 scripts/qa/verify_shards.py
       - name: Verify changed domains, consumers and minimal profile
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          NIMAGENT_QA_FULL_CI: ${{ github.event_name == 'push' && '1' || '0' }}
         run: python3 scripts/qa/push_checks.py "$BASE_SHA" HEAD
 
-  test:
+
+  compile:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.pull_request.merged == true
-    # Align with last green (44339900527). runner_id=0 also occurs on ubuntu-latest
-    # after main 1ed44fc — assignment/billing, not the image pin.
+    name: ${{ matrix.kind }} (${{ matrix.index }}/${{ matrix.count }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        nim-version: ["2.4.0"]
-
+        include:
+          - {kind: test, index: 0, count: 4}
+          - {kind: test, index: 1, count: 4}
+          - {kind: test, index: 2, count: 4}
+          - {kind: test, index: 3, count: 4}
+          - {kind: examples, index: 0, count: 2}
+          - {kind: examples, index: 1, count: 2}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -46,19 +61,21 @@ jobs:
       - name: Install OpenSSL dev libraries
         run: sudo apt-get update && sudo apt-get install -y libssl-dev
 
-      - name: Setup Nim ${{ matrix.nim-version }}
+      - name: Setup Nim 2.4.0
         uses: jiro4989/setup-nim-action@v2
         with:
-          nim-version: ${{ matrix.nim-version }}
+          nim-version: "2.4.0"
           parent-nim-install-directory: ${{ runner.temp }}
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Node for independent MCP development tests
+        if: matrix.kind == 'test'
         uses: actions/setup-node@v4
         with:
           node-version: "22.21.1"
 
       - name: Install pinned independent MCP test server outside checkout
+        if: matrix.kind == 'test'
         run: |
           NIMAGENT_MCP_TEST_PREFIX="$RUNNER_TEMP/nimagent-mcp-independent"
           mkdir -p "$NIMAGENT_MCP_TEST_PREFIX"
@@ -66,44 +83,116 @@ jobs:
           npm ci --ignore-scripts --prefix "$NIMAGENT_MCP_TEST_PREFIX"
           printf 'NIMAGENT_MCP_FILESYSTEM_JS=%s\n' "$NIMAGENT_MCP_TEST_PREFIX/node_modules/@modelcontextprotocol/server-filesystem/dist/index.js" >> "$GITHUB_ENV"
 
-      - name: Run test suite
-        run: nimble test
+      - name: Verify shard coverage for full qualification
+        if: matrix.kind == 'test' && matrix.index == 0
+        run: python3 scripts/qa/verify_shards.py
 
-      - name: Verify installed SDK and terminal confirmation
-        run: nimble sdk_acceptance
-
-      - name: Verify installed async tool metadata
-        run: nimble sdk_async_acceptance
-
-      - name: Verify documented clone and archive installation
-        run: nimble sdk_installation_acceptance
-
-      - name: Verify installed session budgets and provider transitions
-        run: nimble sdk_convergence_acceptance
-
-      - name: Verify CLI process outcomes and tagged model selection
-        run: nimble sdk_cli_acceptance
-
-      - name: Verify and measure selective profiles
-        run: nimble sdk_profile_acceptance
-
-      - name: Verify installed shared capabilities and specialized imports
-        run: nimble sdk_capabilities_acceptance
-
-      - name: Verify installed composable work tools, context and procedures
-        run: nimble wave1_acceptance
-
-      - name: Verify installed memory, MCP and delegation with independent server
-        run: python3 tests/wave2_acceptance.py --interop-server "$NIMAGENT_MCP_FILESYSTEM_JS" --report build/wave2-ci-evidence.json
-
-      - name: Verify installed usage examples and independent campaign guards without inference
-        run: nimble wave3_acceptance
-
-      - name: Compile examples
-        run: nimble examples
+      - name: Run Nimble shard
+        env:
+          NIMAGENT_QA_SHARD_INDEX: ${{ matrix.index }}
+          NIMAGENT_QA_SHARD_COUNT: ${{ matrix.count }}
+          QA_TASK: ${{ matrix.kind }}
+        run: nimble "$QA_TASK"
 
       - name: Compile native example (minimal profile)
+        if: matrix.kind == 'examples' && matrix.index == 0
         run: |
           mkdir -p build/profiles
           nim c -d:release -d:ssl -d:nimagentMinimal --path:src \
             -o:build/profiles/example-minimal examples/example_compiled_binary.nim
+
+  acceptance:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.pull_request.merged == true
+    name: acceptance (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [sdk, installation, convergence-cli, profiles, work-context, memory-mcp, usage]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+
+      - name: Install OpenSSL dev libraries
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+
+      - name: Setup Nim 2.4.0
+        uses: jiro4989/setup-nim-action@v2
+        with:
+          nim-version: "2.4.0"
+          parent-nim-install-directory: ${{ runner.temp }}
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node for independent MCP development tests
+        if: matrix.group == 'memory-mcp'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.21.1"
+
+      - name: Install pinned independent MCP test server outside checkout
+        if: matrix.group == 'memory-mcp'
+        run: |
+          NIMAGENT_MCP_TEST_PREFIX="$RUNNER_TEMP/nimagent-mcp-independent"
+          mkdir -p "$NIMAGENT_MCP_TEST_PREFIX"
+          cp tests/fixtures/mcp/independent/package.json tests/fixtures/mcp/independent/package-lock.json "$NIMAGENT_MCP_TEST_PREFIX/"
+          npm ci --ignore-scripts --prefix "$NIMAGENT_MCP_TEST_PREFIX"
+          printf 'NIMAGENT_MCP_FILESYSTEM_JS=%s\n' "$NIMAGENT_MCP_TEST_PREFIX/node_modules/@modelcontextprotocol/server-filesystem/dist/index.js" >> "$GITHUB_ENV"
+
+      - name: Verify installed SDK and terminal confirmation
+        if: matrix.group == 'sdk'
+        run: nimble sdk_acceptance
+
+      - name: Verify installed async tool metadata
+        if: matrix.group == 'sdk'
+        run: nimble sdk_async_acceptance
+
+      - name: Verify documented clone and archive installation
+        if: matrix.group == 'installation'
+        run: nimble sdk_installation_acceptance
+
+      - name: Verify installed session budgets and provider transitions
+        if: matrix.group == 'convergence-cli'
+        run: nimble sdk_convergence_acceptance
+
+      - name: Verify CLI process outcomes and tagged model selection
+        if: matrix.group == 'convergence-cli'
+        run: nimble sdk_cli_acceptance
+
+      - name: Verify and measure selective profiles
+        if: matrix.group == 'profiles'
+        run: nimble sdk_profile_acceptance
+
+      - name: Verify installed shared capabilities and specialized imports
+        if: matrix.group == 'profiles'
+        run: nimble sdk_capabilities_acceptance
+
+      - name: Verify installed composable work tools, context and procedures
+        if: matrix.group == 'work-context'
+        run: nimble wave1_acceptance
+
+      - name: Verify installed memory, MCP and delegation with independent server
+        if: matrix.group == 'memory-mcp'
+        run: python3 tests/wave2_acceptance.py --interop-server "$NIMAGENT_MCP_FILESYSTEM_JS" --report build/wave2-ci-evidence.json
+
+      - name: Verify installed usage examples and independent campaign guards without inference
+        if: matrix.group == 'usage'
+        run: nimble wave3_acceptance
+
+  # Preserve the old status-check name; a skipped/cancelled shard cannot turn it green.
+  test:
+    name: test (2.4.0)
+    if: always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.pull_request.merged == true)
+    needs: [compile, acceptance]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every qualification matrix to succeed
+        env:
+          COMPILE_RESULT: ${{ needs.compile.result }}
+          ACCEPTANCE_RESULT: ${{ needs.acceptance.result }}
+        run: |
+          printf 'compile=%s acceptance=%s\n' "$COMPILE_RESULT" "$ACCEPTANCE_RESULT"
+          test "$COMPILE_RESULT" = success
+          test "$ACCEPTANCE_RESULT" = success
