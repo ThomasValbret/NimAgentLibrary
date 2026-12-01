@@ -95,7 +95,7 @@ campagne ne qualifie pas les transports MCP hors Linux/stdio, l’annulation
 coopérative comme arrêt forcé, ni une garantie monétaire générale.
 
 Les changements de correction/recette sont dans
-[`v3r1_code.patch`](v3r1_code.patch) (19 chemins, SHA-256
+`v3r1_code.patch` (puré ; 19 chemins, SHA-256
 `ed44841729fdb0c8eaf7cfc6544ac062220f18f934610fdb88141204bde1721a`; diff
 sans lignes de contexte vides afin de rester propre sous `git diff --check`;
 sa réapplication a été vérifiée avec `git apply --check --unidiff-zero` sur

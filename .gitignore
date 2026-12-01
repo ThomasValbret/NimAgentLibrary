@@ -39,3 +39,6 @@ Thumbs.db
 
 # Python acceptance recipes
 __pycache__/
+
+# QA patch dumps (keep out of tree / packaging)
+docs/qa/*.patch

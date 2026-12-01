@@ -73,7 +73,7 @@ périmètres sont décrits dans [les règles de coordination](../parallel_develo
 
 ## Diff publié et vérifié
 
-Le [patch des éléments publics](wave1_code.patch) compare la base `bf22665` au code
+Le patch des éléments publics (puré du dépôt) comparait la base `bf22665` au code
 `0536cdf` (les documents de reçu suivants n’en changent pas le contenu). Il couvre
 30 chemins : sources, tests, exemples, Nimble et CI. Empreinte SHA-256 :
 `c3f2f873f190f70aae9a7da437057faeba772bbaf3668760123a69f46cfe48e0`.
@@ -109,7 +109,7 @@ documenté, pas une promesse sur un tokenizer réel.
 
 ## Héritage clôturé et limites
 
-[Le reçu H](heritage_wave1.md) et son [inventaire](heritage_wave1_sources.json)
+[Le reçu H](heritage_wave1.md) (inventaire JSON purgé)
 comptent 154 reçus : 150 sources closes par empreinte (8 intégrées, 68 équivalentes,
 74 écartées avec raison) et quatre origines introuvables sans empreinte de contenu. Comparaison de 6 569 fichiers/liens,
 restauration des bundles et fichiers ; 24 337 fichiers/liens d’archives vérifiés.

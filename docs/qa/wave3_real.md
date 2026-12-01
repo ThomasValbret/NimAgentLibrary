@@ -5,7 +5,7 @@ banc. Le contrôle natif réussit ; les deux réparations A échouent. Le parcou
 aboutit après correction du banc. Une comparaison de lecture révèle un défaut
 SDK d'identité de session, corrigé puis soumis à une nouvelle qualification.
 Les résultats exacts, tentatives et révisions sont dans le
-[relevé machine](wave3_real_evidence.json). La [revue indépendante Q](wave3_verification.md) et son
+relevé machine (JSON purgé). La [revue indépendante Q](wave3_verification.md) et son
 [audit machine](wave3_verification_real.json) vérifient ces résultats. Aucun gain général de raisonnement ou de
 délégation, essai humain ou garantie monétaire n'est déduit de ces cas.
 

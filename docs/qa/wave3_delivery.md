@@ -136,7 +136,7 @@ Les dépendances du serveur externe restent distinctes des dépendances Nim.
 - Q : U a relu les critères, audit, probe portable sans modèle et reçus. U a aussi
   relu les modifications communes de CI/Nimble, les pins et la carte du SDK.
 
-Le [diff de code complet](wave3_code.patch) couvre **30 chemins**, base74c →
+Le diff de code complet (puré du dépôt) couvrait **30 chemins**, base74c →
 code `f282a93f80f791b372dc733495489f8acd9a2bb0`. SHA-256 :
 `69aee848122c27b5441df75d65bd9aa64e4bb41e77843b5f20ebe08e678c2017`.
 [Réapplication vérifiée](wave3_code_restoration.json) dans un Git isolé : les30

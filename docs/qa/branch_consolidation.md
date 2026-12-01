@@ -60,7 +60,7 @@ Inventaire à la base `7cce6db1482e2144884de5ee0ada51821f54dde0`. 37 branches lo
 | wave3/usability | LR | `42285b28a7916a4cd5dc35a810f806bf080d9512` | `74c8336fe` | 11 | — | A. Correctifs équivalents par patch-id, intégration aa2f48d. docs(wave3): close distinct final audit and delivery review | supprimée |
 | wave3/verification | LR | `67dbe0da58b09e85ab14327a65a4547e3451178f` | `74c8336fe` | 8 | — | A. Correctifs équivalents par patch-id, intégration aa2f48d. docs: independently verify all real wave3 attempts and corrected receipts | supprimée |
 
-Les deux têtes d’un même nom sont affichées séparément si elles différaient. Le détail machine associe chaque SHA aux fichiers changés depuis sa base commune, commits propres et worktree initial. Le diff depuis la base commune est vide pour les ancêtres. Le JSON fournit alors la première inclusion sur la ligne principale, la base de comparaison de cette livraison et ses chemins. Pour les divergences, il donne le commit d’intégration comparé. Pour un commit isolé, utiliser `git show --stat <SHA>`. [Inventaire détaillé](branch_inventory.json)
+Les deux têtes d’un même nom sont affichées séparément si elles différaient. Le détail machine associe chaque SHA aux fichiers changés depuis sa base commune, commits propres et worktree initial. Le diff depuis la base commune est vide pour les ancêtres. Le JSON fournit alors la première inclusion sur la ligne principale, la base de comparaison de cette livraison et ses chemins. Pour les divergences, il donne le commit d’intégration comparé. Pour un commit isolé, utiliser `git show --stat <SHA>`. Inventaire détaillé (JSON purgé)
 
 ## Modules et contrôle du candidat intégré
 

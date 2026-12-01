@@ -7,6 +7,10 @@ description   = "A lightweight Nim SDK for building small, inspectable AI agents
 license       = "Proprietary"
 srcDir        = "src"
 
+# Keep non-library trees out of the installed package.
+skipDirs      = @["docs", "tests", "examples", "scripts", "build"]
+skipFiles     = @[".gitignore", "AGENTS.md", "CONTRIBUTING.md", "ROADMAP.md", "CHANGELOG.md"]
+
 # Dependencies (pure stdlib by default; jsony optional via -d:useJsony; useChronos currently excluded)
 requires "nim >= 2.4.0"
 

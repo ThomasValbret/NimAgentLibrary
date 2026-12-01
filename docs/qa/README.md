@@ -15,8 +15,9 @@ Livrables d’audit produit (périmètre client) pour la bibliothèque **NimAgen
 
 Le périmètre historique ci-dessus reste celui de l’audit client. L’état de récupération
 des sources hors main est décrit séparément dans le
-[rapport de récupération, décisions et diff](recovery_20261117.md), avec son
-[inventaire traçable](recovery_sources_20261117.json).
+[rapport de récupération, décisions et diff](recovery_20261117.md).
+Les inventaires JSON volumineux et dumps `*.patch` ont été purgés du dépôt
+(restent hors arbre / archives privées) ; `docs/qa/*.patch` est ignoré.
 Voir la [cartographie des capacités/imports](../sdk_capabilities.md) et les
 [missions parallèles](../parallel_development.md).
 L’état opérationnel partagé est l’[issue #10](https://github.com/ThomasValbret/NimAgentLibrary/issues/10).
@@ -34,7 +35,6 @@ Les preuves historiques de récupération restent séparées de ces nouvelles re
 - [Livraison, revues, garanties et limites](wave2_delivery.md).
 - [Vingt exécutions consommateur installées](wave2_consumer.md) et
   [empreintes/mesures](wave2_consumer_evidence.json).
-- [Diff de code de la vague](wave2_code.patch).
 
 Les décisions de fournisseurs sont des fixtures ; stockage, fichiers, processus
 et reprises sont réellement vérifiés. Les reçus de CI finaux sont tenus dans #10.
