@@ -27,25 +27,25 @@ Delivered:
 
 ## v0.3.0 — Local-first runtime & multi-agent workflows
 
-Delivered in main (release pending):
+Delivered at reference commit
+`2c8972af2daab88616e9e2a824a171e227248229` (merge #62 consolidation). Annotated
+tag `v0.3.0` push remains pending owner validation; install from that SHA, not
+from a moving `main` tip:
 
 - Model Context Protocol (MCP) client/stdio bridge (protocol 2025-06-18) with governed tool contracts.
 - Bounded delegation and scoped subagents with per-dispatch usage attribution.
 - Governed session hooks with durable interruption recovery.
 - JSONL / SQL journals and an OTEL-aligned trace projection; a complete OTLP exporter remains planned.
 - Git-linked session forks, grouped Git tools and a composed interactive terminal host.
+- Post-graft consolidation: `optional_tools` frozen outside the façade; model
+  suitability preflight; discovery architecture reports; offline
+  mission-trace / provider-router examples.
 
 Still planned:
 
 - Optional managed process runner for local `llama-server` / Ollama lifecycles.
 - CLI project scaffolding (`nimagent init`).
 - Durable mission scheduler around goals: wake-after-restart, leases and deadlines.
-
-Post-graft consolidation (in progress on mainline candidates):
-
-- `optional_tools` remains frozen; new integrations via MCP client or external packages.
-- Model suitability preflight, discovery architecture reports, and mission-trace /
-  provider-router offline examples are available as opt-in modules.
 
 This roadmap is refreshed at each release; between releases, the changelog is authoritative.
 

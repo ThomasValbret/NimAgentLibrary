@@ -4,12 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [0.3.0] - 2026-11-30
 
-**Reference commit:** to be set at release time (the release tag of this version records it).
+**Reference commit:** `2c8972af2daab88616e9e2a824a171e227248229` (merge #62 consolidation)
 **Toolchain:** Nim `2.4.0`
 
 This entry consolidates the changes merged to `main` between 2026-11-15 (0.2.1)
-and 2026-11-29, and aligns the package version with the tag and changelog
-(the v0.2.1 tag shipped a package that still declared 0.2.0).
+and 2026-12-01 (post-merge #62 consolidation), and aligns the package version
+with the tag and changelog (the v0.2.1 tag shipped a package that still
+declared 0.2.0). The annotated tag `v0.3.0` is intended on this reference
+commit; push of the tag remains owner-authorized.
 
 ### Added
 
