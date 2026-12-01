@@ -3,8 +3,17 @@
 ## Offline / stdlib only. Does not depend on the assistant daemon. Hosts that
 ## hold a richer mission object can build JSON themselves; this module redacts
 ## free-text and projects a summary document for compare/replay.
+##
+## Canonical operational event schema is `runtime/journal` (+ sinks in
+## `runtime/trace`). Mission-trace documents must embed journal events via
+## `eventToDiagnosticJson` / `journalEventsToDiagnosticArray` — never a
+## divergent event JSON shape.
 
 import std/[json, strutils]
+import ../runtime/journal
+import ../runtime/trace
+
+export journal
 
 proc redactTrace*(content: string): string =
   ## Redacts common secret and sandbox-path leaks. Returns `[REDACTED]` when a
@@ -42,6 +51,41 @@ proc redactTraceNode*(node: JsonNode): JsonNode =
 proc copyIfPresent(dest: JsonNode, src: JsonNode, key: string) =
   if src.hasKey(key) and not dest.hasKey(key):
     dest[key] = copy(src[key])
+
+proc journalEventsToDiagnosticArray*(
+  events: openArray[JournalEvent],
+  mode: DiagnosticExportMode = demMetadata
+): JsonNode =
+  ## Canonical serialization for journal events inside mission documents.
+  result = newJArray()
+  for ev in events:
+    result.add(eventToDiagnosticJson(ev, mode))
+
+proc projectMissionTraceFromJournal*(
+  events: openArray[JournalEvent],
+  missionId = "",
+  sessionId = "",
+  extras: JsonNode = nil,
+  mode: DiagnosticExportMode = demMetadata
+): JsonNode =
+  ## Builds a mission-trace document whose event payload uses the journal
+  ## diagnostic schema (via `runtime/trace` / `eventToDiagnosticJson`).
+  result = newJObject()
+  if extras != nil and extras.kind == JObject:
+    for k, v in extras.pairs:
+      result[k] = copy(v)
+  if missionId.len > 0:
+    result["missionId"] = %missionId
+  var sid = sessionId
+  if sid.len == 0:
+    for ev in events:
+      if ev.sessionId.len > 0:
+        sid = ev.sessionId
+        break
+  if sid.len > 0 and not result.hasKey("sessionId"):
+    result["sessionId"] = %sid
+  result["journalEvents"] = journalEventsToDiagnosticArray(events, mode)
+  result = redactTraceNode(result)
 
 proc projectMissionTraceSummary*(trace: JsonNode): JsonNode =
   ## Flattens nested heritage mission traces into the flat fields used by

@@ -108,8 +108,22 @@ proc extractToolCalls*(text: string): seq[ToolCall] =
   if result.len == 0:
     result = extractJsonBlock(text)
 
+proc looksLikeStructuredToolCallJson*(text: string): bool =
+  ## Transport-shape probe: whole body is a JSON object with `name`+`arguments`.
+  ## Does not execute tools and does not repair malformed JSON. Adaptation /
+  ## normalization own behaviour and argument cleanup — not this probe.
+  let body = text.strip()
+  if body.len == 0 or body[0] != '{':
+    return false
+  try:
+    let obj = parseJson(body)
+    return obj.kind == JObject and obj.hasKey("name") and obj.hasKey("arguments")
+  except CatchableError:
+    return false
+
 proc detectedFormat*(text: string): ToolCallFormat =
   ## Best-effort label for diagnostics; does not execute anything.
   if extractCogitoTags(text).len > 0: return tcfCogitoTags
   if extractJsonBlock(text).len > 0: return tcfJsonBlock
+  if looksLikeStructuredToolCallJson(text): return tcfJsonBlock
   tcfNative
