@@ -154,4 +154,8 @@ Continue with [Getting started](docs/getting_started.md), [tools](docs/tools.md)
 Offline demos: `examples/example_mission_trace.nim`, `examples/example_provider_router.nim`.
 `nimagent/optional_tools` stays frozen outside the façade (MCP client or external packages for new integrations).
 [The CLI and real-model report](docs/qa/sdk_cli_real_delivery.md) records tests,
-measurements, migrations and support limits. Windows, ARM64 and JS remain **not validated**. This revision explicitly excludes the Chronos backend.
+measurements, migrations and support limits. Compile-time platform status (lot L4):
+the façade checks and a portable unit subset run on Windows x64 and macOS in CI
+(`compile-platforms`); full POSIX suites (sudo, web transport, confinement, MCP
+stdio, docworkers) remain Linux-qualified only. JS is still not a CI target;
+Chronos remains excluded. Receipt: [platform_matrix.md](docs/qa/platform_matrix.md).

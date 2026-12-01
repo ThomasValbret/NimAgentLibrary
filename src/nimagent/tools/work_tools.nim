@@ -18,6 +18,7 @@ import ./builtin/workspace_tools
 export project_policy
 export EditStrategy
 export WorkspaceMandate, ApprovedCommandSpec, ApprovedCommandRole
+import ../utils/platform
 
 const
   WorkReadToolName* = "workRead"
@@ -871,7 +872,7 @@ proc newProjectTools*(root: string, session: Session, permissions: set[ProjectPe
                       stateDir = "", limits = defaultWorkToolLimits(),
                       policy = defaultProjectFilePolicy(), confirmations = {pfCreate,pfMove,pfDelete}): seq[Tool] =
   ## Open working tree, exact revision edits, independent host grants. Linux.
-  when not defined(linux): raise newException(ValueError, "Project tools require Linux")
+  when not NimAgentPlatformLinux: raise newException(ValueError, "Project tools require Linux")
   let canonical = requireWorktreeRoot(root)
   bindRoot(canonical, session, limits=limits, stateDir=stateDir, project=true, permissions=permissions, policy=policy, confirmations=confirmations)
 

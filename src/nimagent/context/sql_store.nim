@@ -37,13 +37,14 @@ import ../storage/posix_perms
 import ../memory/session
 import ./evidence
 import ./store_contract
+import ../utils/platform
 
 export store_contract
 
 const
   CtxSqliteLib =
-    when defined(windows): "sqlite3.dll"
-    elif defined(macosx): "libsqlite3.dylib"
+    when NimAgentPlatformWindows: "sqlite3.dll"
+    elif NimAgentPlatformMacOS: "libsqlite3.dylib"
     else: "libsqlite3.so.0"
 
   SQLITE_OK = 0'i32

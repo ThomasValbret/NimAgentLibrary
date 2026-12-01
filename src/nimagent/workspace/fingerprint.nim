@@ -10,7 +10,8 @@
 ##   untracked/ignored entries, symlinks, index drift, and out-of-mandate edits.
 
 import std/[os, strtabs, strutils, monotimes, times, algorithm, sets]
-when defined(posix):
+import ../utils/platform
+when NimAgentPlatformPosix:
   import std/posix
 else:
   import std/[osproc, streams]
@@ -47,10 +48,10 @@ type
 
   WorktreeLockError* = object of CatchableError
 
-when defined(posix):
+when NimAgentPlatformPosix:
   var c_rlimit_core {.importc: "RLIMIT_CORE", header: "<sys/resource.h>".}: cint
 
-when defined(linux):
+when NimAgentPlatformLinux:
   {.emit: """
   #include <sys/syscall.h>
   #include <unistd.h>
@@ -72,7 +73,7 @@ when defined(linux):
 proc elapsedMillis(startMono: MonoTime): int64 =
   inMilliseconds(getMonoTime() - startMono)
 
-when defined(posix):
+when NimAgentPlatformPosix:
   proc resolveExecutablePathPosix(
     executable: string,
     env: StringTableRef,
@@ -141,7 +142,7 @@ proc runSubprocessArgv*(
 
   let effectiveTimeout = if timeoutMs > 0: int64(timeoutMs) else: 30_000'i64
 
-  when defined(posix):
+  when NimAgentPlatformPosix:
     let execRes = resolveExecutablePathPosix(executable, env, usePath)
     if not execRes.ok:
       return SubprocessRunResult(
@@ -258,7 +259,7 @@ proc runSubprocessArgv*(
             if curNoFile.rlim_max > reqSoft:
               curNoFile.rlim_max = reqSoft
             discard setrlimit(RLIMIT_NOFILE, curNoFile)
-        when defined(linux):
+        when NimAgentPlatformLinux:
           if sandbox.maxProcesses > 0:
             var current: RLimit
             if getrlimit(nprocLimit, current) != 0 or getuid() == 0:
@@ -290,7 +291,7 @@ proc runSubprocessArgv*(
       if separateOutput:
         discard posix.close(stderrPipe[0]); discard posix.close(stderrPipe[1])
 
-      when defined(linux):
+      when NimAgentPlatformLinux:
         if sandbox.closeInheritedFds and closeInheritedOnExec() != 0:
           var ec = errno
           discard posix.write(errPipe[1], addr ec, sizeof(ec))
@@ -598,7 +599,7 @@ template withWorktreeExclusiveLock*(lockFilePath: string, body: untyped) =
   ## Acquires a non-blocking exclusive advisory POSIX file lock around critical
   ## worktree operations (patch application and validation test execution).
   createDir(parentDir(lockFilePath))
-  when defined(posix):
+  when NimAgentPlatformPosix:
     let lockFd = posix.open(lockFilePath.cstring, O_CREAT or O_RDWR or O_CLOEXEC, 0o600)
     if lockFd < 0:
       raise newException(WorktreeLockError, "Failed to open worktree lock file: " & lockFilePath)
@@ -932,7 +933,7 @@ proc computeWorktreeSnapshot*(mandate: WorkspaceMandate): WorktreeSnapshot =
       fpBuilder.add("file:" & entry.relPath & ":" & entry.mode & ":MISSING\n")
       continue
 
-    when defined(posix):
+    when NimAgentPlatformPosix:
       var st: Stat
       if lstat(fullPath.cstring, st) == 0:
         if not S_ISREG(st.st_mode):

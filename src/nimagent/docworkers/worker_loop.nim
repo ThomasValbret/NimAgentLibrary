@@ -1,14 +1,15 @@
 ## Shared documentary worker loop: one job at a time, cancel during delay slices.
 import std/[json, os, monotimes, times]
 import ./protocol
-when defined(posix):
+import ../utils/platform
+when NimAgentCapDocworkers:
   import std/posix
 
 type
   DocTransform* = proc(doc: string, maxOutBytes: int): DocJobResult {.nimcall.}
 
 proc setNonBlocking(fd: cint, enabled: bool) =
-  when defined(posix):
+  when NimAgentCapDocworkers:
     let flags = fcntl(fd, F_GETFL, 0)
     if flags < 0: return
     if enabled:
@@ -19,7 +20,7 @@ proc setNonBlocking(fd: cint, enabled: bool) =
 proc readCancelDuringDelay(delayMs: int, activeId: string, limits: DocWorkerLimits): bool =
   ## Returns true when a matching cancel/shutdown arrives before the delay ends.
   if delayMs <= 0: return false
-  when defined(posix):
+  when NimAgentCapDocworkers:
     let fd = cint(stdin.getFileHandle())
     setNonBlocking(fd, true)
     defer: setNonBlocking(fd, false)

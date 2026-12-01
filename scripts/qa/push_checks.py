@@ -2,7 +2,34 @@
 import argparse
 import os
 from pathlib import Path
+import re
 import subprocess
+
+# Platform defines must live only in utils/platform.nim (config.nims is outside src/).
+# Whitelist emptied in lot L4 after migrating historical callers.
+_PLATFORM_DEFINED = re.compile(r"defined\((linux|posix|windows|osx|macosx|js)\)")
+_PLATFORM_DEFINED_ALLOW = {
+    Path("src/nimagent/utils/platform.nim"),
+}
+_PLATFORM_DEFINED_WHITELIST: set[Path] = set()
+
+
+def check_platform_defined_hygiene(root: Path = Path(".")) -> None:
+    """Fail if src/ still scatters OS `defined(...)` outside platform.nim."""
+    offenders: list[str] = []
+    for path in sorted((root / "src").rglob("*.nim")):
+        rel = path.relative_to(root)
+        if rel in _PLATFORM_DEFINED_ALLOW or rel in _PLATFORM_DEFINED_WHITELIST:
+            continue
+        text = path.read_text(encoding="utf-8")
+        for i, line in enumerate(text.splitlines(), 1):
+            if _PLATFORM_DEFINED.search(line):
+                offenders.append(f"{rel}:{i}:{line.strip()}")
+    if offenders:
+        raise SystemExit(
+            "platform defined() hygiene failed; use nimagent/utils/platform "
+            "capabilities instead:\n" + "\n".join(offenders)
+        )
 
 # Representative unit contracts. The merge workflow runs the exhaustive suite.
 UNITS = {
@@ -130,6 +157,7 @@ if __name__ == "__main__":
     parser.add_argument("after")
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
+    check_platform_defined_hygiene()
     Path("build/push").mkdir(parents=True, exist_ok=True)
     paths = changed_paths(args.before, args.after)
     if not args.list:

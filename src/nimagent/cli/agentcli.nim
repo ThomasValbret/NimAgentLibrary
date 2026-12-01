@@ -8,9 +8,10 @@
 
 import ../utils/async_compat
 import ../utils/json_compat
+import ../utils/platform
 import ../providers/base
 import ../messages
-when defined(posix): import ./interrupt
+when NimAgentPlatformPosix: import ./interrupt
 import ../runtime/errors
 import std/rdstdin
 import ./[tool_preview, inbox]
@@ -311,7 +312,7 @@ proc configureFromCli*(agent: Agent, args: seq[string] = commandLineParams(),
 proc interactiveHelp(agent: Agent, canResume = false): string =
   result = "Active: " & (if agent.provider == nil: "offline" else: agent.provider.providerKind()) &
     ":" & agent.config.model & "\n/help, /quit"
-  when defined(posix): result.add("\n/queue  Lines entered during a run start new turns in FIFO order")
+  when NimAgentPlatformPosix: result.add("\n/queue  Lines entered during a run start new turns in FIFO order")
   if canResume: result.add("\n/load ID, /resume ID  Open another saved project session")
   if agent.canConfigure(cfgModel):
     result.add("\n/model MODEL_ID  (use /model -- MODEL_ID for a literal provider prefix)")
@@ -354,7 +355,7 @@ proc configureInteractive(agent: Agent, command, argument: string) =
   agent.applyRuntimeConfig(cfg, channel = cmInteractive)
 
 template guardTerminalInterrupt(agent:Agent, autoRun = false) =
-  when defined(posix):
+  when NimAgentPlatformPosix:
     let handleInterrupt = (agent.allowsTerminalInterrupt() or autoRun) and stdin.isatty()
     let prior = agent.runCancellation
     if handleInterrupt:

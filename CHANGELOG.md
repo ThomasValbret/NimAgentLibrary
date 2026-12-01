@@ -34,6 +34,12 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- **Compile-time platform matrix (lot L4):** `nimagent/utils/platform.nim` as the
+  single OS/capability decision point; callers migrated off scattered
+  `defined(linux|posix|…)`; hygiene grep in `scripts/qa/push_checks.py`; CI job
+  `compile-platforms` (Windows / Ubuntu / macOS façade offline check + portable
+  unit subset). Full POSIX qualification remains Linux-only. Receipt:
+  `docs/qa/platform_matrix.md`.
 - **Message codec contract lock for `protocol` / `parts` / `counterPresence`:**
   canonical JSON vectors under `tests/fixtures/message_codec/`, suite
   `test_message_codec`, contract `docs/contracts/message_codec.md`, divergence

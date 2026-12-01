@@ -4,7 +4,8 @@ import std/[json, os, osproc, streams, strtabs, strutils, tables, monotimes, tim
 import ../tools/registry
 import ../runtime/errors
 import ../utils/process_groups
-when defined(posix):
+import ../utils/platform
+when NimAgentCapMcpStdio:
   import std/posix
 
 export registry.Tool, registry.ToolPermissions, registry.SecurityLevel
@@ -156,7 +157,7 @@ proc failPending(client: McpClient, code, message: string) =
 
 proc close*(client: McpClient): Future[McpCloseResult]
 
-when defined(posix):
+when NimAgentCapMcpStdio:
   proc waitForStop(client: McpClient, pgid: Pid, graceMs: int): Future[bool] {.async.} =
     let start = getMonoTime()
     while true:
@@ -174,7 +175,7 @@ proc closeImpl(client: McpClient): Future[McpCloseResult] {.async.} =
   if client.process == nil:
     result.stopped = true
     return
-  when defined(posix):
+  when NimAgentCapMcpStdio:
     let pgid = Pid(client.processId)
     if not client.inputClosed:
       client.process.inputStream.close()
@@ -235,7 +236,7 @@ proc checkJsonDepth(text: string, maximum: int): bool =
       dec depth
   true
 
-when defined(posix):
+when NimAgentCapMcpStdio:
   proc writeWithoutSigpipe(fd: cint, data: pointer, size: int): tuple[size: int, error: cint] =
     # Block only on this thread and only during write. Do not change global handlers.
     var blocked, previous, pending: Sigset
@@ -268,7 +269,7 @@ proc writeFrame(client: McpClient, message: JsonNode, timeoutMs: int): Future[vo
     raise transportError("closed", "MCP server is not available")
   client.writeBusy = true
   try:
-    when defined(posix):
+    when NimAgentCapMcpStdio:
       var offset = 0
       let fd = cint(client.process.inputHandle())
       while offset < data.len:
@@ -349,7 +350,7 @@ proc handleMessage(client: McpClient, raw: string): Future[void] {.async.} =
     pending.future.complete(message["result"].copy())
 
 proc readerLoop(client: McpClient): Future[void] {.async.} =
-  when defined(posix):
+  when NimAgentCapMcpStdio:
     try:
       while not client.closing and client.process != nil:
         var progressed = false
@@ -435,7 +436,7 @@ proc connectMcpStdio*(executable: string, args: seq[string] = @[],
   validateLimits(limits)
   if executable.len == 0 or '\0' in executable:
     raise newException(ValueError, "MCP executable must be non-empty")
-  when not defined(posix):
+  when not NimAgentCapMcpStdio:
     raise transportError("unsupported_platform", "MCP stdio is qualified on POSIX only")
   else:
     var env = newStringTable(modeCaseSensitive)

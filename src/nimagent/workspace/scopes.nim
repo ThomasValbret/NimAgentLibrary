@@ -9,7 +9,8 @@ import ../storage/backend
 import ../runtime/errors
 import ../utils/provider_send_registry
 import ../tools/registry
-when defined(linux): import std/posix
+import ../utils/platform
+when NimAgentPlatformLinux: import std/posix
 
 type
   ScopeMode* = enum singleRoot, multipleRoots, extensibleRoots, processAccess
@@ -57,7 +58,7 @@ proc operations(node: JsonNode): set[FileOperation] =
   if result == {}: raise newException(ValueError, "Empty operation list")
 
 proc newWorkspaceScopes*(policy: ScopePolicy): WorkspaceScopes =
-  when not defined(linux): raise newException(ValueError, "Scoped file tools require Linux")
+  when not NimAgentPlatformLinux: raise newException(ValueError, "Scoped file tools require Linux")
   if policy.maxBytes <= 0 or (policy.mode == singleRoot and policy.roots.len != 1) or
       (policy.mode == extensibleRoots and policy.eligible == nil) or
       (policy.mode == processAccess and (policy.extensionCeiling == {} or policy.roots.len > 0)):
@@ -163,7 +164,7 @@ proc discoveryGrant(s: WorkspaceScopes, root, rel: string, op: FileOperation): B
     raise newException(ValueError, "Workspace identity changed")
 
 template withDiscoveryPath(s: WorkspaceScopes, base, subpath: string, op: FileOperation, body: untyped) =
-  when defined(linux):
+  when NimAgentPlatformLinux:
     let bound = discoveryGrant(s, base, subpath, op)
     let fd = posix.open(bound.grant.root.cstring, O_RDONLY or O_CLOEXEC)
     if fd < 0: raise newException(ValueError, "Workspace inaccessible")
@@ -288,7 +289,7 @@ proc scopeTools*(s: WorkspaceScopes): seq[Tool] =
         let b = s.choose(path, op)
         let root = b.grant.root
         let rel = if path == root: "" else: relativePath(path, root)
-        when defined(linux):
+        when NimAgentPlatformLinux:
           let fd = posix.open(root.cstring, O_RDONLY or O_CLOEXEC)
           if fd < 0: raise newException(ValueError, "Workspace inaccessible")
           defer: discard close(fd)

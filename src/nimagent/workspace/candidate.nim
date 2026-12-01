@@ -1,6 +1,7 @@
 ## Optional Git candidate workspaces and create-only publication to an authorized ref.
 import std/[algorithm, json, os, sets, strtabs, strutils, tables, tempfiles]
-when defined(posix):
+import ../utils/platform
+when NimAgentPlatformPosix:
   import std/posix
   proc openAt(fd: cint, path: cstring, flags: cint): cint {.importc: "openat", header: "<fcntl.h>".}
   var dirFlag {.importc: "O_DIRECTORY", header: "<fcntl.h>".}: cint
@@ -127,7 +128,7 @@ proc baseTree(c: CandidateWorkspace): Table[string, GitEntry] =
 
 proc readBounded(root, rel: string, maxBytes: int): tuple[data, mode: string] =
   var file: File
-  when defined(posix):
+  when NimAgentPlatformPosix:
     # Resolve each component relative to a directory descriptor and refuse links.
     let flags = O_RDONLY or O_CLOEXEC or noFollow
     var dir = posix.open(root.cstring, flags or dirFlag)

@@ -10,6 +10,7 @@ import ../memory/session
 import ../utils/provider_send_registry
 import ./[symbols, content]
 export ContentSearchLimits
+import ../utils/platform
 
 type
   SearchOutcome* = enum found, noMatchInCoverage, impossible
@@ -210,7 +211,7 @@ proc prepareIndex(idx: DiscoveryIndex, taskId: string, limits: PreparationLimits
   result.elapsedUs = (getMonoTime() - started).inMicroseconds
   idx.last = some(result)
 
-when defined(linux):
+when NimAgentPlatformLinux:
   import std/posix
 
 proc hitJson(hit: DiscoveryReference): JsonNode =
@@ -401,7 +402,7 @@ proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool
   if idx.generation == 0 or (not passages and pattern.len notin 1..256) or '\0' in pattern or
       maxResults notin 1..(if passages: 8192 else: 64) or maxEntries <= 0 or maxMillis <= 0 or maxVerifyBytes < 0 or (maxVerifyBytes == 0 and work == nil): return
   if pathGlob.len > 256 or '\0' in pathGlob or (pathGlob.len > 0 and not searchContent): return
-  when defined(linux):
+  when NimAgentPlatformLinux:
     var compiled {.noinit.}: PosixRegex
     let useEre = mode in {regex, contentRegex}
     if useEre and not compiled.compileEre(pattern): return

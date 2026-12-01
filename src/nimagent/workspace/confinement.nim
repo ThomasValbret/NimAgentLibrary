@@ -1,7 +1,8 @@
 ## Opt-in Linux Docker backend for host-approved argv. The endpoint is local
 ## and images are immutable. This module never pulls one or consults secrets.
 import std/[json, os, strutils, sets, sysrand, base64, unicode]
-when defined(linux):
+import ../utils/platform
+when NimAgentCapConfinedRunner:
   import std/[posix, strtabs, monotimes, times]
   import ./fingerprint
 
@@ -97,7 +98,7 @@ proc resultJson*(r: ConfinedResult): JsonNode =
     "outputB64": encode(r.output), "stderrB64": encode(r.stderr)}
   result["exitCode"] = if r.exitCode < 0: newJNull() else: %r.exitCode
 
-when defined(linux):
+when NimAgentCapConfinedRunner:
   const
     Label = "org.nimagent.confined.operation"
     # Trusted image shell checks kernel state BEFORE any candidate executable.
@@ -268,7 +269,7 @@ proc runConfined*(policy: ConfinedPolicy, argv: openArray[string], stdinData = "
   result.setStage(csRequested)
   try:
     validate(policy, argv, stdinData.len)
-    when defined(linux): execute(policy, argv, stdinData, result)
+    when NimAgentCapConfinedRunner: execute(policy, argv, stdinData, result)
     else: result.setStage(csUnsupported,"Linux Docker with cgroups v2 is required")
   except CatchableError as e:
     result.exitCode = -1

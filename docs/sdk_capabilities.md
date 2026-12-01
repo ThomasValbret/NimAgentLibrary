@@ -231,6 +231,15 @@ leurs SHA, vérifications et limites. Une recette fixture réussie ou un résult
 la délégation en lecture, les plafonds en opérations, la qualification Linux/stdio.
 Ni pilote humain ni qualité générale de raisonnement n’est déduite de ces essais.
 
+## Plateformes (compile-time)
+
+Point unique : `nimagent/utils/platform.nim` (constantes `NimAgentPlatform*` et
+capacités `NimAgentCap*`). Les modules concernés testent ces capacités au lieu de
+`defined(linux|posix|…)` dispersés. CI `compile-platforms` : façade offline +
+sous-ensemble portable sur Ubuntu, Windows et macOS. Les suites POSIX complètes
+(sudo, transport web, confinement, MCP stdio, docworkers) restent qualifiées sur
+Linux seulement. JS hors matrice CI. Détail : [qa/platform_matrix.md](qa/platform_matrix.md).
+
 ## Dépendances réellement observées
 
 Package : **Nim >= 2.4.0, aucune dépendance Nim tierce obligatoire**.
