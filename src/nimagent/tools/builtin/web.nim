@@ -10,7 +10,8 @@ import ../registry
 import ../permissions
 import ./web_address
 import std/[uri, strutils, monotimes, times]
-when defined(linux) and not NimAgentNoNetwork: import ./web_transfer
+import ../../utils/platform
+when NimAgentCapWebTransport: import ./web_transfer
 
 export web_address
 
@@ -131,7 +132,7 @@ proc httpFetchTool*(
     except WebFetchError as e: raise e
     except CatchableError:
       reject("blocked_destination")
-    when defined(linux) and not NimAgentNoNetwork:
+    when NimAgentCapWebTransport:
       let remaining = (deadline - getMonoTime()).inNanoseconds
       if remaining <= 0: reject("timeout")
       let reply = await fetchBounded(url, port, maxBytes, int((remaining + 999_999) div 1_000_000), allowPrivateNetworks,

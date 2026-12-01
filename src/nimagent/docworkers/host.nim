@@ -4,7 +4,8 @@
 import std/[json, os, osproc, strtabs, options, monotimes, times]
 import ./protocol
 import ../utils/process_groups
-when defined(posix):
+import ../utils/platform
+when NimAgentCapDocworkers:
   import std/posix
 
 type
@@ -80,7 +81,7 @@ proc handleStdoutLine(h: DocWorkerHandle, line: string) =
 
 proc pumpOnce(h: DocWorkerHandle) =
   if h.process == nil: return
-  when defined(posix):
+  when NimAgentCapDocworkers:
     for which in 0 .. 1:
       let fd = cint(if which == 0: h.process.outputHandle() else: h.process.errorHandle())
       var buffer: array[1024, char]
@@ -111,7 +112,7 @@ proc writeFrame(h: DocWorkerHandle, frame: string) =
     raise newException(IOError, "Doc worker stdin is closed")
   if frame.len > h.limits.maxMessageBytes:
     raiseProtocol("message_limit", "Outgoing frame exceeds maxMessageBytes")
-  when defined(posix):
+  when NimAgentCapDocworkers:
     let fd = cint(h.process.inputHandle())
     var offset = 0
     let start = getMonoTime()
@@ -135,7 +136,7 @@ proc startDocWorker*(id, executable: string, args: seq[string] = @[],
   if executable.len == 0:
     raise newException(ValueError, "Executable path required")
   validateLimits(limits)
-  when not defined(posix):
+  when not NimAgentCapDocworkers:
     raise newException(IOError, "Doc workers require POSIX stdio")
   else:
     var env = newStringTable(modeCaseSensitive)
@@ -226,7 +227,7 @@ proc awaitStopped*(h: DocWorkerHandle): DocWorkerChildSnapshot =
     return DocWorkerChildSnapshot(id: h.id, role: h.role, control: dwcStoppedConfirmed,
       jobId: h.jobId, result: h.result, diagnostics: h.stderrBuffer,
       exitCode: h.exitCode, pid: h.processId, stopped: true)
-  when defined(posix):
+  when NimAgentCapDocworkers:
     let pgid = Pid(h.processId)
     if not h.inputClosed:
       try: writeFrame(h, encodeShutdown())

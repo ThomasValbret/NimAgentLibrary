@@ -1,6 +1,7 @@
 ## Optional process boundary for non-Nim callers, using the public SDK only.
 import std/[json, os, streams]
 import nimagent/workspace/confinement
+import ../utils/platform
 
 proc allowed(obj: JsonNode, names: openArray[string]) =
   if obj.kind != JObject: raise newException(ValueError,"expected policy object")
@@ -37,7 +38,7 @@ proc parseConfinedPolicy*(data: JsonNode): ConfinedPolicy =
 proc mainConfine*(args: seq[string]): int =
   try:
     if args.len == 2 and args[0] == "--reconcile":
-      when defined(linux):
+      when NimAgentPlatformLinux:
         if reconcileConfined(args[1]): return 0
       return 1
     if args.len < 3 or args[1] != "--" or getFileSize(args[0]) > 65536:

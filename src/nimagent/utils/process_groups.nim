@@ -1,5 +1,6 @@
 ## Shared POSIX process-group liveness; extracted unchanged from Code Zero.
-when defined(posix):
+import ./platform
+when NimAgentCapProcessGroups:
   import std/[posix, os, strutils]
   proc hasLiveProcessInGroup*(pgid: Pid): bool =
     ## Returns true if any non-zombie process still belongs to process group `pgid`.
@@ -7,7 +8,7 @@ when defined(posix):
       return false
     if posix.kill(-pgid, 0) != 0 and errno == ESRCH:
       return false
-    when defined(linux):
+    when NimAgentPlatformLinux:
       if dirExists("/proc"):
         for kind, entryPath in walkDir("/proc", relative = true):
           if kind != pcDir or entryPath.len == 0:

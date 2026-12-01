@@ -2,6 +2,7 @@
 ## Intent priority (heritage `intent_priority`) ranks operator urgency for
 ## interruptible sessions — pure text heuristics, no model calls.
 import std/strutils
+import ../utils/platform
 
 type
   IntentPriority* = enum
@@ -39,7 +40,7 @@ proc intentInterruptsEagerly*(priority: IntentPriority): bool =
   ## Debug/code/memory intents prefer cooperative interrupt polling.
   priority in {ipDebug, ipCode, ipMemory}
 
-when defined(posix):
+when NimAgentPlatformPosix:
   {.emit: """
 #include <signal.h>
 #include <string.h>

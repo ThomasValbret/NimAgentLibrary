@@ -1,6 +1,7 @@
 ## Linux publication primitive for workEdit. The caller owns the workspace
 ## mandate, exclusive lock, patch inspection, intent and final tree verification.
 ## Inputs are the exact preimage and the already validated postimage.
+import ../utils/platform
 type
   NativeEditState* = enum nesRefused, nesIndeterminate, nesApplied
   NativeEditResult* = object
@@ -8,7 +9,7 @@ type
     reason*: string
     bytesRead*, bytesWritten*, writeCalls*: int64
 
-when defined(linux):
+when NimAgentPlatformLinux:
   import std/[posix, os, strutils, sysrand]
 
   var
@@ -211,7 +212,7 @@ when defined(linux):
                    failAfterWrite: failAfterWrite, failAfterRename: failAfterRename))
 
 proc applyNativeEdit*(root, rel, original, proposed: string, maxBytes: int): NativeEditResult =
-  when defined(linux):
+  when NimAgentPlatformLinux:
     replaceFile(root, rel, original, proposed, maxBytes, WriteProbe())
   else:
     NativeEditResult(state: nesRefused, reason: "Native edit requires Linux")

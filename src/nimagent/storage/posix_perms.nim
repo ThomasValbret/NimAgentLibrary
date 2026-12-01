@@ -7,8 +7,9 @@
 
 import std/os
 import ../runtime/errors
+import ../utils/platform
 
-when defined(posix):
+when NimAgentCapFilePerms:
   import std/posix
 
 type
@@ -25,7 +26,7 @@ proc syncDurableFile(f: File, policy: StorageSyncPolicy, pathCtx: string) =
   except CatchableError as e:
     raiseStorageError("Failed to flush durable file '" & pathCtx & "': " & e.msg)
   if policy == sspFsync:
-    when defined(posix):
+    when NimAgentCapFilePerms:
       let rc = posix.fsync(getFileHandle(f))
       if rc != 0:
         raiseStorageError("fsync failed on durable file '" & pathCtx & "' (errno=" & $errno & ")")
@@ -33,7 +34,7 @@ proc syncDurableFile(f: File, policy: StorageSyncPolicy, pathCtx: string) =
 proc syncDurableDirectory(dirPath: string, policy: StorageSyncPolicy) =
   if policy != sspFsync or dirPath.len == 0:
     return
-  when defined(posix):
+  when NimAgentCapFilePerms:
     let fd = posix.open(cstring(dirPath), O_RDONLY)
     if fd >= 0:
       let rc = posix.fsync(fd)
@@ -50,7 +51,7 @@ proc createDurableDir*(path: string) =
   let parent = parentDir(path)
   if parent.len > 0 and not dirExists(parent):
     createDir(parent)
-  when defined(posix):
+  when NimAgentCapFilePerms:
     if not dirExists(path):
       let rc = posix.mkdir(cstring(path), Mode(0o700))
       if rc != 0 and not dirExists(path):
@@ -63,14 +64,14 @@ proc createDurableDir*(path: string) =
 proc tightenDurableFile*(path: string) =
   ## Restring an existing SDK-managed file to 0600 on POSIX. No-op elsewhere
   ## or when the path is missing.
-  when defined(posix):
+  when NimAgentCapFilePerms:
     if fileExists(path):
       discard posix.chmod(cstring(path), Mode(0o600))
 
 proc tightenDurableDir*(path: string) =
   ## Restring an existing SDK-managed directory to 0700 on POSIX. No-op elsewhere
   ## or when the path is missing.
-  when defined(posix):
+  when NimAgentCapFilePerms:
     if dirExists(path):
       discard posix.chmod(cstring(path), Mode(0o700))
 
@@ -83,7 +84,7 @@ proc openDurable*(path: string, append: bool, policy: StorageSyncPolicy): File =
   if parent.len > 0 and not dirExists(parent):
     createDurableDir(parent)
   let existed = fileExists(path)
-  when defined(posix):
+  when NimAgentCapFilePerms:
     var flags = O_WRONLY or O_CREAT
     if append:
       flags = flags or O_APPEND

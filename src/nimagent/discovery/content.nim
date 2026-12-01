@@ -1,6 +1,7 @@
 ## Line matching for scoped UTF-8 file content. POSIX ERE is shared with path discovery.
 import std/[monotimes, strutils]
 import ../context/evidence
+import ../utils/platform
 
 type
   ContentSearchLimits* = object
@@ -16,7 +17,7 @@ type
     lines*: seq[LineMatch]
     truncated*, timedOut*: bool
 
-when defined(linux):
+when NimAgentPlatformLinux:
   type
     PosixRegex* {.importc: "regex_t", header: "<regex.h>", bycopy.} = object
     PosixMatch {.importc: "regmatch_t", header: "<regex.h>", bycopy.} = object

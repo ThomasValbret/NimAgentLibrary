@@ -7,7 +7,8 @@ import ../core/runtime
 import ../messages
 import ../storage/backend
 import ../utils/async_compat
-when defined(linux):
+import ../utils/platform
+when NimAgentPlatformLinux:
   import std/posix
   proc renameat2(oldfd: cint, src: cstring, newfd: cint, dst: cstring, flags: cuint): cint
     {.importc, header:"<stdio.h>".}
@@ -21,7 +22,7 @@ proc branchTip(root, reference: string): string =
 
 proc gitForkControl*(channels: set[ControlMode], branches: seq[string]): ControlDeclaration =
   proc fork(agent: Agent, args: JsonNode, channel: ControlMode): Future[string] {.async.} =
-    when not defined(linux):
+    when not NimAgentPlatformLinux:
       raise newException(ValueError, "Git session forks require Linux")
     else:
       if args.kind != JObject: raise newException(ValueError, "Expected session, turn and optional branch")

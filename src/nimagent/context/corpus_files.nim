@@ -1,11 +1,12 @@
 ## Read text files relative to a host-authorized corpus root. Reads normalize CRLF.
 ## On POSIX each directory component and the opened regular file are checked by descriptor.
 import std/[algorithm, os, strutils]
-when defined(posix):
+import ../utils/platform
+when NimAgentPlatformPosix:
   import std/posix
 import ./store_contract
 
-when defined(posix):
+when NimAgentPlatformPosix:
   var c_AT_FDCWD {.importc: "AT_FDCWD", header: "<fcntl.h>".}: cint
   var c_O_DIRECTORY {.importc: "O_DIRECTORY", header: "<fcntl.h>".}: cint
   var c_O_NOFOLLOW {.importc: "O_NOFOLLOW", header: "<fcntl.h>".}: cint
@@ -131,7 +132,7 @@ proc readAuthorizedCorpusFile*(corpusDir: string, relUri: string): ControlledCor
   let canonRoot = rootRes.canonicalRoot
   let rootPrefix = canonicalRootPrefix(canonRoot)
 
-  when defined(posix):
+  when NimAgentPlatformPosix:
     var stRootLstat: Stat
     if lstat(canonRoot.cstring, stRootLstat) != 0:
       return ControlledCorpusReadResult(

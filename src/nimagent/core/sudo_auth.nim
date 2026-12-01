@@ -1,12 +1,13 @@
 ## A local authentication gate. Neither the password nor sudo's terminal dialogue
 ## goes through a model tool, a pipe owned by the agent, or a diagnostic sink.
-when defined(linux):
+import ../utils/platform
+when NimAgentCapSudoAuth:
   import std/[os, osproc, posix, streams, strtabs]
 
   proc tcgetpgrp(fd: cint): Pid {.importc, header: "<unistd.h>".}
 
 proc authenticateWith(sudo: string): bool =
-  when defined(linux):
+  when NimAgentCapSudoAuth:
     const check = "/usr/bin/true"
     if geteuid() == 0 or not fileExists(sudo) or isatty(STDIN_FILENO) != 1 or
         tcgetpgrp(STDIN_FILENO) != getpgrp(): return false

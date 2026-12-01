@@ -3,6 +3,7 @@
 import std/[os, strutils, unicode]
 import ../runtime/errors
 import ./types
+import ../utils/platform
 
 type
   ProjectEntryInfo* = object
@@ -27,7 +28,7 @@ proc checkProjectPath*(rel: string, allowHidden = false) =
     if part in ["", ".", ".."] or part.toLowerAscii == ".git" or (not allowHidden and part.startsWith(".")):
       refuse("unsafe_path", "Empty, hidden or traversing path component")
 
-when defined(linux):
+when NimAgentPlatformLinux:
   import std/posix
   var dirFlag {.importc: "O_DIRECTORY", header: "<fcntl.h>".}: cint
   var noFollow {.importc: "O_NOFOLLOW", header: "<fcntl.h>".}: cint

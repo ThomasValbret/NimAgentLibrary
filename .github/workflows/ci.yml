@@ -40,6 +40,61 @@ jobs:
           NIMAGENT_QA_FULL_CI: ${{ github.event_name == 'push' && '1' || '0' }}
         run: python3 scripts/qa/push_checks.py "$BASE_SHA" HEAD
 
+  # Compile-time platform matrix: façade offline check + portable unit subset.
+  # Full POSIX qualification (sudo, web transport, confinement, MCP stdio) stays on Linux acceptance.
+  compile-platforms:
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
+    name: compile-platforms (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install OpenSSL (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+
+      - name: Install OpenSSL (macOS)
+        if: runner.os == 'macOS'
+        run: brew install openssl@3
+
+      - name: Install OpenSSL (Windows)
+        if: runner.os == 'Windows'
+        run: choco install openssl --no-progress -y
+
+      - uses: jiro4989/setup-nim-action@v2
+        with:
+          nim-version: "2.4.0"
+          parent-nim-install-directory: ${{ runner.temp }}
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Record runner architecture
+        shell: bash
+        run: |
+          printf 'runner.os=%s\n' "${{ runner.os }}"
+          uname -a || true
+          printf 'NIMAGENT_CI_ARCH=' >> "$GITHUB_ENV"
+          uname -m >> "$GITHUB_ENV" || echo unknown >> "$GITHUB_ENV"
+
+      - name: nim check façade (offline profile)
+        shell: bash
+        run: nim check --path:src -d:nimagentProfile=offline src/nimagent.nim
+
+      - name: Portable unit subset
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/compile-platforms
+          for t in test_messages test_config test_basic_memory test_run_result; do
+            nim c --path:src -d:ssl -o:"build/compile-platforms/$t" -r "tests/$t.nim"
+          done
+          # L2 durable perms suite is Linux-only when present (not yet on this base).
+          if [[ "${{ runner.os }}" == "Linux" && -f tests/test_durable_file_perms.nim ]]; then
+            nim c --path:src -d:ssl -o:build/compile-platforms/test_durable_file_perms -r tests/test_durable_file_perms.nim
+          fi
 
   compile:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.pull_request.merged == true

@@ -9,6 +9,7 @@ import ../storage/backend
 import ../runtime/errors
 
 export SubprocessRunResult, ProcessStream, ProcessOutputObserver
+import ../utils/platform
 
 type
   ShellMode* = enum smArgv, smScript
@@ -49,7 +50,7 @@ proc newShellTool*(root: string, session: Session, policy: ShellPolicy, stop:pro
     raise newException(ValueError,"Invalid shell limits")
   if policy.onOutput != nil and policy.executor != nil:
     raise newException(ValueError,"Live output requires the native executor")
-  when not defined(linux):
+  when not NimAgentPlatformLinux:
     if policy.executor == nil: raise newException(ValueError,"Local shell executor requires Linux")
   let boundRoot = expandFilename(root)
   if not dirExists(boundRoot): raise newException(ValueError,"Missing shell workspace")

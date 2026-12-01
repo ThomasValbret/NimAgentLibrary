@@ -16,9 +16,10 @@ import ./posix_perms
 
 export posix_perms
 
-when defined(posix):
+import ../utils/platform
+when NimAgentPlatformPosix:
   import std/posix
-elif defined(windows):
+elif NimAgentPlatformWindows:
   proc c_commit(fd: cint): cint {.importc: "_commit", header: "<io.h>".}
 
 const
@@ -160,19 +161,19 @@ proc syncOpenFile(f: File, policy: StorageSyncPolicy, pathCtx: string) =
     raiseStorageError("Failed to flush file '" & pathCtx & "': " & e.msg)
 
   if policy == sspFsync:
-    when defined(posix):
+    when NimAgentPlatformPosix:
       let rc = posix.fsync(getFileHandle(f))
       if rc != 0:
         raiseStorageError("fsync failed on '" & pathCtx & "' (errno=" & $errno & ")")
-    elif defined(windows):
-      let rc = c_commit(getFileHandle(f))
+    elif NimAgentPlatformWindows:
+      let rc = c_commit(cint(getFileHandle(f)))
       if rc != 0:
         raiseStorageError("_commit failed on '" & pathCtx & "'")
 
 proc syncDirectory(dirPath: string, policy: StorageSyncPolicy) =
   if policy != sspFsync:
     return
-  when defined(posix):
+  when NimAgentPlatformPosix:
     let fd = posix.open(cstring(dirPath), O_RDONLY)
     if fd >= 0:
       let rc = posix.fsync(fd)
@@ -712,7 +713,7 @@ method fixedSessionId*(b: MemoryStorageBackend): string =
 # 2. Durable File Storage Backend (Single-Writer per Session, Atomic + fsync)
 # =============================================================================
 
-when defined(posix):
+when NimAgentPlatformPosix:
   proc lockGuardFileBlocking(guardPath: string): cint =
     let gfd = posix.open(cstring(guardPath), O_CREAT or O_RDWR, 0o600)
     if gfd < 0:
@@ -760,7 +761,7 @@ proc resolveSessionPhysicalIdentity(
   if physDir.len == 0:
     raiseStorageError("Resolved empty physical session directory for '" & sessDir & "'")
 
-  when defined(posix):
+  when NimAgentPlatformPosix:
     var st: Stat
     if posix.stat(cstring(physDir), st) != 0:
       raiseStorageError(
@@ -771,7 +772,7 @@ proc resolveSessionPhysicalIdentity(
   else:
     var norm = physDir
     normalizePath(norm)
-    when defined(windows) or defined(macosx):
+    when NimAgentPlatformWindows or NimAgentPlatformMacOS:
       norm = norm.toLowerAscii()
     return (physicalSessionDir: physDir, lockIdentity: "path:" & norm)
 
@@ -794,7 +795,7 @@ proc acquireSingleWriterLock(
           "' (identity '" & lockIdentity & "')"
         )
 
-      when defined(posix):
+      when NimAgentPlatformPosix:
         let guardPath = parentDir(lockPath) / ".writer.guard"
         let gfd = lockGuardFileBlocking(guardPath)
         if gfd < 0:
@@ -858,7 +859,7 @@ proc releaseSingleWriterLock(
     return
   {.gcsafe.}:
     withLock(gFileBackendLockMutex):
-      when defined(posix):
+      when NimAgentPlatformPosix:
         let guardPath = parentDir(lockPath) / ".writer.guard"
         let gfd = lockGuardFileBlocking(guardPath)
         defer: unlockGuardFile(gfd)

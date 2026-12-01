@@ -2,7 +2,8 @@
 import std/[deques, strutils, json]
 import ../utils/async_compat
 import ../core/runtime
-when defined(posix):
+import ../utils/platform
+when NimAgentPlatformPosix:
   import std/posix
   import posix/termios
 
@@ -14,7 +15,7 @@ proc hasMessage*(q: TerminalInbox): bool = q.lines.len > 0
 proc takeMessage*(q: TerminalInbox): string = q.lines.popFirst()
 
 proc drain(q: TerminalInbox) =
-  when defined(posix):
+  when NimAgentPlatformPosix:
     if not q.active or q.paused: return
     var fd = TPollfd(fd: STDIN_FILENO, events: POLLIN)
     var buf: array[4096, char]
@@ -52,10 +53,10 @@ proc handOff(q: TerminalInbox) =
   q.drain()
   q.paused = true
   # A partial pre-approval line must never answer the approval prompt.
-  when defined(posix): discard tcFlush(STDIN_FILENO, TCIFLUSH)
+  when NimAgentPlatformPosix: discard tcFlush(STDIN_FILENO, TCIFLUSH)
 
 proc withInbox*[T](q: TerminalInbox, a: Agent, start: proc(): Future[T] {.closure.}): Future[T] {.async.} =
-  when defined(posix):
+  when NimAgentPlatformPosix:
     let confirm = a.confirmationHandler
     let approve = a.approvalHandler
     if confirm != nil:

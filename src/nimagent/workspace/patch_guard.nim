@@ -14,7 +14,8 @@
 ##   and profile validation succeed.
 
 import std/[os, strutils, sets, options]
-when defined(posix):
+import ../utils/platform
+when NimAgentPlatformPosix:
   import std/posix
 import ../utils/digest
 import ./types
@@ -420,7 +421,7 @@ proc inspectUnifiedPatch*(
           "Authorized tracked file '" & relPath & "' is missing on disk in worktree.",
           touchedOrdered
         )
-      when defined(posix):
+      when NimAgentPlatformPosix:
         var st: Stat
         if lstat(fullPath.cstring, st) != 0 or not S_ISREG(st.st_mode):
           return verdict(

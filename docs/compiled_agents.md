@@ -83,6 +83,13 @@ HTTPS; the absence of a direct OpenSSL `ldd` dependency does not prove HTTPS is
 self-contained. Python is needed for maintainer recipes, not for the compiled
 SDK or agent. No container/deployment validation is claimed here.
 
-Windows, ARM64, JS and Chronos remain **not validated**. The current Chronos probe
-cannot resolve the optional dependency in the current environment; earlier reports
-also recorded an unrelated effects-checking failure. Neither is a success proof.
+Compile-time coverage (lot L4): CI job `compile-platforms` runs `nim check` of the
+façade under the offline profile and executes a portable unit subset
+(`test_messages`, `test_config`, `test_basic_memory`, `test_run_result`) on
+`ubuntu-latest`, `windows-latest` and `macos-latest`. macOS runners may be ARM64;
+when they are, that arch is covered only for this compile/portable subset, not for
+full POSIX qualification. JS is not a CI target. Full Linux suites (sudo auth, web
+transport, confined runner, MCP stdio, docworkers, process groups) stay
+Linux-qualified. Chronos remains excluded: the current probe cannot resolve the
+optional dependency; earlier reports also recorded an unrelated effects-checking
+failure. Neither is a success proof. See [platform_matrix.md](qa/platform_matrix.md).

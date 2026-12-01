@@ -10,7 +10,8 @@
 ##   and verifies `preSourceFingerprint == postSourceFingerprint`.
 
 import std/[os, strtabs, strutils, json, options]
-when defined(posix):
+import ../utils/platform
+when NimAgentPlatformPosix:
   import std/posix
 import ../storage/backend
 import ../runtime/errors
@@ -80,7 +81,7 @@ proc buildSanitizedTestEnv*(mandate: WorkspaceMandate, cmd: ApprovedCommandSpec)
   createDir(isolatedNimble)
   if not fileExists(isolatedGitCfg):
     writeFile(isolatedGitCfg, "")
-  when defined(posix):
+  when NimAgentPlatformPosix:
     discard posix.chmod(isolatedHome.cstring, Mode(0o700))
     discard posix.chmod(extTmp.cstring, Mode(0o700))
 
