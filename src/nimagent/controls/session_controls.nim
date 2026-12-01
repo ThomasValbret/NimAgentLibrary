@@ -9,6 +9,7 @@ import ../providers/base
 import ../messages
 import ../runtime/session_history
 import ../utils/provider_send_registry
+import ../cli/interrupt
 
 proc sessionControls*(channels: set[ControlMode]): seq[ControlDeclaration] =
   result.add(declareQuery("session-info", "Session, provider, model and POST reservations", channels, proc(
@@ -21,6 +22,18 @@ proc sessionControls*(channels: set[ControlMode]): seq[ControlDeclaration] =
       info["reservedPosts"] = %reg.reservedCount()
       if reg.maxPosts > 0: info["remainingPosts"] = %(reg.maxPosts-reg.reservedCount())
     return $info))
+  result.add(declareControl[string]("intent-priority",
+    "Classify operator intent priority (heritage intent_priority; no model call)",
+    channels,
+    proc(a: Agent, prompt: string, ch: ControlMode): Future[string] {.async.} =
+      discard a
+      discard ch
+      let priority = classifyIntentPriority(prompt)
+      return $(%*{
+        "priority": $priority,
+        "eagerInterrupt": intentInterruptsEagerly(priority)
+      }),
+    defaultArgument = ""))
   result.add(declareQuery("context", "Latest decision and measured inference usage", channels, proc(a: Agent): string =
     var info = %*{"limit": a.config.maxContextTokens, "estimatedPromptTokens": newJNull(), "inputTokens": newJNull(),
         "cachedTokens": newJNull()}

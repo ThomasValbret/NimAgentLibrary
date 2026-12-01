@@ -1,11 +1,11 @@
 ## Opt-in, scoped file and Nim declaration discovery for Linux agents.
 import std/[json, options, strutils]
-import ./discovery/[index, symbols]
+import ./discovery/[index, symbols, arch_report]
 from ./discovery/content import valid
 import ./core/[runtime, task_runtime]
 import ./tools/registry
 import ./runtime/hooks
-export index, symbols
+export index, symbols, arch_report
 
 const DiscoveryToolName* = "searchDiscovery"
 

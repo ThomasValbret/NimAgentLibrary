@@ -4,6 +4,7 @@ import ../core/runtime
 import ../utils/async_compat
 import ../tools/registry
 import ../workspace/[project_files, project_policy]
+import ../discovery/arch_report
 import ./[prepared_sources, selection, evidence, store_contract, task_assembler]
 
 type
@@ -23,6 +24,12 @@ type
     maxSourceBytes*: int = 8192
     maxSources*: int = 16
     initialPaths*: seq[string]
+
+proc architectureGuidanceSource*(report: ArchitectureReport, uri = "architecture-report.md"):
+    tuple[path, content: string] =
+  ## Admits a discovery `ArchitectureReport` as a guidance source document.
+  ## Hosts can seed `PreparedSource` / guidance caches without re-walking disk.
+  (uri, report.markdown)
 
 proc guidanceTargets*(registry: ToolRegistry): seq[GuidanceTarget] =
   ## Snapshot the path declarations of the currently registered tools. Hosts can
