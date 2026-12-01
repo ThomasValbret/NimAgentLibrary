@@ -1,7 +1,7 @@
 # Package
 import std/strutils
 
-version       = "0.3.0"
+version       = "0.4.0"
 author        = "nimagent maintainers"
 description   = "A lightweight Nim SDK for building small, inspectable AI agents that compile to native binaries."
 license       = "Apache-2.0"
