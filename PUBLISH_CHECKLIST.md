@@ -1,24 +1,27 @@
-# NimAgentLibrary — future publication gate (inactive)
+# NimAgentLibrary — publication checklist
 
-**Current decision:** the repository is currently visible publicly, while no
-open-source SDK release, precompiled SDK product or license change has been
-approved. Visibility is not a distribution decision. This gate stays inactive
-until the owner takes an explicit license and publication decision.
-NimRed is the intended separately commercialized product. Neither publication
-nor distribution is authorized by completing this checklist alone.
+**Current decision:** the SDK source tree is licensed under Apache License 2.0
+([LICENSE](LICENSE), [NOTICE](NOTICE), `license = "Apache-2.0"` in
+`nimagent.nimble`). Completing this checklist is still required before a
+package-registry publication, tagged release, or precompiled SDK distribution.
+NimRed remains a separately commercialized product and is not licensed or
+shipped by this checklist alone.
 
-Before any change of repository visibility, package publication, release,
-or licensing model, obtain an explicit decision from the repository owner.
+Before any package publication, annotated release tag, or binary SDK
+distribution, obtain an explicit decision from the repository owner.
 
-## Rights and product separation
+## Rights and notices
 
+- [x] SDK license selected: Apache License 2.0 (lot L1).
+- [x] `LICENSE`, `NOTICE`, and Nimble `license` field agree on Apache-2.0.
 - [ ] Confirm chain of title and permissions for contributions and imported code.
-- [ ] Review all earlier Apache-2.0 distributions and ongoing recipient rights.
-- [ ] Inventory third-party licenses, notices, generated sources and dependencies.
-- [ ] Choose and approve the actual SDK license and distribution scope.
+- [ ] Review earlier Apache-2.0 distributions and the interim private-notice
+      period retained in Git history.
+- [ ] Inventory third-party / system library notices (stdlib Nim; host libcurl
+      and OpenSSL per SECURITY.md) before any binary redistribution.
 - [ ] Keep NimRed-specific commercial material and releases separate.
-- [ ] Decide whether SDK publication would be source-only; no prebuilt SDK
-      binaries are assumed or required.
+- [ ] Decide whether a given release is source-only; no prebuilt SDK binaries
+      are assumed or required by the Apache-2.0 source license alone.
 
 ## Technical release preparation, only after authorization
 
@@ -29,13 +32,10 @@ or licensing model, obtain an explicit decision from the repository owner.
       history and third-party content.
 - [ ] Distribution channels, support policy and versioning have been approved.
 
-### Technical pin recorded for 0.3.0 (does not authorize publication)
+### Technical pin recorded for 0.3.0 (does not authorize a registry release)
 
 Package version `0.3.0` in `nimagent.nimble`, README / Getting started install
 procedure, ROADMAP and CHANGELOG agree on Reference commit
 `2c8972af2daab88616e9e2a824a171e227248229`. Install by cloning that SHA and
 writing `SOURCE_REVISION`; never install from an unpinned `main`. Completing
-this technical pin does not flip the inactive publication gate above.
-
-No publication, license transition, or Git history rewrite is performed by
-this checklist.
+this technical pin does not publish a package-registry release.
