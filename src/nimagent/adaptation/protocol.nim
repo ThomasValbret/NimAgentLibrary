@@ -1,9 +1,12 @@
 ## Offline qualification of one prepared tool exchange. Never executes an action.
+## Call-shaped text detection uses the provider transport probe; this module
+## does not re-parse or repair tool-call envelopes.
 import std/[json, options]
 import ./profiles
 import ../messages
 import ../validation/json_schema
 import ../utils/digest
+import ../providers/tool_call_adapter
 
 type
   ProtocolOutcome* = enum pqUnknown, pqTransportError, pqMissingSchema, pqText,
@@ -42,10 +45,9 @@ proc qualifyToolExchange*(profile: ModelProfile, request, expectedTools: JsonNod
   result.structuredCalls = msg.toolCalls.len
   if msg.toolCalls.len == 0:
     result.outcome = pqText
-    try:
-      let obj = parseJson(msg.content)
-      result.callShapedText = obj.kind == JObject and obj.hasKey("name") and obj.hasKey("arguments")
-    except ValueError: discard
+    # Transport probe only — never dispatch extracted calls from text here.
+    result.callShapedText =
+      looksLikeStructuredToolCallJson(msg.content) or extractToolCalls(msg.content).len > 0
     return
   for call in msg.toolCalls:
     var schema: JsonNode

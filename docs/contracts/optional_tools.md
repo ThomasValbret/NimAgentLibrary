@@ -30,3 +30,9 @@ AutonomyEngine mission stack, Companion/neuroa.
 - Speak: install `espeak` (Linux) or inject a platform runner.
 - Capture: install `arecord`, call `captureAudioTool()` with an output path.
 - Gmail: host implements `GmailBridge`; origine `gmail_bridge.py` is reference only.
+
+## Freeze
+
+Definitive: no new optional tools land in this package. Prefer MCP client
+integrations or an external package; never load this tree from the façade or
+`tools/builtin.nim`.

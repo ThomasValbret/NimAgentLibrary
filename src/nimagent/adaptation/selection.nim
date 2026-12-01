@@ -1,7 +1,8 @@
 ## Pure selection and replay contract; does not import a runtime or a workspace.
 import std/[json, jsonutils, strutils]
 import ./profiles
-export profiles
+import ./suitability
+export profiles, suitability
 
 const AdaptationVersion* = "nimagent/adaptation/2"
 
@@ -41,10 +42,16 @@ proc react*(mode: PolicyMode, observation: ObservationKind, repeated = false,
   of obProgress: arContinue
 
 proc selectBehavior*(policy: AdaptivePolicy, model: ModelProfile, task: TaskProfile,
-                     available: openArray[string], fallback = "standard"): Selection =
+                     available: openArray[string], fallback = "standard",
+                     minContextTokens = 0, unsupervisedJobs = false): Selection =
   ## available is the host/mandate intersection; selection never creates a capability.
+  ## Suitability preflight is fail-fast (0 tokens) before any technique choice.
   result = Selection(version: AdaptationVersion, identityKey: model.identity.identityKey,
     mode: policy.mode, minimalFeedback:policy.minimalFeedback, domain: task.domain, tools: task.relevantTools, requiredAction: task.requiredAction)
+  requireModelSuitability(model, SuitabilityRequirement(
+    requireToolCalling: result.requiredAction.len > 0,
+    minContextTokens: minContextTokens,
+    unsupervisedJobs: unsupervisedJobs))
   if result.requiredAction.len > 0:
     if model.capability("toolCalling", csTested) == "false":
       raise newException(ValueError, "Required tool protocol failed qualification")

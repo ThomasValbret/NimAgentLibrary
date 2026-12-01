@@ -4,7 +4,7 @@
 
 La PR [#32](https://github.com/ThomasValbret/NimAgentLibrary/pull/32) a été fusionnée dans `main` par le commit `876c8bd904aa7205874b615d2bf0d3f8fba6281e`. Ses parents sont `651b5ca` et `25a13e0`. Son arbre est celui du candidat qualifié. Les sept têtes sont ancêtres de cette fusion. GitHub attribue le statut fusionné à #25 et #32. Les PR #26–#31 ont été closes avec un lien vers la convergence après contrôle de chaque tête.
 
-Le champ `integrationUpdate` de [l’inventaire](b2_b3_inventory.json) décrit l’état après fusion. Les autres champs et le dossier de préparation ci-dessous conservent leur date de référence. Le complément de télémétrie porte le choix Q/R sur l’émetteur générique, avec les ACK v2 existants. La [recette NimRed](../../examples/nimred_audit_fixture/RECETTE.md) précise la priorité du fichier et les conditions de reprise. Le [document local V3-R1](v3r1_criteria.md) a été récupéré après lecture et comparaison avec la fixture, le vérificateur, les critères de la vague 3 et la recette mémoire. Aucun essai LLM supplémentaire.
+Le champ `integrationUpdate` de l’inventaire (JSON purgé) décrivait l’état après fusion. Les autres champs et le dossier de préparation ci-dessous conservent leur date de référence. Le complément de télémétrie porte le choix Q/R sur l’émetteur générique, avec les ACK v2 existants. La [recette NimRed](../../examples/nimred_audit_fixture/RECETTE.md) précise la priorité du fichier et les conditions de reprise. Le [document local V3-R1](v3r1_criteria.md) a été récupéré après lecture et comparaison avec la fixture, le vérificateur, les critères de la vague 3 et la recette mémoire. Aucun essai LLM supplémentaire.
 
 ## Préparation historique
 
@@ -28,7 +28,7 @@ Les huit demandes de la revue ciblée sont closes sur la tête B3 ci-dessus. Sur
 
 ## Périmètres Git et fonctionnels
 
-Chaque base du tableau est un ancêtre de la tête correspondante. Les nombres de fichiers sont des différences nettes avec la base de la ligne. Les valeurs intermédiaires et les bases complètes figurent dans [l’inventaire par référence](b2_b3_inventory.json).
+Chaque base du tableau est un ancêtre de la tête correspondante. Les nombres de fichiers sont des différences nettes avec la base de la ligne. Les valeurs intermédiaires et les bases complètes figuraient dans l’inventaire par référence (JSON purgé).
 
 | PR et tête | Base | Commits / fichiers | Apport et preuve disponible |
 | --- | --- | ---: | --- |
@@ -44,7 +44,7 @@ Chaque base du tableau est un ancêtre de la tête correspondante. Les nombres d
 
 ## Branches et worktrees hors pile
 
-L’instantané initial comprend 33 branches distantes et sept PR ouvertes. Les sept sont celles du tableau. #25 et #26 sont prêtes pour revue, #27 à #31 sont en brouillon. La publication ajoute une branche et une PR de préparation. L’inventaire fournit SHA locaux et distants, PR fusionnées ou fermées, écarts d’amont, ancêtres communs, chemins touchés, commits divergents et références de qualification. Une qualification non établie à la tête exacte y reste inconnue. [Inventaire](b2_b3_inventory.json)
+L’instantané initial comprend 33 branches distantes et sept PR ouvertes. Les sept sont celles du tableau. #25 et #26 sont prêtes pour revue, #27 à #31 sont en brouillon. La publication ajoute une branche et une PR de préparation. L’inventaire fournit SHA locaux et distants, PR fusionnées ou fermées, écarts d’amont, ancêtres communs, chemins touchés, commits divergents et références de qualification. Une qualification non établie à la tête exacte y reste inconnue. Inventaire (JSON purgé)
 
 | Groupe | Preuve et disposition |
 | --- | --- |
@@ -66,7 +66,7 @@ Diff exhaustif entre le SDK qualifié et la préparation documentaire :
 | --- | --- |
 | `docs/qa/composition-fidelity-ci.json` | Reçu ajouté par B3 au commit `4ae36d2`. |
 | `docs/composition.md` et `docs/sdk_capabilities.md` | Deux points d’entrée actualisés. |
-| `docs/qa/b2_b3_integration.md` et `docs/qa/b2_b3_inventory.json` | Clôture et inventaire ajoutés par la préparation. |
+| `docs/qa/b2_b3_integration.md` (inventaire JSON purgé) | Clôture et inventaire ajoutés par la préparation. |
 
 La qualification du contenu exécutable est réutilisée. Les contrôles nouveaux portent sur les ancêtres, la liste exacte des différences, les liens, le JSON, les références GitHub et `git diff --check`. Aucune nouvelle exécution de la suite Nim et aucun appel fournisseur réel.
 

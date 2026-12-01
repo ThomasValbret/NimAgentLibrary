@@ -29,6 +29,13 @@ and 2026-11-29, and aligns the package version with the tag and changelog
 
 - **Artifact retention no longer deletes artifacts still referenced by stored records.** Age-, count- and byte-based retention now treat a live record reference as a retention root. Previously the oldest artifact could be pruned while `records.jsonl` still referenced it, and the next backend open failed with `Dangling artifact reference`, leaving the stored session unreadable. Regression test added in `tests/test_storage_and_artifacts.nim`.
 
+### Consolidation (post-graft)
+
+- Purged bulky `docs/qa` patch/inventory dumps; `skipDirs` excludes docs/tests/examples/scripts from the installed package.
+- Mission-trace journal embeds use canonical diagnostic JSON; lab comparison reuses mission-trace compare.
+- Model suitability preflight (`adaptation/suitability`), discovery `arch_report`, and a single M4-style `tests/accept_security_corpus.nim`.
+- `optional_tools` frozen outside the façade; examples `example_mission_trace` and `example_provider_router`.
+
 ## [0.2.1] - 2026-11-15
 
 **Reference commit:** `1b54c63` (from `76be4e0`)  

@@ -1,11 +1,16 @@
 ## Opt-in Git-backed trials. Agent execution, budgets and event storage belong
 ## to the ordinary SDK. Workspaces and durable receipts remain with the host.
+## Mission-document diffs go through `mission_trace/compare` — this module does
+## not own a parallel JSON diff.
 import std/[json, os, strutils, tempfiles, times, monotimes, sets]
 import nimagent
 import ../tools/work_tools
 import ../workspace/candidate
 import ../workspace/fingerprint
 import ../utils/provider_send_registry
+import ../mission_trace/[compare, trace_export]
+
+export compare
 
 type
   ProviderFactory* = proc(): LLMProvider {.closure.}
@@ -214,3 +219,14 @@ proc compare*(comparison: Comparison, strategies: openArray[EditStrategy],
     let trial = comparison.prepareTrial(strategy, parent)
     try: result.add(trial.runTrial(verify, exercise))
     finally: trial.close()
+
+proc compareTrialMissionTraces*(before, after: JsonNode): TraceComparisonReport {.inline.} =
+  ## Lab consumes `mission_trace/compare` primitives (no local JSON diff).
+  compareMissionTracesJson(before, after)
+
+proc trialJournalDiagnostic*(trial: ComparisonTrial,
+    mode: DiagnosticExportMode = demMetadata): JsonNode =
+  ## Projects the trial agent journal with the canonical diagnostic schema.
+  if trial == nil or trial.agent == nil or trial.agent.journal == nil:
+    return newJArray()
+  journalEventsToDiagnosticArray(trial.agent.journal.events, mode)

@@ -7,6 +7,10 @@ description   = "A lightweight Nim SDK for building small, inspectable AI agents
 license       = "Proprietary"
 srcDir        = "src"
 
+# Keep non-library trees out of the installed package.
+skipDirs      = @["docs", "tests", "examples", "scripts", "build"]
+skipFiles     = @[".gitignore", "AGENTS.md", "CONTRIBUTING.md", "ROADMAP.md", "CHANGELOG.md"]
+
 # Dependencies (pure stdlib by default; jsony optional via -d:useJsony; useChronos currently excluded)
 requires "nim >= 2.4.0"
 
@@ -162,6 +166,8 @@ task examples, "Compile all example binaries":
     "example_bounded_delegation",
     "example_docworkers",
     "example_optional_tools",
+    "example_mission_trace",
+    "example_provider_router",
     "example_usage_repair",
     "example_usage_revision",
     "code_zero_cli",

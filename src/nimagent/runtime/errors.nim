@@ -35,6 +35,10 @@ type
   RunCancelledError* = object of CatchableError
   ToolCallBudgetExhaustedError* = object of CatchableError
 
+  ModelSuitabilityError* = object of ValueError
+    ## Fail-fast preflight: model is unfit for the requested behaviour (0 tokens).
+    reason*: string ## Stable machine code (tool_calling, context_window, unsupervised_jobs)
+
   RunCancellation* = ref object
     poll: proc():bool {.closure.}
     requested: bool

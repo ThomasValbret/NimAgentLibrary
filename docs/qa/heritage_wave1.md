@@ -2,7 +2,7 @@
 
 La première vague reprend la récupération livrée par #11 sans relancer son audit.
 Révision de comparaison : `bf22665ece77d7149dbe61df959a6024bf6b26f3`.
-Le [relevé des sources et reçus par empreinte](heritage_wave1_sources.json) complète
+Le relevé des sources et reçus par empreinte (JSON purgé) complète
 le [rapport initial](recovery_20261117.md). L’état partagé des missions reste
 [l’issue #10](https://github.com/ThomasValbret/NimAgentLibrary/issues/10), tenue par
 l’intégrateur.

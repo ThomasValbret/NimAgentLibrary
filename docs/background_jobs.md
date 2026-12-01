@@ -15,3 +15,4 @@ loadBackgroundJobsForSession(store2, "session-1", path)
 ```
 
 See the [contract](contracts/background_jobs.md) and `examples/example_background_jobs.nim`.
+Import: `nimagent/jobs`. Reprise explicite ; annulation demandée ≠ arrêt.

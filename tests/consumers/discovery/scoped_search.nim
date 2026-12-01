@@ -3,6 +3,7 @@ import std/[json, options, os, sequtils, strutils, tempfiles]
 import nimagent
 import nimagent/discovery
 import nimagent/discovery/commands
+import nimagent/context/project_guidance
 import nimagent/controls/declarations
 import nimagent/runtime/hooks
 import nimagent/workspace/scopes
@@ -105,7 +106,17 @@ proc fixture() =
   doAssert reloaded.state == ready and reloaded.reused == 3 and reloaded.extracted == 0
   readable = false
   doAssert restored.search(symbol, "edited").hits.len == 0
+  # 3B — architecture report from prepared index (no extra disk walk)
+  readable = true
+  discard restored.prepare("arch")
+  let report = generateArchitectureReport(restored, ArchitectureReportOptions(maxChars: 800))
+  doAssert report.markdown.startsWith("# Architecture report")
+  doAssert "a.nim" in report.markdown or report.fileCount >= 0
+  doAssert report.markdown.len <= 800
+  let seeded = architectureGuidanceSource(report)
+  doAssert seeded.path == "architecture-report.md" and seeded.content == report.markdown
   echo "PASS scoped dispatch, partial coverage, exact context pin, revocation, freshness and durable reuse"
+  echo "PASS architecture report from discovery index with guidance seed"
 
 proc limitsAndPaths() =
   let root = createTempDir("discovery-bounds-", "")

@@ -3,6 +3,8 @@
 import std/[json, os, asyncdispatch]
 import nimagent
 import nimagent/adaptation/editing
+import nimagent/adaptation/suitability
+import nimagent/runtime/errors
 
 type Scripted = ref object of LLMProvider
   calls: int
@@ -70,5 +72,34 @@ doAssert readFile(source) == "repeated\nchanged\n"
 let exhausted = agent.runSync("Observe again")
 doAssert exhausted.status == rsSuspended and p.calls == 7
 doAssert agent.session.providerSends.reservedCount == 7
+# 3A — suitability preflight (fail-fast, typed error, 0 tokens)
+block suitabilityPreflight:
+  var unfit = profile
+  unfit.facts = @[CapabilityFact(name: "toolCalling", value: "false", source: csDeclared)]
+  var raised = false
+  try:
+    discard selectBehavior(AdaptivePolicy(mode: pmFixed), unfit,
+      TaskProfile(domain: "editing", requiredAction: "workEdit"), ["exact"])
+  except ModelSuitabilityError as e:
+    raised = true
+    doAssert e.reason == "tool_calling"
+  doAssert raised
+  var okProfile = profile
+  okProfile.facts.add CapabilityFact(name: "contextTokens", value: "8192", source: csDeclared)
+  requireModelSuitability(okProfile, SuitabilityRequirement(
+    requireToolCalling: true, minContextTokens: 2048))
+  var tiny = okProfile
+  tiny.facts = @[
+    CapabilityFact(name: "toolCalling", value: "true", source: csDeclared),
+    CapabilityFact(name: "contextTokens", value: "512", source: csDeclared)]
+  raised = false
+  try:
+    requireModelSuitability(tiny, SuitabilityRequirement(minContextTokens: 2048))
+  except ModelSuitabilityError as e:
+    raised = true
+    doAssert e.reason == "context_window"
+  doAssert raised
+  echo "PASS suitability preflight rejects unfit tool-calling and undersized context"
+
 echo "PASS cumulative seven-send budget survived the strategy change"
 echo "PASS ambiguous exact refusal three times, idle reselection, active hashline, independent final bytes"

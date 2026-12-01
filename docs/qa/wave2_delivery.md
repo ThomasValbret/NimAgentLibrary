@@ -161,7 +161,7 @@ le chemin seul, sans la valeur attendue dans ses arguments. La mémoire est corr
 par CAS avec ces octets, le dérivé invalidé et l’indépendant préservé ; l’ancien
 snapshot reste41. La reprise n’exécute à nouveau ni enfant ni effet MCP.
 
-Le [diff de code complet](wave2_code.patch), base10deff20 → code5f4f9ba,
+Le diff de code complet (puré du dépôt), base10deff20 → code5f4f9ba,
 couvre **36 chemins** (sources/tests/exemples/Nimble/CI). SHA-256 :
 `53e287732c8ebd55ff5e59b97f443afdffc4244d4919aa3aa4d87d56c089244a`.
 Appliqué dans une extraction Git isolée de la base, les 36 fichiers ont été comparés
