@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### Security
+
+- **computer_control without shell (L3):** all desktop automation calls go through
+  `runSubprocessArgv` / an injectable argv runner (no `execCmd` / `quoteShell`);
+  `enable_stealth` is `secStandard` with confirmation; adversarial suite
+  `test_adversarial_computer_control` plus CI grep gate. Receipt:
+  `docs/qa/adversarial_computer_control.md`.
+
 ### Legal
 
 - **Apache License 2.0:** tree-wide LICENSE restored to Apache-2.0 with

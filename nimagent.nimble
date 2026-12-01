@@ -52,6 +52,7 @@ task test, "Run all unit and integration tests":
     "test_tool_async_meta",
     "test_tools_integration",
     "test_builtin_tools",
+    "test_adversarial_computer_control",
     "test_work_tools",
     "test_editing_comparison",
     "test_revision_checks",
