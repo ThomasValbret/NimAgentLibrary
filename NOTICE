@@ -1,0 +1,10 @@
+NimAgentLibrary (nimagent)
+Copyright 2026 Quentin Valbret
+
+This product is licensed under the Apache License, Version 2.0.
+See the accompanying LICENSE file.
+
+This repository does not vendor any third-party Nimble package beyond the Nim
+standard library. Optional runtime linkage may use host system libraries named
+in SECURITY.md (notably libcurl and OpenSSL). Those system libraries remain
+under their own licenses and are not redistributed by this source tree.

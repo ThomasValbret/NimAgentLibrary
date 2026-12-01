@@ -5,16 +5,14 @@ New consumers can use the [explicit construction guide](docs/getting_started.md#
 A Nim agent framework and SDK for composing native-capable agents with typed
 tools and inspectable results. Applications choose their own roles, workspace tools, corpus readers and interfaces.
 
-**Private source / interim proprietary policy.** This repository is not an
-open-source SDK release. See [LICENSE](LICENSE) for the current proposed
-rights notice and the limits of changing terms for older Apache-2.0 revisions.
-No precompiled SDK binaries or public source releases are authorized by default.
+**Licence.** Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Git history retains the interim private-source notice period as historical
+record only; current tree terms are Apache-2.0.
 
 Development package **0.3.0**, obtained from identified sources and installed
 locally. Pin the **Reference commit** recorded for 0.3.0 in [CHANGELOG.md](CHANGELOG.md)
 (`2c8972af2daab88616e9e2a824a171e227248229`). Repository access is required;
 installation by name in the public Nimble index has not been established.
-Visibility of this repository is not an open-source publication decision.
 No package-registry release is published by this work.
 
 Choose modules for your own executable. [Composition guide](docs/agent_composition.md)

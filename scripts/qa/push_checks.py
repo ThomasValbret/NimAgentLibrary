@@ -106,6 +106,11 @@ def commands(paths):
               ["-d:release", "-d:ssl", "-d:nimagentMinimal"], run=False)
 
 
+def always_commands():
+    # Lot L1: tree-wide Apache-2.0 gate (independent of changed domains).
+    yield ["python3", "scripts/qa/check_apache_license.py"]
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before")
@@ -113,7 +118,7 @@ if __name__ == "__main__":
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
     Path("build/push").mkdir(parents=True, exist_ok=True)
-    for cmd in commands(changed_paths(args.before, args.after)):
+    for cmd in (*always_commands(), *commands(changed_paths(args.before, args.after))):
         print(" ".join(cmd), flush=True)
         if not args.list:
             subprocess.run(cmd, check=True)
