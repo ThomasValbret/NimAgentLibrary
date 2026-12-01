@@ -33,6 +33,7 @@
 import std/[algorithm, json, options, os, sets, strutils, tables]
 import ../runtime/errors
 import ../storage/backend
+import ../storage/posix_perms
 import ../memory/session
 import ./evidence
 import ./store_contract
@@ -251,6 +252,8 @@ proc newSqliteContextStore*(
     let parent = parentDir(effectiveDbPath)
     if parent.len > 0 and not dirExists(parent):
       createDir(parent)
+    # New SDK-created context DBs get 0600; pre-existing host files stay as-is.
+    ensureSqliteDurableFile(effectiveDbPath)
 
   var db: CtxSqliteDb = nil
   let rc = sqlite3_open(effectiveDbPath.cstring, addr db)

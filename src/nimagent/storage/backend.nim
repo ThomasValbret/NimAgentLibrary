@@ -12,6 +12,9 @@
 import std/[tables, json, os, strutils, times, options, locks, algorithm]
 import ../runtime/errors
 import ../utils/provider_send_registry
+import ./posix_perms
+
+export posix_perms
 
 when defined(posix):
   import std/posix
@@ -22,11 +25,6 @@ const
   CurrentStorageSchemaVersion* = 1
 
 type
-  StorageSyncPolicy* = enum
-    sspNone   ## Rely on OS page cache
-    sspFlush  ## Flush C stdio buffers (`flushFile`)
-    sspFsync  ## Flush stdio buffers + OS storage sync (`fsync` / `_commit`)
-
   CategoryRetention* = object
     maxItems*: int      ## 0 = unlimited
     maxAgeSeconds*: int ## 0 = unlimited
@@ -187,13 +185,17 @@ proc writeFileAtomicSynced(targetPath: string, content: string, policy: StorageS
   let parent = parentDir(targetPath)
   try:
     if parent.len > 0 and not dirExists(parent):
-      createDir(parent)
+      createDurableDir(parent)
   except CatchableError as e:
     raiseStorageError("Cannot create directory '" & parent & "': " & e.msg)
 
   var f: File
-  if not open(f, tmpPath, fmWrite):
-    raiseStorageError("Cannot open temporary file for atomic write: '" & tmpPath & "'")
+  try:
+    f = openDurable(tmpPath, append = false, policy = sspNone)
+  except StorageError:
+    raise
+  except CatchableError as e:
+    raiseStorageError("Cannot open temporary file for atomic write: '" & tmpPath & "': " & e.msg)
   try:
     f.write(content)
     syncOpenFile(f, policy, tmpPath)
@@ -213,6 +215,7 @@ proc writeFileAtomicSynced(targetPath: string, content: string, policy: StorageS
     try: removeFile(tmpPath) except CatchableError: discard
     raiseStorageError("Atomic publish rename failed ('" & tmpPath & "' -> '" & targetPath & "'): " & e.msg)
 
+  tightenDurableFile(targetPath)
   if parent.len > 0:
     syncDirectory(parent, policy)
 
@@ -1009,13 +1012,17 @@ proc newFileStorageBackend*(
 
   let requestedSessDir = baseDir / cleanSession
   try:
-    createDir(requestedSessDir)
-    createDir(requestedSessDir / "artifacts")
+    createDurableDir(requestedSessDir)
+    createDurableDir(requestedSessDir / "artifacts")
   except CatchableError as e:
     raiseStorageError("Cannot initialize storage directories at '" & requestedSessDir & "': " & e.msg)
 
   let (physSessDir, lockIdentity) = resolveSessionPhysicalIdentity(requestedSessDir)
   let artDir = physSessDir / "artifacts"
+  try:
+    createDurableDir(artDir)
+  except CatchableError as e:
+    raiseStorageError("Cannot initialize artifacts directory at '" & artDir & "': " & e.msg)
   let lockPath = physSessDir / "writer.lock"
   let (reclaimedStale, acquiredFd) = acquireSingleWriterLock(
     lockPath = lockPath,
@@ -1049,6 +1056,14 @@ proc newFileStorageBackend*(
   try:
     result.lastRecovery = recoverFromDisk(result)
     result.lastRecovery.recoveredStaleLock = reclaimedStale
+    tightenDurableDir(result.sessionDir)
+    tightenDurableDir(result.artifactsDir)
+    tightenDurableFile(result.recordsPath)
+    tightenDurableFile(result.lockPath)
+    if dirExists(result.artifactsDir):
+      for kind, p in walkDir(result.artifactsDir):
+        if kind == pcFile and (p.endsWith(".blob") or p.endsWith(".meta.json")):
+          tightenDurableFile(p)
   except Exception:
     releaseSingleWriterLock(result.lockPath, result.lockIdentity, result.lockFd, result.ownsLock)
     deinitLock(result.writeLock)
@@ -1087,8 +1102,12 @@ method appendRecord*(
 
   var f: File
   let existed = fileExists(b.recordsPath)
-  if not open(f, b.recordsPath, fmAppend):
-    raiseStorageError("Cannot open '" & b.recordsPath & "' for append")
+  try:
+    f = openDurable(b.recordsPath, append = true, policy = sspNone)
+  except StorageError:
+    raise
+  except CatchableError as e:
+    raiseStorageError("Cannot open '" & b.recordsPath & "' for append: " & e.msg)
   try:
     f.write(line)
     syncOpenFile(f, b.syncPolicy, b.recordsPath)
@@ -1099,6 +1118,7 @@ method appendRecord*(
     f.close()
     raiseStorageError("Failed writing record to '" & b.recordsPath & "': " & e.msg)
   f.close()
+  tightenDurableFile(b.recordsPath)
 
   if not existed:
     syncDirectory(b.sessionDir, b.syncPolicy)

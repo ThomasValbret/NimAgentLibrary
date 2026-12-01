@@ -119,6 +119,11 @@ def assert_no_shell_in_computer_control():
             )
 
 
+def always_commands():
+    # Lot L1: tree-wide Apache-2.0 gate (independent of changed domains).
+    yield ["python3", "scripts/qa/check_apache_license.py"]
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before")
@@ -129,7 +134,7 @@ if __name__ == "__main__":
     paths = changed_paths(args.before, args.after)
     if not args.list:
         assert_no_shell_in_computer_control()
-    for cmd in commands(paths):
+    for cmd in (*always_commands(), *commands(paths)):
         print(" ".join(cmd), flush=True)
         if not args.list:
             subprocess.run(cmd, check=True)

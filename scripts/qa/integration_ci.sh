@@ -47,8 +47,9 @@ step() {
 step isolation bash -ec 'test "$(id -u)" = 65534; test "$(ls /sys/class/net)" = lo; test -z "$(git status --porcelain)"'
 step toolchain bash -ec 'nim --version; nimble --version; cc --version; git --version; python3 --version; nim --version | grep -F "Version 2.4.0 ["'
 step whitespace git diff --check 7a5ae5c635845b37931811fc179fb4ba4f42df7d HEAD
-step legal git diff --exit-code 7a5ae5c635845b37931811fc179fb4ba4f42df7d HEAD -- LICENSE docs/legal
-step metadata grep -Ex 'license[[:space:]]*=[[:space:]]*"Proprietary"' nimagent.nimble
+# Lot L1 replaced the proprietary freeze with the Apache-2.0 gate.
+step legal python3 scripts/qa/check_apache_license.py
+step metadata grep -Ex 'license[[:space:]]*=[[:space:]]*"Apache-2.0"' nimagent.nimble
 printf '[]\n' >"$NIMBLE_DIR/packages_official.json"
 step sqlite python3 -c 'import sqlite3; print(sqlite3.sqlite_version)'
 step exhaustive nimble --useSystemNim --offline -y test
