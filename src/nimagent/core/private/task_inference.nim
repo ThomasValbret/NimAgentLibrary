@@ -16,10 +16,6 @@ proc handleRequestInference*(
   providerResolver: ProviderResolver,
   effectiveFallback: TaskPolicy
 ): Future[Option[TaskRunResult]] {.async.} =
-  template fallbackTriggered(): bool = mut.fallbackTriggered
-  template `fallbackTriggered=`(v: bool) = mut.fallbackTriggered = v
-  template activePolicy(): TaskPolicy = mut.activePolicy
-  template `activePolicy=`(v: TaskPolicy) = mut.activePolicy = v
 
   # A durable reformulation reservation WITHOUT a recorded response consumes the single
   # reformulation right of this decision: the provider may already have received the request,
@@ -149,7 +145,7 @@ proc handleRequestInference*(
           businessStatus: activeState.businessStatus,
           businessDetail: activeState.businessDetail,
           summary: suspReason,
-          fallbackTriggered: fallbackTriggered,
+          fallbackTriggered: mut.fallbackTriggered,
           state: activeState
         ))
 
@@ -182,16 +178,16 @@ proc handleRequestInference*(
       businessDetail: activeState.businessDetail,
       errorKind: ekConfig,
       errorMessage: msg,
-      fallbackTriggered: fallbackTriggered,
+      fallbackTriggered: mut.fallbackTriggered,
       state: activeState
     ))
 
   var activeProv = agent.provider
   if activeProv == nil and providerResolver != nil:
     let req =
-      if activePolicy of LLMProcedurePolicy: LLMProcedurePolicy(activePolicy).capabilityReq
-      elif (activePolicy of HybridFallbackPolicy) and (HybridFallbackPolicy(activePolicy).primary of LLMProcedurePolicy):
-        LLMProcedurePolicy(HybridFallbackPolicy(activePolicy).primary).capabilityReq
+      if mut.activePolicy of LLMProcedurePolicy: LLMProcedurePolicy(mut.activePolicy).capabilityReq
+      elif (mut.activePolicy of HybridFallbackPolicy) and (HybridFallbackPolicy(mut.activePolicy).primary of LLMProcedurePolicy):
+        LLMProcedurePolicy(HybridFallbackPolicy(mut.activePolicy).primary).capabilityReq
       else:
         CapabilityRequirement(needsTools: true)
     let resolved = providerResolver.selectProvider(req)
@@ -284,7 +280,7 @@ proc handleRequestInference*(
         summary: susp.reason,
         errorKind: ekConfig,
         errorMessage: assembledOutcome.failureReason,
-        fallbackTriggered: fallbackTriggered,
+        fallbackTriggered: mut.fallbackTriggered,
         state: activeState
       ))
 
@@ -443,13 +439,13 @@ proc handleRequestInference*(
     # 2. Switch to deterministic fallback ONLY on identified provider unavailability!
     #    Verified steps, observations, and consumed budget remain 100% intact.
     if unavailable and effectiveFallback != nil:
-      fallbackTriggered = true
-      if activePolicy of HybridFallbackPolicy:
-        let hp = HybridFallbackPolicy(activePolicy)
+      mut.fallbackTriggered = true
+      if mut.activePolicy of HybridFallbackPolicy:
+        let hp = HybridFallbackPolicy(mut.activePolicy)
         hp.switchedToFallback = true
         hp.fallbackReason = e.msg
       else:
-        activePolicy = effectiveFallback
+        mut.activePolicy = effectiveFallback
 
       activeState.policyId = effectiveFallback.id
       activeState.activeSource = effectiveFallback.source
@@ -493,7 +489,7 @@ proc handleRequestInference*(
         summary: susp.reason,
         errorKind: ekProviderUnavailable,
         errorMessage: e.msg,
-        fallbackTriggered: fallbackTriggered,
+        fallbackTriggered: mut.fallbackTriggered,
         state: activeState
       ))
 
@@ -509,7 +505,7 @@ proc handleRequestInference*(
       businessDetail: activeState.businessDetail,
       errorKind: ekLLM,
       errorMessage: e.msg,
-      fallbackTriggered: fallbackTriggered,
+      fallbackTriggered: mut.fallbackTriggered,
       state: activeState
     ))
 
@@ -806,7 +802,7 @@ proc handleRequestInference*(
           businessStatus: activeState.businessStatus,
           businessDetail: activeState.businessDetail,
           summary: suspReason,
-          fallbackTriggered: fallbackTriggered,
+          fallbackTriggered: mut.fallbackTriggered,
           state: activeState
         ))
       else:
@@ -952,7 +948,7 @@ proc handleRequestInference*(
             businessDetail: activeState.businessDetail,
             errorKind: ekSecurity,
             errorMessage: denyMsg,
-            fallbackTriggered: fallbackTriggered,
+            fallbackTriggered: mut.fallbackTriggered,
             state: activeState
           ))
       let execRes = await executeValidatedToolDecision(
@@ -966,7 +962,7 @@ proc handleRequestInference*(
       syncTaskStateToSession(agent, activeState)
       if not execRes.ok:
         if execRes.state == asStartedIndeterminate:
-          return some(unknownToolTaskResult(agent, activeState, runId, execRes.errMsg, fallbackTriggered))
+          return some(unknownToolTaskResult(agent, activeState, runId, execRes.errMsg, mut.fallbackTriggered))
         var mandateExpiredDenied = false
         if activeState.stepAttempts.len > 0:
           let lastAtt = activeState.stepAttempts[^1]
@@ -988,7 +984,7 @@ proc handleRequestInference*(
           businessDetail: activeState.businessDetail,
           errorKind: execRes.errKind,
           errorMessage: execRes.errMsg,
-          fallbackTriggered: fallbackTriggered,
+          fallbackTriggered: mut.fallbackTriggered,
           state: activeState
         ))
     elif parsedDecision.kind == pdkVerifyResult:
@@ -1005,7 +1001,7 @@ proc handleRequestInference*(
           businessDetail: activeState.businessDetail,
           errorKind: ekConfig,
           errorMessage: msg,
-          fallbackTriggered: fallbackTriggered,
+          fallbackTriggered: mut.fallbackTriggered,
           state: activeState
         ))
       let vStep = vStepOpt.get()
@@ -1022,7 +1018,7 @@ proc handleRequestInference*(
           businessDetail: activeState.businessDetail,
           errorKind: ekValidation,
           errorMessage: msg,
-          fallbackTriggered: fallbackTriggered,
+          fallbackTriggered: mut.fallbackTriggered,
           state: activeState
         ))
       let vLastAtt = vView.latestUnverifiedAttempt(vStep.name)
@@ -1048,7 +1044,7 @@ proc handleRequestInference*(
           businessDetail: activeState.businessDetail,
           summary: susp.reason,
           primaryArtifactRef: susp.inputRef,
-          fallbackTriggered: fallbackTriggered,
+          fallbackTriggered: mut.fallbackTriggered,
           state: activeState
         ))
       if not vOutcome.passed:
@@ -1062,7 +1058,7 @@ proc handleRequestInference*(
           businessDetail: activeState.businessDetail,
           errorKind: ekValidation,
           errorMessage: vOutcome.detail,
-          fallbackTriggered: fallbackTriggered,
+          fallbackTriggered: mut.fallbackTriggered,
           state: activeState
         ))
       markStepVerifiedInState(activeState, vStep.name)
@@ -1080,7 +1076,7 @@ proc handleRequestInference*(
         businessStatus: activeState.businessStatus,
         businessDetail: activeState.businessDetail,
         summary: parsedDecision.suspension.reason,
-        fallbackTriggered: fallbackTriggered,
+        fallbackTriggered: mut.fallbackTriggered,
         state: activeState
       ))
     elif parsedDecision.kind == pdkFail:
@@ -1096,7 +1092,7 @@ proc handleRequestInference*(
         businessDetail: activeState.businessDetail,
         errorKind: parsedDecision.failErrorKind,
         errorMessage: parsedDecision.failReason,
-        fallbackTriggered: fallbackTriggered,
+        fallbackTriggered: mut.fallbackTriggered,
         state: activeState
       ))
 
