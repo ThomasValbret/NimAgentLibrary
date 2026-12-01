@@ -19,6 +19,7 @@
 import std/[json, os, strutils]
 import ./errors
 import ./journal
+import ../storage/posix_perms
 
 export journal
 
@@ -238,6 +239,8 @@ proc newSqliteJournalSink*(
     let parent = parentDir(dbPath)
     if parent.len > 0 and not dirExists(parent):
       createDir(parent)
+    # New SDK-created journal DBs get 0600; pre-existing host files stay as-is.
+    ensureSqliteDurableFile(dbPath)
 
   var db: SqliteDb = nil
   let rc = sqlite3_open(dbPath.cstring, addr db)

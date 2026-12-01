@@ -13,6 +13,17 @@ All notable changes to this project will be documented in this file.
   release tag in this change. Receipt: `docs/qa/licensing_apache.md`.
   CI gate: `scripts/qa/check_apache_license.py`.
 
+### Changed
+
+- **Durable file permissions (POSIX):** SDK-managed session stores, artifacts,
+  conversation exports (`MemoryHistory.saveToDisk`), and usage-cost queue
+  directories/files are created 0700/0600 via `storage/posix_perms.nim`. Opening
+  an existing `FileStorageBackend` also restrings managed paths to those modes
+  (behaviour change vs umask-default 0755/0644). Newly created SQLite journal /
+  context DB files get 0600; pre-existing host DB files are left untouched.
+  Receipt: `docs/qa/durable_file_perms.md`. Linux suite
+  `tests/test_durable_file_perms.nim`.
+
 ### Added
 
 - **Message codec contract lock for `protocol` / `parts` / `counterPresence`:**

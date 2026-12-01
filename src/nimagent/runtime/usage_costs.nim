@@ -17,6 +17,7 @@
 import std/[os, json, strutils, times, random, sets, options]
 
 import ../messages
+import ../storage/posix_perms
 
 const
   UsageCostsSchemaVersion* = "2"
@@ -640,11 +641,16 @@ proc batchFromJson*(node: JsonNode, qaProjection = qpExcludeSources): UsageCostB
   )
 
 proc ensureQueueLayout*(queueDir: string) =
-  createDir(queueDir)
-  createDir(queueDir / "attempts")
-  createDir(queueDir / "batches")
-  createDir(queueDir / "pending")
-  createDir(queueDir / "acked")
+  createDurableDir(queueDir)
+  createDurableDir(queueDir / "attempts")
+  createDurableDir(queueDir / "batches")
+  createDurableDir(queueDir / "pending")
+  createDurableDir(queueDir / "acked")
+  tightenDurableDir(queueDir)
+  tightenDurableDir(queueDir / "attempts")
+  tightenDurableDir(queueDir / "batches")
+  tightenDurableDir(queueDir / "pending")
+  tightenDurableDir(queueDir / "acked")
 
 proc queueEndpointPath*(queueDir: string): string =
   queueDir / "endpoint.txt"
@@ -654,7 +660,7 @@ proc rememberQueueEndpoint*(queueDir, endpoint: string) =
   if url.len == 0:
     return
   ensureQueueLayout(queueDir)
-  writeFile(queueEndpointPath(queueDir), url)
+  writeDurableFile(queueEndpointPath(queueDir), url, sspNone)
 
 proc loadQueueEndpoint*(queueDir: string): string =
   let path = queueEndpointPath(queueDir)
@@ -682,7 +688,7 @@ proc ackedBatchPath*(queueDir, batchId: string): string =
 
 proc writePendingDiagnostic*(queueDir, batchId, diagnostic: string) =
   ensureQueueLayout(queueDir)
-  writeFile(pendingDiagPath(queueDir, batchId), diagnostic.strip() & "\n")
+  writeDurableFile(pendingDiagPath(queueDir, batchId), diagnostic.strip() & "\n", sspNone)
 
 proc clearPendingDiagnostic*(queueDir, batchId: string) =
   let path = pendingDiagPath(queueDir, batchId)
@@ -691,7 +697,7 @@ proc clearPendingDiagnostic*(queueDir, batchId: string) =
 
 proc persistAttempt*(queueDir: string, ev: UsageCostAttemptEvent) =
   ensureQueueLayout(queueDir)
-  writeFile(attemptPath(queueDir, ev.attemptId), pretty(attemptToJson(ev)))
+  writeDurableFile(attemptPath(queueDir, ev.attemptId), pretty(attemptToJson(ev)), sspNone)
 
 proc persistBatch*(queueDir: string, batch: UsageCostBatch) =
   ensureQueueLayout(queueDir)
@@ -700,18 +706,18 @@ proc persistBatch*(queueDir: string, batch: UsageCostBatch) =
   local["local_qa_projection"] = %($batch.projection)
   local["batch_id"] = %key
   let payload = pretty(local)
-  writeFile(batchPath(queueDir, key), payload)
-  writeFile(pendingBatchPath(queueDir, key), payload)
+  writeDurableFile(batchPath(queueDir, key), payload, sspNone)
+  writeDurableFile(pendingBatchPath(queueDir, key), payload, sspNone)
 
 proc markBatchAcked*(queueDir, batchId: string) =
   ensureQueueLayout(queueDir)
   let src = pendingBatchPath(queueDir, batchId)
   let dst = ackedBatchPath(queueDir, batchId)
   if fileExists(src):
-    writeFile(dst, readFile(src))
+    writeDurableFile(dst, readFile(src), sspNone)
     removeFile(src)
   elif fileExists(batchPath(queueDir, batchId)):
-    writeFile(dst, readFile(batchPath(queueDir, batchId)))
+    writeDurableFile(dst, readFile(batchPath(queueDir, batchId)), sspNone)
   clearPendingDiagnostic(queueDir, batchId)
 
 proc expectedAttemptIds*(batch: UsageCostBatch): seq[string] =
