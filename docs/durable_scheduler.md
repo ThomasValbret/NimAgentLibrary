@@ -1,0 +1,53 @@
+# Ordonnanceur durable (0.4.0)
+
+Module opt-in : réveil d’objectifs persistants sous bails POSIX, sans boucle
+résidente et sans second journal.
+
+```nim
+import nimagent
+import nimagent/scheduler
+
+let store = newFileStorageBackend(root / "store", "demo", syncPolicy = sspFsync)
+let agent = newAgent(offline = true, tools = [writeTool], storage = store)
+let goal = agent.startGoal("Persister un reçu")
+let entry = agent.defineSchedule(goal.id, ScheduleDefineOptions(
+  intervalMs: 60_000,
+  nextDueAtMs: nowMs,
+  maxAdvances: 3
+))
+let pass = agent.runScheduledSync(ScheduleRunConfig(
+  advance: ScheduleAdvanceBundle(procedure: myProcedure)
+))
+```
+
+## Rôle
+
+L’hôte (timer systemd, cron, boucle applicative) appelle `runScheduled` /
+`runScheduledSync`. Chaque passe traite les entrées **actives et dues** dans
+l’ordre d’échéance : réconciliation si besoin, acquisition du bail `O_EXCL`,
+un seul `advanceGoal`, transitions (échéance, enveloppe, attainment),
+libération du bail.
+
+Les jobs (`nimagent/jobs`) restent un module distinct.
+
+## Bails et reprise
+
+Les fichiers de bail vivent sous `<sessionDir>/scheduler/leases/` (0600/0700).
+Un bail expiré est constaté (`staleLease`) ; l’avance attend une relance hôte
+(`resumeSchedule` + `acknowledgeStaleLease`). Deux superviseurs : un seul
+gagne l’`O_EXCL`.
+
+## Enveloppe de mission
+
+`maxInferences` / `maxProviderPosts` bornent la mission **par-dessus** les
+plafonds de session. Épuisement → `seSuspended` / `budget_exhausted` jusqu’à
+relance hôte.
+
+## Interdits
+
+Pas d’activation autonome de `goSystemProposed`, pas d’octroi d’outil, pas de
+sous-agents, pas de boucle résidente, pas de second journal.
+
+Voir le [contrat](contracts/durable_scheduler.md), l’exemple
+`examples/example_durable_scheduler.nim` et le reçu
+`docs/qa/durable_scheduler.md`.

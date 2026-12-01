@@ -1,0 +1,66 @@
+# Durable scheduler contract — L5 (0.4.0)
+
+Public opt-in: `import nimagent/scheduler`. Never imported by `import nimagent`.
+
+## Purpose
+
+Wake persistent goals on a host-driven cadence. The scheduler calls
+`advanceGoal` only. It does not own a second journal, grant tools, spawn
+sub-agents, or run a resident loop.
+
+Distinct from `nimagent/jobs` (work items). Schedules wake goals; jobs track work.
+
+## Persistence
+
+- Session fact `_nimagent.schedules`, schema version **1**.
+- Unknown schema version → error (no guessing).
+- No new `StoredRecordKind`.
+- Entry fields: id (urandom), goalId, intervalMs, nextDueAtMs, deadlineMs,
+  maxAdvances, mission envelope (`maxInferences` / `maxProviderPosts` + used),
+  state (`seActive` / `seSuspended` / `seDone`), suspensionReason,
+  resumeCondition, lastLease, optional staleLease, timestamps.
+
+## Leases (POSIX, `NimAgentCapSchedulerLeases`)
+
+- Path: `<sessionDir>/scheduler/leases/<scheduleId>.lease`
+- Created with `O_CREAT|O_EXCL`, mode **0600**; directory **0700** (L2 helpers).
+- Content: `{ownerId, epoch, expiresAtMs}`.
+- Acquire only if absent, or expired beyond `LeaseClockSkewMs` (2× heartbeat).
+- Heartbeat: atomic rewrite (tmp + rename + fsync policy of the store).
+- Release at end of step, including failure.
+- Expired lease → copied to entry as `staleLease`; advance blocked until host
+  `resumeSchedule` / `acknowledgeStaleLease`. Otherwise `seSuspended` with
+  `resumeCondition = reconcile_stale_lease`.
+- Two supervisors: one `O_EXCL` winner; loser returns `ssoLeaseLost` with no effect.
+- No effect replay: only `advanceGoal` runs, which reconciles by construction.
+
+Non-POSIX builds compile the module and refuse execution (capacity absent).
+
+## API
+
+- `defineSchedule` — refuses unknown / cancelled goals; refuses
+  `goSystemProposed` without `hostMandate`; refuses duplicate active goalId.
+- `listSchedules` / `getSchedule` / `cancelSchedule` / `resumeSchedule`
+- `runScheduled` / `runScheduledSync` — one pass over due active entries in
+  due order: reconcile gates → acquire lease → `advanceGoal` → transitions →
+  update `nextDueAtMs` → release lease.
+- Injectable `ScheduleClockProc` for deterministic tests.
+
+## Transitions
+
+| Condition | Result |
+|---|---|
+| deadline exceeded | `seDone` / `deadline_exceeded` |
+| maxAdvances reached | `seDone` / `max_advances_reached` |
+| envelope exhausted | `seSuspended` / `budget_exhausted` |
+| goal verified / failed / cancelled | `seDone` |
+| stale lease without host ack | `seSuspended` / `reconcile_stale_lease` |
+| indeterminate goal / journal | `seSuspended` / `reconcile_interrupted_run` |
+
+## Explicit prohibitions
+
+- No autonomous activation of `goSystemProposed`
+- No tool grants outside governed dispatch
+- No resident loop (`runScheduled` returns)
+- No sub-agents
+- No second journal
