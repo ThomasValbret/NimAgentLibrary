@@ -133,6 +133,7 @@ task test, "Run all unit and integration tests":
     if shard.index == 0:
       qaExec "nim c -d:ssl --path:src -o:build/tests/test_project_tools -r tests/test_project_tools.nim"
       qaExec "nim c -d:ssl --path:src -o:build/tests/test_local_authority -r tests/test_local_authority.nim"
+      qaExec "nim c -d:ssl --path:src -o:build/tests/test_durable_file_perms -r tests/test_durable_file_perms.nim"
       qaExec "nim c -d:withCli --path:src -o:build/tests/session_hooks -r tests/consumers/runtime_composition/session_hooks.nim"
       qaExec "nim c --path:src -o:build/tests/metatools_consumer -r tests/consumers/metatools/review_edit.nim"
       qaExec "nim c --path:src -o:build/tests/discovery_consumer -r tests/consumers/discovery/scoped_search.nim"

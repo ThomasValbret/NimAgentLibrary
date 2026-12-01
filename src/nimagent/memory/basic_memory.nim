@@ -9,6 +9,7 @@
 
 import ../messages
 import ./session
+import ../storage/posix_perms
 import std/[strutils, sets, json, os, options]
 
 export session
@@ -195,8 +196,8 @@ proc saveToDisk*(mem: MemoryHistory, filepath: string) =
   }
   let parent = parentDir(filepath)
   if parent.len > 0 and not dirExists(parent):
-    createDir(parent)
-  writeFile(filepath, data.pretty())
+    createDurableDir(parent)
+  writeDurableFile(filepath, data.pretty(), sspNone)
 
 proc loadHistoryFromDisk*(filepath: string): MemoryHistory =
   ## Builds a fresh history from the conversation export. An absent file gives an empty history.
