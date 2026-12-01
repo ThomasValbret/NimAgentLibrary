@@ -39,12 +39,14 @@ the authoritative suite list for the reference commit once pinned.
 
 ## Reference commit
 
-Placeholder on the L6 bump commit. A follow-up pin commit records the merge SHA
-of this lot (or the pin commit itself if docs require the SHA to be present in
-tree) in `CHANGELOG.md`, `README.md`, `docs/getting_started.md`, and this
-receipt.
+Pinned after merge of PR #72:
 
-**Reference commit (after pin):** _pending_
+**Reference commit:** `4088a2566703119edcef134e4a6d2a960e9427cd` (merge #72 L6 finalisation)
+
+Recorded in `CHANGELOG.md`, `README.md`, `docs/getting_started.md`,
+`ROADMAP.md`, and `PUBLISH_CHECKLIST.md`. The pin docs commit lands after this
+SHA on `main`; consumers install from the Reference commit above, not from a
+moving tip.
 
 ## Limits
 

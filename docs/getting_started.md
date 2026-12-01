@@ -231,11 +231,11 @@ maintainer. Installation by name in the public Nimble index is not a verified
 channel.
 
 Set `SDK_REV` to the full 40-character reference commit for the version you
-install. For **0.4.0**, that is the Reference commit in `CHANGELOG.md` (set by
-the L6 pin after merge). Do not treat a moving branch or a package version as a
-source pin. In Bash, set `SDK_REV` to that SHA (for example, run
-`read -r -p 'SDK commit SHA: ' SDK_REV` and paste it), then validate the
-selection:
+install. For **0.4.0**, that is the Reference commit in `CHANGELOG.md`
+(`4088a2566703119edcef134e4a6d2a960e9427cd`). Do not treat a moving branch or a
+package version as a source pin. In Bash, set `SDK_REV` to that SHA (for
+example, run `read -r -p 'SDK commit SHA: ' SDK_REV` and paste it), then
+validate the selection:
 
 <!-- sdk-revision-select -->
 ```bash

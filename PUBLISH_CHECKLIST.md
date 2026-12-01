@@ -40,11 +40,11 @@ procedure, ROADMAP and CHANGELOG agree on Reference commit
 writing `SOURCE_REVISION`; never install from an unpinned `main`. Completing
 this technical pin does not publish a package-registry release.
 
-### Technical pin for 0.4.0 (does not authorize a registry release)
+### Technical pin recorded for 0.4.0 (does not authorize a registry release)
 
-Package version `0.4.0` in `nimagent.nimble`. README / Getting started / ROADMAP
-/ CHANGELOG are aligned by lot L6; the Reference commit SHA is filled by the
-post-merge pin commit. Install by cloning that SHA and writing
-`SOURCE_REVISION`; never install from an unpinned `main`. Annotated tag
-`v0.4.0` push remains owner-authorized. Completing this technical pin does not
-publish a package-registry release.
+Package version `0.4.0` in `nimagent.nimble`, README / Getting started install
+procedure, ROADMAP and CHANGELOG agree on Reference commit
+`4088a2566703119edcef134e4a6d2a960e9427cd` (merge #72 L6 finalisation). Install
+by cloning that SHA and writing `SOURCE_REVISION`; never install from an
+unpinned `main`. Annotated tag `v0.4.0` push remains owner-authorized.
+Completing this technical pin does not publish a package-registry release.

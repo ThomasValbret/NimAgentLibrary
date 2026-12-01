@@ -43,10 +43,10 @@ from a moving `main` tip:
 
 ## v0.4.0 — Licence, durable perms, platform matrix & scheduler
 
-Delivered on `main` after lots L1–L5; package version `0.4.0`. Reference commit
-is pinned in `CHANGELOG.md` after merge of the L6 finalisation lot. Annotated
-tag `v0.4.0` push remains owner-authorized; install from the pinned SHA, not
-from a moving `main` tip:
+Delivered at reference commit
+`4088a2566703119edcef134e4a6d2a960e9427cd` (merge #72 L6 finalisation). Package
+version `0.4.0`. Annotated tag `v0.4.0` push remains owner-authorized; install
+from that SHA, not from a moving `main` tip:
 
 - Apache License 2.0 restored tree-wide (`LICENSE`, `NOTICE`, Nimble `license`).
 - Durable POSIX file permissions 0600/0700 for SDK-managed stores and queues.

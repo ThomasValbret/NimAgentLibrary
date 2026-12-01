@@ -6,13 +6,13 @@ All notable changes to this project will be documented in this file.
 
 ## [0.4.0] - 2026-12-01
 
-**Reference commit:** to be set at release time (follow-up pin after merge of lot L6; the release tag of this version records it when pushed).
+**Reference commit:** `4088a2566703119edcef134e4a6d2a960e9427cd` (merge #72 L6 finalisation)
 **Toolchain:** Nim `2.4.0`
 
 Gel after lots L1–L5 on `main` (Apache-2.0, durable POSIX perms, adversarial
 `computer_control`, compile-time platform matrix, durable scheduler). Annotated
-tag `v0.4.0` is intended on the reference commit once pinned; push of the tag
-remains owner-authorized (Quentin).
+tag `v0.4.0` is intended on this reference commit; push of the tag remains
+owner-authorized (Quentin).
 
 ### Added
 
