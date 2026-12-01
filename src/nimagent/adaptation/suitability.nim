@@ -26,7 +26,9 @@ proc evaluateModelSuitability*(
   result = SuitabilityVerdict(ok: true, reason: "allow", detail: "")
   if req.requireToolCalling or req.unsupervisedJobs:
     let tool = model.capability("toolCalling", csDeclared)
-    if req.requireToolCalling and (tool.len == 0 or tool == "false"):
+    # Undeclared toolCalling stays open for host qualification; only an explicit
+    # negative declaration is a hard preflight refusal (fail-fast, 0 tokens).
+    if req.requireToolCalling and tool == "false":
       return SuitabilityVerdict(ok: false, reason: "tool_calling",
         detail: "Model lacks usable tool-calling capability")
     let tested = model.capability("toolCalling", csTested)
