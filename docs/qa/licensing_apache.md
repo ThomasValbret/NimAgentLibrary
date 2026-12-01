@@ -47,8 +47,8 @@ requête modèle payante.
 
 ## Limites
 
-- Le SHA de fusion L1 dans `docs/legal/private_sdk_licensing_review.md` reste
-  « à renseigner » jusqu'au merge sur `main`.
+- SHA de fusion L1 sur `main`: `59fab3d6391491667c57acc6ac42d7260a4dae78`
+  (renseigné dans `docs/legal/private_sdk_licensing_review.md`).
 - Aucun tag de release dans ce lot.
 - L'historique Git conserve la notice propriétaire intermédiaire; ce n'est plus
   le texte courant de `LICENSE`.
