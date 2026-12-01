@@ -166,6 +166,8 @@ task examples, "Compile all example binaries":
     "example_bounded_delegation",
     "example_docworkers",
     "example_optional_tools",
+    "example_mission_trace",
+    "example_provider_router",
     "example_usage_repair",
     "example_usage_revision",
     "code_zero_cli",

@@ -144,3 +144,13 @@ require `copyWithModel` plus `resolvedModel`. Enforcing a session POST cap requi
 forwarding `GenerationOptions.sendRegistry` in request-options overloads. Unsupported
 classic adapters are refused, rather than pretending to enforce the cap. Locks
 are host application controls, not a sandbox against host code.
+
+## Role router and suitability (opt-in)
+
+`import nimagent/providers/router` exposes `RouterLLMProvider` for explicit
+role selection (`rMain` / `rTool` / `rFallback` / …). Fallback never fires after
+the first stream chunk; both attempts keep separate usage attribution.
+
+Pair with `nimagent/adaptation/suitability` for a fail-fast, zero-token model
+preflight (`toolCalling`, minimum context window, unsupervised jobs) before any
+provider send. See `examples/example_provider_router.nim`.

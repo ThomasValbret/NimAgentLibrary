@@ -29,3 +29,8 @@
 - Compiler avec Nim >= 2.4.0. Réutiliser les suites et recettes installées existantes,
   compléter seulement les preuves nécessaires. Distinguer compilation, test de
   comportement simulé et campagne réelle. La CI décrit les contrôles communs.
+
+- `nimagent/optional_tools` est **gelé** hors façade : ne pas l’importer depuis
+  `src/nimagent.nim` ni `tools/builtin.nim`. Les futures intégrations passent par
+  `nimagent/mcp/client` ou un paquet externe ; voir `docs/optional_tools.md`.
+

@@ -30,3 +30,9 @@ La façade `import nimagent` ne charge pas ces modules.
 supplémentaire : les packs fournissent du texte / des `RoleProfile` à l’hôte.
 
 Voir [le contrat](contracts/optional_tools.md) et `optionalToolGapReasons()`.
+
+## Gel définitif
+
+Ce namespace reste opt-in et hors façade. Aucune nouvelle capacité n’y est
+ajoutée dans le SDK courant. Les intégrations futures passent par
+`nimagent/mcp/client.nim` ou un paquet externe, pas par `tools/builtin.nim`.

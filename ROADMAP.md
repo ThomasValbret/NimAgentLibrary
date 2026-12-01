@@ -41,6 +41,12 @@ Still planned:
 - CLI project scaffolding (`nimagent init`).
 - Durable mission scheduler around goals: wake-after-restart, leases and deadlines.
 
+Post-graft consolidation (in progress on mainline candidates):
+
+- `optional_tools` remains frozen; new integrations via MCP client or external packages.
+- Model suitability preflight, discovery architecture reports, and mission-trace /
+  provider-router offline examples are available as opt-in modules.
+
 This roadmap is refreshed at each release; between releases, the changelog is authoritative.
 
 ## Later
