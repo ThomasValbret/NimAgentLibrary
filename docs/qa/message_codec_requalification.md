@@ -3,7 +3,7 @@
 | Champ | Valeur |
 |---|---|
 | Révision figée de référence | `2c8972af2daab88616e9e2a824a171e227248229` (`v0.3.0`) |
-| Nouvelle révision (livrable) | `82d9c5e9468cf667180d7dcb052e1b014f898880` |
+| Nouvelle révision (livrable) | `56c9aeee31ad4b6403c60c6327f676dd43bd05bd` (lock code `82d9c5e9468cf667180d7dcb052e1b014f898880`) |
 | Décision | **implémenter** (verrouillage additif ; pas de retrait du contrat) |
 | Domaines gelés touchés | aucun |
 | Toolchain | Nim 2.4.0 / Nimble 0.26.2 |
