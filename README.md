@@ -11,7 +11,7 @@ record only; current tree terms are Apache-2.0.
 
 Development package **0.4.0**, obtained from identified sources and installed
 locally. Pin the **Reference commit** recorded for 0.4.0 in [CHANGELOG.md](CHANGELOG.md)
-(filled by the post-merge pin commit for lot L6). Repository access is required;
+(`4088a2566703119edcef134e4a6d2a960e9427cd`). Repository access is required;
 installation by name in the public Nimble index has not been established.
 No package-registry release is published by this work.
 
@@ -27,11 +27,11 @@ libraries and CA certificates, plus `-d:ssl` in your consumer build.
 With Git read access already configured:
 
 Set `SDK_REV` to the full 40-character reference commit for the version you
-install. For **0.4.0**, that is the Reference commit in `CHANGELOG.md` (set by
-the L6 pin after merge). Do not treat a moving branch or a package version as a
-source pin. In Bash, set `SDK_REV` to that SHA (for example, run
-`read -r -p 'SDK commit SHA: ' SDK_REV` and paste it), then validate the
-selection:
+install. For **0.4.0**, that is the Reference commit in `CHANGELOG.md`
+(`4088a2566703119edcef134e4a6d2a960e9427cd`). Do not treat a moving branch or a
+package version as a source pin. In Bash, set `SDK_REV` to that SHA (for
+example, run `read -r -p 'SDK commit SHA: ' SDK_REV` and paste it), then
+validate the selection:
 
 <!-- sdk-revision-select -->
 ```bash
