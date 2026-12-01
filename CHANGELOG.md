@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### Legal
+
+- **Apache License 2.0:** tree-wide LICENSE restored to Apache-2.0 with
+  `Copyright 2026 Quentin Valbret`, `NOTICE` added, Nimble `license` set to
+  `Apache-2.0`, interim private-source README/checklist language removed.
+  Historical interim notice remains in Git history only; no version bump or
+  release tag in this change. Receipt: `docs/qa/licensing_apache.md`.
+  CI gate: `scripts/qa/check_apache_license.py`.
+
 ### Added
 
 - **Message codec contract lock for `protocol` / `parts` / `counterPresence`:**

@@ -1,5 +1,10 @@
 # NimAgentLibrary — licensing status and required clearance
 
+**Statut: clos, remplacé par le passage Apache-2.0 (lot L1, commit de fusion à renseigner).**
+Le dépôt est sous [Apache License 2.0](../../LICENSE). Ce document reste comme
+archive de la revue et de la notice propriétaire intermédiaire; il ne décrit
+plus les termes courants.
+
 Date: 2026-11-21. Draft only. No automatic merge, publication or release.
 
 ## Owner's intended direction
