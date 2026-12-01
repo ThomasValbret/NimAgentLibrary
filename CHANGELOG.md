@@ -4,47 +4,26 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## [0.4.0] - 2026-12-01
+
+**Reference commit:** to be set at release time (follow-up pin after merge of lot L6; the release tag of this version records it when pushed).
+**Toolchain:** Nim `2.4.0`
+
+Gel after lots L1–L5 on `main` (Apache-2.0, durable POSIX perms, adversarial
+`computer_control`, compile-time platform matrix, durable scheduler). Annotated
+tag `v0.4.0` is intended on the reference commit once pinned; push of the tag
+remains owner-authorized (Quentin).
+
 ### Added
 
-- **Durable scheduler (0.4.0 feature, lot L5):** opt-in `import nimagent/scheduler`
-  wakes persistent goals via `advanceGoal` under POSIX `O_EXCL` leases
+- **Durable scheduler (lot L5):** opt-in `import nimagent/scheduler` wakes
+  persistent goals via `advanceGoal` under POSIX `O_EXCL` leases
   (`NimAgentCapSchedulerLeases`), session fact `_nimagent.schedules` schema v1,
   mission envelope, injectable clock, no façade import and no resident loop.
   Guide `docs/durable_scheduler.md`, contract
   `docs/contracts/durable_scheduler.md`, example
   `examples/example_durable_scheduler.nim`, suite
   `tests/test_durable_scheduler.nim`, receipt `docs/qa/durable_scheduler.md`.
-
-### Security
-
-- **computer_control without shell (L3):** all desktop automation calls go through
-  `runSubprocessArgv` / an injectable argv runner (no `execCmd` / `quoteShell`);
-  `enable_stealth` is `secStandard` with confirmation; adversarial suite
-  `test_adversarial_computer_control` plus CI grep gate. Receipt:
-  `docs/qa/adversarial_computer_control.md`.
-
-### Legal
-
-- **Apache License 2.0:** tree-wide LICENSE restored to Apache-2.0 with
-  `Copyright 2026 Quentin Valbret`, `NOTICE` added, Nimble `license` set to
-  `Apache-2.0`, interim private-source README/checklist language removed.
-  Historical interim notice remains in Git history only; no version bump or
-  release tag in this change. Receipt: `docs/qa/licensing_apache.md`.
-  CI gate: `scripts/qa/check_apache_license.py`.
-
-### Changed
-
-- **Durable file permissions (POSIX):** SDK-managed session stores, artifacts,
-  conversation exports (`MemoryHistory.saveToDisk`), and usage-cost queue
-  directories/files are created 0700/0600 via `storage/posix_perms.nim`. Opening
-  an existing `FileStorageBackend` also restrings managed paths to those modes
-  (behaviour change vs umask-default 0755/0644). Newly created SQLite journal /
-  context DB files get 0600; pre-existing host DB files are left untouched.
-  Receipt: `docs/qa/durable_file_perms.md`. Linux suite
-  `tests/test_durable_file_perms.nim`.
-
-### Added
-
 - **Compile-time platform matrix (lot L4):** `nimagent/utils/platform.nim` as the
   single OS/capability decision point; callers migrated off scattered
   `defined(linux|posix|…)`; hygiene grep in `scripts/qa/push_checks.py`; CI job
@@ -57,6 +36,33 @@ All notable changes to this project will be documented in this file.
   registry + CI gate `scripts/qa/domain_divergences.py`. Additive only; pins on
   `2c8972af…` (`v0.3.0`) or earlier are unaffected. Receipt:
   `docs/qa/message_codec_requalification.md`.
+
+### Security
+
+- **computer_control without shell (lot L3):** all desktop automation calls go
+  through `runSubprocessArgv` / an injectable argv runner (no `execCmd` /
+  `quoteShell`); `enable_stealth` is `secStandard` with confirmation; adversarial
+  suite `test_adversarial_computer_control` plus CI grep gate. Receipt:
+  `docs/qa/adversarial_computer_control.md`.
+
+### Legal
+
+- **Apache License 2.0 (lot L1):** tree-wide LICENSE restored to Apache-2.0 with
+  `Copyright 2026 Quentin Valbret`, `NOTICE` added, Nimble `license` set to
+  `Apache-2.0`, interim private-source README/checklist language removed.
+  Historical interim notice remains in Git history only. Receipt:
+  `docs/qa/licensing_apache.md`. CI gate: `scripts/qa/check_apache_license.py`.
+
+### Changed
+
+- **Durable file permissions (POSIX, lot L2):** SDK-managed session stores,
+  artifacts, conversation exports (`MemoryHistory.saveToDisk`), and usage-cost
+  queue directories/files are created 0700/0600 via `storage/posix_perms.nim`.
+  Opening an existing `FileStorageBackend` also restrings managed paths to those
+  modes (behaviour change vs umask-default 0755/0644). Newly created SQLite
+  journal / context DB files get 0600; pre-existing host DB files are left
+  untouched. Receipt: `docs/qa/durable_file_perms.md`. Linux suite
+  `tests/test_durable_file_perms.nim`.
 
 ## [0.3.0] - 2026-11-30
 

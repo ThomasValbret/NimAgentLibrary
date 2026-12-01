@@ -29,7 +29,7 @@ Delivered:
 
 Delivered at reference commit
 `2c8972af2daab88616e9e2a824a171e227248229` (merge #62 consolidation). Annotated
-tag `v0.3.0` push remains pending owner validation; install from that SHA, not
+tag `v0.3.0` was pushed after owner validation; install from that SHA, not
 from a moving `main` tip:
 
 - Model Context Protocol (MCP) client/stdio bridge (protocol 2025-06-18) with governed tool contracts.
@@ -41,11 +41,27 @@ from a moving `main` tip:
   suitability preflight; discovery architecture reports; offline
   mission-trace / provider-router examples.
 
+## v0.4.0 — Licence, durable perms, platform matrix & scheduler
+
+Delivered on `main` after lots L1–L5; package version `0.4.0`. Reference commit
+is pinned in `CHANGELOG.md` after merge of the L6 finalisation lot. Annotated
+tag `v0.4.0` push remains owner-authorized; install from the pinned SHA, not
+from a moving `main` tip:
+
+- Apache License 2.0 restored tree-wide (`LICENSE`, `NOTICE`, Nimble `license`).
+- Durable POSIX file permissions 0600/0700 for SDK-managed stores and queues.
+- `computer_control` argv-direct (no shell) with adversarial offline suite.
+- Compile-time platform capabilities (`nimagent/utils/platform`) and
+  `compile-platforms` CI matrix; full POSIX qualification remains Linux-only.
+- Opt-in durable goal scheduler (`import nimagent/scheduler`) with POSIX leases,
+  mission envelopes and wake-after-restart (no resident loop).
+- Message codec contract lock for `protocol` / `parts` / `counterPresence`.
+
 Still planned:
 
 - Optional managed process runner for local `llama-server` / Ollama lifecycles.
 - CLI project scaffolding (`nimagent init`).
-- Durable mission scheduler around goals: wake-after-restart, leases and deadlines.
+- Complete OTLP exporter (projection already present).
 
 This roadmap is refreshed at each release; between releases, the changelog is authoritative.
 
