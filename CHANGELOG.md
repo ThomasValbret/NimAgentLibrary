@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### Added
+
+- **Durable scheduler (0.4.0 feature, lot L5):** opt-in `import nimagent/scheduler`
+  wakes persistent goals via `advanceGoal` under POSIX `O_EXCL` leases
+  (`NimAgentCapSchedulerLeases`), session fact `_nimagent.schedules` schema v1,
+  mission envelope, injectable clock, no façade import and no resident loop.
+  Guide `docs/durable_scheduler.md`, contract
+  `docs/contracts/durable_scheduler.md`, example
+  `examples/example_durable_scheduler.nim`, suite
+  `tests/test_durable_scheduler.nim`, receipt `docs/qa/durable_scheduler.md`.
+
 ### Security
 
 - **computer_control without shell (L3):** all desktop automation calls go through
