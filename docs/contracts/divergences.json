@@ -1,0 +1,39 @@
+{
+  "schema": "nimagent.contract-divergences/0.1",
+  "description": "Registre des décisions qui ferment une divergence contrat ↔ implémentation. La CI domaines refuse un changement du domaine message_codec sans entrée couvrante ici.",
+  "domains": {
+    "message_codec": {
+      "contract": "docs/contracts/message_codec.md",
+      "watchedPaths": [
+        "src/nimagent/messages.nim",
+        "src/nimagent/memory/session.nim",
+        "src/nimagent/utils/usage_json.nim",
+        "docs/contracts/message_codec.md",
+        "tests/fixtures/message_codec/",
+        "tests/test_message_codec.nim"
+      ]
+    }
+  },
+  "entries": [
+    {
+      "id": "message-codec-protocol-parts-counterPresence",
+      "domain": "message_codec",
+      "decision": "implement",
+      "summary": "Verrouille protocol, parts et counterPresence (fil reportedCounters) dans le codec Message durable ; publie les vecteurs JSON canoniques et ferme la divergence signalée par le consommateur nimfactory.",
+      "freezeReference": "2c8972af2daab88616e9e2a824a171e227248229",
+      "vectors": "tests/fixtures/message_codec/",
+      "receipt": "docs/qa/message_codec_requalification.md",
+      "coversPaths": [
+        "src/nimagent/messages.nim",
+        "src/nimagent/memory/session.nim",
+        "src/nimagent/utils/usage_json.nim",
+        "docs/contracts/message_codec.md",
+        "docs/contracts/divergences.json",
+        "tests/fixtures/message_codec/",
+        "tests/test_message_codec.nim",
+        "scripts/qa/domain_divergences.py",
+        "docs/qa/message_codec_requalification.md"
+      ]
+    }
+  ]
+}

@@ -14,7 +14,9 @@ UNITS = {
                        "optional_gmail_obsidian", "optional_mission_goal",
                        "optional_config_packs"],
     "discovery": ["local_authority"], "lab": ["decision_bench"], "mcp": ["mcp_client"],
-    "memory": ["memory", "session_and_context", "memory_commit_adapter", "editable_memory"],
+    "memory": ["memory", "session_and_context", "memory_commit_adapter", "editable_memory",
+               "message_codec"],
+    "messages": ["messages", "message_codec"],
     "jobs": ["background_job_resume_after_restart", "background_jobs_session"],
     "normalization": ["normalization"],
     "providers": ["providers_protocol", "provider_router", "provider_tool_call_adapter"],
@@ -23,7 +25,8 @@ UNITS = {
     "retrieval": ["context_selection_api"],
     "roles": ["context_roles"], "runtime": ["runtime", "journal_and_trace"],
     "skills": ["phase3_features"], "storage": ["storage_and_artifacts"],
-    "tools": ["tool_registry", "work_tools"], "utils": ["runtime_invariants"],
+    "tools": ["tool_registry", "work_tools"],
+    "utils": ["runtime_invariants", "message_codec"],
     "validation": ["validation"], "workspace": ["project_tools", "local_authority"],
 }
 

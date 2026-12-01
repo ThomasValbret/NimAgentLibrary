@@ -1,0 +1,12 @@
+{
+  "role": "User",
+  "content": "hi",
+  "toolCallId": "",
+  "toolName": "",
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "toolCalls": []
+}

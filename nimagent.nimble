@@ -33,6 +33,7 @@ task test, "Run all unit and integration tests":
   mkDir "build/tests"
   for i, testFile in [
     "test_messages",
+    "test_message_codec",
     "test_config",
     "test_json_serialization",
     "test_basic_memory",

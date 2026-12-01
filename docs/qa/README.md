@@ -38,3 +38,8 @@ Les preuves historiques de récupération restent séparées de ces nouvelles re
 
 Les décisions de fournisseurs sont des fixtures ; stockage, fichiers, processus
 et reprises sont réellement vérifiés. Les reçus de CI finaux sont tenus dans #10.
+
+## Codec Message (post-gel v0.3.0)
+
+- [Reçu de requalification protocol/parts/counterPresence](message_codec_requalification.md)
+- [Contrat](../contracts/message_codec.md) · [registre des divergences](../contracts/divergences.json)

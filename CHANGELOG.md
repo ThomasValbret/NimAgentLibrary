@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Added
+
+- **Message codec contract lock for `protocol` / `parts` / `counterPresence`:**
+  canonical JSON vectors under `tests/fixtures/message_codec/`, suite
+  `test_message_codec`, contract `docs/contracts/message_codec.md`, divergence
+  registry + CI gate `scripts/qa/domain_divergences.py`. Additive only; pins on
+  `2c8972af…` (`v0.3.0`) or earlier are unaffected. Receipt:
+  `docs/qa/message_codec_requalification.md`.
+
 ## [0.3.0] - 2026-11-30
 
 **Reference commit:** `2c8972af2daab88616e9e2a824a171e227248229` (merge #62 consolidation)

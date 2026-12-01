@@ -30,6 +30,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libssl-dev
       - name: Verify shard coverage
         run: python3 scripts/qa/verify_shards.py
+      - name: Verify contract-domain divergence registry
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/qa/domain_divergences.py "$BASE_SHA" HEAD
       - name: Verify changed domains, consumers and minimal profile
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}

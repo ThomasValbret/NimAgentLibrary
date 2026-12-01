@@ -1,0 +1,40 @@
+{
+  "role": "Assistant",
+  "content": "ab",
+  "toolCallId": "",
+  "toolName": "",
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0,
+    "isReported": true,
+    "reportedCounters": [
+      "ucInput"
+    ]
+  },
+  "protocol": "anthropic.messages",
+  "parts": [
+    [
+      0,
+      0,
+      1
+    ],
+    [
+      2,
+      0,
+      0
+    ],
+    [
+      0,
+      1,
+      1
+    ]
+  ],
+  "toolCalls": [
+    {
+      "id": "call",
+      "name": "inspect",
+      "arguments": "{}"
+    }
+  ]
+}

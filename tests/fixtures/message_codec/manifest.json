@@ -1,0 +1,52 @@
+{
+  "schema": "nimagent.message-codec-vectors/0.1",
+  "freezeReference": "2c8972af2daab88616e9e2a824a171e227248229",
+  "codec": "nimagent/memory/session.messageToJson|messageFromJson",
+  "counterPresenceWireKey": "reportedCounters",
+  "vectors": [
+    {
+      "id": "v1_protocol_parts_counterPresence",
+      "file": "v1_protocol_parts_counterPresence.json",
+      "expect": {
+        "protocol": "anthropic.messages",
+        "partsLen": 3,
+        "reportedCounters": [
+          "ucInput"
+        ]
+      }
+    },
+    {
+      "id": "v2_legacy_without_extensions",
+      "file": "v2_legacy_without_extensions.json",
+      "expect": {
+        "protocol": "",
+        "partsLen": 0,
+        "counterPresenceNone": true
+      }
+    },
+    {
+      "id": "v3_multi_counters",
+      "file": "v3_multi_counters.json",
+      "expect": {
+        "protocol": "openai.chat_completions",
+        "partsLen": 0,
+        "reportedCounters": [
+          "ucInput",
+          "ucOutput",
+          "ucCache",
+          "ucReasoning"
+        ]
+      }
+    },
+    {
+      "id": "v4_minimal_user",
+      "file": "v4_minimal_user.json",
+      "expect": {
+        "protocol": "",
+        "partsLen": 0,
+        "counterPresenceNone": true,
+        "omitProtocolParts": true
+      }
+    }
+  ]
+}
