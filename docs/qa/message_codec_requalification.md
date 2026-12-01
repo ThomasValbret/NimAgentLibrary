@@ -3,6 +3,7 @@
 | Champ | Valeur |
 |---|---|
 | Révision figée de référence | `2c8972af2daab88616e9e2a824a171e227248229` (`v0.3.0`) |
+| Nouvelle révision (livrable) | `82d9c5e9468cf667180d7dcb052e1b014f898880` |
 | Décision | **implémenter** (verrouillage additif ; pas de retrait du contrat) |
 | Domaines gelés touchés | aucun |
 | Toolchain | Nim 2.4.0 / Nimble 0.26.2 |
@@ -38,10 +39,12 @@ Commande :
 python3 scripts/qa/domain_divergences.py 2c8972af2daab88616e9e2a824a171e227248229 HEAD
 ```
 
-- Avec l’entrée au registre : **OK** (domaine `message_codec` couvert).
-- Divergence volontaire (entries vidées, mêmes chemins surveillés touchés) :
-  **FAIL** `domain message_codec changed (…) without covering entry`.
-- Après restauration de l’entrée : **OK** à nouveau.
+- Avec l’entrée au registre (`82d9c5e…`) :  
+  `OK: domain message_codec covered for 7 path(s)` (exit 0).
+- Divergence volontaire (commit temporaire avec `entries: []`, mêmes chemins) :  
+  `FAIL: domain message_codec changed (docs/contracts/message_codec.md, tests/fixtures/message_codec/…, tests/test_message_codec.nim) without covering entry in docs/contracts/divergences.json` (exit 1).
+- Après `git reset --hard` sur `82d9c5e…` :  
+  `OK: domain message_codec covered for 7 path(s)` (exit 0).
 
 ## Commande de requalification et sortie
 
