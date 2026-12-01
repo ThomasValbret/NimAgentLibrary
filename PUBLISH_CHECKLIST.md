@@ -29,5 +29,13 @@ or licensing model, obtain an explicit decision from the repository owner.
       history and third-party content.
 - [ ] Distribution channels, support policy and versioning have been approved.
 
+### Technical pin recorded for 0.3.0 (does not authorize publication)
+
+Package version `0.3.0` in `nimagent.nimble`, README / Getting started install
+procedure, ROADMAP and CHANGELOG agree on Reference commit
+`2c8972af2daab88616e9e2a824a171e227248229`. Install by cloning that SHA and
+writing `SOURCE_REVISION`; never install from an unpinned `main`. Completing
+this technical pin does not flip the inactive publication gate above.
+
 No publication, license transition, or Git history rewrite is performed by
 this checklist.

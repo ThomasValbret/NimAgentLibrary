@@ -10,10 +10,12 @@ open-source SDK release. See [LICENSE](LICENSE) for the current proposed
 rights notice and the limits of changing terms for older Apache-2.0 revisions.
 No precompiled SDK binaries or public source releases are authorized by default.
 
-Development package **0.3.0** (unreleased; the changelog records the state of
-main), obtained from identified sources and installed
-locally. Repository access is required; installation by name in the public
-Nimble index has not been established. No release is published by this work.
+Development package **0.3.0**, obtained from identified sources and installed
+locally. Pin the **Reference commit** recorded for 0.3.0 in [CHANGELOG.md](CHANGELOG.md)
+(`2c8972af2daab88616e9e2a824a171e227248229`). Repository access is required;
+installation by name in the public Nimble index has not been established.
+Visibility of this repository is not an open-source publication decision.
+No package-registry release is published by this work.
 
 Choose modules for your own executable. [Composition guide](docs/agent_composition.md)
 
@@ -26,12 +28,12 @@ libraries and CA certificates, plus `-d:ssl` in your consumer build.
 
 With Git read access already configured:
 
-Choose the full commit SHA for the 0.3.0 source you intend to install. For an
-unreleased development version, use an explicitly selected commit (prefer one
-with successful full CI); after release, use the reference commit in
-`CHANGELOG.md`. Do not treat a moving branch or a package version as a source pin.
-In Bash, set `SDK_REV` to that SHA (for example, run `read -r -p 'SDK commit SHA: ' SDK_REV` and paste it),
-then validate the selection:
+Set `SDK_REV` to the full 40-character reference commit for the version you
+install. For **0.3.0**, that is the Reference commit in `CHANGELOG.md`
+(`2c8972af2daab88616e9e2a824a171e227248229`). Do not treat a moving branch or a
+package version as a source pin. In Bash, set `SDK_REV` to that SHA (for
+example, run `read -r -p 'SDK commit SHA: ' SDK_REV` and paste it), then
+validate the selection:
 
 <!-- sdk-revision-select -->
 ```bash
