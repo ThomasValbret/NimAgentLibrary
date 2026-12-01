@@ -1,12 +1,24 @@
 ## Computer Control Tools (Linux X11 Desktop Automation)
-## Wraps `xdotool`, `scrot`, and `tesseract` with proper shell escaping,
-## non-blocking async delays, path validation, and explicit tool permissions.
+## Wraps `xdotool`, `scrot`, and `tesseract` with argv-direct execution (no shell),
+## an injectable runner for offline capture, non-blocking async delays, path
+## validation, and explicit tool permissions.
 
 import ../../tools/registry
 import ../../tools/permissions
 import ../../core/security
 import ../../utils/async_compat
-import std/[osproc, os, strutils, random]
+import ../../workspace/fingerprint
+import std/[os, strutils, random]
+
+type
+  ComputerControlRunResult* = object
+    output*: string
+    exitCode*: int
+    launchFailed*: bool
+    launchError*: string
+
+  ComputerControlRunner* = proc(executable: string, args: seq[string]):
+      ComputerControlRunResult {.closure.}
 
 proc getVisionTempDir*(): string =
   let envDir = getEnv("NIMAGENT_TMPDIR")
@@ -33,25 +45,88 @@ proc validateScreenshotSavePath*(savePath: string): tuple[isValid: bool, error: 
     return (false, "Screenshot savePath must end with .png, .jpg, .jpeg, or .bmp.")
   return (true, "")
 
+proc clampScrollAmount*(amount: int): int =
+  ## Bounds mouse_scroll repetitions to [1, 50].
+  max(1, min(amount, 50))
+
+proc buildKeyboardKeyArgv*(key: string): seq[string] =
+  ## Argv for `xdotool key` with the key token as a single intact argument.
+  @["key", "--", key]
+
+proc buildKeyboardTypeArgv*(text: string, delayMs: int = 10): seq[string] =
+  ## Argv for `xdotool type` with the full text as one intact trailing argument.
+  @["type", "--delay", $delayMs, "--", text]
+
+proc buildWindowFocusArgv*(windowName: string): seq[string] =
+  @["search", "--name", windowName, "windowactivate"]
+
+proc buildScrotArgv*(savePath: string): seq[string] =
+  @["-z", "-o", savePath]
+
+proc buildTesseractTsvArgv*(imgPath, outBase: string): seq[string] =
+  @[imgPath, outBase, "tsv"]
+
+proc buildTesseractTextArgv*(imgPath, outBase: string): seq[string] =
+  @[imgPath, outBase]
+
+proc buildScrollArgv*(button: string, amount: int): seq[string] =
+  let n = clampScrollAmount(amount)
+  result = newSeq[string](n * 2)
+  for i in 0 ..< n:
+    result[i * 2] = "click"
+    result[i * 2 + 1] = button
+
 randomize()
 
 var stealthMode* = true ## When enabled, adds human-like stochastic trajectories and pauses
+var computerControlRunner*: ComputerControlRunner = nil
+
+proc defaultComputerControlRunner(executable: string, args: seq[string]): ComputerControlRunResult =
+  let resolved =
+    try:
+      requireBinary(executable)
+    except OSError as e:
+      return ComputerControlRunResult(
+        output: "",
+        exitCode: 127,
+        launchFailed: true,
+        launchError: e.msg
+      )
+  let sub = runSubprocessArgv(resolved, args, timeoutMs = 30_000)
+  ComputerControlRunResult(
+    output: sub.output,
+    exitCode: sub.exitCode,
+    launchFailed: sub.launchFailed,
+    launchError: sub.launchError
+  )
+
+proc runComputer*(executable: string, args: seq[string]): ComputerControlRunResult =
+  ## Dispatches through the injectable runner, defaulting to `runSubprocessArgv`.
+  let runner =
+    if computerControlRunner != nil: computerControlRunner
+    else: defaultComputerControlRunner
+  runner(executable, args)
+
+proc setComputerControlRunner*(runner: ComputerControlRunner) =
+  computerControlRunner = runner
+
+proc resetComputerControlRunner*() =
+  computerControlRunner = nil
 
 proc sleepHumanAsync(minMs: int = 20, maxMs: int = 150): Future[void] {.async.} =
   if stealthMode and maxMs > minMs:
     await sleepAsync(rand(maxMs - minMs) + minMs)
 
 proc humanMouseMoveAsync(endX, endY: int): Future[void] {.async.} =
-  discard requireBinary("xdotool")
   if not stealthMode:
-    discard execCmdEx("xdotool mousemove " & $endX & " " & $endY)
+    discard runComputer("xdotool", @["mousemove", $endX, $endY])
     return
 
-  let (outp, code) = execCmdEx("xdotool getmouselocation")
+  let loc = runComputer("xdotool", @["getmouselocation"])
   var startX = endX
   var startY = endY
-  if code == 0:
-    let parts = outp.split(" ")
+  if loc.exitCode == 0 and not loc.launchFailed:
+    let parts = loc.output.split(" ")
     if parts.len >= 2:
       try:
         startX = parseInt(parts[0].replace("x:", ""))
@@ -67,17 +142,17 @@ proc humanMouseMoveAsync(endX, endY: int): Future[void] {.async.} =
     if i < steps:
       currX += rand(-4 .. 4)
       currY += rand(-4 .. 4)
-    discard execCmdEx("xdotool mousemove " & $currX & " " & $currY)
+    discard runComputer("xdotool", @["mousemove", $currX, $currY])
     await sleepHumanAsync(2, 12)
 
-llmTool "Enable or disable the stochastic stealth mode for mouse/keyboard actions.":
+llmTool("Enable or disable the stochastic stealth mode for mouse/keyboard actions.",
+    secStandard, {tpRequiresConfirmation, tpNoNetwork}):
   proc enable_stealth*(enabled: bool): string =
     stealthMode = enabled
     return "Stochastic stealth mode set to: " & $enabled
 
 llmTool("Click at an exact screen position (X, Y) with a human-like trajectory if stealth is enabled.", secStandard, defaultShellPermissions()):
   proc mouse_click*(x: int, y: int, button: string = "left"): Future[string] {.async.} =
-    discard requireBinary("xdotool")
     await humanMouseMoveAsync(x, y)
     await sleepHumanAsync(100, 400)
 
@@ -85,113 +160,109 @@ llmTool("Click at an exact screen position (X, Y) with a human-like trajectory i
       if button == "right": "3"
       elif button == "middle": "2"
       else: "1"
-    let (outp, code) = execCmdEx("xdotool click " & btnCode)
-    if code == 0:
+    let res = runComputer("xdotool", @["click", btnCode])
+    if res.exitCode == 0 and not res.launchFailed:
       return "Successfully clicked at coordinates (" & $x & ", " & $y & ")."
-    return "Click error: " & outp
+    if res.launchFailed:
+      return "Click error: " & res.launchError
+    return "Click error: " & res.output
 
 llmTool("Type keyboard text safely with optional Return key press.", secStandard, defaultShellPermissions()):
   proc keyboard_type*(text: string, enter: bool = false): Future[string] {.async.} =
-    discard requireBinary("xdotool")
     if not stealthMode:
-      let (outp, code) = execCmdEx("xdotool type --delay 10 -- " & quoteShell(text))
-      if code != 0:
-        return "Typing error: " & outp
+      let res = runComputer("xdotool", buildKeyboardTypeArgv(text))
+      if res.exitCode != 0 or res.launchFailed:
+        if res.launchFailed:
+          return "Typing error: " & res.launchError
+        return "Typing error: " & res.output
       if enter:
-        discard execCmdEx("xdotool key Return")
+        discard runComputer("xdotool", @["key", "Return"])
     else:
       for c in text:
-        discard execCmdEx("xdotool type -- " & quoteShell($c))
+        discard runComputer("xdotool", @["type", "--", $c])
         if rand(1 .. 10) == 1:
           await sleepHumanAsync(150, 300)
         else:
           await sleepHumanAsync(40, 110)
       if enter:
         await sleepHumanAsync(200, 600)
-        discard execCmdEx("xdotool key Return")
+        discard runComputer("xdotool", @["key", "Return"])
     return "Text typed successfully."
-
-proc buildKeyboardKeyCommand*(key: string): string =
-  ## Builds a shell-safe `xdotool key` command string using `quoteShell`.
-  "xdotool key -- " & quoteShell(key)
 
 llmTool("Press a special key or shortcut (e.g. Return, Escape, Tab, ctrl+c, Page_Down).", secStandard, defaultShellPermissions()):
   proc keyboard_key*(key: string): string =
-    discard requireBinary("xdotool")
-    let cmd = buildKeyboardKeyCommand(key)
-    let (outp, code) = execCmdEx(cmd)
-    if code == 0:
+    let res = runComputer("xdotool", buildKeyboardKeyArgv(key))
+    if res.exitCode == 0 and not res.launchFailed:
       return "Key pressed: " & key
-    return "Typing error: " & outp
+    if res.launchFailed:
+      return "Typing error: " & res.launchError
+    return "Typing error: " & res.output
 
 llmTool("Take a full screenshot and save it to a validated image path.", secStandard, {tpRequiresConfirmation, tpNoNetwork}):
   proc take_screenshot*(savePath: string = getVisionTempDir() / "nimagent_vision.png"): string =
     let (ok, errMsg) = validateScreenshotSavePath(savePath)
     if not ok:
       return "Error: " & errMsg
-    discard requireBinary("scrot")
-    let cmd = "scrot -z -o " & quoteShell(savePath)
-    let (outp, code) = execCmdEx(cmd)
-    if code == 0:
+    let res = runComputer("scrot", buildScrotArgv(savePath))
+    if res.exitCode == 0 and not res.launchFailed:
       return savePath
-    return "Screenshot error: Is scrot installed? (" & outp & ")"
+    if res.launchFailed:
+      return "Screenshot error: " & res.launchError
+    return "Screenshot error: Is scrot installed? (" & res.output & ")"
 
 llmTool("Scroll the screen up or down.", secStandard, defaultShellPermissions()):
   proc mouse_scroll*(direction: string = "down", amount: int = 3): string =
-    discard requireBinary("xdotool")
     let btn = if direction == "up": "4" else: "5"
-    let safeAmount = max(1, min(amount, 50))
-    var cmd = "xdotool "
-    for _ in 1 .. safeAmount:
-      cmd.add("click " & btn & " ")
-    let (outp, code) = execCmdEx(cmd)
-    if code == 0:
+    let res = runComputer("xdotool", buildScrollArgv(btn, amount))
+    if res.exitCode == 0 and not res.launchFailed:
       return "Scroll " & direction & " performed."
-    return "Scroll error: " & outp
+    if res.launchFailed:
+      return "Scroll error: " & res.launchError
+    return "Scroll error: " & res.output
 
 llmTool "Return the current mouse coordinates (X, Y).":
   proc get_mouse_position*(): string =
-    discard requireBinary("xdotool")
-    let (outp, code) = execCmdEx("xdotool getmouselocation")
-    if code == 0:
-      return outp.strip()
-    return "Position error: " & outp
+    let res = runComputer("xdotool", @["getmouselocation"])
+    if res.exitCode == 0 and not res.launchFailed:
+      return res.output.strip()
+    if res.launchFailed:
+      return "Position error: " & res.launchError
+    return "Position error: " & res.output
 
 llmTool("Click, hold, move the mouse to (endX, endY) and release.", secStandard, defaultShellPermissions()):
   proc mouse_drag*(startX: int, startY: int, endX: int, endY: int): Future[string] {.async.} =
     await humanMouseMoveAsync(startX, startY)
     await sleepHumanAsync(100, 300)
 
-    discard execCmdEx("xdotool mousedown 1")
+    discard runComputer("xdotool", @["mousedown", "1"])
     await sleepHumanAsync(50, 150)
 
     await humanMouseMoveAsync(endX, endY)
     await sleepHumanAsync(100, 300)
 
-    discard execCmdEx("xdotool mouseup 1")
+    discard runComputer("xdotool", @["mouseup", "1"])
     return "Drag from (" & $startX & "," & $startY & ") to (" & $endX & "," & $endY & ")."
 
 llmTool("Find a window by name and bring it to the foreground.", secStandard, defaultShellPermissions()):
   proc window_focus*(windowName: string): string =
-    discard requireBinary("xdotool")
-    let cmd = "xdotool search --name " & quoteShell(windowName) & " windowactivate"
-    let (outp, code) = execCmdEx(cmd)
-    if code == 0:
+    let res = runComputer("xdotool", buildWindowFocusArgv(windowName))
+    if res.exitCode == 0 and not res.launchFailed:
       return "Window " & windowName & " brought to foreground."
-    return "Unable to find or activate window " & windowName & ": " & outp
+    if res.launchFailed:
+      return "Unable to find or activate window " & windowName & ": " & res.launchError
+    return "Unable to find or activate window " & windowName & ": " & res.output
 
 llmTool("Find a specific word or text on screen via OCR and click it.", secStandard, defaultShellPermissions()):
   proc click_text_on_screen*(textToFind: string): Future[string] {.async.} =
-    discard requireBinary("scrot")
-    discard requireBinary("tesseract")
     let imgPath = getVisionTempDir() / "nimagent_ocr_click.png"
-    discard execCmdEx("scrot -z -o " & quoteShell(imgPath))
+    discard runComputer("scrot", buildScrotArgv(imgPath))
 
     let tempOut = getVisionTempDir() / "ocr_click"
-    let cmd = "tesseract " & quoteShell(imgPath) & " " & quoteShell(tempOut) & " tsv"
-    let (outp, exitCode) = execCmdEx(cmd)
-    if exitCode != 0:
-      return "OCR error while searching screen text: " & outp
+    let ocr = runComputer("tesseract", buildTesseractTsvArgv(imgPath, tempOut))
+    if ocr.exitCode != 0 or ocr.launchFailed:
+      if ocr.launchFailed:
+        return "OCR error while searching screen text: " & ocr.launchError
+      return "OCR error while searching screen text: " & ocr.output
 
     let tsvFile = tempOut & ".tsv"
     if not fileExists(tsvFile):
@@ -226,21 +297,18 @@ llmTool("Find a specific word or text on screen via OCR and click it.", secStand
       let centerY = bestTop + (bestHeight div 2)
       await humanMouseMoveAsync(centerX, centerY)
       await sleepHumanAsync(100, 300)
-      discard execCmdEx("xdotool click 1")
+      discard runComputer("xdotool", @["click", "1"])
       return "Text '" & textToFind & "' found and clicked at (" & $centerX & ", " & $centerY & ")."
     else:
       return "Text '" & textToFind & "' was not found on screen."
 
 llmTool("Extract and return all visible text on screen via OCR.", secStandard, {tpRequiresConfirmation, tpNoNetwork, tpReadOnly}):
   proc scrape_screen_text*(): string =
-    discard requireBinary("scrot")
-    discard requireBinary("tesseract")
     let imgPath = getVisionTempDir() / "nimagent_ocr_scrape.png"
-    discard execCmdEx("scrot -z -o " & quoteShell(imgPath))
+    discard runComputer("scrot", buildScrotArgv(imgPath))
 
     let tempOut = getVisionTempDir() / "ocr_scrape"
-    let cmd = "tesseract " & quoteShell(imgPath) & " " & quoteShell(tempOut)
-    let (outp, _) = execCmdEx(cmd)
+    let ocr = runComputer("tesseract", buildTesseractTextArgv(imgPath, tempOut))
 
     let txtFile = tempOut & ".txt"
     if fileExists(txtFile):
@@ -249,4 +317,7 @@ llmTool("Extract and return all visible text on screen via OCR.", secStandard, {
       if result == "":
         result = "No text detected on screen."
     else:
-      result = "OCR error during scraping: " & outp
+      if ocr.launchFailed:
+        result = "OCR error during scraping: " & ocr.launchError
+      else:
+        result = "OCR error during scraping: " & ocr.output

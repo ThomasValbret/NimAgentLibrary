@@ -25,7 +25,7 @@ UNITS = {
     "retrieval": ["context_selection_api"],
     "roles": ["context_roles"], "runtime": ["runtime", "journal_and_trace"],
     "skills": ["phase3_features"], "storage": ["storage_and_artifacts"],
-    "tools": ["tool_registry", "work_tools"],
+    "tools": ["tool_registry", "work_tools", "adversarial_computer_control", "builtin_tools"],
     "utils": ["runtime_invariants", "message_codec"],
     "validation": ["validation"], "workspace": ["project_tools", "local_authority"],
 }
@@ -106,6 +106,19 @@ def commands(paths):
               ["-d:release", "-d:ssl", "-d:nimagentMinimal"], run=False)
 
 
+def assert_no_shell_in_computer_control():
+    """L3 gate: computer_control must not regain a shell-backed execCmd surface."""
+    target = Path("src/nimagent/tools/builtin/computer_control.nim")
+    if not target.is_file():
+        return
+    text = target.read_text(encoding="utf-8")
+    for needle in ("execCmd", "execCmdEx"):
+        if needle in text:
+            raise SystemExit(
+                f"{target}: forbidden shell surface '{needle}' (L3 adversarial gate)"
+            )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before")
@@ -113,7 +126,10 @@ if __name__ == "__main__":
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
     Path("build/push").mkdir(parents=True, exist_ok=True)
-    for cmd in commands(changed_paths(args.before, args.after)):
+    paths = changed_paths(args.before, args.after)
+    if not args.list:
+        assert_no_shell_in_computer_control()
+    for cmd in commands(paths):
         print(" ".join(cmd), flush=True)
         if not args.list:
             subprocess.run(cmd, check=True)

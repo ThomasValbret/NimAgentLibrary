@@ -157,12 +157,9 @@ suite "Built-in Tools Suite":
     let badScheme = waitFor reg.invokeToolRaw("httpFetch", """{"url":"file:///etc/passwd"}""")
     check "\"code\":\"blocked_scheme\"" in badScheme
 
-  test "Computer control shell quoting and screenshot path validation":
-    let cmd = buildKeyboardKeyCommand("Return; rm -rf /")
-    check cmd.startsWith("xdotool key -- ")
-    # Shell metacharacters are safely enclosed in single quotes on POSIX
-    when defined(posix):
-      check cmd == "xdotool key -- 'Return; rm -rf /'"
+  test "Computer control argv builders and screenshot path validation":
+    let argv = buildKeyboardKeyArgv("Return; rm -rf /")
+    check argv == @["key", "--", "Return; rm -rf /"]
 
     check validateScreenshotSavePath("/tmp/valid_capture.png").isValid
     check not validateScreenshotSavePath("../escape.png").isValid
