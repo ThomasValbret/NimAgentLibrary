@@ -1,0 +1,23 @@
+{
+  "role": "Assistant",
+  "content": "done",
+  "toolCallId": "",
+  "toolName": "",
+  "usage": {
+    "promptTokens": 10,
+    "completionTokens": 4,
+    "totalTokens": 14,
+    "isReported": true,
+    "cacheTokens": 2,
+    "reasoningTokens": 1,
+    "reportedCounters": [
+      "ucInput",
+      "ucOutput",
+      "ucCache",
+      "ucReasoning"
+    ]
+  },
+  "protocol": "openai.chat_completions",
+  "finishReason": "stop",
+  "toolCalls": []
+}

@@ -1,0 +1,17 @@
+{
+  "role": "Assistant",
+  "content": "same",
+  "toolCallId": "",
+  "toolName": "",
+  "finishReason": "stop",
+  "images": [],
+  "toolCalls": [],
+  "usage": {
+    "promptTokens": 1,
+    "completionTokens": 1,
+    "totalTokens": 2,
+    "cacheTokens": 0,
+    "reasoningTokens": 0,
+    "isReported": true
+  }
+}
