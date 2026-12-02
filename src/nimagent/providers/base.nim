@@ -12,11 +12,12 @@ import ../utils/async_compat
 import ../runtime/errors
 import ../utils/json_compat
 import ../utils/provider_send_registry
+import ../utils/token_estimator
 import ../validation/strict_json
 import ../messages
 import std/[options, json, strutils, uri]
 
-export options, provider_send_registry
+export options, provider_send_registry, token_estimator
 
 when defined(useChronos):
   type StreamCallback* = proc(chunk: string): Future[void] {.closure, gcsafe.}
@@ -44,6 +45,7 @@ type
     lockModel*: bool
     options*: GenerationOptions
     sendRegistry*: ProviderSendRegistry ## Shared durable POST ceiling (nil = unlimited)
+    tokenEstimator*: TokenEstimator ## Optional injection; empty = content-class default
 
   RequestOptionsUnsupportedError* = object of CatchableError
     ## Raised when a historical provider cannot apply per-request options safely.
@@ -235,8 +237,13 @@ proc safeGetEmbedding*(provider: LLMProvider, text: string): Future[seq[float]] 
     return @[]
 
 method countTokens*(provider: LLMProvider, text: string): int {.base.} =
-  ## Fast heuristic for token estimation (~4 chars/token).
-  return text.len div 4
+  ## Budget estimate via injectable `TokenEstimator` (default: content-class-v1).
+  ## Not exact provider billing tokens. Legacy len/4 is `newLegacyCharDiv4TokenEstimator` only.
+  let est = resolveTokenEstimator(provider.tokenEstimator)
+  let n = est.estimateString(text)
+  if text.len == 0:
+    return 0
+  return max(1, n)
 
 method knownContextTokens*(provider: LLMProvider): int {.base.} =
   ## Locally declared/estimated capacity. 0 = unknown; never makes a network call.

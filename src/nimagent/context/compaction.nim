@@ -11,11 +11,14 @@
 
 import std/[strutils, sets, options]
 import ../utils/async_compat
+import ../utils/token_estimator
 import ../messages
 import ../providers/base
 import ../runtime/errors
 import ../memory/session
 import ../storage/artifacts
+
+export token_estimator
 
 type
   ContextBudgetConfig* = object
@@ -74,21 +77,32 @@ proc computeUsableInputBudget*(
   let reserve = effectiveReservedOutputTokens(provider, effMax, cfg)
   max(16, effMax - reserve)
 
+proc effectiveTokenEstimator*(provider: LLMProvider): TokenEstimator =
+  ## Provider injection when set; otherwise the embedded content-class default.
+  ## Decision paths never fall through to a raw len/4 expression.
+  if provider != nil:
+    resolveTokenEstimator(provider.tokenEstimator)
+  else:
+    defaultTokenEstimator()
+
 proc estimateTextTokens*(provider: LLMProvider, text: string): int =
   if text.len == 0:
     return 0
   if provider != nil:
     return max(1, provider.countTokens(text))
-  return max(1, text.len div 4)
+  max(1, defaultTokenEstimator().estimateString(text))
 
 proc estimateMessageTokens*(
   provider: LLMProvider,
   msg: Message,
   imageTokenEstimate: int = 765
 ): int =
+  ## Message overhead + per-string estimates via `estimateTextTokens` /
+  ## `countTokens` → TokenEstimator (keeps method overrides and injection aligned).
   result = 4 + estimateTextTokens(provider, msg.content)
   for tc in msg.toolCalls:
-    result += 6 + estimateTextTokens(provider, tc.name) + estimateTextTokens(provider, tc.arguments)
+    result += 6 + estimateTextTokens(provider, tc.name) +
+              estimateTextTokens(provider, tc.arguments)
   if msg.images.len > 0:
     result += msg.images.len * max(64, imageTokenEstimate)
 
@@ -150,7 +164,8 @@ proc formatBoundedSummaryInput*(
       parts.add(priorHeader)
       usedTokens += tks
     else:
-      let maxChars = max(128, (safeMaxTokens div 2) * 4)
+      let est = effectiveTokenEstimator(provider)
+      let maxChars = max(128, clipCharCap(est, safeMaxTokens div 2))
       let clipped = priorHeader[0 ..< min(priorHeader.len, maxChars)] & "\n...[prior summary clipped]..."
       parts.add(clipped)
       usedTokens += estimateTextTokens(provider, clipped)
@@ -182,7 +197,7 @@ proc formatBoundedSummaryInput*(
     else:
       let remainingTokens = safeMaxTokens - usedTokens
       if remainingTokens > 24:
-        let charCap = remainingTokens * 4
+        let charCap = clipCharCap(effectiveTokenEstimator(provider), remainingTokens)
         let clipped = blockText[0 ..< min(blockText.len, charCap)] & "\n...[compaction input bounded]..."
         parts.add(clipped)
         # Clipped turn is NOT covered — requirement at end of a long message stays selectable.

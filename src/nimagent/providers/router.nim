@@ -265,7 +265,10 @@ method countTokens*(router: RouterLLMProvider, text: string): int =
   let provider = router.providers.getOrDefault(rMain, nil)
   if provider != nil:
     return provider.countTokens(text)
-  text.len div 4
+  let est = resolveTokenEstimator(router.tokenEstimator)
+  let n = est.estimateString(text)
+  if text.len == 0: return 0
+  max(1, n)
 
 method getMaxContextTokens*(router: RouterLLMProvider): Future[int] {.async.} =
   let provider = router.providers.getOrDefault(rMain, nil)
