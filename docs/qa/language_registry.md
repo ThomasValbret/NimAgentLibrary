@@ -81,7 +81,7 @@ Décision d’infra (hors C1 langage, consignée ici faute de mandat séparé) :
    compilation Nim. `push-checks` + ubuntu OK ; macOS annulé.
 2. Re-trigger (`fb3b5d8`) : **même panne openssl** ; ubuntu + macOS +
    `push-checks` verts. Re-run Actions API 403 pour le jeton agent.
-3. Durcissement minimal de `.github/workflows/ci.yml` : sur Windows, préférer
-   les libs OpenSSL de Git for Windows déjà présentes sur le runner ; repli
-   choco avec `--execution-timeout=180` et 3 tentatives. Aucun changement
-   d’adaptateurs ni de tests C1.
+3. Durcissement de `.github/workflows/ci.yml` : sur Windows, **ne plus appeler
+   choco/slproweb**. Utiliser uniquement OpenSSL déjà présent (Git for Windows
+   `mingw64`/`usr`, ou chemins OpenSSL-Win64 courants). Échec explicite si
+   absent. Aucun changement d’adaptateurs ni de tests C1.
