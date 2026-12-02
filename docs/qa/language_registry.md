@@ -74,10 +74,14 @@ Non applicable — Go et Rust livrés dans C1.
 
 ## CI (hors périmètre langage)
 
-Premier run PR #74: `compile-platforms (windows-latest)` a échoué sur
-`choco install openssl` (timeout 2700s téléchargement slproweb), avant toute
-compilation Nim. `push-checks` et `compile-platforms (ubuntu-latest)` OK ;
-macOS annulé. Pas de changement d’adaptateurs. Re-déclenchement CI demandé
-(re-run Actions API inaccessible au jeton agent → commit vide de re-trigger).
-Pas de durcissement workflow tant que le re-trigger n’a pas confirmé la même
-panne.
+Décision d’infra (hors C1 langage, consignée ici faute de mandat séparé) :
+
+1. Run 1 (`a20d26e`) : `compile-platforms (windows-latest)` échoue sur
+   `choco install openssl` (timeout 2700s, téléchargement slproweb), avant toute
+   compilation Nim. `push-checks` + ubuntu OK ; macOS annulé.
+2. Re-trigger (`fb3b5d8`) : **même panne openssl** ; ubuntu + macOS +
+   `push-checks` verts. Re-run Actions API 403 pour le jeton agent.
+3. Durcissement minimal de `.github/workflows/ci.yml` : sur Windows, préférer
+   les libs OpenSSL de Git for Windows déjà présentes sur le runner ; repli
+   choco avec `--execution-timeout=180` et 3 tentatives. Aucun changement
+   d’adaptateurs ni de tests C1.

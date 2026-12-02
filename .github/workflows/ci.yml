@@ -61,9 +61,32 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install openssl@3
 
-      - name: Install OpenSSL (Windows)
+      # Prefer Git-for-Windows OpenSSL libs already on the runner. The Chocolatey
+      # openssl package downloads from slproweb and has hung until the default
+      # 2700s timeout on windows-latest (C1 PR #74); keep a short fail-fast retry
+      # only as fallback.
+      - name: Provide OpenSSL (Windows)
         if: runner.os == 'Windows'
-        run: choco install openssl --no-progress -y
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $gitSsl = 'C:\Program Files\Git\mingw64\bin'
+          $hasGitSsl = (Test-Path (Join-Path $gitSsl 'libssl-3-x64.dll')) -or
+            (Test-Path (Join-Path $gitSsl 'libssl-1_1-x64.dll'))
+          if ($hasGitSsl) {
+            Write-Host "Using Git for Windows OpenSSL libs from $gitSsl"
+            echo $gitSsl | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          } else {
+            $ok = $false
+            for ($i = 1; $i -le 3; $i++) {
+              Write-Host "choco openssl attempt $i/3 (execution-timeout=180)"
+              & choco install openssl --no-progress -y --execution-timeout=180
+              if ($LASTEXITCODE -eq 0) { $ok = $true; break }
+              Start-Sleep -Seconds (20 * $i)
+            }
+            if (-not $ok) { throw 'OpenSSL unavailable on Windows runner' }
+          }
+          openssl version
 
       - uses: jiro4989/setup-nim-action@v2
         with:
