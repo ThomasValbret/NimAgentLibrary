@@ -1,7 +1,11 @@
 ## Indexes explicit, column-one Nim routine declarations. Ranges cover the
 ## declaration signature (inclusive, one-based), including multiline parameters.
 ## Local/conditional declarations, types and macro-generated names are outside this adapter. Adjacent Nim documentation after the signature is optional.
-import std/[os, strutils, tables]
+##
+## `SymbolAdapter` extracts definitions (and, for line-filter languages, imports /
+## local calls) from a single file. Project scope is the discovery index walk —
+## the context composer stays language-agnostic and consumes `DiscoveredSymbol` only.
+import std/[os, strutils, tables, options]
 import packages/docutils/highlite
 import ../context/evidence
 import ../utils/digest
@@ -15,9 +19,56 @@ type
   SymbolAdapter* = object
     id*, extension*: string ## Version id is also the persistent cache namespace.
     extract*: proc(relativePath, content: string): seq[DiscoveredSymbol] {.closure.}
+  SymbolAdapterRegistry* = object
+    ## Extension → adapter. One adapter may be registered under several extensions.
+    id*: string
+    byExtension: Table[string, SymbolAdapter]
   Token = object
     start, stop, line, endLine, column: int
     kind: TokenClass
+
+proc initSymbolAdapterRegistry*(id: string): SymbolAdapterRegistry =
+  if id.len == 0:
+    raise newException(ValueError, "Expected a versioned symbol adapter registry id")
+  SymbolAdapterRegistry(id: id, byExtension: initTable[string, SymbolAdapter]())
+
+proc register*(reg: var SymbolAdapterRegistry, adapter: SymbolAdapter) =
+  if adapter.extract == nil or adapter.id.len == 0 or adapter.extension.len < 2:
+    raise newException(ValueError, "Expected a versioned symbol adapter with extract")
+  reg.byExtension[adapter.extension] = adapter
+
+proc register*(reg: var SymbolAdapterRegistry, adapter: SymbolAdapter,
+               extensions: openArray[string]) =
+  if adapter.extract == nil or adapter.id.len == 0:
+    raise newException(ValueError, "Expected a versioned symbol adapter with extract")
+  if extensions.len == 0:
+    raise newException(ValueError, "Expected at least one file extension")
+  for ext in extensions:
+    if ext.len < 2 or ext[0] != '.':
+      raise newException(ValueError, "Expected dotted file extensions")
+    reg.byExtension[ext] = adapter
+
+proc registryFromAdapter*(adapter: SymbolAdapter): SymbolAdapterRegistry =
+  result = initSymbolAdapterRegistry(adapter.id)
+  result.register(adapter)
+
+proc adapterFor*(reg: SymbolAdapterRegistry, relativePath: string): Option[SymbolAdapter] =
+  let ext = relativePath.splitFile.ext
+  if ext.len > 0 and reg.byExtension.hasKey(ext):
+    return some(reg.byExtension[ext])
+  none(SymbolAdapter)
+
+proc hasAdapterExtension*(reg: SymbolAdapterRegistry, relativePath: string): bool =
+  reg.adapterFor(relativePath).isSome
+
+proc coverageId*(reg: SymbolAdapterRegistry): string =
+  ## Single-adapter registries keep reporting that adapter's id (Nim zero-change).
+  if reg.byExtension.len == 1:
+    for adapter in reg.byExtension.values:
+      return adapter.id
+  reg.id
+
+proc len*(reg: SymbolAdapterRegistry): int = reg.byExtension.len
 
 proc sourceTokens(source: string, docs: var Table[int, Token]): seq[Token] =
   var tokenizer: GeneralTokenizer
