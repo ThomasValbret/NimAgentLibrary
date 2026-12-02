@@ -38,13 +38,12 @@ Notes de périmètre (non-écarts):
 - Module sous `utils/` pour éviter un cycle `providers` ↔ `context`.
 - Champ `LLMProvider.tokenEstimator` comme point d’injection unique côté fournisseur; vide = défaut `content-class-v1`.
 - `estimateMessage` du contrat reprend les surcoûts historiques (4 / message, 6+noms/args / toolCall, images).
-- Pondérations `content-class-v1` (sur-conservatrices):
-  - identifiant: `ceil(len/2)` approx `(len+1) div 2`
-  - littéral: idem
-  - mot de prose: `(len+2) div 3` (≥ 1)
-  - chaque caractère de ponctuation/opérateur: 1
+- Pondérations `content-class-v1` (sur-conservatrices, calibrées post-CI):
+  - identifiant / littéral / mot de prose: `(len+2) div 3` (≥ 1) — ~3 chars/token, toujours ≥ `len/4` sur ASCII typique
+  - ponctuation/opérateurs: **pool** sur toute la chaîne, `(n+2) div 3` — pas 1 token par glyphe
 - Distinction identifiant / prose: `_`, chiffre, ou CamelCase interne → identifiant.
 - Clip: `charsPerTokenFloor = 2` pour le défaut (sous-estime les caractères par token, cohérent avec la sur-estimation).
+- **Calibration CI (push-checks):** un premier réglage (ponctuation à 1/glyphe, id/littéral à `/2`) faisait échouer le consommateur offline `tests/consumers/retrieval/admission.nim` sur fenêtre 4096 (`indispensable_context_exceeds_budget`, ~3504/3072). Cause: schémas JSON / résultats d’outils. Correctif SDK: assouplir les poids tout en restant sur-conservatif vs `len/4`. Le consommateur a aussi remplacé le filler `4 * tokens` (hypothèse len/4) par une croissance pilotée par `defaultTokenEstimator()`, avec marge 160 pour l’avis by-reference.
 
 ## Bornes d’erreur (error bounds)
 
@@ -52,9 +51,9 @@ Objectif: **stabilité des décisions**, pas l’exactitude billing.
 
 | Contenu (ASCII) | Relatif à `len/4` | Relatif à un tokenizer BPE typique (ordre de grandeur) |
 |---|---|---|
-| Prose anglaise | typiquement ~1.3×–2× plus haut | souvent légèrement au-dessus (mots courts / ponctuation à 1) |
-| Identifiants / code dense | ~2× (`/2` vs `/4`) | souvent **au-dessus** (volontaire) |
-| JSON / ponctuation dense | nettement plus haut (1 token / symbole) | **sur-estimation marquée** |
+| Prose anglaise | typiquement ~1.2×–1.5× plus haut | proche / légèrement au-dessus |
+| Identifiants / code dense | ~1.2×–1.5× (`/3` vs `/4`) | souvent au-dessus |
+| JSON / ponctuation dense | ~1.3×–1.5× (pool `/3`, plus littéraux `/3`) | sur-estimation modérée (volontaire) |
 | Chaîne vide | 0 = 0 | exact |
 
 Bornes documentées pour le défaut:
@@ -62,7 +61,7 @@ Bornes documentées pour le défaut:
 - **Plancher décisionnel** pour texte non vide: `max(1, estimate)` via `countTokens` / `estimateTextTokens`.
 - **Magnitude** attendue sur ASCII non vide: environ `len/8 … len` (suite `test_token_estimator`).
 - **Monotonie**: préfixe plus long ⇒ estimation ≥ (même suite).
-- **Biais**: sur-estimation volontaire ⇒ compaction / omission **plus tôt** qu’avec `len/4` (fixture compaction recalibrée).
+- **Biais**: sur-estimation volontaire ⇒ compaction / omission **plus tôt** qu’avec `len/4` (fixture compaction recalibrée). Fenêtre offline 4096 du consommateur admission reste viable après calibration.
 - **Sous-estimation résiduelle possible** sur alphabets non ASCII / tokens multi-octets: le classifieur travaille au **byte** ASCII; hors scope C2 (pas de campagne tokenizer réelle). Calibration mesurée = lot E4 après D3.
 - Le repli `legacy-char-div4-v1` conserve l’ancien biais (souvent sous-estimant le code).
 
@@ -75,6 +74,7 @@ Bornes documentées pour le défaut:
 | `tests/test_token_estimator.nim` (magnitude + monotonie + legacy + external) | OK |
 | `tests/test_providers.nim` (`countTokens`) | OK |
 | `tests/test_compaction.nim` (fixture recalibrée content-class) | OK |
+| `tests/consumers/retrieval/admission.nim` (offline, fenêtre 4096) | OK après calibration poids + filler |
 | Requête modèle payante / réseau | aucune |
 
 ## Fichiers touchés (principaux)

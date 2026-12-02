@@ -122,13 +122,20 @@ proc exercise(window, ceiling: int, admit: bool) =
     buildOpenAIRequestBody("fixture", selection.messages, selection.toolsSchema).transcript
   # Spend the same history on two real window sizes. Leave enough room in
   # the smaller one for a single ranked block plus an omission pointer.
+  # Filler length follows TokenEstimator (C2): the old `4 * tokens` assumed len/4.
   var underPressure = req
   underPressure.store = nil
   underPressure.maxContextTokens = 4096
   let emptyWindow = prepareContext(underPressure, toolsSchema = schema).manifest
   let headroom = emptyWindow.usableInputBudget - emptyWindow.indispensableTokens
-  underPressure.conversation.messages[1].content.add(repeat('x',
-    4 * (headroom - refs[0].estimatedTokens - 80)))
+  # Reserve enough for one ranked block plus the by-reference omission notice
+  # under content-class estimates (legacy len/4 used a flat 80-token pad).
+  let fillTokens = max(0, headroom - refs[0].estimatedTokens - 160)
+  let est = defaultTokenEstimator()
+  var filler = ""
+  while est.estimateString(filler) < fillTokens:
+    filler.add('x')
+  underPressure.conversation.messages[1].content.add(filler)
   let small = prepareContext(underPressure, toolsSchema = schema)
   underPressure.maxContextTokens = 16384
   let large = prepareContext(underPressure, toolsSchema = schema)

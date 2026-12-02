@@ -72,20 +72,28 @@ proc looksLikeIdentifier(run: string): bool =
   false
 
 proc estimateIdentifierRun(run: string): int =
-  ## ~2 chars/token — denser than prose, over len/4.
-  max(1, (run.len + 1) div 2)
+  ## ~3 chars/token — still above len/4; denser code is segmented as identifiers.
+  max(1, (run.len + 2) div 3)
 
 proc estimateLiteralRun(run: string): int =
-  max(1, (run.len + 1) div 2)
+  ## Quoted/numeric literals at ~3 chars/token (JSON-heavy tool schemas).
+  max(1, (run.len + 2) div 3)
 
 proc estimateProseWord(run: string): int =
-  ## ~3 chars/token per word (over-conservative vs typical English BPE).
+  ## ~3 chars/token per word (over-conservative vs typical English BPE / len/4).
   max(1, (run.len + 2) div 3)
+
+proc estimatePunctPool(punctCount: int): int =
+  ## Structural punctuation pooled across the string at ~3 chars/token.
+  ## Per-glyph counting broke JSON tool schemas in previously valid 4096-token
+  ## offline windows; pooling stays over-conservative vs len/4 without that cliff.
+  if punctCount <= 0: 0 else: max(1, (punctCount + 2) div 3)
 
 proc estimateContentClassTokens(text: string): int =
   if text.len == 0:
     return 0
   var total = 0
+  var punctCount = 0
   var i = 0
   while i < text.len:
     let c = text[i]
@@ -124,10 +132,10 @@ proc estimateContentClassTokens(text: string): int =
         total += estimateProseWord(run)
       i = j
       continue
-    # Punctuation / operators: one token each (deliberately high).
-    total += 1
+    # Punctuation / operators — accumulate; settle once at end (see estimatePunctPool).
+    inc punctCount
     inc i
-  total
+  total + estimatePunctPool(punctCount)
 
 proc newContentClassTokenEstimator*(): TokenEstimator =
   ## Default embedded estimator. Over-conservative content-class counting.
