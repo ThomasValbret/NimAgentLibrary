@@ -45,8 +45,8 @@ proc contextRequest*(
 ): DecisionContextRequest =
   ## Select current, authorized evidence with the existing targeted-passage policy.
   ## The returned request is live: prepareContext re-reads the store on every call.
-  ## maxContextTokens includes the output reserve; counts are estimates as described
-  ## by estimateMessageTokens/provider.countTokens, not exact provider billing tokens.
+  ## maxContextTokens includes the output reserve; counts are estimates via
+  ## TokenEstimator / estimateMessageTokens / provider.countTokens, not billing tokens.
   if store == nil:
     raise newException(ValueError, "contextRequest requires a context fragment store")
   if maxContextTokens <= 0:

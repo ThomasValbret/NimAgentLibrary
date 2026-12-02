@@ -53,14 +53,17 @@ suite "Budget-Driven Non-Destructive Compaction & Fallback Guarantees":
     cfg.enableTracing = false
     cfg.maxContextTokens = 800
     # Cap high enough for several full turns to fit (honest coverage), still bounded.
-    cfg.contextBudget.maxCompactionInputTokens = 420
+    # Raised vs historical 420: content-class-v1 over-counts vs len/4, so the same
+    # fixture needs a higher input cap to fully cover multiple turns in one pass.
+    cfg.contextBudget.maxCompactionInputTokens = 720
 
     let ag = newAgent("BudgetCompactAgent", prov, config = cfg, security = false)
     ag.session.setFact("critical_index", "idx_orders_created_at")
 
-    # Populate 8 completed turns (~85 tokens each -> ~680 tokens > 560 trigger!)
+    # Populate 8 completed turns (~97 content-class tokens each → ~776 > 560 trigger).
+    # Filler length recalibrated for content-class-v1 (was len/4 ~85 with repeat(4)).
     for i in 1 .. 8:
-      let chunk = "database_query_latency_sample_metric ".repeat(4)
+      let chunk = "database_query_latency_sample_metric ".repeat(2)
       discard ag.session.appendMessage(userMsg("Historical question " & $i & ": " & chunk))
       discard ag.session.appendMessage(assistantMsg("Historical answer " & $i & ": " & chunk))
 
@@ -72,8 +75,8 @@ suite "Budget-Driven Non-Destructive Compaction & Fallback Guarantees":
     check r9 == "Inference reply #1"
     check prov.summarizerCalls == 1
 
-    # 1. Bounded summarizer input enforced!
-    check prov.lastSummarizerInputChars <= 420 * 5
+    # 1. Bounded summarizer input enforced (clip floor is estimator charsPerTokenFloor)!
+    check prov.lastSummarizerInputChars <= 720 * 5
 
     # 2. Summarizer TokenUsage (80) + Inference TokenUsage (65) = 145 accounted in agent.totalUsage!
     check ag.totalUsage.totalTokens == 145

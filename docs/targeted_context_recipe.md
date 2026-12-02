@@ -129,14 +129,17 @@ window. Read `manifest.reservedOutputTokens` and `usableInputBudget` for the
 actual allocation. A preparation that cannot retain its indispensable context
 returns `ok = false`, an explicit failure code and no messages.
 
-The budget is **estimated input tokens**, not provider billing tokens. Without a
-provider the counter is `max(1, UTF-8 byte length div 4)` per non-empty text, with
-four fixed tokens per message. Tool schemas use the same counter over serialized
-JSON. A supplied provider supplies `countTokens`; the base provider uses the same
-byte heuristic. Tool calls and images have the common additional estimates.
-These estimates may undercount real model tokens; this recipe promises a bound
-under the documented counter, not an exact model tokenizer. The manifest records
-the final estimate of the actual prepared messages and selected schema.
+The budget is **estimated input tokens**, not provider billing tokens. Counts go
+through the injectable `TokenEstimator` contract (default `content-class-v1`:
+identifiers, literals, prose words, punctuation/operators — deliberately
+over-conservative). Without a provider, or when `provider.tokenEstimator` is
+unset, that default is used. A host may inject an estimator on the provider
+(including `newExternalTokenEstimator` or the explicit named
+`newLegacyCharDiv4TokenEstimator`); nothing external is active by default and
+no network call is made. Four fixed tokens per message plus tool-call/image
+overheads remain. These estimates aim at decision stability, not exact model
+tokenizer parity. The manifest records the final estimate of the prepared
+messages and selected schema. See [qa/token_estimator.md](qa/token_estimator.md).
 
 Pass `allowedScopes`, `forbiddenDataSubjects`, `ledger`, `session` and `toolsSchema`
 when needed. For advanced pins or observed relations, modify the returned ordinary

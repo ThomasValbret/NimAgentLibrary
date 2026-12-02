@@ -45,9 +45,17 @@ suite "Base Provider":
     let result = waitFor provider.generate(@[])
     check result.content == "Hello from mock"
 
-  test "countTokens fallback is text.len div 4":
+  test "countTokens uses content-class TokenEstimator by default":
     let provider = newMockProvider()
-    check provider.countTokens("abcd") == 1
+    check provider.tokenEstimator.id.len == 0 # unset → resolve to default
+    check provider.countTokens("") == 0
+    let short = provider.countTokens("abcd")
+    let longer = provider.countTokens("abcdefgh")
+    check short >= 1
+    check longer >= short
+    check longer <= "abcdefgh".len
+    # Explicit named legacy fallback still available when injected.
+    provider.tokenEstimator = newLegacyCharDiv4TokenEstimator()
     check provider.countTokens("abcdefgh") == 2
 
   test "getMaxContextTokens fallback is 8192":
