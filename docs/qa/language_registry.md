@@ -71,3 +71,13 @@ Non applicable — Go et Rust livrés dans C1.
 - Les appels détectés sont heuristiques (mot + `(`) sur defs du même fichier.
 - Le défaut d’index indexe désormais plusieurs extensions ; les dépôts Nim-only
   restent corrects, la couverture rapporte `language-registry-v1`.
+
+## CI (hors périmètre langage)
+
+Premier run PR #74: `compile-platforms (windows-latest)` a échoué sur
+`choco install openssl` (timeout 2700s téléchargement slproweb), avant toute
+compilation Nim. `push-checks` et `compile-platforms (ubuntu-latest)` OK ;
+macOS annulé. Pas de changement d’adaptateurs. Re-déclenchement CI demandé
+(re-run Actions API inaccessible au jeton agent → commit vide de re-trigger).
+Pas de durcissement workflow tant que le re-trigger n’a pas confirmé la même
+panne.
