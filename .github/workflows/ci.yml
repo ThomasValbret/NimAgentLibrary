@@ -61,9 +61,44 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install openssl@3
 
-      - name: Install OpenSSL (Windows)
+      # Never use `choco install openssl` here: it downloads from slproweb and has
+      # hung until the default 2700s timeout on windows-latest (C1 PR #74, twice).
+      # Point Nim at OpenSSL already shipped with Git for Windows on the runner.
+      - name: Provide OpenSSL (Windows)
         if: runner.os == 'Windows'
-        run: choco install openssl --no-progress -y
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $candidates = @(
+            'C:\Program Files\Git\mingw64\bin',
+            'C:\Program Files\Git\usr\bin',
+            'C:\Program Files\OpenSSL-Win64\bin',
+            'C:\Program Files\OpenSSL\bin'
+          )
+          $chosen = $null
+          foreach ($dir in $candidates) {
+            if (-not (Test-Path $dir)) { continue }
+            $dll = Get-ChildItem -Path $dir -Filter 'libssl*.dll' -ErrorAction SilentlyContinue | Select-Object -First 1
+            $exe = Join-Path $dir 'openssl.exe'
+            if ($null -ne $dll -or (Test-Path $exe)) {
+              $chosen = $dir
+              break
+            }
+          }
+          if ($null -eq $chosen) {
+            Get-ChildItem 'C:\Program Files\Git' -Recurse -Filter 'libssl*.dll' -ErrorAction SilentlyContinue |
+              Select-Object -First 5 FullName | ForEach-Object { Write-Host $_ }
+            throw 'No preinstalled OpenSSL libs found on Windows runner (refusing choco/slproweb)'
+          }
+          Write-Host "Using preinstalled OpenSSL from $chosen"
+          echo $chosen | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          $env:PATH = "$chosen;$env:PATH"
+          if (Get-Command openssl -ErrorAction SilentlyContinue) {
+            openssl version
+          } else {
+            Write-Host 'openssl.exe not on PATH; libs present for Nim -d:ssl'
+            Get-ChildItem $chosen -Filter 'libssl*.dll' | ForEach-Object { Write-Host $_.Name }
+          }
 
       - uses: jiro4989/setup-nim-action@v2
         with:

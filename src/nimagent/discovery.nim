@@ -1,11 +1,12 @@
-## Opt-in, scoped file and Nim declaration discovery for Linux agents.
+## Opt-in, scoped file and symbol discovery for Linux agents.
+## Default index uses the language registry (Nim + line-filter adapters).
 import std/[json, options, strutils]
-import ./discovery/[index, symbols, arch_report]
+import ./discovery/[index, symbols, language_adapters, arch_report]
 from ./discovery/content import valid
 import ./core/[runtime, task_runtime]
 import ./tools/registry
 import ./runtime/hooks
-export index, symbols, arch_report
+export index, symbols, language_adapters, arch_report
 
 const DiscoveryToolName* = "searchDiscovery"
 

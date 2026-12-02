@@ -8,7 +8,7 @@ export preparation
 import ../storage/backend
 import ../memory/session
 import ../utils/provider_send_registry
-import ./[symbols, content]
+import ./[symbols, content, language_adapters]
 export ContentSearchLimits
 import ../utils/platform
 
@@ -44,7 +44,7 @@ type
   DiscoveryIndex* = ref object
     authority: WorkspaceScopes
     root: string
-    adapter: SymbolAdapter
+    registry: SymbolAdapterRegistry
     cache: StorageBackend
     files: Table[string, Entry]
     symbolFiles: Table[string, string] ## Private exact lookup for required evidence in a partial index.
@@ -57,12 +57,17 @@ type
     missed, rootListed: bool
 
 proc newDiscoveryIndex*(authority: WorkspaceScopes, root: string,
-                        adapter = nimSymbolAdapter(), cache: StorageBackend = nil): DiscoveryIndex =
+                        registry = defaultLanguageRegistry(), cache: StorageBackend = nil): DiscoveryIndex =
   if authority == nil or not root.isAbsolute or normalizedPath(root) != root or
-      adapter.extract == nil or adapter.id.len == 0 or adapter.extension.len < 2:
-    raise newException(ValueError, "Expected an absolute root and versioned symbol adapter")
+      registry.id.len == 0 or registry.len == 0:
+    raise newException(ValueError, "Expected an absolute root and versioned symbol adapter registry")
   if cache != nil: authority.protectPrivateCache(cache)
-  DiscoveryIndex(authority: authority, root: root, adapter: adapter, cache: cache, id: newProviderSendId("discovery"))
+  DiscoveryIndex(authority: authority, root: root, registry: registry, cache: cache, id: newProviderSendId("discovery"))
+
+proc newDiscoveryIndex*(authority: WorkspaceScopes, root: string,
+                        adapter: SymbolAdapter, cache: StorageBackend = nil): DiscoveryIndex =
+  ## Single-adapter overload: preserves prior Nim-only construction.
+  newDiscoveryIndex(authority, root, registryFromAdapter(adapter), cache)
 
 proc workspaceIndexes*(primary: DiscoveryIndex): proc(): seq[DiscoveryIndex] {.closure.} =
   ## An index may deliberately start below its host grant. Extend its search
@@ -73,7 +78,7 @@ proc workspaceIndexes*(primary: DiscoveryIndex): proc(): seq[DiscoveryIndex] {.c
     for root in primary.authority.additionalDiscoveryRoots:
       if root == primary.root: continue
       if root notin cached:
-        cached[root] = newDiscoveryIndex(primary.authority, root, primary.adapter, primary.cache)
+        cached[root] = newDiscoveryIndex(primary.authority, root, primary.registry, primary.cache)
       result.add(cached[root])
 
 proc lastPreparation*(idx: DiscoveryIndex): Option[PreparationReceipt] = idx.last
@@ -84,14 +89,17 @@ proc checkLimits(limits: PreparationLimits) =
 
 proc loadSymbols(idx: DiscoveryIndex, rel, content, revision, taskId: string,
                  receipt: var PreparationReceipt): seq[DiscoveredSymbol] =
-  let key = "discovery_" & computeContentSha256($(%[idx.adapter.id, rel, revision]))
+  let adapter = idx.registry.adapterFor(rel)
+  if adapter.isNone: return
+  let chosen = get(adapter)
+  let key = "discovery_" & computeContentSha256($(%[chosen.id, rel, revision]))
   if idx.cache != nil and idx.cache.hasArtifact(key):
     try:
       result = parseJson(idx.cache.getArtifactRaw(key)).jsonTo(seq[DiscoveredSymbol])
       inc receipt.reused
       return
     except ValueError, IOError: discard # A missing/obsolete cache can be rebuilt from authorized input.
-  result = idx.adapter.extract(rel, content)
+  result = chosen.extract(rel, content)
   inc receipt.extracted
   if idx.cache != nil:
     discard idx.cache.putArtifact(idx.cache.fixedSessionId(), taskId, "", "discovery",
@@ -149,7 +157,7 @@ proc prepareIndex(idx: DiscoveryIndex, taskId: string, limits: PreparationLimits
         old = Entry(scope: entry.scope, pathIdentity: entry.info.identity, pathTaskId: taskId,
           pathRevision: "path-" & computeContentSha256($(%[entry.scope, rel, entry.info.identity])))
         idx.files[rel] = old
-      if not rel.endsWith(idx.adapter.extension): continue
+      if not idx.registry.hasAdapterExtension(rel): continue
       try: discard idx.authority.inspectScopedEntry(idx.root, rel, content = true)
       except ValueError: continue # Discover-only file contributes a path only.
       let current = old.stamp == entry.info.stamp and old.revision.len > 0
@@ -250,7 +258,7 @@ proc addHit(r: var SearchResult, hit: DiscoveryReference, limit: int) =
   else: r.resultsTruncated = true
 
 proc contentFreshness(idx: DiscoveryIndex, rel, scope: string, info: ProjectEntryInfo, entry: Entry): string =
-  if not rel.endsWith(idx.adapter.extension): return "unexamined"
+  if not idx.registry.hasAdapterExtension(rel): return "unexamined"
   let current = try: idx.authority.inspectScopedEntry(idx.root, rel, content = true)
                 except ValueError: return "unexamined"
                 except CatchableError: return "pending"
@@ -393,7 +401,7 @@ proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool
              rootBoundaries: ptr HashSet[string] = nil, prefixes: seq[string] = @[],
              work: ptr ScanWork = nil): SearchResult =
   result = SearchResult(state: unavailable, outcome: impossible,
-    coverage: Coverage(generation: idx.generation, adapter: idx.adapter.id, indexId: idx.id))
+    coverage: Coverage(generation: idx.generation, adapter: idx.registry.coverageId, indexId: idx.id))
   let searchContent = mode in {contentLiteral, contentRegex}
   if searchContent:
     if not contentLimits.valid: raise newException(ValueError, "Invalid content search limits")
@@ -487,7 +495,7 @@ proc searchWorkspace*(indexes: openArray[DiscoveryIndex], mode: SearchMode, patt
     identities.add(idx.id)
     result.coverage.generation += idx.generation
   result.coverage.indexId = computeContentSha256($(%identities))
-  result.coverage.adapter = indexes[0].adapter.id
+  result.coverage.adapter = indexes[0].registry.coverageId
   result.coverage.traversalComplete = true
   var entries = limits.maxEntries
   var bytes = min(limits.maxBytes, 4 * 1024 * 1024)
