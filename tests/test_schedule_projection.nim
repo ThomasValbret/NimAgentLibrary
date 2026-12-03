@@ -47,7 +47,10 @@ suite "D4 schedule projection":
               "maxInferences": 0,
               "maxProviderPosts": 0,
               "inferencesUsed": 0,
-              "providerPostsUsed": 0
+              "providerPostsUsed": 0,
+              "costPerExecution": 1,
+              "costCeiling": 100,
+              "costUsed": 0
             },
             "state": $seActive,
             "suspensionReason": "",

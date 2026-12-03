@@ -3,6 +3,7 @@
 **Date:** 2026-12-03  
 **Base:** `main` @ `253ee14a4db6c8238052e6585ff04d159c63e54d` (E1 merged, PR #82)  
 **Branch:** `cursor/e2-scheduler-cost-envelope-b048`  
+**PR:** https://github.com/ThomasValbret/NimAgentLibrary/pull/83  
 **Scope:** Cost-per-execution + mission cost ceiling in the durable scheduler. No package version bump. No other lots. No agent product. No paid LLM.
 
 ## Plan (recorded before implementation)
@@ -42,16 +43,50 @@ Existing perimeter callers (`test_durable_scheduler`, `test_schedule_projection`
 
 ## Périmètre livré
 
-_(filled after implementation)_
+1. `ScheduleEnvelope.costPerExecution` / `costCeiling` / `costUsed` + define options; JSON round-trip on schema v1.
+2. `defineSchedule` refuses `costCeiling <= 0` (and negative `costPerExecution`).
+3. `runScheduled`: missing ceiling → `seDone` / `cost_ceiling_required`; exceed → `seDone` / `cost_ceiling_exceeded`; charge after successful advance.
+4. Test unique: `tests/test_scheduler_cost_envelope.nim`.
+5. Docs: ce récépissé, `docs/contracts/durable_scheduler.md`, `docs/durable_scheduler.md`, `docs/sdk_capabilities.md`.
+6. Entrée `test_scheduler_cost_envelope` dans `nimagent.nimble`.
+7. Callers périmètre mis à jour avec un plafond défini (suite L5, fixture D4, exemple).
 
 ## Écarts à la consigne
 
-_(filled after implementation)_
+Aucun.
 
 ## Décisions
 
-_(filled after implementation)_
+- Unités de coût **abstraites** (hôte), pas de ledger monétaire SDK — axe économie de tokens, distinct de `maxInferences` / `maxProviderPosts`.
+- Arrêt au plafond en `seDone` (terminal) plutôt que `seSuspended`, pour garantir l’absence de relance silencieuse et l’impossibilité de `resumeSchedule` sans nouvelle planification.
+- Schema board **reste à 1** : champs nouveaux avec défaut 0 à la lecture ; pas de migration destructive. Entrées legacy sans plafond → `cost_ceiling_required` à la passe.
+- `costPerExecution < 0` refusé à la définition ; `0` autorisé (avance gratuite) — seul le plafond est obligatoire par la consigne.
 
 ## Vérifications
 
-_(filled after implementation)_
+Environnement local: Linux x86_64, Nim 2.4.0, zéro requête modèle payante.
+
+| Contrôle | Résultat |
+|---|---|
+| `nim check` `scheduler/types.nim` | OK |
+| `nim check` `scheduler/api.nim` | OK (warnings sha1 préexistants) |
+| `nim check` `scheduler.nim` | OK |
+| `nim check` façade `nimagent.nim` | OK (warnings sha1 préexistants) |
+| `test_scheduler_cost_envelope` | 1/1 OK |
+| `test_durable_scheduler` (périmètre) | 8/8 OK |
+| `test_schedule_projection` (périmètre) | 1/1 OK |
+| Version paquet | inchangée (`0.4.0` jusqu’au gel 0.5.0) |
+
+## Fichiers touchés
+
+- `src/nimagent/scheduler/types.nim`
+- `src/nimagent/scheduler/api.nim`
+- `tests/test_scheduler_cost_envelope.nim` (nouveau)
+- `tests/test_durable_scheduler.nim` (plafond défini pour les call sites)
+- `tests/test_schedule_projection.nim` (fixture envelope)
+- `examples/example_durable_scheduler.nim`
+- `nimagent.nimble`
+- `docs/qa/scheduler_cost_envelope.md` (ce récépissé)
+- `docs/contracts/durable_scheduler.md`
+- `docs/durable_scheduler.md`
+- `docs/sdk_capabilities.md`

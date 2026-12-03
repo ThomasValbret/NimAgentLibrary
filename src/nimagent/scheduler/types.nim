@@ -32,6 +32,11 @@ type
     maxProviderPosts*: int   ## 0 = unlimited
     inferencesUsed*: int
     providerPostsUsed*: int
+    ## Abstract cost units (host-chosen; token-economy axis). Distinct from
+    ## maxInferences / maxProviderPosts. costCeiling must be > 0 at define time.
+    costPerExecution*: int
+    costCeiling*: int        ## Required mission ceiling; 0 = undefined (refused)
+    costUsed*: int
 
   ScheduleEntry* = ref object
     id*: string
@@ -61,6 +66,8 @@ type
     maxAdvances*: int
     maxInferences*: int
     maxProviderPosts*: int
+    costPerExecution*: int   ## Charged after each successful wake
+    costCeiling*: int        ## Required; defineSchedule refuses if <= 0
     clock*: ScheduleClockProc
     hostMandate*: bool       ## Required to schedule `goSystemProposed` goals
     ownerId*: string
@@ -88,6 +95,8 @@ proc defaultScheduleDefineOptions*(): ScheduleDefineOptions =
     maxAdvances: 0,
     maxInferences: 0,
     maxProviderPosts: 0,
+    costPerExecution: 0,
+    costCeiling: 0,
     hostMandate: false
   )
 
@@ -123,7 +132,10 @@ proc envelopeToJson*(e: ScheduleEnvelope): JsonNode =
     "maxInferences": e.maxInferences,
     "maxProviderPosts": e.maxProviderPosts,
     "inferencesUsed": e.inferencesUsed,
-    "providerPostsUsed": e.providerPostsUsed
+    "providerPostsUsed": e.providerPostsUsed,
+    "costPerExecution": e.costPerExecution,
+    "costCeiling": e.costCeiling,
+    "costUsed": e.costUsed
   }
 
 proc envelopeFromJson*(n: JsonNode): ScheduleEnvelope =
@@ -133,7 +145,10 @@ proc envelopeFromJson*(n: JsonNode): ScheduleEnvelope =
     maxInferences: n{"maxInferences"}.getInt(0),
     maxProviderPosts: n{"maxProviderPosts"}.getInt(0),
     inferencesUsed: n{"inferencesUsed"}.getInt(0),
-    providerPostsUsed: n{"providerPostsUsed"}.getInt(0)
+    providerPostsUsed: n{"providerPostsUsed"}.getInt(0),
+    costPerExecution: n{"costPerExecution"}.getInt(0),
+    costCeiling: n{"costCeiling"}.getInt(0),
+    costUsed: n{"costUsed"}.getInt(0)
   )
 
 proc entryToJson*(e: ScheduleEntry): JsonNode =

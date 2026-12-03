@@ -16,7 +16,8 @@ Distinct from `nimagent/jobs` (work items). Schedules wake goals; jobs track wor
 - Unknown schema version → error (no guessing).
 - No new `StoredRecordKind`.
 - Entry fields: id (urandom), goalId, intervalMs, nextDueAtMs, deadlineMs,
-  maxAdvances, mission envelope (`maxInferences` / `maxProviderPosts` + used),
+  maxAdvances, mission envelope (`maxInferences` / `maxProviderPosts` + used;
+  `costPerExecution` / `costCeiling` / `costUsed` — ceiling required `> 0`),
   state (`seActive` / `seSuspended` / `seDone`), suspensionReason,
   resumeCondition, lastLease, optional staleLease, timestamps.
 
@@ -39,7 +40,8 @@ Non-POSIX builds compile the module and refuse execution (capacity absent).
 ## API
 
 - `defineSchedule` — refuses unknown / cancelled goals; refuses
-  `goSystemProposed` without `hostMandate`; refuses duplicate active goalId.
+  `goSystemProposed` without `hostMandate`; refuses duplicate active goalId;
+  refuses `costCeiling <= 0` (mission cost ceiling required).
 - `listSchedules` / `getSchedule` / `cancelSchedule` / `resumeSchedule`
 - `runScheduled` / `runScheduledSync` — one pass over due active entries in
   due order: reconcile gates → acquire lease → `advanceGoal` → transitions →
@@ -56,6 +58,8 @@ Non-POSIX builds compile the module and refuse execution (capacity absent).
 |---|---|
 | deadline exceeded | `seDone` / `deadline_exceeded` |
 | maxAdvances reached | `seDone` / `max_advances_reached` |
+| cost ceiling missing (legacy) | `seDone` / `cost_ceiling_required` |
+| cost ceiling exceeded | `seDone` / `cost_ceiling_exceeded` (no silent relaunch) |
 | envelope exhausted | `seSuspended` / `budget_exhausted` |
 | goal verified / failed / cancelled | `seDone` |
 | stale lease without host ack | `seSuspended` / `reconcile_stale_lease` |
