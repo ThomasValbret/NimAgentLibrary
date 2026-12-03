@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] / Non publié
 
+Post-audit corrections F1→F9 (PRs #92–#100) are on `main` after tag
+`v0.5.0`. Consolidation receipt (suite + proposal **0.5.1**, no bump/tag in
+this lot): `docs/qa/corrections_post_audit_0_5_0.md`. Version decision is
+Quentin’s.
+
 ### Fixed
 
 - **PR #91 (post-tag `v0.5.0`):** `src/nimagent/version.nim` — resolve
