@@ -37,7 +37,11 @@ Les jobs (`nimagent/jobs`) restent un module distinct.
 Les fichiers de bail vivent sous `<sessionDir>/scheduler/leases/` (0600/0700).
 Un bail expiré est constaté (`staleLease`) ; l’avance attend une relance hôte
 (`resumeSchedule` + `acknowledgeStaleLease`). Deux superviseurs : un seul
-gagne l’`O_EXCL`.
+gagne l’`O_EXCL`. La libération vérifie l’identité du bail sur l’inode ouvert
+avant `unlink` ; un propriétaire étranger est rejeté sans toucher au fichier.
+Hors POSIX (`NimAgentCapSchedulerLeases` absent, typiquement Windows) : le
+module compile, mais acquisition / libération / `defineSchedule` / `runScheduled`
+refusent explicitement — pas d’émulation de bail.
 
 ## Enveloppe de mission
 

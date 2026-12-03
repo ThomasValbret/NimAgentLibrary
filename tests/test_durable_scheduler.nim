@@ -1,4 +1,5 @@
 ## Lot L5: durable scheduler — offline deterministic suite (8 vectors).
+## Lot T3: +1 foreign-owner release rejection.
 
 import std/[os, json, options, strutils, unittest, tempfiles]
 import ../src/nimagent
@@ -419,3 +420,37 @@ suite "Durable scheduler L5":
       check pass.steps[0].progress.attainment != gaVerifiedSuccess
       check pass.steps[0].progress.attainment == gaFinalAnswerReceived
       check agent.getSchedule(entry.id).isSome
+
+  test "9. T3: foreign owner release is rejected; lease file untouched":
+    when not NimAgentCapSchedulerLeases:
+      skip()
+    else:
+      let root = createTempDir("nimagent_t3_foreign_release_", "")
+      defer: removeDir(root)
+      let clock = FakeClock(ms: 9_000_000)
+      let (store, agent) = openAgent(root, "sess_foreign_rel")
+      defer: store.close()
+      let goal = agent.startGoal("Foreign release guard")
+      var defOpts = testDefineOpts()
+      defOpts.intervalMs = 60_000
+      defOpts.nextDueAtMs = clock.ms
+      defOpts.clock = clockProc(clock)
+      let entry = agent.defineSchedule(goal.id, defOpts)
+
+      let foreign = ScheduleLeaseInfo(ownerId: "foreign-owner", epoch: 4,
+        expiresAtMs: clock.ms + 60_000)
+      writeDurableFile(leasePath(store, entry.id), $leaseToJson(foreign), sspNone)
+      check fileExists(leasePath(store, entry.id))
+
+      let rel = releaseLease(store, entry.id, "local-challenger")
+      check rel.rejected
+      check not rel.released
+      check "foreign_owner" in rel.message
+      check fileExists(leasePath(store, entry.id))
+      let still = readFile(leasePath(store, entry.id)).strip()
+      check "foreign-owner" in still
+
+      # Owner can still release after rejection of the foreign attempt.
+      let own = releaseLease(store, entry.id, "foreign-owner")
+      check own.released
+      check not fileExists(leasePath(store, entry.id))

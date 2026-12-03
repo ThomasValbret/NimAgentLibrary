@@ -130,6 +130,10 @@ jobs:
           if [[ "${{ runner.os }}" == "Linux" && -f tests/test_durable_file_perms.nim ]]; then
             nim c --path:src -d:ssl -o:build/compile-platforms/test_durable_file_perms -r tests/test_durable_file_perms.nim
           fi
+          # T3: durable scheduler compiles on every matrix OS; lease suite runs
+          # (POSIX exercises leases; Windows Cap absent → tests skip / refuse).
+          nim check --path:src src/nimagent/scheduler.nim
+          nim c --path:src -d:ssl -o:build/compile-platforms/test_durable_scheduler -r tests/test_durable_scheduler.nim
 
   compile:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.pull_request.merged == true

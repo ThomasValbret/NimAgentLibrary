@@ -37,5 +37,7 @@ const
   NimAgentCapProcessGroups* = NimAgentPlatformPosix
   ## Durable file/directory permission tightening (0600/0700) for SDK-owned stores.
   NimAgentCapFilePerms* = NimAgentPlatformPosix
-  ## Durable scheduler leases (O_EXCL bail files); required by the 0.4.0 scheduler lot.
+  ## Durable scheduler leases (POSIX O_EXCL bail files). Absent on non-POSIX
+  ## (e.g. Windows): the scheduler module still compiles, but acquire/release/
+  ## define/run refuse via `requireSchedulerLeases` — no silent emulation.
   NimAgentCapSchedulerLeases* = NimAgentPlatformPosix

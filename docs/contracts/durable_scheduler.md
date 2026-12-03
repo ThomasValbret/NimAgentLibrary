@@ -28,14 +28,19 @@ Distinct from `nimagent/jobs` (work items). Schedules wake goals; jobs track wor
 - Content: `{ownerId, epoch, expiresAtMs}`.
 - Acquire only if absent, or expired beyond `LeaseClockSkewMs` (2× heartbeat).
 - Heartbeat: atomic rewrite (tmp + rename + fsync policy of the store).
-- Release at end of step, including failure.
+- Release at end of step, including failure: open the lease inode, verify
+  `ownerId` on that inode, confirm the path still names it, then unlink.
+  Foreign owner → `LeaseReleaseResult.rejected` (file untouched). Empty caller
+  `ownerId` is rejected.
 - Expired lease → copied to entry as `staleLease`; advance blocked until host
   `resumeSchedule` / `acknowledgeStaleLease`. Otherwise `seSuspended` with
   `resumeCondition = reconcile_stale_lease`.
 - Two supervisors: one `O_EXCL` winner; loser returns `ssoLeaseLost` with no effect.
 - No effect replay: only `advanceGoal` runs, which reconciles by construction.
 
-Non-POSIX builds compile the module and refuse execution (capacity absent).
+Non-POSIX builds compile the module and refuse execution when the capacity is
+absent (`requireSchedulerLeases` → `ValueError`). No silent lease emulation
+(Windows included).
 
 ## API
 
