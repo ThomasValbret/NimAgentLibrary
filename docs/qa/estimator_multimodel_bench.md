@@ -4,9 +4,9 @@
 **Base at start:** `main` @ `1d2e158971b8120a2fd8a66fe218b709071d5c2e` (merge #98 / F7)  
 **Audit tip (consigne):** `db77025f` — main advanced by F1–F7; F8 starts from F7 merge tip  
 **Branch:** `cursor/f8-estimator-multimodel-bench-654f`  
-**PR:** (filled after open)  
+**PR:** https://github.com/ThomasValbret/NimAgentLibrary/pull/99  
 **Package version:** unchanged (`0.5.0`)  
-**Toolchain:** Nim `2.4.0` (D3 offline reconstruction helper); Python 3 for the bench script  
+**Toolchain:** Nim `2.4.0` (D3 offline reconstruction helper); Python 3 (bench driver)  
 **Network / paid models:** none (offline records + stubbed reconstruction only)
 
 ## Scope
@@ -78,28 +78,104 @@ way.
 - No new nimble test suite entry required for this lot (verification =
   script run + receipt).
 
-## Inventory (to be filled)
+## Inventory
 
 ### Retained
 
-_(filled at implementation)_
+| Source | Status | Why retained |
+|---|---|---|
+| `docs/qa/d3_campaign_report.json` | retained (gap) | Aggregate `usage.promptTokens=3044` over 7 calls, model `gpt-4o-mini`. Per-call pre-send estimate missing → offline D3 fixture reconstruction. |
+| `docs/qa/sdk_local_campaign_evidence.json` | retained (informational proxy) | Per-attempt `returned_usage.prompt_tokens` + `input_bytes` for `qwen2.5-coder:7b`. Message text not logged → length-matched ASCII proxy only, **not** an instability gate. |
+| `docs/qa/pilot-eur1-relaunch-20261122.json` | retained (reported only) | Per-task `promptTokens` for `gpt-5.4-mini-2026-03-17`. No logged message text → estimate not reconstructible. |
+| `docs/qa/sdk_cli_real_evidence.json` | retained (reported only) | `returned_usage` prompt/input tokens for `llama3.2` and `qwen2.5-coder:3b`. No logged request body → estimate not reconstructible. |
 
 ### Examined, not retained
 
-_(filled at implementation)_
+| Source | Reason |
+|---|---|
+| `docs/qa/ten-editions-models.csv` | `inputBytes`/`outputBytes` only; **no** provider-reported prompt tokens (audit-named candidate). |
+| `docs/qa/ten-editions-models.json` | Billing micros / campaign aggregates; no prompt token counters. |
+| `docs/qa/composition-ci.json` | Synthetic `estimatedPromptTokens`; `realPosts=0`. |
+| `docs/qa/composition-fidelity-ci.json` | Same as composition-ci. |
+| `docs/qa/integrated_pilot.json` | Scripted `estimatedPromptTokensByInference`; no reported prompt counters. |
+| `docs/qa/adaptation-replay.json` | Estimates only. |
+| `docs/qa/corrective-replay.json` | Estimates only. |
+| `docs/qa/runtime_composition_ci.json` | Stub `usage.reported` on fixtures. |
+| `docs/qa/gemini-usage-ci.json` | `usage.reported=false`. |
+| `docs/qa/pilot-eur1-20261122.json` | `reportedUsage` null (401). |
+| `docs/qa/estimator_calibration.md` | E4 derived note; not a primary source record. |
+| `docs/qa/wave3_verification_real.json` | `prompt_eval_count` without request bodies / model binding for reconstruction. |
 
 ## Bench results — table by model
 
-_(filled after script run)_
+Command (offline, zero network):
+
+```bash
+nim c --path:src -o:build/estimator_multimodel_d3_reconstruct \
+  scripts/qa/estimator_multimodel_d3_reconstruct.nim
+python3 scripts/qa/estimator_multimodel_bench.py \
+  --helper-bin build/estimator_multimodel_d3_reconstruct
+```
+
+D3 reconstruction helper output: **7** `jekInferenceStarted` estimates, sum **4302**,
+mean **614.57** (`content-class-v2`). Campaign reported mean prompt =
+`3044/7 ≈ 434.86`.
+
+| Model | Content type | n | Est. mean | Reported mean | Ratio est/reported | Gap (est−rep) | Over bp | Reconstruction | Within 1.2×–1.5× |
+|---|---|---:|---:|---:|---:|---:|---:|---|---|
+| `gpt-4o-mini` | `coder_agent_mix_messages_tools` | 7 | 614.57 | 434.86 | **1.41×** | +179.7 | +4133 | offline D3 fixture `jekInferenceStarted` | yes |
+| `qwen2.5-coder:7b` | `opaque_wire_bytes_proxy` | 2 | 156.0 | 215.5 | 0.72× | −59.5 | −2761 | length-matched ASCII proxy from `input_bytes` (informational) | no (proxy; excluded from gate) |
+| `gpt-5.4-mini-2026-03-17` | `coder_edit_campaign_aggregate` | 12 | — | 6130.25 | — | — | — | not reconstructible (no message text) | — |
+| `llama3.2` | `short_cli_chat` | 6 | — | 147.33 | — | — | — | not reconstructible (no request body) | — |
+| `qwen2.5-coder:3b` | `short_cli_chat` | 6 | — | 292.67 | — | — | — | not reconstructible (no request body) | — |
+
+### Content-type mix (D3 reconstructed previews only)
+
+Classification of reconstructed message previews with the same content-class
+buckets as `content-class-v2` (share of preview estimate; not provider-reported):
+
+| Content class | Share of preview estimate |
+|---|---:|
+| prose | 80.2% |
+| identifier | 10.1% |
+| punct | 9.7% |
+| literal | 0.0% |
 
 ## Bounded decision
 
-_(filled after script run)_
+**Leave estimator unchanged** (`content-class-v2`).
+
+- Primary reconstructible pair (`gpt-4o-mini` / coder-agent mix): **1.41×**,
+  inside the announced E4 band **1.2×–1.5×** (E4 offline mean was ~1.38×;
+  this reconstruction is 4302 vs E4’s 4199 — same fixture family, slightly
+  different scripted mission wording; both within bounds).
+- Opaque `input_bytes` proxy for `qwen2.5-coder:7b` is **informational only**
+  (no logged message text); it does **not** authorize recalibration.
+- Other models have reported usage without reconstructible pre-send estimates;
+  no documented multi-model instability gate is triggered.
+- No automatic calibration loop. No weight change. No new estimator id.
+
+## Écarts à la consigne
+
+Aucun écart fonctionnel. `ten-editions-models.csv` was inventoried as named by
+the audit and **not retained** for the gap table (no prompt tokens). The D3
+envelope question is untouched in `offline_qualification.md` /
+`d3_campaign_report.json`.
 
 ## Vérifications
 
-_(filled after script run)_
+| Contrôle | Résultat |
+|---|---|
+| `nim c` `scripts/qa/estimator_multimodel_d3_reconstruct.nim` (Nim 2.4.0) | OK |
+| Helper emits 7 estimates, pure JSON on stdout | OK |
+| `python3 scripts/qa/estimator_multimodel_bench.py --helper-bin …` | OK (decision `leave_estimator_unchanged`) |
+| Network / paid model calls | none |
+| `docs/qa/offline_qualification.md` / `d3_campaign_report.json` envelope text | unmodified |
+| Estimator source (`token_estimator.nim`) | unmodified |
+| New nimble test | none (script + receipt) |
 
 ## Fichiers touchés
 
-_(filled after implementation)_
+- `docs/qa/estimator_multimodel_bench.md` (this receipt; plan then results)
+- `scripts/qa/estimator_multimodel_bench.py` (offline bench driver)
+- `scripts/qa/estimator_multimodel_d3_reconstruct.nim` (offline D3 estimate helper)
