@@ -3,6 +3,7 @@
 **Date:** 2026-12-03  
 **Base:** `main` @ `dc276e9515bdb1976f4c3d9fdf97614fb93302ed` (E4 merged, PR #85)  
 **Branch:** `cursor/t2-audit-residues-9d9d`  
+**PR:** https://github.com/ThomasValbret/NimAgentLibrary/pull/86  
 **Scope:** Close the four open audit residues for 0.5.0: MCP `clientInfo` version, approval-token entropy, `std/sha1` internal hashes, and the five standalone oracle files — plus clear the known suite failures that still red CI on main (`test_context_selection_lab`, `test_code_zero_experience_cards`). No package version bump. No other lots. Offline / mock only.
 
 ## Plan (recorded before implementation)
@@ -62,6 +63,42 @@ Root-cause analysis before any assertion change. Prefer fixing product or lab sc
 - This receipt under `docs/qa/`.
 - Capability map row / pointer only if the public surface description needs it (MCP version announcement).
 
-## Status
+## Périmètre livré
 
-Plan committed; implementation follows on this branch.
+1. **MCP `clientInfo`** — `NimAgentVersion` from `src/nimagent/version.nim` (NimblePkgVersion when injected, else compile-time parse of `nimagent.nimble`). `initialize` announces `"0.4.0"` on this tip (no package bump in T2).
+2. **Approval tokens** — `ar_` / `tok_` ids use `urandom(8)` + hex (16 hex chars), same source as scheduler lease/schedule ids. Prefixes preserved; `consumeToken` unchanged (one-shot / expiry only).
+3. **Provider control hashes** — `modelSelectionId` on OpenAI-compatible / Anthropic / Gemini uses `sha256Hex` (64 lowercase hex). **Format change:** previously SHA-1 via `std/sha1.secureHash` (`$SecureHash` → 40 hex). Persisted `modelIdentity` / adaptation bindings that stored the old digest will not match after upgrade; hosts must rebind. Git blob SHA-1 in `workspace/fingerprint.nim` retained (protocol).
+4. **Five oracle files** — not rewritten. They are installed-consumer / bench oracles, **not** in `nimble test`. They `nim check` clean against their source of truth:
+   - `--path:src --path:examples/composition` for the four composition oracles;
+   - `-d:nimAllocStats` for `bench_native_edit.nim`.
+   Bare `nim check --path:src tests/<file>` still fails by design (companions live beside the oracle in A2's `/work/consumer` layout).
+5. **Suite red (product wiring)** — root cause: choosenim's `~/.nimble/bin/nim` proxy requires `$HOME/.choosenim/current`, but approved commands run under an isolated HOME. Fixtures also pin `findExe("nim")` to that absolute proxy path, so PATH alone cannot fix launch.
+   - `resolveNimBinary` prefers the real toolchain `bin/nim`.
+   - `remapChoosenimProxy` + sanitized PATH prepend the toolchain `bin/` when `current` names a version or absolute toolchain dir.
+   - Proposal context: missing artifact blob after `hasArtifact` falls back to log/diagnostic text instead of aborting `decide()` with `StorageError`.
+
+## Écarts à la consigne
+
+- Consigne says `std/sha256`; Nim 2.4.0 has no such module. Used existing pure `utils/digest.sha256Hex` (same helper as fragment digests). No new dependency.
+- Five oracle files: documented status rather than in-tree layout change (would break A2 “companions beside oracle” contract).
+
+## Décisions
+
+- No package version bump (still `0.4.0`); MCP announces manifest version.
+- Approval id shape: `ar_`/`tok_` + 16 hex (8 urandom bytes), not timestamp+weak rand.
+- Choosenim remap is launch-time defense for isolated HOME; does not forward host HOME or secrets.
+
+## Vérifications
+
+| Check | Result |
+|---|---|
+| `nim check` version, mcp/client, approval, three providers, runner, façade | OK (no remaining `std/sha1` warnings from providers) |
+| `NimAgentVersion` compile/run | `0.4.0` |
+| `tests/test_mcp_client.nim` | OK |
+| `tests/test_background_jobs_session.nim` (approval one-shot) | OK |
+| `tests/test_providers.nim` | OK |
+| `tests/test_code_zero_experience_cards.nim` under choosenim-first PATH | OK (6/6) |
+| `tests/test_context_selection_lab.nim` under choosenim-first PATH | OK |
+| Five oracles with source-of-truth flags | OK |
+
+No new tests. No paid model calls.

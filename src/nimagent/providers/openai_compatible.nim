@@ -10,7 +10,8 @@ import ../core/config
 import ../core/run_result
 when NimAgentWithUsageCosts:
   import ../runtime/usage_costs
-import std/[strformat, strutils, options, sha1]
+import std/[strformat, strutils, options]
+import ../utils/digest
 
 type
   OpenAIProvider* = ref object of LLMProvider
@@ -741,4 +742,4 @@ method sameModelSelection*(provider: OpenAIProvider, candidate: LLMProvider): bo
     provider.resolvedModel() == candidate.resolvedModel()
 
 method modelSelectionId*(provider: OpenAIProvider): string =
-  $secureHash(provider.providerKind() & "\0" & provider.baseUrl & "\0" & provider.resolvedModel())
+  sha256Hex(provider.providerKind() & "\0" & provider.baseUrl & "\0" & provider.resolvedModel())
