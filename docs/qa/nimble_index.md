@@ -87,13 +87,13 @@ Library packages have no `bin` key, so `nimble build` reports
 tarball** of the tree, then `nimble install` from the extracted archive into an
 isolated Nimble directory (the same shape as a GitHub `/tarball/` fetch).
 
-Exact steps run on this host (replace `T1_SHA` with the T1 implementation
-commit on this branch):
+Exact steps run on this host against implementation commit
+`dd77ba2d1b73e58e93b16de6659ee6320557207d`:
 
 ```bash
 export PATH="$HOME/.local/nim-2.4.0/bin:$PATH"   # Nim 2.4.0 / Nimble 0.26.2
 cd /path/to/NimAgentLibrary
-T1_SHA=$(git rev-parse HEAD)
+T1_SHA=dd77ba2d1b73e58e93b16de6659ee6320557207d
 WORKDIR=$(mktemp -d /tmp/nimagent-t1-XXXX)
 
 git archive --format=tar.gz --prefix=nimagent-src/ \
@@ -118,23 +118,23 @@ nim c --nimblePath:"$NIMBLE_ROOT/pkgs2" -d:nimagentProfile=offline \
 "$WORKDIR/hello"
 ```
 
-Observed results (implementation commit; filled after that commit’s
-`git archive` re-run):
+Observed results:
 
 | Check | Result |
 |---|---|
 | `nimble check` | **PASS** — package valid |
 | `nimble dump` | name `nimagent`, version `0.4.0`, license `Apache-2.0`, author `Quentin Valbret` |
 | `nimble build` | Nothing to build (library; exit 0) |
-| Tarball | `nimagent-0.4.0.tar.gz` — see SHA-256 below |
-| `nimble install` from extract | **PASS** → `pkgs2/nimagent-0.4.0-<checksum>/` |
+| Tarball | `nimagent-0.4.0.tar.gz`, 1 874 333 bytes |
+| `nimble install` from extract | **PASS** → `pkgs2/nimagent-0.4.0-b2fa542f05ab34bb9da1fe6808b6c8776620bfd8/` |
 | `skipDirs` honour | `docs`, `tests`, `examples`, `scripts`, `build` absent from install |
 | Installed `.nim` count | 195 |
 | Root `LICENSE`/`NOTICE`/`README` in pkgs2 | Absent — expected with `srcDir = "src"` (Nimble installs from `src/` only; license text remains in the git tree / index README page) |
 | Consumer `import nimagent` | **PASS** — prints `imported ok` (no `--path:src`) |
 | `python3 scripts/qa/check_apache_license.py` | **PASS** |
 
-**Tarball SHA-256 (git archive of T1 tip):** _(filled after commit)_
+**Tarball SHA-256 (git archive of `dd77ba2d…`):**
+`9115e77783b8116ed66fee906feccadc96872893b351db3c7bd973a201054428`
 
 ### README links (as read from the Nimble index / GitHub README)
 
