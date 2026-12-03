@@ -71,9 +71,8 @@ créé par l'hôte. Les outils modèle de mission (`recordContradiction`,
 `enableModelMissionTools = true`. Pendant l’avance de **leur** objectif, ces
 outils modèle peuvent muter le fait `_nimagent.goals` ; l’hôte conserve les
 mêmes appels directs, toujours refusés si la session est occupée. La
-qualification hors ligne (D3) et le protocole de campagne réelle sont dans
-[qa/offline_qualification.md](qa/offline_qualification.md) ; la campagne
-payante attend une enveloppe explicite de Quentin.
+qualification hors ligne (D3) et les résultats de campagne réelle (enveloppe
+Quentin) sont dans [qa/offline_qualification.md](qa/offline_qualification.md).
 
 Pour une reprise procédurale, fournir de nouveau la procédure et les callbacks
 applicatifs avec `GoalAdvanceOptions`. Le backend conserve les données, et le
