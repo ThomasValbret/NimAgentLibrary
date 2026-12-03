@@ -1,10 +1,9 @@
-## A host composes a document reader from the ordinary agent, corpus and evidence APIs.
+## A host composes a document reader from the ordinary agent and opt-in citation helpers.
 ## Pass a directory containing a text file with a RETENTION_DAYS=... line. The bundled
 ## extractive provider reads only the delivered messages and uses no network service.
-import std/[json, options, os, sequtils, strutils]
+import std/[json, os, strutils]
 import nimagent
-import nimagent/context
-import nimagent/context/corpus
+import nimagent/context/citation_compose
 
 type
   Citation = object
@@ -30,34 +29,14 @@ method generate(p: ExtractiveReader, messages: seq[Message], toolsSchema: JsonNo
   return assistantMsg($(%*{"source": "", "excerpt": ""}))
 
 proc investigate*(agent: Agent, root: string): EvidenceConclusion =
-  let scopes = @["corpus"]
-  let deniedSubjects = @["restricted"]
+  let session = openTextCorpus(root, newAutonomousContextStore(), newEvidenceLedger(), @["corpus"], @["restricted"])
   let question = "Find RETENTION_DAYS and quote its source and exact line."
-  let hits = discoverCorpusSourcesByDirectSearch(root, question,
-    allowedScopes = scopes, forbiddenDataSubjects = deniedSubjects, limit = 4)
-  let ledger = newEvidenceLedger()
-  let store = newAutonomousContextStore()
-  discard ensureCorpusSourcesIndexed(store, ledger, root, hits.mapIt(it.sourceUri),
-    allowedScopes = scopes, forbiddenDataSubjects = deniedSubjects)
-  agent.useContext(store, maxContextTokens = 4096, allowedScopes = scopes,
-    forbiddenDataSubjects = deniedSubjects, ledger = ledger)
-
+  attachSources(agent, session, discover(session, question, limit = 4).sources, maxContextTokens = 4096)
   let cited = waitFor agent.runStructured(Citation, question)
-  var finding = EvidenceConclusion(conclusionId: "retention", criterion: question,
-    statement: cited.excerpt, status: csInsufficientEvidence)
-  if cited.excerpt.len > 0:
-    for part in agent.lastContextManifest.get().includedFragments:
-      if part.sourceUri != cited.source: continue
-      let sent = store.getFragment(part.fragmentId, part.revision, scopes, deniedSubjects,
-        startLine = part.startLine, maxLines = part.endLine - part.startLine + 1)
-      let proof = EvidenceDependency(fragmentId: part.fragmentId, sourceUri: part.sourceUri,
-        requiredRevision: part.revision)
-      if sent.status == frsOk and cited.excerpt in sent.content.splitLines() and
-          verifyCorpusCitation(root, proof, cited.excerpt, scopes, deniedSubjects).ok:
-        finding.status = csSupported
-        finding.dependencies = @[proof]
-        break
-  return ledger.recordConclusion(finding)
+  let check = verifyPresentedQuote(agent, session, PresentedQuote(source: cited.source, excerpt: cited.excerpt))
+  let status = if check.ok: csSupported else: csInsufficientEvidence
+  let deps = if check.ok: @[check.proof] else: @[]
+  return recordFinding(session, "retention", question, cited.excerpt, status, deps)
 
 when isMainModule:
   if paramCount() != 1:

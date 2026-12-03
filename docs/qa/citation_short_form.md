@@ -4,7 +4,7 @@
 **Base at start:** `main` @ `753209535366fbfcb331603ef9e15dff68bd710f` (merge #95 / F4)  
 **Audit tip (consigne):** `db77025f` — main advanced by F1–F4; F5 starts from F4 merge tip  
 **Branch:** `cursor/f5-citation-short-form-5e22`  
-**PR:** _(filled after open)_  
+**PR:** #96  
 **Package version:** unchanged (`0.5.0`)  
 **Toolchain:** Nim `2.4.0`
 
@@ -68,23 +68,39 @@ F6+ out of scope.
 
 ## Delivered
 
-_(filled after implementation)_
+| Change | Detail |
+|---|---|
+| `src/nimagent/context/citation_compose.nim` | Opt-in helpers: `openTextCorpus`, `discover`, `attachSources`, `verifyPresentedQuote`, `recordFinding` |
+| `examples/example_corpus_inquiry.nim` | Uses composition; host still picks store/ledger/scopes/budget/provider |
+| `tests/test_citation_short_form.nim` | One fixture: verified quote OK, then second edition → `stale_revision` |
+| `nimagent.nimble` | Registers `test_citation_short_form` |
+| Docs | `docs/context_selection.md`, `docs/sdk_capabilities.md` / `.fr.md` |
 
 ## Naming deltas (draft → delivered)
 
-_(filled after implementation)_
+| Draft | Delivered | Note |
+|---|---|---|
+| `openTextCorpus` | `openTextCorpus` | Requires explicit store + ledger + scopes |
+| `discover` | `discover` → `searchCorpusSources` | Returns `CorpusSearchOutcome` (code + sources) |
+| `attachSources` | `attachSources` | Indexes then `useContext`; `maxContextTokens` required |
+| `runStructured` | `agent.runStructured` | Unchanged existing API |
+| `verifyPresentedQuote` | `verifyPresentedQuote` | Sent-range gate + `verifyCorpusCitation` |
+| `recordFinding` | `recordFinding` | Wraps `ledger.recordConclusion` |
 
 ## Line measures (28 Nov convention)
 
 | Measure | Lines |
 |---|---|
-| `example_corpus_inquiry.nim` before | 62 |
-| `example_corpus_inquiry.nim` after | _(filled)_ |
-| Verified-citation sequence in `investigate` after | _(filled)_ |
+| `example_corpus_inquiry.nim` before | **62** |
+| `example_corpus_inquiry.nim` after | **42** |
+| Verified-citation sequence in `investigate` after (incl. `proc` signature) | **9** |
+| Consumer path body inside `investigate` (excl. signature) | **8** |
 
 ## Verification
 
 | Check | Result |
 |---|---|
-| Compile + run fixture test (Nim 2.4.0) | _(filled)_ |
-| Required CI on PR | _(filled after green)_ |
+| Compile + run `tests/test_citation_short_form.nim` (Nim 2.4.0) | Suite OK — verified quote then `stale_revision` |
+| Compile + run `tests/test_corpus_evidence.nim` (Nim 2.4.0) | Suite OK (F2 regression) |
+| Compile + smoke `examples/example_corpus_inquiry.nim` | `supported RETENTION_DAYS=30` on fixture dir |
+| Required CI on PR #96 | _(filled after green)_ |
