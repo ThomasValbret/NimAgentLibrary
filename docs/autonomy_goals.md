@@ -36,6 +36,10 @@ après redémarrage. Sans backend durable : RAM uniquement, aucun fichier implic
 - `supplyGoalInformation` (hôte) ; outils modèle homonymes via
   `installMissionModelTools` + `GoalStartOptions.enableModelMissionTools`
   (opt-in mission, jamais par défaut)
+- `reconstructMissionBriefing` / `renderMissionBriefing` : projection bornée
+  depuis le fait `_nimagent.goals` (requested immuable, stratégie plafonnée à 8,
+  contraintes, budget, apports `host_information`) ; taille via le contrat C2
+  `TokenEstimator` ; pas de second journal
 
 Une procédure optionnelle réutilise `runTask`. Un vérificateur métier optionnel
 peut attester `gaVerifiedSuccess` ; son absence ne produit jamais une fausse
