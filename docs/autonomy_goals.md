@@ -68,7 +68,12 @@ contrôle d'effet précis. Une proposition système attend un mandat explicite
 créé par l'hôte. Les outils modèle de mission (`recordContradiction`,
 `reviseStrategy`, `supplyGoalInformation`) n'existent qu'après
 `installMissionModelTools` et seulement pour les objectifs démarrés avec
-`enableModelMissionTools = true`. L'hôte conserve les mêmes appels directs.
+`enableModelMissionTools = true`. Pendant l’avance de **leur** objectif, ces
+outils modèle peuvent muter le fait `_nimagent.goals` ; l’hôte conserve les
+mêmes appels directs, toujours refusés si la session est occupée. La
+qualification hors ligne (D3) et le protocole de campagne réelle sont dans
+[qa/offline_qualification.md](qa/offline_qualification.md) ; la campagne
+payante attend une enveloppe explicite de Quentin.
 
 Pour une reprise procédurale, fournir de nouveau la procédure et les callbacks
 applicatifs avec `GoalAdvanceOptions`. Le backend conserve les données, et le
