@@ -6,6 +6,8 @@ Optional short composition (`import nimagent/context/citation_compose`) keeps th
 
 Optional citable snapshots (`import nimagent/context/citable_snapshot`) register an already-acquired URL/path body into the existing revisioned fragment store with provenance and an injected acquisition clock, then verify a bounded passage against that frozen revision (refuse when a newer edition of the same source is registered). Acquisition stays `httpFetchTool` / bounded HTTP — no generic web discovery. [Contract](contracts/citable_snapshot.md), [receipt](qa/citable_snapshot.md)
 
+Optional documentary ingestion (`import nimagent/context/documentary_ingestion`) admits a bounded local corpus with a replaceable text extractor (no OCR), registers pieces through editable memory with provenance and revision, extracts passages at admission into a catalogue (reading views do not re-walk), tracks modification/deletion with existing withdraw/revalidate, and persists a host-readable revalidation notice artifact. [Contract](contracts/documentary_ingestion.md), [receipt](qa/documentary_ingestion.md)
+
 Import `nimagent/context/corpus` for corpus primitives and `nimagent/context/corpus_files` for the controlled file reader. Consumers of `deep/types`, `deep/agent_app`, the old synthesis verifier or the mission-lab driver can take the example application under `examples/deep/` with its task types. The historical experimental results below describe that application's workflow. [Independent document consumer](../examples/example_corpus_inquiry.nim) · [Example application](../examples/deep/agent_app.nim)
 
 

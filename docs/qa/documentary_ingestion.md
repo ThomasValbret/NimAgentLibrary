@@ -4,7 +4,7 @@
 **Base at start:** `main` @ `0b235f7a3c59a60cda3a61759527d6e861a38eb3` (merge #97 / F6)  
 **Audit tip (consigne):** `db77025f` — main advanced by F1–F6; F7 starts from F6 merge tip  
 **Branch:** `cursor/f7-documentary-ingestion-d1eb`  
-**PR:** _(filled after open)_  
+**PR:** #98  
 **Package version:** unchanged (`0.5.0`)  
 **Toolchain:** Nim `2.4.0`
 
@@ -75,8 +75,17 @@ No paid model calls. F8+ out of scope.
 
 ## Delivered
 
-_(filled after implementation)_
+| Change | Detail |
+|---|---|
+| `src/nimagent/context/documentary_ingestion.nim` | Opt-in: replaceable `DocumentExtractor` + `defaultTextExtractor`; `admitCorpus` / `syncDocumentaryCorpus`; catalogue + notice artifacts; reading APIs without corpus re-walk; withdraw/revalidate via editable memory |
+| `docs/contracts/documentary_ingestion.md` | Short contract |
+| `tests/test_documentary_ingestion.nim` | Four tests: admission; modification→revalidation; deletion→withdrawal; injected extractor |
+| `nimagent.nimble` | Registers `test_documentary_ingestion` |
+| Docs | `docs/context_selection.md`, `docs/sdk_capabilities.md` / `.fr.md` |
 
 ## Verification
 
-_(filled after local run + CI)_
+| Check | Result |
+|---|---|
+| Compile + run `tests/test_documentary_ingestion.nim` (Nim 2.4.0) | Suite OK — 4/4 |
+| Required CI on PR #98 | _(filled after green)_ |
