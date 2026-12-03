@@ -4,7 +4,7 @@
 **Base at start:** `main` @ `8cebae413e938e60b5a564fa2623cf41175325ca` (merge #100 / F9)  
 **Audit tip (consigne):** `db77025f` — main advanced by F1→F9 (+ post-tag #91 already at audit tip)  
 **Branch:** `cursor/gel-corrections-post-audit-f3c2`  
-**PR:** _(filled after open)_  
+**PR:** [#101](https://github.com/ThomasValbret/NimAgentLibrary/pull/101)  
 **Package version:** unchanged (`0.5.0`) — **no bump in this lot**  
 **Toolchain:** Linux x86_64, Nim `2.4.0`, Nimble `0.26.2`  
 **Network / paid models:** none (offline suite; API keys unset)
@@ -34,7 +34,7 @@ Final gel after lots F1→F9 from the 3 December 2026 audit consigne
 | 7 | F7 | Documentary ingestion chain | [#98](https://github.com/ThomasValbret/NimAgentLibrary/pull/98) | `1d2e158971b8120a2fd8a66fe218b709071d5c2e` | `docs/qa/documentary_ingestion.md` | **merged** |
 | 8 | F8 | Offline multi-model estimator bench | [#99](https://github.com/ThomasValbret/NimAgentLibrary/pull/99) | `0037aef212936d10aa4741b1d91fbed26a1753ca` | `docs/qa/estimator_multimodel_bench.md` | **merged** |
 | 9 | F9 | Emblematic resume-without-replay proof | [#100](https://github.com/ThomasValbret/NimAgentLibrary/pull/100) | `8cebae413e938e60b5a564fa2623cf41175325ca` | `docs/qa/emblematic_resume_proof.md` | **merged** |
-| 10 | Gel | Full suite + this consolidation receipt | _(this PR)_ | _(filled after merge)_ | `docs/qa/corrections_post_audit_0_5_0.md` | **in progress** |
+| 10 | Gel | Full suite + this consolidation receipt | [#101](https://github.com/ThomasValbret/NimAgentLibrary/pull/101) | _(filled after merge)_ | `docs/qa/corrections_post_audit_0_5_0.md` | **open** |
 
 **Pre-cycle on tip at audit:** PR [#91](https://github.com/ThomasValbret/NimAgentLibrary/pull/91) (`db77025f9e89ab9a614d318e3d1749315a1e17d7`) — pkgs2 `nimagent.nimble` path fix; post-tag; traced by F1 into CHANGELOG Unreleased.
 
