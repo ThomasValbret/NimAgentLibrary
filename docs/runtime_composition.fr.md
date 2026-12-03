@@ -70,6 +70,19 @@ Transport EOF ≠ fin de tour. Direct et ReAct (et donc PlanAndExecute en phase 
 
 `schemaForType[Option[enum]]` produit un `type` union incluant `null` **et** ajoute `null` à `enum`. La validation `enum` est à nouveau stricte : un schéma explicite `type=["string","null"], enum=["safe"]` refuse `null`.
 
+## Heartbeat démon (`runHeartbeat`)
+
+`AgentConfig.heartbeatMs` est l’intervalle entre ticks du démon, en millisecondes.
+
+- `0` désactive la vérification d’**arrière-plan automatique**. Ce n’est pas une
+  boucle occupée silencieuse.
+- Un appel explicite à `runHeartbeat` avec `heartbeatMs == 0` exige
+  `maxTicks > 0` (passages bornés sans attente). Une entrée à délai nul non
+  bornée lève `ValueError`.
+- Avec un intervalle positif, les ticks dorment `heartbeatMs` entre les
+  passages ; passer un `maxTicks` positif (ou appeler `stopRuntime` depuis le
+  tick) borne l’exécution.
+
 ## Délais
 
 Sur le backend HTTP **standard** :

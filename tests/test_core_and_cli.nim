@@ -104,6 +104,46 @@ suite "Core Modules, Execution Modes, Heartbeat Runtime & CLI":
     check total == 3
     check observedTicks == @[1, 2, 3]
 
+  test "runHeartbeat zero delay requires explicit bound; positive delay progresses":
+    # Zero delay without a pass bound is refused (no silent wait-free loop).
+    var cfgZero = defaultConfig()
+    cfgZero.enableTracing = false
+    cfgZero.heartbeatMs = 0
+    let agRefuse = newAgent("HeartbeatRefuse", config = cfgZero)
+    expect ValueError:
+      discard waitFor agRefuse.runHeartbeat(
+        proc(a: Agent, tick: int): Future[bool] {.async.} = return true
+      )
+
+    # Zero delay with an explicit bound runs that many wait-free passes.
+    let agBound = newAgent("HeartbeatBound", config = cfgZero)
+    var zeroTicks: seq[int] = @[]
+    let zeroTotal = waitFor agBound.runHeartbeat(
+      proc(a: Agent, tick: int): Future[bool] {.async.} =
+        zeroTicks.add(tick)
+        return true,
+      maxTicks = 3
+    )
+    check zeroTotal == 3
+    check zeroTicks == @[1, 2, 3]
+    check agBound.running == false
+
+    # Positive bounded delay progresses normally.
+    var cfgPos = defaultConfig()
+    cfgPos.enableTracing = false
+    cfgPos.heartbeatMs = 1
+    let agPos = newAgent("HeartbeatPos", config = cfgPos)
+    var posTicks: seq[int] = @[]
+    let posTotal = waitFor agPos.runHeartbeat(
+      proc(a: Agent, tick: int): Future[bool] {.async.} =
+        posTicks.add(tick)
+        return true,
+      maxTicks = 2
+    )
+    check posTotal == 2
+    check posTicks == @[1, 2]
+    check agPos.running == false
+
   test "CLI parser & live workspace redirection on existing agent and workspace tools":
     let tmpWsA = getTempDir() / "nimagent_cli_ws_a"
     let tmpWsB = getTempDir() / "nimagent_cli_ws_b"

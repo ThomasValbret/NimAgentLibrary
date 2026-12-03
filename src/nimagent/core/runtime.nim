@@ -968,7 +968,7 @@ proc applyRuntimeConfig*(agent: Agent, config: JsonNode, channel = cmEmbedded) =
         raise newException(ValueError, "configuration.toolSecurity." & name &
           " names an unregistered tool; register it in newAgent(tools = [...]) or correct the name.")
   if config.hasKey("heartbeatMs") and config["heartbeatMs"].getInt() < 0:
-    raise newException(ValueError, "heartbeatMs must be >= 0; use 0 to disable heartbeat.")
+    raise newException(ValueError, "heartbeatMs must be >= 0; use 0 to disable automatic background checking.")
   when not NimAgentWithWorkspace:
     if config.hasKey("workspace"):
       raise newException(ValueError, "workspace is unavailable in this compilation; rebuild without noWorkspace.")
@@ -1124,10 +1124,16 @@ proc runHeartbeat*(
   maxTicks: int = 0
 ): Future[int] {.async.} =
   ## Runs the agent in `rtDaemon` mode, invoking `onTick(agent, tick)` every `heartbeatMs` milliseconds.
+  ## `heartbeatMs == 0` disables automatic background checking: an explicit call still requires
+  ## `maxTicks > 0` (bounded wait-free passes). Unbounded zero-delay entry raises `ValueError`.
+  let delayMs = max(0, agent.config.heartbeatMs)
+  if delayMs == 0 and maxTicks <= 0:
+    raise newException(ValueError,
+      "runHeartbeat with heartbeatMs=0 requires an explicit maxTicks > 0; " &
+      "zero delay without a pass bound is refused (no silent wait-free loop).")
   agent.runtimeMode = rtDaemon
   agent.running = true
   var ticks = 0
-  let delayMs = max(0, agent.config.heartbeatMs)
 
   while agent.running and (maxTicks <= 0 or ticks < maxTicks):
     inc ticks
