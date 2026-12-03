@@ -4,7 +4,7 @@
 **Base at start:** `main` @ `b461ff8e2ff3ababe675fc73e5e3de1781cc0327` (merge #94 / F3)  
 **Audit tip (consigne):** `db77025f` — main advanced by F1–F3; F4 starts from F3 merge tip  
 **Branch:** `cursor/f4-coder-mission-recipe-37fc`  
-**PR:** _(filled after open)_  
+**PR:** #95  
 **Package version:** unchanged (`0.5.0`)  
 **Toolchain:** Nim `2.4.0`
 
@@ -44,8 +44,8 @@ test. No version bump. No paid model calls. F5+ out of scope.
 | Decision | Choice | Rationale |
 |---|---|---|
 | Oracle kind for the offline proof | **Real `nim c` of a disposable fixture program** | Matches the consigne (“compile or test of the target project”); independent of the stubbed provider; no paid model call. |
-| Where the host edits before `prepareCandidate` | **Direct write into the candidate workspace after `prepareCandidate`, or mandate edit then candidate from the edited tree — recipe documents both; offline proof uses host write into the prepared candidate workspace** | Keeps the offline run deterministic without inventing a new edit API; still runs `verifyCandidate` / oracle **after** the last edit on the final tree. |
-| Goal verifier binding | **`GoalVerifier` requires the latest successful `jekStepVerified` event for the named oracle on the published candidate identity / tree (proof `eventId` + `proofRefs`)** | Ties `gaVerifiedSuccess` to the independent oracle proof, not to model text. |
+| Where the host edits before verify | **`prepareCandidate` first, then Exact-family host write into the candidate workspace, then `verifyCandidate`** | Matches the existing candidate contract and comparison-lab order; still forces the oracle **after** the last edit on the final tree. |
+| Goal verifier binding | **`GoalVerifier` requires the latest successful `jekStepVerified` event for the named oracle on the published candidate (`eventId` + `proofRefs`)** | Ties `gaVerifiedSuccess` to the independent oracle proof, not to model text. |
 | Deliverable shape | **Docs recipe + QA receipt only** | Consigne forbids a new SDK runtime/test; same pattern as C3. |
 
 ## Recorded facts at open
@@ -60,8 +60,57 @@ test. No version bump. No paid model calls. F5+ out of scope.
 
 ## Delivered
 
-_(filled after implementation)_
+| Change | Detail |
+|---|---|
+| `docs/coder_mission_recipe.md` | English primary integrator recipe (§§1–8) |
+| `docs/coder_mission_recipe.fr.md` | French T4 reference |
+| `docs/sdk_capabilities.md` / `.fr.md` | F4 capabilities-map row |
+| This receipt | Plan, decisions, offline proof |
+
+## Écarts à la consigne
+
+Aucun. Operational order documents `prepareCandidate` then last edit then
+`verifyCandidate` (candidate contract / comparison lab); the consigne’s
+conceptual chain still ends with oracle-after-last-edit, publish, and goal
+verifier.
 
 ## Verification
 
-_(filled after local offline proof and CI)_
+### Offline recipe execution (proof F4)
+
+Environment: Linux x86_64, Nim 2.4.0, profile offline, **zero paid / network
+model calls**. Script temporary `/tmp/f4_coder_mission_verify.nim` (not
+shipped).
+
+Command:
+
+```
+nim c -d:ssl --path:src -d:nimagentProfile=offline \
+  -o:/tmp/f4-out/verify -r /tmp/f4_coder_mission_verify.nim
+```
+
+Observed (excerpt):
+
+| Step | Result |
+|---|---|
+| Fixture base | `34bfe7919357e4da85abfa7026494cda37111cc7` (broken `src/prog.nim`) |
+| Preflight oracle on broken tree | `ORACLE_EXIT=1` (refused) |
+| `bindWorkTools` | Exact family on candidate workspace |
+| C3 `prepare` / search / `prepareContext` | `state=ready`, `SEARCH_HITS=1`, `CONTEXT_OK fragments=1` |
+| D2 briefing | `BRIEFING_TOKENS=86`, not truncated |
+| D1 opt-in | `D1_OPT_IN=true` |
+| Last edit | Exact-family host write of fixed `src/prog.nim` |
+| Oracle after last edit | `ORACLE_EXIT=0` |
+| Proof | `PROOF_EVENT=ev_00002`, tree `db6cfb1406984932130dddb900f008173b40b976` |
+| Publish | `PUBLISHED_COMMIT=0106ebefe0e1a9c6bb588b876ef977459fbddd34`, reason `Published` |
+| Goal terminal | `ATTAINMENT=verified_success` (`gaVerifiedSuccess`), stub calls=1 |
+| Verdict | `F4_CODER_MISSION_OK` |
+
+### Other controls
+
+| Check | Result |
+|---|---|
+| New SDK test | none (conforme consigne) |
+| Paid model request | none |
+| Package version | unchanged (`0.5.0`) |
+| Required CI on PR #95 | _(filled after green)_ |
