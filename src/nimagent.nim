@@ -81,6 +81,9 @@ export task_runtime
 import nimagent/core/goal
 export goal
 
+import nimagent/core/mission_briefing
+export mission_briefing
+
 import nimagent/agent
 export agent
 

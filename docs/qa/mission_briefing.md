@@ -3,7 +3,7 @@
 **Date:** 2026-12-03  
 **Base:** `main` @ `a5d3ee6f45bf11485bd9b3bedf3805d32f12679f` (D1 merged, PR #77)  
 **Branch:** `cursor/d2-mission-briefing-d1ba`  
-**PR:** *(filled after open)*  
+**PR:** https://github.com/ThomasValbret/NimAgentLibrary/pull/78  
 **Scope:** Bounded mission briefing reconstructed from the existing session goal fact. No package version bump. No other lots. No agent product. No paid LLM.
 
 ## Plan (recorded before implementation)
@@ -42,20 +42,53 @@ One reconstruction test from a fixture session: seed `GoalsFact`, reconstruct, a
 
 ## Périmètre livré
 
-*(filled after implementation)*
+1. Module `src/nimagent/core/mission_briefing.nim` — types `MissionBriefing` /
+   `MissionBriefingBudget`, `reconstructMissionBriefing` (session + agent),
+   `renderMissionBriefing`.
+2. Export façade via `src/nimagent.nim`.
+3. Strategy ceiling in the briefing never exceeds `DefaultMaxStrategyRevisions` (8).
+4. Size bound via injectable C2 `TokenEstimator`; optional `maxBriefingTokens`.
+5. Test unique: `tests/test_mission_briefing.nim` (fixture `_nimagent.goals`).
+6. Docs: ce récépissé, `docs/autonomy_goals.md`, ligne D2 dans `docs/sdk_capabilities.md`.
+7. Entrée `test_mission_briefing` dans `nimagent.nimble`.
 
 ## Écarts à la consigne
 
-*(filled after implementation)*
+Aucun.
 
 ## Décisions
 
-*(filled after implementation)*
+- Module dédié (pas d’extension de `composeGoalPrompt` / `advanceGoal`) : le
+  briefing D2 est une projection pour hôtes et lots suivants (E1/D3), sans
+  changer le prompt ReAct actuel.
+- Apports `supplyGoalInformation` = observations `kind == "host_information"`
+  uniquement ; les autres observations de mission restent hors briefing.
+- Budget briefing = plafond de révisions de stratégie (+ used) et, si fournis,
+  `maxContextTokens` / `maxSteps` de l’hôte. Pas de nouveau champ durable.
+- Si `maxBriefingTokens` est trop bas pour contenir même le `requested`,
+  `truncated` est vrai mais `requested` reste intact (jamais tronqué).
+- Pas de bump de `GoalBoardSchemaVersion` : lecture seule du fait existant.
 
 ## Vérifications
 
-*(filled after implementation)*
+Environnement local: Linux x86_64, Nim 2.4.2 (compatible ≥ 2.4.0), zéro requête
+modèle payante.
+
+| Contrôle | Résultat |
+|---|---|
+| `nim check` `core/mission_briefing.nim` + façade | OK |
+| Profils offline / standard / openai / cli | OK |
+| `test_mission_briefing` | 1/1 OK |
+| `test_mission_model_tools` (périmètre voisin) | 4/4 OK |
+| `test_autonomy_goals` (périmètre touché) | 28/28 OK |
+| Version paquet | inchangée (`0.4.0` jusqu’au gel 0.5.0) |
 
 ## Fichiers touchés
 
-*(filled after implementation)*
+- `src/nimagent/core/mission_briefing.nim` (nouveau)
+- `src/nimagent.nim`
+- `tests/test_mission_briefing.nim` (nouveau)
+- `nimagent.nimble`
+- `docs/qa/mission_briefing.md` (ce récépissé)
+- `docs/autonomy_goals.md`
+- `docs/sdk_capabilities.md`
