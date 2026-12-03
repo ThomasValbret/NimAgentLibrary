@@ -451,11 +451,12 @@ proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool
       try:
         let current = idx.authority.inspectScopedEntry(idx.root, rel)
         if current.info.isDirectory:
-          let known = idx.directories.getOrDefault(rel)
-          var names = known.names
-          if known.stamp != current.info.stamp or idx.authority.hasDynamicVisibility():
-            names = idx.authority.scopedEntryNames(idx.root, rel)
-            names.sort()
+          # Always re-list during search. Prepare caches names by directory stamp;
+          # same-second creates (coarse mtime) can leave that cache missing new
+          # entries, so filesPending / freshness would under-report until stamp moves.
+          var names = idx.authority.scopedEntryNames(idx.root, rel)
+          names.sort()
+          idx.directories[rel] = (current.info.stamp, names)
           for name in names: pending.addLast(rel / name)
           if rel.len == 0: listedRoot = true
           continue

@@ -225,17 +225,17 @@ compile with `-d:ssl` and provide OpenSSL runtime libraries and CA certificates
 
 ## 1. Obtain sources and install
 
-This is development package **0.4.0**. Pin its Reference commit as well as its
+This is development package **0.5.0**. Pin its Reference commit as well as its
 package version. Use existing Git access or request an identified ZIP from the
 maintainer. Installation by name in the public Nimble index is not a verified
 channel.
 
 Set `SDK_REV` to the full 40-character reference commit for the version you
-install. For **0.4.0**, that is the Reference commit in `CHANGELOG.md`
-(`4088a2566703119edcef134e4a6d2a960e9427cd`). Do not treat a moving branch or a
-package version as a source pin. In Bash, set `SDK_REV` to that SHA (for
-example, run `read -r -p 'SDK commit SHA: ' SDK_REV` and paste it), then
-validate the selection:
+install. For **0.5.0**, that is the Reference commit in `CHANGELOG.md` (same
+SHA as annotated tag `v0.5.0`). Do not treat a moving branch or a package
+version as a source pin. In Bash, set `SDK_REV` to that SHA (for example, run
+`read -r -p 'SDK commit SHA: ' SDK_REV` and paste it), then validate the
+selection:
 
 <!-- sdk-revision-select -->
 ```bash
@@ -273,7 +273,7 @@ Save `first_agent.nimble`:
 version = "0.1.0"
 bin = @["agent"]
 requires "nim >= 2.4.0"
-requires "nimagent == 0.4.0"
+requires "nimagent == 0.5.0"
 ```
 
 The exact-version requirement resolves the local installed copy. It does not
@@ -672,8 +672,8 @@ NIMBLE_ROOT="$PWD/nimble-local"
 ```
 
 Then use the same installation and consumer commands above. The selected source
-must declare package version 0.4.0 for this recipe. Older tags (`v0.3.0`,
-`v0.2.1`) do not identify the 0.4.0 APIs. No new tag or release is created by
-this recipe. [Compiled agents](compiled_agents.md) contains profile and
+must declare package version 0.5.0 for this recipe. Older tags (`v0.4.0`,
+`v0.3.0`, `v0.2.1`) do not identify the 0.5.0 APIs. No new tag or release is
+created by this recipe. [Compiled agents](compiled_agents.md) contains profile and
 cache details; [tools](tools.md) covers pure/new async/legacy declarations.
 Full POSIX suites remain Linux-qualified; see `docs/qa/platform_matrix.md`.

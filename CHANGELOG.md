@@ -2,25 +2,69 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## [0.5.0] - 2026-12-03
 
-### Documentation
+**Reference commit:** *(merge of gel PR #90 on `main`; exact SHA and tag
+`v0.5.0` recorded in `docs/qa/release_0.5.0.md` after merge)*  
+**Toolchain:** Nim `2.4.0`
 
-- **Nimble index prep (T1):** `nimagent.nimble` description/author/license/tasks
-  and intended registry url/web/tags documented for a future 0.5.0 publication;
-  version remains `0.4.0` (gel owns the bump). Local tarball install verified.
-  Receipt `docs/qa/nimble_index.md`.
-- **English guides (T4):** French top-level guides preserved as `docs/*.fr.md`
-  (reference on divergence); English translations at primary `docs/*.md` paths;
-  README states the bilingual rule. Receipt `docs/qa/english_docs.md`.
+Gel after lots C1→T1 on `main` (language registry, token estimator, repo
+composition, mission model tools/briefing, D3 offline+campaign, schedule
+projection, cache-aware layout, cost envelope, code compaction, E4
+calibration, audit residues, lease TOCTOU/off-POSIX, English docs, Nimble
+index prep). Annotated tag `v0.5.0` is pushed on the gel merge commit
+(authorized by the gel lot + prefs). Receipt: `docs/qa/release_0.5.0.md`.
+
+### Added
+
+- **Language adapter registry (C1):** `SymbolAdapterRegistry` by file extension;
+  Nim unchanged; Python / TypeScript / JavaScript / Go / Rust line-filter
+  adapters; mixed-repo indexing. Receipt `docs/qa/language_registry.md`.
+- **Calibrated TokenEstimator (C2):** injectable `TokenEstimator`; default
+  content-class estimator for budget and compaction (replaces decision-path
+  `len/4`). Receipt `docs/qa/token_estimator.md`.
+- **Repo composition recipe (C3):** `docs/repo_composition_recipe.md` (+ `.fr`).
+  Receipt `docs/qa/repo_composition.md`.
+- **Mission model tools (D1):** opt-in `recordContradiction` / `reviseStrategy` /
+  `supplyGoalInformation` via governed dispatch. Receipt
+  `docs/qa/mission_model_tools.md`.
+- **Mission briefing (D2):** bounded briefing rebuilt from session fact.
+  Receipt `docs/qa/mission_briefing.md`.
+- **D3 offline qualification + campaign:** stubbed loop fixtures/tests; real
+  campaign under envelope (`gpt-4o-mini`, 7 requests). Receipt
+  `docs/qa/offline_qualification.md`, `docs/qa/d3_campaign_report.json`.
+- **Schedule projection (D4):** readable diffable projection of schedules/leases.
+  Receipt `docs/qa/schedule_projection.md`.
+- **Cache-aware prompt layout (E1):** stable invariant prefix, mutable tail.
+  Receipt `docs/qa/cache_aware_prompt_layout.md`.
+- **Scheduler cost envelope (E2):** per-mission cost ceiling; clean stop on
+  overrun. Receipt `docs/qa/scheduler_cost_envelope.md`.
+- **Code-oriented compaction (E3):** keep identifiers/paths/signatures; summarize
+  prose. Receipt `docs/qa/code_oriented_compaction.md`.
+- **Estimator calibration (E4):** gap attributes when usage reported; one-shot
+  adjust to `content-class-v2` from D3. Receipt
+  `docs/qa/estimator_calibration.md`.
+- **English documentation (T4):** French guides as `.fr.md` reference; English
+  at primary `docs/*.md`. Receipt `docs/qa/english_docs.md`.
+- **Nimble index prep (T1):** metadata/tasks/tarball install path; version bump
+  deferred to this gel. Receipt `docs/qa/nimble_index.md`.
 
 ### Fixed
 
-- **Scheduler leases (T3):** `releaseLease` verifies owner identity on the open
-  inode before unlink (closes the read-then-delete TOCTOU); foreign owner →
-  named rejection, file untouched. Off-POSIX hosts keep compiling the module
-  but refuse mutating lease APIs when `NimAgentCapSchedulerLeases` is absent —
-  no silent Windows lease. Receipt `docs/qa/leases_toctou_posix.md`.
+- **Audit residues (T2):** MCP `clientInfo` follows package version; approval
+  tokens via urandom; provider `modelSelectionId` → sha256; choosenim proxy
+  resolution for lab suites. Receipt `docs/qa/audit_residues.md`.
+- **Scheduler leases (T3):** `releaseLease` identity check on open inode;
+  off-POSIX mutating lease APIs refuse when capability absent. Receipt
+  `docs/qa/leases_toctou_posix.md`.
+- **Gel suite hygiene:** `content-class-v2` filler/ratio recalibration in
+  `test_context_selection_api` / `test_context_relations`; discovery search
+  always re-lists directories so same-second creates report `filesPending`.
+
+### Documentation
+
+- Release receipt `docs/qa/release_0.5.0.md`; README / Getting started / ROADMAP /
+  PUBLISH_CHECKLIST pins for 0.5.0.
 
 ## [0.4.0] - 2026-12-01
 

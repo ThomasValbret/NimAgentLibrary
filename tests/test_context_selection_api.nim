@@ -242,7 +242,9 @@ suite "Public relevant context API":
 
   test "optional completed dialogue yields to live evidence without changing retained history":
     # Cover both starvation (ok but no fragment) and false indispensable failure.
-    for repetitions in [1625, 1725]:
+    # Absolute fillers follow content-class-v2 (~(len+4)/5); v1 pads 1625/1725 no longer
+    # pressure usableInputBudget=1920 after E4. Scale ≈5/3 keeps the same two regimes.
+    for repetitions in [2700, 2900]:
       let store = newAutonomousContextStore()
       discard store.putContextSource("source", "RETENTION_DAYS: 400")
       var options = defaultGenerationOptions()

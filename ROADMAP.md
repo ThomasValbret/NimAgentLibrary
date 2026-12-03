@@ -57,11 +57,27 @@ from that SHA, not from a moving `main` tip:
   mission envelopes and wake-after-restart (no resident loop).
 - Message codec contract lock for `protocol` / `parts` / `counterPresence`.
 
+## v0.5.0 — Socle agent codeur (context, autonomy, tokens)
+
+Delivered at the Reference commit recorded in `CHANGELOG.md` for 0.5.0
+(annotated tag `v0.5.0`). Package version `0.5.0`. Receipt
+`docs/qa/release_0.5.0.md`.
+
+- Multi-language symbol adapter registry (Nim/Python/TS/JS/Go/Rust).
+- Calibrated `TokenEstimator` (`content-class-v2`) for budget and compaction.
+- Repo composition recipe; cache-aware prompt layout; code-oriented compaction.
+- Opt-in mission model tools, bounded briefing, offline D3 qualification and
+  envelope-bounded real campaign; readable schedule projection.
+- Scheduler cost envelope; estimator gap instrumentation + one-shot E4 calibrate.
+- Audit residues (MCP version, urandom approvals, sha256 control hashes); lease
+  TOCTOU close + off-POSIX degradation; English docs; Nimble index prep.
+
 Still planned:
 
 - Optional managed process runner for local `llama-server` / Ollama lifecycles.
 - CLI project scaffolding (`nimagent init`).
 - Complete OTLP exporter (projection already present).
+- Owner-authorized Nimble registry publish of 0.5.0.
 
 This roadmap is refreshed at each release; between releases, the changelog is authoritative.
 
