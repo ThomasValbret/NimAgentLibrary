@@ -4,6 +4,8 @@ For a new document agent, import `nimagent/context/corpus` with the ordinary SDK
 
 Optional short composition (`import nimagent/context/citation_compose`) keeps the host's store, ledger, scopes, budget and provider explicit while collapsing discover → attach → `runStructured` → verify-presented-quote → record into a few application lines. `verifyPresentedQuote` refuses excerpts outside the range actually sent and reuses `verifyCorpusCitation` for live revision and access codes. [Short-form receipt](qa/citation_short_form.md)
 
+Optional citable snapshots (`import nimagent/context/citable_snapshot`) register an already-acquired URL/path body into the existing revisioned fragment store with provenance and an injected acquisition clock, then verify a bounded passage against that frozen revision (refuse when a newer edition of the same source is registered). Acquisition stays `httpFetchTool` / bounded HTTP — no generic web discovery. [Contract](contracts/citable_snapshot.md), [receipt](qa/citable_snapshot.md)
+
 Import `nimagent/context/corpus` for corpus primitives and `nimagent/context/corpus_files` for the controlled file reader. Consumers of `deep/types`, `deep/agent_app`, the old synthesis verifier or the mission-lab driver can take the example application under `examples/deep/` with its task types. The historical experimental results below describe that application's workflow. [Independent document consumer](../examples/example_corpus_inquiry.nim) · [Example application](../examples/deep/agent_app.nim)
 
 

@@ -127,6 +127,7 @@ task test, "Run all unit and integration tests":
     "test_context_storage_profiles",
     "test_corpus_evidence",
     "test_citation_short_form",
+    "test_citable_snapshot",
     "test_deep_v0",
     "test_context_selection_deep",
     "test_context_selection_api",

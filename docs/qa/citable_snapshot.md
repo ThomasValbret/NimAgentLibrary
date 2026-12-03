@@ -4,7 +4,7 @@
 **Base at start:** `main` @ `09570c290d38976fdc7e57c367515efb046444a1` (merge #96 / F5)  
 **Audit tip (consigne):** `db77025f` — main advanced by F1–F5; F6 starts from F5 merge tip  
 **Branch:** `cursor/f6-citable-snapshot-dfa1`  
-**PR:** _(filled after open)_  
+**PR:** #97  
 **Package version:** unchanged (`0.5.0`)  
 **Toolchain:** Nim `2.4.0`
 
@@ -70,11 +70,17 @@ No version bump. No paid model calls. F7+ out of scope.
 
 ## Delivered
 
-_(filled after implementation)_
+| Change | Detail |
+|---|---|
+| `src/nimagent/context/citable_snapshot.nim` | Opt-in: `registerCitableSnapshot`, `acquireAndRegisterCitableSnapshot`, `verifySnapshotCitation`; injected clock; passage bounds; provenance via `producerActionId` |
+| `docs/contracts/citable_snapshot.md` | Short contract |
+| `tests/test_citable_snapshot.nim` | One fixture: stubbed acquire → fresh cite OK → second edition → `stale_revision` |
+| `nimagent.nimble` | Registers `test_citable_snapshot` |
+| Docs | `docs/context_selection.md`, `docs/sdk_capabilities.md` / `.fr.md` |
 
 ## Verification
 
 | Check | Result |
 |---|---|
-| Compile + run `tests/test_citable_snapshot.nim` (Nim 2.4.0) | _(pending)_ |
-| Required CI on PR | _(filled after green)_ |
+| Compile + run `tests/test_citable_snapshot.nim` (Nim 2.4.0) | Suite OK — stubbed acquire, fresh cite, then `stale_revision` |
+| Required CI on PR #97 | _(filled after green)_ |
