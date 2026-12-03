@@ -39,7 +39,9 @@ après redémarrage. Sans backend durable : RAM uniquement, aucun fichier implic
 - `reconstructMissionBriefing` / `renderMissionBriefing` : projection bornée
   depuis le fait `_nimagent.goals` (requested immuable, stratégie plafonnée à 8,
   contraintes, budget, apports `host_information`) ; taille via le contrat C2
-  `TokenEstimator` ; pas de second journal
+  `TokenEstimator` ; pas de second journal. L’hôte peut passer le texte rendu
+  via `DecisionContextRequest.missionBriefing` pour le préfixe invariant
+  cache-aware (E1 ; voir `docs/qa/cache_aware_prompt_layout.md`).
 
 Une procédure optionnelle réutilise `runTask`. Un vérificateur métier optionnel
 peut attester `gaVerifiedSuccess` ; son absence ne produit jamais une fausse

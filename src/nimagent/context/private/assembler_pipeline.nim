@@ -806,15 +806,12 @@ proc assembleDecisionContext*(
       runningTokens += refTok
 
   proc renderedMessages(): seq[Message] =
+    ## Cache-aware order (E1): invariant system(+briefing) first, then retained
+    ## conversation, then mutable decision header / evidence / by-ref last.
+    ## Tool definitions stay on `toolsSchema` (parallel to the message list).
     result = @[sysMsg]
-    var before = 0
-    for i in countdown(conversationMessages.high,0):
-      if conversationMessages[i].role == Role.User:
-        before = i
-        break
-    result.add(conversationMessages[0..<before])
+    result.add(conversationMessages)
     result.add(userMsg(userSections.join("\n\n")))
-    result.add(conversationMessages[before..<conversationMessages.len])
 
   proc renderedTokens(messages: seq[Message]): int =
     result = toolsTokens

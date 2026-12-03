@@ -75,26 +75,30 @@ définition (`kind` = `proc` / `def` / `fn` / …) avant `exactPin`.
 
 ## 2. Assemblage
 
-### 2.1 Ordre des segments (compositeur existant)
+### 2.1 Ordre des segments (compositeur existant, E1 cache-aware)
 
 `prepareContext` / `assembleDecisionContext` construisent une seule requête
-d’inférence. Ordre effectif des messages:
+d’inférence. Ordre effectif:
 
-1. **Système (préfixe stable)** — borne de sécurité `<untrusted_data>`,
-   instructions système / rôle / mandat (`composeIndispensableBlocks`).
-2. **Historique conversationnel antérieur** (si fourni via
-   `request.conversation`), hors dernier tour utilisateur actif.
-3. **En-tête utilisateur indispensable** — purpose, goal, état de tâche,
-   contradictions / conclusions périmées (ledger).
-4. **Fragments de preuve sélectionnés** — blocs
-   `<untrusted_data id source revision scope lines reason>…</untrusted_data>`
-   dans l’ordre d’admission budgétaire.
-5. **Pointeurs by-reference** (sources classées mais non inlinées, s’ils
-   tiennent encore).
-6. **Suite de conversation** (tour utilisateur actif et suites d’outils).
+**Préfixe invariant** (stable d’un tour à l’autre si briefing et outils inchangés):
 
-Schéma d’outils filtré (`toolsSchema`) est compté dans le budget; il n’est pas
-un segment texte du message utilisateur.
+1. **Système** — borne de sécurité `<untrusted_data>`, instructions système /
+   rôle / mandat (`composeIndispensableBlocks`).
+2. **Briefing de mission** (optionnel) — bloc `[MISSION BRIEFING]` dans le même
+   message système, texte D2 (`missionBriefing` / `renderMissionBriefing`).
+3. **Définitions d’outils** — schéma filtré `toolsSchema` (parallèle aux
+   messages; compté dans le budget, pas un segment texte utilisateur).
+
+**Suffixe mutable** (relégué en fin):
+
+4. **Historique conversationnel** retenu (`request.conversation`), séquence
+   complète.
+5. **En-tête de décision + preuves** — purpose, état de tâche, contradictions /
+   conclusions, blocs `<untrusted_data …>`, pointeurs by-reference: dernier
+   message utilisateur.
+
+Voir le [récépissé E1](qa/cache_aware_prompt_layout.md) pour la correspondance
+segment ↔ invariant.
 
 ### 2.2 Priorité des candidats (avant rendu)
 

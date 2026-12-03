@@ -80,6 +80,9 @@ type
     mode*: DecisionContextMode
     stepName*: string
     systemRoleInstruction*: string
+    ## Optional D2 briefing text (`renderMissionBriefing`). Folded into the
+    ## invariant system prefix for cache-aware layout (E1); empty = omitted.
+    missionBriefing*: string
     decisionDirective*: string
     continuity*: TaskContinuitySlice
     allowedScopes*: seq[string]
