@@ -237,7 +237,7 @@ proc safeGetEmbedding*(provider: LLMProvider, text: string): Future[seq[float]] 
     return @[]
 
 method countTokens*(provider: LLMProvider, text: string): int {.base.} =
-  ## Budget estimate via injectable `TokenEstimator` (default: content-class-v1).
+  ## Budget estimate via injectable `TokenEstimator` (default: content-class-v2).
   ## Not exact provider billing tokens. Legacy len/4 is `newLegacyCharDiv4TokenEstimator` only.
   let est = resolveTokenEstimator(provider.tokenEstimator)
   let n = est.estimateString(text)

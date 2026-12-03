@@ -1,22 +1,24 @@
-## Calibrated token estimation contract (lot C2).
+## Calibrated token estimation contract (lot C2 + E4 one-shot bound adjust).
 ## Decision stability for budget/compaction — not exact provider billing tokens.
 ## Default estimator is content-class based and deliberately over-conservative.
 ## External tokenizers are host-injected only; never active by default; no network.
+## E4: when a trace reports real usage, hosts can read estimate↔usage gap attrs
+## on `jekInferenceCompleted` (no automatic calibration loop, no hot tuning).
 
-import std/strutils
+import std/[json, strutils]
 import ../messages
 
 type
   TokenEstimator* = object
     ## Injectable estimator used wherever `countTokens` / budget estimates run.
-    id*: string ## Versioned estimator id (e.g. content-class-v1).
+    id*: string ## Versioned estimator id (e.g. content-class-v2).
     estimateString*: proc(text: string): int {.closure.}
     ## Floor used only when converting a remaining-token clip into a char cap.
     ## Never used as a budget/compaction decision metric.
     charsPerTokenFloor*: int
 
 const
-  ContentClassEstimatorId* = "content-class-v1"
+  ContentClassEstimatorId* = "content-class-v2"
   LegacyCharDiv4EstimatorId* = "legacy-char-div4-v1"
   ExternalEstimatorIdPrefix* = "external:"
 
@@ -72,22 +74,23 @@ proc looksLikeIdentifier(run: string): bool =
   false
 
 proc estimateIdentifierRun(run: string): int =
-  ## ~3 chars/token — still above len/4; denser code is segmented as identifiers.
-  max(1, (run.len + 2) div 3)
+  ## ~5 chars/token after E4 one-shot D3 calibration (was ~3 in content-class-v1).
+  ## Still typically ≥ len/4 on short runs via the +4 ceil; denser code segments as ids.
+  max(1, (run.len + 4) div 5)
 
 proc estimateLiteralRun(run: string): int =
-  ## Quoted/numeric literals at ~3 chars/token (JSON-heavy tool schemas).
-  max(1, (run.len + 2) div 3)
+  ## Quoted/numeric literals at ~5 chars/token (JSON-heavy tool schemas).
+  max(1, (run.len + 4) div 5)
 
 proc estimateProseWord(run: string): int =
-  ## ~3 chars/token per word (over-conservative vs typical English BPE / len/4).
-  max(1, (run.len + 2) div 3)
+  ## ~5 chars/token per word (still over-conservative vs typical English BPE).
+  max(1, (run.len + 4) div 5)
 
 proc estimatePunctPool(punctCount: int): int =
-  ## Structural punctuation pooled across the string at ~3 chars/token.
+  ## Structural punctuation pooled across the string at ~5 chars/token.
   ## Per-glyph counting broke JSON tool schemas in previously valid 4096-token
   ## offline windows; pooling stays over-conservative vs len/4 without that cliff.
-  if punctCount <= 0: 0 else: max(1, (punctCount + 2) div 3)
+  if punctCount <= 0: 0 else: max(1, (punctCount + 4) div 5)
 
 proc estimateContentClassTokens(text: string): int =
   if text.len == 0:
@@ -191,3 +194,37 @@ proc resolveTokenEstimator*(preferred: TokenEstimator): TokenEstimator =
     preferred
   else:
     defaultTokenEstimator()
+
+# ── E4: estimate ↔ reported usage gap (instrumentation only) ────────────────
+
+proc estimatorUsageGapAttributes*(
+  estimatorId: string,
+  estimatedPromptTokens: int,
+  usage: TokenUsage
+): JsonNode =
+  ## Scalar journal attributes when usage reports prompt tokens; else `{}`.
+  ## Positive `estimateGapPromptTokens` ⇒ estimator over-counted vs provider.
+  ## Never mutates estimator weights (no hot tuning / no calibration loop).
+  result = newJObject()
+  if not usage.hasCounter(ucInput):
+    return
+  let reported = usage.promptTokens
+  result["estimatedPromptTokens"] = %estimatedPromptTokens
+  if estimatorId.len > 0:
+    result["estimatorId"] = %estimatorId
+  result["estimateGapPromptTokens"] = %(estimatedPromptTokens - reported)
+  if reported > 0:
+    result["estimateOverReportedBp"] =
+      %(((estimatedPromptTokens - reported) * 10000) div reported)
+
+proc mergeEstimatorUsageGap*(
+  attrs: JsonNode,
+  estimatorId: string,
+  estimatedPromptTokens: int,
+  usage: TokenUsage
+): JsonNode =
+  ## Merge gap attrs into an existing attributes object (or create one).
+  result = if attrs == nil or attrs.kind != JObject: newJObject() else: attrs
+  let gap = estimatorUsageGapAttributes(estimatorId, estimatedPromptTokens, usage)
+  for k, v in gap.pairs:
+    result[k] = v

@@ -195,6 +195,7 @@ proc runDirectResult*(
 
   let infDur = max(0'i64, nowUnixMs() - infStartMs)
   if agent.journal != nil:
+    let est = effectiveTokenEstimator(agent.provider)
     discard agent.journal.emitEvent(
       kind = jekInferenceCompleted,
       runId = runId,
@@ -202,7 +203,13 @@ proc runDirectResult*(
       durationMs = infDur,
       usage = response.usage,
       manifestId = built.manifest.manifestId,
-      message = response.content
+      message = response.content,
+      attributes = mergeEstimatorUsageGap(
+        newJObject(),
+        est.id,
+        built.manifest.estimatedPromptTokens,
+        response.usage
+      )
     )
 
   if agent.hooks.afterInference != nil:
@@ -498,6 +505,7 @@ proc runReActLoopResult*(
       traceSummary &= "\nTool: " & tc.name & " Args: " & tc.arguments
 
     if agent.journal != nil:
+      let est = effectiveTokenEstimator(agent.provider)
       discard agent.journal.emitEvent(
         kind = jekInferenceCompleted,
         runId = runId,
@@ -506,7 +514,12 @@ proc runReActLoopResult*(
         usage = response.usage,
         manifestId = built.manifest.manifestId,
         message = traceSummary,
-        attributes = %*{"finishReason": response.finishReason}
+        attributes = mergeEstimatorUsageGap(
+          %*{"finishReason": response.finishReason},
+          est.id,
+          built.manifest.estimatedPromptTokens,
+          response.usage
+        )
       )
 
     if agent.hooks.afterInference != nil:

@@ -53,17 +53,17 @@ suite "Budget-Driven Non-Destructive Compaction & Fallback Guarantees":
     cfg.enableTracing = false
     cfg.maxContextTokens = 800
     # Cap high enough for several full turns to fit (honest coverage), still bounded.
-    # Raised vs historical 420: content-class-v1 over-counts vs len/4, so the same
+    # Raised vs historical 420: content-class over-counts vs len/4, so the same
     # fixture needs a higher input cap to fully cover multiple turns in one pass.
     cfg.contextBudget.maxCompactionInputTokens = 720
 
     let ag = newAgent("BudgetCompactAgent", prov, config = cfg, security = false)
     ag.session.setFact("critical_index", "idx_orders_created_at")
 
-    # Populate 8 completed turns (~97 content-class tokens each → ~776 > 560 trigger).
-    # Filler length recalibrated for content-class-v1 (was len/4 ~85 with repeat(4)).
+    # Populate 8 completed turns (~84 content-class-v2 tokens each → ~672 > 560 trigger).
+    # Filler length recalibrated for E4 content-class-v2 (was repeat(2) under v1).
     for i in 1 .. 8:
-      let chunk = "database_query_latency_sample_metric ".repeat(2)
+      let chunk = "database_query_latency_sample_metric ".repeat(4)
       discard ag.session.appendMessage(userMsg("Historical question " & $i & ": " & chunk))
       discard ag.session.appendMessage(assistantMsg("Historical answer " & $i & ": " & chunk))
 

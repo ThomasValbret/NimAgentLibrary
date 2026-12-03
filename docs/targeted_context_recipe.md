@@ -130,7 +130,7 @@ actual allocation. A preparation that cannot retain its indispensable context
 returns `ok = false`, an explicit failure code and no messages.
 
 The budget is **estimated input tokens**, not provider billing tokens. Counts go
-through the injectable `TokenEstimator` contract (default `content-class-v1`:
+through the injectable `TokenEstimator` contract (default `content-class-v2`:
 identifiers, literals, prose words, punctuation/operators — deliberately
 over-conservative). Without a provider, or when `provider.tokenEstimator` is
 unset, that default is used. A host may inject an estimator on the provider

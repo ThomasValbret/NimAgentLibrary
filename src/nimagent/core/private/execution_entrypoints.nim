@@ -159,6 +159,7 @@ proc runPlanAndExecuteResult*(
     if agent.hooks.afterInference != nil:
       await agent.hooks.afterInference(agent, planMsg)
     if agent.journal != nil:
+      let est = effectiveTokenEstimator(agent.provider)
       discard agent.journal.emitEvent(
         kind = jekInferenceCompleted,
         runId = runId,
@@ -166,7 +167,12 @@ proc runPlanAndExecuteResult*(
         durationMs = max(0'i64, nowUnixMs() - planStartMs),
         usage = planMsg.usage,
         manifestId = built.manifest.manifestId,
-        attributes = %*{"phase": "planning", "finishReason": planMsg.finishReason}
+        attributes = mergeEstimatorUsageGap(
+          %*{"phase": "planning", "finishReason": planMsg.finishReason},
+          est.id,
+          built.manifest.estimatedPromptTokens,
+          planMsg.usage
+        )
       )
       discard agent.journal.emitEvent(
         kind = jekPlanGenerated,
