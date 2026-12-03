@@ -1,9 +1,10 @@
 # Receipt: offline qualification then real campaign protocol (D3 / 0.5.0)
 
 **Date:** 2026-12-03  
-**Base:** `main` @ `07707b3f58b1dd99378b6a09302df1f1c7821dfd` (D2 merged, PR #78)  
-**Branch:** `cursor/d3-offline-qualification-e161`  
-**Scope:** Offline qualification only (stubbed/scripted model, **zero network model requests**). Real campaign protocol + envelope request for Quentin. **No paid/real model calls in this lot.** No package version bump. No other lots.
+**Base (offline PR):** `main` @ `07707b3f58b1dd99378b6a09302df1f1c7821dfd` (D2 merged, PR #78)  
+**Offline PR:** https://github.com/ThomasValbret/NimAgentLibrary/pull/79 — merged as `f2c7e03005dcb404c958812874a234b3b3855166`  
+**Campaign follow-up branch:** `cursor/d3-campaign-results-e161`  
+**Scope:** Offline qualification (stubbed loop) **and** envelope-bounded real campaign after Quentin’s authorization (2026-12-03). No package version bump. No other lots / no D4.
 
 ## Plan (recorded before implementation)
 
@@ -30,7 +31,7 @@
 
 ## Écarts à la consigne
 
-Aucun écart de périmètre. La campagne réelle n’est **pas** exécutée (interdiction ratifiée).
+Aucun écart de périmètre pour la partie hors ligne. La campagne réelle a ensuite été exécutée **uniquement** après enveloppe écrite de Quentin (voir section résultats).
 
 ## Décisions
 
@@ -51,11 +52,11 @@ Environnement local: Linux x86_64, Nim 2.4.2 (≥ 2.4.0), **zéro requête modè
 | `test_mission_briefing` (D2 voisin) | 1/1 OK |
 | `test_autonomy_goals` (périmètre touché) | 28/28 OK |
 | Version paquet | inchangée (`0.4.0` jusqu’au gel 0.5.0) |
-| Campagne réelle | **non exécutée** — en attente d’enveloppe |
+| Campagne réelle | **exécutée** sous enveloppe (voir ci-dessous) ; JSON `docs/qa/d3_campaign_report.json` |
 
-## Protocole de campagne réelle (non exécuté)
+## Protocole de campagne réelle
 
-Campagne distincte de la qualification hors ligne. À lancer **seulement** après enveloppe écrite de Quentin. Aucun agent produit: on qualifie les capacités SDK (D1 outils mission, D2 briefing, C2 estimateur) avec un modèle réel à tool-calling.
+Campagne distincte de la qualification hors ligne. Lancée seulement après enveloppe écrite de Quentin (2026-12-03). Aucun agent produit: qualification des capacités SDK (D1 / D2 / C2) avec un modèle réel à tool-calling.
 
 ### Objectif
 
@@ -89,30 +90,68 @@ Répéter le scénario fixture (exemple repo + buts vérifiables) avec un fourni
 5. Écrire le reçu de campagne sous `docs/qa/` (SHA, modèles, compteurs, écarts C2, incidents).
 6. Stop si le plafond ou le nombre de requêtes est atteint.
 
-## Enveloppe demandée à Quentin
+## Enveloppe (demandée puis autorisée)
 
-La ratification du lot D3 **ne vaut pas** enveloppe. Demande explicite:
+| Champ | Demandé | Autorisé (2026-12-03) | Observé |
+|---|---|---|---|
+| Modèle | un tool-calling (ex. `gpt-4o-mini`) | `gpt-4o-mini` figé | `gpt-4o-mini` @ `https://api.openai.com/v1` |
+| Requêtes | ≤ 30 | ≤ 30 | **7** |
+| Spend | ≤ 5 EUR / 48 h | ≤ 5 EUR / 48 h | **≈ 0.00048 EUR** (estim. list price × 0.92) |
+| SHA candidat | tête après fusion D3 | `f2c7e03005dcb404c958812874a234b3b3855166` | idem |
 
-| Champ | Demande |
+## Résultats de la campagne réelle
+
+**Exécutée:** 2026-12-03T00:57:54Z → 00:57:59Z (UTC), checkout `f2c7e03`, harness local (compteur dur ≤ 24, plafond enveloppe 30). Preuve machine: [d3_campaign_report.json](d3_campaign_report.json).
+
+### Missions
+
+| Mission | Résultat | Notes |
+|---|---|---|
+| `verified_success` | `gaVerifiedSuccess` / `gpVerified` | `inspectRepo` complété; marqueur fixture attesté par `GoalVerifier`. Briefing D2: 157 tokens estimés (`content-class-v1`), non tronqué, `requested` intact. |
+| `awaiting_info_supply` | `gpAwaitingInfo` puis `supplyGoalInformation` (`asCompleted`) → `gaFinalAnswerReceived` | Outil D1 `supplyGoalInformation` complété hors avance (session idle). 1 apport `host_information` dans le briefing. |
+| `max_steps_bound` | `gaSuspended` / `rsSuspended` / `max_steps_reached` | `maxSteps=1`; `requested` préservé; pas de retry hors borne. |
+
+### Critères de réussite
+
+| # | Critère | Statut |
+|---|---|---|
+| 1 | `gaVerifiedSuccess` + au moins un outil D1 dans le journal | **OK** — succès vérifié (mission 1); D1 `supplyGoalInformation` complété (mission 2). Écart: mission 1 n’a pas invoqué `reviseStrategy`/`recordContradiction` (le modèle a choisi `inspectRepo` seul). |
+| 2 | Briefing D2 + C2 | **OK** — `content-class-v1`, `requested` intact |
+| 3 | Arrêt propre sur borne | **OK** — `RunCodeMaxSteps` |
+| 4 | Dans l’enveloppe | **OK** — 7 ≤ 30 requêtes; ≈0.00048 ≤ 5 EUR |
+
+### Métriques
+
+| Métrique | Valeur |
 |---|---|
-| Modèles autorisés | Un seul modèle tool-calling à faible coût, ex. `gpt-4o-mini` **ou** équivalent OpenAI-compatible local déjà qualifié sur le dépôt (un seul id figé à l’autorisation). Pas de bascule de modèle en cours de campagne. |
-| Nombre de requêtes | **≤ 30** appels provider au total (toutes missions + retries inclus). |
-| Plafond / spend | **≤ 5 EUR** (ou équivalent compte), fenêtre **48 h** à compter de l’autorisation écrite. |
-| SHA candidat | Tête `main` après fusion de cette PR D3 (ou SHA que Quentin désigne). |
-| Hors scope | Pas d’autre lot, pas de bump `0.5.0`, pas de calibration E4 hors mesures consignées. |
+| Provider calls | 7 |
+| Prompt / completion / total tokens (rapportés) | 3044 / 111 / 3155 |
+| Estimation C2 briefing (mission 1) | 157 (`content-class-v1`) |
+| Écart C2 vs usage (ordre de grandeur) | briefing 157 vs usage run total 3155 (usage = messages+outils complets; calibration fine → E4) |
+| `stoppedEarly` (plafond soft 24) | false |
+| D1 tools observés | `supplyGoalInformation` (oui); `reviseStrategy` / `recordContradiction` (non en campagne réelle — couverts hors ligne) |
 
-Dès réception de l’enveloppe écrite (modèles + plafond + plafond de requêtes + SHA), un lot/campagne ultérieur peut exécuter le protocole ci-dessus. **Ce lot s’arrête ici.**
+### Déviations
 
-## Statut d’attente
+- Pas de bascule de modèle, pas de requête hors `gpt-4o-mini`.
+- Mission 1: le modèle réel n’a pas exercé `reviseStrategy`/`recordContradiction` (contrairement à la boucle scriptée hors ligne). Le critère « au moins un outil D1 » est satisfait via mission 2 (`supplyGoalInformation`).
+- Aucune recalibration E4 dans ce lot (mesures consignées seulement).
 
-**WAITING_FOR_ENVELOPE.** Qualification hors ligne livrée. Campagne réelle non démarrée. Aucune requête modèle payante n’a été émise pour D3.
+## Statut
+
+**CAMPAIGN_COMPLETE_WITHIN_ENVELOPE.** Qualification hors ligne fusionnée (`f2c7e03` / PR #79). Campagne réelle exécutée et consignées. D4 non démarré.
 
 ## Fichiers touchés
 
+### Offline (PR #79)
 - `src/nimagent/core/goal.nim` (autorisation mutation outil pendant avance propriétaire + reload board)
 - `tests/test_d3_offline_qualification.nim` (nouveau)
 - `tests/fixtures/d3_qualification/**` (nouveau)
 - `nimagent.nimble`
-- `docs/qa/offline_qualification.md` (ce récépissé)
+- `docs/qa/offline_qualification.md` (récépissé)
 - `docs/autonomy_goals.md`
 - `docs/sdk_capabilities.md`
+
+### Campagne (ce follow-up)
+- `docs/qa/offline_qualification.md` (résultats + statut)
+- `docs/qa/d3_campaign_report.json` (preuve compteurs)

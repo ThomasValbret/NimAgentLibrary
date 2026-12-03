@@ -1,0 +1,65 @@
+{
+  "lot": "D3",
+  "model": "gpt-4o-mini",
+  "baseUrl": "https://api.openai.com/v1",
+  "requestCeiling": 24,
+  "envelopeMax": 30,
+  "startedAt": "2026-12-03T00:57:54Z",
+  "missions": [
+    {
+      "error": "",
+      "attainment": "verified_success",
+      "phase": "verified",
+      "requested": "Confirm MARKER=d3-ok in the example repo target by calling inspectRepo. You may reviseStrategy / recordContradiction as needed. Then answer briefly.",
+      "toolsCompleted": [
+        "inspectRepo"
+      ],
+      "d1ToolsSeen": [
+        false,
+        false,
+        false
+      ],
+      "briefingEstimatedTokens": 157,
+      "briefingTruncated": false,
+      "estimatorId": "content-class-v1",
+      "runCode": "",
+      "runStatus": "rsCompleted",
+      "name": "verified_success",
+      "providerCallsAfter": 2
+    },
+    {
+      "error": "",
+      "firstPhase": "awaiting_info",
+      "supplyDispatch": "asCompleted",
+      "secondAttainment": "final_answer_received",
+      "suppliedCount": 1,
+      "toolsCompleted": [
+        "inspectRepo",
+        "supplyGoalInformation"
+      ],
+      "name": "awaiting_info_supply",
+      "providerCallsAfter": 6
+    },
+    {
+      "error": "",
+      "attainment": "suspended",
+      "phase": "suspended",
+      "runStatus": "rsSuspended",
+      "runCode": "max_steps_reached",
+      "requestedPreserved": true,
+      "name": "max_steps_bound",
+      "providerCallsAfter": 7
+    }
+  ],
+  "finishedAt": "2026-12-03T00:57:59Z",
+  "providerCalls": 7,
+  "stoppedEarly": false,
+  "usage": {
+    "promptTokens": 3044,
+    "completionTokens": 111,
+    "totalTokens": 3155,
+    "estimatedEur": 0.000481344
+  },
+  "withinRequestCeiling": true,
+  "withinSpendCeiling": true
+}
