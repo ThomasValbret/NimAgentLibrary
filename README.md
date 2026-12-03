@@ -16,8 +16,10 @@ record only; current tree terms are Apache-2.0.
 Development package **0.4.0**, obtained from identified sources and installed
 locally. Pin the **Reference commit** recorded for 0.4.0 in [CHANGELOG.md](CHANGELOG.md)
 (`4088a2566703119edcef134e4a6d2a960e9427cd`). Repository access is required;
-installation by name in the public Nimble index has not been established.
-No package-registry release is published by this work.
+installation by name in the public Nimble index has not been established
+(package metadata is prepared for a future **0.5.0** index entry; the gel lot
+owns the version bump and any registry submit). No package-registry release is
+published by this work.
 
 Choose modules for your own executable. [Composition guide](docs/agent_composition.md)
 
