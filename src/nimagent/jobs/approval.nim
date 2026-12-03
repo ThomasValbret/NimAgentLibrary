@@ -1,7 +1,7 @@
 ## Thin approval checkpoint for sensitive memory commits / plan steps.
 ## Adapted from origine approval_checkpoint without mission_plan dependency.
 ## Hosts wire this to Goal / journal checkpoints for stop / intervene / resume.
-import std/[times, random]
+import std/[times, sysrand, strutils]
 
 type
   ApprovalKind* = enum
@@ -36,20 +36,26 @@ type
     expiresAt*: float
     consumed*: bool
 
+proc randomHexId(prefix: string, nbytes: int): string =
+  ## Same entropy source as scheduler lease ownerIds / schedule ids (`urandom`).
+  result = prefix
+  for b in urandom(nbytes):
+    result.add(toHex(b, 2))
+
 proc createApprovalRequest*(sessionId, planStepId: string, kind: ApprovalKind,
     rationale: string, expirationSeconds: float = 3600.0): ApprovalRequest =
   let now = epochTime()
   ApprovalRequest(
-    id: "ar_" & $now & "_" & $rand(1000..9999),
+    id: randomHexId("ar_", 8),
     sessionId: sessionId,
     planStepId: planStepId,
     kind: kind,
     title: "Approval: " & $kind,
     rationale: rationale,
     allowedAction: case kind
-      of akMemoryCommitSensitive: "memory_commit"
-      of akContinuePlan: "continue_plan"
-      of akUnknown: "none",
+    of akMemoryCommitSensitive: "memory_commit"
+    of akContinuePlan: "continue_plan"
+    of akUnknown: "none",
     createdAt: now,
     expiresAt: now + expirationSeconds,
     status: apsPending
@@ -65,7 +71,7 @@ proc approveRequest*(request: var ApprovalRequest, reason = ""): ApprovalToken =
     raise newException(ValueError, "ApprovalRequest expired")
   request.status = apsApproved
   ApprovalToken(
-    tokenId: "tok_" & $now & "_" & $rand(1000..9999),
+    tokenId: randomHexId("tok_", 8),
     requestId: request.id,
     allowedAction: request.allowedAction,
     planStepId: request.planStepId,

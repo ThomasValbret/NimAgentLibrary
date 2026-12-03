@@ -5,6 +5,7 @@ import ../tools/registry
 import ../runtime/errors
 import ../utils/process_groups
 import ../utils/platform
+import ../version
 when NimAgentCapMcpStdio:
   import std/posix
 
@@ -465,7 +466,7 @@ proc connectMcpStdio*(executable: string, args: seq[string] = @[],
           raise transportError("nonblocking_failed", "Could not configure bounded MCP pipes")
       client.reader = client.readerLoop()
       let init = await client.request("initialize", %*{"protocolVersion": McpProtocolVersion,
-        "capabilities": {}, "clientInfo": {"name": "nimagent", "version": "0.2.0"}})
+        "capabilities": {}, "clientInfo": {"name": "nimagent", "version": NimAgentVersion}})
       if not init.isKind(JObject) or init{"protocolVersion"}.getStr() != McpProtocolVersion:
         raise transportError("protocol_version", "MCP server did not negotiate " & McpProtocolVersion)
       if not init{"capabilities"}.isKind(JObject) or not init{"serverInfo"}.isKind(JObject) or

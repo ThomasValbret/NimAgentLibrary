@@ -5,10 +5,11 @@
 import ../utils/async_compat
 import ../utils/json_compat
 import ../utils/http_compat
-import std/[strformat, strutils, options, sha1, tables]
+import std/[strformat, strutils, options, tables]
 import ./base
 import ../messages
 import ../core/config
+import ../utils/digest
 
 type
   AnthropicProvider* = ref object of LLMProvider
@@ -460,4 +461,4 @@ method sameModelSelection*(provider: AnthropicProvider, candidate: LLMProvider):
     provider.resolvedModel() == candidate.resolvedModel()
 
 method modelSelectionId*(provider: AnthropicProvider): string =
-  $secureHash(provider.providerKind() & "\0" & provider.baseUrl & "\0" & provider.resolvedModel())
+  sha256Hex(provider.providerKind() & "\0" & provider.baseUrl & "\0" & provider.resolvedModel())

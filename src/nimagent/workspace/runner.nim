@@ -28,6 +28,43 @@ proc findApprovedCommand*(mandate: WorkspaceMandate, commandId: string): Option[
       return some(cmd)
   return none(ApprovedCommandSpec)
 
+proc choosenimToolchainBinDir(): string =
+  ## `~/.choosenim/current` may be a bare version (`2.4.0`) or an absolute
+  ## toolchain directory (`…/toolchains/nim-2.4.0`). Return its `bin/` when present.
+  let hostCurrent = getHomeDir() / ".choosenim" / "current"
+  if not fileExists(hostCurrent):
+    return ""
+  let raw = readFile(hostCurrent).strip()
+  if raw.len == 0:
+    return ""
+  let toolchainRoot =
+    if raw.isAbsolute: raw
+    else: getHomeDir() / ".choosenim" / "toolchains" / ("nim-" & raw)
+  let binDir = toolchainRoot / "bin"
+  if dirExists(binDir): binDir else: ""
+
+proc remapChoosenimProxy*(executable: string): string =
+  ## Choosenim installs proxy binaries under `~/.nimble/bin` that read
+  ## `$HOME/.choosenim/current`. Under an isolated HOME those proxies fail.
+  ## When the approved executable is such a proxy, rewrite to the toolchain path.
+  result = executable
+  let name = executable.extractFilename
+  if name notin ["nim", "nimble", "nimsuggest", "nimgrep", "nimpretty", "testament"]:
+    return
+  let toolBin = choosenimToolchainBinDir()
+  if toolBin.len == 0:
+    return
+  let realBin = toolBin / name
+  if not fileExists(realBin):
+    return
+  let shimDir = getHomeDir() / ".nimble" / "bin"
+  if executable.isAbsolute:
+    if executable.parentDir == shimDir:
+      return realBin
+  else:
+    # Bare name: caller will search PATH; toolchain bin is prepended in sanitized env.
+    return executable
+
 proc resolveControlledWorkingDir(worktreePath: string, workingDirRel: string): tuple[ok: bool, dir: string, err: string] =
   let cleaned = workingDirRel.strip()
   if cleaned.len == 0 or cleaned == ".":
@@ -97,6 +134,13 @@ proc buildSanitizedTestEnv*(mandate: WorkspaceMandate, cmd: ApprovedCommandSpec)
   result["TEMP"] = extTmp
   result["TMP"] = extTmp
   result["NIMAGENT_CODEZERO_ISOLATED"] = "1"
+  # Choosenim's `~/.nimble/bin/nim` proxy reads `$HOME/.choosenim/current`. Under an
+  # isolated HOME that file is absent, so approved `nim` commands fail before any
+  # fixture runs. Prefer the host's resolved toolchain `bin/` on PATH when present.
+  let toolchainBin = choosenimToolchainBinDir()
+  if toolchainBin.len > 0:
+    let prior = if result.hasKey("PATH"): result["PATH"] else: getEnv("PATH")
+    result["PATH"] = toolchainBin & (if prior.len > 0: ":" & prior else: "")
 
 proc appendCommandInvocationLog(
   mandate: WorkspaceMandate,
@@ -156,7 +200,8 @@ proc executeApprovedCommand*(
       launchError: "Command '" & commandId & "' is not in mandate.approvedCommands."
     )
 
-  let cmd = cmdOpt.get()
+  var cmd = cmdOpt.get()
+  cmd.executable = remapChoosenimProxy(cmd.executable)
   let digest = commandSpecDigest(cmd)
 
   let wdRes = resolveControlledWorkingDir(mandate.worktreePath, cmd.workingDirRel)

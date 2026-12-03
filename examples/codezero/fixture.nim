@@ -126,6 +126,19 @@ type
     taskConfig*: CodeZeroTaskConfig
 
 proc resolveNimBinary*(): string =
+  ## Prefer a real toolchain binary over choosenim's `~/.nimble/bin/nim` proxy.
+  ## Approved commands run under an isolated HOME where `.choosenim/current` is absent.
+  ## `~/.choosenim/current` may be a bare version or an absolute toolchain directory.
+  let hostCurrent = getHomeDir() / ".choosenim" / "current"
+  if fileExists(hostCurrent):
+    let raw = readFile(hostCurrent).strip()
+    if raw.len > 0:
+      let toolchainRoot =
+        if raw.isAbsolute: raw
+        else: getHomeDir() / ".choosenim" / "toolchains" / ("nim-" & raw)
+      let realNim = toolchainRoot / "bin" / "nim"
+      if fileExists(realNim):
+        return realNim
   let found = findExe("nim")
   if found.len > 0:
     return found

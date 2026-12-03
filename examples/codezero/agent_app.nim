@@ -2725,7 +2725,16 @@ proc buildCodeZeroProposalContext*(
   var diagRaw = ""
   var diagBytesForRev = ""
   if hasBackingArtifact:
-    diagBytesForRev = policy.contextStore.storage.getArtifactRaw(reproArtId)
+    try:
+      diagBytesForRev = policy.contextStore.storage.getArtifactRaw(reproArtId)
+    except CatchableError:
+      # Metadata can outlive a missing blob after cleanup / cross-session reuse.
+      # Fall back to the durable log or diagnostic text instead of aborting decide().
+      if reproLogRel.len > 0 and mandate.runDir.len > 0 and fileExists(mandate.runDir / reproLogRel):
+        diagRaw = readFile(mandate.runDir / reproLogRel)
+      else:
+        diagRaw = reproDiag
+      diagBytesForRev = diagRaw
   else:
     if reproLogRel.len > 0 and mandate.runDir.len > 0 and fileExists(mandate.runDir / reproLogRel):
       diagRaw = readFile(mandate.runDir / reproLogRel)

@@ -1,4 +1,3 @@
-import std/sha1
 ## LLM Provider for Google Gemini (Native Generative Language API v1beta)
 ## Supports tool calling, multimodal vision, embeddings, SSE streaming,
 ## structured outputs, and header-based API key authentication.
@@ -10,6 +9,7 @@ import std/[strformat, strutils, tables, options]
 import ./base
 import ../messages
 import ../core/config
+import ../utils/digest
 
 type
   GeminiProvider* = ref object of LLMProvider
@@ -400,4 +400,4 @@ method sameModelSelection*(provider: GeminiProvider, candidate: LLMProvider): bo
     provider.resolvedModel() == candidate.resolvedModel()
 
 method modelSelectionId*(provider: GeminiProvider): string =
-  $secureHash(provider.providerKind() & "\0" & provider.baseUrl & "\0" & provider.resolvedModel())
+  sha256Hex(provider.providerKind() & "\0" & provider.baseUrl & "\0" & provider.resolvedModel())
