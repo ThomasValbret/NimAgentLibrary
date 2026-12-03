@@ -34,3 +34,21 @@ suite "Filesystem corpus evidence":
     check ledger.conclusions["policy.txt"].status == csNeedsReverification
     check ledger.conclusions["unrelated.txt"].status == csSupported
     check not decisionSourcePinsEqual(pins, pinsFromResolvedSourceUris(["policy.txt", "unrelated.txt"], dir, store))
+
+  test "empty excerpt rejected; present accepted; absent rejected":
+    let dir = createTempDir("corpus-excerpt-", "")
+    defer: removeDir(dir)
+    writeFile(dir / "policy.txt", "RETENTION_DAYS=30\n")
+    let scopes = @["corpus"]
+    let denied = @["private"]
+    let store = newAutonomousContextStore()
+    let ledger = newEvidenceLedger()
+    discard ensureCorpusSourcesIndexed(store, ledger, dir, ["policy.txt"], scopes, denied)
+    let pins = pinsFromResolvedSourceUris(["policy.txt"], dir, store)
+    require pins.len == 1
+    let proof = EvidenceDependency(fragmentId: "doc:" & pins[0].sourceUri,
+      sourceUri: pins[0].sourceUri, requiredRevision: pins[0].revision)
+    check verifyCorpusCitation(dir, proof, "", scopes, denied).code == "excerpt_empty"
+    check verifyCorpusCitation(dir, proof, "   \n\t  ", scopes, denied).code == "excerpt_empty"
+    check verifyCorpusCitation(dir, proof, "RETENTION_DAYS=30", scopes, denied).ok
+    check verifyCorpusCitation(dir, proof, "RETENTION_DAYS=20", scopes, denied).code == "excerpt_missing"
