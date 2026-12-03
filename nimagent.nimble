@@ -1,13 +1,26 @@
 # Package
+#
+# Nimble index readiness (lot T1 / 0.5.0): description, license, and tasks are
+# complete for a future registry entry. Version stays at 0.4.0 until the gel lot
+# bumps to 0.5.0. Intended packages.json fields at publication (gel/owner):
+#   name: nimagent
+#   url / web: https://github.com/ThomasValbret/NimAgentLibrary
+#   method: git
+#   license: Apache-2.0
+#   tags: agent, ai, llm, sdk, tools, mcp, offline
+# Nimble 0.26.2 has no homepage/web field inside .nimble files; url/web/tags are
+# recorded at `nimble publish` time from the git remote and the publish prompt.
 import std/strutils
 
 version       = "0.4.0"
-author        = "nimagent maintainers"
-description   = "A lightweight Nim SDK for building small, inspectable AI agents that compile to native binaries."
+author        = "Quentin Valbret"
+description   = "A Nim agent framework and SDK for composing native-capable agents with typed tools and inspectable results."
 license       = "Apache-2.0"
 srcDir        = "src"
 
 # Keep non-library trees out of the installed package.
+# With srcDir set, Nimble installs from src/ only (root LICENSE/NOTICE/README stay
+# in the git tree / index page, not under pkgs2 — same as typical srcDir packages).
 skipDirs      = @["docs", "tests", "examples", "scripts", "build"]
 skipFiles     = @[".gitignore", "AGENTS.md", "CONTRIBUTING.md", "ROADMAP.md", "CHANGELOG.md"]
 

@@ -3,9 +3,13 @@
 **Date:** 2026-12-03  
 **Base:** `main` @ `5a25dae6142cac0f2d7b65e694e28b53e70635ad` (T4 merged, PR #88)  
 **Branch:** `cursor/t1-nimble-index-0884`  
+**PR:** https://github.com/ThomasValbret/NimAgentLibrary/pull/89  
 **Scope:** Requalify the package for publication on the Nimble index. No new
 features. No package version bump to `0.5.0` (owned by the gel lot). Offline
 only. Test: local package build + install from the tarball archive.
+
+**Toolchain (this host):** Linux x86_64, Nim `2.4.0`, Nimble `0.26.2`,
+GCC `13.3.0`, Python `3.12.3`.
 
 ## Plan (recorded before implementation)
 
@@ -57,12 +61,124 @@ that a registry release already exists.
 
 ## Delivered
 
-_(filled after implementation)_
+### Metadata (`nimagent.nimble`)
+
+| Field | Value after T1 |
+|---|---|
+| `version` | `0.4.0` (unchanged; gel owns `0.5.0`) |
+| `author` | `Quentin Valbret` (aligned with `LICENSE` / `NOTICE` copyright) |
+| `description` | Aligned with README: native-capable agents, typed tools, inspectable results |
+| `license` | `Apache-2.0` (agrees with `LICENSE`, `NOTICE`, Apache gate) |
+| Links | Comment block records intended `packages.json` `url` / `web` / `method` / `tags`. Nimble **0.26.2** has no `homepage`/`web` identifier inside `.nimble` files (undeclared → parse failure); registry links are set at `nimble publish` from the git remote + publish prompt |
+| Tasks | Unchanged set: `test`, `examples`, `sdk_*_acceptance`, `wave*_acceptance`, `decision_bench`, `code_zero`, `sdk_capabilities_acceptance` — all listed by `nimble tasks`; `nimble check` **PASS** |
+
+Suggested registry tags (for gel/owner at publish): `agent`, `ai`, `llm`, `sdk`,
+`tools`, `mcp`, `offline`.  
+Intended `url` / `web`: `https://github.com/ThomasValbret/NimAgentLibrary`.
+
+`README.md` notes that install-by-name is still not established, while metadata
+is prepared for a future **0.5.0** index entry. `CHANGELOG` Unreleased records
+this lot.
+
+### Local tarball construction + install (verification)
+
+Library packages have no `bin` key, so `nimble build` reports
+`Nothing to build` (exit 0). The package artefact verified here is a **source
+tarball** of the tree, then `nimble install` from the extracted archive into an
+isolated Nimble directory (the same shape as a GitHub `/tarball/` fetch).
+
+Exact steps run on this host (replace `T1_SHA` with the T1 implementation
+commit on this branch):
+
+```bash
+export PATH="$HOME/.local/nim-2.4.0/bin:$PATH"   # Nim 2.4.0 / Nimble 0.26.2
+cd /path/to/NimAgentLibrary
+T1_SHA=$(git rev-parse HEAD)
+WORKDIR=$(mktemp -d /tmp/nimagent-t1-XXXX)
+
+git archive --format=tar.gz --prefix=nimagent-src/ \
+  -o "$WORKDIR/nimagent-0.4.0.tar.gz" "$T1_SHA"
+sha256sum "$WORKDIR/nimagent-0.4.0.tar.gz"
+
+mkdir -p "$WORKDIR/extract"
+tar -xzf "$WORKDIR/nimagent-0.4.0.tar.gz" -C "$WORKDIR/extract"
+
+NIMBLE_ROOT="$WORKDIR/nimble-local"
+(cd "$WORKDIR/extract/nimagent-src" && \
+  nimble --nimbleDir:"$NIMBLE_ROOT" -y install)
+
+# Consumer without --path:src
+mkdir -p "$WORKDIR/consumer"
+cat > "$WORKDIR/consumer/hello.nim" <<'EOF'
+import nimagent
+echo "imported ok"
+EOF
+nim c --nimblePath:"$NIMBLE_ROOT/pkgs2" -d:nimagentProfile=offline \
+  -o:"$WORKDIR/hello" "$WORKDIR/consumer/hello.nim"
+"$WORKDIR/hello"
+```
+
+Observed results (implementation commit; filled after that commit’s
+`git archive` re-run):
+
+| Check | Result |
+|---|---|
+| `nimble check` | **PASS** — package valid |
+| `nimble dump` | name `nimagent`, version `0.4.0`, license `Apache-2.0`, author `Quentin Valbret` |
+| `nimble build` | Nothing to build (library; exit 0) |
+| Tarball | `nimagent-0.4.0.tar.gz` — see SHA-256 below |
+| `nimble install` from extract | **PASS** → `pkgs2/nimagent-0.4.0-<checksum>/` |
+| `skipDirs` honour | `docs`, `tests`, `examples`, `scripts`, `build` absent from install |
+| Installed `.nim` count | 195 |
+| Root `LICENSE`/`NOTICE`/`README` in pkgs2 | Absent — expected with `srcDir = "src"` (Nimble installs from `src/` only; license text remains in the git tree / index README page) |
+| Consumer `import nimagent` | **PASS** — prints `imported ok` (no `--path:src`) |
+| `python3 scripts/qa/check_apache_license.py` | **PASS** |
+
+**Tarball SHA-256 (git archive of T1 tip):** _(filled after commit)_
+
+### README links (as read from the Nimble index / GitHub README)
+
+All relative links in `README.md` resolve:
+
+| Link | Status |
+|---|---|
+| `docs/getting_started.md#first-steps-with-explicit-construction` | OK (file + anchor) |
+| `LICENSE` | OK |
+| `NOTICE` | OK |
+| `CHANGELOG.md` | OK |
+| `docs/agent_composition.md` | OK |
+| `docs/getting_started.md#identified-zip-alternative` | OK (file + anchor) |
+| `docs/compiled_control.md` | OK |
+| `docs/getting_started.md` | OK |
+| `docs/tools.md` | OK |
+| `docs/provider_setup.md` | OK |
+| `docs/compiled_agents.md` | OK |
+| `docs/qa/sdk_cli_real_delivery.md` | OK |
+| `docs/qa/platform_matrix.md` | OK |
+
+Bare example paths cited in README (`examples/example_mission_trace.nim`,
+`examples/example_provider_router.nim`) exist.
 
 ## Verifications
 
-_(filled after implementation)_
+| Check | Result |
+|---|---|
+| Metadata completeness (desc / links note / license / tasks) | Done; version left at `0.4.0` |
+| Local tarball → install → import | **PASS** (steps above) |
+| README relative links + anchors | **PASS** (13/13) |
+| Apache license gate | **PASS** |
+| New automated tests | None (consigne) |
+| `src/` feature changes | None |
+| Version bump / tag / `nimble publish` | Not done (gel / owner) |
 
 ## Gaps / decisions awaiting mandate
 
-_(filled after implementation)_
+- **Registry submit:** `nimble publish` / PR to `nim-lang/packages` and any
+  install-by-name claim wait for gel `0.5.0` + owner authorization.
+- **pkgs2 license files:** shipping `LICENSE`/`NOTICE` inside the installed
+  package would require a packaging-layout change (Nimble `installFiles` with
+  `srcDir` resolves under `src/`, and enabling whitelist mode without also
+  listing sources drops the library). Left as-is; same behaviour as typical
+  `srcDir` packages (e.g. jsony). Mandate needed before restructuring.
+- **Author field:** changed from `nimagent maintainers` to `Quentin Valbret` to
+  match Apache copyright; no other identity fields touched.

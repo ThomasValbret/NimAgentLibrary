@@ -6,6 +6,10 @@ All notable changes to this project will be documented in this file.
 
 ### Documentation
 
+- **Nimble index prep (T1):** `nimagent.nimble` description/author/license/tasks
+  and intended registry url/web/tags documented for a future 0.5.0 publication;
+  version remains `0.4.0` (gel owns the bump). Local tarball install verified.
+  Receipt `docs/qa/nimble_index.md`.
 - **English guides (T4):** French top-level guides preserved as `docs/*.fr.md`
   (reference on divergence); English translations at primary `docs/*.md` paths;
   README states the bilingual rule. Receipt `docs/qa/english_docs.md`.
