@@ -1,20 +1,23 @@
-# Recette: composition de dépôt pour un agent codeur
+# Recipe: repository composition for a coding agent
 
-Recette **pour intégrateurs**. Elle décrit comment assembler le contexte d’un
-dépôt avec les briques SDK déjà présentes: index de symboles (registre C1),
-sélection de fichiers/passages, compositeur de décision et manifeste. Elle ne
-crée aucun binaire, aucun agent et aucun service.
+> **Language.** This is the English translation. The French text in [`repo_composition_recipe.fr.md`](repo_composition_recipe.fr.md) is the reference if the two diverge.
 
-Prérequis: Nim ≥ 2.4.0, profil offline ou standard, imports publics
-`nimagent`, `nimagent/discovery`, `nimagent/workspace/scopes`. Estimation de
-budget via le contrat C2 (`TokenEstimator`, défaut `content-class-v2`).
 
-## 1. Entrées
+Recipe **for integrators**. It describes how to assemble a repository’s
+context with SDK building blocks already present: symbol index (C1 registry),
+file/passage selection, decision composer, and manifest. It creates no
+binary, no agent, and no service.
 
-### 1.1 Mandat d’espace de travail (scopes)
+Prerequisites: Nim ≥ 2.4.0, offline or standard profile, public imports
+`nimagent`, `nimagent/discovery`, `nimagent/workspace/scopes`. Budget estimation
+via the C2 contract (`TokenEstimator`, default `content-class-v2`).
 
-L’hôte fixe la racine autorisée et les opérations. Sans `discover` +
-`readFile`, l’index et les pins restent vides.
+## 1. Inputs
+
+### 1.1 Workspace mandate (scopes)
+
+The host sets the authorized root and the operations. Without `discover` +
+`readFile`, the index and pins remain empty.
 
 ```nim
 import nimagent
@@ -29,11 +32,11 @@ let agent = newAgent(offline = true, config = AgentConfig(enableTracing: false))
 auth.bindSession(agent.session)
 ```
 
-Le « manifeste » d’entrée côté dépôt n’est pas un fichier YAML inventé: ce sont
-les grants `WorkspaceScopes` (racines, opérations, éventuel `admit`) plus, après
-assemblage, le `ContextManifest` produit par le compositeur.
+The input “manifest” on the repository side is not an invented YAML file: it is
+the `WorkspaceScopes` grants (roots, operations, optional `admit`) plus, after
+assembly, the `ContextManifest` produced by the composer.
 
-### 1.2 Index de symboles (registre C1)
+### 1.2 Symbol index (C1 registry)
 
 ```nim
 let idx = newDiscoveryIndex(auth, repoRoot)  # defaultLanguageRegistry()
@@ -41,23 +44,23 @@ let prep = idx.prepare("compose-repo")
 # prep.state ∈ {ready, partial} ; coverage.adapter == "language-registry-v1"
 ```
 
-- Nim: `nim-routine-docs-v2` (déclarations colonne 1).
-- Python / TS / JS / Go / Rust: filtres ligne C1 (defs, imports, appels locaux).
-- Le compositeur consomme des `DiscoveredSymbol` / passages **sans champ langue**.
+- Nim: `nim-routine-docs-v2` (column-1 declarations).
+- Python / TS / JS / Go / Rust: C1 line filters (defs, imports, local calls).
+- The composer consumes `DiscoveredSymbol` / passages **without a language field**.
 
-### 1.3 Sélection de fichiers et de passages
+### 1.3 File and passage selection
 
-Trois modes utiles pour un agent codeur, combinables:
+Three modes useful for a coding agent, combinable:
 
 | Mode | API | Usage |
 |---|---|---|
-| Inventaire borné | `idx.authorizedPassages(limit)` | Projection symbole→passage pour aperçu / rapport |
-| Recherche ciblée | `idx.search(symbol \| path \| glob \| …, query)` | Trouver une définition ou un chemin |
-| Épinglage exact | `hit.exactPin()` + `request.pinnedFragments` | Forcer la plage de signature dans le prompt |
+| Bounded inventory | `idx.authorizedPassages(limit)` | Symbol→passage projection for preview / report |
+| Targeted search | `idx.search(symbol \| path \| glob \| …, query)` | Find a definition or a path |
+| Exact pin | `hit.exactPin()` + `request.pinnedFragments` | Force the signature range into the prompt |
 
-Le store de relecture pour le compositeur est `idx.passageStore()`: vue
-read-through, zéro cache de contenu entre préparations. Chaque pin porte
-`fragmentId`, `revision` (SHA-256 du contenu) et plage de lignes.
+The reread store for the composer is `idx.passageStore()`: read-through view,
+zero content cache between preparations. Each pin carries `fragmentId`,
+`revision` (SHA-256 of the content), and a line range.
 
 ```nim
 let hits = idx.search(symbol, "sample.greet", maxResults = 16)
@@ -68,67 +71,67 @@ var request = contextRequest(view, "Where is greet defined?", 4096,
 request.pinnedFragments = @[pin]
 ```
 
-Pour un dépôt mixte, l’hôte peut épingler plusieurs hits (ex. `sample.greet` Nim
-et `sample.helper` Python): le compositeur les traite comme fragments ordinaires.
-Quand un nom qualifié apparaît aussi comme `call`, sélectionner le hit de
-définition (`kind` = `proc` / `def` / `fn` / …) avant `exactPin`.
+For a mixed repository, the host may pin several hits (e.g. Nim `sample.greet`
+and Python `sample.helper`): the composer treats them as ordinary fragments.
+When a qualified name also appears as a `call`, select the definition hit
+(`kind` = `proc` / `def` / `fn` / …) before `exactPin`.
 
-## 2. Assemblage
+## 2. Assembly
 
-### 2.1 Ordre des segments (compositeur existant, E1 cache-aware)
+### 2.1 Segment order (existing composer, E1 cache-aware)
 
-`prepareContext` / `assembleDecisionContext` construisent une seule requête
-d’inférence. Ordre effectif:
+`prepareContext` / `assembleDecisionContext` build a single inference request.
+Effective order:
 
-**Préfixe invariant** (stable d’un tour à l’autre si briefing et outils inchangés):
+**Invariant prefix** (stable from turn to turn if briefing and tools are unchanged):
 
-1. **Système** — borne de sécurité `<untrusted_data>`, instructions système /
-   rôle / mandat (`composeIndispensableBlocks`).
-2. **Briefing de mission** (optionnel) — bloc `[MISSION BRIEFING]` dans le même
-   message système, texte D2 (`missionBriefing` / `renderMissionBriefing`).
-3. **Définitions d’outils** — schéma filtré `toolsSchema` (parallèle aux
-   messages; compté dans le budget, pas un segment texte utilisateur).
+1. **System** — `<untrusted_data>` safety bound, system / role / mandate
+   instructions (`composeIndispensableBlocks`).
+2. **Mission briefing** (optional) — `[MISSION BRIEFING]` block in the same
+   system message, D2 text (`missionBriefing` / `renderMissionBriefing`).
+3. **Tool definitions** — filtered `toolsSchema` schema (parallel to messages;
+   counted in the budget, not a user text segment).
 
-**Suffixe mutable** (relégué en fin):
+**Mutable suffix** (relegated to the end):
 
-4. **Historique conversationnel** retenu (`request.conversation`), séquence
-   complète.
-5. **En-tête de décision + preuves** — purpose, état de tâche, contradictions /
-   conclusions, blocs `<untrusted_data …>`, pointeurs by-reference: dernier
-   message utilisateur.
+4. Retained **conversation history** (`request.conversation`), complete
+   sequence.
+5. **Decision header + evidence** — purpose, task state, contradictions /
+   conclusions, `<untrusted_data …>` blocks, by-reference pointers: last user
+   message.
 
-Voir le [récépissé E1](qa/cache_aware_prompt_layout.md) pour la correspondance
-segment ↔ invariant.
+See the [E1 receipt](qa/cache_aware_prompt_layout.md) for the segment ↔
+invariant mapping.
 
-### 2.2 Priorité des candidats (avant rendu)
+### 2.2 Candidate priority (before render)
 
-File d’attente triée par `priorityTier` puis score:
+Queue sorted by `priorityTier` then score:
 
 | Tier | Source |
 |---|---|
-| 0 | Contradictions ouvertes **pertinentes** (ledger) |
-| 1 | Pins explicites (`pinnedFragments` / contributions requises) |
-| 2 | Contributions hôte non requises |
-| 3 | Hits de recherche / liens observés |
-| 4 | Contradictions hors sujet (toujours listées en en-tête) |
+| 0 | Open **relevant** contradictions (ledger) |
+| 1 | Explicit pins (`pinnedFragments` / required contributions) |
+| 2 | Non-required host contributions |
+| 3 | Search hits / observed links |
+| 4 | Off-topic contradictions (always listed in the header) |
 
-Politique par défaut des helpers publics: `cspTargetedPassages` (signaux exacts
-dominent le lexical).
+Default policy of the public helpers: `cspTargetedPassages` (exact signals
+dominate lexical ones).
 
-### 2.3 Budget d’assemblage
+### 2.3 Assembly budget
 
-- `maxContextTokens` = fenêtre totale configurée (inclut la réserve de sortie).
-- Réserve effective: `provider.options.maxTokens` si posé, sinon
-  `reservedOutputTokens` de la requête (défaut helper: 512), plafonnée à 25 % de
-  la fenêtre.
-- `usableInputBudget = maxContextTokens − réserve`.
-- Les **indispensables** (système + en-tête + conversation + schéma outils) sont
-  réservés d’abord. S’ils dépassent le budget: `ok = false`,
-  `indispensable_context_exceeds_budget`, **aucun** message utile.
-- Les fragments sont admis ensuite tant que l’estimation tient; le rendu final
-  peut encore retirer des blocs / pointeurs (`final_render_budget_exceeded`).
-- Compteurs: contrat `TokenEstimator` (C2). Défaut `content-class-v2`,
-  volontairement sur-conservatif. Voir [qa/token_estimator.md](qa/token_estimator.md).
+- `maxContextTokens` = configured total window (includes the output reserve).
+- Effective reserve: `provider.options.maxTokens` if set, otherwise the
+  request’s `reservedOutputTokens` (helper default: 512), capped at 25% of the
+  window.
+- `usableInputBudget = maxContextTokens − reserve`.
+- **Indispensables** (system + header + conversation + tools schema) are
+  reserved first. If they exceed the budget: `ok = false`,
+  `indispensable_context_exceeds_budget`, **no** useful message.
+- Fragments are then admitted while the estimate holds; the final render may
+  still remove blocks / pointers (`final_render_budget_exceeded`).
+- Counters: `TokenEstimator` contract (C2). Default `content-class-v2`,
+  intentionally over-conservative. See [qa/token_estimator.md](qa/token_estimator.md).
 
 ```nim
 let prepared = request.prepareContext()
@@ -138,57 +141,56 @@ echo prepared.manifest.estimatedPromptTokens
 echo prepared.manifest.includedFragments.len
 ```
 
-## 3. Sorties
+## 3. Outputs
 
-| Artefact | Contenu | Destination modèle |
+| Artifact | Content | Model destination |
 |---|---|---|
-| `prepared.messages` | Snapshot d’inférence (système + user + historique) | oui |
-| `prepared.toolsSchema` | Schéma JSON filtré (copie détachée) | oui (API outils) |
-| `prepared.manifest` (`ContextManifest`) | IDs, révisions, plages, raisons d’inclusion/omission, budget | **non** (audit / session) |
+| `prepared.messages` | Inference snapshot (system + user + history) | yes |
+| `prepared.toolsSchema` | Filtered JSON schema (detached copy) | yes (tools API) |
+| `prepared.manifest` (`ContextManifest`) | IDs, revisions, ranges, inclusion/omission reasons, budget | **no** (audit / session) |
 
-Champs utiles du manifeste pour un intégrateur codeur:
+Useful manifest fields for a coding integrator:
 
 - `includedFragments[]`: `sourceUri`, `revision`, `startLine`/`endLine`,
   `selectionReason`, `completeLines` / `completeSource`
-- `omittedFragments[]`: `omissionReason` (scope, révision, budget, …)
+- `omittedFragments[]`: `omissionReason` (scope, revision, budget, …)
 - `usableInputBudget`, `indispensableTokens`, `estimatedPromptTokens`
-- `budgetFailureCode` si échec
+- `budgetFailureCode` on failure
 
-Persistance optionnelle: enregistrement `srkContextManifest` quand une `Session`
-avec stockage est passée à `prepareContext`.
+Optional persistence: `srkContextManifest` record when a `Session` with storage
+is passed to `prepareContext`.
 
-## 4. Limites connues
+## 4. Known limits
 
-- Discovery (parcours disque + index) est **Linux** dans la qualification
-  courante; hors Linux, compiler/exécuter cette recette n’est pas garanti.
-- Indexation C1 = filtres bornés, pas d’AST ni résolution cross-fichier.
-- `authorizedPassages` / recherche symbolique ne remplacent pas une lecture
-  complète du fichier: seuls les passages admis / épinglés entrent dans le prompt.
-- Le compositeur est agnostique à la langue: pas de segment « Python » vs
-  « Nim »; la langue n’apparaît que via l’extension dans l’URI.
-- Estimations de tokens ≠ facturation fournisseur; stabilité des décisions
-  budget uniquement.
-- Cette recette **n’attache pas** d’agent, n’enregistre pas d’outils métier et
-  n’ouvre pas de boucle d’inférence: `prepareContext` s’arrête au snapshot.
-- Pas de second journal ni de service de composition: tout passe par l’index et
-  l’assembleur existants.
+- Discovery (disk walk + index) is **Linux** in the current qualification;
+  outside Linux, compiling/running this recipe is not guaranteed.
+- C1 indexing = bounded filters, no AST or cross-file resolution.
+- `authorizedPassages` / symbolic search do not replace a full file read: only
+  admitted / pinned passages enter the prompt.
+- The composer is language-agnostic: no “Python” vs “Nim” segment; language
+  appears only via the extension in the URI.
+- Token estimates ≠ provider billing; budget-decision stability only.
+- This recipe **does not attach** an agent, does not register business tools,
+  and does not open an inference loop: `prepareContext` stops at the snapshot.
+- No second journal or composition service: everything goes through the
+  existing index and assembler.
 
-## 5. Exemple embarqué (vérification)
+## 5. Embedded example (verification)
 
-Exemple fourni dans le dépôt:
+Example provided in the repository:
 [`tests/fixtures/language_registry/`](../tests/fixtures/language_registry/)
-(six fichiers sample.{nim,py,ts,js,go,rs}). Exécution consignable:
+(six sample.{nim,py,ts,js,go,rs} files). Recordable execution:
 
-1. Copier les fixtures dans une racine temporaire (ou pointer l’index dessus).
-2. `newDiscoveryIndex` + `prepare` → couverture `language-registry-v1`.
-3. `search(symbol, "sample.")` → hits multi-langues.
-4. Épingler au moins un symbole Nim et un symbole Python via `exactPin`.
-5. `contextRequest` + `prepareContext` → `ok`, fragments inclus avec plages de
-   signature, texte signature visible, corps hors plage absent quand la pin est
-   exacte.
+1. Copy the fixtures into a temporary root (or point the index at them).
+2. `newDiscoveryIndex` + `prepare` → `language-registry-v1` coverage.
+3. `search(symbol, "sample.")` → multi-language hits.
+4. Pin at least one Nim symbol and one Python symbol via `exactPin`.
+5. `contextRequest` + `prepareContext` → `ok`, included fragments with signature
+   ranges, signature text visible, out-of-range body absent when the pin is
+   exact.
 
-Preuve d’exécution: [qa/repo_composition.md](qa/repo_composition.md).
+Execution proof: [qa/repo_composition.md](qa/repo_composition.md).
 
-Liens: [targeted_context_recipe.md](targeted_context_recipe.md) (helpers
-génériques), [qa/language_registry.md](qa/language_registry.md) (C1),
-[context_selection.md](context_selection.md) (politique de passages).
+Links: [targeted_context_recipe.md](targeted_context_recipe.md) (generic
+helpers), [qa/language_registry.md](qa/language_registry.md) (C1),
+[context_selection.md](context_selection.md) (passage policy).

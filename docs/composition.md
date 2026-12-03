@@ -1,187 +1,192 @@
-# Composer un agent et normaliser ses messages
+# Compose an agent and normalize its messages
 
-Le parcours minimal reste `import nimagent` et `newAgent()`. Importer une
-extension rend ses fonctions disponibles. L’hôte enregistre les outils et
-active les extensions sur l’agent de son choix. Le consommateur exécutable
-[progressive.nim](../examples/composition/progressive.nim) configure une
-seule instance par étapes, y compris une stratégie Hashline imposée.
+> **Language.** This is the English translation. The French text in [`composition.fr.md`](composition.fr.md) is the reference if the two diverge.
 
-Organisation du travail, transmission progressive, forme du résultat et
-observation sont des dimensions séparées : voir
-[runtime_composition.md](runtime_composition.md). `onChunk` et `observe` ne
-remplacent pas `executionMode`.
 
-## Décision d’architecture
+The minimal path remains `import nimagent` and `newAgent()`. Importing an
+extension makes its functions available. The host registers tools and
+activates extensions on the agent of its choice. The executable consumer
+[progressive.nim](../examples/composition/progressive.nim) configures a
+single instance in stages, including an imposed Hashline strategy.
 
-Les adaptateurs décodent le protocole dans le type `Message` existant (N1).
-Les blocs texte, image et outil pris en charge utilisent des références
-ordonnées aux valeurs canoniques lorsque le protocole les entrelace.
-Les nouveaux champs de session sont facultatifs à la lecture. Une ancienne
-session sans provenance ou usage rapporté conserve ces inconnues.
+Work organization, progressive delivery, result shape, and observation are
+separate dimensions: see
+[runtime_composition.md](runtime_composition.md). `onChunk` and `observe` do
+not replace `executionMode`.
 
-Le ReAct non streamé examine la raison de fin avant de présenter les appels
-structurés au registre de normalisation. Chaque appel conserve son nom, sa
-position et son identifiant. Les règles agissent sur les arguments de cet
-appel uniquement. Le texte assistant, les images et les résultats d’outils
-restent des données. Aucune conversion texte vers outil n’est fournie.
+## Architecture decision
 
-* N2 accepte une unique enveloppe de présentation autour d’un objet JSON.
-* N3 vérifie le lexique JSON strict, les clés dupliquées, la profondeur et le schéma présenté.
-  Le seul changement spécialisé livré est l’ajout d’un LF terminal au champ
-  `patch` de l’éditeur Patch. La proposition passe ensuite par le dispatch,
-  le verrou et le contrôle de révision A2. L’inspection du diff, sa
-  prévisualisation Git et la vérification finale du worktree restent actives.
-  Une réparation exige un hunk dont le préimage est unique et correspond à
-  sa position déclarée. Une insertion sans contexte exige un fichier vide.
-  Le postimage reconstruit doit correspondre aux octets de la prévisualisation.
-  Les hunks multiples, les déplacements de contexte, les compteurs erronés et
-  les marqueurs de fin de ligne non attestés restent à reformuler.
-* N4 transmet les refus de schéma au diagnostic de dispatch B2. Le refus
-  `unproven_patch_target` permet à B2 de demander une clarification.
-  La réussite métier appartient au vérificateur de l’hôte.
+Adapters decode the protocol into the existing `Message` type (N1).
+Supported text, image, and tool blocks use ordered references to canonical
+values when the protocol interleaves them.
+New session fields are optional on read. An older session without provenance
+or reported usage keeps those unknowns.
 
-En sortie, Chat Completions conserve les arguments chaîne. Les protocoles qui
-exigent un objet refusent une ancienne représentation qu’ils ne peuvent
-sérialiser fidèlement. Leurs enveloppes sortantes respectent le rôle et le
-lien de chaque résultat d’outil. Les fragments SSE suivent les décodeurs des
-adaptateurs. Le binding optionnel refuse le streaming, le mode direct et
-Plan-and-Execute avant envoi.
+Non-streaming ReAct examines the finish reason before presenting structured
+calls to the normalization registry. Each call keeps its name, position, and
+identifier. Rules act on that call’s arguments only. Assistant text, images,
+and tool results remain data. No text-to-tool conversion is provided.
 
-## Réglages progressifs
+* N2 accepts a single presentation envelope around a JSON object.
+* N3 checks the strict JSON lexicon, duplicate keys, depth, and the presented
+  schema.
+  The only specialized change shipped is appending a trailing LF to the
+  `patch` field of the Patch editor. The proposal then goes through dispatch,
+  the lock, and A2 revision control. Diff inspection, its Git preview, and the
+  final worktree check remain active.
+  A repair requires a hunk whose preimage is unique and matches its declared
+  position. An insertion without context requires an empty file.
+  The reconstructed postimage must match the preview bytes.
+  Multiple hunks, context shifts, wrong counters, and unattested end-of-line
+  markers must still be reformulated.
+* N4 forwards schema refusals to B2 dispatch diagnostics. The
+  `unproven_patch_target` refusal lets B2 ask for clarification.
+  Business success belongs to the host’s verifier.
 
-* `agent.enableNormalization()` attache les règles par défaut.
-  `defaultNormalization()`, `putRule`, `removeRule` et `maxBytes` permettent
-  de modifier une valeur et de rattacher le registre. La limite par défaut
-  est de 64 Kio avec un maximum hôte de 1 Mio, 16 règles et 48 niveaux JSON.
-  Une passe par couche s’exécute dans l’ordre configuré. Une enveloppe doit
-  déjà contenir un objet conforme au schéma. Le déballage préserve les octets du contenu JSON, y compris ses échappements. Le module facultatif
-  `nimagent/normalization/regex` capture entre deux délimiteurs littéraux
-  échappés. Toute capture personnalisée doit être identique à la tranche
-  autorisée. Une capture personnalisée est du code Nim de confiance fourni par l’hôte. Celui-ci borne son calcul et en change la version lorsqu’il la modifie.
-* `exposeTools` et `exposeSkills` réduisent la vue. Une liste vide explicite
-  masque tout. Chaque description utilise le slot `tool.<nom>`, chaque skill
-  `skill.<nom>`. `customizePrompt(owner,id,PromptChange(...))` accepte
-  `before`, `replacement`, `after` et `omit`. Les instructions de module
-  occupent `module.instruction`. B2 résout son slot `adaptation.instruction`
-  à chaque assemblage. Le prompt global reste celui de la session.
-  `presentationOptions` donne une copie modifiable à rattacher avec
-  `configurePresentation`. `excludedModules` masque les outils et fragments
-  du module. `disableBehavior` et `disableNormalization` détachent les
-  capacités correspondantes. Les changements de présentation passent par
-  l’assembleur de contexte actuel et les contrôles d’appel habituels.
-* `choosePreset` et `configurePreset` utilisent B2 et ses faits qualifiés.
-  Conversation autorise une réponse ordinaire. Structuré utilise les schémas
-  habituels. Guidé ajoute une instruction brève et propose la normalisation
-  par défaut. Un refus explicite de normalisation, une instruction hôte, un
-  filtre de présentation ou un choix d’éditeur gardent priorité. Le plafond
-  de contexte confirmé de B2 s’applique aux trois profils. L’hôte peut
-  demander un profil avec `some(bpGuided)`, sans qualifier le protocole.
-  Pour une liaison spécialisée déjà active, transmettre le résultat de
-  `presetPolicy` à `configureEditing` conserve son diagnostic
-  de domaine. `forceEditStrategy` fige la sélection automatique jusqu’à
-  `releaseEditStrategy`. Les permissions et mandats sont évalués au dispatch.
+On output, Chat Completions keeps string arguments. Protocols that require an
+object refuse an older representation they cannot serialize faithfully. Their
+outgoing envelopes respect the role and link of each tool result. SSE fragments
+follow the adapters’ decoders. The optional binding refuses streaming, direct
+mode, and Plan-and-Execute before send.
 
-La vue de présentation active est en lecture seule. Le dispatch vérifie la sélection effective de l’inférence et les autorisations. Les mutations se font entre runs, après réconciliation. Une session durable
-avec extension active requiert un rattachement par l’hôte. Les faits
-persistés identifient les contrats par empreinte. Les décisions utilisent
-le journal commun et les entrées de session normales. Les événements de
-normalisation contiennent les empreintes, le validateur et le statut.
-Une entrée dépassant la limite conserve sa taille et une empreinte inconnue.
-La proposition privée reste dans la session nécessaire à la conversation.
-Le reçu d’édition et l’oracle portent sur le fichier réellement obtenu.
+## Progressive settings
 
-### Propositions et historique privé
+* `agent.enableNormalization()` attaches the default rules.
+  `defaultNormalization()`, `putRule`, `removeRule`, and `maxBytes` let you
+  change a value and reattach the registry. The default limit is 64 KiB with a
+  host maximum of 1 MiB, 16 rules, and 48 JSON levels.
+  One pass per layer runs in the configured order. An envelope must already
+  contain an object that conforms to the schema. Unwrapping preserves the JSON
+  content bytes, including its escapes. The optional module
+  `nimagent/normalization/regex` captures between two escaped literal
+  delimiters. Any custom capture must be identical to the allowed slice.
+  A custom capture is trusted Nim code supplied by the host. The host bounds
+  its computation and changes its version when it modifies it.
+* `exposeTools` and `exposeSkills` reduce the view. An explicit empty list
+  hides everything. Each description uses the `tool.<name>` slot, each skill
+  `skill.<name>`. `customizePrompt(owner,id,PromptChange(...))` accepts
+  `before`, `replacement`, `after`, and `omit`. Module instructions occupy
+  `module.instruction`. B2 resolves its `adaptation.instruction` slot at each
+  assembly. The global prompt remains the session’s.
+  `presentationOptions` yields a mutable copy to reattach with
+  `configurePresentation`. `excludedModules` hides the module’s tools and
+  fragments. `disableBehavior` and `disableNormalization` detach the
+  corresponding capabilities. Presentation changes go through the current
+  context assembler and the usual call controls.
+* `choosePreset` and `configurePreset` use B2 and its qualified facts.
+  Conversation allows an ordinary reply. Structured uses the usual schemas.
+  Guided adds a brief instruction and offers default normalization. An
+  explicit refusal of normalization, a host instruction, a presentation
+  filter, or an editor choice keep priority. B2’s confirmed context ceiling
+  applies to all three profiles. The host may request a profile with
+  `some(bpGuided)`, without qualifying the protocol.
+  For a specialized binding already active, passing the result of
+  `presetPolicy` to `configureEditing` keeps its domain diagnostics.
+  `forceEditStrategy` freezes automatic selection until
+  `releaseEditStrategy`. Permissions and mandates are evaluated at dispatch.
 
-L’entrée assistant contient une seule séquence d’appels. Ses arguments sont ceux
-présentés au dispatch. Pour chaque appel transformé, le champ facultatif
-`SessionEntry.originalToolArguments` conserve l’index et la chaîne reçue à la
-frontière du runtime. Les deux représentations sont persistées dans la même
-entrée privée avant le premier effet du tour. Un appel inchangé ou refusé
-conserve sa chaîne dans le message. Les anciennes entrées restent lisibles.
-Le journal relie chaque validation et chaque action au couple
-`sessionMessageId`, `callIndex`, ainsi qu’à l’inférence par `parentActionId`.
-La projection fournisseur lit uniquement `entry.message`. Chat Completions
-transmet la chaîne effective. Anthropic, Ollama et Gemini exigent un objet JSON strict.
-Un historique ambigu, par exemple deux clés identiques, termine le run en
-erreur fournisseur pendant la construction du corps, avant le POST.
+The active presentation view is read-only. Dispatch checks the effective
+inference selection and permissions. Mutations happen between runs, after
+reconciliation. A durable session with an active extension requires reattachment
+by the host. Persisted facts identify contracts by fingerprint. Decisions use
+the common journal and normal session entries. Normalization events contain
+fingerprints, the validator, and the status.
+An entry that exceeds the limit keeps its size and an unknown fingerprint.
+The private proposal stays in the session needed for the conversation.
+The edit receipt and the oracle concern the file actually obtained.
 
-Gemini transmet au runtime la raison de fin du candidat, en réponse JSON et en
-SSE. Avec `MAX_TOKENS`, le runtime rend un résultat partiel et conserve le
-texte du tour. Les appels d’outils de ce tour restent sans effet.
+### Proposals and private history
 
-Après une troncature en Direct ou ReAct, la session garde aussi les blocs
-de contenu ordonnés fournis par l’adaptateur. Par exemple, après réouverture,
-Anthropic Messages en JSON reçoit le texte, l’image et le texte final à leurs
-positions d’origine. Les appels tronqués et leurs références sont retirés
-avant la sauvegarde. Les sessions historiques dépourvues de blocs ordonnés
-continuent à utiliser la représentation historique de leur fournisseur.
+The assistant entry contains a single call sequence. Its arguments are those
+presented to dispatch. For each transformed call, the optional field
+`SessionEntry.originalToolArguments` keeps the index and the string received at
+the runtime boundary. Both representations are persisted in the same private
+entry before the turn’s first effect. An unchanged or refused call keeps its
+string in the message. Older entries remain readable.
+The journal links each validation and each action to the
+`sessionMessageId`, `callIndex` pair, and to the inference via `parentActionId`.
+The provider projection reads only `entry.message`. Chat Completions transmits
+the effective string. Anthropic, Ollama, and Gemini require a strict JSON object.
+An ambiguous history, for example two identical keys, ends the run in a
+provider error during body construction, before the POST.
 
-### Compteurs Gemini
+Gemini passes the candidate’s finish reason to the runtime, in JSON response and
+in SSE. With `MAX_TOKENS`, the runtime returns a partial result and keeps the
+turn’s text. Tool calls from that turn remain without effect.
 
-En JSON et en SSE, `result.usage.hasCounter(ucInput)` indique par exemple
-si le nombre de tokens d’entrée est connu. Un total seul reste accessible
-via `ucTotal`. Les entiers des champs absents gardent leur valeur par défaut.
-`tokenUsageToCostsJson(result.usage)` exporte les seuls compteurs disponibles,
-y compris les zéros explicites. Sans mesure, il rend `null`.
+After a truncation in Direct or ReAct, the session also keeps the ordered
+content blocks supplied by the adapter. For example, after reopen, Anthropic
+Messages in JSON receives the text, the image, and the final text at their
+original positions. Truncated calls and their references are removed before
+save. Historical sessions lacking ordered blocks continue to use their
+provider’s historical representation.
 
-Les événements SSE d’une requête sont des relevés cumulatifs. Le dernier
-relevé contenant au moins un compteur valide fait foi, y compris lorsqu’il
-est limité au total. Un événement sans compteur laisse le relevé précédent
-intact. Entre inférences, le runtime additionne les mesures reçues ; pour
-les relevés détaillés, il expose dans l’export la répartition commune aux
-mesures additionnées. Une inférence sans mesure ne contribue pas au coût
-observé. Les anciennes sessions et les adaptateurs à indicateur global
-conservent leur convention historique.
+### Gemini counters
 
-### Étendue des points d’extension
+In JSON and in SSE, `result.usage.hasCounter(ucInput)` indicates for example
+whether the input token count is known. A total alone remains accessible via
+`ucTotal`. Integers of absent fields keep their default value.
+`tokenUsageToCostsJson(result.usage)` exports only the available counters,
+including explicit zeros. Without a measurement, it returns `null`.
 
-`putRule` ajoute ou remplace une enveloppe littérale par son identifiant.
-`removeRule` la retire. Le module regex optionnel fournit la même opération
-avec des délimiteurs échappés. La capture doit restituer exactement la
-tranche intérieure. Le registre livre aussi la règle spécialisée
-`git.terminal-lf` pour le chemin Patch gardé. Les validateurs Git, de mandat,
-de révision et de postimage restent responsables de l’application.
+SSE events for a request are cumulative readings. The last reading that
+contains at least one valid counter is authoritative, including when it is
+limited to the total. An event without a counter leaves the previous reading
+intact. Between inferences, the runtime sums the received measurements; for
+detailed readings, it exposes in the export the common breakdown of the summed
+measurements. An inference without a measurement does not contribute to the
+observed cost. Older sessions and adapters with a global indicator keep their
+historical convention.
 
-Pour remplacer entièrement ce traitement, un hôte peut appeler
-`agent.attachNormalizer(callback, digest)` au repos. Le callback reçoit un
-appel structuré déjà décodé, son schéma présenté et la disponibilité du chemin
-Patch gardé. Le SDK conserve l’identité et l’ordre des appels, la préimage
-des transformations, la projection, le dispatch et ses contrôles. Le code
-Nim hôte est responsable de ses limites, de son déterminisme, de sa
-validation stricte, de la préservation du sens et des reçus sans contenu
-privé dans `CallAdjustment.receipts`. Il doit versionner son contrat et
-rattacher la même implémentation lors d’une reprise. Le SDK journalise ces
-reçus et ajoute leurs références de session. Un texte assistant reste du texte.
+### Extension point scope
 
-### Présentation effective et choix hôte
+`putRule` adds or replaces a literal envelope by its identifier.
+`removeRule` removes it. The optional regex module provides the same operation
+with escaped delimiters. The capture must restore exactly the inner slice. The
+registry also ships the specialized rule `git.terminal-lf` for the guarded Patch
+path. The Git, mandate, revision, and postimage validators remain responsible
+for application.
 
-Le lecteur automatique de session utilise le propriétaire `artifacts` et le
-slot `tool.artifactRead`. Les quatre opérations de `PromptChange` s’appliquent.
-`omit` vide la description. Le filtre d’outils permet de masquer le lecteur.
-Un lecteur explicitement enregistré garde son propre propriétaire.
-L’instruction commune d’un module d’outils dépend des outils sélectionnés
-pour l’inférence. Pour `skills`, elle participe lorsqu’au moins un skill
-sélectionné fournit du contenu. Si tous ses skills sont masqués, omis ou vides,
-le fragment commun est omis. Une modification du fragment commun conserve
-la sélection des skills individuels.
+To replace this processing entirely, a host may call
+`agent.attachNormalizer(callback, digest)` at rest. The callback receives an
+already-decoded structured call, its presented schema, and the availability of
+the guarded Patch path. The SDK keeps call identity and order, the
+transformation preimage, projection, dispatch, and its controls. Host Nim code
+is responsible for its bounds, determinism, strict validation, meaning
+preservation, and receipts without private content in
+`CallAdjustment.receipts`. It must version its contract and reattach the same
+implementation on resume. The SDK logs these receipts and adds their session
+references. Assistant text remains text.
 
-Lorsqu’un éditeur est déjà lié à B2, une demande de stratégie incompatible
-échoue au repos avant toute mutation. Pour imposer un nouveau choix, appeler
+### Effective presentation and host choice
+
+The automatic session reader uses the `artifacts` owner and the
+`tool.artifactRead` slot. The four `PromptChange` operations apply.
+`omit` empties the description. The tool filter can hide the reader.
+An explicitly registered reader keeps its own owner.
+A tools module’s common instruction depends on the tools selected for
+inference. For `skills`, it participates when at least one selected skill
+provides content. If all its skills are hidden, omitted, or empty, the common
+fragment is omitted. A change to the common fragment keeps the selection of
+individual skills.
+
+When an editor is already bound to B2, an incompatible strategy request fails
+at rest before any mutation. To impose a new choice, call
 `agent.configureEditing(editor, AdaptivePolicy(mode: pmFixed,
-overrideTechnique: "hashline"), task)` puis
-`editor.forceEditStrategy(agent, esHashline)`. Relâcher au préalable une
-ancienne préférence explicitement épinglée avec `releaseEditStrategy`.
-La liaison conserve le diagnostic d’édition et les compteurs de la session.
-Le [consommateur installé](../tests/accept_composed_editor.nim) exécute cette
-séquence avec Patch et Hashline, vérifie le fichier, puis rouvre chaque
-stockage dans un deuxième processus.
+overrideTechnique: "hashline"), task)` then
+`editor.forceEditStrategy(agent, esHashline)`. First release an older
+explicitly pinned preference with `releaseEditStrategy`.
+The binding keeps the edit diagnostics and the session counters.
+The [installed consumer](../tests/accept_composed_editor.nim) runs this
+sequence with Patch and Hashline, checks the file, then reopens each store in
+a second process.
 
 ## Qualification
 
-`bash scripts/qa/integration_ci.sh` lance la CI indépendante sur un commit
-propre. Le banc déterministe compare le même appel enregistré sur deux
-checkouts. Le fichier de fixture et son oracle sont indépendants du SDK.
-Le worker ne possède aucun transport fournisseur.
+`bash scripts/qa/integration_ci.sh` runs the independent CI on a clean commit.
+The deterministic bench compares the same recorded call on two checkouts. The
+fixture file and its oracle are independent of the SDK. The worker has no
+provider transport.
 
 ```sh
 nim c -d:nimagentProfile=offline --path:src -o:/tmp/b3-replay examples/comparison/replay_normalization.nim
@@ -190,12 +195,11 @@ python3 examples/comparison/test_normalization_controls.py /tmp/b3-replay /tmp/b
 python3 examples/comparison/replay_normalization.py /tmp/nimagent-ten-run docs/qa/adaptation-audit.csv /tmp/b3-replay /tmp/b3-private-results
 ```
 
-Le dernier répertoire doit être neuf. Le contrôleur contrôle les empreintes
-publiées des journaux, le commit de base, les résultats historiques et
-l’oracle en octets. Chaque proposition est rejouée isolément sur un checkout
-neuf. Les coûts fournisseur, la qualité du modèle et sa réponse à un feedback
-différent restent inconnus.
+The last directory must be new. The controller checks the published journal
+fingerprints, the base commit, the historical results, and the byte oracle.
+Each proposal is replayed in isolation on a fresh checkout. Provider costs,
+model quality, and its response to different feedback remain unknown.
 
-La qualification du correctif sur `13111f8` couvre les corps de requêtes, les
-refus et les éditions Patch et Hashline depuis le paquet installé. La première
-qualification B3 reste archivée. [Reçu du correctif](qa/composition-fidelity-ci.json) · [Bilan des huit demandes](qa/b2_b3_integration.md#cloture-b3)
+The fix qualification on `13111f8` covers request bodies, refusals, and Patch
+and Hashline edits from the installed package. The first B3 qualification
+remains archived. [Fix receipt](qa/composition-fidelity-ci.json) · [Review of the eight requests](qa/b2_b3_integration.md#cloture-b3)

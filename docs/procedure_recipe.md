@@ -1,132 +1,134 @@
-# Procédures courtes, vérifiables et révisables
+# Short, verifiable, and revisable procedures
 
-Le parcours F3 utilise seulement `import nimagent`. Les contrats `Procedure`,
-`ProcedureStep`, `TaskState`, les politiques, les budgets et les checkpoints sont
-**déjà implémentés et publics**. Ce lot ajoute une recette plus courte et ses
-preuves ; il n’ajoute ni import, ni runtime, ni stockage, ni DSL.
+> **Language.** This is the English translation. The French text in [`procedure_recipe.fr.md`](procedure_recipe.fr.md) is the reference if the two diverge.
 
-L’[exemple complet](../examples/example_procedure_resume.nim) définit trois outils
-et une procédure : hypothèse « cache », observation indépendante « backend », puis
-confirmation du backend. La création et l’exécution de l’agent prennent deux lignes :
+The F3 path uses only `import nimagent`. The `Procedure`,
+`ProcedureStep`, `TaskState` contracts, policies, budgets, and checkpoints are
+**already implemented and public**. This lot adds a shorter recipe and its
+proofs; it adds neither an import, nor a runtime, nor storage, nor a DSL.
+
+The [complete example](../examples/example_procedure_resume.nim) defines three tools
+and a procedure: “cache” hypothesis, independent “backend” observation, then
+backend confirmation. Creating and running the agent takes two lines:
 
 ```nim
 let agent = newAgent(offline = true, tools = [diagnoseTool(), verifyDiagnosisTool(), checkBackendTool()])
 let result = waitFor agent.runProcedure(newDiagnosticProcedure())
 ```
 
-Les outils et `newDiagnosticProcedure` sont des fonctions de cet exemple utilisateur,
-pas de nouveaux symboles du SDK. Copier l’exemple dans un projet consommateur suffit :
+The tools and `newDiagnosticProcedure` are functions of this user example,
+not new SDK symbols. Copying the example into a consumer project is enough:
 
 ```sh
 # Dans un projet extérieur, après installation Nimble du paquet :
 nim c -r -d:nimagentProfile=offline example_procedure_resume.nim
 ```
 
-Aucun import d’un démonstrateur Code Zero, de Deep, d’un moteur vectoriel ou d’un
-adaptateur réseau n’est nécessaire. Le profil standard reste utilisable ; le profil
-offline retire les adaptateurs inutilisés. Le comptage des modules transitifs se fait
-sur le même programme dans la recette consommateur de la vague, pas à partir du seul
-nombre de lignes `import`.
+No import of a Code Zero demonstrator, of Deep, of a vector engine, or of a
+network adapter is required. The standard profile remains usable; the offline
+profile removes unused adapters. Counting transitive modules is done
+on the same program in the wave’s consumer recipe, not from the mere
+number of `import` lines.
 
-## Déclarer les règles de la procédure
+## Declare the procedure rules
 
-`newProcedureStep` contient les trois contrats utiles :
+`newProcedureStep` holds the three useful contracts:
 
-- `isApplicable(view)` est une précondition sur les observations et étapes vérifiées.
-- `proposeAction(view)` sélectionne un outil déjà enregistré et des arguments JSON.
-  Le runtime utilise le dispatch commun : permissions, schéma, budget et journal.
-  L’omettre permet une étape pure de vérification.
-- `verify(view, attempt)` produit `passOutcome`, `failCheckOutcome` ou
-  `suspendCheckOutcome`, avec les observations et preuves à conserver. Une réponse
-  d’outil n’est donc pas automatiquement assimilée à une réussite métier.
+- `isApplicable(view)` is a precondition on observations and verified steps.
+- `proposeAction(view)` selects an already-registered tool and JSON arguments.
+  The runtime uses the common dispatch: permissions, schema, budget, and journal.
+  Omitting it allows a pure verification step.
+- `verify(view, attempt)` produces `passOutcome`, `failCheckOutcome`, or
+  `suspendCheckOutcome`, with the observations and proofs to keep. A tool
+  reply is therefore not automatically treated as a business success.
 
-Le moteur réévalue les préconditions après chaque action et chaque vérification.
-Dans l’exemple, `verify` enregistre l’observation contradictoire et `check_backend`
-devient applicable. Si l’observation confirme directement l’hypothèse, cette branche
-reste inutile et la procédure se termine après deux outils. Aucune étape de
-planification ni inférence n’est imposée au chemin simple.
+The engine re-evaluates preconditions after every action and every verification.
+In the example, `verify` records the contradictory observation and `check_backend`
+becomes applicable. If the observation directly confirms the hypothesis, that branch
+remains unused and the procedure ends after two tools. No planning
+step or inference is imposed on the simple path.
 
-Vérifier l’étape « hypothèse enregistrée » ne prouve pas que l’hypothèse est vraie.
-Le critère `globalVerify` n’accepte le diagnostic qu’après la vérification directe
-ou la confirmation de la branche contradictoire. Il permet aussi la clôture quand
-une branche optionnelle n’a pas besoin d’être exécutée. Le runtime conserve les
-observations précédentes au lieu de réécrire leur histoire.
+Verifying the “hypothesis recorded” step does not prove that the hypothesis is true.
+The `globalVerify` criterion accepts the diagnosis only after the direct verification
+or confirmation of the contradictory branch. It also allows closure when
+an optional branch does not need to be executed. The runtime keeps previous
+observations instead of rewriting their history.
 
-Si la méthode doit réouvrir une étape déjà vérifiée, une politique existante ou une
-sous-classe de `TaskPolicy` retourne les `invalidatedSteps` appropriés dans sa
-`PolicyDecision`. Ce mécanisme reste explicite ; une contradiction ne doit pas être
-masquée par l’acceptation automatique d’un ancien résultat.
+If the method must reopen an already-verified step, an existing policy or a
+`TaskPolicy` subclass returns the appropriate `invalidatedSteps` in its
+`PolicyDecision`. That mechanism remains explicit; a contradiction must not be
+masked by automatic acceptance of an old result.
 
-## Demander une décision du modèle seulement lorsqu’elle est nécessaire
+## Ask for a model decision only when needed
 
-`runProcedure` accepte `policy` ; `runTask` accepte en plus un `TaskState` initial.
-Une petite politique consommateur peut appeler `LLMProcedurePolicy.decide` pour
-l’étape incertaine et `DeterministicPolicy.decide` pour les vérifications. Elle
-n’exécute aucun outil elle-même. Les deux décisions rejoignent le même runtime et
-partagent le même budget. `newHybridFallbackPolicy` fournit également le basculement
-vers une politique déterministe sur indisponibilité identifiée du fournisseur.
+`runProcedure` accepts `policy`; `runTask` additionally accepts an initial `TaskState`.
+A small consumer policy can call `LLMProcedurePolicy.decide` for
+the uncertain step and `DeterministicPolicy.decide` for verifications. It
+executes no tool itself. Both decisions join the same runtime and
+share the same budget. `newHybridFallbackPolicy` also provides fallback
+to a deterministic policy on identified provider unavailability.
 
-Pour borner la mission, préparer un état avec
+To bound the mission, prepare a state with
 `newTaskState(procedure, budget = initTaskBudget(maxSteps = ..., maxToolCalls = ...,
-maxInferences = ..., maxTotalTokens = ...))`, puis appeler
-`agent.runTask(procedure, policy = policy, state = state)`. Les réservations
-`inferenceAttempts` comptent les appels, y compris les échecs ; `TokenUsage` conserve
-l’usage rapporté. Ce lot ne prétend pas mesurer un gain de raisonnement réel.
+maxInferences = ..., maxTotalTokens = ...))`, then call
+`agent.runTask(procedure, policy = policy, state = state)`. The
+`inferenceAttempts` reservations count calls, including failures; `TokenUsage` keeps
+reported usage. This lot does not claim to measure a real reasoning gain.
 
-Le test ciblé utilise un fournisseur scripté : une seule décision modèle de diagnostic,
-puis trois actions vérifiées déterministiquement ; plafond d’une inférence et de
-20 tokens, usage rapporté de 14 tokens. Aucun service externe ni appel payant.
+The targeted test uses a scripted provider: a single model diagnostic decision,
+then three actions verified deterministically; ceiling of one inference and
+20 tokens, reported usage of 14 tokens. No external service or paid call.
 
-## Arrêter puis reprendre
+## Stop then resume
 
-Les points d’entrée publics sont `runProcedure(..., stopAfterStep = "effect")`,
-`exportTaskCheckpoint(state, checkpointPath)` et
+The public entry points are `runProcedure(..., stopAfterStep = "effect")`,
+`exportTaskCheckpoint(state, checkpointPath)`, and
 `resumeFromCheckpoint(checkpointPath, newProcedureRegistry([procedure]), resumeBaseDir)`.
-Le checkpoint conserve état, budget, observations et corrélations d’actions ; la
-procédure et les outils sont fournis par le consommateur au processus de reprise.
-Une étape confirmée n’est pas rejouée. La procédure doit garder son identifiant et
-sa version compatibles, et le `resumeBaseDir` doit correspondre aux artefacts.
+The checkpoint keeps state, budget, observations, and action correlations; the
+procedure and tools are supplied by the consumer to the resume process.
+A confirmed step is not replayed. The procedure must keep a compatible identifier and
+version, and `resumeBaseDir` must match the artifacts.
 
-Pour les effets qui peuvent être interrompus, utiliser un stockage durable et la
-même session. Une action marquée `asStartedIndeterminate` entraîne
-`tosNeedsReconciliation`. Elle ne devient pas implicitement un échec réessayable.
-Le callback `reconcile` d’une étape peut relire une preuve durable indépendante de
-l’exécution ; retourner `none(StepCheckOutcome)` tant que cette preuve ne permet pas
-de conclure. Une preuve positive produit `some(passOutcome(...))` et le journal
-marque l’action réconciliée sans la répéter. Le simple retour d’un checkpoint n’est
-pas une garantie générale « exactly once » pour un système extérieur.
+For effects that can be interrupted, use durable storage and the
+same session. An action marked `asStartedIndeterminate` leads to
+`tosNeedsReconciliation`. It does not implicitly become a retryable failure.
+A step’s `reconcile` callback can reread an independent durable proof of
+execution; return `none(StepCheckOutcome)` while that proof does not allow
+a conclusion. A positive proof produces `some(passOutcome(...))` and the journal
+marks the action reconciled without repeating it. Simply returning a checkpoint is
+not a general “exactly once” guarantee for an external system.
 
-Les plafonds de session ne sont pas contenus dans un checkpoint portable Task v1 :
-rouvrir le même `FileStorageBackend` pour préserver leur ledger. Le SDK refuse les
-combinaisons de reprise qui perdraient silencieusement ce plafond.
+Session ceilings are not contained in a portable Task v1 checkpoint:
+reopen the same `FileStorageBackend` to preserve their ledger. The SDK refuses
+resume combinations that would silently lose that ceiling.
 
-## Preuves F3
+## F3 proofs
 
-`tests/test_simple_procedures.nim` réutilise l’exemple et les API publiques :
+`tests/test_simple_procedures.nim` reuses the example and the public APIs:
 
-| Cas | Contrat vérifié |
+| Case | Contract verified |
 |---|---|
-| Confirmation directe | Deux outils, aucune inférence, aucun fournisseur instancié |
-| Observation contradictoire | La branche backend devient la prochaine action admissible, puis confirmation métier |
-| Politique mixte | Une décision modèle scriptée, puis vérification déterministe sous le même budget |
-| Arrêt contrôlé/reprise | Checkpoint exporté, stockage fermé puis rouvert ; effet confirmé toujours exécuté une seule fois |
-| Crash réel du processus | Sortie `_exit` après l’effet et avant confirmation ; deux reprises restent indéterminées ; une lecture de reçu explicite réconcilie sans nouvel effet |
+| Direct confirmation | Two tools, no inference, no provider instantiated |
+| Contradictory observation | The backend branch becomes the next admissible action, then business confirmation |
+| Mixed policy | One scripted model decision, then deterministic verification under the same budget |
+| Controlled stop/resume | Checkpoint exported, storage closed then reopened; confirmed effect always executed once |
+| Real process crash | `_exit` after the effect and before confirmation; two resumes remain indeterminate; an explicit receipt read reconciles without a new effect |
 
-La suite de crash ciblée nécessite POSIX, comme les recettes terminal/processus
-existantes. Les autres cas sont déterministes. Les suites historiques de reprise et
-crash détaillées restent dans `test_deterministic_runtime` ; ce lot ne les duplique pas.
+The targeted crash suite requires POSIX, like the existing terminal/process
+recipes. The other cases are deterministic. The historical detailed resume and
+crash suites remain in `test_deterministic_runtime`; this lot does not duplicate them.
 
-Vérification F3 obtenue avec Nim 2.4.0 sous Linux : paquet installé dans un
-répertoire Nimble isolé, exemple et suite copiés dans un projet extérieur, puis
-compilés et exécutés sans `--path:src` ni import SDK interne. Les deux profils
-passent les cinq tests et l’exemple :
+F3 verification obtained with Nim 2.4.0 under Linux: package installed in an
+isolated Nimble directory, example and suite copied into an external project, then
+compiled and run without `--path:src` or an internal SDK import. Both profiles
+pass the five tests and the example:
 
-| Profil de l’exemple installé | Imports SDK explicites | Modules SDK analysés | Modules totaux |
+| Installed example profile | Explicit SDK imports | SDK modules analyzed | Total modules |
 |---|---:|---:|---:|
 | offline (`-d:nimagentProfile=offline -u:ssl`) | 1 | 35 | 122 |
 | standard (`-d:ssl`) | 1 | 54 | 155 |
 
-L’inspection des imports offline exclut HTTP/OpenSSL, `sql_store` et
-`vector_memory`. Les comptes incluent la stdlib et sont des mesures de ce
-programme, pas un coût universel. Le crash vérifie l’arrêt d’un processus et la
-relecture d’un reçu local ; il ne simule pas une coupure d’alimentation.
+The offline import inspection excludes HTTP/OpenSSL, `sql_store`, and
+`vector_memory`. The counts include the stdlib and are measures of this
+program, not a universal cost. The crash verifies process stop and
+rereading a local receipt; it does not simulate a power cut.

@@ -1,13 +1,15 @@
-# Mission trace (hors ligne)
+# Mission trace (offline)
 
-Import opt-in : `import nimagent/mission_trace`.
+> **Language.** This is the English translation. The French text in [`mission_trace.fr.md`](mission_trace.fr.md) is the reference if the two diverge.
 
-Helpers récupérés depuis l’assistant heritage, sans dépendre du daemon :
+Import opt-in: `import nimagent/mission_trace`.
+
+Helpers recovered from the heritage assistant, without depending on the daemon:
 
 - `redactTrace` / `redactTraceNode` / `projectMissionTraceSummary`
-- `compareMissionTracesJson` — booléens de sécurité en tri-état (`absent` / `false` / `true`)
-- `replayMissionTraceJson` / `validateJournalEventNode` — jamais d’exécution d’outil
+- `compareMissionTracesJson` — security booleans in three-state (`absent` / `false` / `true`)
+- `replayMissionTraceJson` / `validateJournalEventNode` — never execute a tool
 
-Un document JSON non reconnu (ni mission-trace, ni événement de journal connu) produit la décision `trdUnverified` / `"unverified"`, jamais un succès silencieux.
+An unrecognized JSON document (neither a mission-trace nor a known journal event) produces the decision `trdUnverified` / `"unverified"`, never a silent success.
 
-Le journal opérationnel existant (`ExecutionJournal`, `nimagent/runtime/trace`) reste le chemin courant pour les runs d’agent ; ce namespace sert la validation et la comparaison de documents de mission hors ligne. Les événements embarqués passent par `eventToDiagnosticJson` / `journalEventsToDiagnosticArray` (schéma canonique) ; `lab/comparison` consomme `compareMissionTracesJson` sans diff JSON local.
+The existing operational journal (`ExecutionJournal`, `nimagent/runtime/trace`) remains the ordinary path for agent runs; this namespace serves offline validation and comparison of mission documents. Embedded events go through `eventToDiagnosticJson` / `journalEventsToDiagnosticArray` (canonical schema); `lab/comparison` consumes `compareMissionTracesJson` without a local JSON diff.

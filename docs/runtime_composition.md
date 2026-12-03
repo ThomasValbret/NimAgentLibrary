@@ -1,28 +1,30 @@
-# Composition du runtime : organisation, transmission, résultat, observation
+# Runtime composition: organization, transmission, result, observation
 
-## Quatre dimensions indépendantes
+> **Language.** This is the English translation. The French text in [`runtime_composition.fr.md`](runtime_composition.fr.md) is the reference if the two diverge.
 
-| Dimension | Choix | Contrôle principal |
+## Four independent dimensions
+
+| Dimension | Choice | Primary control |
 | --- | --- | --- |
-| Organisation du travail | Direct, ReAct, plan puis exécution, procédures/tâches | `agent.executionMode` / `runProcedure` |
-| Transmission du contenu | réponse complète ou fragments progressifs | `onChunk` / `ContentTransmission` |
-| Forme du résultat | texte ou structuré/typé | `runStructured[T]`, `emStructured`, `forceJson` |
-| Observation | événements d’exécution (+ fragments facultatifs) | `observe` → `ObservationSubscription` |
+| Work organization | Direct, ReAct, plan then execute, procedures/tasks | `agent.executionMode` / `runProcedure` |
+| Content transmission | full reply or progressive fragments | `onChunk` / `ContentTransmission` |
+| Result shape | text or structured/typed | `runStructured[T]`, `emStructured`, `forceJson` |
+| Observation | execution events (+ optional fragments) | `observe` → `ObservationSubscription` |
 
-Ajouter un observateur ou un callback de fragments **ne remplace plus** l’organisation choisie. Un agent en `emPlanAndExecute` conserve sa phase de planification lorsqu’un `onChunk` est fourni.
+Adding an observer or a fragment callback **no longer replaces** the chosen organization. An agent in `emPlanAndExecute` keeps its planning phase when an `onChunk` is supplied.
 
-## Compatibilité des anciennes entrées
+## Compatibility of older entries
 
-| Entrée historique | Traduction |
+| Historical entry | Translation |
 | --- | --- |
-| `emStream` | ReAct + transmission progressive |
-| `emStructured` | ReAct + forme structurée |
-| `runStream` | ReAct progressif (contrat historique) |
-| `runResult(..., onChunk=...)` | conserve `executionMode` ; active seulement la transmission progressive |
-| `runStructured[T]` | honore `executionMode` et `onChunk` ; succès journalisé après validation typée, avec usage/manifeste/checkpoint du vrai `RunResult` |
-| `runStructuredRaw` | même organisation ; cycle terminal journalisé y compris en succès |
+| `emStream` | ReAct + progressive transmission |
+| `emStructured` | ReAct + structured shape |
+| `runStream` | progressive ReAct (historical contract) |
+| `runResult(..., onChunk=...)` | keeps `executionMode`; only enables progressive transmission |
+| `runStructured[T]` | honors `executionMode` and `onChunk`; typed success logged after typed validation, with usage/manifest/checkpoint from the real `RunResult` |
+| `runStructuredRaw` | same organization; terminal cycle logged including on success |
 
-Si `emStream` et `onChunk` sont combinés, l’organisation reste ReAct. Une configuration impossible (adaptation sur Direct, `chatAccounting` OpenAI avec streaming) est refusée **avant** le premier appel fournisseur.
+If `emStream` and `onChunk` are combined, organization remains ReAct. An impossible configuration (adaptation on Direct, OpenAI `chatAccounting` with streaming) is refused **before** the first provider call.
 
 ## Observation
 
@@ -33,61 +35,61 @@ let sub = agent.observe(proc(ev: JournalEvent) =
 sub.close()  # n’annule pas le run
 ```
 
-- Projection par défaut `opPresentation` : texte libre omis, attributs structurés (dont `phase`) conservés.
-- `opFull` sur choix explicite de l’hôte.
-- Les listeners reçoivent une copie des attributs : une mutation n’altère pas le journal durable.
-- Erreur d’affichage = best-effort. Sink `jsmStrict` / stockage obligatoire = fail-closed.
-- Fermer un abonnement n’annule pas le run, y compris en se détachant depuis le callback.
-- Sémantique d’ajout pendant une notification : l’abonnement ajouté n’est pas invoqué pour l’événement en cours (instantané) ; les événements suivants peuvent le livrer.
+- Default projection `opPresentation`: free text omitted, structured attributes (including `phase`) kept.
+- `opFull` on explicit host choice.
+- Listeners receive a copy of the attributes: a mutation does not alter the durable journal.
+- Display error = best-effort. Sink `jsmStrict` / mandatory storage = fail-closed.
+- Closing a subscription does not cancel the run, including when detaching from the callback.
+- Semantics of adding during a notification: the added subscription is not invoked for the current event (snapshot); later events may deliver it.
 
-Le run structuré garde la session jusqu’à la fin de la publication. La sauvegarde et le checkpoint précèdent le terminal. Sur le chemin typé, la conversion a lieu avant le succès. Le terminal porte le même identifiant de run, le manifeste, le checkpoint disponible et l’usage déclaré par le résultat. Un tour progressif incomplet lève une `ValueError` portant `incomplete_stream`. Le journal enregistre alors `outcome=partial`.
+The structured run keeps the session until publication ends. Save and checkpoint precede the terminal. On the typed path, conversion happens before success. The terminal carries the same run identifier, the manifest, the available checkpoint, and the usage declared by the result. An incomplete progressive turn raises a `ValueError` carrying `incomplete_stream`. The journal then records `outcome=partial`.
 
-Le journal écrit l’événement dans le stockage, actualise sa vue en mémoire, puis appelle les sinks et les observateurs. Si un sink strict lève une exception, l’appelant la reçoit et le verrou est libéré. L’événement déjà écrit reste consultable. Les sinks suivants peuvent ne pas l’avoir reçu. La validation typée et la livraison ont des causes d’échec distinctes.
+The journal writes the event to storage, updates its in-memory view, then calls sinks and observers. If a strict sink raises an exception, the caller receives it and the lock is released. The already-written event remains readable. Later sinks may not have received it. Typed validation and delivery have distinct failure causes.
 
-## Plan puis exécution
+## Plan then execute
 
-La planification passe par le chemin commun : contexte budgété, présentation, `beforeInference`, réservation, journal. Elle utilise les outils **effectifs** (pas le registre masqué), sans `responseSchema` final ni `forceJson`, et sans l’instruction textuelle JSON du résultat structuré.
+Planning goes through the common path: budgeted context, presentation, `beforeInference`, reservation, journal. It uses the **effective** tools (not the masked registry), without a final `responseSchema` or `forceJson`, and without the textual JSON instruction of the structured result.
 
-L’assembleur inclut la directive et la liste des outils présentés dans le bloc système avant de calculer le coût indispensable, de sélectionner les tours et de publier le manifeste du plan. Ce coût utilise l’estimateur du fournisseur. Elle ne remplace pas `session.systemPrompt` et n’est pas persistée comme entrée système `turnId=0`. Le prompt système hôte reste donc actif pendant le plan, l’exécution et les runs suivants (y compris après réouverture).
+The assembler includes the directive and the list of tools presented in the system block before computing the indispensable cost, selecting turns, and publishing the plan manifest. That cost uses the provider’s estimator. It does not replace `session.systemPrompt` and is not persisted as a system entry `turnId=0`. The host system prompt therefore remains active during the plan, execution, and later runs (including after reopen).
 
-Elle n’est pas une édition manquée : l’adaptation `requiredAction` n’est pas invoquée sur cette phase.
+It is not a missed edit: the `requiredAction` adaptation is not invoked on this phase.
 
-## Streaming et complétude protocolaire
+## Streaming and protocol completeness
 
-Chaque adaptateur établit la complétude selon son protocole ; le runtime refuse l’effet outil et le succès définitif tant que le tour progressif est incomplet :
+Each adapter establishes completeness according to its protocol; the runtime refuses the tool effect and definitive success while the progressive turn is incomplete:
 
-| Protocole | Marqueur d’incomplétude | Critère de fin |
+| Protocol | Incompleteness marker | End criterion |
 | --- | --- | --- |
-| OpenAI Chat Completions SSE | `openai_sse_incomplete` | `finish_reason` non vide |
-| Anthropic Messages SSE | `anthropic_sse_incomplete` | `stop_reason` + `message_stop` + blocs fermés |
-| Gemini `streamGenerateContent` | `gemini_sse_incomplete` | `finishReason` candidat non vide |
+| OpenAI Chat Completions SSE | `openai_sse_incomplete` | non-empty `finish_reason` |
+| Anthropic Messages SSE | `anthropic_sse_incomplete` | `stop_reason` + `message_stop` + closed blocks |
+| Gemini `streamGenerateContent` | `gemini_sse_incomplete` | non-empty candidate `finishReason` |
 
-Transport EOF ≠ fin de tour. Direct et ReAct (et donc PlanAndExecute en phase d’exécution) appliquent la même barrière. Les fournisseurs personnalisés / non streamés ne sont pas forcés sous une règle « OpenAI only ».
+Transport EOF ≠ end of turn. Direct and ReAct (and therefore PlanAndExecute in the execution phase) apply the same barrier. Custom / non-streamed providers are not forced under an “OpenAI only” rule.
 
-## Schémas `Option[enum]`
+## `Option[enum]` schemas
 
-`schemaForType[Option[enum]]` produit un `type` union incluant `null` **et** ajoute `null` à `enum`. La validation `enum` est à nouveau stricte : un schéma explicite `type=["string","null"], enum=["safe"]` refuse `null`.
+`schemaForType[Option[enum]]` produces a union `type` including `null` **and** adds `null` to `enum`. `enum` validation is again strict: an explicit schema `type=["string","null"], enum=["safe"]` refuses `null`.
 
-## Délais
+## Timeouts
 
-Sur le backend HTTP **standard** :
+On the **standard** HTTP backend:
 
-- `timeoutMs` est un budget total par tentative POST (connexion + lectures + corps d’erreur).
-- Il n’y a plus de plancher silencieux à 120 s.
-- Avec retries, chaque tentative a son propre budget ; le délai **ne borne pas** toute l’inférence cumulée (tentatives + backoff). Documenté et couvert par les tests de timeout.
+- `timeoutMs` is a total budget per POST attempt (connection + reads + error body).
+- There is no longer a silent 120 s floor.
+- With retries, each attempt has its own budget; the timeout **does not bound** the whole cumulative inference (attempts + backoff). Documented and covered by the timeout tests.
 
-La réservation d’une inférence et celle d’un POST ont des compteurs distincts. Les adaptateurs JSON utilisant `postWithRetry` réservent chaque tentative avant envoi. Si le registre refuse le retry après un 5xx, la cause remontée est `ProviderSendExhaustedError`. La capture conserve la réponse HTTP déjà reçue. Un fournisseur personnalisé peut appliquer ce contrat avec `requestOptions.sendRegistry` et `raiseIfNotReservable`.
+Reservation of an inference and of a POST have distinct counters. JSON adapters using `postWithRetry` reserve each attempt before send. If the registry refuses the retry after a 5xx, the raised cause is `ProviderSendExhaustedError`. Capture keeps the HTTP response already received. A custom provider can apply this contract with `requestOptions.sendRegistry` and `raiseIfNotReservable`.
 
-Avec le transport HTTP standard et un registre de POST, configurez l’URL finale du fournisseur. En JSON comme en SSE, une redirection est renvoyée à l’adaptateur comme réponse HTTP. Cela empêche le client HTTP d’émettre un deuxième POST sous la même réservation.
+With the standard HTTP transport and a POST registry, configure the provider’s final URL. In JSON as in SSE, a redirect is returned to the adapter as an HTTP response. That prevents the HTTP client from issuing a second POST under the same reservation.
 
-Le stockage de session restaure les réservations de POST. La procédure offline peut reprendre son checkpoint portable. Ce format exclut le ledger de POST et l’export refuse les configurations incompatibles à plafond fini.
+Session storage restores POST reservations. The offline procedure can resume from its portable checkpoint. That format excludes the POST ledger and export refuses incompatible configurations with a finite ceiling.
 
-**Chronos 4.4.1 est exclu de cette version à la compilation.** Utiliser le dispatcher standard. Les points suivants décrivent les limites du code historique :
+**Chronos 4.4.1 is excluded from this version at compile time.** Use the standard dispatcher. The following points describe the limits of the historical code:
 
-- La réservation SSE avant transport est appliquée.
-- Les fragments restent bufferisés après le corps complet (pas de livraison incrémentale sur le fil).
-- `timeoutMs` est accepté pour parité d’API mais **n’est pas consommé** par `send` / `getBodyBytes` Chronos : aucune échéance murale n’est garantie sur ce backend. Ce n’est pas une équivalence avec le client standard.
+- SSE reservation before transport is applied.
+- Fragments remain buffered after the complete body (no incremental delivery on the wire).
+- `timeoutMs` is accepted for API parity but **is not consumed** by Chronos `send` / `getBodyBytes`: no wall-clock deadline is guaranteed on this backend. This is not an equivalence with the standard client.
 
-## Matrice courte
+## Short matrix
 
-Voir [docs/qa/runtime_composition_matrix.md](qa/runtime_composition_matrix.md).
+See [docs/qa/runtime_composition_matrix.md](qa/runtime_composition_matrix.md).

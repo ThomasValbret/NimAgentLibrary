@@ -1,6 +1,8 @@
-# Outils optionnels (DEM-6)
+# Optional tools (DEM-6)
 
-Importer explicitement :
+> **Language.** This is the English translation. The French text in [`optional_tools.fr.md`](optional_tools.fr.md) is the reference if the two diverge.
+
+Import explicitly:
 
 ```nim
 import nimagent
@@ -8,31 +10,31 @@ import nimagent/optional_tools
 import nimagent/skills/config_packs
 ```
 
-La façade `import nimagent` ne charge pas ces modules.
+The `import nimagent` façade does not load these modules.
 
-## Documents et voix
+## Documents and voice
 
-- `readAnyDocumentTool` lit Markdown/texte (stdlib). PDF/DOCX pandoc = suspendu.
-- `ocrTool` sépare l’OCR de `computer_control` ; runner injectable pour tests.
-- Voix en trois outils : transcription (`transcribeAudio` / alias `captureVoice`),
-  synthèse (`speak`), capture micro (`captureAudio`).
+- `readAnyDocumentTool` reads Markdown/text (stdlib). PDF/DOCX pandoc = suspended.
+- `ocrTool` separates OCR from `computer_control`; injectable runner for tests.
+- Voice as three tools: transcription (`transcribeAudio` / alias `captureVoice`),
+  synthesis (`speak`), microphone capture (`captureAudio`).
 
-## Autres builtins adaptés
+## Other adapted builtins
 
-- Gmail : quatre opérations distinctes + `GmailBridge` hôte.
-- Obsidian : vault autorisé obligatoire (plus de dossier `obsidian/` implicite).
-- Missions : wrappers Goal (`add_mission` / `list_missions` / `cancel_mission`).
-- MCP : conserver `nimagent/mcp` côté hôte ; pas de `connectMcpServer` agent-spawned.
+- Gmail: four distinct operations + host `GmailBridge`.
+- Obsidian: authorized vault required (no implicit `obsidian/` folder).
+- Missions: Goal wrappers (`add_mission` / `list_missions` / `cancel_mission`).
+- MCP: keep `nimagent/mcp` on the host side; no agent-spawned `connectMcpServer`.
 
-## Configs skills / prompts / profiles
+## Skills / prompts / profiles configs
 
-`loadDistinctConfigPacks` charge trois racines séparées. Aucune boucle autonome
-supplémentaire : les packs fournissent du texte / des `RoleProfile` à l’hôte.
+`loadDistinctConfigPacks` loads three separate roots. No additional autonomous
+loop: packs supply text / `RoleProfile` values to the host.
 
-Voir [le contrat](contracts/optional_tools.md) et `optionalToolGapReasons()`.
+See [the contract](contracts/optional_tools.md) and `optionalToolGapReasons()`.
 
-## Gel définitif
+## Permanent freeze
 
-Ce namespace reste opt-in et hors façade. Aucune nouvelle capacité n’y est
-ajoutée dans le SDK courant. Les intégrations futures passent par
-`nimagent/mcp/client.nim` ou un paquet externe, pas par `tools/builtin.nim`.
+This namespace remains opt-in and outside the façade. No new capability is
+added to it in the current SDK. Future integrations go through
+`nimagent/mcp/client.nim` or an external package, not through `tools/builtin.nim`.

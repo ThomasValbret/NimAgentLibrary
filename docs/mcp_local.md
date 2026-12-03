@@ -1,9 +1,11 @@
-# Un serveur MCP local dans un agent NimAgent
+# A local MCP server in a NimAgent agent
 
-L’extension est optionnelle : `import nimagent` reste le parcours courant.
-Ajouter `import nimagent/mcp` permet de connecter un serveur stdio approuvé par
-l’hôte. Aucun paquet Nim tiers n’est nécessaire ; un agent sans cet import ne
-compile pas le client MCP.
+> **Language.** This is the English translation. The French text in [`mcp_local.fr.md`](mcp_local.fr.md) is the reference if the two diverge.
+
+The extension is optional: `import nimagent` remains the ordinary path.
+Adding `import nimagent/mcp` lets you connect a stdio server approved by
+the host. No third-party Nim package is required; an agent without this import
+does not compile the MCP client.
 
 ```nim
 import nimagent
@@ -19,40 +21,40 @@ let closed = waitFor client.close()
 doAssert closed.stopped
 ```
 
-Le client ne choisit ni exécutable, arguments, environnement, allowlist ni permissions
-à partir du texte du modèle. Par défaut, seul PATH et la locale sont transmis au
-serveur ; les variables supplémentaires sont un choix explicite de l’hôte.
-Les permissions par défaut des adaptateurs exigent une confirmation : l’exemple
-ci-dessus est une déclaration explicite de lecture locale par l’hôte, pas une
-confiance accordée à `readOnlyHint` du serveur.
+The client chooses neither executable, arguments, environment, allowlist, nor permissions
+from model text. By default, only PATH and the locale are passed to the
+server; additional variables are an explicit host choice.
+Default adapter permissions require confirmation: the example
+above is an explicit local-read declaration by the host, not trust
+granted to the server’s `readOnlyHint`.
 
-Voir [le contrat et ses limites](contracts/mcp.md) et
-[l’exemple sans inférence](../examples/example_mcp_local.nim). Version de protocole
-**2025-06-18**, client capabilities vide ; les fonctions non prises en charge
-sont refusées. Les descriptions et instructions distantes ne sont pas injectées
-dans les instructions de l’agent.
+See [the contract and its limits](contracts/mcp.md) and
+[the example without inference](../examples/example_mcp_local.nim). Protocol version
+**2025-06-18**, empty client capabilities; unsupported functions
+are refused. Remote descriptions and instructions are not injected
+into the agent’s instructions.
 
-## Vérifications reproductibles
+## Reproducible checks
 
-`tests/test_mcp_client.nim` utilise un serveur Python local déterministe. Il vérifie
-les vrais processus et octets : négociation, pagination, réponses hors ordre,
-notifications, refus roots, erreurs connues distinctes d’un résultat négatif,
-mandat commun, invalidation de schéma, processus absent, JSON invalide, mauvaises
-révisions de protocole, stdout/stderr trop volumineux, délai, descendant arrêté,
-et effet déjà écrit avant perte de réponse qui reste indéterminé sans rejeu.
-Les mêmes cas regroupés couvrent aussi JSON valides incomplets/nuls, résultats
-d’outil mal typés après effet et blocs de contenu invalides. Une réponse `{}`
-après effet ne provoque ni crash ni échec terminal connu : elle reste indéterminée.
+`tests/test_mcp_client.nim` uses a deterministic local Python server. It verifies
+real processes and bytes: negotiation, pagination, out-of-order replies,
+notifications, roots refusal, known errors distinct from a negative result,
+shared mandate, schema invalidation, missing process, invalid JSON, bad
+protocol revisions, oversized stdout/stderr, timeout, stopped descendant,
+and an effect already written before a lost reply that remains indeterminate without replay.
+The same grouped cases also cover incomplete/null valid JSON, tool results
+badly typed after an effect, and invalid content blocks. A `{}` reply
+after an effect causes neither a crash nor a known terminal failure: it stays indeterminate.
 
-Interop indépendante : serveur officiel de référence
+Independent interop: official reference server
 [`@modelcontextprotocol/server-filesystem@2025.8.21`](https://www.npmjs.com/package/@modelcontextprotocol/server-filesystem/v/2025.8.21),
-installé dans un préfixe npm isolé. Dépendances d’exécution séparées : Node.js **22.21.1** qualifié (les dépendances du serveur demandent Node20 ou
->=22), le paquet serveur, `@modelcontextprotocol/sdk@1.17.0` et `zod@3.25.76`
-verrouillés ; ce ne sont
-pas des dépendances de compilation NimAgent. Le serveur est lancé directement
-avec `node .../dist/index.js FIXTURE_DIRECTORY`, et seul `read_text_file` est exposé
-à l’agent. Le test lit des octets attendus dans un répertoire synthétique et
-confirme l’arrêt du processus. Aucun accès modèle ou service payant.
+installed in an isolated npm prefix. Separate runtime dependencies: qualified Node.js **22.21.1** (the server’s dependencies require Node20 or
+>=22), the server package, `@modelcontextprotocol/sdk@1.17.0` and `zod@3.25.76`
+locked; these are
+not NimAgent compile dependencies. The server is launched directly
+with `node .../dist/index.js FIXTURE_DIRECTORY`, and only `read_text_file` is exposed
+to the agent. The test reads expected bytes in a synthetic directory and
+confirms process stop. No model or paid-service access.
 
 ```sh
 mkdir -p build/X/independent
@@ -63,17 +65,17 @@ NIMAGENT_MCP_FILESYSTEM_JS="$PWD/build/X/independent/node_modules/@modelcontextp
   nim c --path:src -r tests/test_mcp_client.nim
 ```
 
-Le test indépendant est marqué ignoré si cette variable n’est pas fournie ; sa
-réussite ne doit pas être déduite de celle des fixtures. La version datée npm est
-dépréciée par son éditeur au profit de son versionnement sémantique ; ce reçu
-identifie une version d’interop testée, pas une recommandation de déploiement.
-Le précheck de registre tenté par le coordinateur a expiré sans verdict : il ne
-constitue donc aucune validation de ce serveur.
+The independent test is marked ignored if that variable is not provided; its
+success must not be inferred from the fixtures’ success. The dated npm version is
+deprecated by its publisher in favor of semantic versioning; this receipt
+identifies a tested interop version, not a deployment recommendation.
+The registry precheck attempted by the coordinator timed out without a verdict: it
+therefore constitutes no validation of this server.
 
-Le nom/version annoncé dans initialize est `secure-filesystem-server / 0.2.0` ;
-il est distinct de la version du paquet npm. La première résolution npm non
-verrouillée a échoué : Zod4 renvoyait un schéma réduit à `$schema` sans
-`type:object`. Épingler SDK1.17.0/Zod3.25.76 restaure les schémas ; le client n’a
-pas été assoupli. Une lecture a aussi réussi sous Node18.19.1, mais les contraintes
-engines de dépendances le rendent non qualifié pour ce serveur en général.
-Le lock de recette permet `npm ci` dans un préfixe neuf, sans paquets Node dans le SDK.
+The name/version announced in initialize is `secure-filesystem-server / 0.2.0`;
+it is distinct from the npm package version. The first unlocked npm resolution
+failed: Zod4 returned a schema reduced to `$schema` without
+`type:object`. Pinning SDK1.17.0/Zod3.25.76 restores the schemas; the client was
+not loosened. A read also succeeded under Node18.19.1, but dependency
+engines constraints make it unqualified for this server in general.
+The recipe lock allows `npm ci` in a fresh prefix, with no Node packages in the SDK.

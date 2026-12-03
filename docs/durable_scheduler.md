@@ -1,7 +1,9 @@
-# Ordonnanceur durable (0.4.0)
+# Durable scheduler (0.4.0)
 
-Module opt-in : réveil d’objectifs persistants sous bails POSIX, sans boucle
-résidente et sans second journal.
+> **Language.** This is the English translation. The French text in [`durable_scheduler.fr.md`](durable_scheduler.fr.md) is the reference if the two diverge.
+
+Opt-in module: wake persistent goals under POSIX leases, without a resident
+loop and without a second journal.
 
 ```nim
 import nimagent
@@ -22,55 +24,55 @@ let pass = agent.runScheduledSync(ScheduleRunConfig(
 ))
 ```
 
-## Rôle
+## Role
 
-L’hôte (timer systemd, cron, boucle applicative) appelle `runScheduled` /
-`runScheduledSync`. Chaque passe traite les entrées **actives et dues** dans
-l’ordre d’échéance : réconciliation si besoin, acquisition du bail `O_EXCL`,
-un seul `advanceGoal`, transitions (échéance, enveloppe, attainment),
-libération du bail.
+The host (systemd timer, cron, application loop) calls `runScheduled` /
+`runScheduledSync`. Each pass processes **active and due** entries in
+due order: reconciliation if needed, acquire the `O_EXCL` lease,
+a single `advanceGoal`, transitions (deadline, envelope, attainment),
+release the lease.
 
-Les jobs (`nimagent/jobs`) restent un module distinct.
+Jobs (`nimagent/jobs`) remain a distinct module.
 
-## Bails et reprise
+## Leases and resume
 
-Les fichiers de bail vivent sous `<sessionDir>/scheduler/leases/` (0600/0700).
-Un bail expiré est constaté (`staleLease`) ; l’avance attend une relance hôte
-(`resumeSchedule` + `acknowledgeStaleLease`). Deux superviseurs : un seul
-gagne l’`O_EXCL`. La libération vérifie l’identité du bail sur l’inode ouvert
-avant `unlink` ; un propriétaire étranger est rejeté sans toucher au fichier.
-Hors POSIX (`NimAgentCapSchedulerLeases` absent, typiquement Windows) : le
-module compile, mais acquisition / libération / `defineSchedule` / `runScheduled`
-refusent explicitement — pas d’émulation de bail.
+Lease files live under `<sessionDir>/scheduler/leases/` (0600/0700).
+An expired lease is recorded (`staleLease`); advance waits for a host restart
+(`resumeSchedule` + `acknowledgeStaleLease`). Two supervisors: only one
+wins the `O_EXCL`. Release verifies the lease identity on the open inode
+before `unlink`; a foreign owner is rejected without touching the file.
+Off POSIX (`NimAgentCapSchedulerLeases` absent, typically Windows): the
+module compiles, but acquire / release / `defineSchedule` / `runScheduled`
+refuse explicitly — no lease emulation.
 
-## Enveloppe de mission
+## Mission envelope
 
-`maxInferences` / `maxProviderPosts` bornent la mission **par-dessus** les
-plafonds de session. Épuisement → `seSuspended` / `budget_exhausted` jusqu’à
-relance hôte.
+`maxInferences` / `maxProviderPosts` bound the mission **on top of** the
+session ceilings. Exhaustion → `seSuspended` / `budget_exhausted` until
+host restart.
 
-`costPerExecution` / `costCeiling` (E2) ajoutent une enveloppe de coût abstraite
-par mission. Le plafond est **obligatoire** (`defineSchedule` refuse
-`costCeiling <= 0`). Chaque avance réussie ajoute `costPerExecution` à
-`costUsed`. Dépassement → `seDone` / `cost_ceiling_exceeded` (arrêt propre,
-consigné dans `_nimagent.schedules`, pas de relance silencieuse). Distinct de
+`costPerExecution` / `costCeiling` (E2) add an abstract cost envelope
+per mission. The ceiling is **mandatory** (`defineSchedule` refuses
+`costCeiling <= 0`). Each successful advance adds `costPerExecution` to
+`costUsed`. Overrun → `seDone` / `cost_ceiling_exceeded` (clean stop,
+recorded in `_nimagent.schedules`, no silent restart). Distinct from
 `budget_exhausted`.
 
-## Projection lisible (D4)
+## Readable projection (D4)
 
-`projectSchedules(agent, clock)` reconstruit une vue lisible depuis le fait
-`_nimagent.schedules` et les fichiers de bail existants : mission (`goalId`),
-état, bail (disque ou dernier connu), âge du bail, prochaine échéance.
-`renderScheduleProjection` produit un texte stable et diffable. L’horloge
-injectable est obligatoire (pas de repli sur l’horloge murale). Aucune nouvelle
-persistance.
+`projectSchedules(agent, clock)` rebuilds a readable view from the
+`_nimagent.schedules` fact and existing lease files: mission (`goalId`),
+state, lease (on disk or last known), lease age, next due time.
+`renderScheduleProjection` produces stable, diffable text. The injectable
+clock is mandatory (no fallback to the wall clock). No new
+persistence.
 
-## Interdits
+## Forbidden
 
-Pas d’activation autonome de `goSystemProposed`, pas d’octroi d’outil, pas de
-sous-agents, pas de boucle résidente, pas de second journal.
+No autonomous activation of `goSystemProposed`, no tool grant, no
+sub-agents, no resident loop, no second journal.
 
-Voir le [contrat](contracts/durable_scheduler.md), l’exemple
-`examples/example_durable_scheduler.nim`, le reçu
-`docs/qa/durable_scheduler.md` et le reçu D4
+See the [contract](contracts/durable_scheduler.md), the example
+`examples/example_durable_scheduler.nim`, the receipt
+`docs/qa/durable_scheduler.md` and the D4 receipt
 `docs/qa/schedule_projection.md`.
