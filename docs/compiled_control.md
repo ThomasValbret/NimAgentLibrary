@@ -1,6 +1,9 @@
-# Contrôler un agent compilé
+# Control a compiled agent
 
-Le binaire appelle `runCliMain` sur l’agent qu’il vient de construire. Sa session, ses outils et ses callbacks restent ceux de l’hôte. L’import explicite de `nimagent/cli/agentcli` ou le profil `-d:nimagentProfile=cli` fournit l’adaptateur terminal. Un hôte embarqué peut importer uniquement `nimagent`.
+> **Language.** This is the English translation. The French text in [`compiled_control.fr.md`](compiled_control.fr.md) is the reference if the two diverge.
+
+
+The binary calls `runCliMain` on the agent it just built. Its session, tools, and callbacks remain those of the host. Explicitly importing `nimagent/cli/agentcli` or the `-d:nimagentProfile=cli` profile provides the terminal adapter. An embedded host may import only `nimagent`.
 
 ```nim
 import nimagent
@@ -18,28 +21,28 @@ when isMainModule:
   quit(waitFor agent.runCliMain())
 ```
 
-L’hôte doit fournir un serveur et des modèles effectivement disponibles pour exécuter cet exemple. Un binaire à identité fixe utilise `ControlPolicy(modes: {cmArguments, cmInteractive})`. Un binaire exclusivement embarqué choisit `modes: {cmEmbedded}`. Une déclaration vide ferme tous les canaux de contrôle. L’appel ordinaire à `runResult` demeure disponible à l’application.
+The host must provide a server and models that are actually available to run this example. A fixed-identity binary uses `ControlPolicy(modes: {cmArguments, cmInteractive})`. An exclusively embedded binary chooses `modes: {cmEmbedded}`. An empty declaration closes all control channels. The ordinary `runResult` call remains available to the application.
 
-| Décision de l’hôte | Comportement |
+| Host decision | Behavior |
 | --- | --- |
-| Import, profil et définitions Nim | Les gardes `when` sélectionnent les adaptateurs et modules exposés par la façade. Le code hôte choisit les imports spécialisés. |
-| Fournisseur et modèle | `selections` énumère les adaptateurs préparés par l’hôte. `cfgModel` permet la sélection de modèle sur la connexion active. Avec `cfgProvider` et `cfgModel`, on peut sélectionner un autre fournisseur de la liste. Les verrous d’adaptateur et de session s’appliquent aussi. |
-| Réglages ordinaires | `features` autorise des catégories entre deux runs. Le callback optionnel `acceptsValue(field, value)` restreint les valeurs de workspace, sécurité globale ou par outil, exécution, vision et heartbeat. Les réglages de sécurité restent soumis au mandat. |
-| Clés, endpoint, outils, hooks, permissions d’effet, instructions, skills, contexte et mémoire | Attachements fournis par l’hôte. Même avec un terminal, un hôte sous politique explicite doit fournir son propre callback de confirmation pour autoriser un outil qui en exige un. Le contrôle ne reçoit aucune commande pour injecter une clé, remplacer la connexion ou enregistrer un outil. Les outils rattachés à un mandat gardent leurs propres racines et permissions. |
-| Budgets, stockage et journal | Le constructeur fournit le stockage, l’identité de session, les plafonds et les sinks. Une réouverture recharge les réservations durables. Le nouvel hôte reconstruit la politique, les adaptateurs, les stratégies et callbacks requis. |
-| Objectifs | Les commandes de cycle de vie des objectifs demandent aussi `allowGoals: true` sous politique explicite. |
+| Import, profile, and Nim definitions | `when` guards select the adapters and modules exposed by the facade. Host code chooses specialized imports. |
+| Provider and model | `selections` enumerates the adapters prepared by the host. `cfgModel` allows model selection on the active connection. With `cfgProvider` and `cfgModel`, another provider from the list can be selected. Adapter and session locks also apply. |
+| Ordinary settings | `features` authorizes categories between runs. The optional callback `acceptsValue(field, value)` restricts workspace, global or per-tool security, execution, vision, and heartbeat values. Security settings remain subject to the mandate. |
+| Keys, endpoint, tools, hooks, effect permissions, instructions, skills, context, and memory | Attachments supplied by the host. Even with a terminal, a host under an explicit policy must supply its own confirmation callback to authorize a tool that requires one. Control receives no command to inject a key, replace the connection, or register a tool. Tools attached to a mandate keep their own roots and permissions. |
+| Budgets, storage, and journal | The constructor provides storage, session identity, ceilings, and sinks. A reopen reloads durable reservations. The new host rebuilds the required policy, adapters, strategies, and callbacks. |
+| Goals | Goal lifecycle commands also require `allowGoals: true` under an explicit policy. |
 
-Le point d’entrée affiche l’aide de l’agent avec `--help`. Un prompt positionnel ou `--prompt` lance un run. `-i` ouvre le terminal interactif. `--stream` présente les fragments provisoires sur stderr. En mode une commande, stdout reçoit le résultat du run, tandis que stderr porte son statut, les diagnostics et les actions de l’outil. Utiliser `cliExitCode` ou `runCliMain` pour distinguer les codes 0 (terminé), 1 (échec), 2 (partiel), 3 (bloqué), 4 (suspendu) et 64 (configuration refusée). L’API typée et le journal restent consultables par l’hôte.
+The entry point shows the agent’s help with `--help`. A positional prompt or `--prompt` starts a run. `-i` opens the interactive terminal. `--stream` presents provisional fragments on stderr. In one-shot mode, stdout receives the run result, while stderr carries its status, diagnostics, and tool actions. Use `cliExitCode` or `runCliMain` to distinguish codes 0 (completed), 1 (failed), 2 (partial), 3 (blocked), 4 (suspended), and 64 (configuration refused). The typed API and the journal remain queryable by the host.
 
-Le contrôle embarqué utilise `agent.applyRuntimeConfig`, `setModel` ou `setProvider`. Au démarrage comme en interactif, la CLI soumet les changements à la même validation. La configuration exige une session libre et réconciliée. Le workspace de l’agent peut être partagé avec ses outils par `newWorkspaceTools(agent.workspace)`. Un changement CLI du workspace est local à cet agent.
+Embedded control uses `agent.applyRuntimeConfig`, `setModel`, or `setProvider`. At startup and in interactive mode, the CLI submits changes to the same validation. Configuration requires a free and reconciled session. The agent’s workspace can be shared with its tools via `newWorkspaceTools(agent.workspace)`. A CLI change to the workspace is local to that agent.
 
-**Migration.** Sans politique explicite, les canaux historiques demeurent disponibles pour les hôtes qui les appellent. Le réglage historique `allowedRuntimeConfigs` autorise par défaut les seules sélections fournisseur/modèle. Les anciens appels utilisant `respectLocks = false` doivent désormais autoriser explicitement leurs réglages. Le paramètre est conservé pour la compatibilité source. Dans l’ancienne API, `lockProvider` fixe la famille d’adaptateur, `lockModel` fixe l’identité modèle/endpoint. Sous une politique explicite les credentials et endpoints appartiennent aux connexions de l’hôte. Le contrôle gouverne la surface exposée par le binaire. Le code Nim hôte garde accès à ses propres objets.
+**Migration.** Without an explicit policy, historical channels remain available to hosts that call them. The historical `allowedRuntimeConfigs` setting allows by default only provider/model selections. Older calls using `respectLocks = false` must now explicitly authorize their settings. The parameter is kept for source compatibility. In the old API, `lockProvider` fixes the adapter family, `lockModel` fixes the model/endpoint identity. Under an explicit policy, credentials and endpoints belong to the host’s connections. Control governs the surface exposed by the binary. Host Nim code keeps access to its own objects.
 
-[Agent de programmation](workspace_migration.md) · [Agent documentaire composé](../examples/example_corpus_inquiry.nim) · [Deux binaires de contrôle qualifiés](../tests/consumers/sdk_cli/controlled.nim)
+[Programming agent](workspace_migration.md) · [Composed documentary agent](../examples/example_corpus_inquiry.nim) · [Two qualified control binaries](../tests/consumers/sdk_cli/controlled.nim)
 
-## Point d’entrée durable commun
+## Common durable entry point
 
-`runCliMain(name, provider, config, host)` reçoit une politique de contrôle explicite et un `CliSessionHost`. L’aide utilise la déclaration du constructeur en mémoire. Elle fonctionne hors projet, sans ouvrir le stockage, appeler la fabrique, envoyer une requête ou réserver un POST. La fabrique d’agent n’intervient que pour exécuter une commande, après l’ouverture de la session choisie. Le constructeur doit lui rattacher le même fournisseur et la même déclaration de contrôle. Les verrous restaurés peuvent encore restreindre les choix. La surcharge historique `agent.runCliMain()` reste disponible aux hôtes qui gèrent déjà leur cycle de vie.
+`runCliMain(name, provider, config, host)` receives an explicit control policy and a `CliSessionHost`. Help uses the in-memory constructor declaration. It works outside a project, without opening storage, calling the factory, sending a request, or reserving a POST. The agent factory intervenes only to execute a command, after opening the chosen session. The constructor must attach the same provider and the same control declaration to it. Restored locks may still restrict choices. The historical overload `agent.runCliMain()` remains available to hosts that already manage their lifecycle.
 
 ```nim
 let cfg = AgentConfig(control: some(ControlPolicy(modes: {cmArguments})))
@@ -49,13 +52,13 @@ let host = CliSessionHost(directory: privateStateDir,
 quit(waitFor runCliMain("assistant", provider, cfg, host))
 ```
 
-Avec ce constructeur, `assistant --help` propose le prompt, la session et son historique. Le canal interactif et la mutation du modèle sont absents. `--session=ID` crée, `--resume=ID` exige un état existant, et `--resume=ID --history` exporte les entrées et événements en JSONL. L’hôte peut fournir `openSession` pour vérifier une identité de workspace avant la consultation ou l’exécution. Il doit protéger son répertoire de stockage. Cet export local contient le contenu des messages et les arguments des outils.
+With this constructor, `assistant --help` offers the prompt, the session, and its history. The interactive channel and model mutation are absent. `--session=ID` creates, `--resume=ID` requires an existing state, and `--resume=ID --history` exports entries and events as JSONL. The host may supply `openSession` to verify a workspace identity before consultation or execution. It must protect its storage directory. This local export contains message contents and tool arguments.
 
-Hors terminal, `nimagent/runtime/session_history` expose le même itérateur `sessionHistory(session, journal)`. La réponse projetée conserve la référence à l’artefact. Les nouvelles entrées de réponse portent les identifiants durables de run et d’action. Pour les entrées anciennes, l’export utilise les métadonnées des artefacts ou une correspondance unique dans la session entre appel et outil. Une association ambiguë est marquée `unresolved`. Les entrées elles-mêmes restent consultables. [Exécutable documentaire complet](../tests/consumers/sdk_cli/researcher.nim)
+Outside the terminal, `nimagent/runtime/session_history` exposes the same `sessionHistory(session, journal)` iterator. The projected response keeps the artifact reference. New response entries carry the durable run and action identifiers. For older entries, the export uses artifact metadata or a unique match in the session between call and tool. An ambiguous association is marked `unresolved`. The entries themselves remain queryable. [Full documentary executable](../tests/consumers/sdk_cli/researcher.nim)
 
-## Rôles de l’exécutable
+## Executable roles
 
-Le constructeur importe `nimagent/roles/profiles` pour attacher un ou plusieurs `RoleProfile`. Un profil peut être une constante compilée ou une valeur choisie au lancement. Dans les deux cas, les instructions fixes sont définies par l’hôte. La politique du canal et les droits du rôle doivent tous deux autoriser le changement.
+The constructor imports `nimagent/roles/profiles` to attach one or more `RoleProfile`. A profile may be a compiled constant or a value chosen at launch. In both cases, fixed instructions are defined by the host. The channel policy and the role rights must both authorize the change.
 
 ```nim
 let cfg = AgentConfig(control: some(ControlPolicy(
@@ -71,13 +74,13 @@ discard agent.controlRole("select", "review")
 discard agent.controlRole("edit", "style", "Réponse courte")
 ```
 
-`--role=review` choisit un rôle pour le run. La sélection du rôle et les autres mutations de configuration sont soumises séparément. En interactif, `/role show` affiche l’identifiant et la révision, `/role list` les choix accordés et `/role select ID` sélectionne. `/role edit style` lit la valeur à l’invite suivante. La valeur peut être visible sur le terminal. L’aide expose les contrôles déclarés. Pour un rôle fixé, omettre les droits de rôle. Un hôte autorisant `allowCustom` et au moins un champ éditable peut aussi proposer `/role create custom`. Ce rôle possède uniquement les préférences fournies par l’utilisateur.
+`--role=review` chooses a role for the run. Role selection and other configuration mutations are submitted separately. In interactive mode, `/role show` displays the identifier and revision, `/role list` the granted choices, and `/role select ID` selects. `/role edit style` reads the value at the next prompt. The value may be visible on the terminal. Help exposes the declared controls. For a fixed role, omit role rights. A host authorizing `allowCustom` and at least one editable field may also offer `/role create custom`. That role has only the preferences supplied by the user.
 
-Les changements se font entre runs sur une session réconciliée. Ils gardent la même identité d’agent, le même fournisseur, les mêmes outils et le même registre de réservations. Le mode persistant utilise le stockage privé de session. À la réouverture, l’application rattache ses profils et callbacks. Le SDK valide la déclaration du constructeur et les champs restaurés avant utilisation. Une déclaration incompatible refuse la restauration. Avec `persist: false`, chaque construction repart de son choix initial. Les manifestes conservent l’identifiant et l’empreinte des instructions utilisées. [Exemple à rôle fixe](../examples/example_compiled_role.nim) · [Programme à rôles sélectionnables](../tests/consumers/sdk_cli/researcher.nim)
+Changes happen between runs on a reconciled session. They keep the same agent identity, the same provider, the same tools, and the same reservation registry. Persistent mode uses the private session storage. On reopen, the application reattaches its profiles and callbacks. The SDK validates the constructor declaration and the restored fields before use. An incompatible declaration refuses restoration. With `persist: false`, each construction starts again from its initial choice. Manifests keep the identifier and fingerprint of the instructions used. [Fixed-role example](../examples/example_compiled_role.nim) · [Program with selectable roles](../tests/consumers/sdk_cli/researcher.nim)
 
-## Déclarer un contrôle
+## Declaring a control
 
-Le constructeur place ses déclarations dans `ControlPolicy.commands`. Les canaux effectifs sont l’intersection de ceux de la déclaration et de la politique. `nimagent/controls/declarations` fonctionne avec une application embarquée. Importer `nimagent/cli/agentcli` ajoute la projection terminal. Aucun outil n’est enregistré par une déclaration.
+The constructor places its declarations in `ControlPolicy.commands`. The effective channels are the intersection of those of the declaration and of the policy. `nimagent/controls/declarations` works with an embedded application. Importing `nimagent/cli/agentcli` adds the terminal projection. No tool is registered by a declaration.
 
 ```nim
 import std/options
@@ -96,18 +99,18 @@ doAssert detail.value(agent) == complet
 # Dans un binaire terminal, importer nimagent/cli/agentcli et appeler runCliMain(agent).
 ```
 
-La même déclaration de `Detail` produit les choix `bref|complet`, leur conversion, le refus d’une valeur hors domaine et le routage de `--detail=complet`. Le getter généré est `--show-detail`. Ajouter `cmInteractive` à la politique et à la déclaration produit aussi `/detail complet`. La spécialisation générique sur le type Nim évite une liste de chaînes et deux parseurs distincts. Les procédures ordinaires restent disponibles pour attacher les modules.
+The same `Detail` declaration produces the `bref|complet` choices, their conversion, refusal of an out-of-domain value, and routing of `--detail=complet`. The generated getter is `--show-detail`. Adding `cmInteractive` to the policy and the declaration also produces `/detail complet`. Generic specialization on the Nim type avoids a string list and two distinct parsers. Ordinary procedures remain available to attach modules.
 
-| Choix du constructeur | Résultat |
+| Constructor choice | Result |
 | --- | --- |
-| Exclure un import avec `when` | L’adaptateur correspondant peut être absent de la compilation. L’exemple `example_compiled_role` se compile avec ou sans terminal. |
-| Déclarer uniquement une lecture | L’identité ou la valeur initiale est consultable. La commande de modification est absente. |
-| `hostSetting[T]` avec canaux d’écriture | Valeur propre à l’agent, borne `accepts` et persistance facultative dans sa session. Une valeur persistée devenue inadmissible est refusée à la lecture. |
-| `declareControl[T]`, `declareCommand`, `declareQuery` | Le constructeur fournit l’opération. Le SDK contrôle le canal et le type. Une mutation exige une session libre et réconciliée. Les lectures déclarées peuvent servir au diagnostic. |
-| `toolControl` | Le constructeur désigne un outil enregistré. Les arguments sont validés par le dispatch. Les confirmations, les refus et les actions indéterminées restent effectifs. |
+| Exclude an import with `when` | The corresponding adapter may be absent from the compilation. The `example_compiled_role` example compiles with or without a terminal. |
+| Declare a read only | The identity or initial value is queryable. The modification command is absent. |
+| `hostSetting[T]` with write channels | Value local to the agent, `accepts` bound, and optional persistence in its session. A persisted value that has become inadmissible is refused on read. |
+| `declareControl[T]`, `declareCommand`, `declareQuery` | The constructor provides the operation. The SDK controls the channel and the type. A mutation requires a free and reconciled session. Declared reads may serve diagnostics. |
+| `toolControl` | The constructor designates a registered tool. Arguments are validated by dispatch. Confirmations, refusals, and indeterminate actions remain effective. |
 
-Le contrat accepte `string`, `int`, `bool`, les énumérations et `JsonNode`. Une déclaration peut demander une condition `permitted`, des identifiants de contrôles requis ou un nom interactif composé. Les identifiants réservés, doublons, chemins de commande ambigus et dépendances absentes sont refusés lors de la construction. Les prédicats de validation doivent être purs. Les contrôles ordinaires s’invoquent seuls, éventuellement avec une sélection de session durable. Les options historiques de démarrage du modèle, du rôle et du fournisseur gardent leur syntaxe et leurs verrous.
+The contract accepts `string`, `int`, `bool`, enumerations, and `JsonNode`. A declaration may request a `permitted` condition, required control identifiers, or a composed interactive name. Reserved identifiers, duplicates, ambiguous command paths, and missing dependencies are refused at construction. Validation predicates must be pure. Ordinary controls are invoked alone, optionally with a durable session selection. Historical model, role, and provider startup options keep their syntax and locks.
 
-Pour ajouter un effet, utiliser le dispatch de l’outil ou la primitive SDK qui en possède le verrou. Un callback fourni par l’hôte conserve la responsabilité de ses propres effets asynchrones. La déclaration d’un contrôle ne crée ni transaction distribuée ni autorité système.
+To add an effect, use the tool dispatch or the SDK primitive that holds its lock. A callback supplied by the host retains responsibility for its own asynchronous effects. Declaring a control creates neither a distributed transaction nor system authority.
 
-Les commandes locales, le périmètre extensible et les mesures de contexte sont détaillés dans le [contrat des modules locaux](local_agent_modules.md).
+Local commands, the extensible perimeter, and context measures are detailed in the [local modules contract](local_agent_modules.md).

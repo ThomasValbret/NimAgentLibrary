@@ -1,9 +1,12 @@
-# Outils de travail réutilisables
+# Reusable work tools
 
-Les outils de fichiers, édition et commandes sont disponibles indépendamment des
-applications Code Zero, Deep et de leurs démonstrateurs. Le namespace public
-`nimagent/tools/work_tools` est optionnel ; `import nimagent` seul ne le charge pas.
-Aucun paquet Nim tiers, base SQL ou service externe n’est nécessaire.
+> **Language.** This is the English translation. The French text in [`work_tools.fr.md`](work_tools.fr.md) is the reference if the two diverge.
+
+
+File, edit, and command tools are available independently of the Code Zero and
+Deep applications and their demonstrators. The public namespace
+`nimagent/tools/work_tools` is optional; `import nimagent` alone does not load it.
+No third-party Nim package, SQL database, or external service is required.
 
 ```nim
 import nimagent
@@ -16,125 +19,127 @@ let agent = newAgent(session = session, tools = newWorkTools("/path/to/checkout"
 # agent.runSync("Inspecte le défaut et propose une correction vérifiée")
 ```
 
-Les trois lignes de construction utilisent le même `Session`, son stockage et le
-dispatch habituel. L’exemple compilable [example_work_tools.nim](../examples/example_work_tools.nim)
-est local/déterministe et n’appelle aucun modèle. Le bloc ci-dessus ne lance aucun
-appel tant que `runSync` reste commenté ; fournir son propre provider ou `offline=true`
-suit le parcours SDK habituel. Les outils se composent aussi avec `runProcedure`.
+The three construction lines use the same `Session`, its storage, and the usual
+dispatch. The compilable example [example_work_tools.nim](../examples/example_work_tools.nim)
+is local/deterministic and calls no model. The block above issues no call while
+`runSync` remains commented; supplying your own provider or `offline=true`
+follows the usual SDK path. The tools also compose with `runProcedure`.
 
-`newWorkTools(root, session, ...)` fixe le HEAD Git courant et crée un répertoire
-d’état temporaire **extérieur** au checkout. Pour le stockage durable, fournir une
-`Session` sur `newFileStorageBackend`, puis le même objet à l’agent et aux outils.
-L’overload avancé `newWorkTools(mandate, session, limits, clock)` consomme directement
-`WorkspaceMandate`. Le module exporte le mandat, les commandes approuvées et les limites nécessaires à cette composition.
+`newWorkTools(root, session, ...)` fixes the current Git HEAD and creates a
+temporary state directory **outside** the checkout. For durable storage, supply a
+`Session` on `newFileStorageBackend`, then the same object to the agent and the
+tools. The advanced overload `newWorkTools(mandate, session, limits, clock)`
+consumes `WorkspaceMandate` directly. The module exports the mandate, approved
+commands, and limits needed for this composition.
 
-## Contrats des outils
+## Tool contracts
 
-| Outil | Entrée | Résultat |
+| Tool | Input | Result |
 |---|---|---|
-| `workRead` | `path`, `startLine=1`, `maxLines`, `maxBytes` | texte, SHA-256 **complet** du fichier courant, lignes/bytes et troncature explicite |
-| `workSearch` | `query` (sous-chaîne littérale, insensible à la casse) | hits (chemin, ligne, révision, extrait), `examinedPaths` (fichiers autorisés effectivement ouverts), compteurs et troncature |
-| `workEdit` | `path`, `expectedRevision`, `oldText`, `newText` | remplacement d’une occurrence unique, nouvelle révision, empreintes du checkout et artefact de preuve |
-| `workCommand` | `commandId` | `status`, `stdout`, `stderr`, `exitCode`, durée, compteurs et `artifactId` |
+| `workRead` | `path`, `startLine=1`, `maxLines`, `maxBytes` | text, **full** SHA-256 of the current file, lines/bytes and explicit truncation |
+| `workSearch` | `query` (literal substring, case-insensitive) | hits (path, line, revision, excerpt), `examinedPaths` (authorized files actually opened), counters and truncation |
+| `workEdit` | `path`, `expectedRevision`, `oldText`, `newText` | unique-occurrence replacement, new revision, checkout fingerprints and proof artifact |
+| `workCommand` | `commandId` | `status`, `stdout`, `stderr`, `exitCode`, duration, counters and `artifactId` |
 
-Seuls des fichiers UTF-8 sans NUL, réguliers et suivis en mode `100644` à la base
-sont lus/édités. Les fichiers modifiables sont lisibles ; `readableFiles` et
-`readablePrefixes` ajoutent des droits de lecture. Le préfixe de lecture par défaut
-est `.` : passer `readablePrefixes=@[]` pour limiter aux fichiers explicitement
-nommés. Les fichiers cachés restent refusés par défaut (`allowHidden=false`).
-`workSearch` fait une recherche littérale par ligne, pas une recherche sémantique.
-Choisir un mot distinctif ou un passage qui apparaît réellement dans les fichiers.
-Le plafond de résultats est configuré par l'hôte avec `WorkToolLimits.maxSearchResults`;
-il n'est pas demandé au modèle. La recherche, ses octets et son nombre de fichiers
-restent bornés par la politique hôte. Même sans hit, `examinedPaths` énumère les
-fichiers autorisés ouverts pour cette requête afin qu'un `workRead` ultérieur puisse
-viser un chemin concret sans l'inventer.
+Only regular UTF-8 files without NUL, tracked in `100644` mode at the base, are
+read/edited. Modifiable files are readable; `readableFiles` and
+`readablePrefixes` add read rights. The default read prefix is `.`: pass
+`readablePrefixes=@[]` to limit to explicitly named files. Hidden files remain
+refused by default (`allowHidden=false`).
+`workSearch` does a literal per-line search, not a semantic search.
+Choose a distinctive word or a passage that actually appears in the files.
+The result ceiling is configured by the host with `WorkToolLimits.maxSearchResults`;
+it is not asked of the model. The search, its bytes, and its file count remain
+bounded by host policy. Even without a hit, `examinedPaths` enumerates the
+authorized files opened for that query so a later `workRead` can target a
+concrete path without inventing it.
 
-Chemins absolus, traversées, liens symboliques et changements de dépôt/HEAD sont
-refusés par les contrôles communs de workspace et de mandat.
+Absolute paths, traversals, symbolic links, and repository/HEAD changes are
+refused by the common workspace and mandate controls.
 
-`expectedRevision` provient de `workRead` ou d’un résultat de recherche. Si les
-bytes ont changé, l’édition renvoie `stale_revision` avant toute écriture. Les
-éditions passent sous le verrou Code Zero existant, par son inspecteur de patch et
-`git apply --check`, puis appliquent les mêmes bytes vérifiés. Le patch complet et
-les révisions attendues sont stockés avant mutation. La réussite exige ensuite
-la révision attendue et un état de checkout autorisé. Une dérive finale est
-`indeterminate`, jamais une réussite implicite. Comme le verrou commun existant,
-la sérialisation couvre les écrivains coopérants ; aucun CAS portable du système de
-fichiers contre un éditeur arbitraire ignorant le verrou n’est revendiqué.
+`expectedRevision` comes from `workRead` or a search result. If the bytes have
+changed, the edit returns `stale_revision` before any write. Edits go under the
+existing Code Zero lock, through its patch inspector and `git apply --check`,
+then apply the same verified bytes. The full patch and expected revisions are
+stored before mutation. Success then requires the expected revision and an
+authorized checkout state. A final drift is `indeterminate`, never an implicit
+success. As with the existing common lock, serialization covers cooperating
+writers; no portable filesystem CAS against an arbitrary editor that ignores the
+lock is claimed.
 
-Les commandes sont déclarées par l’hôte avec `approvedCommand(id, executable,
-args, workingDir=".", timeoutMs=30000, envAllowlist=[])`. Le modèle choisit seulement
-l’identifiant : des arguments JSON supplémentaires sont refusés. `workingDir` est
-relatif au checkout et contrôlé ; aucun `/bin/sh` implicite ni interprétation d’une
-chaîne de shell n’est ajouté. Une commande peut écrire des sorties dans le répertoire
-d’état extérieur ; modifier les sources pendant son exécution rend le résultat
-`indeterminate`. Un checkout contenant des changements hors mandat, des fichiers
-non suivis ou ignorés est refusé avant lancement, conformément au runner Code Zero.
-Utiliser un checkout propre/dédié et les chemins `TMPDIR`/cache imposés par le runner.
+Commands are declared by the host with `approvedCommand(id, executable,
+args, workingDir=".", timeoutMs=30000, envAllowlist=[])`. The model chooses only
+the identifier: additional JSON arguments are refused. `workingDir` is relative
+to the checkout and controlled; no implicit `/bin/sh` or interpretation of a
+shell string is added. A command may write outputs into the outer state
+directory; modifying sources during its execution makes the result
+`indeterminate`. A checkout containing out-of-mandate changes, untracked, or
+ignored files is refused before launch, as with the Code Zero runner.
+Use a clean/dedicated checkout and the `TMPDIR`/cache paths imposed by the
+runner.
 
-Le runner commun fournit environnement épuré, HOME/cache temporaires, limites de
-processus, groupe POSIX et verrou exclusif. Il ne constitue pas une isolation réseau
-ou un conteneur complet : l’hôte approuve le programme et ses arguments. La capture
-séparée et bornée échoue explicitement sur un système non POSIX ; elle ne prétend
-pas fournir des garanties absentes de cette plateforme.
+The common runner provides a scrubbed environment, temporary HOME/cache, process
+limits, a POSIX group, and an exclusive lock. It does not constitute network
+isolation or a full container: the host approves the program and its arguments.
+Separate bounded capture fails explicitly on a non-POSIX system; it does not
+claim to provide guarantees absent from that platform.
 
-## Bornes et artefacts
+## Bounds and artifacts
 
-`defaultWorkToolLimits()` fixe :
+`defaultWorkToolLimits()` sets:
 
-| Limite | Défaut | Portée |
+| Limit | Default | Scope |
 |---|---:|---|
-| `maxReadBytes` | 4 096 | bytes UTF-8 du contenu lu / somme des extraits de recherche |
-| `maxReadLines` | 80 | lignes complètes au maximum dans une lecture |
-| `maxFileBytes` | 1 048 576 | bytes lus par fichier avant révision/édition ; un fichier plus grand est refusé, aucune révision partielle annoncée |
-| `maxSearchFiles` | 100 | payloads de fichiers examinés ; l’énumération des métadonnées utilise l’arbre Git commun |
-| `maxSearchResults` | 25 | lignes correspondantes au maximum |
-| `maxInlineOutputBytes` | 1 024 | somme des previews stdout/stderr dans le résultat |
-| `maxCommandOutputBytes` | 1 048 576 | somme capturée stdout/stderr avant arrêt du groupe |
+| `maxReadBytes` | 4 096 | UTF-8 bytes of read content / sum of search excerpts |
+| `maxReadLines` | 80 | complete lines at most in a read |
+| `maxFileBytes` | 1 048 576 | bytes read per file before revision/edit; a larger file is refused, no partial revision announced |
+| `maxSearchFiles` | 100 | examined file payloads; metadata enumeration uses the common Git tree |
+| `maxSearchResults` | 25 | matching lines at most |
+| `maxInlineOutputBytes` | 1 024 | sum of stdout/stderr previews in the result |
+| `maxCommandOutputBytes` | 1 048 576 | captured stdout/stderr sum before stopping the group |
 
-Les valeurs demandées par le modèle sont plafonnées aux limites de l’hôte. Les
-bornes portent sur les bytes de contenu ; l’enveloppe JSON et l’échappement ajoutent
-leur propre taille. Les vérifications de snapshot du runner/patch inspectent le
-checkout suivi complet et ne sont pas présentées comme une lecture paginée de fichier.
+Values requested by the model are capped to the host limits. Bounds apply to
+content bytes; the JSON envelope and escaping add their own size. The
+runner/patch snapshot checks inspect the full tracked checkout and are not
+presented as a paginated file read.
 
-Chaque sortie de commande est conservée dans un artefact structuré du **même
-StorageBackend** puis enregistrée dans la session. La réponse inline donne ses
-previews et `artifactId`; `artifactRead` est le lecteur standard de la session.
-Le résultat complet contient les captures, pas une sortie illimitée : au dépassement
-de `maxCommandOutputBytes`, le groupe est arrêté, `status="output_limit"`,
-`outputLimitExceeded=true` et le suffixe perdu n’est jamais prétendu archivé.
-Les champs `stdoutBytes`/`stderrBytes` comptent les bytes observés avant arrêt.
-L’ordre combiné historique suit le drainage des pipes ; aucun ordre exact entre
-stdout et stderr n’est promis. Les artefacts connus des messages d’outils de la
-session sont réenregistrés lors de la reconstruction des outils ; ils ne deviennent
-pas lisibles par une autre session.
+Each command output is kept in a structured artifact of the **same
+StorageBackend** then recorded in the session. The inline response gives its
+previews and `artifactId`; `artifactRead` is the session’s standard reader.
+The complete result contains the captures, not unlimited output: on exceeding
+`maxCommandOutputBytes`, the group is stopped, `status="output_limit"`,
+`outputLimitExceeded=true`, and the lost suffix is never claimed to be archived.
+The `stdoutBytes`/`stderrBytes` fields count the bytes observed before stop.
+Historical combined order follows pipe drainage; no exact order between stdout
+and stderr is promised. Artifacts known from the session’s tool messages are
+re-registered when tools are reconstructed; they do not become readable by
+another session.
 
-Statuts de commandes : `ok`, `failed` (exit non nul), `timed_out`, `output_limit`,
-`launch_failed`, `indeterminate` (dérive du checkout), ou `denied`. Un timeout et une
-limite de sortie restent distincts, même s’ils ont tous deux `exitCode=-1`.
-Le dispatch/journal standard conserve les événements et l’état indéterminé tant
-que l’appel n’a pas terminé ; aucun second runtime de tâches n’est ajouté.
+Command statuses: `ok`, `failed` (non-zero exit), `timed_out`, `output_limit`,
+`launch_failed`, `indeterminate` (checkout drift), or `denied`. A timeout and an
+output limit remain distinct, even though both have `exitCode=-1`.
+Standard dispatch/journal keeps events and the indeterminate state until the
+call has finished; no second task runtime is added.
 
-## Vérification
+## Verification
 
-`tests/test_work_tools.nim` compose un agent indépendant avec les **deux imports
-publics**, puis appelle le dispatch partagé. Il couvre scope/bornes, édition périmée
-et valide, code 7, stdout/stderr, timeout, limite de capture, programme absent,
-commande non approuvée, artefact standard et tentative d’override argv du modèle.
-Le même fichier peut être compilé contre un paquet installé hors du checkout,
-sans `--path:src`. Les fixtures Git/Python et fournisseurs simulés ne constituent
-pas une preuve de meilleur raisonnement ni un pilote utilisateur.
+`tests/test_work_tools.nim` composes an independent agent with the **two public
+imports**, then calls the shared dispatch. It covers scope/bounds, stale and
+valid edit, exit code 7, stdout/stderr, timeout, capture limit, missing program,
+unapproved command, standard artifact, and an attempt to override argv from the
+model. The same file can be compiled against a package installed outside the
+checkout, without `--path:src`. Git/Python fixtures and simulated providers do
+not constitute proof of better reasoning or a user driver.
 
-Une lecture complète depuis la ligne 1 conserve le saut de ligne final : si elle
-n’est pas tronquée, ses octets peuvent être réingérés tels quels avec
-`putContextSource`, avec une révision identique. Le saut final compte dans la borne.
-Les erreurs durables du backend remontent comme `StorageError` au dispatch ; elles
-ne sont pas converties en un résultat de commande réussi. Après réouverture,
-reconstruire les outils avec la même session réenregistre les références depuis
-les messages complets persistés, même lorsque leur projection inline était courte.
+A complete read from line 1 keeps the final newline: if it is not truncated, its
+bytes can be re-ingested as-is with `putContextSource`, with an identical
+revision. The final newline counts in the bound.
+Durable backend errors surface as `StorageError` at dispatch; they are not
+converted into a successful command result. After reopen, reconstructing the
+tools with the same session re-registers references from the persisted complete
+messages, even when their inline projection was short.
 
-## Choisir et changer le format d’édition
+## Choosing and changing the edit format
 
 ```nim
 import nimagent
@@ -145,140 +150,143 @@ let editor = agent.bindWorkTools(repo, @["src/module.nim"], esHashline)
 editor.selectEditStrategy(agent, esPatch)
 ```
 
-Dans cet extrait, `repo` désigne le chemin d’un checkout Git. Le branchement
-conserve la session, les outils préexistants et les contrôles de l’agent.
-Le changement se fait entre deux runs. Le modèle reçoit toujours une seule
-fonction `workEdit`. Le constructeur historique `newWorkTools` accepte aussi
-`editor = newWorkEditor(esHashline)`. Son défaut reste le remplacement exact.
+In this excerpt, `repo` denotes the path of a Git checkout. The binding keeps
+the session, preexisting tools, and the agent’s controls.
+The change happens between two runs. The model always receives a single
+`workEdit` function. The historical constructor `newWorkTools` also accepts
+`editor = newWorkEditor(esHashline)`. Its default remains exact replacement.
 
-| Stratégie | Champs supplémentaires à `path` et `expectedRevision` | Portée |
+| Strategy | Additional fields beyond `path` and `expectedRevision` | Scope |
 |---|---|---|
-| `esExact` | `oldText`, `newText` | Une occurrence unique, éventuellement multiligne |
-| `esPatch` | `patch` | Un diff Git unifié, avec en-têtes et hunks, pour le seul chemin déclaré |
-| `esHashline` | `edits` | 1 à 128 opérations ordonnées sur la révision lue |
+| `esExact` | `oldText`, `newText` | One unique occurrence, possibly multiline |
+| `esPatch` | `patch` | One unified Git diff, with headers and hunks, for the single declared path |
+| `esHashline` | `edits` | 1 to 128 ordered operations on the read revision |
 
-En Hashline, `workRead.anchors` contient une ancre par ligne entièrement rendue,
-dans l’ordre du contenu. Une ancre associe le numéro de ligne (base 1) aux huit
-premiers chiffres hexadécimaux du SHA-256 des octets de la ligne avant LF. CR,
-s’il est présent, fait partie de ces octets. Le numéro distingue les doublons
-et les collisions de digest. La révision complète lie toutes les ancres au même
-état du fichier. Pour un fichier vide, la première page fournit une ancre vide.
+In Hashline, `workRead.anchors` contains one anchor per fully rendered line, in
+content order. An anchor associates the line number (1-based) with the first
+eight hexadecimal digits of the SHA-256 of the line bytes before LF. CR, if
+present, is part of those bytes. The number distinguishes duplicates and digest
+collisions. The full revision binds all anchors to the same file state. For an
+empty file, the first page provides an empty anchor.
 
-Chaque opération contient `op`, `first`, `last` et `text`. `replace` remplace
-l’intervalle inclusif des deux ancres, terminateur de la dernière ligne compris.
-Un texte vide supprime cet intervalle. `before` et `after` insèrent autour
-d’une seule ligne et demandent la même ancre aux deux bornes. Le texte fourni
-contient les terminaisons voulues. Les plages doivent être disjointes et
-croissantes. Le SDK traduit la proposition entière avant publication de
-l’intention d’écriture.
+Each operation contains `op`, `first`, `last`, and `text`. `replace` replaces
+the inclusive interval of the two anchors, including the terminator of the last
+line. Empty text deletes that interval. `before` and `after` insert around a
+single line and require the same anchor at both bounds. The supplied text
+contains the intended terminators. Ranges must be disjoint and increasing. The
+SDK translates the entire proposal before publishing the write intent.
 
-Le patch utilise `git apply` dans un répertoire temporaire pour calculer les
-octets attendus. Toutes les stratégies traversent le même contrôle du mandat,
-de HEAD, du mode Git, de la révision, de la taille et de l’UTF-8. Elles
-partagent le verrou de travail, l’inspection du diff, les artefacts d’intention
-et de résultat. Les lecteurs d’état d’un même worktree utilisent le même
-chemin de verrou pour les outils mutateurs, même avec des répertoires d’état
-distincts. Les processus externes qui ignorent ce verrou peuvent encore
-intervenir. Un résultat `indeterminate` demande de confronter les preuves au
-fichier courant.
+The patch uses `git apply` in a temporary directory to compute the expected
+bytes. All strategies go through the same mandate, HEAD, Git mode, revision,
+size, and UTF-8 control. They share the work lock, diff inspection, intent and
+result artifacts. State readers of the same worktree use the same lock path for
+mutating tools, even with distinct state directories. External processes that
+ignore this lock may still intervene. An `indeterminate` result asks to confront
+the evidence with the current file.
 
-## Comparer deux assemblages
+## Comparing two assemblies
 
-Le module public optionnel `nimagent/lab/comparison` fige le commit de départ avec
-`newComparison`. `prepareTrial` crée un clone indépendant et une session sur
-backend de fichiers sous le répertoire choisi. Les modifications locales non
-committées du dépôt initial restent hors des variantes. Une fabrique de
-fournisseurs doit construire une instance neuve à chaque appel. L’hôte fixe
-les limites de pas, d’inférences, de POST et d’outils pour le groupe entier de
-variantes, avec une enveloppe identique par essai.
+The optional public module `nimagent/lab/comparison` freezes the starting commit
+with `newComparison`. `prepareTrial` creates an independent clone and a session
+on a file backend under the chosen directory. Uncommitted local modifications of
+the initial repository stay outside the variants. A provider factory must build
+a fresh instance on each call. The host sets step, inference, POST, and tool
+limits for the entire variant group, with an identical envelope per trial.
 
-`compare` appelle le même exercice et le même oracle sur chaque variante.
-L’exercice par défaut utilise `runTowardGoalSync`. Un exercice déterministe
-peut appeler le dispatch public. Le callback de vérification reçoit le chemin
-du checkout après l’exercice. Les lignes JSON distinguent son verdict, le
-résultat d’exécution, les événements, les réservations fournisseur, les octets
-de proposition, le temps écoulé et le CPU du processus parent. Compiler avec
-`-d:nimAllocStats` pour compter les allocations Nim. Les coûts monétaires d’une
-exécution avec fournisseur restent inconnus en l’absence de prix.
+`compare` calls the same exercise and the same oracle on each variant.
+The default exercise uses `runTowardGoalSync`. A deterministic exercise may call
+the public dispatch. The verification callback receives the checkout path after
+the exercise. JSON lines distinguish its verdict, the execution result, events,
+provider reservations, proposal bytes, elapsed time, and parent-process CPU.
+Compile with `-d:nimAllocStats` to count Nim allocations. Monetary costs of a
+provider-backed run remain unknown without prices.
 
-Le programme [prepare_comparison.nim](../examples/composition/prepare_comparison.nim)
-prépare deux variantes OpenAI en mode configuration avec le même modèle.
-Les exemples [coding.nim](../examples/composition/coding.nim) et
-[duration.nim](../examples/composition/duration.nim) montrent deux assemblages
-qui utilisent la même façade et des outils différents.
+The program [prepare_comparison.nim](../examples/composition/prepare_comparison.nim)
+prepares two OpenAI variants in configuration mode with the same model.
+The examples [coding.nim](../examples/composition/coding.nim) and
+[duration.nim](../examples/composition/duration.nim) show two assemblies that
+use the same facade and different tools.
 
-Avec la CLI activée, `runCliMain` accepte `--goal start "objectif"`, `--goal
-list`, `--goal show ID`, `--goal advance ID` et `--goal cancel ID`. La sortie
-est du JSON. Un processus distinct rouvre le même backend de session à chaque
-invocation. La commande de progression conversationnelle renvoie le statut
-métier dans `attainment`. Le code de sortie vaut 1 pour un échec, 4 pour un
-arrêt suspendu ou annulé, 64 pour une commande invalide. Pour une procédure
-applicative, le client embarqué fournit ses callbacks à `goalCommand`.
+With the CLI enabled, `runCliMain` accepts `--goal start "objectif"`, `--goal
+list`, `--goal show ID`, `--goal advance ID`, and `--goal cancel ID`. Output is
+JSON. A distinct process reopens the same session backend on each invocation.
+The conversational progress command returns the business status in `attainment`.
+The exit code is 1 for failure, 4 for a suspended or cancelled stop, 64 for an
+invalid command. For an application procedure, the embedded client supplies its
+callbacks to `goalCommand`.
 
-### Reprise d’une session et contrat actif
+### Session resume and active contract
 
-Après redémarrage, l’hôte rattache explicitement sa stratégie avec
-`agent.bindWorkTools(repo, files, esPatch)`. Les arguments historiques restent
-dans le journal et les messages de la session. Le dispatch valide tout nouvel
-appel contre le schéma actif. Une action indéterminée empêche le changement
-de stratégie et le rattachement par la façade. Le dispatch refuse aussi les
-nouvelles éditions et commandes jusqu’à réconciliation, y compris pour les
-outils assemblés par le constructeur de bas niveau.
+After restart, the host explicitly reattaches its strategy with
+`agent.bindWorkTools(repo, files, esPatch)`. Historical arguments remain in the
+journal and the session messages. Dispatch validates every new call against the
+active schema. An indeterminate action prevents strategy change and facade
+reattachment. Dispatch also refuses new edits and commands until
+reconciliation, including for tools assembled by the low-level constructor.
 
-Une écriture dont le reçu manque ou dont l’empreinte finale diverge peut déjà
-avoir produit un effet. Le journal conserve son action en attente de
-réconciliation. Les verrous sérialisent les écrivains coopératifs. Les commandes
-autorisées par l’hôte s’exécutent avec les droits du processus. Une campagne
-qui exécute du code fourni par un modèle doit isoler ce code au niveau système.
+A write whose receipt is missing or whose final fingerprint diverges may already
+have produced an effect. The journal keeps its action pending reconciliation.
+Locks serialize cooperative writers. Host-authorized commands execute with the
+process rights. A campaign that executes model-supplied code must isolate that
+code at the system level.
 
-Les primitives de mandat Git, de lecture, de contrôle de patch, d’empreinte et
-d’exécution sont sous `nimagent/workspace/`. Le type public du mandat est `WorkspaceMandate`. Les empreintes et les formats de stockage existants sont conservés.
+Git mandate, read, patch control, fingerprint, and execution primitives are
+under `nimagent/workspace/`. The public mandate type is `WorkspaceMandate`.
+Existing fingerprints and storage formats are preserved.
 
-Dans un résultat de comparaison, `schemaBytes` mesure le registre initial.
-`schemaBytesByInference` décrit les schémas projetés aux inférences observées
-et conserve une valeur inconnue pour les chemins non instrumentés.
-`reportedTokenDelta` exige une consommation rapportée pour tous les envois de
-l’essai. Un coût financier inconnu reste `null`.
+In a comparison result, `schemaBytes` measures the initial registry.
+`schemaBytesByInference` describes the schemas projected at observed inferences
+and keeps an unknown value for uninstrumented paths.
+`reportedTokenDelta` requires a reported consumption for all sends of the trial.
+An unknown financial cost remains `null`.
 
-La [campagne Patch / Hashline](../examples/comparison/README.md) fournit un
-protocole réservé, ses oracles et une préparation sans clé. Elle s’appuie sur
-`nimagent/lab/comparison` et le connecteur OpenAI du SDK.
+The [Patch / Hashline campaign](../examples/comparison/README.md) provides a
+reserved protocol, its oracles, and a keyless preparation. It relies on
+`nimagent/lab/comparison` and the SDK’s OpenAI connector.
 
-## Retour d’édition et publication expérimentale
+## Edit feedback and experimental publication
 
-L’hôte active le retour enrichi avec `limits.enrichedFeedback = true` dans
-`newWorkTools` ou `bindWorkTools`. Les trois stratégies gardent le nom
-`workEdit`. Le résultat contient le chemin, les SHA-256 avant/après, les
-empreintes du workspace et les références des artefacts d’intention et de fin.
-Après la vérification commune, l’éditeur relit les octets du fichier et les
-compare au contenu attendu avant de construire `feedback`. Une divergence
-après l’intention laisse une action indéterminée dans le journal.
+The host enables enriched feedback with `limits.enrichedFeedback = true` in
+`newWorkTools` or `bindWorkTools`. The three strategies keep the name
+`workEdit`. The result contains the path, before/after SHA-256, workspace
+fingerprints, and references to the intent and end artifacts.
+After the common verification, the editor rereads the file bytes and compares
+them to the expected content before building `feedback`. A divergence after
+intent leaves an indeterminate action in the journal.
 
-Les `beforeRange` et `afterRange` sont des intervalles de lignes à origine
-zéro et borne supérieure exclue. Les extraits numérotent les lignes à partir
-de un comme `workRead` et incluent leurs fins de ligne. Une variation du nombre
-de lignes produit une seule plage englobante. Le retour contient au plus
-quatre plages et cinq lignes par extrait. Le budget des extraits source est
-`maxInlineOutputBytes`, en plus des champs structurés. Une omission est signalée
-par `truncated`. L’artefact d’intention conserve le patch complet.
+`beforeRange` and `afterRange` are zero-origin, exclusive-upper-bound line
+intervals. Excerpts number lines from one like `workRead` and include their line
+endings. A change in line count produces a single encompassing range. Feedback
+contains at most four ranges and five lines per excerpt. The source-excerpt
+budget is `maxInlineOutputBytes`, in addition to the structured fields. An
+omission is signaled by `truncated`. The intent artifact keeps the full patch.
 
-Hashline joint les ancres courantes à ses extraits. Sur un digest invalide, le
-diagnostic propose jusqu’à trois lignes voisines dans le fichier autorisé. La
-révision complète demeure une précondition. Il faut soumettre une nouvelle
-proposition explicite pour modifier le fichier.
+Hashline attaches current anchors to its excerpts. On an invalid digest, the
+diagnostic proposes up to three neighboring lines in the authorized file. The
+full revision remains a precondition. An explicit new proposal must be submitted
+to modify the file.
 
-Sur Linux, `limits.nativeEdit = true` active le chemin expérimental par
-intervalles et `writev` au point de publication de l’édition. Le défaut
-reste l’application Git. [Mesures par taille de fichier](qa/native_edit/qualification.md)
+On Linux, `limits.nativeEdit = true` enables the experimental path by intervals
+and `writev` at the edit publication point. The default remains Git apply.
+[Measurements by file size](qa/native_edit/qualification.md)
 
-## Extensions envisagées du workspace
+## Contemplated workspace extensions
 
-Le consommateur CLI de cette livraison utilise la lecture. Les éditions ciblées, la recherche et les commandes approuvées existent déjà dans `nimagent/tools/work_tools`. Pour créer un fichier dans un workspace classique, l’hôte peut enregistrer le builtin `workspaceWriteTool(ws)` avec sa politique de racine et d’écrasement. Un mandat exigeant aussi une preuve d’absence ou une révision attendue nécessite une primitive dédiée.
+The CLI consumer of this delivery uses reading. Targeted edits, search, and
+approved commands already exist in `nimagent/tools/work_tools`. To create a file
+in a classic workspace, the host may register the builtin
+`workspaceWriteTool(ws)` with its root and overwrite policy. A mandate that also
+requires a proof of absence or an expected revision needs a dedicated primitive.
 
-| Extension future | Contrat public à fournir |
+| Future extension | Public contract to provide |
 | --- | --- |
-| Création, suppression, déplacement et renommage sous mandat | L’hôte autorise explicitement les chemins source et destination. Le dispatch revalide la révision source, l’absence ou la révision de destination et le mandat juste avant l’effet. Le reçu conserve les deux chemins, les révisions et l’issue. Une interruption d’issue inconnue demande réconciliation. |
-| Shell dynamique opt-in | Le modèle fournit la commande, l’hôte fournit la politique d’acceptation, la racine de travail, l’environnement, le délai, les limites de sortie et l’exécuteur isolé. Utiliser le même dispatch et les mêmes reçus d’effet. Le lancement, la fin observée et les sorties tronquées sont des états distincts. |
-| Commandes préapprouvées | `workCommand` continue à accepter un identifiant de commande dont les arguments et le programme sont fixés par l’hôte. |
+| Create, delete, move, and rename under mandate | The host explicitly authorizes source and destination paths. Dispatch revalidates the source revision, destination absence or revision, and the mandate just before the effect. The receipt keeps both paths, the revisions, and the outcome. An interruption with unknown outcome requires reconciliation. |
+| Opt-in dynamic shell | The model supplies the command; the host supplies the acceptance policy, working root, environment, timeout, output limits, and isolated executor. Use the same dispatch and the same effect receipts. Launch, observed end, and truncated outputs are distinct states. |
+| Preapproved commands | `workCommand` continues to accept a command identifier whose arguments and program are fixed by the host. |
 
-Le runner POSIX actuel dispose de groupes de processus, d’un environnement filtré, de limites de descripteurs et d’un timeout. Ces mesures et la validation des chemins du workspace laissent au processus ses droits système sur les autres fichiers et le réseau. Un hôte donnant au modèle une commande libre doit fournir l’isolation appropriée, par exemple un processus en conteneur à montages et réseau restreints. Aucun shell libre n’est enregistré par le profil CLI.
+The current POSIX runner has process groups, a filtered environment, descriptor
+limits, and a timeout. These measures and workspace path validation leave the
+process its system rights on other files and the network. A host giving the
+model a free command must provide appropriate isolation, for example a container
+process with restricted mounts and network. No free shell is registered by the
+CLI profile.

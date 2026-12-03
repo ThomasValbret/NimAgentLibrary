@@ -1,5 +1,9 @@
 # nimagent
 
+> **Language.** Where a French (`.fr.md`) and English guide pair exists under
+> `docs/`, the French text is the reference if they diverge. English
+> translations live at the primary `docs/*.md` paths linked below.
+
 New consumers can use the [explicit construction guide](docs/getting_started.md#first-steps-with-explicit-construction) to choose an adapter or offline execution, attach typed controls and inspect the resulting agent.
 
 A Nim agent framework and SDK for composing native-capable agents with typed

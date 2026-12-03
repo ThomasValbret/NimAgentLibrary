@@ -1,12 +1,14 @@
-# SDK simple — premier lot
+# Simple SDK — first lot
 
-Le parcours courant ne demande plus de construire un registre, d'écrire une
-procédure async pour un outil pur, de gérer `waitFor`, ni d'implémenter un callback
-de confirmation pour la CLI. `RunResult` reste le contrat de résultat explicite.
+> **Language.** This is the English translation. The French text in [`sdk_simple_api.fr.md`](sdk_simple_api.fr.md) is the reference if the two diverge.
 
-## Avant / après
+The common path no longer requires building a registry, writing an
+async procedure for a pure tool, managing `waitFor`, or implementing a
+confirmation callback for the CLI. `RunResult` remains the explicit result contract.
 
-Ancien parcours, toujours compatible :
+## Before / after
+
+Older path, still compatible:
 
 ```nim
 import std/asyncdispatch
@@ -22,7 +24,7 @@ let reply = waitFor agent.runResult("Use add to calculate 20 + 22.")
 echo reply.status, ": ", reply.text
 ```
 
-Nouveau parcours (Ollama local, modèle `llama3.2` installé) :
+New path (local Ollama, `llama3.2` model installed):
 
 ```nim
 import nimagent
@@ -39,7 +41,7 @@ else:
   quit($reply.status & ": " & reply.code & " " & reply.message, QuitFailure)
 ```
 
-Pour inspecter l'exécution de l'outil :
+To inspect tool execution:
 
 ```nim
 for message in agent.memory.messages:
@@ -47,86 +49,86 @@ for message in agent.memory.messages:
     echo message.content
 ```
 
-`tools` accepte un tableau ou une séquence, y compris `[]` et `@[]`. Les surcharges
-avec liste exigent ce paramètre ; `newAgent()`, `tools = nil` et les appels avec
-registre continuent à sélectionner les anciens constructeurs. La liste est
-convertie par `newToolRegistry`, sans second système d'enregistrement. Les
-signatures avec nom, fournisseur, hooks, stockage et autres options restent
-utilisables. Le constructeur spécialisé `newOfflineAgent` conserve son API avec
-registre ; ce lot concerne `newAgent`.
+`tools` accepts an array or a sequence, including `[]` and `@[]`. Overloads
+with a list require that parameter; `newAgent()`, `tools = nil`, and calls with
+a registry continue to select the older constructors. The list is
+converted by `newToolRegistry`, with no second registration system. Signatures
+with name, provider, hooks, storage, and other options remain
+usable. The specialized constructor `newOfflineAgent` keeps its API with
+a registry; this lot concerns `newAgent`.
 
-## Recette extérieure reproductible, sans modèle payant
+## Reproducible external recipe, without a paid model
 
-Depuis ce checkout, avec **Nim 2.4.0**, Nimble et Python 3 sur le PATH :
+From this checkout, with **Nim 2.4.0**, Nimble, and Python 3 on the PATH:
 
 ```bash
 nimble sdk_acceptance
 ```
 
-Cette commande lance `python3 tests/sdk_acceptance.py`. Le programme :
+This command runs `python3 tests/sdk_acceptance.py`. The program:
 
-1. Installe ce checkout avec `nimble --nimbleDir:<temp>/packages -y install`.
-2. Copie [le consommateur](../tests/consumers/sdk_simple/main.nim) dans un répertoire
-   temporaire extérieur au dépôt, sans `config.nims` du projet.
-3. Compile avec `nim c --nimblePath:<temp>/packages/pkgs2 main.nim`, sans
-   `--path:src`. `--nimblePath` sélectionne uniquement le répertoire des paquets
-   installés pour cette recette isolée. Avec une installation Nimble ordinaire,
-   `nim c -r main.nim` suffit.
-4. Lance un serveur HTTP sur `127.0.0.1`, port éphémère, puis le binaire. Le faux
-   fournisseur demande `add(20, 22)` ; le SDK exécute le véritable outil Nim. Le
-   serveur vérifie que le message d'outil reçu vaut `42`, puis répond `42`.
-   Le consommateur vérifie aussi le résultat d'outil dans sa mémoire publique.
-5. Compile et exécute les profils standard, minimal, CLI (`withCli`) et
-   minimal+CLI (`nimagentCli`). Compile aussi un ancien appelant async utilisant
-   un registre explicite dans chaque profil.
-6. Vérifie la confirmation avec un vrai pseudo-terminal : oui, non, entrée vide,
-   EOF ; via `runCli` et via `runSync`. Compte les invocations effectives de
-   l'outil (`1` si accepté, `0` sinon).
-7. Garde un pipe stdin ouvert sans entrée, puis teste un pipe contenant `yes` :
-   aucun des deux ne bloque ni n'approuve. La REPL sans terminal échoue rapidement.
+1. Installs this checkout with `nimble --nimbleDir:<temp>/packages -y install`.
+2. Copies [the consumer](../tests/consumers/sdk_simple/main.nim) into a temporary
+   directory outside the repository, without the project’s `config.nims`.
+3. Compiles with `nim c --nimblePath:<temp>/packages/pkgs2 main.nim`, without
+   `--path:src`. `--nimblePath` selects only the packages directory
+   installed for this isolated recipe. With an ordinary Nimble install,
+   `nim c -r main.nim` is enough.
+4. Starts an HTTP server on `127.0.0.1`, ephemeral port, then the binary. The fake
+   provider requests `add(20, 22)`; the SDK runs the real Nim tool. The
+   server checks that the tool message received equals `42`, then replies `42`.
+   The consumer also checks the tool result in its public memory.
+5. Compiles and runs the standard, minimal, CLI (`withCli`), and
+   minimal+CLI (`nimagentCli`) profiles. Also compiles an older async caller using
+   an explicit registry in each profile.
+6. Verifies confirmation with a real pseudo-terminal: yes, no, empty input,
+   EOF; via `runCli` and via `runSync`. Counts effective tool
+   invocations (`1` if accepted, `0` otherwise).
+7. Keeps a stdin pipe open with no input, then tests a pipe containing `yes`:
+   neither blocks nor approves. The REPL without a terminal fails quickly.
 
-Les binaires consommateurs n'importent que `nimagent` et, si nécessaire,
-`std/os`. La recette utilise un fournisseur explicitement pointé sur sa fixture
-locale ; aucun appel à un fournisseur payant. Nimble peut télécharger son index
-de paquets lors de l'installation initiale. La partie pseudo-terminal exige
-POSIX ; elle est intégrée à la CI Ubuntu.
+Consumer binaries import only `nimagent` and, if needed,
+`std/os`. The recipe uses a provider explicitly pointed at its local
+fixture; no call to a paid provider. Nimble may download its package
+index on the initial install. The pseudo-terminal part requires
+POSIX; it is integrated into the Ubuntu CI.
 
-## Confirmation et statuts
+## Confirmation and statuses
 
-Avec `-d:withCli` (ou `-d:nimagentCli`), les constructeurs installent
-`defaultCliConfirmation` si aucun handler n'est fourni. `runCli` continue à le
-faire pour les agents construits autrement. Les callbacks personnalisés sont
-conservés. Sans CLI, l'absence de handler continue à refuser un outil protégé.
+With `-d:withCli` (or `-d:nimagentCli`), constructors install
+`defaultCliConfirmation` if no handler is supplied. `runCli` continues to do
+so for agents built otherwise. Custom callbacks are
+kept. Without CLI, the absence of a handler continues to refuse a protected tool.
 
-La confirmation lit uniquement un stdin terminal. `y`, `yes`, `o`, `oui` acceptent ;
-autre réponse, EOF ou erreur de lecture refusent. En dehors d'un terminal,
-refus immédiat, sans lecture. Une attente humaine dans un terminal reste
-bloquante ; les applications GUI/serveur peuvent fournir leur handler async.
+Confirmation reads only a terminal stdin. `y`, `yes`, `o`, `oui` accept;
+any other reply, EOF, or read error refuses. Outside a terminal,
+immediate refusal, with no read. A human wait in a terminal remains
+blocking; GUI/server applications can supply their async handler.
 
-`runSync` appelle directement `waitFor agent.runResult(...)`. Les cinq statuts
+`runSync` directly calls `waitFor agent.runResult(...)`. The five statuses
 (`rsCompleted`, `rsPartial`, `rsBlocked`, `rsSuspended`, `rsFailed`), codes,
-texte, usage, identifiants et checkpoints suivent le même chemin. Un texte
-tronqué reste `rsPartial`. Les exceptions non absorbées par le chemin async
-restent des exceptions. Utiliser ce helper seulement à la racine d'un script,
-jamais dans un callback async ou une boucle événementielle déjà active ; dans
-ce cas conserver `await agent.runResult(...)`.
+text, usage, identifiers, and checkpoints follow the same path. Truncated
+text remains `rsPartial`. Exceptions not absorbed by the async path
+remain exceptions. Use this helper only at the root of a script,
+never inside an async callback or an already-active event loop; in
+that case keep `await agent.runResult(...)`.
 
-Le refus d'un outil reste un résultat d'outil en erreur transmis au modèle,
-qui peut ensuite produire une réponse finale `rsCompleted`. Ce statut indique
-une réponse finale, pas la réussite de chaque action. Le lot n'ajoute pas de
-confirmation reprenable ; il ne transforme pas un refus en suspension.
+Refusal of a tool remains an error tool result passed to the model,
+which can then produce a final `rsCompleted` reply. That status indicates
+a final reply, not the success of every action. The lot does not add
+resumable confirmation; it does not turn a refusal into a suspension.
 
-## Fournisseur et compatibilité
+## Provider and compatibility
 
-`newAgent()` choisit Ollama `llama3.2` à `OLLAMA_HOST` ou
-`http://localhost:11434`. Depuis le lot de convergence, `defaultConfig().model`
-vaut `""` pour hériter du fournisseur, et la configuration de l’agent expose le
-modèle effectif. Le plafond de sortie par défaut est désormais 2 048 tokens ;
-voir les autres valeurs et migrations dans [Getting started](getting_started.md). Passer un fournisseur explicitement pour le remplacer,
-ou fixer `baseUrl` pour ignorer `OLLAMA_HOST`. Une clé d'API présente dans
-l'environnement ne sélectionne pas un fournisseur payant.
+`newAgent()` chooses Ollama `llama3.2` at `OLLAMA_HOST` or
+`http://localhost:11434`. Since the convergence lot, `defaultConfig().model`
+is `""` to inherit from the provider, and the agent configuration exposes the
+effective model. The default output ceiling is now 2,048 tokens;
+see the other values and migrations in [Getting started](getting_started.md). Pass a provider explicitly to replace it,
+or set `baseUrl` to ignore `OLLAMA_HOST`. An API key present in
+the environment does not select a paid provider.
 
-Les formats persistés, la licence et la publication ne changent pas.
-Les outils réellement async existants restent supportés. Le deuxième lot ajoute
-`llmTool(..., async = true)` avec retour métier et `await` explicite ; voir le
-[guide des outils](tools.md#a-tool-that-really-awaits-asynchronous-work).
+Persisted formats, the license, and publication do not change.
+Existing truly async tools remain supported. The second lot adds
+`llmTool(..., async = true)` with a business return and explicit `await`; see the
+[tools guide](tools.md#a-tool-that-really-awaits-asynchronous-work).

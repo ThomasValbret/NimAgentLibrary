@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### Documentation
+
+- **English guides (T4):** French top-level guides preserved as `docs/*.fr.md`
+  (reference on divergence); English translations at primary `docs/*.md` paths;
+  README states the bilingual rule. Receipt `docs/qa/english_docs.md`.
+
 ### Fixed
 
 - **Scheduler leases (T3):** `releaseLease` verifies owner identity on the open
