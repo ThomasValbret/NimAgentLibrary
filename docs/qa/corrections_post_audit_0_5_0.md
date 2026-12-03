@@ -108,6 +108,17 @@ green aside from the known optional MCP skip).
 Authoritative CI re-runs shards + `compile-platforms` + acceptance on this PR
 and again on the merge push to `main`.
 
+### CI note on PR #101 (first head `09d5f92`)
+
+| Check | Result | Root cause |
+|---|---|---|
+| `push-checks` | success | — |
+| `compile-platforms (macos-latest)` | success | — |
+| `compile-platforms (windows-latest)` | success | — |
+| `compile-platforms (ubuntu-latest)` | **failure** | Infra flake: `jiro4989/setup-nim-action@v2` curl timed out at 120s while downloading Nim 2.4.0 (`15160385/27016268` bytes), then `xz`/`tar` EOF. Job never reached `nim check` / compile. |
+
+Classification: **unrelated to this docs-only diff**; not a product defect and not a wrong test. Token lacks permission to `gh run rerun`; this receipt update re-triggers CI on the same branch. No workflow/product change for a one-shot download timeout.
+
 ## Consolidation proposal (Quentin decides)
 
 | Field | Value |
@@ -148,6 +159,7 @@ question in `docs/qa/offline_qualification.md` / `docs/qa/d3_campaign_report.jso
 | Version / tag | Consigne forbids bump/tag without Quentin — obeyed. Proposal is **0.5.1** only. |
 | CHANGELOG Unreleased | F1 listed #91; this gel adds a pointer to F1→F9 / this receipt under Unreleased **without** creating a versioned section. |
 | `nimble examples` | Not re-run in this gel (consigne asks for the full test suite). Examples remain covered by shard inventory (34 commands). |
+| CI `compile-platforms (ubuntu-latest)` on first #101 head | Flake in Nim install download (curl timeout), not product; re-triggered by this receipt amend. |
 
 ## Limits
 
