@@ -3,7 +3,7 @@
 **Date:** 2026-12-03  
 **Base:** `main` @ `e9aeda32a12789aad16c5ab22dce856ab5335d3b` (E2 merged, PR #83)  
 **Branch:** `cursor/e3-code-oriented-compaction-730b`  
-**PR:** _(filled after open)_  
+**PR:** https://github.com/ThomasValbret/NimAgentLibrary/pull/84  
 **Scope:** Compaction keeps code references (identifiers, paths, signatures, citations); thresholds use C2 `TokenEstimator`. No package version bump. No other lots. No agent product. No paid LLM.
 
 ## Plan (recorded before implementation)
