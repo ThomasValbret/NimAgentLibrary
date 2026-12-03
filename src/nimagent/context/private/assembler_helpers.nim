@@ -138,6 +138,11 @@ proc composeIndispensableBlocks(
         mLines.add("- " & c.strip())
     sysParts.add(mLines.join("\n"))
 
+  # E1: mission briefing is part of the invariant system prefix (cache-stable
+  # across turns when the host passes the same rendered D2 briefing).
+  if req.missionBriefing.strip().len > 0:
+    sysParts.add("[MISSION BRIEFING]\n" & req.missionBriefing.strip())
+
   let effPurpose =
     if req.purpose.strip().len > 0: req.purpose.strip()
     elif req.stepName.strip().len > 0: "decide_" & req.stepName.strip()
