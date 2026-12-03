@@ -43,11 +43,21 @@ gagne l’`O_EXCL`.
 plafonds de session. Épuisement → `seSuspended` / `budget_exhausted` jusqu’à
 relance hôte.
 
+## Projection lisible (D4)
+
+`projectSchedules(agent, clock)` reconstruit une vue lisible depuis le fait
+`_nimagent.schedules` et les fichiers de bail existants : mission (`goalId`),
+état, bail (disque ou dernier connu), âge du bail, prochaine échéance.
+`renderScheduleProjection` produit un texte stable et diffable. L’horloge
+injectable est obligatoire (pas de repli sur l’horloge murale). Aucune nouvelle
+persistance.
+
 ## Interdits
 
 Pas d’activation autonome de `goSystemProposed`, pas d’octroi d’outil, pas de
 sous-agents, pas de boucle résidente, pas de second journal.
 
 Voir le [contrat](contracts/durable_scheduler.md), l’exemple
-`examples/example_durable_scheduler.nim` et le reçu
-`docs/qa/durable_scheduler.md`.
+`examples/example_durable_scheduler.nim`, le reçu
+`docs/qa/durable_scheduler.md` et le reçu D4
+`docs/qa/schedule_projection.md`.

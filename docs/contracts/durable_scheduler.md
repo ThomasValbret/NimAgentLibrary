@@ -45,6 +45,10 @@ Non-POSIX builds compile the module and refuse execution (capacity absent).
   due order: reconcile gates → acquire lease → `advanceGoal` → transitions →
   update `nextDueAtMs` → release lease.
 - Injectable `ScheduleClockProc` for deterministic tests.
+- `projectSchedules` / `renderScheduleProjection` (D4) — readable projection of
+  missions, states, leases, lease age, and next due from the existing session
+  fact and on-disk leases. Requires a non-nil injectable clock (no wall-clock
+  fallback). Read-only: no second journal, no new persistence.
 
 ## Transitions
 

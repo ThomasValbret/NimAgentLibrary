@@ -1,7 +1,7 @@
 ## POSIX O_EXCL scheduler leases under `<sessionDir>/scheduler/leases/`.
 ## Compiles everywhere; acquisition requires `NimAgentCapSchedulerLeases`.
 
-import std/[os, strutils, json, times, sysrand]
+import std/[os, strutils, json, options, times, sysrand]
 import ../utils/platform
 import ../storage/backend
 import ../storage/posix_perms
@@ -75,6 +75,18 @@ proc readLeaseFile(path: string): ScheduleLeaseInfo =
   if raw.len == 0:
     return ScheduleLeaseInfo()
   leaseFromJson(parseJson(raw))
+
+proc peekLease*(store: FileStorageBackend, scheduleId: string): Option[ScheduleLeaseInfo] =
+  ## Read-only view of an on-disk lease. Never acquires, heartbeats, or releases.
+  if store == nil or scheduleId.strip().len == 0:
+    return none(ScheduleLeaseInfo)
+  let path = leasePath(store, scheduleId)
+  if not fileExists(path):
+    return none(ScheduleLeaseInfo)
+  let lease = readLeaseFile(path)
+  if lease.ownerId.len == 0 and lease.expiresAtMs <= 0 and lease.epoch <= 0:
+    return none(ScheduleLeaseInfo)
+  some(lease)
 
 proc leaseExpired*(lease: ScheduleLeaseInfo, nowMs: int64): bool =
   ## Reclaimable only when past expiry plus the documented clock skew margin.
