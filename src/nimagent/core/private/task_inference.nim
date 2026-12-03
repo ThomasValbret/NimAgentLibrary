@@ -540,6 +540,7 @@ proc handleRequestInference*(
         var tcNames: seq[string] = @[]
         for tc in resp.toolCalls:
           tcNames.add(tc.name)
+        let est = resolveTokenEstimator(activeProv.tokenEstimator)
         discard agent.journal.emitEvent(
           kind = jekInferenceCompleted,
           runId = runId,
@@ -550,18 +551,23 @@ proc handleRequestInference*(
           message =
             "Decision inference completed for '" & assembledOutcome.manifest.decisionPurpose &
             "' (toolCalls=" & $resp.toolCalls.len & ")",
-          attributes = %*{
-            "decisionId": assembledOutcome.manifest.decisionId,
-            "decisionPurpose": assembledOutcome.manifest.decisionPurpose,
-            "decisionMode": assembledOutcome.manifest.decisionMode,
-            "policyId": decision.policyId,
-            "toolCalls": tcNames,
-            "reportedUsage": {
-              "promptTokens": resp.usage.promptTokens,
-              "completionTokens": resp.usage.completionTokens,
-              "totalTokens": resp.usage.totalTokens
-            }
-          }
+          attributes = mergeEstimatorUsageGap(
+            %*{
+              "decisionId": assembledOutcome.manifest.decisionId,
+              "decisionPurpose": assembledOutcome.manifest.decisionPurpose,
+              "decisionMode": assembledOutcome.manifest.decisionMode,
+              "policyId": decision.policyId,
+              "toolCalls": tcNames,
+              "reportedUsage": {
+                "promptTokens": resp.usage.promptTokens,
+                "completionTokens": resp.usage.completionTokens,
+                "totalTokens": resp.usage.totalTokens
+              }
+            },
+            est.id,
+            assembledOutcome.manifest.estimatedPromptTokens,
+            resp.usage
+          )
         )
     else:
       if agent.journal != nil:

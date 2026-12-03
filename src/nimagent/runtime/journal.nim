@@ -225,6 +225,9 @@ const DiagnosticSafeAttrKeys* = [
   "toolName", "toolCallId", "decisionSource", "errorKind",
   "attemptId", "targetCriterion", "cacheTokens", "reasoningTokens",
   "promptTokensCached", "completionTokensReasoning",
+  # E4 estimate↔usage gap (scalars only; no free-text payloads):
+  "estimatedPromptTokens", "estimatorId",
+  "estimateGapPromptTokens", "estimateOverReportedBp",
   # Structured correlation / machine event names (not free-text payloads):
   "event", "actionId", "parentActionId", "runId", "sessionId",
   "status", "businessStatus", "suspensionCode", "policy", "source",

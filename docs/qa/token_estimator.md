@@ -38,12 +38,13 @@ Notes de périmètre (non-écarts):
 - Module sous `utils/` pour éviter un cycle `providers` ↔ `context`.
 - Champ `LLMProvider.tokenEstimator` comme point d’injection unique côté fournisseur; vide = défaut `content-class-v1`.
 - `estimateMessage` du contrat reprend les surcoûts historiques (4 / message, 6+noms/args / toolCall, images).
-- Pondérations `content-class-v1` (sur-conservatrices, calibrées post-CI):
-  - identifiant / littéral / mot de prose: `(len+2) div 3` (≥ 1) — ~3 chars/token, toujours ≥ `len/4` sur ASCII typique
-  - ponctuation/opérateurs: **pool** sur toute la chaîne, `(n+2) div 3` — pas 1 token par glyphe
+- Pondérations `content-class-v1` (sur-conservatrices, calibrées post-CI au lot C2; **remplacées par E4**):
+  - identifiant / littéral / mot de prose: `(len+2) div 3` (≥ 1) — ~3 chars/token
+  - ponctuation/opérateurs: **pool** sur toute la chaîne, `(n+2) div 3`
 - Distinction identifiant / prose: `_`, chiffre, ou CamelCase interne → identifiant.
 - Clip: `charsPerTokenFloor = 2` pour le défaut (sous-estime les caractères par token, cohérent avec la sur-estimation).
-- **Calibration CI (push-checks):** un premier réglage (ponctuation à 1/glyphe, id/littéral à `/2`) faisait échouer le consommateur offline `tests/consumers/retrieval/admission.nim` sur fenêtre 4096 (`indispensable_context_exceeds_budget`, ~3504/3072). Cause: schémas JSON / résultats d’outils. Correctif SDK: assouplir les poids tout en restant sur-conservatif vs `len/4`. Le consommateur a aussi remplacé le filler `4 * tokens` (hypothèse len/4) par une croissance pilotée par `defaultTokenEstimator()`, avec marge 160 pour l’avis by-reference.
+- **Calibration CI (push-checks, C2):** un premier réglage (ponctuation à 1/glyphe, id/littéral à `/2`) faisait échouer le consommateur offline `tests/consumers/retrieval/admission.nim` sur fenêtre 4096. Correctif C2: assouplir les poids; filler admission piloté par `defaultTokenEstimator()`.
+- **E4 (2026-12-03):** une seule recalibration des bornes depuis les mesures D3 → défaut `content-class-v2` (`(len+4) div 5`). Voir [estimator_calibration.md](estimator_calibration.md). Pas de boucle automatique.
 
 ## Bornes d’erreur (error bounds)
 
@@ -62,7 +63,7 @@ Bornes documentées pour le défaut:
 - **Magnitude** attendue sur ASCII non vide: environ `len/8 … len` (suite `test_token_estimator`).
 - **Monotonie**: préfixe plus long ⇒ estimation ≥ (même suite).
 - **Biais**: sur-estimation volontaire ⇒ compaction / omission **plus tôt** qu’avec `len/4` (fixture compaction recalibrée). Fenêtre offline 4096 du consommateur admission reste viable après calibration.
-- **Sous-estimation résiduelle possible** sur alphabets non ASCII / tokens multi-octets: le classifieur travaille au **byte** ASCII; hors scope C2 (pas de campagne tokenizer réelle). Calibration mesurée = lot E4 après D3.
+- **Sous-estimation résiduelle possible** sur alphabets non ASCII / tokens multi-octets: le classifieur travaille au **byte** ASCII; hors scope C2. **Calibration mesurée livrée en E4** ([estimator_calibration.md](estimator_calibration.md)): écart D3 reconstruit hors ligne, défaut passé à `content-class-v2`.
 - Le repli `legacy-char-div4-v1` conserve l’ancien biais (souvent sous-estimant le code).
 
 ## Vérifications

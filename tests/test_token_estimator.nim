@@ -7,8 +7,9 @@ import ../src/nimagent/messages
 suite "TokenEstimator (C2)":
   let est = defaultTokenEstimator()
 
-  test "default id is content-class-v1 and empty string is zero":
+  test "default id is content-class-v2 and empty string is zero":
     check est.id == ContentClassEstimatorId
+    check est.id == "content-class-v2"
     check est.estimateString("") == 0
     check est.estimateMessage(userMsg("")) == 4
 

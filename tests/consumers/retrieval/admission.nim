@@ -129,8 +129,8 @@ proc exercise(window, ceiling: int, admit: bool) =
   let emptyWindow = prepareContext(underPressure, toolsSchema = schema).manifest
   let headroom = emptyWindow.usableInputBudget - emptyWindow.indispensableTokens
   # Reserve enough for one ranked block plus the by-reference omission notice
-  # under content-class estimates (legacy len/4 used a flat 80-token pad).
-  let fillTokens = max(0, headroom - refs[0].estimatedTokens - 160)
+  # under content-class-v2 estimates (E4; was 160 under content-class-v1).
+  let fillTokens = max(0, headroom - refs[0].estimatedTokens - 80)
   let est = defaultTokenEstimator()
   var filler = ""
   while est.estimateString(filler) < fillTokens:

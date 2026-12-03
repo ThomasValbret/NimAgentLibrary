@@ -7,7 +7,7 @@ crée aucun binaire, aucun agent et aucun service.
 
 Prérequis: Nim ≥ 2.4.0, profil offline ou standard, imports publics
 `nimagent`, `nimagent/discovery`, `nimagent/workspace/scopes`. Estimation de
-budget via le contrat C2 (`TokenEstimator`, défaut `content-class-v1`).
+budget via le contrat C2 (`TokenEstimator`, défaut `content-class-v2`).
 
 ## 1. Entrées
 
@@ -127,7 +127,7 @@ dominent le lexical).
   `indispensable_context_exceeds_budget`, **aucun** message utile.
 - Les fragments sont admis ensuite tant que l’estimation tient; le rendu final
   peut encore retirer des blocs / pointeurs (`final_render_budget_exceeded`).
-- Compteurs: contrat `TokenEstimator` (C2). Défaut `content-class-v1`,
+- Compteurs: contrat `TokenEstimator` (C2). Défaut `content-class-v2`,
   volontairement sur-conservatif. Voir [qa/token_estimator.md](qa/token_estimator.md).
 
 ```nim
