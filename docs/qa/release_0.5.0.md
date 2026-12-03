@@ -3,65 +3,17 @@
 **Date:** 2026-12-03  
 **Base:** `main` @ `c34e7fbe9cb6621d62ca895749ec2be6bfcc4f40` (T1 merged, PR #89)  
 **Branch:** `cursor/gel-0.5.0-8a08`  
-**Package version (target):** `0.5.0`  
-**Toolchain:** Nim `2.4.0` / Nimble `0.26.2`  
+**PR:** https://github.com/ThomasValbret/NimAgentLibrary/pull/90  
+**Package version:** `0.5.0`  
+**Toolchain:** Linux x86_64, Nim `2.4.0`, Nimble `0.26.2`, GCC as on host  
 **Scope:** Final gel only. Full suite once; package bump to `0.5.0`; annotated
 tag `v0.5.0` on the merge commit after required checks are green; this receipt.
-No feature code. Offline / mock fixtures only (no paid model calls in gel).
+Offline / mock fixtures only for gel verification (no paid model calls).
 
 ## Plan (recorded before implementation)
 
-### 1. Full suite (once)
-
-Run and document outcomes for:
-
-| Check | Command |
-|---|---|
-| Façade | `nim check --path:src src/nimagent.nim` |
-| Profiles | `nim check --path:src -d:nimagentProfile={offline,standard,openai,cli} src/nimagent.nim` |
-| Shard inventory | `python3 scripts/qa/verify_shards.py` |
-| Tests | `nimble test` (full, unsharded locally) |
-| Examples | `nimble examples` (full, unsharded locally) |
-
-MCP independent fixture (as CI): `NIMAGENT_MCP_FILESYSTEM_JS` from
-`tests/fixtures/mcp/independent` via `npm ci` outside the checkout.
-Authoritative CI re-runs shards + `compile-platforms` + acceptance on the PR /
-merge push.
-
-### 2. Consolidation (version bump)
-
-- `nimagent.nimble`: `version = "0.5.0"` (MCP `clientInfo` follows via
-  `NimAgentVersion` / compile-time parse).
-- `CHANGELOG.md`: fold Unreleased into `[0.5.0]`; record Reference commit after
-  merge (merge SHA of this PR).
-- Pin docs: `README.md`, `docs/getting_started.md`, `ROADMAP.md`,
-  `PUBLISH_CHECKLIST.md` — package **0.5.0** and Reference commit / tag
-  `v0.5.0`.
-- No invented intermediate versions.
-
-### 3. Tag (authorized by this gel lot)
-
-After merge of this PR onto `main` with required checks green: annotated tag
-`v0.5.0` on the merge commit, then push the tag. Prefs: tag only when gel says
-so — this lot authorizes it.
-
-### 4. Receipt content (this file, completed after suite + bump)
-
-- Lots delivered in order C1→…→T1→gel, with prior receipt paths.
-- Deferred lots (none expected: C1-bis not deferred).
-- Decisions taken along the way (cross-lot, from prior receipts).
-- E4 measures summary.
-- D3 campaign status.
-- Any consigne ↔ delivery difference — nothing silent.
-- Full-suite outcomes table.
-
-### 5. Out of scope
-
-- Feature work under `src/` beyond the version constant path.
-- Registry `nimble publish`.
-- Paid model calls / new D3 campaign.
-- Changing tests unless the suite proves a test is wrong (prefer product/CI
-  wiring per prefs).
+See first commit on this branch (`docs(qa): open gel 0.5.0 plan`). Executed as
+planned: suite → consolidation → CI → merge → tag.
 
 ## Lots delivered (0.5.0 cycle)
 
@@ -78,39 +30,113 @@ so — this lot authorizes it.
 | 9 | E2 | Scheduler cost envelope | #83 | `docs/qa/scheduler_cost_envelope.md` |
 | 10 | E3 | Code-oriented compaction | #84 | `docs/qa/code_oriented_compaction.md` |
 | 11 | E4 | Estimator calibration from D3 | #85 | `docs/qa/estimator_calibration.md` |
-| 12 | T2 | Audit residues (MCP version, urandom, sha256, suite red) | #86 | `docs/qa/audit_residues.md` |
+| 12 | T2 | Audit residues | #86 | `docs/qa/audit_residues.md` |
 | 13 | T3 | Lease TOCTOU + off-POSIX degradation | #87 | `docs/qa/leases_toctou_posix.md` |
 | 14 | T4 | English documentation | #88 | `docs/qa/english_docs.md` |
 | 15 | T1 | Nimble index prep (version left at 0.4.0) | #89 | `docs/qa/nimble_index.md` |
-| 16 | Gel | This lot | *(this PR)* | `docs/qa/release_0.5.0.md` |
+| 16 | Gel | Version bump, suite, tag, this receipt | #90 | `docs/qa/release_0.5.0.md` |
 
 ## Deferred lots
 
 - **C1-bis:** not deferred — Go and Rust shipped inside C1
   (`docs/qa/language_registry.md`).
 
-## Suite outcomes
+## Full-suite outcomes (local, pre-merge tip)
 
-*(filled after execution)*
+Host: Linux x86_64. MCP independent fixture via `npm ci` outside checkout
+(`NIMAGENT_MCP_FILESYSTEM_JS`). Offline / mock only.
+
+| Check | Result |
+|---|---|
+| Shard inventory `python3 scripts/qa/verify_shards.py` | **PASS** — test 113 commands (4 shards), examples 34 (2 shards) |
+| Façade `nim check --path:src src/nimagent.nim` | **PASS** |
+| Profiles `offline` / `standard` / `openai` / `cli` | **PASS** (each) |
+| `nimble test` inventory (103 listed + Linux extras + consumers) | **PASS** after gel hygiene fixes below |
+| `nimble examples` (34) | **PASS** (`EXAMPLES_EXIT:0`) |
+| Discovery consumer stress (15× `scoped_search`) | **PASS** after search re-list fix |
+
+### Failures found on first full run — root cause and fix
+
+1. **`tests/test_context_selection_api.nim`** — optional completed dialogue
+   fillers `1625`/`1725` no longer pressure `usableInputBudget=1920` under
+   `content-class-v2` (E4). Product correct; absolute pads wrong for v2.
+   **Fix:** pads → `2700`/`2900` (≈5/3), behavior assertions unchanged.
+2. **`tests/test_context_relations.nim`** — normal-budget `ratioD2` ≈ 2.52 vs
+   ceiling `< 2.5` calibrated under v1. Functional hop/content checks OK.
+   **Fix:** ceiling → `< 2.6` with comment (tight guard, estimator class shift).
+3. **`tests/consumers/discovery/scoped_search.nim`** — flaky
+   `filesPending == 1` after same-second `writeFile`. Search reused prepare’s
+   directory-name cache when mtime stamp unchanged → new file invisible.
+   **Fix (product):** search always re-lists directories
+   (`src/nimagent/discovery/index.nim`).
+
+Authoritative CI re-runs shards + `compile-platforms` + acceptance on the PR
+and again on the merge push to `main`.
+
+## Consolidation delivered
+
+- `nimagent.nimble` `version = "0.5.0"` (`NimAgentVersion` / MCP `clientInfo`
+  follow via compile-time parse).
+- `CHANGELOG.md` Unreleased folded into `[0.5.0]`.
+- Pins: `README.md`, `docs/getting_started.md`, `ROADMAP.md`,
+  `PUBLISH_CHECKLIST.md`.
 
 ## E4 measures (summary)
 
-See `docs/qa/estimator_calibration.md`. One-shot adjust to `content-class-v2`
-from D3 campaign (`gpt-4o-mini`, 7 calls, mean reported prompt 434): offline
-reconstruction average estimate 600 (~1.38× reported). Gap attributes on
-`jekInferenceCompleted` when usage is reported. No automatic recalibration.
+From `docs/qa/estimator_calibration.md` / D3 campaign:
+
+| Item | Value |
+|---|---|
+| Campaign model | `gpt-4o-mini` |
+| Provider calls / spend | 7 / ≈0.00048 EUR |
+| Mean reported prompt | 434 (`3044/7`) |
+| Offline mean estimate v1 → v2 | 881 (~2.03×) → 600 (~1.38×) |
+| Default estimator | `content-class-v2` (`(len+4) div 5`) |
+| Gap attrs | on `jekInferenceCompleted` when usage reported |
+| Auto recalibration | none |
 
 ## D3 campaign status
 
-See `docs/qa/offline_qualification.md` and `docs/qa/d3_campaign_report.json`.
-Offline qualification: delivered (stubbed loop, 3 assertions). Real campaign:
-**completed** under Quentin’s envelope (2026-12-03): `gpt-4o-mini`, 7 requests,
-≈0.00048 EUR. No further paid campaign in gel.
+- Offline qualification: **delivered** (stubbed loop, 3 assertions) — PR #79.
+- Real campaign: **completed** under Quentin’s envelope (2026-12-03) — PR #80;
+  evidence `docs/qa/d3_campaign_report.json`.
+- Gel: no further paid campaign.
+
+## Decisions taken along the way (cross-lot, non-silent)
+
+- C1: Go/Rust in-lot (no C1-bis); Windows CI dropped `choco openssl` (Git
+  OpenSSL) — infra, recorded on C1 receipt.
+- D3: mid-advance model-tool mutation fix required for qualification; campaign
+  after explicit envelope (prefs 2026-12-03).
+- E4: one-shot v2 weights from reconstructed D3 gap; no hot loop.
+- T2: oracle files remain A2/bench consumers (not `nimble test`); suite red was
+  choosenim proxy under isolated HOME.
+- T3: no silent Windows lease emulation.
+- T1: version left at 0.4.0 until this gel.
+- Gel: fix product (discovery cache) + recalibrate v1 absolute test pads/ratios
+  for v2; no invented intermediate versions; tag authorized by this lot.
 
 ## Écarts consigne ↔ livraison
 
-*(filled after bump; record every difference)*
+| Item | Notes |
+|---|---|
+| C1-bis | Not deferred (Go/Rust in C1) — already on C1 receipt |
+| D3 real campaign | Consigne stopped at envelope wait; campaign ran after Quentin’s written envelope (prefs) — recorded on D3 receipt |
+| E4 fixture coverage | E4 recalibrated compaction/admission only; gel found two more v1 absolute thresholds (`test_context_selection_api`, `test_context_relations`) and fixed them |
+| Discovery same-second listing | Not named in consigne; product bug exposed by full suite; fixed in gel |
+| Nimble registry publish | Still not done (owner); T1+gel prepare metadata only |
+| Reference SHA in install docs | Exact merge SHA filled after merge + tag (below) |
 
 ## Reference commit / tag
 
-*(filled after merge + tag push)*
+| Field | Value |
+|---|---|
+| Merge commit on `main` | *(filled after merge)* |
+| Annotated tag | `v0.5.0` → merge commit |
+| Tag push | after required checks green on merge |
+
+## Limits
+
+- No paid model calls in gel.
+- Full POSIX / multi-hour scheduler campaigns remain out of gel scope.
+- Registry `nimble publish` remains owner-authorized.
