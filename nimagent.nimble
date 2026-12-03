@@ -128,6 +128,7 @@ task test, "Run all unit and integration tests":
     "test_context_relations",
     "test_language_registry",
     "test_token_estimator",
+    "test_mission_model_tools",
   ]:
     if i mod shard.count == shard.index:
       qaExec "nim c -d:ssl --path:src -o:build/tests/" & testFile & " -r tests/" & testFile & ".nim"

@@ -28,6 +28,9 @@ const
   GoalsFact* = "_nimagent.goals"
   GoalBoardSchemaVersion* = 2
   DefaultMaxStrategyRevisions* = 8
+  RecordContradictionToolName* = "recordContradiction"
+  ReviseStrategyToolName* = "reviseStrategy"
+  SupplyGoalInformationToolName* = "supplyGoalInformation"
 
 type
   GoalOrigin* = enum
@@ -101,6 +104,7 @@ type
     maxStrategyRevisions*: int
     revisionsUsed*: int
     active*: bool                      ## Bound as session WorkingMemory.goal when true
+    enableModelMissionTools*: bool     ## Mission opt-in: model may call mission tools (D1)
 
   GoalVerifier* = proc(goal: GoalRecord, agent: Agent): GoalCheckOutcome {.closure.}
 
@@ -128,6 +132,7 @@ type
     verifier*: GoalVerifier
     maxStrategyRevisions*: int
     makeActive*: bool
+    enableModelMissionTools*: bool     ## Default false; never enables model tools alone
 
   GoalAdvanceOptions* = object
     procedure*: Procedure
@@ -146,7 +151,8 @@ proc defaultGoalStartOptions*(): GoalStartOptions =
   GoalStartOptions(
     origin: goUserExplicit,
     maxStrategyRevisions: DefaultMaxStrategyRevisions,
-    makeActive: true
+    makeActive: true,
+    enableModelMissionTools: false
   )
 
 proc emptyGoalBoard*(): GoalBoard =
@@ -237,7 +243,8 @@ proc goalToJson*(g: GoalRecord): JsonNode =
     "updatedAtMs": g.updatedAtMs,
     "maxStrategyRevisions": g.maxStrategyRevisions,
     "revisionsUsed": g.revisionsUsed,
-    "active": g.active
+    "active": g.active,
+    "enableModelMissionTools": g.enableModelMissionTools
   }
 
 proc parseGoalOrigin(s: string): GoalOrigin =
@@ -282,7 +289,8 @@ proc goalFromJson*(n: JsonNode): GoalRecord =
     updatedAtMs: n{"updatedAtMs"}.getBiggestInt(0),
     maxStrategyRevisions: n{"maxStrategyRevisions"}.getInt(DefaultMaxStrategyRevisions),
     revisionsUsed: n{"revisionsUsed"}.getInt(0),
-    active: n{"active"}.getBool(false)
+    active: n{"active"}.getBool(false),
+    enableModelMissionTools: n{"enableModelMissionTools"}.getBool(false)
   )
 
 proc boardToJson*(board: GoalBoard): JsonNode =
@@ -505,7 +513,8 @@ proc startGoal*(
     maxStrategyRevisions: (if options.maxStrategyRevisions > 0: options.maxStrategyRevisions
       else: DefaultMaxStrategyRevisions),
     revisionsUsed: 0,
-    active: options.makeActive
+    active: options.makeActive,
+    enableModelMissionTools: options.enableModelMissionTools
   )
   if options.origin == goSystemProposed:
     g.active = false
@@ -910,3 +919,156 @@ proc runTowardGoalSync*(
   while result.attainment == gaProgressObserved and
       result.goal.transitionReason == "verification_requires_revision":
     result = agent.advanceGoalSync(g.id, adv)
+
+proc installMissionModelTools*(agent: Agent) =
+  ## Opt-in: register model tools for host Goal ops. Never called by newAgent.
+  ## Each tool still requires `GoalRecord.enableModelMissionTools` (mission config).
+  if agent == nil or agent.session == nil:
+    raise newException(ValueError, "installMissionModelTools requires an agent session")
+  if agent.tools == nil:
+    raise newException(ValueError, "installMissionModelTools requires a tool registry")
+  for name in [RecordContradictionToolName, ReviseStrategyToolName, SupplyGoalInformationToolName]:
+    if agent.tools.hasTool(name):
+      raise newException(ValueError, "Mission model tool already registered: " & name)
+  let bound = agent
+  const missionWritePerms: ToolPermissions = {tpSafe, tpNoNetwork, tpWriteOnly}
+
+  proc authorizeMissionModelTool(args: JsonNode): string =
+    let goalId = args{"goalId"}.getStr("").strip()
+    if goalId.len == 0:
+      return ""
+    if bound.session == nil:
+      return "Mission model tools require an agent session"
+    let board = loadGoalBoard(bound.session)
+    if goalId notin board.goals:
+      return "Unknown goalId: " & goalId
+    if not board.goals[goalId].enableModelMissionTools:
+      return "Mission model tools are not enabled for this goal"
+    ""
+
+  let contradictionSchema = %*{
+    "type": "object",
+    "properties": {
+      "goalId": {"type": "string", "minLength": 1},
+      "hypothesisIdOrText": {"type": "string", "minLength": 1},
+      "observationSummary": {"type": "string", "minLength": 1},
+      "nextAction": {"type": "string"}
+    },
+    "required": ["goalId", "hypothesisIdOrText", "observationSummary"],
+    "additionalProperties": false
+  }
+  proc contradictionAction(args: JsonNode): Future[string] {.async.} =
+    let progress = bound.recordContradiction(
+      args["goalId"].getStr.strip(),
+      args["hypothesisIdOrText"].getStr.strip(),
+      args["observationSummary"].getStr.strip(),
+      nextAction = args{"nextAction"}.getStr("reassess")
+    )
+    return $ %*{
+      "goalId": progress.goalId,
+      "attainment": $progress.attainment,
+      "message": progress.message,
+      "requested": progress.goal.requested,
+      "nextAction": progress.goal.strategy.nextAction,
+      "revision": progress.goal.strategy.revision
+    }
+
+  let reviseSchema = %*{
+    "type": "object",
+    "properties": {
+      "goalId": {"type": "string", "minLength": 1},
+      "planSummary": {"type": "string", "minLength": 1},
+      "nextAction": {"type": "string", "minLength": 1},
+      "invalidateHypothesisIds": {"type": "array", "items": {"type": "string"}},
+      "newHypothesis": {"type": "string"}
+    },
+    "required": ["goalId", "planSummary", "nextAction"],
+    "additionalProperties": false
+  }
+  proc reviseAction(args: JsonNode): Future[string] {.async.} =
+    if bound.session == nil or bound.session.advancingGoal or bound.session.isSessionRunBusy:
+      raise newException(ValueError, "An idle goal session is required")
+    let goalId = args["goalId"].getStr.strip()
+    var board = loadGoalBoard(bound.session)
+    if goalId notin board.goals:
+      raise newException(ValueError, "Unknown goalId: " & goalId)
+    let g = board.goals[goalId]
+    let requestedBefore = g.requested
+    var invalidate: seq[string] = @[]
+    if args.hasKey("invalidateHypothesisIds") and args["invalidateHypothesisIds"].kind == JArray:
+      for x in args["invalidateHypothesisIds"]:
+        invalidate.add(x.getStr())
+    let ok = reviseStrategy(
+      g,
+      planSummary = args["planSummary"].getStr,
+      nextAction = args["nextAction"].getStr,
+      invalidateHypothesisIds = invalidate,
+      newHypothesis = args{"newHypothesis"}.getStr("")
+    )
+    if g.requested != requestedBefore:
+      raise newException(ValueError, "reviseStrategy must not alter requested")
+    board.goals[goalId] = g
+    saveGoalBoard(bound.session, board)
+    return $ %*{
+      "goalId": goalId,
+      "ok": ok,
+      "requested": g.requested,
+      "revision": g.strategy.revision,
+      "nextAction": g.strategy.nextAction,
+      "revisionsUsed": g.revisionsUsed
+    }
+
+  let supplySchema = %*{
+    "type": "object",
+    "properties": {
+      "goalId": {"type": "string", "minLength": 1},
+      "observation": {"type": "string", "minLength": 1}
+    },
+    "required": ["goalId", "observation"],
+    "additionalProperties": false
+  }
+  proc supplyAction(args: JsonNode): Future[string] {.async.} =
+    let g = bound.supplyGoalInformation(
+      args["goalId"].getStr.strip(),
+      args["observation"].getStr
+    )
+    return $ %*{
+      "goalId": g.id,
+      "phase": $g.phase,
+      "requested": g.requested,
+      "observationCount": g.observations.len
+    }
+
+  agent.tools.register(Tool(
+    name: RecordContradictionToolName,
+    owner: "mission",
+    description: "Invalidate a hypothesis and revise strategy after a contradiction. " &
+      "Does not change the immutable requested objective. Requires mission opt-in.",
+    schema: contradictionSchema,
+    securityLevel: secStandard,
+    permissions: missionWritePerms,
+    authorizeArgs: authorizeMissionModelTool,
+    action: contradictionAction
+  ))
+  agent.tools.register(Tool(
+    name: ReviseStrategyToolName,
+    owner: "mission",
+    description: "Revise the revisable strategy (plan, next action, hypotheses) only. " &
+      "Requested goals stay immutable. Requires mission opt-in.",
+    schema: reviseSchema,
+    securityLevel: secStandard,
+    permissions: missionWritePerms,
+    authorizeArgs: authorizeMissionModelTool,
+    action: reviseAction
+  ))
+  agent.tools.register(Tool(
+    name: SupplyGoalInformationToolName,
+    owner: "mission",
+    description: "Supply a bounded briefing observation for a goal awaiting information. " &
+      "Requires mission opt-in and gpAwaitingInfo.",
+    schema: supplySchema,
+    securityLevel: secStandard,
+    permissions: missionWritePerms,
+    authorizeArgs: authorizeMissionModelTool,
+    action: supplyAction
+  ))

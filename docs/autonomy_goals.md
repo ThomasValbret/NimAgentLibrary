@@ -33,6 +33,9 @@ après redémarrage. Sans backend durable : RAM uniquement, aucun fichier implic
 - `startGoal` / `advanceGoal` / `advanceGoalSync` / `runTowardGoalSync`
 - `cancelGoal` / `getGoal` / `listGoals`
 - `recordContradiction` / `reviseStrategy` / `markStaleProof`
+- `supplyGoalInformation` (hôte) ; outils modèle homonymes via
+  `installMissionModelTools` + `GoalStartOptions.enableModelMissionTools`
+  (opt-in mission, jamais par défaut)
 
 Une procédure optionnelle réutilise `runTask`. Un vérificateur métier optionnel
 peut attester `gaVerifiedSuccess` ; son absence ne produit jamais une fausse
@@ -58,8 +61,10 @@ d'appels. Après un effet potentiellement mutateur dont le contrôle échoue, le
 SDK suspend la reprise automatique. L'hôte peut alors contrôler le reçu métier
 et le journal. Utiliser une procédure pour une reprise automatique qui exige un
 contrôle d'effet précis. Une proposition système attend un mandat explicite
-créé par l'hôte. Le modèle ne reçoit aucun outil de modification du registre
-d'objectifs.
+créé par l'hôte. Les outils modèle de mission (`recordContradiction`,
+`reviseStrategy`, `supplyGoalInformation`) n'existent qu'après
+`installMissionModelTools` et seulement pour les objectifs démarrés avec
+`enableModelMissionTools = true`. L'hôte conserve les mêmes appels directs.
 
 Pour une reprise procédurale, fournir de nouveau la procédure et les callbacks
 applicatifs avec `GoalAdvanceOptions`. Le backend conserve les données, et le
