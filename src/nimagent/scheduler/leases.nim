@@ -19,6 +19,12 @@ type
     lease*: ScheduleLeaseInfo
     message*: string
 
+  LeaseReleaseResult* = object
+    ## Named release outcome. Foreign owner → rejected, on-disk lease untouched.
+    released*: bool
+    rejected*: bool
+    message*: string
+
 proc schedulerRoot*(store: FileStorageBackend): string =
   store.sessionDir / "scheduler"
 
@@ -29,9 +35,11 @@ proc leasePath*(store: FileStorageBackend, scheduleId: string): string =
   leasesDir(store) / (scheduleId & ".lease")
 
 proc requireSchedulerLeases*() =
+  ## Explicit refusal when `NimAgentCapSchedulerLeases` is absent (non-POSIX).
+  ## Never silently emulate leases on Windows or other hosts without O_EXCL.
   when not NimAgentCapSchedulerLeases:
     raise newException(ValueError,
-      "Durable scheduler leases require NimAgentCapSchedulerLeases (POSIX)")
+      "Durable scheduler leases unavailable: NimAgentCapSchedulerLeases requires POSIX (O_EXCL); no emulated lease on this platform")
 
 proc newSchedulerOwnerId*(prefix: string = ""): string =
   var rid = ""
@@ -184,14 +192,55 @@ proc heartbeatLease*(
   lease.expiresAtMs = nowMs + ttl
   writeLeaseAtomic(leasePath(store, scheduleId), lease, store.syncPolicy)
 
-proc releaseLease*(store: FileStorageBackend, scheduleId: string, ownerId: string) =
-  ## Best-effort release; only removes if we still own the file.
-  let path = leasePath(store, scheduleId)
-  if not fileExists(path):
-    return
-  try:
-    let current = readLeaseFile(path)
-    if current.ownerId.len == 0 or current.ownerId == ownerId:
-      removeFile(path)
-  except CatchableError:
-    discard
+proc releaseLease*(
+  store: FileStorageBackend,
+  scheduleId: string,
+  ownerId: string
+): LeaseReleaseResult =
+  ## Release only when the on-disk lease still belongs to `ownerId`.
+  ## Identity is checked on the open inode (same POSIX file mechanism as O_EXCL
+  ## acquisition), then the path is unlinked only if it still names that inode.
+  ## Foreign owner → rejected; lease file left intact. Cap absent → raise.
+  requireSchedulerLeases()
+  when NimAgentCapSchedulerLeases:
+    if ownerId.len == 0:
+      return LeaseReleaseResult(rejected: true, message: "empty_owner")
+    let path = leasePath(store, scheduleId)
+    let fd = posix.open(cstring(path), O_RDONLY)
+    if fd < 0:
+      return LeaseReleaseResult(message: "absent")
+    try:
+      var stFd: Stat
+      if posix.fstat(fd, stFd) != 0:
+        return LeaseReleaseResult(message: "stat_failed")
+      var buf = newString(8192)
+      let n = posix.read(fd, addr buf[0], buf.len)
+      var current = ScheduleLeaseInfo()
+      if n > 0:
+        buf.setLen(n)
+        let raw = buf.strip()
+        if raw.len > 0:
+          try:
+            current = leaseFromJson(parseJson(raw))
+          except CatchableError:
+            discard
+      if current.ownerId != ownerId:
+        return LeaseReleaseResult(
+          rejected: true,
+          message: "foreign_owner_" & current.ownerId
+        )
+      # Path must still refer to the inode we verified (closes replace/reclaim race).
+      var stPath: Stat
+      if posix.stat(cstring(path), stPath) != 0:
+        return LeaseReleaseResult(message: "absent")
+      if stFd.st_dev != stPath.st_dev or stFd.st_ino != stPath.st_ino:
+        return LeaseReleaseResult(rejected: true, message: "lease_replaced")
+      if posix.unlink(cstring(path)) != 0:
+        return LeaseReleaseResult(message: "unlink_failed")
+      return LeaseReleaseResult(released: true, message: "released")
+    finally:
+      discard posix.close(fd)
+  else:
+    # requireSchedulerLeases already raises when Cap is absent; keep a typed return
+    # so non-POSIX builds still type-check the procedure body.
+    return LeaseReleaseResult(message: "leases_unavailable")

@@ -373,7 +373,7 @@ proc runScheduled*(
       if not options.acknowledgeStaleLease:
         # Stale lease observed: do not advance until host acknowledges.
         if acq.acquired:
-          releaseLease(store, entry.id, ownerId)
+          discard releaseLease(store, entry.id, ownerId)
         suspendEntry(entry, "stale_lease", "reconcile_stale_lease", now)
         board.entries[entry.id] = entry
         saveScheduleBoard(agent.session, board)
@@ -478,7 +478,7 @@ proc runScheduled*(
       board.entries[entry.id] = entry
       saveScheduleBoard(agent.session, board)
     finally:
-      releaseLease(store, entry.id, ownerId)
+      discard releaseLease(store, entry.id, ownerId)
 
     pass.steps.add(step)
 

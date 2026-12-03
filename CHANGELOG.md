@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### Fixed
+
+- **Scheduler leases (T3):** `releaseLease` verifies owner identity on the open
+  inode before unlink (closes the read-then-delete TOCTOU); foreign owner →
+  named rejection, file untouched. Off-POSIX hosts keep compiling the module
+  but refuse mutating lease APIs when `NimAgentCapSchedulerLeases` is absent —
+  no silent Windows lease. Receipt `docs/qa/leases_toctou_posix.md`.
+
 ## [0.4.0] - 2026-12-01
 
 **Reference commit:** `4088a2566703119edcef134e4a6d2a960e9427cd` (merge #72 L6 finalisation)
