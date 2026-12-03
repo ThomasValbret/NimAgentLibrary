@@ -125,15 +125,16 @@ From `docs/qa/estimator_calibration.md` / D3 campaign:
 | E4 fixture coverage | E4 recalibrated compaction/admission only; gel found two more v1 absolute thresholds (`test_context_selection_api`, `test_context_relations`) and fixed them |
 | Discovery same-second listing | Not named in consigne; product bug exposed by full suite; fixed in gel |
 | Nimble registry publish | Still not done (owner); T1+gel prepare metadata only |
-| Reference SHA in install docs | Exact merge SHA filled after merge + tag (below) |
+| Reference SHA in install docs | F1: `305f8032c036f052deece66f1fc169297e51905d` in CHANGELOG + this table |
 
 ## Reference commit / tag
 
 | Field | Value |
 |---|---|
-| Merge commit on `main` | *(filled after merge)* |
-| Annotated tag | `v0.5.0` → merge commit |
-| Tag push | after required checks green on merge |
+| Merge commit on `main` | `305f8032c036f052deece66f1fc169297e51905d` (merge #90 gel 0.5.0) |
+| Annotated tag | `v0.5.0` → `305f8032c036f052deece66f1fc169297e51905d` |
+| Tag object | `105699aca722e5aac384ae95bc5f18c4aa8e2d2f` (annotated) |
+| Tag push | done after required checks green on merge |
 
 ## Limits
 

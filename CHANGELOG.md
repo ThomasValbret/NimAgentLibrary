@@ -2,10 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] / Non publié
+
+### Fixed
+
+- **PR #91 (post-tag `v0.5.0`):** `src/nimagent/version.nim` — resolve
+  `nimagent.nimble` for Nimble pkgs2 installs (manifest one directory up from
+  the installed `nimagent/` package layout) while keeping checkout
+  `--path:src` and `NimblePkgVersion` injection. Landed on `main` after the
+  annotated tag; the tagged tree still has the pre-fix layout. Merge
+  `db77025f9e89ab9a614d318e3d1749315a1e17d7`.
+
 ## [0.5.0] - 2026-12-03
 
-**Reference commit:** *(merge of gel PR #90 on `main`; exact SHA and tag
-`v0.5.0` recorded in `docs/qa/release_0.5.0.md` after merge)*  
+**Reference commit:** `305f8032c036f052deece66f1fc169297e51905d` (merge #90 gel 0.5.0; annotated tag `v0.5.0`)  
 **Toolchain:** Nim `2.4.0`
 
 Gel after lots C1→T1 on `main` (language registry, token estimator, repo
