@@ -8,6 +8,8 @@
 ## - Tracks summarizer `TokenUsage`.
 ## - Stores `SummaryRecord` separately with `coveredMessageIds` and `coveredTurnIds`.
 ## - Safely degrades to deterministic window fallback if summarization fails.
+## - Code-oriented (E3): keep paths/signatures/citations; summarize prose; never paraphrase
+##   code so that references are lost. Trigger/target costs use C2 `TokenEstimator`.
 
 import std/[strutils, sets, options]
 import ../utils/async_compat
@@ -134,6 +136,183 @@ proc deduplicateRepeatedLines(text: string): string =
   if repeatCount > 0:
     outLines.add("  ...[repeated " & $repeatCount & " more times]...")
   return outLines.join("\n")
+
+# ── Code-oriented compaction anchors (E3) ───────────────────────────────────
+
+const
+  CodePathExtensions = [
+    ".nim", ".nims", ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs",
+    ".go", ".rs", ".c", ".h", ".cpp", ".hpp", ".cc", ".java", ".kt",
+    ".md", ".json", ".toml", ".yml", ".yaml", ".cfg", ".nimble"
+  ]
+  SignaturePrefixes = [
+    "proc ", "func ", "method ", "template ", "macro ", "iterator ",
+    "converter ", "async def ", "def ", "class ", "interface ", "type ",
+    "struct ", "enum ", "trait ", "impl ", "fn ", "export function ",
+    "export const ", "export class ", "export type ", "export interface ",
+    "function ", "const "
+  ]
+
+proc addUniqueAnchor(dest: var seq[string], seen: var HashSet[string], value: string) =
+  let v = value.strip()
+  if v.len < 2 or v.len > 240:
+    return
+  if v in seen:
+    return
+  seen.incl(v)
+  dest.add(v)
+
+proc stripPathPunctuation(tok: string): string =
+  result = tok.strip(chars = {'\'', '"', '`', ',', ';', ':', '[', ']', '{', '}', '(', ')', '<', '>'})
+  if result.startsWith("a/") or result.startsWith("b/"):
+    result = result[2 .. ^1]
+  # Sentence-final "path/file.nim." → drop trailing dots that are not the extension.
+  while result.endsWith("."):
+    let without = result[0 ..< result.len - 1]
+    var stillExt = false
+    for ext in CodePathExtensions:
+      if without.endsWith(ext):
+        stillExt = true
+        break
+    if stillExt:
+      result = without
+    else:
+      break
+
+proc looksLikeCodePath(tok: string): bool =
+  let t = stripPathPunctuation(tok)
+  if t.len < 3 or t.contains(' ') or t.contains('\n'):
+    return false
+  if t.startsWith("http://") or t.startsWith("https://"):
+    return false
+  for ext in CodePathExtensions:
+    if t.endsWith(ext):
+      return true
+  false
+
+proc isSignatureLine(line: string): bool =
+  let s = line.strip()
+  if s.len == 0:
+    return false
+  for p in SignaturePrefixes:
+    if s.startsWith(p):
+      return true
+  false
+
+proc signatureAnchor(line: string): string =
+  ## Keep a short signature form: stop before body `{` / `=` / `:` where helpful.
+  var s = line.strip()
+  let brace = s.find('{')
+  if brace > 0:
+    s = s[0 ..< brace].strip()
+  let eq = s.find(" = ")
+  if eq > 8 and not s.startsWith("const ") and not s.startsWith("export const "):
+    s = s[0 ..< eq].strip()
+  if s.len > 160:
+    s = s[0 ..< 160]
+  s
+
+proc extractCodeCompactionAnchors*(text: string): seq[string] =
+  ## Deterministic anchors: paths, signatures, backtick citations, artifact refs.
+  ## Used so compaction never loses code references when prose is summarized.
+  var seen = initHashSet[string]()
+  result = @[]
+  if text.len == 0:
+    return
+
+  for rawTok in text.splitWhitespace():
+    let tok = stripPathPunctuation(rawTok)
+    if looksLikeCodePath(tok):
+      addUniqueAnchor(result, seen, tok)
+    elif tok.startsWith("artifactRef=") or tok.startsWith("artifactId="):
+      addUniqueAnchor(result, seen, tok)
+
+  for rawLine in text.splitLines():
+    let line = rawLine.strip(leading = false, trailing = true, chars = {'\r'})
+    if isSignatureLine(line):
+      addUniqueAnchor(result, seen, signatureAnchor(line))
+
+  var i = 0
+  while i < text.len:
+    if text[i] == '`':
+      var j = i + 1
+      while j < text.len and text[j] != '`' and text[j] notin {'\n', '\r'}:
+        inc j
+      if j < text.len and text[j] == '`' and j > i + 1:
+        addUniqueAnchor(result, seen, text[(i + 1) ..< j])
+        i = j + 1
+        continue
+    inc i
+
+proc skeletonizeCodeForCompaction*(text: string): string =
+  ## Replace fenced code bodies with signature-like lines so the summarizer is not
+  ## invited to paraphrase full code. Prose and non-fenced lines stay intact.
+  if text.len == 0:
+    return ""
+  var outLines: seq[string] = @[]
+  var inFence = false
+  var fenceLang = ""
+  var keptSig = false
+  for rawLine in text.splitLines():
+    let line = rawLine.strip(leading = false, trailing = true, chars = {'\r'})
+    let stripped = line.strip()
+    if stripped.startsWith("```"):
+      if not inFence:
+        inFence = true
+        fenceLang = stripped[3 .. ^1].strip()
+        keptSig = false
+        outLines.add(if fenceLang.len > 0: "```" & fenceLang else: "```")
+      else:
+        if not keptSig:
+          outLines.add("# [code body omitted; references retained separately]")
+        outLines.add("```")
+        inFence = false
+        fenceLang = ""
+      continue
+    if inFence:
+      if isSignatureLine(line) and not keptSig:
+        outLines.add(signatureAnchor(line))
+        keptSig = true
+      continue
+    outLines.add(line)
+  if inFence:
+    if not keptSig:
+      outLines.add("# [code body omitted; references retained separately]")
+    outLines.add("```")
+  outLines.join("\n")
+
+proc ensurePreservedReferences*(summary: string, anchors: openArray[string]): string =
+  ## Append any missing anchors so recorded summaries never drop code references.
+  let base = summary.strip()
+  var missing: seq[string] = @[]
+  var seenMissing = initHashSet[string]()
+  for a in anchors:
+    let v = a.strip()
+    if v.len == 0:
+      continue
+    if base.contains(v):
+      continue
+    if v in seenMissing:
+      continue
+    seenMissing.incl(v)
+    missing.add(v)
+  if missing.len == 0:
+    return base
+  result = base
+  if result.len > 0:
+    result.add("\n\n")
+  result.add("[Preserved references]")
+  for m in missing:
+    result.add("\n- ")
+    result.add(m)
+
+const CodeOrientedSummarizerPrompt* =
+  "Summarize the conversation history below concisely into structured sections: " &
+  "Objective, Constraints, Decisions, Key Outcomes, Open Questions. " &
+  "Summarize prose only. Keep identifiers, file paths, function/type signatures, " &
+  "backtick citations, artifactIds, and explicit denials verbatim. " &
+  "Never paraphrase code so that those references are lost: omit code bodies or keep " &
+  "only cited signatures/paths — do not rewrite their names."
 
 type
   BoundedSummaryInput* = object
@@ -302,13 +481,13 @@ proc maybeCompactSession*(
       error: "Compaction input bound omitted all candidate turns; coverage unchanged"
     )
 
+  # E3: extract anchors from full bounded text, skeletonize fences for the model input.
+  # Thresholds above already use estimateTurnTokens → TokenEstimator (C2), not raw len/4.
+  let anchors = extractCodeCompactionAnchors(bounded.text)
+  let summarizerInput = skeletonizeCodeForCompaction(bounded.text)
   let summaryMessages = @[
-    systemMsg(
-      "Summarize the conversation history below concisely into structured sections: " &
-      "Objective, Constraints, Decisions, Key Outcomes, Open Questions. " &
-      "Preserve exact identifiers, file paths, artifactIds, and explicit denials verbatim."
-    ),
-    userMsg(bounded.text)
+    systemMsg(CodeOrientedSummarizerPrompt),
+    userMsg(summarizerInput)
   ]
 
   var compactOpts = if beforeSend != nil: snapshotGenerationOptions(requestOptions)
@@ -325,8 +504,8 @@ proc maybeCompactSession*(
       forceJson = false,
       requestOptions = compactOpts
     )
-    let summaryText = resp.content.strip()
-    if summaryText.len == 0:
+    let rawSummary = resp.content.strip()
+    if rawSummary.len == 0:
       outcome = CompactionOutcome(
         triggered: true,
         succeeded: false,
@@ -336,6 +515,7 @@ proc maybeCompactSession*(
         error: "Summarizer returned empty content"
       )
     else:
+      let summaryText = ensurePreservedReferences(rawSummary, anchors)
       let rec = session.recordSummary(
         content = summaryText,
         coveredMessageIds = bounded.coveredMessageIds,
