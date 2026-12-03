@@ -4,6 +4,7 @@
 **Base at start:** `main` @ `e9d771d84d1a2d30b45ddbcaf77a89c9feb5294a` (merge #92 / F1)  
 **Audit tip (consigne):** `db77025f` — main advanced by F1; F2 starts from F1 merge tip  
 **Branch:** `cursor/f2-empty-excerpt-guard-7fce`  
+**PR:** #93  
 **Package version:** unchanged (`0.5.0`)  
 **Toolchain:** Nim `2.4.0`
 
@@ -41,11 +42,20 @@ F3+ out of scope.
 
 ## Delivered
 
-_(filled after implementation)_
+| Change | Detail |
+|---|---|
+| `verifyCorpusCitation` | After strip, empty excerpt → `(false, "excerpt_empty", …)`; non-empty still case-insensitive; missing → `excerpt_missing` |
+| Docstring | Documents required non-empty excerpt and `excerpt_empty` / `excerpt_missing` |
+| `docs/context_selection.md` | States empty/whitespace fails with `excerpt_empty` |
+| Callers | `example_corpus_inquiry.nim` presence guard unchanged; `deep/verifier.nim` already surfaces `check.code` (no edit); test suite extended |
+| Test | `tests/test_corpus_evidence.nim`: one new case — empty/`whitespace` → `excerpt_empty`, present → ok, absent → `excerpt_missing` |
 
 ## Verification
 
-_(filled after implementation)_
+| Check | Result |
+|---|---|
+| Compile + run `tests/test_corpus_evidence.nim` (Nim 2.4.0) | Both suite cases OK |
+| Required CI on PR #93 | _(filled after green)_ |
 
 ## Decisions
 

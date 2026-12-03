@@ -290,8 +290,10 @@ proc decisionSourceSnapshotsFromJson*(
 proc verifyCorpusCitation*(corpusDir: string, proof: EvidenceDependency, supportingExcerpt: string,
                            allowedScopes: openArray[string],
                            forbiddenDataSubjects: openArray[string] = []): tuple[ok: bool, code, reason: string] =
-  ## Check the declared dependency against the current file. Optional excerpts use the
-  ## corpus reader's newline normalization and the historical case-insensitive comparison.
+  ## Check the declared dependency against the current file. A non-empty supporting
+  ## excerpt is required; empty or whitespace-only input fails with `excerpt_empty`.
+  ## Present excerpts use the corpus reader's newline normalization and the historical
+  ## case-insensitive comparison (`excerpt_missing` when not found).
   let doc = readAuthorizedCorpusFile(corpusDir, proof.sourceUri)
   if not doc.ok:
     return (false, doc.code, doc.reason)
@@ -305,6 +307,8 @@ proc verifyCorpusCitation*(corpusDir: string, proof: EvidenceDependency, support
   if proof.fragmentId != "doc:" & doc.normalizedUri:
     return (false, "fragment_mismatch", "Unexpected fragmentId '" & proof.fragmentId & "'.")
   let excerpt = supportingExcerpt.strip()
-  if excerpt.len > 0 and excerpt.toLowerAscii() notin doc.content.toLowerAscii():
+  if excerpt.len == 0:
+    return (false, "excerpt_empty", "Supporting excerpt is empty; citation cannot be verified.")
+  if excerpt.toLowerAscii() notin doc.content.toLowerAscii():
     return (false, "excerpt_missing", "Cited excerpt was NOT found in live document '" & doc.normalizedUri & "'.")
   (true, "ok", "")
