@@ -91,7 +91,7 @@ type
     compactEvery*: int = 10 ## Legacy hint; compaction is now budget-driven before inference
     systemPrompt*: string = "You are a helpful AI assistant."
     model*: string
-    heartbeatMs*: int               ## Background check interval in ms (0 = disabled)
+    heartbeatMs*: int               ## Background check interval in ms (0 = disables automatic background checking; not a silent busy loop)
     autoSaveMemory*: bool
     autoSavePath*: string = "agent_memory.json"
     parallelToolCalls*: bool        ## Execute multiple toolCalls in a single turn concurrently

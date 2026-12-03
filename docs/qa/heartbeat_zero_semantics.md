@@ -4,7 +4,7 @@
 **Base at start:** `main` @ `d1f9f4fa5847a4694a26d54880e6a4f91ff1f737` (merge #93 / F2)  
 **Audit tip (consigne):** `db77025f` — main advanced by F1 then F2; F3 starts from F2 merge tip  
 **Branch:** `cursor/f3-heartbeat-zero-semantics-a7ae`  
-**PR:** _(filled after open)_  
+**PR:** #94  
 **Package version:** unchanged (`0.5.0`)  
 **Toolchain:** Nim `2.4.0`
 
@@ -46,8 +46,17 @@ test. F4+ out of scope.
 
 ## Delivered
 
-_(filled after implementation)_
+| Change | Detail |
+|---|---|
+| `core/config.nim` comment | `0` disables automatic background checking; not a silent busy loop |
+| `runHeartbeat` | When `delayMs == 0` and `maxTicks <= 0`, raises `ValueError` before entering the loop; bounded zero-delay and positive delay unchanged |
+| Docstring / `applyRuntimeConfig` | Document the bound requirement; “disable automatic background checking” wording |
+| Runtime docs | New daemon-heartbeat section in `docs/runtime_composition.md` and `.fr.md` |
+| Test | `tests/test_core_and_cli.nim`: one case — refuse unbounded zero; allow bound at zero; positive bounded progress |
 
 ## Verification
 
-_(filled after local proof and CI)_
+| Check | Result |
+|---|---|
+| Compile + run `tests/test_core_and_cli.nim` (Nim 2.4.0) | Suite OK — including new zero-delay / positive-delay case |
+| Required CI on PR #94 | _(filled after green)_ |

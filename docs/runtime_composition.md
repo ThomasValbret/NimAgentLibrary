@@ -70,6 +70,16 @@ Transport EOF ≠ end of turn. Direct and ReAct (and therefore PlanAndExecute in
 
 `schemaForType[Option[enum]]` produces a union `type` including `null` **and** adds `null` to `enum`. `enum` validation is again strict: an explicit schema `type=["string","null"], enum=["safe"]` refuses `null`.
 
+## Daemon heartbeat (`runHeartbeat`)
+
+`AgentConfig.heartbeatMs` is the interval between daemon ticks in milliseconds.
+
+- `0` disables **automatic** background checking. It is not a silent busy loop.
+- An explicit `runHeartbeat` call with `heartbeatMs == 0` requires `maxTicks > 0`
+  (bounded wait-free passes). Unbounded zero-delay entry raises `ValueError`.
+- With a positive interval, ticks sleep `heartbeatMs` between passes; pass a
+  positive `maxTicks` (or call `stopRuntime` from the tick) to bound the run.
+
 ## Timeouts
 
 On the **standard** HTTP backend:
