@@ -133,6 +133,7 @@ task test, "Run all unit and integration tests":
     "test_d3_offline_qualification",
     "test_schedule_projection",
     "test_cache_aware_prompt_layout",
+    "test_scheduler_cost_envelope",
   ]:
     if i mod shard.count == shard.index:
       qaExec "nim c -d:ssl --path:src -o:build/tests/" & testFile & " -r tests/" & testFile & ".nim"

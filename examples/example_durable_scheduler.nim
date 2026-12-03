@@ -50,6 +50,8 @@ proc start(root: string) =
   defOpts.intervalMs = 1_000
   defOpts.nextDueAtMs = 1
   defOpts.maxAdvances = 2
+  defOpts.costPerExecution = 1
+  defOpts.costCeiling = 10
   let entry = agent.defineSchedule(goal.id, defOpts)
   # Interrupt: suspend before the first wake.
   var board = loadScheduleBoard(agent.session)
@@ -81,6 +83,8 @@ proc deadline(root: string) =
   var defOpts = defaultScheduleDefineOptions()
   defOpts.nextDueAtMs = 1
   defOpts.deadlineMs = 1
+  defOpts.costPerExecution = 1
+  defOpts.costCeiling = 10
   let entry = agent.defineSchedule(goal.id, defOpts)
   let pass = agent.runScheduledSync(defaultRunConfig())
   doAssert pass.steps.len == 1

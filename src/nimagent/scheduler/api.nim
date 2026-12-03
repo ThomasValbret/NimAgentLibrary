@@ -105,6 +105,12 @@ proc defineSchedule*(
   if g.origin == goSystemProposed and not options.hostMandate:
     raise newException(ValueError,
       "defineSchedule refuses goSystemProposed without host mandate")
+  if options.costCeiling <= 0:
+    raise newException(ValueError,
+      "defineSchedule refuses a mission without a defined costCeiling (> 0)")
+  if options.costPerExecution < 0:
+    raise newException(ValueError,
+      "defineSchedule refuses a negative costPerExecution")
 
   var board = loadScheduleBoard(agent.session)
   for _, existing in board.entries.pairs:
@@ -124,7 +130,10 @@ proc defineSchedule*(
     advancesUsed: 0,
     envelope: ScheduleEnvelope(
       maxInferences: options.maxInferences,
-      maxProviderPosts: options.maxProviderPosts
+      maxProviderPosts: options.maxProviderPosts,
+      costPerExecution: options.costPerExecution,
+      costCeiling: options.costCeiling,
+      costUsed: 0
     ),
     state: seActive,
     suspensionReason: "",
@@ -208,6 +217,12 @@ proc envelopeExhausted(e: ScheduleEntry): bool =
   (e.envelope.maxInferences > 0 and e.envelope.inferencesUsed >= e.envelope.maxInferences) or
     (e.envelope.maxProviderPosts > 0 and e.envelope.providerPostsUsed >= e.envelope.maxProviderPosts)
 
+proc costCeilingMissing(e: ScheduleEntry): bool =
+  e.envelope.costCeiling <= 0
+
+proc costCeilingExceeded(e: ScheduleEntry): bool =
+  e.envelope.costCeiling > 0 and e.envelope.costUsed >= e.envelope.costCeiling
+
 proc inferenceReserved(agent: Agent): int =
   if agent.session != nil and agent.session.providerSends != nil:
     agent.session.providerSends.reservedCount()
@@ -288,7 +303,25 @@ proc runScheduled*(
       pass.steps.add(step)
       continue
 
-    # Mission envelope
+    # Cost envelope (E2): ceiling required; exceed → clean terminal stop
+    if costCeilingMissing(entry):
+      finishEntry(entry, "cost_ceiling_required", now)
+      board.entries[entry.id] = entry
+      saveScheduleBoard(agent.session, board)
+      step.outcome = ssoDone
+      step.message = "cost_ceiling_required"
+      pass.steps.add(step)
+      continue
+    if costCeilingExceeded(entry):
+      finishEntry(entry, "cost_ceiling_exceeded", now)
+      board.entries[entry.id] = entry
+      saveScheduleBoard(agent.session, board)
+      step.outcome = ssoDone
+      step.message = "cost_ceiling_exceeded"
+      pass.steps.add(step)
+      continue
+
+    # Mission envelope (inferences / posts)
     if envelopeExhausted(entry):
       suspendEntry(entry, "budget_exhausted", "budget_exhausted", now)
       board.entries[entry.id] = entry
@@ -383,6 +416,7 @@ proc runScheduled*(
       let deltaPosts = max(0, afterPosts - beforePosts)
       entry.envelope.inferencesUsed += (if deltaInf > 0: deltaInf else: 1)
       entry.envelope.providerPostsUsed += deltaPosts
+      entry.envelope.costUsed += max(0, entry.envelope.costPerExecution)
       inc entry.advancesUsed
       entry.updatedAtMs = scheduleNowMs(options.clock)
       entry.nextDueAtMs = entry.updatedAtMs + entry.intervalMs
@@ -416,7 +450,11 @@ proc runScheduled*(
       else:
         discard
 
-      if entry.state == seActive and envelopeExhausted(entry):
+      if entry.state == seActive and costCeilingExceeded(entry):
+        finishEntry(entry, "cost_ceiling_exceeded", entry.updatedAtMs)
+        step.outcome = ssoDone
+        step.message = "cost_ceiling_exceeded"
+      elif entry.state == seActive and envelopeExhausted(entry):
         suspendEntry(entry, "budget_exhausted", "budget_exhausted", entry.updatedAtMs)
         step.outcome = ssoSuspended
         step.message = "budget_exhausted"

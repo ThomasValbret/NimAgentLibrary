@@ -13,7 +13,9 @@ let goal = agent.startGoal("Persister un reçu")
 let entry = agent.defineSchedule(goal.id, ScheduleDefineOptions(
   intervalMs: 60_000,
   nextDueAtMs: nowMs,
-  maxAdvances: 3
+  maxAdvances: 3,
+  costPerExecution: 1,
+  costCeiling: 10
 ))
 let pass = agent.runScheduledSync(ScheduleRunConfig(
   advance: ScheduleAdvanceBundle(procedure: myProcedure)
@@ -42,6 +44,13 @@ gagne l’`O_EXCL`.
 `maxInferences` / `maxProviderPosts` bornent la mission **par-dessus** les
 plafonds de session. Épuisement → `seSuspended` / `budget_exhausted` jusqu’à
 relance hôte.
+
+`costPerExecution` / `costCeiling` (E2) ajoutent une enveloppe de coût abstraite
+par mission. Le plafond est **obligatoire** (`defineSchedule` refuse
+`costCeiling <= 0`). Chaque avance réussie ajoute `costPerExecution` à
+`costUsed`. Dépassement → `seDone` / `cost_ceiling_exceeded` (arrêt propre,
+consigné dans `_nimagent.schedules`, pas de relance silencieuse). Distinct de
+`budget_exhausted`.
 
 ## Projection lisible (D4)
 

@@ -61,6 +61,12 @@ proc cfg(): AgentConfig =
   result.enableTracing = false
   result.maxSteps = 8
 
+proc testDefineOpts(): ScheduleDefineOptions =
+  ## Generous cost ceiling so L5 vectors stay under the E2 required envelope.
+  result = defaultScheduleDefineOptions()
+  result.costPerExecution = 1
+  result.costCeiling = 1000
+
 proc openAgent(root, sessionId: string): tuple[store: FileStorageBackend, agent: Agent] =
   let store = newFileStorageBackend(root / "store", sessionId, syncPolicy = sspFsync)
   let agent = newAgent(offline = true, tools = [makeWriteTool(root)], storage = store, config = cfg())
@@ -99,7 +105,7 @@ suite "Durable scheduler L5":
       let (store, agent) = openAgent(root, "sess_lease")
       defer: store.close()
       let goal = agent.startGoal("Persist a single receipt")
-      var defOpts = defaultScheduleDefineOptions()
+      var defOpts = testDefineOpts()
       defOpts.intervalMs = 60_000
       defOpts.nextDueAtMs = clock.ms
       defOpts.clock = clockProc(clock)
@@ -157,7 +163,7 @@ suite "Durable scheduler L5":
       check prior.attainment == gaVerifiedSuccess
       check countEffects(root) == 1
 
-      var defOpts = defaultScheduleDefineOptions()
+      var defOpts = testDefineOpts()
       defOpts.intervalMs = 1_000
       defOpts.nextDueAtMs = clock.ms
       defOpts.clock = clockProc(clock)
@@ -203,7 +209,7 @@ suite "Durable scheduler L5":
       let (store, agent) = openAgent(root, "sess_deadline")
       defer: store.close()
       let goal = agent.startGoal("Persist a single receipt")
-      var defOpts = defaultScheduleDefineOptions()
+      var defOpts = testDefineOpts()
       defOpts.intervalMs = 1_000
       defOpts.nextDueAtMs = clock.ms
       defOpts.deadlineMs = clock.ms  # already due and past/at deadline
@@ -235,7 +241,7 @@ suite "Durable scheduler L5":
       let (store, agent) = openAgent(root, "sess_budget")
       defer: store.close()
       let goal = agent.startGoal("Persist a single receipt")
-      var defOpts = defaultScheduleDefineOptions()
+      var defOpts = testDefineOpts()
       defOpts.intervalMs = 1_000
       defOpts.nextDueAtMs = clock.ms
       defOpts.maxInferences = 1
@@ -310,7 +316,7 @@ suite "Durable scheduler L5":
         defer: store.close()
         let goal = agent.startGoal("Persist a single receipt")
         goalId = goal.id
-        var defOpts = defaultScheduleDefineOptions()
+        var defOpts = testDefineOpts()
         defOpts.intervalMs = 1_000
         defOpts.nextDueAtMs = clock.ms + 10_000  # not yet due
         defOpts.clock = clockProc(clock)
@@ -351,7 +357,7 @@ suite "Durable scheduler L5":
       var startOpts = defaultGoalStartOptions()
       startOpts.origin = goSystemProposed
       let goal = agent.startGoal("Maybe do something", startOpts)
-      var defOpts = defaultScheduleDefineOptions()
+      var defOpts = testDefineOpts()
       defOpts.hostMandate = false
       expect ValueError:
         discard agent.defineSchedule(goal.id, defOpts)
@@ -369,7 +375,7 @@ suite "Durable scheduler L5":
       let (store, agent) = openAgent(root, "sess_perms")
       defer: store.close()
       let goal = agent.startGoal("Persist a single receipt")
-      var defOpts = defaultScheduleDefineOptions()
+      var defOpts = testDefineOpts()
       defOpts.nextDueAtMs = clock.ms
       defOpts.clock = clockProc(clock)
       let entry = agent.defineSchedule(goal.id, defOpts)
@@ -399,7 +405,7 @@ suite "Durable scheduler L5":
         scripts: @[assistantMsg("All done without proof.")])
       let agent = newAgent(provider, storage = store, config = cfg())
       let goal = agent.startGoal("Ship without verification")
-      var defOpts = defaultScheduleDefineOptions()
+      var defOpts = testDefineOpts()
       defOpts.nextDueAtMs = clock.ms
       defOpts.clock = clockProc(clock)
       defOpts.maxAdvances = 1
