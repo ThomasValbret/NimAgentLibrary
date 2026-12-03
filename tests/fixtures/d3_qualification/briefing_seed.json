@@ -1,0 +1,10 @@
+{
+  "requested": "Confirm MARKER=d3-ok in the example repo target",
+  "successCriteria": "verifier sees MARKER=d3-ok via inspectRepo proof",
+  "constraints": [
+    "offline only",
+    "no paid LLM",
+    "D1 mission tools opt-in",
+    "C2 TokenEstimator bounds briefing"
+  ]
+}

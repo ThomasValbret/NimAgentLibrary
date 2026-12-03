@@ -562,18 +562,29 @@ proc cancelGoal*(agent: Agent, goalId: string, reason: string = "cancelled_by_ho
     goal: g
   )
 
+proc missionModelMayMutateGoal*(session: Session, goalId: string): bool =
+  ## Model mission tools may mutate while their owning goal advance is in flight.
+  ## Host-side Goal APIs still require a fully idle session.
+  if session == nil or goalId.strip.len == 0:
+    return false
+  if not session.advancingGoal and not session.isSessionRunBusy:
+    return true
+  session.advancingGoal and session.advancingGoalId == goalId
+
 proc recordContradiction*(
   agent: Agent,
   goalId: string,
   hypothesisIdOrText: string,
   observationSummary: string,
-  nextAction: string = "reassess"
+  nextAction: string = "reassess",
+  fromMissionModelTool: bool = false
 ): GoalProgress =
   ## Invalidates a hypothesis and revises strategy; requested objective unchanged.
   if agent == nil or agent.session == nil:
     raise newException(ValueError, "recordContradiction requires an agent session")
   if agent.session.advancingGoal or agent.session.isSessionRunBusy:
-    raise newException(ValueError, "Session is busy")
+    if not (fromMissionModelTool and missionModelMayMutateGoal(agent.session, goalId)):
+      raise newException(ValueError, "Session is busy")
   var board = loadGoalBoard(agent.session)
   if not board.goals.hasKey(goalId):
     raise newException(ValueError, "Unknown goalId: " & goalId)
@@ -596,11 +607,17 @@ proc recordContradiction*(
   GoalProgress(goalId: goalId, attainment: gaProgressObserved,
     message: "Strategy revised after contradiction", goal: g)
 
-proc supplyGoalInformation*(agent: Agent, goalId, observation: string): GoalRecord =
+proc supplyGoalInformation*(
+  agent: Agent,
+  goalId, observation: string,
+  fromMissionModelTool: bool = false
+): GoalRecord =
   ## Host supplies the missing fact. The next advance can use it as context.
-  if agent == nil or agent.session == nil or agent.session.advancingGoal or
-      agent.session.isSessionRunBusy:
+  if agent == nil or agent.session == nil:
     raise newException(ValueError, "An idle goal session is required")
+  if agent.session.advancingGoal or agent.session.isSessionRunBusy:
+    if not (fromMissionModelTool and missionModelMayMutateGoal(agent.session, goalId)):
+      raise newException(ValueError, "An idle goal session is required")
   var board = loadGoalBoard(agent.session)
   if goalId notin board.goals or observation.strip.len == 0:
     raise newException(ValueError, "A known goal and a non-empty observation are required")
@@ -776,6 +793,11 @@ proc advanceGoal*(
     return GoalProgress(goalId: g.id, attainment: gaSuspended, goal: g, message: g.resumeCondition)
   let eventStart = if agent.journal != nil: agent.journal.events.len else: 0
   let run = await agent.runResult(prompt)
+  # D1 mission model tools may have mutated `_nimagent.goals` during the run.
+  # Reload before post-run observation / verification so we do not clobber them.
+  board = loadGoalBoard(agent.session)
+  if goalId in board.goals:
+    g = board.goals[goalId]
   var effectNeedsReview = false
   var reviewableActions: seq[string]
   var unreviewableEffect = false
@@ -962,7 +984,8 @@ proc installMissionModelTools*(agent: Agent) =
       args["goalId"].getStr.strip(),
       args["hypothesisIdOrText"].getStr.strip(),
       args["observationSummary"].getStr.strip(),
-      nextAction = args{"nextAction"}.getStr("reassess")
+      nextAction = args{"nextAction"}.getStr("reassess"),
+      fromMissionModelTool = true
     )
     return $ %*{
       "goalId": progress.goalId,
@@ -986,9 +1009,9 @@ proc installMissionModelTools*(agent: Agent) =
     "additionalProperties": false
   }
   proc reviseAction(args: JsonNode): Future[string] {.async.} =
-    if bound.session == nil or bound.session.advancingGoal or bound.session.isSessionRunBusy:
-      raise newException(ValueError, "An idle goal session is required")
     let goalId = args["goalId"].getStr.strip()
+    if bound.session == nil or not missionModelMayMutateGoal(bound.session, goalId):
+      raise newException(ValueError, "An idle goal session is required")
     var board = loadGoalBoard(bound.session)
     if goalId notin board.goals:
       raise newException(ValueError, "Unknown goalId: " & goalId)
@@ -1030,7 +1053,8 @@ proc installMissionModelTools*(agent: Agent) =
   proc supplyAction(args: JsonNode): Future[string] {.async.} =
     let g = bound.supplyGoalInformation(
       args["goalId"].getStr.strip(),
-      args["observation"].getStr
+      args["observation"].getStr,
+      fromMissionModelTool = true
     )
     return $ %*{
       "goalId": g.id,
