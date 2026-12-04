@@ -68,7 +68,12 @@ echo a.runSync("What is the architecture of this project?").text
 ```
 
 The workspace module grants explicit read-only scope and assembles discovery,
-lexical retrieval and a bounded architecture contribution. It does not grant
+lexical retrieval and a bounded architecture contribution. It performs a
+bounded incremental preparation before public searches and architecture
+contributions (including within a run). An unfinished pass remains partial;
+stale references are rejected by live revision checks. No filesystem watcher
+or unbounded scan is implied. Reopening/reconstructing the module prepares
+from the actual authorized filesystem, not the old architecture report. It does not grant
 writes, shell, embeddings or implicit AGENTS.md ingestion. The optional admit
 callback excludes sensitive subtrees. Use the same config with
 `newOfflineAssistant(config = config)` or `buildAgent(..., AgentOptions(...))`

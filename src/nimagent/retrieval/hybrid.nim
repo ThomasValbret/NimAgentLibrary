@@ -1,6 +1,6 @@
 ## Independently rank the same live passage inventory, then intersect the fusion
 ## with discovery again before returning citable ranges. Cached vectors carry no text.
-import std/[algorithm, json, options, strutils, tables]
+import std/[algorithm, json, options, strutils, tables, sets]
 import ../discovery
 import ../context/[passages, store_contract]
 import ../core/[features, runtime]
@@ -28,6 +28,7 @@ type
     encoder: LLMProvider
     prefixes: EmbeddingPrefixes
     embeddings: Table[PassageKey, seq[float]]
+    refreshEmbeddingCalls: int ## Explicit per-search cap, zero disables automatic sends.
   ArmHit = tuple[index: int, score: float]
 
 const
@@ -38,10 +39,14 @@ proc passageKey*(p: DiscoveryReference): PassageKey =
   (p.meta.sourceUri, p.meta.revision, p.meta.range.startLine, p.meta.range.endLine)
 
 proc newPassageRetriever*(agent: Agent, index: DiscoveryIndex, encoder: LLMProvider = nil,
-                          prefixes = EmbeddingPrefixes()): PassageRetriever =
+                          prefixes = EmbeddingPrefixes(), refreshEmbeddingCalls = 0): PassageRetriever =
   if agent == nil or index == nil or not index.boundTo(agent.session):
     raise newException(ValueError, "Retrieval requires the discovery index bound to this session")
-  PassageRetriever(index: index, agent: agent, encoder: encoder, prefixes: prefixes)
+  if refreshEmbeddingCalls < 0 or (refreshEmbeddingCalls > 0 and
+      (encoder == nil or agent.offline or NimAgentNoNetwork)):
+    raise newException(ValueError, "Automatic passage embeddings require an explicit encoder and nonnegative budget")
+  PassageRetriever(index: index, agent: agent, encoder: encoder, prefixes: prefixes,
+    refreshEmbeddingCalls: refreshEmbeddingCalls)
 
 proc owns*(r: PassageRetriever, agent: Agent): bool = r.agent == agent and r.index.boundTo(agent.session)
 proc passageStore*(r: PassageRetriever): ContextFragmentStore = r.index.passageStore()
@@ -90,6 +95,15 @@ proc prepareEmbeddings*(r: PassageRetriever, maxCalls: int): Future[int] {.async
   if maxCalls < 0: raise newException(ValueError, "Negative embedding budget")
   if not r.embeddingsEnabled or maxCalls == 0: return 0
   let inventory = r.index.authorizedPassages()
+  # A complete live inventory is an eviction witness. Partial coverage is not
+  # proof of deletion. Never reuse a vector for a different source revision.
+  if inventory.state == ready and not inventory.resultsTruncated:
+    var live = initHashSet[PassageKey]()
+    for p in inventory.hits: live.incl(p.passageKey)
+    var obsolete: seq[PassageKey]
+    for key in r.embeddings.keys:
+      if key notin live: obsolete.add(key)
+    for key in obsolete: r.embeddings.del(key)
   var calls = 0
   for p in inventory.hits:
     if calls == maxCalls: break
@@ -198,6 +212,8 @@ proc searchRelevantPassages*(r: PassageRetriever, query: string, mode = hybrid,
   if not r.rootAuthorized:
     return RetrievalResult(requestedMode: mode, effectiveMode: lexical, armDepth: armDepth,
       state: unavailable, outcome: impossible, vectorState: vssUnavailable)
+  if mode != lexical and r.refreshEmbeddingCalls > 0:
+    discard await r.prepareEmbeddings(r.refreshEmbeddingCalls)
   var queryVector: seq[float]
   if mode != lexical and r.embeddingsEnabled and r.embeddings.len > 0:
     queryVector = await r.embed(r.prefixes.query & query)

@@ -66,6 +66,20 @@ suite "Generic assistants and role composition":
       check not a.tools.hasTool("scopeCreateFile")
       check not a.tools.hasTool("workCommand")
       check a.hasContributors
+      # Real external writes, no model or manual prepare between the calls.
+      proc lookup(query: string): JsonNode =
+        let reply = waitFor a.dispatchToolCall(ToolCall(id: query,
+          name: "searchDiscovery", arguments: $(%*{"mode": "symbol", "query": query})),
+          "inspect", a.journal.newRunId())
+        parseJson(reply.rawOutput)
+      check lookup("hello")["hits"].len == 1
+      writeFile(root / "module.nim", "proc world*() = discard\n")
+      check lookup("world")["hits"].len == 1
+      check lookup("hello")["hits"].len == 0
+      writeFile(root / "new.nim", "proc additional*() = discard\n")
+      check lookup("additional")["hits"].len == 1
+      removeFile(root / "new.nim")
+      check lookup("additional")["hits"].len == 0
       expect ValueError:
         discard newOfflineAssistant(config = roleConfig(RoleProfile(id: "reader"),
           modules = [workspaceModule("")]))
