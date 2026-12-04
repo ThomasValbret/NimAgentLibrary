@@ -1,19 +1,22 @@
 ## Host-owned disposable Windows workspace. Explicit seed bytes, never copy ACLs.
 ## No automatic publication or crash-time deletion of unidentified resources.
-import std/[os, strutils, sets, sysrand, locks]
+import std/[os, strutils, sysrand, locks, json]
 import ../utils/platform
-import ./windows_sandbox
+import ./[windows_sandbox, windows_bundle]
+import ../runtime/journal
+import ../storage/backend
+export windows_bundle
 
 type
-  WindowsSeedFile* = object
-    path*: string
-    content*: string
   WindowsWorkspaceState* = enum
     wwsReady, wwsRunning, wwsUncertain, wwsCleanupPending, wwsClosed
   WindowsWorkspace* = ref object
     root, profile, sid, physical, identity: string
     guard: pointer
     rootCreated, profileCreated: bool
+    hasRun: bool
+    owner: ExecutionJournal
+    ownerStorage: StorageBackend
     state: WindowsWorkspaceState
     lock: Lock
 
@@ -25,39 +28,6 @@ proc workspaceState*(lease:WindowsWorkspace):WindowsWorkspaceState =
   defer: release(lease.lock)
   lease.state
 
-proc validateWindowsSeeds*(seeds:openArray[WindowsSeedFile],maxBytes:int) =
-  ## Deliberately conservative portable relative names. No NT streams,
-  ## DOS device aliases, .git, trailing dots/spaces or case collisions.
-  if maxBytes<0 or seeds.len>4096:
-    raise newException(ValueError,"Invalid Windows seed budget")
-  var used=0
-  var files,dirs=initHashSet[string]()
-  for seed in seeds:
-    if seed.content.len>maxBytes-used:
-      raise newException(ValueError,"Windows seed bytes exceed bound")
-    used+=seed.content.len
-    if seed.path.len==0 or seed.path.len>240 or '\\' in seed.path:
-      raise newException(ValueError,"Invalid relative Windows seed path")
-    let parts=seed.path.split('/')
-    var prefix=""
-    for i,part in parts:
-      let lower=part.toLowerAscii
-      let stem=lower.split('.')[0]
-      if part.len==0 or part.len>80 or part in [".",".."] or
-          part.endsWith(".") or lower==".git" or
-          not part.allCharsInSet({'a'..'z','A'..'Z','0'..'9','-','_','.'}) or
-          stem in ["con","prn","aux","nul","conin$","conout$"] or
-          (stem.len==4 and (stem.startsWith("com") or stem.startsWith("lpt")) and
-            stem[3] in {'0'..'9'}):
-        raise newException(ValueError,"Unsafe Windows seed name: " & seed.path)
-      prefix.add((if prefix.len==0: "" else: "/") & lower)
-      if i==parts.high:
-        if prefix in files or prefix in dirs:
-          raise newException(ValueError,"Duplicate or conflicting Windows seed path")
-        files.incl(prefix)
-      else:
-        if prefix in files: raise newException(ValueError,"Windows seed parent is a file")
-        dirs.incl(prefix)
 
 when NimAgentPlatformWindows:
   {.passL:"-ladvapi32".}
@@ -216,11 +186,48 @@ when NimAgentPlatformWindows:
     free(w); return ok;
   }
   static void na_ws_release(HANDLE h) { if (h) CloseHandle(h); }
+
+  /* Refuse all reparse points, not merely symlinks recognized by Nim. */
+  static int na_ws_entry_type(const char *path) {
+    wchar_t *w=na_ws_wide(path);
+    if (!w) return -1;
+    DWORD a=GetFileAttributesW(w); free(w);
+    if (a==INVALID_FILE_ATTRIBUTES ||
+        (a&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DEVICE))) return -1;
+    return (a&FILE_ATTRIBUTE_DIRECTORY)?2:1;
+  }
+  static int na_ws_read(const char *path,char *buf,int cap) {
+    wchar_t *w=na_ws_wide(path);
+    if (!w) return -1;
+    HANDLE h=CreateFileW(w,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,
+      FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_SEQUENTIAL_SCAN,NULL);
+    free(w);
+    if (h==INVALID_HANDLE_VALUE) return -1;
+    BY_HANDLE_FILE_INFORMATION info;
+    int result=-1;
+    DWORD got=0,total=0;
+    if (GetFileType(h)!=FILE_TYPE_DISK || !GetFileInformationByHandle(h,&info) ||
+        (info.dwFileAttributes&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_DEVICE)) ||
+        info.nNumberOfLinks!=1 || info.nFileSizeHigh || info.nFileSizeLow>(DWORD)cap)
+      goto end;
+    while (total<info.nFileSizeLow) {
+      if (!ReadFile(h,buf+total,info.nFileSizeLow-total,&got,NULL) || !got) goto end;
+      total+=got;
+    }
+    char extra;
+    if (!ReadFile(h,&extra,1,&got,NULL) || got) goto end;
+    result=(int)total;
+  end:
+    CloseHandle(h);
+    return result;
+  }
   """.}
   proc cCreate(path,parent,sid:cstring,created:ptr cint):pointer {.importc:"na_ws_create",nodecl.}
   proc cRemove(path:cstring):cint {.importc:"na_ws_remove",nodecl.}
   proc cRemoveEmpty(path:cstring):cint {.importc:"na_ws_remove_empty",nodecl.}
   proc cRelease(h:pointer) {.importc:"na_ws_release",nodecl.}
+  proc cEntryType(path:cstring):cint {.importc:"na_ws_entry_type",nodecl.}
+  proc cReadSeed(path:cstring,buf:pointer,cap:cint):cint {.importc:"na_ws_read",nodecl.}
 
 proc createWindowsWorkspace*(parent:string,seeds:openArray[WindowsSeedFile],
     maxSeedBytes=16*1024*1024):WindowsWorkspace =
@@ -275,6 +282,29 @@ proc createWindowsWorkspace*(parent:string,seeds:openArray[WindowsSeedFile],
       raise newException(IOError,"Windows workspace creation refused: " & err.msg &
         (if cleaned: "" else: "; cleanup unconfirmed: " & lease.root & " / " & lease.profile))
 
+proc bindWindowsWorkspaceJournal*(lease:WindowsWorkspace,journal:ExecutionJournal) =
+  ## Optional durable export authority; bind before the first admitted run.
+  ## The Windows lease is in-memory only, so no adoption by another journal
+  ## or recovered journal object is supported in this lot.
+  if lease==nil or journal==nil or journal.storage==nil or
+      not journal.storage.isDurable or journal.storage.closed or
+      journal.storage.syncPolicy!=sspFsync or journal.indeterminateActions.len>0:
+    raise newException(ValueError,"Windows workspace binding requires an open fsync journal without unresolved actions")
+  acquire(lease.lock)
+  defer: release(lease.lock)
+  if lease.state!=wwsReady:
+    raise newException(ValueError,"Windows workspace not available for binding")
+  if lease.owner!=nil:
+    if lease.owner!=journal or lease.ownerStorage!=journal.storage:
+      raise newException(ValueError,"Windows workspace belongs to another journal")
+    return
+  if lease.hasRun:
+    raise newException(ValueError,"Bind export journal before first workspace run")
+  discard journal.emitEvent(jekPolicyDecision,message="Windows workspace journal bound",
+    attributes= %*{"profile":lease.profile,"rootIdentity":lease.identity})
+  lease.owner=journal
+  lease.ownerStorage=journal.storage
+
 proc beginWindowsWorkspaceRun*(lease:WindowsWorkspace) =
   ## Host-only admission; serialized across cooperating callers.
   if lease==nil: raise newException(ValueError,"Missing workspace lease")
@@ -287,6 +317,7 @@ proc beginWindowsWorkspaceRun*(lease:WindowsWorkspace) =
         not windowsSamePath(windowsFinalPath(lease.root),lease.physical):
       lease.state=wwsUncertain
       raise newException(IOError,"Windows workspace identity changed")
+    lease.hasRun=true
     lease.state=wwsRunning
   else: raise newException(ValueError,"Disposable Windows workspace requires Windows")
 
@@ -321,3 +352,53 @@ proc closeWindowsWorkspace*(lease:WindowsWorkspace):bool =
       return true
     except CatchableError: return false
   else: return false
+
+proc exportWindowsCandidate*(lease:WindowsWorkspace,journal:ExecutionJournal,
+    baseCommit:string):WindowsCandidateBundle =
+  ## Host-only snapshot of a quiescent private workspace. Not a publication
+  ## or an oracle receipt. The host chooses the base and transfer destination.
+  if journal==nil or journal.storage==nil or not journal.storage.isDurable or
+      journal.storage.closed or journal.storage.syncPolicy!=sspFsync or
+      journal.indeterminateActions.len>0:
+    raise newException(ValueError,"Export requires open fsync journal without unresolved actions")
+  result.baseCommit=baseCommit
+  validateWindowsBundle(result)
+  when not NimAgentPlatformWindows:
+    raise newException(ValueError,"Windows candidate export requires Windows")
+  else:
+    lease.beginWindowsWorkspaceRun()
+    defer: lease.finishWindowsWorkspaceRun(true)
+    if lease.owner!=journal or lease.ownerStorage!=journal.storage:
+      raise newException(ValueError,"Export requires the bound owner journal")
+    var pending = @[""]
+    var entries,total=0
+    while pending.len>0:
+      let parent=pending.pop()
+      var count=0
+      for kind,name in walkDir(lease.root/parent,relative=true,checkDir=true):
+        inc count
+        inc entries
+        if entries>4096: raise newException(ValueError,"Windows export entry limit exceeded")
+        let rel=if parent.len==0: name else: parent & "/" & name
+        validateWindowsSeeds(@[WindowsSeedFile(path:rel)],0)
+        let path=lease.root/rel
+        let actual=cEntryType(path.cstring)
+        if actual==2 and kind==pcDir:
+          pending.add(rel)
+        elif actual==1 and kind==pcFile:
+          let remaining=WindowsBundleMaxBytes-total
+          # Fixed upper bound; read from a single no-follow file handle.
+          var bytes=newString(max(1,remaining))
+          let n=cReadSeed(path.cstring,addr bytes[0],cint(remaining))
+          if n<0: raise newException(IOError,"Windows export refused file: " & rel)
+          bytes.setLen(int(n))
+          total+=bytes.len
+          result.files.add(WindowsSeedFile(path:rel,content:bytes))
+        else:
+          raise newException(ValueError,"Windows export refuses reparse or special entry: " & rel)
+      if parent.len>0 and count==0:
+        raise newException(ValueError,"Empty directory outside Git tree: " & parent)
+    validateWindowsBundle(result)
+    discard journal.emitEvent(jekPolicyDecision,message="Windows candidate exported",
+      attributes= %*{"profile":lease.profile,"base":baseCommit,
+        "bundleSha256":windowsBundleDigest(result),"files":result.files.len,"bytes":total})

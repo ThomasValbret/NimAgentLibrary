@@ -1,7 +1,9 @@
-import std/[os, strtabs, strutils, tempfiles, unittest]
+import std/[json, os, strtabs, strutils, tempfiles, unittest]
 import nimagent/tools/[shell, windows_shell]
 import nimagent/utils/platform
 import nimagent/workspace/fingerprint
+import nimagent/runtime/journal
+import nimagent/storage/backend
 
 suite "Windows sandbox contract":
   test "argv uses CRT escaping without shell interpretation":
@@ -37,6 +39,18 @@ suite "Windows sandbox contract":
     when not NimAgentPlatformWindows:
       expect ValueError: discard createWindowsWorkspace(getTempDir(),@[])
 
+  test "Windows bundle canonical transfer preserves binary bytes and rejects digest or alias":
+    let bundle=WindowsCandidateBundle(baseCommit:repeat('a',40),
+      files: @[WindowsSeedFile(path:"z",content:"\0\xff"),WindowsSeedFile(path:"a",content:"x")])
+    let encoded=encodeWindowsBundle(bundle)
+    let digest=windowsBundleDigest(bundle)
+    let decoded=decodeWindowsBundle(encoded,digest)
+    check decoded.files[1].path=="z" and decoded.files[1].content=="\0\xff"
+    check encodeWindowsBundle(decoded)==encoded
+    expect ValueError: discard decodeWindowsBundle(encoded & " ",digest)
+    expect ValueError:
+      validateWindowsSeeds(@[WindowsSeedFile(path:"a/x"),WindowsSeedFile(path:"A/y")],100)
+
   when NimAgentPlatformWindows:
     test "provisioned disposable workspace isolates profile and deletes only own tree":
       let parent=getEnv("NIMAGENT_WINDOWS_WORKSPACE_PARENT")
@@ -54,6 +68,10 @@ suite "Windows sandbox contract":
         let root=lease.workspace
         check readFile(root/"input")=="seed"
         check lease.workspaceState==wwsReady
+        let store=newFileStorageBackend(outsideDir/"storage","transfer")
+        defer: store.close()
+        let journal=recoverJournal("transfer",store)
+        lease.bindWindowsWorkspaceJournal(journal)
         lease.beginWindowsWorkspaceRun()
         check not lease.closeWindowsWorkspace()
         lease.finishWindowsWorkspaceRun(true)
@@ -67,6 +85,17 @@ suite "Windows sandbox contract":
         check lease.workspaceState==wwsReady
         check readFile(root/"input")=="changed"
         check readFile(outside)=="original"
+        let foreignStore=newFileStorageBackend(outsideDir/"storage","foreign")
+        defer: foreignStore.close()
+        let foreign=recoverJournal("foreign",foreignStore)
+        expect ValueError: lease.bindWindowsWorkspaceJournal(foreign)
+        expect ValueError: discard lease.exportWindowsCandidate(foreign,repeat('a',40))
+        let bundle=lease.exportWindowsCandidate(journal,repeat('a',40))
+        let encoded=encodeWindowsBundle(bundle)
+        check decodeWindowsBundle(encoded,windowsBundleDigest(bundle)).files.len==2
+        discard journal.emitEvent(jekToolStarted,actionId="unresolved",attributes= %*{"toolName":"workShell"})
+        expect ValueError: discard lease.exportWindowsCandidate(journal,repeat('a',40))
+        journal.markActionReconciled("unresolved","fixture verified")
         # Create a junction in the owned tree as a trusted host fixture.
         # The cleanup must remove the junction entry, not traverse its target.
         let systemRoot=getEnv("SystemRoot")
@@ -75,6 +104,7 @@ suite "Windows sandbox contract":
         checkpoint(junction.output)
         require junction.exitCode==0
         check readFile(root/"junction"/"sentinel")=="original"
+        expect ValueError: discard lease.exportWindowsCandidate(journal,repeat('a',40))
         check lease.closeWindowsWorkspace()
         check lease.closeWindowsWorkspace()
         check lease.workspaceState==wwsClosed

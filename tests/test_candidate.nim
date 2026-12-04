@@ -217,3 +217,39 @@ suite "candidate workspace":
     expect ValueError: c.claimCandidateExecution(j)
     check not c.recoverCandidateSandbox(j)
     check c.pendingCandidateSandbox(j).name == "fixture"
+
+  test "Windows bundle imports exact bytes into fresh candidate and publishes only after oracle":
+    var bundle=c.candidateWindowsSeeds()
+    check bundle.baseCommit==base
+    for i in countdown(bundle.files.high,0):
+      if bundle.files[i].path=="remove": bundle.files.delete(i)
+      elif bundle.files[i].path=="source": bundle.files[i].content="after"
+    bundle.files.add(WindowsSeedFile(path:"added",content:"binary\0fixture\xff"))
+    let encoded=encodeWindowsBundle(bundle)
+    let digest=windowsBundleDigest(bundle)
+    let imported=prepareCandidateFromWindowsBundle(repo,base,root/"imported",
+      @["source"],encoded,digest,@["added"],@["remove"],target)
+    check readFile(imported.workspace/"added")=="binary\0fixture\xff"
+    check readFile(repo/"source")=="before"
+    check not imported.publishCandidate(j,CandidateVerification()).published
+    let proof=imported.verifyCandidate(j,"application",oracle)
+    check proof.passed
+    check imported.publishCandidate(j,proof).published
+    check checked(repo,["show",target & ":source"])=="after"
+    check readFile(repo/"source")=="before"
+
+  test "Windows bundle cannot grant a new mandate or transfer a forged digest":
+    var bundle=c.candidateWindowsSeeds()
+    for i in 0..<bundle.files.len:
+      if bundle.files[i].path==".gitignore": bundle.files[i].content="changed"
+    let encoded=encodeWindowsBundle(bundle)
+    let digest=windowsBundleDigest(bundle)
+    expect ValueError:
+      discard prepareCandidateFromWindowsBundle(repo,base,root/"bad-digest",
+        @["source"],encoded,repeat('0',64),publishRef=target)
+    check not dirExists(root/"bad-digest")
+    expect ValueError:
+      discard prepareCandidateFromWindowsBundle(repo,base,root/"bad-mandate",
+        @["source"],encoded,digest,publishRef=target)
+    check readFile(root/"bad-mandate"/".gitignore")=="*.build\n"
+    check runGit(repo,["show-ref","--verify",target]).exitCode!=0
