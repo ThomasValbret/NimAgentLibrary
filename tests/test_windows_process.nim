@@ -20,11 +20,17 @@ when NimAgentPlatformWindows:
 
   if paramCount()>0 and paramStr(1)==WindowsJobGuardianProtocol:
     quit(windowsJobGuardianMain())
-  if paramCount()==4 and paramStr(1)=="--guardian-host":
+  if paramCount()>0 and paramStr(1)=="--guardian-host":
+    if paramCount()!=3:
+      stderr.writeLine("guardian-host requires receipt and marker paths")
+      quit(93)
     let witness=WindowsJobWitness(executable:getAppFilename(),receipt:paramStr(2),
       nonce:repeat('c',32))
     let ran=runWindowsProcess(getAppFilename(),@["--child","witness-payload",paramStr(3)],
       "","",nil,false,30000,true,8192,0,witness=witness)
+    stderr.writeLine("guardian-host returned before crash: exit=" & $ran.exitCode &
+      " launch=" & ran.launchError & " stderr=" & ran.stderr &
+      " timeout=" & $ran.timedOut & " unconfirmed=" & $ran.groupUnconfirmed)
     quit(if ran.exitCode==0: 0 else: 92)
   if paramCount()>0 and paramStr(1)=="--child":
     case paramStr(2)
@@ -171,8 +177,10 @@ suite "Generic Windows process contract":
         sleep(10)
       if not fileExists(marker):
         if host.running: terminate(host)
-        discard host.waitForExit(5000)
-        check false
+        let hostExit=host.waitForExit(5000)
+        checkpoint("Payload did not start; host exit=" & $hostExit &
+          ", receipt exists=" & $fileExists(proof))
+        check fileExists(marker)
       else:
         let descendant=watchProcess(culong(parseInt(readFile(marker))))
         defer: closeProcessWatch(descendant)
