@@ -1,6 +1,7 @@
 import std/[os, strtabs, strutils, tempfiles, unittest]
 import nimagent/tools/[shell, windows_shell]
 import nimagent/utils/platform
+import nimagent/workspace/fingerprint
 
 suite "Windows sandbox contract":
   test "argv uses CRT escaping without shell interpretation":
@@ -44,10 +45,10 @@ suite "Windows sandbox contract":
         echo "NOT QUALIFIED: configure trusted workspace parent and fixture executable"
         skip()
       else:
-        let outside=parent/"nimagent-outside-fixture"
-        require not fileExists(outside)
+        let outsideDir=createTempDir("nimagent-outside-", "", parent)
+        defer: removeDir(outsideDir)
+        let outside=outsideDir/"sentinel"
         writeFile(outside,"original")
-        defer: removeFile(outside)
         let lease=createWindowsWorkspace(parent,@[WindowsSeedFile(path:"input",content:"seed")])
         defer: discard lease.closeWindowsWorkspace()
         let root=lease.workspace
@@ -66,6 +67,14 @@ suite "Windows sandbox contract":
         check lease.workspaceState==wwsReady
         check readFile(root/"input")=="changed"
         check readFile(outside)=="original"
+        # Create a junction in the owned tree as a trusted host fixture.
+        # The cleanup must remove the junction entry, not traverse its target.
+        let systemRoot=getEnv("SystemRoot")
+        let junction=runSubprocessArgv(systemRoot/"System32"/"cmd.exe",
+          @["/d","/c","mklink","/J",root/"junction",outsideDir])
+        checkpoint(junction.output)
+        require junction.exitCode==0
+        check readFile(root/"junction"/"sentinel")=="original"
         check lease.closeWindowsWorkspace()
         check lease.closeWindowsWorkspace()
         check lease.workspaceState==wwsClosed

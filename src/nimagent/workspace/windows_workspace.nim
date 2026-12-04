@@ -117,8 +117,8 @@ when NimAgentPlatformWindows:
 
   /* New directory only, with protected DACL and inheritable low IL from
      creation. No edits to existing paths or source/launcher ACLs. */
-  static HANDLE na_ws_create(const char *path,const char *package,int *created) {
-    wchar_t *w=na_ws_wide(path),*pkg=na_ws_wide(package),*user=NULL;
+  static HANDLE na_ws_create(const char *path,const char *parent,const char *package,int *created) {
+    wchar_t *w=na_ws_wide(path),*base=na_ws_wide(parent),*pkg=na_ws_wide(package),*user=NULL;
     wchar_t sddl[2048],vol[MAX_PATH];
     HANDLE token=NULL,h=NULL;
     PSECURITY_DESCRIPTOR sd=NULL;
@@ -126,9 +126,9 @@ when NimAgentPlatformWindows:
     PSID check=NULL;
     DWORD n=0,flags=0;
     *created=0;
-    if (!w || !pkg || !ConvertStringSidToSidW(pkg,&check) ||
+    if (!w || !base || !pkg || !ConvertStringSidToSidW(pkg,&check) ||
         !IsValidSid(check)) goto end;
-    if (!GetVolumePathNameW(w,vol,MAX_PATH) || GetDriveTypeW(vol)!=DRIVE_FIXED ||
+    if (!GetVolumePathNameW(base,vol,MAX_PATH) || GetDriveTypeW(vol)!=DRIVE_FIXED ||
         !GetVolumeInformationW(vol,NULL,0,NULL,NULL,&flags,NULL,0) ||
         !(flags&FILE_PERSISTENT_ACLS)) goto end;
     if (!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token)) goto end;
@@ -160,7 +160,7 @@ when NimAgentPlatformWindows:
     if (user) LocalFree(user);
     if (check) LocalFree(check);
     if (token) CloseHandle(token);
-    free(tu); free(w); free(pkg);
+    free(tu); free(w); free(base); free(pkg);
     return h;
   }
 
@@ -217,7 +217,7 @@ when NimAgentPlatformWindows:
   }
   static void na_ws_release(HANDLE h) { if (h) CloseHandle(h); }
   """.}
-  proc cCreate(path,sid:cstring,created:ptr cint):pointer {.importc:"na_ws_create",nodecl.}
+  proc cCreate(path,parent,sid:cstring,created:ptr cint):pointer {.importc:"na_ws_create",nodecl.}
   proc cRemove(path:cstring):cint {.importc:"na_ws_remove",nodecl.}
   proc cRemoveEmpty(path:cstring):cint {.importc:"na_ws_remove_empty",nodecl.}
   proc cRelease(h:pointer) {.importc:"na_ws_release",nodecl.}
@@ -244,15 +244,15 @@ proc createWindowsWorkspace*(parent:string,seeds:openArray[WindowsSeedFile],
       lease.sid=createWindowsSandboxProfile(name)
       lease.profileCreated=true
       var created:cint
-      lease.guard=cCreate(lease.root.cstring,lease.sid.cstring,addr created)
+      lease.guard=cCreate(lease.root.cstring,base.cstring,lease.sid.cstring,addr created)
       lease.rootCreated=created!=0
       if lease.guard==nil:
         raise newException(IOError,"Exclusive directory or ACL/low integrity verification failed")
       lease.physical=windowsFinalPath(lease.root)
-      lease.identity= $getFileInfo(lease.root).id
       if not windowsPathWithin(lease.physical,physicalParent) or
           windowsSamePath(lease.physical,physicalParent):
         raise newException(IOError,"New workspace escaped trusted parent")
+      lease.identity= $getFileInfo(lease.root).id
       for seed in seeds:
         let dst=lease.root/seed.path
         createDir(dst.parentDir)
