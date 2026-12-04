@@ -17,6 +17,8 @@ else:
   import std/[osproc, streams]
 import ../utils/digest
 import ./types
+import ./kernel_lock
+export kernel_lock
 import ../utils/process_groups
 import ../runtime/command_output
 export command_output
@@ -30,6 +32,7 @@ type
     maxProcesses*: int  ## Linux RLIMIT_NPROC, per real uid. Zero leaves the inherited limit.
     maxOpenFiles*: int
     noNewPrivs*: bool
+    kernelLock*: KernelLockPolicy ## Opt-in; fails closed before exec if unavailable.
 
   SubprocessRunResult* = object
     exitCode*: int
@@ -126,6 +129,14 @@ proc runSubprocessArgv*(
   ## maxOutputBytes=0 preserves historical unlimited capture. A positive limit
   ## bounds total captured bytes, stops the group on excess and marks the omitted suffix.
   let startMono = getMonoTime()
+  if sandbox.kernelLock.enabled:
+    when not NimAgentPlatformLinux:
+      return SubprocessRunResult(exitCode: -1, launchFailed: true,
+        launchError: "Kernel lock requires Linux")
+    else:
+      if not sandbox.closeInheritedFds or not sandbox.noNewPrivs or not sandbox.enforceSandboxLimits:
+        return SubprocessRunResult(exitCode: -1, launchFailed: true,
+          launchError: "Kernel lock requires descriptor closure and native limits")
   if executable.strip().len == 0:
     return SubprocessRunResult(
       exitCode: -1,
@@ -216,6 +227,24 @@ proc runSubprocessArgv*(
         envSeq.add(k & "=" & v)
     let cEnv = allocCStringArray(envSeq)
 
+    var lockRo, lockRw: cstringArray
+    when NimAgentPlatformLinux:
+      if sandbox.kernelLock.enabled:
+        try:
+          let ro = normalizedKernelRoots(sandbox.kernelLock.readOnlyRoots)
+          let rw = normalizedKernelRoots(sandbox.kernelLock.writableRoots)
+          lockRo = allocCStringArray(ro)
+          lockRw = allocCStringArray(rw)
+        except CatchableError as err:
+          deallocCStringArray(cArgv)
+          deallocCStringArray(cEnv)
+          if lockRo != nil: deallocCStringArray(lockRo)
+          if lockRw != nil: deallocCStringArray(lockRw)
+          for fd in [inPipe[0], inPipe[1], outPipe[0], outPipe[1], errPipe[0], errPipe[1]]:
+            discard posix.close(fd)
+          if separateOutput:
+            discard posix.close(stderrPipe[0]); discard posix.close(stderrPipe[1])
+          return SubprocessRunResult(exitCode: -1, launchFailed: true, launchError: err.msg)
     let cExec = execRes.path.cstring
     let hasWd = workingDir.len > 0
     let cWd = workingDir.cstring
@@ -229,6 +258,8 @@ proc runSubprocessArgv*(
       let forkErr = errno
       deallocCStringArray(cArgv)
       deallocCStringArray(cEnv)
+      if lockRo != nil: deallocCStringArray(lockRo)
+      if lockRw != nil: deallocCStringArray(lockRw)
       discard posix.close(inPipe[0]); discard posix.close(inPipe[1])
       discard posix.close(outPipe[0]); discard posix.close(outPipe[1])
       discard posix.close(errPipe[0]); discard posix.close(errPipe[1])
@@ -322,6 +353,9 @@ proc runSubprocessArgv*(
           discard posix.close(errPipe[1])
           posix.exitnow(127)
 
+      when NimAgentPlatformLinux:
+        if sandbox.kernelLock.enabled and applyKernelLockRaw(lockRo, lockRw) != 0:
+          setupFailed()
       discard posix.execve(cExec, cArgv, cEnv)
       var ec: cint = errno
       discard posix.write(errPipe[1], addr ec, sizeof(cint))
@@ -331,6 +365,8 @@ proc runSubprocessArgv*(
     # Parent
     deallocCStringArray(cArgv)
     deallocCStringArray(cEnv)
+    if lockRo != nil: deallocCStringArray(lockRo)
+    if lockRw != nil: deallocCStringArray(lockRw)
     discard setpgid(childPid, childPid)
     discard posix.close(inPipe[0])
     discard posix.close(outPipe[1])
