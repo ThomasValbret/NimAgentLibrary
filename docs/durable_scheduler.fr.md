@@ -76,3 +76,7 @@ Voir le [contrat](contracts/durable_scheduler.fr.md), l’exemple
 `examples/example_durable_scheduler.nim`, le reçu
 `docs/qa/durable_scheduler.md` et le reçu D4
 `docs/qa/schedule_projection.md`.
+
+## Composition autonome opt-in
+
+`newAutonomousAgent(name, options, goal, definition, enabled = true)` arme la mission ; avec `enabled = false`, elle reste dormante jusqu’à `activateAutonomy()`. L’hôte appelle `tickAutonomy()` ou `runAutonomy()` ; aucun appel modèle ni worker implicite lors de la construction. Session fichier dédiée, plafonds finis d’inférences et de POST, échéance et enveloppe de coût positive obligatoires. Le coût abstrait est réservé avant chaque avance et conservé en cas d’issue incertaine ; une avance dont le coût dépasse le reliquat est refusée. Ce n’est pas un plafond monétaire fournisseur. `maxWaitMs` borne l’attente entre passages, pas un appel déjà engagé. Voir [récépissé](qa/autonomy_mechanism.md).
