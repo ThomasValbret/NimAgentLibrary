@@ -70,7 +70,7 @@ suite "D1 mission model tools":
     check live.strategy.nextAction == "inspect_logs"
     check live.strategy.revision == 1
 
-  test "supplyGoalInformation dispatch executes bounded briefing addition":
+  test "model information proposal cannot release a host information barrier":
     let agent = newAgent(offline = true, config = cfg())
     installMissionModelTools(agent)
     let g = startOptInGoal(agent, "Need a missing fact")
@@ -95,13 +95,19 @@ suite "D1 mission model tools":
     )
     check dispatched.state == asCompleted
     let body = parseJson(dispatched.rawOutput)
-    check body["phase"].getStr == $gpActive
+    check body["phase"].getStr == $gpAwaitingInfo
+    check body["requiresHostReview"].getBool
     check body["requested"].getStr == "Need a missing fact"
     check body["observationCount"].getInt == before + 1
     let after = agent.getGoal(g.id).get
-    check after.phase == gpActive
-    check after.requested == "Need a missing fact"
-    check after.observations[^1].kind == "host_information"
+    check after.phase == gpAwaitingInfo
+    check after.resumeCondition == "host supplies observation"
+    check after.observations[^1].kind == "model_information_proposal"
+    check reconstructMissionBriefing(agent,g.id).suppliedInformation.len == 0
+    check agent.advanceGoalSync(g.id).attainment == gaSuspended
+    discard agent.supplyGoalInformation(g.id,"host confirmed count is one")
+    check agent.getGoal(g.id).get.phase == gpActive
+    check reconstructMissionBriefing(agent,g.id).suppliedInformation[^1].summary == "host confirmed count is one"
 
   test "rejects mission model tool when mission opt-in is off":
     let agent = newAgent(offline = true, config = cfg())
@@ -125,3 +131,20 @@ suite "D1 mission model tools":
     check dispatched.diagnosticCode == "tool_forbidden"
     check "not enabled" in dispatched.rawOutput
     check agent.getGoal(g.id).get.strategy.revision == 0
+
+  test "model cannot revise another or waiting mission":
+    let agent = newAgent(offline = true, config = cfg())
+    installMissionModelTools(agent)
+    let old = startOptInGoal(agent,"old goal")
+    let active = startOptInGoal(agent,"active goal")
+    proc revise(id:string):ToolDispatchResult =
+      waitFor agent.dispatchToolCall(ToolCall(id:"revise",name:ReviseStrategyToolName,
+        arguments: $(%*{"goalId":id,"planSummary":"wrong","nextAction":"act"})),
+        "d1",agent.journal.newRunId())
+    check revise(old.id).state == asDenied
+    var board = loadGoalBoard(agent.session)
+    transitionGoal(board.goals[active.id],gpAwaitingInfo,"missing_information")
+    saveGoalBoard(agent.session,board)
+    check revise(active.id).state == asDenied
+    check agent.getGoal(active.id).get.strategy.revision == 0
+    check agent.journal.indeterminateActions.len == 0

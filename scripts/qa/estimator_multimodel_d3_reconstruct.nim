@@ -207,6 +207,8 @@ proc main() =
     "d3",
     agent2.journal.newRunId()
   )
+  doAssert agent2.getGoal(g2.id).get.phase == gpAwaitingInfo
+  discard agent2.supplyGoalInformation(g2.id,"fixture MARKER=d3-ok at example_repo/src/target.nim")
   # Reset scripted replies for the resumed loop (3 more provider turns).
   provider2.scripts = @[
     assistantMsg("I need the MARKER value from the example repo."),

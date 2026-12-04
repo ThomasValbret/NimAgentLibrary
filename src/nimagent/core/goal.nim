@@ -429,15 +429,18 @@ proc composeGoalPrompt(goal: GoalRecord): string =
   if validHyps.len > 0:
     parts.add("Active hypotheses: " & validHyps.join("; "))
   if goal.observations.len > 0:
-    let recent = goal.observations[^min(5, goal.observations.len) .. ^1]
     var lines: seq[string] = @[]
     var superseded = initHashSet[string]()
     for o in goal.observations:
       for id in o.supersedes: superseded.incl(id)
-    for o in recent:
-      if o.id in superseded: continue
-      lines.add("- [" & o.kind & "] " & o.summary)
-    parts.add("Recent observations:\n" & lines.join("\n"))
+    # Select the last five *current* observations, not the last five raw slots.
+    # Proposals have no host authority and do not enter the mission prompt.
+    for i in countdown(goal.observations.high,0):
+      let o = goal.observations[i]
+      if o.id in superseded or o.kind == "model_information_proposal": continue
+      lines.insert("- [" & o.kind & "] " & o.summary,0)
+      if lines.len >= 5: break
+    if lines.len > 0: parts.add("Recent observations:\n" & lines.join("\n"))
   if goal.resumeCondition.len > 0:
     parts.add("Resume condition: " & goal.resumeCondition)
   parts.add("Pursue the requested objective. Do not replace it with a different mandate.")
@@ -612,7 +615,8 @@ proc supplyGoalInformation*(
   goalId, observation: string,
   fromMissionModelTool: bool = false
 ): GoalRecord =
-  ## Host supplies the missing fact. The next advance can use it as context.
+  ## Only the host supplies the missing fact and releases a waiting goal.
+  ## The model may record a proposal, never a host-authenticated observation.
   if agent == nil or agent.session == nil:
     raise newException(ValueError, "An idle goal session is required")
   if agent.session.advancingGoal or agent.session.isSessionRunBusy:
@@ -624,6 +628,12 @@ proc supplyGoalInformation*(
   result = board.goals[goalId]
   if result.origin != goUserExplicit or result.phase != gpAwaitingInfo:
     raise newException(ValueError, "Goal is not awaiting information")
+  if fromMissionModelTool:
+    if observation.len > 8192:
+      raise newException(ValueError, "Model information proposal exceeds byte limit")
+    discard appendObservation(result, "model_information_proposal", observation.strip)
+    saveGoalBoard(agent.session, board)
+    return
   discard appendObservation(result, "host_information", observation.strip)
   result.resumeCondition = ""
   transitionGoal(result, gpActive, "information_received")
@@ -955,17 +965,29 @@ proc installMissionModelTools*(agent: Agent) =
   let bound = agent
   const missionWritePerms: ToolPermissions = {tpSafe, tpNoNetwork, tpWriteOnly}
 
-  proc authorizeMissionModelTool(args: JsonNode): string =
+  proc authorizeMissionModelTool(args: JsonNode, information: bool): string =
     let goalId = args{"goalId"}.getStr("").strip()
     if goalId.len == 0:
-      return ""
+      return "Missing goalId"
     if bound.session == nil:
       return "Mission model tools require an agent session"
     let board = loadGoalBoard(bound.session)
     if goalId notin board.goals:
       return "Unknown goalId: " & goalId
-    if not board.goals[goalId].enableModelMissionTools:
+    let g = board.goals[goalId]
+    if not g.enableModelMissionTools:
       return "Mission model tools are not enabled for this goal"
+    if g.origin != goUserExplicit or not g.active or board.activeGoalId != goalId or
+        not missionModelMayMutateGoal(bound.session, goalId):
+      return "Model mission tools require the active explicit goal"
+    if information:
+      if g.phase != gpAwaitingInfo: return "Goal is not awaiting information"
+      if args{"observation"}.getStr.strip.len == 0 or args{"observation"}.getStr.len > 8192:
+        return "Invalid or oversized information proposal"
+    elif g.phase != gpActive and not (g.phase == gpSuspended and
+        g.transitionReason == "advance_in_flight" and bound.session.advancingGoal and
+        bound.session.advancingGoalId == goalId):
+      return "Goal is not open for model strategy changes"
     ""
 
   let contradictionSchema = %*{
@@ -1060,7 +1082,8 @@ proc installMissionModelTools*(agent: Agent) =
       "goalId": g.id,
       "phase": $g.phase,
       "requested": g.requested,
-      "observationCount": g.observations.len
+      "observationCount": g.observations.len,
+      "requiresHostReview": true
     }
 
   agent.tools.register(Tool(
@@ -1071,7 +1094,7 @@ proc installMissionModelTools*(agent: Agent) =
     schema: contradictionSchema,
     securityLevel: secStandard,
     permissions: missionWritePerms,
-    authorizeArgs: authorizeMissionModelTool,
+    authorizeArgs: proc(args: JsonNode): string = authorizeMissionModelTool(args, false),
     action: contradictionAction
   ))
   agent.tools.register(Tool(
@@ -1082,17 +1105,17 @@ proc installMissionModelTools*(agent: Agent) =
     schema: reviseSchema,
     securityLevel: secStandard,
     permissions: missionWritePerms,
-    authorizeArgs: authorizeMissionModelTool,
+    authorizeArgs: proc(args: JsonNode): string = authorizeMissionModelTool(args, false),
     action: reviseAction
   ))
   agent.tools.register(Tool(
     name: SupplyGoalInformationToolName,
     owner: "mission",
-    description: "Supply a bounded briefing observation for a goal awaiting information. " &
-      "Requires mission opt-in and gpAwaitingInfo.",
+    description: "Propose a bounded observation for host review. Does not resolve missing host information. " &
+      "Requires active mission opt-in and gpAwaitingInfo.",
     schema: supplySchema,
     securityLevel: secStandard,
     permissions: missionWritePerms,
-    authorizeArgs: authorizeMissionModelTool,
+    authorizeArgs: proc(args: JsonNode): string = authorizeMissionModelTool(args, true),
     action: supplyAction
   ))

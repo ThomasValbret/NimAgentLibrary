@@ -188,7 +188,7 @@ suite "D3 offline qualification":
     check tight.requested == briefing.requested
     check tight.truncated
 
-  test "supplyGoalInformation model tool resumes awaiting_info without network":
+  test "model proposes information and only host resumes awaiting_info without network":
     let provider = ScriptedProvider(options: defaultGenerationOptions(),
       scripts: @[assistantMsg("unknown without fixture fact")])
     let agent = newAgent(provider, tools = [inspectRepoTool()], config = cfg())
@@ -213,8 +213,11 @@ suite "D3 offline qualification":
       agent.journal.newRunId()
     )
     check supplied.state == asCompleted
-    check agent.getGoal(g.id).get.phase == gpActive
+    check agent.getGoal(g.id).get.phase == gpAwaitingInfo
     check SupplyGoalInformationToolName in toolNamesCompleted(agent)
+    check reconstructMissionBriefing(agent,g.id).suppliedInformation.len == 0
+    discard agent.supplyGoalInformation(g.id,"fixture MARKER=d3-ok at example_repo/src/target.nim")
+    check agent.getGoal(g.id).get.phase == gpActive
 
     let briefing = reconstructMissionBriefing(agent, g.id)
     check briefing.suppliedInformation.len >= 1
