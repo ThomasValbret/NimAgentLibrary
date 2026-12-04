@@ -13,6 +13,7 @@ type
     profile*: string ## Dedicated host-created AppContainer, no network grants.
     allowedExecutables*: seq[string] ## Exact absolute trusted executable paths.
     limits*: WindowsSandboxLimits
+    containerMode*: WindowsContainerMode ## Default standard AppContainer; LPAC is opt-in.
     guardianExecutable*: string ## Optional trusted helper for durable disposable leases only.
   WindowsShellExecutor* = proc(request:ShellRequest,environment:StringTableRef,
     timeoutMs,outputBytes,maxProcesses:int):SubprocessRunResult {.closure.}
@@ -70,7 +71,8 @@ proc newWindowsShellExecutor*(workspace:string,options:WindowsShellOptions,
       var limits=options.limits
       if maxProcesses>0: limits.maxProcesses=min(limits.maxProcesses,maxProcesses)
       let witness=if witnessForRun!=nil: witnessForRun() else: WindowsJobWitness()
-      runWindowsSandbox(options.profile,exe,req.args,root,limits,timeoutMs,outputBytes,stop,witness)
+      runWindowsSandbox(options.profile,exe,req.args,root,limits,timeoutMs,outputBytes,stop,witness,
+        options.containerMode)
 
 proc validateWindowsShellAttachment(agent:Agent,policy:ShellPolicy) =
   agent.requireModuleIdle()

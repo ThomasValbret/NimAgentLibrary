@@ -15,3 +15,4 @@ type
     durationMs*: int64
     sandboxLimitsApplied*: bool
 
+    windowsLpacVerified*: bool ## LPAC admission attested before resume, not a network-isolation proof.

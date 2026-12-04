@@ -105,6 +105,16 @@ suite "Windows sandbox contract":
       "\"C:\\Program Files\\tool.exe\" \"a b\" \"&\""
     expect ValueError: discard quoteWindowsArgument("a\0b")
 
+  test "LPAC policy is explicit and never selected by default":
+    check WindowsShellOptions().containerMode==wcmAppContainer
+    check not SubprocessRunResult().windowsLpacVerified
+    let opts=WindowsShellOptions(containerMode:wcmLessPrivileged)
+    check opts.containerMode==wcmLessPrivileged
+    when not NimAgentPlatformWindows:
+      let refused=runWindowsSandbox("nimagent.fixture","missing",@[],getTempDir(),
+        WindowsSandboxLimits(),1000,1024,mode=wcmLessPrivileged)
+      check refused.launchFailed and not refused.windowsLpacVerified
+
   test "profile and resource policy fail closed":
     check validWindowsProfile("nimagent.fixture-123")
     check not validWindowsProfile("existing-profile")
@@ -278,3 +288,30 @@ suite "Windows sandbox contract":
         var refused=req
         refused.mode=smScript
         check execute(refused,env,1000,8192,0).launchFailed
+
+    test "provisioned LPAC requires verified opt-out before resume":
+      # Fixture executable and dependencies must be explicitly readable by
+      # the package SID or ALL RESTRICTED APPLICATION PACKAGES; no ACL changes
+      # are performed by the SDK. Same profile/root as provisioned standard test.
+      let profile=getEnv("NIMAGENT_WINDOWS_PROFILE")
+      let root=getEnv("NIMAGENT_WINDOWS_WORKSPACE")
+      let exe=getEnv("NIMAGENT_WINDOWS_LPAC_FIXTURE")
+      if profile.len==0 or root.len==0 or exe.len==0:
+        echo "NOT QUALIFIED: configure explicitly LPAC-readable executable and dedicated profile/root"
+        skip()
+      else:
+        let env=newStringTable(modeCaseSensitive)
+        let req=ShellRequest(mode:smArgv,cwd:root,executable:exe,args: @["ok"])
+        let normal=newWindowsShellExecutor(root,WindowsShellOptions(profile:profile,
+          allowedExecutables: @[exe]))
+        let normalRun=normal(req,env,10000,8192,0)
+        checkpoint(normalRun.launchError & " " & normalRun.stderr)
+        require normalRun.exitCode==0 and not normalRun.groupUnconfirmed
+        check not normalRun.windowsLpacVerified
+        let strict=newWindowsShellExecutor(root,WindowsShellOptions(profile:profile,
+          allowedExecutables: @[exe],containerMode:wcmLessPrivileged))
+        let ran=strict(req,env,10000,8192,0)
+        checkpoint(ran.launchError & " " & ran.stderr)
+        require ran.exitCode==0 and not ran.groupUnconfirmed
+        check ran.windowsLpacVerified and ran.sandboxLimitsApplied
+        check ran.stdout.strip=="ok"
