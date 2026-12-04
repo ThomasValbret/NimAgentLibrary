@@ -58,7 +58,7 @@ the PR check suite + merge push to `main`.
 | Merge commit on `main` | `6d840e9838d1bd319f025e2a3ec00f06f9390648` (merge #103 release 0.5.1) |
 | Annotated tag | `v0.5.1` → `6d840e9838d1bd319f025e2a3ec00f06f9390648` |
 | Tag object | `c578435563e98997a97863282c82be2e1e1b724c` (annotated) |
-| Tag push | done after required checks green on #103 |
+| Tag push | done after required checks green on merge #103 |
 | Prior tag `v0.5.0` | remains `305f8032c036f052deece66f1fc169297e51905d` (**not moved**) |
 
 ## Limits
