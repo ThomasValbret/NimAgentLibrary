@@ -139,9 +139,11 @@ proc newNamespaceExecutor(workspace: string, options: DisposableShellOptions,
       if options.cgroup.parent.len > 0:
         var limits = options.cgroup
         if maxProcesses > 0: limits.maxTasks = min(limits.maxTasks,maxProcesses)
+        # A failed durable reservation must propagate, not become a launch
+        # refusal: the append itself may have reached disk before failing.
+        if owner != nil:
+          reservation = owner.reserveCandidateSandbox(journal,limits)
         try:
-          if owner != nil:
-            reservation = owner.reserveCandidateSandbox(journal,limits)
           lease = openCgroupLease(limits,reservation.name)
         except ToolOutcomeUnknownError: raise
         except CatchableError as err:
