@@ -155,11 +155,16 @@ suite "Optional common confinement composition":
         skip()
       else:
         let a=buildAgent("kernel",AgentOptions(offline:true),plan,allowed)
-        let script="if (printf bad > '" & outside & "'); then exit 31; fi; printf good > inside"
-        let dispatched=waitFor a.dispatchToolCall(ToolCall(id:"kernel-probe",name:"workShell",
-          arguments: $(%*{"mode":"shell","script":script})),
+        let outsideAttempt=waitFor a.dispatchToolCall(ToolCall(id:"kernel-outside",name:"workShell",
+          arguments: $(%*{"mode":"shell","script":"printf bad > '" & outside & "'"})),
           "fixture",a.journal.newRunId())
-        let observed=parseJson(dispatched.rawOutput)
+        let outsideObserved=parseJson(outsideAttempt.rawOutput)
+        check outsideObserved["status"].getStr=="nonzero_exit"
+        check outsideObserved["kernelLockRequested"].getBool
+        let localWrite=waitFor a.dispatchToolCall(ToolCall(id:"kernel-inside",name:"workShell",
+          arguments: $(%*{"mode":"shell","script":"printf good > inside"})),
+          "fixture",a.journal.newRunId())
+        let observed=parseJson(localWrite.rawOutput)
         checkpoint($observed)
         check observed["status"].getStr=="ok"
         check observed["kernelLockRequested"].getBool
