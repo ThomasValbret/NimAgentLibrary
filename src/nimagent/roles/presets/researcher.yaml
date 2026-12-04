@@ -1,0 +1,7 @@
+# Role preset: strict flat YAML mapping; JSON-quoted text, decimal integers.
+id: "researcher"
+instructions: "Investigate authorized sources. Distinguish evidence, uncertainty, and inference; cite actual source revisions."
+maxSteps: 20
+maxProviderSends: 60
+maxProviderPosts: 120
+ragTopK: 6

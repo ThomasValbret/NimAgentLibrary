@@ -34,3 +34,7 @@
   `src/nimagent.nim` ni `tools/builtin.nim`. Les futures intégrations passent par
   `nimagent/mcp/client` ou un paquet externe ; voir `docs/optional_tools.md`.
 
+
+- **Aucun constructeur d'agent par métier/rôle.** Conserver les constructeurs génériques, `defaultConfig()`, les profils de rôle et les modules de capacités explicites. Un rôle (codeur, documentaliste, etc.) est une configuration composée, jamais un type d'agent ou un second runtime. Le nom du rôle n'octroie aucune permission. Les limites propres au modèle sont orthogonales au rôle.
+
+- Préférer `roleConfig(role = coder)` et les fiches YAML de rôle, puis `newAgent(config = config)`. Les fiches déclarent les instructions et réglages, jamais les droits d'accès. Ne pas multiplier les fonctions par rôle.

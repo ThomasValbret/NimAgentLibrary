@@ -11,6 +11,62 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from sdk_convergence_acceptance import terminal_session
 
 
+def last_conversation_message(messages):
+    """E1 appends a synthetic decision envelope after the retained dialogue.
+
+    Remove only that exact trailing envelope, not arbitrary user messages or
+    tool outputs. The fixture still checks the last real conversational event.
+    """
+    assert messages, "No provider messages"
+    last = messages[-1]
+    content = last.get("content")
+    if (last.get("role") == "user" and isinstance(content, str)
+            and content.startswith("[IMMEDIATE DECISION PURPOSE]\nPurpose: ")
+            and "\n[TASK GOAL]\n" in content
+            and "\n[TASK STATE]\n" in content):
+        assert len(messages) >= 2, "Decision envelope without dialogue"
+        last = messages[-2]
+    return last
+
+
+def last_tool_message(messages):
+    """Require the current tool result, not an arbitrary earlier tool reply."""
+    last = last_conversation_message(messages)
+    assert last.get("role") == "tool", ("Expected current tool result", last)
+    call_id = last.get("tool_call_id")
+    assert call_id, ("Missing tool_call_id", last)
+    # The preceding assistant turn must own the tool result. Never scan past
+    # a newer assistant/user turn to find a conveniently matching old call.
+    position = len(messages) - (1 if last is messages[-1] else 2)
+    for message in reversed(messages[:position]):
+        if message.get("role") == "tool":
+            continue
+        assert message.get("role") == "assistant", ("Missing tool caller", message)
+        assert any(call.get("id") == call_id for call in message.get("tool_calls", [])), (
+            "Uncorrelated tool result", call_id, message)
+        return last
+    raise AssertionError(("Missing tool caller", call_id))
+
+
+def check_context_projection_fixture():
+    call = {"role": "assistant", "tool_calls": [{"id": "test-call"}]}
+    tool = {"role": "tool", "tool_call_id": "test-call", "content": "actual result"}
+    envelope = {"role": "user", "content": "[IMMEDIATE DECISION PURPOSE]\nPurpose: decide\n\n"
+                "[TASK GOAL]\ninspect\n\n[TASK STATE]\nVerified steps: (none yet)"}
+    assert last_tool_message([call, tool]) is tool
+    assert last_tool_message([call, tool, envelope]) is tool
+    question = {"role": "user", "content": "wait for interrupt"}
+    assert last_conversation_message([call, tool, question, envelope]) is question
+    for invalid in ([call, tool, question, envelope],
+                    [call, dict(tool, tool_call_id="wrong"), envelope]):
+        try:
+            last_tool_message(invalid)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError("Fixture accepted a stale or uncorrelated result")
+
+
 class Conversation(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -47,7 +103,10 @@ class Conversation(BaseHTTPRequestHandler):
             # A foreground cancellation closes an in-flight SSE connection.
             return
         except Exception as error:
-            self.server.errors.append(repr(error))
+            # Include the failed assertion and source location in the fixture's
+            # in-memory diagnostic. Never print real API request bodies.
+            import traceback
+            self.server.errors.append(traceback.format_exc())
             self.send_error(400, "Unexpected request")
 
 
@@ -95,8 +154,7 @@ def run_fixture(binary, tmp, researcher=None):
             return "Shelf blue, retained", None
         assert "PROJECT_ROOT_GUIDANCE" in wire and "UNRELATED_GUIDANCE" not in wire
         def last():
-            msg = next(m for m in reversed(msgs) if m["role"] == "tool")
-            return json.loads(msg["content"])
+            return json.loads(last_tool_message(msgs)["content"])
         if step == 0:
             busy = subprocess.run([binary, "--resume=repair", "--history"], cwd=root, env=env,
                                   capture_output=True, text=True, timeout=5)
@@ -143,7 +201,7 @@ def run_fixture(binary, tmp, researcher=None):
             if step == 10:
                 assert "SCOPED_GUIDANCE_B" not in wire
             else:
-                assert "Review the refreshed project guidance" in msgs[-1]["content"]
+                assert "Review the refreshed project guidance" in last_tool_message(msgs)["content"]
                 assert ("SCOPED_GUIDANCE_B" if step == 11 else "SCOPED_GUIDANCE_C") in wire
             if step == 11:
                 guide.write_text("SCOPED_GUIDANCE_C")
@@ -153,7 +211,7 @@ def run_fixture(binary, tmp, researcher=None):
             if step == 13:
                 assert last()["applied"] and "ARCHIVE_GUIDANCE" not in wire
             else:
-                assert "Review the refreshed project guidance" in msgs[-1]["content"]
+                assert "Review the refreshed project guidance" in last_tool_message(msgs)["content"]
                 assert "SCOPED_GUIDANCE_C" in wire and "ARCHIVE_GUIDANCE" in wire
             import hashlib
             move["expectedRevision"] = hashlib.sha256(create["content"].encode()).hexdigest()
@@ -165,7 +223,7 @@ def run_fixture(binary, tmp, researcher=None):
         if step == 16:
             return "workCreate", {"path":"ignored.txt", "content":"forbidden"}
         if step == 17:
-            assert "Project file policy denies paCreate" in msgs[-1]["content"] and not (root/"ignored.txt").exists()
+            assert "Project file policy denies paCreate" in last_tool_message(msgs)["content"] and not (root/"ignored.txt").exists()
             return "workRead", {"path":".editorconfig"}
         if step == 18:
             assert last()["path"] == ".editorconfig" and last()["content"] == "host selection"

@@ -121,7 +121,7 @@ The checked example expects tool output 42. A final response does not itself pro
 
 **Tools.** Ordinary Nim functions become typed tools with `llmTool`. The expanded quickstart gives a complete checked example.
 
-**Project.** Start with [the read-only project recipe](docs/assistant_recipes.md) on the development branch: one authorized directory, scoped discovery, lexical search and a bounded architecture contribution. Add the separate coder recipe when you explicitly want file edits.
+**Project.** Start with [the read-only project recipe](docs/assistant_recipes.md) on the development branch: one authorized directory, scoped discovery, lexical search and a bounded architecture contribution. Choose a role configuration and attach editing capabilities only when you explicitly want file edits. No role-specific constructor.
 
 ## What makes NimAgent different?
 

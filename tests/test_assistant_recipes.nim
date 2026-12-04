@@ -22,7 +22,18 @@ method generate(p: FrontierFixture, messages: seq[Message], toolsSchema: JsonNod
   p.receivedCap = requestOptions.maxTokens.get()
   return assistantMsg("fixture reply")
 
-suite "Accessible assistant recipes":
+suite "Generic assistants and role composition":
+  test "built-in role YAML config uses the generic constructor, without permissions":
+    let cfg = roleConfig(role = coder)
+    let a = newAgent(offline = true, config = cfg)
+    check a.controlRole("show").startsWith("coder ")
+    check a.config.maxSteps == 24
+    check a.config.maxProviderSends == 80
+    check not a.tools.hasTool("workEdit")
+    check not a.tools.hasTool("scopeReadFile")
+    check defaultConfig().maxSteps == 10
+    expect ValueError: discard roleConfigFromYaml("id: \"coder\"\npermissions: all")
+    expect ValueError: discard roleConfigFromYaml("id: \"coder\"\nid: \"researcher\"")
   test "bounded and explicit, with no automatic provider or tools":
     let p = RecipeFixture(options: defaultGenerationOptions())
     let a = newAssistant(p)
@@ -42,7 +53,11 @@ suite "Accessible assistant recipes":
       let root = createTempDir("nimagent-recipe-", "")
       defer: removeDir(root)
       writeFile(root / "module.nim", "proc hello*() = discard\n")
-      let a = newOfflineProjectAssistant(root)
+      let cfg = roleConfig(RoleProfile(id: "researcher", instructions: "Inspect the project."),
+        config = assistantConfig(), modules = [workspaceModule(root)])
+      let a = newOfflineAssistant(config = cfg)
+      check a.controlRole("show").startsWith("researcher ")
+      expect ValueError: discard a.controlRole("select", "coder")
       check a.offline
       check a.tools.hasTool("scopeReadFile")
       check a.tools.hasTool("searchDiscovery")
@@ -51,8 +66,13 @@ suite "Accessible assistant recipes":
       check not a.tools.hasTool("scopeCreateFile")
       check not a.tools.hasTool("workCommand")
       check a.hasContributors
-      expect ValueError: discard newOfflineProjectAssistant("")
-      expect ValueError: discard newCoderAssistant(root, RecipeFixture(options: defaultGenerationOptions()), @[])
+      expect ValueError:
+        discard newOfflineAssistant(config = roleConfig(RoleProfile(id: "reader"),
+          modules = [workspaceModule("")]))
+      expect ValueError: discard workModule(root, @[])
+      let namedCoder = newOfflineAssistant(config = roleConfig(RoleProfile(id: "coder")))
+      check not namedCoder.tools.hasTool("workEdit")
+      check not namedCoder.tools.hasTool("scopeReadFile")
 
 suite "Declared frontier capacity":
   test "isolated model and full output reservation are used by the real run loop":

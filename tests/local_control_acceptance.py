@@ -17,7 +17,7 @@ import threading
 import time
 from http.server import ThreadingHTTPServer
 
-from workspace_session_acceptance import Conversation
+from workspace_session_acceptance import Conversation, last_tool_message
 
 
 class Console:
@@ -94,11 +94,11 @@ def exercise(bins, tmp):
             return "workRead", {"path":"src/main.c"}
         if step == 2:
             assert "LOCAL_GUIDE" in wire
-            previous = json.loads(body["messages"][-1]["content"])
+            previous = json.loads(last_tool_message(body["messages"])["content"])
             return "workEdit", {"path":"src/main.c","expectedRevision":previous["revision"],
                                 "oldText":"return 0}", "newText":"return 0;}"}
         if step == 3:
-            assert json.loads(body["messages"][-1]["content"])["applied"]
+            assert json.loads(last_tool_message(body["messages"])["content"])["applied"]
         if step == 4:
             assert "PRACTICE_V2" in wire and "SHELL_INCLUDED" in wire and "SHELL_PRIVATE" not in wire
         if step == 5:

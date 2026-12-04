@@ -15,7 +15,8 @@ import threading
 from http.server import ThreadingHTTPServer
 
 from local_control_acceptance import Console
-from workspace_session_acceptance import Conversation
+from workspace_session_acceptance import (Conversation, last_conversation_message,
+                                          last_tool_message, check_context_projection_fixture)
 
 
 def exercise(binary, base):
@@ -50,9 +51,9 @@ def exercise(binary, base):
             assert "PRACTICE_VERIFY" in wire
             return "grep", {"query": "needle [0-9]+"}
         if len(server.posts) == 2:
-            assert "needle 42 here" in body["messages"][-1]["content"]
+            assert "needle 42 here" in last_tool_message(body["messages"])["content"]
             return "Verified the note.", None
-        if body["messages"][-1]["content"] == "wait for interrupt":
+        if last_conversation_message(body["messages"])["content"] == "wait for interrupt":
             pending.set()
             release.wait(timeout=12)
         return "Reply received.", None
@@ -76,8 +77,9 @@ def exercise(binary, base):
         assert "Read the note" in terminal.command("/goal Read the note")
         assert "Read the note" in terminal.command("/goal")
         assert not server.posts
-        assert "rsCompleted" in terminal.command("verify note")
-        assert len(server.posts) == 2
+        result = terminal.command("verify note")
+        assert "rsCompleted" in result and len(server.posts) == 2 and not server.errors, (
+            result, len(server.posts), server.errors)
         terminal.write("/shell ./check")
         terminal.until("Allow? [y/N]: ")
         terminal.write("y")
@@ -155,7 +157,7 @@ def exercise_modules(binary, base):
 
     def reply(body):
         server.posts.append(body)
-        message = body["messages"][-1]
+        message = last_conversation_message(body["messages"])
         if message["role"] == "tool":
             return "Finished tool.", None
         question = message["content"]
@@ -254,7 +256,7 @@ def exercise_modules(binary, base):
             assert str(folder) in terminal.command("/add-dir " + str(folder))
         for question in ("search all text", "find all files"):
             assert "rsCompleted" in terminal.command(question)
-            result = json.loads(server.posts[-1]["messages"][-1]["content"])
+            result = json.loads(last_tool_message(server.posts[-1]["messages"])["content"])
             assert result["preparation"] == "ready" and result["outcome"] == "found", result
             hits = [h["sourceUri"] for h in result["hits"]]
             assert len(hits) == 2 and set(hits) == expected, hits
@@ -332,6 +334,7 @@ esac
 
 
 if __name__ == "__main__":
+    check_context_projection_fixture()
     with tempfile.TemporaryDirectory() as directory:
         exercise(Path(sys.argv[1]).resolve(), Path(directory))
         exercise_modules(Path(sys.argv[1]).resolve(), Path(directory))

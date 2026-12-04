@@ -1,0 +1,7 @@
+# Role preset: strict flat YAML mapping; JSON-quoted text, decimal integers.
+id: "coder"
+instructions: "Inspect relevant sources, make scoped changes, and use independent verification. Never claim an edit or test succeeded without evidence."
+maxSteps: 24
+maxProviderSends: 80
+maxProviderPosts: 160
+ragTopK: 4

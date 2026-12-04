@@ -43,7 +43,7 @@ L'arborescence Git contient 202 fichiers Nim sous `src/`. Le catalogue retient l
 | [`messages.nim`](../src/nimagent/messages.nim) | Façade | 0.5.1 | Pilotage | Types des messages, rôles, appels d'outils et usages, contrat des échanges runtime/fournisseurs. |
 | [`mission_trace.nim`](../src/nimagent/mission_trace.nim) | Opt-in | 0.5.1 | Déterministe | Façade d'export, comparaison et validation hors ligne des traces, sans réexécution des actions. |
 | [`optional_tools.nim`](../src/nimagent/optional_tools.nim) | Gelé | 0.5.1 | Outil | Façade historique gelée des outils externes, import explicite distinct du noyau. |
-| [`recipes.nim`](../src/nimagent/recipes.nim) | Opt-in | main nouveau | Pilotage | Recettes Linux pour projet en lecture seule et codeur à fichiers explicitement modifiables ; compose découverte, recherche et éditeur existants. **Extension prévue.** |
+| [`recipes.nim`](../src/nimagent/recipes.nim) | Opt-in | main nouveau | Pilotage | Modules de configuration Linux : découverte/recherche en lecture seule et mandat d’édition Git distinct. Aucun constructeur par rôle. **Extension prévue.** |
 | [`retrieval.nim`](../src/nimagent/retrieval.nim) | Opt-in | 0.5.1 | Contexte / Outil | Enregistre searchRelevantPassages et l'admission optionnelle des passages ; références compactes en historique, relecture des sources autorisées. |
 | [`scheduler.nim`](../src/nimagent/scheduler.nim) | Opt-in | main modifié | Déterministe | Façade du scheduler durable et du contrôleur d'autonomie, avances bornées pilotées par l'hôte. |
 
@@ -232,7 +232,7 @@ L'arborescence Git contient 202 fichiers Nim sous `src/`. Le catalogue retient l
 | Module | Accès | Édition | Rôle LLM | Fonction et spécificités |
 |---|---|---|---|---|
 | [`interactive_bindings.nim`](../src/nimagent/roles/interactive_bindings.nim) | Opt-in | 0.5.1 | Déterministe | Projection compatible des commandes de rôle vers interface interactive ; ne crée ni catalogue ni permission. |
-| [`profiles.nim`](../src/nimagent/roles/profiles.nim) | Opt-in | 0.5.1 | Contexte | Profils et instructions versionnées, choix et champs autorisés ; attache les instructions à la composition existante. |
+| [`profiles.nim`](../src/nimagent/roles/profiles.nim) | Opt-in | 0.5.1 | Contexte | Profils et instructions versionnés, choix et champs autorisés ; roleConfig compose le profil et les modules explicitement déclarés sans octroyer de droits. |
 
 ### `src/nimagent/runtime` (14)
 
@@ -341,8 +341,8 @@ L'arborescence Git contient 202 fichiers Nim sous `src/`. Le catalogue retient l
 | Besoin | Briques à privilégier |
 |---|---|
 | Conversation simple | `nimagent` + fournisseur explicite + `agent` |
-| Assistant de projet en lecture seule | `recipes` ou `workspace/scopes` + `discovery` + `retrieval` |
-| Codeur | `tools/work_tools` + `workspace/types` + `adaptation/editing` ; oracle et publication via `workspace/candidate` |
+| Assistant de projet en lecture seule | `roleConfig` + `workspaceModule` ou `workspace/scopes` + `discovery` + `retrieval` |
+| Codeur | `roleConfig` + `workModule` ou `tools/work_tools` + `workspace/types` + `adaptation/editing` ; oracle et publication via `workspace/candidate` |
 | Recherche documentaire | `context/corpus` + `context/selection` + `context/citable_snapshot` ; ingestion/OCR et web selon besoin |
 | Mémoire persistante | `storage/backend` + `memory/session` + `memory/editable` ; recherche sémantique via `memory/vector_memory` |
 | Agent autonome borné | `core/goal` + `core/procedure` + `scheduler` + `storage/backend` ; vérificateur indépendant et politique hôte |
