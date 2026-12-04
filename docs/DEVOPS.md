@@ -1,5 +1,7 @@
 # NimAgent | DevOps & capability catalog
 
+[Catalogue des modules de composition (FR)](agent_modules.fr.md): per-module reference, with import mode, LLM relationship and release provenance.
+
 > Build native agents. Compose capabilities. Inspect every consequential step.
 >
 > Public engineering reference · 4 December 2026  
