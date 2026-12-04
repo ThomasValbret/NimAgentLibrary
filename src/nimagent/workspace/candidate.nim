@@ -9,7 +9,8 @@ when NimAgentPlatformPosix:
 import ../core/procedure
 import ../runtime/journal
 import ../storage/backend
-import ./[fingerprint, types, cgroup_limits]
+import ./[fingerprint, types, cgroup_limits, windows_bundle]
+export windows_bundle
 
 type
   CandidateWorkspace* = ref object
@@ -520,3 +521,77 @@ proc publishCandidate*(c: CandidateWorkspace, journal: ExecutionJournal,
     proof: CandidateVerification): PublicationReceipt =
   withWorktreeExclusiveLock(c.candidateExecutionLockPath):
     return publishCandidateUnlocked(c,journal,proof)
+
+proc candidateWindowsSeeds*(c:CandidateWorkspace):WindowsCandidateBundle =
+  ## Base bytes only, not the mutable candidate checkout. Host explicitly
+  ## chooses which full repository tree may be sent to a Windows workspace.
+  c.validateIdentity()
+  result.baseCommit=c.base
+  var total=0
+  for path,entry in c.baseTree():
+    validateWindowsSeeds(@[WindowsSeedFile(path:path)],0)
+    let bytes=git(c.objects,["cat-file","blob",entry.blob])
+    require(bytes.len<=WindowsBundleMaxBytes-total,"Windows seed tree exceeds byte bound")
+    total+=bytes.len
+    result.files.add(WindowsSeedFile(path:path,content:bytes))
+  validateWindowsBundle(result)
+
+proc prepareCandidateFromWindowsBundle*(repository,baseCommit,workspace:string,
+    modifiableFiles:seq[string],encoded,expectedDigest:string,
+    addableFiles:seq[string]= @[],removableFiles:seq[string]= @[],
+    publishRef="",requiredChecks:seq[string]= @[]):CandidateWorkspace =
+  ## Host-side import into a NEW independent candidate on a supported POSIX
+  ## executor. The bundle has no authority over the target or mandate.
+  when not NimAgentPlatformPosix:
+    raise newException(ValueError,"Windows bundle publication currently requires a POSIX host")
+  else:
+    let bundle=decodeWindowsBundle(encoded,expectedDigest)
+    require(bundle.baseCommit==baseCommit,"Windows bundle base differs from host mandate")
+    result=prepareCandidate(repository,baseCommit,workspace,modifiableFiles,
+      addableFiles,removableFiles,publishRef,requiredChecks)
+    let c=result
+    let original=c.baseTree()
+    var baseline:seq[WindowsSeedFile]
+    for path in original.keys: baseline.add(WindowsSeedFile(path:path))
+    validateWindowsSeeds(baseline,0)
+    var actual=initTable[string,string]()
+    for file in bundle.files:
+      actual[file.path]=file.content
+      if file.path in original:
+        let blob=git(c.objects,["hash-object","--no-filters","--stdin"],file.content).strip()
+        require(blob==original[file.path].blob or file.path in c.edits,
+          "Windows bundle modification outside mandate: " & file.path)
+      else:
+        require(file.path in c.additions,"Windows bundle addition outside mandate: " & file.path)
+    for path in original.keys:
+      require(path in actual or path in c.removals,"Windows bundle removal outside mandate: " & path)
+    # All mandate checks complete before changing the fresh candidate.
+    var dirs=initHashSet[string]()
+    for path in original.keys:
+      if path notin actual:
+        removeFile(c.root/path)
+        var parent=parentDir(path)
+        while parent.len>0 and parent!=".":
+          dirs.incl(parent)
+          parent=parentDir(parent)
+    var ordered:seq[string]
+    for dir in dirs: ordered.add(dir)
+    ordered.sort(proc(a,b:string):int = cmp(b.len,a.len))
+    for dir in ordered:
+      if dirExists(c.root/dir):
+        var empty=true
+        for kind,path in walkDir(c.root/dir,checkDir=true):
+          empty=false
+          break
+        if empty: removeDir(c.root/dir)
+    for file in bundle.files:
+      let dest=c.root/file.path
+      createDir(dest.parentDir)
+      writeFile(dest,file.content)
+      # Windows has no POSIX executable mode. Preserve trusted base mode,
+      # never accept a mode from the bundle; new files are non-executable.
+      var perms={fpUserRead,fpUserWrite,fpGroupRead,fpOthersRead}
+      if file.path in original and original[file.path].mode=="100755":
+        perms=perms+{fpUserExec,fpGroupExec,fpOthersExec}
+      setFilePermissions(dest,perms)
+    discard c.snapshot(c.root)

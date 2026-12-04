@@ -38,3 +38,21 @@ if not lease.closeWindowsWorkspace():
 A host-only lease serializes governed calls and cleanup; confirmed termination returns to ready, uncertain termination/exception poisons the lease and prevents cleanup/reuse. A handle pins the root against deletion while active. Explicit close removes only the owned directory tree, never follows reparse points, never modifies attributes/ACLs of possible hardlinks, and then deletes the dedicated profile. Failed deletion is reported, not silently swallowed; partially cleaned leases cannot execute again. No automatic recovery after host crash, no automatic publication, no disk quota on the tree, no equivalent to OverlayFS or proof of blanket network denial. The host must not launch other processes with this profile or alter workspace security concurrently. Ordinary CI verifies the seed contract and compiles Win32; the live creation/seed/write/cleanup canary needs NIMAGENT_WINDOWS_WORKSPACE_PARENT and NIMAGENT_WINDOWS_FIXTURE (fixture must be readable/executable to the fresh profile). A new workspace starts with independently chosen bytes, never inherited changes from a prior lease.
 
 The live disposable fixture also creates a host-side junction to a separate sentinel directory, verifies the link resolves, closes the lease and checks the sentinel is unchanged. This tests the no-traversal cleanup rule rather than assuming ordinary recursive deletion is safe. The directory's volume capability check resolves the already existing trusted parent.
+
+## Windows candidate transfer and publication bridge
+
+The existing candidate Git engine still requires a POSIX bounded subprocess runner (Windows runSubprocessArgv explicitly refuses separate/bounded capture; the non-POSIX worktree lock is a no-op). Do not bypass these safeguards. This first bridge allows a Windows execution host and a POSIX publication host. `candidateWindowsSeeds` reads the exact base blobs from the independent object store, not from mutable worktree files. It currently inherits the Git helper's 2 MiB single-command output cap. The host may also explicitly provide seeds. `exportWindowsCandidate(lease,journal,baseCommit)` takes a full-tree snapshot while the lease is exclusively admitted and no action is indeterminate in the supplied durable journal; the host must supply its owning journal and not run other processes with the profile. It refuses reparse points, hardlinks, special entries, empty dirs and unsafe/case-ambiguous names, reads exact bytes using a no-follow Win32 file handle, and records the canonical SHA-256 digest. The unnamed data stream only is exported; no ACL, ADS, executable modes or .git are transferred. Bound: 16 MiB decoded, 24 MiB encoded, 4096 entries. Export is not authentication of the base or evidence of effect; the caller provides base and trusted transfer channel.
+
+```nim
+# Windows host (explicit owner journal)
+let bundle = lease.exportWindowsCandidate(journal, baseCommit)
+let encoded = encodeWindowsBundle(bundle)
+let digest = windowsBundleDigest(bundle)
+# POSIX publication host: trusted base, paths, destination and digest
+let c = prepareCandidateFromWindowsBundle(repo, baseCommit, freshCandidate,
+  modifiable, encoded, digest, addable, removable, publishRef)
+let proof = c.verifyCandidate(publicationJournal, "oracle", trustedOracle)
+let receipt = c.publishCandidate(publicationJournal, proof)
+```
+
+The host supplies the exact mandate, not the bundle. Import validates canonical encoding, digest, base, full path set, modifications, additions and removals before modifying a fresh independent candidate; the POSIX snapshot engine checks the resulting tree again. Existing Git modes are preserved, new files non-executable. If import fails after preparing the candidate, the private checkout may remain for host inspection; no destination ref is changed. No source tree mutation, no automatic transfer or publication. The digest provides integrity, not authenticity or permission; transport and destination must be explicitly trusted. Local Windows publication, journal ownership binding and crash recovery of Windows leases remain separate work. Offline tests exercise binary roundtrip, alias/tampering rejection, mandate refusal and actual POSIX oracle/ref publication; provisioned Windows test adds real export and junction refusal.
