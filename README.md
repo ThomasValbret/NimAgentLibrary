@@ -1,42 +1,60 @@
-# nimagent
+<div align="center">
 
-> **Language.** Where a French (`.fr.md`) and English guide pair exists under
-> `docs/`, the French text is the reference if they diverge. English
-> translations live at the primary `docs/*.md` paths linked below.
+<img src="docs/assets/nimagent-mascot.webp" width="192" alt="NimAgent mascot: a crowned lynx with a violet cape" />
 
-New consumers can use the [explicit construction guide](docs/getting_started.md#first-steps-with-explicit-construction) to choose an adapter or offline execution, attach typed controls and inspect the resulting agent.
+# NimAgent
 
-A Nim agent framework and SDK for composing native-capable agents with typed
-tools and inspectable results. Applications choose their own roles, workspace tools, corpus readers and interfaces.
+### Give your model tools. Give your agent a mission. Keep control.
 
-**Licence.** Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
-Git history retains the interim private-source notice period as historical
-record only; current tree terms are Apache-2.0.
+**The native Nim SDK for building AI agents that do real work.**
 
-Development package **0.5.1**, obtained from identified sources and installed
-locally. Pin the **Reference commit** recorded for 0.5.1 in [CHANGELOG.md](CHANGELOG.md)
-(or annotated tag `v0.5.1`). Repository access is required; installation by
-name in the public Nimble index has not been established (metadata is prepared;
-registry submit remains owner-authorized). No package-registry release is
-published by this work.
+[![CI](https://github.com/ThomasValbret/NimAgentLibrary/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ThomasValbret/NimAgentLibrary/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/badge/release-0.5.1-7857c5)](CHANGELOG.md)
+[![Nim](https://img.shields.io/badge/Nim-2.4%2B-ffca28?logo=nim&logoColor=black)](https://nim-lang.org/)
+[![License](https://img.shields.io/badge/license-Apache--2.0-263238)](LICENSE)
 
-Choose modules for your own executable. [Composition guide](docs/agent_composition.md)
+[Start building](#start-here) · [What you can build](#what-can-you-build) · [Examples](#explore-the-sdk) · [DevOps & capabilities](docs/DEVOPS.md) · [Guides en français](docs/agent_composition.fr.md)
 
-## Install from sources
+</div>
 
-Verified: Linux x86_64, Nim **2.4.0**, Nimble **0.26.2**, GCC **13.3.0**.
-Put that Nim toolchain on PATH; a system Nim 1.6 installation is insufficient.
-The default package uses only Nim's standard library. HTTPS needs OpenSSL runtime
-libraries and CA certificates, plus `-d:ssl` in your consumer build.
+NimAgent is a library, not another hosted assistant. Turn ordinary functions into LLM tools, connect a local or remote model, and compile the result into your own application. Start with a few lines. Add memory, retrieval, procedures, delegation and durable goals only when your project needs them.
 
-With Git read access already configured:
+> **Your agent does the work. NimAgent handles the execution, tracing, persistence and recovery.** No extra LLM calls are needed for runtime journaling or restoring persisted execution state. With durable storage configured, recovery is driven by the host and runtime, not by asking the model to reconstruct its own mission.
 
-Set `SDK_REV` to the full 40-character reference commit for the version you
-install. For **0.5.1**, that is the Reference commit in `CHANGELOG.md` (same
-SHA as annotated tag `v0.5.1`). Do not treat a moving branch or a package
-version as a source pin. In Bash, set `SDK_REV` to that SHA (for example, run
-`read -r -p 'SDK commit SHA: ' SDK_REV` and paste it), then validate the
-selection:
+**New to Nim?** You only need to understand three things to start: `import` loads a library, `let` creates a value, and `proc` defines a function. If you have written Python, the examples will look familiar.
+
+## A tool is just a function
+
+```nim
+import nimagent
+
+llmTool "Adds two integers":
+  proc add(a, b: int): int = a + b
+
+let agent = newAgent(tools = [addTool()])
+let reply = agent.runSync("Use add to calculate 20 + 22.")
+echo reply.text
+```
+
+That's a model, a typed tool and an execution loop in one small program. `llmTool` turns the function's signature into a tool schema; the runtime handles the request, dispatch and tool result. The full checked version below also inspects the run status and records the tool output.
+
+By default, this example uses local Ollama and `llama3.2`, not a paid hosted fallback. The model still needs to be installed and able to call tools.
+
+## Start here
+
+### 1 · Get the SDK
+
+Install [Nim 2.4.0 or later](https://nim-lang.org/install.html), its Nimble package manager, Git and a native compiler. For the local-model example, install [Ollama](https://ollama.com/) too. No previous Nim project is required.
+
+The published reference release is **0.5.1**. Install from an identified Git commit (or the documented ZIP route); public Nimble-index availability is not established yet. The default Nim package has no mandatory third-party Nim dependencies. HTTPS builds need OpenSSL, CA certificates and `-d:ssl`.
+
+```bash
+# Release 0.5.1 — an immutable source pin
+export SDK_REV=6d840e9838d1bd319f025e2a3ec00f06f9390648
+
+# Or explore the independently qualified development snapshot:
+# export SDK_REV=534917e9165d95475f24330e6f761e618b44eebc
+```
 
 <!-- sdk-revision-select -->
 ```bash
@@ -53,15 +71,15 @@ printf '%s\n' "$SDK_REV" > sdk-source/SOURCE_REVISION
 SDK_SOURCE="$PWD/sdk-source"
 NIMBLE_ROOT="$PWD/nimble-local"
 (cd "$SDK_SOURCE" && nimble --nimbleDir:"$NIMBLE_ROOT" -y install)
+mkdir first-agent
+cd first-agent
 ```
 
-An identified ZIP is also supported. See [Getting started](docs/getting_started.md#identified-zip-alternative)
-for acquisition and the full first-project recipe. Never place a token in a URL
-or source file. Use a fresh isolated Nimble directory for each development revision.
+Use a fresh isolated Nimble directory for each SDK revision. Never embed credentials in a clone URL or source file. See [the full installation guide](docs/getting_started.md) for alternatives, including verified archives.
 
-## Your first project
+### 2 · Make your first agent
 
-Outside `sdk-source`, create a directory with `first_agent.nimble`:
+Save the following as `first_agent.nimble` in your new directory.
 
 ```nim
 version = "0.1.0"
@@ -70,7 +88,7 @@ requires "nim >= 2.4.0"
 requires "nimagent == 0.5.1"
 ```
 
-Save this complete program as `agent.nim`:
+Save the complete checked example as `agent.nim`:
 
 ```nim
 import nimagent
@@ -92,75 +110,104 @@ for message in agent.memory.messages:
     echo "Tool result: ", message.content
 ```
 
-Build from your consumer directory:
+### 3 · Build and talk to it
 
 ```bash
 nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:nimagentProfile=ollama --nimcache:build/nimcache-ollama
-```
 
-The selected profile includes Ollama and its shared OpenAI protocol code. It
-excludes other adapters, RAG, skills, built-in tools, usage-cost export and demo
-procedures. The historical unqualified build remains available for compatibility.
-No checkout import, private helper or `--path:src` is needed.
-
-## Run and inspect
-
-`newAgent()` uses **Ollama / llama3.2**, at `OLLAMA_HOST` or
-`http://localhost:11434`. No paid provider or hosted fallback is selected.
-Install Ollama separately, run `ollama serve` in another terminal, then:
-
-```bash
+# Start ollama serve in another terminal if it is not already running.
 ollama pull llama3.2
 ./agent
 ```
 
-Tested on local **Ollama 0.40.13 / llama3.2** (model digest in the delivery
-report): actual tool invocation, result received by the model and final answer.
-The first cold CPU response took over 60 seconds under the evaluator workload;
-the example explicitly allows 180 seconds. The SDK default remains 60 seconds.
-Model/protocol changes and process resume are also qualified; this is one real
-provider, with cross-provider behavior additionally covered by fixtures.
-`runSync` belongs at the top of scripts; inside an async application use
-`await agent.runResult(...)`. A final `rsCompleted` does not certify that every
-tool succeeded: inspect tool messages and `agent.toolActions(reply)` for completed,
-denied or failed actions. Partial, blocked, suspended and failed runs stay distinct.
+The expected tool result is **42**. The surrounding natural-language reply varies by model. The real local Ollama tool-call path has been exercised; cold CPU startup can exceed a minute, so this checked example allows 180 seconds. No checkout import or private helper is needed. See [the real-model delivery](docs/qa/sdk_cli_real_delivery.md).
 
-A genuinely asynchronous tool uses a business return type and explicit awaits:
+> An agent's final answer is not proof that its tools succeeded. Check the typed result and action receipts. This distinction is central to NimAgent.
+
+## What can you build?
+
+| Build | Start with | What you get |
+|---|---|---|
+| **Your own assistant** | `import nimagent` | Multi-turn conversation, streaming, typed tools and structured results. |
+| **A coding agent** | [Work tools](docs/work_tools.md) + [coder recipe](docs/coder_mission_recipe.md) | Automatic scoped discovery, exact replacement, unified diff or Hashline editing, approved commands, candidate verification and publication. |
+| **A document researcher** | [Context selection](docs/context_selection.md) + [citation recipe](docs/qa/citation_short_form.md) | Built-in local vector memory, hybrid retrieval, budgeted passages and independently checked quotations. |
+| **A personal or project knowledge agent** | [Editable memory](docs/editable_memory.md) | Durable, scoped memory, update and withdrawal, dependency invalidation, candidate approval. |
+| **An automation agent** | [Goals](docs/autonomy_goals.md) + [scheduler](docs/durable_scheduler.md) | Durable objectives, bounded advances, checkpoints, reconciliation and observable stops. |
+| **A team of specialists** | [Delegation](docs/bounded_delegation.md) + [provider routing](docs/provider_setup.md) | Bounded child assignments with selected models, private context and compact replies. |
+| **An agent with external integrations** | [MCP](docs/mcp_local.md) | Discover and invoke tools from an authorized local MCP server. |
+
+### On the current development branch
+
+The [qualified development snapshot](https://github.com/ThomasValbret/NimAgentLibrary/commit/534917e9165d95475f24330e6f761e618b44eebc) extends the tagged release with:
+
+- **Web discovery + acquisition:** configurable SearXNG or host backend, bounded retrieval and revisioned source snapshots. [Receipt](docs/qa/web_search.md)
+- **PNG OCR ingestion:** optional approved Tesseract command, source-byte integrity and citable extracted passages. [Receipt](docs/qa/ocr_chain.md)
+- **An autonomy controller:** explicit armed/dormant construction, host-driven advancement and abstract cost reservation before effects. [Receipt](docs/qa/autonomy_mechanism.md)
+
+These additions are merged on main, not retroactively included in tag `v0.5.1`. See [DevOps & capabilities](docs/DEVOPS.md) for platform, qualification and integration boundaries.
+
+## Why NimAgent?
+
+**Native by design.** Compile an agent into a binary or embed it in an application. Select adapters at compile time. No Python runtime is required by the core SDK.
+
+**Models are interchangeable, not your architecture.** Ollama, OpenAI-compatible endpoints, Anthropic, Gemini, LM Studio and llama.cpp have built-in adapters. Route by role or lock the choice; use fixtures and deterministic procedures without a model.
+
+**Control is part of the runtime.** Typed arguments, host-defined permissions, confirmations, scoped workspaces, request limits, journals and explicit outcomes help make actions inspectable. Permissions and OS isolation still depend on the policy and deployment you choose.
+
+**Edit code with precision.** Choose exact search-and-replace, unified Git patches or **Hashline** (numbered, hashed line anchors). The editing strategy can be adapted or explicitly selected by the host. Revision checks, scope restrictions and post-write verification are shared across strategies. [Editing qualification](docs/qa/a2_editing.md).
+
+**Semantic search without a vector database.** Native in-memory vector storage, text chunking, cosine similarity, optional JSON persistence and hybrid lexical/vector retrieval. Use a configured local or remote embedding provider, or supply precomputed vectors. No dedicated vector database or Python runtime is necessary for the SDK's retrieval engine. [Retrieval example](tests/consumers/retrieval/README.md).
+
+**Give your agent a workspace, not a pile of prompts.** Enable scoped discovery and project guidance to automatically prepare a repository inventory, index symbols and relevant passages, and read applicable hierarchical instructions as the agent changes targets. The runtime can refresh discovery after configured tool effects and rereads admitted sources before inference. Access rules and token budgets remain in force; it does not indiscriminately ingest the filesystem. [Repository composition](docs/repo_composition_recipe.md) · [Project guidance](docs/coder_tools.md#hierarchical-documents).
+
+**Context is assembled, not blindly accumulated.** Budget the input, select relevant fragments, keep source revisions and compact history. Use the same evidence mechanisms to check citations and invalidate outdated conclusions.
+
+**Trace and recover without asking the model.** The runtime records inference and tool events, action identities, observed usage and execution outcomes. With durable storage, it restores goals, checkpoints and budget state without spending an inference on reconstructing the mission. An interrupted effect is reconciled against independent evidence before proceeding; it is not blindly repeated. The [crash-and-recovery proof](docs/qa/emblematic_resume_proof.md) demonstrates an end-to-end deterministic recovery with zero provider calls. Further model-dependent work may still require inference, and unresolved effects may require host or operator input.
+
+## Take your agent to the terminal
+
+To turn the same first project into an interactive terminal, replace `agent.nim` with the following code (keep `first_agent.nimble` and the isolated `NIMBLE_ROOT` from the quickstart). The interactive adapter is opt-in.
 
 ```nim
-llmTool("Adds asynchronously", async = true):
-  proc addLater(a, b: int): int =
-    await sleepAsync(1)
-    return a + b
+import nimagent
+import nimagent/cli/interactive
+
+let agent = newAgent()
+waitFor agent.runInteractive()
+```
+```bash
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:nimagentProfile=cli --nimcache:build/nimcache-cli
+./agent
 ```
 
-The annotation does not make a blocking system call nonblocking.
+The terminal supports streamed ReAct and commands such as `/help`, `/goal`, `/plan`, `/auto` and `/model`. Additional controls and tools depend on host configuration. A bare terminal example does not grant filesystem or shell privileges. Read [compiled controls](docs/compiled_control.md) to create a command-line executable with meaningful exit codes, durable sessions and explicit operator permissions.
 
-## Configure and switch
+## Explore the SDK
 
-The effective model is inherited from the provider. Defaults are 10 steps per
-run, 2,048 output tokens, 60 seconds per request, two retries (three for Ollama),
-in-memory history and metadata-only console diagnostics. Session inference/POST
-ceilings default to **0 = unlimited**; set them explicitly for a bounded session.
-They count compaction and retries at their respective levels and survive a switch
-or a durable-storage reopen. These are request ceilings, not dollar budgets.
+| I want to… | Read or run |
+|---|---|
+| Get started, configure models, add functions | [Getting started](docs/getting_started.md) · [Providers](docs/provider_setup.md) · [Tools](docs/tools.md) |
+| Compose my own application | [Composition](docs/agent_composition.md) · [Native builds](docs/compiled_agents.md) |
+| Understand execution, policies and adaptation | [Runtime composition](docs/runtime_composition.md) · [Adaptation](docs/adaptation.md) · [Procedures](docs/procedure_recipe.md) |
+| Build a coding assistant | [Coder tools](docs/coder_tools.md) · [Repository context](docs/repo_composition_recipe.md) · [Verified coder mission](docs/coder_mission_recipe.md) |
+| Remember and cite things | [Targeted context](docs/targeted_context_recipe.md) · [Editable memory](docs/editable_memory.md) · [Corpus example](examples/example_corpus_inquiry.nim) |
+| Deploy and validate | **[DevOps & capability catalog](docs/DEVOPS.md)** · [Detailed SDK capability map](docs/sdk_capabilities.md) · [CI](https://github.com/ThomasValbret/NimAgentLibrary/actions) |
+| See executable examples | [examples/](examples/) · [Consumer acceptance programs](tests/consumers/) |
 
-The host can limit the compiled agent to arguments, an interactive terminal, an embedded controller, or a combination. It can expose a finite model menu while retaining its own connection, tool permissions and effect-approval callback. [Compiled control and migration](docs/compiled_control.md)
+## What's next?
 
-With the historical selection defaults, the CLI profile includes all six built-in adapters. `/model` displays the active
-choice and compiled adapters; `/model ollama:llama3.2` changes the selection between
-runs. Tagged model ids such as `/model qwen2.5-coder:3b` keep the active connection;
-only built-in adapter prefixes select a provider. Use `quit(waitFor agent.runCliMain())`
-in the process entry point to propagate all five run outcomes to exit codes. Provider/model locks are separate and default to false. Integrated terminal
-confirmation requires the CLI profile; non-terminal input never approves a tool.
+The SDK is in API stabilization. We are working toward easier named agent recipes, richer document formats and research workflows, better model-capability negotiation, a more complete reasoning-effort interface, and safely isolated parallel coding teams. Native desktop UI, hosted orchestration and universal model reliability are not current deliverables.
 
-Continue with [Getting started](docs/getting_started.md), [tools](docs/tools.md),
-[provider configuration](docs/provider_setup.md) and [selective builds](docs/compiled_agents.md).
-Offline demos: `examples/example_mission_trace.nim`, `examples/example_provider_router.nim`.
-`nimagent/optional_tools` stays frozen outside the façade (MCP client or external packages for new integrations).
-[The CLI and real-model report](docs/qa/sdk_cli_real_delivery.md) records tests,
-measurements, migrations and support limits. Compile-time platform status (lot L4):
-the façade checks and a portable unit subset run on Windows x64 and macOS in CI
-(`compile-platforms`); full POSIX suites (sudo, web transport, confinement, MCP
-stdio, docworkers) remain Linux-qualified only. JS is still not a CI target;
-Chronos remains excluded. Receipt: [platform_matrix.md](docs/qa/platform_matrix.md).
+The [capability catalog](docs/DEVOPS.md) distinguishes available primitives, opt-in integrations and proposed extensions. This is a toolkit for developers, not a promise that every model will complete every task.
+
+## Contributing & license
+
+Try an example, report a reproducible failure, or contribute a small improvement. See [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md) and [ROADMAP.md](ROADMAP.md).
+
+Licensed under **Apache-2.0** ([LICENSE](LICENSE), [NOTICE](NOTICE)). The current tree terms supersede the historical interim private-source notice period. Where paired English and French guides exist, the French reference governs any divergence.
+
+<div align="center">
+
+**Build something your agent can actually do.**
+
+</div>
