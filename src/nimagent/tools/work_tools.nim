@@ -779,9 +779,19 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
     except CatchableError: discard
   proc actionsFor(strategy: EditStrategy): EditActions =
     result.prepare = proc(args: JsonNode, guardedPatch: bool): EffectPreparation =
-      let plan = state.editResult(args, strategy, repaired = guardedPatch, prepareOnly = true)
-      if plan.hasKey("effectWitness"): return EffectPreparation(witness: plan["effectWitness"])
-      EffectPreparation(skip: true, output: $plan)
+      # The same public worktree lock is required during both preflight and
+      # publication. Refusal here is known to precede every native invocation.
+      try:
+        withWorktreeExclusiveLock(state.workspaceLock):
+          let plan = state.editResult(args, strategy, repaired = guardedPatch, prepareOnly = true)
+          if plan.hasKey("effectWitness"): return EffectPreparation(witness: plan["effectWitness"])
+          return EffectPreparation(skip: true, output: $plan)
+      except WorktreeLockError as err:
+        var response = failure("worktree_locked", err.msg)
+        if guardedPatch:
+          response["formatValid"] = newJNull()
+          response["applicable"] = newJNull()
+        return EffectPreparation(skip: true, output: $response)
     result.read = guarded(proc(args: JsonNode): JsonNode = state.readResult(args, strategy))
     result.edit = guarded(proc(args: JsonNode): JsonNode = state.editResult(args, strategy), exclusive = true)
     if strategy == esPatch:

@@ -63,7 +63,8 @@ type
     contextualAction*: ContextualToolAction
     effectContractId*: string ## Versioned host contract; must match on reopen.
     effectProbe*: EffectProbe ## Read-only, bounded host callback; not model-visible.
-    effectPrepare*: EffectPrepare ## Read-only preparation of a legacy native invocation.
+    effectPrepare*: EffectPrepare ## Read-only preparation of a native invocation.
+    preparedAction*: ContextualToolAction ## Native effect consumes the durable prepared witness.
 
   ToolRegistry* = ref object
     requireExplicitPermissions: bool
@@ -95,11 +96,14 @@ proc register*(registry: ToolRegistry, tool: Tool) =
     if tool.permissionsInferred or tool.permissions == {} or tpReadOnly in tool.permissions:
       raise newException(ValueError, "Effect protocol needs explicit effect permissions")
     if tool.effectPrepare != nil:
-      if tool.action == nil or tool.contextualAction != nil:
-        raise newException(ValueError, "Prepared contract requires a native action")
+      if (tool.action == nil and tool.preparedAction == nil) or tool.contextualAction != nil or
+          (tool.preparedAction != nil and tool.guardedPatchAction != nil):
+        raise newException(ValueError, "Prepared contract requires one governed native action")
     elif tool.contextualAction == nil or tool.guardedPatchAction != nil:
       raise newException(ValueError, "Effect protocol needs contextual action or prepared native action")
     registered.requiresResolvedActions = true
+  if tool.preparedAction != nil and tool.effectPrepare == nil:
+    raise newException(ValueError, "Prepared action requires a witness and a probe")
   if tool.effectPrepare != nil and tool.effectProbe == nil:
     raise newException(ValueError, "Preparation requires a probe")
   if tool.contextualAction != nil and (tool.action != nil or tool.guardedPatchAction != nil):

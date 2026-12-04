@@ -178,8 +178,7 @@ proc workspaceListWithConfig*(config: WorkspaceConfig, path: string = ".", inclu
     if includeHidden:
       cfg.allowHidden = true
 
-    if not dirExists(cfg.root):
-      createDir(cfg.root)
+    if not dirExists(cfg.root): return "[]"
 
     let cleanRel = if path.strip().len == 0: "." else: path
     if cleanRel != ".":
@@ -204,8 +203,7 @@ proc workspaceReadWithConfig*(config: WorkspaceConfig, path: string, maxBytes: i
     if maxBytes > 0:
       cfg.maxReadBytes = min(maxBytes, config.maxReadBytes)
 
-    if not dirExists(cfg.root):
-      createDir(cfg.root)
+    if not dirExists(cfg.root): return "Error: File does not exist: " & path
 
     let (isValid, errorMsg) = validateWorkspacePath(cfg, path)
     if not isValid:
@@ -256,8 +254,7 @@ proc workspaceSearchWithConfig*(config: WorkspaceConfig, query: string, maxResul
   try:
     if query.strip().len == 0:
       return "Error: Search query must not be empty."
-    if not dirExists(config.root):
-      createDir(config.root)
+    if not dirExists(config.root): return "[]"
 
     let needle = query.toLowerAscii()
     var matches: seq[JsonNode] = @[]

@@ -19,7 +19,7 @@ proc constructionManifest*(a: Agent): JsonNode =
       "inferredPermissions":tool.permissionsInferred, "securityLevel": $a.getToolSecurity(name),
       "mandatoryConfirmation":tool.mandatoryConfirmation, "effectClass": $tool.effectClass,
       "effectContractId": tool.effectContractId, "acceptsInvocationContext": tool.contextualAction != nil,
-      "preparedNativeEffect": tool.effectPrepare != nil})
+      "preparedNativeEffect": tool.effectPrepare != nil, "witnessBoundAction":tool.preparedAction != nil})
   # Registered capabilities and the base inference schema are separate views.
   # Per-decision selection and effect-time authorization still run afterwards.
   var schemaNames: seq[string]

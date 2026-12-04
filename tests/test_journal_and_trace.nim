@@ -4,6 +4,7 @@ import std/[unittest, asyncdispatch, json, os, strutils, osproc, tempfiles]
 import ../src/nimagent
 import ../src/nimagent/runtime/errors
 import ../src/nimagent/utils/platform
+import ../src/nimagent/tools/builtin/workspace_tools
 
 type
   JournalMockProvider = ref object of LLMProvider
@@ -422,3 +423,34 @@ when NimAgentPlatformPosix:
         echo "crash-boundary: ", phase, " exit=", child.exitCode, " replay=", replayed
         store.close()
         removeDir(root)
+
+
+when NimAgentPlatformLinux:
+  suite "Governed workspace writes":
+    test "strict durable workspace writes bind the preflight and prove the actual file":
+      let root = createTempDir("nimagent-workspace-effect-", "")
+      defer: removeDir(root)
+      createDir(root / "files")
+      let store = newFileStorageBackend(root / "storage", "builtin-write")
+      defer: store.close()
+      let tool = workspaceWriteTool(defaultWorkspaceConfig(root / "files"))
+      var cfg = defaultConfig()
+      cfg.requireEffectProtocol = true
+      let a = newAgent(offline=true, storage=store, config=cfg, tools=[tool])
+      a.approvalHandler = proc(req: ApprovalRequest): Future[ApprovalDecision] {.async.} =
+        return ApprovalDecision(sessionId:req.sessionId, runId:req.runId,
+          actionId:req.actionId, approved:true, decisionId:"host-" & req.actionId)
+      proc invoke(args: JsonNode): ActionRecord =
+        let reply = waitFor a.dispatchToolCall(ToolCall(id:"workspace", name:tool.name, arguments: $args), "", a.journal.newRunId())
+        check reply.state == asCompleted
+        a.journal.actions[reply.actionId]
+      let one = invoke(%*{"path":"nested/a.txt","content":"first"})
+      check one.effectConfirmed and one.effectOutcome == "epsPresent"
+      check readFile(root / "files/nested/a.txt") == "first"
+      let denied = invoke(%*{"path":"nested/a.txt","content":"other"})
+      check denied.effectSkipped and denied.effectOutcome == "epsAbsent"
+      check readFile(root / "files/nested/a.txt") == "first"
+      let two = invoke(%*{"path":"nested/a.txt","content":"second","allowOverwrite":true})
+      check two.effectConfirmed and two.effectOutcome == "epsPresent"
+      check readFile(root / "files/nested/a.txt") == "second"
+      check a.journal.indeterminateActions.len == 0
