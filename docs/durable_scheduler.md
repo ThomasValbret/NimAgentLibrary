@@ -53,10 +53,14 @@ host restart.
 
 `costPerExecution` / `costCeiling` (E2) add an abstract cost envelope
 per mission. The ceiling is **mandatory** (`defineSchedule` refuses
-`costCeiling <= 0`). Each successful advance adds `costPerExecution` to
-`costUsed`. Overrun → `seDone` / `cost_ceiling_exceeded` (clean stop,
+`costCeiling <= 0`). Each attempted advance reserves `costPerExecution` durably in
+`costUsed` before execution; insufficient remainder refuses the advance. Uncertain attempts retain their reservation. Overrun → `seDone` / `cost_ceiling_exceeded` (clean stop,
 recorded in `_nimagent.schedules`, no silent restart). Distinct from
 `budget_exhausted`.
+
+## Opt-in mission controller
+
+`newAutonomousAgent(name, options, goal, definition, enabled = true)` arms a mission; `enabled = false` keeps it dormant until `activateAutonomy()`. Invoke `tickAutonomy()` or `runAutonomy()` from the host to advance it. The constructor never sends an inference, and resuming a process still requires an external supervisor. The controller requires a dedicated file-backed session, finite session ceilings no wider than the mission, a deadline, and a positive cost envelope. `maxWaitMs` bounds waits between passes, not the duration of a provider call already in progress. See [receipt](qa/autonomy_mechanism.md).
 
 ## Readable projection (D4)
 
