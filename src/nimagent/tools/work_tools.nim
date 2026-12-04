@@ -39,7 +39,7 @@ type
     enrichedFeedback*: bool
     allowHidden*: bool = false
 
-  EditActions = tuple[read, edit, guardedPatch: ToolAction]
+  EditActions = tuple[read, edit, guardedPatch: ToolAction, prepare: EffectPrepare]
 
   WorkEditor* = ref object
     pinned: Option[EditStrategy]
@@ -97,6 +97,8 @@ proc changeEditStrategy(editor: WorkEditor, agent: Agent, strategy: EditStrategy
   read.description = readDescription(strategy)
   edit.guardedPatchAction = actions.guardedPatch
   edit.action = actions.edit
+  edit.effectPrepare = actions.prepare
+  edit.effectContractId = "work-edit-v1:" & $strategy
   edit.schema = editSchema(strategy)
   edit.description = editDescription(strategy)
   if pin or editor.pinned.isSome:
@@ -406,7 +408,7 @@ proc exactHunkPostimage(text, patch: string): Option[string] =
     return none(string)
   some(text[0..<offset] & newBytes & text[offset+oldBytes.len..^1])
 
-proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy, repaired = false): JsonNode =
+proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy, repaired = false, prepareOnly = false): JsonNode =
   var formatValid, applicable: JsonNode
   defer:
     if repaired and result != nil and result.kind == JObject:
@@ -459,6 +461,8 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy, re
       # operates on live regular files, including newly created, untracked ones.
       if next.len > state.limits.maxFileBytes or '\0' in next or validateUtf8(next) >= 0:
         return failure("edit_limit", "Invalid postimage")
+      if prepareOnly: return %*{"effectWitness": {"root":state.mandate.worktreePath,
+        "repository":state.repositoryIdentity, "path":rel, "before":actual, "after":sha256Hex(next)}}
       let intent = state.storeArtifact(WorkEditToolName, $(%*{"path":rel,"expectedRevision":actual,
         "revision":sha256Hex(next),"patch":patch}), "prepared")
       state.verifyActive()
@@ -507,6 +511,8 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy, re
     let proof = %*{"path": rel, "expectedRevision": actual, "newRevision": sha256Hex(next),
       "patch": patch, "patchSha256": inspection.patchSha256,
       "preSourceFingerprint": snapshot.sourceFingerprint}
+    if prepareOnly: return %*{"effectWitness": {"root":state.mandate.worktreePath,
+      "repository":state.repositoryIdentity, "path":rel, "before":actual, "after":sha256Hex(next)}}
     # Persist intent before mutation; a crash is left indeterminate by shared dispatch.
     let intentId = state.storeArtifact(WorkEditToolName, $proof, "prepared")
     state.verifyActive()
@@ -745,7 +751,26 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
       except StorageError: raise
       except OSError as e: return $failure("os_error", e.msg, "failed")
       except IOError as e: return $failure("io_error", e.msg, "failed")
+  proc editProbe(ctx: ToolInvocationContext, args: JsonNode): EffectProbeResult =
+    try:
+      let w = ctx.preparedWitness
+      if w == nil or w{"root"}.getStr != state.mandate.worktreePath or
+          w{"repository"}.getStr != state.repositoryIdentity: return
+      withWorktreeExclusiveLock(worktreeLockPath(state.mandate)):
+        state.verifyActive()
+        let rel = state.readablePath(args["path"].getStr, paEdit)
+        if rel != w{"path"}.getStr or (not state.project and not isRepoPathModifiable(state.mandate, rel)): return
+        let actual = sha256Hex(state.boundedFile(rel))
+        if actual == w{"after"}.getStr and actual != w{"before"}.getStr:
+          return EffectProbeResult(state: epsPresent, evidence: "Expected file postimage: " & actual)
+        if actual == w{"before"}.getStr:
+          return EffectProbeResult(state: epsAbsent, evidence: "Original file revision observed: " & actual)
+    except CatchableError: discard
   proc actionsFor(strategy: EditStrategy): EditActions =
+    result.prepare = proc(args: JsonNode, guardedPatch: bool): EffectPreparation =
+      let plan = state.editResult(args, strategy, repaired = guardedPatch, prepareOnly = true)
+      if plan.hasKey("effectWitness"): return EffectPreparation(witness: plan["effectWitness"])
+      EffectPreparation(skip: true, output: $plan)
     result.read = guarded(proc(args: JsonNode): JsonNode = state.readResult(args, strategy))
     result.edit = guarded(proc(args: JsonNode): JsonNode = state.editResult(args, strategy), exclusive = true)
     if strategy == esPatch:
@@ -769,7 +794,8 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.searchResult(a))),
     Tool(owner: "worktools", name: WorkEditToolName, pathInputs: ToolPathInputs(fields: @["path"], beforeEffect: true), requiresResolvedActions: true, revisionCheckedWrite: true, description: editDescription(strategy),
       schema: editSchema(strategy),
-      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly}, action: active.edit, guardedPatchAction: active.guardedPatch),
+      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly}, action: active.edit, guardedPatchAction: active.guardedPatch,
+      effectContractId: "work-edit-v1:" & $strategy, effectPrepare: active.prepare, effectProbe: editProbe),
     Tool(owner: "worktools", name: WorkCommandToolName, requiresResolvedActions: true, description: "Execute one host-approved structured argv command with its fixed cwd/timeout, sanitized environment, bounded separate streams and session artifact.",
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"commandId": pathProp}, "required": ["commandId"]},
       securityLevel: secStandard, permissions: {tpSafe, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.commandResult(a), exclusive = true))

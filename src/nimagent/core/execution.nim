@@ -231,22 +231,25 @@ proc probePendingEffect*(agent: Agent, actionId: string, sessionOwner = ""): Eff
   if agent.mandateCheck != nil and not agent.mandateCheck(agent, rec.toolName, args).allowed:
     return EffectProbeResult(state: epsUnknown)
   if rec.effectConfirmed:
-    return EffectProbeResult(state: epsPresent, evidence: rec.effectEvidence)
+    return EffectProbeResult(state: (if rec.effectOutcome == "epsAbsent": epsAbsent else: epsPresent), evidence: rec.effectEvidence)
   let ctx = ToolInvocationContext(traceId: rec.traceId, actionId: rec.actionId,
-    intentSeq: rec.intentSeq, idempotencyKey: rec.idempotencyKey, attempt: 1)
+    intentSeq: rec.intentSeq, idempotencyKey: rec.idempotencyKey, attempt: 1,
+    preparedWitness: (if rec.effectWitness.len > 0: parseJson(rec.effectWitness) else: nil))
   try:
-    result = tool.effectProbe(ctx, args)
+    if rec.effectSkipped:
+      result = EffectProbeResult(state: epsAbsent, evidence: "Native invocation skipped by durable preflight")
+    else: result = tool.effectProbe(ctx, args)
   except CatchableError:
     result = EffectProbeResult(state: epsUnknown)
   if result.evidence.strip().len == 0: result.state = epsUnknown
   discard agent.journal.emitEvent(jekToolEffectProbed, runId = rec.runId,
     actionId = actionId, attributes = %*{"state": $result.state, "proof": result.evidence})
-  if result.state == epsPresent:
+  if result.state == epsPresent or (rec.effectSkipped and result.state == epsAbsent):
     if not rec.effectRecorded:
       discard agent.journal.emitEvent(jekToolEffectRecorded, runId = rec.runId,
         actionId = actionId, attributes = %*{"recovered": true, "proof": result.evidence})
     discard agent.journal.emitEvent(jekToolEffectConfirmed, runId = rec.runId,
-      actionId = actionId, attributes = %*{"proof": result.evidence})
+      actionId = actionId, attributes = %*{"proof": result.evidence, "state": $result.state})
 
 proc pendingEffectsNeedReconciliation(agent: Agent, sessionOwner: string): bool =
   if agent.journal != nil:

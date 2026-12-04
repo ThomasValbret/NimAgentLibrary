@@ -24,8 +24,14 @@ type
     traceId*, actionId*, idempotencyKey*: string
     intentSeq*: int64
     attempt*: int
+    preparedWitness*: JsonNode ## Host precondition and expected postcondition.
   ToolEffectClass* = enum
     teReadOnly, teVerified, teOpaque
+  EffectPreparation* = object
+    witness*: JsonNode
+    skip*: bool ## No native invocation is needed; local validation refused or no-op.
+    output*: string
+  EffectPrepare* = proc(args: JsonNode, guardedPatch: bool): EffectPreparation {.closure.}
   EffectProbeState* = enum
     epsUnknown, epsAbsent, epsPresent
   EffectProbeResult* = object
@@ -57,6 +63,7 @@ type
     contextualAction*: ContextualToolAction
     effectContractId*: string ## Versioned host contract; must match on reopen.
     effectProbe*: EffectProbe ## Read-only, bounded host callback; not model-visible.
+    effectPrepare*: EffectPrepare ## Read-only preparation of a legacy native invocation.
 
   ToolRegistry* = ref object
     requireExplicitPermissions: bool
@@ -85,10 +92,16 @@ proc register*(registry: ToolRegistry, tool: Tool) =
   if (tool.effectProbe != nil) != (tool.effectContractId.strip().len > 0):
     raise newException(ValueError, "Effect probe and versioned contract must be declared together")
   if tool.effectProbe != nil:
-    if tool.contextualAction == nil or tool.permissionsInferred or tool.permissions == {} or
-        tpReadOnly in tool.permissions or tool.guardedPatchAction != nil:
-      raise newException(ValueError, "Effect protocol needs contextual action, explicit effect permissions and no alternate patch action")
+    if tool.permissionsInferred or tool.permissions == {} or tpReadOnly in tool.permissions:
+      raise newException(ValueError, "Effect protocol needs explicit effect permissions")
+    if tool.effectPrepare != nil:
+      if tool.action == nil or tool.contextualAction != nil:
+        raise newException(ValueError, "Prepared contract requires a native action")
+    elif tool.contextualAction == nil or tool.guardedPatchAction != nil:
+      raise newException(ValueError, "Effect protocol needs contextual action or prepared native action")
     registered.requiresResolvedActions = true
+  if tool.effectPrepare != nil and tool.effectProbe == nil:
+    raise newException(ValueError, "Preparation requires a probe")
   if tool.contextualAction != nil and (tool.action != nil or tool.guardedPatchAction != nil):
     raise newException(ValueError, "Choose one native invocation contract")
   if registry.requireExplicitPermissions:

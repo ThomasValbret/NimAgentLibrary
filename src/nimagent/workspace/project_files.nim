@@ -72,7 +72,8 @@ when NimAgentPlatformLinux:
     var st: Stat
     let leaf = if rel.len == 0: "." else: rel.extractFilename
     if fstatat(parent, leaf.cstring, st, noFollowStat) != 0:
-      refuse("absent", "Directory entry unavailable")
+      if errno == ENOENT: refuse("absent", "Directory entry unavailable")
+      raiseOSError(osLastError())
     if not S_ISDIR(st.st_mode) and not S_ISREG(st.st_mode):
       refuse("unsafe_file", "Expected an ordinary file or directory")
     ProjectEntryInfo(isDirectory: S_ISDIR(st.st_mode), size: st.st_size, identity: $st.st_dev & ":" & $st.st_ino,
