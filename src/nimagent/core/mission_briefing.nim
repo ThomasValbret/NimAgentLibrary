@@ -2,7 +2,7 @@
 ## Projection only: reconstructs from the existing session goal fact `_nimagent.goals`.
 ## No second journal, no new durable persistence.
 
-import std/strutils
+import std/[strutils, sets]
 import ../memory/session
 import ../utils/token_estimator
 import ./goal
@@ -40,8 +40,11 @@ proc strategyRevisionCeiling(goal: GoalRecord): int =
 
 proc collectSuppliedInformation(goal: GoalRecord): seq[GoalObservation] =
   result = @[]
+  var superseded = initHashSet[string]()
   for o in goal.observations:
-    if o.kind == HostInformationKind:
+    for id in o.supersedes: superseded.incl(id)
+  for o in goal.observations:
+    if o.kind == HostInformationKind and o.id notin superseded:
       result.add(o)
 
 proc copyStrategy(s: GoalStrategy): GoalStrategy =

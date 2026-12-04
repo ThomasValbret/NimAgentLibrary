@@ -92,3 +92,7 @@ modèle payante.
 - `docs/qa/mission_briefing.md` (ce récépissé)
 - `docs/autonomy_goals.md`
 - `docs/sdk_capabilities.md`
+
+## Follow-up: information authority
+
+The model-facing supplyGoalInformation tool records a bounded model_information_proposal, never host_information, and does not clear gpAwaitingInfo. Only the trusted host API supplies the missing fact and releases the barrier. Mission tools target the active explicit goal; strategy changes cannot reopen a waiting or terminal goal or a suspended reconciliation. During a live owning advance, its in-flight marker still permits ordinary strategy changes. The briefing excludes superseded host observations and model proposals; recent prompt selection counts current observations rather than obsolete slots. Existing historical host_information records cannot be retrospectively authenticated by this migration. Update D1/D3 fixtures to prove the host confirmation step. No paid calls.
