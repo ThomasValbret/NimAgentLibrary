@@ -11,6 +11,8 @@ type WindowsJobWitness* = object
   executable*, receipt*, nonce*:string
 
 type
+  WindowsContainerMode* = enum
+    wcmAppContainer, wcmLessPrivileged
   WindowsSandboxLimits* = object
     memoryBytes*: int64 = 512 * 1024 * 1024
     maxProcesses*: int = 16
@@ -66,6 +68,12 @@ when NimAgentPlatformWindows:
   #endif
   #ifndef PROC_THREAD_ATTRIBUTE_JOB_LIST
   #define PROC_THREAD_ATTRIBUTE_JOB_LIST 0x0002000D
+  #endif
+  #ifndef PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY
+  #define PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY 0x0002000F
+  #endif
+  #ifndef PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT
+  #define PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT 0x00000001
   #endif
   #ifndef PROC_THREAD_ATTRIBUTE_HANDLE_LIST
   #define PROC_THREAD_ATTRIBUTE_HANDLE_LIST 0x00020002
@@ -145,12 +153,60 @@ when NimAgentPlatformWindows:
     if (*h && *h != INVALID_HANDLE_VALUE) CloseHandle(*h);
     *h = NULL;
   }
-  static int na_token_matches(HANDLE process,PSID sid) {
+  /* AccessCheck operates on a duplicate impersonation token and synthetic
+     descriptors only. No filesystem ACLs are changed. A positive control
+     with the actual package SID prevents an API error or over-restricted
+     token being mistaken for an LPAC. */
+  static int na_access_probe(HANDLE token,const wchar_t *sddl,int *allowed) {
+    PSECURITY_DESCRIPTOR sd=NULL;
+    GENERIC_MAPPING mapping={1,2,4,7};
+    union { PRIVILEGE_SET align; unsigned char bytes[4096]; } priv;
+    DWORD size=sizeof(priv),granted=0;
+    BOOL status=FALSE;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl,SDDL_REVISION_1,
+        &sd,NULL)) return 0;
+    BOOL ok=AccessCheck(sd,token,1,&mapping,(PPRIVILEGE_SET)&priv,&size,&granted,&status);
+    LocalFree(sd);
+    if (!ok) return 0;
+    *allowed=status && (granted&1);
+    return 1;
+  }
+  static int na_lpac_token_matches(HANDLE token,PSID sid) {
+    HANDLE impersonation=NULL;
+    wchar_t *package=NULL,control[1024];
+    int ok=0,positive=0,aap=1,world=1;
+    DWORD value=0,n=0;
+    /* Class 46 is TokenIsLessPrivilegedAppContainer. Some Win32 builds
+       reject that query; a successful contradictory result still refuses.
+       In every case require independent effective-access probes. */
+    if (GetTokenInformation(token,(TOKEN_INFORMATION_CLASS)46,&value,sizeof(value),&n)) {
+      if (n!=sizeof(value) || !value) return 0;
+    } else {
+      DWORD error=GetLastError();
+      if (error!=ERROR_INVALID_PARAMETER && error!=ERROR_NOT_SUPPORTED &&
+          error!=ERROR_INVALID_FUNCTION) return 0;
+    }
+    if (!DuplicateToken(token,SecurityImpersonation,&impersonation) ||
+        !ConvertSidToStringSidW(sid,&package)) goto end;
+    int count=swprintf(control,1024,L"O:SYG:SYD:(A;;0x1;;;WD)(A;;0x1;;;%ls)",package);
+    if (count<=0 || count>=1024) goto end;
+    if (!na_access_probe(impersonation,control,&positive) || !positive ||
+        !na_access_probe(impersonation,L"O:SYG:SYD:(A;;0x1;;;WD)(A;;0x1;;;S-1-15-2-1)",&aap) || aap ||
+        !na_access_probe(impersonation,L"O:SYG:SYD:(A;;0x1;;;WD)",&world) || world)
+      goto end;
+    ok=1;
+  end:
+    if (package) LocalFree(package);
+    na_close(&impersonation);
+    return ok;
+  }
+
+  static int na_token_matches(HANDLE process,PSID sid,int lpac) {
     HANDLE token = NULL;
     DWORD n = 0, yes = 0;
     int ok = 0;
     void *buf = NULL;
-    if (!OpenProcessToken(process,TOKEN_QUERY,&token)) return 0;
+    if (!OpenProcessToken(process,TOKEN_QUERY|(lpac?TOKEN_DUPLICATE:0),&token)) return 0;
     /* TokenIsAppContainer (29), TokenAppContainerSid (31),
        TokenCapabilities (30): use the SDK enum, not hand-packed structs. */
     if (!GetTokenInformation(token,TokenIsAppContainer,&yes,sizeof(yes),&n) || !yes)
@@ -166,6 +222,7 @@ when NimAgentPlatformWindows:
     buf=calloc(1,n);
     if (!buf || !GetTokenInformation(token,TokenCapabilities,buf,n,&n) ||
         ((TOKEN_GROUPS*)buf)->GroupCount != 0) goto end;
+    if (lpac && !na_lpac_token_matches(token,sid)) goto end;
     ok=1;
   end:
     free(buf);
@@ -343,7 +400,7 @@ when NimAgentPlatformWindows:
     const char *cmd,const char *cwd,uint64_t memory,uint32_t count,
     int64_t cpu,const char *input,SIZE_T inputlen,int separate,
     const char *environment,int envlen,const char *guardianExe,
-    const char *receipt,const char *nonce,uint32_t *err,int *unknown) {
+    const char *receipt,const char *nonce,int lpac,uint32_t *err,int *unknown) {
     NA_WIN_RUN *r=(NA_WIN_RUN*)calloc(1,sizeof(*r));
     wchar_t *wp=na_wide(profile),*we=na_wide(exe),*wc=na_wide(cmd),*wd=na_wide(cwd);
     wchar_t env[32768],sys[1024],win[1024],*customEnv=NULL;
@@ -365,7 +422,7 @@ when NimAgentPlatformWindows:
     ZeroMemory(&pi,sizeof(pi)); ZeroMemory(&si,sizeof(si));
     ZeroMemory(&lim,sizeof(lim)); ZeroMemory(&sc,sizeof(sc));
     *unknown=0;
-    if (!r || !wp || !we || !wc || !wd) goto fail;
+    if (!r || !wp || !we || !wc || !wd || (lpac && !confined)) goto fail;
     if (confined) {
       dll=na_userenv();
       if (!dll) goto fail;
@@ -413,7 +470,8 @@ when NimAgentPlatformWindows:
     inherited[0]=inread; inherited[1]=outwrite; inherited[2]=errwrite;
     jobs[0]=r->job;
     sc.AppContainerSid=sid; /* zero capability SIDs */
-    DWORD attrCount=confined?3:2;
+    DWORD attrCount=(confined?3:2)+(lpac?1:0);
+    DWORD allPackagesPolicy=PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT;
     InitializeProcThreadAttributeList(NULL,attrCount,0,&size);
     if (!size) goto fail;
     attrs=(LPPROC_THREAD_ATTRIBUTE_LIST)calloc(1,size);
@@ -421,6 +479,8 @@ when NimAgentPlatformWindows:
     initialized=TRUE;
     if ((confined && !UpdateProcThreadAttribute(attrs,0,PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
           &sc,sizeof(sc),NULL,NULL)) ||
+        (lpac && !UpdateProcThreadAttribute(attrs,0,PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY,
+          &allPackagesPolicy,sizeof(allPackagesPolicy),NULL,NULL)) ||
         !UpdateProcThreadAttribute(attrs,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
           inherited,(separate?3:2)*sizeof(HANDLE),NULL,NULL) ||
         !UpdateProcThreadAttribute(attrs,0,PROC_THREAD_ATTRIBUTE_JOB_LIST,
@@ -456,7 +516,7 @@ when NimAgentPlatformWindows:
     /* Job membership is atomic at creation, eliminating the suspended
        process orphan window. Independently check token and membership. */
     if (!IsProcessInJob(pi.hProcess,r->job,&member) || !member ||
-        (confined && !na_token_matches(pi.hProcess,sid))) { SetLastError(ERROR_ACCESS_DENIED); goto fail; }
+        (confined && !na_token_matches(pi.hProcess,sid,lpac))) { SetLastError(ERROR_ACCESS_DENIED); goto fail; }
     na_close(&outwrite); na_close(&errwrite); na_close(&inread);
     if (inputlen) {
       r->inwrite=inwrite; inwrite=NULL;
@@ -541,7 +601,7 @@ when NimAgentPlatformWindows:
   proc cSid(name:cstring,buf:cstring,cap:cint):cint {.importc:"na_profile_sid",nodecl.}
   proc cStart(profile,exe,cmd,cwd:cstring,memory:uint64,count:uint32,cpu:int64,
     input:cstring,inputlen:uint,separate:cint,environment:cstring,envlen:cint,
-    guardianExe,receipt,nonce:cstring,
+    guardianExe,receipt,nonce:cstring,lpac:cint,
     err:ptr uint32,unknown:ptr cint):pointer {.importc:"na_win_start",nodecl.}
   proc cRead(r:pointer,stream:cint,buf:pointer,cap:cint):cint {.importc:"na_win_read",nodecl.}
   proc cPoll(r:pointer,code:ptr uint32):cint {.importc:"na_win_poll",nodecl.}
@@ -644,7 +704,8 @@ when NimAgentPlatformWindows:
 proc runWindowsCore(profile,exe:string,args:seq[string],cwd,stdinData:string,
     env:StringTableRef,memory:uint64,count:uint32,cpu:int64,timeoutMs:int,
     separateOutput:bool,maxOutputBytes:int,stop:proc():bool {.closure.},
-    onOutput:ProcessOutputObserver,witness:WindowsJobWitness):SubprocessRunResult =
+    onOutput:ProcessOutputObserver,witness:WindowsJobWitness,
+    mode:WindowsContainerMode):SubprocessRunResult =
   result.exitCode = -1
   when not NimAgentPlatformWindows:
     result.launchFailed=true
@@ -677,13 +738,15 @@ proc runWindowsCore(profile,exe:string,args:seq[string],cwd,stdinData:string,
     let handle=cStart(profile.cstring,exe.cstring,cmd.cstring,cwd.cstring,memory,count,cpu,
       stdinData.cstring,uint(stdinData.len),cint(ord(separateOutput)),
       envBlock.cstring,cint(envBlock.len),witness.executable.cstring,witness.receipt.cstring,
-      witness.nonce.cstring,addr err,addr unknown)
+      witness.nonce.cstring,cint(ord(mode==wcmLessPrivileged)),addr err,addr unknown)
     if handle==nil:
       result.launchFailed=true
       result.groupUnconfirmed=unknown!=0
-      result.launchError="Windows process/job setup refused (Win32 " & $err & ")"
+      result.launchError=(if mode==wcmLessPrivileged: "Windows LPAC admission refused" else:
+        "Windows process/job setup refused") & " (Win32 " & $err & ")"
       return
     result.sandboxLimitsApplied=profile.len>0 or count>0
+    result.windowsLpacVerified=mode==wcmLessPrivileged
     var buf:array[4096,char]
     var eof=[false,not separateOutput]
     var observer=onOutput
@@ -770,13 +833,14 @@ proc runWindowsProcess*(executable:string,args:seq[string],cwd,stdinData:string,
       if cmd.len>32766: raise newException(ValueError,"Windows command line exceeds conservative bound")
       let dir=if cwd.len>0: absolutePath(cwd) else: ""
       return runWindowsCore("",exe,args,dir,stdinData,env,0,uint32(maxProcesses),0,
-        timeoutMs,separateOutput,maxOutputBytes,stop,onOutput,witness)
+        timeoutMs,separateOutput,maxOutputBytes,stop,onOutput,witness,wcmAppContainer)
     except ValueError as err:
       return SubprocessRunResult(exitCode: -1,launchFailed:true,launchError:err.msg)
 
 proc runWindowsConfinedProcess*(profile,exe:string,args:seq[string],cwd:string,
     limits:WindowsSandboxLimits,timeoutMs,outputBytes:int,
-    stop:proc():bool {.closure.}=nil,witness=WindowsJobWitness()):SubprocessRunResult =
+    stop:proc():bool {.closure.}=nil,witness=WindowsJobWitness(),
+    mode=wcmAppContainer):SubprocessRunResult =
   ## AppContainer remains an explicit, independently checked profile.
   validateWindowsLimits(limits)
   if not validWindowsProfile(profile) or not exe.isAbsolute or not fileExists(exe) or
@@ -784,4 +848,4 @@ proc runWindowsConfinedProcess*(profile,exe:string,args:seq[string],cwd:string,
       timeoutMs<=0 or outputBytes<=0:
     return SubprocessRunResult(exitCode: -1,launchFailed:true,launchError:"Invalid Windows sandbox invocation")
   runWindowsCore(profile,exe,args,cwd,"",nil,uint64(limits.memoryBytes),
-    uint32(limits.maxProcesses),limits.cpuTimeMs,timeoutMs,true,outputBytes,stop,nil,witness)
+    uint32(limits.maxProcesses),limits.cpuTimeMs,timeoutMs,true,outputBytes,stop,nil,witness,mode)
