@@ -33,6 +33,7 @@ type
     maxOpenFiles*: int
     noNewPrivs*: bool
     kernelLock*: KernelLockPolicy ## Opt-in; fails closed before exec if unavailable.
+    cgroupProcsFd*: int ## Host-owned cgroup.procs fd >= 3; zero disables admission.
 
   SubprocessRunResult* = object
     exitCode*: int
@@ -129,6 +130,14 @@ proc runSubprocessArgv*(
   ## maxOutputBytes=0 preserves historical unlimited capture. A positive limit
   ## bounds total captured bytes, stops the group on excess and marks the omitted suffix.
   let startMono = getMonoTime()
+  if sandbox.cgroupProcsFd != 0:
+    when not NimAgentPlatformLinux:
+      return SubprocessRunResult(exitCode: -1, launchFailed: true,
+        launchError: "Cgroup admission requires Linux")
+    else:
+      if sandbox.cgroupProcsFd < 3 or sandbox.cgroupProcsFd > int(high(cint)):
+        return SubprocessRunResult(exitCode: -1, launchFailed: true,
+          launchError: "Invalid cgroup admission descriptor")
   if sandbox.kernelLock.enabled:
     when not NimAgentPlatformLinux:
       return SubprocessRunResult(exitCode: -1, launchFailed: true,
@@ -279,6 +288,20 @@ proc runSubprocessArgv*(
         discard posix.write(errPipe[1], addr ec, sizeof(ec))
         posix.exitnow(127)
       if setpgid(0, 0) != 0: setupFailed()
+      when NimAgentPlatformLinux:
+        if sandbox.cgroupProcsFd != 0:
+          # Join before any executable code or descendant can run. The
+          # descriptor was opened by the trusted parent, not by the model.
+          let cgfd = cint(sandbox.cgroupProcsFd)
+          var selfPid = ['0','\n']
+          while true:
+            let n = posix.write(cgfd,addr selfPid[0],selfPid.len)
+            if n < 0 and errno == EINTR: continue
+            if n != selfPid.len:
+              if n >= 0: errno = EIO
+              setupFailed()
+            break
+          discard posix.close(cgfd)
       # Use importc `signal` — `posix.signal` is ambiguous when `httpclient` is linked in the same binary.
       proc c_signal(sig: cint, handler: pointer): pointer {.importc: "signal", header: "<signal.h>".}
       discard c_signal(SIGINT, cast[pointer](SIG_DFL))

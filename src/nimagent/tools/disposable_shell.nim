@@ -1,16 +1,19 @@
 ## Optional disposable Linux namespace executor for the existing ShellPolicy.
 ## Requires a trusted, non-setuid bubblewrap supporting --tmp-overlay.
-## No automatic publishing, no unrestricted fallback, no cgroup resource claim.
+## No automatic publishing or unrestricted fallback. Optional delegated cgroup limits.
 import std/[os, strtabs, strutils]
 import ./shell
-import ../workspace/[fingerprint, types]
+import ../workspace/[fingerprint, types, cgroup_limits]
+export cgroup_limits
 import ../utils/platform
+import ../runtime/errors
 
 type
   DisposableShellOptions* = object
     bubblewrap*: string = "/usr/bin/bwrap"
     forwardEnvironment*: seq[string] ## Explicit names from ShellPolicy.environment only.
     temporaryBytes*: int = 64 * 1024 * 1024 ## /tmp only; not a total memory quota.
+    cgroup*: CgroupLimits ## Optional delegated resource/descendant boundary.
   DisposableShellExecutor* = proc(request: ShellRequest, environment: StringTableRef,
     timeoutMs, outputBytes, maxProcesses: int): SubprocessRunResult {.closure.}
 
@@ -82,6 +85,7 @@ proc newDisposableShellExecutor*(workspace: string,
   when not NimAgentPlatformLinux:
     raise newException(ValueError, "Disposable shell requires Linux")
   else:
+    validateCgroupLimits(options.cgroup)
     let root = expandFilename(workspace)
     if root == "/" or not dirExists(root):
       raise newException(ValueError, "Invalid disposable workspace")
@@ -109,11 +113,29 @@ proc newDisposableShellExecutor*(workspace: string,
         argv = disposableArguments(root, req, environment, options)
       except CatchableError as err:
         return SubprocessRunResult(exitCode: -1, launchFailed: true, launchError: err.msg)
-      result = runSubprocessArgv(launcher, argv, root, env=cleanEnv,
-        timeoutMs=timeoutMs, separateOutput=true, maxOutputBytes=outputBytes,
-        stopRequested=stop, sandbox=SubprocessSandboxOptions(closeInheritedFds:true,
-          enforceSandboxLimits:true, umaskOctal:0o077, disableCoreDump:true,
-          maxOpenFiles:256, maxProcesses:maxProcesses, noNewPrivs:true))
+      var lease: CgroupLease
+      var processLimit = maxProcesses
+      if options.cgroup.parent.len > 0:
+        var limits = options.cgroup
+        if maxProcesses > 0: limits.maxTasks = min(limits.maxTasks,maxProcesses)
+        try:
+          lease = openCgroupLease(limits)
+        except ToolOutcomeUnknownError: raise
+        except CatchableError as err:
+          return SubprocessRunResult(exitCode: -1, launchFailed:true,launchError:err.msg)
+        # pids.max counts this entire group, unlike per-UID RLIMIT_NPROC.
+        processLimit = 0
+      try:
+        result = runSubprocessArgv(launcher, argv, root, env=cleanEnv,
+          timeoutMs=timeoutMs, separateOutput=true, maxOutputBytes=outputBytes,
+          stopRequested=stop, sandbox=SubprocessSandboxOptions(closeInheritedFds:true,
+            enforceSandboxLimits:true, umaskOctal:0o077, disableCoreDump:true,
+            maxOpenFiles:256, maxProcesses:processLimit, noNewPrivs:true,
+            cgroupProcsFd:(if lease == nil: 0 else: lease.procsFd)))
+      finally:
+        if lease != nil and not closeCgroupLease(lease):
+          # A surviving or uninspectable leaf is never a successful teardown.
+          result.groupUnconfirmed = true
       # Forced interruption is not an independent observation of namespace
       # teardown, even if the original process group is gone.
       if result.timedOut or result.cancelled or result.outputLimitExceeded:
