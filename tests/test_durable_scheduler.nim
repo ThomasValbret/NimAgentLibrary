@@ -454,3 +454,71 @@ suite "Durable scheduler L5":
       let own = releaseLease(store, entry.id, "foreign-owner")
       check own.released
       check not fileExists(leasePath(store, entry.id))
+
+
+
+suite "Opt-in autonomy composition":
+  test "active construction schedules and drives the existing goal exactly once":
+    when not NimAgentCapSchedulerLeases:
+      skip()
+    else:
+      let root = createTempDir("nimagent_autonomy_active_", "")
+      defer: removeDir(root)
+      let store = newFileStorageBackend(root / "store", "auto-active", syncPolicy = sspFsync)
+      defer: store.close()
+      let clock = FakeClock(ms: 7_000_000)
+      var defn = testDefineOpts()
+      defn.clock = clockProc(clock)
+      defn.intervalMs = 100
+      defn.deadlineMs = clock.ms + 10_000
+      defn.maxAdvances = 2
+      defn.maxInferences = 2
+      defn.maxProviderPosts = 2
+      defn.costCeiling = 3
+      defn.costPerExecution = 2
+      var runs = defaultRunConfig()
+      runs.advance = ScheduleAdvanceBundle(procedure: onceProcedure(root))
+      let ctl = newAutonomousAgent("active", AgentOptions(offline: true, storage: store,
+        config: cfg(), tools: @[makeWriteTool(root)]), "Persist receipt", defn,
+        runOptions = runs, enabled = true)
+      check ctl.autonomyActive()
+      check countEffects(root) == 0
+      let pass = waitFor ctl.tickAutonomy()
+      check pass.steps.len == 1
+      check pass.steps[0].progress.attainment == gaVerifiedSuccess
+      check countEffects(root) == 1
+      check ctl.autonomySchedule().get.envelope.costUsed == 2
+      check (waitFor ctl.tickAutonomy()).steps.len == 0
+      check countEffects(root) == 1
+
+  test "dormant construction has no schedule/effect until explicit activation":
+    when not NimAgentCapSchedulerLeases:
+      skip()
+    else:
+      let root = createTempDir("nimagent_autonomy_dormant_", "")
+      defer: removeDir(root)
+      let store = newFileStorageBackend(root / "store", "auto-dormant", syncPolicy = sspFsync)
+      defer: store.close()
+      let clock = FakeClock(ms: 8_000_000)
+      var defn = testDefineOpts()
+      defn.clock = clockProc(clock)
+      defn.intervalMs = 100
+      defn.deadlineMs = clock.ms + 10_000
+      defn.maxAdvances = 2
+      defn.maxInferences = 2
+      defn.maxProviderPosts = 2
+      var runs = defaultRunConfig()
+      runs.advance = ScheduleAdvanceBundle(procedure: onceProcedure(root))
+      let ctl = newAutonomousAgent("dormant", AgentOptions(offline: true, storage: store,
+        config: cfg(), tools: @[makeWriteTool(root)]), "Persist receipt", defn,
+        runOptions = runs, enabled = false)
+      check not ctl.autonomyActive()
+      check ctl.autonomySchedule().isNone
+      check (waitFor ctl.tickAutonomy()).steps.len == 0
+      check countEffects(root) == 0
+      let activated = ctl.activateAutonomy()
+      check ctl.activateAutonomy().id == activated.id
+      let pass = waitFor ctl.tickAutonomy()
+      check pass.steps.len == 1
+      check pass.steps[0].progress.attainment == gaVerifiedSuccess
+      check countEffects(root) == 1
