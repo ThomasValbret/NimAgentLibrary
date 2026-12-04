@@ -73,6 +73,7 @@ task test, "Run all unit and integration tests":
     "test_native_edit",
     "test_candidate",
     "test_disposable_shell",
+    "test_windows_sandbox",
     "test_comparison_publication",
     "test_security",
     "test_errors",
