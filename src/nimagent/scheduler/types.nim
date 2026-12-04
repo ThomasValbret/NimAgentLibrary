@@ -66,7 +66,7 @@ type
     maxAdvances*: int
     maxInferences*: int
     maxProviderPosts*: int
-    costPerExecution*: int   ## Charged after each successful wake
+    costPerExecution*: int   ## Reserved before each attempted wake; uncertain attempts retain cost
     costCeiling*: int        ## Required; defineSchedule refuses if <= 0
     clock*: ScheduleClockProc
     hostMandate*: bool       ## Required to schedule `goSystemProposed` goals

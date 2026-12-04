@@ -49,13 +49,19 @@ absent (`requireSchedulerLeases` → `ValueError`). No silent lease emulation
   refuses `costCeiling <= 0` (mission cost ceiling required).
 - `listSchedules` / `getSchedule` / `cancelSchedule` / `resumeSchedule`
 - `runScheduled` / `runScheduledSync` — one pass over due active entries in
-  due order: reconcile gates → acquire lease → `advanceGoal` → transitions →
+  due order: reconcile gates → acquire lease → reserve abstract cost durably → `advanceGoal` → transitions →
   update `nextDueAtMs` → release lease.
 - Injectable `ScheduleClockProc` for deterministic tests.
 - `projectSchedules` / `renderScheduleProjection` (D4) — readable projection of
   missions, states, leases, lease age, and next due from the existing session
   fact and on-disk leases. Requires a non-nil injectable clock (no wall-clock
   fallback). Read-only: no second journal, no new persistence.
+
+The cost of an advance must fit in the remaining envelope before it starts. An uncertain or failed advance retains its reservation. These are abstract units, not a provider currency guarantee.
+
+## Optional foreground controller
+
+`newAutonomousAgent(..., enabled = true)` registers a schedule; `enabled = false` registers only its explicit goal. `activateAutonomy()` arms it without widening its mandate. `tickAutonomy()` delegates to one scheduler pass; `runAutonomy()` is a bounded host-side foreground driver, never an implicit worker. A dedicated file-backed session and finite inference, POST, advance, deadline and cost limits are required. No constructor sends a model request. See `docs/qa/autonomy_mechanism.md`.
 
 ## Transitions
 
@@ -74,6 +80,6 @@ absent (`requireSchedulerLeases` → `ValueError`). No silent lease emulation
 
 - No autonomous activation of `goSystemProposed`
 - No tool grants outside governed dispatch
-- No resident loop (`runScheduled` returns)
+- No implicit resident loop (`runScheduled` returns; the foreground driver is opt-in)
 - No sub-agents
 - No second journal

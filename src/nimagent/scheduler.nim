@@ -7,5 +7,6 @@ import ./scheduler/types
 import ./scheduler/leases
 import ./scheduler/api
 import ./scheduler/projection
+import ./scheduler/autonomy
 
-export types, leases, api, projection
+export types, leases, api, projection, autonomy

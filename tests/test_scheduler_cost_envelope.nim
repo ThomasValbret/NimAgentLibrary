@@ -84,3 +84,34 @@ suite "E2 scheduler cost envelope":
       check again.steps.len == 0
       check agent.getSchedule(entry.id).get.state == seDone
       check provider.calls == 1
+
+  test "insufficient remainder refuses next advance without overspending":
+    when not NimAgentCapSchedulerLeases:
+      skip()
+    else:
+      let root = createTempDir("nimagent_cost_remainder_", "")
+      defer: removeDir(root)
+      let clock = FakeClock(ms: 9_000_000)
+      let store = newFileStorageBackend(root / "store", "remainder", syncPolicy = sspFsync)
+      defer: store.close()
+      let provider = ScriptedProvider(options: defaultGenerationOptions(),
+        scripts: @[assistantMsg("not verified")])
+      let agent = newAgent(provider, storage = store, config = cfg())
+      let goal = agent.startGoal("Bounded mission")
+      var opts = defaultScheduleDefineOptions()
+      opts.intervalMs = 1000
+      opts.nextDueAtMs = clock.ms
+      opts.clock = clockProc(clock)
+      opts.costPerExecution = 2
+      opts.costCeiling = 3
+      let entry = agent.defineSchedule(goal.id, opts)
+      var runOpts = defaultRunConfig()
+      runOpts.clock = clockProc(clock)
+      discard agent.runScheduledSync(runOpts)
+      clock.ms += 1000
+      discard agent.runScheduledSync(runOpts)
+      let stopped = agent.getSchedule(entry.id).get
+      check stopped.state == seDone
+      check stopped.envelope.costUsed == 2
+      check stopped.suspensionReason == "cost_ceiling_exceeded"
+      check provider.calls == 1
