@@ -1,7 +1,8 @@
 ## F6: one test — stubbed acquisition, snapshot recorded, fresh citation OK, refuse after change.
-import std/[options, strutils, unittest]
+import std/[json, options, strutils, unittest]
 import nimagent
 import nimagent/context/citable_snapshot
+import nimagent/tools/web_search
 
 suite "Citable snapshot":
   test "stubbed acquire; cite at fresh revision; refuse after source change":
@@ -55,3 +56,32 @@ suite "Citable snapshot":
     let stale = verifySnapshotCitation(store, snap, @["corpus"])
     check not stale.ok
     check stale.code == "stale_revision"
+
+suite "Opt-in web search and citable acquisition":
+  test "search tool dispatch returns bounded candidates, never evidence":
+    let url = "https://example.test/policy"
+    let backend = fixtureWebSearchBackend("retention", @[
+      WebSearchCandidate(url: url, title: "Policy", excerpt: "unverified snippet", source: "fixture"),
+      WebSearchCandidate(url: "file:///etc/passwd", title: "Invalid", source: "fixture")])
+    let agent = newAgent(offline = true, tools = [webSearchTool(backend)])
+    let reply = waitFor agent.dispatchToolCall(
+      ToolCall(id: "web1", name: "webSearch", arguments: """{"query":"retention","limit":2}"""),
+      "retention", "web-test")
+    check reply.state == asCompleted
+    let parsed = parseJson(reply.rawOutput)
+    check parsed["candidates"].len == 1
+    check parsed["candidates"][0]["url"].getStr() == url
+    check not parsed["evidence"].getBool()
+
+  test "acquisition stores exact fixture passage and refuses stale revision":
+    let store = newAutonomousContextStore()
+    let url = "https://example.test/policy"
+    proc clock(): int64 = 1234567'i64
+    let first = waitFor acquireWebSnapshot(fixtureWebAcquireBackend(url, "HEADER\nRETENTION=30\n"),
+      store, url, clock, "web", startLine = 2, maxLines = 1)
+    check first.passage.excerpt == "RETENTION=30"
+    check first.acquiredAtMs == 1234567'i64
+    check verifySnapshotCitation(store, first, @["web"]).ok
+    discard waitFor acquireWebSnapshot(fixtureWebAcquireBackend(url, "HEADER\nRETENTION=45\n"),
+      store, url, clock, "web", startLine = 2, maxLines = 1)
+    check verifySnapshotCitation(store, first, @["web"]).code == "stale_revision"
