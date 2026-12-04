@@ -6,7 +6,7 @@ import ../../utils/json_compat
 import ../registry
 import std/times
 
-llmTool "Get the current date and time. Supported formats: ISO8601 (default), RFC2822 (UTC/GMT), Unix, Date, Time.":
+llmTool "Get the current date and time. Supported formats: ISO8601 (default), RFC2822 (UTC/GMT), Unix, Date, Time.", {tpSafe, tpReadOnly, tpNoNetwork}:
   proc timeNow*(format: string = "ISO8601"): Future[string] {.async.} =
     let current = now()
     case format

@@ -119,7 +119,7 @@ proc evaluateArithmetic*(expression: string): float =
   if parser.pos < parser.src.len:
     raise newException(ValueError, "Unexpected trailing character '" & $parser.src[parser.pos] & "'")
 
-llmTool "Perform arithmetic calculations safely with full operator precedence (+, -, *, /, %, ^), unary minus, and nested parentheses. Returns the numerical result as a string.":
+llmTool "Perform arithmetic calculations safely with full operator precedence (+, -, *, /, %, ^), unary minus, and nested parentheses. Returns the numerical result as a string.", {tpSafe, tpReadOnly, tpNoNetwork}:
   proc calculator*(expression: string): Future[string] {.async.} =
     try:
       let val = evaluateArithmetic(expression)

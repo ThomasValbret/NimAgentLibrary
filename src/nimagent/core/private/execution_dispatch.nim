@@ -386,19 +386,22 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
   let durable = agent.journal != nil and agent.storage != nil and
     agent.storage.isDurable and agent.storage.strictDurable and
     agent.storage.syncPolicy == sspFsync and agent.journal.storage == agent.storage
-  let transactional = target.effectProbe != nil and
-    (target.effectPrepare == nil or durable or agent.config.requireEffectProtocol)
-  let classification = if autoRead: teReadOnly elif transactional: teVerified
-    elif target.effectProbe != nil: teOpaque else: target.effectClass
+  let transactional = target.effectProbe != nil
+  let classification = if autoRead: teReadOnly else: target.effectClass
   var prepared: EffectPreparation
   reqAttrs = reqAttrs.copy()
   reqAttrs["effectClass"] = %($classification)
   if target.contextualAction != nil and agent.journal == nil:
     return denyTool("Contextual tool requires an execution journal", ekSecurity)
-  if transactional and (agent.storage == nil or not agent.storage.isDurable or
-      not agent.storage.strictDurable or agent.storage.syncPolicy != sspFsync or
-      agent.journal.storage != agent.storage):
-    return denyTool("Transactional tool requires the same fsync durable journal and storage", ekSecurity)
+  # Never silently downgrade a declared probe. Volatile storage can execute
+  # prepared native tools with the same checks, but cannot promise recovery.
+  # Contextual transports and strict mode still require a durable fsync store.
+  if transactional and (agent.journal == nil or agent.storage == nil or
+      agent.journal.storage != agent.storage or
+      (not durable and (agent.storage.isDurable or target.contextualAction != nil or
+        agent.config.requireEffectProtocol))):
+    return denyTool("Effect contract requires its journal and the configured durability", ekSecurity)
+  if transactional: reqAttrs["effectDurability"] = %(if durable: "fsync" else: "volatile")
   if transactional:
     if agent.journal.indeterminateActions.len > 0:
       return denyTool("Reconcile pending effect before another transactional invocation", ekSecurity)
@@ -444,11 +447,13 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
       )
     else:
       let targetTool = target
-      if targetTool.contextualAction != nil:
+      if targetTool.preparedAction != nil or targetTool.contextualAction != nil:
         let rec = agent.journal.actions[actId]
-        resultStr = await targetTool.contextualAction(argsNode, ToolInvocationContext(
+        let invoke = if targetTool.preparedAction != nil: targetTool.preparedAction else: targetTool.contextualAction
+        resultStr = await invoke(argsNode, ToolInvocationContext(
           traceId: rec.traceId, actionId: actId, intentSeq: rec.intentSeq,
-          idempotencyKey: rec.idempotencyKey, attempt: 1))
+          idempotencyKey: rec.idempotencyKey, attempt: 1,
+          preparedWitness: if rec.effectWitness.len > 0: parseJson(rec.effectWitness) else: nil))
       elif adjustment.guardedPatch:
         if targetTool.guardedPatchAction == nil:
           raise newException(ValueError, "Patch normalization contract changed")
@@ -529,7 +534,7 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
     var observed: EffectProbeResult
     try:
       if prepared.skip:
-        observed = EffectProbeResult(state: epsAbsent, evidence: "Native invocation skipped by durable preflight")
+        observed = EffectProbeResult(state: epsAbsent, evidence: "Native invocation skipped by recorded preflight")
       else:
         observed = target.effectProbe(invocation, parseJson(rec.effectArguments))
     except CatchableError:

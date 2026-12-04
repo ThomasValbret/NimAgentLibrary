@@ -2,6 +2,7 @@
 
 import std/[unittest, asyncdispatch, json, os, strutils, uri, asynchttpserver]
 import ../src/nimagent/tools/registry
+import ../src/nimagent/utils/platform
 import ../src/nimagent/tools/builtin/calculator
 import ../src/nimagent/tools/builtin/echo_tool
 import ../src/nimagent/tools/builtin/time
@@ -235,3 +236,21 @@ suite "Explicit network and tool boundaries":
     invalid.securityLevel = secStandard
     strict.register(invalid)
     check strict.getTool("countLetters").mandatoryConfirmation
+
+suite "Builtin effect declarations":
+  test "read-only workspace tools never create their missing root":
+    let root = getTempDir() / ("nimagent-absent-root-" & $getCurrentProcessId())
+    if dirExists(root): removeDir(root)
+    let cfg = defaultWorkspaceConfig(root)
+    check workspaceListWithConfig(cfg) == "[]"
+    check workspaceReadWithConfig(cfg, "a.txt").startsWith("Error:")
+    check workspaceSearchWithConfig(cfg, "x") == "[]"
+    check not dirExists(root)
+  test "calculator and time explicitly declare read-only":
+    check calculatorTool().effectClass == teReadOnly
+    check timeNowTool().effectClass == teReadOnly
+  test "all workspace write overloads declare the native witness contract on Linux":
+    when NimAgentPlatformLinux:
+      for tool in [workspaceWriteTool(defaultWorkspaceConfig()), workspaceWriteTool(newWorkspace()), workspaceWriteTool()]:
+        check tool.effectClass == teVerified
+        check tool.effectPrepare != nil and tool.preparedAction != nil and tool.effectProbe != nil
