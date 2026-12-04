@@ -1,9 +1,9 @@
 ## Optional disposable Linux namespace executor for the existing ShellPolicy.
-## Requires a trusted, non-setuid bubblewrap supporting --tmp-overlay.
+## Select a trusted Bubblewrap or native Nim launcher explicitly.
 ## No automatic publishing or unrestricted fallback. Optional delegated cgroup limits.
-import std/[os, strtabs, strutils]
+import std/[os, strtabs, strutils, tempfiles]
 import ./[shell, registry]
-import ../workspace/[fingerprint, types, cgroup_limits, candidate, namespace_lock]
+import ../workspace/[fingerprint, types, cgroup_limits, candidate, namespace_lock, native_namespace]
 import ../runtime/journal
 import ../core/[runtime, security]
 export cgroup_limits
@@ -17,6 +17,7 @@ type
     temporaryBytes*: int = 64 * 1024 * 1024 ## /tmp only; not a total memory quota.
     cgroup*: CgroupLimits ## Optional delegated resource/descendant boundary.
     kernelLockLauncher*: string ## Optional trusted namespace_lock executable, no fallback.
+    nativeLauncher*: string ## Nonempty selects the native backend instead of Bubblewrap.
   DisposableShellExecutor* = proc(request: ShellRequest, environment: StringTableRef,
     timeoutMs, outputBytes, maxProcesses: int): SubprocessRunResult {.closure.}
 
@@ -32,6 +33,42 @@ proc relativeInside(root, path: string): string =
 proc sandboxPath(root, path: string): string =
   let rel = relativeInside(root, path)
   if rel == ".": "/work" else: "/work/" & rel
+
+proc payloadArguments(root: string,req: ShellRequest): seq[string] =
+  case req.mode
+  of smScript:
+    result.add(@["/bin/sh", "-c", req.script])
+  of smArgv:
+    let exe = req.executable
+    if exe.len == 0 or '\0' in exe:
+      raise newException(ValueError, "Invalid disposable executable")
+    if exe.isAbsolute:
+      # Workspace programs are addressed through the disposable overlay.
+      let prefix = root & DirSep
+      if exe.startsWith(prefix):
+        result.add(sandboxPath(root, exe))
+      elif exe.startsWith("/usr/bin/") or exe.startsWith("/bin/"):
+        result.add(exe)
+      else:
+        raise newException(ValueError, "Executable outside exposed toolchain")
+    elif '/' in exe:
+      raise newException(ValueError, "Relative executable path must be resolved by shell")
+    else:
+      result.add(exe)
+    result.add(req.args)
+
+
+proc nativeNamespaceArguments*(root,stage: string,req: ShellRequest,
+    options: DisposableShellOptions,persistent = false): seq[string] =
+  if options.nativeLauncher.len == 0 or options.cgroup.parent.len == 0 or
+      options.kernelLockLauncher.len > 0 or options.forwardEnvironment.len > 0 or
+      options.temporaryBytes <= 0:
+    raise newException(ValueError,"Native namespace requires its own launcher, delegated cgroup and fixed environment")
+  if root == "/" or not root.isAbsolute or not dirExists(root) or
+      not stage.isAbsolute or not dirExists(stage) or isSubpathOf(stage,root) or isSubpathOf(root,stage):
+    raise newException(ValueError,"Invalid native namespace workspace or staging directory")
+  @[NativeNamespaceVersion,stage,root,(if persistent: "candidate" else: "overlay"),
+    sandboxPath(root,req.cwd),$options.temporaryBytes,"--"] & payloadArguments(root,req)
 
 proc namespaceArguments(root: string, req: ShellRequest, env: StringTableRef,
                         options: DisposableShellOptions, persistent: bool): seq[string] =
@@ -77,30 +114,12 @@ proc namespaceArguments(root: string, req: ShellRequest, env: StringTableRef,
   result.add(@["--chdir",sandboxPath(root,req.cwd),"--"])
   if options.kernelLockLauncher.len > 0:
     result.add(@[NamespaceLockPath,NamespaceLockVersion,"--"])
-  case req.mode
-  of smScript:
-    result.add(@["/bin/sh", "-c", req.script])
-  of smArgv:
-    let exe = req.executable
-    if exe.len == 0 or '\0' in exe:
-      raise newException(ValueError, "Invalid disposable executable")
-    if exe.isAbsolute:
-      # Workspace programs are addressed through the disposable overlay.
-      let prefix = root & DirSep
-      if exe.startsWith(prefix):
-        result.add(sandboxPath(root, exe))
-      elif exe.startsWith("/usr/bin/") or exe.startsWith("/bin/"):
-        result.add(exe)
-      else:
-        raise newException(ValueError, "Executable outside exposed toolchain")
-    elif '/' in exe:
-      raise newException(ValueError, "Relative executable path must be resolved by shell")
-    else:
-      result.add(exe)
-    result.add(req.args)
+  result.add(payloadArguments(root,req))
 
 proc disposableArguments*(root: string, req: ShellRequest, env: StringTableRef,
                          options: DisposableShellOptions): seq[string] =
+  if options.nativeLauncher.len > 0:
+    raise newException(ValueError,"Use nativeNamespaceArguments for native launcher")
   namespaceArguments(root,req,env,options,false)
 
 proc newNamespaceExecutor(workspace: string, options: DisposableShellOptions,
@@ -118,10 +137,19 @@ proc newNamespaceExecutor(workspace: string, options: DisposableShellOptions,
     let gitIdentity = if persistent: $getFileInfo(root/".git").id else: ""
     if persistent and options.cgroup.parent.len == 0:
       raise newException(ValueError,"Persistent candidate execution requires delegated cgroup limits")
-    if not options.bubblewrap.isAbsolute or not fileExists(options.bubblewrap):
-      raise newException(ValueError, "Trusted bubblewrap executable unavailable")
-    let launcher = expandFilename(options.bubblewrap)
-    let launcherIdentity = getFileInfo(launcher).id
+    let native = options.nativeLauncher.len > 0
+    if native and (options.cgroup.parent.len == 0 or options.kernelLockLauncher.len > 0 or
+        options.forwardEnvironment.len > 0):
+      raise newException(ValueError,"Native namespace requires delegated cgroup and fixed launcher policy")
+    let requestedLauncher = if native: options.nativeLauncher else: options.bubblewrap
+    if not requestedLauncher.isAbsolute or not fileExists(requestedLauncher):
+      raise newException(ValueError, "Trusted namespace launcher executable unavailable")
+    let launcher = expandFilename(requestedLauncher)
+    let launcherInfo = getFileInfo(launcher)
+    if native and (isSubpathOf(launcher,root) or launcherInfo.linkCount != 1 or
+        launcherInfo.kind != pcFile or launcherInfo.isSpecial or fpUserExec notin launcherInfo.permissions):
+      raise newException(ValueError,"Native namespace launcher must be independent of workspace")
+    let launcherIdentity = launcherInfo.id
     var boundOptions = options
     var helperIdentity = ""
     if options.kernelLockLauncher.len > 0:
@@ -162,7 +190,8 @@ proc newNamespaceExecutor(workspace: string, options: DisposableShellOptions,
               $getFileInfo(root/".git").id != gitIdentity:
             raise newException(ValueError,"Candidate Git directory identity changed")
           if owner != nil: owner.checkCandidateExecution(journal)
-        argv = namespaceArguments(root,req,environment,boundOptions,persistent)
+        if not native:
+          argv = namespaceArguments(root,req,environment,boundOptions,persistent)
       except CatchableError as err:
         return SubprocessRunResult(exitCode: -1, launchFailed: true, launchError: err.msg)
       var lease: CgroupLease
@@ -186,8 +215,13 @@ proc newNamespaceExecutor(workspace: string, options: DisposableShellOptions,
           return SubprocessRunResult(exitCode: -1, launchFailed:true,launchError:err.msg)
         # pids.max counts this entire group, unlike per-UID RLIMIT_NPROC.
         processLimit = 0
+      var stage = ""
       try:
         if owner != nil: owner.bindCandidateSandbox(journal,reservation,lease)
+        if native:
+          stage = createTempDir("nimagent-native-", "", "/tmp")
+          setFilePermissions(stage,{fpUserRead,fpUserWrite,fpUserExec})
+          argv = nativeNamespaceArguments(root,stage,req,boundOptions,persistent)
         result = runSubprocessArgv(launcher, argv, root, env=cleanEnv,
           timeoutMs=timeoutMs, separateOutput=true, maxOutputBytes=outputBytes,
           stopRequested=stop, sandbox=SubprocessSandboxOptions(closeInheritedFds:true,
@@ -200,6 +234,9 @@ proc newNamespaceExecutor(workspace: string, options: DisposableShellOptions,
             result.groupUnconfirmed = true
           elif owner != nil:
             owner.finishCandidateSandbox(journal,reservation)
+        if stage.len > 0:
+          # Only an empty host staging directory exists outside the mount ns.
+          removeDir(stage)
       # Forced interruption is not an independent observation of namespace
       # teardown, even if the original process group is gone.
       if result.timedOut or result.cancelled or result.outputLimitExceeded:

@@ -30,6 +30,7 @@ when NimAgentPlatformLinux:
   #include <linux/audit.h>
   #include <linux/filter.h>
   #include <linux/seccomp.h>
+  #include <linux/sched.h>
 
   struct nimagent_ll_ruleset { uint64_t handled_access_fs; };
   struct __attribute__((packed)) nimagent_ll_path {
@@ -82,6 +83,20 @@ when NimAgentPlatformLinux:
       BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, 0x40000000U, 0, 1),
       BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
   #endif
+      /* Prevent creating new namespaces through clone as well as unshare.
+         clone3 hides flags behind a pointer; ENOSYS permits normal libc
+         fallback to clone, where the namespace bits can be checked. */
+  #ifdef SYS_clone3
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_clone3, 0, 1),
+      BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | ENOSYS),
+  #endif
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_clone, 0, 3),
+      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),
+      BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K,
+        CLONE_NEWUSER | CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET |
+        CLONE_NEWIPC | CLONE_NEWUTS | CLONE_NEWCGROUP, 0, 1),
+      BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
+      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
       NA_DENY_NR(SYS_socket),
       NA_DENY_NR(SYS_socketpair),
       NA_DENY_NR(SYS_ptrace),
@@ -102,6 +117,17 @@ when NimAgentPlatformLinux:
       NA_DENY_NR(SYS_setns),
       NA_DENY_NR(SYS_mount),
       NA_DENY_NR(SYS_umount2),
+      NA_DENY_NR(SYS_pivot_root),
+  #ifdef SYS_fsopen
+      NA_DENY_NR(SYS_fsopen),
+      NA_DENY_NR(SYS_fsconfig),
+      NA_DENY_NR(SYS_fsmount),
+      NA_DENY_NR(SYS_move_mount),
+      NA_DENY_NR(SYS_open_tree),
+  #endif
+  #ifdef SYS_mount_setattr
+      NA_DENY_NR(SYS_mount_setattr),
+  #endif
       BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
     };
     struct sock_fprog prog = { (unsigned short)(sizeof(filter)/sizeof(filter[0])), filter };
