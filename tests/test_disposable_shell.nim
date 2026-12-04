@@ -50,6 +50,16 @@ suite "disposable shell namespace profile":
         let again = executor(ShellRequest(mode:smScript,cwd:root,
           script:"test ! -e newfile; cat input"),env,10_000,8192,0)
         check again.exitCode == 0 and again.stdout == "original"
+        # A failed TCP connection alone proves nothing on an offline host.
+        # Compare actual namespace identities exposed by the kernel.
+        for ns in ["net","pid","mnt","user","ipc","uts","cgroup"]:
+          let path = "/proc/self/ns/" & ns
+          let inside = executor(ShellRequest(mode:smArgv,cwd:root,executable:"readlink",
+            args: @[path]),env,10_000,8192,0)
+          check inside.exitCode == 0
+          check inside.stdout.strip.len > 0
+          check inside.stdout.strip != expandSymlink(path)
+        # A fresh network namespace must have no IPv4 default route.
         let network = executor(ShellRequest(mode:smArgv,cwd:root,executable:"python3",
-          args: @["-I","-c","import socket\ns=socket.socket()\ns.settimeout(1)\ntry:\n s.connect(('192.0.2.1',80))\nexcept OSError:\n pass\nelse:\n raise SystemExit(42)"]),env,10_000,8192,0)
+          args: @["-I","-c","lines=open('/proc/net/route').read().splitlines()[1:]\nassert all(line.split()[1] != '00000000' for line in lines)"]),env,10_000,8192,0)
         check network.exitCode == 0
