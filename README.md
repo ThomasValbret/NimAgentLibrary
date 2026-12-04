@@ -158,7 +158,7 @@ These additions are merged on main, not retroactively included in tag `v0.5.1`. 
 
 ## Take your agent to the terminal
 
-Once installed, save this as `terminal_agent.nim`. The interactive adapter is opt-in.
+To turn the same first project into an interactive terminal, replace `agent.nim` with the following code (keep `first_agent.nimble` and the isolated `NIMBLE_ROOT` from the quickstart). The interactive adapter is opt-in.
 
 ```nim
 import nimagent
@@ -168,8 +168,8 @@ let agent = newAgent()
 waitFor agent.runInteractive()
 ```
 ```bash
-nim c -d:nimagentProfile=cli terminal_agent.nim
-./terminal_agent
+nimble --nimbleDir:"$NIMBLE_ROOT" -y build -d:nimagentProfile=cli --nimcache:build/nimcache-cli
+./agent
 ```
 
 The terminal supports streamed ReAct and commands such as `/help`, `/goal`, `/plan`, `/auto` and `/model`. Additional controls and tools depend on host configuration. A bare terminal example does not grant filesystem or shell privileges. Read [compiled controls](docs/compiled_control.md) to create a command-line executable with meaningful exit codes, durable sessions and explicit operator permissions.
