@@ -241,3 +241,35 @@ suite "Live documentary refresh":
     check not receipt.complete
     check receipt.deleted.len == 0
     check ing.listAdmittedDocuments().len == 2
+
+
+  test "unavailable source fences generic memory cards across restart":
+    let corpus = createTempDir("nimagent-live-unavailable-", "")
+    let store = createTempDir("nimagent-live-unavailable-store-", "")
+    defer: removeDir(corpus); removeDir(store)
+    let scope = projectMemoryScope("unavailable-corpus")
+    let memory = openMemory(store, @[scope])
+    var clockMs = 1700000000000'i64
+    proc clock(): int64 = clockMs
+    writeCorpusFile(corpus, "policy.txt", "LIMIT=10")
+    let ing = openDocumentaryIngestion(corpus, store, memory, scope, clock,
+      maxSourceBytes = 16)
+    let view = newLiveDocumentaryStore(ing, fallbackMillis=60000)
+    defer: view.close()
+    view.refresh()
+    let first = view.listAllFragments()[0]
+    discard memory.createMemory(scope, "limit", "Limit is 10", @[memoryDependency(first)])
+    check memory.searchMemory().len == 1
+    writeCorpusFile(corpus, "policy.txt", repeat("x", 64))
+    inc clockMs
+    view.refresh()
+    let reopened = openMemory(store, @[scope])
+    check reopened.searchMemory().len == 0
+    check reopened.readMemory(scope, "limit").get().state == mcsNeedsReverification
+    check reopened.memorySourceContextStore(scope).getFragment(first.fragmentId,
+      first.revision, @[memoryScopeName(scope)]).status != frsOk
+    writeCorpusFile(corpus, "policy.txt", "LIMIT=10")
+    inc clockMs
+    view.refresh()
+    check view.listAllFragments()[0].revision != first.revision
+    check reopened.searchMemory().len == 0

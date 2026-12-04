@@ -12,6 +12,7 @@ export EvidenceDependency, EvidenceFragmentMeta, EvidenceConclusion, ConclusionS
 const
   MemorySessionId* = "editable_memory"
   MemoryLedgerArtifactId* = "editable_memory_evidence_v1"
+  MemoryAvailabilityArtifactId = "editable_memory_availability_v1"
   MaxMemoryTextBytes* = 32768
 
 type
@@ -59,6 +60,7 @@ type
     backend: FileStorageBackend
     store: AutonomousContextStore
     ledger: EvidenceLedger
+    unavailable: OrderedTable[string, string]
     cards: OrderedTable[string, MemoryCard]
 
 proc validId(value, label: string): string =
@@ -135,6 +137,8 @@ proc reconcile(view: var MemoryView) =
     if meta.fragmentId.startsWith("memory-card:") and
        view.store.latestRevision(meta.sourceUri) == some(meta.revision):
       view.cards[meta.fragmentId] = decodeCard(view.store, meta)
+  for uri, reason in view.unavailable.pairs:
+    view.ledger.markEvidenceUnavailable(uri, reason)
   for _, card in view.cards.pairs:
     var c = EvidenceConclusion(conclusionId: card.sourceUri, criterion: "memory_current",
       statement: card.text, status: csSupported, dependencies: card.provenance)
@@ -172,6 +176,10 @@ proc load(memory: EditableMemory): MemoryView =
   try:
     result.store = newAutonomousContextStore(result.backend, MemorySessionId)
     result.store.rebuildIndex()
+    if result.backend.getArtifactMeta(MemoryAvailabilityArtifactId).isSome:
+      let saved = parseJson(result.backend.getArtifactRaw(MemoryAvailabilityArtifactId))
+      if saved.kind != JObject: raise newException(StorageError, "Invalid memory availability ledger")
+      for uri, reason in saved.pairs: result.unavailable[uri] = reason.getStr
     result.reconcile()
   except:
     result.backend.close()
@@ -181,6 +189,39 @@ proc publishLedger(view: MemoryView) =
   discard view.backend.putArtifact(sessionId = MemorySessionId, runId = "memory",
     actionId = "memory_evidence", toolName = "memory", rawContent = $evidenceLedgerToJson(view.ledger),
     status = "ok", preferredArtifactId = MemoryLedgerArtifactId)
+
+proc publishAvailability(view: MemoryView) =
+  var data = newJObject()
+  for uri, reason in view.unavailable.pairs: data[uri] = %reason
+  discard view.backend.putArtifact(sessionId = MemorySessionId, runId = "memory",
+    actionId = "memory_availability", toolName = "memory", rawContent = $data,
+    status = "ok", preferredArtifactId = MemoryAvailabilityArtifactId)
+
+proc unavailableMemorySources*(memory: EditableMemory, scope: MemoryScope): seq[string] =
+  if not memory.authorized(scope): raise newException(ValueError, "Memory scope is not granted")
+  var view = memory.load()
+  defer: view.backend.close()
+  let prefix = "memory://" & memoryScopeName(scope) & "/source/"
+  for uri in view.unavailable.keys:
+    if uri.startsWith(prefix): result.add(uri)
+
+proc markMemorySourcesUnavailable*(memory: EditableMemory, scope: MemoryScope,
+    sources: openArray[string], reason: string) =
+  if not memory.authorized(scope) or reason.strip.len == 0:
+    raise newException(ValueError, "Authorized scope and reason required")
+  var view = memory.load()
+  defer: view.backend.close()
+  let prefix = "memory://" & memoryScopeName(scope) & "/source/"
+  var changed = false
+  for uri in sources:
+    if not uri.startsWith(prefix): raise newException(ValueError, "Source scope mismatch")
+    if view.store.latestRevision(uri).isSome and view.unavailable.getOrDefault(uri) != reason:
+      view.unavailable[uri] = reason
+      changed = true
+  if changed:
+    view.publishAvailability()
+    view.reconcile()
+    view.publishLedger()
 
 proc eligible(view: MemoryView, id: string, allowedScopes: seq[string]): bool =
   view.cards.hasKey(id) and memoryScopeName(view.cards[id].scope) in allowedScopes and
@@ -210,7 +251,8 @@ proc validateProvenance(view: MemoryView, memory: EditableMemory, provenance: se
       raise newException(ValueError, "Memory provenance must refer to an observed authorized fragment")
     let meta = view.ledger.fragmentsByKey[key]
     if meta.scope notin memory.memoryScopes() or meta.sourceUri != dep.sourceUri or
-       view.store.latestRevision(dep.sourceUri) != some(dep.requiredRevision):
+       view.store.latestRevision(dep.sourceUri) != some(dep.requiredRevision) or
+       view.unavailable.hasKey(dep.sourceUri):
       raise newException(ValueError, "Memory provenance is unauthorized or superseded")
     if dep.fragmentId.startsWith("memory-card:") and not view.eligible(dep.fragmentId, memory.memoryScopes()):
       raise newException(ValueError, "Memory provenance refers to non-current knowledge")
@@ -277,10 +319,13 @@ proc observeMemorySource*(memory: EditableMemory, scope: MemoryScope, sourceUri,
   let previous = view.store.latestRevision(uri)
   if previous.isSome:
     let old = view.store.getFragment(fid, previous.get(), @[memoryScopeName(scope)])
-    if old.status == frsOk and old.meta.contentSha256 == digest: return old.meta
+    if old.status == frsOk and old.meta.contentSha256 == digest and not view.unavailable.hasKey(uri): return old.meta
   let revision = if previous.isNone: digest else: computeContentSha256(digest & "\n" & previous.get())
   result = view.store.putFragment(fid, uri, revision, memoryScopeName(scope), content,
     sourceKind = eskDocument, producerActionId = producerActionId, subjectRevision = digest)
+  if view.unavailable.hasKey(uri):
+    view.unavailable.del(uri)
+    view.publishAvailability()
   view.reconcile()
   view.publishLedger()
 
@@ -306,6 +351,11 @@ proc memoryEvidence*(memory: EditableMemory): EvidenceLedger =
   let scopes = memory.memoryScopes()
   for meta in view.store.listAllFragments():
     if meta.scope in scopes: discard result.observeSourceRevision(meta)
+  for uri, reason in view.unavailable.pairs:
+    for scope in scopes:
+      if uri.startsWith("memory://" & scope & "/source/"):
+        result.markEvidenceUnavailable(uri, reason)
+        break
   for id, card in view.cards.pairs:
     if memoryScopeName(card.scope) in scopes:
       discard result.recordConclusion(view.ledger.conclusions[card.sourceUri])
@@ -376,7 +426,7 @@ proc memorySourceContextStore*(memory: EditableMemory, scope: MemoryScope): Cont
 
 proc currentSource(view: MemoryView, scopeName, fragmentId, sourceUri: string): Option[EvidenceFragmentMeta] =
   for meta in view.store.listAllFragments():
-    if meta.scope != scopeName or not meta.fragmentId.startsWith("memory-source:"): continue
+    if meta.scope != scopeName or not meta.fragmentId.startsWith("memory-source:") or view.unavailable.hasKey(meta.sourceUri): continue
     if fragmentId.len > 0 and meta.fragmentId != fragmentId: continue
     if sourceUri.len > 0 and meta.sourceUri != sourceUri: continue
     let current = view.store.latestRevision(meta.sourceUri)
@@ -398,7 +448,7 @@ method listAllFragments(store: MemorySourceContextStore): seq[EvidenceFragmentMe
   defer: view.backend.close()
   for meta in view.store.listAllFragments():
     if meta.scope != store.scopeName or not meta.fragmentId.startsWith("memory-source:") or
-        meta.producerActionId == "documentary_ingestion:deleted": continue
+        meta.producerActionId == "documentary_ingestion:deleted" or view.unavailable.hasKey(meta.sourceUri): continue
     let latest = view.store.latestRevision(meta.sourceUri)
     if latest.isSome and latest.get == meta.revision: result.add(meta)
 
@@ -429,6 +479,7 @@ method searchCandidates(store: MemorySourceContextStore, query: ContextSearchQue
   q.includeHistoricalRevisions = false
   for hit in view.store.searchCandidates(q, @[store.scopeName], forbiddenDataSubjects):
     if hit.meta.fragmentId.startsWith("memory-source:") and
-        hit.meta.producerActionId != "documentary_ingestion:deleted" and hit.isCurrentRevision:
+        hit.meta.producerActionId != "documentary_ingestion:deleted" and hit.isCurrentRevision and
+        not view.unavailable.hasKey(hit.meta.sourceUri):
       result.add(hit)
       if query.limit > 0 and result.len >= query.limit: break

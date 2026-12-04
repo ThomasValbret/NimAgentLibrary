@@ -439,12 +439,14 @@ proc syncDocumentaryCorpus*(ing: DocumentaryIngestion, maxEntries = 0,
       )
       catalogue.del(path)
       result.deleted.add(path)
+  # A renewed observation after unavailability gets a new revision even for identical bytes.
+  let unavailable = ing.memory.unavailableMemorySources(ing.scope)
   # Modifications and new admissions.
   for path, content in onDisk.pairs:
     let digest = computeContentSha256(content)
     if catalogue.hasKey(path):
       let old = catalogue[path]
-      if old.sourceSha256 == digest:
+      if old.sourceSha256 == digest and old.sourceUri notin unavailable:
         continue
       let doc = ing.admitOne(path, content, atMs)
       enqueueNotice(
@@ -564,9 +566,11 @@ proc close*(view: LiveDocumentaryStore) =
 
 proc liveMatch(view: LiveDocumentaryStore, doc: AdmittedDocument): bool =
   let ing = view.ingestion
-  let live = readAuthorizedCorpusFile(ing.corpusDir, doc.relativePath,
-    preserveBytes = ing.decoder != nil, maxBytes = ing.maxSourceBytes)
-  live.ok and computeContentSha256(live.content) == doc.sourceSha256
+  try:
+    let live = readAuthorizedCorpusFile(ing.corpusDir, doc.relativePath,
+      preserveBytes = ing.decoder != nil, maxBytes = ing.maxSourceBytes)
+    result = live.ok and computeContentSha256(live.content) == doc.sourceSha256
+  except CatchableError: result = false
 
 proc documentFor(view: LiveDocumentaryStore, fragmentId, sourceUri: string): Option[AdmittedDocument] =
   for doc in view.catalogue:
@@ -597,6 +601,7 @@ proc refresh*(view: LiveDocumentaryStore, ledger: EvidenceLedger = nil, session:
   for doc in view.catalogue:
     if doc.sourceUri notin view.knownSources: view.knownSources.add(doc.sourceUri)
   let current = view.inner.listAllFragments()
+  var unavailable: seq[string]
   for uri in view.knownSources:
     let doc = view.documentFor("", uri)
     if doc.isSome and view.liveMatch(doc.get):
@@ -609,6 +614,10 @@ proc refresh*(view: LiveDocumentaryStore, ledger: EvidenceLedger = nil, session:
           break
       if found: continue
     ledger.markEvidenceUnavailable(uri, "Documentary source unavailable or changed", session)
+    if doc.isSome: unavailable.add(uri)
+  if unavailable.len > 0:
+    ing.memory.markMemorySourcesUnavailable(ing.scope, unavailable, "Documentary source unavailable or changed")
+    view.complete = false
 
 method storeProfileName(view: LiveDocumentaryStore): string = "live_documentary"
 
