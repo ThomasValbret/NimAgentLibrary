@@ -1,0 +1,7 @@
+# Role preset: strict flat YAML mapping; JSON-quoted text, decimal integers.
+id: "documentalist"
+instructions: "Extract and organize evidence from authorized documents. Preserve provenance and distinguish quotations from summaries."
+maxSteps: 20
+maxProviderSends: 60
+maxProviderPosts: 120
+ragTopK: 6

@@ -33,6 +33,23 @@ profile and attach only non-network tools.
 
 ## Configure a role, not a specialized constructor
 
+```nim
+import nimagent
+import nimagent/recipes
+
+let config = roleConfig(role = coder)
+let agent = newAgent(config = config)
+```
+
+The predefined roles (assistant, coder, researcher, documentalist) read embedded
+YAML sheets from `src/nimagent/roles/presets/`. They set instructions and bounded
+defaults, not tool grants. Customize the returned AgentConfig normally, or use
+`roleConfigFromYaml` for explicitly supplied, trusted profile text. The supported
+YAML subset is a strict flat mapping with JSON-quoted strings and positive
+decimal integers; unknown and duplicate keys fail closed. No general YAML parser,
+automatic filesystem loading, or implicit permission inheritance. Existing JSON
+profile packs and `roleConfig(RoleProfile(...))` remain available.
+
 Use the same general constructor for every role. `roleConfig` composes the
 existing `RoleProfile` and `ControlModule` contracts with an ordinary
 `AgentConfig`; `defaultConfig()` remains available, and `assistantConfig()`
@@ -46,7 +63,7 @@ let config = roleConfig(
   RoleProfile(id: "researcher", instructions: "Inspect the project and cite evidence."),
   config = assistantConfig(),
   modules = [workspaceModule("/absolute/path/to/project")])
-let a = newAssistant(newOllamaProvider(), config = config)
+let a = newAgent(provider = newOllamaProvider(), config = config)
 echo a.runSync("What is the architecture of this project?").text
 ```
 
@@ -71,7 +88,7 @@ let config = roleConfig(
   config = assistantConfig(),
   modules = [workModule("/absolute/path/to/git-checkout",
     modifiableFiles = @["src/main.nim"], strategy = esHashline)])
-let a = newAssistant(provider, config = config)
+let a = newAgent(provider = provider, config = config)
 ```
 
 Choose exact files that may be edited. The work module uses the existing

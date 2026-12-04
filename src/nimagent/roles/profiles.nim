@@ -140,3 +140,50 @@ proc roleConfig*(profile: RoleProfile, config = defaultConfig(),
     result.attach = proc(agent: Agent) =
       agent.attachRoles([fixed], fixed.id)))
   result.control = some(policy)
+
+type BuiltinRole* = enum assistant, coder, researcher, documentalist
+
+proc roleConfigFromYaml*(source: string, modules: openArray[ControlModule] = []): AgentConfig =
+  ## Deliberately small YAML profile schema: flat mapping, quoted JSON strings
+  ## and unsigned decimal integers, comments on their own lines. No aliases,
+  ## tags, nesting, duplicate keys or implicit permissions. This is not a
+  ## general YAML parser. Caller supplies trusted profile text and capabilities.
+  if source.len > 16384:
+    raise newException(ValueError, "Role profile exceeds size limit")
+  var fields = initTable[string, string]()
+  for raw in source.splitLines:
+    let line = raw.strip()
+    if line.len == 0 or line.startsWith("#"): continue
+    let sep = line.find(':')
+    if sep <= 0 or raw != raw.strip(leading = true, trailing = false):
+      raise newException(ValueError, "Expected a flat YAML role mapping")
+    let key = line[0..<sep].strip()
+    if key notin ["id", "instructions", "maxSteps", "maxProviderSends", "maxProviderPosts", "ragTopK"] or key in fields:
+      raise newException(ValueError, "Unknown or duplicate role property: " & key)
+    fields[key] = line[sep+1..^1].strip()
+  proc stringField(key: string): string =
+    if key notin fields: raise newException(ValueError, "Missing role property: " & key)
+    let node = parseJson(fields[key])
+    if node.kind != JString or node.getStr.strip().len == 0:
+      raise newException(ValueError, "Expected nonempty quoted text: " & key)
+    node.getStr
+  proc intField(key: string): int =
+    if key notin fields or fields[key].len == 0 or not fields[key].allCharsInSet({'0'..'9'}):
+      raise newException(ValueError, "Expected decimal integer: " & key)
+    result = parseInt(fields[key])
+    if result <= 0: raise newException(ValueError, "Role limits must be positive")
+  var cfg = defaultConfig()
+  cfg.maxSteps = intField("maxSteps")
+  cfg.maxProviderSends = intField("maxProviderSends")
+  cfg.maxProviderPosts = intField("maxProviderPosts")
+  cfg.ragTopK = intField("ragTopK")
+  result = roleConfig(RoleProfile(id: stringField("id"), instructions: stringField("instructions")),
+    cfg, modules)
+
+proc roleConfig*(role: BuiltinRole, modules: openArray[ControlModule] = []): AgentConfig =
+  ## Preset data is embedded at compile time. No ambient file access or
+  ## capability grants on selection; pass explicit modules if desired.
+  const presetSources = [staticRead("presets/assistant.yaml"),
+    staticRead("presets/coder.yaml"), staticRead("presets/researcher.yaml"),
+    staticRead("presets/documentalist.yaml")]
+  roleConfigFromYaml(presetSources[ord(role)], modules)

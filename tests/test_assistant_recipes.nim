@@ -23,6 +23,17 @@ method generate(p: FrontierFixture, messages: seq[Message], toolsSchema: JsonNod
   return assistantMsg("fixture reply")
 
 suite "Generic assistants and role composition":
+  test "built-in role YAML config uses the generic constructor, without permissions":
+    let cfg = roleConfig(role = coder)
+    let a = newAgent(offline = true, config = cfg)
+    check a.controlRole("show").startsWith("coder ")
+    check a.config.maxSteps == 24
+    check a.config.maxProviderSends == 80
+    check not a.tools.hasTool("workEdit")
+    check not a.tools.hasTool("scopeReadFile")
+    check defaultConfig().maxSteps == 10
+    expect ValueError: discard roleConfigFromYaml("id: \"coder\"\npermissions: all")
+    expect ValueError: discard roleConfigFromYaml("id: \"coder\"\nid: \"researcher\"")
   test "bounded and explicit, with no automatic provider or tools":
     let p = RecipeFixture(options: defaultGenerationOptions())
     let a = newAssistant(p)
