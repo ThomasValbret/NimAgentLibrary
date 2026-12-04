@@ -29,4 +29,4 @@ proc attachLiveDocumentary*(agent: Agent, view: LiveDocumentaryStore,
           rank: result.candidates.len + 1,
           pin: PinnedFragmentRequest(fragmentId: hit.meta.fragmentId, revision: hit.meta.revision,
             startLine: max(1, hit.recommendedStartLine), maxLines: hit.recommendedLineCount,
-            reason: "live-documentary"))))
+            reason: "live-documentary")))))
