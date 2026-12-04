@@ -21,8 +21,19 @@ The strongest engineering property is **composition with visible contracts**: on
 | Context as an explicit resource | Select sources under token and access budgets, track which passages were presented, preserve important anchors. |
 | Memory that can be corrected | Scoped cards, revisions, compare-and-set updates, withdrawal and invalidation of dependent evidence. |
 | Durable execution | Goals, procedures, checkpoints, schedules and records distinguish an observed result from a verified success. |
+| Model-independent tracing and recovery | Runtime-owned event capture and state restoration do not require the LLM to write a log or reconstruct its mission. Durable state and independent reconciliation prevent blind replay. |
 | Operator governance | Control channels, tool permissions, mandates, approval, quotas, cancellation and auditable receipts. |
 | Testability | Model-free fixtures, isolated installed consumers, platform compilation, real local campaigns with receipts. |
+
+### The model works; the runtime keeps the evidence and state
+
+**Tracing is not a prompt. Recovery is not a conversation.** The runtime captures inference and tool lifecycle events, action identifiers, observed usage, outcomes and available diagnostics. The model does not need to generate its own audit trail.
+
+With a durable storage backend and a correctly configured host, the SDK restores saved session state, goal checkpoints, budgets and interrupted actions. Restoration is a deterministic runtime operation, not an LLM request to infer what happened. When an external effect has started but its completion is unknown, the runtime preserves that uncertainty and blocks blind replay; the host can reconcile it using an independent receipt or oracle. An operator may still be needed if evidence or approval is missing.
+
+The [F9 crash-and-recovery proof](qa/emblematic_resume_proof.md) demonstrates this distinction with a real process exit and a deterministic procedure using **zero provider calls**: the first process performs an approved effect and exits before recording its result; a second process restores the durable store, refuses to replay the effect, reconciles independent evidence, acknowledges the stale lease, resumes the schedule, verifies the goal and publishes the candidate. The effect counter remains one. This is a qualified composition, not a guarantee of automatic recovery from every failure.
+
+Benefits: less reconstruction overhead and context pollution, no extra inference cost for journaling or state restoration, and a clear separation between observed completion and verified success. Model-dependent work, optional model-driven summarization and subsequent reasoning may still consume tokens.
 
 ## 2. Status vocabulary
 

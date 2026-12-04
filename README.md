@@ -19,6 +19,8 @@
 
 NimAgent is a library, not another hosted assistant. Turn ordinary functions into LLM tools, connect a local or remote model, and compile the result into your own application. Start with a few lines. Add memory, retrieval, procedures, delegation and durable goals only when your project needs them.
 
+> **Your agent does the work. NimAgent handles the execution, tracing, persistence and recovery.** No extra LLM calls are needed for runtime journaling or restoring persisted execution state. With durable storage configured, recovery is driven by the host and runtime, not by asking the model to reconstruct its own mission.
+
 **New to Nim?** You only need to understand three things to start: `import` loads a library, `let` creates a value, and `proc` defines a function. If you have written Python, the examples will look familiar.
 
 ## A tool is just a function
@@ -154,7 +156,7 @@ These additions are merged on main, not retroactively included in tag `v0.5.1`. 
 
 **Context is assembled, not blindly accumulated.** Budget the input, select relevant fragments, keep source revisions and compact history. Use the same evidence mechanisms to check citations and invalidate outdated conclusions.
 
-**Long-running work has a lifecycle.** Goals, procedures, durable storage, checkpoints and reconciliation distinguish completion from independently verified success. Unknown effects remain unknown, rather than silently being replayed.
+**Trace and recover without asking the model.** The runtime records inference and tool events, action identities, observed usage and execution outcomes. With durable storage, it restores goals, checkpoints and budget state without spending an inference on reconstructing the mission. An interrupted effect is reconciled against independent evidence before proceeding; it is not blindly repeated. The [crash-and-recovery proof](docs/qa/emblematic_resume_proof.md) demonstrates an end-to-end deterministic recovery with zero provider calls. Further model-dependent work may still require inference, and unresolved effects may require host or operator input.
 
 ## Take your agent to the terminal
 
