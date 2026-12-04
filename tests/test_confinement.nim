@@ -1,5 +1,5 @@
 ## No provider calls; selection, refusal and actual SDK attachment.
-import std/[os, tempfiles, unittest, strtabs, strutils]
+import std/[os, tempfiles, unittest, strtabs, strutils, json]
 import nimagent
 import nimagent/tools/confinement
 import nimagent/utils/platform
@@ -77,3 +77,92 @@ suite "Optional common confinement composition":
         arguments:"{\"mode\":\"argv\",\"argv\":[\"echo\",\"not authorized\"]}"),
         "fixture",a.journal.newRunId())
       check "denied" in outcome.rawOutput
+
+
+    test "common composition refuses a workspace-owned launcher and never launches a substituted host helper":
+      let parent=createTempDir("nimagent-confinement-trust-","")
+      defer: removeDir(parent)
+      let root=parent/"workspace"
+      createDir(root)
+      let marker=parent/"executed"
+      # Harmless host-only canary; it must never execute. No sandbox
+      # success is inferred from this deliberately untrusted executable.
+      proc makeHelper(path:string) =
+        writeFile(path,"#!/bin/sh\nprintf executed > '" & marker & "'\n")
+        setFilePermissions(path,{fpUserRead,fpUserWrite,fpUserExec})
+      let internal=root/"helper"
+      makeHelper(internal)
+      let allowed=ShellPolicy(modes:{smArgv},requireConfirmation:false,
+        authorize:proc(req:ShellRequest):bool=true)
+      expect ValueError:
+        discard buildAgent("untrusted",AgentOptions(offline:true),
+          ConfinementPlan(kind:cfLinuxDisposable,overlayWorkspace:root,
+            overlay:DisposableShellOptions(bubblewrap:internal)),allowed)
+      check not fileExists(marker)
+      let helper=parent/"helper"
+      makeHelper(helper)
+      let plan=ConfinementPlan(kind:cfLinuxDisposable,overlayWorkspace:root,
+        overlay:DisposableShellOptions(bubblewrap:helper))
+      let a=buildAgent("identity",AgentOptions(offline:true),plan,allowed)
+      # Retain the old inode so it cannot be reused on this replacement.
+      moveFile(helper,parent/"old-helper")
+      makeHelper(helper)
+      let dispatched=waitFor a.dispatchToolCall(ToolCall(id:"replacement",name:"workShell",
+        arguments:$(%*{"mode":"argv","argv":["echo","probe"]})),
+        "fixture",a.journal.newRunId())
+      let observed=parseJson(dispatched.rawOutput)
+      check observed["status"].getStr=="launch_failed"
+      check not fileExists(marker)
+
+    test "common composition keeps workspace identity pinned across calls":
+      let parent=createTempDir("nimagent-confinement-root-","")
+      defer: removeDir(parent)
+      let root=parent/"workspace"
+      createDir(root)
+      let plan=ConfinementPlan(kind:cfLinuxDisposable,overlayWorkspace:root,
+        overlay:DisposableShellOptions(bubblewrap:"/bin/true"))
+      var authorizations=0
+      let a=buildAgent("root",AgentOptions(offline:true),plan,
+        ShellPolicy(modes:{smArgv},requireConfirmation:false,
+          authorize:proc(req:ShellRequest):bool =
+            inc authorizations
+            true))
+      moveDir(root,parent/"old-root")
+      createDir(root)
+      let dispatched=waitFor a.dispatchToolCall(ToolCall(id:"root-replacement",name:"workShell",
+        arguments:$(%*{"mode":"argv","argv":["echo","probe"]})),
+        "fixture",a.journal.newRunId())
+      check parseJson(dispatched.rawOutput)["status"].getStr=="denied"
+      check authorizations==0
+
+    test "common kernel profile verifies local writes and external denial on a supported host":
+      let parent=createTempDir("nimagent-confinement-kernel-","")
+      defer: removeDir(parent)
+      let root=parent/"workspace"
+      createDir(root)
+      let outside=parent/"outside"
+      writeFile(outside,"unchanged")
+      var systemRoots = @["/usr"]
+      for path in ["/bin","/lib","/lib64"]:
+        if dirExists(path): systemRoots.add(path)
+      let plan=ConfinementPlan(kind:cfLinuxKernel,kernelWorkspace:root,
+        kernel:KernelLockPolicy(enabled:true,readOnlyRoots:systemRoots,writableRoots: @[root]))
+      let allowed=ShellPolicy(modes:{smScript},requireConfirmation:false,
+        authorize:proc(req:ShellRequest):bool=true)
+      if kernelLockAbi()<3:
+        expect ValueError: discard buildAgent("kernel-unavailable",AgentOptions(offline:true),plan,allowed)
+        echo "NOT QUALIFIED: common kernel profile requires Landlock ABI >= 3"
+        skip()
+      else:
+        let a=buildAgent("kernel",AgentOptions(offline:true),plan,allowed)
+        let script="if (printf bad > '" & outside & "'); then exit 31; fi; printf good > inside"
+        let dispatched=waitFor a.dispatchToolCall(ToolCall(id:"kernel-probe",name:"workShell",
+          arguments:$(%*{"mode":"shell","script":script})),
+          "fixture",a.journal.newRunId())
+        let observed=parseJson(dispatched.rawOutput)
+        checkpoint($observed)
+        check observed["status"].getStr=="ok"
+        check observed["kernelLockRequested"].getBool
+        check readFile(outside)=="unchanged"
+        require fileExists(root/"inside")
+        check readFile(root/"inside")=="good"

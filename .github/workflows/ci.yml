@@ -136,6 +136,7 @@ jobs:
             nim c --path:src -o:build/compile-platforms/windows_sandbox_payload.exe tests/fixtures/windows_sandbox_payload.nim
           fi
           nim c --path:src -d:ssl -o:build/compile-platforms/test_confinement -r tests/test_confinement.nim
+          python tests/test_confinement_campaign.py
           # L2 durable perms suite is Linux-only when present (not yet on this base).
           if [[ "${{ runner.os }}" == "Linux" && -f tests/test_durable_file_perms.nim ]]; then
             nim c --path:src -d:ssl -o:build/compile-platforms/test_durable_file_perms -r tests/test_durable_file_perms.nim
