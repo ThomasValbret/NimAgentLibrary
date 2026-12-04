@@ -1,5 +1,5 @@
-## Opt-in recipes; the core façade does not import POSIX workspace modules.
-## Every recipe assembles the existing runtime; none creates a new agent loop.
+## Opt-in workspace configuration modules, not role-specific agent constructors.
+## The core façade does not import POSIX workspace modules.
 import std/[os, strutils]
 import ./agent
 import ./workspace/scopes
@@ -7,7 +7,9 @@ import ./discovery
 import ./retrieval
 import ./tools/work_tools
 import ./context/[prepared_sources, task_assembler]
-export work_tools
+import ./controls/declarations
+import ./roles/profiles
+export work_tools, profiles, discovery
 
 proc recipeRoot(root: string): string =
   if root.strip().len == 0:
@@ -16,20 +18,16 @@ proc recipeRoot(root: string): string =
   if not dirExists(result) or result == $DirSep or result.parentDir == result:
     raise newException(ValueError, "Choose a project directory, not the filesystem root")
 
-proc projectRecipe(root: string, provider: LLMProvider, offline: bool,
-    config: AgentConfig, name: string, limits: PreparationLimits,
-    admit: proc(root, relative: string, operation: FileOperation): bool {.closure.}): Agent =
+proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
+    admit: proc(root, relative: string, operation: FileOperation): bool {.closure.}) =
   let canonical = recipeRoot(root)
   let scopes = newWorkspaceScopes(ScopePolicy(mode: singleRoot,
     roots: @[FileGrant(root: canonical, operations: {discover, FileOperation.readFile})],
     admit: admit))
-  if offline:
-    result = newOfflineAssistant(config = config, name = name)
-  else:
-    if provider == nil or not provider.supportsTools():
-      raise newException(ValueError, "Project assistant requires a tool-capable provider")
-    result = newAssistant(provider, config = config, name = name)
-  let active = result
+  agent.requireModuleIdle()
+  if agent.provider != nil and not agent.provider.supportsTools():
+    raise newException(ValueError, "Workspace discovery requires a tool-capable provider")
+  let active = agent
   scopes.bindSession(active.session)
   active.tools.registerAll(scopes.scopeTools())
   let index = newDiscoveryIndex(scopes, canonical)
@@ -51,33 +49,22 @@ proc projectRecipe(root: string, provider: LLMProvider, offline: bool,
       cache.prepareSources("workspace-architecture",
         @[PreparedSource(uri: "workspace-architecture.md", text: report.markdown & coverage)])))
 
-proc newProjectAssistant*(root: string, provider: LLMProvider,
-    config = assistantConfig(), name = "project-assistant",
-    limits = PreparationLimits(),
-    admit: proc(root, relative: string, operation: FileOperation): bool {.closure.} = nil): Agent =
-  ## Linux, explicit read-only root. Initial discovery is local and bounded.
-  ## Lexical retrieval and an automatic architecture contribution; no embeddings,
-  ## network discovery, shell, writes or implicit project instructions.
-  projectRecipe(root, provider, false, config, name, limits, admit)
+proc workspaceModule*(root: string, limits = PreparationLimits(),
+    admit: proc(root, relative: string, operation: FileOperation): bool {.closure.} = nil): ControlModule =
+  ## An independent read/discover grant over an explicit directory. Does not
+  ## inherit or expand Git editing rights; supply a narrower admission policy
+  ## when needed. No writes, shell, automatic embeddings or instruction loading.
+  operatorModule(proc(): ModuleInstance =
+    result.attach = proc(agent: Agent) =
+      agent.attachWorkspace(root, limits, admit))
 
-proc newOfflineProjectAssistant*(root: string, config = assistantConfig(),
-    name = "offline-project", limits = PreparationLimits(),
-    admit: proc(root, relative: string, operation: FileOperation): bool {.closure.} = nil): Agent =
-  projectRecipe(root, nil, true, config, name, limits, admit)
-
-proc newCoderAssistant*(root: string, provider: LLMProvider,
-    modifiableFiles: seq[string], strategy = esExact,
-    commands: seq[ApprovedCommandSpec] = @[], config = assistantConfig(),
-    name = "coder-assistant", readableFiles: seq[string] = @[],
-    readablePrefixes: seq[string] = @["."],
-    confirmationHandler: ConfirmationCallback = nil): Agent =
-  ## Linux/Git mandate. No arbitrary shell, no implicit writable tree.
+proc workModule*(root: string, modifiableFiles: seq[string],
+    strategy = esExact, commands: seq[ApprovedCommandSpec] = @[],
+    readableFiles: seq[string] = @[], readablePrefixes: seq[string] = @["."]): ControlModule =
+  ## Independent Git work mandate, never granted by the role's name.
   if modifiableFiles.len == 0:
-    raise newException(ValueError, "Declare the exact files the coder may edit")
-  if provider == nil or not provider.supportsTools():
-    raise newException(ValueError, "Coder requires a tool-capable provider")
-  let canonical = recipeRoot(root)
-  result = newAssistant(provider, config = config, name = name,
-    confirmationHandler = confirmationHandler)
-  discard result.bindWorkTools(canonical, modifiableFiles, strategy,
-    commands = commands, readableFiles = readableFiles, readablePrefixes = readablePrefixes)
+    raise newException(ValueError, "Declare the exact files the agent may edit")
+  operatorModule(proc(): ModuleInstance =
+    result.attach = proc(agent: Agent) =
+      discard agent.bindWorkTools(recipeRoot(root), modifiableFiles, strategy,
+        commands = commands, readableFiles = readableFiles, readablePrefixes = readablePrefixes))

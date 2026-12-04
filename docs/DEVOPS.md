@@ -40,17 +40,14 @@ The [F9 crash-and-recovery proof](qa/emblematic_resume_proof.md) demonstrates th
 
 Benefits: less reconstruction overhead and context pollution, no extra inference cost for journaling or state restoration, and a clear separation between observed completion and verified success. Model-dependent work, optional model-driven summarization and subsequent reasoning may still consume tokens.
 
-### Accessible recipes (development)
+### Role-based composition (development)
 
-The additive [assistant recipes](assistant_recipes.md) introduce a bounded
-one-provider assistant, an offline constructor, a read-only project assistant
-with discovery and lexical retrieval, a code assistant with explicitly
-modifiable files, and a frontier assistant with a host-declared joint context
-window and a full output reservation. These are development additions, not
-features retroactively inserted into the immutable v0.5.1 tag. The new
-constructors use existing dispatch, state, retrieval and editor primitives.
-See the [implementation plan](qa/assistant_recipes_frontier_plan.md) for scope,
-validation and unresolved provider-specific work.
+The [configuration guide](assistant_recipes.md) uses generic constructors with
+`roleConfig`, the existing `RoleProfile` and explicit capability modules.
+Workspace discovery and Git editing are independent grants; no role-specific
+constructor or privilege inferred from a role name. Frontier capacity is an
+orthogonal model configuration. These development additions are not features
+retroactively inserted into the immutable v0.5.1 tag.
 
 ## 2. Status vocabulary
 
@@ -258,7 +255,7 @@ These are extension opportunities and engineering priorities, not delivery dates
 
 | Not yet covered / complete | What exists now | Direction |
 |---|---|---|
-| Turnkey named agent profiles for all common roles | Explicit constructors, opt-in composition | Simpler recipes without implicit privilege grants |
+| Turnkey named agent profiles for all common roles | Role profiles, generic construction and opt-in modules | Richer config packs without implicit privilege grants |
 | A hosted API, control plane or fleet management product | Native SDK, CLI, jobs, schedules, runtime traces | Host-service and deployment integration recipes |
 | Fully autonomous team of code-writing workers | Bounded one-level delegation and verified workspace operations | Isolated worktrees, sub-mandates, evidence-aware merge |
 | General browser automation and deep research service | MCP local tools, bounded fetch, web search on main, snapshots | Richer search orchestration and authorized connectors |

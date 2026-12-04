@@ -1,8 +1,9 @@
 ## Optional host-provided roles. Changes use the existing session and control channels.
-import std/[json, strutils, tables]
+import std/[json, strutils, tables, options]
 import ../core/[config, runtime]
 import ../context/[store_contract, task_assembler]
 import ../memory/session
+import ../controls/declarations
 
 export RoleControls, controlRole
 
@@ -122,3 +123,20 @@ proc attachRoles*(agent: Agent, profiles: openArray[RoleProfile], initial: strin
 
   agent.attachRoleControl(ContextContributor(id:"role", permanent:true,
     collectRole:proc():RoleInstructions = render(state)), command)
+
+proc roleConfig*(profile: RoleProfile, config = defaultConfig(),
+    modules: openArray[ControlModule] = []): AgentConfig =
+  ## Compose a host-owned initial role with ordinary configuration. The role
+  ## identifier conveys no authority: capabilities are separate explicit modules.
+  ## Use attachRoles directly for a selectable instruction-only catalog.
+  result = config
+  var policy = config.control.get(ControlPolicy(modes: {cmEmbedded}))
+  if policy.roles.selectable.len > 0 or policy.roles.allowCustom:
+    raise newException(ValueError, "Fixed role composition cannot select a different role")
+  policy.roles.inspect = true
+  policy.modules = policy.modules & @modules
+  let fixed = profile
+  policy.modules.add(operatorModule(proc(): ModuleInstance =
+    result.attach = proc(agent: Agent) =
+      agent.attachRoles([fixed], fixed.id)))
+  result.control = some(policy)

@@ -31,47 +31,53 @@ let deterministic = newOfflineAssistant()
 Offline means no model provider; for a network-free build select the offline
 profile and attach only non-network tools.
 
-## Project assistant (Linux)
+## Configure a role, not a specialized constructor
+
+Use the same general constructor for every role. `roleConfig` composes the
+existing `RoleProfile` and `ControlModule` contracts with an ordinary
+`AgentConfig`; `defaultConfig()` remains available, and `assistantConfig()`
+is the bounded alternative. The role name/instructions never grant a permission.
 
 ```nim
 import nimagent
 import nimagent/recipes
 
-let a = newProjectAssistant("/absolute/path/to/project", newOllamaProvider())
-let reply = a.runSync("What is the architecture of this project?")
-echo reply.text
+let config = roleConfig(
+  RoleProfile(id: "researcher", instructions: "Inspect the project and cite evidence."),
+  config = assistantConfig(),
+  modules = [workspaceModule("/absolute/path/to/project")])
+let a = newAssistant(newOllamaProvider(), config = config)
+echo a.runSync("What is the architecture of this project?").text
 ```
 
-The constructor prepares the explicit read-only scope, discovery index and
-lexical retrieval. It automatically contributes a bounded architecture report
-as untrusted data and refreshes the index at a new run. Only read/list/search
-tools are installed; no shell, edits, automatic embedding calls or implicit
-AGENTS.md ingestion. The optional admit callback excludes sensitive subtrees.
-Discovery may be partial; the manifest records admitted context. Use
-newOfflineProjectAssistant for deterministic tool consumers. Advanced hosts can
-attach hierarchical guidance, embeddings and memory via their existing
-contracts. This recipe does not yet expose a durable project host or all these
-options in one constructor.
+The workspace module grants explicit read-only scope and assembles discovery,
+lexical retrieval and a bounded architecture contribution. It does not grant
+writes, shell, embeddings or implicit AGENTS.md ingestion. The optional admit
+callback excludes sensitive subtrees. Use the same config with
+`newOfflineAssistant(config = config)` or `buildAgent(..., AgentOptions(...))`
+as appropriate. Role composition is fixed at creation: for a selectable
+instruction-only catalog, use the existing `attachRoles` API instead.
 
-## Coder assistant (Linux/Git)
+## Add editing capabilities (Linux/Git)
 
 ```nim
-import nimagent
-import nimagent/recipes
-
-let a = newCoderAssistant("/absolute/path/to/git-checkout", newOllamaProvider(),
-  modifiableFiles = @["src/main.nim"], strategy = esHashline)
+let config = roleConfig(
+  RoleProfile(id: "coder", instructions: "Make small verified edits."),
+  config = assistantConfig(),
+  modules = [workModule("/absolute/path/to/git-checkout",
+    modifiableFiles = @["src/main.nim"], strategy = esHashline)])
+let a = newAssistant(provider, config = config)
 ```
 
-Choose exact files that may be edited. The recipe uses the existing WorkEditor
-and worktree mandate; commands require explicit approvedCommand descriptors.
-There is no general shell or implicit publication. Use the [verified coder
-mission](coder_mission_recipe.md) to add an independent oracle and candidate
-publication; do not treat a final answer as verified success. Default read scope
-is the authorized repository, or narrow it using readableFiles/readablePrefixes.
-
-See [the plan](qa/assistant_recipes_frontier_plan.md) for the design and further
-qualification.
+Choose exact files that may be edited. The work module uses the existing
+WorkEditor and worktree mandate; commands require explicit approvedCommand
+descriptors. There is no general shell or implicit publication. Use the
+[verified coder mission](coder_mission_recipe.md) to add an independent oracle
+and candidate publication. Default work-tool read scope is the authorized Git
+repository, or narrow it using readableFiles/readablePrefixes. The independent
+workspaceModule may be added when the host explicitly grants directory-level
+read discovery (which can include untracked files); do not add it blindly to a
+narrow Git mandate.
 
 ## Frontier assistant: declared capabilities, not guessed model names
 

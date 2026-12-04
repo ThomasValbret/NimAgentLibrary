@@ -56,3 +56,10 @@ reserve is honored and an oversized request is refused before provider send.
 Preserve existing README installation acceptance blocks and link the full DevOps
 inventory rather than reproduce it in the first screen. Independent review before
 merge; record actual CI status separately from design.
+
+## Correction de direction (2026-12-04)
+
+Le propriétaire rejette les constructeurs spécialisés par métier. Les primitives
+sont conservées mais deviennent des modules de configuration assemblés par
+`roleConfig` et les constructeurs génériques. La décision ci-dessus remplace
+les recettes sous forme de constructeurs, sans modifier la preuve historique.
