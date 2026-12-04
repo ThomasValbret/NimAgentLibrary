@@ -31,7 +31,7 @@ proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
   scopes.bindSession(active.session)
   active.tools.registerAll(scopes.scopeTools())
   let index = newDiscoveryIndex(scopes, canonical)
-  discard active.installDiscovery(index, limits, liveRefresh = true)
+  discard active.installDiscovery(index, limits, liveRefresh = true, eventRefresh = true)
   discard index.prepare("recipe-initial", limits)
   active.installRetrieval(newPassageRetriever(active, index), admitPassages = true,
     maxAdmissionTokens = 4096)

@@ -13,7 +13,7 @@ const DiscoveryToolName* = "searchDiscovery"
 proc installDiscovery*(agent: Agent, idx: DiscoveryIndex, limits = PreparationLimits(),
                        requiredSymbol = "", contentLimits = ContentSearchLimits(),
                        refreshAfter = "", changed: proc(input: HookInput): bool = nil,
-                       liveRefresh = false): TaskPreparation =
+                       liveRefresh = false, eventRefresh = false): TaskPreparation =
   ## Register the governed search and return the optional runTask preparation hook.
   ## A requiredSymbol is an exact qualified name. Other partial coverage is usable.
   if not valid(contentLimits): raise newException(ValueError, "Invalid content search limits")
@@ -41,8 +41,10 @@ proc installDiscovery*(agent: Agent, idx: DiscoveryIndex, limits = PreparationLi
       "pathGlob": {"type":"string", "maxLength":256},
       "query": {"type": "string", "minLength": 1, "maxLength": 256}},
       "required": ["mode", "query"], "additionalProperties": false}))
+  if eventRefresh and not liveRefresh:
+    raise newException(ValueError, "Event refresh requires live refresh")
   if liveRefresh:
-    idx.enableLiveRefresh(limits)
+    idx.enableLiveRefresh(limits, events = eventRefresh)
   if changed != nil and not liveRefresh:
     var dirty = false
     agent.attachUtility(afterTool, refreshAfter, proc(input: HookInput) = dirty = true, enabled = changed)

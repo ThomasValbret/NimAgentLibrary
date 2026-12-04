@@ -2,7 +2,7 @@
 ## entries into agent-visible results. Coverage always describes the live view.
 import std/[algorithm, deques, json, jsonutils, monotimes, options, os, sets, strutils, tables, times]
 import ../context/[evidence, store_contract, task_assembler]
-import ../workspace/[project_files, scopes]
+import ../workspace/[project_files, scopes, change_watch]
 import ../runtime/preparation
 export preparation
 import ../storage/backend
@@ -56,6 +56,8 @@ type
     last: Option[PreparationReceipt]
     missed, rootListed: bool
     liveRefreshLimits: Option[PreparationLimits]
+    watcher: ChangeWatch
+    eventRefresh: bool
 
 proc newDiscoveryIndex*(authority: WorkspaceScopes, root: string,
                         registry = defaultLanguageRegistry(), cache: StorageBackend = nil): DiscoveryIndex =
@@ -81,6 +83,9 @@ proc workspaceIndexes*(primary: DiscoveryIndex): proc(): seq[DiscoveryIndex] {.c
       if root notin cached:
         cached[root] = newDiscoveryIndex(primary.authority, root, primary.registry, primary.cache)
       cached[root].liveRefreshLimits = primary.liveRefreshLimits
+      if primary.eventRefresh and cached[root].watcher == nil:
+        cached[root].eventRefresh = true
+        cached[root].watcher = newChangeWatch()
       result.add(cached[root])
 
 proc lastPreparation*(idx: DiscoveryIndex): Option[PreparationReceipt] = idx.last
@@ -144,6 +149,8 @@ proc prepareIndex(idx: DiscoveryIndex, taskId: string, limits: PreparationLimits
     try:
       let entry = idx.authority.inspectScopedEntry(idx.root, rel)
       if entry.info.isDirectory:
+        if idx.watcher != nil:
+          idx.watcher.watchDirectory(if rel.len == 0: idx.root else: idx.root / rel)
         var names = idx.authority.scopedEntryNames(idx.root, rel)
         names.sort()
         idx.directories[rel] = (entry.info.stamp, names)
@@ -220,6 +227,7 @@ proc prepareIndex(idx: DiscoveryIndex, taskId: string, limits: PreparationLimits
     except CatchableError: discard
   result.elapsedUs = (getMonoTime() - started).inMicroseconds
   idx.last = some(result)
+  if result.state == ready and idx.watcher != nil: idx.watcher.markScanned()
 
 when NimAgentPlatformLinux:
   import std/posix
@@ -368,16 +376,27 @@ proc prepare*(idx: DiscoveryIndex, taskId: string, limits = PreparationLimits(),
   var visited = 0
   idx.prepareIndex(taskId, limits, requiredSymbol, visited)
 
-proc enableLiveRefresh*(idx: DiscoveryIndex, limits = PreparationLimits()) =
-  ## Opt-in: incremental, bounded refresh before every public projection.
-  ## Reuse cached revisions; live read checks remain mandatory. No watcher or
-  ## background thread, no model inference, no additional filesystem authority.
+proc enableLiveRefresh*(idx: DiscoveryIndex, limits = PreparationLimits(),
+                        events = false, fallbackMillis = 1000, maxWatchedDirectories = 1024) =
+  ## Opt-in bounded refresh. Linux watches are event hints; periodic preparation
+  ## and live reads remain mandatory. Without native events prepare each time.
   if idx == nil: raise newException(ValueError, "Discovery index is required")
   limits.checkLimits()
   idx.liveRefreshLimits = some(limits)
+  if idx.watcher != nil: idx.watcher.close()
+  idx.watcher = nil
+  idx.eventRefresh = events
+  if events:
+    idx.watcher = newChangeWatch(maxWatchedDirectories, fallbackMillis)
+    if idx.rootAuthorized(): idx.watcher.watchDirectory(idx.root)
+
+proc refreshNeeded(idx: DiscoveryIndex): bool =
+  idx.liveRefreshLimits.isSome and
+    (idx.last.isNone or idx.last.get.state != ready or idx.watcher == nil or
+     idx.watcher.refreshNeeded())
 
 proc refreshOnRead(idx: DiscoveryIndex) =
-  if idx.liveRefreshLimits.isSome:
+  if idx.refreshNeeded():
     discard idx.prepare("live-refresh", idx.liveRefreshLimits.get())
 
 proc withinShare(remaining, rootsLeft: int): int =
@@ -508,7 +527,7 @@ proc searchWorkspace*(indexes: openArray[DiscoveryIndex], mode: SearchMode, patt
   var identities: seq[string]
   for idx in indexes:
     # The caller's total refresh budget is shared across the selected roots.
-    if idx.liveRefreshLimits.isSome:
+    if idx.refreshNeeded():
       let own = idx.liveRefreshLimits.get()
       let n = indexes.len
       let share = PreparationLimits(maxFiles: min(own.maxFiles, limits.maxFiles div n),

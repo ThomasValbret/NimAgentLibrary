@@ -213,3 +213,16 @@ keeps all passage encoding host-driven. Old revisions cannot rank as new ones;
 complete inventories allow pruning, partial inventories do not establish deletion.
 The documentary corpus retains its separate explicit `syncDocumentaryCorpus`
 contract. This does not automatically revalidate every business conclusion.
+
+### Event-driven freshness
+
+`workspaceModule` now enables Linux inotify directory watches. For manual
+composition use `installDiscovery(..., liveRefresh = true, eventRefresh = true)`.
+Events are consumed at the next search/context boundary, not by an autonomous
+background thread. Only directories reached through authorized discovery are
+registered. A bounded nonblocking drain treats every event as a dirty hint.
+Partial coverage keeps preparing; no events for a second triggers a periodic
+fallback scan. Unsupported platforms, watch failures and directory limits
+fall back to preparation at every projection. Live path/revision checks are
+still authoritative. Watch handles close on release; no event payload is sent
+to the LLM.
