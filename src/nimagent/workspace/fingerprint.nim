@@ -3,7 +3,7 @@
 ## Provides:
 ## - Shell-free subprocess execution (`runSubprocessArgv`) with stdin piping, non-blocking
 ##   pipe draining, environment sanitization, and strict wall-clock timeouts.
-## - Advisory POSIX file lock (`withWorktreeExclusiveLock`) ensuring worktree exclusivity
+## - Native POSIX/Windows file lock (`withWorktreeExclusiveLock`) ensuring worktree exclusivity
 ##   during patch application and validation runs.
 ## - Deterministic `WorktreeSnapshot` & `sourceFingerprint` over `baseCommit` + every
 ##   tracked source/test/config file's on-disk SHA-256, with explicit rejection of
@@ -20,7 +20,7 @@ import ./types
 import ./[kernel_lock, subprocess_result]
 export kernel_lock, subprocess_result
 when NimAgentPlatformWindows:
-  import ./windows_process
+  import ./[windows_process, windows_worktree_lock]
 import ../utils/process_groups
 import ../runtime/command_output
 export command_output
@@ -698,13 +698,17 @@ proc runGit*(
   )
 
 template withWorktreeExclusiveLock*(lockFilePath: string, body: untyped) =
-  ## Acquires a non-blocking exclusive advisory POSIX file lock around critical
-  ## worktree operations (patch application and validation test execution).
-  createDir(parentDir(lockFilePath))
+  ## Non-blocking exclusive native file lock for cooperating host processes.
+  ## The lock path and its parent must be independent of untrusted workspaces.
+  ## Evaluate the caller's path once; keep the persistent lock file on release.
+  let boundLockPath = lockFilePath
+  if boundLockPath.len == 0 or '\0' in boundLockPath:
+    raise newException(WorktreeLockError, "Invalid worktree lock path")
+  createDir(parentDir(boundLockPath))
   when NimAgentPlatformPosix:
-    let lockFd = posix.open(lockFilePath.cstring, O_CREAT or O_RDWR or O_CLOEXEC, 0o600)
+    let lockFd = posix.open(boundLockPath.cstring, O_CREAT or O_RDWR or O_CLOEXEC, 0o600)
     if lockFd < 0:
-      raise newException(WorktreeLockError, "Failed to open worktree lock file: " & lockFilePath)
+      raise newException(WorktreeLockError, "Failed to open worktree lock file: " & boundLockPath)
     let lockFlags = fcntl(lockFd, F_GETFD, 0)
     if lockFlags >= 0:
       discard fcntl(lockFd, F_SETFD, lockFlags or FD_CLOEXEC)
@@ -715,15 +719,25 @@ template withWorktreeExclusiveLock*(lockFilePath: string, body: untyped) =
     fl.l_len = 0
     if fcntl(lockFd, F_SETLK, addr fl) < 0:
       discard posix.close(lockFd)
-      raise newException(WorktreeLockError, "Worktree is currently locked by another active process: " & lockFilePath)
+      raise newException(WorktreeLockError, "Worktree is currently locked by another active process: " & boundLockPath)
     try:
       body
     finally:
       fl.l_type = cshort(F_UNLCK)
       discard fcntl(lockFd, F_SETLK, addr fl)
       discard posix.close(lockFd)
+  elif NimAgentPlatformWindows:
+    var winError: uint32
+    let winLock = tryWindowsWorktreeLock(boundLockPath,winError)
+    if winLock == nil:
+      raise newException(WorktreeLockError, "Windows worktree lock refused (Win32 " &
+        $winError & "): " & boundLockPath)
+    try:
+      body
+    finally:
+      releaseWindowsWorktreeLock(winLock)
   else:
-    body
+    raise newException(WorktreeLockError, "Native worktree locking unavailable on this platform")
 
 proc worktreeLockPath*(mandate: WorkspaceMandate): string =
   mandate.buildRootPath / "locks" / "worktree_exec.lock"
