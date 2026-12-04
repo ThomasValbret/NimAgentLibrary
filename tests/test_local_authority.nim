@@ -49,7 +49,12 @@ suite "Local tool authority and receipts":
         enableTracing: false)
     var allow = false
     var confirmations = 0
-    let a = newAgent("maintenance", offline = true, config = cfg, tools = newToolRegistry(newLocalGitTools(root, gp)),
+    let storageRoot = createTempDir("git-authority-journal-", "")
+    defer: removeDir(storageRoot)
+    let storage = newFileStorageBackend(storageRoot, "git-native-effects")
+    defer: storage.close()
+    let a = newAgent("maintenance", offline = true, config = cfg, storage = storage,
+      tools = newToolRegistry(newLocalGitTools(root, gp)),
       confirmationHandler = proc(a: Agent, t: string, p: JsonNode, r: string): Future[bool] {.async.} =
       inc confirmations
       return allow)
@@ -65,10 +70,34 @@ suite "Local tool authority and receipts":
     expect ValueError: discard request("stage", base, file)
     check confirmations == 1 and git(["diff", "--cached", "--name-only"]) == ""
     allow = true
+    a.config.requireVerifiedEffects = true
+    a.config.requireDurableEffects = true
+    # Preparing an effect must not publish the new blob.
+    let stageTool = a.tools.getTool("gitStage")
+    var stageInput = file.copy()
+    stageInput["expectedHead"] = base["head"]
+    stageInput["expectedIndex"] = base["index"]
+    let plan = stageTool.effectPrepare(stageInput, false)
+    require not plan.skip and plan.witness != nil
+    let plannedBlob = plan.witness["blob"].getStr
+    check runGit(root, ["cat-file", "-e", plannedBlob & "^{blob}"]).exitCode != 0
+    let invocation = ToolInvocationContext(preparedWitness:plan.witness)
+    check stageTool.effectProbe(invocation, stageInput).state == epsUnknown
     check request("stage", base, file)["status"].getStr == "ok"
+    check stageTool.effectProbe(invocation, stageInput).state == epsPresent
     check git(["diff", "--cached", "--name-only"]) == "a"
     check request("unstage", base, %*{"path": "a"})["status"].getStr == "concurrent_change"
     check request("unstage", info(), %*{"path": "a"})["status"].getStr == "ok"
+    check stageTool.effectProbe(invocation, stageInput).state == epsUnknown
+    check a.journal.indeterminateActions.len == 0
+    var proven = 0
+    var skipped = 0
+    for ev in a.journal.events:
+      if ev.kind == jekToolEffectConfirmed:
+        if ev.attributes{"state"}.getStr == "epsPresent": inc proven
+        if ev.attributes{"state"}.getStr == "epsAbsent": inc skipped
+    check proven == 2 and skipped == 1
+    a.config.requireVerifiedEffects = false
     check readFile(root/"a") == "after"
     check request("stage", info(), file)["status"].getStr == "ok"
     writeFile(root/"b", "pre-existing second change")
@@ -80,7 +109,11 @@ suite "Local tool authority and receipts":
     check request("commit", info(), %*{"message": "one file", "paths": ["a"]})["status"].getStr == "ok"
     check git(["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"]) == "a"
     check readFile(root/"b") == "pre-existing second change"
+    a.config.requireVerifiedEffects = true
     check request("branch", info(), %*{"branch": "other"})["status"].getStr == "ok"
+    check request("branch", info(), %*{"branch": "other"})["status"].getStr == "refused"
+    check a.journal.indeterminateActions.len == 0
+    a.config.requireVerifiedEffects = false
     check request("switch", info(), %*{"branch": "other"})["status"].getStr == "dirty"
     check request("switch", info(), %*{"branch": "missing"})["status"].getStr == "branch_missing"
     check git(["branch", "--show-current"]) == "main"
@@ -110,6 +143,7 @@ suite "Local tool authority and receipts":
       config = AgentConfig(control: some(ControlPolicy(modes: embedded, commands: gitControls(policy, embedded))),
         enableTracing: false))
     check parseJson(waitFor a.invokeControl("git-status"))["status"].getStr == "no_repository"
+    a.config.requireVerifiedEffects = true
     check parseJson(waitFor a.invokeControl("git-init"))["status"].getStr == "ok"
     check dirExists(root/".git")
     check parseJson(waitFor a.invokeControl("git-init"))["status"].getStr == "refused"
@@ -122,6 +156,8 @@ suite "Local tool authority and receipts":
       "revision": computeContentSha256("initial contents")}
     check parseJson(waitFor a.invokeControl("git-stage", $stageArgs))["status"].getStr == "ok"
     let staged = parseJson(waitFor a.invokeControl("git-status"))
+    check a.journal.indeterminateActions.len == 0
+    a.config.requireVerifiedEffects = false
     let commitArgs = %*{"expectedHead": "unborn", "expectedIndex": staged["index"], "paths": ["first"], "message": "initial"}
     check parseJson(waitFor a.invokeControl("git-commit", $commitArgs))["status"].getStr == "ok"
     check runGit(root, ["show", "HEAD:first"]).output == "initial contents"
@@ -168,6 +204,17 @@ suite "Local tool authority and receipts":
     createSymlink(other, first/"alias")
     check call("scopeMakeDir", %*{"path": first/"alias"/"bad"})["status"].getStr == "unsafe_path"
     check not dirExists(other/"bad")
+    check a.journal.indeterminateActions.len == 0
+    var pathRefusalRecorded = false
+    for ev in a.journal.events:
+      if ev.kind == jekToolStarted and ev.attributes{"toolName"}.getStr == "scopeMakeDir" and
+          ev.attributes{"effectSkipped"}.getBool:
+        let record = a.journal.actions[ev.actionId]
+        if record.effectRecorded and record.effectConfirmed and record.effectOutcome == "epsAbsent":
+          let receipt = parseJson(a.storage.getArtifactRaw(record.effectReceiptId))
+          if receipt{"status"}.getStr == "unsafe_path":
+            pathRefusalRecorded = true
+    check pathRefusalRecorded
     let fallback = newWorkspaceScopes(ScopePolicy(mode: processAccess, extensionCeiling: {FileOperation.readFile}))
     fallback.bindSession(a.session)
     writeFile(other/"file", "independent bytes")
