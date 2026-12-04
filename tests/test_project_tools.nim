@@ -225,6 +225,37 @@ suite "opt-in project tools and authorized processes":
     check executions == 2 and agent.journal.indeterminateActions.len == 1
     check dispatch("printf","blocked").state == asDenied and executions == 2
 
+  test "native shell verifies actual filesystem output, not exit zero":
+    let target = root / "native-result"
+    let command = "printf '%s' expected > native-result"
+    let policy = ShellPolicy(modes:{smScript}, requireConfirmation:false,
+      authorize:proc(req:ShellRequest):bool = req.script in [command,"true"],
+      effect:ShellEffectContract(id:"native-file-fixture-v1",
+        prepare:proc(req:ShellRequest):JsonNode =
+          %*{"path":target,"before":(if fileExists(target):readFile(target) else:"absent"),
+            "after":"expected"},
+        probe:proc(req:ShellRequest,witness:JsonNode):EffectProbeResult =
+          if witness["path"].getStr == target and fileExists(target) and
+              readFile(target) == witness["after"].getStr:
+            return EffectProbeResult(state:epsPresent,evidence:sha256Hex(readFile(target)))
+          EffectProbeResult(state:epsUnknown)))
+    reg.register(newShellTool(root,session,policy))
+    let agent = newAgent(provider=newOpenAIProvider(apiKey="unused"),session=session,tools=reg,
+      config=AgentConfig(enableTracing:false, requireVerifiedEffects:true))
+    proc dispatch(script,id:string):ToolDispatchResult =
+      waitFor agent.dispatchToolCall(ToolCall(id:id,name:"workShell",
+        arguments: $(%*{"mode":"shell","script":script})),"fixture",agent.journal.newRunId())
+    let ran = dispatch(command,"native-proof")
+    check ran.state == asCompleted and readFile(target) == "expected"
+    let output = parseJson(ran.rawOutput)
+    check output["status"].getStr == "ok" and output["executor"].getStr == "native_process_group"
+    check agent.journal.indeterminateActions.len == 0
+    removeFile(target)
+    expect ToolOutcomeUnknownError: discard dispatch("true","native-zero-without-effect")
+    check not fileExists(target) and agent.journal.indeterminateActions.len == 1
+    check dispatch(command,"native-replay-denied").state == asDenied
+    check not fileExists(target)
+
   test "shell never accepts a host executor with unconfirmed termination":
     var executions = 0
     let policy = ShellPolicy(modes:{smArgv}, requireConfirmation:false,
