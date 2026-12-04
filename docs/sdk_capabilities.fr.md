@@ -1,5 +1,7 @@
 # Capacités réelles et imports du SDK
 
+Pour la référence par module, voir le [catalogue des modules de composition d'agents](agent_modules.fr.md).
+
 > **Langue.** Ce fichier est la version de référence. En cas d’écart avec la traduction anglaise [`sdk_capabilities.md`](sdk_capabilities.fr.md), le texte français fait foi.
 
 Base historique `a5d98ac`, récupération intégrée dans `bf22665`, puis première

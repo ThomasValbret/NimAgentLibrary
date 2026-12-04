@@ -1,5 +1,7 @@
 # Real capabilities and SDK imports
 
+For a per-module composition reference, see [Agent module catalog (French)](agent_modules.fr.md).
+
 > **Language.** This is the English translation. The French text in [`sdk_capabilities.fr.md`](sdk_capabilities.fr.md) is the reference if the two diverge.
 
 
