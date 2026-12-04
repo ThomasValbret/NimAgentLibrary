@@ -29,7 +29,8 @@ proc validateWindowsSeeds*(seeds:openArray[WindowsSeedFile],maxBytes:int) =
     if seed.path.len==0 or seed.path.len>240 or '\\' in seed.path:
       raise newException(ValueError,"Invalid relative Windows seed path")
     let parts=seed.path.split('/')
-    var prefix="", spelling=""
+    var prefix = ""
+    var spelling = ""
     for i,part in parts:
       let lower=part.toLowerAscii
       let stem=lower.split('.')[0]
