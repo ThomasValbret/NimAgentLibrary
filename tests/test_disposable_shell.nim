@@ -1,7 +1,9 @@
 import std/[os, strtabs, strutils, tempfiles, unittest]
 import nimagent/tools/[shell, disposable_shell]
 import nimagent/utils/platform
-import nimagent/workspace/fingerprint
+import nimagent/workspace/[fingerprint, candidate]
+import nimagent/runtime/journal
+import nimagent/storage/backend
 
 suite "disposable shell namespace profile":
   test "host constructs private overlay and rejects out of scope targets":
@@ -94,3 +96,48 @@ suite "disposable shell namespace profile":
         check "populated 1" in readFile(path/"cgroup.events").splitLines
         check closeCgroupLease(lease)
         check not dirExists(path)
+
+    test "candidate shell requires a delegated group, never falls back to native":
+      expect ValueError:
+        discard newCandidateShellExecutor(nil,nil,DisposableShellOptions())
+
+    test "persistent candidate commands and explicit publication on provisioned host":
+      let binary = getEnv("NIMAGENT_DISPOSABLE_BWRAP")
+      let parent = getEnv("NIMAGENT_TEST_CGROUP_PARENT")
+      if binary.len == 0 or parent.len == 0:
+        echo "NOT QUALIFIED: candidate namespace requires bwrap and delegated cgroup"
+        skip()
+      else:
+        let root = createTempDir("nimagent-mission-sandbox-", "")
+        defer: removeDir(root)
+        let repo = root/"repo"
+        createDir(repo)
+        check runGit(repo,["init","-q"]).exitCode == 0
+        writeFile(repo/"source","original")
+        check runGit(repo,["add","."]).exitCode == 0
+        check runGit(repo,["-c","user.name=T","-c","user.email=t@example.invalid",
+          "commit","-qm","base"]).exitCode == 0
+        let base = runGit(repo,["rev-parse","HEAD"]).output.strip
+        let target = "refs/nimagent/candidates/sandbox-test"
+        let c = prepareCandidate(repo,base,root/"candidate",@["source"],publishRef=target)
+        let storage = newFileStorageBackend(root/"storage","mission")
+        defer: storage.close()
+        let journal = recoverJournal("mission",storage)
+        let opts = DisposableShellOptions(bubblewrap:binary,cgroup:CgroupLimits(parent:parent))
+        let execute = newCandidateShellExecutor(c,journal,opts)
+        let env = newStringTable(modeCaseSensitive)
+        proc command(script:string):SubprocessRunResult =
+          execute(ShellRequest(mode:smScript,cwd:c.workspace,script:script),env,10_000,8192,0)
+        let first = command("test ! -e .git/config && printf after > source")
+        check first.exitCode == 0 and not first.groupUnconfirmed
+        let second = command("cat source")
+        check second.exitCode == 0 and second.stdout == "after"
+        check readFile(repo/"source") == "original"
+        check runGit(repo,["show-ref","--verify",target]).exitCode != 0
+        let proof = c.verifyCandidate(journal,"bytes",proc(dir:string):bool =
+          readFile(dir/"source") == "after")
+        check proof.passed
+        let receipt = c.publishCandidate(journal,proof)
+        check receipt.published
+        check runGit(repo,["show",target & ":source"]).output.strip == "after"
+        check readFile(repo/"source") == "original"

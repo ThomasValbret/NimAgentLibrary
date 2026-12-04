@@ -97,3 +97,7 @@ déjà visible. Ils ne simulent pas une panne physique du disque.
 ```sh
 nim c -r --path:src tests/test_candidate.nim
 ```
+
+## Exécution confinée multi-appels
+
+Le module optionnel `nimagent/tools/disposable_shell` propose `newCandidateShellExecutor(candidate, journal, options)`. Il exige le journal fsync propriétaire et un cgroup v2 délégué ; le candidat privé est conservé entre appels, chaque commande possède un nouvel espace de noms et sa propre supervision. Le checkout original, le magasin d'objets indépendant et le journal restent hors des montages exposés ; le .git du candidat est masqué. Aucun résultat n'est publié automatiquement. La vérification et la publication refusent désormais un effet indéterminé non résolu (la récupération d'une publication déjà journalisée reste possible). Le mandat de chemins est contrôlé à la publication, pas à chaque écriture du shell dans le candidat. Voir docs/qa/disposable_shell.md pour les limites et la qualification réelle.
