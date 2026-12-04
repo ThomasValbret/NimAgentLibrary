@@ -2,7 +2,7 @@
 ## Requires a trusted, non-setuid bubblewrap supporting --tmp-overlay.
 ## No automatic publishing or unrestricted fallback. Optional delegated cgroup limits.
 import std/[os, strtabs, strutils]
-import ./shell
+import ./[shell, registry]
 import ../workspace/[fingerprint, types, cgroup_limits, candidate]
 import ../runtime/journal
 import ../core/[runtime, security]
