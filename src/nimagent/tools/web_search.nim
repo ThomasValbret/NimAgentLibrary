@@ -26,9 +26,12 @@ type
 
 proc validHttpUrl(url: string): bool =
   if url.len notin 1..4096 or url.contains({'\x00'..' ', '\x7f', '\\'}): return false
-  let u = parseUri(url)
-  u.scheme in ["http", "https"] and url.startsWith(u.scheme & "://") and
-    u.hostname.len > 0 and u.username.len == 0 and u.password.len == 0
+  try:
+    let u = parseUri(url)
+    result = u.scheme in ["http", "https"] and url.startsWith(u.scheme & "://") and
+      u.hostname.len > 0 and u.username.len == 0 and u.password.len == 0
+  except CatchableError:
+    result = false
 
 proc clipUtf8(s: string, bound: int): string =
   if validateUtf8(s) >= 0: raise newException(ValueError, "invalid UTF-8 web content")
@@ -69,7 +72,7 @@ proc searxngWebSearchBackend*(endpoint: string, allowPrivateNetworks = false,
     let body = await fetch.action(%*{"url": endpoint & "?format=json&q=" & encodeUrl(q),
       "extractText": false})
     let parsed = parseJson(body)
-    if parsed.kind != JObject or parsed{"results"}.kind != JArray:
+    if parsed.kind != JObject or not parsed.hasKey("results") or parsed["results"].kind != JArray:
       raise newException(ValueError, "invalid search response")
     for item in parsed["results"]:
       if result.len >= limit: break
