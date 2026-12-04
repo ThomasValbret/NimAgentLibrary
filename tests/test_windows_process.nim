@@ -1,9 +1,17 @@
 ## Runs real Win32 processes in the ordinary Windows matrix, no provisioning.
 import std/[os, osproc, strutils, strtabs, unittest, monotimes, times, tempfiles]
-import nimagent/workspace/[fingerprint, windows_process]
+import nimagent/workspace/[fingerprint, windows_process, windows_job_guardian]
 import nimagent/utils/platform
 
 when NimAgentPlatformWindows:
+  if paramCount()>0 and paramStr(1)==WindowsJobGuardianProtocol:
+    quit(windowsJobGuardianMain())
+  if paramCount()==4 and paramStr(1)=="--guardian-host":
+    let witness=WindowsJobWitness(executable:getAppFilename(),receipt:paramStr(2),
+      nonce:repeat('c',32))
+    let ran=runWindowsProcess(getAppFilename(),@["--child","witness-payload",paramStr(3)],
+      "","",nil,false,30000,true,8192,0,witness=witness)
+    quit(if ran.exitCode==0: 0 else: 92)
   if paramCount()>0 and paramStr(1)=="--child":
     case paramStr(2)
     of "duplex":
@@ -17,6 +25,10 @@ when NimAgentPlatformWindows:
       while true:
         stdout.write(repeat('x',4096)); stdout.flushFile()
     of "blocked":
+      sleep(30_000)
+    of "witness-payload":
+      let child=startProcess(getAppFilename(),args= @["--child","blocked"],options={poParentStreams})
+      writeFile(paramStr(3),$processID(child))
       sleep(30_000)
     of "descendant":
       let child=startProcess(getAppFilename(),args= @["--child","blocked"],options={poParentStreams})
@@ -111,6 +123,52 @@ suite "Generic Windows process contract":
       check readBack.exitCode==0 and not readBack.groupUnconfirmed
       check readBack.stdout==payload
       check readBack.stderr.len==0
+
+    test "real independent guardian records empty job after normal completion":
+      let root=createTempDir("nimagent-witness-normal-","")
+      defer: removeDir(root)
+      let proof=root/"proof"
+      let witness=WindowsJobWitness(executable:getAppFilename(),receipt:proof,
+        nonce:repeat('d',32))
+      let ran=runWindowsProcess(getAppFilename(),@["--child","exit"],"","",nil,false,
+        10000,true,8192,0,witness=witness)
+      checkpoint(ran.launchError & ran.stderr)
+      require ran.exitCode==17 and not ran.groupUnconfirmed
+      check readFile(proof)=="nimagent-job-empty-v1:" & witness.nonce
+      let reused=runWindowsProcess(getAppFilename(),@["--child","exit"],"","",nil,false,
+        10000,true,8192,0,witness=witness)
+      check reused.launchFailed
+
+    test "real guardian outlives killed host and confirms descendant teardown":
+      let root=createTempDir("nimagent-witness-crash-","")
+      defer: removeDir(root)
+      let proof=root/"proof"
+      let marker=root/"payload-started"
+      # Deliberately do not use runSubprocessArgv to launch the outer host:
+      # its job would kill the independent witness with the host.
+      let host=startProcess(getAppFilename(),
+        args= @["--guardian-host",proof,marker],options={poParentStreams})
+      defer: close(host)
+      let start=getMonoTime()
+      while not fileExists(marker) and host.running and
+          inMilliseconds(getMonoTime()-start)<10000:
+        sleep(10)
+      if not fileExists(marker):
+        if host.running: terminate(host)
+        discard host.waitForExit(5000)
+        check false
+      else:
+        terminate(host)
+        discard host.waitForExit(5000)
+        let until=getMonoTime()
+        var observed=""
+        while inMilliseconds(getMonoTime()-until)<15000:
+          try:
+            if fileExists(proof): observed=readFile(proof)
+          except CatchableError: discard
+          if observed=="nimagent-job-empty-v1:" & repeat('c',32): break
+          sleep(10)
+        check observed=="nimagent-job-empty-v1:" & repeat('c',32)
 
     test "missing executable and requested unsupported POSIX policy fail closed":
       check runSubprocessArgv("nimagent-nonexistent-fixture",@[],usePath=false).launchFailed

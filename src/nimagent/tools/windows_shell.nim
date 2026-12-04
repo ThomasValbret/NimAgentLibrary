@@ -13,14 +13,18 @@ type
     profile*: string ## Dedicated host-created AppContainer, no network grants.
     allowedExecutables*: seq[string] ## Exact absolute trusted executable paths.
     limits*: WindowsSandboxLimits
+    guardianExecutable*: string ## Optional trusted helper for durable disposable leases only.
   WindowsShellExecutor* = proc(request:ShellRequest,environment:StringTableRef,
     timeoutMs,outputBytes,maxProcesses:int):SubprocessRunResult {.closure.}
 
 proc newWindowsShellExecutor*(workspace:string,options:WindowsShellOptions,
-    stop:proc():bool {.closure.}=nil):WindowsShellExecutor =
+    stop:proc():bool {.closure.}=nil,
+    witnessForRun:proc():WindowsJobWitness {.closure.}=nil):WindowsShellExecutor =
   when not NimAgentPlatformWindows:
     raise newException(ValueError,"Windows shell sandbox requires Windows")
   else:
+    if options.guardianExecutable.len>0 and witnessForRun==nil:
+      raise newException(ValueError,"Windows guardian requires durable disposable workspace")
     validateWindowsLimits(options.limits)
     discard windowsProfileSid(options.profile)
     let root=expandFilename(workspace)
@@ -65,7 +69,8 @@ proc newWindowsShellExecutor*(workspace:string,options:WindowsShellOptions,
       if exe.len==0: refuse("Executable not in bound host allowlist")
       var limits=options.limits
       if maxProcesses>0: limits.maxProcesses=min(limits.maxProcesses,maxProcesses)
-      runWindowsSandbox(options.profile,exe,req.args,root,limits,timeoutMs,outputBytes,stop)
+      let witness=if witnessForRun!=nil: witnessForRun() else: WindowsJobWitness()
+      runWindowsSandbox(options.profile,exe,req.args,root,limits,timeoutMs,outputBytes,stop,witness)
 
 proc validateWindowsShellAttachment(agent:Agent,policy:ShellPolicy) =
   agent.requireModuleIdle()
@@ -98,10 +103,11 @@ proc newDisposableWindowsShellExecutor*(lease:WindowsWorkspace,
     raise newException(ValueError,"Cannot substitute workspace profile")
   var bound=options
   bound.profile=lease.sandboxProfile
-  let executor=newWindowsShellExecutor(lease.workspace,bound,stop)
+  let executor=newWindowsShellExecutor(lease.workspace,bound,stop,
+    proc():WindowsJobWitness=lease.windowsWorkspaceRunWitness())
   return proc(req:ShellRequest,environment:StringTableRef,
       timeoutMs,outputBytes,maxProcesses:int):SubprocessRunResult =
-    lease.beginWindowsWorkspaceRun()
+    lease.beginWindowsWorkspaceRun(bound.guardianExecutable)
     var confirmed=false
     try:
       result=executor(req,environment,timeoutMs,outputBytes,maxProcesses)

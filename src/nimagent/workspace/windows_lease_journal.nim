@@ -3,6 +3,7 @@
 import std/[json, strutils]
 import ../runtime/journal
 import ../storage/backend
+import ./windows_job_guardian
 
 type
   WindowsLeasePhase* = enum
@@ -11,6 +12,7 @@ type
     wlpRootRemoved, wlpClosed
   WindowsLeaseRecord* = object
     profile*, parent*, parentIdentity*, physicalParent*, sid*, rootIdentity*, physicalRoot*:string
+    runNonce*:string
     phase*: WindowsLeasePhase
 
 proc validWindowsLeaseName*(name:string):bool =
@@ -34,7 +36,8 @@ proc validLeaseTransition(previous,next:WindowsLeasePhase):bool =
   of wlpRunStarted: next in {wlpRunConfirmed,wlpUncertain}
   of wlpCleanupStarted: next==wlpRootRemoved
   of wlpRootRemoved: next==wlpClosed
-  of wlpUncertain,wlpClosed: false
+  of wlpUncertain: next==wlpRunConfirmed
+  of wlpClosed: false
 
 proc validateLeaseIdentity(previous,entry:WindowsLeaseRecord,phase:WindowsLeasePhase) =
   if entry.parent.len==0 or entry.parentIdentity.len==0 or entry.physicalParent.len==0:
@@ -45,6 +48,12 @@ proc validateLeaseIdentity(previous,entry:WindowsLeaseRecord,phase:WindowsLeaseP
       (previous.rootIdentity.len>0 and (entry.rootIdentity!=previous.rootIdentity or
         entry.physicalRoot!=previous.physicalRoot))):
     raise newException(ValueError,"Windows lease identity changed")
+  if phase==wlpRunStarted:
+    if entry.runNonce.len>0 and (not validWindowsRunNonce(entry.runNonce) or
+        entry.runNonce==previous.runNonce):
+      raise newException(ValueError,"Invalid or reused Windows run nonce")
+  elif entry.runNonce!=previous.runNonce:
+    raise newException(ValueError,"Windows run nonce changed outside run admission")
   if phase==wlpReserved and (entry.sid.len>0 or entry.rootIdentity.len>0 or entry.physicalRoot.len>0):
     raise newException(ValueError,"Premature resource identity")
   if phase!=wlpReserved and entry.sid.len==0:
@@ -67,7 +76,7 @@ proc windowsLeaseRecord*(j:ExecutionJournal,profile:string):WindowsLeaseRecord =
     let entry=WindowsLeaseRecord(profile:profile,parent:a{"parent"}.getStr,
       parentIdentity:a{"parentIdentity"}.getStr,physicalParent:a{"physicalParent"}.getStr,
       sid:a{"sid"}.getStr,rootIdentity:a{"rootIdentity"}.getStr,
-      physicalRoot:a{"physicalRoot"}.getStr,phase:next)
+      physicalRoot:a{"physicalRoot"}.getStr,runNonce:a{"runNonce"}.getStr,phase:next)
     validateLeaseIdentity(result,entry,next)
     result=entry
 
@@ -80,7 +89,8 @@ proc recordWindowsLease*(j:ExecutionJournal,entry:WindowsLeaseRecord,phase:Windo
   discard j.emitEvent(jekPolicyDecision,message="Windows workspace " & $phase,
     attributes= %*{"windowsLease":entry.profile,"phase": $phase,"parent":entry.parent,
       "parentIdentity":entry.parentIdentity,"physicalParent":entry.physicalParent,
-      "sid":entry.sid,"rootIdentity":entry.rootIdentity,"physicalRoot":entry.physicalRoot})
+      "sid":entry.sid,"rootIdentity":entry.rootIdentity,"physicalRoot":entry.physicalRoot,
+      "runNonce":entry.runNonce})
 
 proc windowsLeaseCanClean*(entry:WindowsLeaseRecord):bool =
   ## Absence of the old host PID or of a named job is NOT termination proof.
