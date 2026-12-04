@@ -24,7 +24,7 @@ for asynchronous in [false, true]:
     let expected = case scenario
       of "partial": rsPartial
       of "blocked": rsBlocked
-      of "suspended": rsSuspended
+      of "suspended", "tool-error": rsSuspended
       of "failure", "timeout": rsFailed
       else: rsCompleted
     doAssert reply.status == expected, scenario & ": " & $reply.status & " " & reply.message
@@ -34,6 +34,9 @@ for asynchronous in [false, true]:
     if scenario in ["tool-error", "bad-args"]:
       doAssert a.toolActions(reply).len == 1
       let action = a.toolActions(reply)[0]
-      doAssert action.state == (if scenario == "tool-error": asFailed else: asDenied)
+      doAssert action.state == (if scenario == "tool-error": asStartedIndeterminate else: asDenied)
+      if scenario == "tool-error":
+        doAssert a.journal.indeterminateActions.len == 1
+        doAssert "reconcile" in reply.message.toLowerAscii
       doAssert effects == (if scenario == "tool-error": 1 else: 0)
     echo "OUTCOME ", asynchronous, " ", scenario, " ", reply.status

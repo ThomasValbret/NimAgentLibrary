@@ -465,8 +465,10 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
   except RunCancelledError:
     raise
   except CatchableError as e:
-    if effectful:
+    if effectful and (transactional or not (e of ToolEffectNotStartedError)):
       raise newException(ToolOutcomeUnknownError, "Effectful action raised after recorded intent; reconcile before retry")
+    if effectful:
+      reqAttrs["effectNotStarted"] = %true
     let dur = max(0'i64, nowUnixMs() - tStart)
     resultStr = "Error executing tool '" & tc.name & "': " & e.msg
     let diagnosis = assess(asFailed,resultStr)

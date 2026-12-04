@@ -24,7 +24,7 @@ import nimagent/storage/backend
 import nimagent/memory/session
 import nimagent/context/[evidence, store_contract, task_assembler, experience]
 import nimagent/tools/[registry, permissions]
-import nimagent/runtime/journal
+import nimagent/runtime/[journal, errors]
 import nimagent/core/[config, security, runtime, procedure, task_runtime]
 import nimagent/agent
 import ./types
@@ -1309,7 +1309,11 @@ proc registerCodeZeroTools*(
           })
 
         # Re-verify mandate expiration right before mutating staging intent & executing `git apply`
-        reverifyMandateActive(agent, mandate, clock, subject = "applyTrackedPatch:git_apply")
+        try:
+          reverifyMandateActive(agent, mandate, clock, subject = "applyTrackedPatch:git_apply")
+        except CodeZeroMandateExpiredError as err:
+          # No staging intent or patch mutation has been attempted at this boundary.
+          raise newException(ToolEffectNotStartedError, err.msg)
 
         # Persist reconciliation intent BEFORE mutating `worktreePath`
         let intentPath = mandate.buildRootPath / "staging" / "apply_intent.json"
