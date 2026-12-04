@@ -86,6 +86,24 @@ when NimAgentPlatformWindows:
     return valid?0:WSAEINVAL;
   }
 
+  /* Remote means non-loopback in the actual parsed binary address, not
+     merely a different spelling of 127.0.0.1 or ::1. Link-local addresses
+     may be used for a specifically provisioned scoped endpoint. */
+  static int na_net_remote(const char *ip) {
+    WSADATA data;
+    if (WSAStartup(MAKEWORD(2,2),&data)) return 0;
+    struct sockaddr_storage addr;
+    int len=0,ok=0;
+    if (!na_net_address(ip,1,0,&addr,&len)) {
+      if (addr.ss_family==AF_INET)
+        ok=(ntohl(((struct sockaddr_in*)&addr)->sin_addr.s_addr)>>24)!=127;
+      else if (addr.ss_family==AF_INET6)
+        ok=!IN6_IS_ADDR_LOOPBACK(&((struct sockaddr_in6*)&addr)->sin6_addr);
+    }
+    WSACleanup();
+    return ok;
+  }
+
   static int na_net_wait(SOCKET s,int writing,int milliseconds) {
     fd_set ready,errors;
     FD_ZERO(&ready); FD_ZERO(&errors);
@@ -111,7 +129,8 @@ when NimAgentPlatformWindows:
     rc=na_net_address(ip,port,udp,&addr,&len);
     if (rc) goto end;
     *stage=1;
-    s=socket(addr.ss_family,udp?SOCK_DGRAM:SOCK_STREAM,udp?IPPROTO_UDP:IPPROTO_TCP);
+    s=WSASocketW(addr.ss_family,udp?SOCK_DGRAM:SOCK_STREAM,
+      udp?IPPROTO_UDP:IPPROTO_TCP,NULL,0,WSA_FLAG_NO_HANDLE_INHERIT);
     if (s==INVALID_SOCKET) { rc=WSAGetLastError(); goto end; }
     u_long nonblocking=1;
     if (ioctlsocket(s,FIONBIO,&nonblocking)) {
@@ -192,7 +211,8 @@ when NimAgentPlatformWindows:
     s->udp=udp;
     *err=na_net_address(ip,port,udp,&addr,&len);
     if (*err) goto fail;
-    s->socket=socket(addr.ss_family,udp?SOCK_DGRAM:SOCK_STREAM,udp?IPPROTO_UDP:IPPROTO_TCP);
+    s->socket=WSASocketW(addr.ss_family,udp?SOCK_DGRAM:SOCK_STREAM,
+      udp?IPPROTO_UDP:IPPROTO_TCP,NULL,0,WSA_FLAG_NO_HANDLE_INHERIT);
     if (s->socket==INVALID_SOCKET) goto socketfail;
     BOOL exclusive=TRUE;
     if (setsockopt(s->socket,SOL_SOCKET,SO_EXCLUSIVEADDRUSE,(char*)&exclusive,sizeof(exclusive)))
@@ -236,6 +256,7 @@ when NimAgentPlatformWindows:
     return ok;
   }
   """.}
+  proc cRemote(ip:cstring):cint {.importc:"na_net_remote",nodecl.}
   proc cProbe(ip:cstring,port,udp:cint,nonce:cstring,timeout:cint,stage:ptr cint):cint
     {.importc:"na_net_probe",nodecl.}
   proc cStart(ip:cstring,port,udp:cint,actual,err:ptr cint):pointer
@@ -246,6 +267,9 @@ when NimAgentPlatformWindows:
   type NetworkCanary* = object
     handle:pointer
     port*:int
+
+  proc isRemoteNetworkEndpoint*(ip:string):bool =
+    ip.len>0 and '\0' notin ip and cRemote(ip.cstring)!=0
 
   proc startNetworkCanary*(ip:string,udp:bool,port=0):NetworkCanary =
     if ip.len==0 or '\0' in ip or port notin 0..65535:

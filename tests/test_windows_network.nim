@@ -105,6 +105,15 @@ suite "Windows network qualification":
     expect ValueError: discard decodeNetworkProbe("npsConnect:010013")
 
   when NimAgentPlatformWindows:
+    test "remote address validation rejects actual loopback and non-unicast spellings":
+      for ip in ["127.0.0.1","127.1","127.42.0.1","::1","0:0:0:0:0:0:0:1",
+          "::ffff:127.0.0.1","0.0.0.0","::","224.0.0.1","ff02::1",
+          "255.255.255.255","localhost","example.invalid"]:
+        check not isRemoteNetworkEndpoint(ip)
+      # Parsing only; these documentation addresses are never contacted.
+      check isRemoteNetworkEndpoint("192.0.2.10")
+      check isRemoteNetworkEndpoint("2001:db8::10")
+
     test "real ordinary runner reaches controlled IPv4 and IPv6 TCP and UDP canaries":
       for ip in ["127.0.0.1","::1"]:
         for udp in [false,true]:
@@ -146,7 +155,7 @@ suite "Windows network qualification":
           require remoteIp.len>0 and tcpPort.len>0 and udpPort.len>0
           # Remote target must be an operator-controlled numeric non-loopback
           # address. Do not query arbitrary public services or DNS.
-          require remoteIp!="::1" and not remoteIp.startsWith("127.")
+          require isRemoteNetworkEndpoint(remoteIp)
         for mode in [wcmAppContainer,wcmLessPrivileged]:
           let exe=if mode==wcmAppContainer: standard else: lpac
           if exe.len==0:
