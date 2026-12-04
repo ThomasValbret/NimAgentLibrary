@@ -18,6 +18,7 @@ import ../memory/basic_memory
 import ../context/compaction
 import ../context/builder
 import ../context/task_assembler
+import ../context/evidence
 import ../tools/[registry, composition_contract]
 import ../runtime/journal
 import ../runtime/trace
@@ -141,6 +142,7 @@ type
     id*: string
     collect*: proc(agent: Agent): FragmentContribution {.closure.}
     collectRole*: proc(): RoleInstructions {.closure.} ## Host-authorized role contribution.
+    refreshEvidence*: proc(agent: Agent, ledger: EvidenceLedger) {.closure.} ## Before any source projection.
     permanent*: bool ## Effect-bound sources cannot be removed independently of their guards.
     maxContextTokens*, reservedOutputTokens*: int ## Optional tighter request envelope.
 
@@ -232,6 +234,8 @@ proc activeRoleId*(agent:Agent):string =
     if source.collectRole != nil: return source.collectRole().id
 
 proc collectContributions*(agent: Agent, request: var DecisionContextRequest) =
+  for source in agent.contributors:
+    if source.refreshEvidence != nil: source.refreshEvidence(agent, request.ledger)
   for source in agent.contributors:
     if source.collectRole != nil:
       request.role = source.collectRole()

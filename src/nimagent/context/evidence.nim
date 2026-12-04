@@ -139,6 +139,7 @@ type
 
   EvidenceLedger* = ref object
     latestRevisions*: OrderedTable[string, string]
+    unavailableSources*: OrderedTable[string, string] ## Source freshness unproven, not a fabricated revision.
     fragmentsByKey*: OrderedTable[string, EvidenceFragmentMeta]
     fragmentHistoryBySource*: OrderedTable[string, seq[string]]
     conclusions*: OrderedTable[string, EvidenceConclusion]
@@ -151,6 +152,7 @@ proc fragmentVersionKey*(fragmentId, revision: string): string {.inline.} =
 proc newEvidenceLedger*(): EvidenceLedger =
   EvidenceLedger(
     latestRevisions: initOrderedTable[string, string](),
+    unavailableSources: initOrderedTable[string, string](),
     fragmentsByKey: initOrderedTable[string, EvidenceFragmentMeta](),
     fragmentHistoryBySource: initOrderedTable[string, seq[string]](),
     conclusions: initOrderedTable[string, EvidenceConclusion](),
@@ -277,6 +279,7 @@ proc validateFragmentIdentityCompatible*(
 proc isRevisionCurrent*(ledger: EvidenceLedger, sourceUri, revision: string): bool =
   if ledger == nil or sourceUri.len == 0 or revision.len == 0:
     return true
+  if ledger.unavailableSources.hasKey(sourceUri): return false
   if not ledger.latestRevisions.hasKey(sourceUri):
     return true
   return ledger.latestRevisions[sourceUri] == revision
@@ -381,6 +384,35 @@ proc observeSourceRevision*(
         storedMeta.revision
       )
 
+proc markEvidenceUnavailable*(ledger: EvidenceLedger, sourceUri, reason: string,
+    session: Session = nil) =
+  ## No conclusion or summary may remain current on an unavailable source.
+  ## Retain immutable evidence history; no tombstone content is invented.
+  if sourceUri.len == 0: return
+  if ledger != nil:
+    ledger.unavailableSources[sourceUri] = reason
+    for _, c in ledger.conclusions.mpairs:
+      for dep in c.dependencies:
+        if dep.sourceUri == sourceUri:
+          if c.status == csSupported:
+            c.status = csNeedsReverification
+            c.invalidationReason = reason
+            c.updatedAtMs = nowUnixMs()
+          break
+  if session != nil: discard session.invalidateSummariesForSource(sourceUri, "")
+
+proc markEvidenceAvailable*(ledger: EvidenceLedger, meta: EvidenceFragmentMeta,
+    session: Session = nil) =
+  ## Refresh only after independent current-source inspection. Existing stale
+  ## conclusions remain stale until explicitly reverified.
+  if ledger != nil:
+    discard ledger.observeSourceRevision(meta, session)
+    if ledger.latestRevisions.getOrDefault(meta.sourceUri) == meta.revision:
+      ledger.unavailableSources.del(meta.sourceUri)
+    else:
+      ledger.markEvidenceUnavailable(meta.sourceUri, "Current source does not match ledger revision", session)
+  if session != nil: discard session.invalidateSummariesForSource(meta.sourceUri, meta.revision)
+
 proc recordConclusion*(
   ledger: EvidenceLedger,
   conclusion: EvidenceConclusion
@@ -435,6 +467,10 @@ proc recordConclusion*(
       let vKey = fragmentVersionKey(dep.fragmentId, dep.requiredRevision)
       let storedMeta = ledger.fragmentsByKey[vKey]
       let latest = ledger.latestRevisions.getOrDefault(dep.sourceUri, "")
+      if ledger.unavailableSources.hasKey(dep.sourceUri):
+        c.status = csNeedsReverification
+        c.invalidationReason = ledger.unavailableSources[dep.sourceUri]
+        break
       if (latest.len > 0 and dep.requiredRevision.len > 0 and latest != dep.requiredRevision) or
          storedMeta.supersededByRevision.len > 0:
         let currentRev = if latest.len > 0: latest else: storedMeta.supersededByRevision
@@ -744,6 +780,9 @@ proc evidenceLedgerToJson*(ledger: EvidenceLedger): JsonNode =
   for k, v in ledger.latestRevisions.pairs:
     jRev[k] = %v
 
+  var jUnavailable = newJObject()
+  for k, v in ledger.unavailableSources.pairs: jUnavailable[k] = %v
+
   var jFrags = newJArray()
   for _, m in ledger.fragmentsByKey.pairs:
     jFrags.add(fragmentMetaToJson(m))
@@ -762,6 +801,7 @@ proc evidenceLedgerToJson*(ledger: EvidenceLedger): JsonNode =
 
   %*{
     "latestRevisions": jRev,
+    "unavailableSources": jUnavailable,
     "fragments": jFrags,
     "conclusions": jConcs,
     "contradictions": jContras,
@@ -775,6 +815,10 @@ proc evidenceLedgerFromJson*(node: JsonNode): EvidenceLedger =
   if node.hasKey("latestRevisions") and node["latestRevisions"].kind == JObject:
     for k, v in node["latestRevisions"].pairs:
       result.latestRevisions[k] = v.getStr()
+
+  if node.hasKey("unavailableSources") and node["unavailableSources"].kind == JObject:
+    for k, v in node["unavailableSources"].pairs:
+      result.unavailableSources[k] = v.getStr()
 
   if node.hasKey("fragments") and node["fragments"].kind == JArray:
     for item in node["fragments"]:

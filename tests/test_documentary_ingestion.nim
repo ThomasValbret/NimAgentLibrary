@@ -3,6 +3,9 @@ import std/[base64, json, os, strutils, tempfiles, unittest]
 import nimagent
 import nimagent/memory
 import nimagent/context/documentary_ingestion
+import nimagent/context/live_documentary
+import nimagent/context/evidence
+import nimagent/context/store_contract
 import nimagent/context/ocr_chain
 
 proc writeCorpusFile(root, rel, body: string) =
@@ -183,3 +186,90 @@ suite "Opt-in PNG OCR chain":
     expect ValueError:
       discard decoder("scan.png", decode(OcrPngFixture))
     check calls == 0
+
+suite "Live documentary refresh":
+  test "changed and deleted files invalidate ledger and cannot be served stale":
+    let corpus = createTempDir("nimagent-live-doc-", "")
+    let store = createTempDir("nimagent-live-store-", "")
+    defer: removeDir(corpus); removeDir(store)
+    let scope = projectMemoryScope("live-corpus")
+    let memory = openMemory(store, @[scope])
+    var clockMs = 1700000000000'i64
+    proc clock(): int64 = clockMs
+    writeCorpusFile(corpus, "nested/limits.txt", "LIMIT=10")
+    let ing = openDocumentaryIngestion(corpus, store, memory, scope, clock,
+      maxSourceBytes = 1024)
+    let view = newLiveDocumentaryStore(ing, fallbackMillis = 60000)
+    defer: view.close()
+    let ledger = newEvidenceLedger()
+    view.refresh(ledger)
+    let first = ing.listAdmittedDocuments()[0]
+    let meta = view.listAllFragments()[0]
+    let conclusion = EvidenceConclusion(conclusionId: "finding", status: csSupported,
+      dependencies: @[memoryDependency(meta)])
+    check ledger.recordConclusion(conclusion).status == csSupported
+    writeCorpusFile(corpus, "nested/limits.txt", "LIMIT=20")
+    check view.getFragment(first.fragmentId, first.revision, @[view.corpusScope()]).status != frsOk
+    inc clockMs
+    view.refresh(ledger)
+    let second = ing.listAdmittedDocuments()[0]
+    check second.revision != first.revision
+    check ledger.recordConclusion(conclusion).status == csNeedsReverification
+    check view.getFragment(second.fragmentId, second.revision, @[view.corpusScope()]).content == "LIMIT=20"
+    removeFile(corpus / "nested/limits.txt")
+    inc clockMs
+    view.refresh(ledger)
+    check ing.listAdmittedDocuments().len == 0
+    check not ledger.isRevisionCurrent(second.sourceUri, second.revision)
+    let restored = evidenceLedgerFromJson(evidenceLedgerToJson(ledger))
+    check not restored.isRevisionCurrent(second.sourceUri, second.revision)
+    check view.getFragment(second.fragmentId, second.revision, @[view.corpusScope()]).status != frsOk
+
+  test "partial enumeration does not withdraw unexamined documents":
+    let corpus = createTempDir("nimagent-live-partial-", "")
+    let store = createTempDir("nimagent-live-partial-store-", "")
+    defer: removeDir(corpus); removeDir(store)
+    let scope = projectMemoryScope("partial-corpus")
+    let memory = openMemory(store, @[scope])
+    proc clock(): int64 = 1700000000000'i64
+    writeCorpusFile(corpus, "a.txt", "a")
+    writeCorpusFile(corpus, "b.txt", "b")
+    let ing = openDocumentaryIngestion(corpus, store, memory, scope, clock,
+      maxSourceBytes = 1024)
+    discard ing.admitCorpus()
+    let receipt = ing.syncDocumentaryCorpus(maxEntries = 1)
+    check not receipt.complete
+    check receipt.deleted.len == 0
+    check ing.listAdmittedDocuments().len == 2
+
+
+  test "unavailable source fences generic memory cards across restart":
+    let corpus = createTempDir("nimagent-live-unavailable-", "")
+    let store = createTempDir("nimagent-live-unavailable-store-", "")
+    defer: removeDir(corpus); removeDir(store)
+    let scope = projectMemoryScope("unavailable-corpus")
+    let memory = openMemory(store, @[scope])
+    var clockMs = 1700000000000'i64
+    proc clock(): int64 = clockMs
+    writeCorpusFile(corpus, "policy.txt", "LIMIT=10")
+    let ing = openDocumentaryIngestion(corpus, store, memory, scope, clock,
+      maxSourceBytes = 16)
+    let view = newLiveDocumentaryStore(ing, fallbackMillis=60000)
+    defer: view.close()
+    view.refresh()
+    let first = view.listAllFragments()[0]
+    discard memory.createMemory(scope, "limit", "Limit is 10", @[memoryDependency(first)])
+    check memory.searchMemory().len == 1
+    writeCorpusFile(corpus, "policy.txt", repeat("x", 64))
+    inc clockMs
+    view.refresh()
+    let reopened = openMemory(store, @[scope])
+    check reopened.searchMemory().len == 0
+    check reopened.readMemory(scope, "limit").get().state == mcsNeedsReverification
+    check reopened.memorySourceContextStore(scope).getFragment(first.fragmentId,
+      first.revision, @[memoryScopeName(scope)]).status != frsOk
+    writeCorpusFile(corpus, "policy.txt", "LIMIT=10")
+    inc clockMs
+    view.refresh()
+    check view.listAllFragments()[0].revision != first.revision
+    check reopened.searchMemory().len == 0

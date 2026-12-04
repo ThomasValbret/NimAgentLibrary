@@ -3,7 +3,10 @@
 ## Extract at admission into a catalogue artifact; reading views never re-walk
 ## the corpus. Tracking reuses editable-memory observe / withdraw / revalidate.
 ## An explicit decoder may convert bounded binary sources before extraction.
-import std/[json, os, sequtils, strutils, tables]
+import std/[json, os, sequtils, strutils, tables, options]
+import ./evidence
+import ../memory/session
+import ../workspace/change_watch
 import ./[corpus_files, store_contract, citable_snapshot]
 import ../memory/editable
 import ../storage/backend
@@ -63,6 +66,7 @@ type
     modified*: seq[string]
     deleted*: seq[string]
     unavailable*: seq[string] ## Present but not inspected; never infer deletion.
+    complete*: bool
 
   DocumentaryIngestion* = ref object
     corpusDir: string
@@ -389,32 +393,38 @@ proc listAdmittedPassages*(ing: DocumentaryIngestion, relativePath: string): seq
     return catalogue[key].passages
   @[]
 
-proc syncDocumentaryCorpus*(ing: DocumentaryIngestion): DocumentarySyncResult =
+proc syncDocumentaryCorpus*(ing: DocumentaryIngestion, maxEntries = 0,
+    watcher: ChangeWatch = nil): DocumentarySyncResult =
   ## Detect modification (fingerprint/revision) and deletion; propagate to cards;
   ## enqueue revalidation notices; admit new files within the bound.
   if ing == nil:
     raise newException(ValueError, "DocumentaryIngestion handle is required")
-  let enumRes = enumerateAuthorizedCorpusFiles(ing.corpusDir)
+  let enumRes = enumerateAuthorizedCorpusFiles(ing.corpusDir, maxEntries,
+    proc(path: string) =
+      if watcher != nil: watcher.watchDirectory(path))
   if not enumRes.ok:
     raise newException(ValueError, enumRes.code & ": " & enumRes.reason)
+  result.complete = enumRes.complete
   var onDisk = initOrderedTable[string, string]()
   var count = 0
   for rel in enumRes.relativeFiles:
     if count >= ing.maxFiles:
+      result.complete = false
       break
+    inc count
     let authRead = readAuthorizedCorpusFile(ing.corpusDir, rel,
       preserveBytes = ing.decoder != nil, maxBytes = ing.maxSourceBytes)
     if not authRead.ok:
+      result.complete = false
       continue
     onDisk[authRead.normalizedUri] = authRead.content
-    inc count
   var backend = ing.openStore()
   defer: backend.close()
   var catalogue = loadCatalogue(backend)
   let atMs = requireClock(ing.clock)
   # Deletions first.
   for path in toSeq(catalogue.keys):
-    if path notin onDisk and path in enumRes.relativeFiles:
+    if path notin onDisk and (path in enumRes.relativeFiles or not enumRes.complete):
       result.unavailable.add(path)
       continue
     if path notin enumRes.relativeFiles:
@@ -429,12 +439,14 @@ proc syncDocumentaryCorpus*(ing: DocumentaryIngestion): DocumentarySyncResult =
       )
       catalogue.del(path)
       result.deleted.add(path)
+  # A renewed observation after unavailability gets a new revision even for identical bytes.
+  let unavailable = ing.memory.unavailableMemorySources(ing.scope)
   # Modifications and new admissions.
   for path, content in onDisk.pairs:
     let digest = computeContentSha256(content)
     if catalogue.hasKey(path):
       let old = catalogue[path]
-      if old.sourceSha256 == digest:
+      if old.sourceSha256 == digest and old.sourceUri notin unavailable:
         continue
       let doc = ing.admitOne(path, content, atMs)
       enqueueNotice(
@@ -530,3 +542,117 @@ proc documentarySnapshot*(ing: DocumentaryIngestion, relativePath: string,
     if not check.ok: raise newException(ValueError, check.code & ": " & check.reason)
     return
   raise newException(ValueError, "Source not admitted")
+
+type LiveDocumentaryStore* = ref object of ContextFragmentStore
+  ingestion: DocumentaryIngestion
+  inner: ContextFragmentStore
+  watcher: ChangeWatch
+  catalogue: seq[AdmittedDocument]
+  knownSources: seq[string]
+  maxEntries: int
+  complete*: bool
+
+proc newLiveDocumentaryStore*(ing: DocumentaryIngestion, maxEntries = 8192,
+    fallbackMillis = 1000, maxWatchedDirectories = 1024): LiveDocumentaryStore =
+  ## Live projection is bounded. An unbounded legacy text reader is not admitted
+  ## to this path: hosts must choose a positive source byte ceiling.
+  if ing == nil or ing.maxSourceBytes <= 0 or maxEntries <= 0:
+    raise newException(ValueError, "Live corpus needs explicit positive byte and entry limits")
+  result = LiveDocumentaryStore(ingestion: ing, inner: ing.documentaryContextStore(),
+    maxEntries: maxEntries, watcher: newChangeWatch(maxWatchedDirectories, fallbackMillis))
+
+proc close*(view: LiveDocumentaryStore) =
+  if view != nil: view.watcher.close()
+
+proc liveMatch(view: LiveDocumentaryStore, doc: AdmittedDocument): bool =
+  let ing = view.ingestion
+  try:
+    let live = readAuthorizedCorpusFile(ing.corpusDir, doc.relativePath,
+      preserveBytes = ing.decoder != nil, maxBytes = ing.maxSourceBytes)
+    result = live.ok and computeContentSha256(live.content) == doc.sourceSha256
+  except CatchableError: result = false
+
+proc documentFor(view: LiveDocumentaryStore, fragmentId, sourceUri: string): Option[AdmittedDocument] =
+  for doc in view.catalogue:
+    if (fragmentId.len == 0 or doc.fragmentId == fragmentId) and
+       (sourceUri.len == 0 or doc.sourceUri == sourceUri):
+      return some(doc)
+  none(AdmittedDocument)
+
+proc refresh*(view: LiveDocumentaryStore, ledger: EvidenceLedger = nil, session: Session = nil) =
+  ## Call at preparation / inference boundaries. All unavailable/changed sources
+  ## are excluded immediately, even when the scan budget cannot replace them.
+  let ing = view.ingestion
+  # Persisted notices also recover the identity of withdrawn sources after restart.
+  view.catalogue = ing.listAdmittedDocuments()
+  for doc in view.catalogue:
+    if doc.sourceUri notin view.knownSources: view.knownSources.add(doc.sourceUri)
+  for notice in ing.listRevalidationNotices(includeAcknowledged = true):
+    if notice.sourceUri notin view.knownSources: view.knownSources.add(notice.sourceUri)
+  if not view.complete or view.watcher.refreshNeeded():
+    try:
+      let receipt = ing.syncDocumentaryCorpus(view.maxEntries, view.watcher)
+      view.complete = receipt.complete
+      if view.complete: view.watcher.markScanned()
+      view.catalogue = ing.listAdmittedDocuments()
+    except CatchableError:
+      view.complete = false
+      # Existing documents must still pass their individual live read below.
+  for doc in view.catalogue:
+    if doc.sourceUri notin view.knownSources: view.knownSources.add(doc.sourceUri)
+  let current = view.inner.listAllFragments()
+  var unavailable: seq[string]
+  for uri in view.knownSources:
+    let doc = view.documentFor("", uri)
+    if doc.isSome and view.liveMatch(doc.get):
+      var found = false
+      for meta in current:
+        if meta.sourceUri == uri and meta.revision == doc.get.revision and
+            meta.fragmentId == doc.get.fragmentId:
+          ledger.markEvidenceAvailable(meta, session)
+          found = true
+          break
+      if found: continue
+    ledger.markEvidenceUnavailable(uri, "Documentary source unavailable or changed", session)
+    if doc.isSome: unavailable.add(uri)
+  if unavailable.len > 0:
+    ing.memory.markMemorySourcesUnavailable(ing.scope, unavailable, "Documentary source unavailable or changed")
+    view.complete = false
+
+method storeProfileName(view: LiveDocumentaryStore): string = "live_documentary"
+
+method latestRevision(view: LiveDocumentaryStore, sourceUri: string): Option[string] =
+  let doc = view.documentFor("", sourceUri)
+  if doc.isSome and view.liveMatch(doc.get) and view.inner.latestRevision(sourceUri) == some(doc.get.revision):
+    return some(doc.get.revision)
+  none(string)
+
+method listAllFragments(view: LiveDocumentaryStore): seq[EvidenceFragmentMeta] =
+  for meta in view.inner.listAllFragments():
+    if view.latestRevision(meta.sourceUri) == some(meta.revision): result.add(meta)
+
+method getFragment(view: LiveDocumentaryStore, fragmentId: string, revision: string = "",
+    allowedScopes: seq[string], forbiddenDataSubjects: seq[string] = @[],
+    startLine: int = 1, maxLines: int = 0, maxBytes: int = 0): FragmentReadResult =
+  let scope = memoryScopeName(view.ingestion.scope)
+  if not isScopeAllowed(scope, allowedScopes):
+    return FragmentReadResult(status: frsForbiddenScope, denialReason: "Corpus scope not granted")
+  let doc = view.documentFor(fragmentId, "")
+  if doc.isNone or not view.liveMatch(doc.get):
+    return FragmentReadResult(status: frsContentUnavailable, denialReason: "Corpus bytes not current")
+  if revision.len > 0 and revision != doc.get.revision:
+    return FragmentReadResult(status: frsRevisionMismatch, denialReason: "Corpus revision superseded")
+  view.inner.getFragment(fragmentId, doc.get.revision, @[scope],
+    forbiddenDataSubjects, startLine, maxLines, maxBytes)
+
+method searchCandidates(view: LiveDocumentaryStore, query: ContextSearchQuery,
+    allowedScopes: seq[string], forbiddenDataSubjects: seq[string] = @[]): seq[ContextCandidateHit] =
+  var q = query
+  q.limit = 0
+  q.includeHistoricalRevisions = false
+  for hit in view.inner.searchCandidates(q, allowedScopes, forbiddenDataSubjects):
+    if view.latestRevision(hit.meta.sourceUri) == some(hit.meta.revision):
+      result.add(hit)
+      if query.limit > 0 and result.len >= query.limit: break
+
+proc corpusScope*(view: LiveDocumentaryStore): string = memoryScopeName(view.ingestion.scope)

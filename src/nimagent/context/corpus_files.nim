@@ -39,6 +39,7 @@ type
     reason*: string
     canonicalRoot*: string
     relativeFiles*: seq[string]
+    complete*: bool
 
 proc computeCorpusDocRevision*(rawContent: string): string =
   computeContentSha256(rawContent.replace("\r\n", "\n"))[0 ..< 16]
@@ -414,7 +415,8 @@ proc readAuthorizedCorpusFile*(corpusDir: string, relUri: string,
       content: (if preserveBytes: raw else: raw.replace("\r\n", "\n"))
     )
 
-proc enumerateAuthorizedCorpusFiles*(corpusDir: string): ControlledCorpusEnumResult =
+proc enumerateAuthorizedCorpusFiles*(corpusDir: string, maxEntries = 0,
+    onDirectory: proc(path: string) {.closure.} = nil): ControlledCorpusEnumResult =
   ## Recursively enumerates regular non-symlink files inside real subdirectories of `corpusDir`,
   ## strictly skipping symbolic links (`pcLinkToFile`, `pcLinkToDir`, or `symlinkExists`) without
   ## opening or following them.
@@ -430,11 +432,19 @@ proc enumerateAuthorizedCorpusFiles*(corpusDir: string): ControlledCorpusEnumRes
 
   let canonRoot = rootRes.canonicalRoot
   let rootPrefix = canonicalRootPrefix(canonRoot)
+  if maxEntries < 0: raise newException(ValueError, "Negative corpus entry budget")
   var collected: seq[string] = @[]
+  var visited = 0
+  var complete = true
 
   proc walkSubdir(absDir: string, relPrefix: string) =
+    if onDirectory != nil: onDirectory(absDir)
     var entries: seq[tuple[kind: PathComponent, name: string]] = @[]
     for kind, name in walkDir(absDir, relative = true, checkDir = true):
+      if maxEntries > 0 and visited >= maxEntries:
+        complete = false
+        break
+      inc visited
       entries.add((kind, name))
     entries.sort(proc(a, b: tuple[kind: PathComponent, name: string]): int = cmp(a.name, b.name))
 
@@ -476,5 +486,6 @@ proc enumerateAuthorizedCorpusFiles*(corpusDir: string): ControlledCorpusEnumRes
     code: "ok",
     reason: "",
     canonicalRoot: canonRoot,
-    relativeFiles: collected
+    relativeFiles: collected,
+    complete: complete
   )
