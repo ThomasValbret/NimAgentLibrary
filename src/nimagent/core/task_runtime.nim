@@ -487,7 +487,14 @@ proc runTask*(
       var stoppedAfterReconcile = false
       var reconciledStepName = ""
 
-      for act in indetList:
+      for original in indetList:
+        var act = original
+        if act.effectContractId.len > 0:
+          discard agent.probePendingEffect(act.actionId, sessionOwner)
+          act = agent.journal.actions[act.actionId]
+          if not act.effectConfirmed:
+            unresolvedIndet.add(act)
+            continue
         let stepOpt = matchIndeterminateStep(procedure, activeState, act)
         if stepOpt.isSome and stepOpt.get().reconcile != nil:
           let step = stepOpt.get()

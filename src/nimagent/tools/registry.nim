@@ -19,6 +19,18 @@ else:
     ToolAction* = proc(args: JsonNode): Future[string] {.closure.}
 
 type
+  ToolInvocationContext* = object
+    ## SDK-owned identity, never supplied by model arguments.
+    traceId*, actionId*, idempotencyKey*: string
+    intentSeq*: int64
+    attempt*: int
+  EffectProbeState* = enum
+    epsUnknown, epsAbsent, epsPresent
+  EffectProbeResult* = object
+    state*: EffectProbeState
+    evidence*: string ## Independent destination evidence; empty never confirms.
+  EffectProbe* = proc(invocation: ToolInvocationContext, args: JsonNode): EffectProbeResult {.closure.}
+  ContextualToolAction* = proc(args: JsonNode, invocation: ToolInvocationContext): Future[string] {.closure.}
   ToolPathInputs* = object
     ## Named string arguments identifying resources for optional project guidance.
     ## Descriptive metadata only. It grants no access and changes no model schema.
@@ -40,6 +52,9 @@ type
     requiresResolvedActions*: bool ## Refuse new effects while a prior session action is indeterminate.
     revisionCheckedWrite*: bool ## Host contract: writes require an exact preimage and attest the postimage.
     action*: ToolAction
+    contextualAction*: ContextualToolAction
+    effectContractId*: string ## Versioned host contract; must match on reopen.
+    effectProbe*: EffectProbe ## Read-only, bounded host callback; not model-visible.
 
   ToolRegistry* = ref object
     requireExplicitPermissions: bool
@@ -57,6 +72,15 @@ proc newToolRegistry*(requireExplicitPermissions = false): ToolRegistry =
 
 proc register*(registry: ToolRegistry, tool: Tool) =
   var registered = tool
+  if (tool.effectProbe != nil) != (tool.effectContractId.strip().len > 0):
+    raise newException(ValueError, "Effect probe and versioned contract must be declared together")
+  if tool.effectProbe != nil:
+    if tool.contextualAction == nil or tool.permissionsInferred or tool.permissions == {} or
+        tpReadOnly in tool.permissions or tool.guardedPatchAction != nil:
+      raise newException(ValueError, "Effect protocol needs contextual action, explicit effect permissions and no alternate patch action")
+    registered.requiresResolvedActions = true
+  if tool.contextualAction != nil and (tool.action != nil or tool.guardedPatchAction != nil):
+    raise newException(ValueError, "Choose one native invocation contract")
   if registry.requireExplicitPermissions:
     let p = tool.permissions
     if tool.permissionsInferred or p == {}:
@@ -146,6 +170,8 @@ proc invokeToolRaw*(registry: ToolRegistry, name: string, argsStr: string): Futu
     if validationErrors.len > 0:
       return "Error validating arguments for tool '" & name & "': " & validationErrors.join("; ")
 
+  if tool.contextualAction != nil:
+    raise newException(ValueError, "Contextual tools require governed dispatch")
   try:
     return await tool.action(argsJson)
   except CatchableError as e:

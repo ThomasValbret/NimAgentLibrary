@@ -122,6 +122,18 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
   if not autoRead and not toolExists:
     return denyTool("Error: Tool '" & tc.name & "' does not exist.", ekValidation, diagnosticCode="wrong_tool")
 
+  if agent.journal != nil:
+    for pending in agent.journal.indeterminateActions():
+      if pending.effectContractId.len > 0:
+        return denyTool("Reconcile pending transactional effect before another invocation.", ekSecurity)
+  if agent.config.requireEffectProtocol and toolExists and not autoRead and meta.invoke == nil:
+    let registered = agent.tools.getTool(tc.name)
+    if registered.effectProbe == nil and
+        (registered.permissionsInferred or tpReadOnly notin registered.permissions or
+         tpWriteOnly in registered.permissions or tpShell in registered.permissions or
+         tpDangerous in registered.permissions):
+      return denyTool("Effectful tool requires a versioned probe contract.", ekSecurity)
+
   var childFailure: ToolDispatchResult
   proc children(source: string, ownerStep: bool): ChildDispatch =
     return proc(name: string, args: JsonNode): Future[ChildResult] {.async.} =
@@ -372,7 +384,21 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
     if agent.toolCallBudget.tryReservePost(newProviderSendId("tool")) != psrReservedNew:
       raise newException(ToolCallBudgetExhaustedError, "Shared parent/child tool-call budget exhausted.")
 
-  # 6. Mark tool execution started (`asStartedIndeterminate` while in flight!)
+  # 6. Write-ahead intent. No model supplies the invocation key.
+  let target = if autoRead: Tool() else: agent.tools.getTool(tc.name)
+  let transactional = target.effectProbe != nil
+  if target.contextualAction != nil and agent.journal == nil:
+    return denyTool("Contextual tool requires an execution journal", ekSecurity)
+  if transactional and (agent.storage == nil or not agent.storage.isDurable or
+      not agent.storage.strictDurable or agent.storage.syncPolicy != sspFsync or
+      agent.journal.storage != agent.storage):
+    return denyTool("Transactional tool requires the same fsync durable journal and storage", ekSecurity)
+  if transactional:
+    if agent.journal.indeterminateActions.len > 0:
+      return denyTool("Reconcile pending effect before another transactional invocation", ekSecurity)
+    reqAttrs = reqAttrs.copy()
+    reqAttrs["effectContractId"] = %target.effectContractId
+    reqAttrs["effectArguments"] = %($argsNode)
   let tStart = nowUnixMs()
   if agent.journal != nil:
     discard agent.journal.emitEvent(
@@ -400,8 +426,13 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
         cfg = agent.config.contextBudget.toolProjection
       )
     else:
-      let targetTool = agent.tools.getTool(tc.name)
-      if adjustment.guardedPatch:
+      let targetTool = target
+      if targetTool.contextualAction != nil:
+        let rec = agent.journal.actions[actId]
+        resultStr = await targetTool.contextualAction(argsNode, ToolInvocationContext(
+          traceId: rec.traceId, actionId: actId, intentSeq: rec.intentSeq,
+          idempotencyKey: rec.idempotencyKey, attempt: 1))
+      elif adjustment.guardedPatch:
         if targetTool.guardedPatchAction == nil:
           raise newException(ValueError, "Patch normalization contract changed")
         resultStr = await targetTool.guardedPatchAction(argsNode)
@@ -414,6 +445,8 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
   except RunCancelledError:
     raise
   except CatchableError as e:
+    if transactional:
+      raise newException(ToolOutcomeUnknownError, "Transactional action raised after durable intent; probe before retry")
     let dur = max(0'i64, nowUnixMs() - tStart)
     resultStr = "Error executing tool '" & tc.name & "': " & e.msg
     let diagnosis = assess(asFailed,resultStr)
@@ -462,6 +495,30 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
       if agent.session != nil:
         agent.session.registerArtifact(artId)
 
+  if transactional:
+    # Persist a receipt before any independent confirmation. The existing
+    # large-result artifact can be reused; small results get a private receipt.
+    let rec = agent.journal.actions[actId]
+    let receiptId = if artId.len > 0: artId else:
+      agent.storage.putArtifact(agent.session.sessionId, runId,
+        actId, tc.name, resultStr, "effect-returned").artifactId
+    discard agent.journal.emitEvent(jekToolEffectRecorded, runId = runId,
+      actionId = actId, parentActionId = parentActionId, artifactId = receiptId,
+      attributes = %*{"receiptSha256": sha256Hex(resultStr)})
+    let invocation = ToolInvocationContext(traceId: rec.traceId, actionId: actId,
+      intentSeq: rec.intentSeq, idempotencyKey: rec.idempotencyKey, attempt: 1)
+    var observed: EffectProbeResult
+    try:
+      observed = target.effectProbe(invocation, parseJson(rec.effectArguments))
+    except CatchableError:
+      raise newException(ToolOutcomeUnknownError, "Effect probe failed; reconcile without repeating invocation")
+    discard agent.journal.emitEvent(jekToolEffectProbed, runId = runId,
+      actionId = actId, attributes = %*{"state": $observed.state, "proof": observed.evidence})
+    if observed.state != epsPresent or observed.evidence.strip().len == 0:
+      raise newException(ToolOutcomeUnknownError, "Effect has no independent confirmation")
+    discard agent.journal.emitEvent(jekToolEffectConfirmed, runId = runId,
+      actionId = actId, parentActionId = parentActionId,
+      attributes = %*{"proof": observed.evidence})
   let diagnosis = assess(asCompleted,resultStr)
   # Artifact (if any) is ALREADY published on disk before `jekToolCompleted` or `SessionEntry` references it!
   if agent.journal != nil:

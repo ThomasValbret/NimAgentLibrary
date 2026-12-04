@@ -198,5 +198,59 @@ type
 
 
 include ./private/execution_dispatch
+
+proc probePendingEffect*(agent: Agent, actionId: string, sessionOwner = ""): EffectProbeResult =
+  ## Host-only probe. A verified effect is not yet a verified business step.
+  ## Retain the pending action until a procedure or the explicit host
+  ## reconciliation commits its progress. Never dispatch the effect again.
+  if agent == nil or agent.journal == nil:
+    raise newException(ValueError, "Effect probing requires a journal")
+  let owner = if sessionOwner.len > 0: sessionOwner else: newProviderSendId("probe")
+  if not tryAcquireSessionRun(agent.session, owner):
+    raise newException(ValueError, "Effect probing requires ownership of the session")
+  defer: releaseSessionRun(agent.session, owner)
+  if not agent.journal.actions.hasKey(actionId):
+    raise newException(ValueError, "Unknown action")
+  let rec = agent.journal.actions[actionId]
+  if rec.state != asStartedIndeterminate or rec.effectContractId.len == 0 or rec.idempotencyKey.len == 0:
+    raise newException(ValueError, "No pending transactional effect")
+  if not agent.tools.hasTool(rec.toolName): return EffectProbeResult(state: epsUnknown)
+  let tool = agent.tools.getTool(rec.toolName)
+  if tool.effectProbe == nil or tool.effectContractId != rec.effectContractId:
+    return EffectProbeResult(state: epsUnknown)
+  let args = parseJson(rec.effectArguments)
+  if validateToolArguments(args, tool.schema).len > 0:
+    return EffectProbeResult(state: epsUnknown)
+  if tool.authorizeArgs != nil and tool.authorizeArgs(args).len > 0:
+    return EffectProbeResult(state: epsUnknown)
+  if agent.mandateRequired and (not agent.security or agent.mandateCheck == nil):
+    return EffectProbeResult(state: epsUnknown)
+  if agent.mandateCheck != nil and not agent.mandateCheck(agent, rec.toolName, args).allowed:
+    return EffectProbeResult(state: epsUnknown)
+  if rec.effectConfirmed:
+    return EffectProbeResult(state: epsPresent, evidence: rec.effectEvidence)
+  let ctx = ToolInvocationContext(traceId: rec.traceId, actionId: rec.actionId,
+    intentSeq: rec.intentSeq, idempotencyKey: rec.idempotencyKey, attempt: 1)
+  try:
+    result = tool.effectProbe(ctx, args)
+  except CatchableError:
+    result = EffectProbeResult(state: epsUnknown)
+  if result.evidence.strip().len == 0: result.state = epsUnknown
+  discard agent.journal.emitEvent(jekToolEffectProbed, runId = rec.runId,
+    actionId = actionId, attributes = %*{"state": $result.state, "proof": result.evidence})
+  if result.state == epsPresent:
+    if not rec.effectRecorded:
+      discard agent.journal.emitEvent(jekToolEffectRecorded, runId = rec.runId,
+        actionId = actionId, attributes = %*{"recovered": true, "proof": result.evidence})
+    discard agent.journal.emitEvent(jekToolEffectConfirmed, runId = rec.runId,
+      actionId = actionId, attributes = %*{"proof": result.evidence})
+
+proc pendingEffectsNeedReconciliation(agent: Agent, sessionOwner: string): bool =
+  if agent.journal != nil:
+    for act in agent.journal.indeterminateActions():
+      if act.effectContractId.len > 0:
+        discard agent.probePendingEffect(act.actionId, sessionOwner)
+        result = true
+
 include ./private/execution_loops
 include ./private/execution_entrypoints

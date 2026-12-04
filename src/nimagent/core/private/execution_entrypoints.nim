@@ -36,6 +36,9 @@ proc runPlanAndExecuteResult*(
   defer:
     if holdSession:
       releaseSessionRun(agent.session, lockOwner)
+  if pendingEffectsNeedReconciliation(agent, lockOwner):
+    return blockedRun(runId = "run_0", code = "effect_requires_reconciliation",
+      message = "Pending effect probed; explicit progress reconciliation required before resuming.")
   try:
     await agent.ensureSessionStarted(lockOwner)
   except SessionHookError as err:
