@@ -36,6 +36,23 @@ proc validLeaseTransition(previous,next:WindowsLeasePhase):bool =
   of wlpRootRemoved: next==wlpClosed
   of wlpUncertain,wlpClosed: false
 
+proc validateLeaseIdentity(previous,entry:WindowsLeaseRecord,phase:WindowsLeasePhase) =
+  if entry.parent.len==0 or entry.parentIdentity.len==0 or entry.physicalParent.len==0:
+    raise newException(ValueError,"Windows lease has no parent identity")
+  if previous.phase!=wlpNone and (entry.parent!=previous.parent or
+      entry.parentIdentity!=previous.parentIdentity or entry.physicalParent!=previous.physicalParent or
+      (previous.sid.len>0 and entry.sid!=previous.sid) or
+      (previous.rootIdentity.len>0 and (entry.rootIdentity!=previous.rootIdentity or
+        entry.physicalRoot!=previous.physicalRoot))):
+    raise newException(ValueError,"Windows lease identity changed")
+  if phase==wlpReserved and (entry.sid.len>0 or entry.rootIdentity.len>0 or entry.physicalRoot.len>0):
+    raise newException(ValueError,"Premature resource identity")
+  if phase!=wlpReserved and entry.sid.len==0:
+    raise newException(ValueError,"Windows lease has no profile SID")
+  if phase in {wlpRootBound,wlpReady,wlpRunStarted,wlpRunConfirmed,wlpUncertain} and
+      (entry.rootIdentity.len==0 or entry.physicalRoot.len==0):
+    raise newException(ValueError,"Windows lease has no root identity")
+
 proc windowsLeaseRecord*(j:ExecutionJournal,profile:string):WindowsLeaseRecord =
   if not validWindowsLeaseName(profile):
     raise newException(ValueError,"Invalid Windows lease name")
@@ -51,21 +68,7 @@ proc windowsLeaseRecord*(j:ExecutionJournal,profile:string):WindowsLeaseRecord =
       parentIdentity:a{"parentIdentity"}.getStr,physicalParent:a{"physicalParent"}.getStr,
       sid:a{"sid"}.getStr,rootIdentity:a{"rootIdentity"}.getStr,
       physicalRoot:a{"physicalRoot"}.getStr,phase:next)
-    if entry.parent.len==0 or entry.parentIdentity.len==0 or entry.physicalParent.len==0:
-      raise newException(ValueError,"Windows lease has no parent identity")
-    if result.phase!=wlpNone and (entry.parent!=result.parent or
-        entry.parentIdentity!=result.parentIdentity or entry.physicalParent!=result.physicalParent or
-        (result.sid.len>0 and entry.sid!=result.sid) or
-        (result.rootIdentity.len>0 and (entry.rootIdentity!=result.rootIdentity or
-          entry.physicalRoot!=result.physicalRoot))):
-      raise newException(ValueError,"Windows lease identity changed")
-    if next==wlpReserved and (entry.sid.len>0 or entry.rootIdentity.len>0 or entry.physicalRoot.len>0):
-      raise newException(ValueError,"Premature resource identity")
-    if next!=wlpReserved and entry.sid.len==0:
-      raise newException(ValueError,"Windows lease has no profile SID")
-    if next in {wlpRootBound,wlpReady,wlpRunStarted,wlpRunConfirmed,wlpUncertain} and
-        (entry.rootIdentity.len==0 or entry.physicalRoot.len==0):
-      raise newException(ValueError,"Windows lease has no root identity")
+    validateLeaseIdentity(result,entry,next)
     result=entry
 
 proc recordWindowsLease*(j:ExecutionJournal,entry:WindowsLeaseRecord,phase:WindowsLeasePhase) =
@@ -73,6 +76,7 @@ proc recordWindowsLease*(j:ExecutionJournal,entry:WindowsLeaseRecord,phase:Windo
   let previous=windowsLeaseRecord(j,entry.profile)
   if not validLeaseTransition(previous.phase,phase):
     raise newException(ValueError,"Refused Windows lease transition")
+  validateLeaseIdentity(previous,entry,phase)
   discard j.emitEvent(jekPolicyDecision,message="Windows workspace " & $phase,
     attributes= %*{"windowsLease":entry.profile,"phase": $phase,"parent":entry.parent,
       "parentIdentity":entry.parentIdentity,"physicalParent":entry.physicalParent,

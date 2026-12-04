@@ -237,6 +237,10 @@ proc createWindowsWorkspace*(parent:string,seeds:openArray[WindowsSeedFile],
         raise newException(ValueError,"Reconcile pending effects before creating Windows workspace")
     let base=expandFilename(parent)
     checkWindowsSnapshotDir(base)
+    if journal!=nil:
+      let storageRoot=FileStorageBackend(journal.storage).sessionDir
+      if not dirExists(storageRoot):
+        raise newException(ValueError,"Windows lease storage unavailable")
     if base==base.parentDir:
       raise newException(ValueError,"Refuse volume root as workspace parent")
     let physicalParent=windowsFinalPath(base)

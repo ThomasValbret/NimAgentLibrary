@@ -66,6 +66,9 @@ suite "Windows sandbox contract":
     entry.physicalRoot="physical-root"
     recordWindowsLease(j,entry,wlpRootBound)
     entry.parentIdentity="different-id"
+    let before=j.events.len
+    expect ValueError: recordWindowsLease(j,entry,wlpReady)
+    check j.events.len==before
     # Malformed durable event must never be treated as a cleanup authority.
     discard j.emitEvent(jekPolicyDecision,attributes= %*{"windowsLease":entry.profile,
       "phase":"wlpReady","parent":entry.parent,"parentIdentity":entry.parentIdentity,
