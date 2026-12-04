@@ -1,8 +1,9 @@
 ## F7: four tests — admission; modification→revalidation; deletion→withdrawal; injected extractor.
-import std/[json, os, strutils, tempfiles, unittest]
+import std/[base64, json, os, strutils, tempfiles, unittest]
 import nimagent
 import nimagent/memory
 import nimagent/context/documentary_ingestion
+import nimagent/context/ocr_chain
 
 proc writeCorpusFile(root, rel, body: string) =
   let path = root / rel
@@ -119,3 +120,66 @@ suite "Documentary ingestion":
     check admitted[0].passages[0].text == "CUSTOM"
     check admitted[0].passages[0].metadata{"kind"}.getStr() == "custom"
     check listAdmittedPassages(ing, "body.txt")[0].text == "CUSTOM"
+
+const OcrPngFixture = "iVBORw0KGgoAAAANSUhEUgAAAPAAAABACAAAAAAB9KU7AAADgklEQVR42u2aW0yURxTHf+Mu60JD3UBdURt5QEODjYiN2lQfrLe4UQkthqprs5rUmBhv+OTlUdNqYryVB9qYFJVqUSwWm+IlRk1UykPrQzUh2ibialSIQaQouML4sN/HLoq4m3xkkvacp7P/M/PN+U3Oztlvskrz/7IhCLAAC7AAC7AAC7AAC7AAC/Dbgccq9esblLFKqdS2WKBcKaW2xw16oF63ZQMv33Jqy5zx/hRfXrA6Eif/vTk/Iy0neHowiHVfy4FTb1ByAL6LBaYCbIsbdL+fxwf1gJYTG/lBQ6+632tpxU+005ZsSR/s9RobnN35xk//tLyydZ2Wd6I4YvY7/AlXb9l+BUzrG82ydzEfDltu5cAPHLl034XG1kjz2SA8XR3VbpZC9tGWjvpCOLfXbEl/D1stuXs0H63qW9K6H+CEbR8Q1lprXQLvP9Raax0CX5vRki6YwGHrEuzcPUJObvzqNAgDPPkFdvsB+NbH41qzbSnEnQt2RXuWOpmIywUZAHVd+D+PaulBqDELHHRbx1bbSeZnOplIZTvjcgGuwQyXJc6Fa2aBR8zjxL8AVZ0sT3TSV/3057L4AT2tV9auwFsOwA340A6Mh9sdZn9pheiojlb08IAzGWxSypUxvay7oH4mAA8g245lg242C1yYwUHgZj3BFEcTKameGHXaId0W3V5oNwvsWcyl21BBEmf0gX66w5pXBx0bV9oNwDMY2qt64anhl4fl6EP0VJI/0aEMdmgduf9bierZuxKAVOjqDXZCmmHgyXkc4nzY0SbszgpUHVP8cBEgPa6KX3TG1bep18MQ/1yuwB10uF0sWgJHALKgyRabQPlNAy9zsb+GQBJ5vLUtATATGgHy4Lqt3YDsd0wDj5rD8WeJN+GELQIugElwsdvSzkKB+RuPEJC5wHHgOhgDEPDQ/LPVoX6Ez8wDF/lgiSeJCQm1pfJamAfwbiFsbAFg7WOGFToM7E5+irfVsdW3/jFrqv893/N7DRXnIbcYgO0nX9ydvHN26l9f18LmYYMPvDDmfvHT4N6odZw5E/uQWRUtm9xdG2habJ1kpf/dW8vZv+db3vo99p1WUY0H8yXtoH1TdLk+3PIoxZc7pWRSTN4w/0BduCvr4y8Dzi+p5F88AizAAizAAizAAizAAizAAizAAizAAizAAizAAizAAizAAuyYvQTtSXM3rhntigAAAABJRU5ErkJggg=="
+
+suite "Opt-in PNG OCR chain":
+  test "exact PNG bytes admitted as text, cited, superseded even with same transcription":
+    let corpus = createTempDir("nimagent-ocr-corpus-", "")
+    defer: removeDir(corpus)
+    let store = createTempDir("nimagent-ocr-store-", "")
+    defer: removeDir(store)
+    let scope = projectMemoryScope("ocr")
+    let memory = openMemory(store, @[scope])
+    let original = decode(OcrPngFixture)
+    var expected = original
+    var calls = 0
+    var clockMs = 1234567'i64
+    proc clock(): int64 = clockMs
+    proc engine(path, raw, lang: string): string =
+      check path == "scan.png"
+      check raw == expected
+      check lang == "eng"
+      inc calls
+      "LIMIT=30\n"
+    writeFile(corpus / "scan.png", original)
+    let ing = openOcrIngestion(corpus, store, memory, scope, clock, engine,
+      engineId = "fixture")
+    let first = ing.admitCorpus()
+    check calls == 1
+    check first.len == 1
+    check first[0].sourceSha256 == "22cac4ece30153c3bb0d7f7f6d57a13e1759310375ddbbb82ddde184ee63706d"
+    check first[0].passages.len == 1
+    check first[0].passages[0].text == "LIMIT=30"
+    check first[0].passages[0].metadata["page"].getInt() == 1
+    check first[0].passages[0].metadata["sourceSha256"].getStr() == first[0].sourceSha256
+    let snap = ing.documentarySnapshot("scan.png", 0)
+    check ing.verifyDocumentarySnapshot(snap).ok
+    check verifySnapshotCitation(ing.documentaryContextStore(), snap, @[memoryScopeName(scope)]).ok
+    discard ing.syncDocumentaryCorpus()
+    check calls == 1
+    # Valid ancillary PNG tEXt chunk inserted before IEND, same visible pixels.
+    expected = original[0..<original.len-12] & decode("AAAAEHRFWHRDb21tZW50AG1vZGlmaWVkffuQkw==") & original[original.len-12..^1]
+    writeFile(corpus / "scan.png", expected)
+    inc clockMs
+    check ing.verifyDocumentarySnapshot(snap).code == "stale_revision"
+    check ing.syncDocumentaryCorpus().modified == @["scan.png"]
+    check calls == 2
+    let newer = ing.documentarySnapshot("scan.png", 0)
+    check newer.revision != snap.revision
+    check ing.verifyDocumentarySnapshot(newer).ok
+    check not verifySnapshotCitation(ing.documentaryContextStore(), snap, @[memoryScopeName(scope)]).ok
+    removeFile(corpus / "scan.png")
+    check ing.syncDocumentaryCorpus().deleted == @["scan.png"]
+    check not ing.verifyDocumentarySnapshot(newer).ok
+    check not verifySnapshotCitation(ing.documentaryContextStore(), newer, @[memoryScopeName(scope)]).ok
+
+  test "oversized image refuses before engine":
+    var calls = 0
+    proc engine(path, raw, lang: string): string =
+      inc calls
+      "should not run"
+    let decoder = pngOcrDecoder(engine, maxPixels = 100)
+    expect ValueError:
+      discard decoder("scan.png", decode(OcrPngFixture))
+    check calls == 0
