@@ -184,3 +184,20 @@ suite "candidate workspace":
       check started == 1
       check (runGit(dir/"repo", ["show-ref", "--verify", target]).exitCode == 0) == receipt.published
       resumedStorage.close()
+
+  test "candidate execution ownership and unresolved effects block verification and publication":
+    c.claimCandidateExecution(j)
+    c.checkCandidateExecution(j)
+    let other = newFileStorageBackend(root/"storage","another-session")
+    defer: other.close()
+    let foreign = recoverJournal("another-session",other)
+    expect ValueError: c.claimCandidateExecution(foreign)
+    writeFile(c.workspace/"source","after")
+    let proof = c.verifyCandidate(j,"application",oracle)
+    check proof.passed
+    discard j.emitEvent(jekToolStarted,actionId="pending-execution",message="unresolved effect",
+      attributes= %*{"toolName":"workShell"})
+    check not c.verifyCandidate(j,"application",oracle).passed
+    check not c.publishCandidate(j,proof).published
+    check runGit(repo,["show-ref","--verify",target]).exitCode != 0
+    expect ValueError: c.claimCandidateExecution(j)

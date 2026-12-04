@@ -113,6 +113,30 @@ proc checkJournalOwner(c: CandidateWorkspace, j: ExecutionJournal, claim: bool) 
 proc workspace*(candidate: CandidateWorkspace): string = candidate.root
 proc baseCommit*(candidate: CandidateWorkspace): string = candidate.base
 
+proc claimCandidateExecution*(c: CandidateWorkspace, journal: ExecutionJournal) =
+  ## Host-only admission before exposing a writable candidate to a sandbox.
+  ## Use the existing ownership ref; no parallel mission journal.
+  require(c != nil and journal != nil and journal.storage != nil and
+    journal.storage.isDurable and not journal.storage.closed and
+    journal.storage.syncPolicy == sspFsync,
+    "Candidate execution requires an open fsync-backed journal")
+  require(journal.indeterminateActions().len == 0,
+    "Reconcile pending effects before binding a candidate executor")
+  c.validateIdentity()
+  require(dirExists(c.root) and expandFilename(c.root) == c.root and
+    not symlinkExists(c.root) and dirExists(c.root/".git") and
+    not symlinkExists(c.root/".git"), "Candidate checkout identity unavailable")
+  # Reject a symlinked root or Git directory; .git is never mounted writable.
+  c.checkJournalOwner(journal, claim = true)
+
+proc checkCandidateExecution*(c: CandidateWorkspace, journal: ExecutionJournal) =
+  ## Called within a journalled invocation: its own intent is already pending.
+  require(c != nil and journal != nil and journal.storage != nil and
+    not journal.storage.closed and journal.storage.syncPolicy == sspFsync,
+    "Candidate execution journal unavailable")
+  c.validateIdentity()
+  c.checkJournalOwner(journal, claim = false)
+
 proc baseTree(c: CandidateWorkspace): Table[string, GitEntry] =
   let listing = git(c.objects, ["ls-tree", "-rz", c.base])
   for item in listing.split('\0'):
@@ -281,6 +305,8 @@ proc verifyCandidate*(c: CandidateWorkspace, journal: ExecutionJournal, name: st
   var manifest = newJArray()
   try:
     c.validateIdentity()
+    require(journal.indeterminateActions().len == 0,
+      "Reconcile pending effects before verifying a candidate")
     c.checkJournalOwner(journal, claim = true)
     # Materialize the exact inputs once. A verifier cannot observe a transient
     # concurrent mutation followed by restoration in the writable candidate.
@@ -357,6 +383,8 @@ proc publishCandidate*(c: CandidateWorkspace, journal: ExecutionJournal,
   try:
     result = previousPublication(c, journal)
     if result.published or result.reconciliationRequired: return
+    require(journal.indeterminateActions().len == 0,
+      "Reconcile pending effects before publishing a candidate")
     var checks = initTable[string, JournalEvent]()
     var latest: JournalEvent
     for ev in journal.events:

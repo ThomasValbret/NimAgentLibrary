@@ -2,8 +2,10 @@
 ## Requires a trusted, non-setuid bubblewrap supporting --tmp-overlay.
 ## No automatic publishing or unrestricted fallback. Optional delegated cgroup limits.
 import std/[os, strtabs, strutils]
-import ./shell
-import ../workspace/[fingerprint, types, cgroup_limits]
+import ./[shell, registry]
+import ../workspace/[fingerprint, types, cgroup_limits, candidate]
+import ../runtime/journal
+import ../core/[runtime, security]
 export cgroup_limits
 import ../utils/platform
 import ../runtime/errors
@@ -30,8 +32,8 @@ proc sandboxPath(root, path: string): string =
   let rel = relativeInside(root, path)
   if rel == ".": "/work" else: "/work/" & rel
 
-proc disposableArguments*(root: string, req: ShellRequest, env: StringTableRef,
-                         options: DisposableShellOptions): seq[string] =
+proc namespaceArguments(root: string, req: ShellRequest, env: StringTableRef,
+                        options: DisposableShellOptions, persistent: bool): seq[string] =
   ## Build only host-controlled mounts and namespace switches. Model input
   ## becomes target argv after --, never bubblewrap options.
   if options.temporaryBytes <= 0:
@@ -53,9 +55,15 @@ proc disposableArguments*(root: string, req: ShellRequest, env: StringTableRef,
       if '\0' in env[name]: raise newException(ValueError, "NUL in environment")
       result.add(@["--setenv", name, env[name]])
   result.add(@["--proc", "/proc", "--dev", "/dev",
-    "--size", $options.temporaryBytes, "--tmpfs", "/tmp",
-    "--overlay-src", root, "--tmp-overlay", "/work",
-    "--chdir", sandboxPath(root, req.cwd), "--"])
+    "--size", $options.temporaryBytes, "--tmpfs", "/tmp"])
+  if persistent:
+    # Only the private candidate checkout is writable. Mask its Git metadata;
+    # neither the destination nor the independent object store is mounted.
+    result.add(@["--bind",root,"/work","--tmpfs","/work/.git",
+      "--remount-ro","/work/.git"])
+  else:
+    result.add(@["--overlay-src",root,"--tmp-overlay","/work"])
+  result.add(@["--chdir",sandboxPath(root,req.cwd),"--"])
   case req.mode
   of smScript:
     result.add(@["/bin/sh", "-c", req.script])
@@ -78,9 +86,13 @@ proc disposableArguments*(root: string, req: ShellRequest, env: StringTableRef,
       result.add(exe)
     result.add(req.args)
 
-proc newDisposableShellExecutor*(workspace: string,
-    options = DisposableShellOptions(),
-    stop: proc(): bool {.closure.} = nil): DisposableShellExecutor =
+proc disposableArguments*(root: string, req: ShellRequest, env: StringTableRef,
+                         options: DisposableShellOptions): seq[string] =
+  namespaceArguments(root,req,env,options,false)
+
+proc newNamespaceExecutor(workspace: string, options: DisposableShellOptions,
+    stop: proc(): bool {.closure.}, persistent: bool,
+    guard: proc() {.closure.} = nil): DisposableShellExecutor =
   ## Host selects the workspace and trusted binary, never the model.
   when not NimAgentPlatformLinux:
     raise newException(ValueError, "Disposable shell requires Linux")
@@ -90,6 +102,9 @@ proc newDisposableShellExecutor*(workspace: string,
     if root == "/" or not dirExists(root):
       raise newException(ValueError, "Invalid disposable workspace")
     let identity = getFileInfo(root).id
+    let gitIdentity = if persistent: $getFileInfo(root/".git").id else: ""
+    if persistent and options.cgroup.parent.len == 0:
+      raise newException(ValueError,"Persistent candidate execution requires delegated cgroup limits")
     if not options.bubblewrap.isAbsolute or not fileExists(options.bubblewrap):
       raise newException(ValueError, "Trusted bubblewrap executable unavailable")
     let launcher = expandFilename(options.bubblewrap)
@@ -110,7 +125,12 @@ proc newDisposableShellExecutor*(workspace: string,
       try:
         if not dirExists(req.cwd) or expandFilename(req.cwd) != req.cwd:
           raise newException(ValueError, "Disposable working directory changed")
-        argv = disposableArguments(root, req, environment, options)
+        if persistent:
+          if not dirExists(root/".git") or symlinkExists(root/".git") or
+              $getFileInfo(root/".git").id != gitIdentity:
+            raise newException(ValueError,"Candidate Git directory identity changed")
+          if guard != nil: guard()
+        argv = namespaceArguments(root,req,environment,options,persistent)
       except CatchableError as err:
         return SubprocessRunResult(exitCode: -1, launchFailed: true, launchError: err.msg)
       var lease: CgroupLease
@@ -140,3 +160,38 @@ proc newDisposableShellExecutor*(workspace: string,
       # teardown, even if the original process group is gone.
       if result.timedOut or result.cancelled or result.outputLimitExceeded:
         result.groupUnconfirmed = true
+
+proc newDisposableShellExecutor*(workspace: string,
+    options = DisposableShellOptions(),
+    stop: proc(): bool {.closure.} = nil): DisposableShellExecutor =
+  newNamespaceExecutor(workspace,options,stop,false)
+
+proc newCandidateShellExecutor*(candidate: CandidateWorkspace, journal: ExecutionJournal,
+    options: DisposableShellOptions,
+    stop: proc(): bool {.closure.} = nil): DisposableShellExecutor =
+  ## Retain only the private candidate bytes across commands. Each call gets
+  ## fresh namespaces and an exclusive cgroup. The host retains the candidate
+  ## for verification, explicit publication or inspection; no automatic deletion.
+  if candidate == nil or options.cgroup.parent.len == 0:
+    raise newException(ValueError,"Persistent execution requires a candidate and delegated cgroup")
+  when not NimAgentPlatformLinux:
+    raise newException(ValueError,"Candidate namespace execution requires Linux")
+  else:
+    let executor = newNamespaceExecutor(candidate.workspace,options,stop,true,
+      proc() = candidate.checkCandidateExecution(journal))
+    candidate.claimCandidateExecution(journal)
+    executor
+
+proc attachCandidateShell*(agent: Agent, candidate: CandidateWorkspace,
+    policy: ShellPolicy, options: DisposableShellOptions) =
+  ## Bind the owner journal, root and cancellation source together. Host policy
+  ## still authorizes each command; the model cannot choose another candidate.
+  agent.requireModuleIdle()
+  if agent.tools.hasTool("workShell"):
+    raise newException(ValueError,"Shell already registered")
+  if policy.executor != nil or policy.kernelLock.enabled or policy.onOutput != nil:
+    raise newException(ValueError,"Candidate shell owns its executor; incompatible overrides")
+  var bound = policy
+  bound.executor = newCandidateShellExecutor(candidate,agent.journal,options,
+    proc():bool = agent.runCancellation.cancellationRequested())
+  agent.attachShell(candidate.workspace,bound)

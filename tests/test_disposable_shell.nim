@@ -1,7 +1,10 @@
-import std/[os, strtabs, strutils, tempfiles, unittest]
+import std/[json, os, strtabs, strutils, tempfiles, unittest]
+import nimagent
 import nimagent/tools/[shell, disposable_shell]
 import nimagent/utils/platform
-import nimagent/workspace/fingerprint
+import nimagent/workspace/[fingerprint, candidate]
+import nimagent/runtime/journal
+import nimagent/storage/backend
 
 suite "disposable shell namespace profile":
   test "host constructs private overlay and rejects out of scope targets":
@@ -94,3 +97,55 @@ suite "disposable shell namespace profile":
         check "populated 1" in readFile(path/"cgroup.events").splitLines
         check closeCgroupLease(lease)
         check not dirExists(path)
+
+    test "candidate shell requires a delegated group, never falls back to native":
+      expect ValueError:
+        discard newCandidateShellExecutor(nil,nil,DisposableShellOptions())
+
+    test "persistent candidate commands and explicit publication on provisioned host":
+      let binary = getEnv("NIMAGENT_DISPOSABLE_BWRAP")
+      let parent = getEnv("NIMAGENT_TEST_CGROUP_PARENT")
+      if binary.len == 0 or parent.len == 0:
+        echo "NOT QUALIFIED: candidate namespace requires bwrap and delegated cgroup"
+        skip()
+      else:
+        let root = createTempDir("nimagent-mission-sandbox-", "")
+        defer: removeDir(root)
+        let repo = root/"repo"
+        createDir(repo)
+        check runGit(repo,["init","-q"]).exitCode == 0
+        writeFile(repo/"source","original")
+        check runGit(repo,["add","."]).exitCode == 0
+        check runGit(repo,["-c","user.name=T","-c","user.email=t@example.invalid",
+          "commit","-qm","base"]).exitCode == 0
+        let base = runGit(repo,["rev-parse","HEAD"]).output.strip
+        let target = "refs/nimagent/candidates/sandbox-test"
+        let c = prepareCandidate(repo,base,root/"candidate",@["source"],publishRef=target)
+        let storage = newFileStorageBackend(root/"storage","mission")
+        defer: storage.close()
+        let agent = newAgent(offline=true,session=newSession(storage=storage),
+          config=AgentConfig(enableTracing:false,requireDurableEffects:true))
+        let journal = agent.journal
+        let opts = DisposableShellOptions(bubblewrap:binary,cgroup:CgroupLimits(parent:parent))
+        let firstScript = "test ! -e .git/config && printf after > source"
+        agent.attachCandidateShell(c,ShellPolicy(modes:{smScript},requireConfirmation:false,
+          authorize:proc(req:ShellRequest):bool = req.script in [firstScript,"cat source"]),opts)
+        proc command(script,id:string):JsonNode =
+          let dispatched = waitFor agent.dispatchToolCall(ToolCall(id:id,name:"workShell",
+            arguments: $(%*{"mode":"shell","script":script})),"fixture",journal.newRunId())
+          check dispatched.state == asCompleted
+          parseJson(dispatched.rawOutput)
+        let first = command(firstScript,"candidate-edit")
+        check first["status"].getStr == "ok" and not first["groupTerminationUnconfirmed"].getBool
+        let second = command("cat source","candidate-read")
+        check second["status"].getStr == "ok" and second["stdout"].getStr == "after"
+        check journal.indeterminateActions.len == 0
+        check readFile(repo/"source") == "original"
+        check runGit(repo,["show-ref","--verify",target]).exitCode != 0
+        let proof = c.verifyCandidate(journal,"bytes",proc(dir:string):bool =
+          readFile(dir/"source") == "after")
+        check proof.passed
+        let receipt = c.publishCandidate(journal,proof)
+        check receipt.published
+        check runGit(repo,["show",target & ":source"]).output.strip == "after"
+        check readFile(repo/"source") == "original"
