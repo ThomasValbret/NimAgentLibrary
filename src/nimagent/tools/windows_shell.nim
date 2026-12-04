@@ -5,6 +5,7 @@ import ../workspace/[windows_sandbox, windows_workspace, fingerprint]
 import ../core/[runtime, security]
 import ../utils/platform
 import ../runtime/errors
+import ../storage/backend
 export windows_sandbox, windows_workspace
 
 type
@@ -111,6 +112,10 @@ proc newDisposableWindowsShellExecutor*(lease:WindowsWorkspace,
 proc attachDisposableWindowsShell*(agent:Agent,lease:WindowsWorkspace,
     policy:ShellPolicy,options:WindowsShellOptions) =
   validateWindowsShellAttachment(agent,policy)
+  # Durable authority is optional for execution, but mandatory for export.
+  if agent.journal!=nil and agent.journal.storage!=nil and
+      agent.journal.storage.isDurable and agent.journal.storage.syncPolicy==sspFsync:
+    lease.bindWindowsWorkspaceJournal(agent.journal)
   let executor=newDisposableWindowsShellExecutor(lease,options,
     proc():bool=agent.runCancellation.cancellationRequested())
   attachWindowsExecutor(agent,lease.workspace,policy,executor)

@@ -14,6 +14,9 @@ type
     root, profile, sid, physical, identity: string
     guard: pointer
     rootCreated, profileCreated: bool
+    hasRun: bool
+    owner: ExecutionJournal
+    ownerStorage: StorageBackend
     state: WindowsWorkspaceState
     lock: Lock
 
@@ -279,6 +282,29 @@ proc createWindowsWorkspace*(parent:string,seeds:openArray[WindowsSeedFile],
       raise newException(IOError,"Windows workspace creation refused: " & err.msg &
         (if cleaned: "" else: "; cleanup unconfirmed: " & lease.root & " / " & lease.profile))
 
+proc bindWindowsWorkspaceJournal*(lease:WindowsWorkspace,journal:ExecutionJournal) =
+  ## Optional durable export authority; bind before the first admitted run.
+  ## The Windows lease is in-memory only, so no adoption by another journal
+  ## or recovered journal object is supported in this lot.
+  if lease==nil or journal==nil or journal.storage==nil or
+      not journal.storage.isDurable or journal.storage.closed or
+      journal.storage.syncPolicy!=sspFsync or journal.indeterminateActions.len>0:
+    raise newException(ValueError,"Windows workspace binding requires an open fsync journal without unresolved actions")
+  acquire(lease.lock)
+  defer: release(lease.lock)
+  if lease.state!=wwsReady:
+    raise newException(ValueError,"Windows workspace not available for binding")
+  if lease.owner!=nil:
+    if lease.owner!=journal or lease.ownerStorage!=journal.storage:
+      raise newException(ValueError,"Windows workspace belongs to another journal")
+    return
+  if lease.hasRun:
+    raise newException(ValueError,"Bind export journal before first workspace run")
+  discard journal.emitEvent(jekPolicyDecision,message="Windows workspace journal bound",
+    attributes= %*{"profile":lease.profile,"rootIdentity":lease.identity})
+  lease.owner=journal
+  lease.ownerStorage=journal.storage
+
 proc beginWindowsWorkspaceRun*(lease:WindowsWorkspace) =
   ## Host-only admission; serialized across cooperating callers.
   if lease==nil: raise newException(ValueError,"Missing workspace lease")
@@ -291,6 +317,7 @@ proc beginWindowsWorkspaceRun*(lease:WindowsWorkspace) =
         not windowsSamePath(windowsFinalPath(lease.root),lease.physical):
       lease.state=wwsUncertain
       raise newException(IOError,"Windows workspace identity changed")
+    lease.hasRun=true
     lease.state=wwsRunning
   else: raise newException(ValueError,"Disposable Windows workspace requires Windows")
 
@@ -341,6 +368,8 @@ proc exportWindowsCandidate*(lease:WindowsWorkspace,journal:ExecutionJournal,
   else:
     lease.beginWindowsWorkspaceRun()
     defer: lease.finishWindowsWorkspaceRun(true)
+    if lease.owner!=journal or lease.ownerStorage!=journal.storage:
+      raise newException(ValueError,"Export requires the bound owner journal")
     var pending = @[""]
     var entries,total=0
     while pending.len>0:

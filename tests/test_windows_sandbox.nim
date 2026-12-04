@@ -68,6 +68,10 @@ suite "Windows sandbox contract":
         let root=lease.workspace
         check readFile(root/"input")=="seed"
         check lease.workspaceState==wwsReady
+        let store=newFileStorageBackend(outsideDir/"storage","transfer")
+        defer: store.close()
+        let journal=recoverJournal("transfer",store)
+        lease.bindWindowsWorkspaceJournal(journal)
         lease.beginWindowsWorkspaceRun()
         check not lease.closeWindowsWorkspace()
         lease.finishWindowsWorkspaceRun(true)
@@ -81,9 +85,11 @@ suite "Windows sandbox contract":
         check lease.workspaceState==wwsReady
         check readFile(root/"input")=="changed"
         check readFile(outside)=="original"
-        let store=newFileStorageBackend(outsideDir/"storage","transfer")
-        defer: store.close()
-        let journal=recoverJournal("transfer",store)
+        let foreignStore=newFileStorageBackend(outsideDir/"storage","foreign")
+        defer: foreignStore.close()
+        let foreign=recoverJournal("foreign",foreignStore)
+        expect ValueError: lease.bindWindowsWorkspaceJournal(foreign)
+        expect ValueError: discard lease.exportWindowsCandidate(foreign,repeat('a',40))
         let bundle=lease.exportWindowsCandidate(journal,repeat('a',40))
         let encoded=encodeWindowsBundle(bundle)
         check decodeWindowsBundle(encoded,windowsBundleDigest(bundle)).files.len==2
