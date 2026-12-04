@@ -261,3 +261,8 @@ task wave3_acceptance, "Installed usage examples and independent checks, no mode
 task namespace_lock, "Build optional Linux second-stage namespace lock launcher":
   mkDir "build"
   exec "nim c -d:release --path:src -o:build/nimagent-namespace-lock src/nimagent/workspace/namespace_lock.nim"
+
+
+task native_namespace, "Build optional native Linux namespace supervisor":
+  mkDir "build"
+  exec "nim c -d:release --path:src -o:build/nimagent-native-namespace src/nimagent/workspace/native_namespace.nim"

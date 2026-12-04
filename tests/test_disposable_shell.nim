@@ -2,7 +2,7 @@ import std/[json, os, strtabs, strutils, tempfiles, unittest]
 import nimagent
 import nimagent/tools/[shell, disposable_shell]
 import nimagent/utils/platform
-import nimagent/workspace/[fingerprint, candidate, namespace_lock]
+import nimagent/workspace/[fingerprint, candidate, namespace_lock, native_namespace]
 import nimagent/runtime/journal
 import nimagent/storage/backend
 
@@ -31,6 +31,30 @@ when NimAgentPlatformLinux:
       quit(83)
 
 suite "disposable shell namespace profile":
+  test "native launcher is optional and rejects malformed protocol":
+    check runNativeNamespace(@[]) == NamespaceLockRefused
+    check runNativeNamespace(@[NativeNamespaceVersion,"--","true"]) == NamespaceLockRefused
+    let parent = createTempDir("nimagent-native-args-", "")
+    defer: removeDir(parent)
+    let root = parent/"workspace"
+    let stage = parent/"stage"
+    createDir(root)
+    createDir(stage)
+    let req = ShellRequest(mode:smArgv,cwd:root,executable:"echo",args: @["--","payload"])
+    let opts = DisposableShellOptions(nativeLauncher:parent/"helper",
+      cgroup:CgroupLimits(parent:"/delegated"))
+    let args = nativeNamespaceArguments(root,stage,req,opts)
+    check args == @[NativeNamespaceVersion,stage,root,"overlay","/work",
+      $opts.temporaryBytes,"--","echo","--","payload"]
+    check nativeNamespaceArguments(root,stage,req,opts,true)[3] == "candidate"
+    var bad = opts
+    bad.cgroup.parent = ""
+    expect ValueError: discard nativeNamespaceArguments(root,stage,req,bad)
+    bad = opts
+    bad.forwardEnvironment = @["LD_PRELOAD"]
+    expect ValueError: discard nativeNamespaceArguments(root,stage,req,bad)
+    expect ValueError: discard newDisposableShellExecutor(root,opts)
+
   test "namespace lock helper rejects malformed command before execution":
     check runNamespaceLock(@[]) == NamespaceLockRefused
     check runNamespaceLock(@[NamespaceLockVersion,"--"]) == NamespaceLockRefused
@@ -61,6 +85,38 @@ suite "disposable shell namespace profile":
       discard newDisposableShellExecutor(root,DisposableShellOptions(bubblewrap:root/"missing"))
 
   when NimAgentPlatformLinux:
+    test "native namespace overlay and descendant teardown on provisioned host":
+      let binary = getEnv("NIMAGENT_NATIVE_NAMESPACE")
+      let parent = getEnv("NIMAGENT_TEST_CGROUP_PARENT")
+      if binary.len == 0 or parent.len == 0:
+        echo "NOT QUALIFIED: native namespace requires launcher and delegated cgroup"
+        skip()
+      else:
+        let root = createTempDir("nimagent-native-live-", "")
+        defer: removeDir(root)
+        writeFile(root/"input","original")
+        let opts = DisposableShellOptions(nativeLauncher:binary,
+          bubblewrap:"/deliberately/unavailable/bwrap",cgroup:CgroupLimits(parent:parent))
+        let execute = newDisposableShellExecutor(root,opts)
+        let env = newStringTable(modeCaseSensitive)
+        let script = "import os,socket,errno\n" &
+          "assert os.getpid() == 2\n" &
+          "assert not os.path.exists('/proc/self/status')\n" &
+          "open('/work/input','w').write('changed')\n" &
+          "open('/tmp/fixture','w').write('ok')\n" &
+          "try:\n socket.socket()\nexcept OSError as e:\n assert e.errno == errno.EPERM\nelse:\n raise SystemExit(41)\n" &
+          "pid=os.fork()\nif pid == 0:\n os.setsid(); os.close(1); os.close(2); __import__('time').sleep(30); os._exit(0)\n" &
+          "print('locked')"
+        let ran = execute(ShellRequest(mode:smArgv,cwd:root,executable:"python3",
+          args: @["-I","-c",script]),env,10_000,8192,0)
+        checkpoint(ran.stderr)
+        check ran.exitCode == 0 and ran.stdout.strip == "locked"
+        check not ran.groupUnconfirmed
+        check readFile(root/"input") == "original"
+        let second = execute(ShellRequest(mode:smScript,cwd:root,
+          script:"cat input; test ! -e /tmp/fixture"),env,10_000,8192,0)
+        check second.exitCode == 0 and second.stdout == "original"
+
     test "composed profile explicitly wraps argv and rejects loader environment forwarding":
       let parent = createTempDir("nimagent-lock-args-", "")
       defer: removeDir(parent)
