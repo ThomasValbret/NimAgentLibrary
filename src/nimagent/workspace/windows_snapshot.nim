@@ -39,6 +39,12 @@ when NimAgentPlatformWindows:
     }
     return h;
   }
+  static int na_snapshot_size(HANDLE h,int cap) {
+    BY_HANDLE_FILE_INFORMATION info;
+    if (!GetFileInformationByHandle(h,&info) || info.nNumberOfLinks!=1 ||
+        info.nFileSizeHigh || info.nFileSizeLow>(DWORD)cap) return -1;
+    return (int)info.nFileSizeLow;
+  }
   static int na_snapshot_read(HANDLE h,char *buf,int cap) {
     BY_HANDLE_FILE_INFORMATION info;
     DWORD got=0,total=0;
@@ -55,6 +61,7 @@ when NimAgentPlatformWindows:
   static void na_snapshot_close(HANDLE h) { if (h) CloseHandle(h); }
   """.}
   proc cOpen(path:cstring,directory:cint):pointer {.importc:"na_snapshot_open",nodecl.}
+  proc cSize(h:pointer,cap:cint):cint {.importc:"na_snapshot_size",nodecl.}
   proc cRead(h:pointer,buf:pointer,cap:cint):cint {.importc:"na_snapshot_read",nodecl.}
   proc cClose(h:pointer) {.importc:"na_snapshot_close",nodecl.}
 
@@ -85,7 +92,9 @@ when NimAgentPlatformWindows:
     path=path/parts[^1]
     let file=openChecked(path,false)
     defer: cClose(file)
-    result=newString(max(1,maxBytes))
-    let n=cRead(file,addr result[0],cint(maxBytes))
-    if n<0: raise newException(ValueError,"Windows snapshot file exceeds bound or changed: " & rel)
+    let size=cSize(file,cint(maxBytes))
+    if size<0: raise newException(ValueError,"Windows snapshot file exceeds bound: " & rel)
+    result=newString(max(1,int(size)))
+    let n=cRead(file,addr result[0],size)
+    if n!=size: raise newException(ValueError,"Windows snapshot file changed: " & rel)
     result.setLen(int(n))

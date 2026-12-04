@@ -302,3 +302,15 @@ suite "candidate workspace":
       check not c.verifyCandidate(j,"hardlink",proc(dir:string):bool=true).passed
       removeFile(c.workspace/"added")
       check readFile(outside/"sentinel")=="outside"
+
+    test "Windows base blob larger than old Git capture cap is exact":
+      let binary=repeat("a\0\xff\r\n",450000)
+      writeFile(repo/"large",binary)
+      discard checked(repo,["add","large"])
+      discard checked(repo,["-c","user.name=test","-c","user.email=test@example.invalid",
+        "commit","-qm","large"])
+      let largeBase=checked(repo,["rev-parse","HEAD"])
+      let large=prepareCandidate(repo,largeBase,root/"large-candidate",@["source"])
+      check readFile(large.workspace/"large")==binary
+      check readWindowsSnapshotFile(large.workspace,"large",binary.len)==binary
+      expect ValueError: discard readWindowsSnapshotFile(large.workspace,"large",binary.len-1)

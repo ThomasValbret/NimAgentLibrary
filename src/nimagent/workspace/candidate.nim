@@ -41,7 +41,8 @@ const
 proc require(ok: bool, reason: string) =
   if not ok: raise newException(ValueError, reason)
 
-proc git(dir: string, args: openArray[string], input = "", index = ""): string =
+proc git(dir: string, args: openArray[string], input = "", index = "",
+    outputLimit = 2 * 1024 * 1024): string =
   var env = newStringTable(modeCaseSensitive)
   env["PATH"] = getEnv("PATH")
   env["LC_ALL"] = "C"
@@ -69,7 +70,7 @@ proc git(dir: string, args: openArray[string], input = "", index = ""): string =
     "-c","core.autocrlf=false","-c","core.safecrlf=false","-c","core.protectNTFS=true",
     "-c", "core.fsync=all", "-c", "user.name=NimAgent", "-c",
     "user.email=candidate@localhost", "-C", dir] & @args, stdinData = input,
-    env = env, separateOutput = true, maxOutputBytes = 2 * 1024 * 1024)
+    env = env, separateOutput = true, maxOutputBytes = outputLimit)
   if run.exitCode != 0 or run.launchFailed or run.timedOut or run.outputLimitExceeded or
       run.groupUnconfirmed or run.cancelled:
     raise newException(IOError, "Candidate Git operation failed: " & run.launchError & " " & run.stderr.strip())
@@ -418,7 +419,7 @@ proc prepareCandidate*(repository, baseCommit, workspace: string, modifiableFile
     discard git(c.root,["read-tree",c.base])
     var total=0
     for path,entry in c.baseTree():
-      let bytes=git(c.objects,["cat-file","blob",entry.blob])
+      let bytes=git(c.objects,["cat-file","blob",entry.blob], outputLimit=MaxFileBytes+1)
       require(bytes.len<=MaxFileBytes and bytes.len<=MaxTotalBytes-total,
         "Candidate base exceeds byte limit")
       total+=bytes.len
@@ -596,7 +597,7 @@ proc candidateWindowsSeeds*(c:CandidateWorkspace):WindowsCandidateBundle =
   var total=0
   for path,entry in c.baseTree():
     validateWindowsSeeds(@[WindowsSeedFile(path:path)],0)
-    let bytes=git(c.objects,["cat-file","blob",entry.blob])
+    let bytes=git(c.objects,["cat-file","blob",entry.blob], outputLimit=MaxFileBytes+1)
     require(bytes.len<=WindowsBundleMaxBytes-total,"Windows seed tree exceeds byte bound")
     total+=bytes.len
     result.files.add(WindowsSeedFile(path:path,content:bytes))
