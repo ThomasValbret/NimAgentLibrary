@@ -212,8 +212,10 @@ proc probePendingEffect*(agent: Agent, actionId: string, sessionOwner = ""): Eff
   if not agent.journal.actions.hasKey(actionId):
     raise newException(ValueError, "Unknown action")
   let rec = agent.journal.actions[actionId]
-  if rec.state != asStartedIndeterminate or rec.effectContractId.len == 0 or rec.idempotencyKey.len == 0:
-    raise newException(ValueError, "No pending transactional effect")
+  if rec.state != asStartedIndeterminate or rec.idempotencyKey.len == 0:
+    raise newException(ValueError, "No pending invocation")
+  if rec.effectClass == "teOpaque" or rec.effectContractId.len == 0:
+    return EffectProbeResult(state: epsUnknown, evidence: "No destination-specific proof contract")
   if not agent.tools.hasTool(rec.toolName): return EffectProbeResult(state: epsUnknown)
   let tool = agent.tools.getTool(rec.toolName)
   if tool.effectProbe == nil or tool.effectContractId != rec.effectContractId:
@@ -249,7 +251,7 @@ proc probePendingEffect*(agent: Agent, actionId: string, sessionOwner = ""): Eff
 proc pendingEffectsNeedReconciliation(agent: Agent, sessionOwner: string): bool =
   if agent.journal != nil:
     for act in agent.journal.indeterminateActions():
-      if act.effectContractId.len > 0:
+      if act.effectContractId.len > 0 or act.effectClass == "teOpaque":
         discard agent.probePendingEffect(act.actionId, sessionOwner)
         result = true
 

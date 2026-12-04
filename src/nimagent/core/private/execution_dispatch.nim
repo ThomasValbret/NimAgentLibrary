@@ -124,14 +124,11 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
 
   if agent.journal != nil:
     for pending in agent.journal.indeterminateActions():
-      if pending.effectContractId.len > 0:
+      if pending.effectContractId.len > 0 or pending.effectClass == "teOpaque":
         return denyTool("Reconcile pending transactional effect before another invocation.", ekSecurity)
   if agent.config.requireEffectProtocol and toolExists and not autoRead and meta.invoke == nil:
     let registered = agent.tools.getTool(tc.name)
-    if registered.effectProbe == nil and
-        (registered.permissionsInferred or tpReadOnly notin registered.permissions or
-         tpWriteOnly in registered.permissions or tpShell in registered.permissions or
-         tpDangerous in registered.permissions):
+    if registered.effectClass == teOpaque:
       return denyTool("Effectful tool requires a versioned probe contract.", ekSecurity)
 
   var childFailure: ToolDispatchResult
@@ -387,6 +384,12 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
   # 6. Write-ahead intent. No model supplies the invocation key.
   let target = if autoRead: Tool() else: agent.tools.getTool(tc.name)
   let transactional = target.effectProbe != nil
+  let classification = if autoRead: teReadOnly else: target.effectClass
+  let durable = agent.journal != nil and agent.storage != nil and
+    agent.storage.isDurable and agent.storage.strictDurable and
+    agent.storage.syncPolicy == sspFsync and agent.journal.storage == agent.storage
+  reqAttrs = reqAttrs.copy()
+  reqAttrs["effectClass"] = %($classification)
   if target.contextualAction != nil and agent.journal == nil:
     return denyTool("Contextual tool requires an execution journal", ekSecurity)
   if transactional and (agent.storage == nil or not agent.storage.isDurable or
@@ -445,8 +448,8 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
   except RunCancelledError:
     raise
   except CatchableError as e:
-    if transactional:
-      raise newException(ToolOutcomeUnknownError, "Transactional action raised after durable intent; probe before retry")
+    if transactional or (durable and classification == teOpaque):
+      raise newException(ToolOutcomeUnknownError, "Effectful action raised after durable intent; reconcile before retry")
     let dur = max(0'i64, nowUnixMs() - tStart)
     resultStr = "Error executing tool '" & tc.name & "': " & e.msg
     let diagnosis = assess(asFailed,resultStr)
@@ -495,16 +498,17 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
       if agent.session != nil:
         agent.session.registerArtifact(artId)
 
-  if transactional:
+  if transactional or (durable and classification == teOpaque):
     # Persist a receipt before any independent confirmation. The existing
     # large-result artifact can be reused; small results get a private receipt.
-    let rec = agent.journal.actions[actId]
     let receiptId = if artId.len > 0: artId else:
       agent.storage.putArtifact(agent.session.sessionId, runId,
         actId, tc.name, resultStr, "effect-returned").artifactId
     discard agent.journal.emitEvent(jekToolEffectRecorded, runId = runId,
       actionId = actId, parentActionId = parentActionId, artifactId = receiptId,
       attributes = %*{"receiptSha256": sha256Hex(resultStr)})
+  if transactional:
+    let rec = agent.journal.actions[actId]
     let invocation = ToolInvocationContext(traceId: rec.traceId, actionId: actId,
       intentSeq: rec.intentSeq, idempotencyKey: rec.idempotencyKey, attempt: 1)
     var observed: EffectProbeResult

@@ -24,6 +24,8 @@ type
     traceId*, actionId*, idempotencyKey*: string
     intentSeq*: int64
     attempt*: int
+  ToolEffectClass* = enum
+    teReadOnly, teVerified, teOpaque
   EffectProbeState* = enum
     epsUnknown, epsAbsent, epsPresent
   EffectProbeResult* = object
@@ -61,6 +63,14 @@ type
     tools*: Table[string, Tool]
     security*: bool
     toolSecurity*: Table[string, SecurityLevel]
+
+proc effectClass*(tool: Tool): ToolEffectClass =
+  ## Conservative classification. Inferred permissions are not a read-only proof.
+  if tool.effectProbe != nil: return teVerified
+  if not tool.permissionsInferred and tpReadOnly in tool.permissions and
+      tpWriteOnly notin tool.permissions and tpShell notin tool.permissions and
+      tpDangerous notin tool.permissions: return teReadOnly
+  teOpaque
 
 proc newToolRegistry*(requireExplicitPermissions = false): ToolRegistry =
   ToolRegistry(

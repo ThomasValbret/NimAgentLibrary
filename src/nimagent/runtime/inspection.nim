@@ -17,7 +17,8 @@ proc constructionManifest*(a: Agent): JsonNode =
     let tool = a.tools.getTool(name)
     tools.add(%*{"name":name, "permissions":tool.permissions.toJson(),
       "inferredPermissions":tool.permissionsInferred, "securityLevel": $a.getToolSecurity(name),
-      "mandatoryConfirmation":tool.mandatoryConfirmation})
+      "mandatoryConfirmation":tool.mandatoryConfirmation, "effectClass": $tool.effectClass,
+      "effectContractId": tool.effectContractId, "acceptsInvocationContext": tool.contextualAction != nil})
   # Registered capabilities and the base inference schema are separate views.
   # Per-decision selection and effect-time authorization still run afterwards.
   var schemaNames: seq[string]

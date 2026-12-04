@@ -91,6 +91,7 @@ type
     intentSeq*: int64
     traceId*, idempotencyKey*: string
     effectContractId*, effectArguments*: string
+    effectClass*: string
     effectRecorded*, effectConfirmed*: bool
     effectReceiptId*, effectEvidence*: string
     state*: ActionState
@@ -521,11 +522,12 @@ proc applyEventToActionTable*(j: ExecutionJournal, ev: JournalEvent) =
       rec.idempotencyKey = sha256Hex($( %[rec.traceId, $rec.intentSeq]))
     rec.effectContractId = attrs{"effectContractId"}.getStr
     rec.effectArguments = attrs{"effectArguments"}.getStr
+    rec.effectClass = attrs{"effectClass"}.getStr
     j.actions[ev.actionId] = rec
   of jekToolEffectRecorded:
     if j.actions.hasKey(ev.actionId):
       var rec = j.actions[ev.actionId]
-      if rec.state == asStartedIndeterminate and rec.effectContractId.len > 0:
+      if rec.state == asStartedIndeterminate and (rec.effectContractId.len > 0 or rec.effectClass == "teOpaque"):
         rec.effectRecorded = true
         rec.effectReceiptId = ev.artifactId
         j.actions[ev.actionId] = rec
@@ -689,6 +691,7 @@ proc sameActionRecord*(a, b: ActionRecord): bool =
   a.arguments == b.arguments and
   a.intentSeq == b.intentSeq and a.traceId == b.traceId and
   a.idempotencyKey == b.idempotencyKey and a.effectContractId == b.effectContractId and
+  a.effectClass == b.effectClass and
   a.effectArguments == b.effectArguments and a.effectRecorded == b.effectRecorded and
   a.effectConfirmed == b.effectConfirmed and a.effectReceiptId == b.effectReceiptId and
   a.effectEvidence == b.effectEvidence and

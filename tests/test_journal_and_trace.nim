@@ -1,6 +1,6 @@
 ## Lot 1 Tests: Operational `ExecutionJournal`, Indeterminate Action Recovery & OpenTelemetry Diagnostics
 
-import std/[unittest, asyncdispatch, json, os, strutils]
+import std/[unittest, asyncdispatch, json, os, strutils, osproc, tempfiles]
 import ../src/nimagent
 import ../src/nimagent/runtime/errors
 
@@ -282,3 +282,54 @@ suite "Transactional effect contract":
     let reply = waitFor a.dispatchToolCall(ToolCall(id: "one", name: tool.name,
       arguments: "{}"), "", a.journal.newRunId())
     check reply.state == asDenied and calls == 0
+
+
+suite "Effect coverage":
+  test "classification is conservative":
+    check Tool(permissions: {tpReadOnly, tpNoNetwork}).effectClass == teReadOnly
+    check Tool(permissions: {tpReadOnly}, permissionsInferred: true).effectClass == teOpaque
+    check Tool(permissions: {tpReadOnly, tpShell}).effectClass == teOpaque
+    check Tool(permissions: {tpWriteOnly}).effectClass == teOpaque
+
+  test "opaque durable exception stays pending and cannot replay":
+    let dir = createTempDir("nimagent-opaque-", "")
+    defer: removeDir(dir)
+    var calls = 0
+    let tool = Tool(name: "opaque", permissions: {tpWriteOnly, tpNoNetwork},
+      securityLevel: secNone,
+      action: proc(args: JsonNode): Future[string] {.async.} =
+        inc calls
+        raise newException(IOError, "lost acknowledgement"))
+    let store = newFileStorageBackend(dir, "opaque")
+    let a = newAgent(offline = true, storage = store, tools = [tool])
+    let call = ToolCall(id: "one", name: tool.name, arguments: "{}")
+    expect ToolOutcomeUnknownError:
+      discard waitFor a.dispatchToolCall(call, "", a.journal.newRunId())
+    let pending = a.journal.indeterminateActions()
+    require pending.len == 1
+    let id = pending[0].actionId
+    check pending[0].effectClass == "teOpaque"
+    store.close()
+    let reopened = newFileStorageBackend(dir, "opaque")
+    defer: reopened.close()
+    let b = newAgent(offline = true, storage = reopened, tools = [tool])
+    check b.probePendingEffect(id).state == epsUnknown
+    check (waitFor b.dispatchToolCall(call, "", b.journal.newRunId())).state == asDenied
+    check calls == 1
+
+  test "opaque normal receipt is not independent confirmation":
+    let dir = createTempDir("nimagent-receipt-", "")
+    defer: removeDir(dir)
+    let store = newFileStorageBackend(dir, "opaque-receipt")
+    defer: store.close()
+    let tool = Tool(name: "opaque", permissions: {tpWriteOnly, tpNoNetwork},
+      securityLevel: secNone,
+      action: proc(args: JsonNode): Future[string] {.async.} = return "returned")
+    let a = newAgent(offline = true, storage = store, tools = [tool])
+    let reply = waitFor a.dispatchToolCall(ToolCall(id: "one", name: tool.name,
+      arguments: "{}"), "", a.journal.newRunId())
+    check reply.state == asCompleted
+    let rec = a.journal.actions[reply.actionId]
+    check rec.effectClass == "teOpaque"
+    check rec.effectRecorded and not rec.effectConfirmed
+    check store.getArtifactRaw(rec.effectReceiptId) == "returned"
