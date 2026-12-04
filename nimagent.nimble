@@ -76,6 +76,7 @@ task test, "Run all unit and integration tests":
     "test_windows_sandbox",
     "test_windows_process",
     "test_windows_worktree_lock",
+    "test_windows_network",
     "test_comparison_publication",
     "test_security",
     "test_errors",
