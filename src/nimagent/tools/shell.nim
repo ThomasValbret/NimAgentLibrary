@@ -158,6 +158,8 @@ proc newShellTool*(root: string, session: Session, policy: ShellPolicy, stop:pro
         "effectVerification":"not_inferred_from_process_result",
         "executor":(if policy.executor == nil: "native_process_group" else: "host"),
         "kernelLockRequested":lock.enabled,
+        "sandboxLimitsApplied":completed.sandboxLimitsApplied,
+        "windowsLpacVerified":completed.windowsLpacVerified,
         "groupTerminationUnconfirmed":completed.groupUnconfirmed,
         "exitCode":completed.exitCode,"stdout":outputField(completed.stdout),"stderr":outputField(completed.stderr),
         "stdoutBytes":completed.stdoutBytes,"stderrBytes":completed.stderrBytes,

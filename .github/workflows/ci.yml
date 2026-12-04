@@ -133,6 +133,7 @@ jobs:
           if [[ "${{ runner.os }}" == "Windows" ]]; then
             nim c --path:src -d:ssl -o:build/compile-platforms/test_candidate -r tests/test_candidate.nim
           fi
+          nim c --path:src -d:ssl -o:build/compile-platforms/test_confinement -r tests/test_confinement.nim
           # L2 durable perms suite is Linux-only when present (not yet on this base).
           if [[ "${{ runner.os }}" == "Linux" && -f tests/test_durable_file_perms.nim ]]; then
             nim c --path:src -d:ssl -o:build/compile-platforms/test_durable_file_perms -r tests/test_durable_file_perms.nim
