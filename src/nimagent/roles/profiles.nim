@@ -183,9 +183,7 @@ proc roleConfigFromYaml*(source: string, modules: openArray[ControlModule] = [])
 proc roleConfig*(role: BuiltinRole, modules: openArray[ControlModule] = []): AgentConfig =
   ## Preset data is embedded at compile time. No ambient file access or
   ## capability grants on selection; pass explicit modules if desired.
-  let source = case role
-    of assistant: staticRead("presets/assistant.yaml")
-    of coder: staticRead("presets/coder.yaml")
-    of researcher: staticRead("presets/researcher.yaml")
-    of documentalist: staticRead("presets/documentalist.yaml")
-  roleConfigFromYaml(source, modules)
+  const presetSources = [staticRead("presets/assistant.yaml"),
+    staticRead("presets/coder.yaml"), staticRead("presets/researcher.yaml"),
+    staticRead("presets/documentalist.yaml")]
+  roleConfigFromYaml(presetSources[ord(role)], modules)
