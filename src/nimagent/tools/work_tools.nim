@@ -596,7 +596,7 @@ proc commandResult(state: WorkToolState, args: JsonNode): JsonNode =
   result["stderr"] = %errPreview
   result["inlineTruncated"] = %(outPreview.len < outcome.stdout.len or errPreview.len < outcome.stderr.len)
 
-proc projectMutation(state: WorkToolState, name: string, args: JsonNode): JsonNode =
+proc projectMutation(state: WorkToolState, name: string, args: JsonNode, prepareOnly = false): JsonNode =
   withWorktreeExclusiveLock(worktreeLockPath(state.mandate)):
     state.verifyActive()
     let access = if name == "workCreate": paCreate elif name == "workMove": paMove else: paDelete
@@ -614,6 +614,17 @@ proc projectMutation(state: WorkToolState, name: string, args: JsonNode): JsonNo
     let proof = %*{"operation":name,"path":path,"destination":target,
       "expectedRevision":(if create: "absent" else: revision),
       "postRevision":(if create: sha256Hex(content) elif move: revision else: "absent")}
+    if prepareOnly:
+      let before = observeProjectEffect(state.mandate.worktreePath, path, state.limits.maxFileBytes, true)
+      if create and before.exists: return failure("destination_occupied", "Destination exists")
+      if not create and (not before.exists or before.isDirectory or before.revision != revision):
+        return failure("stale_revision", "Current revision differs", "stale_revision")
+      if move and observeProjectEffect(state.mandate.worktreePath, target, state.limits.maxFileBytes, true).exists:
+        return failure("destination_occupied", "Destination exists")
+      proof["root"] = %state.mandate.worktreePath
+      proof["repository"] = %state.repositoryIdentity
+      proof["entryIdentity"] = %before.identity
+      return %*{"effectWitness":proof}
     let intent = state.storeArtifact(name, $proof, "prepared")
     state.verifyActive()
     discard state.readablePath(path, access)
@@ -825,12 +836,40 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
     proc mutation(permission: ProjectPermission, name, description: string, props, required: JsonNode): Tool =
       var perms = defaultWritePermissions()
       if permission notin confirmations: perms.excl(tpRequiresConfirmation)
+      proc prepare(a: JsonNode, guardedPatch: bool): EffectPreparation =
+        let plan = state.projectMutation(name, a, prepareOnly=true)
+        if plan.hasKey("effectWitness"): return EffectPreparation(witness:plan["effectWitness"])
+        EffectPreparation(skip:true, output: $plan)
+      proc probe(ctx: ToolInvocationContext, a: JsonNode): EffectProbeResult =
+        try:
+          let w = ctx.preparedWitness
+          if w == nil or w{"root"}.getStr != state.mandate.worktreePath or
+              w{"repository"}.getStr != state.repositoryIdentity or w{"operation"}.getStr != name: return
+          withWorktreeExclusiveLock(worktreeLockPath(state.mandate)):
+            state.verifyActive()
+            let access = if name == "workCreate": paCreate elif name == "workMove": paMove else: paDelete
+            let path = state.readablePath(a["path"].getStr, access)
+            if path != w{"path"}.getStr: return
+            let now = observeProjectEffect(state.mandate.worktreePath, path, state.limits.maxFileBytes, true)
+            var post = false
+            if name == "workCreate":
+              post = now.exists and not now.isDirectory and now.revision == w{"postRevision"}.getStr
+            elif name == "workDelete": post = not now.exists
+            else:
+              let dest = state.readablePath(a["destination"].getStr, paMove)
+              if dest != w{"destination"}.getStr: return
+              let target = observeProjectEffect(state.mandate.worktreePath, dest, state.limits.maxFileBytes, true)
+              post = not now.exists and target.exists and not target.isDirectory and
+                target.revision == w{"postRevision"}.getStr and target.identity == w{"entryIdentity"}.getStr
+            if post: return EffectProbeResult(state:epsPresent, evidence:"Authorized project postcondition: " & name)
+        except CatchableError: discard
       Tool(name:name, owner:"worktools", description:description,
         pathInputs: ToolPathInputs(fields: (if permission == pfMove: @["path", "destination"] else: @["path"]), beforeEffect: true),
         mandatoryConfirmation:permission in confirmations, requiresResolvedActions:true,
         securityLevel:secStandard, permissions:perms,
         schema: %*{"type":"object","additionalProperties":false,"properties":props,"required":required},
-        action:guarded(proc(a:JsonNode):JsonNode = state.projectMutation(name,a), exclusive=true))
+        action:guarded(proc(a:JsonNode):JsonNode = state.projectMutation(name,a), exclusive=true),
+        effectContractId:"project-mutation-v1:" & name, effectPrepare:prepare, effectProbe:probe)
     if pfCreate in permissions:
       result.add(mutation(pfCreate, "workCreate","Create an absent UTF-8 file and necessary parents without overwriting.",
         %*{"path":pathProp,"content":pathProp}, %*["path","content"]))
