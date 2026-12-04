@@ -1,6 +1,7 @@
 import std/[os, strtabs, strutils, tempfiles, unittest]
 import nimagent/tools/[shell, disposable_shell]
 import nimagent/utils/platform
+import nimagent/workspace/fingerprint
 
 suite "disposable shell namespace profile":
   test "host constructs private overlay and rejects out of scope targets":
@@ -63,3 +64,26 @@ suite "disposable shell namespace profile":
         let network = executor(ShellRequest(mode:smArgv,cwd:root,executable:"python3",
           args: @["-I","-c","lines=open('/proc/net/route').read().splitlines()[1:]\nassert all(line.split()[1] != '00000000' for line in lines)"]),env,10_000,8192,0)
         check network.exitCode == 0
+
+    test "requested cgroup profile rejects a regular directory":
+      let root = createTempDir("nimagent-not-cgroup-", "")
+      defer: removeDir(root)
+      expect ValueError: validateCgroupLimits(CgroupLimits(parent:root))
+
+    test "real delegated cgroup admission and cleanup on provisioned host":
+      let parent = getEnv("NIMAGENT_TEST_CGROUP_PARENT")
+      if parent.len == 0:
+        echo "NOT QUALIFIED: configure a delegated cgroup v2 parent"
+        skip()
+      else:
+        let lease = openCgroupLease(CgroupLimits(parent:parent,maxTasks:16))
+        let path = lease.path
+        defer: discard closeCgroupLease(lease)
+        check dirExists(path)
+        # Only trusted local fixtures here; the production adapter adds namespaces.
+        let ran = runSubprocessArgv("/bin/cat",@["/proc/self/cgroup"],
+          sandbox=SubprocessSandboxOptions(cgroupProcsFd:lease.procsFd))
+        check ran.exitCode == 0
+        check path.lastPathPart in ran.output
+        check closeCgroupLease(lease)
+        check not dirExists(path)
