@@ -1,7 +1,8 @@
 # Package
 #
-# Nimble index readiness (T1 + gel 0.5.0): description, license, and tasks are
-# complete for a registry entry. Intended packages.json fields at publication:
+# Nimble index readiness (T1 + gel 0.5.0 / release 0.5.1): description, license,
+# and tasks are complete for a registry entry. Intended packages.json fields at
+# publication:
 #   name: nimagent
 #   url / web: https://github.com/ThomasValbret/NimAgentLibrary
 #   method: git
@@ -11,7 +12,7 @@
 # recorded at `nimble publish` time from the git remote and the publish prompt.
 import std/strutils
 
-version       = "0.5.0"
+version       = "0.5.1"
 author        = "Quentin Valbret"
 description   = "A Nim agent framework and SDK for composing native-capable agents with typed tools and inspectable results."
 license       = "Apache-2.0"

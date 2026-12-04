@@ -46,10 +46,17 @@ Package version `0.4.0`, Reference commit
 `4088a2566703119edcef134e4a6d2a960e9427cd` (merge #72 L6 finalisation),
 annotated tag `v0.4.0`.
 
-### Technical pin recorded for 0.5.0 (does not authorize a registry release)
+### Technical pin recorded for 0.5.0 (historical)
 
-Package version `0.5.0` in `nimagent.nimble`, README / Getting started install
-procedure, ROADMAP and CHANGELOG agree on the Reference commit for 0.5.0
-(merge of the gel PR on `main`; annotated tag `v0.5.0`). Install by cloning
+Package version `0.5.0`, Reference commit
+`305f8032c036f052deece66f1fc169297e51905d` (merge #90 gel 0.5.0),
+annotated tag `v0.5.0`.
+
+### Technical pin recorded for 0.5.1 (does not authorize a registry release)
+
+Package version `0.5.1` in `nimagent.nimble`, README / Getting started install
+procedure, ROADMAP and CHANGELOG agree on the Reference commit for 0.5.1
+(merge of the release PR on `main`; annotated tag `v0.5.1`). Install by cloning
 that SHA and writing `SOURCE_REVISION`; never install from an unpinned `main`.
 Completing this technical pin does not publish a package-registry release.
+Tag `v0.5.0` remains on `305f8032…` and is not moved.

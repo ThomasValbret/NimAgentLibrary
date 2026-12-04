@@ -34,7 +34,7 @@ Final gel after lots F1→F9 from the 3 December 2026 audit consigne
 | 7 | F7 | Documentary ingestion chain | [#98](https://github.com/ThomasValbret/NimAgentLibrary/pull/98) | `1d2e158971b8120a2fd8a66fe218b709071d5c2e` | `docs/qa/documentary_ingestion.md` | **merged** |
 | 8 | F8 | Offline multi-model estimator bench | [#99](https://github.com/ThomasValbret/NimAgentLibrary/pull/99) | `0037aef212936d10aa4741b1d91fbed26a1753ca` | `docs/qa/estimator_multimodel_bench.md` | **merged** |
 | 9 | F9 | Emblematic resume-without-replay proof | [#100](https://github.com/ThomasValbret/NimAgentLibrary/pull/100) | `8cebae413e938e60b5a564fa2623cf41175325ca` | `docs/qa/emblematic_resume_proof.md` | **merged** |
-| 10 | Gel | Full suite + this consolidation receipt | [#101](https://github.com/ThomasValbret/NimAgentLibrary/pull/101) | _(filled after merge)_ | `docs/qa/corrections_post_audit_0_5_0.md` | **open** |
+| 10 | Gel | Full suite + this consolidation receipt | [#101](https://github.com/ThomasValbret/NimAgentLibrary/pull/101) | `2a5eb12e364c890a7dae3674c1de880fee6d6938` | `docs/qa/corrections_post_audit_0_5_0.md` | **merged** |
 
 **Pre-cycle on tip at audit:** PR [#91](https://github.com/ThomasValbret/NimAgentLibrary/pull/91) (`db77025f9e89ab9a614d318e3d1749315a1e17d7`) — pkgs2 `nimagent.nimble` path fix; post-tag; traced by F1 into CHANGELOG Unreleased.
 
@@ -50,7 +50,7 @@ Final gel after lots F1→F9 from the 3 December 2026 audit consigne
 | F7 | Notice queue | Dedicated JSON artifact on `FileStorageBackend` (not session fact; not second journal) |
 | F8 | Recalibration | **Leave `content-class-v2` unchanged** (primary pair 1.41× inside 1.2×–1.5×) |
 | F9 | Scenario B stop | `deadline_exceeded` (ceiling already covered elsewhere); mid-tool crash via real `_exit(41)` |
-| Gel | Version / tag | **Propose 0.5.1; do not bump or tag** without Quentin |
+| Gel | Version / tag | **Propose 0.5.1; do not bump or tag** without Quentin (ratified 2026-12-04 → release cut) |
 
 ## Measures — F5 (citation short form)
 
