@@ -225,6 +225,22 @@ suite "opt-in project tools and authorized processes":
     check executions == 2 and agent.journal.indeterminateActions.len == 1
     check dispatch("printf","blocked").state == asDenied and executions == 2
 
+  test "shell never accepts a host executor with unconfirmed termination":
+    var executions = 0
+    let policy = ShellPolicy(modes:{smArgv}, requireConfirmation:false,
+      authorize:proc(req:ShellRequest):bool = true,
+      executor:proc(req:ShellRequest, env:StringTableRef, timeout, cap, processes:int):SubprocessRunResult =
+        inc executions
+        SubprocessRunResult(exitCode:0,groupUnconfirmed:true))
+    reg.register(newShellTool(root,session,policy))
+    let agent = newAgent(provider=newOpenAIProvider(apiKey="unused"),session=session,tools=reg,
+      config=AgentConfig(enableTracing:false))
+    let tc = ToolCall(id:"unknown-group",name:"workShell",arguments: $(%*{"mode":"argv","argv":["true"]}))
+    expect ToolOutcomeUnknownError: discard waitFor agent.dispatchToolCall(tc,"test","group1")
+    check executions == 1 and agent.journal.indeterminateActions.len == 1
+    check (waitFor agent.dispatchToolCall(tc,"test","group2")).state == asDenied
+    check executions == 1
+
   test "shell refuses replacement of its bound workspace":
     let work = sandbox / "shell-root"
     createDir(work)
