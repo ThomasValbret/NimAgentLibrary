@@ -128,6 +128,7 @@ jobs:
           done
           # Compile and exercise the native Win32 boundary (live test needs a provisioned host).
           nim c --path:src -d:ssl -o:build/compile-platforms/test_windows_sandbox -r tests/test_windows_sandbox.nim
+          nim c --path:src -d:ssl -o:build/compile-platforms/test_windows_process -r tests/test_windows_process.nim
           # L2 durable perms suite is Linux-only when present (not yet on this base).
           if [[ "${{ runner.os }}" == "Linux" && -f tests/test_durable_file_perms.nim ]]; then
             nim c --path:src -d:ssl -o:build/compile-platforms/test_durable_file_perms -r tests/test_durable_file_perms.nim

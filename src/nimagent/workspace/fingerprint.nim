@@ -13,12 +13,14 @@ import std/[os, strtabs, strutils, monotimes, times, algorithm, sets]
 import ../utils/platform
 when NimAgentPlatformPosix:
   import std/posix
-else:
+elif not NimAgentPlatformWindows:
   import std/[osproc, streams]
 import ../utils/digest
 import ./types
-import ./kernel_lock
-export kernel_lock
+import ./[kernel_lock, subprocess_result]
+export kernel_lock, subprocess_result
+when NimAgentPlatformWindows:
+  import ./windows_process
 import ../utils/process_groups
 import ../runtime/command_output
 export command_output
@@ -35,20 +37,6 @@ type
     kernelLock*: KernelLockPolicy ## Opt-in; fails closed before exec if unavailable.
     cgroupProcsFd*: int ## Host-owned cgroup.procs fd >= 3; zero disables admission.
 
-  SubprocessRunResult* = object
-    exitCode*: int
-    output*: string
-    stdout*: string
-    stderr*: string
-    stdoutBytes*: int64
-    stderrBytes*: int64
-    outputLimitExceeded*: bool
-    cancelled*, groupUnconfirmed*:bool
-    timedOut*: bool
-    launchFailed*: bool
-    launchError*: string
-    durationMs*: int64
-    sandboxLimitsApplied*: bool
 
   WorktreeLockError* = object of CatchableError
 
@@ -611,6 +599,16 @@ proc runSubprocessArgv*(
       durationMs: elapsedMillis(startMono),
       sandboxLimitsApplied: sandbox.enforceSandboxLimits
     )
+  elif NimAgentPlatformWindows:
+    # POSIX-only policies are not silently translated into weaker Windows
+    # claims. Handle allowlisting and job containment are always active.
+    if sandbox.enforceSandboxLimits or sandbox.umaskOctal != 0 or
+        sandbox.disableCoreDump or sandbox.maxOpenFiles != 0 or sandbox.noNewPrivs:
+      return SubprocessRunResult(exitCode: -1,launchFailed:true,
+        launchError:"POSIX sandbox limits unavailable on Windows",durationMs:elapsedMillis(startMono))
+    return runWindowsProcess(executable,@args,workingDir,stdinData,env,usePath,
+      effectiveTimeout.int,separateOutput,maxOutputBytes,sandbox.maxProcesses,
+      stopRequested,onOutput)
   else:
     if separateOutput or maxOutputBytes > 0 or stopRequested != nil or onOutput != nil:
       return SubprocessRunResult(exitCode: -1, launchFailed: true,
@@ -676,7 +674,10 @@ proc runGit*(
   for a in gitArgs:
     fullArgs.add(a)
   var env = newStringTable(modeCaseSensitive)
-  for k in ["PATH", "HOME", "USER", "LANG", "LC_ALL"]:
+  var inherited = @["PATH", "HOME", "USER", "LANG", "LC_ALL"]
+  when NimAgentPlatformWindows:
+    inherited.add(@["SystemRoot","WINDIR","TEMP","TMP"])
+  for k in inherited:
     let v = getEnv(k)
     if v.len > 0:
       env[k] = v
