@@ -28,6 +28,8 @@ import std/[tables, json, strutils, os]
 export tables
 import ../messages
 import ../utils/usage_json
+import ../utils/digest
+import ../utils/provider_send_registry
 import ../storage/backend
 import ./errors
 
@@ -66,6 +68,9 @@ type
     jekSessionOpened
     jekSessionClosing
     jekSessionClosed
+    jekToolEffectRecorded
+    jekToolEffectConfirmed
+    jekToolEffectProbed
 
   ActionState* = enum
     asRequested             ## Tool requested by LLM or policy, execution not started yet
@@ -83,6 +88,11 @@ type
     toolCallId*: string
     toolName*: string
     arguments*: string
+    intentSeq*: int64
+    traceId*, idempotencyKey*: string
+    effectContractId*, effectArguments*: string
+    effectRecorded*, effectConfirmed*: bool
+    effectReceiptId*, effectEvidence*: string
     state*: ActionState
     artifactId*: string
     startedAtMs*: int64
@@ -195,6 +205,7 @@ type
     sinks*: seq[JournalSink]
     listeners*: seq[JournalListener]
     exchangeCapture*: ExchangeCaptureStore ## Optional; nil unless operator attaches one
+    invocationTraces: Table[string, string]
     nextRunNum: int
     nextActionNum: int
     nextEventNum: int
@@ -503,10 +514,33 @@ proc applyEventToActionTable*(j: ExecutionJournal, ev: JournalEvent) =
     ))
     rec.state = asStartedIndeterminate
     rec.startedAtMs = ev.timestampMs
+    rec.traceId = attrs{"invocationTrace"}.getStr
+    if rec.traceId.len > 0:
+      rec.intentSeq = ev.seqNo
+      j.invocationTraces[ev.runId] = rec.traceId
+      rec.idempotencyKey = sha256Hex($( %[rec.traceId, $rec.intentSeq]))
+    rec.effectContractId = attrs{"effectContractId"}.getStr
+    rec.effectArguments = attrs{"effectArguments"}.getStr
     j.actions[ev.actionId] = rec
+  of jekToolEffectRecorded:
+    if j.actions.hasKey(ev.actionId):
+      var rec = j.actions[ev.actionId]
+      if rec.state == asStartedIndeterminate and rec.effectContractId.len > 0:
+        rec.effectRecorded = true
+        rec.effectReceiptId = ev.artifactId
+        j.actions[ev.actionId] = rec
+  of jekToolEffectConfirmed:
+    if j.actions.hasKey(ev.actionId):
+      var rec = j.actions[ev.actionId]
+      if rec.state == asStartedIndeterminate and rec.effectRecorded and
+          rec.effectContractId.len > 0 and attrs{"proof"}.getStr.strip().len > 0:
+        rec.effectConfirmed = true
+        rec.effectEvidence = attrs{"proof"}.getStr
+        j.actions[ev.actionId] = rec
   of jekToolCompleted:
     if j.actions.hasKey(ev.actionId):
       var rec = j.actions[ev.actionId]
+      if rec.effectContractId.len > 0 and not rec.effectConfirmed: return
       rec.state = asCompleted
       rec.artifactId = ev.artifactId
       rec.endedAtMs = ev.timestampMs
@@ -516,6 +550,7 @@ proc applyEventToActionTable*(j: ExecutionJournal, ev: JournalEvent) =
   of jekToolDenied:
     if j.actions.hasKey(ev.actionId):
       var rec = j.actions[ev.actionId]
+      if rec.effectContractId.len > 0 and rec.state == asStartedIndeterminate: return
       rec.state = asDenied
       rec.endedAtMs = ev.timestampMs
       rec.durationMs = ev.durationMs
@@ -524,6 +559,7 @@ proc applyEventToActionTable*(j: ExecutionJournal, ev: JournalEvent) =
   of jekToolFailed:
     if j.actions.hasKey(ev.actionId):
       var rec = j.actions[ev.actionId]
+      if rec.effectContractId.len > 0 and rec.state == asStartedIndeterminate: return
       rec.state = asFailed
       rec.endedAtMs = ev.timestampMs
       rec.durationMs = ev.durationMs
@@ -532,6 +568,7 @@ proc applyEventToActionTable*(j: ExecutionJournal, ev: JournalEvent) =
   of jekActionReconciled:
     if j.actions.hasKey(ev.actionId):
       var rec = j.actions[ev.actionId]
+      if rec.effectContractId.len > 0 and not rec.effectConfirmed: return
       rec.state = asReconciled
       rec.endedAtMs = ev.timestampMs
       rec.detail = ev.message
@@ -650,6 +687,11 @@ proc sameActionRecord*(a, b: ActionRecord): bool =
   a.toolCallId == b.toolCallId and
   a.toolName == b.toolName and
   a.arguments == b.arguments and
+  a.intentSeq == b.intentSeq and a.traceId == b.traceId and
+  a.idempotencyKey == b.idempotencyKey and a.effectContractId == b.effectContractId and
+  a.effectArguments == b.effectArguments and a.effectRecorded == b.effectRecorded and
+  a.effectConfirmed == b.effectConfirmed and a.effectReceiptId == b.effectReceiptId and
+  a.effectEvidence == b.effectEvidence and
   a.state == b.state and
   a.artifactId == b.artifactId and
   a.startedAtMs == b.startedAtMs and
@@ -727,6 +769,7 @@ proc newExecutionJournal*(
     storage: storage,
     events: @[],
     actions: initOrderedTable[string, ActionRecord](),
+    invocationTraces: initTable[string, string](),
     checkpoints: @[],
     sinks: @[],
     listeners: @[],
@@ -965,6 +1008,13 @@ proc emitEvent*(
     attributes: (if attributes != nil: attributes else: newJObject())
   )
 
+  if kind == jekToolStarted:
+    # An unguessable namespace per run, persisted with each original intent.
+    # Storage assigns the canonical seqNo; replay derives the same key.
+    ev.attributes = ev.attributes.copy()
+    if not j.invocationTraces.hasKey(runId):
+      j.invocationTraces[runId] = newProviderSendId("trace")
+    ev.attributes["invocationTrace"] = %j.invocationTraces[runId]
   if j.storage != nil:
     # Propagates `StorageError` directly when durable backend fails!
     let stored = j.storage.appendRecord(srkJournalEvent, evId, eventToJson(ev), ts)
@@ -984,6 +1034,10 @@ proc markActionReconciled*(
   ## Transitions an indeterminate action to `asReconciled` and records `jekActionReconciled`.
   if j == nil or actionId.len == 0:
     return
+  if j.actions.hasKey(actionId):
+    let rec = j.actions[actionId]
+    if rec.effectContractId.len > 0 and not rec.effectConfirmed:
+      raise newException(ValueError, "Effect requires independent confirmation before reconciliation")
   discard j.emitEvent(
     kind = jekActionReconciled,
     runId = runId,

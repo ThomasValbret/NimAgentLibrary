@@ -1,3 +1,4 @@
+import ../utils/digest
 ## nimagent - Executable Procedures, Task State, Policies & Versioned Checkpoints
 ## ==============================================================================
 ## Provides a model-independent procedural execution contract:
@@ -953,6 +954,11 @@ proc taskStateToCheckpointJson*(
         "toolCallId": act.toolCallId,
         "toolName": act.toolName,
         "arguments": act.arguments,
+        "intentSeq": act.intentSeq, "traceId": act.traceId,
+        "idempotencyKey": act.idempotencyKey, "effectContractId": act.effectContractId,
+        "effectArguments": act.effectArguments, "effectRecorded": act.effectRecorded,
+        "effectConfirmed": act.effectConfirmed, "effectReceiptId": act.effectReceiptId,
+        "effectEvidence": act.effectEvidence,
         "state": $act.state,
         "artifactId": act.artifactId,
         "startedAtMs": act.startedAtMs,
@@ -1228,6 +1234,15 @@ proc validateAndLoadCheckpoint*(
         toolCallId: item{"toolCallId"}.getStr(""),
         toolName: item{"toolName"}.getStr(""),
         arguments: item{"arguments"}.getStr(""),
+        intentSeq: item{"intentSeq"}.getBiggestInt(0),
+        traceId: item{"traceId"}.getStr,
+        idempotencyKey: item{"idempotencyKey"}.getStr,
+        effectContractId: item{"effectContractId"}.getStr,
+        effectArguments: item{"effectArguments"}.getStr,
+        effectRecorded: item{"effectRecorded"}.getBool,
+        effectConfirmed: item{"effectConfirmed"}.getBool,
+        effectReceiptId: item{"effectReceiptId"}.getStr,
+        effectEvidence: item{"effectEvidence"}.getStr,
         state: parseActionStateStrict(item{"state"}.getStr("")),
         artifactId: item{"artifactId"}.getStr(""),
         startedAtMs: (if item.hasKey("startedAtMs"): item["startedAtMs"].getBiggestInt() else: 0'i64),
@@ -1235,6 +1250,12 @@ proc validateAndLoadCheckpoint*(
         durationMs: (if item.hasKey("durationMs"): item["durationMs"].getBiggestInt() else: 0'i64),
         detail: item{"detail"}.getStr("")
       )
+      if actRec.effectContractId.len > 0 and
+          (actRec.traceId.len == 0 or actRec.intentSeq <= 0 or
+           actRec.idempotencyKey != sha256Hex($( %[actRec.traceId, $actRec.intentSeq])) or
+           (actRec.effectConfirmed and (not actRec.effectRecorded or actRec.effectEvidence.strip().len == 0)) or
+           (actRec.state in {asCompleted, asReconciled} and not actRec.effectConfirmed)):
+        raiseCheckpointError(ckInconsistentState, "Invalid durable effect record")
       actionsById[actId] = actRec
       importedActions.add(actRec)
 

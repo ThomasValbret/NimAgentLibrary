@@ -2,6 +2,7 @@
 
 import std/[unittest, asyncdispatch, json, os, strutils]
 import ../src/nimagent
+import ../src/nimagent/runtime/errors
 
 type
   JournalMockProvider = ref object of LLMProvider
@@ -181,3 +182,103 @@ suite "ExecutionJournal, Indeterminate External-Action Recovery & Diagnostic Exp
 
       let diag = recoveredAgent.journal.computeDiagnostics()
       check diag.indeterminateActionCount == 1
+
+suite "Transactional effect contract":
+  test "durable intent identity survives ambiguous exception and probe never replays":
+    let dir = getTempDir() / ("nimagent_effect_" & $getCurrentProcessId())
+    if dirExists(dir): removeDir(dir)
+    defer: removeDir(dir)
+    var observedKey = ""
+    var calls = 0
+    var prove = false
+    let tool = Tool(name: "commitEffect", permissions: {tpWriteOnly, tpNoNetwork},
+      securityLevel: secNone,
+      schema: %*{"type":"object","properties":{}},
+      effectContractId: "test-destination-v1",
+      contextualAction: proc(args: JsonNode, ctx: ToolInvocationContext): Future[string] {.async.} =
+        inc calls
+        observedKey = ctx.idempotencyKey
+        writeFile(dir / "destination", ctx.idempotencyKey)
+        raise newException(IOError, "simulated lost response"),
+      effectProbe: proc(ctx: ToolInvocationContext, args: JsonNode): EffectProbeResult =
+        if prove and fileExists(dir / "destination") and readFile(dir / "destination") == ctx.idempotencyKey:
+          EffectProbeResult(state: epsPresent, evidence: "destination contains original key")
+        else: EffectProbeResult(state: epsUnknown))
+    let store = newFileStorageBackend(dir, "effects")
+    let a = newAgent(offline = true, storage = store, tools = [tool])
+    let call = ToolCall(id: "one", name: tool.name, arguments: "{}")
+    expect ToolOutcomeUnknownError:
+      discard waitFor a.dispatchToolCall(call, "", a.journal.newRunId())
+    let pending = a.journal.indeterminateActions()
+    check pending.len == 1
+    let id = pending[0].actionId
+    check pending[0].idempotencyKey == observedKey
+    check observedKey.len == 64
+    check not pending[0].effectRecorded
+    store.close()
+    let reopened = newFileStorageBackend(dir, "effects")
+    defer: reopened.close()
+    let b = newAgent(offline = true, storage = reopened, tools = [tool])
+    check b.journal.actions[id].idempotencyKey == observedKey
+    check b.probePendingEffect(id).state == epsUnknown
+    check b.journal.indeterminateActions.len == 1
+    expect ValueError: b.journal.markActionReconciled(id, "unsupported")
+    let blocked = waitFor b.dispatchToolCall(call, "", b.journal.newRunId())
+    check blocked.state == asDenied
+    check calls == 1
+    prove = true
+    check b.probePendingEffect(id).state == epsPresent
+    check b.journal.actions[id].effectRecorded and b.journal.actions[id].effectConfirmed
+    check b.journal.indeterminateActions.len == 1
+    b.journal.markActionReconciled(id, "host correlated verified progress")
+    check b.journal.indeterminateActions.len == 0
+    check calls == 1
+
+  test "effect receipt precedes confirmation and normal completion":
+    let dir = getTempDir() / ("nimagent_effect_ok_" & $getCurrentProcessId())
+    if dirExists(dir): removeDir(dir)
+    defer: removeDir(dir)
+    let store = newFileStorageBackend(dir, "effects-ok")
+    defer: store.close()
+    var effectCalls = 0
+    var probeCalls = 0
+    let tool = Tool(name: "writeOnce", permissions: {tpWriteOnly, tpNoNetwork},
+      securityLevel: secNone,
+      schema: %*{"type":"object","properties":{}},
+      effectContractId: "test-write-v1",
+      contextualAction: proc(args: JsonNode, ctx: ToolInvocationContext): Future[string] {.async.} =
+        inc effectCalls
+        writeFile(dir / "destination", ctx.idempotencyKey)
+        return "returned",
+      effectProbe: proc(ctx: ToolInvocationContext, args: JsonNode): EffectProbeResult =
+        inc probeCalls
+        if readFile(dir / "destination") == ctx.idempotencyKey:
+          EffectProbeResult(state: epsPresent, evidence: "matched destination")
+        else: EffectProbeResult(state: epsUnknown))
+    let a = newAgent(offline = true, storage = store, tools = [tool])
+    let reply = waitFor a.dispatchToolCall(ToolCall(id: "one", name: tool.name,
+      arguments: "{}"), "", a.journal.newRunId())
+    check reply.state == asCompleted
+    let rec = a.journal.actions[reply.actionId]
+    check rec.intentSeq > 0 and rec.effectRecorded and rec.effectConfirmed
+    check store.getArtifactRaw(rec.effectReceiptId) == "returned"
+    var phases: seq[JournalEventKind]
+    for ev in a.journal.events:
+      if ev.actionId == rec.actionId and ev.kind in
+          {jekToolStarted, jekToolEffectRecorded, jekToolEffectConfirmed, jekToolCompleted}:
+        phases.add(ev.kind)
+    check phases == @[jekToolStarted, jekToolEffectRecorded, jekToolEffectConfirmed, jekToolCompleted]
+    check effectCalls == 1 and probeCalls == 1
+
+  test "strict opt-in refuses legacy effects before invocation":
+    var calls = 0
+    let tool = Tool(name: "legacyWrite", permissions: {tpWriteOnly, tpNoNetwork},
+      securityLevel: secNone, action: proc(args: JsonNode): Future[string] {.async.} =
+        inc calls
+        return "unexpected")
+    var cfg = defaultConfig()
+    cfg.requireEffectProtocol = true
+    let a = newAgent(offline = true, tools = [tool], config = cfg)
+    let reply = waitFor a.dispatchToolCall(ToolCall(id: "one", name: tool.name,
+      arguments: "{}"), "", a.journal.newRunId())
+    check reply.state == asDenied and calls == 0
