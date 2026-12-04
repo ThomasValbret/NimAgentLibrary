@@ -16,9 +16,13 @@ contextualAction, and a bounded read-only effectProbe. The callback must query
 independent destination evidence, not trust returned text. The tool implementer
 must actually forward/honor the key where a destination supports deduplication.
 This is not distributed two-phase commit or an exactly-once guarantee.
-Fsync durable storage and a matching journal are required. The result receipt
-is persisted before the confirmation event. A raised exception after intent
-remains indeterminate. An absent/unknown probe never authorizes replay.
+A matching journal and storage are required for every effectful dispatch.
+Strict fsync storage enables durable recovery; volatile storage keeps the same
+protocol for the lifetime of the process. A non-fsync persistent store is
+refused for effects rather than mistaken for a recovery-capable store.
+The result receipt is recorded before the confirmation event. A raised exception
+after intent remains indeterminate, including in volatile sessions.
+An absent/unknown probe never authorizes replay.
 
 On ordinary run entry the runtime probes pending protocol effects before model
 inference and blocks until host progress reconciliation. On procedure resume it
@@ -31,11 +35,13 @@ of inventing a native response. No automatic retry of absent effects in this lot
 No remote probes run during construction. Callback authority and deadlines are
 host responsibilities; no model can select or edit a probe or key.
 
-`AgentConfig.requireEffectProtocol = true` refuses legacy non-read-only,
-inferred, shell or dangerous tools lacking the contract. Default false preserves
-existing deployments; legacy tools are not retroactively made idempotent.
-Workspace editing, shell, MCP and frozen external tools need individual adapter
-qualification and migration; old paths retain their existing contracts.
+`AgentConfig.requireVerifiedEffects = true` refuses opaque tools.
+`AgentConfig.requireDurableEffects = true` requires strict fsync storage for
+every effectful invocation. Both default to false, but neither disables the
+journal, receipts, independent probes when available, or no-replay protection.
+Opaque tools return receipts without claiming independent verification.
+Shell, MCP, Git and other mutations still need destination-specific adapters;
+the frozen optional tools remain outside this migration.
 Checkpoint fields are additive. Operational arguments and evidence are private
 full-fidelity records; diagnostic sinks retain their metadata allowlist.
 Tests cover normal order, ambiguous post-effect exception + reopen, refusal,

@@ -126,7 +126,7 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
     for pending in agent.journal.indeterminateActions():
       if pending.effectContractId.len > 0 or pending.effectClass == "teOpaque":
         return denyTool("Reconcile pending transactional effect before another invocation.", ekSecurity)
-  if agent.config.requireEffectProtocol and toolExists and not autoRead and meta.invoke == nil:
+  if agent.config.requireVerifiedEffects and toolExists and not autoRead and meta.invoke == nil:
     let registered = agent.tools.getTool(tc.name)
     if registered.effectClass == teOpaque:
       return denyTool("Effectful tool requires a versioned probe contract.", ekSecurity)
@@ -391,23 +391,21 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
   var prepared: EffectPreparation
   reqAttrs = reqAttrs.copy()
   reqAttrs["effectClass"] = %($classification)
-  if target.contextualAction != nil and agent.journal == nil:
-    return denyTool("Contextual tool requires an execution journal", ekSecurity)
-  # Never silently downgrade a declared probe. Volatile storage can execute
-  # prepared native tools with the same checks, but cannot promise recovery.
-  # Contextual transports and strict mode still require a durable fsync store.
-  if transactional and (agent.journal == nil or agent.storage == nil or
-      agent.journal.storage != agent.storage or
-      (not durable and (agent.storage.isDurable or target.contextualAction != nil or
-        agent.config.requireEffectProtocol))):
-    return denyTool("Effect contract requires its journal and the configured durability", ekSecurity)
-  if transactional: reqAttrs["effectDurability"] = %(if durable: "fsync" else: "volatile")
+  let effectful = classification != teReadOnly
+  # Recording effects is unconditional; persistence is a separate host policy.
+  if effectful:
+    if agent.journal == nil or agent.storage == nil or
+        agent.journal.storage != agent.storage:
+      return denyTool("Effect requires matching execution journal and storage", ekSecurity)
+    if not durable and (agent.config.requireDurableEffects or agent.storage.isDurable):
+      return denyTool("Effect requires strict fsync storage", ekSecurity)
+    reqAttrs["effectDurability"] = %(if durable: "fsync" else: "volatile")
+    reqAttrs["effectArguments"] = %($argsNode)
   if transactional:
     if agent.journal.indeterminateActions.len > 0:
       return denyTool("Reconcile pending effect before another transactional invocation", ekSecurity)
     reqAttrs = reqAttrs.copy()
     reqAttrs["effectContractId"] = %target.effectContractId
-    reqAttrs["effectArguments"] = %($argsNode)
     if target.effectPrepare != nil:
       try:
         prepared = target.effectPrepare(argsNode.copy(), adjustment.guardedPatch)
@@ -467,8 +465,8 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
   except RunCancelledError:
     raise
   except CatchableError as e:
-    if transactional or (durable and classification == teOpaque):
-      raise newException(ToolOutcomeUnknownError, "Effectful action raised after durable intent; reconcile before retry")
+    if effectful:
+      raise newException(ToolOutcomeUnknownError, "Effectful action raised after recorded intent; reconcile before retry")
     let dur = max(0'i64, nowUnixMs() - tStart)
     resultStr = "Error executing tool '" & tc.name & "': " & e.msg
     let diagnosis = assess(asFailed,resultStr)
@@ -517,8 +515,8 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
       if agent.session != nil:
         agent.session.registerArtifact(artId)
 
-  if transactional or (durable and classification == teOpaque):
-    # Persist a receipt before any independent confirmation. The existing
+  if effectful:
+    # Record a receipt before any independent confirmation. The existing
     # large-result artifact can be reused; small results get a private receipt.
     let receiptId = if artId.len > 0: artId else:
       agent.storage.putArtifact(agent.session.sessionId, runId,
