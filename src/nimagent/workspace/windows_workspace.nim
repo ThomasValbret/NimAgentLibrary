@@ -3,6 +3,8 @@
 import std/[os, strutils, sysrand, locks, json]
 import ../utils/platform
 import ./[windows_sandbox, windows_bundle]
+when NimAgentPlatformWindows:
+  import ./windows_snapshot
 import ../runtime/journal
 import ../storage/backend
 export windows_bundle
@@ -187,47 +189,11 @@ when NimAgentPlatformWindows:
   }
   static void na_ws_release(HANDLE h) { if (h) CloseHandle(h); }
 
-  /* Refuse all reparse points, not merely symlinks recognized by Nim. */
-  static int na_ws_entry_type(const char *path) {
-    wchar_t *w=na_ws_wide(path);
-    if (!w) return -1;
-    DWORD a=GetFileAttributesW(w); free(w);
-    if (a==INVALID_FILE_ATTRIBUTES ||
-        (a&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DEVICE))) return -1;
-    return (a&FILE_ATTRIBUTE_DIRECTORY)?2:1;
-  }
-  static int na_ws_read(const char *path,char *buf,int cap) {
-    wchar_t *w=na_ws_wide(path);
-    if (!w) return -1;
-    HANDLE h=CreateFileW(w,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,
-      FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_SEQUENTIAL_SCAN,NULL);
-    free(w);
-    if (h==INVALID_HANDLE_VALUE) return -1;
-    BY_HANDLE_FILE_INFORMATION info;
-    int result=-1;
-    DWORD got=0,total=0;
-    if (GetFileType(h)!=FILE_TYPE_DISK || !GetFileInformationByHandle(h,&info) ||
-        (info.dwFileAttributes&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_DEVICE)) ||
-        info.nNumberOfLinks!=1 || info.nFileSizeHigh || info.nFileSizeLow>(DWORD)cap)
-      goto end;
-    while (total<info.nFileSizeLow) {
-      if (!ReadFile(h,buf+total,info.nFileSizeLow-total,&got,NULL) || !got) goto end;
-      total+=got;
-    }
-    char extra;
-    if (!ReadFile(h,&extra,1,&got,NULL) || got) goto end;
-    result=(int)total;
-  end:
-    CloseHandle(h);
-    return result;
-  }
   """.}
   proc cCreate(path,parent,sid:cstring,created:ptr cint):pointer {.importc:"na_ws_create",nodecl.}
   proc cRemove(path:cstring):cint {.importc:"na_ws_remove",nodecl.}
   proc cRemoveEmpty(path:cstring):cint {.importc:"na_ws_remove_empty",nodecl.}
   proc cRelease(h:pointer) {.importc:"na_ws_release",nodecl.}
-  proc cEntryType(path:cstring):cint {.importc:"na_ws_entry_type",nodecl.}
-  proc cReadSeed(path:cstring,buf:pointer,cap:cint):cint {.importc:"na_ws_read",nodecl.}
 
 proc createWindowsWorkspace*(parent:string,seeds:openArray[WindowsSeedFile],
     maxSeedBytes=16*1024*1024):WindowsWorkspace =
@@ -375,23 +341,19 @@ proc exportWindowsCandidate*(lease:WindowsWorkspace,journal:ExecutionJournal,
     while pending.len>0:
       let parent=pending.pop()
       var count=0
+      checkWindowsSnapshotDir(lease.root/parent)
       for kind,name in walkDir(lease.root/parent,relative=true,checkDir=true):
         inc count
         inc entries
         if entries>4096: raise newException(ValueError,"Windows export entry limit exceeded")
         let rel=if parent.len==0: name else: parent & "/" & name
         validateWindowsSeeds(@[WindowsSeedFile(path:rel)],0)
-        let path=lease.root/rel
-        let actual=cEntryType(path.cstring)
-        if actual==2 and kind==pcDir:
+        if kind==pcDir:
+          checkWindowsSnapshotDir(lease.root/rel)
           pending.add(rel)
-        elif actual==1 and kind==pcFile:
-          let remaining=WindowsBundleMaxBytes-total
-          # Fixed upper bound; read from a single no-follow file handle.
-          var bytes=newString(max(1,remaining))
-          let n=cReadSeed(path.cstring,addr bytes[0],cint(remaining))
-          if n<0: raise newException(IOError,"Windows export refused file: " & rel)
-          bytes.setLen(int(n))
+        elif kind==pcFile:
+          let bytes=readWindowsSnapshotFile(lease.root,rel,
+            min(16*1024*1024,WindowsBundleMaxBytes-total))
           total+=bytes.len
           result.files.add(WindowsSeedFile(path:rel,content:bytes))
         else:

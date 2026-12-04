@@ -11,6 +11,8 @@ import ../runtime/journal
 import ../storage/backend
 import ./[fingerprint, types, cgroup_limits, windows_bundle]
 export windows_bundle
+when NimAgentPlatformWindows:
+  import ./[windows_snapshot, windows_process]
 
 type
   CandidateWorkspace* = ref object
@@ -39,22 +41,39 @@ const
 proc require(ok: bool, reason: string) =
   if not ok: raise newException(ValueError, reason)
 
-proc git(dir: string, args: openArray[string], input = "", index = ""): string =
+proc git(dir: string, args: openArray[string], input = "", index = "",
+    outputLimit = 2 * 1024 * 1024): string =
   var env = newStringTable(modeCaseSensitive)
   env["PATH"] = getEnv("PATH")
   env["LC_ALL"] = "C"
   env["GIT_CONFIG_NOSYSTEM"] = "1"
-  env["GIT_CONFIG_GLOBAL"] = "/dev/null"
+  var hooksPath = "/dev/null"
+  when NimAgentPlatformWindows:
+    # Empty real config and hooks directory, not a POSIX device path.
+    let configDir=createTempDir("nimagent-git-config-","")
+    defer: removeDir(configDir)
+    let emptyConfig=configDir/"config"
+    writeFile(emptyConfig,"")
+    hooksPath=configDir/"hooks"
+    createDir(hooksPath)
+    env["GIT_CONFIG_GLOBAL"]=emptyConfig
+    for key in ["SystemRoot","WINDIR","TEMP","TMP"]:
+      let value=getEnv(key)
+      if value.len>0: env[key]=value
+  else:
+    env["GIT_CONFIG_GLOBAL"] = "/dev/null"
   env["GIT_TERMINAL_PROMPT"] = "0"
   env["GIT_NO_REPLACE_OBJECTS"] = "1"
   env["GIT_ALLOW_PROTOCOL"] = "file"
   if index.len > 0: env["GIT_INDEX_FILE"] = index
-  let run = runSubprocessArgv("git", @["-c", "core.hooksPath=/dev/null",
+  let run = runSubprocessArgv("git", @["-c", "core.hooksPath=" & hooksPath,
+    "-c","core.autocrlf=false","-c","core.safecrlf=false","-c","core.protectNTFS=true",
     "-c", "core.fsync=all", "-c", "user.name=NimAgent", "-c",
     "user.email=candidate@localhost", "-C", dir] & @args, stdinData = input,
-    env = env, separateOutput = true, maxOutputBytes = 2 * 1024 * 1024)
-  if run.exitCode != 0 or run.launchFailed or run.timedOut or run.outputLimitExceeded:
-    raise newException(IOError, "Candidate Git operation failed: " & run.stderr.strip())
+    env = env, separateOutput = true, maxOutputBytes = outputLimit)
+  if run.exitCode != 0 or run.launchFailed or run.timedOut or run.outputLimitExceeded or
+      run.groupUnconfirmed or run.cancelled:
+    raise newException(IOError, "Candidate Git operation failed: " & run.launchError & " " & run.stderr.strip())
   result = run.stdout
 
 proc validOid(id: string): bool =
@@ -66,6 +85,8 @@ proc checkPath(path: string) =
   for part in path.split('/'):
     require(part.len > 0 and part != "." and part.toLowerAscii != ".git",
       "Unsupported path segment")
+  when NimAgentPlatformWindows:
+    validateWindowsSeeds(@[WindowsSeedFile(path:path)],0)
 
 proc repositoryIdentity(repo: string): string =
   let common = git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"]).strip()
@@ -79,6 +100,17 @@ proc describe(repository, baseCommit, workspace: string, modifiableFiles, addabl
   let root = expandFilename(parentDir(absolutePath(workspace))) / lastPathPart(workspace)
   require(not isSubpathOf(root, repo) and not isSubpathOf(repo, root),
     "Candidate and destination must be independent directories")
+  when NimAgentPlatformWindows:
+    let physicalRepo=windowsFinalPath(repo)
+    let physicalParent=windowsFinalPath(root.parentDir)
+    require(not windowsPathWithin(physicalParent,physicalRepo),
+      "Windows candidate parent must be independent of destination")
+    # New root may not exist yet; compare the actual parent plus basename.
+    let physicalRoot=physicalParent / lastPathPart(root)
+    let physicalObjects=physicalParent / (lastPathPart(root) & ".candidate-objects")
+    require(not windowsPathWithin(physicalRepo,physicalRoot) and
+      not windowsPathWithin(physicalRepo,physicalObjects),
+      "Windows destination overlaps candidate or object store")
   if publishRef.len > 0:
     require(publishRef.startsWith(PublicationPrefix), "Publication requires a candidate ref")
     discard git(repo, ["check-ref-format", publishRef])
@@ -93,6 +125,9 @@ proc describe(repository, baseCommit, workspace: string, modifiableFiles, addabl
 
 proc validateIdentity(c: CandidateWorkspace) =
   require(c.repoIdentity == repositoryIdentity(c.repo), "Destination repository identity changed")
+  when NimAgentPlatformWindows:
+    checkWindowsSnapshotDir(c.objects)
+    checkWindowsSnapshotDir(c.root)
   require(readFile(c.objects / "nimagent-candidate-id") == c.identity,
     "Candidate identity or host policy changed")
 
@@ -222,8 +257,14 @@ proc baseTree(c: CandidateWorkspace): Table[string, GitEntry] =
       header[1] == "blob" and validOid(header[2]), "Unsupported Git entry: " & fields[1])
     result[fields[1]] = (header[0], header[2])
     require(result.len <= MaxEntries, "Candidate file count exceeded")
+  when NimAgentPlatformWindows:
+    var names:seq[WindowsSeedFile]
+    for path in result.keys: names.add(WindowsSeedFile(path:path))
+    validateWindowsSeeds(names,0)
 
 proc readBounded(root, rel: string, maxBytes: int): tuple[data, mode: string] =
+  when NimAgentPlatformWindows:
+    return (readWindowsSnapshotFile(root,rel,maxBytes),"100644")
   var file: File
   when NimAgentPlatformPosix:
     # Resolve each component relative to a directory descriptor and refuse links.
@@ -276,6 +317,8 @@ proc snapshot(c: CandidateWorkspace, root: string, projectInto = ""): CandidateS
   require(dirExists(root) and not symlinkExists(root), "Candidate directory unavailable")
   while pending.len > 0:
     let parent = pending.pop()
+    when NimAgentPlatformWindows:
+      checkWindowsSnapshotDir(root/parent)
     var entriesInDirectory = 0
     for kind, path in walkDir(root / parent, relative = true, checkDir = true):
       if parent == "" and path == ".git": continue
@@ -286,6 +329,8 @@ proc snapshot(c: CandidateWorkspace, root: string, projectInto = ""): CandidateS
       require(visited <= MaxEntries, "Candidate entry count exceeded")
       case kind
       of pcDir:
+        when NimAgentPlatformWindows:
+          checkWindowsSnapshotDir(root/rel)
         if projectInto.len > 0:
           let projected = projectInto / rel
           createDir(projected)
@@ -293,7 +338,10 @@ proc snapshot(c: CandidateWorkspace, root: string, projectInto = ""): CandidateS
             fpGroupExec, fpOthersRead, fpOthersExec})
         pending.add(rel)
       of pcFile:
-        let (bytes, mode) = readBounded(root, rel, min(MaxFileBytes, MaxTotalBytes - total))
+        let (bytes, diskMode) = readBounded(root, rel, min(MaxFileBytes, MaxTotalBytes - total))
+        let mode = when NimAgentPlatformWindows:
+            (if rel in original: original[rel].mode else: "100644")
+          else: diskMode
         if rel in original:
           require(mode == original[rel].mode, "Git mode changed: " & rel)
         else:
@@ -314,6 +362,10 @@ proc snapshot(c: CandidateWorkspace, root: string, projectInto = ""): CandidateS
       else:
         require(false, "Symbolic links are outside the candidate profile: " & rel)
     require(parent == "" or entriesInDirectory > 0, "Empty directory outside Git tree: " & parent)
+  when NimAgentPlatformWindows:
+    var names:seq[WindowsSeedFile]
+    for path in actual.keys: names.add(WindowsSeedFile(path:path))
+    validateWindowsSeeds(names,0)
   var paths = initHashSet[string]()
   for path in original.keys: paths.incl(path)
   for path in actual.keys: paths.incl(path)
@@ -360,7 +412,22 @@ proc prepareCandidate*(repository, baseCommit, workspace: string, modifiableFile
   discard c.baseTree()
   discard git(c.root.parentDir, ["clone", "--quiet", "--local", "--no-hardlinks",
     "--no-checkout", "--", c.objects, c.root])
-  discard git(c.root, ["checkout", "--quiet", "--detach", c.base])
+  when NimAgentPlatformWindows:
+    # Materialize exact Git blob bytes instead of checkout filters/eol
+    # transformations. Index/HEAD remain compatible with trusted oracles.
+    discard git(c.root,["update-ref","--no-deref","HEAD",c.base])
+    discard git(c.root,["read-tree",c.base])
+    var total=0
+    for path,entry in c.baseTree():
+      let bytes=git(c.objects,["cat-file","blob",entry.blob], outputLimit=MaxFileBytes+1)
+      require(bytes.len<=MaxFileBytes and bytes.len<=MaxTotalBytes-total,
+        "Candidate base exceeds byte limit")
+      total+=bytes.len
+      let dest=c.root/path
+      createDir(dest.parentDir)
+      writeFile(dest,bytes)
+  else:
+    discard git(c.root, ["checkout", "--quiet", "--detach", c.base])
   require(c.snapshot(c.root).tree == git(c.objects, ["rev-parse", c.base & "^{tree}"]).strip(),
     "Initial candidate differs from its base")
 
@@ -530,7 +597,7 @@ proc candidateWindowsSeeds*(c:CandidateWorkspace):WindowsCandidateBundle =
   var total=0
   for path,entry in c.baseTree():
     validateWindowsSeeds(@[WindowsSeedFile(path:path)],0)
-    let bytes=git(c.objects,["cat-file","blob",entry.blob])
+    let bytes=git(c.objects,["cat-file","blob",entry.blob], outputLimit=MaxFileBytes+1)
     require(bytes.len<=WindowsBundleMaxBytes-total,"Windows seed tree exceeds byte bound")
     total+=bytes.len
     result.files.add(WindowsSeedFile(path:path,content:bytes))
@@ -540,10 +607,10 @@ proc prepareCandidateFromWindowsBundle*(repository,baseCommit,workspace:string,
     modifiableFiles:seq[string],encoded,expectedDigest:string,
     addableFiles:seq[string]= @[],removableFiles:seq[string]= @[],
     publishRef="",requiredChecks:seq[string]= @[]):CandidateWorkspace =
-  ## Host-side import into a NEW independent candidate on a supported POSIX
-  ## executor. The bundle has no authority over the target or mandate.
-  when not NimAgentPlatformPosix:
-    raise newException(ValueError,"Windows bundle publication currently requires a POSIX host")
+  ## Host-side import into a NEW independent candidate on POSIX or Windows.
+  ## The bundle has no authority over the target or mandate.
+  when not (NimAgentPlatformPosix or NimAgentPlatformWindows):
+    raise newException(ValueError,"Windows bundle publication requires a supported native host")
   else:
     let bundle=decodeWindowsBundle(encoded,expectedDigest)
     require(bundle.baseCommit==baseCommit,"Windows bundle base differs from host mandate")

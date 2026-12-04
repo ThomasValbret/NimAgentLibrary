@@ -3,6 +3,10 @@ import nimagent/workspace/candidate
 import nimagent/runtime/journal
 import nimagent/storage/backend
 import nimagent/workspace/fingerprint
+import nimagent/utils/platform
+when NimAgentPlatformWindows:
+  import nimagent/workspace/windows_snapshot
+  import ./fixtures/windows_links
 
 const target = "refs/nimagent/candidates/approved"
 
@@ -14,6 +18,7 @@ proc checked(dir: string, args: openArray[string]): string =
 proc init(dir: string): string =
   createDir(dir)
   discard checked(dir, ["init", "--quiet"])
+  discard checked(dir, ["config","core.autocrlf","false"])
   writeFile(dir/"source", "before")
   writeFile(dir/"remove", "discard")
   writeFile(dir/".gitignore", "*.build\n")
@@ -135,7 +140,7 @@ suite "candidate workspace":
     writeFile(work/".gitignore", "")
     check not c.verifyCandidate(j, "outside", proc(dir:string):bool = true).passed
     writeFile(work/".gitignore", "*.build\n")
-    when defined(posix):
+    when NimAgentPlatformPosix:
       inclFilePermissions(work/"source", {fpUserExec})
       check not c.verifyCandidate(j, "mode", proc(dir:string):bool = true).passed
       exclFilePermissions(work/"source", {fpUserExec})
@@ -167,8 +172,11 @@ suite "candidate workspace":
         writeFile(other.workspace/"source", "after")
       let wait = runSubprocessArgv(getAppFilename(), ["crash", dir, phase], timeoutMs=60_000)
       checkpoint(wait.output)
-      check wait.exitCode == (if phase == "before": 81 else: 82)
+      require wait.exitCode == (if phase == "before": 81 else: 82)
+      require not wait.groupUnconfirmed
       let resumedStorage = newFileStorageBackend(dir/"storage", "trial")
+      when NimAgentPlatformWindows:
+        check resumedStorage.lastRecovery.recoveredStaleLock
       let recovered = recoverJournal("trial", resumedStorage)
       let dirBase = checked(dir/"repo", ["rev-parse", "HEAD"])
       let resumed = reopen(dir, dirBase)
@@ -253,3 +261,56 @@ suite "candidate workspace":
         @["source"],encoded,digest,publishRef=target)
     check readFile(root/"bad-mandate"/".gitignore")=="*.build\n"
     check runGit(repo,["show-ref","--verify",target]).exitCode!=0
+
+  when NimAgentPlatformWindows:
+    test "Windows base executable modes are preserved and additions stay non-executable":
+      discard checked(repo,["update-index","--chmod=+x","source"])
+      discard checked(repo,["-c","user.name=test","-c","user.email=test@example.invalid",
+        "commit","-qm","mode"])
+      let modeBase=checked(repo,["rev-parse","HEAD"])
+      let candidate=prepareCandidate(repo,modeBase,root/"mode",@["source"],@["added"],
+        publishRef=target)
+      writeFile(candidate.workspace/"source","after")
+      writeFile(candidate.workspace/"added","new")
+      let proof=candidate.verifyCandidate(j,"application",oracle)
+      checkpoint(proof.reason)
+      require proof.passed
+      let receipt=candidate.publishCandidate(j,proof)
+      checkpoint(receipt.reason)
+      require receipt.published
+      check checked(repo,["ls-tree",target,"source"]).startsWith("100755 ")
+      check checked(repo,["ls-tree",target,"added"]).startsWith("100644 ")
+
+    test "native Windows snapshot refuses junction and hardlink":
+      let outside=root/"outside"
+      createDir(outside)
+      writeFile(outside/"sentinel","outside")
+      let junction=fixtureWindowsLink("junction",c.workspace/"junction",outside)
+      checkpoint(junction.output)
+      require junction.exitCode==0
+      expect ValueError: checkWindowsSnapshotDir(c.workspace/"junction")
+      expect ValueError:
+        discard readWindowsSnapshotFile(c.workspace,"junction/sentinel",1024)
+      check not c.verifyCandidate(j,"junction",proc(dir:string):bool=true).passed
+      let removed=fixtureWindowsLink("remove-junction",c.workspace/"junction","")
+      require removed.exitCode==0
+      check readFile(outside/"sentinel")=="outside"
+      let hard=fixtureWindowsLink("hardlink",c.workspace/"added",outside/"sentinel")
+      checkpoint(hard.output)
+      require hard.exitCode==0
+      expect ValueError: discard readWindowsSnapshotFile(c.workspace,"added",1024)
+      check not c.verifyCandidate(j,"hardlink",proc(dir:string):bool=true).passed
+      removeFile(c.workspace/"added")
+      check readFile(outside/"sentinel")=="outside"
+
+    test "Windows base blob larger than old Git capture cap is exact":
+      let binary=repeat("a\0\xff\r\n",450000)
+      writeFile(repo/"large",binary)
+      discard checked(repo,["add","large"])
+      discard checked(repo,["-c","user.name=test","-c","user.email=test@example.invalid",
+        "commit","-qm","large"])
+      let largeBase=checked(repo,["rev-parse","HEAD"])
+      let large=prepareCandidate(repo,largeBase,root/"large-candidate",@["source"])
+      check readFile(large.workspace/"large")==binary
+      check readWindowsSnapshotFile(large.workspace,"large",binary.len)==binary
+      expect ValueError: discard readWindowsSnapshotFile(large.workspace,"large",binary.len-1)

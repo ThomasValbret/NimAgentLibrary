@@ -4,6 +4,8 @@ import nimagent/utils/platform
 import nimagent/workspace/fingerprint
 import nimagent/runtime/journal
 import nimagent/storage/backend
+when NimAgentPlatformWindows:
+  import ./fixtures/windows_links
 
 suite "Windows sandbox contract":
   test "argv uses CRT escaping without shell interpretation":
@@ -98,9 +100,7 @@ suite "Windows sandbox contract":
         journal.markActionReconciled("unresolved","fixture verified")
         # Create a junction in the owned tree as a trusted host fixture.
         # The cleanup must remove the junction entry, not traverse its target.
-        let systemRoot=getEnv("SystemRoot")
-        let junction=runSubprocessArgv(systemRoot/"System32"/"cmd.exe",
-          @["/d","/c","mklink","/J",root/"junction",outsideDir])
+        let junction=fixtureWindowsLink("junction",root/"junction",outsideDir)
         checkpoint(junction.output)
         require junction.exitCode==0
         check readFile(root/"junction"/"sentinel")=="original"
