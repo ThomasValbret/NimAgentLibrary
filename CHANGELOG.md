@@ -4,10 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] / Non publié
 
-Post-audit corrections F1→F9 (PRs #92–#100) are on `main` after tag
-`v0.5.0`. Consolidation receipt (suite + proposal **0.5.1**, no bump/tag in
-this lot): `docs/qa/corrections_post_audit_0_5_0.md`. Version decision is
-Quentin’s.
+## [0.5.1] - 2026-12-04
+
+**Reference commit:** *(merge of release PR on `main`; exact SHA and tag
+`v0.5.1` recorded in `docs/qa/release_0.5.1.md` after merge)*  
+**Toolchain:** Nim `2.4.0`
+
+Post-audit corrections on top of annotated tag `v0.5.0`
+(`305f8032c036f052deece66f1fc169297e51905d`). Package bump only; tag
+`v0.5.0` is **not** moved. Consolidation gel receipt:
+`docs/qa/corrections_post_audit_0_5_0.md`. Release receipt:
+`docs/qa/release_0.5.1.md`.
 
 ### Fixed
 
@@ -17,6 +24,34 @@ Quentin’s.
   `--path:src` and `NimblePkgVersion` injection. Landed on `main` after the
   annotated tag; the tagged tree still has the pre-fix layout. Merge
   `db77025f9e89ab9a614d318e3d1749315a1e17d7`.
+- **F2 / PR #93:** empty-excerpt guard in `verifyCorpusCitation`
+  (`excerpt_empty`). Receipt `docs/qa/corpus_citation_excerpt.md`.
+- **F3 / PR #94:** `heartbeatMs = 0` requires explicit `maxTicks > 0` (refuse
+  unbounded zero-delay). Receipt `docs/qa/heartbeat_zero_semantics.md`.
+
+### Added
+
+- **F4 / PR #95:** coder mission recipe with re-run oracle (docs). Receipt
+  `docs/qa/coder_mission_recipe.md`.
+- **F5 / PR #96:** short verified-citation composition
+  (`citation_compose`). Receipt `docs/qa/citation_short_form.md`.
+- **F6 / PR #97:** citable snapshot interface. Receipt
+  `docs/qa/citable_snapshot.md`.
+- **F7 / PR #98:** documentary ingestion chain. Receipt
+  `docs/qa/documentary_ingestion.md`.
+- **F8 / PR #99:** offline multi-model estimator bench (leave
+  `content-class-v2` unchanged). Receipt `docs/qa/estimator_multimodel_bench.md`.
+- **F9 / PR #100:** emblematic resume-without-replay proof. Receipt
+  `docs/qa/emblematic_resume_proof.md`.
+
+### Documentation
+
+- **F1 / PR #92:** release reference chain — fill 0.5.0 SHA; trace #91.
+  Receipt `docs/qa/release_reference_chain.md`.
+- Consolidation gel **PR #101** @ `2a5eb12e364c890a7dae3674c1de880fee6d6938`
+  (`docs/qa/corrections_post_audit_0_5_0.md`); release receipt
+  `docs/qa/release_0.5.1.md`; README / Getting started / ROADMAP /
+  PUBLISH_CHECKLIST pins for 0.5.1.
 
 ## [0.5.0] - 2026-12-03
 

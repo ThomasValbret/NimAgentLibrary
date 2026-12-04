@@ -72,12 +72,26 @@ Delivered at the Reference commit recorded in `CHANGELOG.md` for 0.5.0
 - Audit residues (MCP version, urandom approvals, sha256 control hashes); lease
   TOCTOU close + off-POSIX degradation; English docs; Nimble index prep.
 
+## v0.5.1 — Post-audit corrections
+
+Delivered at the Reference commit recorded in `CHANGELOG.md` for 0.5.1
+(annotated tag `v0.5.1`). Package version `0.5.1`. Receipt
+`docs/qa/release_0.5.1.md`. Consolidation
+`docs/qa/corrections_post_audit_0_5_0.md`. Tag `v0.5.0` unchanged.
+
+- pkgs2 `nimagent.nimble` path fix (#91); release reference chain (F1).
+- Empty-excerpt citation guard (F2); zero-delay heartbeat bound (F3).
+- Coder mission recipe (F4); short verified-citation compose (F5).
+- Citable snapshot (F6); documentary ingestion (F7).
+- Offline multi-model estimator bench, estimator left at v2 (F8).
+- Emblematic resume-without-replay proof (F9).
+
 Still planned:
 
 - Optional managed process runner for local `llama-server` / Ollama lifecycles.
 - CLI project scaffolding (`nimagent init`).
 - Complete OTLP exporter (projection already present).
-- Owner-authorized Nimble registry publish of 0.5.0.
+- Owner-authorized Nimble registry publish of 0.5.1.
 
 This roadmap is refreshed at each release; between releases, the changelog is authoritative.
 
