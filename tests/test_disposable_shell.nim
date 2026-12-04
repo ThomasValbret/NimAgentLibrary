@@ -6,6 +6,30 @@ import nimagent/workspace/[fingerprint, candidate]
 import nimagent/runtime/journal
 import nimagent/storage/backend
 
+when NimAgentPlatformLinux:
+  if paramCount() == 3 and paramStr(1) == "orphan-fixture":
+    let root = paramStr(2)
+    let parent = paramStr(3)
+    let base = runGit(root/"repo",["rev-parse","HEAD"]).output.strip
+    let c = reopenCandidate(root/"repo",base,root/"candidate",@["source"])
+    let store = newFileStorageBackend(root/"storage","recovery")
+    let j = recoverJournal("recovery",store)
+    c.claimCandidateExecution(j)
+    withWorktreeExclusiveLock(c.candidateExecutionLockPath):
+      discard j.emitEvent(jekToolStarted,actionId="interrupted",message="interrupted shell",
+        attributes= %*{"toolName":"workShell"})
+      let limits = CgroupLimits(parent:parent)
+      var record = c.reserveCandidateSandbox(j,limits)
+      let lease = openCgroupLease(limits,record.name)
+      c.bindCandidateSandbox(j,record,lease)
+      let ran = runSubprocessArgv("/bin/sh",
+        @["-c","setsid /bin/sleep 30 </dev/null >/dev/null 2>&1 & sleep 0.1"],
+        sandbox=SubprocessSandboxOptions(cgroupProcsFd:lease.procsFd))
+      doAssert ran.exitCode == 0
+      doAssert "populated 1" in readFile(lease.path/"cgroup.events").splitLines
+      # Real process exit without running lease cleanup or closing the journal.
+      quit(83)
+
 suite "disposable shell namespace profile":
   test "host constructs private overlay and rejects out of scope targets":
     let root = createTempDir("nimagent-disposable-", "")
@@ -149,3 +173,41 @@ suite "disposable shell namespace profile":
         check receipt.published
         check runGit(repo,["show",target & ":source"]).output.strip == "after"
         check readFile(repo/"source") == "original"
+
+    test "orphan cgroup recovery is journal-bound on provisioned host":
+      let parent = getEnv("NIMAGENT_TEST_CGROUP_PARENT")
+      if parent.len == 0:
+        echo "NOT QUALIFIED: configure delegated cgroup parent for recovery"
+        skip()
+      else:
+        let root = createTempDir("nimagent-cgroup-recovery-", "")
+        defer: removeDir(root)
+        let repo = root/"repo"
+        createDir(repo)
+        check runGit(repo,["init","-q"]).exitCode == 0
+        writeFile(repo/"source","base")
+        check runGit(repo,["add","."]).exitCode == 0
+        check runGit(repo,["-c","user.name=T","-c","user.email=t@example.invalid",
+          "commit","-qm","base"]).exitCode == 0
+        let base = runGit(repo,["rev-parse","HEAD"]).output.strip
+        discard prepareCandidate(repo,base,root/"candidate",@["source"])
+        let crashed = runSubprocessArgv(getAppFilename(),@["orphan-fixture",root,parent],
+          timeoutMs=60_000)
+        checkpoint(crashed.output)
+        check crashed.exitCode == 83
+        let reopened = newFileStorageBackend(root/"storage","recovery")
+        defer: reopened.close()
+        let recovered = recoverJournal("recovery",reopened)
+        let resumed = reopenCandidate(repo,base,root/"candidate",@["source"])
+        let record = resumed.pendingCandidateSandbox(recovered)
+        require record.name.len > 0 and record.leafIdentity.len > 0
+        let limits = CgroupLimits(parent:parent)
+        let path = parent/record.name
+        defer: discard recoverCgroupLeaf(limits,record.name,record.parentIdentity,record.leafIdentity)
+        check not recoverCgroupLeaf(limits,record.name,record.parentIdentity,"wrong")
+        check dirExists(path)
+        check resumed.recoverCandidateSandbox(recovered)
+        check not dirExists(path)
+        check resumed.pendingCandidateSandbox(recovered).name.len == 0
+        check recovered.indeterminateActions.len == 1
+        check resumed.recoverCandidateSandbox(recovered)

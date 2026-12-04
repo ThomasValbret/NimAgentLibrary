@@ -51,13 +51,31 @@ when NimAgentPlatformLinux:
         limits.cpuPeriodMicros < 1000 or limits.cpuPeriodMicros > 1_000_000:
       raise newException(ValueError,"Invalid cgroup resource limits")
 
-  proc openCgroupLease*(limits: CgroupLimits): CgroupLease =
+  proc validLeaseName(name: string): bool =
+    name.len == 73 and name.startsWith("nimagent-") and
+      name[9..^1].allCharsInSet({'0'..'9','a'..'f'})
+
+  proc cgroupParentIdentity*(limits: CgroupLimits): string =
+    validateCgroupLimits(limits)
+    if limits.parent.len == 0: raise newException(ValueError,"Missing delegated cgroup parent")
+    let boot = readFile("/proc/sys/kernel/random/boot_id").strip
+    if boot.len == 0: raise newException(IOError,"Cannot identify current boot")
+    boot & "|" & $getFileInfo(limits.parent).id
+
+  proc openCgroupLease*(limits: CgroupLimits, name = ""): CgroupLease =
     validateCgroupLimits(limits)
     if limits.parent.len == 0:
       raise newException(ValueError,"Missing delegated cgroup parent")
     # createTempDir creates an exclusive new directory; the parent must be
     # trusted and not concurrently renamed by an external administrator.
-    let path = createTempDir("nimagent-", "", limits.parent)
+    var path: string
+    if name.len == 0:
+      path = createTempDir("nimagent-", "", limits.parent)
+    else:
+      if not validLeaseName(name): raise newException(ValueError,"Invalid named cgroup lease")
+      path = limits.parent/name
+      if posix.mkdir(path.cstring,Mode(0o700)) != 0:
+        raiseOSError(osLastError(),"Cannot exclusively create named cgroup leaf")
     var fd = -1.cint
     try:
       writeControl(path/"memory.max",$limits.memoryBytes)
@@ -98,9 +116,26 @@ when NimAgentPlatformLinux:
         sleep(5)
     except CatchableError: discard
     false
+  proc recoverCgroupLeaf*(limits: CgroupLimits, name, parentIdentity, leafIdentity: string): bool =
+    ## Only the recorded leaf on the recorded boot and parent is eligible.
+    try:
+      if not validLeaseName(name) or cgroupParentIdentity(limits) != parentIdentity:
+        return false
+      let path = limits.parent/name
+      var st: Stat
+      if lstat(path.cstring,st) != 0:
+        return errno == ENOENT
+      if not S_ISDIR(st.st_mode) or leafIdentity.len == 0 or
+          isCgroup2(path.cstring) != 1 or $getFileInfo(path,followSymlink=false).id != leafIdentity:
+        return false
+      closeCgroupLease(CgroupLease(path:path,procsFd: -1))
+    except CatchableError: false
 else:
   proc validateCgroupLimits*(limits: CgroupLimits) =
     if limits.parent.len > 0: raise newException(ValueError,"Cgroup v2 requires Linux")
-  proc openCgroupLease*(limits: CgroupLimits): CgroupLease =
+  proc cgroupParentIdentity*(limits: CgroupLimits): string =
+    raise newException(ValueError,"Cgroup v2 requires Linux")
+  proc openCgroupLease*(limits: CgroupLimits, name = ""): CgroupLease =
     raise newException(ValueError,"Cgroup v2 requires Linux")
   proc closeCgroupLease*(lease: CgroupLease): bool = false
+  proc recoverCgroupLeaf*(limits: CgroupLimits, name, parentIdentity, leafIdentity: string): bool = false

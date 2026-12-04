@@ -92,7 +92,7 @@ proc disposableArguments*(root: string, req: ShellRequest, env: StringTableRef,
 
 proc newNamespaceExecutor(workspace: string, options: DisposableShellOptions,
     stop: proc(): bool {.closure.}, persistent: bool,
-    guard: proc() {.closure.} = nil): DisposableShellExecutor =
+    owner: CandidateWorkspace = nil, journal: ExecutionJournal = nil): DisposableShellExecutor =
   ## Host selects the workspace and trusted binary, never the model.
   when not NimAgentPlatformLinux:
     raise newException(ValueError, "Disposable shell requires Linux")
@@ -129,23 +129,33 @@ proc newNamespaceExecutor(workspace: string, options: DisposableShellOptions,
           if not dirExists(root/".git") or symlinkExists(root/".git") or
               $getFileInfo(root/".git").id != gitIdentity:
             raise newException(ValueError,"Candidate Git directory identity changed")
-          if guard != nil: guard()
+          if owner != nil: owner.checkCandidateExecution(journal)
         argv = namespaceArguments(root,req,environment,options,persistent)
       except CatchableError as err:
         return SubprocessRunResult(exitCode: -1, launchFailed: true, launchError: err.msg)
       var lease: CgroupLease
+      var reservation: CandidateSandboxLease
       var processLimit = maxProcesses
       if options.cgroup.parent.len > 0:
         var limits = options.cgroup
         if maxProcesses > 0: limits.maxTasks = min(limits.maxTasks,maxProcesses)
+        # A failed durable reservation must propagate, not become a launch
+        # refusal: the append itself may have reached disk before failing.
+        if owner != nil:
+          reservation = owner.reserveCandidateSandbox(journal,limits)
         try:
-          lease = openCgroupLease(limits)
+          lease = openCgroupLease(limits,reservation.name)
         except ToolOutcomeUnknownError: raise
         except CatchableError as err:
+          if reservation.name.len > 0:
+            if not recoverCgroupLeaf(limits,reservation.name,reservation.parentIdentity,""):
+              raise newException(ToolOutcomeUnknownError,"Candidate sandbox reservation requires recovery")
+            owner.finishCandidateSandbox(journal,reservation)
           return SubprocessRunResult(exitCode: -1, launchFailed:true,launchError:err.msg)
         # pids.max counts this entire group, unlike per-UID RLIMIT_NPROC.
         processLimit = 0
       try:
+        if owner != nil: owner.bindCandidateSandbox(journal,reservation,lease)
         result = runSubprocessArgv(launcher, argv, root, env=cleanEnv,
           timeoutMs=timeoutMs, separateOutput=true, maxOutputBytes=outputBytes,
           stopRequested=stop, sandbox=SubprocessSandboxOptions(closeInheritedFds:true,
@@ -153,9 +163,11 @@ proc newNamespaceExecutor(workspace: string, options: DisposableShellOptions,
             maxOpenFiles:256, maxProcesses:processLimit, noNewPrivs:true,
             cgroupProcsFd:(if lease == nil: 0 else: lease.procsFd)))
       finally:
-        if lease != nil and not closeCgroupLease(lease):
-          # A surviving or uninspectable leaf is never a successful teardown.
-          result.groupUnconfirmed = true
+        if lease != nil:
+          if not closeCgroupLease(lease):
+            result.groupUnconfirmed = true
+          elif owner != nil:
+            owner.finishCandidateSandbox(journal,reservation)
       # Forced interruption is not an independent observation of namespace
       # teardown, even if the original process group is gone.
       if result.timedOut or result.cancelled or result.outputLimitExceeded:
@@ -177,10 +189,15 @@ proc newCandidateShellExecutor*(candidate: CandidateWorkspace, journal: Executio
   when not NimAgentPlatformLinux:
     raise newException(ValueError,"Candidate namespace execution requires Linux")
   else:
-    let executor = newNamespaceExecutor(candidate.workspace,options,stop,true,
-      proc() = candidate.checkCandidateExecution(journal))
+    let executor = newNamespaceExecutor(candidate.workspace,options,stop,true,candidate,journal)
     candidate.claimCandidateExecution(journal)
-    executor
+    return proc(req: ShellRequest,environment: StringTableRef,
+        timeoutMs,outputBytes,maxProcesses:int): SubprocessRunResult =
+      withWorktreeExclusiveLock(candidate.candidateExecutionLockPath):
+        candidate.checkCandidateExecution(journal)
+        if candidate.pendingCandidateSandbox(journal).name.len > 0:
+          raise newException(ToolOutcomeUnknownError,"Recover outstanding sandbox lease before executing")
+        return executor(req,environment,timeoutMs,outputBytes,maxProcesses)
 
 proc attachCandidateShell*(agent: Agent, candidate: CandidateWorkspace,
     policy: ShellPolicy, options: DisposableShellOptions) =
