@@ -85,5 +85,12 @@ suite "disposable shell namespace profile":
           sandbox=SubprocessSandboxOptions(cgroupProcsFd:lease.procsFd))
         check ran.exitCode == 0
         check path.lastPathPart in ran.output
+        # A detached process can leave the leader's original process group.
+        # It must still be a member of this leaf and be killed during teardown.
+        let escaped = runSubprocessArgv("/bin/sh",
+          @["-c","setsid /bin/sleep 30 </dev/null >/dev/null 2>&1 & sleep 0.1"],
+          sandbox=SubprocessSandboxOptions(cgroupProcsFd:lease.procsFd))
+        check escaped.exitCode == 0
+        check "populated 1" in readFile(path/"cgroup.events").splitLines
         check closeCgroupLease(lease)
         check not dirExists(path)

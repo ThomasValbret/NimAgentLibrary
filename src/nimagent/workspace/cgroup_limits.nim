@@ -2,6 +2,7 @@
 ## The host owns the delegated parent; never operate on its members or siblings.
 import std/[os, strutils]
 import ../utils/platform
+import ../runtime/errors
 
 type
   CgroupLimits* = object
@@ -76,7 +77,7 @@ when NimAgentPlatformLinux:
     except CatchableError:
       if fd >= 0: discard posix.close(fd)
       if posix.rmdir(path.cstring) != 0:
-        raise newException(IOError,"Cgroup setup failed and empty leaf cleanup was not confirmed")
+        raise newException(ToolOutcomeUnknownError,"Cgroup setup failed and empty leaf cleanup was not confirmed: " & path)
       raise
 
   proc closeCgroupLease*(lease: CgroupLease): bool =

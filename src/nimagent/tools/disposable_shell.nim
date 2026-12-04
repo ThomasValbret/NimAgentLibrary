@@ -1,11 +1,12 @@
 ## Optional disposable Linux namespace executor for the existing ShellPolicy.
 ## Requires a trusted, non-setuid bubblewrap supporting --tmp-overlay.
-## No automatic publishing, no unrestricted fallback, no cgroup resource claim.
+## No automatic publishing or unrestricted fallback. Optional delegated cgroup limits.
 import std/[os, strtabs, strutils]
 import ./shell
 import ../workspace/[fingerprint, types, cgroup_limits]
 export cgroup_limits
 import ../utils/platform
+import ../runtime/errors
 
 type
   DisposableShellOptions* = object
@@ -119,6 +120,7 @@ proc newDisposableShellExecutor*(workspace: string,
         if maxProcesses > 0: limits.maxTasks = min(limits.maxTasks,maxProcesses)
         try:
           lease = openCgroupLease(limits)
+        except ToolOutcomeUnknownError: raise
         except CatchableError as err:
           return SubprocessRunResult(exitCode: -1, launchFailed:true,launchError:err.msg)
         # pids.max counts this entire group, unlike per-UID RLIMIT_NPROC.
