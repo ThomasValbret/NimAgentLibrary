@@ -152,6 +152,7 @@ when NimAgentPlatformLinux:
 
     /* The next fork creates PID 1; keep the outer supervisor outside the
        child PID namespace but inside the already assigned cgroup. */
+    NA_REQUIRE(signal(SIGCHLD,SIG_DFL) != SIG_ERR,"native namespace: SIGCHLD");
     pid_t init = fork();
     NA_REQUIRE(init >= 0,"native namespace: fork init");
     if (init > 0) _exit(na_wait_payload(init));

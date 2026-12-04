@@ -83,6 +83,12 @@ def commands(paths):
 
     for name in sorted(units):
         yield nim("tests/test_" + name + ".nim", name, ["-d:ssl"])
+    # The helper is an independent executable, not just an imported library.
+    if "workspace" in domains or any(p.name == "test_disposable_shell.nim" for p in paths):
+        yield nim("src/nimagent/workspace/native_namespace.nim", "native-namespace",
+                  ["-d:release"], run=False)
+        yield nim("src/nimagent/workspace/namespace_lock.nim", "namespace-lock",
+                  ["-d:release"], run=False)
     # This consumer installs the package outside the checkout.
     yield ["nimble", "sdk_acceptance"]
     # Full CI already executes these independently on main pushes. On PRs,

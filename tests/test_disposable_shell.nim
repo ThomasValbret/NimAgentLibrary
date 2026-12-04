@@ -117,6 +117,52 @@ suite "disposable shell namespace profile":
           script:"cat input; test ! -e /tmp/fixture"),env,10_000,8192,0)
         check second.exitCode == 0 and second.stdout == "original"
 
+    test "native candidate retains files and publishes only through the host on provisioned Linux":
+      let binary = getEnv("NIMAGENT_NATIVE_NAMESPACE")
+      let parent = getEnv("NIMAGENT_TEST_CGROUP_PARENT")
+      if binary.len == 0 or parent.len == 0:
+        echo "NOT QUALIFIED: native candidate requires launcher and delegated cgroup"
+        skip()
+      else:
+        let root = createTempDir("nimagent-native-candidate-", "")
+        defer: removeDir(root)
+        let repo = root/"repo"
+        createDir(repo)
+        check runGit(repo,["init","-q"]).exitCode == 0
+        writeFile(repo/"source","original")
+        check runGit(repo,["add","."]).exitCode == 0
+        check runGit(repo,["-c","user.name=T","-c","user.email=t@example.invalid",
+          "commit","-qm","base"]).exitCode == 0
+        let base = runGit(repo,["rev-parse","HEAD"]).output.strip
+        let target = "refs/nimagent/candidates/native-test"
+        let c = prepareCandidate(repo,base,root/"candidate",@["source"],publishRef=target)
+        let storage = newFileStorageBackend(root/"storage","native")
+        defer: storage.close()
+        let agent = newAgent(offline=true,session=newSession(storage=storage),
+          config=AgentConfig(enableTracing:false,requireDurableEffects:true))
+        let edit = "test ! -e .git/config && printf after > source"
+        agent.attachCandidateShell(c,ShellPolicy(modes:{smScript},requireConfirmation:false,
+          authorize:proc(req:ShellRequest):bool = req.script in [edit,"cat source"]),
+          DisposableShellOptions(nativeLauncher:binary,bubblewrap:"/missing/bwrap",
+            cgroup:CgroupLimits(parent:parent)))
+        for script in [edit,"cat source"]:
+          let dispatched = waitFor agent.dispatchToolCall(ToolCall(id:script,name:"workShell",
+            arguments: $(%*{"mode":"shell","script":script})),"fixture",agent.journal.newRunId())
+          check dispatched.state == asCompleted
+          let receipt = parseJson(dispatched.rawOutput)
+          checkpoint($receipt)
+          check receipt["status"].getStr == "ok"
+          if script == "cat source": check receipt["stdout"].getStr == "after"
+          check c.pendingCandidateSandbox(agent.journal).name.len == 0
+        check readFile(repo/"source") == "original"
+        check runGit(repo,["show-ref","--verify",target]).exitCode != 0
+        let proof = c.verifyCandidate(agent.journal,"bytes",proc(dir:string):bool =
+          readFile(dir/"source") == "after")
+        check proof.passed
+        check c.publishCandidate(agent.journal,proof).published
+        check runGit(repo,["show",target & ":source"]).output.strip == "after"
+        check readFile(repo/"source") == "original"
+
     test "composed profile explicitly wraps argv and rejects loader environment forwarding":
       let parent = createTempDir("nimagent-lock-args-", "")
       defer: removeDir(parent)
