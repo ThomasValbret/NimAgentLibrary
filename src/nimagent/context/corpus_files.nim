@@ -103,11 +103,13 @@ proc resolveAuthorizedCorpusRoot*(corpusDir: string): ControlledCorpusRootResult
     canonicalRoot: canonRoot
   )
 
-proc readAuthorizedCorpusFile*(corpusDir: string, relUri: string): ControlledCorpusReadResult =
+proc readAuthorizedCorpusFile*(corpusDir: string, relUri: string,
+    preserveBytes = false, maxBytes = 0): ControlledCorpusReadResult =
   ## Controlled path resolution and file reader for corpus indexing,
   ## document inspection, and independent
   ## report verification. Validates the authorized root, every intermediate directory
   ## component, and the actual opened regular file descriptor before reading a single byte.
+  if maxBytes < 0: raise newException(ValueError, "maxBytes must be nonnegative")
   let cleanUri = relUri.strip()
   if hasUnsafeCorpusRelPath(cleanUri):
     return ControlledCorpusReadResult(
@@ -303,11 +305,17 @@ proc readAuthorizedCorpusFile*(corpusDir: string, relUri: string): ControlledCor
       )
 
     # Read bytes exclusively from the verified `fileFd`
+    if maxBytes > 0 and stOpen.st_size.int64 > maxBytes.int64:
+      return ControlledCorpusReadResult(code: "corpus_byte_limit", normalizedUri: normUri,
+        reason: "Source exceeds configured byte limit")
     var rawBytes = newStringOfCap(max(0, int(stOpen.st_size)))
     var chunk: array[8192, char]
     while true:
       let nRead = posix.read(fileFd, addr chunk[0], chunk.len)
       if nRead > 0:
+        if maxBytes > 0 and nRead > maxBytes - rawBytes.len:
+          return ControlledCorpusReadResult(code: "corpus_byte_limit", normalizedUri: normUri,
+            reason: "Source exceeds configured byte limit")
         let oldLen = rawBytes.len
         rawBytes.setLen(oldLen + nRead)
         copyMem(addr rawBytes[oldLen], addr chunk[0], nRead)
@@ -329,7 +337,7 @@ proc readAuthorizedCorpusFile*(corpusDir: string, relUri: string): ControlledCor
       reason: "",
       normalizedUri: normUri,
       resolvedPath: canonTarget,
-      content: rawBytes.replace("\r\n", "\n")
+      content: (if preserveBytes: rawBytes else: rawBytes.replace("\r\n", "\n"))
     )
   else:
     var cur = canonRoot
@@ -381,13 +389,29 @@ proc readAuthorizedCorpusFile*(corpusDir: string, relUri: string): ControlledCor
         reason: "Resolved target escapes authorized corpus root: " & normUri,
         normalizedUri: normUri
       )
+    var raw: string
+    if maxBytes == 0:
+      raw = readFile(canonTarget)
+    else:
+      var f: File
+      if not open(f, canonTarget, fmRead):
+        return ControlledCorpusReadResult(code: "corpus_read_io_error", normalizedUri: normUri,
+          reason: "Unable to open authorized corpus file")
+      defer: close(f)
+      var chunk: array[8192, char]
+      while true:
+        let nRead = f.readBuffer(addr chunk[0], chunk.len)
+        if nRead <= 0: break
+        if nRead > maxBytes - raw.len:
+          return ControlledCorpusReadResult(code: "corpus_byte_limit", normalizedUri: normUri,
+            reason: "Source exceeds configured byte limit")
+        let oldLen = raw.len
+        raw.setLen(oldLen + nRead)
+        copyMem(addr raw[oldLen], addr chunk[0], nRead)
     return ControlledCorpusReadResult(
-      ok: true,
-      code: "ok",
-      reason: "",
-      normalizedUri: normUri,
+      ok: true, code: "ok", reason: "", normalizedUri: normUri,
       resolvedPath: canonTarget,
-      content: readFile(canonTarget).replace("\r\n", "\n")
+      content: (if preserveBytes: raw else: raw.replace("\r\n", "\n"))
     )
 
 proc enumerateAuthorizedCorpusFiles*(corpusDir: string): ControlledCorpusEnumResult =
