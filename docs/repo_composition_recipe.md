@@ -194,3 +194,22 @@ Execution proof: [qa/repo_composition.md](qa/repo_composition.md).
 Links: [targeted_context_recipe.md](targeted_context_recipe.md) (generic
 helpers), [qa/language_registry.md](qa/language_registry.md) (C1),
 [context_selection.md](context_selection.md) (passage policy).
+
+## Opt-in live refresh
+
+Use `installDiscovery(..., liveRefresh = true)` or
+`index.enableLiveRefresh(limits)` to run bounded incremental preparation before
+search and passage projections. The workspace role module enables it, including
+architecture contributions before inference. Changes made by tools and external
+processes are discovered via live filesystem metadata and current authority;
+unchanged symbols are reused. A partial scan remains partial. Live re-reading
+and revision checks continue to fail closed. No background watcher, full
+filesystem ingestion or unconditional completeness guarantee.
+
+The passage retriever can explicitly opt into `refreshEmbeddingCalls = N` at
+construction. Nonlexical searches may encode up to N missing current passage
+vectors plus the existing query embedding, under normal provider budgets. Zero
+keeps all passage encoding host-driven. Old revisions cannot rank as new ones;
+complete inventories allow pruning, partial inventories do not establish deletion.
+The documentary corpus retains its separate explicit `syncDocumentaryCorpus`
+contract. This does not automatically revalidate every business conclusion.

@@ -55,6 +55,7 @@ type
     id: string
     last: Option[PreparationReceipt]
     missed, rootListed: bool
+    liveRefreshLimits: Option[PreparationLimits]
 
 proc newDiscoveryIndex*(authority: WorkspaceScopes, root: string,
                         registry = defaultLanguageRegistry(), cache: StorageBackend = nil): DiscoveryIndex =
@@ -79,6 +80,7 @@ proc workspaceIndexes*(primary: DiscoveryIndex): proc(): seq[DiscoveryIndex] {.c
       if root == primary.root: continue
       if root notin cached:
         cached[root] = newDiscoveryIndex(primary.authority, root, primary.registry, primary.cache)
+      cached[root].liveRefreshLimits = primary.liveRefreshLimits
       result.add(cached[root])
 
 proc lastPreparation*(idx: DiscoveryIndex): Option[PreparationReceipt] = idx.last
@@ -366,6 +368,18 @@ proc prepare*(idx: DiscoveryIndex, taskId: string, limits = PreparationLimits(),
   var visited = 0
   idx.prepareIndex(taskId, limits, requiredSymbol, visited)
 
+proc enableLiveRefresh*(idx: DiscoveryIndex, limits = PreparationLimits()) =
+  ## Opt-in: incremental, bounded refresh before every public projection.
+  ## Reuse cached revisions; live read checks remain mandatory. No watcher or
+  ## background thread, no model inference, no additional filesystem authority.
+  if idx == nil: raise newException(ValueError, "Discovery index is required")
+  limits.checkLimits()
+  idx.liveRefreshLimits = some(limits)
+
+proc refreshOnRead(idx: DiscoveryIndex) =
+  if idx.liveRefreshLimits.isSome:
+    discard idx.prepare("live-refresh", idx.liveRefreshLimits.get())
+
 proc withinShare(remaining, rootsLeft: int): int =
   ## Divide a shared positive budget among remaining roots, rounding up without overflow.
   remaining div rootsLeft + ord(remaining mod rootsLeft != 0)
@@ -481,6 +495,7 @@ proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool
 proc search*(idx: DiscoveryIndex, mode: SearchMode, pattern: string,
              maxResults = 20, maxEntries = 6000, maxMillis = 2000, maxVerifyBytes = 4 * 1024 * 1024,
              pathGlob = "", contentLimits = ContentSearchLimits(), matchBasename = false): SearchResult =
+  idx.refreshOnRead()
   idx.scan(mode, pattern, false, maxResults, maxEntries, maxMillis, maxVerifyBytes, pathGlob, contentLimits, matchBasename)
 
 proc searchWorkspace*(indexes: openArray[DiscoveryIndex], mode: SearchMode, pattern: string,
@@ -492,6 +507,16 @@ proc searchWorkspace*(indexes: openArray[DiscoveryIndex], mode: SearchMode, patt
   var boundaries = initHashSet[string]()
   var identities: seq[string]
   for idx in indexes:
+    # The caller's total refresh budget is shared across the selected roots.
+    if idx.liveRefreshLimits.isSome:
+      let own = idx.liveRefreshLimits.get()
+      let n = indexes.len
+      let share = PreparationLimits(maxFiles: min(own.maxFiles, limits.maxFiles div n),
+        maxEntries: min(own.maxEntries, limits.maxEntries div n),
+        maxBytes: min(own.maxBytes, limits.maxBytes div n),
+        maxMillis: min(own.maxMillis, limits.maxMillis div n))
+      if min(share.maxFiles, min(share.maxEntries, min(share.maxBytes, share.maxMillis))) > 0:
+        discard idx.prepare("live-workspace-refresh", share)
     boundaries.incl(idx.root)
     identities.add(idx.id)
     result.coverage.generation += idx.generation
@@ -550,6 +575,7 @@ proc searchWorkspace*(indexes: openArray[DiscoveryIndex], mode: SearchMode, patt
 proc authorizedPassages*(idx: DiscoveryIndex, limit = 2048): SearchResult =
   ## Both rankers see the same bounded inventory. All names and text in this
   ## snapshot are content-derived and must be reauthorized before admission.
+  idx.refreshOnRead()
   result = idx.scan(symbol, "", true, maxResults = limit)
   if result.resultsTruncated: result.state = partial
 

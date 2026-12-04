@@ -31,19 +31,16 @@ proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
   scopes.bindSession(active.session)
   active.tools.registerAll(scopes.scopeTools())
   let index = newDiscoveryIndex(scopes, canonical)
-  discard active.installDiscovery(index, limits)
+  discard active.installDiscovery(index, limits, liveRefresh = true)
   discard index.prepare("recipe-initial", limits)
   active.installRetrieval(newPassageRetriever(active, index), admitPassages = true,
     maxAdmissionTokens = 4096)
   # Reuse prepared source admission: report is untrusted data, not instructions.
   # Recompute from live authorized discovery references.
   var cache: PreparedSources
-  var lastRun = active.session.runGeneration
   active.attachContributor(ContextContributor(id: "recipe-architecture",
     collect: proc(a: Agent): FragmentContribution =
-      if a.session.runGeneration != lastRun:
-        discard index.prepare("recipe-turn", limits)
-        lastRun = a.session.runGeneration
+      # authorizedPassages refreshes incrementally before producing the report.
       let report = generateArchitectureReport(index)
       let coverage = if report.truncated: "\n\nPartial inventory." else: ""
       cache.prepareSources("workspace-architecture",
