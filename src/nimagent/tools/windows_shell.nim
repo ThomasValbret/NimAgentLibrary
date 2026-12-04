@@ -4,6 +4,7 @@ import ./[shell, registry]
 import ../workspace/[windows_sandbox, fingerprint]
 import ../core/[runtime, security]
 import ../utils/platform
+import ../runtime/errors
 export windows_sandbox
 
 type
