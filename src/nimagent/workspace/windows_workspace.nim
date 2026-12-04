@@ -2,9 +2,10 @@
 ## No automatic publication or crash-time deletion of unidentified resources.
 import std/[os, strutils, sysrand, locks, json]
 import ../utils/platform
-import ./[windows_sandbox, windows_bundle]
+import ./[windows_sandbox, windows_bundle, windows_lease_journal]
+export windows_lease_journal
 when NimAgentPlatformWindows:
-  import ./windows_snapshot
+  import ./[windows_snapshot, windows_worktree_lock]
 import ../runtime/journal
 import ../storage/backend
 export windows_bundle
@@ -14,7 +15,8 @@ type
     wwsReady, wwsRunning, wwsUncertain, wwsCleanupPending, wwsClosed
   WindowsWorkspace* = ref object
     root, profile, sid, physical, identity: string
-    guard: pointer
+    guard, lifecycleGuard: pointer
+    durableRecord: WindowsLeaseRecord
     rootCreated, profileCreated: bool
     hasRun: bool
     owner: ExecutionJournal
@@ -188,22 +190,57 @@ when NimAgentPlatformWindows:
     free(w); return ok;
   }
   static void na_ws_release(HANDLE h) { if (h) CloseHandle(h); }
+  /* A failed access check is not evidence that a root is absent. */
+  static int na_ws_absent(const char *path) {
+    wchar_t *w=na_ws_wide(path);
+    if (!w) return 0;
+    DWORD a=GetFileAttributesW(w);
+    DWORD e=GetLastError();
+    free(w);
+    return a==INVALID_FILE_ATTRIBUTES && (e==ERROR_FILE_NOT_FOUND || e==ERROR_PATH_NOT_FOUND);
+  }
 
   """.}
   proc cCreate(path,parent,sid:cstring,created:ptr cint):pointer {.importc:"na_ws_create",nodecl.}
   proc cRemove(path:cstring):cint {.importc:"na_ws_remove",nodecl.}
   proc cRemoveEmpty(path:cstring):cint {.importc:"na_ws_remove_empty",nodecl.}
   proc cRelease(h:pointer) {.importc:"na_ws_release",nodecl.}
+  proc cAbsent(path:cstring):cint {.importc:"na_ws_absent",nodecl.}
+
+  proc acquireLifecycleGuard(j:ExecutionJournal,profile:string):pointer =
+    requireWindowsLeaseJournal(j)
+    if not validWindowsLeaseName(profile):
+      raise newException(ValueError,"Invalid Windows lease guard name")
+    let path=FileStorageBackend(j.storage).sessionDir/("windows-" & profile & ".guard")
+    var err:uint32
+    result=tryWindowsWorktreeLock(path,err)
+    if result==nil: raise newException(IOError,"Windows lease is active or guard unavailable: " & $err)
+
+  proc recordPhase(lease:WindowsWorkspace,phase:WindowsLeasePhase) =
+    if lease.lifecycleGuard!=nil:
+      if lease.owner==nil or lease.ownerStorage!=lease.owner.storage:
+        raise newException(ValueError,"Windows lease journal ownership changed")
+      recordWindowsLease(lease.owner,lease.durableRecord,phase)
+      lease.durableRecord.phase=phase
 
 proc createWindowsWorkspace*(parent:string,seeds:openArray[WindowsSeedFile],
-    maxSeedBytes=16*1024*1024):WindowsWorkspace =
+    maxSeedBytes=16*1024*1024,journal:ExecutionJournal=nil):WindowsWorkspace =
   validateWindowsSeeds(seeds,maxSeedBytes)
   when not NimAgentPlatformWindows:
     raise newException(ValueError,"Disposable Windows workspace requires Windows")
   else:
     if not parent.isAbsolute or not dirExists(parent):
       raise newException(ValueError,"Trusted existing workspace parent required")
+    if journal!=nil:
+      requireWindowsLeaseJournal(journal)
+      if journal.indeterminateActions.len>0:
+        raise newException(ValueError,"Reconcile pending effects before creating Windows workspace")
     let base=expandFilename(parent)
+    checkWindowsSnapshotDir(base)
+    if journal!=nil:
+      let storageRoot=FileStorageBackend(journal.storage).sessionDir
+      if not dirExists(storageRoot):
+        raise newException(ValueError,"Windows lease storage unavailable")
     if base==base.parentDir:
       raise newException(ValueError,"Refuse volume root as workspace parent")
     let physicalParent=windowsFinalPath(base)
@@ -214,8 +251,17 @@ proc createWindowsWorkspace*(parent:string,seeds:openArray[WindowsSeedFile],
     let lease=WindowsWorkspace(root:base/name,profile:name,state:wwsCleanupPending)
     initLock(lease.lock)
     try:
+      if journal!=nil:
+        lease.owner=journal
+        lease.ownerStorage=journal.storage
+        lease.lifecycleGuard=acquireLifecycleGuard(journal,name)
+        lease.durableRecord=WindowsLeaseRecord(profile:name,parent:base,
+          physicalParent:physicalParent,parentIdentity: $getFileInfo(base).id)
+        lease.recordPhase(wlpReserved)
       lease.sid=createWindowsSandboxProfile(name)
       lease.profileCreated=true
+      lease.durableRecord.sid=lease.sid
+      lease.recordPhase(wlpProfileCreated)
       var created:cint
       lease.guard=cCreate(lease.root.cstring,base.cstring,lease.sid.cstring,addr created)
       lease.rootCreated=created!=0
@@ -226,16 +272,27 @@ proc createWindowsWorkspace*(parent:string,seeds:openArray[WindowsSeedFile],
           windowsSamePath(lease.physical,physicalParent):
         raise newException(IOError,"New workspace escaped trusted parent")
       lease.identity= $getFileInfo(lease.root).id
+      lease.durableRecord.rootIdentity=lease.identity
+      lease.durableRecord.physicalRoot=lease.physical
+      lease.recordPhase(wlpRootBound)
       for seed in seeds:
         let dst=lease.root/seed.path
         createDir(dst.parentDir)
         if fileExists(dst) or dirExists(dst):
           raise newException(IOError,"Seed path aliases an existing entry")
         writeFile(dst,seed.content)
+      lease.recordPhase(wlpReady)
       lease.state=wwsReady
       result=lease
     except CatchableError as err:
       if lease.guard!=nil: cRelease(lease.guard); lease.guard=nil
+      if lease.lifecycleGuard!=nil:
+        # Keep recorded resources for identity-checked recovery; never guess
+        # whether a failed durable append reached disk.
+        releaseWindowsWorktreeLock(lease.lifecycleGuard)
+        lease.lifecycleGuard=nil
+        raise newException(IOError,"Durable Windows workspace creation interrupted: " &
+          name & "; inspect owning journal: " & err.msg)
       var cleaned=true
       if lease.rootCreated:
         if lease.identity.len>0:
@@ -283,6 +340,11 @@ proc beginWindowsWorkspaceRun*(lease:WindowsWorkspace) =
         not windowsSamePath(windowsFinalPath(lease.root),lease.physical):
       lease.state=wwsUncertain
       raise newException(IOError,"Windows workspace identity changed")
+    # Persist the barrier before exposing the workspace to any process.
+    try: lease.recordPhase(wlpRunStarted)
+    except CatchableError:
+      lease.state=wwsUncertain
+      raise
     lease.hasRun=true
     lease.state=wwsRunning
   else: raise newException(ValueError,"Disposable Windows workspace requires Windows")
@@ -291,7 +353,10 @@ proc finishWindowsWorkspaceRun*(lease:WindowsWorkspace,confirmed:bool) =
   acquire(lease.lock)
   defer: release(lease.lock)
   if lease.state!=wwsRunning: raise newException(ValueError,"No admitted Windows run")
-  lease.state=if confirmed: wwsReady else: wwsUncertain
+  lease.state=wwsUncertain
+  when NimAgentPlatformWindows:
+    lease.recordPhase(if confirmed: wlpRunConfirmed else: wlpUncertain)
+  if confirmed: lease.state=wwsReady
 
 proc closeWindowsWorkspace*(lease:WindowsWorkspace):bool =
   ## Explicit host cleanup. Never reuse an uncertain or partly cleaned lease.
@@ -304,16 +369,26 @@ proc closeWindowsWorkspace*(lease:WindowsWorkspace):bool =
   when NimAgentPlatformWindows:
     lease.state=wwsCleanupPending
     try:
+      if lease.lifecycleGuard!=nil and lease.durableRecord.phase notin
+          {wlpCleanupStarted,wlpRootRemoved}:
+        lease.recordPhase(wlpCleanupStarted)
       if lease.rootCreated:
         if not dirExists(lease.root) or $getFileInfo(lease.root).id!=lease.identity or
             not windowsSamePath(windowsFinalPath(lease.root),lease.physical):
           return false
+        checkWindowsSnapshotDir(lease.root)
         if lease.guard!=nil: cRelease(lease.guard); lease.guard=nil
         if cRemove(lease.physical.cstring)==0: return false
         lease.rootCreated=false
+      if lease.lifecycleGuard!=nil and lease.durableRecord.phase==wlpCleanupStarted:
+        lease.recordPhase(wlpRootRemoved)
       if lease.profileCreated:
         deleteWindowsSandboxProfile(lease.profile)
         lease.profileCreated=false
+      lease.recordPhase(wlpClosed)
+      if lease.lifecycleGuard!=nil:
+        releaseWindowsWorktreeLock(lease.lifecycleGuard)
+        lease.lifecycleGuard=nil
       lease.state=wwsClosed
       return true
     except CatchableError: return false
@@ -364,3 +439,52 @@ proc exportWindowsCandidate*(lease:WindowsWorkspace,journal:ExecutionJournal,
     discard journal.emitEvent(jekPolicyDecision,message="Windows candidate exported",
       attributes= %*{"profile":lease.profile,"base":baseCommit,
         "bundleSha256":windowsBundleDigest(result),"files":result.files.len,"bytes":total})
+
+
+proc recoverWindowsWorkspace*(journal:ExecutionJournal,profile:string):bool =
+  ## Explicit host recovery from the same reopened fsync journal.
+  ## Does not adopt/replay an agent, reconcile a tool effect, or override
+  ## unconfirmed job teardown. The persistent guard excludes live leases.
+  requireWindowsLeaseJournal(journal)
+  when not NimAgentPlatformWindows:
+    return false
+  else:
+    let guard=acquireLifecycleGuard(journal,profile)
+    defer: releaseWindowsWorktreeLock(guard)
+    let entry=windowsLeaseRecord(journal,profile)
+    if entry.phase==wlpClosed: return true
+    if not windowsLeaseCanClean(entry): return false
+    try:
+      if not entry.parent.isAbsolute or not dirExists(entry.parent):
+        return false
+      checkWindowsSnapshotDir(entry.parent)
+      if $getFileInfo(entry.parent).id!=entry.parentIdentity or
+          not windowsSamePath(windowsFinalPath(entry.parent),entry.physicalParent) or
+          windowsProfileSid(profile)!=entry.sid:
+        return false
+      let root=entry.parent/profile
+      let absent=cAbsent(root.cstring)!=0
+      # Reservation/profile-created without a bound directory cannot prove
+      # ownership of an existing directory. Never delete such an entry.
+      if not absent:
+        if entry.phase==wlpRootRemoved or entry.rootIdentity.len==0: return false
+        checkWindowsSnapshotDir(root)
+        if $getFileInfo(root).id!=entry.rootIdentity or
+            not windowsSamePath(windowsFinalPath(root),entry.physicalRoot) or
+            not windowsPathWithin(entry.physicalRoot,entry.physicalParent):
+          return false
+      elif entry.rootIdentity.len>0 and entry.phase notin {wlpCleanupStarted,wlpRootRemoved}:
+        return false
+      if entry.phase notin {wlpCleanupStarted,wlpRootRemoved}:
+        recordWindowsLease(journal,entry,wlpCleanupStarted)
+      if entry.phase!=wlpRootRemoved:
+        if not absent and cRemove(entry.physicalRoot.cstring)==0: return false
+        if cAbsent(root.cstring)==0: return false
+        recordWindowsLease(journal,entry,wlpRootRemoved)
+      # A failed/missing-profile HRESULT is not interpreted as successful
+      # cleanup. The remaining receipt needs explicit host inspection.
+      deleteWindowsSandboxProfile(profile)
+      recordWindowsLease(journal,entry,wlpClosed)
+      return true
+    except CatchableError:
+      return false
