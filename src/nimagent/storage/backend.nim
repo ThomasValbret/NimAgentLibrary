@@ -20,6 +20,7 @@ import ../utils/platform
 when NimAgentPlatformPosix:
   import std/posix
 elif NimAgentPlatformWindows:
+  import ../workspace/windows_worktree_lock
   proc c_commit(fd: cint): cint {.importc: "_commit", header: "<io.h>".}
 
 const
@@ -120,6 +121,7 @@ type
     lockPath*: string
     lockIdentity*: string
     lockFd*: cint
+    windowsWriterGuard: pointer
     ownsLock*: bool
     writeLock: Lock
     nextSeq*: int64
@@ -780,7 +782,7 @@ proc acquireSingleWriterLock(
   lockPath, lockIdentity, sessionId: string,
   policy: StorageSyncPolicy,
   recoverStaleLock: bool = true
-): tuple[reclaimed: bool, lockFd: cint] =
+): tuple[reclaimed: bool, lockFd: cint, winGuard: pointer] =
   ## Atomically acquires single-writer `writer.lock` across both threads (`gFileBackendLockMutex`
   ## + `gActiveLockIdentities`) and OS processes (POSIX `.writer.guard` `F_SETLKW` serialization +
   ## live `F_SETLK` record lock held open on `lockFd` until `close()`).
@@ -839,7 +841,32 @@ proc acquireSingleWriterLock(
           discard posix.fsync(fd)
         syncDirectory(parentDir(lockPath), policy)
         gActiveLockIdentities.add(lockIdentity)
-        return (reclaimed: reclaimed, lockFd: fd)
+        return (reclaimed: reclaimed, lockFd: fd, winGuard: nil)
+      elif NimAgentPlatformWindows:
+        # Keep a persistent, kernel-locked guard separate from the marker
+        # so the marker can retain its historical clean-close semantics.
+        # A legacy marker with no native guard is NOT safe to reclaim:
+        # the previous implementation held no OS lock.
+        let guardPath=parentDir(lockPath)/".writer.win32.guard"
+        if fileExists(lockPath) and not fileExists(guardPath):
+          raiseStorageError("Legacy Windows writer marker requires explicit offline review: " & lockPath)
+        var winError:uint32
+        let guard=tryWindowsWorktreeLock(guardPath,winError)
+        if guard==nil:
+          raiseStorageError("Single-writer lock contention for session '" & sessionId &
+            "' (Win32 " & $winError & "): " & guardPath)
+        var accepted=false
+        defer:
+          if not accepted: releaseWindowsWorktreeLock(guard)
+        let reclaimed=fileExists(lockPath)
+        if reclaimed and not recoverStaleLock:
+          raiseStorageError("Single-writer lock contention for session '" & sessionId &
+            "': lock file already exists at '" & lockPath & "'")
+        writeFileAtomicSynced(lockPath,"pid=" & $getCurrentProcessId() &
+          "\nsessionId=" & sessionId & "\n",policy)
+        gActiveLockIdentities.add(lockIdentity)
+        accepted=true
+        return (reclaimed:reclaimed,lockFd:cint(-1),winGuard:guard)
       else:
         if fileExists(lockPath):
           raiseStorageError(
@@ -848,11 +875,12 @@ proc acquireSingleWriterLock(
           )
         writeFileAtomicSynced(lockPath, "sessionId=" & sessionId & "\n", policy)
         gActiveLockIdentities.add(lockIdentity)
-        return (reclaimed: false, lockFd: cint(-1))
+        return (reclaimed: false, lockFd: cint(-1), winGuard: nil)
 
 proc releaseSingleWriterLock(
   lockPath, lockIdentity: string,
   lockFd: var cint,
+  winGuard: var pointer,
   ownsLock: var bool
 ) =
   if not ownsLock:
@@ -868,6 +896,16 @@ proc releaseSingleWriterLock(
         if lockFd >= 0:
           discard posix.close(lockFd)
           lockFd = cint(-1)
+      elif NimAgentPlatformWindows:
+        # Remove the marker while still holding the guard. The persistent
+        # guard inode/handle protocol is never unlinked.
+        if winGuard != nil:
+          try:
+            if fileExists(lockPath): removeFile(lockPath)
+          except CatchableError: discard
+          finally:
+            releaseWindowsWorktreeLock(winGuard)
+            winGuard=nil
       else:
         if fileExists(lockPath):
           try: removeFile(lockPath) except CatchableError: discard
@@ -1025,7 +1063,7 @@ proc newFileStorageBackend*(
   except CatchableError as e:
     raiseStorageError("Cannot initialize artifacts directory at '" & artDir & "': " & e.msg)
   let lockPath = physSessDir / "writer.lock"
-  let (reclaimedStale, acquiredFd) = acquireSingleWriterLock(
+  let (reclaimedStale, acquiredFd, acquiredGuard) = acquireSingleWriterLock(
     lockPath = lockPath,
     lockIdentity = lockIdentity,
     sessionId = cleanSession,
@@ -1046,6 +1084,7 @@ proc newFileStorageBackend*(
     lockPath: lockPath,
     lockIdentity: lockIdentity,
     lockFd: acquiredFd,
+    windowsWriterGuard: acquiredGuard,
     ownsLock: true,
     nextSeq: 0,
     nextArtifactNum: 0,
@@ -1066,7 +1105,8 @@ proc newFileStorageBackend*(
         if kind == pcFile and (p.endsWith(".blob") or p.endsWith(".meta.json")):
           tightenDurableFile(p)
   except Exception:
-    releaseSingleWriterLock(result.lockPath, result.lockIdentity, result.lockFd, result.ownsLock)
+    releaseSingleWriterLock(result.lockPath, result.lockIdentity, result.lockFd,
+      result.windowsWriterGuard, result.ownsLock)
     deinitLock(result.writeLock)
     raise
 
@@ -1325,6 +1365,7 @@ method close*(b: FileStorageBackend) =
   acquire(b.writeLock)
   if not b.closed:
     b.closed = true
-    releaseSingleWriterLock(b.lockPath, b.lockIdentity, b.lockFd, b.ownsLock)
+    releaseSingleWriterLock(b.lockPath, b.lockIdentity, b.lockFd,
+      b.windowsWriterGuard, b.ownsLock)
   release(b.writeLock)
   deinitLock(b.writeLock)

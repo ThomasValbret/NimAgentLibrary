@@ -6,6 +6,7 @@ import nimagent/workspace/fingerprint
 import nimagent/utils/platform
 when NimAgentPlatformWindows:
   import nimagent/workspace/windows_snapshot
+  import ./fixtures/windows_links
 
 const target = "refs/nimagent/candidates/approved"
 
@@ -171,8 +172,11 @@ suite "candidate workspace":
         writeFile(other.workspace/"source", "after")
       let wait = runSubprocessArgv(getAppFilename(), ["crash", dir, phase], timeoutMs=60_000)
       checkpoint(wait.output)
-      check wait.exitCode == (if phase == "before": 81 else: 82)
+      require wait.exitCode == (if phase == "before": 81 else: 82)
+      require not wait.groupUnconfirmed
       let resumedStorage = newFileStorageBackend(dir/"storage", "trial")
+      when NimAgentPlatformWindows:
+        check resumedStorage.lastRecovery.recoveredStaleLock
       let recovered = recoverJournal("trial", resumedStorage)
       let dirBase = checked(dir/"repo", ["rev-parse", "HEAD"])
       let resumed = reopen(dir, dirBase)
@@ -281,21 +285,17 @@ suite "candidate workspace":
       let outside=root/"outside"
       createDir(outside)
       writeFile(outside/"sentinel","outside")
-      let systemRoot=getEnv("SystemRoot")
-      let junction=runSubprocessArgv(systemRoot/"System32"/"cmd.exe",
-        @["/d","/c","mklink","/J",c.workspace/"junction",outside])
+      let junction=fixtureWindowsLink("junction",c.workspace/"junction",outside)
       checkpoint(junction.output)
       require junction.exitCode==0
       expect ValueError: checkWindowsSnapshotDir(c.workspace/"junction")
       expect ValueError:
         discard readWindowsSnapshotFile(c.workspace,"junction/sentinel",1024)
       check not c.verifyCandidate(j,"junction",proc(dir:string):bool=true).passed
-      let removed=runSubprocessArgv(systemRoot/"System32"/"cmd.exe",
-        @["/d","/c","rmdir",c.workspace/"junction"])
+      let removed=fixtureWindowsLink("remove-junction",c.workspace/"junction","")
       require removed.exitCode==0
       check readFile(outside/"sentinel")=="outside"
-      let hard=runSubprocessArgv(systemRoot/"System32"/"cmd.exe",
-        @["/d","/c","mklink","/H",c.workspace/"added",outside/"sentinel"])
+      let hard=fixtureWindowsLink("hardlink",c.workspace/"added",outside/"sentinel")
       checkpoint(hard.output)
       require hard.exitCode==0
       expect ValueError: discard readWindowsSnapshotFile(c.workspace,"added",1024)
