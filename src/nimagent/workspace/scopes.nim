@@ -354,7 +354,15 @@ proc scopeTools*(s: WorkspaceScopes): seq[Tool] =
         result = (root, bound.identity, observeProjectEffect(anchor, rel, s.policy.maxBytes, s.policy.hidden))
       else: raise newException(ValueError, "Unsupported host")
     proc prepare(a: JsonNode, guardedPatch: bool): EffectPreparation =
-      let before = observe(a["path"].getStr)
+      # A typed path refusal during read-only preparation is a known
+      # non-invocation, not an authority denial or an indeterminate effect.
+      # Keep the same status as the native filesystem action; untyped
+      # storage/authority/observation failures still fail closed.
+      var before: tuple[root, rootIdentity: string, entry: ProjectEffectObservation]
+      try:
+        before = observe(a["path"].getStr)
+      except ProjectFileError as err:
+        return EffectPreparation(skip:true, output: $(%*{"status":err.code}))
       if op in {makeDir,createFile} and before.entry.exists:
         return EffectPreparation(skip:true, output: """{"status":"destination_occupied"}""")
       if op in {editFile,moveFile,deleteFile}:
@@ -368,7 +376,11 @@ proc scopeTools*(s: WorkspaceScopes): seq[Tool] =
       if op == editFile and computeContentSha256(content) == before.entry.revision:
         return EffectPreparation(skip:true, output: """{"status":"applied"}""")
       if op == moveFile:
-        let dest = observe(a["destination"].getStr)
+        var dest: tuple[root, rootIdentity: string, entry: ProjectEffectObservation]
+        try:
+          dest = observe(a["destination"].getStr)
+        except ProjectFileError as err:
+          return EffectPreparation(skip:true, output: $(%*{"status":err.code}))
         if dest.root != before.root or dest.rootIdentity != before.rootIdentity:
           raise newException(ValueError, "Cross-root move refused")
         if dest.entry.exists:

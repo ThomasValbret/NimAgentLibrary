@@ -204,6 +204,17 @@ suite "Local tool authority and receipts":
     createSymlink(other, first/"alias")
     check call("scopeMakeDir", %*{"path": first/"alias"/"bad"})["status"].getStr == "unsafe_path"
     check not dirExists(other/"bad")
+    check a.journal.indeterminateActions.len == 0
+    var pathRefusalRecorded = false
+    for ev in a.journal.events:
+      if ev.kind == jekToolStarted and ev.attributes{"toolName"}.getStr == "scopeMakeDir" and
+          ev.attributes{"effectSkipped"}.getBool:
+        let record = a.journal.actions[ev.actionId]
+        if record.effectRecorded and record.effectConfirmed and record.effectOutcome == "epsAbsent":
+          let receipt = parseJson(a.storage.getArtifactRaw(record.effectReceiptId))
+          if receipt{"status"}.getStr == "unsafe_path":
+            pathRefusalRecorded = true
+    check pathRefusalRecorded
     let fallback = newWorkspaceScopes(ScopePolicy(mode: processAccess, extensionCeiling: {FileOperation.readFile}))
     fallback.bindSession(a.session)
     writeFile(other/"file", "independent bytes")
