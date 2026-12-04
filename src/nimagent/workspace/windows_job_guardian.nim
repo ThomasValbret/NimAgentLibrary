@@ -42,6 +42,9 @@ when NimAgentPlatformWindows:
         DWORD n=0,len=(DWORD)strlen(proof);
         if (!WriteFile(receipt,proof,len,&n,NULL) || n!=len ||
             !FlushFileBuffers(receipt)) return 75;
+        /* Release the exclusive writer immediately after the durable
+           receipt, rather than relying on eventual process teardown. */
+        if (!CloseHandle(receipt)) return 75;
         return 0;
       }
       Sleep(5);

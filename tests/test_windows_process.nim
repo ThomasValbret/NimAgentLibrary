@@ -4,6 +4,8 @@ import nimagent/workspace/[fingerprint, windows_process, windows_job_guardian]
 import nimagent/utils/platform
 
 when NimAgentPlatformWindows:
+  import nimagent/workspace/windows_snapshot
+
   {.emit:"""
   #include <windows.h>
   static HANDLE na_test_watch_process(unsigned long pid) {
@@ -194,7 +196,10 @@ suite "Generic Windows process contract":
         var observed=""
         while inMilliseconds(getMonoTime()-until)<15000:
           try:
-            if fileExists(proof): observed=readFile(proof)
+            # Use the same no-follow, read-only sharing rule as recovery.
+            # Ordinary readFile can observe bytes before the witness has
+            # closed its write handle, causing a cleanup race on Windows.
+            observed=readWindowsSnapshotFile(root,"proof",64)
           except CatchableError: discard
           if observed=="nimagent-job-empty-v1:" & repeat('c',32): break
           sleep(10)
