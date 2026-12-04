@@ -219,7 +219,8 @@ proc probePendingEffect*(agent: Agent, actionId: string, sessionOwner = ""): Eff
   if tool.effectProbe == nil or tool.effectContractId != rec.effectContractId:
     return EffectProbeResult(state: epsUnknown)
   let args = parseJson(rec.effectArguments)
-  if validateToolArguments(args, tool.schema).len > 0:
+  if tool.schema != nil and tool.schema.kind == JObject and tool.schema.len > 0 and
+      validateToolArguments(args, tool.schema).len > 0:
     return EffectProbeResult(state: epsUnknown)
   if tool.authorizeArgs != nil and tool.authorizeArgs(args).len > 0:
     return EffectProbeResult(state: epsUnknown)

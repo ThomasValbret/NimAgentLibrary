@@ -514,9 +514,9 @@ proc applyEventToActionTable*(j: ExecutionJournal, ev: JournalEvent) =
     ))
     rec.state = asStartedIndeterminate
     rec.startedAtMs = ev.timestampMs
-    rec.intentSeq = ev.seqNo
     rec.traceId = attrs{"invocationTrace"}.getStr
     if rec.traceId.len > 0:
+      rec.intentSeq = ev.seqNo
       j.invocationTraces[ev.runId] = rec.traceId
       rec.idempotencyKey = sha256Hex($( %[rec.traceId, $rec.intentSeq]))
     rec.effectContractId = attrs{"effectContractId"}.getStr

@@ -1,3 +1,4 @@
+import ../utils/digest
 ## nimagent - Executable Procedures, Task State, Policies & Versioned Checkpoints
 ## ==============================================================================
 ## Provides a model-independent procedural execution contract:
@@ -1251,7 +1252,7 @@ proc validateAndLoadCheckpoint*(
       )
       if actRec.effectContractId.len > 0 and
           (actRec.traceId.len == 0 or actRec.intentSeq <= 0 or
-           actRec.idempotencyKey != computeContentSha256($( %[actRec.traceId, $actRec.intentSeq])) or
+           actRec.idempotencyKey != sha256Hex($( %[actRec.traceId, $actRec.intentSeq])) or
            (actRec.effectConfirmed and (not actRec.effectRecorded or actRec.effectEvidence.strip().len == 0)) or
            (actRec.state in {asCompleted, asReconciled} and not actRec.effectConfirmed)):
         raiseCheckpointError(ckInconsistentState, "Invalid durable effect record")
