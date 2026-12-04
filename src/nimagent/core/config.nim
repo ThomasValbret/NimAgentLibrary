@@ -97,7 +97,8 @@ type
     autoSaveMemory*: bool
     autoSavePath*: string = "agent_memory.json"
     parallelToolCalls*: bool        ## Execute multiple toolCalls in a single turn concurrently
-    requireEffectProtocol*: bool    ## Opt in: refuse legacy effectful tools without a probe contract.
+    requireVerifiedEffects*: bool   ## Deny opaque effects; independently probed and read-only tools remain eligible.
+    requireDurableEffects*: bool    ## Require matching strict fsync storage for every effectful invocation.
     ragTopK*: int = 3 ## Number of vector memory chunks retrieved per run
     workspaceRoot*: string          ## Optional custom workspace path ("" = default ./workspace)
     diagnosticJsonlPath*: string    ## Optional path for live JSONL diagnostic trace export

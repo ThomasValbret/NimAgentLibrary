@@ -309,14 +309,14 @@ suite "Transactional effect contract":
     check phases == @[jekToolStarted, jekToolEffectRecorded, jekToolEffectConfirmed, jekToolCompleted]
     check effectCalls == 1 and probeCalls == 1
 
-  test "strict opt-in refuses legacy effects before invocation":
+  test "verified-effects policy refuses opaque effects before invocation":
     var calls = 0
     let tool = Tool(name: "legacyWrite", permissions: {tpWriteOnly, tpNoNetwork},
       securityLevel: secNone, action: proc(args: JsonNode): Future[string] {.async.} =
         inc calls
         return "unexpected")
     var cfg = defaultConfig()
-    cfg.requireEffectProtocol = true
+    cfg.requireVerifiedEffects = true
     let a = newAgent(offline = true, tools = [tool], config = cfg)
     let reply = waitFor a.dispatchToolCall(ToolCall(id: "one", name: tool.name,
       arguments: "{}"), "", a.journal.newRunId())
@@ -372,6 +372,91 @@ suite "Effect coverage":
     check rec.effectClass == "teOpaque"
     check rec.effectRecorded and not rec.effectConfirmed
     check store.getArtifactRaw(rec.effectReceiptId) == "returned"
+
+  test "volatile opaque return has a receipt without confirmation":
+    let tool = Tool(name: "opaque", permissions: {tpWriteOnly, tpNoNetwork},
+      securityLevel: secNone,
+      action: proc(args: JsonNode): Future[string] {.async.} = return "returned")
+    let store = newMemoryStorageBackend()
+    let a = newAgent(offline = true, storage = store, tools = [tool])
+    let reply = waitFor a.dispatchToolCall(ToolCall(id: "one", name: tool.name,
+      arguments: "{}"), "", a.journal.newRunId())
+    require reply.state == asCompleted
+    let rec = a.journal.actions[reply.actionId]
+    check rec.effectClass == "teOpaque"
+    check rec.effectRecorded and not rec.effectConfirmed
+    check store.getArtifactRaw(rec.effectReceiptId) == "returned"
+    check a.journal.indeterminateActions.len == 0
+
+  test "volatile opaque exception remains indeterminate and blocks replay":
+    var calls = 0
+    let tool = Tool(name: "opaque", permissions: {tpWriteOnly, tpNoNetwork},
+      securityLevel: secNone,
+      action: proc(args: JsonNode): Future[string] {.async.} =
+        inc calls
+        raise newException(IOError, "lost acknowledgement"))
+    let a = newAgent(offline = true, tools = [tool])
+    let call = ToolCall(id: "one", name: tool.name, arguments: "{}")
+    expect ToolOutcomeUnknownError:
+      discard waitFor a.dispatchToolCall(call, "", a.journal.newRunId())
+    let pending = a.journal.indeterminateActions()
+    require pending.len == 1
+    check pending[0].effectClass == "teOpaque"
+    check not pending[0].effectRecorded and not pending[0].effectConfirmed
+    check (waitFor a.dispatchToolCall(call, "", a.journal.newRunId())).state == asDenied
+    check calls == 1
+
+  test "verification and durability policies are independent":
+    var calls = 0
+    var probes = 0
+    var observedKey = ""
+    let verified = Tool(name: "verified", permissions: {tpWriteOnly, tpNoNetwork},
+      securityLevel: secNone, effectContractId: "volatile-proof-v1",
+      contextualAction: proc(args: JsonNode, ctx: ToolInvocationContext): Future[string] {.async.} =
+        inc calls
+        observedKey = ctx.idempotencyKey
+        return "returned",
+      effectProbe: proc(ctx: ToolInvocationContext, args: JsonNode): EffectProbeResult =
+        inc probes
+        if observedKey.len > 0 and observedKey == ctx.idempotencyKey:
+          EffectProbeResult(state: epsPresent, evidence: "fixture destination key")
+        else: EffectProbeResult(state: epsUnknown))
+    let opaque = Tool(name: "opaque", permissions: {tpWriteOnly, tpNoNetwork},
+      securityLevel: secNone,
+      action: proc(args: JsonNode): Future[string] {.async.} =
+        inc calls
+        return "opaque returned")
+    let reader = Tool(name: "reader", permissions: {tpReadOnly, tpNoNetwork},
+      securityLevel: secNone,
+      action: proc(args: JsonNode): Future[string] {.async.} = return "read")
+    var cfg = defaultConfig()
+    cfg.requireVerifiedEffects = true
+    let a = newAgent(offline = true, tools = [verified, opaque, reader], config = cfg)
+    template invoke(toolName: string): untyped =
+      waitFor a.dispatchToolCall(ToolCall(id: toolName, name: toolName, arguments: "{}"),
+        "", a.journal.newRunId())
+    check invoke("opaque").state == asDenied
+    let v = invoke("verified")
+    require v.state == asCompleted
+    check a.journal.actions[v.actionId].effectConfirmed
+    check calls == 1 and probes == 1
+    a.config.requireVerifiedEffects = false
+    a.config.requireDurableEffects = true
+    check invoke("verified").state == asDenied
+    check invoke("opaque").state == asDenied
+    check invoke("reader").state == asCompleted
+    check calls == 1 and probes == 1
+    let dir = createTempDir("nimagent-policy-", "")
+    defer: removeDir(dir)
+    let store = newFileStorageBackend(dir, "policy")
+    defer: store.close()
+    let b = newAgent(offline = true, storage = store, tools = [opaque], config = a.config)
+    let d = waitFor b.dispatchToolCall(ToolCall(id: "opaque", name: "opaque", arguments: "{}"),
+      "", b.journal.newRunId())
+    require d.state == asCompleted
+    check b.journal.actions[d.actionId].effectRecorded
+    check not b.journal.actions[d.actionId].effectConfirmed
+    check calls == 2
 
 when NimAgentPlatformPosix:
   suite "Real process crash recovery":
@@ -435,7 +520,8 @@ when NimAgentPlatformLinux:
       defer: store.close()
       let tool = workspaceWriteTool(defaultWorkspaceConfig(root / "files"))
       var cfg = defaultConfig()
-      cfg.requireEffectProtocol = true
+      cfg.requireVerifiedEffects = true
+      cfg.requireDurableEffects = true
       let a = newAgent(offline=true, storage=store, config=cfg, tools=[tool])
       a.approvalHandler = proc(req: ApprovalRequest): Future[ApprovalDecision] {.async.} =
         return ApprovalDecision(sessionId:req.sessionId, runId:req.runId,

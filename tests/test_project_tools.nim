@@ -257,7 +257,8 @@ suite "opt-in project tools and authorized processes":
     defer: store.close()
     let owner = newAgent(offline=true, storage=store)
     owner.tools.registerAll(newProjectTools(root, owner.session, {pfCreate,pfEdit,pfMove,pfDelete}, confirmations={}))
-    owner.config.requireEffectProtocol = true
+    owner.config.requireVerifiedEffects = true
+    owner.config.requireDurableEffects = true
     proc invokeEffect(name: string, args: JsonNode): JsonNode =
       let r = waitFor owner.dispatchToolCall(ToolCall(id:name, name:name, arguments: $args), "", owner.journal.newRunId())
       require r.state == asCompleted
@@ -286,7 +287,8 @@ suite "opt-in project tools and authorized processes":
       confirmations:{}))
     scopes.bindSession(owner.session)
     owner.tools.registerAll(scopes.scopeTools())
-    owner.config.requireEffectProtocol = true
+    owner.config.requireVerifiedEffects = true
+    owner.config.requireDurableEffects = true
     proc invokeEffect(name: string, args: JsonNode) =
       let r = waitFor owner.dispatchToolCall(ToolCall(id:name, name:name, arguments: $args), "", owner.journal.newRunId())
       require r.state == asCompleted
