@@ -108,7 +108,7 @@ suite "Optional common confinement composition":
       moveFile(helper,parent/"old-helper")
       makeHelper(helper)
       let dispatched=waitFor a.dispatchToolCall(ToolCall(id:"replacement",name:"workShell",
-        arguments:$(%*{"mode":"argv","argv":["echo","probe"]})),
+        arguments: $(%*{"mode":"argv","argv":["echo","probe"]})),
         "fixture",a.journal.newRunId())
       let observed=parseJson(dispatched.rawOutput)
       check observed["status"].getStr=="launch_failed"
@@ -130,7 +130,7 @@ suite "Optional common confinement composition":
       moveDir(root,parent/"old-root")
       createDir(root)
       let dispatched=waitFor a.dispatchToolCall(ToolCall(id:"root-replacement",name:"workShell",
-        arguments:$(%*{"mode":"argv","argv":["echo","probe"]})),
+        arguments: $(%*{"mode":"argv","argv":["echo","probe"]})),
         "fixture",a.journal.newRunId())
       check parseJson(dispatched.rawOutput)["status"].getStr=="denied"
       check authorizations==0
@@ -157,7 +157,7 @@ suite "Optional common confinement composition":
         let a=buildAgent("kernel",AgentOptions(offline:true),plan,allowed)
         let script="if (printf bad > '" & outside & "'); then exit 31; fi; printf good > inside"
         let dispatched=waitFor a.dispatchToolCall(ToolCall(id:"kernel-probe",name:"workShell",
-          arguments:$(%*{"mode":"shell","script":script})),
+          arguments: $(%*{"mode":"shell","script":script})),
           "fixture",a.journal.newRunId())
         let observed=parseJson(dispatched.rawOutput)
         checkpoint($observed)
