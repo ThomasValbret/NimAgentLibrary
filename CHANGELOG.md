@@ -6,8 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ## [0.5.1] - 2026-12-04
 
-**Reference commit:** *(merge of release PR on `main`; exact SHA and tag
-`v0.5.1` recorded in `docs/qa/release_0.5.1.md` after merge)*  
+**Reference commit:** `6d840e9838d1bd319f025e2a3ec00f06f9390648` (merge #103 release 0.5.1; annotated tag `v0.5.1`)  
 **Toolchain:** Nim `2.4.0`
 
 Post-audit corrections on top of annotated tag `v0.5.0`

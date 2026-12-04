@@ -56,7 +56,8 @@ annotated tag `v0.5.0`.
 
 Package version `0.5.1` in `nimagent.nimble`, README / Getting started install
 procedure, ROADMAP and CHANGELOG agree on the Reference commit for 0.5.1
-(merge of the release PR on `main`; annotated tag `v0.5.1`). Install by cloning
-that SHA and writing `SOURCE_REVISION`; never install from an unpinned `main`.
-Completing this technical pin does not publish a package-registry release.
-Tag `v0.5.0` remains on `305f8032…` and is not moved.
+(`6d840e9838d1bd319f025e2a3ec00f06f9390648`, merge #103; annotated tag
+`v0.5.1`). Install by cloning that SHA and writing `SOURCE_REVISION`; never
+install from an unpinned `main`. Completing this technical pin does not publish
+a package-registry release. Tag `v0.5.0` remains on `305f8032…` and is not
+moved.
