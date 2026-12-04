@@ -8,7 +8,7 @@ import ../memory/session
 import ../storage/backend
 import ../runtime/errors
 
-export SubprocessRunResult, ProcessStream, ProcessOutputObserver
+export SubprocessRunResult, ProcessStream, ProcessOutputObserver, KernelLockPolicy, kernelLockAbi
 import ../utils/platform
 
 type
@@ -33,18 +33,19 @@ type
     securityLevel*: SecurityLevel = secStandard
     onOutput*: ProcessOutputObserver   ## Native executor, bounded by outputBytes across both streams.
     maxProcesses*: int
+    kernelLock*: KernelLockPolicy ## Native opt-in; no fallback to unrestricted execution.
     environment*: seq[tuple[name, value: string]]
     authorize*: proc(request: ShellRequest): bool {.closure.}
     effect*: ShellEffectContract ## Empty means arbitrary/opaque shell, never verified.
     executor*: proc(request: ShellRequest, environment: StringTableRef,
                     timeoutMs, outputBytes, maxProcesses: int): SubprocessRunResult {.closure.}
 
-proc localProcess(req: ShellRequest, env: StringTableRef, timeout, cap, processes: int, stop:proc():bool {.closure.}, observer: ProcessOutputObserver): SubprocessRunResult =
+proc localProcess(req: ShellRequest, env: StringTableRef, timeout, cap, processes: int, stop:proc():bool {.closure.}, observer: ProcessOutputObserver, lock: KernelLockPolicy): SubprocessRunResult =
   let program = if req.mode == smScript: "/bin/sh" else: req.executable
   let argv = if req.mode == smScript: @["-c", req.script] else: req.args
   runSubprocessArgv(program, argv, req.cwd, env=env, timeoutMs=timeout, separateOutput=true,
     maxOutputBytes=cap,onOutput=observer,stopRequested=stop, sandbox=SubprocessSandboxOptions(closeInheritedFds:true, enforceSandboxLimits:true, umaskOctal:0o077,
-      disableCoreDump:true, maxOpenFiles:256, maxProcesses:processes, noNewPrivs:true))
+      disableCoreDump:true, maxOpenFiles:256, maxProcesses:processes, noNewPrivs:true, kernelLock:lock))
 
 proc outputField(raw: string): JsonNode =
   if validateUtf8(raw) < 0: return %raw
@@ -58,6 +59,8 @@ proc newShellTool*(root: string, session: Session, policy: ShellPolicy, stop:pro
   let verified = policy.effect.id.strip.len > 0
   if verified != (policy.effect.prepare != nil) or verified != (policy.effect.probe != nil):
     raise newException(ValueError,"Shell effect needs an identifier, preparation and independent probe")
+  if policy.kernelLock.enabled and policy.executor != nil:
+    raise newException(ValueError,"Native kernel lock cannot be delegated to an arbitrary executor")
   if policy.onOutput != nil and policy.executor != nil:
     raise newException(ValueError,"Live output requires the native executor")
   when not NimAgentPlatformLinux:
@@ -65,6 +68,13 @@ proc newShellTool*(root: string, session: Session, policy: ShellPolicy, stop:pro
   let boundRoot = expandFilename(root)
   if not dirExists(boundRoot): raise newException(ValueError,"Missing shell workspace")
   let rootIdentity = getFileInfo(boundRoot).id
+  var lock = policy.kernelLock
+  if lock.enabled:
+    lock.readOnlyRoots = normalizedKernelRoots(lock.readOnlyRoots)
+    lock.writableRoots = normalizedKernelRoots(lock.writableRoots)
+    for path in lock.writableRoots:
+      if not isSubpathOf(path,boundRoot) and path != boundRoot:
+        raise newException(ValueError,"Shell kernel lock writable roots must stay inside workspace")
   let env = newStringTable(modeCaseSensitive)
   env["PATH"] = "/usr/bin:/bin"
   for item in policy.environment:
@@ -133,7 +143,7 @@ proc newShellTool*(root: string, session: Session, policy: ShellPolicy, stop:pro
     var completed: SubprocessRunResult
     try:
       if policy.executor == nil:
-        completed = localProcess(req, env, policy.timeoutMs, policy.outputBytes, policy.maxProcesses,stop,policy.onOutput)
+        completed = localProcess(req, env, policy.timeoutMs, policy.outputBytes, policy.maxProcesses,stop,policy.onOutput,lock)
       else:
         completed = policy.executor(req, env, policy.timeoutMs, policy.outputBytes, policy.maxProcesses)
       if completed.groupUnconfirmed: raise newException(ToolOutcomeUnknownError,"Process group termination unconfirmed")
@@ -147,6 +157,7 @@ proc newShellTool*(root: string, session: Session, policy: ShellPolicy, stop:pro
       var record = %*{"operationId":operation,"command":a,"cwd":req.cwd,"status":status,
         "effectVerification":"not_inferred_from_process_result",
         "executor":(if policy.executor == nil: "native_process_group" else: "host"),
+        "kernelLockRequested":lock.enabled,
         "groupTerminationUnconfirmed":completed.groupUnconfirmed,
         "exitCode":completed.exitCode,"stdout":outputField(completed.stdout),"stderr":outputField(completed.stderr),
         "stdoutBytes":completed.stdoutBytes,"stderrBytes":completed.stderrBytes,

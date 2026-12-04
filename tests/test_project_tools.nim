@@ -272,6 +272,33 @@ suite "opt-in project tools and authorized processes":
     check (waitFor agent.dispatchToolCall(tc,"test","group2")).state == asDenied
     check executions == 1
 
+  test "native kernel lock refuses external writes and socket creation or fails closed":
+    let outside = sandbox / "outside-lock"
+    writeFile(outside,"unchanged")
+    let target = root / "inside-lock"
+    var sysRoots = @["/usr"]
+    for path in ["/bin","/lib","/lib64"]:
+      if dirExists(path): sysRoots.add(path)
+    let policy = ShellPolicy(modes:{smScript,smArgv}, requireConfirmation:false,
+      kernelLock:KernelLockPolicy(enabled:true,readOnlyRoots:sysRoots,writableRoots: @[root]),
+      authorize:proc(req:ShellRequest):bool = true)
+    reg.register(newShellTool(root,session,policy))
+    let cmd = "if (printf bad > " & quoteShell(outside) & "); then exit 31; fi; " &
+      "printf good > " & quoteShell(target)
+    let result = call("workShell",%*{"mode":"shell","script":cmd})
+    check result["kernelLockRequested"].getBool
+    if kernelLockAbi() < 3:
+      check result["status"].getStr == "launch_failed"
+      check not fileExists(target)
+    else:
+      check result["status"].getStr == "ok"
+      check fileExists(target)
+      if fileExists(target): check readFile(target) == "good"
+      let network = call("workShell",%*{"mode":"argv","argv":["python3","-I","-c",
+        "import socket, errno\ntry:\n socket.socket()\nexcept OSError as e:\n assert e.errno == errno.EPERM\nelse:\n raise SystemExit(32)"]})
+      check network["status"].getStr == "ok"
+    check readFile(outside) == "unchanged"
+
   test "shell refuses replacement of its bound workspace":
     let work = sandbox / "shell-root"
     createDir(work)
