@@ -1,0 +1,120 @@
+## Optional disposable Linux namespace executor for the existing ShellPolicy.
+## Requires a trusted, non-setuid bubblewrap supporting --tmp-overlay.
+## No automatic publishing, no unrestricted fallback, no cgroup resource claim.
+import std/[os, strtabs, strutils]
+import ./shell
+import ../workspace/[fingerprint, types]
+import ../utils/platform
+
+type
+  DisposableShellOptions* = object
+    bubblewrap*: string = "/usr/bin/bwrap"
+    forwardEnvironment*: seq[string] ## Explicit names from ShellPolicy.environment only.
+    temporaryBytes*: int = 64 * 1024 * 1024 ## /tmp only; not a total memory quota.
+  DisposableShellExecutor* = proc(request: ShellRequest, environment: StringTableRef,
+    timeoutMs, outputBytes, maxProcesses: int): SubprocessRunResult {.closure.}
+
+proc relativeInside(root, path: string): string =
+  if not path.isAbsolute:
+    raise newException(ValueError, "Disposable shell requires an absolute host path")
+  if path == root: return "."
+  let rel = relativePath(path, root)
+  if hasUnsafeRepoRelSegments(rel) or rel.isAbsolute:
+    raise newException(ValueError, "Path outside disposable workspace")
+  rel
+
+proc sandboxPath(root, path: string): string =
+  let rel = relativeInside(root, path)
+  if rel == ".": "/work" else: "/work/" & rel
+
+proc disposableArguments*(root: string, req: ShellRequest, env: StringTableRef,
+                         options: DisposableShellOptions): seq[string] =
+  ## Build only host-controlled mounts and namespace switches. Model input
+  ## becomes target argv after --, never bubblewrap options.
+  if options.temporaryBytes <= 0:
+    raise newException(ValueError, "Invalid temporary filesystem bound")
+  if root == "/" or not root.isAbsolute or not dirExists(root):
+    raise newException(ValueError, "Invalid disposable workspace")
+  result = @["--unshare-user", "--unshare-pid", "--unshare-net",
+    "--unshare-ipc", "--unshare-uts", "--unshare-cgroup",
+    "--disable-userns", "--cap-drop", "ALL", "--die-with-parent",
+    "--new-session", "--clearenv", "--setenv", "PATH", "/usr/bin:/bin",
+    "--setenv", "HOME", "/tmp", "--setenv", "TMPDIR", "/tmp"]
+  # Only the host's trusted toolchain, never the entire host root or home.
+  for path in ["/usr", "/bin", "/lib", "/lib64"]:
+    if dirExists(path): result.add(@["--ro-bind", path, path])
+  for name in options.forwardEnvironment:
+    if name.len == 0 or '=' in name or '\0' in name or name in ["PATH","HOME","TMPDIR"]:
+      raise newException(ValueError, "Invalid forwarded environment name")
+    if env != nil and env.hasKey(name):
+      if '\0' in env[name]: raise newException(ValueError, "NUL in environment")
+      result.add(@["--setenv", name, env[name]])
+  result.add(@["--proc", "/proc", "--dev", "/dev",
+    "--size", $options.temporaryBytes, "--tmpfs", "/tmp",
+    "--overlay-src", root, "--tmp-overlay", "/work",
+    "--chdir", sandboxPath(root, req.cwd), "--"])
+  case req.mode
+  of smScript:
+    result.add(@["/bin/sh", "-c", req.script])
+  of smArgv:
+    let exe = req.executable
+    if exe.len == 0 or '\0' in exe:
+      raise newException(ValueError, "Invalid disposable executable")
+    if exe.isAbsolute:
+      # Workspace programs are addressed through the disposable overlay.
+      let prefix = root & DirSep
+      if exe.startsWith(prefix):
+        result.add(sandboxPath(root, exe))
+      elif exe.startsWith("/usr/bin/") or exe.startsWith("/bin/"):
+        result.add(exe)
+      else:
+        raise newException(ValueError, "Executable outside exposed toolchain")
+    elif '/' in exe:
+      raise newException(ValueError, "Relative executable path must be resolved by shell")
+    else:
+      result.add(exe)
+    result.add(req.args)
+
+proc newDisposableShellExecutor*(workspace: string,
+    options = DisposableShellOptions(),
+    stop: proc(): bool {.closure.} = nil): DisposableShellExecutor =
+  ## Host selects the workspace and trusted binary, never the model.
+  when not NimAgentPlatformLinux:
+    raise newException(ValueError, "Disposable shell requires Linux")
+  else:
+    let root = expandFilename(workspace)
+    if root == "/" or not dirExists(root):
+      raise newException(ValueError, "Invalid disposable workspace")
+    let identity = getFileInfo(root).id
+    if not options.bubblewrap.isAbsolute or not fileExists(options.bubblewrap):
+      raise newException(ValueError, "Trusted bubblewrap executable unavailable")
+    let launcher = expandFilename(options.bubblewrap)
+    let launcherIdentity = getFileInfo(launcher).id
+    let cleanEnv = newStringTable(modeCaseSensitive)
+    cleanEnv["PATH"] = "/usr/bin:/bin"
+    return proc(req: ShellRequest, environment: StringTableRef,
+                timeoutMs, outputBytes, maxProcesses: int): SubprocessRunResult =
+      if not dirExists(root) or expandFilename(root) != root or
+          getFileInfo(root).id != identity or not fileExists(launcher) or
+          getFileInfo(launcher).id != launcherIdentity:
+        return SubprocessRunResult(exitCode: -1, launchFailed: true,
+          launchError: "Disposable workspace or launcher identity changed")
+      if timeoutMs <= 0 or outputBytes <= 0:
+        return SubprocessRunResult(exitCode: -1, launchFailed: true,
+          launchError: "Invalid disposable execution limits")
+      var argv: seq[string]
+      try:
+        if not dirExists(req.cwd) or expandFilename(req.cwd) != req.cwd:
+          raise newException(ValueError, "Disposable working directory changed")
+        argv = disposableArguments(root, req, environment, options)
+      except CatchableError as err:
+        return SubprocessRunResult(exitCode: -1, launchFailed: true, launchError: err.msg)
+      result = runSubprocessArgv(launcher, argv, root, env=cleanEnv,
+        timeoutMs=timeoutMs, separateOutput=true, maxOutputBytes=outputBytes,
+        stopRequested=stop, sandbox=SubprocessSandboxOptions(closeInheritedFds:true,
+          enforceSandboxLimits:true, umaskOctal:0o077, disableCoreDump:true,
+          maxOpenFiles:256, maxProcesses:maxProcesses, noNewPrivs:true))
+      # Forced interruption is not an independent observation of namespace
+      # teardown, even if the original process group is gone.
+      if result.timedOut or result.cancelled or result.outputLimitExceeded:
+        result.groupUnconfirmed = true

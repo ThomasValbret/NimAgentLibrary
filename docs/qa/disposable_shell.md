@@ -1,0 +1,19 @@
+# Disposable shell namespace profile (candidate)
+
+The native kernel lock and disposable execution are different capabilities. This opt-in adapter uses a trusted recent unprivileged bubblewrap with --tmp-overlay rather than implementing a second PID-namespace init process in the SDK. It requires a working Linux user/mount/PID/network namespace configuration and overlay support. There is no fallback to an unrestricted process. The default SDK and shell do not depend on bubblewrap.
+
+```nim
+import nimagent
+import nimagent/tools/[shell, disposable_shell]
+let agent = newAgent(offline = true)
+let root = "/absolute/authorized/project"
+agent.attachShell(root, ShellPolicy(modes: {smArgv, smScript},
+  authorize: proc(req: ShellRequest): bool = req.mode == smArgv,
+  executor: newDisposableShellExecutor(root)))
+```
+
+A fresh mount tree exposes only the selected workspace as a temporary overlay at /work, system toolchain roots read-only, minimal /dev, namespace-local /proc and a bounded /tmp. A fresh PID, user, network, IPC, UTS and cgroup namespace is required. Capabilities are dropped, nested user namespaces disabled, inherited descriptors closed. The launcher environment is fixed; optional selected environment names are forwarded inside the sandbox. Model input is passed only as command argv after --. The workspace itself must be trusted as an authorized lower layer, including hidden files and any repository metadata. This is not a stable snapshot if the host modifies it concurrently.
+
+The overlay is destroyed when the namespace dies: no writes are published to the original workspace. Commands may produce bounded stdout/stderr receipts. A new invocation starts from the original workspace, not a prior overlay. This is useful for independent tests, not yet for an interactive persistent development session. Explicit export and revision-checked publication are future work. The shell's independent effect contracts are not magically satisfied by this adapter. Forced interruption conservatively marks termination unconfirmed. The optional stop callback must be wired by the host; native agent cancellation is not automatically forwarded to custom executors. No live output observer in the custom executor. A cgroup namespace does not impose resource quotas; delegated cgroup v2 supervision and total memory limits remain open. The /tmp size limit is not a bound for all overlay allocations. The native Landlock/seccomp profile cannot currently be composed with this custom executor without a trusted in-namespace launcher.
+
+Qualification: tests/test_disposable_shell.nim checks fixed arguments, no option injection, path constraints and missing launcher refusal. On a provisioned Linux host, NIMAGENT_DISPOSABLE_BWRAP=/absolute/path/to/bwrap nim c -r --path:src tests/test_disposable_shell.nim requires real overlay and network canaries. Without this explicit variable the live case reports NOT QUALIFIED; a green ordinary CI is not evidence that namespaces actually ran. Reference: https://manpages.debian.org/trixie/bubblewrap/bwrap.1.en.html
