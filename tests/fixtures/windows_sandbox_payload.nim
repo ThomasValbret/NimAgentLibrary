@@ -1,6 +1,8 @@
 ## Trusted fixture compiled outside the AppContainer writable workspace.
 import std/[os, osproc]
+import ./windows_network_probe
 if paramCount()<1: quit(2)
+if paramStr(1)==NetworkProbeProtocol: quit(networkProbeMain())
 case paramStr(1)
 of "ok": echo "ok"
 of "flood":
