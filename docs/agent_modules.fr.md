@@ -354,3 +354,8 @@ Ces combinaisons sont des repères de composition, pas des configurations compl�
 ## Maintenance
 
 À chaque ajout, retrait ou déplacement de brique publique, actualiser la ligne et le SHA de référence, puis comparer la liste des modules retenus à l'arbre `git ls-tree -r --name-only HEAD src`. Ne pas déduire une qualification réelle d'un import ou d'un test de compilation. Les modules privés et les exemples ne doivent pas encombrer ce catalogue.
+
+
+### Composition facultative du confinement
+
+Importer explicitement `nimagent/tools/confinement` pour sélectionner un `ConfinementPlan` à la construction ou attacher `workShell` à un agent existant via `attachConfinedShell`. Linux Landlock/seccomp, Bubblewrap ou lanceur Nim natif (overlay/candidat), Windows AppContainer/LPAC (profil ou lease privée). Pas de sélection implicite ni de repli ; conserver les options et contrats natifs, dont journal/cgroup et témoin Windows. `cfNone` n'ajoute aucun outil. [Contrat et exemples](confinement.md).

@@ -328,3 +328,8 @@ an installed example are in [Composition and messages](composition.md).
 The installed consumer runs a verified edit then reopens storage
 in a second process with Patch and Hashline. The B3 fix is qualified
 on `13111f8` above B2. [Executed consumer](../tests/accept_composed_editor.nim) · [Qualification](qa/composition-fidelity-ci.json) · [Stack integration](qa/b2_b3_integration.md)
+
+
+### Optional common shell confinement
+
+Explicit import `nimagent/tools/confinement`: `ConfinementPlan`, `attachConfinedShell`, optional standard `buildAgent` overload. Routes to existing Linux kernel, disposable namespace, persistent candidate, Windows profile or disposable workspace adapters without auto-selection or fallback. See [contract and examples](confinement.md) and `tests/test_confinement.nim`. Platform selection is not qualification.

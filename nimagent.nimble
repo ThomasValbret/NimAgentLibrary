@@ -73,6 +73,7 @@ task test, "Run all unit and integration tests":
     "test_native_edit",
     "test_candidate",
     "test_disposable_shell",
+    "test_confinement",
     "test_windows_sandbox",
     "test_windows_process",
     "test_windows_worktree_lock",
