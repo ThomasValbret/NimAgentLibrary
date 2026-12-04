@@ -128,7 +128,7 @@ when NimAgentPlatformWindows:
     int result=0;
     if (c && r) {
       size_t a=wcslen(c), b=wcslen(r);
-      if (a>=b && CompareStringOrdinal(c,(int)b,r,(int)b,TRUE)==CSTR_EQUAL)
+      if (b>0 && a>=b && CompareStringOrdinal(c,(int)b,r,(int)b,TRUE)==CSTR_EQUAL)
         result=a==b ? 1 : (c[b]==L'\\' || r[b-1]==L'\\' ? 2 : 0);
     }
     free(c); free(r);

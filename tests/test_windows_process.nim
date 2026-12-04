@@ -1,5 +1,5 @@
 ## Runs real Win32 processes in the ordinary Windows matrix, no provisioning.
-import std/[os, osproc, strutils, strtabs, unittest, monotimes, times]
+import std/[os, osproc, strutils, strtabs, unittest, monotimes, times, tempfiles]
 import nimagent/workspace/[fingerprint, windows_process]
 import nimagent/utils/platform
 
@@ -22,8 +22,8 @@ when NimAgentPlatformWindows:
       let child=startProcess(getAppFilename(),args= @["--child","blocked"],options={poParentStreams})
       stdout.write($processID(child)); stdout.flushFile()
     of "exit":
-      stdout.write("out")
-      stderr.write("err")
+      stdout.write("out"); stdout.flushFile()
+      stderr.write("err"); stderr.flushFile()
       quit(17)
     else: quit(91)
     quit(0)
@@ -91,6 +91,26 @@ suite "Generic Windows process contract":
       checkpoint(ran.launchError & ran.stderr)
       check ran.exitCode==0 and not ran.groupUnconfirmed
       check ran.stdout.len>0 and ran.stdout.allCharsInSet({'0'..'9'})
+
+    test "real Git binary input and output through public runner":
+      let repo=createTempDir("nimagent-windows-git-", "")
+      defer: removeDir(repo)
+      let initialized=runGit(repo,["init","--quiet"],separateOutput=true,maxOutputBytes=8192)
+      checkpoint(initialized.launchError & initialized.stderr)
+      require initialized.exitCode==0 and not initialized.groupUnconfirmed
+      let payload=repeat("a\0b\xff\r\n",16384)
+      let written=runGit(repo,["hash-object","-w","--stdin"],
+        stdinData=payload,separateOutput=true,maxOutputBytes=8192,localOnly=true)
+      checkpoint(written.launchError & written.stderr)
+      require written.exitCode==0 and not written.groupUnconfirmed
+      let oid=written.stdout.strip
+      require oid.len in [40,64] and oid.allCharsInSet({'a'..'f','0'..'9'})
+      let readBack=runGit(repo,["cat-file","blob",oid],
+        separateOutput=true,maxOutputBytes=payload.len+8192,localOnly=true)
+      checkpoint(readBack.launchError & readBack.stderr)
+      check readBack.exitCode==0 and not readBack.groupUnconfirmed
+      check readBack.stdout==payload
+      check readBack.stderr.len==0
 
     test "missing executable and requested unsupported POSIX policy fail closed":
       check runSubprocessArgv("nimagent-nonexistent-fixture",@[],usePath=false).launchFailed
