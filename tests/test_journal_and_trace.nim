@@ -1,8 +1,9 @@
 ## Lot 1 Tests: Operational `ExecutionJournal`, Indeterminate Action Recovery & OpenTelemetry Diagnostics
 
-import std/[unittest, asyncdispatch, json, os, strutils]
+import std/[unittest, asyncdispatch, json, os, strutils, osproc, tempfiles]
 import ../src/nimagent
 import ../src/nimagent/runtime/errors
+import ../src/nimagent/utils/platform
 
 type
   JournalMockProvider = ref object of LLMProvider
@@ -24,6 +25,43 @@ method generate*(
       content: "Operational run complete.",
       usage: TokenUsage(promptTokens: 25, completionTokens: 10, totalTokens: 35)
     )
+
+
+when NimAgentPlatformPosix:
+  proc crashEffectFixture(root, phase: string) =
+    proc cExit(code: cint) {.importc: "_exit", header: "<unistd.h>", noreturn.}
+    let store = newFileStorageBackend(root / "store", "crash-effects")
+    let tool = Tool(name: "commitEffect", permissions: {tpWriteOnly, tpNoNetwork},
+      securityLevel: secNone,
+      schema: %*{"type":"object","properties":{}},
+      effectContractId: "crash-destination-v1",
+      contextualAction: proc(args: JsonNode, ctx: ToolInvocationContext): Future[string] {.async.} =
+        let count = if fileExists(root / "count"): parseInt(readFile(root / "count")) else: 0
+        writeFile(root / "count", $(count + 1))
+        writeFile(root / "destination", ctx.idempotencyKey)
+        if phase == "native": cExit(41)
+        return "returned",
+      effectProbe: proc(ctx: ToolInvocationContext, args: JsonNode): EffectProbeResult =
+        if fileExists(root / "destination") and readFile(root / "destination") == ctx.idempotencyKey:
+          EffectProbeResult(state: epsPresent, evidence: "destination contains original key")
+        elif not fileExists(root / "destination"):
+          EffectProbeResult(state: epsAbsent, evidence: "destination absent")
+        else: EffectProbeResult(state: epsUnknown))
+    let a = newAgent(offline = true, storage = store, tools = [tool])
+    a.journal.addListener(proc(ev: JournalEvent) =
+      if (phase == "intent" and ev.kind == jekToolStarted) or
+         (phase == "receipt" and ev.kind == jekToolEffectRecorded) or
+         (phase == "confirm" and ev.kind == jekToolEffectConfirmed) or
+         (phase == "complete" and ev.kind == jekToolCompleted):
+        cExit(41))
+    discard waitFor a.dispatchToolCall(ToolCall(id: "original", name: tool.name,
+      arguments: "{}"), "", a.journal.newRunId())
+    store.close()
+    quit(42)
+
+  if paramCount() == 3 and paramStr(1) == "--effect-crash":
+    crashEffectFixture(paramStr(2), paramStr(3))
+    quit(42)
 
 suite "ExecutionJournal, Indeterminate External-Action Recovery & Diagnostic Export":
 
@@ -282,3 +320,105 @@ suite "Transactional effect contract":
     let reply = waitFor a.dispatchToolCall(ToolCall(id: "one", name: tool.name,
       arguments: "{}"), "", a.journal.newRunId())
     check reply.state == asDenied and calls == 0
+
+
+suite "Effect coverage":
+  test "classification is conservative":
+    check Tool(permissions: {tpReadOnly, tpNoNetwork}).effectClass == teReadOnly
+    check Tool(permissions: {tpReadOnly}, permissionsInferred: true).effectClass == teOpaque
+    check Tool(permissions: {tpReadOnly, tpShell}).effectClass == teOpaque
+    check Tool(permissions: {tpWriteOnly}).effectClass == teOpaque
+
+  test "opaque durable exception stays pending and cannot replay":
+    let dir = createTempDir("nimagent-opaque-", "")
+    defer: removeDir(dir)
+    var calls = 0
+    let tool = Tool(name: "opaque", permissions: {tpWriteOnly, tpNoNetwork},
+      securityLevel: secNone,
+      action: proc(args: JsonNode): Future[string] {.async.} =
+        inc calls
+        raise newException(IOError, "lost acknowledgement"))
+    let store = newFileStorageBackend(dir, "opaque")
+    let a = newAgent(offline = true, storage = store, tools = [tool])
+    let call = ToolCall(id: "one", name: tool.name, arguments: "{}")
+    expect ToolOutcomeUnknownError:
+      discard waitFor a.dispatchToolCall(call, "", a.journal.newRunId())
+    let pending = a.journal.indeterminateActions()
+    require pending.len == 1
+    let id = pending[0].actionId
+    check pending[0].effectClass == "teOpaque"
+    store.close()
+    let reopened = newFileStorageBackend(dir, "opaque")
+    defer: reopened.close()
+    let b = newAgent(offline = true, storage = reopened, tools = [tool])
+    check b.probePendingEffect(id).state == epsUnknown
+    check (waitFor b.dispatchToolCall(call, "", b.journal.newRunId())).state == asDenied
+    check calls == 1
+
+  test "opaque normal receipt is not independent confirmation":
+    let dir = createTempDir("nimagent-receipt-", "")
+    defer: removeDir(dir)
+    let store = newFileStorageBackend(dir, "opaque-receipt")
+    defer: store.close()
+    let tool = Tool(name: "opaque", permissions: {tpWriteOnly, tpNoNetwork},
+      securityLevel: secNone,
+      action: proc(args: JsonNode): Future[string] {.async.} = return "returned")
+    let a = newAgent(offline = true, storage = store, tools = [tool])
+    let reply = waitFor a.dispatchToolCall(ToolCall(id: "one", name: tool.name,
+      arguments: "{}"), "", a.journal.newRunId())
+    check reply.state == asCompleted
+    let rec = a.journal.actions[reply.actionId]
+    check rec.effectClass == "teOpaque"
+    check rec.effectRecorded and not rec.effectConfirmed
+    check store.getArtifactRaw(rec.effectReceiptId) == "returned"
+
+when NimAgentPlatformPosix:
+  suite "Real process crash recovery":
+    test "five persisted boundaries never replay":
+      for phase in ["intent", "native", "receipt", "confirm", "complete"]:
+        let root = createTempDir("nimagent-crash-" & phase & "-", "")
+        let child = execCmdEx(quoteShell(getAppFilename()) & " --effect-crash " &
+          quoteShell(root) & " " & quoteShell(phase))
+        checkpoint(child.output)
+        require child.exitCode == 41
+        let store = newFileStorageBackend(root / "store", "crash-effects")
+        var replayed = 0
+        let tool = Tool(name: "commitEffect", permissions: {tpWriteOnly, tpNoNetwork},
+          securityLevel: secNone, schema: %*{"type":"object","properties":{}},
+          effectContractId: "crash-destination-v1",
+          contextualAction: proc(args: JsonNode, ctx: ToolInvocationContext): Future[string] {.async.} =
+            inc replayed
+            return "unexpected",
+          effectProbe: proc(ctx: ToolInvocationContext, args: JsonNode): EffectProbeResult =
+            if fileExists(root / "destination") and readFile(root / "destination") == ctx.idempotencyKey:
+              EffectProbeResult(state: epsPresent, evidence: "destination contains original key")
+            elif not fileExists(root / "destination"):
+              EffectProbeResult(state: epsAbsent, evidence: "destination absent")
+            else: EffectProbeResult(state: epsUnknown))
+        let a = newAgent(offline = true, storage = store, tools = [tool])
+        let pending = a.journal.indeterminateActions()
+        if phase == "complete":
+          check pending.len == 0
+        else:
+          require pending.len == 1
+          let rec = pending[0]
+          check rec.idempotencyKey.len == 64
+          check rec.effectRecorded == (phase in ["receipt", "confirm"])
+          check rec.effectConfirmed == (phase == "confirm")
+          let observed = a.probePendingEffect(rec.actionId)
+          if phase == "intent":
+            check observed.state == epsAbsent
+            check not a.journal.actions[rec.actionId].effectConfirmed
+          else:
+            check observed.state == epsPresent
+            check a.journal.actions[rec.actionId].effectConfirmed
+            check readFile(root / "destination") == rec.idempotencyKey
+          let retry = waitFor a.dispatchToolCall(ToolCall(id: "retry", name: tool.name,
+            arguments: "{}"), "", a.journal.newRunId())
+          check retry.state == asDenied
+        check replayed == 0
+        check (if fileExists(root / "count"): readFile(root / "count") else: "0") ==
+          (if phase == "intent": "0" else: "1")
+        echo "crash-boundary: ", phase, " exit=", child.exitCode, " replay=", replayed
+        store.close()
+        removeDir(root)
