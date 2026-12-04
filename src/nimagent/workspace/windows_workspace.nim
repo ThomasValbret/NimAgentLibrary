@@ -1,0 +1,323 @@
+## Host-owned disposable Windows workspace. Explicit seed bytes, never copy ACLs.
+## No automatic publication or crash-time deletion of unidentified resources.
+import std/[os, strutils, sets, sysrand, locks]
+import ../utils/platform
+import ./windows_sandbox
+
+type
+  WindowsSeedFile* = object
+    path*: string
+    content*: string
+  WindowsWorkspaceState* = enum
+    wwsReady, wwsRunning, wwsUncertain, wwsCleanupPending, wwsClosed
+  WindowsWorkspace* = ref object
+    root, profile, sid, physical, identity: string
+    guard: pointer
+    rootCreated, profileCreated: bool
+    state: WindowsWorkspaceState
+    lock: Lock
+
+proc workspace*(lease:WindowsWorkspace):string = lease.root
+proc sandboxProfile*(lease:WindowsWorkspace):string = lease.profile
+proc sandboxSid*(lease:WindowsWorkspace):string = lease.sid
+proc workspaceState*(lease:WindowsWorkspace):WindowsWorkspaceState =
+  acquire(lease.lock)
+  defer: release(lease.lock)
+  lease.state
+
+proc validateWindowsSeeds*(seeds:openArray[WindowsSeedFile],maxBytes:int) =
+  ## Deliberately conservative portable relative names. No NT streams,
+  ## DOS device aliases, .git, trailing dots/spaces or case collisions.
+  if maxBytes<0 or seeds.len>4096:
+    raise newException(ValueError,"Invalid Windows seed budget")
+  var used=0
+  var files,dirs=initHashSet[string]()
+  for seed in seeds:
+    if seed.content.len>maxBytes-used:
+      raise newException(ValueError,"Windows seed bytes exceed bound")
+    used+=seed.content.len
+    if seed.path.len==0 or seed.path.len>240 or '\\' in seed.path:
+      raise newException(ValueError,"Invalid relative Windows seed path")
+    let parts=seed.path.split('/')
+    var prefix=""
+    for i,part in parts:
+      let lower=part.toLowerAscii
+      let stem=lower.split('.')[0]
+      if part.len==0 or part.len>80 or part in [".",".."] or
+          part.endsWith(".") or lower==".git" or
+          not part.allCharsInSet({'a'..'z','A'..'Z','0'..'9','-','_','.'}) or
+          stem in ["con","prn","aux","nul","conin$","conout$"] or
+          (stem.len==4 and (stem.startsWith("com") or stem.startsWith("lpt")) and
+            stem[3] in {'0'..'9'}):
+        raise newException(ValueError,"Unsafe Windows seed name: " & seed.path)
+      prefix.add((if prefix.len==0: "" else: "/") & lower)
+      if i==parts.high:
+        if prefix in files or prefix in dirs:
+          raise newException(ValueError,"Duplicate or conflicting Windows seed path")
+        files.incl(prefix)
+      else:
+        if prefix in files: raise newException(ValueError,"Windows seed parent is a file")
+        dirs.incl(prefix)
+
+when NimAgentPlatformWindows:
+  {.passL:"-ladvapi32".}
+  {.emit:"""
+  #ifndef _WIN32_WINNT
+  #define _WIN32_WINNT 0x0A00
+  #endif
+  #include <windows.h>
+  #include <sddl.h>
+  #include <aclapi.h>
+  #include <stdint.h>
+  #include <stdlib.h>
+  #include <string.h>
+  #include <wchar.h>
+
+  static wchar_t *na_ws_wide(const char *s) {
+    int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s,-1,NULL,0);
+    if (!n) return NULL;
+    wchar_t *w=(wchar_t*)calloc(n,sizeof(wchar_t));
+    if (!w) return NULL;
+    if (!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s,-1,w,n)) {
+      free(w); return NULL;
+    }
+    return w;
+  }
+  static int na_ws_acl_equal(PACL a,PACL b) {
+    if (!a || !b || a->AceCount!=b->AceCount) return 0;
+    for (DWORD i=0;i<a->AceCount;i++) {
+      void *x=NULL,*y=NULL;
+      if (!GetAce(a,i,&x) || !GetAce(b,i,&y)) return 0;
+      WORD n=((ACE_HEADER*)x)->AceSize;
+      if (n!=((ACE_HEADER*)y)->AceSize || memcmp(x,y,n)) return 0;
+    }
+    return 1;
+  }
+  static int na_ws_verify(HANDLE h,PSECURITY_DESCRIPTOR expected) {
+    PSECURITY_DESCRIPTOR actual=NULL;
+    PACL a=NULL,b=NULL,labels=NULL,wanted=NULL;
+    BOOL present=FALSE,defaulted=FALSE;
+    SECURITY_DESCRIPTOR_CONTROL control=0;
+    DWORD revision=0;
+    int ok=0;
+    if (GetSecurityInfo(h,SE_FILE_OBJECT,DACL_SECURITY_INFORMATION |
+          LABEL_SECURITY_INFORMATION,NULL,NULL,&a,&labels,&actual)!=ERROR_SUCCESS)
+      goto end;
+    if (!GetSecurityDescriptorControl(actual,&control,&revision) ||
+        !(control&SE_DACL_PROTECTED) ||
+        !GetSecurityDescriptorDacl(expected,&present,&b,&defaulted) ||
+        !present || !na_ws_acl_equal(a,b)) goto end;
+    if (!GetSecurityDescriptorSacl(expected,&present,&wanted,&defaulted) ||
+        !present || !na_ws_acl_equal(labels,wanted)) goto end;
+    ok=1;
+  end:
+    if (actual) LocalFree(actual);
+    return ok;
+  }
+
+  /* New directory only, with protected DACL and inheritable low IL from
+     creation. No edits to existing paths or source/launcher ACLs. */
+  static HANDLE na_ws_create(const char *path,const char *package,int *created) {
+    wchar_t *w=na_ws_wide(path),*pkg=na_ws_wide(package),*user=NULL;
+    wchar_t sddl[2048],vol[MAX_PATH];
+    HANDLE token=NULL,h=NULL;
+    PSECURITY_DESCRIPTOR sd=NULL;
+    TOKEN_USER *tu=NULL;
+    PSID check=NULL;
+    DWORD n=0,flags=0;
+    *created=0;
+    if (!w || !pkg || !ConvertStringSidToSidW(pkg,&check) ||
+        !IsValidSid(check)) goto end;
+    if (!GetVolumePathNameW(w,vol,MAX_PATH) || GetDriveTypeW(vol)!=DRIVE_FIXED ||
+        !GetVolumeInformationW(vol,NULL,0,NULL,NULL,&flags,NULL,0) ||
+        !(flags&FILE_PERSISTENT_ACLS)) goto end;
+    if (!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token)) goto end;
+    GetTokenInformation(token,TokenUser,NULL,0,&n);
+    if (!n || n>65536) goto end;
+    tu=(TOKEN_USER*)calloc(1,n);
+    if (!tu || !GetTokenInformation(token,TokenUser,tu,n,&n) ||
+        !ConvertSidToStringSidW(tu->User.Sid,&user)) goto end;
+    /* System + host full access; package root read/write/traverse but not
+       DELETE/WRITE_DAC/WRITE_OWNER; child files inherit modify rights.
+       OWNER RIGHTS suppresses implicit owner WRITE_DAC. Low IL is inherited. */
+    int count=swprintf(sddl,2048,
+      L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;%ls)(A;;0x001201bf;;;%ls)"
+      L"(A;OICIIO;0x001301bf;;;%ls)(A;OICI;RC;;;OW)S:(ML;OICI;NW;;;LW)",
+      user,pkg,pkg);
+    if (count<=0 || count>=2048 ||
+        !ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl,SDDL_REVISION_1,&sd,NULL))
+      goto end;
+    SECURITY_ATTRIBUTES sa={sizeof(sa),sd,FALSE};
+    if (!CreateDirectoryW(w,&sa)) goto end;
+    *created=1;
+    h=CreateFileW(w,READ_CONTROL|FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,OPEN_EXISTING,
+        FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,NULL);
+    if (h==INVALID_HANDLE_VALUE) h=NULL;
+    if (h && !na_ws_verify(h,sd)) { CloseHandle(h); h=NULL; }
+  end:
+    if (sd) LocalFree(sd);
+    if (user) LocalFree(user);
+    if (check) LocalFree(check);
+    if (token) CloseHandle(token);
+    free(tu); free(w); free(pkg);
+    return h;
+  }
+
+  /* Do not follow a junction, symlink or other reparse point. Delete only
+     the directory entry, never change attributes/DACL of possible hardlinks.
+     Called after confirmed job teardown and with a trusted host parent. */
+  static int na_ws_remove_tree(const wchar_t *path,unsigned depth,unsigned *budget) {
+    if (!*budget || depth>64) return 0;
+    --*budget;
+    DWORD attrs=GetFileAttributesW(path);
+    if (attrs==INVALID_FILE_ATTRIBUTES) return 0;
+    if (!(attrs&FILE_ATTRIBUTE_DIRECTORY)) return DeleteFileW(path)!=0;
+    if (attrs&FILE_ATTRIBUTE_REPARSE_POINT) return RemoveDirectoryW(path)!=0;
+    size_t n=wcslen(path);
+    if (n>32000) return 0;
+    wchar_t *pattern=(wchar_t*)calloc(n+3,sizeof(wchar_t));
+    if (!pattern) return 0;
+    wcscpy(pattern,path); wcscat(pattern,L"\\*");
+    WIN32_FIND_DATAW data;
+    HANDLE find=FindFirstFileW(pattern,&data);
+    free(pattern);
+    if (find==INVALID_HANDLE_VALUE) {
+      if (GetLastError()!=ERROR_FILE_NOT_FOUND) return 0;
+      return RemoveDirectoryW(path)!=0;
+    }
+    int ok=1;
+    do {
+      if (!wcscmp(data.cFileName,L".") || !wcscmp(data.cFileName,L"..")) continue;
+      size_t m=wcslen(data.cFileName);
+      if (n+m+2>32760) { ok=0; break; }
+      wchar_t *child=(wchar_t*)calloc(n+m+2,sizeof(wchar_t));
+      if (!child) { ok=0; break; }
+      wcscpy(child,path); wcscat(child,L"\\"); wcscat(child,data.cFileName);
+      ok=na_ws_remove_tree(child,depth+1,budget);
+      free(child);
+      if (!ok) break;
+    } while (FindNextFileW(find,&data));
+    if (ok && GetLastError()!=ERROR_NO_MORE_FILES) ok=0;
+    FindClose(find);
+    return ok && RemoveDirectoryW(path)!=0;
+  }
+  static int na_ws_remove(const char *path) {
+    wchar_t *w=na_ws_wide(path);
+    if (!w) return 0;
+    unsigned budget=100000;
+    int ok=na_ws_remove_tree(w,0,&budget);
+    free(w); return ok;
+  }
+  static int na_ws_remove_empty(const char *path) {
+    wchar_t *w=na_ws_wide(path);
+    if (!w) return 0;
+    int ok=RemoveDirectoryW(w)!=0;
+    free(w); return ok;
+  }
+  static void na_ws_release(HANDLE h) { if (h) CloseHandle(h); }
+  """.}
+  proc cCreate(path,sid:cstring,created:ptr cint):pointer {.importc:"na_ws_create",nodecl.}
+  proc cRemove(path:cstring):cint {.importc:"na_ws_remove",nodecl.}
+  proc cRemoveEmpty(path:cstring):cint {.importc:"na_ws_remove_empty",nodecl.}
+  proc cRelease(h:pointer) {.importc:"na_ws_release",nodecl.}
+
+proc createWindowsWorkspace*(parent:string,seeds:openArray[WindowsSeedFile],
+    maxSeedBytes=16*1024*1024):WindowsWorkspace =
+  validateWindowsSeeds(seeds,maxSeedBytes)
+  when not NimAgentPlatformWindows:
+    raise newException(ValueError,"Disposable Windows workspace requires Windows")
+  else:
+    if not parent.isAbsolute or not dirExists(parent):
+      raise newException(ValueError,"Trusted existing workspace parent required")
+    let base=expandFilename(parent)
+    if base==base.parentDir:
+      raise newException(ValueError,"Refuse volume root as workspace parent")
+    let physicalParent=windowsFinalPath(base)
+    var nonce:array[16,byte]
+    if not urandom(nonce): raise newException(IOError,"Workspace name entropy unavailable")
+    var name="nimagent."
+    for b in nonce: name.add(toHex(b,2).toLowerAscii)
+    let lease=WindowsWorkspace(root:base/name,profile:name,state:wwsCleanupPending)
+    initLock(lease.lock)
+    try:
+      lease.sid=createWindowsSandboxProfile(name)
+      lease.profileCreated=true
+      var created:cint
+      lease.guard=cCreate(lease.root.cstring,lease.sid.cstring,addr created)
+      lease.rootCreated=created!=0
+      if lease.guard==nil:
+        raise newException(IOError,"Exclusive directory or ACL/low integrity verification failed")
+      lease.physical=windowsFinalPath(lease.root)
+      lease.identity= $getFileInfo(lease.root).id
+      if not windowsPathWithin(lease.physical,physicalParent) or
+          windowsSamePath(lease.physical,physicalParent):
+        raise newException(IOError,"New workspace escaped trusted parent")
+      for seed in seeds:
+        let dst=lease.root/seed.path
+        createDir(dst.parentDir)
+        if fileExists(dst) or dirExists(dst):
+          raise newException(IOError,"Seed path aliases an existing entry")
+        writeFile(dst,seed.content)
+      lease.state=wwsReady
+      result=lease
+    except CatchableError as err:
+      if lease.guard!=nil: cRelease(lease.guard); lease.guard=nil
+      var cleaned=true
+      if lease.rootCreated:
+        if lease.identity.len>0:
+          cleaned=cRemove(lease.physical.cstring)!=0
+        else:
+          cleaned=cRemoveEmpty(lease.root.cstring)!=0
+      if lease.profileCreated:
+        try: deleteWindowsSandboxProfile(lease.profile)
+        except CatchableError: cleaned=false
+      raise newException(IOError,"Windows workspace creation refused: " & err.msg &
+        (if cleaned: "" else: "; cleanup unconfirmed: " & lease.root & " / " & lease.profile))
+
+proc beginWindowsWorkspaceRun*(lease:WindowsWorkspace) =
+  ## Host-only admission; serialized across cooperating callers.
+  if lease==nil: raise newException(ValueError,"Missing workspace lease")
+  acquire(lease.lock)
+  defer: release(lease.lock)
+  if lease.state!=wwsReady: raise newException(ValueError,"Windows workspace not available")
+  when NimAgentPlatformWindows:
+    if lease.guard==nil or not dirExists(lease.root) or
+        $getFileInfo(lease.root).id!=lease.identity or
+        not windowsSamePath(windowsFinalPath(lease.root),lease.physical):
+      lease.state=wwsUncertain
+      raise newException(IOError,"Windows workspace identity changed")
+    lease.state=wwsRunning
+  else: raise newException(ValueError,"Disposable Windows workspace requires Windows")
+
+proc finishWindowsWorkspaceRun*(lease:WindowsWorkspace,confirmed:bool) =
+  acquire(lease.lock)
+  defer: release(lease.lock)
+  if lease.state!=wwsRunning: raise newException(ValueError,"No admitted Windows run")
+  lease.state=if confirmed: wwsReady else: wwsUncertain
+
+proc closeWindowsWorkspace*(lease:WindowsWorkspace):bool =
+  ## Explicit host cleanup. Never reuse an uncertain or partly cleaned lease.
+  ## No force override; unresolved process termination needs external review.
+  if lease==nil: return false
+  acquire(lease.lock)
+  defer: release(lease.lock)
+  if lease.state==wwsClosed: return true
+  if lease.state in {wwsRunning,wwsUncertain}: return false
+  when NimAgentPlatformWindows:
+    lease.state=wwsCleanupPending
+    try:
+      if lease.rootCreated:
+        if not dirExists(lease.root) or $getFileInfo(lease.root).id!=lease.identity or
+            not windowsSamePath(windowsFinalPath(lease.root),lease.physical):
+          return false
+        if lease.guard!=nil: cRelease(lease.guard); lease.guard=nil
+        if cRemove(lease.physical.cstring)==0: return false
+        lease.rootCreated=false
+      if lease.profileCreated:
+        deleteWindowsSandboxProfile(lease.profile)
+        lease.profileCreated=false
+      lease.state=wwsClosed
+      return true
+    except CatchableError: return false
+  else: return false

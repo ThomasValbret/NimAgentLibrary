@@ -1,11 +1,11 @@
 ## Optional Windows shell adapter. AppContainer is not a filesystem namespace.
 import std/[os, strtabs, strutils]
 import ./[shell, registry]
-import ../workspace/[windows_sandbox, fingerprint]
+import ../workspace/[windows_sandbox, windows_workspace, fingerprint]
 import ../core/[runtime, security]
 import ../utils/platform
 import ../runtime/errors
-export windows_sandbox
+export windows_sandbox, windows_workspace
 
 type
   WindowsShellOptions* = object
@@ -66,22 +66,51 @@ proc newWindowsShellExecutor*(workspace:string,options:WindowsShellOptions,
       if maxProcesses>0: limits.maxProcesses=min(limits.maxProcesses,maxProcesses)
       runWindowsSandbox(options.profile,exe,req.args,root,limits,timeoutMs,outputBytes,stop)
 
-proc attachWindowsShell*(agent:Agent,workspace:string,policy:ShellPolicy,
-    options:WindowsShellOptions) =
+proc validateWindowsShellAttachment(agent:Agent,policy:ShellPolicy) =
   agent.requireModuleIdle()
   if agent.tools.hasTool("workShell") or policy.modes!={smArgv} or
       policy.executor!=nil or policy.kernelLock.enabled or policy.onOutput!=nil or
       policy.environment.len>0 or policy.allowSubdirectories:
     raise newException(ValueError,"Windows sandbox requires argv-only policy and owns its executor/environment")
-  when not NimAgentPlatformWindows:
-    raise newException(ValueError,"Windows shell sandbox requires Windows")
-  else:
-    var bound=policy
-    # Shell schema validates PATH; actual Win32 runner supplies its own fixed
-    # Unicode environment. No host variables are forwarded to the process.
-    let systemRoot=getEnv("SystemRoot")
-    if not systemRoot.isAbsolute: raise newException(ValueError,"Windows system root unavailable")
-    bound.environment = @[("PATH",systemRoot/"System32")]
-    bound.executor=newWindowsShellExecutor(workspace,options,
-      proc():bool=agent.runCancellation.cancellationRequested())
-    agent.attachShell(workspace,bound)
+proc attachWindowsExecutor(agent:Agent,workspace:string,policy:ShellPolicy,
+    executor:WindowsShellExecutor) =
+  var bound=policy
+  # The Win32 runner supplies its own fixed Unicode environment.
+  let systemRoot=getEnv("SystemRoot")
+  if not systemRoot.isAbsolute: raise newException(ValueError,"Windows system root unavailable")
+  bound.environment = @[("PATH",systemRoot/"System32")]
+  bound.executor=executor
+  agent.attachShell(workspace,bound)
+
+proc attachWindowsShell*(agent:Agent,workspace:string,policy:ShellPolicy,
+    options:WindowsShellOptions) =
+  validateWindowsShellAttachment(agent,policy)
+  let executor=newWindowsShellExecutor(workspace,options,
+    proc():bool=agent.runCancellation.cancellationRequested())
+  attachWindowsExecutor(agent,workspace,policy,executor)
+
+proc newDisposableWindowsShellExecutor*(lease:WindowsWorkspace,
+    options:WindowsShellOptions,stop:proc():bool {.closure.}=nil):WindowsShellExecutor =
+  if lease==nil or lease.workspaceState!=wwsReady:
+    raise newException(ValueError,"Ready Windows workspace required")
+  if options.profile.len>0 and options.profile!=lease.sandboxProfile:
+    raise newException(ValueError,"Cannot substitute workspace profile")
+  var bound=options
+  bound.profile=lease.sandboxProfile
+  let executor=newWindowsShellExecutor(lease.workspace,bound,stop)
+  return proc(req:ShellRequest,environment:StringTableRef,
+      timeoutMs,outputBytes,maxProcesses:int):SubprocessRunResult =
+    lease.beginWindowsWorkspaceRun()
+    var confirmed=false
+    try:
+      result=executor(req,environment,timeoutMs,outputBytes,maxProcesses)
+      confirmed=not result.groupUnconfirmed
+    finally:
+      lease.finishWindowsWorkspaceRun(confirmed)
+
+proc attachDisposableWindowsShell*(agent:Agent,lease:WindowsWorkspace,
+    policy:ShellPolicy,options:WindowsShellOptions) =
+  validateWindowsShellAttachment(agent,policy)
+  let executor=newDisposableWindowsShellExecutor(lease,options,
+    proc():bool=agent.runCancellation.cancellationRequested())
+  attachWindowsExecutor(agent,lease.workspace,policy,executor)

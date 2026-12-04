@@ -22,7 +22,57 @@ suite "Windows sandbox contract":
       expect ValueError:
         discard newWindowsShellExecutor(getTempDir(),WindowsShellOptions())
 
+  test "workspace seed admission rejects aliases and metadata":
+    validateWindowsSeeds(@[WindowsSeedFile(path:"src/main.nim",content:"hello")],5)
+    for path in ["../outside","C:/file","x:stream","a\\b","CON.txt","nul","COM1",
+                 "dir/.git/config","trailing.","trailing ","a//b"]:
+      expect ValueError: validateWindowsSeeds(@[WindowsSeedFile(path:path)],100)
+    expect ValueError:
+      validateWindowsSeeds(@[WindowsSeedFile(path:"A"),WindowsSeedFile(path:"a")],100)
+    expect ValueError:
+      validateWindowsSeeds(@[WindowsSeedFile(path:"a/b"),WindowsSeedFile(path:"A")],100)
+    expect ValueError:
+      validateWindowsSeeds(@[WindowsSeedFile(path:"x",content:"123")],2)
+    when not NimAgentPlatformWindows:
+      expect ValueError: discard createWindowsWorkspace(getTempDir(),@[])
+
   when NimAgentPlatformWindows:
+    test "provisioned disposable workspace isolates profile and deletes only own tree":
+      let parent=getEnv("NIMAGENT_WINDOWS_WORKSPACE_PARENT")
+      let exe=getEnv("NIMAGENT_WINDOWS_FIXTURE")
+      if parent.len==0 or exe.len==0:
+        echo "NOT QUALIFIED: configure trusted workspace parent and fixture executable"
+        skip()
+      else:
+        let outside=parent/"nimagent-outside-fixture"
+        require not fileExists(outside)
+        writeFile(outside,"original")
+        defer: removeFile(outside)
+        let lease=createWindowsWorkspace(parent,@[WindowsSeedFile(path:"input",content:"seed")])
+        defer: discard lease.closeWindowsWorkspace()
+        let root=lease.workspace
+        check readFile(root/"input")=="seed"
+        check lease.workspaceState==wwsReady
+        lease.beginWindowsWorkspaceRun()
+        check not lease.closeWindowsWorkspace()
+        lease.finishWindowsWorkspaceRun(true)
+        let execute=newDisposableWindowsShellExecutor(lease,
+          WindowsShellOptions(allowedExecutables: @[exe]))
+        let env=newStringTable(modeCaseSensitive)
+        let req=ShellRequest(mode:smArgv,cwd:root,executable:exe,args: @["workspace"])
+        let ran=execute(req,env,10_000,8192,0)
+        checkpoint(ran.launchError & " " & ran.stderr)
+        check ran.exitCode==0 and ran.stdout.strip=="seed"
+        check lease.workspaceState==wwsReady
+        check readFile(root/"input")=="changed"
+        check readFile(outside)=="original"
+        check lease.closeWindowsWorkspace()
+        check lease.closeWindowsWorkspace()
+        check lease.workspaceState==wwsClosed
+        check not dirExists(root)
+        check readFile(outside)=="original"
+        expect ValueError: discard execute(req,env,10_000,8192,0)
+
     test "native Windows job and AppContainer fixture on provisioned host":
       let profile=getEnv("NIMAGENT_WINDOWS_PROFILE")
       let root=getEnv("NIMAGENT_WINDOWS_WORKSPACE")
