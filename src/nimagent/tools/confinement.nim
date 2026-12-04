@@ -4,6 +4,7 @@
 import std/[os, strutils]
 import ../agent
 import ../utils/platform
+import ../runtime/errors
 import ../workspace/candidate
 import ./[shell, disposable_shell, windows_shell]
 export shell, disposable_shell, windows_shell
