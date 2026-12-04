@@ -1,4 +1,4 @@
-import std/[json, os, sequtils, strtabs, strutils, tempfiles, unittest]
+import std/[json, options, os, sequtils, strtabs, strutils, tempfiles, unittest]
 import std/posix
 import nimagent
 import nimagent/tools/[shell, work_tools]
@@ -168,6 +168,124 @@ suite "opt-in project tools and authorized processes":
     check agent.journal.indeterminateActions.len == 1
     let retry = waitFor agent.dispatchToolCall(tc,"test","r4")
     check retry.state == asDenied and "Reconcile" in retry.rawOutput and count == 1
+
+  test "shell proof is host-owned, independent of exit status and durable":
+    let storageRoot = sandbox / "shell-store"
+    createDir(storageRoot)
+    let store = newFileStorageBackend(storageRoot, "shell-proof")
+    defer: store.close()
+    let sess = newSession(storage=store)
+    let target = root / "verified-output"
+    var policy = ShellPolicy(modes:{smArgv}, requireConfirmation:false,
+      authorize:proc(req:ShellRequest):bool = req.executable == "printf" or req.executable == "true")
+    let opaque = newShellTool(root,sess,policy)
+    check opaque.effectClass == teOpaque
+    policy.effect.id = "fixture-v1"
+    expect ValueError: discard newShellTool(root,sess,policy)
+    policy.effect.prepare = proc(req:ShellRequest):JsonNode =
+      %*{"path":target,"before":(if fileExists(target):readFile(target) else:"absent"),
+        "after":"expected"}
+    policy.effect.probe = proc(req:ShellRequest, witness:JsonNode):EffectProbeResult =
+      if witness["path"].getStr == target and fileExists(target) and
+          readFile(target) == witness["after"].getStr:
+        return EffectProbeResult(state:epsPresent,evidence:sha256Hex(readFile(target)))
+      EffectProbeResult(state:epsUnknown)
+    var executions = 0
+    policy.executor = proc(req:ShellRequest, env:StringTableRef, timeout, cap, processes:int):SubprocessRunResult =
+      inc executions
+      if req.executable == "printf": writeFile(target,"expected")
+      return SubprocessRunResult(exitCode:0)
+    let tools = newToolRegistry()
+    tools.register(opaque)
+    let agent = newAgent(provider=newOpenAIProvider(apiKey="unused"),session=sess,tools=tools,
+      config=AgentConfig(enableTracing:false, requireVerifiedEffects:true, requireDurableEffects:true))
+    proc dispatch(exe, id:string):ToolDispatchResult =
+      waitFor agent.dispatchToolCall(ToolCall(id:id,name:"workShell",
+        arguments: $(%*{"mode":"argv","argv":[exe]})),"fixture",agent.journal.newRunId())
+    check dispatch("true","opaque").state == asDenied
+    check executions == 0
+    let verified = newShellTool(root,sess,policy)
+    check verified.effectClass == teVerified and verified.action == nil
+    tools.register(verified)
+    check dispatch("printf","verified").state == asCompleted
+    check executions == 1 and readFile(target) == "expected"
+    check agent.journal.indeterminateActions.len == 0
+    var proven = false
+    for ev in agent.journal.events:
+      if ev.kind == jekToolEffectConfirmed and ev.attributes{"state"}.getStr == "epsPresent":
+        let rec = agent.journal.actions[ev.actionId]
+        let receipt = parseJson(store.getArtifactRaw(rec.effectReceiptId))
+        let meta = store.getArtifactMeta(receipt["artifactId"].getStr)
+        check receipt["operationId"].getStr == rec.idempotencyKey
+        check meta.isSome and meta.get.actionId == ev.actionId
+        proven = true
+    check proven
+    removeFile(target)
+    expect ToolOutcomeUnknownError: discard dispatch("true","false-success")
+    check executions == 2 and agent.journal.indeterminateActions.len == 1
+    check dispatch("printf","blocked").state == asDenied and executions == 2
+
+  test "native shell verifies actual filesystem output, not exit zero":
+    let target = root / "native-result"
+    let command = "printf '%s' expected > native-result"
+    let policy = ShellPolicy(modes:{smScript}, requireConfirmation:false,
+      authorize:proc(req:ShellRequest):bool = req.script in [command,"true"],
+      effect:ShellEffectContract(id:"native-file-fixture-v1",
+        prepare:proc(req:ShellRequest):JsonNode =
+          %*{"path":target,"before":(if fileExists(target):readFile(target) else:"absent"),
+            "after":"expected"},
+        probe:proc(req:ShellRequest,witness:JsonNode):EffectProbeResult =
+          if witness["path"].getStr == target and fileExists(target) and
+              readFile(target) == witness["after"].getStr:
+            return EffectProbeResult(state:epsPresent,evidence:sha256Hex(readFile(target)))
+          EffectProbeResult(state:epsUnknown)))
+    reg.register(newShellTool(root,session,policy))
+    let agent = newAgent(provider=newOpenAIProvider(apiKey="unused"),session=session,tools=reg,
+      config=AgentConfig(enableTracing:false, requireVerifiedEffects:true))
+    proc dispatch(script,id:string):ToolDispatchResult =
+      waitFor agent.dispatchToolCall(ToolCall(id:id,name:"workShell",
+        arguments: $(%*{"mode":"shell","script":script})),"fixture",agent.journal.newRunId())
+    let ran = dispatch(command,"native-proof")
+    check ran.state == asCompleted and readFile(target) == "expected"
+    let output = parseJson(ran.rawOutput)
+    check output["status"].getStr == "ok" and output["executor"].getStr == "native_process_group"
+    check agent.journal.indeterminateActions.len == 0
+    removeFile(target)
+    expect ToolOutcomeUnknownError: discard dispatch("true","native-zero-without-effect")
+    check not fileExists(target) and agent.journal.indeterminateActions.len == 1
+    check dispatch(command,"native-replay-denied").state == asDenied
+    check not fileExists(target)
+
+  test "shell never accepts a host executor with unconfirmed termination":
+    var executions = 0
+    let policy = ShellPolicy(modes:{smArgv}, requireConfirmation:false,
+      authorize:proc(req:ShellRequest):bool = true,
+      executor:proc(req:ShellRequest, env:StringTableRef, timeout, cap, processes:int):SubprocessRunResult =
+        inc executions
+        SubprocessRunResult(exitCode:0,groupUnconfirmed:true))
+    reg.register(newShellTool(root,session,policy))
+    let agent = newAgent(provider=newOpenAIProvider(apiKey="unused"),session=session,tools=reg,
+      config=AgentConfig(enableTracing:false))
+    let tc = ToolCall(id:"unknown-group",name:"workShell",arguments: $(%*{"mode":"argv","argv":["true"]}))
+    expect ToolOutcomeUnknownError: discard waitFor agent.dispatchToolCall(tc,"test","group1")
+    check executions == 1 and agent.journal.indeterminateActions.len == 1
+    check (waitFor agent.dispatchToolCall(tc,"test","group2")).state == asDenied
+    check executions == 1
+
+  test "shell refuses replacement of its bound workspace":
+    let work = sandbox / "shell-root"
+    createDir(work)
+    var executions = 0
+    let policy = ShellPolicy(modes:{smArgv}, requireConfirmation:false,
+      authorize:proc(req:ShellRequest):bool = true,
+      executor:proc(req:ShellRequest, env:StringTableRef, timeout, cap, processes:int):SubprocessRunResult =
+        inc executions
+        SubprocessRunResult(exitCode:0))
+    let tool = newShellTool(work,session,policy)
+    moveDir(work,work & "-old")
+    createDir(work)
+    let output = parseJson(waitFor tool.action(%*{"mode":"argv","argv":["true"]}))
+    check output["status"].getStr == "denied" and executions == 0
 
   test "one host policy governs ignored files, hidden paths, visibility and confirmations at dispatch":
     writeFile(root/".gitignore","ignored*.txt\n")

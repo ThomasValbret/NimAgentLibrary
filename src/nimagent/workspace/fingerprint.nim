@@ -120,8 +120,9 @@ proc runSubprocessArgv*(
 ): SubprocessRunResult =
   ## Launches `executable` directly with `args` (NEVER via `/bin/sh`) inside its own
   ## dedicated POSIX process group (`setpgid(0, 0)`), feeds `stdinData` without deadlock,
-  ## drains combined stdout+stderr (or separate streams when explicitly requested), and terminates + waits for the ENTIRE process group
-  ## (`-pgid`) on timeout or leader exit so no descendant can produce late side effects.
+  ## drains stdout/stderr and attempts to terminate the original process group
+  ## on timeout or leader exit. Escaped descendants require external containment.
+  ## Unconfirmed leader status or group cleanup must not be interpreted as success.
   ## maxOutputBytes=0 preserves historical unlimited capture. A positive limit
   ## bounds total captured bytes, stops the group on excess and marks the omitted suffix.
   let startMono = getMonoTime()
@@ -184,8 +185,13 @@ proc runSubprocessArgv*(
       )
 
     let epFlags = fcntl(errPipe[1], F_GETFD, 0)
-    if epFlags >= 0:
-      discard fcntl(errPipe[1], F_SETFD, epFlags or FD_CLOEXEC)
+    let epReadFlags = fcntl(errPipe[0], F_GETFL, 0)
+    if epFlags < 0 or fcntl(errPipe[1], F_SETFD, epFlags or FD_CLOEXEC) < 0 or
+        epReadFlags < 0 or fcntl(errPipe[0], F_SETFL, epReadFlags or O_NONBLOCK) < 0:
+      for fd in [inPipe[0], inPipe[1], outPipe[0], outPipe[1], errPipe[0], errPipe[1]]:
+        discard posix.close(fd)
+      return SubprocessRunResult(exitCode: -1, launchFailed: true,
+        launchError: "Cannot configure exec acknowledgement pipe", durationMs: elapsedMillis(startMono))
 
     var stderrPipe: array[0 .. 1, cint]
     if separateOutput and posix.pipe(stderrPipe) != 0:
@@ -237,7 +243,11 @@ proc runSubprocessArgv*(
 
     if childPid == 0:
       # Child: isolate in dedicated process group `pgid = childPid`, apply OS sandbox limits, wire pipes, close extra FDs, execve
-      discard setpgid(0, 0)
+      template setupFailed() =
+        var ec = errno
+        discard posix.write(errPipe[1], addr ec, sizeof(ec))
+        posix.exitnow(127)
+      if setpgid(0, 0) != 0: setupFailed()
       # Use importc `signal` — `posix.signal` is ambiguous when `httpclient` is linked in the same binary.
       proc c_signal(sig: cint, handler: pointer): pointer {.importc: "signal", header: "<signal.h>".}
       discard c_signal(SIGINT, cast[pointer](SIG_DFL))
@@ -249,7 +259,7 @@ proc runSubprocessArgv*(
         discard posix.umask(um)
         if sandbox.disableCoreDump:
           var zeroCore = RLimit(rlim_cur: 0, rlim_max: 0)
-          discard setrlimit(c_rlimit_core, zeroCore)
+          if setrlimit(c_rlimit_core, zeroCore) != 0: setupFailed()
         if sandbox.maxOpenFiles > 16:
           var curNoFile: RLimit
           if getrlimit(RLIMIT_NOFILE, curNoFile) == 0:
@@ -258,7 +268,8 @@ proc runSubprocessArgv*(
               curNoFile.rlim_cur = reqSoft
             if curNoFile.rlim_max > reqSoft:
               curNoFile.rlim_max = reqSoft
-            discard setrlimit(RLIMIT_NOFILE, curNoFile)
+            if setrlimit(RLIMIT_NOFILE, curNoFile) != 0: setupFailed()
+          else: setupFailed()
         when NimAgentPlatformLinux:
           if sandbox.maxProcesses > 0:
             var current: RLimit
@@ -278,10 +289,14 @@ proc runSubprocessArgv*(
               discard posix.write(errPipe[1], addr ec, sizeof(ec))
               posix.exitnow(127)
 
-      while dup2(inPipe[0], STDIN_FILENO) < 0 and errno == EINTR: discard
-      while dup2(outPipe[1], STDOUT_FILENO) < 0 and errno == EINTR: discard
+      template wire(source, target: cint) =
+        while true:
+          if dup2(source, target) >= 0: break
+          if errno != EINTR: setupFailed()
+      wire(inPipe[0], STDIN_FILENO)
+      wire(outPipe[1], STDOUT_FILENO)
       let stderrWriteFd = if separateOutput: stderrPipe[1] else: outPipe[1]
-      while dup2(stderrWriteFd, STDERR_FILENO) < 0 and errno == EINTR: discard
+      wire(stderrWriteFd, STDERR_FILENO)
 
       discard posix.close(inPipe[0])
       discard posix.close(inPipe[1])
@@ -325,26 +340,53 @@ proc runSubprocessArgv*(
 
     var childExecErr: cint = 0
     var errRead = 0
+    var handshakeUnknown, handshakeTimeout, handshakeCancelled = false
     while true:
       let r = posix.read(errPipe[0], addr childExecErr, sizeof(cint))
-      if r < 0 and errno == EINTR:
-        continue
+      if r == 0: break # Close-on-exec or child exit; wait status is still required.
       if r > 0:
         errRead = int(r)
-      break
+        handshakeUnknown = errRead != sizeof(cint)
+        break
+      if errno notin [EINTR, EAGAIN, EWOULDBLOCK]:
+        handshakeUnknown = true
+        break
+      if stopRequested != nil:
+        try: handshakeCancelled = stopRequested()
+        except CatchableError: handshakeCancelled = true
+        if handshakeCancelled: break
+      if elapsedMillis(startMono) >= effectiveTimeout:
+        handshakeTimeout = true
+        break
+      sleep(2)
     discard posix.close(errPipe[0])
 
-    if errRead > 0:
+    if errRead > 0 or handshakeUnknown or handshakeTimeout or handshakeCancelled:
+      # No trustworthy exec acknowledgement: do not infer a process result.
+      # For an explicit setup errno the child exits without invoking the program.
+      discard posix.kill(-childPid, SIGKILL)
+      discard posix.kill(childPid, SIGKILL)
       var dummyStatus: cint = 0
-      while waitpid(childPid, dummyStatus, 0) < 0 and errno == EINTR:
-        discard
+      var reaped = false
+      let reapStart = getMonoTime()
+      while elapsedMillis(reapStart) < 2_000:
+        let pid = waitpid(childPid, dummyStatus, WNOHANG)
+        if pid == childPid:
+          reaped = true
+          break
+        if pid < 0 and errno != EINTR: break
+        sleep(2)
       discard posix.close(inPipe[1])
       discard posix.close(outPipe[0])
       if separateOutput: discard posix.close(stderrPipe[0])
       return SubprocessRunResult(
         exitCode: -1,
-        launchFailed: true,
-        launchError: "execve failed: " & $strerror(childExecErr),
+        launchFailed: errRead == sizeof(cint) and not handshakeUnknown,
+        groupUnconfirmed: handshakeUnknown or handshakeTimeout or handshakeCancelled or
+          not reaped or hasLiveProcessInGroup(childPid),
+        timedOut: handshakeTimeout, cancelled: handshakeCancelled,
+        launchError: (if errRead == sizeof(cint): "execve failed: " & $strerror(childExecErr)
+                      else: "Exec acknowledgement unavailable"),
         durationMs: elapsedMillis(startMono)
       )
 
@@ -423,8 +465,20 @@ proc runSubprocessArgv*(
         inClosed = true
 
     var timedOut, cancelled = false
-    var leaderReaped = false
+    var leaderReaped, waitUnknown = false
     var rawStatus: cint = 0
+
+    proc observeLeader() =
+      if leaderReaped or waitUnknown: return
+      while true:
+        let wpid = waitpid(childPid, rawStatus, WNOHANG)
+        if wpid == childPid:
+          leaderReaped = true
+          return
+        if wpid < 0:
+          if errno == EINTR: continue
+          waitUnknown = true
+        return
 
     while true:
       pumpStdin()
@@ -435,18 +489,8 @@ proc runSubprocessArgv*(
         except CatchableError: cancelled = true
         if cancelled: break
 
-      while true:
-        let wpid = waitpid(childPid, rawStatus, WNOHANG)
-        if wpid == childPid:
-          leaderReaped = true
-          break
-        elif wpid < 0 and errno == EINTR:
-          continue
-        else:
-          break
-
-      if leaderReaped:
-        break
+      observeLeader()
+      if leaderReaped or waitUnknown: break
 
       if elapsedMillis(startMono) >= effectiveTimeout:
         timedOut = true
@@ -462,23 +506,20 @@ proc runSubprocessArgv*(
       discard posix.kill(-childPid, SIGTERM)
       for _ in 0 ..< 5:
         drainAvailable()
-        if not leaderReaped:
-          let wpid = waitpid(childPid, rawStatus, WNOHANG)
-          if wpid == childPid:
-            leaderReaped = true
+        observeLeader()
         if leaderReaped and not hasLiveProcessInGroup(childPid):
           break
         sleep(5)
 
-    # Guarantee the ENTIRE process group (`-childPid`) is dead before returning
+    # Bound cleanup even if a process cannot be reaped (e.g. uninterruptible I/O).
     if (not leaderReaped) or hasLiveProcessInGroup(childPid):
       discard posix.kill(-childPid, SIGKILL)
-      if not leaderReaped:
-        while waitpid(childPid, rawStatus, 0) < 0 and errno == EINTR:
-          discard
-        leaderReaped = true
-      let killDeadline = getMonoTime()
-      while hasLiveProcessInGroup(childPid) and inMilliseconds(getMonoTime() - killDeadline) < 2_000:
+      if not leaderReaped and not waitUnknown:
+        discard posix.kill(childPid, SIGKILL)
+      let killStart = getMonoTime()
+      while elapsedMillis(killStart) < 2_000:
+        observeLeader()
+        if (leaderReaped or waitUnknown) and not hasLiveProcessInGroup(childPid): break
         discard posix.kill(-childPid, SIGKILL)
         drainAvailable()
         sleep(2)
@@ -488,7 +529,7 @@ proc runSubprocessArgv*(
     if separateOutput: discard posix.close(stderrPipe[0])
 
     let finalCode =
-      if timedOut or outputLimitExceeded or cancelled:
+      if timedOut or outputLimitExceeded or cancelled or not leaderReaped or waitUnknown:
         -1
       elif WIFEXITED(rawStatus):
         int(WEXITSTATUS(rawStatus))
@@ -505,7 +546,8 @@ proc runSubprocessArgv*(
       stdoutBytes: stdoutBytes,
       stderrBytes: stderrBytes,
       outputLimitExceeded: outputLimitExceeded,
-      timedOut: timedOut, cancelled:cancelled,groupUnconfirmed:hasLiveProcessInGroup(childPid),
+      timedOut: timedOut, cancelled:cancelled,
+      groupUnconfirmed:waitUnknown or not leaderReaped or hasLiveProcessInGroup(childPid),
       launchFailed: false,
       durationMs: elapsedMillis(startMono),
       sandboxLimitsApplied: sandbox.enforceSandboxLimits
