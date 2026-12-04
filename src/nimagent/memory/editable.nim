@@ -360,3 +360,75 @@ proc memoryContextRequest*(memory: EditableMemory, query: string, maxContextToke
                            reservedOutputTokens: int = 512): DecisionContextRequest =
   memory.memoryContextStore().contextRequest(query, maxContextTokens, reservedOutputTokens,
     allowedScopes = memory.memoryScopes())
+
+
+
+## Explicit source view for documentary consumers; the default memory view still
+## exposes only eligible cards. No additional storage or journal.
+type MemorySourceContextStore = ref object of ContextFragmentStore
+  memory: EditableMemory
+  scopeName: string
+
+proc memorySourceContextStore*(memory: EditableMemory, scope: MemoryScope): ContextFragmentStore =
+  if not memory.authorized(scope):
+    raise newException(ValueError, "Memory scope is not granted")
+  MemorySourceContextStore(memory: memory, scopeName: memoryScopeName(scope))
+
+proc currentSource(view: MemoryView, scopeName, fragmentId, sourceUri: string): Option[EvidenceFragmentMeta] =
+  for meta in view.store.listAllFragments():
+    if meta.scope != scopeName or not meta.fragmentId.startsWith("memory-source:"): continue
+    if fragmentId.len > 0 and meta.fragmentId != fragmentId: continue
+    if sourceUri.len > 0 and meta.sourceUri != sourceUri: continue
+    let current = view.store.latestRevision(meta.sourceUri)
+    if current.isSome and current.get == meta.revision: return some(meta)
+  none(EvidenceFragmentMeta)
+
+method storeProfileName(store: MemorySourceContextStore): string = "editable_memory_source_view"
+
+method latestRevision(store: MemorySourceContextStore, sourceUri: string): Option[string] =
+  var view = store.memory.load()
+  defer: view.backend.close()
+  let meta = currentSource(view, store.scopeName, "", sourceUri)
+  if meta.isSome and meta.get.producerActionId != "documentary_ingestion:deleted":
+    return some(meta.get.revision)
+  none(string)
+
+method listAllFragments(store: MemorySourceContextStore): seq[EvidenceFragmentMeta] =
+  var view = store.memory.load()
+  defer: view.backend.close()
+  for meta in view.store.listAllFragments():
+    if meta.scope != store.scopeName or not meta.fragmentId.startsWith("memory-source:") or
+        meta.producerActionId == "documentary_ingestion:deleted": continue
+    let latest = view.store.latestRevision(meta.sourceUri)
+    if latest.isSome and latest.get == meta.revision: result.add(meta)
+
+method getFragment(store: MemorySourceContextStore, fragmentId: string, revision: string = "",
+                   allowedScopes: seq[string], forbiddenDataSubjects: seq[string] = @[],
+                   startLine: int = 1, maxLines: int = 0, maxBytes: int = 0): FragmentReadResult =
+  if allowedScopes.len == 0 or not isScopeAllowed(store.scopeName, allowedScopes):
+    return FragmentReadResult(status: frsForbiddenScope, denialReason: "Source scope not granted")
+  var view = store.memory.load()
+  defer: view.backend.close()
+  let meta = currentSource(view, store.scopeName, fragmentId, "")
+  if meta.isNone:
+    return FragmentReadResult(status: frsNotFound, denialReason: "No current source in granted scope")
+  if revision.len > 0 and meta.get.revision != revision:
+    return FragmentReadResult(status: frsRevisionMismatch, denialReason: "Source revision superseded")
+  if meta.get.producerActionId == "documentary_ingestion:deleted":
+    return FragmentReadResult(status: frsContentUnavailable, denialReason: "Source withdrawn")
+  view.store.getFragment(fragmentId, meta.get.revision, @[store.scopeName],
+    forbiddenDataSubjects, startLine, maxLines, maxBytes)
+
+method searchCandidates(store: MemorySourceContextStore, query: ContextSearchQuery,
+                        allowedScopes: seq[string], forbiddenDataSubjects: seq[string] = @[]): seq[ContextCandidateHit] =
+  if allowedScopes.len == 0 or not isScopeAllowed(store.scopeName, allowedScopes): return
+  var view = store.memory.load()
+  defer: view.backend.close()
+  var q = query
+  q.limit = 0
+  q.includeHistoricalRevisions = false
+  for hit in view.store.searchCandidates(q, @[store.scopeName], forbiddenDataSubjects):
+    if hit.meta.fragmentId.startsWith("memory-source:") and
+        hit.meta.producerActionId != "documentary_ingestion:deleted" and hit.isCurrentRevision:
+      result.add(hit)
+      if query.limit > 0 and result.len >= query.limit: break
