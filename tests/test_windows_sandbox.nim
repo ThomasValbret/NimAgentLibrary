@@ -48,6 +48,23 @@ suite "Windows sandbox contract":
         slow.args = @["sleep"]
         let stopped=execute(slow,env,100,8192,0)
         check stopped.timedOut and not stopped.groupUnconfirmed
+        var descendant=req
+        descendant.args = @["descendant"]
+        let reaped=execute(descendant,env,10_000,8192,0)
+        checkpoint(reaped.stderr)
+        check reaped.exitCode==0 and not reaped.groupUnconfirmed
+        check reaped.stdout.strip.len>0
+        let outside=getEnv("NIMAGENT_WINDOWS_OUTSIDE_CANARY")
+        if outside.len>0:
+          let before=readFile(outside)
+          var files=req
+          files.args = @["files",outside]
+          let verified=execute(files,env,10_000,8192,0)
+          checkpoint(verified.stderr)
+          check verified.exitCode==0 and verified.stdout.strip=="outside denied"
+          check readFile(root/"sandbox-write-canary")=="inside"
+          check readFile(outside)==before
+        else: echo "NOT QUALIFIED: external file access canary absent"
         var refused=req
         refused.mode=smScript
         check execute(refused,env,1000,8192,0).launchFailed

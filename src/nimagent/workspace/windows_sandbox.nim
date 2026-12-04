@@ -50,6 +50,7 @@ when NimAgentPlatformWindows:
   #include <windows.h>
   #include <stdint.h>
   #include <stdlib.h>
+  #include <string.h>
   #include <wchar.h>
   #include <sddl.h>
 
@@ -86,6 +87,36 @@ when NimAgentPlatformWindows:
       free(w); return NULL;
     }
     return w;
+  }
+  /* Resolve through a filesystem handle, including junctions/reparse points.
+     Only host-controlled paths enter this check. */
+  static int na_final_path(const char *path,char *out,int cap) {
+    wchar_t *w=na_wide(path);
+    if (!w) return 0;
+    HANDLE h=CreateFileW(w,FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|
+      FILE_SHARE_DELETE,NULL,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS,NULL);
+    free(w);
+    if (h==INVALID_HANDLE_VALUE) return 0;
+    DWORD size=GetFinalPathNameByHandleW(h,NULL,0,FILE_NAME_NORMALIZED|VOLUME_NAME_DOS);
+    if (!size || size>32768) { CloseHandle(h); return 0; }
+    wchar_t *final=(wchar_t*)calloc(size+1,sizeof(wchar_t));
+    if (!final) { CloseHandle(h); return 0; }
+    DWORD n=GetFinalPathNameByHandleW(h,final,size+1,FILE_NAME_NORMALIZED|VOLUME_NAME_DOS);
+    CloseHandle(h);
+    int ok=n>0 && n<=size && WideCharToMultiByte(CP_UTF8,0,final,-1,out,cap,NULL,NULL)>0;
+    free(final);
+    return ok;
+  }
+  static int na_path_relation(const char *child,const char *root) {
+    wchar_t *c=na_wide(child), *r=na_wide(root);
+    int result=0;
+    if (c && r) {
+      size_t a=wcslen(c), b=wcslen(r);
+      if (a>=b && CompareStringOrdinal(c,(int)b,r,(int)b,TRUE)==CSTR_EQUAL)
+        result=a==b ? 1 : (c[b]==L'\\' || r[b-1]==L'\\' ? 2 : 0);
+    }
+    free(c); free(r);
+    return result;
   }
   static HMODULE na_userenv(void) {
     return LoadLibraryExW(L"userenv.dll",NULL,LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -216,6 +247,8 @@ when NimAgentPlatformWindows:
         &observed,sizeof(observed),NULL) ||
         (observed.BasicLimitInformation.LimitFlags & lim.BasicLimitInformation.LimitFlags)
           != lim.BasicLimitInformation.LimitFlags ||
+        (observed.BasicLimitInformation.LimitFlags &
+          (JOB_OBJECT_LIMIT_BREAKAWAY_OK | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK)) ||
         observed.BasicLimitInformation.ActiveProcessLimit != count ||
         observed.JobMemoryLimit != (SIZE_T)memory ||
         observed.BasicLimitInformation.PerJobUserTimeLimit.QuadPart != cpu*10000)
@@ -325,6 +358,8 @@ when NimAgentPlatformWindows:
     na_close(&r->job); free(r);
   }
   """.}
+  proc cFinalPath(path,buf:cstring,cap:cint):cint {.importc:"na_final_path",nodecl.}
+  proc cPathRelation(child,root:cstring):cint {.importc:"na_path_relation",nodecl.}
   proc cProfile(name:cstring,create:cint):uint32 {.importc:"na_profile",nodecl.}
   proc cSid(name:cstring,buf:cstring,cap:cint):cint {.importc:"na_profile_sid",nodecl.}
   proc cStart(profile,exe,cmd,cwd:cstring,memory:uint64,count:uint32,cpu:int64,
@@ -333,6 +368,27 @@ when NimAgentPlatformWindows:
   proc cPoll(r:pointer,code:ptr uint32):cint {.importc:"na_win_poll",nodecl.}
   proc cStop(r:pointer):cint {.importc:"na_win_stop",nodecl.}
   proc cClose(r:pointer) {.importc:"na_win_close",nodecl.}
+
+proc windowsFinalPath*(path:string):string =
+  ## Actual normalized path from the kernel, not just string normalization.
+  when NimAgentPlatformWindows:
+    if not path.isAbsolute or '\0' in path:
+      raise newException(ValueError,"Windows path must be absolute")
+    var buf=newString(131072)
+    if cFinalPath(path.cstring,cast[cstring](addr buf[0]),cint(buf.len))==0:
+      raise newException(IOError,"Cannot resolve Windows filesystem identity")
+    result = $cast[cstring](addr buf[0])
+  else: raise newException(ValueError,"Windows path identity requires Windows")
+
+proc windowsPathWithin*(child,root:string):bool =
+  when NimAgentPlatformWindows:
+    cPathRelation(child.cstring,root.cstring)>0
+  else: false
+
+proc windowsSamePath*(a,b:string):bool =
+  when NimAgentPlatformWindows:
+    cPathRelation(a.cstring,b.cstring)==1
+  else: false
 
 proc windowsProfileSid*(name:string):string =
   if not validWindowsProfile(name): raise newException(ValueError,"Invalid dedicated profile name")
