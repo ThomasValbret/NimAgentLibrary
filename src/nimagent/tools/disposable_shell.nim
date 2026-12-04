@@ -5,6 +5,7 @@ import std/[os, strtabs, strutils]
 import ./shell
 import ../workspace/[fingerprint, types, cgroup_limits, candidate]
 import ../runtime/journal
+import ../core/[runtime, security]
 export cgroup_limits
 import ../utils/platform
 import ../runtime/errors
@@ -180,3 +181,17 @@ proc newCandidateShellExecutor*(candidate: CandidateWorkspace, journal: Executio
       proc() = candidate.checkCandidateExecution(journal))
     candidate.claimCandidateExecution(journal)
     executor
+
+proc attachCandidateShell*(agent: Agent, candidate: CandidateWorkspace,
+    policy: ShellPolicy, options: DisposableShellOptions) =
+  ## Bind the owner journal, root and cancellation source together. Host policy
+  ## still authorizes each command; the model cannot choose another candidate.
+  agent.requireModuleIdle()
+  if agent.tools.hasTool("workShell"):
+    raise newException(ValueError,"Shell already registered")
+  if policy.executor != nil or policy.kernelLock.enabled or policy.onOutput != nil:
+    raise newException(ValueError,"Candidate shell owns its executor; incompatible overrides")
+  var bound = policy
+  bound.executor = newCandidateShellExecutor(candidate,agent.journal,options,
+    proc():bool = agent.runCancellation.cancellationRequested())
+  agent.attachShell(candidate.workspace,bound)

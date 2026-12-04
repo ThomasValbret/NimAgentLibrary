@@ -1,4 +1,5 @@
-import std/[os, strtabs, strutils, tempfiles, unittest]
+import std/[json, os, strtabs, strutils, tempfiles, unittest]
+import nimagent
 import nimagent/tools/[shell, disposable_shell]
 import nimagent/utils/platform
 import nimagent/workspace/[fingerprint, candidate]
@@ -122,16 +123,23 @@ suite "disposable shell namespace profile":
         let c = prepareCandidate(repo,base,root/"candidate",@["source"],publishRef=target)
         let storage = newFileStorageBackend(root/"storage","mission")
         defer: storage.close()
-        let journal = recoverJournal("mission",storage)
+        let agent = newAgent(offline=true,session=newSession(storage=storage),
+          config=AgentConfig(enableTracing:false,requireDurableEffects:true))
+        let journal = agent.journal
         let opts = DisposableShellOptions(bubblewrap:binary,cgroup:CgroupLimits(parent:parent))
-        let execute = newCandidateShellExecutor(c,journal,opts)
-        let env = newStringTable(modeCaseSensitive)
-        proc command(script:string):SubprocessRunResult =
-          execute(ShellRequest(mode:smScript,cwd:c.workspace,script:script),env,10_000,8192,0)
-        let first = command("test ! -e .git/config && printf after > source")
-        check first.exitCode == 0 and not first.groupUnconfirmed
-        let second = command("cat source")
-        check second.exitCode == 0 and second.stdout == "after"
+        let firstScript = "test ! -e .git/config && printf after > source"
+        agent.attachCandidateShell(c,ShellPolicy(modes:{smScript},requireConfirmation:false,
+          authorize:proc(req:ShellRequest):bool = req.script in [firstScript,"cat source"]),opts)
+        proc command(script,id:string):JsonNode =
+          let dispatched = waitFor agent.dispatchToolCall(ToolCall(id:id,name:"workShell",
+            arguments: $(%*{"mode":"shell","script":script})),"fixture",journal.newRunId())
+          check dispatched.state == asCompleted
+          parseJson(dispatched.rawOutput)
+        let first = command(firstScript,"candidate-edit")
+        check first["status"].getStr == "ok" and not first["groupTerminationUnconfirmed"].getBool
+        let second = command("cat source","candidate-read")
+        check second["status"].getStr == "ok" and second["stdout"].getStr == "after"
+        check journal.indeterminateActions.len == 0
         check readFile(repo/"source") == "original"
         check runGit(repo,["show-ref","--verify",target]).exitCode != 0
         let proof = c.verifyCandidate(journal,"bytes",proc(dir:string):bool =
