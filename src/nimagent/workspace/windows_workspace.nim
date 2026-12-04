@@ -352,7 +352,7 @@ proc beginWindowsWorkspaceRun*(lease:WindowsWorkspace,guardianExecutable=""):Win
       if not urandom(entropy): raise newException(IOError,"Windows run nonce unavailable")
       for b in entropy: lease.durableRecord.runNonce.add(toHex(b,2).toLowerAscii)
       let receipt=FileStorageBackend(lease.owner.storage).sessionDir/
-        ("windows-job-" & lease.profile & "-" & lease.durableRecord.runNonce & ".proof")
+        windowsJobReceiptName(lease.profile,lease.durableRecord.runNonce)
       result=WindowsJobWitness(executable:expandFilename(guardianExecutable),
         receipt:receipt,nonce:lease.durableRecord.runNonce)
     # Persist the barrier before exposing the workspace to any process.
@@ -481,10 +481,10 @@ proc recoverWindowsWorkspace*(journal:ExecutionJournal,profile:string):bool =
       # A separate witness held the actual one-shot job handle. Only its
       # exact bounded receipt can clear the resource barrier. Never infer
       # emptiness from absence, host PID, or object name.
-      let receipt="windows-job-" & profile & "-" & entry.runNonce & ".proof"
+      let receipt=windowsJobReceiptName(profile,entry.runNonce)
       try:
         let observed=readWindowsSnapshotFile(FileStorageBackend(journal.storage).sessionDir,receipt,64)
-        if observed!="nimagent-job-empty-v1:" & entry.runNonce: return false
+        if not matchesWindowsJobReceipt(entry,observed): return false
         recordWindowsLease(journal,entry,wlpRunConfirmed)
         entry.phase=wlpRunConfirmed
       except CatchableError: return false

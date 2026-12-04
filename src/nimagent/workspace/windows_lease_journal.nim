@@ -19,6 +19,16 @@ proc validWindowsLeaseName*(name:string):bool =
   name.len==41 and name.startsWith("nimagent.") and
     name[9..^1].allCharsInSet({'0'..'9','a'..'f'})
 
+proc windowsJobReceiptName*(profile,nonce:string):string =
+  if not validWindowsLeaseName(profile) or not validWindowsRunNonce(nonce):
+    raise newException(ValueError,"Invalid Windows job receipt identity")
+  # Conservative Windows snapshot profile admits at most 80 chars/component.
+  "job-" & profile[9..^1] & "-" & nonce & ".proof"
+
+proc matchesWindowsJobReceipt*(entry:WindowsLeaseRecord,observed:string):bool =
+  entry.phase in {wlpRunStarted,wlpUncertain} and
+    validWindowsRunNonce(entry.runNonce) and observed=="nimagent-job-empty-v1:" & entry.runNonce
+
 proc requireWindowsLeaseJournal*(j:ExecutionJournal) =
   if j==nil or j.storage==nil or not (j.storage of FileStorageBackend) or
       j.storage.closed or not FileStorageBackend(j.storage).ownsLock or
@@ -66,6 +76,7 @@ proc windowsLeaseRecord*(j:ExecutionJournal,profile:string):WindowsLeaseRecord =
   if not validWindowsLeaseName(profile):
     raise newException(ValueError,"Invalid Windows lease name")
   if j==nil: raise newException(ValueError,"Missing journal")
+  var usedNonces:seq[string]
   for ev in j.events:
     let a=ev.attributes
     if ev.kind!=jekPolicyDecision or ev.sessionId!=j.sessionId or
@@ -78,6 +89,10 @@ proc windowsLeaseRecord*(j:ExecutionJournal,profile:string):WindowsLeaseRecord =
       sid:a{"sid"}.getStr,rootIdentity:a{"rootIdentity"}.getStr,
       physicalRoot:a{"physicalRoot"}.getStr,runNonce:a{"runNonce"}.getStr,phase:next)
     validateLeaseIdentity(result,entry,next)
+    if next==wlpRunStarted and entry.runNonce.len>0:
+      if entry.runNonce in usedNonces:
+        raise newException(ValueError,"Windows job receipt nonce reused")
+      usedNonces.add(entry.runNonce)
     result=entry
 
 proc recordWindowsLease*(j:ExecutionJournal,entry:WindowsLeaseRecord,phase:WindowsLeasePhase) =
@@ -86,6 +101,12 @@ proc recordWindowsLease*(j:ExecutionJournal,entry:WindowsLeaseRecord,phase:Windo
   if not validLeaseTransition(previous.phase,phase):
     raise newException(ValueError,"Refused Windows lease transition")
   validateLeaseIdentity(previous,entry,phase)
+  if phase==wlpRunStarted and entry.runNonce.len>0:
+    for ev in j.events:
+      if ev.kind==jekPolicyDecision and ev.attributes{"windowsLease"}.getStr==entry.profile and
+          ev.attributes{"phase"}.getStr=="wlpRunStarted" and
+          ev.attributes{"runNonce"}.getStr==entry.runNonce:
+        raise newException(ValueError,"Windows job receipt nonce reused")
   discard j.emitEvent(jekPolicyDecision,message="Windows workspace " & $phase,
     attributes= %*{"windowsLease":entry.profile,"phase": $phase,"parent":entry.parent,
       "parentIdentity":entry.parentIdentity,"physicalParent":entry.physicalParent,

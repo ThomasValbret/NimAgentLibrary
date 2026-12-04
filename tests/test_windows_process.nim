@@ -4,6 +4,20 @@ import nimagent/workspace/[fingerprint, windows_process, windows_job_guardian]
 import nimagent/utils/platform
 
 when NimAgentPlatformWindows:
+  {.emit:"""
+  #include <windows.h>
+  static HANDLE na_test_watch_process(unsigned long pid) {
+    return OpenProcess(SYNCHRONIZE,FALSE,(DWORD)pid);
+  }
+  static int na_test_process_wait(HANDLE p,int timeout) {
+    return WaitForSingleObject(p,(DWORD)timeout)==WAIT_OBJECT_0;
+  }
+  static void na_test_process_close(HANDLE p) { if (p) CloseHandle(p); }
+  """.}
+  proc watchProcess(pid:culong):pointer {.importc:"na_test_watch_process",nodecl.}
+  proc processExited(p:pointer,timeout:cint):cint {.importc:"na_test_process_wait",nodecl.}
+  proc closeProcessWatch(p:pointer) {.importc:"na_test_process_close",nodecl.}
+
   if paramCount()>0 and paramStr(1)==WindowsJobGuardianProtocol:
     quit(windowsJobGuardianMain())
   if paramCount()==4 and paramStr(1)=="--guardian-host":
@@ -28,7 +42,9 @@ when NimAgentPlatformWindows:
       sleep(30_000)
     of "witness-payload":
       let child=startProcess(getAppFilename(),args= @["--child","blocked"],options={poParentStreams})
-      writeFile(paramStr(3),$processID(child))
+      # Atomic rename prevents the reader observing a partial decimal PID.
+      writeFile(paramStr(3)&".tmp",$processID(child))
+      moveFile(paramStr(3)&".tmp",paramStr(3))
       sleep(30_000)
     of "descendant":
       let child=startProcess(getAppFilename(),args= @["--child","blocked"],options={poParentStreams})
@@ -158,6 +174,12 @@ suite "Generic Windows process contract":
         discard host.waitForExit(5000)
         check false
       else:
+        let descendant=watchProcess(culong(parseInt(readFile(marker))))
+        defer: closeProcessWatch(descendant)
+        # Keep the actual process handle open across termination: no PID
+        # reuse or disappearance heuristic.
+        check descendant!=nil
+        if descendant!=nil: check processExited(descendant,0)==0
         terminate(host)
         discard host.waitForExit(5000)
         let until=getMonoTime()
@@ -169,6 +191,7 @@ suite "Generic Windows process contract":
           if observed=="nimagent-job-empty-v1:" & repeat('c',32): break
           sleep(10)
         check observed=="nimagent-job-empty-v1:" & repeat('c',32)
+        if descendant!=nil: check processExited(descendant,5000)!=0
 
     test "missing executable and requested unsupported POSIX policy fail closed":
       check runSubprocessArgv("nimagent-nonexistent-fixture",@[],usePath=false).launchFailed
