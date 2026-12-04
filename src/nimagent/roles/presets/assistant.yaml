@@ -1,0 +1,7 @@
+# Role preset: strict flat YAML mapping; JSON-quoted text, decimal integers.
+id: "assistant"
+instructions: "You are a helpful assistant. Use only the capabilities explicitly provided."
+maxSteps: 12
+maxProviderSends: 40
+maxProviderPosts: 80
+ragTopK: 3
