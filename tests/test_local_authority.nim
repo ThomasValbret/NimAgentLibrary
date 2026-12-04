@@ -49,7 +49,12 @@ suite "Local tool authority and receipts":
         enableTracing: false)
     var allow = false
     var confirmations = 0
-    let a = newAgent("maintenance", offline = true, config = cfg, tools = newToolRegistry(newLocalGitTools(root, gp)),
+    let storageRoot = createTempDir("git-authority-journal-", "")
+    defer: removeDir(storageRoot)
+    let storage = newFileStorageBackend(storageRoot, "git-native-effects")
+    defer: storage.close()
+    let a = newAgent("maintenance", offline = true, config = cfg, storage = storage,
+      tools = newToolRegistry(newLocalGitTools(root, gp)),
       confirmationHandler = proc(a: Agent, t: string, p: JsonNode, r: string): Future[bool] {.async.} =
       inc confirmations
       return allow)
@@ -66,10 +71,24 @@ suite "Local tool authority and receipts":
     check confirmations == 1 and git(["diff", "--cached", "--name-only"]) == ""
     allow = true
     a.config.requireVerifiedEffects = true
+    a.config.requireDurableEffects = true
+    # Preparing an effect must not publish the new blob.
+    let stageTool = a.tools.getTool("gitStage")
+    var stageInput = file.copy()
+    stageInput["expectedHead"] = base["head"]
+    stageInput["expectedIndex"] = base["index"]
+    let plan = stageTool.effectPrepare(stageInput, false)
+    require not plan.skip and plan.witness != nil
+    let plannedBlob = plan.witness["blob"].getStr
+    check runGit(root, ["cat-file", "-e", plannedBlob & "^{blob}"]).exitCode != 0
+    let invocation = ToolInvocationContext(preparedWitness:plan.witness)
+    check stageTool.effectProbe(invocation, stageInput).state == epsUnknown
     check request("stage", base, file)["status"].getStr == "ok"
+    check stageTool.effectProbe(invocation, stageInput).state == epsPresent
     check git(["diff", "--cached", "--name-only"]) == "a"
     check request("unstage", base, %*{"path": "a"})["status"].getStr == "concurrent_change"
     check request("unstage", info(), %*{"path": "a"})["status"].getStr == "ok"
+    check stageTool.effectProbe(invocation, stageInput).state == epsUnknown
     check a.journal.indeterminateActions.len == 0
     var proven = 0
     var skipped = 0

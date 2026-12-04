@@ -340,6 +340,11 @@ proc newLocalGitTools*(workspace: string, policy: GitPolicy): seq[Tool] =
               observedHead != w{"head"}.getStr or branchName != w{"branch"}.getStr or
               digest != w{"afterIndex"}.getStr:
             return EffectProbeResult(state:epsUnknown)
+          if op == stage:
+            let blob = w{"blob"}.getStr
+            if blob.len notin [40, 64] or not blob.allCharsInSet(HexDigits) or
+                not inspect(["cat-file", "-e", blob & "^{blob}"]).succeeded:
+              return EffectProbeResult(state:epsUnknown)
           if op == branch:
             let name = w{"targetBranch"}.getStr
             if name != a{"branch"}.getStr or name notin policy.branches:
@@ -351,7 +356,7 @@ proc newLocalGitTools*(workspace: string, policy: GitPolicy): seq[Tool] =
         return EffectProbeResult(state:epsPresent, evidence: $(%*{"operation": $op,
           "root":root, "gitIdentity": $getFileInfo(gitDir).id,
           "head":observedHead, "branch":branchName, "index":digest,
-          "targetBranch":w{"targetBranch"}.getStr}))
+          "blob":w{"blob"}.getStr, "targetBranch":w{"targetBranch"}.getStr}))
       except CatchableError:
         return EffectProbeResult(state:epsUnknown)
     result = Tool(name: "git" & ($op).capitalizeAscii, owner: "git", securityLevel: secStandard,
