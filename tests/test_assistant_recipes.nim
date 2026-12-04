@@ -1,9 +1,26 @@
 ## Model-free constructor and scope qualification.
-import std/[unittest, os, tempfiles]
+import std/[unittest, os, tempfiles, json, options, strutils]
 import nimagent
 import nimagent/recipes
+import nimagent/utils/platform
 
 type RecipeFixture = ref object of LLMProvider
+type FrontierFixture = ref object of LLMProvider
+  calls: int
+  receivedCap: int
+method resolvedModel(p: FrontierFixture): string = "fixture-frontier"
+method modelSelectionId(p: FrontierFixture): string = "fixture-endpoint:model"
+method sameModelSelection(p: FrontierFixture, candidate: LLMProvider): bool =
+  candidate of FrontierFixture and candidate.modelSelectionId() == p.modelSelectionId()
+method copyWithModel(p: FrontierFixture, model: string): LLMProvider =
+  if model != p.resolvedModel(): raise newException(ValueError, "wrong fixture model")
+  FrontierFixture(options: snapshotGenerationOptions(p.options))
+method knownContextTokens(p: FrontierFixture): int = 8192
+method generate(p: FrontierFixture, messages: seq[Message], toolsSchema: JsonNode,
+    forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
+  inc p.calls
+  p.receivedCap = requestOptions.maxTokens.get()
+  return assistantMsg("fixture reply")
 
 suite "Accessible assistant recipes":
   test "bounded and explicit, with no automatic provider or tools":
@@ -36,3 +53,46 @@ suite "Accessible assistant recipes":
       check a.hasContributors
       expect ValueError: discard newOfflineProjectAssistant("")
       expect ValueError: discard newCoderAssistant(root, RecipeFixture(options: defaultGenerationOptions()), @[])
+
+suite "Declared frontier capacity":
+  test "isolated model and full output reservation are used by the real run loop":
+    let p = FrontierFixture(options: defaultGenerationOptions())
+    let a = newFrontierAssistant(p, 128000, 65536, "fixture model contract")
+    check a.provider != p
+    check p.options.maxTokens.get() == 2048
+    check a.provider.options.maxTokens.get() == 65536
+    check a.provider.lockProvider and a.provider.lockModel
+    check a.provider.boundedContextWindow(a.config.maxContextTokens,
+      a.config.useDeclaredContextWindow) == 128000
+    check effectiveReservedOutputTokens(a.provider, 128000, a.config.contextBudget) == 65536
+    check computeUsableInputBudget(a.provider, 128000, a.config.contextBudget) == 62464
+    let response = a.runSync("Say hello")
+    check response.status == rsCompleted
+    check FrontierFixture(a.provider).calls == 1
+    check FrontierFixture(a.provider).receivedCap == 65536
+    check a.lastContextManifest.get().reservedOutputTokens == 65536
+    check a.lastContextManifest.get().usableInputBudget == 62464
+    check not a.canConfigure(cfgModel)
+    var tooLarge = a.provider.options
+    tooLarge.maxTokens = some(65537)
+    expect ValueError: discard a.sessionRequestOptions(tooLarge)
+    tooLarge.maxTokens = none(int)
+    expect ValueError: discard a.sessionRequestOptions(tooLarge)
+    expect ValueError: discard newFrontierAssistant(p, 8192, 8192, "fixture")
+    expect ValueError: discard newFrontierAssistant(p, 128000, 32768, "")
+    expect ValueError: discard newFrontierAssistant(p, 128000, 32768, "fixture", reasoningEffort = "high")
+  test "full reserve can leave zero input; legacy behavior is unchanged":
+    let p = FrontierFixture(options: defaultGenerationOptions())
+    p.options.maxTokens = some(65536)
+    var cfg = defaultContextBudgetConfig()
+    check effectiveReservedOutputTokens(p, 128000, cfg) == 32000
+    cfg.fullOutputReservation = true
+    cfg.reservedOutputTokens = 65536
+    check computeUsableInputBudget(p, 32768, cfg) == 0
+    check computeUsableInputBudget(p, 128000, cfg) == 62464
+  test "oversized indispensable prompt never invokes the model":
+    let p = FrontierFixture(options: defaultGenerationOptions())
+    let a = newFrontierAssistant(p, 8192, 8000, "fixture")
+    let response = a.runSync("large evidence ".repeat(600))
+    check response.status == rsSuspended
+    check FrontierFixture(a.provider).calls == 0

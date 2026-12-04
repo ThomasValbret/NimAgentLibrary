@@ -45,12 +45,16 @@ proc constructionManifest*(a: Agent): JsonNode =
     "channels":channels, "mutableFeatures":mutable, "role":a.activeRoleId(),
     "selectableRoles":a.roleControls.selectable, "editableRoleFields":a.roleControls.editableFields,
     "contributors":a.contributorIds(), "contextFactory":a.contextRequestFactory != nil,
-    "contextCeiling":a.config.maxContextTokens, "localContextCeiling":a.provider.boundedContextWindow(a.config.maxContextTokens),
+    "contextCeiling":a.config.maxContextTokens, "localContextCeiling":a.provider.boundedContextWindow(a.config.maxContextTokens, a.config.useDeclaredContextWindow),
     "compactionTrigger":a.config.contextBudget.compactionTriggerRatio,
     "maxSteps":a.config.maxSteps, "posts":allowance(a.session.providerPosts),
     "inferences":allowance(a.session.providerSends),"storage":storage, "security":a.security}
   let known = if a.provider == nil: 0 else: a.provider.knownContextTokens()
   result["adapterKnownWindow"] = if known > 0: %known else: newJNull()
+  result["declaredContextWindow"] = %a.config.useDeclaredContextWindow
+  result["modelCapacityEvidence"] = %a.config.modelCapacityEvidence
+  result["fullOutputReservation"] = %a.config.contextBudget.fullOutputReservation
+  result["reservedOutputTokens"] = %a.config.contextBudget.reservedOutputTokens
   result["behaviorAttached"] = %(a.behavior != nil)
   result["mandateRequired"] = %a.mandateRequired
   if a.session.providerPosts != nil:

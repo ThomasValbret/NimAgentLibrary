@@ -640,7 +640,7 @@ proc prepareBudgetedInferenceContext(
 ): Future[tuple[context: BuiltContext, usage: TokenUsage, toolsSchema: JsonNode]] {.async.} =
   let fullToolsSchema = if toolsSchema != nil: copy(toolsSchema) else: nil
   var selectedToolsSchema = fullToolsSchema
-  var maxCtx = agent.provider.boundedContextWindow(agent.config.maxContextTokens)
+  var maxCtx = agent.provider.boundedContextWindow(agent.config.maxContextTokens, agent.config.useDeclaredContextWindow)
   if maxCtx <= 0 and agent.provider != nil:
     maxCtx = await agent.provider.getMaxContextTokens()
   var contextRequest = none(DecisionContextRequest)
@@ -667,7 +667,9 @@ proc prepareBudgetedInferenceContext(
       maxCtx = if maxCtx > 0: min(maxCtx, request.maxContextTokens) else: request.maxContextTokens
     request.maxContextTokens = maxCtx
     if request.reservedOutputTokens > 0:
-      contextCfg.reservedOutputTokens = request.reservedOutputTokens
+      contextCfg.reservedOutputTokens =
+        if contextCfg.fullOutputReservation: max(contextCfg.reservedOutputTokens, request.reservedOutputTokens)
+        else: request.reservedOutputTokens
     if vectorQuery.isSome or agent.hasContributors or request.systemRoleInstruction.len > 0 or agent.contextRequestFactory != nil or (agent.behavior != nil and not agent.behavior.compactContext):
       contextRequest = some(request)
 

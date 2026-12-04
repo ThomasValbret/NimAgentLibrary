@@ -72,3 +72,38 @@ is the authorized repository, or narrow it using readableFiles/readablePrefixes.
 
 See [the plan](qa/assistant_recipes_frontier_plan.md) for the design and further
 qualification.
+
+## Frontier assistant: declared capabilities, not guessed model names
+
+```nim
+import nimagent
+
+# Supply an explicitly configured provider for a model whose limits you checked.
+let a = newFrontierAssistant(provider, contextTokens = 128000,
+  outputTokens = 32768, capacityEvidence = "Model/endpoint documentation reference")
+```
+
+The numbers are an illustrative host declaration, not a catalog of any specific
+frontier model. contextTokens is a conservative joint input/output window.
+If the provider publishes separate input and output limits, choose a safe
+joint window or reduce the input accordingly. outputTokens must be accepted
+by the exact endpoint/model and include hidden reasoning when the provider
+charges it to that cap. For OpenAI-compatible APIs accepting
+max_completion_tokens, set completionTokens to true. Explicit reasoningEffort
+must be exposed by the adapter and supported by the actual model. No implicit
+paid fallback or automatic effort escalation. Anthropic and Gemini native
+reasoning protocols are not added by this lot.
+
+The constructor copies the adapter, locks provider/model identity and records
+the host's capacity evidence in the inspectable configuration. It sets an opt-in
+full reserve: 128,000 joint tokens and 32,768 output leaves 95,232 estimated
+input tokens, not the legacy 25% clamp. Per-request uncapped or larger output
+is refused; a context that cannot fit is suspended. Runtime manifests report
+the effective budget; actual usage still depends on the provider and estimator.
+The SDK cannot remotely certify a host declaration or guarantee billing or an
+uninterrupted full answer. Compaction uses a smaller summary cap under this
+opt-in policy.
+
+See [the plan and follow-on work](qa/assistant_recipes_frontier_plan.md) for
+protocol-specific reasoning, capability qualification, reflection and
+real-model evaluation. No new runtime or dependency has been introduced.

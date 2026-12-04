@@ -13,7 +13,7 @@ proc recipeRoot(root: string): string =
   if root.strip().len == 0:
     raise newException(ValueError, "Choose an explicit project directory")
   result = expandFilename(root)
-  if not dirExists(result) or result.parentDir == result:
+  if not dirExists(result) or result == $DirSep or result.parentDir == result:
     raise newException(ValueError, "Choose a project directory, not the filesystem root")
 
 proc projectRecipe(root: string, provider: LLMProvider, offline: bool,

@@ -91,6 +91,13 @@ proc buildAgentInternal(
       activeProvider = activeProvider.copyWithModel(finalConfig.model)
     if activeProvider.resolvedModel().len > 0:
       finalConfig.model = activeProvider.resolvedModel()
+  if finalConfig.useDeclaredContextWindow:
+    if activeProvider == nil or not activeProvider.lockModel or not activeProvider.lockProvider:
+      raise newException(ValueError, "Declared model capacity requires a locked identifiable provider")
+  if finalConfig.contextBudget.fullOutputReservation and activeProvider != nil:
+    if activeProvider.options.maxTokens.isNone or
+        activeProvider.options.maxTokens.get() > finalConfig.contextBudget.reservedOutputTokens:
+      raise newException(ValueError, "Full output reservation requires an explicit provider output cap within the reserve")
   if systemPrompt.len > 0:
     finalConfig.systemPrompt = systemPrompt
   if autoSave:
@@ -315,6 +322,46 @@ proc newOfflineAssistant*(tools: openArray[Tool] = [],
   ## Deterministic procedures, no language-model provider instantiated.
   buildAgent(name, AgentOptions(offline: true, config: config,
     tools: @tools, storage: storage, session: session, executionMode: emDirect))
+
+proc newFrontierAssistant*(provider: LLMProvider, contextTokens, outputTokens: int,
+    capacityEvidence: string, reasoningEffort = "", completionTokens = false,
+    tools: openArray[Tool] = [], config = assistantConfig(),
+    name = "frontier-assistant", storage: StorageBackend = nil,
+    confirmationHandler: ConfirmationCallback = nil): Agent =
+  ## Host-attested capacity for an exact endpoint/model. contextTokens is a
+  ## conservative joint input/output window; outputTokens is the requested cap.
+  ## No capability discovery call or mutation of the caller's provider.
+  if provider == nil or provider.modelSelectionId().len == 0:
+    raise newException(ValueError, "Frontier assistant requires an identifiable explicit provider")
+  if contextTokens <= 0 or outputTokens <= 0 or outputTokens >= contextTokens or
+      capacityEvidence.strip().len == 0:
+    raise newException(ValueError, "Declare a valid joint window, output limit and capability evidence")
+  if reasoningEffort.len > 0 and reasoningEffort notin provider.reasoningEfforts():
+    raise newException(ValueError, "Requested reasoning effort is not exposed by this adapter")
+  if completionTokens and provider.providerKind() != "OpenAICompatible":
+    raise newException(ValueError, "max_completion_tokens is an OpenAI-compatible transport setting")
+  if config.model.len > 0 and config.model != provider.resolvedModel():
+    raise newException(ValueError, "Capacity declaration must match the selected model")
+  if config.control.isSome and
+      (config.control.get.features * {cfgModel, cfgProvider}) != {}:
+    raise newException(ValueError, "A declared model capacity cannot follow a mutable model selection")
+  let isolated = provider.copyWithModel(provider.resolvedModel())
+  if isolated == nil or isolated == provider or not provider.sameModelSelection(isolated):
+    raise newException(ValueError, "Adapter must provide an isolated copy of the exact model selection")
+  isolated.options = snapshotGenerationOptions(provider.options)
+  isolated.options.maxTokens = some(outputTokens)
+  isolated.options.reasoningEffort = reasoningEffort
+  isolated.options.useMaxCompletionTokens = completionTokens
+  isolated.lockProvider = true
+  isolated.lockModel = true
+  var cfg = config
+  cfg.maxContextTokens = contextTokens
+  cfg.useDeclaredContextWindow = true
+  cfg.modelCapacityEvidence = capacityEvidence
+  cfg.contextBudget.fullOutputReservation = true
+  cfg.contextBudget.reservedOutputTokens = outputTokens
+  result = newAssistant(isolated, tools, cfg, name, storage = storage,
+    confirmationHandler = confirmationHandler)
 
 when NimAgentWithRag and NimAgentWithSkills:
   proc newAgent*(

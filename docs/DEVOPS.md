@@ -38,6 +38,18 @@ The [F9 crash-and-recovery proof](qa/emblematic_resume_proof.md) demonstrates th
 
 Benefits: less reconstruction overhead and context pollution, no extra inference cost for journaling or state restoration, and a clear separation between observed completion and verified success. Model-dependent work, optional model-driven summarization and subsequent reasoning may still consume tokens.
 
+### Accessible recipes (development)
+
+The additive [assistant recipes](assistant_recipes.md) introduce a bounded
+one-provider assistant, an offline constructor, a read-only project assistant
+with discovery and lexical retrieval, a code assistant with explicitly
+modifiable files, and a frontier assistant with a host-declared joint context
+window and a full output reservation. These are development additions, not
+features retroactively inserted into the immutable v0.5.1 tag. The new
+constructors use existing dispatch, state, retrieval and editor primitives.
+See the [implementation plan](qa/assistant_recipes_frontier_plan.md) for scope,
+validation and unresolved provider-specific work.
+
 ## 2. Status vocabulary
 
 - **Core**: shipped capability reachable through `import nimagent`, subject to compilation profile and runtime configuration.

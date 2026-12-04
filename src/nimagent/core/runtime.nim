@@ -454,6 +454,9 @@ proc reserveInference*(agent: Agent) =
 proc sessionRequestOptions*(agent: Agent, requestOptions: GenerationOptions): GenerationOptions =
   ## Explicit generation options cannot replace the session-owned POST ceiling.
   result = snapshotGenerationOptions(requestOptions)
+  if agent.config.contextBudget.fullOutputReservation and
+      (result.maxTokens.isNone or result.maxTokens.get() > agent.config.contextBudget.reservedOutputTokens):
+    raise newException(ValueError, "Request output cap exceeds the full context reservation")
   agent.ensureProviderSendRegistry()
   result.sendRegistry = agent.session.providerPosts
   if agent.runCancellation != nil: result.cancellation = agent.runCancellation
@@ -698,8 +701,13 @@ proc acquireControl(agent: Agent): string =
     agent.session.releaseSessionRun(result)
     raise newException(ValueError, "Session has an unresolved action or active goal advance; reconcile before changing configuration.")
 
-proc boundedContextWindow*(provider: LLMProvider, requested: int): int =
-  ## Zero means unknown locally. Callers may still query the adapter when needed.
+proc boundedContextWindow*(provider: LLMProvider, requested: int,
+    useDeclared = false): int =
+  ## Zero means unknown locally. Declared capacity is a host attestation,
+  ## not a remotely validated capability. The frontier constructor locks selection.
+  if useDeclared:
+    if requested <= 0: raise newException(ValueError, "Declared context window must be positive")
+    return requested
   if provider == nil: return requested
   let known = provider.knownContextTokens()
   if requested <= 0: return known
@@ -722,6 +730,13 @@ proc checkProviderChange(agent: Agent, candidate: LLMProvider) =
   if candidate == nil:
     raise newException(ValueError, "provider must be a configured LLMProvider; use offline = true when constructing a local agent.")
   candidate.validateConfiguration()
+  if agent.config.useDeclaredContextWindow and
+      (agent.provider == nil or not agent.provider.sameModelSelection(candidate)):
+    raise newException(ValueError, "Declared context capacity belongs to the original model selection")
+  if agent.config.contextBudget.fullOutputReservation and
+      (candidate.options.maxTokens.isNone or
+       candidate.options.maxTokens.get() > agent.config.contextBudget.reservedOutputTokens):
+    raise newException(ValueError, "Candidate output cap exceeds the full reservation")
   validateModelId(candidate.resolvedModel())
   if candidate.options.timeoutMs < 0 or candidate.options.maxRetries < 0:
     raise newException(ValueError, "provider.options timeoutMs/maxRetries must be >= 0; timeoutMs = 0 explicitly disables the timeout.")
@@ -731,7 +746,7 @@ proc checkProviderChange(agent: Agent, candidate: LLMProvider) =
     if entry.message.images.len > 0 and not candidate.supportsVision():
       raise newException(ValueError, "provider lacks vision required by retained history; choose a vision-capable provider. History was preserved.")
   if agent.session.entries.len > 0:
-    let limit = candidate.boundedContextWindow(agent.config.maxContextTokens)
+    let limit = candidate.boundedContextWindow(agent.config.maxContextTokens, agent.config.useDeclaredContextWindow)
     if limit <= 0:
       raise newException(ValueError, "provider context capacity is unknown locally; set config.maxContextTokens to a server-confirmed capacity before switching. No probe was sent.")
     let schema = agent.registeredToolsSchema()
@@ -1069,7 +1084,7 @@ proc compactContext*(agent: Agent, force: bool = false): Future[void] {.async.} 
     raise newException(ValueError, "Session is busy; compact after the current run.")
   defer: agent.session.releaseSessionRun(owner)
   agent.syncTracerConfig()
-  var limit = agent.provider.boundedContextWindow(agent.config.maxContextTokens)
+  var limit = agent.provider.boundedContextWindow(agent.config.maxContextTokens, agent.config.useDeclaredContextWindow)
   if limit <= 0 and agent.provider != nil:
     limit = await agent.provider.getMaxContextTokens()
 
