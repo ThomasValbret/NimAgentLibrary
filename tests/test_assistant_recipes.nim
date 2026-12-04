@@ -2,6 +2,7 @@
 import std/[unittest, os, tempfiles, json, options, strutils]
 import nimagent
 import nimagent/recipes
+import nimagent/workspace/change_watch
 import nimagent/utils/platform
 
 type RecipeFixture = ref object of LLMProvider
@@ -130,3 +131,39 @@ suite "Declared frontier capacity":
     let response = a.runSync("large evidence ".repeat(600))
     check response.status == rsSuspended
     check FrontierFixture(a.provider).calls == 0
+
+suite "Filesystem event hints":
+  test "nested edit, creation and deletion trigger native dirty hints":
+    let dir = createTempDir("nimagent-watch-", "")
+    defer: removeDir(dir)
+    createDir(dir / "nested")
+    let watch = newChangeWatch(fallbackMillis = 60000)
+    defer: watch.close()
+    watch.watchDirectory(dir)
+    watch.watchDirectory(dir / "nested")
+    discard watch.refreshNeeded()
+    watch.markScanned()
+    if watch.nativeWatchActive:
+      check not watch.refreshNeeded()
+      writeFile(dir / "nested" / "new.txt", "a")
+      check watch.refreshNeeded()
+      watch.markScanned()
+      writeFile(dir / "nested" / "new.txt", "b")
+      check watch.refreshNeeded()
+      watch.markScanned()
+      removeFile(dir / "nested" / "new.txt")
+      check watch.refreshNeeded()
+    else:
+      check watch.refreshNeeded()
+    watch.close()
+    check watch.refreshNeeded()
+  test "directory budget failure falls back to scans":
+    let dir = createTempDir("nimagent-watch-limit-", "")
+    defer: removeDir(dir)
+    createDir(dir / "nested")
+    let watch = newChangeWatch(maxDirectories = 1)
+    defer: watch.close()
+    watch.watchDirectory(dir)
+    watch.watchDirectory(dir / "nested")
+    check not watch.nativeWatchActive
+    check watch.refreshNeeded()
