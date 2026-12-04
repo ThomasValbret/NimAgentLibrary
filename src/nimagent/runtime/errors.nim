@@ -31,6 +31,11 @@ type
     ## A request may have produced an effect; no completed/failed receipt exists.
     ## Preserve the journal's started-indeterminate action; never retry implicitly.
 
+  ToolEffectNotStartedError* = object of CatchableError
+    ## Trusted native adapter certifies the effect was never attempted.
+    ## Only raise at a pre-mutation refusal; never translate a generic error.
+    ## Prepared/verified contracts must still use their own skip/proof protocol.
+
   SessionHookError* = object of IOError
   RunCancelledError* = object of CatchableError
   ToolCallBudgetExhaustedError* = object of CatchableError
