@@ -495,11 +495,11 @@ proc verifyDocumentarySnapshot*(ing: DocumentaryIngestion,
   if ing == nil: return SnapshotCitationResult(code: "corpus_inaccessible")
   for doc in ing.listAdmittedDocuments():
     if doc.sourceUri != snap.source: continue
+    if doc.revision != snap.revision:
+      return SnapshotCitationResult(code: "stale_revision", reason: "Documentary revision superseded")
     if doc.fragmentId != snap.fragmentId or doc.contentSha256 != snap.contentSha256 or
         snap.scope != memoryScopeName(ing.scope):
       return SnapshotCitationResult(code: "citation_identity_mismatch", reason: "Snapshot identity does not match admission")
-    if doc.revision != snap.revision:
-      return SnapshotCitationResult(code: "stale_revision", reason: "Documentary revision superseded")
     let live = readAuthorizedCorpusFile(ing.corpusDir, doc.relativePath,
       preserveBytes = ing.decoder != nil, maxBytes = ing.maxSourceBytes)
     if not live.ok:
