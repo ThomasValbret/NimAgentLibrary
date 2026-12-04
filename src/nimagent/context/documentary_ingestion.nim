@@ -2,9 +2,9 @@
 ## Import `nimagent/context/documentary_ingestion`; never loaded by the facade.
 ## Extract at admission into a catalogue artifact; reading views never re-walk
 ## the corpus. Tracking reuses editable-memory observe / withdraw / revalidate.
-## OCR (including X11 screen OCR) is excluded from this ingestion path.
+## An explicit decoder may convert bounded binary sources before extraction.
 import std/[json, os, sequtils, strutils, tables]
-import ./[corpus_files, store_contract]
+import ./[corpus_files, store_contract, citable_snapshot]
 import ../memory/editable
 import ../storage/backend
 import ../runtime/errors
@@ -28,7 +28,10 @@ type
     metadata*: JsonNode
 
   DocumentExtractor* = proc(relativePath, content: string): seq[ExtractedPassage] {.closure.}
-    ## Pure replaceable extractor: file body → passages. No I/O, no OCR.
+    ## Pure replaceable extractor: decoded text → passages.
+
+  DocumentDecoder* = proc(relativePath, rawContent: string): string {.closure.}
+    ## Host-selected decoder; output is retained as the source text. No implicit engine.
 
   AdmittedDocument* = object
     relativePath*: string
@@ -36,6 +39,7 @@ type
     fragmentId*: string
     revision*: string
     contentSha256*: string
+    sourceSha256*: string ## Input bytes hash (decoded text hash remains contentSha256).
     passages*: seq[ExtractedPassage]
     admittedAtMs*: int64
 
@@ -58,6 +62,7 @@ type
     admitted*: seq[string]
     modified*: seq[string]
     deleted*: seq[string]
+    unavailable*: seq[string] ## Present but not inspected; never infer deletion.
 
   DocumentaryIngestion* = ref object
     corpusDir: string
@@ -67,6 +72,8 @@ type
     extractor: DocumentExtractor
     clock: DocumentaryClockProc
     maxFiles: int
+    decoder: DocumentDecoder
+    maxSourceBytes: int
 
 proc requireClock(clock: DocumentaryClockProc): int64 =
   if clock == nil:
@@ -113,7 +120,9 @@ proc openDocumentaryIngestion*(
   scope: MemoryScope,
   clock: DocumentaryClockProc,
   extractor: DocumentExtractor = defaultTextExtractor,
-  maxFiles: int = DefaultMaxFiles
+  maxFiles: int = DefaultMaxFiles,
+  decoder: DocumentDecoder = nil,
+  maxSourceBytes = 0
 ): DocumentaryIngestion =
   ## Host composition handle. `storeDir` holds catalogue + notice artifacts.
   if corpusDir.strip().len == 0:
@@ -126,6 +135,8 @@ proc openDocumentaryIngestion*(
     raise newException(ValueError, "openDocumentaryIngestion requires a DocumentExtractor")
   if maxFiles < 1:
     raise newException(ValueError, "maxFiles must be >= 1")
+  if maxSourceBytes < 0 or (decoder != nil and maxSourceBytes <= 0):
+    raise newException(ValueError, "Decoder requires a positive source byte bound")
   discard requireClock(clock)
   DocumentaryIngestion(
     corpusDir: absolutePath(corpusDir),
@@ -134,7 +145,7 @@ proc openDocumentaryIngestion*(
     scope: scope,
     extractor: extractor,
     clock: clock,
-    maxFiles: maxFiles
+    maxFiles: maxFiles, decoder: decoder, maxSourceBytes: maxSourceBytes
   )
 
 proc openStore(ing: DocumentaryIngestion): FileStorageBackend =
@@ -167,6 +178,7 @@ proc docToJson(d: AdmittedDocument): JsonNode =
     "fragmentId": d.fragmentId,
     "revision": d.revision,
     "contentSha256": d.contentSha256,
+    "sourceSha256": d.sourceSha256,
     "passages": passages,
     "admittedAtMs": d.admittedAtMs
   }
@@ -178,6 +190,7 @@ proc docFromJson(n: JsonNode): AdmittedDocument =
     fragmentId: n{"fragmentId"}.getStr(""),
     revision: n{"revision"}.getStr(""),
     contentSha256: n{"contentSha256"}.getStr(""),
+    sourceSha256: n{"sourceSha256"}.getStr(n{"contentSha256"}.getStr("")),
     admittedAtMs: n{"admittedAtMs"}.getBiggestInt(0)
   )
   if n.hasKey("passages") and n["passages"].kind == JArray:
@@ -297,7 +310,9 @@ proc admitOne(
   relativePath, content: string,
   atMs: int64
 ): AdmittedDocument =
-  let normalized = content.replace("\r\n", "\n")
+  let rawDigest = computeContentSha256(content)
+  let decoded = if ing.decoder == nil: content else: ing.decoder(relativePath, content)
+  let normalized = decoded.replace("\r\n", "\n")
   let passages = ing.extractor(relativePath, normalized)
   let producer = DocumentaryProducerPrefix & ":admit"
   let meta = ing.memory.observeMemorySource(
@@ -308,7 +323,7 @@ proc admitOne(
     sourceUri: meta.sourceUri,
     fragmentId: meta.fragmentId,
     revision: meta.revision,
-    contentSha256: meta.contentSha256,
+    contentSha256: meta.contentSha256, sourceSha256: rawDigest,
     passages: passages,
     admittedAtMs: atMs
   )
@@ -342,7 +357,8 @@ proc admitCorpus*(ing: DocumentaryIngestion): seq[AdmittedDocument] =
       break
     if catalogue.hasKey(rel):
       continue
-    let authRead = readAuthorizedCorpusFile(ing.corpusDir, rel)
+    let authRead = readAuthorizedCorpusFile(ing.corpusDir, rel,
+      preserveBytes = ing.decoder != nil, maxBytes = ing.maxSourceBytes)
     if not authRead.ok:
       continue
     let doc = ing.admitOne(authRead.normalizedUri, authRead.content, atMs)
@@ -386,10 +402,11 @@ proc syncDocumentaryCorpus*(ing: DocumentaryIngestion): DocumentarySyncResult =
   for rel in enumRes.relativeFiles:
     if count >= ing.maxFiles:
       break
-    let authRead = readAuthorizedCorpusFile(ing.corpusDir, rel)
+    let authRead = readAuthorizedCorpusFile(ing.corpusDir, rel,
+      preserveBytes = ing.decoder != nil, maxBytes = ing.maxSourceBytes)
     if not authRead.ok:
       continue
-    onDisk[authRead.normalizedUri] = authRead.content.replace("\r\n", "\n")
+    onDisk[authRead.normalizedUri] = authRead.content
     inc count
   var backend = ing.openStore()
   defer: backend.close()
@@ -397,9 +414,15 @@ proc syncDocumentaryCorpus*(ing: DocumentaryIngestion): DocumentarySyncResult =
   let atMs = requireClock(ing.clock)
   # Deletions first.
   for path in toSeq(catalogue.keys):
-    if path notin onDisk:
+    if path notin onDisk and path in enumRes.relativeFiles:
+      result.unavailable.add(path)
+      continue
+    if path notin enumRes.relativeFiles:
       let old = catalogue[path]
       ing.withdrawDependents(old.sourceUri, "documentary source deleted: " & path)
+      discard ing.memory.observeMemorySource(ing.scope, path,
+        "[documentary source removed: " & old.revision & "]",
+        producerActionId = DocumentaryProducerPrefix & ":deleted")
       enqueueNotice(
         backend, rnkDeleted, path, old.sourceUri, old.revision, "",
         "Source deleted from authorized corpus", atMs
@@ -411,7 +434,7 @@ proc syncDocumentaryCorpus*(ing: DocumentaryIngestion): DocumentarySyncResult =
     let digest = computeContentSha256(content)
     if catalogue.hasKey(path):
       let old = catalogue[path]
-      if old.contentSha256 == digest:
+      if old.sourceSha256 == digest:
         continue
       let doc = ing.admitOne(path, content, atMs)
       enqueueNotice(
@@ -458,3 +481,49 @@ proc acknowledgeRevalidationNotice*(ing: DocumentaryIngestion, noticeId: string)
   if found:
     saveNotices(backend, notices)
   found
+
+
+
+proc documentaryContextStore*(ing: DocumentaryIngestion): ContextFragmentStore =
+  ## Explicit opt-in view over admitted source fragments in the chosen memory scope.
+  if ing == nil: raise newException(ValueError, "Documentary ingestion required")
+  ing.memory.memorySourceContextStore(ing.scope)
+
+proc verifyDocumentarySnapshot*(ing: DocumentaryIngestion,
+    snap: CitableSnapshot): SnapshotCitationResult =
+  ## F6 verifier on the actual existing memory fragment, plus live source freshness.
+  if ing == nil: return SnapshotCitationResult(code: "corpus_inaccessible")
+  for doc in ing.listAdmittedDocuments():
+    if doc.sourceUri != snap.source: continue
+    if doc.revision != snap.revision:
+      return SnapshotCitationResult(code: "stale_revision", reason: "Documentary revision superseded")
+    let live = readAuthorizedCorpusFile(ing.corpusDir, doc.relativePath,
+      preserveBytes = ing.decoder != nil, maxBytes = ing.maxSourceBytes)
+    if not live.ok:
+      return SnapshotCitationResult(code: "corpus_inaccessible", reason: live.code)
+    if computeContentSha256(live.content) != doc.sourceSha256:
+      return SnapshotCitationResult(code: "stale_revision", reason: "Source bytes changed since admission")
+    return verifySnapshotCitation(ing.documentaryContextStore(), snap, @[memoryScopeName(ing.scope)])
+  SnapshotCitationResult(code: "stale_revision", reason: "Source no longer admitted")
+
+proc documentarySnapshot*(ing: DocumentaryIngestion, relativePath: string,
+    passageIndex: int): CitableSnapshot =
+  ## No second write: construct F6 receipt from the admitted revision and range.
+  if ing == nil: raise newException(ValueError, "Documentary ingestion required")
+  let scopeName = memoryScopeName(ing.scope)
+  for doc in ing.listAdmittedDocuments():
+    if doc.relativePath != relativePath: continue
+    if passageIndex < 0 or passageIndex >= doc.passages.len:
+      raise newException(ValueError, "Unknown documentary passage")
+    let p = doc.passages[passageIndex]
+    let rd = ing.documentaryContextStore().getFragment(doc.fragmentId, doc.revision,
+      @[scopeName], startLine = p.startLine, maxLines = p.endLine - p.startLine + 1)
+    if rd.status != frsOk: raise newException(ValueError, "Documentary fragment unavailable")
+    result = CitableSnapshot(source: doc.sourceUri, acquiredAtMs: doc.admittedAtMs,
+      contentSha256: doc.contentSha256, revision: doc.revision, fragmentId: doc.fragmentId,
+      provenance: rd.meta.producerActionId, scope: scopeName, range: rd.returnedRange,
+      passage: CitedPassage(excerpt: p.text, startLine: p.startLine, endLine: p.endLine))
+    let check = ing.verifyDocumentarySnapshot(result)
+    if not check.ok: raise newException(ValueError, check.code & ": " & check.reason)
+    return
+  raise newException(ValueError, "Source not admitted")
