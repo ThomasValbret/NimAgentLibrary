@@ -75,6 +75,7 @@ task test, "Run all unit and integration tests":
     "test_disposable_shell",
     "test_windows_sandbox",
     "test_windows_process",
+    "test_windows_worktree_lock",
     "test_comparison_publication",
     "test_security",
     "test_errors",
