@@ -201,3 +201,19 @@ suite "candidate workspace":
     check not c.publishCandidate(j,proof).published
     check runGit(repo,["show-ref","--verify",target]).exitCode != 0
     expect ValueError: c.claimCandidateExecution(j)
+
+  test "sandbox lifecycle blocks publication independently of action reconciliation":
+    c.claimCandidateExecution(j)
+    writeFile(c.workspace/"source","after")
+    let proof = c.verifyCandidate(j,"application",oracle)
+    check proof.passed
+    let id = readFile((c.workspace & ".candidate-objects")/"nimagent-candidate-id")
+    discard j.emitEvent(jekPolicyDecision,attributes= %*{"candidate":id,
+      "sandboxLeasePhase":"reserved","sandboxLeaseName":"fixture",
+      "parent":root,"parentIdentity":"unknown"})
+    check c.pendingCandidateSandbox(j).name == "fixture"
+    check not c.verifyCandidate(j,"application",oracle).passed
+    check not c.publishCandidate(j,proof).published
+    expect ValueError: c.claimCandidateExecution(j)
+    check not c.recoverCandidateSandbox(j)
+    check c.pendingCandidateSandbox(j).name == "fixture"

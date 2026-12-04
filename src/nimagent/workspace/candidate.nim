@@ -1,5 +1,5 @@
 ## Optional Git candidate workspaces and create-only publication to an authorized ref.
-import std/[algorithm, json, os, sets, strtabs, strutils, tables, tempfiles]
+import std/[algorithm, json, monotimes, os, sets, strtabs, strutils, tables, tempfiles]
 import ../utils/platform
 when NimAgentPlatformPosix:
   import std/posix
@@ -9,12 +9,14 @@ when NimAgentPlatformPosix:
 import ../core/procedure
 import ../runtime/journal
 import ../storage/backend
-import ./[fingerprint, types]
+import ./[fingerprint, types, cgroup_limits]
 
 type
   CandidateWorkspace* = ref object
     repo, root, base, objects, target, identity, repoIdentity: string
     edits, additions, removals, requiredChecks: seq[string]
+  CandidateSandboxLease* = object
+    name*, parent*, parentIdentity*, leafIdentity*: string
   CandidateOracle* = proc(workspace: string): bool {.closure.}
   CandidateVerification* = object
     passed*: bool
@@ -113,6 +115,62 @@ proc checkJournalOwner(c: CandidateWorkspace, j: ExecutionJournal, claim: bool) 
 proc workspace*(candidate: CandidateWorkspace): string = candidate.root
 proc baseCommit*(candidate: CandidateWorkspace): string = candidate.base
 
+proc candidateExecutionLockPath*(c: CandidateWorkspace): string =
+  c.objects/"nimagent-execution.lock"
+
+proc pendingCandidateSandbox*(c: CandidateWorkspace, journal: ExecutionJournal): CandidateSandboxLease =
+  ## Journal is the single source of lifecycle state; only one leaf per candidate.
+  for ev in journal.events:
+    let a = ev.attributes
+    if ev.kind != jekPolicyDecision or a{"candidate"}.getStr != c.identity or
+        a{"sandboxLeasePhase"}.getStr.len == 0: continue
+    let name = a{"sandboxLeaseName"}.getStr
+    case a{"sandboxLeasePhase"}.getStr
+    of "reserved":
+      require(result.name.len == 0 and name.len > 0,"Overlapping candidate sandbox leases")
+      result = CandidateSandboxLease(name:name,parent:a{"parent"}.getStr,
+        parentIdentity:a{"parentIdentity"}.getStr)
+    of "bound":
+      require(result.name.len > 0 and result.name == name and result.leafIdentity.len == 0 and
+        a{"leafIdentity"}.getStr.len > 0,"Invalid candidate sandbox binding")
+      result.leafIdentity = a{"leafIdentity"}.getStr
+    of "closed":
+      require(result.name.len > 0 and result.name == name,"Invalid candidate sandbox closure")
+      result = CandidateSandboxLease()
+    else: raise newException(ValueError,"Unknown candidate sandbox lease phase")
+
+proc recordSandboxLease(c: CandidateWorkspace,journal: ExecutionJournal,
+    lease: CandidateSandboxLease,phase: string) =
+  discard journal.emitEvent(jekPolicyDecision,message="candidate sandbox " & phase,
+    attributes= %*{"candidate":c.identity,"sandboxLeasePhase":phase,
+      "sandboxLeaseName":lease.name,"parent":lease.parent,
+      "parentIdentity":lease.parentIdentity,"leafIdentity":lease.leafIdentity})
+
+proc reserveCandidateSandbox*(c: CandidateWorkspace,journal: ExecutionJournal,
+    limits: CgroupLimits): CandidateSandboxLease =
+  ## Host-only; caller holds candidateExecutionLockPath for the entire invocation.
+  require(c.pendingCandidateSandbox(journal).name.len == 0,
+    "Recover outstanding sandbox lease before executing")
+  result = CandidateSandboxLease(
+    name:"nimagent-" & sha256Hex(c.identity & "|" & journal.sessionId & "|" &
+      $getCurrentProcessId() & "|" & $getMonoTime().ticks & "|" & $journal.events.len),
+    parent:limits.parent,parentIdentity:cgroupParentIdentity(limits))
+  c.recordSandboxLease(journal,result,"reserved")
+
+proc bindCandidateSandbox*(c: CandidateWorkspace,journal: ExecutionJournal,
+    lease: var CandidateSandboxLease,group: CgroupLease) =
+  require(group != nil and group.path == lease.parent/lease.name,
+    "Unexpected candidate sandbox leaf")
+  require(cgroupParentIdentity(CgroupLimits(parent:lease.parent)) == lease.parentIdentity,
+    "Candidate sandbox parent identity changed")
+  lease.leafIdentity = $getFileInfo(group.path,followSymlink=false).id
+  c.recordSandboxLease(journal,lease,"bound")
+
+proc finishCandidateSandbox*(c: CandidateWorkspace,journal: ExecutionJournal,
+    lease: CandidateSandboxLease) =
+  ## Only after kernel-observed teardown or an independently absent leaf.
+  c.recordSandboxLease(journal,lease,"closed")
+
 proc claimCandidateExecution*(c: CandidateWorkspace, journal: ExecutionJournal) =
   ## Host-only admission before exposing a writable candidate to a sandbox.
   ## Use the existing ownership ref; no parallel mission journal.
@@ -123,6 +181,8 @@ proc claimCandidateExecution*(c: CandidateWorkspace, journal: ExecutionJournal) 
   require(journal.indeterminateActions().len == 0,
     "Reconcile pending effects before binding a candidate executor")
   c.validateIdentity()
+  require(c.pendingCandidateSandbox(journal).name.len == 0,
+    "Recover outstanding sandbox lease before binding a candidate executor")
   require(dirExists(c.root) and expandFilename(c.root) == c.root and
     not symlinkExists(c.root) and dirExists(c.root/".git") and
     not symlinkExists(c.root/".git"), "Candidate checkout identity unavailable")
@@ -136,6 +196,18 @@ proc checkCandidateExecution*(c: CandidateWorkspace, journal: ExecutionJournal) 
     "Candidate execution journal unavailable")
   c.validateIdentity()
   c.checkJournalOwner(journal, claim = false)
+
+proc recoverCandidateSandbox*(c: CandidateWorkspace,journal: ExecutionJournal): bool =
+  ## Host-only. No action reconciliation, publication or command replay.
+  c.checkCandidateExecution(journal)
+  withWorktreeExclusiveLock(c.candidateExecutionLockPath):
+    let lease = c.pendingCandidateSandbox(journal)
+    if lease.name.len == 0: return true
+    if not recoverCgroupLeaf(CgroupLimits(parent:lease.parent),lease.name,
+        lease.parentIdentity,lease.leafIdentity):
+      return false
+    c.finishCandidateSandbox(journal,lease)
+    return true
 
 proc baseTree(c: CandidateWorkspace): Table[string, GitEntry] =
   let listing = git(c.objects, ["ls-tree", "-rz", c.base])
@@ -299,7 +371,7 @@ proc reopenCandidate*(repository, baseCommit, workspace: string, modifiableFiles
   require(dirExists(result.objects) and dirExists(result.root), "Candidate state unavailable")
   result.validateIdentity()
 
-proc verifyCandidate*(c: CandidateWorkspace, journal: ExecutionJournal, name: string,
+proc verifyCandidateUnlocked(c: CandidateWorkspace, journal: ExecutionJournal, name: string,
     verify: CandidateOracle): CandidateVerification =
   require(journal != nil and name.strip().len > 0 and verify != nil, "Named verifier required")
   var manifest = newJArray()
@@ -307,6 +379,8 @@ proc verifyCandidate*(c: CandidateWorkspace, journal: ExecutionJournal, name: st
     c.validateIdentity()
     require(journal.indeterminateActions().len == 0,
       "Reconcile pending effects before verifying a candidate")
+    require(c.pendingCandidateSandbox(journal).name.len == 0,
+      "Recover outstanding sandbox lease before verifying a candidate")
     c.checkJournalOwner(journal, claim = true)
     # Materialize the exact inputs once. A verifier cannot observe a transient
     # concurrent mutation followed by restoration in the writable candidate.
@@ -334,6 +408,11 @@ proc verifyCandidate*(c: CandidateWorkspace, journal: ExecutionJournal, name: st
     attributes = %*{"candidate":c.identity, "base":c.base, "name":name,
       "tree":result.revision, "passed":result.passed, "reason":result.reason, "changes":manifest})
   result.eventId = event.eventId
+
+proc verifyCandidate*(c: CandidateWorkspace, journal: ExecutionJournal, name: string,
+    verify: CandidateOracle): CandidateVerification =
+  withWorktreeExclusiveLock(c.candidateExecutionLockPath):
+    return verifyCandidateUnlocked(c,journal,name,verify)
 
 proc publicationAction(c: CandidateWorkspace): string =
   "publish_" & c.identity
@@ -370,7 +449,7 @@ proc recoverPublication*(c: CandidateWorkspace, journal: ExecutionJournal): Publ
   require(journal != nil and c.target.len > 0, "Candidate destination and journal required")
   result = previousPublication(c, journal)
 
-proc publishCandidate*(c: CandidateWorkspace, journal: ExecutionJournal,
+proc publishCandidateUnlocked(c: CandidateWorkspace, journal: ExecutionJournal,
     proof: CandidateVerification): PublicationReceipt =
   ## The sole external effect is a create-only Git ref transaction. Objects may
   ## be transferred before the transaction and remain unreachable on failure.
@@ -385,6 +464,8 @@ proc publishCandidate*(c: CandidateWorkspace, journal: ExecutionJournal,
     if result.published or result.reconciliationRequired: return
     require(journal.indeterminateActions().len == 0,
       "Reconcile pending effects before publishing a candidate")
+    require(c.pendingCandidateSandbox(journal).name.len == 0,
+      "Recover outstanding sandbox lease before publishing a candidate")
     var checks = initTable[string, JournalEvent]()
     var latest: JournalEvent
     for ev in journal.events:
@@ -434,3 +515,8 @@ proc publishCandidate*(c: CandidateWorkspace, journal: ExecutionJournal,
       journal.emitEvent(jekPolicyDecision, message = "Candidate publication refused",
         attributes = %*{"candidate":c.identity, "target":c.target, "verification":proof.eventId,
           "reason":result.reason})
+
+proc publishCandidate*(c: CandidateWorkspace, journal: ExecutionJournal,
+    proof: CandidateVerification): PublicationReceipt =
+  withWorktreeExclusiveLock(c.candidateExecutionLockPath):
+    return publishCandidateUnlocked(c,journal,proof)
