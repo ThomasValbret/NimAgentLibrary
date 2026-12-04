@@ -19,6 +19,9 @@ The strongest engineering property is **composition with visible contracts**: on
 | First-class typed functions | Generate tool schemas from ordinary Nim functions; validate arguments and use standard dispatch. |
 | Model and endpoint independence | Switch between supported local and remote adapters under a host policy. |
 | Context as an explicit resource | Select sources under token and access budgets, track which passages were presented, preserve important anchors. |
+| Three native editing strategies | Exact replacement, contextual unified diff and Hashline anchors use the same permission, revision and verification contract. |
+| Database-free vector retrieval | Native vector memory, cosine similarity, overlapping chunks, JSON persistence and hybrid search; no mandatory vector database. |
+| Runtime-driven workspace ingestion | Scoped repository indexing, hierarchical project guidance, task preparation and configurable refresh after changes reduce the model's exploratory work. |
 | Memory that can be corrected | Scoped cards, revisions, compare-and-set updates, withdrawal and invalidation of dependent evidence. |
 | Durable execution | Goals, procedures, checkpoints, schedules and records distinguish an observed result from a verified success. |
 | Model-independent tracing and recovery | Runtime-owned event capture and state restoration do not require the LLM to write a log or reconstruct its mission. Durable state and independent reconciliation prevent blind replay. |
@@ -77,6 +80,10 @@ A shipped module is not a guarantee of success for every model, platform, config
 | Hybrid retrieval over allowed passages | Opt-in | `nimagent/retrieval`; lexical + optional embeddings, RRF, scoped revision checks; offline lexical mode |
 | Architecture reports and observed relations | Opt-in | Discovery index, bounded graph traversal and budgeted report |
 | Revision-checked edits, patch inspection and candidate trees | Opt-in | `nimagent/tools/work_tools`, workspace mandate, patch guards; [work tools](work_tools.md) |
+| Exact replacement, unified diff and Hashline | Opt-in | `newWorkEditor`, `esExact`, `esPatch`, `esHashline`; hash-anchored reads, ordered nonoverlapping edits, insertion/replacement/deletion; [editing qualification](qa/a2_editing.md) |
+| Host-selected or adaptive editing strategy | Opt-in | `forceEditStrategy` and `nimagent/adaptation/editing`; explicit permitted strategies and structured feedback, not an unrestricted model-controlled switch |
+| Automatic scoped workspace preparation and refresh | Opt-in | `installDiscovery`, `TaskExecutionOptions.prepare`, configurable `refreshAfter` hook; path/symbol/passage index and bounded architecture projection |
+| Hierarchical guidance ingestion | Opt-in | `attachProjectGuidance`, `guidanceTargets`; configured documents in target ancestors, revisioned admission before inference and before affected writes; [contract](coder_tools.md#hierarchical-documents) |
 | Approved argv execution, output bounds, timeouts, process receipts | Opt-in | `nimagent/workspace/runner`; scrubbed environment and worktree integrity checks |
 | Independent oracle and candidate publication | Opt-in composition | [Coder mission recipe](coder_mission_recipe.md); verify after last edit before publication |
 | OS confinement and external effects | Opt-in / platform | [Confinement](confinement.md); application policy and OS isolation still required |
@@ -91,7 +98,9 @@ A shipped module is not a guarantee of success for every model, platform, config
 |---|---|---|
 | Context fragments, source identity, revisions, scoped access | Core | `ContextFragmentStore`, `AutonomousContextStore`; [context selection](context_selection.md) |
 | Targeted selection, pins, pagination, manifest of presented context | Core | `prepareContext`, `useContext`, bounded passage reading; [targeted context](targeted_context_recipe.md) |
-| Retrieval and reranking | Opt-in | Lexical and optional vector retrieval, RRF, scope/revision admission |
+| Retrieval and reranking | Opt-in | Lexical and optional vector retrieval, reciprocal rank fusion (RRF), scope/revision admission |
+| Native vector memory without a database | Core / profile | `nimagent/memory/vector_memory`, `newVectorMemory`, `ingestText`, `addPrecomputed`, cosine similarity, overlapping chunks, top-K, optional JSON save/load |
+| Provider-backed or precomputed embeddings | Opt-in | `LLMProvider.getEmbedding`, `prepareEmbeddings(maxCalls)`, `cacheEmbedding`; configurable encoder and prefixes, explicit authorization to transmit passages |
 | Token estimation, budgeted history, code-oriented compaction | Core | Injectable estimator; conservative estimates, important code anchors; not exact billing |
 | Cache-aware layout | Core | Stable prompt prefix and tool schema, mutable conversation/evidence; does not guarantee vendor cache hits |
 | Evidence dependencies, contradictions and derived conclusion status | Core | `EvidenceLedger`, revisions, dependency invalidation |
@@ -138,6 +147,14 @@ A shipped module is not a guarantee of success for every model, platform, config
 | Usage counters, retry attribution and optional cost telemetry | Core / profile | Provider-reported usage when available; distinguish missing counters from zero |
 | Abstract schedule-cost envelope | Opt-in; preventive reservation on main | Host-defined units, not dollars or a vendor billing lock |
 | Local storage and optional file/SQL backend | Core / opt-in | In-memory defaults; file-backed durable storage for restart, permissions and scopes |
+
+### Three engineering advantages worth exploiting
+
+**Precision editing.** Exact replacement refuses ambiguous occurrences; contextual unified diff and Hashline can distinguish the intended occurrence using context or anchors. Hashline read output identifies lines with numbered hash anchors; edits use an expected file revision, ordered nonoverlapping ranges and replace/before/after operations. Empty replacement text can delete a range. All three strategies share scope and revision checks, and use the governed publication path rather than trusting a model's description of an edit. The historical [A2 receipt](qa/a2_editing.md) records 33 file checks, refusal of stale revisions and concurrent locks, and no partial writes in that suite. This is not a universal ranking of editing formats or a guarantee against arbitrary external writers.
+
+**Database-free semantic memory.** `VectorMemory` is a lightweight native in-memory store with overlapping text chunks, document revisions, exact cosine similarity, scope filtering and optional JSON persistence (`saveToDisk` / `loadVectorMemoryFromDisk`). Supply embeddings from a configured provider or import precomputed vectors; the SDK itself is not a bundled neural encoder. The distinct passage retriever combines lexical and vector rankings over the same authorized repository passages, using reciprocal rank fusion. Cached embeddings do not authorize stale text: live scope and revision checks precede restitution and context admission. Offline lexical retrieval remains available. The [retrieval consumer and reproducible E5 fixtures](../tests/consumers/retrieval/README.md) document these contracts. No vector database service is required; exact similarity search and JSON storage should not be marketed as a distributed ANN index.
+
+**Automatic environment awareness after attachment.** The host declares eligible roots, discovery/read permissions, preparation limits and guidance document names. The discovery index prepares an authorized inventory of paths, symbols and passages; optional hooks mark it dirty after a configured mutation, so the next search refreshes it within its limits. Architecture summaries reuse the index rather than requiring a second disk walk. Project guidance follows the current target's ancestor chain and declared path arguments; the runtime rereads applicable sources, adds revisioned context and, where required, checks that guidance was fully presented before permitting an effect. A change of target or source revision can cause a new admission or refusal. This saves routine model tool calls and context space. It requires host configuration and does not imply unconditional whole-machine ingestion, an operating-system-wide monitor, or automatic vectorization of every file. See [repository composition](repo_composition_recipe.md), [composition](agent_composition.md) and [hierarchical guidance](coder_tools.md#hierarchical-documents).
 
 ## 4. Deployment patterns
 

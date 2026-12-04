@@ -129,8 +129,8 @@ The expected tool result is **42**. The surrounding natural-language reply varie
 | Build | Start with | What you get |
 |---|---|---|
 | **Your own assistant** | `import nimagent` | Multi-turn conversation, streaming, typed tools and structured results. |
-| **A coding agent** | [Work tools](docs/work_tools.md) + [coder recipe](docs/coder_mission_recipe.md) | Scoped code search, revision-checked edits, approved commands, candidate verification and publication. |
-| **A document researcher** | [Context selection](docs/context_selection.md) + [citation recipe](docs/qa/citation_short_form.md) | Budgeted passages, provenance, source revisions, independently checked quotations. |
+| **A coding agent** | [Work tools](docs/work_tools.md) + [coder recipe](docs/coder_mission_recipe.md) | Automatic scoped discovery, exact replacement, unified diff or Hashline editing, approved commands, candidate verification and publication. |
+| **A document researcher** | [Context selection](docs/context_selection.md) + [citation recipe](docs/qa/citation_short_form.md) | Built-in local vector memory, hybrid retrieval, budgeted passages and independently checked quotations. |
 | **A personal or project knowledge agent** | [Editable memory](docs/editable_memory.md) | Durable, scoped memory, update and withdrawal, dependency invalidation, candidate approval. |
 | **An automation agent** | [Goals](docs/autonomy_goals.md) + [scheduler](docs/durable_scheduler.md) | Durable objectives, bounded advances, checkpoints, reconciliation and observable stops. |
 | **A team of specialists** | [Delegation](docs/bounded_delegation.md) + [provider routing](docs/provider_setup.md) | Bounded child assignments with selected models, private context and compact replies. |
@@ -153,6 +153,12 @@ These additions are merged on main, not retroactively included in tag `v0.5.1`. 
 **Models are interchangeable, not your architecture.** Ollama, OpenAI-compatible endpoints, Anthropic, Gemini, LM Studio and llama.cpp have built-in adapters. Route by role or lock the choice; use fixtures and deterministic procedures without a model.
 
 **Control is part of the runtime.** Typed arguments, host-defined permissions, confirmations, scoped workspaces, request limits, journals and explicit outcomes help make actions inspectable. Permissions and OS isolation still depend on the policy and deployment you choose.
+
+**Edit code with precision.** Choose exact search-and-replace, unified Git patches or **Hashline** (numbered, hashed line anchors). The editing strategy can be adapted or explicitly selected by the host. Revision checks, scope restrictions and post-write verification are shared across strategies. [Editing qualification](docs/qa/a2_editing.md).
+
+**Semantic search without a vector database.** Native in-memory vector storage, text chunking, cosine similarity, optional JSON persistence and hybrid lexical/vector retrieval. Use a configured local or remote embedding provider, or supply precomputed vectors. No dedicated vector database or Python runtime is necessary for the SDK's retrieval engine. [Retrieval example](tests/consumers/retrieval/README.md).
+
+**Give your agent a workspace, not a pile of prompts.** Enable scoped discovery and project guidance to automatically prepare a repository inventory, index symbols and relevant passages, and read applicable hierarchical instructions as the agent changes targets. The runtime can refresh discovery after configured tool effects and rereads admitted sources before inference. Access rules and token budgets remain in force; it does not indiscriminately ingest the filesystem. [Repository composition](docs/repo_composition_recipe.md) · [Project guidance](docs/coder_tools.md#hierarchical-documents).
 
 **Context is assembled, not blindly accumulated.** Budget the input, select relevant fragments, keep source revisions and compact history. Use the same evidence mechanisms to check citations and invalidate outdated conclusions.
 
