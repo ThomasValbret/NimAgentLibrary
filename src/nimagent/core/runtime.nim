@@ -18,6 +18,7 @@ import ../memory/basic_memory
 import ../context/compaction
 import ../context/builder
 import ../context/task_assembler
+import ../context/evidence
 import ../tools/[registry, composition_contract]
 import ../runtime/journal
 import ../runtime/trace
