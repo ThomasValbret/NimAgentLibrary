@@ -223,7 +223,7 @@ def main():
                 return binary
             binary = compile('cli', ['-d:nimagentProfile=cli'] + (['-d:legacyCli'] if args.baseline else []))
             for scenario, code, status in [('completed',0,'rsCompleted'),('partial',2,'rsPartial'),
-                ('blocked',3,'rsBlocked'),('suspended',4,'rsSuspended'),('failure',1,'rsFailed'),('tool-error',0,'rsCompleted')]:
+                ('blocked',3,'rsBlocked'),('suspended',4,'rsSuspended'),('failure',1,'rsFailed'),('tool-error',4,'rsSuspended')]:
                 env['NIMAGENT_CLI_CASE'] = scenario
                 result = subprocess.run([str(binary),'--prompt','calculate'], cwd=consumer, env=env,
                     text=True, capture_output=True, timeout=15)
@@ -234,8 +234,8 @@ def main():
                     assert '[INFO]' not in result.stdout and '[ERROR]' not in result.stdout, result.stdout
                     if scenario == 'completed': assert result.stdout == '42\n', result.stdout
                     if scenario == 'partial': assert result.stdout == 'partial\n' and 'output_truncated' in result.stderr
-                    if scenario == 'tool-error': assert 'asFailed' in result.stderr and 'rsCompleted' in result.stderr
-                    if scenario in ['failure','blocked','suspended']: assert not result.stdout, result.stdout
+                    if scenario == 'tool-error': assert 'asStartedIndeterminate' in result.stderr and 'tool_outcome_unknown' in result.stderr
+                    if scenario in ['failure','blocked','suspended','tool-error']: assert not result.stdout, result.stdout
                 print('PROCESS',scenario,result.returncode,flush=True)
             if not args.baseline:
                 config_error=subprocess.run([str(binary),'--config','/definitely/missing/cli.json','--prompt','calculate'],cwd=consumer,env=env,text=True,capture_output=True,timeout=5)

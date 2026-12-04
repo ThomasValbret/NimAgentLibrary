@@ -139,3 +139,45 @@ suite "Memory commit adapter (DEM-5)":
     check c.kind == mckSecret
     let g = evaluateMemoryCandidate(c)
     check g.decision == mwdDeny
+
+  test "repeated candidate preserves revision and withdrawal cannot be resurrected":
+    let dir = createTempDir("nimagent-mem-tombstone-", "")
+    defer: removeDir(dir)
+    let scope = projectMemoryScope("prefs")
+    let mem = openMemory(dir, @[scope])
+    let hist = newMemoryHistory()
+    let backends = MemoryCommitBackends(editable:some(mem),editableScope:some(scope),basic:some(hist))
+    let gate = MemoryWriteGateResult(decision:mwdAllow,
+      candidate:MemoryCandidate(kind:mckPreference,scope:csPersonal,content:"Prefers plain text"))
+    let first = commitMemoryCandidate(gate,backends)
+    check first.status == mcsCommitted
+    let again = commitMemoryCandidate(gate,backends)
+    check again.memoryId == first.memoryId and again.revision == first.revision
+    check mem.withdrawMemory(scope,first.memoryId,first.revision,"user withdrawal").status == mwsApplied
+    let rejected = commitMemoryCandidate(gate,backends)
+    check rejected.status == mcsFailed and rejected.target == mctEditable
+    check hist.messages.len == 0
+    check mem.searchMemory("").len == 0
+    check mem.readMemory(scope,first.memoryId).get.state == MemoryCardState.mcsWithdrawn
+
+  test "forbidden editable scope never falls through to another store":
+    let dir = createTempDir("nimagent-mem-scope-", "")
+    defer: removeDir(dir)
+    let mem = openMemory(dir,@[projectMemoryScope("allowed")])
+    let hist = newMemoryHistory()
+    let backends = MemoryCommitBackends(editable:some(mem),
+      editableScope:some(projectMemoryScope("other")),basic:some(hist))
+    let gate = MemoryWriteGateResult(decision:mwdAllow,
+      candidate:MemoryCandidate(kind:mckPreference,scope:csPersonal,content:"Prefers plain text"))
+    let res = commitMemoryCandidate(gate,backends)
+    check res.status == mcsFailed and res.memoryId.len == 0
+    check hist.messages.len == 0
+
+  test "forged allow cannot persist a secret in candidate metadata":
+    let hist = newMemoryHistory()
+    let backends = MemoryCommitBackends(basic:some(hist))
+    let candidate = MemoryCandidate(kind:mckPreference,scope:csPersonal,
+      content:"Prefers plain text",sourcePrompt:"password: fake-fixture")
+    check evaluateMemoryCandidate(candidate).decision == mwdDeny
+    let res = commitMemoryCandidate(MemoryWriteGateResult(decision:mwdAllow,candidate:candidate),backends)
+    check res.status == mcsDenied and hist.messages.len == 0

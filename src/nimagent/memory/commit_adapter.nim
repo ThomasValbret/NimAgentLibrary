@@ -4,6 +4,7 @@
 ## store and MemoryHistory remain optional fallbacks with real writes.
 import std/[options, strutils]
 import ../messages
+import ../utils/digest
 import ./candidate
 import ./write_gate
 import ./personal_store
@@ -43,12 +44,15 @@ type
     personal*: Option[PersonalMemoryStore]
     basic*: Option[MemoryHistory]
 
-proc cardIdFor(candidate: MemoryCandidate): string =
+proc legacyCardIdFor(candidate: MemoryCandidate): string =
   let base = $candidate.kind & ":" & candidate.content
   var h = 0
   for c in base:
     h = ((h shl 5) - h + ord(c)) and 0x7fffffff
   "cand-" & toHex(h.uint32, 8).toLowerAscii()
+
+proc cardIdFor(candidate: MemoryCandidate): string =
+  "cand-v2-" & sha256Hex($candidate.kind & ":" & candidate.content)
 
 proc writeEditable(backends: MemoryCommitBackends, candidate: MemoryCandidate,
                    warnings: var seq[string]): tuple[ok: bool, id, rev: string] =
@@ -59,15 +63,20 @@ proc writeEditable(backends: MemoryCommitBackends, candidate: MemoryCandidate,
   let cid = cardIdFor(candidate)
   let sourceUri = "candidate/" & cid
   try:
+    # Never re-observe a source or update a withdrawn/stale card implicitly.
+    # Check the old ID too, so upgrading the hash cannot resurrect a tombstone.
+    for id in [legacyCardIdFor(candidate), cid]:
+      let existing = mem.readMemory(scope, id)
+      if existing.isSome:
+        let card = existing.get()
+        if card.state != MemoryCardState.mcsCurrent or card.text != candidate.content:
+          warnings.add("Existing candidate is withdrawn, stale or collides; explicit review required")
+          return (false, "", "")
+        return (true, id, card.revision)
     let proof = mem.observeMemorySource(scope, sourceUri, candidate.content)
-    let existing = mem.readMemory(scope, cid)
-    let wr =
-      if existing.isNone:
-        mem.createMemory(scope, cid, candidate.content, @[memoryDependency(proof)])
-      else:
-        mem.updateMemory(scope, cid, existing.get().revision, candidate.content,
-          @[memoryDependency(proof)])
-    if wr.status == mwsApplied and wr.card.isSome:
+    let wr = mem.createMemory(scope, cid, candidate.content, @[memoryDependency(proof)])
+    if wr.status == mwsApplied and wr.card.isSome and
+        wr.card.get().state == MemoryCardState.mcsCurrent:
       return (true, cid, wr.card.get().revision)
     warnings.add("Editable memory write status=" & $wr.status)
   except CatchableError as e:
@@ -120,33 +129,40 @@ proc commitMemoryCandidate*(gateResult: MemoryWriteGateResult,
 
   case gateResult.decision
   of mwdAllow:
+    if containsPotentialMemorySecret(candidate) or candidate.sensitivity >= 8 or
+        candidate.kind in {mckSecret,mckSensitive}:
+      return MemoryCommitResult(status:mcsDenied,target:mctNone,candidate:candidate,
+        reason:"Secret/Sensitive cannot be committed automatically even if gate allowed it (Safety Net)")
     case candidate.kind
     of mckSecret, mckSensitive:
       status = mcsDenied
       reason = "Secret/Sensitive cannot be committed automatically even if gate allowed it (Safety Net)"
     of mckPreference, mckHabit, mckUserInstruction, mckUnknown:
-      # Prefer durable editable, then personal JSON, then conversation history.
-      let ed = writeEditable(backends, candidate, warnings)
-      if ed.ok:
+      # Select one destination before any write. Never fall back after a
+      # possibly partial write, stale proof, forbidden scope or tombstone.
+      if backends.editable.isSome or backends.editableScope.isSome:
         target = mctEditable
-        memoryId = ed.id
-        revision = ed.rev
-        status = mcsCommitted
-      else:
-        let pers = writePersonal(backends, candidate, warnings)
-        if pers.ok:
-          target = mctPersonalStore
-          memoryId = pers.id
+        let ed = writeEditable(backends, candidate, warnings)
+        if ed.ok:
+          memoryId = ed.id
+          revision = ed.rev
           status = mcsCommitted
         else:
-          let basic = writeBasic(backends, candidate, warnings)
-          if basic.ok:
-            target = mctBasicHistory
-            memoryId = basic.id
-            status = mcsCommitted
-          else:
-            target = mctPersonalStore
-            warnings.add("No suitable backend (editable/personal/basic) for preference/habit.")
+          warnings.add("Editable commit not confirmed; inspect selected store before retry")
+      elif backends.personal.isSome:
+        target = mctPersonalStore
+        let pers = writePersonal(backends, candidate, warnings)
+        if pers.ok:
+          memoryId = pers.id
+          status = mcsCommitted
+      elif backends.basic.isSome:
+        target = mctBasicHistory
+        let basic = writeBasic(backends, candidate, warnings)
+        if basic.ok:
+          memoryId = basic.id
+          status = mcsCommitted
+      else:
+        warnings.add("No suitable backend (editable/personal/basic) for preference/habit.")
     of mckProjectFact, mckTechnicalDecision:
       let ed = writeEditable(backends, candidate, warnings)
       if ed.ok:

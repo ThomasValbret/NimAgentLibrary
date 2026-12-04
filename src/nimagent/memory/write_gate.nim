@@ -46,6 +46,15 @@ proc classifyMemoryCandidate*(text: string): MemoryCandidate =
     tags: @[]
   )
 
+proc containsPotentialMemorySecret*(candidate: MemoryCandidate): bool =
+  ## Defense in depth, including metadata that a backend may persist.
+  var fields = @[candidate.content,candidate.sourcePrompt,candidate.rationale,candidate.expiryHint]
+  fields.add(candidate.tags)
+  for field in fields:
+    let lower = field.toLowerAscii()
+    for marker in ["api_key","api key","sk-","password","mot de passe","secret"]:
+      if marker in lower: return true
+
 proc evaluateMemoryCandidate*(candidate: MemoryCandidate,
     policy: MemoryWritePolicy = defaultMemoryWritePolicy()): MemoryWriteGateResult =
   var decision = mwdAskUser
@@ -68,9 +77,7 @@ proc evaluateMemoryCandidate*(candidate: MemoryCandidate,
       reason: "Secrets cannot be stored in memory"
     )
 
-  let lowerContent = candidate.content.toLowerAscii()
-  if lowerContent.contains("api_key") or lowerContent.contains("sk-") or
-     lowerContent.contains("password"):
+  if containsPotentialMemorySecret(candidate):
     return MemoryWriteGateResult(
       decision: mwdDeny,
       candidate: candidate,
