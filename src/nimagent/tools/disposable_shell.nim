@@ -3,7 +3,7 @@
 ## No automatic publishing or unrestricted fallback. Optional delegated cgroup limits.
 import std/[os, strtabs, strutils]
 import ./[shell, registry]
-import ../workspace/[fingerprint, types, cgroup_limits, candidate]
+import ../workspace/[fingerprint, types, cgroup_limits, candidate, namespace_lock]
 import ../runtime/journal
 import ../core/[runtime, security]
 export cgroup_limits
@@ -16,6 +16,7 @@ type
     forwardEnvironment*: seq[string] ## Explicit names from ShellPolicy.environment only.
     temporaryBytes*: int = 64 * 1024 * 1024 ## /tmp only; not a total memory quota.
     cgroup*: CgroupLimits ## Optional delegated resource/descendant boundary.
+    kernelLockLauncher*: string ## Optional trusted namespace_lock executable, no fallback.
   DisposableShellExecutor* = proc(request: ShellRequest, environment: StringTableRef,
     timeoutMs, outputBytes, maxProcesses: int): SubprocessRunResult {.closure.}
 
@@ -40,6 +41,14 @@ proc namespaceArguments(root: string, req: ShellRequest, env: StringTableRef,
     raise newException(ValueError, "Invalid temporary filesystem bound")
   if root == "/" or not root.isAbsolute or not dirExists(root):
     raise newException(ValueError, "Invalid disposable workspace")
+  if options.kernelLockLauncher.len > 0:
+    if not options.kernelLockLauncher.isAbsolute or not fileExists(options.kernelLockLauncher):
+      raise newException(ValueError,"Trusted namespace lock launcher unavailable")
+    if options.forwardEnvironment.len > 0:
+      raise newException(ValueError,"Composed kernel lock requires fixed launcher environment")
+    let helper = expandFilename(options.kernelLockLauncher)
+    if isSubpathOf(helper,root) or getFileInfo(helper).linkCount != 1:
+      raise newException(ValueError,"Namespace lock launcher must be independent of workspace")
   result = @["--unshare-user", "--unshare-pid", "--unshare-net",
     "--unshare-ipc", "--unshare-uts", "--unshare-cgroup",
     "--disable-userns", "--cap-drop", "ALL", "--die-with-parent",
@@ -63,7 +72,11 @@ proc namespaceArguments(root: string, req: ShellRequest, env: StringTableRef,
       "--remount-ro","/work/.git"])
   else:
     result.add(@["--overlay-src",root,"--tmp-overlay","/work"])
+  if options.kernelLockLauncher.len > 0:
+    result.add(@["--ro-bind",expandFilename(options.kernelLockLauncher),NamespaceLockPath])
   result.add(@["--chdir",sandboxPath(root,req.cwd),"--"])
+  if options.kernelLockLauncher.len > 0:
+    result.add(@[NamespaceLockPath,NamespaceLockVersion,"--"])
   case req.mode
   of smScript:
     result.add(@["/bin/sh", "-c", req.script])
@@ -109,6 +122,19 @@ proc newNamespaceExecutor(workspace: string, options: DisposableShellOptions,
       raise newException(ValueError, "Trusted bubblewrap executable unavailable")
     let launcher = expandFilename(options.bubblewrap)
     let launcherIdentity = getFileInfo(launcher).id
+    var boundOptions = options
+    var helperIdentity = ""
+    if options.kernelLockLauncher.len > 0:
+      if not options.kernelLockLauncher.isAbsolute or not fileExists(options.kernelLockLauncher):
+        raise newException(ValueError,"Trusted namespace lock launcher unavailable")
+      if options.forwardEnvironment.len > 0:
+        raise newException(ValueError,"Composed kernel lock requires fixed launcher environment")
+      boundOptions.kernelLockLauncher = expandFilename(options.kernelLockLauncher)
+      let info = getFileInfo(boundOptions.kernelLockLauncher)
+      if isSubpathOf(boundOptions.kernelLockLauncher,root) or info.linkCount != 1 or
+          info.kind != pcFile or info.isSpecial or fpUserExec notin info.permissions:
+        raise newException(ValueError,"Invalid independent namespace lock executable")
+      helperIdentity = $info.id
     let cleanEnv = newStringTable(modeCaseSensitive)
     cleanEnv["PATH"] = "/usr/bin:/bin"
     return proc(req: ShellRequest, environment: StringTableRef,
@@ -118,6 +144,12 @@ proc newNamespaceExecutor(workspace: string, options: DisposableShellOptions,
           getFileInfo(launcher).id != launcherIdentity:
         return SubprocessRunResult(exitCode: -1, launchFailed: true,
           launchError: "Disposable workspace or launcher identity changed")
+      if helperIdentity.len > 0 and
+          (not fileExists(boundOptions.kernelLockLauncher) or
+           expandFilename(boundOptions.kernelLockLauncher) != boundOptions.kernelLockLauncher or
+           $getFileInfo(boundOptions.kernelLockLauncher).id != helperIdentity):
+        return SubprocessRunResult(exitCode: -1, launchFailed:true,
+          launchError:"Namespace lock launcher identity changed")
       if timeoutMs <= 0 or outputBytes <= 0:
         return SubprocessRunResult(exitCode: -1, launchFailed: true,
           launchError: "Invalid disposable execution limits")
@@ -130,7 +162,7 @@ proc newNamespaceExecutor(workspace: string, options: DisposableShellOptions,
               $getFileInfo(root/".git").id != gitIdentity:
             raise newException(ValueError,"Candidate Git directory identity changed")
           if owner != nil: owner.checkCandidateExecution(journal)
-        argv = namespaceArguments(root,req,environment,options,persistent)
+        argv = namespaceArguments(root,req,environment,boundOptions,persistent)
       except CatchableError as err:
         return SubprocessRunResult(exitCode: -1, launchFailed: true, launchError: err.msg)
       var lease: CgroupLease
