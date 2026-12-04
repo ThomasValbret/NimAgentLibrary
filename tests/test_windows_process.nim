@@ -1,9 +1,39 @@
 ## Runs real Win32 processes in the ordinary Windows matrix, no provisioning.
 import std/[os, osproc, strutils, strtabs, unittest, monotimes, times, tempfiles]
-import nimagent/workspace/[fingerprint, windows_process]
+import nimagent/workspace/[fingerprint, windows_process, windows_job_guardian]
 import nimagent/utils/platform
 
 when NimAgentPlatformWindows:
+  import nimagent/workspace/windows_snapshot
+
+  {.emit:"""
+  #include <windows.h>
+  static HANDLE na_test_watch_process(unsigned long pid) {
+    return OpenProcess(SYNCHRONIZE,FALSE,(DWORD)pid);
+  }
+  static int na_test_process_wait(HANDLE p,int timeout) {
+    return WaitForSingleObject(p,(DWORD)timeout)==WAIT_OBJECT_0;
+  }
+  static void na_test_process_close(HANDLE p) { if (p) CloseHandle(p); }
+  """.}
+  proc watchProcess(pid:culong):pointer {.importc:"na_test_watch_process",nodecl.}
+  proc processExited(p:pointer,timeout:cint):cint {.importc:"na_test_process_wait",nodecl.}
+  proc closeProcessWatch(p:pointer) {.importc:"na_test_process_close",nodecl.}
+
+  if paramCount()>0 and paramStr(1)==WindowsJobGuardianProtocol:
+    quit(windowsJobGuardianMain())
+  if paramCount()>0 and paramStr(1)=="--guardian-host":
+    if paramCount()!=3:
+      stderr.writeLine("guardian-host requires receipt and marker paths")
+      quit(93)
+    let witness=WindowsJobWitness(executable:getAppFilename(),receipt:paramStr(2),
+      nonce:repeat('c',32))
+    let ran=runWindowsProcess(getAppFilename(),@["--child","witness-payload",paramStr(3)],
+      "","",nil,false,30000,true,8192,0,witness=witness)
+    stderr.writeLine("guardian-host returned before crash: exit=" & $ran.exitCode &
+      " launch=" & ran.launchError & " stderr=" & ran.stderr &
+      " timeout=" & $ran.timedOut & " unconfirmed=" & $ran.groupUnconfirmed)
+    quit(if ran.exitCode==0: 0 else: 92)
   if paramCount()>0 and paramStr(1)=="--child":
     case paramStr(2)
     of "duplex":
@@ -17,6 +47,12 @@ when NimAgentPlatformWindows:
       while true:
         stdout.write(repeat('x',4096)); stdout.flushFile()
     of "blocked":
+      sleep(30_000)
+    of "witness-payload":
+      let child=startProcess(getAppFilename(),args= @["--child","blocked"],options={poParentStreams})
+      # Atomic rename prevents the reader observing a partial decimal PID.
+      writeFile(paramStr(3)&".tmp",$processID(child))
+      moveFile(paramStr(3)&".tmp",paramStr(3))
       sleep(30_000)
     of "descendant":
       let child=startProcess(getAppFilename(),args= @["--child","blocked"],options={poParentStreams})
@@ -111,6 +147,64 @@ suite "Generic Windows process contract":
       check readBack.exitCode==0 and not readBack.groupUnconfirmed
       check readBack.stdout==payload
       check readBack.stderr.len==0
+
+    test "real independent guardian records empty job after normal completion":
+      let root=createTempDir("nimagent-witness-normal-","")
+      defer: removeDir(root)
+      let proof=root/"proof"
+      let witness=WindowsJobWitness(executable:getAppFilename(),receipt:proof,
+        nonce:repeat('d',32))
+      let ran=runWindowsProcess(getAppFilename(),@["--child","exit"],"","",nil,false,
+        10000,true,8192,0,witness=witness)
+      checkpoint(ran.launchError & ran.stderr)
+      require ran.exitCode==17 and not ran.groupUnconfirmed
+      check readFile(proof)=="nimagent-job-empty-v1:" & witness.nonce
+      let reused=runWindowsProcess(getAppFilename(),@["--child","exit"],"","",nil,false,
+        10000,true,8192,0,witness=witness)
+      check reused.launchFailed
+
+    test "real guardian outlives killed host and confirms descendant teardown":
+      let root=createTempDir("nimagent-witness-crash-","")
+      defer: removeDir(root)
+      let proof=root/"proof"
+      let marker=root/"payload-started"
+      # Deliberately do not use runSubprocessArgv to launch the outer host:
+      # its job would kill the independent witness with the host.
+      let host=startProcess(getAppFilename(),
+        args= @["--guardian-host",proof,marker],options={poParentStreams})
+      defer: close(host)
+      let start=getMonoTime()
+      while not fileExists(marker) and host.running and
+          inMilliseconds(getMonoTime()-start)<10000:
+        sleep(10)
+      if not fileExists(marker):
+        if host.running: terminate(host)
+        let hostExit=host.waitForExit(5000)
+        checkpoint("Payload did not start; host exit=" & $hostExit &
+          ", receipt exists=" & $fileExists(proof))
+        check fileExists(marker)
+      else:
+        let descendant=watchProcess(culong(parseInt(readFile(marker))))
+        defer: closeProcessWatch(descendant)
+        # Keep the actual process handle open across termination: no PID
+        # reuse or disappearance heuristic.
+        check descendant!=nil
+        if descendant!=nil: check processExited(descendant,0)==0
+        terminate(host)
+        discard host.waitForExit(5000)
+        let until=getMonoTime()
+        var observed=""
+        while inMilliseconds(getMonoTime()-until)<15000:
+          try:
+            # Use the same no-follow, read-only sharing rule as recovery.
+            # Ordinary readFile can observe bytes before the witness has
+            # closed its write handle, causing a cleanup race on Windows.
+            observed=readWindowsSnapshotFile(root,"proof",64)
+          except CatchableError: discard
+          if observed=="nimagent-job-empty-v1:" & repeat('c',32): break
+          sleep(10)
+        check observed=="nimagent-job-empty-v1:" & repeat('c',32)
+        if descendant!=nil: check processExited(descendant,5000)!=0
 
     test "missing executable and requested unsupported POSIX policy fail closed":
       check runSubprocessArgv("nimagent-nonexistent-fixture",@[],usePath=false).launchFailed

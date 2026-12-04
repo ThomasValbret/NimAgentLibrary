@@ -2,7 +2,7 @@
 ## No automatic publication or crash-time deletion of unidentified resources.
 import std/[os, strutils, sysrand, locks, json]
 import ../utils/platform
-import ./[windows_sandbox, windows_bundle, windows_lease_journal]
+import ./[windows_sandbox, windows_bundle, windows_lease_journal, windows_job_guardian]
 export windows_lease_journal
 when NimAgentPlatformWindows:
   import ./[windows_snapshot, windows_worktree_lock]
@@ -17,6 +17,7 @@ type
     root, profile, sid, physical, identity: string
     guard, lifecycleGuard: pointer
     durableRecord: WindowsLeaseRecord
+    activeWitness: WindowsJobWitness
     rootCreated, profileCreated: bool
     hasRun: bool
     owner: ExecutionJournal
@@ -328,7 +329,7 @@ proc bindWindowsWorkspaceJournal*(lease:WindowsWorkspace,journal:ExecutionJourna
   lease.owner=journal
   lease.ownerStorage=journal.storage
 
-proc beginWindowsWorkspaceRun*(lease:WindowsWorkspace) =
+proc beginWindowsWorkspaceRun*(lease:WindowsWorkspace,guardianExecutable=""):WindowsJobWitness {.discardable.} =
   ## Host-only admission; serialized across cooperating callers.
   if lease==nil: raise newException(ValueError,"Missing workspace lease")
   acquire(lease.lock)
@@ -340,20 +341,43 @@ proc beginWindowsWorkspaceRun*(lease:WindowsWorkspace) =
         not windowsSamePath(windowsFinalPath(lease.root),lease.physical):
       lease.state=wwsUncertain
       raise newException(IOError,"Windows workspace identity changed")
+    # Optional one-shot witness, chosen exclusively by trusted host.
+    lease.durableRecord.runNonce=""
+    if guardianExecutable.len>0:
+      if lease.lifecycleGuard==nil or not guardianExecutable.isAbsolute or
+          not fileExists(guardianExecutable) or
+          not guardianExecutable.toLowerAscii.endsWith(".exe"):
+        raise newException(ValueError,"Windows job witness requires a durable lease and trusted .exe")
+      var entropy:array[16,byte]
+      if not urandom(entropy): raise newException(IOError,"Windows run nonce unavailable")
+      for b in entropy: lease.durableRecord.runNonce.add(toHex(b,2).toLowerAscii)
+      let receipt=FileStorageBackend(lease.owner.storage).sessionDir/
+        windowsJobReceiptName(lease.profile,lease.durableRecord.runNonce)
+      result=WindowsJobWitness(executable:expandFilename(guardianExecutable),
+        receipt:receipt,nonce:lease.durableRecord.runNonce)
     # Persist the barrier before exposing the workspace to any process.
     try: lease.recordPhase(wlpRunStarted)
     except CatchableError:
       lease.state=wwsUncertain
       raise
+    lease.activeWitness=result
     lease.hasRun=true
     lease.state=wwsRunning
   else: raise newException(ValueError,"Disposable Windows workspace requires Windows")
+
+proc windowsWorkspaceRunWitness*(lease:WindowsWorkspace):WindowsJobWitness =
+  acquire(lease.lock)
+  defer: release(lease.lock)
+  if lease.state!=wwsRunning:
+    raise newException(ValueError,"No admitted Windows workspace run")
+  lease.activeWitness
 
 proc finishWindowsWorkspaceRun*(lease:WindowsWorkspace,confirmed:bool) =
   acquire(lease.lock)
   defer: release(lease.lock)
   if lease.state!=wwsRunning: raise newException(ValueError,"No admitted Windows run")
   lease.state=wwsUncertain
+  lease.activeWitness=WindowsJobWitness()
   when NimAgentPlatformWindows:
     lease.recordPhase(if confirmed: wlpRunConfirmed else: wlpUncertain)
   if confirmed: lease.state=wwsReady
@@ -451,8 +475,19 @@ proc recoverWindowsWorkspace*(journal:ExecutionJournal,profile:string):bool =
   else:
     let guard=acquireLifecycleGuard(journal,profile)
     defer: releaseWindowsWorktreeLock(guard)
-    let entry=windowsLeaseRecord(journal,profile)
+    var entry=windowsLeaseRecord(journal,profile)
     if entry.phase==wlpClosed: return true
+    if entry.phase in {wlpRunStarted,wlpUncertain} and validWindowsRunNonce(entry.runNonce):
+      # A separate witness held the actual one-shot job handle. Only its
+      # exact bounded receipt can clear the resource barrier. Never infer
+      # emptiness from absence, host PID, or object name.
+      let receipt=windowsJobReceiptName(profile,entry.runNonce)
+      try:
+        let observed=readWindowsSnapshotFile(FileStorageBackend(journal.storage).sessionDir,receipt,64)
+        if not matchesWindowsJobReceipt(entry,observed): return false
+        recordWindowsLease(journal,entry,wlpRunConfirmed)
+        entry.phase=wlpRunConfirmed
+      except CatchableError: return false
     if not windowsLeaseCanClean(entry): return false
     try:
       if not entry.parent.isAbsolute or not dirExists(entry.parent):

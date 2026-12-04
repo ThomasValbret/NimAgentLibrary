@@ -2,12 +2,15 @@ import std/[json, os, strtabs, strutils, tempfiles, unittest]
 import nimagent/tools/[shell, windows_shell]
 import nimagent/utils/platform
 import nimagent/workspace/fingerprint
+import nimagent/workspace/windows_job_guardian
 import nimagent/runtime/journal
 import nimagent/storage/backend
 when NimAgentPlatformWindows:
   import ./fixtures/windows_links
 
 when NimAgentPlatformWindows:
+  if paramCount()>0 and paramStr(1)==WindowsJobGuardianProtocol:
+    quit(windowsJobGuardianMain())
   if paramCount()==4 and paramStr(1)=="--workspace-crash":
     let store=newFileStorageBackend(paramStr(2),"workspace-crash")
     let journal=recoverJournal("workspace-crash",store)
@@ -38,10 +41,27 @@ suite "Windows sandbox contract":
     recordWindowsLease(j,entry,wlpRootBound)
     recordWindowsLease(j,entry,wlpReady)
     check windowsLeaseCanClean(windowsLeaseRecord(j,entry.profile))
+    entry.runNonce=repeat('c',32)
     recordWindowsLease(j,entry,wlpRunStarted)
-    check not windowsLeaseCanClean(windowsLeaseRecord(j,entry.profile))
+    let active=windowsLeaseRecord(j,entry.profile)
+    check not windowsLeaseCanClean(active)
+    check windowsJobReceiptName(entry.profile,entry.runNonce).len<=80
+    validateWindowsSeeds(@[WindowsSeedFile(path:windowsJobReceiptName(entry.profile,entry.runNonce))],0)
+    check matchesWindowsJobReceipt(active,"nimagent-job-empty-v1:" & entry.runNonce)
+    check not matchesWindowsJobReceipt(active,"nimagent-job-empty-v1:" & repeat('d',32))
+    check not matchesWindowsJobReceipt(active,"nimagent-job-empty-v1:")
+    check not matchesWindowsJobReceipt(active,"nimagent-job-empty-v1:" & entry.runNonce & "\n")
     expect ValueError: recordWindowsLease(j,entry,wlpCleanupStarted)
     recordWindowsLease(j,entry,wlpRunConfirmed)
+    expect ValueError: recordWindowsLease(j,entry,wlpRunStarted)
+    entry.runNonce=repeat('d',32)
+    recordWindowsLease(j,entry,wlpRunStarted)
+    recordWindowsLease(j,entry,wlpUncertain)
+    check not windowsLeaseCanClean(windowsLeaseRecord(j,entry.profile))
+    recordWindowsLease(j,entry,wlpRunConfirmed)
+    entry.runNonce=repeat('c',32)
+    expect ValueError: recordWindowsLease(j,entry,wlpRunStarted)
+    entry.runNonce=repeat('d',32)
     check windowsLeaseCanClean(windowsLeaseRecord(j,entry.profile))
     check outstandingWindowsLeases(j).len==1
     recordWindowsLease(j,entry,wlpCleanupStarted)
@@ -174,13 +194,17 @@ suite "Windows sandbox contract":
         check not lease.closeWindowsWorkspace()
         lease.finishWindowsWorkspaceRun(true)
         let execute=newDisposableWindowsShellExecutor(lease,
-          WindowsShellOptions(allowedExecutables: @[exe]))
+          WindowsShellOptions(allowedExecutables: @[exe],guardianExecutable:getAppFilename()))
         let env=newStringTable(modeCaseSensitive)
         let req=ShellRequest(mode:smArgv,cwd:root,executable:exe,args: @["workspace"])
         let ran=execute(req,env,10_000,8192,0)
         checkpoint(ran.launchError & " " & ran.stderr)
         check ran.exitCode==0 and ran.stdout.strip=="seed"
         check lease.workspaceState==wwsReady
+        let witnessed=windowsLeaseRecord(journal,lease.sandboxProfile)
+        check witnessed.runNonce.len==32
+        check readFile(store.sessionDir/windowsJobReceiptName(witnessed.profile,witnessed.runNonce))==
+          "nimagent-job-empty-v1:" & witnessed.runNonce
         check readFile(root/"input")=="changed"
         check readFile(outside)=="original"
         let foreignStore=newFileStorageBackend(outsideDir/"storage","foreign")

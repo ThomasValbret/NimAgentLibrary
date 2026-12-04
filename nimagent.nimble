@@ -269,3 +269,7 @@ task namespace_lock, "Build optional Linux second-stage namespace lock launcher"
 task native_namespace, "Build optional native Linux namespace supervisor":
   mkDir "build"
   exec "nim c -d:release --path:src -o:build/nimagent-native-namespace src/nimagent/workspace/native_namespace.nim"
+
+
+task windows_job_guardian, "Build optional trusted Windows job recovery witness":
+  exec "nim c -d:release --path:src -o:build/nimagent-windows-job-guardian.exe src/nimagent/workspace/windows_job_guardian.nim"

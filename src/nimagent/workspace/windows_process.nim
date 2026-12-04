@@ -3,8 +3,12 @@
 import std/[os, strutils, strtabs, monotimes, times, algorithm, sets]
 import ../utils/platform
 import ../runtime/command_output
-import ./subprocess_result
+import ./[subprocess_result, windows_job_guardian]
 export subprocess_result
+
+type WindowsJobWitness* = object
+  ## Host-only, one-shot, optional. The receipt must be in trusted storage.
+  executable*, receipt*, nonce*:string
 
 type
   WindowsSandboxLimits* = object
@@ -76,7 +80,7 @@ when NimAgentPlatformWindows:
   typedef HRESULT (WINAPI *NA_CREATE)(PCWSTR,PCWSTR,PCWSTR,PSID_AND_ATTRIBUTES,DWORD,PSID*);
   typedef HRESULT (WINAPI *NA_DELETE)(PCWSTR);
   typedef struct {
-    HANDLE job, process, outread, errread, inwrite, writer;
+    HANDLE job, process, outread, errread, inwrite, writer, guardian, done;
     char *input;
     SIZE_T inputlen;
     volatile LONG stopwriter;
@@ -257,10 +261,89 @@ when NimAgentPlatformWindows:
     } while (GetTickCount64()-start<timeout);
     return 0;
   }
+  /* Start the independent trusted witness BEFORE creating the suspended
+     payload. No witness capabilities are inherited by the payload.
+     The receipt is exclusively created outside the writable workspace. */
+  static int na_start_guardian(NA_WIN_RUN *r,const char *exe,const char *receipt,
+                               const char *nonce) {
+    wchar_t *we=na_wide(exe),*wr=na_wide(receipt),*wn=na_wide(nonce),*cmd=NULL;
+    HANDLE inherited[5]={NULL,NULL,NULL,NULL,NULL};
+    HANDLE self=GetCurrentProcess(),ready=NULL;
+    SECURITY_ATTRIBUTES sa={sizeof(sa),NULL,TRUE};
+    STARTUPINFOEXW si;
+    PROCESS_INFORMATION pi;
+    LPPROC_THREAD_ATTRIBUTE_LIST attrs=NULL;
+    SIZE_T size=0;
+    int initialized=0,ok=0;
+    ZeroMemory(&si,sizeof(si)); ZeroMemory(&pi,sizeof(pi));
+    if (!we || !wr || !wn) goto end;
+    if (!DuplicateHandle(self,r->job,self,&inherited[0],
+          JOB_OBJECT_QUERY|JOB_OBJECT_TERMINATE,TRUE,0) ||
+        !DuplicateHandle(self,self,self,&inherited[1],SYNCHRONIZE,TRUE,0)) goto end;
+    ready=CreateEventW(NULL,TRUE,FALSE,NULL);
+    r->done=CreateEventW(NULL,TRUE,FALSE,NULL);
+    if (!ready || !r->done ||
+        !DuplicateHandle(self,ready,self,&inherited[2],EVENT_MODIFY_STATE,TRUE,0) ||
+        !DuplicateHandle(self,r->done,self,&inherited[3],SYNCHRONIZE,TRUE,0)) goto end;
+    inherited[4]=CreateFileW(wr,GENERIC_WRITE,FILE_SHARE_READ,&sa,CREATE_NEW,
+      FILE_ATTRIBUTE_NORMAL|FILE_FLAG_OPEN_REPARSE_POINT,NULL);
+    if (inherited[4]==INVALID_HANDLE_VALUE) goto end;
+    size_t cap=wcslen(we)+256;
+    cmd=(wchar_t*)calloc(cap,sizeof(wchar_t));
+    if (!cmd || swprintf(cmd,cap,L"\"%ls\" --nimagent-job-guardian-v1 %llu %llu %llu %llu %llu %ls",
+        we,(unsigned long long)(uintptr_t)inherited[0],(unsigned long long)(uintptr_t)inherited[1],
+        (unsigned long long)(uintptr_t)inherited[2],(unsigned long long)(uintptr_t)inherited[3],
+        (unsigned long long)(uintptr_t)inherited[4],wn)<=0) goto end;
+    InitializeProcThreadAttributeList(NULL,1,0,&size);
+    if (!size) goto end;
+    attrs=(LPPROC_THREAD_ATTRIBUTE_LIST)calloc(1,size);
+    if (!attrs || !InitializeProcThreadAttributeList(attrs,1,0,&size)) goto end;
+    initialized=1;
+    if (!UpdateProcThreadAttribute(attrs,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+         inherited,sizeof(inherited),NULL,NULL)) goto end;
+    si.StartupInfo.cb=sizeof(si); si.lpAttributeList=attrs;
+    /* No child job assignment: the witness must outlive the payload job.
+       An enclosing external job may still terminate both: fail closed. */
+    wchar_t systemDir[MAX_PATH];
+    UINT sys=GetSystemDirectoryW(systemDir,MAX_PATH);
+    if (!sys || sys>=MAX_PATH) goto end;
+    if (!CreateProcessW(we,cmd,NULL,NULL,TRUE,EXTENDED_STARTUPINFO_PRESENT |
+         CREATE_NO_WINDOW,NULL,systemDir,&si.StartupInfo,&pi)) goto end;
+    r->guardian=pi.hProcess;
+    CloseHandle(pi.hThread);
+    HANDLE waits[2]={ready,r->guardian};
+    if (WaitForMultipleObjects(2,waits,FALSE,5000)!=WAIT_OBJECT_0 ||
+        WaitForSingleObject(r->guardian,0)!=WAIT_TIMEOUT) goto end;
+    ok=1;
+  end:
+    if (initialized) DeleteProcThreadAttributeList(attrs);
+    free(attrs); free(we); free(wr); free(wn); free(cmd);
+    na_close(&ready);
+    for (int i=0;i<5;i++) na_close(&inherited[i]);
+    if (!ok) {
+      if (r->done) SetEvent(r->done);
+      na_close(&r->done); na_close(&r->guardian);
+    }
+    return ok;
+  }
+
+  static int na_finish_guardian(NA_WIN_RUN *r) {
+    if (!r->guardian) return 1;
+    int ok=0;
+    if (r->done && SetEvent(r->done) &&
+        WaitForSingleObject(r->guardian,12000)==WAIT_OBJECT_0) {
+      DWORD code=1;
+      ok=GetExitCodeProcess(r->guardian,&code) && !code;
+    }
+    na_close(&r->done); na_close(&r->guardian);
+    return ok;
+  }
+
   static NA_WIN_RUN *na_win_start(const char *profile,const char *exe,
     const char *cmd,const char *cwd,uint64_t memory,uint32_t count,
     int64_t cpu,const char *input,SIZE_T inputlen,int separate,
-    const char *environment,int envlen,uint32_t *err,int *unknown) {
+    const char *environment,int envlen,const char *guardianExe,
+    const char *receipt,const char *nonce,uint32_t *err,int *unknown) {
     NA_WIN_RUN *r=(NA_WIN_RUN*)calloc(1,sizeof(*r));
     wchar_t *wp=na_wide(profile),*we=na_wide(exe),*wc=na_wide(cmd),*wd=na_wide(cwd);
     wchar_t env[32768],sys[1024],win[1024],*customEnv=NULL;
@@ -317,6 +400,9 @@ when NimAgentPlatformWindows:
         (memory && observed.JobMemoryLimit != (SIZE_T)memory) ||
         (cpu && observed.BasicLimitInformation.PerJobUserTimeLimit.QuadPart != cpu*10000))
       goto fail;
+    if (*guardianExe && !na_start_guardian(r,guardianExe,receipt,nonce)) {
+      SetLastError(ERROR_ACCESS_DENIED); goto fail;
+    }
     if (!CreatePipe(&r->outread,&outwrite,&sa,0) ||
         (separate && !CreatePipe(&r->errread,&errwrite,&sa,0)) ||
         !CreatePipe(&inread,&inwrite,&sa,0)) goto fail;
@@ -377,6 +463,9 @@ when NimAgentPlatformWindows:
       r->writer=CreateThread(NULL,0,na_write_stdin,r,0,NULL);
       if (!r->writer) goto fail;
     }
+    if (r->guardian && WaitForSingleObject(r->guardian,0)!=WAIT_TIMEOUT) {
+      SetLastError(ERROR_ACCESS_DENIED); goto fail;
+    }
     if (ResumeThread(pi.hThread)!=1) goto fail;
     na_close(&pi.hThread);
     DeleteProcThreadAttributeList(attrs); free(attrs);
@@ -398,6 +487,7 @@ when NimAgentPlatformWindows:
     na_close(&outwrite); na_close(&errwrite); na_close(&inread); na_close(&inwrite);
     if (r) {
       na_close(&r->process); na_close(&r->outread); na_close(&r->errread);
+      if (!na_finish_guardian(r)) *unknown=1;
       na_close(&r->job);
       int joined=na_join_writer(r);
       if (!joined) { *unknown=1; /* retain live worker's storage, never free it */ }
@@ -437,11 +527,12 @@ when NimAgentPlatformWindows:
   static int na_win_close(NA_WIN_RUN *r) {
     if (!r) return 1;
     na_close(&r->outread); na_close(&r->errread); na_close(&r->process);
+    int witnessed=na_finish_guardian(r);
     na_close(&r->job);
     int joined=na_join_writer(r);
     if (!joined) return 0; /* worker storage must remain valid */
     free(r->input); free(r);
-    return joined>0;
+    return joined>0 && witnessed;
   }
   """.}
   proc cFinalPath(path,buf:cstring,cap:cint):cint {.importc:"na_final_path",nodecl.}
@@ -450,6 +541,7 @@ when NimAgentPlatformWindows:
   proc cSid(name:cstring,buf:cstring,cap:cint):cint {.importc:"na_profile_sid",nodecl.}
   proc cStart(profile,exe,cmd,cwd:cstring,memory:uint64,count:uint32,cpu:int64,
     input:cstring,inputlen:uint,separate:cint,environment:cstring,envlen:cint,
+    guardianExe,receipt,nonce:cstring,
     err:ptr uint32,unknown:ptr cint):pointer {.importc:"na_win_start",nodecl.}
   proc cRead(r:pointer,stream:cint,buf:pointer,cap:cint):cint {.importc:"na_win_read",nodecl.}
   proc cPoll(r:pointer,code:ptr uint32):cint {.importc:"na_win_poll",nodecl.}
@@ -552,7 +644,7 @@ when NimAgentPlatformWindows:
 proc runWindowsCore(profile,exe:string,args:seq[string],cwd,stdinData:string,
     env:StringTableRef,memory:uint64,count:uint32,cpu:int64,timeoutMs:int,
     separateOutput:bool,maxOutputBytes:int,stop:proc():bool {.closure.},
-    onOutput:ProcessOutputObserver):SubprocessRunResult =
+    onOutput:ProcessOutputObserver,witness:WindowsJobWitness):SubprocessRunResult =
   result.exitCode = -1
   when not NimAgentPlatformWindows:
     result.launchFailed=true
@@ -562,6 +654,20 @@ proc runWindowsCore(profile,exe:string,args:seq[string],cwd,stdinData:string,
     defer: result.durationMs=inMilliseconds(getMonoTime()-started)
     let cmd=windowsCommandLine(exe,args)
     let envBlock=windowsEnvironmentBlock(env)
+    if witness.executable.len>0 or witness.receipt.len>0 or witness.nonce.len>0:
+      if not witness.executable.isAbsolute or not fileExists(witness.executable) or
+          not witness.executable.toLowerAscii.endsWith(".exe") or
+          not witness.receipt.isAbsolute or not dirExists(witness.receipt.parentDir) or
+          '\0' in witness.executable or '\0' in witness.receipt or
+          not validWindowsRunNonce(witness.nonce):
+        result.launchFailed=true
+        result.launchError="Invalid Windows job witness"
+        return
+      if cwd.len>0 and (windowsPathWithin(windowsFinalPath(witness.executable),windowsFinalPath(cwd)) or
+          windowsPathWithin(windowsFinalPath(witness.receipt.parentDir),windowsFinalPath(cwd))):
+        result.launchFailed=true
+        result.launchError="Windows witness must remain outside payload workspace"
+        return
     if stop!=nil:
       try: result.cancelled=stop()
       except CatchableError: result.cancelled=true
@@ -570,7 +676,8 @@ proc runWindowsCore(profile,exe:string,args:seq[string],cwd,stdinData:string,
     var unknown:cint
     let handle=cStart(profile.cstring,exe.cstring,cmd.cstring,cwd.cstring,memory,count,cpu,
       stdinData.cstring,uint(stdinData.len),cint(ord(separateOutput)),
-      envBlock.cstring,cint(envBlock.len),addr err,addr unknown)
+      envBlock.cstring,cint(envBlock.len),witness.executable.cstring,witness.receipt.cstring,
+      witness.nonce.cstring,addr err,addr unknown)
     if handle==nil:
       result.launchFailed=true
       result.groupUnconfirmed=unknown!=0
@@ -646,7 +753,7 @@ proc runWindowsCore(profile,exe:string,args:seq[string],cwd,stdinData:string,
 proc runWindowsProcess*(executable:string,args:seq[string],cwd,stdinData:string,
     env:StringTableRef,usePath:bool,timeoutMs:int,separateOutput:bool,
     maxOutputBytes,maxProcesses:int,stop:proc():bool {.closure.}=nil,
-    onOutput:ProcessOutputObserver=nil):SubprocessRunResult =
+    onOutput:ProcessOutputObserver=nil,witness=WindowsJobWitness()):SubprocessRunResult =
   ## Trusted native process runner, NOT AppContainer or a security sandbox.
   when not NimAgentPlatformWindows:
     return SubprocessRunResult(exitCode: -1,launchFailed:true,launchError:"Windows runner requires Windows")
@@ -663,13 +770,13 @@ proc runWindowsProcess*(executable:string,args:seq[string],cwd,stdinData:string,
       if cmd.len>32766: raise newException(ValueError,"Windows command line exceeds conservative bound")
       let dir=if cwd.len>0: absolutePath(cwd) else: ""
       return runWindowsCore("",exe,args,dir,stdinData,env,0,uint32(maxProcesses),0,
-        timeoutMs,separateOutput,maxOutputBytes,stop,onOutput)
+        timeoutMs,separateOutput,maxOutputBytes,stop,onOutput,witness)
     except ValueError as err:
       return SubprocessRunResult(exitCode: -1,launchFailed:true,launchError:err.msg)
 
 proc runWindowsConfinedProcess*(profile,exe:string,args:seq[string],cwd:string,
     limits:WindowsSandboxLimits,timeoutMs,outputBytes:int,
-    stop:proc():bool {.closure.}=nil):SubprocessRunResult =
+    stop:proc():bool {.closure.}=nil,witness=WindowsJobWitness()):SubprocessRunResult =
   ## AppContainer remains an explicit, independently checked profile.
   validateWindowsLimits(limits)
   if not validWindowsProfile(profile) or not exe.isAbsolute or not fileExists(exe) or
@@ -677,4 +784,4 @@ proc runWindowsConfinedProcess*(profile,exe:string,args:seq[string],cwd:string,
       timeoutMs<=0 or outputBytes<=0:
     return SubprocessRunResult(exitCode: -1,launchFailed:true,launchError:"Invalid Windows sandbox invocation")
   runWindowsCore(profile,exe,args,cwd,"",nil,uint64(limits.memoryBytes),
-    uint32(limits.maxProcesses),limits.cpuTimeMs,timeoutMs,true,outputBytes,stop,nil)
+    uint32(limits.maxProcesses),limits.cpuTimeMs,timeoutMs,true,outputBytes,stop,nil,witness)
