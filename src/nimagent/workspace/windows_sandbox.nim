@@ -405,7 +405,12 @@ proc createWindowsSandboxProfile*(name:string):string =
   when NimAgentPlatformWindows:
     let code=cProfile(name.cstring,1)
     if code != 0: raise newException(IOError,"CreateAppContainerProfile HRESULT " & $code)
-    result=windowsProfileSid(name)
+    try:
+      result=windowsProfileSid(name)
+    except CatchableError as err:
+      let removed=cProfile(name.cstring,0)
+      raise newException(IOError,err.msg &
+        (if removed==0: "" else: "; new profile cleanup unconfirmed: " & name))
   else: raise newException(ValueError,"AppContainer requires Windows")
 
 proc deleteWindowsSandboxProfile*(name:string) =

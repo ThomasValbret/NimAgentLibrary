@@ -12,6 +12,11 @@ of "descendant":
   let p=startProcess(getAppFilename(),args= @["sleep"],options={poParentStreams})
   echo processID(p)
   # Parent returns without waiting; job supervisor must terminate the child.
+of "workspace":
+  echo readFile("input")
+  writeFile("input","changed")
+  createDir("nested")
+  writeFile("nested/output","private")
 of "files":
   if paramCount()!=2: quit(2)
   writeFile("sandbox-write-canary","inside")
