@@ -288,6 +288,34 @@ proc buildAgent*(name: string, options: AgentOptions): Agent =
   for contributor in options.contributors:
     result.attachContributor(contributor)
 
+proc assistantConfig*(instructions = "You are a helpful AI assistant.",
+    maxSteps = 12, maxInferences = 40, maxPosts = 80): AgentConfig =
+  ## Bounded defaults for a new application; legacy defaultConfig is unchanged.
+  if min(maxSteps, min(maxInferences, maxPosts)) <= 0:
+    raise newException(ValueError, "Assistant budgets must be positive")
+  result = defaultConfig()
+  result.systemPrompt = instructions
+  result.maxSteps = maxSteps
+  result.maxProviderSends = maxInferences
+  result.maxProviderPosts = maxPosts
+
+proc newAssistant*(provider: LLMProvider, tools: openArray[Tool] = [],
+    config = assistantConfig(), name = "assistant",
+    storage: StorageBackend = nil, session: Session = nil,
+    confirmationHandler: ConfirmationCallback = nil): Agent =
+  ## Explicit provider, typed permissions and existing AgentOptions assembly.
+  ## No default paid provider, ambient tools, skills or filesystem grants.
+  buildAgent(name, AgentOptions(provider: provider, config: config,
+    tools: @tools, storage: storage, session: session,
+    confirmationHandler: confirmationHandler))
+
+proc newOfflineAssistant*(tools: openArray[Tool] = [],
+    config = assistantConfig(), name = "offline-assistant",
+    storage: StorageBackend = nil, session: Session = nil): Agent =
+  ## Deterministic procedures, no language-model provider instantiated.
+  buildAgent(name, AgentOptions(offline: true, config: config,
+    tools: @tools, storage: storage, session: session, executionMode: emDirect))
+
 when NimAgentWithRag and NimAgentWithSkills:
   proc newAgent*(
     name: string,
