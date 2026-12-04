@@ -3,7 +3,7 @@
 **Date:** 2026-12-04  
 **Base:** `main` @ `2a5eb12e364c890a7dae3674c1de880fee6d6938` (gel #101 merged)  
 **Branch:** `cursor/release-0.5.1-aebb`  
-**PR:** *(filled after open)*  
+**PR:** https://github.com/ThomasValbret/NimAgentLibrary/pull/103  
 **Package version:** `0.5.1`  
 **Toolchain:** Linux x86_64, Nim `2.4.0`, Nimble `0.26.2`  
 **Scope:** Authorized package bump and annotated tag only. No product
