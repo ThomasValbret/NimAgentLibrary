@@ -1,5 +1,5 @@
 ## Independent byte oracle and controlled Git fixtures. No inference or credentials.
-import std/[os, osproc, streams, strutils, json, tempfiles, options]
+import std/[os, osproc, streams, strutils, json, tempfiles, options, tables]
 import nimagent
 import nimagent/lab/comparison
 import nimagent/tools/work_tools
@@ -199,6 +199,14 @@ proc test(root: string): JsonNode =
           try:
             doAssert locker.outputStream.readLine() == "ready"
             result = t.agent.call(WorkEditToolName, proposal)
+            doAssert t.agent.journal.indeterminateActions.len == 0,
+              "A lock refusal before native invocation must not leave a pending effect"
+            let records = t.agent.journal.actions
+            var confirmedSkip = false
+            for _, rec in records.pairs:
+              if rec.toolName == WorkEditToolName and rec.effectSkipped and rec.effectConfirmed:
+                confirmedSkip = rec.effectOutcome == "epsAbsent"
+            doAssert confirmedSkip, "Lock refusal must be recorded as confirmed non-invocation"
           finally:
             locker.inputStream.writeLine("done")
             locker.inputStream.flush()
