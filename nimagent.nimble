@@ -255,3 +255,8 @@ task wave3_acceptance, "Installed usage examples and independent checks, no mode
   exec "python3 tests/wave3_acceptance.py"
   exec "python3 tests/v3r1_memory_acceptance.py --output build/v3r1-memory-acceptance"
   exec "python3 tests/postv3_api_provider_acceptance.py"
+
+
+task namespace_lock, "Build optional Linux second-stage namespace lock launcher":
+  mkDir "build"
+  exec "nim c -d:release --path:src -o:build/nimagent-namespace-lock src/nimagent/workspace/namespace_lock.nim"
