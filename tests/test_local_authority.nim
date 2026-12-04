@@ -65,10 +65,20 @@ suite "Local tool authority and receipts":
     expect ValueError: discard request("stage", base, file)
     check confirmations == 1 and git(["diff", "--cached", "--name-only"]) == ""
     allow = true
+    a.config.requireVerifiedEffects = true
     check request("stage", base, file)["status"].getStr == "ok"
     check git(["diff", "--cached", "--name-only"]) == "a"
     check request("unstage", base, %*{"path": "a"})["status"].getStr == "concurrent_change"
     check request("unstage", info(), %*{"path": "a"})["status"].getStr == "ok"
+    check a.journal.indeterminateActions.len == 0
+    var proven = 0
+    var skipped = 0
+    for ev in a.journal.events:
+      if ev.kind == jekToolEffectConfirmed:
+        if ev.attributes{"state"}.getStr == "epsPresent": inc proven
+        if ev.attributes{"state"}.getStr == "epsAbsent": inc skipped
+    check proven == 2 and skipped == 1
+    a.config.requireVerifiedEffects = false
     check readFile(root/"a") == "after"
     check request("stage", info(), file)["status"].getStr == "ok"
     writeFile(root/"b", "pre-existing second change")
@@ -80,7 +90,11 @@ suite "Local tool authority and receipts":
     check request("commit", info(), %*{"message": "one file", "paths": ["a"]})["status"].getStr == "ok"
     check git(["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"]) == "a"
     check readFile(root/"b") == "pre-existing second change"
+    a.config.requireVerifiedEffects = true
     check request("branch", info(), %*{"branch": "other"})["status"].getStr == "ok"
+    check request("branch", info(), %*{"branch": "other"})["status"].getStr == "refused"
+    check a.journal.indeterminateActions.len == 0
+    a.config.requireVerifiedEffects = false
     check request("switch", info(), %*{"branch": "other"})["status"].getStr == "dirty"
     check request("switch", info(), %*{"branch": "missing"})["status"].getStr == "branch_missing"
     check git(["branch", "--show-current"]) == "main"
@@ -110,6 +124,7 @@ suite "Local tool authority and receipts":
       config = AgentConfig(control: some(ControlPolicy(modes: embedded, commands: gitControls(policy, embedded))),
         enableTracing: false))
     check parseJson(waitFor a.invokeControl("git-status"))["status"].getStr == "no_repository"
+    a.config.requireVerifiedEffects = true
     check parseJson(waitFor a.invokeControl("git-init"))["status"].getStr == "ok"
     check dirExists(root/".git")
     check parseJson(waitFor a.invokeControl("git-init"))["status"].getStr == "refused"
@@ -122,6 +137,8 @@ suite "Local tool authority and receipts":
       "revision": computeContentSha256("initial contents")}
     check parseJson(waitFor a.invokeControl("git-stage", $stageArgs))["status"].getStr == "ok"
     let staged = parseJson(waitFor a.invokeControl("git-status"))
+    check a.journal.indeterminateActions.len == 0
+    a.config.requireVerifiedEffects = false
     let commitArgs = %*{"expectedHead": "unborn", "expectedIndex": staged["index"], "paths": ["first"], "message": "initial"}
     check parseJson(waitFor a.invokeControl("git-commit", $commitArgs))["status"].getStr == "ok"
     check runGit(root, ["show", "HEAD:first"]).output == "initial contents"

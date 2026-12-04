@@ -19,6 +19,7 @@ type
     outputBytes*: int = 65536
 
 const reads* = {status..worktrees}
+const probedWrites = {init, stage, unstage, branch}
 
 proc local(root: string, args: openArray[string], limit: int, input = ""): SubprocessRunResult =
   var argv = @["--no-optional-locks", "--literal-pathspecs", "-c", "core.hooksPath=/dev/null",
@@ -59,6 +60,28 @@ proc treeDigest(raw: string, fromIndex: bool): string =
   entries.sort()
   computeContentSha256(entries.join("\0"))
 
+proc indexAfterPath(index, path, replacement: string): string =
+  ## Compute the full logical index postimage without writing Git objects.
+  var raw = ""
+  for entry in index.split('\0'):
+    if entry.len == 0: continue
+    let sep = entry.find('\t')
+    if sep < 0: raise newException(ValueError, "Malformed index entry")
+    let name = entry[sep+1..^1]
+    if name != path and not name.startsWith(path & "/"):
+      raw.add(entry & "\0")
+  raw.add(replacement)
+  treeDigest(raw, true)
+
+proc treeAsIndex(raw: string): string =
+  for entry in raw.split('\0'):
+    if entry.len == 0: continue
+    let sep = entry.find('\t')
+    if sep < 0: raise newException(ValueError, "Malformed tree entry")
+    let fields = entry[0..<sep].split(' ')
+    if fields.len != 3: raise newException(ValueError, "Malformed tree entry")
+    result.add(fields[0] & " " & fields[2] & " 0" & entry[sep..^1] & "\0")
+
 proc newLocalGitTools*(workspace: string, policy: GitPolicy): seq[Tool] =
   let root = expandFilename(workspace)
   let identity = getFileInfo(root).id
@@ -82,7 +105,8 @@ proc newLocalGitTools*(workspace: string, policy: GitPolicy): seq[Tool] =
       field("message", true)
       props["paths"] = %*{"type": "array", "items": {"type": "string"}}
       required.add(%"paths")
-    proc action(a: JsonNode): Future[string] {.async.} =
+    proc perform(a: JsonNode, preparing: bool, witness: var JsonNode,
+                 expected: JsonNode = nil): string =
       if not dirExists(root) or expandFilename(root) != root or getFileInfo(root).id != identity:
         return response("inaccessible")
       # Git filters can launch arbitrary external processes, including over the
@@ -98,15 +122,25 @@ proc newLocalGitTools*(workspace: string, policy: GitPolicy): seq[Tool] =
         if top.succeeded or fileExists(root / ".git") or dirExists(root / ".git") or symlinkExists(root / ".git"):
           return response("refused", "Repository already exists or contains Git metadata")
         if "not a git repository" notin top.stderr: return response("inaccessible", top.stderr)
+        witness = %*{"root":root, "rootIdentity": $identity, "operation": $op}
+        if preparing: return ""
+        if expected != nil and witness != expected:
+          raise newException(ToolOutcomeUnknownError, "Git initialization witness changed")
         let created = git(["init", "--template=", "--initial-branch=main", "."])
         if not created.succeeded: raise newException(ToolOutcomeUnknownError, "Inspect repository initialization")
         return gitReport(created, true)
       if not top.succeeded:
         return response(if "not a git repository" in top.stderr: "no_repository" else: "inaccessible", top.stderr)
       if top.stdout.strip != root: return response("refused", "Expected the bound worktree root")
+      var gitDir = ""
+      var gitIdentity = ""
       if writing:
         let dir = git(["rev-parse", "--absolute-git-dir"])
         if not dir.succeeded: return response("inaccessible")
+        if op in probedWrites:
+          gitDir = dir.stdout.strip
+          if not dirExists(gitDir): return response("inaccessible")
+          gitIdentity = $getFileInfo(gitDir).id
         for marker in ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer", "index.lock"]:
           let file = dir.stdout.strip / marker
           if fileExists(file) or dirExists(file):
@@ -124,6 +158,8 @@ proc newLocalGitTools*(workspace: string, policy: GitPolicy): seq[Tool] =
       if not head.succeeded and not unborn: return gitReport(head, false)
       let observedHead = if unborn: "unborn" else: oid
       var args: seq[string]
+      var stageBytes, stageOid, stageMode: string
+      var afterIndex = digest
       let path = a{"path"}.getStr
       if path.len > 0:
         try: checkProjectPath(path, true)
@@ -154,15 +190,32 @@ proc newLocalGitTools*(workspace: string, policy: GitPolicy): seq[Tool] =
         if rev.len notin [40, 64] or not rev.allCharsInSet(HexDigits): return response("refused", "Expected full object id")
         args = @["show", "--no-ext-diff", "--no-textconv", "--stat", rev & "^{commit}", "--"]
       of stage:
-        let bytes = projectText(root, path, policy.outputBytes, allowHidden = true)
-        if computeContentSha256(bytes) != a{"revision"}.getStr: return response("concurrent_change")
-        # Stage the inspected byte snapshot, even if the worktree changes again
-        # while Git is hashing. The subsequent worktree change remains unstaged.
-        let blob = local(root, ["hash-object", "-w", "--stdin", "--path=" & path], policy.outputBytes, bytes)
-        if not blob.succeeded: return gitReport(blob, true)
-        let mode = if fpUserExec in getFilePermissions(root / path): "100755" else: "100644"
-        args = @["update-index", "--add", "--cacheinfo", mode, blob.stdout.strip, path]
+        stageBytes = projectText(root, path, policy.outputBytes, allowHidden = true)
+        if computeContentSha256(stageBytes) != a{"revision"}.getStr: return response("concurrent_change")
+        # Hash without -w: preflight must not write even an unreachable object.
+        let blob = local(root, ["hash-object", "--stdin", "--path=" & path], policy.outputBytes, stageBytes)
+        if not blob.succeeded: return gitReport(blob, false)
+        stageOid = blob.stdout.strip
+        if stageOid.len notin [40, 64] or not stageOid.allCharsInSet(HexDigits):
+          return response("inaccessible", "Invalid blob identifier")
+        stageMode = if fpUserExec in getFilePermissions(root / path): "100755" else: "100644"
+        afterIndex = indexAfterPath(index.stdout, path, stageMode & " " & stageOid & " 0\t" & path & "\0")
+        args = @["update-index", "--add", "--cacheinfo", stageMode, stageOid, path]
       of unstage:
+        var replacement = ""
+        if not unborn:
+          let old = git(["ls-tree", "-r", "-z", oid, "--", path])
+          if not old.succeeded: return gitReport(old, false)
+          replacement = treeAsIndex(old.stdout)
+        # On an unborn branch update-index removes only the literal entry.
+        # Refuse directory pathspecs rather than promise a recursive removal.
+        if unborn:
+          let matched = git(["ls-files", "--stage", "-z", "--", path])
+          if not matched.succeeded: return gitReport(matched, false)
+          for entry in matched.stdout.split('\0'):
+            if entry.len > 0 and not entry.endsWith("\t" & path):
+              return response("refused", "Unborn index requires a literal file")
+        afterIndex = indexAfterPath(index.stdout, path, replacement)
         args = if unborn: @["update-index", "--force-remove", "--", path]
                else: @["restore", "--source=" & oid, "--staged", "--", path]
       of commit:
@@ -190,6 +243,10 @@ proc newLocalGitTools*(workspace: string, policy: GitPolicy): seq[Tool] =
         args = @["update-ref", "-m", "local SDK commit", "refs/heads/" & branchName, objectId.stdout.strip, oid]
       of branch:
         if unborn: return response("refused", "Create an initial commit first")
+        let exists = git(["show-ref", "--verify", "--quiet", "refs/heads/" & name])
+        if exists.succeeded: return response("refused", "Branch already exists")
+        if exists.exitCode != 1 or exists.timedOut or exists.launchFailed or exists.outputLimitExceeded:
+          return response("inaccessible", "Cannot establish branch absence")
         args = @["branch", "--no-track", name, oid]
       of switch, worktree:
         if not git(["show-ref", "--verify", "--quiet", "refs/heads/" & name]).succeeded: return response("branch_missing")
@@ -209,15 +266,104 @@ proc newLocalGitTools*(workspace: string, policy: GitPolicy): seq[Tool] =
             git(["rev-parse", "--verify", "--quiet", "HEAD"]).stdout.strip != oid or
             git(["symbolic-ref", "--short", "-q", "HEAD"]).stdout.strip != branchName:
           return response("concurrent_change")
+      if op in probedWrites:
+        witness = %*{"operation": $op, "root":root, "rootIdentity": $identity,
+          "gitDir":gitDir, "gitIdentity":gitIdentity, "head":observedHead,
+          "branch":branchName, "beforeIndex":digest, "afterIndex":afterIndex,
+          "targetBranch":name, "path":path, "blob":stageOid, "mode":stageMode}
+        if preparing: return ""
+        if expected != nil and witness != expected:
+          raise newException(ToolOutcomeUnknownError, "Git preflight witness changed")
+      if op == stage:
+        # Publish exactly the inspected blob, not a second worktree read.
+        let blob = local(root, ["hash-object", "-w", "--stdin", "--path=" & path], policy.outputBytes, stageBytes)
+        if not blob.succeeded or blob.stdout.strip != stageOid:
+          raise newException(ToolOutcomeUnknownError, "Git blob publication changed")
       let outcome = git(args)
       if op in {switch, worktree} and not outcome.succeeded and not outcome.launchFailed:
         raise newException(ToolOutcomeUnknownError, "Inspect worktree after Git returned " & $outcome.exitCode)
       return gitReport(outcome, writing)
+    proc action(a: JsonNode): Future[string] {.async.} =
+      var witness: JsonNode
+      return perform(a, false, witness)
+    proc prepare(a: JsonNode, guardedPatch: bool): EffectPreparation =
+      var witness: JsonNode
+      let output = perform(a, true, witness)
+      if witness == nil: return EffectPreparation(skip:true, output:output)
+      EffectPreparation(witness:witness)
+    proc mutate(a: JsonNode, ctx: ToolInvocationContext): Future[string] {.async.} =
+      if ctx.preparedWitness == nil:
+        raise newException(ToolOutcomeUnknownError, "Missing Git witness")
+      var witness: JsonNode
+      let output = perform(a, false, witness, ctx.preparedWitness)
+      if witness != ctx.preparedWitness or parseJson(output){"status"}.getStr != "ok":
+        raise newException(ToolOutcomeUnknownError, "Git effect requires reconciliation")
+      return output
+    proc probe(ctx: ToolInvocationContext, a: JsonNode): EffectProbeResult =
+      let w = ctx.preparedWitness
+      if w == nil or w{"operation"}.getStr != $op or w{"root"}.getStr != root or
+          w{"rootIdentity"}.getStr != $identity:
+        return EffectProbeResult(state:epsUnknown)
+      try:
+        if not dirExists(root) or expandFilename(root) != root or getFileInfo(root).id != identity:
+          return EffectProbeResult(state:epsUnknown)
+        template inspect(args: untyped): untyped = local(root, args, policy.outputBytes)
+        let top = inspect(["rev-parse", "--show-toplevel"])
+        let dir = inspect(["rev-parse", "--absolute-git-dir"])
+        if not top.succeeded or top.stdout.strip != root or not dir.succeeded:
+          return EffectProbeResult(state:epsUnknown)
+        let gitDir = dir.stdout.strip
+        if not dirExists(gitDir): return EffectProbeResult(state:epsUnknown)
+        let index = inspect(["ls-files", "--stage", "-z"])
+        let head = inspect(["rev-parse", "--verify", "--quiet", "HEAD"])
+        let sym = inspect(["symbolic-ref", "--short", "-q", "HEAD"])
+        if not index.succeeded or sym.timedOut or sym.launchFailed or sym.outputLimitExceeded or
+            (not sym.succeeded and sym.exitCode != 1):
+          return EffectProbeResult(state:epsUnknown)
+        let branchName = sym.stdout.strip
+        var observedHead = head.stdout.strip
+        if not head.succeeded:
+          if head.exitCode != 1 or head.timedOut or head.launchFailed or head.outputLimitExceeded or
+              not sym.succeeded or branchName.len == 0:
+            return EffectProbeResult(state:epsUnknown)
+          let refCheck = inspect(["show-ref", "--verify", "--quiet", "refs/heads/" & branchName])
+          if refCheck.exitCode != 1 or refCheck.timedOut or refCheck.launchFailed or refCheck.outputLimitExceeded:
+            return EffectProbeResult(state:epsUnknown)
+          observedHead = "unborn"
+        let digest = treeDigest(index.stdout, true)
+        if op == init:
+          if gitDir != root / ".git" or symlinkExists(gitDir) or branchName != "main" or
+              observedHead != "unborn" or index.stdout.len != 0:
+            return EffectProbeResult(state:epsUnknown)
+        else:
+          if gitDir != w{"gitDir"}.getStr or $getFileInfo(gitDir).id != w{"gitIdentity"}.getStr or
+              observedHead != w{"head"}.getStr or branchName != w{"branch"}.getStr or
+              digest != w{"afterIndex"}.getStr:
+            return EffectProbeResult(state:epsUnknown)
+          if op == branch:
+            let name = w{"targetBranch"}.getStr
+            if name != a{"branch"}.getStr or name notin policy.branches:
+              return EffectProbeResult(state:epsUnknown)
+            let target = inspect(["show-ref", "--verify", "refs/heads/" & name])
+            if not target.succeeded or target.stdout.strip != observedHead & " refs/heads/" & name:
+              return EffectProbeResult(state:epsUnknown)
+        # The result describes independently read Git state, not the command receipt.
+        return EffectProbeResult(state:epsPresent, evidence: $(%*{"operation": $op,
+          "root":root, "gitIdentity": $getFileInfo(gitDir).id,
+          "head":observedHead, "branch":branchName, "index":digest,
+          "targetBranch":w{"targetBranch"}.getStr}))
+      except CatchableError:
+        return EffectProbeResult(state:epsUnknown)
     result = Tool(name: "git" & ($op).capitalizeAscii, owner: "git", securityLevel: secStandard,
         description: "Local Git " & $op,
       schema: %*{"type": "object", "properties": props, "required": required, "additionalProperties": false},
       permissions: (if writing: {tpWriteOnly} else: {tpReadOnly}), requiresResolvedActions: writing,
       mandatoryConfirmation: op in policy.confirm, action: action)
+    if op in probedWrites:
+      result.effectContractId = "local-git-" & $op & "-v1"
+      result.effectPrepare = prepare
+      result.preparedAction = mutate
+      result.effectProbe = probe
   for op in policy.operations: result.add(build(op))
 
 proc gitControls*(policy: GitPolicy, channels: set[ControlMode], sessionForks = false): seq[ControlDeclaration] =
