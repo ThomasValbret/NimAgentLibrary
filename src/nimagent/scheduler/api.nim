@@ -221,7 +221,8 @@ proc costCeilingMissing(e: ScheduleEntry): bool =
   e.envelope.costCeiling <= 0
 
 proc costCeilingExceeded(e: ScheduleEntry): bool =
-  e.envelope.costCeiling > 0 and e.envelope.costUsed >= e.envelope.costCeiling
+  e.envelope.costCeiling > 0 and (e.envelope.costUsed >= e.envelope.costCeiling or
+    max(0, e.envelope.costPerExecution) > e.envelope.costCeiling - e.envelope.costUsed)
 
 proc inferenceReserved(agent: Agent): int =
   if agent.session != nil and agent.session.providerSends != nil:
@@ -405,6 +406,13 @@ proc runScheduled*(
       heartbeatLease(store, entry.id, held, scheduleNowMs(options.clock), ttl)
       entry.lastLease = held
 
+      # Reserve the declared cost before advancing, under the existing lease.
+      # An interrupted or uncertain advance retains this charge.
+      if costCeilingExceeded(entry):
+        raise newException(ValueError, "cost_ceiling_exceeded")
+      entry.envelope.costUsed += max(0, entry.envelope.costPerExecution)
+      board.entries[entry.id] = entry
+      saveScheduleBoard(agent.session, board)
       let beforeInf = inferenceReserved(agent)
       let beforePosts = postsReserved(agent)
       let progress = await agent.advanceGoal(entry.goalId, toGoalAdvance(options.advance))
@@ -416,7 +424,6 @@ proc runScheduled*(
       let deltaPosts = max(0, afterPosts - beforePosts)
       entry.envelope.inferencesUsed += (if deltaInf > 0: deltaInf else: 1)
       entry.envelope.providerPostsUsed += deltaPosts
-      entry.envelope.costUsed += max(0, entry.envelope.costPerExecution)
       inc entry.advancesUsed
       entry.updatedAtMs = scheduleNowMs(options.clock)
       entry.nextDueAtMs = entry.updatedAtMs + entry.intervalMs
