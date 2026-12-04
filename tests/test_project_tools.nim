@@ -5,6 +5,7 @@ import nimagent/tools/[shell, work_tools]
 import nimagent/workspace/fingerprint
 import nimagent/runtime/errors
 import nimagent/context/project_guidance
+import nimagent/workspace/scopes
 
 type GuidanceProbe = ref object of LLMProvider
   sent: seq[seq[Message]]
@@ -249,3 +250,54 @@ suite "opt-in project tools and authorized processes":
     check "[line truncated]" in projected and "FINAL_INSTRUCTION" notin projected
     check provider.sent[1].anyIt(it.role == Role.Tool and "refreshed project guidance" in it.content)
     check not fileExists(root/"new-file")
+
+
+  test "strict durable editor and project mutations confirm actual postconditions":
+    let store = newFileStorageBackend(sandbox / "durable-effects", "native")
+    defer: store.close()
+    let owner = newAgent(offline=true, storage=store)
+    owner.tools.registerAll(newProjectTools(root, owner.session, {pfCreate,pfEdit,pfMove,pfDelete}, confirmations={}))
+    owner.config.requireEffectProtocol = true
+    proc invokeEffect(name: string, args: JsonNode): JsonNode =
+      let r = waitFor owner.dispatchToolCall(ToolCall(id:name, name:name, arguments: $args), "", owner.journal.newRunId())
+      require r.state == asCompleted
+      let record = owner.journal.actions[r.actionId]
+      check record.effectClass == "teVerified"
+      check record.effectRecorded and record.effectConfirmed
+      check record.idempotencyKey.len == 64
+      parseJson(store.getArtifactRaw(record.effectReceiptId))
+    discard invokeEffect("workCreate", %*{"path":"created","content":"one"})
+    check readFile(root/"created") == "one"
+    discard invokeEffect("workEdit", %*{"path":"created","expectedRevision":sha256Hex("one"),
+      "oldText":"one","newText":"two"})
+    check readFile(root/"created") == "two"
+    discard invokeEffect("workMove", %*{"path":"created","destination":"moved","expectedRevision":sha256Hex("two")})
+    check not fileExists(root/"created") and readFile(root/"moved") == "two"
+    discard invokeEffect("workDelete", %*{"path":"moved","expectedRevision":sha256Hex("two")})
+    check not fileExists(root/"moved")
+    check owner.journal.indeterminateActions.len == 0
+
+  test "scoped filesystem mutations share the durable effect contract":
+    let store = newFileStorageBackend(sandbox / "scope-effects", "native-scope")
+    defer: store.close()
+    let owner = newAgent(offline=true, storage=store)
+    let scopes = newWorkspaceScopes(ScopePolicy(mode:singleRoot,
+      roots: @[FileGrant(root:root, operations:{discover,readFile,makeDir,createFile,editFile,moveFile,deleteFile})],
+      confirmations:{}))
+    scopes.bindSession(owner.session)
+    owner.tools.registerAll(scopes.scopeTools())
+    owner.config.requireEffectProtocol = true
+    proc invokeEffect(name: string, args: JsonNode) =
+      let r = waitFor owner.dispatchToolCall(ToolCall(id:name, name:name, arguments: $args), "", owner.journal.newRunId())
+      require r.state == asCompleted
+      check owner.journal.actions[r.actionId].effectConfirmed
+    let dest = root/"nested"/"a"
+    invokeEffect("scopeMakeDir", %*{"path":root/"nested"})
+    check dirExists(root/"nested")
+    invokeEffect("scopeCreateFile", %*{"path":dest,"content":"one"})
+    invokeEffect("scopeEditFile", %*{"path":dest,"content":"two","revision":sha256Hex("one")})
+    invokeEffect("scopeMoveFile", %*{"path":dest,"destination":root/"moved","revision":sha256Hex("two")})
+    check not fileExists(dest) and readFile(root/"moved") == "two"
+    invokeEffect("scopeDeleteFile", %*{"path":root/"moved","revision":sha256Hex("two")})
+    check not fileExists(root/"moved")
+    check owner.journal.indeterminateActions.len == 0

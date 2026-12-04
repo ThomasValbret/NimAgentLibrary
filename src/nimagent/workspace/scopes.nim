@@ -340,7 +340,61 @@ proc scopeTools*(s: WorkspaceScopes): seq[Tool] =
         if op == moveFile and s.choose(a{"destination"}.getStr, op).grant.root != b.grant.root:
           return "Cross-root move refused"
       except CatchableError as err: return err.msg
-    Tool(name: "scope" & ($op).capitalizeAscii, owner: "workspace", securityLevel: secStandard,
+    proc observe(path: string): tuple[root, rootIdentity: string, entry: ProjectEffectObservation] =
+      let bound = s.choose(path, op)
+      let root = bound.grant.root
+      when NimAgentPlatformLinux:
+        let fd = posix.open(root.cstring, O_RDONLY or O_CLOEXEC)
+        if fd < 0: raise newException(ValueError, "Workspace inaccessible")
+        defer: discard close(fd)
+        if $getFileInfo(FileHandle(fd)).id != bound.identity:
+          raise newException(ValueError, "Workspace identity changed")
+        let anchor = "/proc/self/fd/" & $fd & "/."
+        let rel = if path == root: "" else: relativePath(path, root)
+        result = (root, bound.identity, observeProjectEffect(anchor, rel, s.policy.maxBytes, s.policy.hidden))
+      else: raise newException(ValueError, "Unsupported host")
+    proc prepare(a: JsonNode, guardedPatch: bool): EffectPreparation =
+      let before = observe(a["path"].getStr)
+      if op in {makeDir,createFile} and before.entry.exists:
+        return EffectPreparation(skip:true, output: """{"status":"destination_occupied"}""")
+      if op in {editFile,moveFile,deleteFile}:
+        if not before.entry.exists or before.entry.isDirectory:
+          return EffectPreparation(skip:true, output: """{"status":"absent_or_unsafe"}""")
+        if before.entry.revision != a["revision"].getStr:
+          return EffectPreparation(skip:true, output: """{"status":"stale_revision"}""")
+      let content = a{"content"}.getStr
+      if content.len > s.policy.maxBytes or '\0' in content:
+        return EffectPreparation(skip:true, output: """{"status":"denied","reason":"Invalid text size or NUL"}""")
+      if op == editFile and computeContentSha256(content) == before.entry.revision:
+        return EffectPreparation(skip:true, output: """{"status":"applied"}""")
+      if op == moveFile:
+        let dest = observe(a["destination"].getStr)
+        if dest.root != before.root or dest.rootIdentity != before.rootIdentity:
+          raise newException(ValueError, "Cross-root move refused")
+        if dest.entry.exists:
+          return EffectPreparation(skip:true, output: """{"status":"destination_occupied"}""")
+      EffectPreparation(witness: %*{"root": before.root, "identity": before.rootIdentity,
+        "before":before.entry.revision, "entryIdentity":before.entry.identity,
+        "after":(if op in {createFile,editFile}: computeContentSha256(content) else: before.entry.revision)})
+    proc probe(ctx: ToolInvocationContext, a: JsonNode): EffectProbeResult =
+      try:
+        let w = ctx.preparedWitness
+        if w == nil: return
+        let now = observe(a["path"].getStr)
+        if now.root != w{"root"}.getStr or now.rootIdentity != w{"identity"}.getStr: return
+        let post = case op
+          of makeDir: now.entry.exists and now.entry.isDirectory
+          of createFile,editFile: now.entry.exists and not now.entry.isDirectory and now.entry.revision == w{"after"}.getStr
+          of deleteFile: not now.entry.exists
+          of moveFile:
+            let dest = observe(a["destination"].getStr)
+            not now.entry.exists and dest.root == now.root and dest.rootIdentity == now.rootIdentity and
+              dest.entry.exists and not dest.entry.isDirectory and dest.entry.revision == w{"after"}.getStr and
+              dest.entry.identity == w{"entryIdentity"}.getStr
+          else: false
+        if post: return EffectProbeResult(state:epsPresent, evidence:"Authorized filesystem postcondition: " & $op)
+      except CatchableError: discard
+    result = Tool(name: "scope" & ($op).capitalizeAscii, owner: "workspace", securityLevel: secStandard,
         description: "Authorized absolute path: " & $op,
       pathInputs: ToolPathInputs(absolutePaths: true, beforeEffect: op notin {discover, readFile},
         fields: (case op
@@ -351,6 +405,10 @@ proc scopeTools*(s: WorkspaceScopes): seq[Tool] =
       permissions: (if op in {discover, readFile}: {tpReadOnly} else: {tpWriteOnly}), requiresResolvedActions: op notin
           {discover, readFile},
       mandatoryConfirmation: op in s.policy.confirmations, authorizeArgs: authorize, action: action)
+    if op notin {discover,readFile}:
+      result.effectContractId = "scoped-file-v1:" & $op
+      result.effectPrepare = prepare
+      result.effectProbe = probe
   for op in enabled: result.add(build(op))
 
 proc openDirectorySession*(root: string, store: StorageBackend): Session =

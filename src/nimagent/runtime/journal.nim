@@ -91,7 +91,8 @@ type
     intentSeq*: int64
     traceId*, idempotencyKey*: string
     effectContractId*, effectArguments*: string
-    effectClass*: string
+    effectClass*, effectWitness*, effectOutcome*: string
+    effectSkipped*: bool
     effectRecorded*, effectConfirmed*: bool
     effectReceiptId*, effectEvidence*: string
     state*: ActionState
@@ -523,6 +524,8 @@ proc applyEventToActionTable*(j: ExecutionJournal, ev: JournalEvent) =
     rec.effectContractId = attrs{"effectContractId"}.getStr
     rec.effectArguments = attrs{"effectArguments"}.getStr
     rec.effectClass = attrs{"effectClass"}.getStr
+    rec.effectWitness = attrs{"effectWitness"}.getStr
+    rec.effectSkipped = attrs{"effectSkipped"}.getBool
     j.actions[ev.actionId] = rec
   of jekToolEffectRecorded:
     if j.actions.hasKey(ev.actionId):
@@ -538,6 +541,7 @@ proc applyEventToActionTable*(j: ExecutionJournal, ev: JournalEvent) =
           rec.effectContractId.len > 0 and attrs{"proof"}.getStr.strip().len > 0:
         rec.effectConfirmed = true
         rec.effectEvidence = attrs{"proof"}.getStr
+        rec.effectOutcome = attrs{"state"}.getStr("epsPresent")
         j.actions[ev.actionId] = rec
   of jekToolCompleted:
     if j.actions.hasKey(ev.actionId):
@@ -691,7 +695,8 @@ proc sameActionRecord*(a, b: ActionRecord): bool =
   a.arguments == b.arguments and
   a.intentSeq == b.intentSeq and a.traceId == b.traceId and
   a.idempotencyKey == b.idempotencyKey and a.effectContractId == b.effectContractId and
-  a.effectClass == b.effectClass and
+  a.effectClass == b.effectClass and a.effectWitness == b.effectWitness and
+  a.effectSkipped == b.effectSkipped and a.effectOutcome == b.effectOutcome and
   a.effectArguments == b.effectArguments and a.effectRecorded == b.effectRecorded and
   a.effectConfirmed == b.effectConfirmed and a.effectReceiptId == b.effectReceiptId and
   a.effectEvidence == b.effectEvidence and

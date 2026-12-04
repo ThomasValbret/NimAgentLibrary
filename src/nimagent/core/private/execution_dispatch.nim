@@ -383,11 +383,14 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
 
   # 6. Write-ahead intent. No model supplies the invocation key.
   let target = if autoRead: Tool() else: agent.tools.getTool(tc.name)
-  let transactional = target.effectProbe != nil
-  let classification = if autoRead: teReadOnly else: target.effectClass
   let durable = agent.journal != nil and agent.storage != nil and
     agent.storage.isDurable and agent.storage.strictDurable and
     agent.storage.syncPolicy == sspFsync and agent.journal.storage == agent.storage
+  let transactional = target.effectProbe != nil and
+    (target.effectPrepare == nil or durable or agent.config.requireEffectProtocol)
+  let classification = if autoRead: teReadOnly elif transactional: teVerified
+    elif target.effectProbe != nil: teOpaque else: target.effectClass
+  var prepared: EffectPreparation
   reqAttrs = reqAttrs.copy()
   reqAttrs["effectClass"] = %($classification)
   if target.contextualAction != nil and agent.journal == nil:
@@ -402,6 +405,15 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
     reqAttrs = reqAttrs.copy()
     reqAttrs["effectContractId"] = %target.effectContractId
     reqAttrs["effectArguments"] = %($argsNode)
+    if target.effectPrepare != nil:
+      try:
+        prepared = target.effectPrepare(argsNode.copy(), adjustment.guardedPatch)
+      except CatchableError as err:
+        return denyTool("Effect preparation refused: " & err.msg, ekSecurity)
+      if not prepared.skip and (prepared.witness == nil or prepared.witness.kind != JObject):
+        return denyTool("Effect preparation did not produce a witness", ekSecurity)
+      reqAttrs["effectSkipped"] = %prepared.skip
+      if prepared.witness != nil: reqAttrs["effectWitness"] = %($prepared.witness)
   let tStart = nowUnixMs()
   if agent.journal != nil:
     discard agent.journal.emitEvent(
@@ -419,7 +431,9 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
 
   var resultStr = ""
   try:
-    if autoRead:
+    if transactional and prepared.skip:
+      resultStr = prepared.output
+    elif autoRead:
       # Paginated session-scoped artifact read — NEVER recursively externalized!
       resultStr = executeSessionArtifactRead(
         backend = agent.storage,
@@ -510,19 +524,23 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
   if transactional:
     let rec = agent.journal.actions[actId]
     let invocation = ToolInvocationContext(traceId: rec.traceId, actionId: actId,
-      intentSeq: rec.intentSeq, idempotencyKey: rec.idempotencyKey, attempt: 1)
+      intentSeq: rec.intentSeq, idempotencyKey: rec.idempotencyKey, attempt: 1,
+      preparedWitness: prepared.witness)
     var observed: EffectProbeResult
     try:
-      observed = target.effectProbe(invocation, parseJson(rec.effectArguments))
+      if prepared.skip:
+        observed = EffectProbeResult(state: epsAbsent, evidence: "Native invocation skipped by durable preflight")
+      else:
+        observed = target.effectProbe(invocation, parseJson(rec.effectArguments))
     except CatchableError:
       raise newException(ToolOutcomeUnknownError, "Effect probe failed; reconcile without repeating invocation")
     discard agent.journal.emitEvent(jekToolEffectProbed, runId = runId,
       actionId = actId, attributes = %*{"state": $observed.state, "proof": observed.evidence})
-    if observed.state != epsPresent or observed.evidence.strip().len == 0:
+    if (observed.state != epsPresent and not (prepared.skip and observed.state == epsAbsent)) or observed.evidence.strip().len == 0:
       raise newException(ToolOutcomeUnknownError, "Effect has no independent confirmation")
     discard agent.journal.emitEvent(jekToolEffectConfirmed, runId = runId,
       actionId = actId, parentActionId = parentActionId,
-      attributes = %*{"proof": observed.evidence})
+      attributes = %*{"proof": observed.evidence, "state": $observed.state})
   let diagnosis = assess(asCompleted,resultStr)
   # Artifact (if any) is ALREADY published on disk before `jekToolCompleted` or `SessionEntry` references it!
   if agent.journal != nil:

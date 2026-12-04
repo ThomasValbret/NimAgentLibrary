@@ -4,6 +4,7 @@ import std/[os, strutils, unicode]
 import ../runtime/errors
 import ./types
 import ../utils/platform
+import ../utils/digest
 
 type
   ProjectEntryInfo* = object
@@ -72,7 +73,8 @@ when NimAgentPlatformLinux:
     var st: Stat
     let leaf = if rel.len == 0: "." else: rel.extractFilename
     if fstatat(parent, leaf.cstring, st, noFollowStat) != 0:
-      refuse("absent", "Directory entry unavailable")
+      if errno == ENOENT: refuse("absent", "Directory entry unavailable")
+      raiseOSError(osLastError())
     if not S_ISDIR(st.st_mode) and not S_ISREG(st.st_mode):
       refuse("unsafe_file", "Expected an ordinary file or directory")
     ProjectEntryInfo(isDirectory: S_ISDIR(st.st_mode), size: st.st_size, identity: $st.st_dev & ":" & $st.st_ino,
@@ -191,3 +193,23 @@ else:
   proc projectText*(root, rel: string, limit: int, allowHidden = false, expectedSize = -1): string = refuse("unsupported", "Project files require Linux")
   proc changeProjectFile*(root, rel, target, content, original: string, create, move: bool, limit: int, allowHidden = false, createParents = true) =
     refuse("unsupported", "Project files require Linux")
+
+
+type ProjectEffectObservation* = object
+  exists*, isDirectory*: bool
+  identity*, revision*: string
+
+proc observeProjectEffect*(root, rel: string, limit: int, allowHidden = false): ProjectEffectObservation =
+  ## Absence is established by the descriptor-relative lookup, not by fileExists.
+  var info: ProjectEntryInfo
+  try:
+    info = projectEntryInfo(root, rel, allowHidden)
+  except ProjectFileError as err:
+    if err.code == "absent": return
+    raise
+  result = ProjectEffectObservation(exists:true, isDirectory:info.isDirectory, identity:info.identity)
+  if not info.isDirectory:
+    let bytes = projectText(root, rel, limit, allowHidden)
+    if projectEntryInfo(root, rel, allowHidden).stamp != info.stamp:
+      raise newException(IOError, "Entry changed during observation")
+    result.revision = sha256Hex(bytes)
