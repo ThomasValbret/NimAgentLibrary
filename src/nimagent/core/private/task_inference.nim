@@ -196,7 +196,8 @@ proc handleRequestInference*(
 
   let infActId = if agent.journal != nil: agent.journal.newActionId("inf") else: "inf_1"
   let infStartMs = nowUnixMs()
-  let hasDecisionContext = decision.decisionContext.isSome or agent.hasContributors
+  let hasDecisionContext = decision.decisionContext.isSome or agent.hasContributors or
+    agent.config.contextBudget.fullOutputReservation
   var assembledOutcome: DecisionContextOutcome
   var activeManifestId = ""
 
@@ -211,6 +212,13 @@ proc handleRequestInference*(
       if agent.config.maxContextTokens > 0 and (dcReq.maxContextTokens <= 0 or
           dcReq.maxContextTokens > agent.config.maxContextTokens):
         dcReq.maxContextTokens = agent.config.maxContextTokens
+    if agent.config.contextBudget.fullOutputReservation:
+      let ceiling = activeProv.boundedContextWindow(agent.config.maxContextTokens,
+        agent.config.useDeclaredContextWindow)
+      if ceiling > 0:
+        dcReq.maxContextTokens =
+          if dcReq.maxContextTokens > 0: min(dcReq.maxContextTokens, ceiling)
+          else: ceiling
     if dcReq.maxContextTokens <= 0 and activeProv != nil:
       dcReq.maxContextTokens = await activeProv.getMaxContextTokens()
     assembledOutcome = assembleDecisionContext(
@@ -375,7 +383,9 @@ proc handleRequestInference*(
 
     generateInvoked = true
     agent.reserveInference(runId, infActId, "procedure", activeProv)
-    var taskReqOpts = snapshotGenerationOptions(activeProv.options)
+    var taskReqOpts =
+      if agent.config.contextBudget.fullOutputReservation: agent.sessionRequestOptions(activeProv.options)
+      else: snapshotGenerationOptions(activeProv.options)
     taskReqOpts.sendRegistry = agent.session.providerPosts
     taskReqOpts = agent.observedOptions(taskReqOpts, runId, infActId, "procedure", activeProv)
     agent.session.providerPosts.parent = activeProv.sendRegistry

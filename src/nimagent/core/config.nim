@@ -85,6 +85,8 @@ type
     control*: Option[ControlPolicy]
     maxSteps*: int = 10
     maxContextTokens*: int          ## 0 = auto-query provider
+    useDeclaredContextWindow*: bool ## Host-attested joint window for a locked endpoint/model.
+    modelCapacityEvidence*: string  ## Public source/reference supporting the declared window.
     maxProviderSends*: int          ## Session-wide inference ceiling, including compaction; 0 = unlimited
     maxProviderPosts*: int          ## Shared durable HTTP POST ceiling (`ProviderSendRegistry`); 0 = unlimited
     enableTracing*: bool = true
@@ -143,6 +145,12 @@ proc normalizeConfigDefaults*(cfg: AgentConfig): AgentConfig =
       raise newException(ValueError, "AgentConfig." & name & " must be >= 0; use 0 for " &
         (if name == "maxContextTokens": "automatic context sizing" else: "no limit/disabled") & ".")
   let b = cfg.contextBudget
+  if cfg.useDeclaredContextWindow and (cfg.maxContextTokens <= 0 or
+      not b.fullOutputReservation or cfg.modelCapacityEvidence.strip().len == 0):
+    raise newException(ValueError, "Declared context window requires an explicit capacity, full output reserve and evidence")
+  if b.fullOutputReservation and (b.reservedOutputTokens <= 0 or
+      (cfg.maxContextTokens > 0 and b.reservedOutputTokens >= cfg.maxContextTokens)):
+    raise newException(ValueError, "Full output reserve must be positive and smaller than the configured context window")
   if b.compactionTargetRatio <= 0 or b.compactionTargetRatio > 1 or
       b.compactionTriggerRatio <= 0 or b.compactionTriggerRatio > 1:
     raise newException(ValueError, "contextBudget requires both compactionTargetRatio and compactionTriggerRatio in (0, 1]; use 0.60 and 0.80.")

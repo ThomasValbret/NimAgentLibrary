@@ -16,7 +16,9 @@ proc assembleDecisionContext*(
   let effMax = if req.maxContextTokens > 0: req.maxContextTokens else: 8192
   var effCfg = budgetCfg
   if req.reservedOutputTokens > 0:
-    effCfg.reservedOutputTokens = req.reservedOutputTokens
+    effCfg.reservedOutputTokens =
+      if effCfg.fullOutputReservation: max(effCfg.reservedOutputTokens, req.reservedOutputTokens)
+      else: req.reservedOutputTokens
   let reservedOut = effectiveReservedOutputTokens(provider, effMax, effCfg)
   let usableBudget = computeUsableInputBudget(provider, effMax, effCfg)
 

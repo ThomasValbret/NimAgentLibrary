@@ -101,6 +101,7 @@ task test, "Run all unit and integration tests":
     "test_end_to_end",
     "test_phase3_features",
     "test_core_and_cli",
+    "test_assistant_recipes",
     "test_storage_and_artifacts",
     "test_session_and_context",
     "test_compaction",

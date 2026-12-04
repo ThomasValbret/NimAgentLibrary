@@ -26,6 +26,7 @@ type
   ContextBudgetConfig* = object
     preferredRecentTurns*: int = 8 ## Preference for recent complete turns (default: 8; capped by token budget)
     reservedOutputTokens*: int = 2048 ## Output token reserve fallback when provider maxTokens unset (default: 2048)
+    fullOutputReservation*: bool ## Opt-in: reserve the whole configured/requested output allowance.
     compactionTriggerRatio*: float = 0.80 ## Trigger ratio of usable input budget (default: 0.80)
     compactionTargetRatio*: float = 0.60 ## Target ratio after compaction to avoid re-compacting every turn (default: 0.60)
     maxCompactionInputTokens*: int = 4096 ## Hard input token bound fed to summarizer call (default: 4096)
@@ -66,6 +67,8 @@ proc effectiveReservedOutputTokens*(
       cfg.reservedOutputTokens
     else:
       2048
+  if cfg.fullOutputReservation:
+    return max(desired, cfg.reservedOutputTokens)
   if maxContextTokens <= 0:
     return desired
   return min(desired, max(8, maxContextTokens div 4))
@@ -77,7 +80,10 @@ proc computeUsableInputBudget*(
 ): int =
   let effMax = if maxContextTokens > 0: maxContextTokens else: 8192
   let reserve = effectiveReservedOutputTokens(provider, effMax, cfg)
-  max(16, effMax - reserve)
+  if cfg.fullOutputReservation:
+    max(0, effMax - reserve)
+  else:
+    max(16, effMax - reserve)
 
 proc effectiveTokenEstimator*(provider: LLMProvider): TokenEstimator =
   ## Provider injection when set; otherwise the embedded content-class default.
@@ -405,6 +411,9 @@ proc maybeCompactSession*(
     return CompactionOutcome()
 
   let usableBudget = computeUsableInputBudget(provider, maxContextTokens, cfg)
+  # Do not buy a summary when even the fixed input cannot fit.
+  if cfg.fullOutputReservation and (usableBudget <= 0 or fixedOverheadTokens >= usableBudget):
+    return CompactionOutcome()
   let triggerLimit = max(8, int(float(usableBudget) * cfg.compactionTriggerRatio))
   let targetLimit = max(4, int(float(usableBudget) * cfg.compactionTargetRatio))
 
@@ -493,7 +502,11 @@ proc maybeCompactSession*(
   var compactOpts = if beforeSend != nil: snapshotGenerationOptions(requestOptions)
                     else: snapshotGenerationOptions(provider.options)
   compactOpts.responseSchema = nil
-  if compactOpts.maxTokens.isNone:
+  if cfg.fullOutputReservation:
+    # A routine history summary does not inherit the frontier answer's large cap.
+    compactOpts.maxTokens = some(min(2048, min(cfg.reservedOutputTokens,
+      compactOpts.maxTokens.get(cfg.reservedOutputTokens))))
+  elif compactOpts.maxTokens.isNone:
     compactOpts.maxTokens = some(cfg.reservedOutputTokens)
   var outcome: CompactionOutcome
   try:
