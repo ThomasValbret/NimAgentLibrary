@@ -185,3 +185,21 @@ proc webAcquireTool*(backend: WebAcquireBackend, store: ContextFragmentStore,
         "revision":s.revision,"fragmentId":s.fragmentId,"provenance":s.provenance,
         "scope":s.scope,"excerpt":s.passage.excerpt,"startLine":s.passage.startLine,
         "endLine":s.passage.endLine}))
+
+proc fixtureWebSearchBackend*(entries: seq[tuple[query: string, candidates: seq[WebSearchCandidate]]]): WebSearchBackend =
+  ## Multi-query deterministic fixture; absent queries return an empty result.
+  let saved = @entries
+  WebSearchBackend(network: false,
+    search: proc(q: string, limit: int): Future[seq[WebSearchCandidate]] {.async.} =
+      for row in saved:
+        if row.query == q:
+          for i in 0..<min(limit, row.candidates.len): result.add(row.candidates[i])
+          break)
+
+proc fixtureWebAcquireBackend*(entries: seq[tuple[url, body: string]]): WebAcquireBackend =
+  let saved = @entries
+  WebAcquireBackend(network: false,
+    acquire: proc(url: string): Future[string] {.async.} =
+      for row in saved:
+        if row.url == url: return row.body
+      raise newException(ValueError, "fixture_source_missing"))
