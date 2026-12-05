@@ -18,7 +18,9 @@ suite "Scoped secret HTTP integration":
     let dir = createTempDir("nimagent-scoped-http-", "")
     defer: removeDir(dir)
     let storage = newFileStorageBackend(dir / "state", "scoped-session")
-    defer: storage.close()
+    var storageClosed = false
+    defer:
+      if not storageClosed: storage.close()
     let session = newSession(storage=storage)
     let server = newAsyncHttpServer()
     server.listen(Port(0), "127.0.0.1")
@@ -140,6 +142,16 @@ suite "Scoped secret HTTP integration":
     for event in a.journal.events:
       check canary notin event.message
       check canary notin $event.attributes
+    # Win32 holds an exclusive kernel byte-range lock on its writer guard.
+    # POSIX also requires that readers not reopen a live writer lock inode.
+    # Finish all effects and release the writer before inspecting every file.
+    a.journal.flushSinks()
+    a.journal.closeSinks()
+    storage.close()
+    storageClosed = true
+    check fileExists(path)
+    check fileExists(embPath)
+    check fileExists(config.diagnosticJsonlPath)
     for file in walkDirRec(dir):
       check canary notin readFile(file)
     discard serving
