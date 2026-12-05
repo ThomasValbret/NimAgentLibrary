@@ -61,6 +61,8 @@ task test, "Run all unit and integration tests":
     "test_validation",
     "test_tool_registry",
     "test_secret_broker",
+    "test_secret_envelope",
+    "test_secret_crypto",
     "test_secure_controls",
     "test_mcp_client",
     "test_tools",
