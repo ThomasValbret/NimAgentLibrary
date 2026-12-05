@@ -48,3 +48,7 @@ Place new optional Nim code under src/nimagent/experimental/ and web assets unde
 6. Integration audit, installed-consumer examples, update README/API map/wiki after actual features qualify.
 
 No tag/release or paid inference follows automatically. Mark features implemented, tested, provisioned and live-qualified separately.
+
+## Assembly invariant (maintainer clarification, 2026-12-05)
+
+CLI, TUI and experimental remote console are independent optional library modules. A capability declares its control metadata regardless of whether an interface consumes it. Modules and interfaces are present together only when explicitly assembled by the developer. Interface adapters must not install optional session/research/shell/secret capabilities. The neutral control catalogue projects metadata without invoking handlers or granting authority; live channel exposure remains a host policy. Do not introduce a dependency from capability modules to terminal or browser adapters. Legacy implicit terminal session-control conveniences are removed; explicitly assemble sessionModule for those controls.

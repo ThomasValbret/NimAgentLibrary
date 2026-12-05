@@ -9,7 +9,7 @@ import ../providers/base
 import ../messages
 import ../runtime/session_history
 import ../utils/provider_send_registry
-import ../cli/interrupt
+import ../runtime/intent_priority
 
 proc sessionControls*(channels: set[ControlMode]): seq[ControlDeclaration] =
   result.add(declareQuery("session-info", "Session, provider, model and POST reservations", channels, proc(
@@ -93,8 +93,13 @@ proc runControls*(channels = operatorChannels): seq[ControlDeclaration] =
         return "Effort " & (if current in choices: current else: "default") & "; choices: " & (@["default"] & choices).join(", ")
       if value != "default" and value notin choices: raise newException(ValueError, "Unsupported provider effort")
       a.setLocalPreference("reasoning-effort", if value == "default": "" else: value)
-      return "Effort " & value, defaultArgument = "status", startupSetting = true))
-  result[^1].choices = @["default", "low", "medium", "high", "none", "status"]
+      return "Effort " & value, defaultArgument = "status", startupSetting = true,
+    suggestions = proc(a:Agent):seq[string] =
+      result = @["status","default"]
+      if a.provider!=nil:
+        for effort in a.provider.reasoningEfforts():
+          if effort notin result: result.add(effort)))
+  result[^1].choices = @["status","default"]
   result.add(declareQuery("actions", "Recent tool calls, newest first; expand an action by ID", channels,
     proc(a: Agent): string =
       var count = 0

@@ -3,6 +3,8 @@ import nimagent
 import nimagent/controls/declarations
 import nimagent/cli/agentcli
 import nimagent/cli/tui_view
+import nimagent/cli/tui_completion
+import nimagent/controls/[session_controls, core_catalog]
 
 type Detail = enum brief, full
 
@@ -132,3 +134,56 @@ suite "terminal presentation uses the declared control surface":
     let a=newAgent("ui",offline=true,config=cfg)
     check paletteMatches(a.controlSurface(cmInteractive),"")== @["/identity  identity"]
     check a.controlSurface(cmArguments).len==0
+
+
+suite "independent module metadata and optional terminal completion":
+  test "headless module attaches without enabling any interface":
+    var attached=0
+    var called=0
+    let module=operatorModule(proc():ModuleInstance =
+      result.commands= @[declareControl[bool]("toggle-fixture","Fixture switch",
+        operatorChannels,proc(a:Agent,v:bool,ch:ControlMode):Future[string] {.async.} =
+          inc called
+          return $v)]
+      result.attach=proc(a:Agent)=inc attached)
+    let metadata=module.moduleCatalog()
+    require metadata.len==1
+    check metadata[0].name=="toggle-fixture"
+    check metadata[0].choices== @["true","false"]
+    check attached==0 and called==0
+    let a=newAgent("headless",offline=true,config=AgentConfig(control:some(
+      ControlPolicy(modes:{},modules: @[module]))))
+    check attached==1 and called==0
+    check a.controlCatalog(cmInteractive).len==0
+    check a.controlCatalog(cmArguments).len==0
+    check a.controlCatalog(cmEmbedded).len==0
+    expect ValueError: discard waitFor a.invokeControl("toggle-fixture","true",cmInteractive)
+    check called==0
+
+  test "selecting an interface alone does not install optional session controls":
+    let a=newAgent("plain",offline=true)
+    check "/effort" notin a.cliHelpText()
+    check "/compact" notin a.cliHelpText()
+    check "/ask" notin a.cliHelpText()
+    let b=newAgent("assembled",offline=true,config=AgentConfig(control:some(
+      ControlPolicy(modes:{cmInteractive},modules: @[sessionModule()]))))
+    check "/effort" in b.cliHelpText()
+    check completeOperator(b.controlCatalog(cmInteractive),"/effort ")==
+      @["/effort status","/effort default"]
+    check completeOperator(b.controlCatalog(cmInteractive),"/effort h").len==0
+
+  test "metadata drives safe command and choice completion without invoking handlers":
+    let commands= @[
+      ControlDescriptor(name:"git status"),
+      ControlDescriptor(name:"git branch",parameter:"JSON"),
+      ControlDescriptor(name:"detail",parameter:"choice",choices: @["low","high","bad\e[2J"]),
+      ControlDescriptor(name:"secret",parameter:"opaque",prompted:true,choices: @["never-offer"]),
+      ControlDescriptor(name:"unsafe\e[2J")]
+    check completeOperator(commands,"/git st")== @["/git status"]
+    check completeOperator(commands,"/git b")== @["/git branch "]
+    check completeOperator(commands,"/detail h")== @["/detail high"]
+    check completeOperator(commands,"/detail ")== @["/detail low","/detail high"]
+    check completeOperator(commands,"/secret ").len==0
+    check completeOperator(commands,"/unsafe").len==0
+    check completeOperator(commands,"ordinary").len==0
+    check completeOperator(commands,"/detailish").len==0

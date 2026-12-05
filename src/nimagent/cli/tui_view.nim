@@ -2,6 +2,7 @@
 import std/[strutils, terminal, os]
 import ../core/[config,runtime]
 import ../memory/session
+import ../controls/declarations
 import ./tool_preview
 
 type TuiOptions* = object
@@ -64,3 +65,13 @@ proc paletteMatches*(items:openArray[ControlDeclaration],prefix:string):seq[stri
       if item.parameter.len>0 and item.promptForValue.len==0:
         usage.add(" " & (if item.choices.len>0: item.choices.join("|") else: "<" & item.parameter & ">"))
       result.add(usage & "  " & item.description)
+
+
+proc paletteDescriptors*(items:openArray[ControlDescriptor],prefix:string):seq[string] =
+  for item in items:
+    if item.name.startsWith(prefix):
+      var usage="/" & item.name
+      if item.parameter.len>0 and not item.prompted:
+        usage.add(" " & (if item.choices.len>0: item.choices.join("|") else: "<" & item.parameter & ">"))
+      if item.description.len>0: usage.add("  " & item.description)
+      result.add(usage)

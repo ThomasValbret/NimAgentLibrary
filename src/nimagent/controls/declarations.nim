@@ -31,6 +31,7 @@ type
     parse: proc(input: string) {.closure.}
     apply: proc(agent: Agent, input: string, channel: ControlMode): Future[string] {.closure.}
     permitted: proc(agent: Agent): bool {.closure.}
+    suggestions: proc(agent: Agent): seq[string] {.closure.}
 
 proc decode[T](raw: string): T =
   when T is enum:
@@ -51,7 +52,8 @@ proc declareControl*[T](id, description: string, channels: set[ControlMode],
     handler: proc(agent: Agent, value: T, channel: ControlMode): Future[string] {.closure.},
     accepts: proc(value: T): bool {.closure.} = nil,
     permitted: proc(agent: Agent): bool {.closure.} = nil,
-    dependencies: seq[string] = @[], defaultArgument = "", startupSetting = false): ControlDeclaration =
+    dependencies: seq[string] = @[], defaultArgument = "", startupSetting = false,
+    suggestions: proc(agent: Agent): seq[string] {.closure.} = nil): ControlDeclaration =
   if handler == nil: raise newException(ValueError, "Missing control handler")
   proc checked(raw: string): T =
     if raw.len == 0: raise newException(ValueError, "Missing value for " & id)
@@ -68,7 +70,7 @@ proc declareControl*[T](id, description: string, channels: set[ControlMode],
     for value in [true,false]:
       if accepts == nil or accepts(value): result.choices.add($value)
   if defaultArgument.len > 0: discard checked(defaultArgument)
-  result.binding = CommandBinding(permitted: permitted,
+  result.binding = CommandBinding(permitted: permitted, suggestions: suggestions,
     parse: proc(raw: string) = discard checked(raw),
     apply: proc(agent: Agent, raw: string, channel: ControlMode): Future[string] =
     handler(agent, checked(raw), channel))
@@ -114,6 +116,37 @@ proc controlSurface*(agent: Agent, channel: ControlMode): seq[ControlDeclaration
   result = agent.declaredControls(channel)
   if channel == cmInteractive and agent.allowsControl(channel):
     result.add(agent.interactiveRoleControls())
+
+
+type ControlDescriptor* = object
+  ## Inert public-to-host metadata; no handler, credentials or runtime binding.
+  id*, name*, description*, parameter*, defaultArgument*: string
+  choices*, dependencies*: seq[string]
+  channels*: set[ControlMode]
+  prompted*, inspection*, startupSetting*: bool
+
+proc describeControl*(item:ControlDeclaration, agent:Agent=nil):ControlDescriptor =
+  result=ControlDescriptor(id:item.id,
+    name:(if item.interactiveName.len>0: item.interactiveName else: item.id),
+    description:item.description,parameter:item.parameter,
+    defaultArgument:item.defaultArgument,choices: @(item.choices),
+    dependencies: @(item.dependencies),channels:item.channels,
+    prompted:item.promptForValue.len>0,inspection:item.isQuery(),
+    startupSetting:item.startupSetting)
+  if agent!=nil and item.binding of CommandBinding:
+    let binding=CommandBinding(item.binding)
+    if binding.suggestions!=nil:
+      result.choices=binding.suggestions(agent)
+
+proc moduleCatalog*(module:ControlModule):seq[ControlDescriptor] =
+  ## A module can declare its interface even with no interface present or
+  ## no enabled control channels on the assembled agent. Never installs it.
+  for item in module.commands: result.add(item.describeControl())
+
+proc controlCatalog*(agent:Agent,channel:ControlMode):seq[ControlDescriptor] =
+  ## Only controls exposed on the selected host-authorized channel.
+  ## Handler-level checks still apply at dispatch. No implicit module install.
+  for item in agent.controlSurface(channel): result.add(item.describeControl(agent))
 
 proc invokeControl*(agent: Agent, id: string, raw = "", channel = cmEmbedded): Future[string] {.async.} =
   agent.requireControl(channel)

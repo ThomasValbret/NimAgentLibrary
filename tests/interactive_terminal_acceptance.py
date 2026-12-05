@@ -386,7 +386,23 @@ def exercise_tui(binary, base):
         assert "OPERATOR-WITNESS" in last_conversation_message(server.posts[1]["messages"])["content"]
         assert last_conversation_message(server.posts[2]["messages"])["content"] == "ordinary queued turn"
         assert not server.errors, server.errors
-        print("PASS TUI installed palette, presentation-only clear, prioritized intervention after drain")
+        terminal.close()
+        terminal = None
+        env["TERM"] = "xterm"
+        terminal = Console(binary, root, env, [], enter="\r")
+        # Real linenoise completion: type a unique module prefix, Tab,
+        # then Enter. The selected query must actually execute.
+        os.write(terminal.master, b"/session-inf\t\r")
+        terminal.until('"session"')
+        terminal.until("User: ")
+        # No model call is made for completion or metadata inspection.
+        assert len(server.posts) == 3, server.posts
+        # Verify the real raw-editor /quit path before reporting success.
+        # close() checks exit status zero; it does not count forced kill.
+        finished = terminal
+        terminal = None
+        finished.close()
+        print("PASS TUI installed palette, presentation-only clear, prioritized intervention after drain, native Tab completion and clean quit")
     finally:
         release.set()
         if terminal is not None:
