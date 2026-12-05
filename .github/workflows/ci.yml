@@ -123,7 +123,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build/compile-platforms
-          for t in test_messages test_config test_basic_memory test_run_result test_secure_controls test_secret_envelope test_scoped_secret_http test_scoped_secret_stream test_web_research test_operator_link; do
+          for t in test_messages test_config test_basic_memory test_run_result test_secure_controls test_secret_envelope test_scoped_secret_http test_scoped_secret_stream test_web_research test_operator_link test_trace_feed test_asymmetric_transfer; do
             nim c --path:src -d:ssl -o:"build/compile-platforms/$t" -r "tests/$t.nim"
           done
           if [[ "${{ runner.os }}" != "Windows" ]]; then
@@ -132,6 +132,16 @@ jobs:
           fi
           # Independent credential crypto consumer: offline, no -d:ssl and no external crypto library.
           nim c --path:src -d:nimagentProfile=offline -o:build/compile-platforms/test_secret_crypto -r tests/test_secret_crypto.nim
+          # Optional asymmetric backend: use a preinstalled trusted system library if present.
+          # No package installation or dependency for normal SDK consumers.
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sodium_path="$(ldconfig -p | awk '/libsodium\.so/{if (!found) {print $NF; found=1}}' )"
+            if [ -n "$sodium_path" ]; then
+              NIMAGENT_TEST_SODIUM_PATH="$sodium_path" nim c --path:src -d:nimagentProfile=offline -o:build/compile-platforms/test_asymmetric_transfer -r tests/test_asymmetric_transfer.nim
+            else
+              echo "Optional sodium backend not provisioned; real crypto test not run."
+            fi
+          fi
           # Local oracle only: no environment credentials, provider or web calls.
           nim c --path:src -d:ssl -o:build/compile-platforms/research_qualification -r examples/research_qualification.nim --self-test
           # Compile and exercise the native Win32 boundary (live test needs a provisioned host).
