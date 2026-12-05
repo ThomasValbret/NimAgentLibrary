@@ -166,7 +166,8 @@ proc synthesis(m:ResearchModuleState,state:JsonNode):JsonNode =
   var markdown="# Research findings\n\n"
   var covered=0
   var contested=0
-  for i, facet in state["facets"]:
+  for i in 0..<state["facets"].len:
+    let facet=state["facets"][i]
     markdown.add("## " & facet["question"].getStr() & "\n\n")
     var present=false
     for row in findings:
@@ -212,10 +213,10 @@ proc acceptFindings(m:ResearchModuleState,state:JsonNode,d:ResearchDecision):boo
       let got=m.citationRead(state,cit)
       if got.status!=frsOk: return false
       var admitted=false
-      for ref in d.manifest.includedFragments:
-        if ref.fragmentId==got.meta.fragmentId and ref.revision==got.meta.revision and
-            ref.sourceUri==got.meta.sourceUri and ref.scope==m.scope and ref.completeLines and
-            ref.startLine<=cit["startLine"].getInt() and ref.endLine>=cit["endLine"].getInt():
+      for admittedRef in d.manifest.includedFragments:
+        if admittedRef.fragmentId==got.meta.fragmentId and admittedRef.revision==got.meta.revision and
+            admittedRef.sourceUri==got.meta.sourceUri and admittedRef.scope==m.scope and admittedRef.completeLines and
+            admittedRef.startLine<=cit["startLine"].getInt() and admittedRef.endLine>=cit["endLine"].getInt():
           admitted=true
       if not admitted: return false
       if got.meta.contentSha256 notin hashes: hashes.add(got.meta.contentSha256)
@@ -277,6 +278,11 @@ proc dossier(m:ResearchModuleState, state:JsonNode):JsonNode =
     result["coverage"] = %"facet_assessment"
     if report["supportedFacets"].getInt()!=report["totalFacets"].getInt() or stale:
       result["coverage"] = %"partial_or_contested"
+    if report["findings"].len==0:
+      result["semanticConclusion"] = %"not_assessed"
+      result["coverage"] = %"partial_or_contested"
+    if stale and result["outcome"].getStr()=="model_assessed_complete":
+      result["outcome"] = %"needs_reverification"
 
 proc save(a:Agent,state:JsonNode) =
   a.session.setFact(ResearchFact,$state)
@@ -468,6 +474,11 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool,deep=
     if next>=0:
       if state["acquisitions"].getInt()>=m.limits.acquisitions or
           state["reservedSourceBytes"].getInt()>m.limits.totalSourceBytes-m.limits.maxSourceBytes:
+        if state{"mode"}.getStr()=="deep":
+          for row in state["candidates"]:
+            if row["status"].getStr()=="pending": row["status"] = %"acquisition_budget"
+          a.save(state)
+          continue
         state["outcome"] = %"acquisition_budget"
         break
       let row=state["candidates"][next]
@@ -496,7 +507,7 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool,deep=
         break
     if queryIdx<0:
       if state{"mode"}.getStr()=="deep":
-        if not await m.cognitiveStep(a,state,deadline): break
+        if not (await m.cognitiveStep(a,state,deadline)): break
         continue
       let count=state["queries"].len
       if count<m.limits.queries:
