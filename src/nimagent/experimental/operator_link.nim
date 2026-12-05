@@ -1,7 +1,7 @@
 ## Experimental transport-independent operator link. No sockets or authentication.
 ## The host authenticates the peer BEFORE connect/submit/poll and exclusively
 ## owns this Agent on one async event loop. Not a thread-safe RPC server.
-import std/[json, strutils, deques, unicode]
+import std/[json, strutils, deques, unicode, monotimes, times]
 import ../core/[runtime, execution, security, run_result]
 import ../controls/declarations
 import ../memory/session
@@ -25,6 +25,7 @@ type
   OperatorGrant* = object
     controls*: seq[string] ## Explicit IDs additionally declared on cmRemote.
     allowTurn*, allowCancel*, allowIntervention*, allowText*: bool
+    approvalTimeoutMs*: int ## Zero selects 30 seconds; maximum 120 seconds.
     approvalGate*: RemoteApprovalGate ## nil: preserve local approval handler.
   OperatorLink* = ref object
     agent: Agent
@@ -84,6 +85,8 @@ proc newOperatorLink*(a:Agent,grant:OperatorGrant,capacity=128):OperatorLink =
       capacity notin 4..MaxOperatorEvents:
     raise newException(ValueError,"Explicit remote control policy and bounded capacity required")
   a.requireModuleIdle()
+  if grant.approvalTimeoutMs notin 0..120_000:
+    raise newException(ValueError,"Invalid approval timeout")
   if grant.allowIntervention and (not grant.allowTurn or not grant.allowCancel):
     raise newException(ValueError,"Intervention requires turn and cancellation grants")
   let l=OperatorLink(agent:a,session:a.session,sessionId:a.session.sessionId,
@@ -192,8 +195,10 @@ proc runWork(l:OperatorLink,id:int64,kind,text,control:string):Future[void] {.as
     l.approval=req
     l.approvalFuture=newFuture[ApprovalDecision]("operator.approval")
     l.emit("approval",id,%*{"run":req.runId,"action":req.actionId})
+    let deadline=getMonoTime()+initDuration(milliseconds=(if l.grant.approvalTimeoutMs==0:30_000 else:l.grant.approvalTimeoutMs))
     while not l.approvalFuture.finished:
-      if not l.connected or l.token.cancellationRequested(): l.decidePending(false)
+      if not l.connected or l.token.cancellationRequested() or getMonoTime()>=deadline:
+        l.decidePending(false)
       if not l.approvalFuture.finished: await sleepAsync(20)
     let decision=await l.approvalFuture
     l.approvalFuture=nil
@@ -240,6 +245,8 @@ proc submit*(l:OperatorLink,frame:string):JsonNode =
   if n.kind!=JObject: return l.reply(0,"reject","invalid_frame")
   for key in ["version","connection","request"]:
     if n{key}==nil or n[key].kind!=JInt: return l.reply(0,"reject","invalid_frame")
+  for key in ["session","kind"]:
+    if n{key}==nil or n[key].kind!=JString: return l.reply(0,"reject","invalid_frame")
   let id=n["request"].getBiggestInt()
   if not l.connected or not l.sameSession() or n["version"].getInt()!=OperatorProtocolVersion or
       n["connection"].getBiggestInt()!=l.epoch or n{"session"}.getStr()!=l.sessionId:
@@ -260,6 +267,8 @@ proc submit*(l:OperatorLink,frame:string):JsonNode =
       of "continue","discard-intervention": false
       else: false
     if not allowed: return l.reply(id,"reject","unexpected_field")
+    if key in ["text","control","run","action"] and value.kind!=JString:
+      return l.reply(id,"reject","invalid_field_type")
   if kind in ["cancel","intervene","approval"]:
     if not l.active or n{"target"}==nil or n["target"].kind!=JInt or
         n["target"].getBiggestInt()!=l.activeRequest:
@@ -297,6 +306,7 @@ proc submit*(l:OperatorLink,frame:string):JsonNode =
   var text=n{"text"}.getStr()
   let control=n{"control"}.getStr()
   if kind=="control":
+    if l.intervention.len>0: return l.reply(id,"reject","intervention_pending")
     if control notin l.grant.controls or not validText(text,allowEmpty=true):
       return l.reply(id,"reject","control_refused")
     var found=false
@@ -313,6 +323,7 @@ proc submit*(l:OperatorLink,frame:string):JsonNode =
         "\nContinue only under current authority. Never replay an unconfirmed action."
     elif l.intervention.len>0 or not validText(text):
       return l.reply(id,"reject","turn_refused")
+  if l.sequence>=MaxWireInteger-1_000_000: return l.reply(id,"reject","link_epoch_exhausted")
   l.active=true
   l.turnActive=kind!="control"
   l.activeRequest=id
