@@ -131,6 +131,7 @@ jobs:
           nim c --path:src -d:ssl -o:build/compile-platforms/test_windows_process -r tests/test_windows_process.nim
           nim c --path:src -d:ssl -o:build/compile-platforms/test_windows_worktree_lock -r tests/test_windows_worktree_lock.nim
           nim c --path:src -d:ssl -o:build/compile-platforms/test_windows_network -r tests/test_windows_network.nim
+          nim c --path:src -d:ssl -o:build/compile-platforms/test_windows_console_input -r tests/test_windows_console_input.nim
           if [[ "${{ runner.os }}" == "Windows" ]]; then
             nim c --path:src -d:ssl -o:build/compile-platforms/test_candidate -r tests/test_candidate.nim
             nim c --path:src -o:build/compile-platforms/windows_sandbox_payload.exe tests/fixtures/windows_sandbox_payload.nim

@@ -35,6 +35,38 @@ static int nimagent_interrupted(void) { return nimagent_stop != 0; }
   proc beginInterrupt*(): bool = startHandler() != 0
   proc endInterrupt*() = restoreHandler()
   proc interrupted*(): bool = flag() != 0
+elif NimAgentPlatformWindows:
+  {.emit:"""
+  #include <windows.h>
+  static volatile LONG na_console_stop,na_console_listening;
+  static BOOL WINAPI na_console_interrupt(DWORD event) {
+    if (event!=CTRL_C_EVENT && event!=CTRL_BREAK_EVENT) return FALSE;
+    InterlockedExchange(&na_console_stop,1);
+    return TRUE;
+  }
+  static int na_console_begin_interrupt(void) {
+    if (InterlockedCompareExchange(&na_console_listening,1,0)!=0) return 0;
+    InterlockedExchange(&na_console_stop,0);
+    if (!SetConsoleCtrlHandler(na_console_interrupt,TRUE)) {
+      InterlockedExchange(&na_console_listening,0);
+      return 0;
+    }
+    return 1;
+  }
+  static void na_console_end_interrupt(void) {
+    if (SetConsoleCtrlHandler(na_console_interrupt,FALSE))
+      InterlockedExchange(&na_console_listening,0);
+  }
+  static int na_console_interrupted(void) {
+    return InterlockedCompareExchange(&na_console_stop,0,0)!=0;
+  }
+  """.}
+  proc startHandler():cint {.importc:"na_console_begin_interrupt",nodecl.}
+  proc restoreHandler() {.importc:"na_console_end_interrupt",nodecl.}
+  proc flag():cint {.importc:"na_console_interrupted",nodecl.}
+  proc beginInterrupt*():bool = startHandler()!=0
+  proc endInterrupt*() = restoreHandler()
+  proc interrupted*():bool = flag()!=0
 else:
   proc beginInterrupt*(): bool = false
   proc endInterrupt*() = discard
