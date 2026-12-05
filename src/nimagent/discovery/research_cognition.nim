@@ -23,6 +23,10 @@ proc researchCognition*(provider: LLMProvider, maxDecisions = 8,
       outputTokens notin 256..min(8192,contextTokens div 2) or
       tokenBudget notin contextTokens..4_194_304 or passageReads notin 1..64:
     raise newException(ValueError,"Invalid research cognition policy")
+  if provider.modelSelectionId().len==0:
+    raise newException(ValueError,"Research provider must declare a stable model identity")
+  if provider.knownContextTokens()>0 and contextTokens>provider.knownContextTokens():
+    raise newException(ValueError,"Research window exceeds declared model capacity")
   ResearchCognition(provider:provider,maxDecisions:maxDecisions,contextTokens:contextTokens,
     outputTokens:outputTokens,tokenBudget:tokenBudget,passageReads:passageReads)
 
@@ -81,7 +85,10 @@ proc decideResearch*(c:ResearchCognition,a:Agent,store:ContextFragmentStore,
   let facts = %*{"question":state["question"],"facets":state["facets"],
     "queries":state["queries"],"failures":state["failures"],"catalog":catalog,
     "remainingQueries":state["limits"]["queries"].getInt()-state["queries"].len,
-    "remainingPassages":c.passageReads-state["passageReads"].getInt()}
+    "remainingPassages":c.passageReads-state["passageReads"].getInt(),
+    "remainingAcquisitions":state["limits"]["acquisitions"].getInt()-state["acquisitions"].getInt(),
+    "remainingSourceBytes":state["limits"]["totalSourceBytes"].getInt()-state["reservedSourceBytes"].getInt(),
+    "remainingDecisions":c.maxDecisions-state["decisions"].getInt()}
   let req=DecisionContextRequest(
     purpose:"web_research",mode:(if planning:dcmExplore else:dcmVerify),
     stepName:(if planning:"plan" else:"assess"),
