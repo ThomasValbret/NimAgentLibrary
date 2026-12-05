@@ -570,6 +570,9 @@ proc initAgentControl*(agent: Agent) =
           not item.id.allCharsInSet({'a'..'z','0'..'9','-'}) or item.id in ids or
           item.id in reserved or item.description.strip.len == 0 or item.channels == {}:
         raise newException(ValueError, "Invalid or conflicting control: " & item.id)
+      if item.secureInput and (item.channels != {cmInteractive} or item.startupSetting or
+          item.promptForValue.len > 0 or item.defaultArgument.len > 0 or item.parameter.len == 0):
+        raise newException(ValueError, "Invalid secure input declaration")
       let path = if item.interactiveName.len == 0: item.id else: item.interactiveName
       let words = path.split(' ')
       if item.id.startsWith("role-") or words[0] in reserved or path in paths or

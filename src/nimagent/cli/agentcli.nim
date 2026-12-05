@@ -14,7 +14,7 @@ import ../messages
 when NimAgentPlatformPosix or NimAgentPlatformWindows: import ./interrupt
 import ../runtime/errors
 import std/rdstdin
-import ./[tool_preview, inbox, tui_view, tui_completion]
+import ./[tool_preview, inbox, tui_view, tui_completion, secure_terminal]
 export TuiOptions
 import ../controls/[declarations, core_catalog]
 import ../core/config
@@ -676,6 +676,10 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
           if index>=0:
             let item=controls[index]
             var value=operatorArgument(item,input)
+            if item.secureInput:
+              if inbox.hasIntervention(): raise newException(ValueError, "Resolve pending intervention first")
+              display(agent.invokeSecureControl(item.id, value, readSecureTerminal))
+              continue
             if item.promptForValue.len > 0:
               if value.len > 0: raise newException(ValueError,"Enter the value at the prompt")
               writeCommandOutput(stdout,item.promptForValue)
@@ -687,6 +691,7 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
             let group=paletteMatches(controls,input & " ")
             if group.len == 0: raise newException(ValueError,"Unknown command. Use /help.")
             display(group.join("\n"))
+        except SecureInputUnsafeError: raise
         except CatchableError as err: echo "Configuration refused: " & err.msg
       continue
     if line.len == 0: continue
