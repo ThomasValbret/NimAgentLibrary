@@ -12,10 +12,12 @@ type SlowProvider = ref object of LLMProvider
 
 method resolvedModel(p:SlowProvider):string = "operator-fixture"
 method knownContextTokens(p:SlowProvider):int = 8192
+method supportsProgressiveTransmission(p:SlowProvider):bool = false
 method generate(p:SlowProvider,messages:seq[Message],toolsSchema:JsonNode,
     forceJson:bool,requestOptions:GenerationOptions):Future[Message] {.async.} =
   inc p.calls
-  p.lastPrompt=messages[^1].content
+  p.lastPrompt=""
+  for msg in messages: p.lastPrompt.add(msg.content & "\n")
   if p.waiting!=nil and not p.waiting.finished: await p.waiting
   requestOptions.cancellation.raiseIfCancelled()
   return assistantMsg("fixture response")
@@ -27,7 +29,6 @@ proc frame(a:Agent,epoch,id:int64,kind:string,extras:JsonNode=newJObject()):stri
   $n
 
 proc epoch(n:JsonNode):int64 = n["connection"].getBiggestInt()
-proc kind(n:JsonNode):string = n["kind"].getStr()
 
 suite "Experimental operator link":
   test "remote is not implicit; allowlisted declared controls and replay protection":
@@ -49,22 +50,22 @@ suite "Experimental operator link":
     let hello=l.connect()
     let e=hello.epoch
     check hello["capabilities"]["controls"].len==1
-    check l.submit("{").kind=="reject"
-    check l.submit(repeat("x",MaxOperatorFrameBytes+1)).kind=="reject"
-    check l.submit(frame(b,e,1,"control",%*{"control":"local-only"})).kind=="reject"
+    check l.submit("{")["kind"].getStr()=="reject"
+    check l.submit(repeat("x",MaxOperatorFrameBytes+1))["kind"].getStr()=="reject"
+    check l.submit(frame(b,e,1,"control",%*{"control":"local-only"}))["kind"].getStr()=="reject"
     let req=frame(b,e,2,"control",%*{"control":"inspect-fixture"})
-    check l.submit(req).kind=="ack"
+    check l.submit(req)["kind"].getStr()=="ack"
     waitFor l.waitIdle()
     check calls==1
-    check l.submit(req).kind=="reject"
+    check l.submit(req)["kind"].getStr()=="reject"
     check "PRIVATE_CANARY" notin $l.poll(e,0)
     check l.poll(e,0)["lastReceipt"]["status"].getStr()=="returned"
     l.disconnect(e)
     let e2=l.connect().epoch
     check e2!=e
-    check l.submit(frame(b,e,3,"control",%*{"control":"inspect-fixture"})).kind=="reject"
-    check l.submit(frame(b,e2,2,"control",%*{"control":"inspect-fixture"})).kind=="reject"
-    check l.submit(frame(b,e2,3,"control",%*{"control":"inspect-fixture"})).kind=="ack"
+    check l.submit(frame(b,e,3,"control",%*{"control":"inspect-fixture"}))["kind"].getStr()=="reject"
+    check l.submit(frame(b,e2,2,"control",%*{"control":"inspect-fixture"}))["kind"].getStr()=="reject"
+    check l.submit(frame(b,e2,3,"control",%*{"control":"inspect-fixture"}))["kind"].getStr()=="ack"
     waitFor l.waitIdle()
     check calls==2
     check l.poll(e2,0)["gap"].getBool()
@@ -76,15 +77,16 @@ suite "Experimental operator link":
     let l=newOperatorLink(a,OperatorGrant(allowTurn:true,allowCancel:true,allowIntervention:true,allowText:true))
     defer: l.close()
     let e=l.connect().epoch
-    check l.submit(frame(a,e,1,"turn",%*{"text":"first"})).kind=="ack"
+    let prior=a.runCancellation
+    check l.submit(frame(a,e,1,"turn",%*{"text":"first"}))["kind"].getStr()=="ack"
     for i in 0..<100:
       if p.calls>0: break
       waitFor sleepAsync(5)
     check p.calls==1
-    check l.submit(frame(a,e,2,"intervene",%*{"target":99,"text":"wrong"})).kind=="reject"
-    check l.submit(frame(a,e,3,"intervene",%*{"target":1,"text":"corrected mandate"})).kind=="ack"
+    check l.submit(frame(a,e,2,"intervene",%*{"target":99,"text":"wrong"}))["kind"].getStr()=="reject"
+    check l.submit(frame(a,e,3,"intervene",%*{"target":1,"text":"corrected mandate"}))["kind"].getStr()=="ack"
     check l.poll(e,0)["activeRequest"].getInt()==1
-    check l.submit(frame(a,e,4,"continue")).kind=="reject"
+    check l.submit(frame(a,e,4,"continue"))["kind"].getStr()=="reject"
     check p.calls==1
     p.waiting.complete()
     waitFor l.waitIdle()
@@ -92,11 +94,61 @@ suite "Experimental operator link":
     check stopped["activeRequest"].getInt()==0
     check stopped["lastReceipt"]["cancellationRequested"].getBool()
     check stopped["interventionPending"].getBool()
-    check l.submit(frame(a,e,5,"turn",%*{"text":"bypass"})).kind=="reject"
-    check l.submit(frame(a,e,6,"continue")).kind=="ack"
+    check l.submit(frame(a,e,5,"turn",%*{"text":"bypass"}))["kind"].getStr()=="reject"
+    check l.submit(frame(a,e,6,"continue"))["kind"].getStr()=="ack"
     waitFor l.waitIdle()
     check p.calls==2
     check "corrected mandate" in p.lastPrompt
     check not l.poll(e,0)["interventionPending"].getBool()
     check l.poll(e,0)["lastReceipt"]["status"].getStr()=="rsCompleted"
-    check a.runCancellation==nil
+    check a.runCancellation==prior
+
+  test "approval must match the pending action; private arguments never traverse metadata":
+    var effects=0
+    var gated=0
+    let tool=Tool(name:"fixtureRead",description:"Fixture",schema: %*{"type":"object"},
+      permissions:defaultSafePermissions(),securityLevel:secStandard,mandatoryConfirmation:true,
+      action:proc(args:JsonNode):Future[string] {.async.} =
+        inc effects
+        return "PRIVATE_TOOL_OUTPUT")
+    let cmd=declareCommand("fixture-command","Fixture",{cmRemote},
+      proc(a:Agent,ch:ControlMode):Future[string] {.async.} =
+        let reply=await a.dispatchToolCall(ToolCall(id:"fixture-call",name:"fixtureRead",
+          arguments:"{\"private\":\"PRIVATE_APPROVAL_ARGUMENT\"}"),"fixture","fixture-run")
+        return $reply.state)
+    let a=newAgent("approval",offline=true,tools=[tool],config=AgentConfig(control:some(
+      ControlPolicy(modes:{cmRemote},commands: @[cmd]))))
+    let l=newOperatorLink(a,OperatorGrant(controls: @["fixture-command"],
+      approvalGate:proc(req:ApprovalRequest):bool =
+        inc gated
+        req.toolName=="fixtureRead" and req.arguments{"private"}.getStr()=="PRIVATE_APPROVAL_ARGUMENT"))
+    defer: l.close()
+    let e=l.connect().epoch
+    check l.submit(frame(a,e,1,"control",%*{"control":"fixture-command"}))["kind"].getStr()=="ack"
+    var approval:JsonNode
+    for i in 0..<100:
+      for ev in l.poll(e,0)["events"]:
+        if ev["kind"].getStr()=="approval": approval=ev["data"]
+      if approval!=nil: break
+      waitFor sleepAsync(5)
+    require approval!=nil
+    check gated==1 and effects==0
+    check "PRIVATE_APPROVAL_ARGUMENT" notin $l.poll(e,0)
+    check l.submit(frame(a,e,2,"approval",%*{"target":1,"run":approval["run"],
+      "action":"wrong","approved":true}))["kind"].getStr()=="reject"
+    check effects==0
+    check l.submit(frame(a,e,3,"approval",%*{"target":1,"run":approval["run"],
+      "action":approval["action"],"approved":true}))["kind"].getStr()=="ack"
+    waitFor l.waitIdle()
+    check effects==1
+    check "PRIVATE_TOOL_OUTPUT" notin $l.poll(e,0)
+    check l.submit(frame(a,e,4,"approval",%*{"target":1,"run":approval["run"],
+      "action":approval["action"],"approved":true}))["kind"].getStr()=="reject"
+    check l.submit(frame(a,e,5,"control",%*{"control":"fixture-command"}))["kind"].getStr()=="ack"
+    for i in 0..<100:
+      if gated==2: break
+      waitFor sleepAsync(5)
+    check gated==2
+    l.disconnect(e)
+    waitFor l.waitIdle()
+    check effects==1
