@@ -233,3 +233,9 @@ proc fixtureWebAcquireBackend*(entries: seq[tuple[url, body: string]]): WebAcqui
       for row in saved:
         if row.url == url: return row.body
       raise newException(ValueError, "fixture_source_missing"))
+
+proc fixtureWebSearchBackend*(search: WebSearchProc): WebSearchBackend =
+  ## Host-only deterministic local search fixture, useful for evaluating real
+  ## model query variation against a controlled corpus. Callback must not do I/O.
+  if search == nil: raise newException(ValueError, "fixture search required")
+  WebSearchBackend(network: false, search: search)
