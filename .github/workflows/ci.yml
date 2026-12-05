@@ -130,6 +130,8 @@ jobs:
             nim c --path:src -d:ssl -o:build/compile-platforms/secure_terminal_agent tests/fixtures/secure_terminal_agent.nim
             python3 tests/secure_terminal_acceptance.py build/compile-platforms/secure_terminal_agent
           fi
+          # Independent credential crypto consumer: offline, no -d:ssl and no external crypto library.
+          nim c --path:src -d:nimagentProfile=offline -o:build/compile-platforms/test_secret_crypto -r tests/test_secret_crypto.nim
           # Compile and exercise the native Win32 boundary (live test needs a provisioned host).
           nim c --path:src -d:ssl -o:build/compile-platforms/test_windows_sandbox -r tests/test_windows_sandbox.nim
           nim c --path:src -d:ssl -o:build/compile-platforms/test_windows_process -r tests/test_windows_process.nim
