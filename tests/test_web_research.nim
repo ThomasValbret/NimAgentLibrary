@@ -4,6 +4,7 @@ import nimagent
 import nimagent/controls/declarations
 import nimagent/discovery/web_research
 import nimagent/tools/web_search
+import nimagent/runtime/errors
 
 const
   question = "What is the retention period?"
@@ -132,3 +133,23 @@ suite "Optional governed web research":
     check d["outcome"].getStr()=="acquisition_budget"
     check d["acquisitions"].getInt()==1
     check d["reservedSourceBytes"].getInt()==16
+
+  test "known pre-write failure is terminal but post-preparation uncertainty is not downgraded":
+    let store = newAutonomousContextStore()
+    let acquisition = fixtureWebAcquireBackend(primary,"RETENTION=30")
+    # Clock invocation is inside the persistence boundary. Its failure must not
+    # be mislabeled as a known acquisition refusal by a broad catch.
+    let tool = webAcquireTool(acquisition,store,proc():int64 =
+      raise newException(ValueError,"injected persistence-boundary failure"),"web-research")
+    let a = newAgent("effects",offline=true,tools=[tool],
+      confirmationHandler=proc(a:Agent,name:string,args:JsonNode,reason:string):Future[bool] {.async.} =
+        return true)
+    let missingResult = waitFor a.dispatchToolCall(
+      ToolCall(id:"missing",name:"webAcquire",arguments: $(%*{"url":missing})),question,"research-test")
+    check missingResult.state==asFailed
+    check a.journal.indeterminateActions.len==0
+    check store.latestRevision(missing).isNone
+    expect ToolOutcomeUnknownError:
+      discard waitFor a.dispatchToolCall(
+        ToolCall(id:"uncertain",name:"webAcquire",arguments: $(%*{"url":primary})),question,"research-test")
+    check a.journal.indeterminateActions.len==1
