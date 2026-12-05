@@ -1,8 +1,10 @@
 ## Optional web investigation composition, no implicit provider or network backend.
 ## All I/O goes through existing tool dispatch and existing snapshot store.
 import std/[json, strutils, uri, options, monotimes, times]
+from std/unicode import validateUtf8
 import ../core/[runtime, execution, security]
 import ../memory/session
+import ../storage/backend
 import ../runtime/[journal, errors]
 import ../messages
 import ../utils/async_compat
@@ -42,14 +44,15 @@ proc limitsJson(l:ResearchLimits):JsonNode =
     "maxSourceBytes":l.maxSourceBytes,"totalSourceBytes":l.totalSourceBytes,"elapsedMs":l.elapsedMs}
 
 proc validQuery(q:string):bool =
-  q.strip().len > 0 and q.len <= MaxWebQueryBytes
+  strutils.strip(q).len > 0 and q.len <= MaxWebQueryBytes and validateUtf8(q)<0
 
 proc canonicalUrl(url:string):string =
   ## Conservative identity: ignore fragment, case of host/scheme and default port.
   ## Do not reorder or remove query parameters or rewrite path semantics.
   let u = parseUri(url)
   let scheme = u.scheme.toLowerAscii()
-  let host = u.hostname.toLowerAscii()
+  let rawHost = u.hostname.toLowerAscii()
+  let host = if ':' in rawHost and not rawHost.startsWith("["): "[" & rawHost & "]" else: rawHost
   let port = if (scheme=="https" and u.port=="443") or (scheme=="http" and u.port=="80"): "" else: u.port
   scheme & "://" & host & (if port.len>0: ":" & port else: "") &
     (if u.path.len>0: u.path else: "/") & (if u.query.len>0: "?" & u.query else: "")
@@ -89,8 +92,10 @@ proc dossier(m:ResearchModuleState, state:JsonNode):JsonNode =
   result["coverage"] = %"acquisition_only"
   result["warning"] = %"Verified passages prove provenance, not truth or relevance; unresolved gaps remain."
   # A persisted terminal outcome never implies its citations are still current.
-  if count < state["sources"].len:
-    result["citationReviewRequired"] = %true
+  var stale = false
+  for row in result["sources"]:
+    if not row["verified"].getBool(): stale = true
+  result["citationReviewRequired"] = %stale
 
 proc save(a:Agent,state:JsonNode) =
   a.session.setFact(ResearchFact,$state)
@@ -141,6 +146,7 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool):Futu
   if not a.session.tryAcquireSessionRun(owner): raise newException(ValueError,"Research session busy")
   defer: a.session.releaseSessionRun(owner)
   var state=a.load()
+  m.store.rebuildIndex()
   if resume:
     if state==nil: raise newException(ValueError,"No research checkpoint")
     if state["limits"]!=limitsJson(m.limits) or state["scope"].getStr()!=m.scope:
@@ -227,7 +233,8 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool):Futu
     let receipt=await dispatchResearch(a,state,"webSearch",
       %*{"query":row["query"].getStr(),"limit":m.limits.candidatesPerQuery})
     if receipt["status"].getStr()=="ok" and receipt["data"]{"candidates"}!=nil and
-        receipt["data"]["candidates"].kind==JArray and receipt["data"]{"evidence"}.kind==JBool and
+        receipt["data"]["candidates"].kind==JArray and receipt["data"]{"evidence"}!=nil and
+        receipt["data"]["evidence"].kind==JBool and
         not receipt["data"]["evidence"].getBool():
       row["status"] = %(if receipt["data"]["candidates"].len==0: "empty" else: "searched")
       for candidate in receipt["data"]["candidates"]:
@@ -263,7 +270,8 @@ proc researchModule*(search:WebSearchBackend, acquisition:WebAcquireBackend = ni
       if a.tools.hasTool("webSearch") or (acquisition!=nil and a.tools.hasTool("webAcquire")):
         raise newException(ValueError,"Research tool name already registered")
       m.sessionId=a.session.sessionId
-      m.store=newAutonomousContextStore(storage=a.storage,defaultSessionId:m.sessionId)
+      m.store=newAutonomousContextStore(storage=a.storage,defaultSessionId=m.sessionId)
+      m.store.rebuildIndex()
       a.tools.register(webSearchTool(search))
       if acquisition!=nil:
         a.tools.register(webAcquireTool(acquisition,m.store,proc():int64=nowUnixMs(),scope,
@@ -285,14 +293,13 @@ proc researchModule*(search:WebSearchBackend, acquisition:WebAcquireBackend = ni
       result.commands.add(declareControl[string]("research-deep","Bounded web evidence investigation",channels,
         proc(a:Agent,q:string,ch:ControlMode):Future[string] {.async.} =
           return await m.researchRun(a,q,false),accepts=validQuery))
-      result.commands[^1].interactiveName="research deep"
-      result.commands.add(declareCommand("research-resume","Resume web investigation checkpoint",channels,
+        result.commands.add(declareCommand("research-resume","Resume web investigation checkpoint",channels,
         proc(a:Agent,ch:ControlMode):Future[string] {.async.} =
           return await m.researchRun(a,"",true)))
-      result.commands[^1].interactiveName="research resume"
       result.commands.add(declareQuery("research-status","Inspect current research dossier",channels,
         proc(a:Agent):string =
           let state=a.load()
           if state==nil: return "{}"
+          m.store.rebuildIndex()
           $m.dossier(state)))
-      result.commands[^1].interactiveName="research status")
+    )
