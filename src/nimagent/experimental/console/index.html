@@ -8,5 +8,5 @@
 <div id="commands" hidden><h3>Declared commands</h3><select id="command"></select><label for="argument">Argument</label><input id="argument" maxlength="4096"><button id="invoke">Invoke</button></div>
 <div id="approval" hidden><h3>Pending authorization</h3><p>Only approve after inspecting the exact action through the host's trusted display.</p><pre id="approvalInfo"></pre><button id="approve">Approve</button><button id="deny">Deny</button></div>
 <h3>Response fragments</h3><pre id="response"></pre></section>
-<section id="events"><h2 id="eventTitle">Events</h2><div class="actions"><button id="clear">Clear display</button><button id="download" hidden>Export displayed trace JSON</button></div><ol id="eventList" aria-label="Recent events"></ol></section></div></section></main>
+<section id="events"><h2 id="eventTitle">Events</h2><div id="traceCompanion" hidden><label for="traceSelect">Optional independent trace feed</label><select id="traceSelect"></select></div><div class="actions"><button id="clear">Clear display</button><button id="download" hidden>Export displayed trace JSON</button></div><ol id="eventList" aria-label="Recent events"></ol></section></div></section></main>
 <footer>Trace and control are independent. Local transport only. No implicit capability grants.</footer></body></html>
