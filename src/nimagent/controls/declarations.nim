@@ -4,6 +4,33 @@ import ../core/[config, runtime]
 import ../utils/async_compat
 export ControlDeclaration, ControlMode, ControlModule
 
+type
+  SecureInputStatus* = enum
+    sisUnavailable, sisCancelled, sisAccepted, sisUnsafe
+  SecureInputReader* = proc(value: var string): SecureInputStatus {.closure.}
+  SecureInputUnsafeError* = object of IOError
+  SecureControlSink* = proc(agent: Agent, name, value: string): bool {.closure.}
+  SecureControlBinding = ref object of ControlBinding
+    names: seq[string]
+    sink: SecureControlSink
+
+proc clearSecureInput*(value: var string) =
+  ## Best effort for this local buffer, not for native/GC/OS copies.
+  for i in 0..<value.len: value[i] = '\0'
+  value.setLen(0)
+
+proc declareSecureControl*(id, description: string, names: seq[string],
+    sink: SecureControlSink): ControlDeclaration =
+  if names.len == 0 or sink == nil: raise newException(ValueError, "Invalid secure control")
+  var approved: seq[string]
+  for name in names:
+    if name.len notin 1..128 or not name.allCharsInSet({'a'..'z','A'..'Z','0'..'9','_','-','.'}) or name in approved:
+      raise newException(ValueError, "Invalid secure control name")
+    approved.add(name)
+  ControlDeclaration(id: id, description: description, parameter: "NAME", choices: approved,
+    channels: {cmInteractive}, secureInput: true,
+    binding: SecureControlBinding(names: approved, sink: sink))
+
 const operatorChannels* = {cmInteractive, cmArguments}
 
 type
@@ -102,6 +129,8 @@ proc validateControl*(item: ControlDeclaration, raw: string) =
 proc applyAuthorized(item: ControlDeclaration, agent: Agent, raw: string, channel: ControlMode): Future[
     string] {.async.} =
   agent.requireControl(channel)
+  if item.secureInput or item.binding of SecureControlBinding:
+    raise newException(ValueError, "Dedicated local secure input required")
   if channel notin item.channels: raise newException(ValueError, "Control channel is disabled")
   item.validateControl(raw)
   let binding = CommandBinding(item.binding)
@@ -123,7 +152,7 @@ type ControlDescriptor* = object
   id*, name*, description*, parameter*, defaultArgument*: string
   choices*, dependencies*: seq[string]
   channels*: set[ControlMode]
-  prompted*, inspection*, startupSetting*: bool
+  prompted*, inspection*, startupSetting*, secureInput*: bool
 
 proc describeControl*(item:ControlDeclaration, agent:Agent=nil):ControlDescriptor =
   result=ControlDescriptor(id:item.id,
@@ -132,7 +161,7 @@ proc describeControl*(item:ControlDeclaration, agent:Agent=nil):ControlDescripto
     defaultArgument:item.defaultArgument,choices: @(item.choices),
     dependencies: @(item.dependencies),channels:item.channels,
     prompted:item.promptForValue.len>0,inspection:item.isQuery(),
-    startupSetting:item.startupSetting)
+    startupSetting:item.startupSetting,secureInput:item.secureInput)
   if agent!=nil and item.binding of CommandBinding:
     let binding=CommandBinding(item.binding)
     if binding.suggestions!=nil:
@@ -153,6 +182,36 @@ proc invokeControl*(agent: Agent, id: string, raw = "", channel = cmEmbedded): F
   for item in agent.controlSurface(channel):
     if item.id == id: return await item.applyAuthorized(agent, raw, channel)
   raise newException(ValueError, "Control unavailable: " & id)
+
+proc invokeSecureControl*(agent: Agent, id, name: string, reader: SecureInputReader): string =
+  ## Trusted local interface only. No ordinary command dispatcher or journal.
+  agent.requireControl(cmInteractive)
+  agent.requireModuleIdle()
+  for item in agent.controlSurface(cmInteractive):
+    if item.id != id: continue
+    if not item.secureInput or not (item.binding of SecureControlBinding) or reader == nil:
+      raise newException(ValueError, "Dedicated local secure input unavailable")
+    let binding = SecureControlBinding(item.binding)
+    if name notin binding.names: raise newException(ValueError, "Unknown secure input name")
+    var value: string
+    defer: clearSecureInput(value)
+    var status: SecureInputStatus
+    try: status = reader(value)
+    except SecureInputUnsafeError: raise newException(SecureInputUnsafeError, "Terminal restoration failed; closing interface")
+    except CatchableError: raise newException(SecureInputUnsafeError, "Secure input failed; closing interface")
+    case status
+    of sisUnsafe: raise newException(SecureInputUnsafeError, "Terminal restoration failed; closing interface")
+    of sisUnavailable: return "Secure input unavailable"
+    of sisCancelled: return "Secure input cancelled"
+    of sisAccepted: discard
+    if value.len notin 1..4096 or '\0' in value: return "Secure input rejected"
+    agent.requireControl(cmInteractive)
+    agent.requireModuleIdle()
+    try:
+      if binding.sink(agent, name, value): return "Secret accepted by host"
+    except CatchableError: discard
+    return "Secret rejected by host"
+  raise newException(ValueError, "Secure control unavailable")
 
 proc invokeDefaultControl*(agent: Agent, item: ControlDeclaration, raw: string, channel: ControlMode): Future[string] =
   ## Adapters may supply defaults only for an agent without an explicit control policy.
