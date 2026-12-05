@@ -164,3 +164,14 @@ passages based on actual admitted text, rejects invented quotes, tests a
 decision ceiling and checks source revision invalidation after reopening.
 This is not a measurement of a live model's research quality. Live web and
 provider qualification remains a separate controlled acceptance step.
+
+## Live qualification entry point
+
+See [research qualification](../qa/research_qualification.md). The optional
+native runner exercises real model calls on paired controlled cases and real
+web search in a separate mode, with an independent structural oracle and
+per-decision usage receipts. It is not executed against live services by CI.
+Previous assessments are supplied as bounded provisional continuity data;
+source excerpts still require fresh admission. Additional passages from the
+same source are not classified as mirrors. Stable model identity is checked
+before each cognitive decision.
