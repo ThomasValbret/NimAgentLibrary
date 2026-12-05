@@ -93,6 +93,8 @@ proc resolveCredential(binding: ScopedSecretHttp, sessionId, provider, operation
   ## cannot be overridden by a model. One grant use per one possible HTTP POST.
   when NimAgentNoNetwork:
     fail("Scoped HTTP unavailable in offline profile")
+  when defined(useChronos):
+    fail("Scoped HTTP requires redirect-safe transport")
   cancellation.raiseIfCancelled()
   if binding == nil or binding.slot.active or timeoutMs <= 0 or
       body.len notin 1..MaxJsonBytes:
@@ -174,7 +176,7 @@ proc postScopedSse*(binding: ScopedSecretHttp, sessionId, provider, operation,
     destination, body: string, filter: ScopedStreamFilter,
     publish: ScopedStreamPublish = nil, timeoutMs = 60_000,
     registry: ProviderSendRegistry = nil, observer: AttemptObserver = nil,
-    cancellation: RunCancellation = nil): Future[void] {.async.} =
+    cancellation: RunCancellation = nil, complete: proc():bool {.closure.} = nil): Future[void] {.async.} =
   ## OpenAI-style SSE: filter must return cumulative text as first field.
   ## Withhold the longest suffix that is a prefix of the credential.
   ## The filter owns all other accumulated fields, none are published here.
@@ -225,5 +227,5 @@ proc postScopedSse*(binding: ScopedSecretHttp, sessionId, provider, operation,
   # Do not publish a retained credential-prefix tail on EOF. Protocol adapter
   # must decide completion and the caller receives only an admitted final turn.
   # A harmless partial prefix is released only after the stream was accepted.
-  if emitted < previousText.len and publish != nil:
+  if emitted < previousText.len and publish != nil and complete != nil and complete():
     await publish(previousText[emitted..^1])
