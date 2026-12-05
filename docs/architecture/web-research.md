@@ -59,14 +59,10 @@ appropriate. A trusted host can supply ResearchRefiner, which receives the
 dossier as untrusted data and proposes additional queries. The module bounds
 and deduplicates all proposals; no proposal grants authority.
 
-The dossier is an acquisition/verification result, NOT a semantic conclusion.
-The name /research-deep is deliberately reserved: do not expose it for a collector.
-It explicitly reports semanticConclusion=not_assessed and acquisition_only
-coverage. It does not infer that a claim is true, decide which contradictory
-source is authoritative, or call a model to write a synthesis. A future
-semantic stage should consume verified passages through the existing context
-assembler, with explicit provider choice and shared budgets. This is the first
-web research increment, not a fully qualified Deep Research product.
+The collector's dossier is an acquisition/verification result, NOT a semantic
+conclusion. It reports semanticConclusion=not_assessed and acquisition_only
+coverage. The separate optional cognitive mode below performs semantic assessment;
+no collection-only command invokes it implicitly.
 
 Query and acquisition counts, candidates per query, maximum retained bytes
 per source and conservative total source-byte reservation are bounded.
@@ -119,3 +115,52 @@ are insufficient, the next query is driven by an observed substantive gap
 (not a fixed suffix), decisive evidence is found outside the initial passage,
 and the final synthesis changes when a key source is replaced or withdrawn.
 Include a controlled real web qualification separately from offline fixtures.
+
+
+## Explicit evidence-driven cognitive mode
+
+Pass `cognition=researchCognition(provider)` to `researchModule(search, acquire, ...)`
+to declare /research-deep. The host chooses the actual provider; no default
+paid model, search service, or new tool authority is introduced. Use a provider
+with a stable modelSelectionId and per-request options support. Its context
+capacity and research decision/token/passage limits are fixed at assembly.
+The simple search and collection controls are still available without invoking
+the cognitive provider.
+
+The model first decomposes the invariant question into bounded facets and
+specific initial queries. Then it sees only acquired, scoped, current excerpts
+admitted by the normal decision-context assembler. Each assessment covers all
+facets with supported, contested or unknown findings; the next action is a
+new query tied to an observed gap, a bounded line range of an already acquired
+document, or finish. The host validates the proposed action and keeps all
+search and acquisition on the existing governed dispatch path. A model cannot
+invoke a tool directly, expand permissions, or set budgets. Targeted reading
+uses the existing fragment store and does not fetch again.
+
+A supported or contested finding must cite a literal quote within an exact
+line range admitted to that very inference, with matching fragment identity,
+scope and current revision. Contested findings require two different content
+digests. The evidence ledger records dependencies and open contradictions;
+these checks establish provenance, not semantic entailment or truth. Markdown
+is rendered from the validated facet findings, without a separate free-form
+report that could invent citations. Unknown facets remain explicit gaps.
+A terminal dossier is revalidated at inspection; a changed source causes
+dependent findings to be withheld, not silently rewritten. Starting a new
+investigation is needed for renewed semantic assessment of changed sources.
+
+Every model decision conservatively reserves its full configured context
+window against the research token allowance before inference. The existing
+session inference and POST ceilings also apply; zero retries, bounded output
+and timeout are passed per request. These are admission/reservation bounds,
+not a promise that an arbitrary provider obeys them. The deadline and
+cancellation are checked between operations. Missing evidence, invalid model
+output, repeated proposals, exhausted budgets and unresolved effects result
+in explicit partial outcomes. Durable checkpoints include model identity,
+facets, findings, decisions, proposed next actions, counters and pending
+operation. Pending inference/effect is not automatically replayed.
+
+The offline orchestration fixture chooses follow-up queries and targeted
+passages based on actual admitted text, rejects invented quotes, tests a
+decision ceiling and checks source revision invalidation after reopening.
+This is not a measurement of a live model's research quality. Live web and
+provider qualification remains a separate controlled acceptance step.
