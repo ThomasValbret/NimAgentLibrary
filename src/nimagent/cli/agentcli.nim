@@ -223,7 +223,7 @@ proc cliHelpText*(agent: Agent): string =
   result.add(agent.commandsHelp(cmArguments, "--"))
   result.add("\n  -p, --prompt=<text>       Run one prompt (or supply it positionally)")
   if agent.allowsGoalControl():
-    result.add("\n      --goal                start | show | list | advance | cancel")
+    result.add("\n      --goal                start | show | list | advance | cancel | inform ID TEXT")
   if agent.canConfigure(cfgWorkspace): result.add("\n  -w, --workspace=<dir>     Set the agent workspace")
   if agent.canConfigure(cfgProvider): result.add("\n      --provider=<kind>     Select an authorized adapter")
   result.add(agent.roleSelectionHelp())
@@ -319,7 +319,7 @@ proc interactiveHelp(agent: Agent, canResume = false): string =
   if agent.canConfigure(cfgProvider):
     result.add("\n/provider KIND [MODEL]")
   if agent.canConfigure(cfgSecurity): result.add("\n/security [on | off | LEVEL | TOOL LEVEL]  Inspect or change security")
-  if agent.allowsGoalControl(): result.add("\n/goal [list | start TEXT | show ID | advance ID | cancel ID]")
+  if agent.allowsGoalControl(): result.add("\n/goal [list | start TEXT | show ID | advance ID | cancel ID | inform ID TEXT]")
   if agent.canConfigure(cfgExecution): result.add("\n/plan  Plan then execute subsequent requests\n/auto  Stream ReAct for subsequent requests")
   if agent.hasConfigFields(): result.add("\n/config JSON")
   result.add(agent.commandsHelp(cmInteractive, "/"))
@@ -422,6 +422,12 @@ proc goalCommand*(agent: Agent, args: seq[string],
     result = newJArray()
     for g in agent.listGoals(): result.add(goalToJson(g))
     return
+  if args.len==3 and args[0]=="inform":
+    if agent.session.isSessionRunBusy: raise newException(ValueError,"Session is busy")
+    let openedHere=channel==cmArguments and (await agent.beginSession())
+    defer:
+      if openedHere: discard await agent.endSession()
+    return goalToJson(agent.supplyGoalIntervention(args[1],args[2]))
   if args.len != 2: raise newException(ValueError, "Expected a goal command and one text or id")
   if agent.session.isSessionRunBusy: raise newException(ValueError, "Session is busy")
   let openedHere = channel == cmArguments and args[0] in ["start","advance","cancel"] and (await agent.beginSession())
@@ -519,7 +525,8 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
     finally:
       if pause and inbox.hasIntervention(): pendingGoal=args[1]
   while true:
-    if pendingGoal.len>0 and inbox.hasIntervention() and agent.goalInterventionReady(pendingGoal):
+    if pendingGoal.len>0 and inbox.hasIntervention() and agent.allowsControl(cmInteractive) and
+        agent.allowsGoalControl() and agent.goalInterventionReady(pendingGoal):
       let id=pendingGoal
       discard agent.supplyGoalIntervention(id,inbox.pendingIntervention())
       discard inbox.takeIntervention()
@@ -630,13 +637,12 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       try:
         let value = line[5..<line.len].strip
         var args = if value.len == 0: @["list"] else: value.splitWhitespace(maxsplit=1)
-        if tui.enabled and args[0]=="inform":
-          agent.requireControl(cmInteractive)
-          if not agent.allowsGoalControl() or args.len!=2 or inbox.hasIntervention():
+        if args[0]=="inform":
+          if args.len!=2 or inbox.hasIntervention():
             raise newException(ValueError,"Goal information unavailable; resolve or discard pending intervention first")
           let fields=args[1].splitWhitespace(maxsplit=1)
           if fields.len!=2: raise newException(ValueError,"Use /goal inform ID TEXT")
-          display($goalToJson(agent.supplyGoalIntervention(fields[0],fields[1])))
+          await advanceTerminalGoal(@["inform",fields[0],fields[1]])
         else:
           if args[0] notin ["list","start","show","advance","cancel"]: args = @["start", value]
           if inbox.hasIntervention() and args[0] in ["start","advance"]:

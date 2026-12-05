@@ -15,7 +15,7 @@ proc coreControlCatalog*(agent:Agent):seq[ControlDescriptor] =
   if agent.canConfigure(cfgSecurity):
     add("security","Inspect or change authorized tool security","setting",@["on","off","standard","always","sudo"])
   if agent.allowsGoalControl():
-    add("goal","Inspect or manage goals","operation",@["list","start","show","advance","cancel"])
+    add("goal","Inspect or manage goals","operation",@["list","start","show","advance","cancel","inform"])
   if agent.canConfigure(cfgExecution):
     add("plan","Plan then execute subsequent requests","",@[])
     add("auto","Stream ReAct for subsequent requests","",@[])

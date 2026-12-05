@@ -13,7 +13,7 @@ import std/[json, options, strutils, tables, times, sysrand, sets]
 import ../utils/async_compat
 import ../providers/base
 import ../memory/session
-import ../runtime/journal
+import ../runtime/[journal, errors]
 import ../tools/[registry, permissions]
 import ../context/evidence
 import ./runtime

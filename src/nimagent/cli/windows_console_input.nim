@@ -5,7 +5,7 @@ import ../utils/platform
 type
   ConsoleLineStatus* = enum
     clsNone, clsLine, clsRejected, clsUnavailable
-  WindowsConsoleInput* = object
+  WindowsConsoleInput* = ref object
     handle:pointer
     state:pointer
 
@@ -90,12 +90,13 @@ proc windowsConsoleAvailable*():bool =
   else: false
 
 proc openWindowsConsoleInput*(handle:pointer=nil):WindowsConsoleInput =
+  new(result)
   when NimAgentPlatformWindows:
     result.handle=if handle==nil: cStdin() else: handle
     if cSupported(result.handle)!=0: result.state=cAlloc()
 
 proc available*(input:WindowsConsoleInput):bool =
-  input.state!=nil
+  input!=nil and input.state!=nil
 
 proc readConsoleLine*(input:var WindowsConsoleInput,line:var string):ConsoleLineStatus =
   line=""
@@ -118,5 +119,8 @@ proc discardConsoleInput*(input:var WindowsConsoleInput):bool =
   else: false
 
 proc closeConsoleInput*(input:var WindowsConsoleInput) =
-  when NimAgentPlatformWindows: cFree(input.state)
-  input=WindowsConsoleInput()
+  if input!=nil:
+    when NimAgentPlatformWindows: cFree(input.state)
+    input.state=nil
+    input.handle=nil
+  input=nil
