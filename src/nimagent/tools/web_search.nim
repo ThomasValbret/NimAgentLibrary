@@ -1,6 +1,7 @@
 ## Opt-in web discovery and citable acquisition. No provider or network on import.
 import std/[json, strutils, uri, unicode]
 import ../core/features
+import ../runtime/errors
 import ./registry
 import ./builtin/web
 import ../context/[citable_snapshot, store_contract, evidence]
@@ -134,22 +135,28 @@ proc fixtureWebAcquireBackend*(url, body: string): WebAcquireBackend =
       if source != url: raise newException(ValueError, "fixture_source_missing")
       return body)
 
-proc acquireWebSnapshot*(backend: WebAcquireBackend, store: ContextFragmentStore,
+type PreparedWebPassage = object
+  body: string
+  passage: CitedPassage
+
+proc prepareWebPassage(backend: WebAcquireBackend, store: ContextFragmentStore,
     url: string, clock: SnapshotClockProc, scope: string,
-    startLine = 1, maxLines = 12, ledger: EvidenceLedger = nil): Future[CitableSnapshot] {.async.} =
-  ## Trusted host entry; agents use webAcquireTool and normal dispatch.
+    startLine, maxLines, maxBodyBytes: int): Future[PreparedWebPassage] {.async.} =
+  ## Read and validate only. No fragment, catalog or ledger mutation occurs here.
   if backend == nil or backend.acquire == nil or store == nil or clock == nil or
       strutils.strip(scope).len == 0 or not validHttpUrl(url) or
-      startLine < 1 or maxLines notin 1..100:
+      startLine < 1 or maxLines notin 1..100 or maxBodyBytes notin 1..1_048_576:
     raise newException(ValueError, "invalid snapshot acquisition contract")
   when NimAgentNoNetwork:
     if backend.network: raise newException(ValueError, "network_disabled")
   var body: string
   try:
     body = await backend.acquire(url)
+  except StorageError, ToolOutcomeUnknownError, RunCancelledError:
+    raise
   except CatchableError:
     raise newException(ValueError, "web_acquisition_failed")
-  if body.len > 1_048_576 or validateUtf8(body) >= 0:
+  if body.len > maxBodyBytes or validateUtf8(body) >= 0:
     raise newException(ValueError, "web_body_outside_bound")
   body = body.replace("\r\n", "\n")
   let lines = body.split('\n')
@@ -157,13 +164,31 @@ proc acquireWebSnapshot*(backend: WebAcquireBackend, store: ContextFragmentStore
   let last = min(lines.len, startLine + maxLines - 1)
   let excerpt = strutils.strip(clipUtf8(lines[startLine-1..<last].join("\n"), MaxWebExcerptBytes))
   if excerpt.len == 0: raise newException(ValueError, "empty_acquired_passage")
-  return registerCitableSnapshot(store, url, body, clock,
+  return PreparedWebPassage(body: body,
+    passage: CitedPassage(excerpt: excerpt, startLine: startLine, endLine: last))
+
+proc persistWebPassage(backend: WebAcquireBackend, store: ContextFragmentStore,
+    url: string, clock: SnapshotClockProc, scope: string, prepared: PreparedWebPassage,
+    ledger: EvidenceLedger): CitableSnapshot =
+  ## Any exception from this boundary stays uncertain or a StorageError.
+  registerCitableSnapshot(store, url, prepared.body, clock,
     (if backend.network: "web:httpFetch" else: "web:fixture"), scope,
-    CitedPassage(excerpt: excerpt, startLine: startLine, endLine: last), ledger = ledger)
+    prepared.passage, ledger = ledger)
+
+proc acquireWebSnapshot*(backend: WebAcquireBackend, store: ContextFragmentStore,
+    url: string, clock: SnapshotClockProc, scope: string,
+    startLine = 1, maxLines = 12, ledger: EvidenceLedger = nil,
+    maxBodyBytes = 1_048_576): Future[CitableSnapshot] {.async.} =
+  ## Trusted host entry; agents use webAcquireTool and normal dispatch.
+  let prepared = await prepareWebPassage(backend, store, url, clock, scope,
+    startLine, maxLines, maxBodyBytes)
+  return persistWebPassage(backend, store, url, clock, scope, prepared, ledger)
 
 proc webAcquireTool*(backend: WebAcquireBackend, store: ContextFragmentStore,
-    clock: SnapshotClockProc, scope: string, ledger: EvidenceLedger = nil): Tool =
-  if backend == nil or store == nil or clock == nil or strutils.strip(scope).len == 0:
+    clock: SnapshotClockProc, scope: string, ledger: EvidenceLedger = nil,
+    maxBodyBytes = 1_048_576): Tool =
+  if backend == nil or store == nil or clock == nil or strutils.strip(scope).len == 0 or
+      maxBodyBytes notin 1..1_048_576:
     raise newException(ValueError, "explicit acquisition backend, store, clock and scope required")
   Tool(name: "webAcquire", owner: "web_search",
     description: "Acquire URL through bounded reader, store a revisioned snapshot and return the exact retained passage. Only this passage supports a citation.",
@@ -176,9 +201,35 @@ proc webAcquireTool*(backend: WebAcquireBackend, store: ContextFragmentStore,
                   else: {tpNoNetwork,tpWriteOnly,tpRequiresConfirmation}),
     mandatoryConfirmation: true, requiresResolvedActions: true,
     action: proc(args: JsonNode): Future[string] {.async.} =
-      let s = await acquireWebSnapshot(backend, store, args{"url"}.getStr(), clock, scope,
-        args{"startLine"}.getInt(1), args{"maxLines"}.getInt(12), ledger)
+      let url = args{"url"}.getStr()
+      var prepared: PreparedWebPassage
+      try:
+        prepared = await prepareWebPassage(backend, store, url, clock, scope,
+          args{"startLine"}.getInt(1), args{"maxLines"}.getInt(12), maxBodyBytes)
+      except ValueError as err:
+        # The only declared write is the local snapshot; it has not started.
+        # Do not extend this catch across persistWebPassage.
+        raise newException(ToolEffectNotStartedError, err.msg)
+      let s = persistWebPassage(backend, store, url, clock, scope, prepared, ledger)
       return $(%*{"source":s.source,"acquiredAtMs":s.acquiredAtMs,"contentSha256":s.contentSha256,
         "revision":s.revision,"fragmentId":s.fragmentId,"provenance":s.provenance,
         "scope":s.scope,"excerpt":s.passage.excerpt,"startLine":s.passage.startLine,
         "endLine":s.passage.endLine}))
+
+proc fixtureWebSearchBackend*(entries: seq[tuple[query: string, candidates: seq[WebSearchCandidate]]]): WebSearchBackend =
+  ## Multi-query deterministic fixture; absent queries return an empty result.
+  let saved = @entries
+  WebSearchBackend(network: false,
+    search: proc(q: string, limit: int): Future[seq[WebSearchCandidate]] {.async.} =
+      for row in saved:
+        if row.query == q:
+          for i in 0..<min(limit, row.candidates.len): result.add(row.candidates[i])
+          break)
+
+proc fixtureWebAcquireBackend*(entries: seq[tuple[url, body: string]]): WebAcquireBackend =
+  let saved = @entries
+  WebAcquireBackend(network: false,
+    acquire: proc(url: string): Future[string] {.async.} =
+      for row in saved:
+        if row.url == url: return row.body
+      raise newException(ValueError, "fixture_source_missing"))
