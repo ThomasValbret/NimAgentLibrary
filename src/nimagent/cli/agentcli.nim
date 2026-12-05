@@ -537,6 +537,12 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
         let matches=paletteMatches(agent.terminalSurface(cmInteractive),prefix)
         display(if matches.len>0: matches.join("\n") else: "No installed control matches")
       continue
+    if tui.enabled and line=="/discard-intervention":
+      if inbox.hasIntervention():
+        discard inbox.takeIntervention()
+        echo "[pending operator intervention discarded; no effect reconciled]"
+      else: echo "[no pending intervention]"
+      continue
     if tui.enabled and (line==InterruptCommand or line.startsWith(InterruptCommand & " ")):
       echo "No active interruptible run."
       continue
@@ -554,6 +560,7 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
         if line.find(' ') < 0 or id.len notin 1..100 or not id.allCharsInSet(IdentChars + {'-'}):
           raise newException(ValueError, "Supply a session identifier")
         if id != agent.session.sessionId:
+          if inbox.hasIntervention(): raise newException(ValueError,"Discard or resolve the pending intervention before changing sessions")
           selectSession(id)
           return
         display("Current session " & id)
@@ -628,6 +635,9 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
         except CatchableError as err: echo "Configuration refused: " & err.msg
       continue
     if line.len == 0: continue
+    if inbox.hasIntervention():
+      echo "[operator intervention held; ordinary inference refused until reconciliation]"
+      continue
     try:
       let reply = await inbox.withInbox(agent, proc(): Future[RunResult] = agent.cliRun(input, stream, automatic),
         allowIntervention=tui.enabled and canInterrupt())

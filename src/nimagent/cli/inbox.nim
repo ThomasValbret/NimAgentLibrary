@@ -78,7 +78,10 @@ proc capture(q: TerminalInbox,a:Agent): Future[void] {.async.} =
     await sleepAsync(30)
 
 proc handOff(q: TerminalInbox) =
+  let allowed=q.allowIntervention
+  q.allowIntervention=false
   q.drain()
+  q.allowIntervention=allowed
   q.paused = true
   # A partial pre-approval line must never answer the approval prompt.
   when NimAgentPlatformPosix: discard tcFlush(STDIN_FILENO, TCIFLUSH)

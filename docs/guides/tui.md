@@ -18,3 +18,5 @@ On POSIX, explicit `ControlPolicy(terminalInterrupt:true,...)` enables `/interru
 ## Not yet implemented
 
 Full-screen editable composer and live suggestions, secret entry/vault and safe brokered secret references, research control and bounded multi-round evidence investigation, optional bubble-profile switching, browser-based bidirectional control/trace transport. These require explicit modules, security contracts and actual tests, not decorative commands. Never type secrets into ordinary conversation, queued messages or argv. No provider private reasoning is exposed.
+
+A pending intervention is local to this live terminal (not a durable goal checkpoint). If it is held because an action is indeterminate, the terminal refuses ordinary inference, permits host-authorized controls, and does not change session until it is resolved or explicitly discarded via `/discard-intervention`. Discarding an update does not reconcile an action. Closing the terminal discards any unsubmitted input. The approval handoff does not accept a last-moment intervention as an approval response.

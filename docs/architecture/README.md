@@ -32,3 +32,5 @@ flowchart TD
 | Orchestration / runtime | Goals, procedures, schedules and delegation reuse shared state and tool dispatch |
 
 [Runtime composition](../runtime_composition.md) · [Context selection](../context_selection.md) · [Explicit execution](../explicit_execution.md) · [Security](../../SECURITY.md) · [Contracts](../contracts/README.md). Historical design decisions A1/A2 are linked in the [archive](../archive/README.md); they are not current architecture specs.
+
+[Operator interface evolution](operator-interface.md): staged implementation plan for TUI, secret broker, evidence-led research and experimental bidirectional remote console. Planned work is not a current SDK contract.
