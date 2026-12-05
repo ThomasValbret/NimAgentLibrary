@@ -4,25 +4,7 @@ import nimagent/controls/declarations
 import nimagent/secrets/encrypted_enrollment
 import nimagent/secrets/[broker, envelope]
 
-proc cryptoPath(): string =
-  let explicit = getEnv("NIMAGENT_TEST_LIBCRYPTO")
-  if explicit.len > 0: return explicit
-  # Test fixture discovery only. Production requires explicit trusted path.
-  for path in [
-      "/usr/lib/x86_64-linux-gnu/libcrypto.so.3",
-      "/usr/lib/aarch64-linux-gnu/libcrypto.so.3",
-      "/usr/lib64/libcrypto.so.3",
-      "/usr/lib/libcrypto.so.3",
-      "/lib/x86_64-linux-gnu/libcrypto.so.3",
-      "/opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib",
-      "/usr/local/opt/openssl@3/lib/libcrypto.3.dylib",
-      "C:\\Program Files\\Git\\mingw64\\bin\\libcrypto-3-x64.dll",
-      "C:\\Program Files\\OpenSSL-Win64\\bin\\libcrypto-3-x64.dll",
-      "C:\\Program Files\\OpenSSL\\bin\\libcrypto-3-x64.dll"]:
-    if fileExists(path): return path
-  raise newException(IOError, "Provision OpenSSL 3; set NIMAGENT_TEST_LIBCRYPTO to its absolute path")
-
-let cipher = newSecretCipher(cryptoPath())
+let cipher = newSecretCipher()
 const canary = "synthetic-fixture"
 let reference = secretRef("secret://provider/a")
 let scope = SecretScope(sessionId: "session-a", provider: "provider-a",
@@ -48,7 +30,7 @@ proc use(encoded: string, expected: SecretScope, keys: EnvelopeKeySource,
 
 suite "Authenticated secret envelope":
   test "independent AES-GCM vector; expected metadata and key":
-    # Python cryptography AESGCM, key bytes 0..31, nonce bytes 0..11.
+    # Frozen independent interoperability vector; key and nonce are sequential bytes.
     const vector = "TkFFMQABAgMEBQYHCAkKCzR7uG+tgLZy7mzx4smdDR/mnUL2aVsUTSJCjHU3Vyw1Eg=="
     check use(vector, scope, key) == (surUsed, true, 1)
     check use(vector, scope, wrongKey) == (surSourceFailed, false, 0)
@@ -95,7 +77,7 @@ suite "Authenticated secret envelope":
       check false
     except SecretEnvelopeError as err:
       check canary notin err.msg
-    expect SecretEnvelopeError: discard newSecretCipher("relative-libcrypto")
+    expect SecretEnvelopeError: discard sealSecret(nil, reference, scope, key, canary)
 
   test "enrollment stores ciphertext and broker resolves only authorized scope":
     let session = newSession()
