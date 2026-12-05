@@ -1,6 +1,6 @@
 # Experimental operator link (protocol v1)
 
-Explicitly import `nimagent/experimental/operator_link`. No listener, HTTP
+Explicitly import `nimagent/experimental/operator_link`. No journal listener, HTTP
 server, UI, authentication service or extra capabilities are installed.
 The trusted application authenticates its peer, owns the Agent exclusively
 on one async event loop, and calls this adapter. Do not expose it directly
@@ -56,12 +56,12 @@ the durable operational journal, not reuse of an old link.
 | approval | target, run, action, approved | Decide exact pending request if separately granted |
 
 Unknown extra fields are refused. An ack means acceptance, NOT completion.
-A bounded ring contains monotonically sequenced accepted, observation,
+A bounded ring contains monotonically sequenced accepted,
 approval, text (opt-in), receipt and disconnect events. poll() returns
 oldest/latest sequence, explicit gap, current active request and last
 terminal receipt; a lagging consumer must reconcile, not assume all events
 arrived. The link allows one active command/turn, and rejects others rather
-than accumulating an unbounded queue. Observation is available during work.
+than accumulating an unbounded queue. Control status is available during work. Journal trace capture requires a separate explicit TraceFeed or existing journal sink.
 Input text is bounded to 4096 bytes; no arbitrary objects or code are decoded.
 Disconnect requests cooperative stop, denies pending remote approval and
 discards unconsumed intervention. Reconnect rotates epoch; old frames cannot
@@ -74,15 +74,12 @@ Agent's session or run a second controller while the link owns it.
 
 ## Confidentiality and approval
 
-Default events contain only correlation IDs, kind, timestamps/duration where
-present and reported usage counters. No prompt, response body, raw tool
+Default control events contain only correlation IDs, status and reported usage counters. No prompt, response body, raw tool
 arguments, attributes or hidden reasoning. Text is opt-in and not a universal
 DLP guarantee: host must review the provider and all custom control outputs
-before enabling this grant. Secret entry is not a wire feature. The default
-projection deliberately excludes provider and tool names from free-form
-journal attributes. No network transport or authentication is supplied here.
+before enabling this grant. Secret entry is not a wire feature. The control protocol does not subscribe to the journal. No network transport or authentication is supplied here.
 
-Without a approvalGate, the existing trusted local approval handler
+Without an approvalGate, the existing trusted local approval handler
 or confirmation handler is used, or the action is denied. Remote approval
 requires a distinct trusted host callback authorizing the exact private
 request, and the host must present the exact arguments on a separately
