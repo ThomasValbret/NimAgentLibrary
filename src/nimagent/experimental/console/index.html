@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NimAgent Operator Console</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
+<body><header><div><h1>NimAgent <span>Operator console</span></h1><p>Experimental · Local connection</p></div><div id="status" role="status">Disconnected</div></header>
+<main><section id="login"><h2>Local access</h2><p>Enter the temporary token supplied by the host. It is not stored by this page.</p><label for="token">Access token</label><input id="token" type="password" autocomplete="off" spellcheck="false"><button id="loginBtn">Unlock</button></section>
+<section id="workspace" hidden><div class="toolbar"><label for="endpoint">Agent / capability</label><select id="endpoint"></select><button id="disconnectBtn">Disconnect</button></div>
+<p id="notice" role="status"></p><div class="columns"><section id="control" hidden><h2>Control</h2><p id="runState">No active request</p><pre id="receipt" aria-live="polite"></pre>
+<div id="turnBox" hidden><label for="instruction">Instruction or intervention</label><textarea id="instruction" rows="5" maxlength="4096"></textarea><div class="actions"><button id="turn">Send</button><button id="intervene">Interrupt + update</button><button id="cancel">Cancel</button><button id="continue">Continue</button><button id="discard">Discard update</button></div></div>
+<div id="commands" hidden><h3>Declared commands</h3><select id="command"></select><label for="argument">Argument</label><input id="argument" maxlength="4096"><button id="invoke">Invoke</button></div>
+<div id="approval" hidden><h3>Pending authorization</h3><p>Only approve after inspecting the exact action through the host's trusted display.</p><pre id="approvalInfo"></pre><button id="approve">Approve</button><button id="deny">Deny</button></div>
+<h3>Response fragments</h3><pre id="response"></pre></section>
+<section id="events"><h2 id="eventTitle">Events</h2><div id="traceCompanion" hidden><label for="traceSelect">Optional independent trace feed</label><select id="traceSelect"></select></div><div class="actions"><button id="clear">Clear display</button><button id="download" hidden>Export displayed trace JSON</button></div><ol id="eventList" aria-label="Recent events"></ol></section></div></section></main>
+<footer>Trace and control are independent. Local transport only. No implicit capability grants.</footer></body></html>

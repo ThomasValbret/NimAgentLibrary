@@ -146,6 +146,7 @@ task test, "Run all unit and integration tests":
     "test_web_research",
     "test_operator_link",
     "test_trace_feed",
+    "test_browser_console",
     "test_asymmetric_transfer",
     "test_documentary_ingestion",
     "test_deep_v0",
