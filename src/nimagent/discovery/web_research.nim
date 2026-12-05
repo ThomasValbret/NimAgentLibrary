@@ -354,7 +354,9 @@ proc cognitiveStep(m:ResearchModuleState,a:Agent,state:JsonNode,deadline:MonoTim
   state["reservedTokens"] = %(state["reservedTokens"].getInt()+c.contextTokens)
   state["pending"] = %*{"tool":"research_inference","decision":state["decisions"]}
   a.save(state)
-  let d=await c.decideResearch(a,m.store,state,m.scope,planning,int(remaining))
+  let decisionState=copy(state)
+  decisionState["findings"]=m.currentFindings(state)
+  let d=await c.decideResearch(a,m.store,decisionState,m.scope,planning,int(remaining))
   if state{"inferenceReceipts"}==nil: state["inferenceReceipts"]=newJArray()
   state["inferenceReceipts"].add(%*{"decision":state["decisions"],
     "phase":(if planning:"plan" else:"assess"),"manifestId":d.manifest.manifestId,
