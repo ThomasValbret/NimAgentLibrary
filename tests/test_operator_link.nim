@@ -7,7 +7,7 @@ import nimagent/utils/async_compat
 
 type SlowProvider = ref object of LLMProvider
   calls:int
-  waiting:Future[void]
+  waiting:bool
   lastPrompt:string
 
 method resolvedModel(p:SlowProvider):string = "operator-fixture"
@@ -18,7 +18,7 @@ method generate(p:SlowProvider,messages:seq[Message],toolsSchema:JsonNode,
   inc p.calls
   p.lastPrompt=""
   for msg in messages: p.lastPrompt.add(msg.content & "\n")
-  if p.waiting!=nil and not p.waiting.finished: await p.waiting
+  while p.waiting: await sleepAsync(5)
   requestOptions.cancellation.raiseIfCancelled()
   return assistantMsg("fixture response")
 
@@ -60,6 +60,10 @@ suite "Experimental operator link":
     check l.submit(req)["kind"].getStr()=="reject"
     check "PRIVATE_CANARY" notin $l.poll(e,0)
     check l.poll(e,0)["lastReceipt"]["status"].getStr()=="returned"
+    discard b.journal.emitEvent(jekRunStarted,message="TRACE_ONLY_CANARY")
+    for ev in l.poll(e,0)["events"]:
+      check ev["kind"].getStr()!="observation"
+    check "TRACE_ONLY_CANARY" notin $l.poll(e,0)
     l.disconnect(e)
     let e2=l.connect().epoch
     check e2!=e
@@ -71,7 +75,7 @@ suite "Experimental operator link":
     check l.poll(e2,0)["gap"].getBool()
 
   test "busy run, correlated interrupt, drain, then explicit continuation":
-    let p=SlowProvider(options:defaultGenerationOptions(),waiting:newFuture[void]("fixture.pause"))
+    let p=SlowProvider(options:defaultGenerationOptions(),waiting:true)
     let a=newAgent("turn",p,executionMode=emDirect,config=AgentConfig(control:some(
       ControlPolicy(modes:{cmRemote}))))
     let l=newOperatorLink(a,OperatorGrant(allowTurn:true,allowCancel:true,allowIntervention:true,allowText:true))
@@ -88,7 +92,7 @@ suite "Experimental operator link":
     check l.poll(e,0)["activeRequest"].getInt()==1
     check l.submit(frame(a,e,4,"continue"))["kind"].getStr()=="reject"
     check p.calls==1
-    p.waiting.complete()
+    p.waiting=false
     waitFor l.waitIdle()
     let stopped=l.poll(e,0)
     check stopped["activeRequest"].getInt()==0
