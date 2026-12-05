@@ -136,11 +136,12 @@ proc fixtureWebAcquireBackend*(url, body: string): WebAcquireBackend =
 
 proc acquireWebSnapshot*(backend: WebAcquireBackend, store: ContextFragmentStore,
     url: string, clock: SnapshotClockProc, scope: string,
-    startLine = 1, maxLines = 12, ledger: EvidenceLedger = nil): Future[CitableSnapshot] {.async.} =
+    startLine = 1, maxLines = 12, ledger: EvidenceLedger = nil,
+    maxBodyBytes = 1_048_576): Future[CitableSnapshot] {.async.} =
   ## Trusted host entry; agents use webAcquireTool and normal dispatch.
   if backend == nil or backend.acquire == nil or store == nil or clock == nil or
       strutils.strip(scope).len == 0 or not validHttpUrl(url) or
-      startLine < 1 or maxLines notin 1..100:
+      startLine < 1 or maxLines notin 1..100 or maxBodyBytes notin 1..1_048_576:
     raise newException(ValueError, "invalid snapshot acquisition contract")
   when NimAgentNoNetwork:
     if backend.network: raise newException(ValueError, "network_disabled")
@@ -149,7 +150,7 @@ proc acquireWebSnapshot*(backend: WebAcquireBackend, store: ContextFragmentStore
     body = await backend.acquire(url)
   except CatchableError:
     raise newException(ValueError, "web_acquisition_failed")
-  if body.len > 1_048_576 or validateUtf8(body) >= 0:
+  if body.len > maxBodyBytes or validateUtf8(body) >= 0:
     raise newException(ValueError, "web_body_outside_bound")
   body = body.replace("\r\n", "\n")
   let lines = body.split('\n')
@@ -162,8 +163,10 @@ proc acquireWebSnapshot*(backend: WebAcquireBackend, store: ContextFragmentStore
     CitedPassage(excerpt: excerpt, startLine: startLine, endLine: last), ledger = ledger)
 
 proc webAcquireTool*(backend: WebAcquireBackend, store: ContextFragmentStore,
-    clock: SnapshotClockProc, scope: string, ledger: EvidenceLedger = nil): Tool =
-  if backend == nil or store == nil or clock == nil or strutils.strip(scope).len == 0:
+    clock: SnapshotClockProc, scope: string, ledger: EvidenceLedger = nil,
+    maxBodyBytes = 1_048_576): Tool =
+  if backend == nil or store == nil or clock == nil or strutils.strip(scope).len == 0 or
+      maxBodyBytes notin 1..1_048_576:
     raise newException(ValueError, "explicit acquisition backend, store, clock and scope required")
   Tool(name: "webAcquire", owner: "web_search",
     description: "Acquire URL through bounded reader, store a revisioned snapshot and return the exact retained passage. Only this passage supports a citation.",
@@ -177,7 +180,7 @@ proc webAcquireTool*(backend: WebAcquireBackend, store: ContextFragmentStore,
     mandatoryConfirmation: true, requiresResolvedActions: true,
     action: proc(args: JsonNode): Future[string] {.async.} =
       let s = await acquireWebSnapshot(backend, store, args{"url"}.getStr(), clock, scope,
-        args{"startLine"}.getInt(1), args{"maxLines"}.getInt(12), ledger)
+        args{"startLine"}.getInt(1), args{"maxLines"}.getInt(12), ledger, maxBodyBytes)
       return $(%*{"source":s.source,"acquiredAtMs":s.acquiredAtMs,"contentSha256":s.contentSha256,
         "revision":s.revision,"fragmentId":s.fragmentId,"provenance":s.provenance,
         "scope":s.scope,"excerpt":s.passage.excerpt,"startLine":s.passage.startLine,
