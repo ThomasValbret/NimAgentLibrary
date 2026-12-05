@@ -61,3 +61,9 @@ procedure, ROADMAP and CHANGELOG agree on the Reference commit for 0.5.1
 install from an unpinned `main`. Completing this technical pin does not publish
 a package-registry release. Tag `v0.5.0` remains on `305f8032…` and is not
 moved.
+
+## Documentation at release
+
+- [ ] Pin README and installation examples to the new authorized release; update the main/release distinction.
+- [ ] Refresh [module inventory](docs/reference/module-index.md), [platform coverage](docs/reference/platforms.md) and [changelog](CHANGELOG.md).
+- [ ] Pass documentation checks and synchronize the curated wiki after merge; verify the wiki URL separately.

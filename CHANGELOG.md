@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] / Non publié
 
+Development main after v0.5.1 (baseline #144, `c8d8b77f`); no new package version or tag implied.
+
+- Optional Linux Landlock/seccomp, Bubblewrap and native namespace execution, delegated cgroup resource limits, candidate lifecycle and recovery.
+- Optional Windows AppContainer/LPAC, generic Win32 process runner, private workspace, native locking, durable lease recovery and independent termination witness.
+- Exact Git candidate snapshots/publication on Windows, bounded bundle import/export and native storage-writer lock recovery.
+- Common opt-in confinement composition (`ConfinementPlan`) and adversarial qualification campaign. Full strict campaigns require provisioned hosts; ordinary CI is not a blanket isolation proof.
+- Memory admission and goal information authority tightened; consult current contracts and tests rather than applying these changes to the immutable 0.5.1 tag.
+- Documentation navigation, current capability/contract reference, historical archive and version-controlled wiki source.
+
+
 ## [0.5.1] - 2026-12-04
 
 **Reference commit:** `6d840e9838d1bd319f025e2a3ec00f06f9390648` (merge #103 release 0.5.1; annotated tag `v0.5.1`)  

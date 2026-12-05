@@ -1,6 +1,6 @@
 # Travail sur NimAgentLibrary
 
-- Lire `CONTRIBUTING.md`, puis la carte `docs/sdk_capabilities.md` avant de
+- Lire `CONTRIBUTING.md`, puis la carte `docs/sdk_capabilities.md` et l'index `docs/README.md` avant de
   reconstruire une capacité. Code Zero désigne les briques SDK d’agent codeur.
   Réutiliser registre/dispatch, fragments/manifeste, politiques/état des tâches,
   preuves, sessions et journal. Garder le parcours courant sur `import nimagent`
@@ -38,3 +38,7 @@
 - **Aucun constructeur d'agent par métier/rôle.** Conserver les constructeurs génériques, `defaultConfig()`, les profils de rôle et les modules de capacités explicites. Un rôle (codeur, documentaliste, etc.) est une configuration composée, jamais un type d'agent ou un second runtime. Le nom du rôle n'octroie aucune permission. Les limites propres au modèle sont orthogonales au rôle.
 
 - Préférer `roleConfig(role = coder)` et les fiches YAML de rôle, puis `newAgent(config = config)`. Les fiches déclarent les instructions et réglages, jamais les droits d'accès. Ne pas multiplier les fonctions par rôle.
+
+- Maintenir les guides, contrats et preuves séparés ; les documents historiques
+  sont indexés dans `docs/archive/README.md`. Ne pas réintroduire leurs bilans
+  comme exigences courantes. Le wiki est une navigation dérivée de `docs/wiki/`.

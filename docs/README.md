@@ -1,0 +1,26 @@
+# NimAgent documentation
+
+**Choose a path by what you want to do.** This is the documentation entry point for development main. The published tag [v0.5.1](https://github.com/ThomasValbret/NimAgentLibrary/tree/v0.5.1) is immutable; its own documentation describes its capabilities. See [version and platform reference](reference/platforms.md). [Français](README.fr.md).
+
+| Section | Purpose |
+|---|---|
+| [Get started](guides/quickstart.md) | Install, create an agent, add a tool, inspect a result |
+| [Guides](guides/README.md) | Learn the building blocks and their lifecycle |
+| [Recipes](recipes/README.md) | Compose a coding, research, assistant or automation application |
+| [API reference map](reference/api.md) | Find the owning module, types and entry points |
+| [Module inventory](reference/module-index.md) | Exact source inventory and release comparison |
+| [Architecture](architecture/README.md) | Understand the runtime, authority and data boundaries |
+| [Contracts](contracts/README.md) | Preconditions, effects, invariants, failure and recovery |
+| [Operations](DEVOPS.md) | Deployment, profiles, resource limits and observability |
+| [Qualification](qa/README.md) | Run tests and interpret evidence without mistaking skips for passes |
+| [Archive](archive/README.md) | Historical audits, designs and delivery receipts, not live requirements |
+
+## Reading and compatibility policy
+
+- The public source signatures and contracts at your pinned revision are authoritative.
+- Most features are optional imports or explicit host attachments. A module being present does not activate it or grant rights.
+- The API map distinguishes the default façade, selectable profiles and opt-in modules. Exported symbols are not all equally stable in this pre-1.0 SDK.
+- Current English overview and French navigation point to the same contracts; for older paired detailed guides, retain their stated French-reference convention. Historical measurements apply only to their recorded revisions.
+- Detailed guides retain their established paths for existing links and consumer tests. The section indexes provide the navigation hierarchy; archived pages link to immutable originals rather than duplicating old content.
+
+For installation by exact commit, ZIP, build flags, terminal examples and tested consumer snippets, use [the extended installation guide](getting_started.md). For public documentation maintenance, see [Contributing](../CONTRIBUTING.md).

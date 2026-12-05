@@ -2,6 +2,8 @@
 
 `nimagent` exposes provider types inheriting from a unified `LLMProvider` interface supporting `generate`, `generateStream` (SSE), `getEmbedding`, `TokenUsage` tracking, and shared `GenerationOptions` (`temperature`, `maxTokens`, `topP`, `stop`, `timeoutMs`, `maxRetries`, `responseSchema`).
 
+> Model identifiers in examples are illustrative, not a supported-model catalog. Choose an identifier actually available from your configured provider; check model tool/vision/embedding support separately. The compatibility Ollama default is an SDK setting, not a remote availability guarantee.
+
 ## Default and explicit selection
 
 `newAgent()` constructs `newOllamaProvider()`: model `llama3.2`, endpoint from
@@ -31,7 +33,7 @@ import nimagent
 
 let provider = newOpenAIProvider(
   apiKey = getApiKey("openai"),
-  model = "gpt-4o-mini",
+  model = "your-openai-model",
   baseUrl = "https://api.openai.com/v1" # Customizable for Groq, Together, vLLM, OpenRouter, etc.
 )
 provider.options.temperature = some(0.2)
@@ -48,7 +50,7 @@ import nimagent
 
 let provider = newAnthropicProvider(
   apiKey = getApiKey("anthropic"),
-  model = "claude-3-5-haiku-latest"
+  model = "your-anthropic-model"
 )
 ```
 
@@ -56,14 +58,14 @@ let provider = newAnthropicProvider(
 
 ## Google Gemini
 
-Uses `v1beta` with `x-goog-api-key` header authentication, native function calling, SSE streaming (`?alt=sse`), and `text-embedding-004` embeddings:
+Uses `v1beta` with `x-goog-api-key` header authentication, native function calling, SSE streaming (`?alt=sse`), and the adapter's configured embeddings path (subject to endpoint/model support):
 
 ```nim
 import nimagent
 
 let provider = newGeminiProvider(
   apiKey = getApiKey("gemini"),
-  model = "gemini-2.0-flash"
+  model = "your-gemini-model"
 )
 ```
 
