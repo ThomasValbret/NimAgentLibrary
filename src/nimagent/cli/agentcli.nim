@@ -14,9 +14,9 @@ import ../messages
 when NimAgentPlatformPosix: import ./interrupt
 import ../runtime/errors
 import std/rdstdin
-import ./[tool_preview, inbox, tui_view]
+import ./[tool_preview, inbox, tui_view, tui_completion]
 export TuiOptions
-import ../controls/[declarations, session_controls]
+import ../controls/[declarations, core_catalog]
 import ../core/config
 import ../core/runtime
 import ../core/execution
@@ -196,17 +196,16 @@ proc hasConfigFields(agent: Agent): bool =
   agent.canConfigureEndpoint()
 
 proc terminalSurface(agent: Agent, channel: ControlMode): seq[ControlDeclaration] =
-  result = agent.controlSurface(channel)
-  if not agent.hasControlPolicy() and channel in operatorChannels:
-    result.add(runControls(operatorChannels))
-    result.add(compactControl(operatorChannels))
+  ## Presentation does not silently install session or run-control modules.
+  agent.controlSurface(channel)
 
 proc commandsHelp(agent: Agent, channel: ControlMode, prefix: string): string =
   for item in agent.terminalSurface(channel):
     let name = if channel == cmInteractive and item.interactiveName.len > 0: item.interactiveName else: item.id
     result.add("\n  " & prefix & name)
     if item.parameter.len > 0 and item.promptForValue.len == 0:
-      let value = if item.choices.len > 0: item.choices.join("|") else: "<" & item.parameter & ">"
+      let descriptor=item.describeControl(agent)
+      let value = if descriptor.choices.len > 0: descriptor.choices.join("|") else: "<" & item.parameter & ">"
       let arg = (if channel == cmArguments: "=" else: " ") & value
       result.add(if item.defaultArgument.len > 0: "[" & arg & "]" else: arg)
     result.add("  " & item.description)
@@ -484,6 +483,13 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
     remainder = text[length..<text.len]
     echo ""
     if remainder.len > 0: echo "[", remainder.len, " more bytes; /more]"
+  proc completionCatalog():seq[ControlDescriptor] =
+    result=agent.controlCatalog(cmInteractive) & agent.coreControlCatalog()
+    for name in ["help","quit","clear","commands","more","queue","discard-intervention"]:
+      result.add(ControlDescriptor(id:name,name:name,channels:{cmInteractive}))
+    if selectSession!=nil:
+      for name in ["load","resume"]:
+        result.add(ControlDescriptor(id:name,name:name,parameter:"session",channels:{cmInteractive}))
   proc canInterrupt():bool =
     when NimAgentPlatformPosix:
       agent.allowsTerminalInterrupt() or (not agent.hasControlPolicy() and automatic)
@@ -491,10 +497,15 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
   if tui.enabled:
     tui.tuiHeader(agent)
     echo "/  command palette | /clear  display only"
+    if supportsTuiCompletion(): echo "Tab: complete installed controls and declared choices"
     if canInterrupt(): echo "/interrupt TEXT during a run: request stop and prioritize an operator update"
   echo agent.interactiveHelp(selectSession != nil)
   while true:
     proc readInput(prompt:string, input:var string):bool =
+      if tui.enabled and supportsTuiCompletion():
+        # The line editor counts printable prompt bytes, so use plain prompt.
+        return readTuiLine(prompt.replace("\e[1;36m","").replace("\e[0m",""),
+          completionCatalog(),input)
       if stdout.isatty() and getEnv("TERM") notin ["","dumb"]:
         return readLineFromStdin(prompt,input)
       stdout.write(prompt)
@@ -534,7 +545,7 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       let prefix=if line.startsWith("/commands "): line[10..^1].strip else: ""
       if prefix.len==0: display(agent.interactiveHelp(selectSession!=nil))
       else:
-        let matches=paletteMatches(agent.terminalSurface(cmInteractive),prefix)
+        let matches=paletteDescriptors(completionCatalog(),prefix)
         display(if matches.len>0: matches.join("\n") else: "No installed control matches")
       continue
     if tui.enabled and line=="/discard-intervention":

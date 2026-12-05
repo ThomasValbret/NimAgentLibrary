@@ -562,7 +562,8 @@ proc initAgentControl*(agent: Agent) =
     var ids: seq[string]
     const reserved = ["help","h","interactive","i","stream","plan","auto","no-security","nosecurity",
       "workspace","w","provider","model","models","m","role","base-url","baseurl","prompt","p",
-      "security","s","mode","execution","config","c","goal","session","resume","load","history","quit","exit","more","queue"]
+      "security","s","mode","execution","config","c","goal","session","resume","load","history","quit","exit","more","queue",
+      "clear","commands","interrupt","discard-intervention"]
     var paths:seq[string]
     for item in commands:
       if item.binding == nil or item.id.len == 0 or item.id[0] notin {'a'..'z'} or
