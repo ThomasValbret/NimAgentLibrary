@@ -29,6 +29,7 @@ type
     cancellation*: RunCancellation ## Per-request interruption, never serialized.
     attemptObserver*: AttemptObserver ## Per-request transport metadata; never receives bodies.
     sendRegistry*: ProviderSendRegistry ## Per-request session budget; never attach it to a shared provider
+    hostSessionId*: string ## Trusted per-request identity, overwritten by Agent; never serialized to model wire.
     temperature*: Option[float]
     maxTokens*: Option[int] = some(2048)
     topP*: Option[float]

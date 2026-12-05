@@ -421,7 +421,8 @@ proc postWithRetry*(
   baseBackoffMs: int = 500,
   sendRegistry: ProviderSendRegistry = nil,
   sendId: string = "",
-  attemptObserver: AttemptObserver = nil
+  attemptObserver: AttemptObserver = nil,
+  captureExchange = true
 ): Future[HttpCompatResponse] {.async.} =
   ## Executes an HTTP POST with exponential backoff on network errors and 429/5xx codes.
   ## When `sendRegistry` is set, every real POST consumes a durable reservation:
@@ -451,12 +452,12 @@ proc postWithRetry*(
     except ProviderSendExhaustedError:
       raise
     except CatchableError as e:
-      noteProviderExchange(attemptId, body, "", 0, ecoUnknown)
+      if captureExchange: noteProviderExchange(attemptId, body, "", 0, ecoUnknown)
       if attemptObserver != nil: attemptObserver(receiptId, attemptId, attempt, apIndeterminate, 0)
       lastException = e
       if attempt == attempts - 1: raise e
     if received:
-      noteProviderExchange(attemptId, body, lastResp.body, lastResp.code, ecoSent)
+      if captureExchange: noteProviderExchange(attemptId, body, lastResp.body, lastResp.code, ecoSent)
       if attemptObserver != nil: attemptObserver(receiptId, attemptId, attempt, apResponse, lastResp.code)
       if lastResp.is2xx or not isRetryableHttpCode(lastResp.code) or attempt == attempts - 1:
         return lastResp
