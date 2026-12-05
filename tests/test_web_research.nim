@@ -153,3 +153,140 @@ suite "Optional governed web research":
       discard waitFor a.dispatchToolCall(
         ToolCall(id:"uncertain",name:"webAcquire",arguments: $(%*{"url":primary})),question,"research-test")
     check a.journal.indeterminateActions.len==1
+
+
+# The fixture model branches on the admitted evidence, not the call index.
+# It is an orchestration oracle, not a claim about real model reasoning quality.
+const
+  overviewUrl="https://example.test/overview"
+  localUrl="https://example.test/local"
+  appendixUrl="https://example.test/appendix"
+  overviewBody="GENERAL=30 days\nException: see annex B for remote operators."
+  localBody="LOCAL=30 days"
+  decisive="REMOTE=90 days"
+  queryGeneral="general retention policy"
+  queryLocal="local operators retention"
+  queryAnnex="annex B remote operators retention"
+
+proc appendixBody():string =
+  repeat("Background administrative material.\n",104) & decisive
+
+type ResearchFixtureModel = ref object of LLMProvider
+  calls:int
+  sawDecisive:bool
+  fabricated:bool
+
+method modelSelectionId(p:ResearchFixtureModel):string = "research-fixture-v1"
+method resolvedModel(p:ResearchFixtureModel):string = "research-fixture"
+method knownContextTokens(p:ResearchFixtureModel):int = 8192
+
+proc cite(url,body,quote:string,line:int):JsonNode =
+  %*{"fragmentId":snapshotFragmentId(url),"revision":computeContentSha256(body)[0..<16],
+    "startLine":line,"endLine":line,"quote":quote}
+
+proc finding(facet:int,status,statement:string,citations:seq[JsonNode]):JsonNode =
+  %*{"facet":facet,"status":status,"statement":statement,"citations":citations}
+
+method generate(p:ResearchFixtureModel,messages:seq[Message],toolsSchema:JsonNode,
+    forceJson:bool,requestOptions:GenerationOptions):Future[Message] {.async.} =
+  inc p.calls
+  check toolsSchema==nil and forceJson
+  check requestOptions.maxRetries==0
+  var input=""
+  for msg in messages: input.add(msg.content & "\n")
+  check "UNVERIFIED_SNIPPET" notin input
+  if "Phase: planning" in input:
+    return assistantMsg($(%*{"facets":[
+      {"question":"How long for local operators?","query":queryLocal},
+      {"question":"Does remote operation change retention?","query":queryGeneral}]}))
+  var findings = @[finding(0,"supported","Local operators: 30 days.",
+    @[cite(localUrl,localBody,localBody,1)]),
+    finding(1,"unknown","The remote exception is unresolved.",@[])]
+  if p.fabricated:
+    findings[1]=finding(1,"supported","Remote: 12 days.",
+      @[cite(overviewUrl,overviewBody,"FABRICATED=12",1)])
+    return assistantMsg($(%*{"findings":findings,"next":{"kind":"finish","reason":"attempt fabricated citation"}}))
+  if decisive in input:
+    p.sawDecisive=true
+    findings[1]=finding(1,"supported","Remote operators: 90 days under annex B.",
+      @[cite(appendixUrl,appendixBody(),decisive,105)])
+    return assistantMsg($(%*{"findings":findings,"next":{"kind":"finish","reason":"Both facets have specific evidence."}}))
+  if snapshotFragmentId(appendixUrl) in input:
+    return assistantMsg($(%*{"findings":findings,"next":{"kind":"passage","facet":1,
+      "fragmentId":snapshotFragmentId(appendixUrl),"revision":computeContentSha256(appendixBody())[0..<16],
+      "startLine":105,"maxLines":1,"reason":"The annex exists but the introductory range omits its operative clause."}}))
+  check "Exception: see annex B" in input
+  return assistantMsg($(%*{"findings":findings,"next":{"kind":"search","facet":1,"query":queryAnnex,
+    "reason":"The overview explicitly refers remote operators to annex B."}}))
+
+proc cognitiveFixture(p:ResearchFixtureModel,maxDecisions=8):ControlModule =
+  let search=fixtureWebSearchBackend(@[
+    (query:queryGeneral,candidates: @[candidate(overviewUrl)]),
+    (query:queryLocal,candidates: @[candidate(localUrl)]),
+    (query:queryAnnex,candidates: @[candidate(appendixUrl)])])
+  let acquire=fixtureWebAcquireBackend(@[
+    (url:overviewUrl,body:overviewBody),(url:localUrl,body:localBody),
+    (url:appendixUrl,body:appendixBody())])
+  researchModule(search,acquire,cognition=researchCognition(p,maxDecisions=maxDecisions))
+
+proc allowResearch(a:Agent,name:string,args:JsonNode,reason:string):Future[bool] {.async.} =
+  return true
+
+suite "Evidence-driven research decisions":
+  test "a real collection gap drives a new query then a targeted passage":
+    let dir=createTempDir("nimagent-cognitive-research-","")
+    defer: removeDir(dir)
+    let p=ResearchFixtureModel(options:defaultGenerationOptions())
+    let m=cognitiveFixture(p)
+    var cfg=config(m)
+    cfg.maxProviderSends=8
+    block:
+      let storage=newFileStorageBackend(dir,"research-deep-session")
+      defer: storage.close()
+      let a=newAgent("deep",offline=true,config=cfg,storage=storage,confirmationHandler=allowResearch)
+      let d=parseJson(waitFor a.invokeControl("research-deep","Compare local and remote operator retention",cmInteractive))
+      check d["outcome"].getStr()=="model_assessed_complete"
+      check d["facets"].len==2
+      check d["queries"].len==3
+      check d["queries"][2]["query"].getStr()==queryAnnex
+      check d["passageReads"].getInt()==1
+      check d["decisions"].getInt()==4 and p.calls==4
+      check d["reservedTokens"].getInt()==32768
+      check d["synthesis"]["supportedFacets"].getInt()==2
+      check p.sawDecisive
+      check decisive in d["synthesis"]["markdown"].getStr()
+      check d["decisionsLog"][0]["kind"].getStr()=="search"
+      check d["decisionsLog"][1]["kind"].getStr()=="passage"
+    block:
+      let storage=newFileStorageBackend(dir,"research-deep-session")
+      defer: storage.close()
+      let a=newAgent("reopened",offline=true,config=cfg,storage=storage)
+      let restored=parseJson(waitFor a.invokeControl("research-resume",channel=cmInteractive))
+      check restored["synthesis"]["supportedFacets"].getInt()==2
+      check p.calls==4
+      let store=newAutonomousContextStore(storage=storage,defaultSessionId=a.session.sessionId)
+      store.rebuildIndex()
+      discard registerCitableSnapshot(store,appendixUrl,"REMOTE=15 days",proc():int64=123,
+        "fixture","web-research",CitedPassage(excerpt:"REMOTE=15 days",startLine:1,endLine:1))
+      let revised=parseJson(waitFor a.invokeControl("research-status",channel=cmInteractive))
+      check revised["outcome"].getStr()=="needs_reverification"
+      check revised["synthesis"]["supportedFacets"].getInt()==1
+      check decisive notin revised["synthesis"]["markdown"].getStr()
+      check p.calls==4
+
+  test "invented quotes cannot become a supported finding":
+    let p=ResearchFixtureModel(options:defaultGenerationOptions(),fabricated:true)
+    let a=newAgent("fabricated",offline=true,config=config(cognitiveFixture(p)),confirmationHandler=allowResearch)
+    let d=parseJson(waitFor a.invokeControl("research-deep","Compare retention",cmInteractive))
+    check d["outcome"].getStr()=="invalid_or_unadmitted_citation"
+    check d["synthesis"]["supportedFacets"].getInt()==0
+    check "FABRICATED=12" notin d["synthesis"]["markdown"].getStr()
+
+  test "decision budget produces a partial result, never a success":
+    let p=ResearchFixtureModel(options:defaultGenerationOptions())
+    let a=newAgent("limited",offline=true,config=config(cognitiveFixture(p,2)),confirmationHandler=allowResearch)
+    let d=parseJson(waitFor a.invokeControl("research-deep","Compare retention",cmInteractive))
+    check d["outcome"].getStr()=="cognitive_budget"
+    check p.calls==2
+    check d["synthesis"]["supportedFacets"].getInt()==1
+    check d["coverage"].getStr()=="partial_or_contested"
