@@ -11,7 +11,7 @@ import ../utils/json_compat
 import ../utils/platform
 import ../providers/base
 import ../messages
-when NimAgentPlatformPosix: import ./interrupt
+when NimAgentPlatformPosix or NimAgentPlatformWindows: import ./interrupt
 import ../runtime/errors
 import std/rdstdin
 import ./[tool_preview, inbox, tui_view, tui_completion]
@@ -223,7 +223,7 @@ proc cliHelpText*(agent: Agent): string =
   result.add(agent.commandsHelp(cmArguments, "--"))
   result.add("\n  -p, --prompt=<text>       Run one prompt (or supply it positionally)")
   if agent.allowsGoalControl():
-    result.add("\n      --goal                start | show | list | advance | cancel")
+    result.add("\n      --goal                start | show | list | advance | cancel | inform ID TEXT")
   if agent.canConfigure(cfgWorkspace): result.add("\n  -w, --workspace=<dir>     Set the agent workspace")
   if agent.canConfigure(cfgProvider): result.add("\n      --provider=<kind>     Select an authorized adapter")
   result.add(agent.roleSelectionHelp())
@@ -319,7 +319,7 @@ proc interactiveHelp(agent: Agent, canResume = false): string =
   if agent.canConfigure(cfgProvider):
     result.add("\n/provider KIND [MODEL]")
   if agent.canConfigure(cfgSecurity): result.add("\n/security [on | off | LEVEL | TOOL LEVEL]  Inspect or change security")
-  if agent.allowsGoalControl(): result.add("\n/goal [list | start TEXT | show ID | advance ID | cancel ID]")
+  if agent.allowsGoalControl(): result.add("\n/goal [list | start TEXT | show ID | advance ID | cancel ID | inform ID TEXT]")
   if agent.canConfigure(cfgExecution): result.add("\n/plan  Plan then execute subsequent requests\n/auto  Stream ReAct for subsequent requests")
   if agent.hasConfigFields(): result.add("\n/config JSON")
   result.add(agent.commandsHelp(cmInteractive, "/"))
@@ -355,8 +355,8 @@ proc configureInteractive(agent: Agent, command, argument: string) =
   agent.applyRuntimeConfig(cfg, channel = cmInteractive)
 
 template guardTerminalInterrupt(agent:Agent, autoRun = false) =
-  when NimAgentPlatformPosix:
-    let handleInterrupt = (agent.allowsTerminalInterrupt() or autoRun) and stdin.isatty()
+  when NimAgentPlatformPosix or NimAgentPlatformWindows:
+    let handleInterrupt = (agent.allowsTerminalInterrupt() or autoRun) and stdin.isatty() and terminalInboxAvailable()
     let prior = agent.runCancellation
     if handleInterrupt:
       if not beginInterrupt(): raise newException(IOError,"Foreground interrupt handler unavailable")
@@ -422,6 +422,12 @@ proc goalCommand*(agent: Agent, args: seq[string],
     result = newJArray()
     for g in agent.listGoals(): result.add(goalToJson(g))
     return
+  if args.len==3 and args[0]=="inform":
+    if agent.session.isSessionRunBusy: raise newException(ValueError,"Session is busy")
+    let openedHere=channel==cmArguments and (await agent.beginSession())
+    defer:
+      if openedHere: discard await agent.endSession()
+    return goalToJson(agent.supplyGoalIntervention(args[1],args[2]))
   if args.len != 2: raise newException(ValueError, "Expected a goal command and one text or id")
   if agent.session.isSessionRunBusy: raise newException(ValueError, "Session is busy")
   let openedHere = channel == cmArguments and args[0] in ["start","advance","cancel"] and (await agent.beginSession())
@@ -436,9 +442,19 @@ proc goalCommand*(agent: Agent, args: seq[string],
   of "advance", "cancel":
     let progress = if args[0] == "cancel": agent.cancelGoal(args[1])
                    else: await agent.advanceGoal(args[1], advance)
-    return %*{"goal":goalToJson(progress.goal), "attainment": $progress.attainment,
+    result = %*{"goal":goalToJson(progress.goal), "attainment": $progress.attainment,
       "message":progress.message}
+    if advance.pauseOnCancellation and progress.hasRun and progress.run.text.len>0:
+      result["answer"] = %progress.run.text
+    return
   else: raise newException(ValueError, "Unknown goal command")
+
+proc terminalGoal(agent:Agent,args:seq[string],automatic,pause:bool):Future[JsonNode] {.async.} =
+  guardTerminalInterrupt(agent,automatic)
+  showCommandProgress(agent)
+  let subscription=agent.observeTerminal(reportTools=true)
+  defer: subscription.close()
+  return await agent.goalCommand(args,GoalAdvanceOptions(pauseOnCancellation:pause),cmInteractive)
 
 type SessionSelector = proc(id: string) {.closure.}
 
@@ -475,6 +491,7 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
     if openedHere: discard await agent.endSession()
   var automatic = autoRun or agent.executionMode in {emReAct, emStream}
   let inbox = TerminalInbox()
+  var pendingGoal=""
   var remainder = ""
   proc display(text:string) =
     const page = 4096
@@ -491,16 +508,32 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       for name in ["load","resume"]:
         result.add(ControlDescriptor(id:name,name:name,parameter:"session",channels:{cmInteractive}))
   proc canInterrupt():bool =
-    when NimAgentPlatformPosix:
-      agent.allowsTerminalInterrupt() or (not agent.hasControlPolicy() and automatic)
-    else: false
+    terminalInboxAvailable() and (agent.allowsTerminalInterrupt() or
+      (not agent.hasControlPolicy() and automatic))
   if tui.enabled:
     tui.tuiHeader(agent)
     echo "/  command palette | /clear  display only"
     if supportsTuiCompletion(): echo "Tab: complete installed controls and declared choices"
     if canInterrupt(): echo "/interrupt TEXT during a run: request stop and prioritize an operator update"
   echo agent.interactiveHelp(selectSession != nil)
+  proc advanceTerminalGoal(args:seq[string]):Future[void] {.async.} =
+    let pause=tui.enabled and canInterrupt() and args.len==2 and args[0]=="advance"
+    try:
+      let receipt=await inbox.withInbox(agent,proc():Future[JsonNode] =
+        terminalGoal(agent,args,automatic,pause),allowIntervention=pause)
+      display($receipt)
+    finally:
+      if pause and inbox.hasIntervention(): pendingGoal=args[1]
   while true:
+    if pendingGoal.len>0 and inbox.hasIntervention() and agent.allowsControl(cmInteractive) and
+        agent.allowsGoalControl() and agent.goalInterventionReady(pendingGoal):
+      let id=pendingGoal
+      discard agent.supplyGoalIntervention(id,inbox.pendingIntervention())
+      discard inbox.takeIntervention()
+      pendingGoal=""
+      echo "[starting goal intervention]"
+      await advanceTerminalGoal(@["advance",id])
+      continue
     proc readInput(prompt:string, input:var string):bool =
       if tui.enabled and supportsTuiCompletion():
         # The line editor counts printable prompt bytes, so use plain prompt.
@@ -512,7 +545,7 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       stdout.flushFile()
       stdin.readLine(input)
     var input: string
-    let interventionReady=inbox.hasIntervention() and agent.journal.indeterminateActions().len==0 and
+    let interventionReady=pendingGoal.len==0 and inbox.hasIntervention() and agent.journal.indeterminateActions().len==0 and
       not agent.runCancellation.cancellationRequested()
     let queued = interventionReady or (inbox.hasMessage() and not inbox.hasIntervention())
     if interventionReady:
@@ -523,7 +556,8 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       input = inbox.takeMessage()
       echo "[starting queued turn]"
     else:
-      if inbox.hasIntervention(): echo "[operator intervention held: reconcile indeterminate actions or host cancellation before continuation]"
+      if inbox.hasIntervention():
+        echo "[operator intervention held: reconcile indeterminate actions, goal state or host cancellation before continuation]"
       if tui.enabled: tui.tuiHeader(agent)
       if not readInput("\n" & tui.tuiPrompt(),input): break
     while not queued and input.endsWith("\\"):
@@ -551,6 +585,7 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
     if tui.enabled and line=="/discard-intervention":
       if inbox.hasIntervention():
         discard inbox.takeIntervention()
+        pendingGoal=""
         echo "[pending operator intervention discarded; no effect reconciled]"
       else: echo "[no pending intervention]"
       continue
@@ -600,11 +635,20 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       continue
     if line == "/goal" or line.startsWith("/goal "):
       try:
-        guardTerminalInterrupt(agent, automatic)
         let value = line[5..<line.len].strip
         var args = if value.len == 0: @["list"] else: value.splitWhitespace(maxsplit=1)
-        if args[0] notin ["list","start","show","advance","cancel"]: args = @["start", value]
-        display($(await agent.goalCommand(args, channel=cmInteractive)))
+        if args[0]=="inform":
+          if args.len!=2 or inbox.hasIntervention():
+            raise newException(ValueError,"Goal information unavailable; resolve or discard pending intervention first")
+          let fields=args[1].splitWhitespace(maxsplit=1)
+          if fields.len!=2: raise newException(ValueError,"Use /goal inform ID TEXT")
+          await advanceTerminalGoal(@["inform",fields[0],fields[1]])
+        else:
+          if args[0] notin ["list","start","show","advance","cancel"]: args = @["start", value]
+          if inbox.hasIntervention() and args[0] in ["start","advance"]:
+            raise newException(ValueError,"Resolve or discard pending intervention first")
+          await advanceTerminalGoal(args)
+      except StorageError: raise
       except CatchableError as err: echo "Goal: " & err.msg
       continue
     if line in ["/plan", "/auto"]:

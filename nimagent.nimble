@@ -78,6 +78,7 @@ task test, "Run all unit and integration tests":
     "test_windows_process",
     "test_windows_worktree_lock",
     "test_windows_network",
+    "test_windows_console_input",
     "test_comparison_publication",
     "test_security",
     "test_errors",

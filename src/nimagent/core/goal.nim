@@ -13,7 +13,7 @@ import std/[json, options, strutils, tables, times, sysrand, sets]
 import ../utils/async_compat
 import ../providers/base
 import ../memory/session
-import ../runtime/journal
+import ../runtime/[journal, errors]
 import ../tools/[registry, permissions]
 import ../context/evidence
 import ./runtime
@@ -140,6 +140,7 @@ type
     verifier*: GoalVerifier
     stopAfterStep*: string
     baseDir*: string
+    pauseOnCancellation*: bool ## Opt-in conversational goal pause, not task replay.
 proc goalNowMs(): int64 =
   int64(epochTime() * 1000)
 
@@ -443,6 +444,8 @@ proc composeGoalPrompt(goal: GoalRecord): string =
     if lines.len > 0: parts.add("Recent observations:\n" & lines.join("\n"))
   if goal.resumeCondition.len > 0:
     parts.add("Resume condition: " & goal.resumeCondition)
+  if goal.observations.len>0 and goal.observations[^1].kind=="host_intervention":
+    parts.add("Address the latest host intervention explicitly, then pursue the unchanged objective within its existing authority.")
   parts.add("Pursue the requested objective. Do not replace it with a different mandate.")
   parts.join("\n")
 
@@ -639,6 +642,29 @@ proc supplyGoalInformation*(
   transitionGoal(result, gpActive, "information_received")
   saveGoalBoard(agent.session, board)
 
+proc goalInterventionReady*(agent:Agent,goalId:string):bool =
+  if agent==nil or agent.session==nil or agent.session.advancingGoal or
+      agent.session.isSessionRunBusy or agent.runCancellation.cancellationRequested() or
+      (agent.journal!=nil and agent.journal.indeterminateActions().len>0): return false
+  let g=agent.getGoal(goalId)
+  g.isSome and g.get.origin==goUserExplicit and g.get.phase==gpSuspended and
+    g.get.resumeCondition=="operator_intervention_required" and
+    g.get.procedureId.len==0 and g.get.taskId.len==0
+
+proc supplyGoalIntervention*(agent:Agent,goalId,observation:string):GoalRecord =
+  ## Trusted host only. Does not grant permission, reconcile effects, change
+  ## the requested objective, or resume a procedure checkpoint.
+  if not agent.goalInterventionReady(goalId):
+    raise newException(ValueError,"Goal is not safely paused for operator intervention")
+  if observation.strip.len==0 or observation.len>4095 or '\0' in observation:
+    raise newException(ValueError,"Invalid goal intervention")
+  var board=loadGoalBoard(agent.session)
+  result=board.goals[goalId]
+  discard appendObservation(result,"host_intervention",observation.strip)
+  result.resumeCondition=""
+  transitionGoal(result,gpActive,"operator_information_received")
+  saveGoalBoard(agent.session,board)
+
 proc markStaleProof*(
   agent: Agent,
   goalId: string,
@@ -713,7 +739,8 @@ proc advanceGoal*(
       attainment: (if unverifiable: gaUnverifiable else: gaFinalAnswerReceived))
   if g.phase == gpFailed:
     return GoalProgress(goalId: goalId, goal: g, message: g.transitionReason, attainment: gaFailed)
-  if g.origin == goSystemProposed or g.phase == gpAwaitingInfo or g.resumeCondition == "reconcile_interrupted_run":
+  if g.origin == goSystemProposed or g.phase == gpAwaitingInfo or
+      g.resumeCondition in ["reconcile_interrupted_run","operator_intervention_required"]:
     return GoalProgress(goalId: goalId, goal: g, message: g.resumeCondition, attainment: gaSuspended)
   if g.transitionReason == "max_strategy_revisions" and g.revisionsUsed >= g.maxStrategyRevisions:
     transitionGoal(g, gpSuspended, "max_strategy_revisions")
@@ -837,6 +864,15 @@ proc advanceGoal*(
     saveGoalBoard(agent.session, board)
     return GoalProgress(goalId: g.id, attainment: gaSuspended, goal: g, run: run,
       hasRun: true, message: g.resumeCondition)
+  if options.pauseOnCancellation and run.code=="run_cancelled" and g.origin==goUserExplicit:
+    if run.runId.len>0: g.journalRefs.add(run.runId)
+    transitionGoal(g,gpSuspended,"operator_pause")
+    g.resumeCondition="operator_intervention_required"
+    discard appendObservation(g,"operator_pause","Run returned after cancellation; awaiting host information")
+    board.goals[goalId]=g
+    saveGoalBoard(agent.session,board)
+    return GoalProgress(goalId:g.id,attainment:gaSuspended,goal:g,run:run,
+      hasRun:true,message:g.resumeCondition)
   g.resumeCondition = ""
   transitionGoal(g, gpActive, "run_returned")
   if agent.journal != nil and run.runId.len > 0:

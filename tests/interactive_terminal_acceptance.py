@@ -357,6 +357,12 @@ def exercise_tui(binary, base):
             return "updated instruction acknowledged", None
         if content == "ordinary queued turn":
             return "ordinary completed", None
+        if "Requested objective (immutable): goal fixture" in content:
+            if "GOAL-UPDATE" in content:
+                return "goal update acknowledged", None
+            entered.set()
+            release.wait(10)
+            return "obsolete goal answer", None
         raise AssertionError(content)
 
     server.next_reply = reply
@@ -386,6 +392,23 @@ def exercise_tui(binary, base):
         assert "OPERATOR-WITNESS" in last_conversation_message(server.posts[1]["messages"])["content"]
         assert last_conversation_message(server.posts[2]["messages"])["content"] == "ordinary queued turn"
         assert not server.errors, server.errors
+        entered.clear()
+        release.clear()
+        started = terminal.command("/goal start goal fixture")
+        match = re.search(r'"id"\s*:\s*"(goal_[A-Fa-f0-9]+)"', started)
+        assert match, started
+        goal_id = match.group(1)
+        terminal.write("/goal advance " + goal_id)
+        assert entered.wait(6)
+        terminal.write("/interrupt GOAL-UPDATE")
+        terminal.until("awaiting actual stop]")
+        assert len(server.posts) == 4
+        release.set()
+        output = terminal.until("User: ")
+        assert "goal update acknowledged" in output, output
+        assert "operator_intervention_required" in output, output
+        assert len(server.posts) == 5
+        assert "GOAL-UPDATE" in last_conversation_message(server.posts[-1]["messages"])["content"]
         terminal.close()
         terminal = None
         env["TERM"] = "xterm"
@@ -396,7 +419,7 @@ def exercise_tui(binary, base):
         terminal.until('"session"')
         terminal.until("User: ")
         # No model call is made for completion or metadata inspection.
-        assert len(server.posts) == 3, server.posts
+        assert len(server.posts) == 5, server.posts
         # Verify the real raw-editor /quit path before reporting success.
         # close() checks exit status zero; it does not count forced kill.
         finished = terminal

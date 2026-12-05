@@ -569,3 +569,43 @@ suite "Verifier clearance for a revised proposal":
       else:
         check progress.attainment == gaSuspended
         check version == 2 and attempts == 1 and provider.calls == 2
+
+
+suite "Host-owned conversational goal intervention":
+  test "cancelled run pauses only when opted in and resumes the same durable objective":
+    let p=ScriptedProvider(options: defaultGenerationOptions(), scripts: @[assistantMsg("old"),assistantMsg("acknowledged")])
+    let a=newAgent(p,config=cfg())
+    let token=newRunCancellation(proc():bool=p.calls>=1)
+    a.runCancellation=token
+    let g=a.startGoal("immutable objective")
+    let paused=a.advanceGoalSync(g.id,GoalAdvanceOptions(pauseOnCancellation:true))
+    check paused.attainment==gaSuspended
+    check paused.goal.phase==gpSuspended
+    check paused.goal.resumeCondition=="operator_intervention_required"
+    check not a.goalInterventionReady(g.id)
+    a.runCancellation=nil
+    check a.goalInterventionReady(g.id)
+    let before=p.calls
+    check a.advanceGoalSync(g.id).attainment==gaSuspended
+    check p.calls==before
+    let updated=a.supplyGoalIntervention(g.id,"OPERATOR-UPDATE")
+    check updated.id==g.id and updated.requested=="immutable objective"
+    check updated.observations[^1].kind=="host_intervention"
+    check not a.goalInterventionReady(g.id)
+    expect ValueError: discard a.supplyGoalIntervention(g.id,"another update")
+    let completed=a.advanceGoalSync(g.id)
+    check completed.attainment==gaFinalAnswerReceived
+    check completed.run.text=="acknowledged"
+    check p.calls==before+1
+    check "OPERATOR-UPDATE" in p.received[^1][^1].content
+
+  test "legacy cancellation remains terminal, and host intervention cannot release it":
+    let p=ScriptedProvider(options: defaultGenerationOptions(), scripts: @[assistantMsg("old")])
+    let a=newAgent(p,config=cfg())
+    a.runCancellation=newRunCancellation(proc():bool=p.calls>=1)
+    let g=a.startGoal("cancelled objective")
+    let stopped=a.advanceGoalSync(g.id)
+    check stopped.attainment==gaCancelled
+    a.runCancellation=nil
+    check not a.goalInterventionReady(g.id)
+    expect ValueError: discard a.supplyGoalIntervention(g.id,"do not revive")
