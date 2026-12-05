@@ -59,7 +59,7 @@ proc shallowJson(body:string):bool =
 
 proc securityHeaders(contentType:string):HttpHeaders =
   newHttpHeaders([("Content-Type",contentType),
-    ("Cache-Control","no-store"),("X-Content-Type-Options","nosniff"),
+    ("Cache-Control","no-store"),("Connection","close"),("X-Content-Type-Options","nosniff"),
     ("X-Frame-Options","DENY"),("Referrer-Policy","no-referrer"),
     ("Cross-Origin-Resource-Policy","same-origin"),
     ("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")])
