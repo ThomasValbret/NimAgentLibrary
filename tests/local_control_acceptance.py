@@ -21,7 +21,10 @@ from workspace_session_acceptance import Conversation, last_tool_message
 
 
 class Console:
-    def __init__(self, binary, root, env, args):
+    def __init__(self, binary, root, env, args, *, enter="\n"):
+        # Canonical TTY fixtures accept LF; a native raw line editor
+        # receives CR from the physical Enter key.
+        self.enter = enter
         self.master, slave = pty.openpty()
         fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack("HHHH",24,100,0,0))
         try:
@@ -44,7 +47,7 @@ class Console:
         return data.decode(errors="replace")
 
     def write(self, line):
-        os.write(self.master, (line + "\n").encode())
+        os.write(self.master, (line + self.enter).encode())
 
     def command(self, line, approve=None):
         self.write(line)
