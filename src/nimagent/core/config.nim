@@ -49,7 +49,7 @@ type
   ControlDeclaration* = object
     id*, description*, parameter*: string
     interactiveName*, promptForValue*, defaultArgument*: string
-    startupSetting*: bool
+    startupSetting*, secureInput*: bool
     choices*, dependencies*: seq[string]
     channels*: set[ControlMode]
     binding*: ControlBinding
