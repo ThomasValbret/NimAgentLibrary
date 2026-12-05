@@ -37,12 +37,13 @@ proc config(m:ControlModule):AgentConfig =
   result.control=some(ControlPolicy(modes:{cmInteractive},modules: @[m]))
 
 suite "Optional governed web research":
-  test "simple search metadata only, deep requires explicit acquisition":
+  test "simple search metadata only, collection requires explicit acquisition":
     let m = researchModule(fixtureWebSearchBackend(question,@[candidate(primary)]))
     check moduleCatalog(m).len==1
     let a=newAgent("search",offline=true,config=config(m))
     let res=parseJson(waitFor a.invokeControl("research",question,cmInteractive))
     check res["candidates"].len==1 and not res["evidence"].getBool()
+    expect ValueError: discard waitFor a.invokeControl("research-collect",question,cmInteractive)
     expect ValueError: discard waitFor a.invokeControl("research-deep",question,cmInteractive)
 
   test "deduplication, followup, denied/missing evidence, restart and stale citation":
@@ -58,7 +59,7 @@ suite "Optional governed web research":
         confirmationHandler=proc(a:Agent,name:string,args:JsonNode,reason:string):Future[bool] {.async.} =
           inc confirmations
           return true)
-      first=parseJson(waitFor a.invokeControl("research-deep",question,cmInteractive))
+      first=parseJson(waitFor a.invokeControl("research-collect",question,cmInteractive))
       check first["outcome"].getStr()=="search_exhausted"
       check first["queries"].len==2
       check first["candidates"].len==4
@@ -67,6 +68,10 @@ suite "Optional governed web research":
       check first["sources"].len==3
       check first["distinctVerifiedSources"].getInt()==2
       check first["failures"].len==1
+      check first["failures"][0]["url"].getStr()==missing
+      check a.journal.indeterminateActions.len==0
+      check first["candidates"][2]["status"].getStr()=="failed"
+      expect ValueError: discard waitFor a.invokeControl("research-deep",question,cmInteractive)
       check first["semanticConclusion"].getStr()=="not_assessed"
       check "UNVERIFIED_SNIPPET" notin $first["sources"]
       check first["pending"].kind==JNull
@@ -93,7 +98,7 @@ suite "Optional governed web research":
     let a=newAgent("deny",offline=true,config=config(m),
       confirmationHandler=proc(a:Agent,name:string,args:JsonNode,reason:string):Future[bool] {.async.} =
         return false)
-    let d=parseJson(waitFor a.invokeControl("research-deep",question,cmInteractive))
+    let d=parseJson(waitFor a.invokeControl("research-collect",question,cmInteractive))
     check d["sources"].len==0
     check d["failures"].len>=1
     check d["distinctVerifiedSources"].getInt()==0
@@ -102,7 +107,7 @@ suite "Optional governed web research":
   test "checkpoint with unresolved operation cannot replay or reset":
     let a=newAgent("pending",offline=true,config=config(fixture()))
     let fact="_nimagent.research.web.v1"
-    let initial=parseJson(waitFor a.invokeControl("research-deep",question,cmInteractive))
+    let initial=parseJson(waitFor a.invokeControl("research-collect",question,cmInteractive))
     var interrupted=parseJson(a.session.getFact(fact))
     interrupted["pending"] = %*{"id":"interrupted","tool":"webAcquire","arguments":{"url":primary}}
     interrupted["outcome"] = %"running"
@@ -112,7 +117,7 @@ suite "Optional governed web research":
     check resultNode["outcome"].getStr()=="unresolved_operation"
     check a.journal.events.len==before
     check resultNode["acquisitions"]==initial["acquisitions"]
-    expect ValueError: discard waitFor a.invokeControl("research-deep","another question",cmInteractive)
+    expect ValueError: discard waitFor a.invokeControl("research-collect","another question",cmInteractive)
 
   test "source-byte reservation stops before exceeding total budget":
     var limits=defaultResearchLimits()
@@ -123,7 +128,7 @@ suite "Optional governed web research":
     let a=newAgent("budget",offline=true,config=config(m),
       confirmationHandler=proc(a:Agent,name:string,args:JsonNode,reason:string):Future[bool] {.async.} =
         return true)
-    let d=parseJson(waitFor a.invokeControl("research-deep",question,cmInteractive))
+    let d=parseJson(waitFor a.invokeControl("research-collect",question,cmInteractive))
     check d["outcome"].getStr()=="acquisition_budget"
     check d["acquisitions"].getInt()==1
     check d["reservedSourceBytes"].getInt()==16
