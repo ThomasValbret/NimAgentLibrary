@@ -1,4 +1,7 @@
-import std/[os, strutils, base64, unittest, tempfiles]
+import std/[os, strutils, base64, unittest, tempfiles, options]
+import nimagent
+import nimagent/controls/declarations
+import nimagent/secrets/encrypted_enrollment
 import nimagent/secrets/[broker, envelope]
 
 proc cryptoPath(): string =
@@ -93,3 +96,28 @@ suite "Authenticated secret envelope":
     except SecretEnvelopeError as err:
       check canary notin err.msg
     expect SecretEnvelopeError: discard newSecretCipher("relative-libcrypto")
+
+  test "enrollment stores ciphertext and broker resolves only authorized scope":
+    let session = newSession()
+    var scoped = scope
+    scoped.sessionId = session.sessionId
+    var persisted = ""
+    var writes = 0
+    let m = encryptedSecretModule(cipher, @[EncryptedEnrollment(name: "KEY",
+      reference: reference, scope: scoped, keySource: key,
+      writer: proc(encoded: string): bool =
+        inc writes
+        persisted = encoded
+        true)])
+    let config = AgentConfig(control: some(ControlPolicy(modes: {cmInteractive}, modules: @[m])))
+    let a = newAgent("local", offline=true, session=session, config=config)
+    let reader: SecureInputReader = proc(value: var string): SecureInputStatus =
+      value = canary
+      sisAccepted
+    check a.invokeSecureControl("secret", "KEY", reader) == "Secret accepted by host"
+    check writes == 1 and persisted.len > 0 and canary notin persisted
+    check a.session.entries.len == 0
+    check use(persisted, scoped, key) == (surUsed, true, 1)
+    let other = newAgent("other", offline=true, config=config)
+    check other.invokeSecureControl("secret", "KEY", reader) == "Secret rejected by host"
+    check writes == 1
