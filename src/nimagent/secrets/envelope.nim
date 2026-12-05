@@ -28,6 +28,7 @@ type
   ControlCipher = proc(ctx: pointer, op, arg: cint, value: pointer): cint {.cdecl.}
   RandomBytes = proc(output: pointer, count: cint): cint {.cdecl.}
   Cleanse = proc(output: pointer, count: csize_t) {.cdecl.}
+  VersionMajor = proc(): cuint {.cdecl.}
   SecretCipher* = ref object
     lib: LibHandle
     ctxNew: NewContext
@@ -60,6 +61,8 @@ proc newSecretCipher*(libraryPath: string): SecretCipher =
       let p = symAddr(lib, symbol)
       if p == nil: fail()
       result.field = cast[typ](p)
+  let version = symAddr(lib, "OPENSSL_version_major")
+  if version == nil or cast[VersionMajor](version)() != 3: fail()
   new(result)
   result.lib = lib
   bindSymbol(ctxNew, NewContext, "EVP_CIPHER_CTX_new")
