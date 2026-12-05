@@ -1,7 +1,7 @@
-## Optional host-owned AES-256-GCM envelope. No provider, Agent, UI or journal.
-## Native OpenSSL 3 loaded only from an explicit trusted host path.
-import std/[dynlib, os, base64, strutils]
-import ./broker
+## Optional host-owned AES-256-GCM envelope, implemented in Nim.
+## No provider, Agent, UI, journal, Python or external crypto library.
+import std/[base64, strutils, sysrand]
+import ./[broker, crypto_gcm]
 export SecretRef, SecretScope, SecretSource
 
 const
@@ -10,81 +10,43 @@ const
   TagBytes = 16
   MaxSecretBytes* = 4096
   MaxEnvelopeBytes* = 8192
-  GcmGetTag = 0x10.cint
-  GcmSetTag = 0x11.cint
 
 type
   SecretEnvelopeError* = object of CatchableError
   EnvelopeKeySource* = proc(): string {.closure.}
   EnvelopeReader* = proc(): string {.closure.}
   EnvelopeWriter* = proc(encoded: string): bool {.closure.}
-  NewContext = proc(): pointer {.cdecl.}
-  FreeContext = proc(ctx: pointer) {.cdecl.}
-  Cipher = proc(): pointer {.cdecl.}
-  InitCipher = proc(ctx, cipher, impl, key, iv: pointer): cint {.cdecl.}
-  UpdateCipher = proc(ctx, output: pointer, written: ptr cint,
-                      input: pointer, count: cint): cint {.cdecl.}
-  FinalCipher = proc(ctx, output: pointer, written: ptr cint): cint {.cdecl.}
-  ControlCipher = proc(ctx: pointer, op, arg: cint, value: pointer): cint {.cdecl.}
-  RandomBytes = proc(output: pointer, count: cint): cint {.cdecl.}
-  Cleanse = proc(output: pointer, count: csize_t) {.cdecl.}
-  VersionMajor = proc(): cuint {.cdecl.}
   SecretCipher* = ref object
-    lib: LibHandle
-    ctxNew: NewContext
-    ctxFree: FreeContext
-    aes: Cipher
-    encryptInit, decryptInit: InitCipher
-    encryptUpdate, decryptUpdate: UpdateCipher
-    encryptFinal, decryptFinal: FinalCipher
-    ctrl: ControlCipher
-    random: RandomBytes
-    cleanse: Cleanse
+    initialized: bool
 
 proc fail() {.noreturn.} =
   raise newException(SecretEnvelopeError, "Secret envelope unavailable or authentication failed")
 
-proc newSecretCipher*(libraryPath: string): SecretCipher =
-  ## Host must supply an absolute path to a trusted OpenSSL 3 binary and
-  ## trusted dependency directories. Never resolve a model-provided path.
-  if not libraryPath.isAbsolute or '\0' in libraryPath or not fileExists(libraryPath):
-    fail()
-  var lib: LibHandle
-  try: lib = loadLib(libraryPath)
-  except CatchableError: fail()
-  if lib == nil: fail()
-  var ready = false
-  defer:
-    if not ready: unloadLib(lib)
-  template bindSymbol(field, typ, symbol: untyped) =
-    block:
-      let p = symAddr(lib, symbol)
-      if p == nil: fail()
-      result.field = cast[typ](p)
-  let version = symAddr(lib, "OPENSSL_version_major")
-  if version == nil or cast[VersionMajor](version)() != 3: fail()
-  new(result)
-  result.lib = lib
-  bindSymbol(ctxNew, NewContext, "EVP_CIPHER_CTX_new")
-  bindSymbol(ctxFree, FreeContext, "EVP_CIPHER_CTX_free")
-  bindSymbol(aes, Cipher, "EVP_aes_256_gcm")
-  bindSymbol(encryptInit, InitCipher, "EVP_EncryptInit_ex")
-  bindSymbol(decryptInit, InitCipher, "EVP_DecryptInit_ex")
-  bindSymbol(encryptUpdate, UpdateCipher, "EVP_EncryptUpdate")
-  bindSymbol(decryptUpdate, UpdateCipher, "EVP_DecryptUpdate")
-  bindSymbol(encryptFinal, FinalCipher, "EVP_EncryptFinal_ex")
-  bindSymbol(decryptFinal, FinalCipher, "EVP_DecryptFinal_ex")
-  bindSymbol(ctrl, ControlCipher, "EVP_CIPHER_CTX_ctrl")
-  bindSymbol(random, RandomBytes, "RAND_bytes")
-  bindSymbol(cleanse, Cleanse, "OPENSSL_cleanse")
-  # Keep the native library loaded for the lifetime of the process.
-  # Sources may retain the cipher; no unsafe unload while a source is live.
-  ready = true
+proc newSecretCipher*(): SecretCipher =
+  SecretCipher(initialized: true)
 
-proc wipe(cipher: SecretCipher, value: var string) =
-  if value.len > 0:
-    cipher.cleanse(addr value[0], csize_t(value.len))
-    value.setLen(0)
+proc wipe(value: var string) =
+  for i in 0..<value.len: value[i] = '\0'
+  value.setLen(0)
+
+proc generateSecretKey*(): string =
+  ## Generate once in a trusted provisioning/build process; never log it.
+  var raw: AesKey
+  defer: clearBytes(raw)
+  if not urandom(raw): fail()
+  result = newString(raw.len)
+  for i in 0..<raw.len: result[i] = char(raw[i])
+
+template embeddedKeySource*(key: static[string]): EnvelopeKeySource =
+  ## Explicit opt-in local protection. Extractable from the compiled binary.
+  ## Use a private build input (e.g. staticRead on a non-repository key file).
+  block:
+    static:
+      doAssert key.len == 32, "AES-256 requires 32 key bytes"
+    let source: EnvelopeKeySource = proc(): string =
+      result = newString(32)
+      for i in 0..<32: result[i] = key[i]
+    source
 
 proc metadata(reference: SecretRef, scope: SecretScope): string =
   let name = reference.referenceText()
@@ -95,46 +57,30 @@ proc metadata(reference: SecretRef, scope: SecretScope): string =
     if field.len notin 1..2048: fail()
     for c in field:
       if ord(c) < 33 or ord(c) == 127: fail()
-    # Canonical, unambiguous length framing; no delimiter collisions.
     result.add($field.len & ":" & field)
 
-proc getKey(cipher: SecretCipher, source: EnvelopeKeySource): string =
-  if cipher == nil or source == nil: fail()
-  try: result = source()
+proc getKey(cipher: SecretCipher, source: EnvelopeKeySource): AesKey =
+  if cipher == nil or not cipher.initialized or source == nil: fail()
+  var value: string
+  defer: wipe(value)
+  try: value = source()
   except CatchableError: fail()
-  if result.len != 32:
-    cipher.wipe(result)
-    fail()
+  if value.len != 32: fail()
+  for i in 0..<32: result[i] = byte(ord(value[i]))
 
 proc sealSecret*(cipher: SecretCipher, reference: SecretRef, scope: SecretScope,
     keySource: EnvelopeKeySource, value: string): string =
-  ## Host-only, returns a versioned encoded envelope, never a key.
   if value.len notin 1..MaxSecretBytes or '\0' in value: fail()
   let aad = metadata(reference, scope)
   var key = cipher.getKey(keySource)
-  defer: cipher.wipe(key)
-  var nonce: array[NonceBytes, char]
-  if cipher.random(addr nonce[0], NonceBytes.cint) != 1: fail()
-  let ctx = cipher.ctxNew()
-  if ctx == nil: fail()
-  defer: cipher.ctxFree(ctx)
-  let algorithm = cipher.aes()
-  if algorithm == nil or cipher.encryptInit(ctx, algorithm, nil, addr key[0], addr nonce[0]) != 1:
-    fail()
-  var n, tail: cint
-  if cipher.encryptUpdate(ctx, nil, addr n, unsafeAddr aad[0], cint(aad.len)) != 1: fail()
-  var encrypted = newString(value.len + 16)
-  if cipher.encryptUpdate(ctx, addr encrypted[0], addr n, unsafeAddr value[0], cint(value.len)) != 1 or
-      n < 0 or int(n) > value.len: fail()
-  if cipher.encryptFinal(ctx, addr encrypted[int(n)], addr tail) != 1 or
-      tail < 0 or int(n) + int(tail) != value.len: fail()
-  encrypted.setLen(value.len)
-  var tag: array[TagBytes, char]
-  if cipher.ctrl(ctx, GcmGetTag, TagBytes.cint, addr tag[0]) != 1: fail()
+  defer: clearBytes(key)
+  var nonce: AesNonce
+  if not urandom(nonce): fail()
+  let sealed = aesGcmSeal(key,nonce,aad,value)
   var raw = Magic
-  for c in nonce: raw.add(c)
-  raw.add(encrypted)
-  for c in tag: raw.add(c)
+  for c in nonce: raw.add(char(c))
+  raw.add(sealed.ciphertext)
+  for c in sealed.tag: raw.add(char(c))
   encode(raw)
 
 proc openEnvelope(cipher: SecretCipher, reference: SecretRef, scope: SecretScope,
@@ -148,33 +94,21 @@ proc openEnvelope(cipher: SecretCipher, reference: SecretRef, scope: SecretScope
       not raw.startsWith(Magic) or encode(raw) != encoded: fail()
   let aad = metadata(reference, scope)
   var key = cipher.getKey(keySource)
-  defer: cipher.wipe(key)
-  let ctx = cipher.ctxNew()
-  if ctx == nil: fail()
-  defer: cipher.ctxFree(ctx)
-  let algorithm = cipher.aes()
-  if algorithm == nil or cipher.decryptInit(ctx, algorithm, nil, addr key[0], addr raw[Magic.len]) != 1:
+  defer: clearBytes(key)
+  var nonce: AesNonce
+  var tag: AesTag
+  for i in 0..<nonce.len: nonce[i] = byte(ord(raw[Magic.len+i]))
+  for i in 0..<tag.len: tag[i] = byte(ord(raw[raw.len-TagBytes+i]))
+  var plain: string
+  defer: wipe(plain)
+  if not aesGcmOpen(key,nonce,aad,raw[Magic.len+NonceBytes..<raw.len-TagBytes],tag,plain):
     fail()
-  var n, tail: cint
-  if cipher.decryptUpdate(ctx, nil, addr n, unsafeAddr aad[0], cint(aad.len)) != 1: fail()
-  let size = raw.len - overhead
-  var plain = newString(size + 16)
-  defer: cipher.wipe(plain)
-  if cipher.decryptUpdate(ctx, addr plain[0], addr n, addr raw[Magic.len + NonceBytes], cint(size)) != 1 or
-      n < 0 or int(n) > size: fail()
-  if cipher.ctrl(ctx, GcmSetTag, TagBytes.cint, addr raw[raw.len - TagBytes]) != 1: fail()
-  # No plaintext escapes the buffer before authenticated finalization.
-  if cipher.decryptFinal(ctx, addr plain[int(n)], addr tail) != 1 or
-      tail < 0 or int(n) + int(tail) != size: fail()
-  for i in 0..<size:
-    if plain[i] == '\0': fail()
-  result = newString(size)
-  copyMem(addr result[0], addr plain[0], size)
+  if '\0' in plain: fail()
+  result = newString(plain.len)
+  for i in 0..<plain.len: result[i] = plain[i]
 
 proc envelopeSource*(cipher: SecretCipher, reference: SecretRef, scope: SecretScope,
     keySource: EnvelopeKeySource, reader: EnvelopeReader): SecretSource =
-  ## Bind expected identity at construction; use only as trusted broker source.
-  ## Reader is called at use time, not when the grant is registered.
   if cipher == nil or keySource == nil or reader == nil: fail()
   discard metadata(reference, scope)
   result = proc(): string =
@@ -185,8 +119,7 @@ proc envelopeSource*(cipher: SecretCipher, reference: SecretRef, scope: SecretSc
 
 proc storeSecret*(cipher: SecretCipher, reference: SecretRef, scope: SecretScope,
     keySource: EnvelopeKeySource, value: string, writer: EnvelopeWriter): bool =
-  ## The writer only receives ciphertext. Its atomicity, permissions, size
-  ## limits and rollback policy are the trusted host storage contract.
+  ## Writer sees ciphertext only. The host owns atomicity and rollback policy.
   if writer == nil: fail()
   let encoded = sealSecret(cipher, reference, scope, keySource, value)
   try: result = writer(encoded)
