@@ -60,6 +60,7 @@ task test, "Run all unit and integration tests":
     "test_background_jobs_session",
     "test_validation",
     "test_tool_registry",
+    "test_secret_broker",
     "test_mcp_client",
     "test_tools",
     "test_tool_async_meta",
