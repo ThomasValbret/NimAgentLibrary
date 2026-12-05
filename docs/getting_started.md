@@ -1,4 +1,6 @@
-# Getting started with nimagent
+# Extended installation and consumer recipes
+
+> Current documentation begins at [Quickstart](guides/quickstart.md) and [Documentation home](README.md). This extended guide retains executable installation/consumer blocks used by CI. The tagged release is 0.5.1; post-tag main features require a development commit. Historical pilot measurements and fixtures below apply to their stated revisions. See [platforms](reference/platforms.md).
 
 ## Open your agent directly in a terminal
 

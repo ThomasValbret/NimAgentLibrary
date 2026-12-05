@@ -1,0 +1,29 @@
+# API reference map
+
+This map links to owning source modules and contracts, not to an invented parallel API. The actual exported Nim signatures in your pinned checkout are authoritative. [Full source inventory](module-index.md) · [Profiles/platforms](platforms.md).
+
+| Domain | Entry points / types | Source |
+|---|---|---|
+| Construction | `Agent`, `AgentOptions`, `newAgent`, `buildAgent` | [agent](../../src/nimagent/agent.nim), [runtime](../../src/nimagent/core/runtime.nim) |
+| Run results | `RunResult`, `RunStatus`, `runSync`, `runResult` | [run_result](../../src/nimagent/core/run_result.nim), [execution](../../src/nimagent/core/execution.nim) |
+| Model adapters | `LLMProvider`, generation options, tool calls | [providers](../../src/nimagent/providers/) |
+| Configuration | `AgentConfig`, profile constants, runtime controls | [config](../../src/nimagent/core/config.nim), [features](../../src/nimagent/core/features.nim), [controls](../../src/nimagent/controls/) |
+| Tools | `Tool`, `ToolRegistry`, `llmTool`, `dispatchToolCall` | [registry](../../src/nimagent/tools/registry.nim), [permissions](../../src/nimagent/tools/permissions.nim), [execution](../../src/nimagent/core/execution.nim) |
+| Context | Context builders, `prepareContext`, evidence and manifests | [context](../../src/nimagent/context/) |
+| Retrieval | `installDiscovery`, `installRetrieval` | [discovery](../../src/nimagent/discovery.nim), [retrieval](../../src/nimagent/retrieval.nim) |
+| Session/store | `Session`, `StorageBackend`, `newFileStorageBackend`, `recoverJournal` | [session](../../src/nimagent/memory/session.nim), [backend](../../src/nimagent/storage/backend.nim), [journal](../../src/nimagent/runtime/journal.nim) |
+| Memory | `EditableMemory`, `openMemory`, `createMemory`, `updateMemory`, `searchMemory` | [editable](../../src/nimagent/memory/editable.nim), [memory](../../src/nimagent/memory/) |
+| Goals/procedures | `GoalRecord`, `startGoal`, `advanceGoal`, `runTask` | [goal](../../src/nimagent/core/goal.nim), [procedure](../../src/nimagent/core/procedure.nim), [task_runtime](../../src/nimagent/core/task_runtime.nim) |
+| Schedule | `defineSchedule`, `resumeSchedule`, `runScheduled` | [scheduler/api](../../src/nimagent/scheduler/api.nim) |
+| Delegation | `newDelegator`, `startDelegation`, `awaitDelegation`, `awaitStopped` | [bounded](../../src/nimagent/delegation/bounded.nim) |
+| External tools | MCP client, worker protocol | [mcp](../../src/nimagent/mcp/client.nim), [docworkers](../../src/nimagent/docworkers/) |
+| Workspace | `newWorkTools`, `ShellPolicy`, `attachShell`, Git scopes | [work_tools](../../src/nimagent/tools/work_tools.nim), [shell](../../src/nimagent/tools/shell.nim), [workspace](../../src/nimagent/workspace/) |
+| Confinement (main) | `ConfinementPlan`, `attachConfinedShell`, `WindowsShellOptions`, `DisposableShellOptions` | [confinement](../../src/nimagent/tools/confinement.nim), [Windows](../../src/nimagent/tools/windows_shell.nim), [Linux](../../src/nimagent/tools/disposable_shell.nim) |
+| Candidate | `prepareCandidate`, `verifyCandidate`, `publishCandidate`, `recoverPublication` | [candidate](../../src/nimagent/workspace/candidate.nim) |
+| Inspection | Journal, runtime hooks, artifacts, trace and replay | [runtime](../../src/nimagent/runtime/), [mission_trace](../../src/nimagent/mission_trace/) |
+
+## Import boundaries
+
+`import nimagent` is the standard façade. Optional modules should be imported explicitly, especially workspace mutation, discovery/retrieval, editable memory, MCP, scheduler, delegation, document workers and OS confinement. Some dependencies are transitively available; rely on the documented entry point, not accidental re-exports. The frozen `optional_tools` package is a legacy opt-in; future integrations use MCP or separate packages. [Module composition catalog (FR)](../agent_modules.fr.md).
+
+For compatibility expectations, storage schemas and failure handling see [contracts](../contracts/README.md). Nim's documentation generator may be used for a chosen module, for example `nim doc --path:src src/nimagent/core/run_result.nim`; profile-specific/native modules can require the appropriate host and flags.

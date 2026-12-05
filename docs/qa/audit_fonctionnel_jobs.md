@@ -1,51 +1,7 @@
-# Audit fonctionnel — jobs
+# Historical document (archived)
 
-| Champ | Valeur |
-|---|---|
-| SHA | `2c8972af2daab88616e9e2a824a171e227248229` |
-| Contrat | `docs/contracts/background_jobs.md` |
-| Verdict | **conforme** |
+This dated design, audit, plan or delivery record is no longer part of the current documentation surface. Its original content remains unchanged in Git history:
 
-## Critères vérifiés
+**[Original at `c8d8b77f`](https://github.com/ThomasValbret/NimAgentLibrary/blob/c8d8b77fdd780eebfc0602bf0c2736f2fc9257ba/docs/qa/audit_fonctionnel_jobs.md)**
 
-1. Job enqueued / running avant arrêt : restore → `bjsQueued` / `bjsInterrupted` ; **jamais** d’auto-start ; reprise explicite `tryMarkRunning` **une seule fois**.
-2. Isolation inter-sessions (`getJobForSession` / `cancelJob`).
-3. Approbation expirée : `approveRequest` refuse ; `consumeToken` sur jeton expiré → `false` (n’autorise jamais).
-
-## Commandes
-
-```bash
-nim c -r --path:src -o:build/tests/test_background_job_resume_after_restart \
-  tests/test_background_job_resume_after_restart.nim
-# EXIT:0
-
-nim c -r --path:src -o:build/tests/test_background_jobs_session \
-  tests/test_background_jobs_session.nim
-# EXIT:0
-
-nim c -r --path:src -o:build/audit-fonctionnel/bin/repro_jobs_expiry \
-  build/audit-fonctionnel/repro_jobs_expiry.nim
-```
-
-## Sorties (extrait)
-
-```
-[Suite] Background job resume after restart
-EXIT:0
-
-[Suite] Background jobs session lecture
-EXIT:0
-
-=== resume-after-restart-exactly-once ===
-PASS interrupted→running once; second tryMarkRunning refused
-=== expired-approval-never-authorizes ===
-PASS expired ApprovalRequest cannot be approved (status=apsExpired)
-PASS expired ApprovalToken consumeToken=false (never authorizes)
-ALL JOBS REPRO PASS
-EXIT:0
-```
-
-## Contrats
-
-- « restore never auto-starts » / « Second `tryMarkRunning` while already running fails » — `docs/contracts/background_jobs.md`.
-- « Approval tokens are one-shot (`consumeToken`) » — même contrat ; expiration mesurée via `jobs/approval.nim` (`apsExpired`, `consumeToken` false si `now > expiresAt`).
+Use [current documentation](../../docs/README.md), [qualification](../../docs/qa/README.md) or the [archive index](../../docs/archive/README.md). Historical evidence is not qualification of a newer revision.

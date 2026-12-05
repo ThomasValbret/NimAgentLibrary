@@ -1,15 +1,7 @@
-# Comparison design frozen before its requests
+# Historical document (archived)
 
-Optional component comparison, not an A/B evaluation of complete agent journeys.
-Run direct first, delegated second, exactly one request each, common campaign
-ledger and the same local llama3.2:latest digest. Both receive the same revision2
-source bytes, user prompt and child system prompt, no tools, temperature0,
-num_ctx8192, maxTokens768, maxSteps1 and maxima1inference/1POST. Source selection
-uses the same contextRequest(query,4096,768). The two outputs are judged by the
-already frozen B criteria: actual current limit, source citation and revision.
+This dated design, audit, plan or delivery record is no longer part of the current documentation surface. Its original content remains unchanged in Git history:
 
-The harness compares the raw upstream JSON messages/tools/options/model after
-both requests. Different payloads invalidate a controlled comparison and are
-reported as such. No retry, model change or prompt adjustment is allowed. One
-observation per arm supports neither a general quality claim nor a monetary gain.
-Direct/delegated IDs and exact inputs/outputs stay in the durable campaign wire.
+**[Original at `c8d8b77f`](https://github.com/ThomasValbret/NimAgentLibrary/blob/c8d8b77fdd780eebfc0602bf0c2736f2fc9257ba/docs/qa/wave3_real_comparison_design.md)**
+
+Use [current documentation](../../docs/README.md), [qualification](../../docs/qa/README.md) or the [archive index](../../docs/archive/README.md). Historical evidence is not qualification of a newer revision.

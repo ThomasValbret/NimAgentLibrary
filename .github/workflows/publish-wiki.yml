@@ -1,0 +1,36 @@
+name: Publish wiki
+on:
+  workflow_dispatch:
+    inputs:
+      adopt_existing:
+        description: Review and adopt unmarked managed page names (preserve wiki history)
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: publish-wiki
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Configure Git authentication
+        env:
+          GH_TOKEN: ${{ secrets.WIKI_TOKEN || github.token }}
+        run: gh auth setup-git
+      - name: Publish reviewed navigation
+        env:
+          GH_TOKEN: ${{ secrets.WIKI_TOKEN || github.token }}
+          ADOPT: ${{ inputs.adopt_existing }}
+        run: |
+          set -euo pipefail
+          if [[ "$ADOPT" == "true" ]]; then
+            python3 scripts/docs/sync_wiki.py --apply --adopt-existing
+          else
+            python3 scripts/docs/sync_wiki.py --apply
+          fi

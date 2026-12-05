@@ -1,0 +1,18 @@
+# Documentation NimAgent
+
+NimAgent est un SDK Nim natif pour composer des agents à partir d'un runtime commun, de fournisseurs, d'outils, de contexte et de politiques explicites. Le tag publié [v0.5.1](https://github.com/ThomasValbret/NimAgentLibrary/tree/v0.5.1) est distinct de main, qui contient les développements ultérieurs. [Version et plateformes](reference/platforms.md).
+
+| Besoin | Documentation |
+|---|---|
+| Installer et écrire un premier agent | [Démarrage](guides/quickstart.md) · [API simple](sdk_simple_api.fr.md) |
+| Composer un agent | [Composition](agent_composition.fr.md) · [Catalogue des modules](agent_modules.fr.md) |
+| Contextes, mémoire, recherche | [Guide](guides/context-memory.md) · [Contrats](contracts/README.md) |
+| Agent codeur | [Recette](coder_mission_recipe.fr.md) · [Outils de travail](work_tools.fr.md) |
+| Autonomie, reprise, délégation | [Objectifs](autonomy_goals.fr.md) · [Procédures](procedure_recipe.fr.md) · [Ordonnanceur](durable_scheduler.fr.md) |
+| Confinement | [Guide de travail](guides/workspace.md) · [Composition Linux/Windows](confinement.md) |
+| Interfaces et garanties | [Carte API](reference/api.md) · [Architecture](architecture/README.md) · [Contrats](contracts/README.md) |
+| Qualification | [Tests et preuves](qa/README.md) · [Archives](archive/README.md) |
+
+Les anciens audits et chiffres sont des observations datées, pas des promesses sur la branche courante. L'absence de preuve de terminaison ou d'effet reste un état indéterminé. Aucun moteur de confinement n'est imposé par défaut.
+
+[English documentation](README.md).

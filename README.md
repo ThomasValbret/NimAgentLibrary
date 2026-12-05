@@ -1,51 +1,53 @@
 <div align="center">
 
-<img src="docs/assets/nimagent-mascot.webp" width="192" alt="NimAgent mascot: a crowned lynx with a violet cape" />
+<img src="docs/assets/nimagent-mascot.webp" width="160" alt="NimAgent mascot" />
 
 # NimAgent
 
-### Give your model tools. Give your agent a mission. Keep control.
-
-**The native Nim SDK for building AI agents that do real work.**
+**A native Nim SDK for composing agents with tools, explicit authority, durable state and inspectable outcomes.**
 
 [![CI](https://github.com/ThomasValbret/NimAgentLibrary/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ThomasValbret/NimAgentLibrary/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-0.5.1-7857c5)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-0.5.1-7857c5)](https://github.com/ThomasValbret/NimAgentLibrary/tree/v0.5.1)
 [![Nim](https://img.shields.io/badge/Nim-2.4%2B-ffca28?logo=nim&logoColor=black)](https://nim-lang.org/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-263238)](LICENSE)
 
-[Quickstart](#quickstart) · [Examples](#three-ways-to-start) · [DevOps & capabilities](docs/DEVOPS.md) · [Documentation](docs/getting_started.md)
+[Quickstart](#quickstart) · [Guides](docs/README.md) · [API map](docs/reference/api.md) · [Contracts](docs/contracts/README.md) · [Français](docs/README.fr.md)
 
 </div>
 
-Build an agent in a few lines of Nim. Start with a model and a question; add tools, memory, project awareness and durable work when you need them. NimAgent handles execution, tracing and recovery. You focus on the application.
+NimAgent is a library, not a hosted agent service. Start with one model and an ordinary Nim procedure; add context selection, memory, goals, bounded delegation, project tools or confined execution when your application needs them. Roles configure the same agent runtime rather than creating separate agent classes.
 
-```nim
-import nimagent
-
-let agent = newAgent() # Local Ollama, llama3.2
-let reply = agent.runSync("Explain this idea in simple terms.")
-echo reply.text
-```
+**Release vs development:** the tagged release is **0.5.1** ([immutable reference](https://github.com/ThomasValbret/NimAgentLibrary/commit/6d840e9838d1bd319f025e2a3ec00f06f9390648)). This README and the linked documentation describe the development tree after that tag. Newer capabilities, particularly native Linux/Windows confinement and Windows candidate recovery, require the corresponding development revision; they are not retroactively included in the tag. See [changelog](CHANGELOG.md) and [capabilities](docs/sdk_capabilities.md). No public Nimble-index availability is assumed.
 
 ## Quickstart
 
-Install [Nim 2.4+](https://nim-lang.org/install.html), Git, a C compiler and [Ollama](https://ollama.com/). Start Ollama if needed, then pull the model. The first example needs no hosted API key.
+Requires Nim 2.4.0 or newer (CI pins 2.4.0), Nimble, a C compiler and Git. For the local chat example, start [Ollama](https://ollama.com/) and install a model.
 
 ```bash
-ollama pull llama3.2
 git clone https://github.com/ThomasValbret/NimAgentLibrary.git
 cd NimAgentLibrary
 git checkout v0.5.1
 nimble -y install
+ollama pull llama3.2
 ```
 
-In a separate directory, save the four-line example above as `agent.nim`, then run:
+In a separate project, save as `agent.nim`:
+
+```nim
+import nimagent
+
+let agent = newAgent(newOllamaProvider(model = "llama3.2"))
+let reply = agent.runSync("Explain this idea in simple terms.")
+case reply.status
+of rsCompleted: echo reply.text
+else: quit($reply.status & ": " & reply.code, QuitFailure)
+```
 
 ```bash
 nim c -r agent.nim
 ```
 
-The SDK is available from source; installation by name in the public Nimble index is not established yet. The release is **0.5.1**. For reliable builds use the isolated, exact-commit recipe below. HTTPS providers need OpenSSL, CA certificates and `-d:ssl`.
+For hosted HTTPS providers, choose an explicit adapter and model and compile with `-d:ssl`. Credentials are supplied by the host; the SDK does not switch to a paid provider automatically. [Provider setup](docs/provider_setup.md).
 
 <details>
 <summary>Reproducible installation and checked first tool (recommended for development)</summary>
@@ -117,26 +119,30 @@ The checked example expects tool output 42. A final response does not itself pro
 
 ## Three ways to start
 
-**Chat.** Use the four-line example above. Add an explicit provider whenever you want a different model.
+| Build | Start here |
+|---|---|
+| A chat assistant or typed tool | [Quickstart](docs/guides/quickstart.md) · [Tools](docs/tools.md) |
+| A coding or document agent | [Recipes](docs/recipes/README.md) · [Workspace and confinement](docs/guides/workspace.md) |
+| A durable autonomous application | [Execution and recovery](docs/guides/execution.md) · [Contracts](docs/contracts/README.md) |
 
-**Tools.** Ordinary Nim functions become typed tools with `llmTool`. The expanded quickstart gives a complete checked example.
+## What the SDK provides
 
-**Project.** Start with [the read-only project recipe](docs/assistant_recipes.md) on the development branch: one authorized directory, scoped discovery, lexical search and a bounded architecture contribution. Choose a role configuration and attach editing capabilities only when you explicitly want file edits. No role-specific constructor.
+| Area | Primitives |
+|---|---|
+| Agent runtime | Generic constructors, typed run outcomes, provider adapters, ReAct, procedures and goals |
+| Tools and authority | JSON Schema, permissions, confirmation, host callbacks and action receipts |
+| Context and memory | Context budgets and manifests, discovery, hybrid retrieval, scoped editable memory and documentary evidence |
+| Automation | Durable sessions, checkpoints, schedules, bounded delegation, MCP and document workers |
+| Controlled work | Revision-checked edits, exact-tree verification, candidate publication; optional Linux and Windows confinement on development main |
+| Inspection | Journals, artifacts, tracing and provider usage; independent effect verification when supplied by the host |
 
-## What makes NimAgent different?
-
-- Native SDK: compile a binary, embed it or run a terminal agent.
-- Model-independent execution traces, checkpoints and deterministic recovery.
-- Three editing strategies, including Hashline; scope and revision checks.
-- Built-in vector memory and hybrid retrieval, without a dedicated vector DB.
-- Scoped workspace discovery, context assembly and editable durable memory.
-- Local or hosted model adapters, explicit tool permissions and bounded missions.
-
-[See all capabilities, qualification evidence and operational limits →](docs/DEVOPS.md)
+**A final response is not evidence that an effect succeeded.** Tool permissions are not OS isolation. A green CI is not a universal sandbox certification. Read [Security](SECURITY.md), [platform support](docs/reference/platforms.md) and [qualification](docs/qa/README.md) before deploying untrusted workloads.
 
 ## Documentation
 
-[Getting started](docs/getting_started.md) · [Assistant recipes (development)](docs/assistant_recipes.md) · [Providers](docs/provider_setup.md) · [Tools](docs/tools.md) · [Examples](examples/) · [DevOps](docs/DEVOPS.md) · [French composition guide](docs/agent_composition.fr.md)
+- [Documentation home](docs/README.md) and [French home](docs/README.fr.md)
+- [Guides](docs/guides/README.md) · [Recipes](docs/recipes/README.md) · [API map](docs/reference/api.md) · [Architecture](docs/architecture/README.md)
+- [Contracts](docs/contracts/README.md) · [Operations](docs/DEVOPS.md) · [Qualification](docs/qa/README.md)
+- [Module inventory](docs/reference/module-index.md) · [Historical archive](docs/archive/README.md) · [Wiki source](docs/wiki/Home.md)
 
-Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md). Where paired French and English guides diverge, the French guide is the reference.
-
+[Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Apache-2.0](LICENSE) · [NOTICE](NOTICE).

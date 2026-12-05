@@ -1,9 +1,9 @@
 # Catalogue des modules de composition d'agents
 
 > Référence développeur · 4 décembre 2026  
-> Source : [main @ `d90fbb7d`](https://github.com/ThomasValbret/NimAgentLibrary/commit/d90fbb7df7f5a6ea5c85f2ab3b0d8ece4d1186ca) · version publiée de comparaison : [v0.5.1](https://github.com/ThomasValbret/NimAgentLibrary/tree/v0.5.1).
+> Source : [main @ `c8d8b77f`](https://github.com/ThomasValbret/NimAgentLibrary/commit/c8d8b77fdd780eebfc0602bf0c2736f2fc9257ba) · version publiée de comparaison : [v0.5.1](https://github.com/ThomasValbret/NimAgentLibrary/tree/v0.5.1).
 
-**174 modules de composition**, regroupés par répertoire. Ce document répond à « de quelles briques puis-je composer mon agent ? ». Pour l'installation et les recettes, voir [Getting started](getting_started.md) et [Assistant recipes](assistant_recipes.md). Pour les preuves de qualification, voir [SDK capabilities](sdk_capabilities.fr.md) et [DevOps](DEVOPS.md).
+**Catalogue descriptif des modules de composition**, regroupés par répertoire. Ce document répond à « de quelles briques puis-je composer mon agent ? ». Pour l'installation et les recettes, voir [Getting started](getting_started.md) et [Assistant recipes](assistant_recipes.md). Pour les preuves de qualification, voir [SDK capabilities](sdk_capabilities.fr.md) et [DevOps](DEVOPS.md).
 
 ## Comment lire les tableaux
 
@@ -14,7 +14,7 @@
 
 ### Périmètre et travaux en cours
 
-L'arborescence Git contient 202 fichiers Nim sous `src/`. Le catalogue retient les briques publiques ou configurables participant à la construction, au contexte, aux effets, à l'exécution ou au contrôle d'un agent, y compris façades et contrats de composition. 28 fichiers de plomberie (implémentations privées, transports auxiliaires, compatibilité, version, rendu TTY, bancs d'essai et autres fonctions non sélectionnables) sont exclus. Les tests, exemples et exécutables hors SDK sont également hors périmètre.
+L'arborescence Git contient 220 fichiers Nim sous `src/`. [Inventaire complet et comparaison au tag](reference/module-index.md). Le catalogue retient les briques publiques ou configurables participant à la construction, au contexte, aux effets, à l'exécution ou au contrôle d'un agent, y compris façades et contrats de composition. 28 fichiers de plomberie (implémentations privées, transports auxiliaires, compatibilité, version, rendu TTY, bancs d'essai et autres fonctions non sélectionnables) sont exclus. Les tests, exemples et exécutables hors SDK sont également hors périmètre.
 
 À la date et au SHA indiqués, aucune PR ouverte n'a été trouvée. Les recettes assistant/projet/codeur/frontière de la PR #110, la recherche web, l'OCR et le contrôleur d'autonomie sont déjà intégrés à main : ils ne sont donc pas étiquetés « en travail » comme des modules non fusionnés. Les branches anciennes de documentation/audit ou les branches déjà fusionnées ne constituent pas une seconde version active du catalogue. Ce constat ne couvre pas d'éventuels travaux locaux non poussés.
 
@@ -35,7 +35,7 @@ L'arborescence Git contient 202 fichiers Nim sous `src/`. Le catalogue retient l
 | [`agent.nim`](../src/nimagent/agent.nim) | Façade | main modifié | Pilotage | Assemble registre, session, journal et fournisseur. Constructeurs historiques, explicites et recettes assistant/offline/frontière avec budgets. **Extension prévue.** |
 | [`context.nim`](../src/nimagent/context.nim) | Opt-in | 0.5.1 | Contexte | Façade légère des fragments, budgets, preuves et assemblage, utilisable sans charger le runtime. |
 | [`delegation.nim`](../src/nimagent/delegation.nim) | Opt-in | 0.5.1 | Inférence | Façade de délégation bornée et sous-agents, réutilise sessions et quotas existants. |
-| [`discovery.nim`](../src/nimagent/discovery.nim) | Opt-in | 0.5.1 | Outil | Installe searchDiscovery et la préparation bornée, rafraîchissement configurable après mutation sous autorité du workspace. |
+| [`discovery.nim`](../src/nimagent/discovery.nim) | Opt-in | main modifié | Outil | Installe searchDiscovery et la préparation bornée, rafraîchissement configurable après mutation sous autorité du workspace. |
 | [`docworkers.nim`](../src/nimagent/docworkers.nim) | Opt-in | 0.5.1 | Déterministe | Façade des mini-exécutables documentaires, protocole local borné sans inférence. |
 | [`jobs.nim`](../src/nimagent/jobs.nim) | Opt-in | 0.5.1 | Déterministe | Façade des jobs différés, permissions, persistance et approbations, sans démarrage implicite d'un service de fond. |
 | [`mcp.nim`](../src/nimagent/mcp.nim) | Opt-in | 0.5.1 | Outil | Façade du client MCP local, intégration des outils découverts sous contrôle de l'hôte. |
@@ -81,7 +81,7 @@ L'arborescence Git contient 202 fichiers Nim sous `src/`. Le catalogue retient l
 | [`contributors.nim`](../src/nimagent/context/contributors.nim) | Opt-in | 0.5.1 | Contexte | Attache des contributions de contexte par callbacks, épingles et magasins distincts ; portées déclarées et budget commun. |
 | [`corpus.nim`](../src/nimagent/context/corpus.nim) | Opt-in | 0.5.1 | Contexte | Adaptateur de corpus textuel local : recherche, identités, révisions et portées pour le magasin de fragments. |
 | [`documentary_ingestion.nim`](../src/nimagent/context/documentary_ingestion.nim) | Opt-in | main modifié | Contexte | Admission/extraction de documents, catalogue persistant, actualisation/retrait ; décodeur binaire optionnel, sans rescanner chaque vue. |
-| [`evidence.nim`](../src/nimagent/context/evidence.nim) | Façade | 0.5.1 | Contexte | Ledger de preuves, contradictions et dépendances ; invalide des conclusions après modification ou retrait des sources. |
+| [`evidence.nim`](../src/nimagent/context/evidence.nim) | Façade | main modifié | Contexte | Ledger de preuves, contradictions et dépendances ; invalide des conclusions après modification ou retrait des sources. |
 | [`experience.nim`](../src/nimagent/context/experience.nim) | Opt-in | 0.5.1 | Contexte | Cartes d'expérience vérifiées : symptôme, essai, résultat, conditions d'applicabilité ; réutilisation et passation bornées. |
 | [`ocr_chain.nim`](../src/nimagent/context/ocr_chain.nim) | Opt-in | main nouveau | Contexte | OCR de PNG bornés via moteur fourni ou Tesseract approuvé ; texte extrait et empreinte source reliés à l'ingestion, pas de rendu PDF. |
 | [`passages.nim`](../src/nimagent/context/passages.nim) | Opt-in | 0.5.1 | Contexte | Sélection et dimensionnement de fenêtres de lignes ; repère les extraits destinés à l'assembleur. |
@@ -109,17 +109,17 @@ L'arborescence Git contient 202 fichiers Nim sous `src/`. Le catalogue retient l
 | Module | Accès | Édition | Rôle LLM | Fonction et spécificités |
 |---|---|---|---|---|
 | [`config.nim`](../src/nimagent/core/config.nim) | Façade | main modifié | Pilotage | Configuration, budgets, canaux et choix de modèle ; valide paramètres et charge secrets locaux sous contrôle de l'hôte. |
-| [`execution.nim`](../src/nimagent/core/execution.nim) | Façade | 0.5.1 | Inférence | API d'exécution directe, ReAct, plan/exécution, asynchrone ou streaming ; coordonne inférence, outils et résultats. |
+| [`execution.nim`](../src/nimagent/core/execution.nim) | Façade | main modifié | Inférence | API d'exécution directe, ReAct, plan/exécution, asynchrone ou streaming ; coordonne inférence, outils et résultats. |
 | [`features.nim`](../src/nimagent/core/features.nim) | Façade | 0.5.1 | Déterministe | Profils et dépendances à la compilation ; sélection des adaptateurs et exclusions explicites dont le profil offline. |
-| [`goal.nim`](../src/nimagent/core/goal.nim) | Façade | 0.5.1 | Pilotage | Objectifs durables, stratégie, avances, révisions et vérification de l'atteinte ; décisions éventuellement inférées. |
-| [`mission_briefing.nim`](../src/nimagent/core/mission_briefing.nim) | Façade | 0.5.1 | Contexte | Briefing borné de l'objectif, contraintes, stratégie et informations fournies ; continuité sans nouveau stockage. |
-| [`procedure.nim`](../src/nimagent/core/procedure.nim) | Façade | 0.5.1 | Pilotage | Contrats de procédures, étapes, propositions d'action et vérificateurs ; déterministes, pilotés par modèle ou hybrides. |
+| [`goal.nim`](../src/nimagent/core/goal.nim) | Façade | main modifié | Pilotage | Objectifs durables, stratégie, avances, révisions et vérification de l'atteinte ; décisions éventuellement inférées. |
+| [`mission_briefing.nim`](../src/nimagent/core/mission_briefing.nim) | Façade | main modifié | Contexte | Briefing borné de l'objectif, contraintes, stratégie et informations fournies ; continuité sans nouveau stockage. |
+| [`procedure.nim`](../src/nimagent/core/procedure.nim) | Façade | main modifié | Pilotage | Contrats de procédures, étapes, propositions d'action et vérificateurs ; déterministes, pilotés par modèle ou hybrides. |
 | [`run_result.nim`](../src/nimagent/core/run_result.nim) | Façade | 0.5.1 | Déterministe | Résultats typés et codes de fin ; distingue texte généré, état complet, partiel, bloqué, suspendu ou échec. |
 | [`runtime.nim`](../src/nimagent/core/runtime.nim) | Façade | main modifié | Pilotage | Objet Agent, contrôles, quotas de fournisseur et liaisons de contexte ; porte l'état commun du runtime. |
 | [`security.nim`](../src/nimagent/core/security.nim) | Façade | 0.5.1 | Déterministe | Niveaux et validateurs de sécurité, confirmation des effets ; applique les règles dans le code. |
 | [`sudo_auth.nim`](../src/nimagent/core/sudo_auth.nim) | Opt-in | 0.5.1 | Déterministe | Authentification sudo locale au terminal ; aucun mot de passe transmis au modèle, outil ou journal. |
-| [`task_runtime.nim`](../src/nimagent/core/task_runtime.nim) | Façade | 0.5.1 | Pilotage | Exécuteur de procédures, politiques et budgets d'étapes ; coordonne preuves, suspensions, actions et reprise persistée. |
-| [`workspace.nim`](../src/nimagent/core/workspace.nim) | Profil | 0.5.1 | Déterministe | Workspace de base, périmètre filesystem et limites ; à distinguer du confinement OS renforcé. |
+| [`task_runtime.nim`](../src/nimagent/core/task_runtime.nim) | Façade | main modifié | Pilotage | Exécuteur de procédures, politiques et budgets d'étapes ; coordonne preuves, suspensions, actions et reprise persistée. |
+| [`workspace.nim`](../src/nimagent/core/workspace.nim) | Profil | main modifié | Déterministe | Workspace de base, périmètre filesystem et limites ; à distinguer du confinement OS renforcé. |
 
 ### `src/nimagent/delegation` (2)
 
@@ -135,7 +135,7 @@ L'arborescence Git contient 202 fichiers Nim sous `src/`. Le catalogue retient l
 | [`arch_report.nim`](../src/nimagent/discovery/arch_report.nim) | Opt-in | 0.5.1 | Contexte | Rapport d'architecture borné depuis l'index préparé ; réutilise les symboles autorisés sans synthèse LLM. |
 | [`commands.nim`](../src/nimagent/discovery/commands.nim) | Opt-in | 0.5.1 | Outil | Expose grep et find sur la même découverte gouvernée ; recherche limitée au périmètre et à la couverture examinée. |
 | [`content.nim`](../src/nimagent/discovery/content.nim) | Opt-in | 0.5.1 | Déterministe | Contrats et limites de recherche de contenu littéral/regex ; paramètres du module de découverte. |
-| [`index.nim`](../src/nimagent/discovery/index.nim) | Opt-in | 0.5.1 | Contexte / Outil | Index de chemins, déclarations, révisions et couverture ; préparation et recherche sous autorité du workspace, relecture des épingles. |
+| [`index.nim`](../src/nimagent/discovery/index.nim) | Opt-in | main modifié | Contexte / Outil | Index de chemins, déclarations, révisions et couverture ; préparation et recherche sous autorité du workspace, relecture des épingles. |
 | [`language_adapters.nim`](../src/nimagent/discovery/language_adapters.nim) | Opt-in | 0.5.1 | Déterministe | Registre d'adaptateurs de langages ; détection Nim et filtres de lignes pour Python/JS/TS/Go/Rust, pas un LSP universel. |
 | [`symbols.nim`](../src/nimagent/discovery/symbols.nim) | Opt-in | 0.5.1 | Déterministe | Contrats et extraction déterministe de symboles/déclarations, signatures et plages ; alimente index et passages. |
 
@@ -169,7 +169,7 @@ L'arborescence Git contient 202 fichiers Nim sous `src/`. Le catalogue retient l
 |---|---|---|---|---|
 | [`basic_memory.nim`](../src/nimagent/memory/basic_memory.nim) | Façade | 0.5.1 | Contexte | Historique adossé à Session et vues bornées ; pas de seconde source de vérité. |
 | [`candidate.nim`](../src/nimagent/memory/candidate.nim) | Opt-in | 0.5.1 | Déterministe | Propositions d'écriture mémoire, portée et décisions de gate ; sépare information proposée et information enregistrée. |
-| [`commit_adapter.nim`](../src/nimagent/memory/commit_adapter.nim) | Opt-in | 0.5.1 | Déterministe | Commit réel des candidats autorisés dans EditableMemory ou backends de repli ; aucun faux identifiant sans écriture. |
+| [`commit_adapter.nim`](../src/nimagent/memory/commit_adapter.nim) | Opt-in | main modifié | Déterministe | Commit réel des candidats autorisés dans EditableMemory ou backends de repli ; aucun faux identifiant sans écriture. |
 | [`context_provider.nim`](../src/nimagent/memory/context_provider.nim) | Opt-in | 0.5.1 | Contexte | Contrat extensible de récupération de faits mémoire pour contexte ; backend de récupération fourni par l'hôte. |
 | [`editable.nim`](../src/nimagent/memory/editable.nim) | Opt-in | main modifié | Contexte | Mémoire éditable durable, portées, révisions/CAS, retrait et dépendances ; corrige les données sans réécrire silencieusement l'historique. |
 | [`hub_protocol.nim`](../src/nimagent/memory/hub_protocol.nim) | Opt-in | 0.5.1 | Déterministe | Contrat neutre d'un hub distant de mémoire et actions ; aucun transport HTTP ni scheduling de synchronisation intégré. |
@@ -177,7 +177,7 @@ L'arborescence Git contient 202 fichiers Nim sous `src/`. Le catalogue retient l
 | [`prospective.nim`](../src/nimagent/memory/prospective.nim) | Opt-in | 0.5.1 | Déterministe | Intentions futures et déclencheurs temporels/événementiels ; modèle de données et contrôles, pas exécution planifiée automatique. |
 | [`session.nim`](../src/nimagent/memory/session.nim) | Façade | 0.5.1 | Pilotage | Source de vérité de la conversation, faits, résumés, artefacts, budgets et état durable ; restauration par le runtime. |
 | [`vector_memory.nim`](../src/nimagent/memory/vector_memory.nim) | Profil | 0.5.1 | Contexte / Inférence | Découpage, vecteurs, similarité cosinus et persistance JSON sans base dédiée ; embeddings fournis/précalculés ou via fournisseur. |
-| [`write_gate.nim`](../src/nimagent/memory/write_gate.nim) | Opt-in | 0.5.1 | Déterministe | Classification heuristique et évaluation des propositions mémoire ; applique une politique avant commit réel. |
+| [`write_gate.nim`](../src/nimagent/memory/write_gate.nim) | Opt-in | main modifié | Déterministe | Classification heuristique et évaluation des propositions mémoire ; applique une politique avant commit réel. |
 
 ### `src/nimagent/mission_trace` (3)
 
@@ -225,25 +225,25 @@ L'arborescence Git contient 202 fichiers Nim sous `src/`. Le catalogue retient l
 
 | Module | Accès | Édition | Rôle LLM | Fonction et spécificités |
 |---|---|---|---|---|
-| [`hybrid.nim`](../src/nimagent/retrieval/hybrid.nim) | Opt-in | 0.5.1 | Contexte / Inférence | Recherche lexicale et vectorielle sur passages autorisés, RRF et revalidation ; embeddings optionnels, lexique possible sans modèle ni DB. |
+| [`hybrid.nim`](../src/nimagent/retrieval/hybrid.nim) | Opt-in | main modifié | Contexte / Inférence | Recherche lexicale et vectorielle sur passages autorisés, RRF et revalidation ; embeddings optionnels, lexique possible sans modèle ni DB. |
 
 ### `src/nimagent/roles` (2)
 
 | Module | Accès | Édition | Rôle LLM | Fonction et spécificités |
 |---|---|---|---|---|
 | [`interactive_bindings.nim`](../src/nimagent/roles/interactive_bindings.nim) | Opt-in | 0.5.1 | Déterministe | Projection compatible des commandes de rôle vers interface interactive ; ne crée ni catalogue ni permission. |
-| [`profiles.nim`](../src/nimagent/roles/profiles.nim) | Opt-in | 0.5.1 | Contexte | Profils et instructions versionnés, choix et champs autorisés ; roleConfig compose le profil et les modules explicitement déclarés sans octroyer de droits. |
+| [`profiles.nim`](../src/nimagent/roles/profiles.nim) | Opt-in | main modifié | Contexte | Profils et instructions versionnés, choix et champs autorisés ; roleConfig compose le profil et les modules explicitement déclarés sans octroyer de droits. |
 
 ### `src/nimagent/runtime` (14)
 
 | Module | Accès | Édition | Rôle LLM | Fonction et spécificités |
 |---|---|---|---|---|
 | [`command_output.nim`](../src/nimagent/runtime/command_output.nim) | Opt-in | 0.5.1 | Déterministe | Flux de progression éphémère des processus pour observateur hôte ; le reçu d'outil reste propriétaire de la sortie durable. |
-| [`errors.nim`](../src/nimagent/runtime/errors.nim) | Façade | 0.5.1 | Déterministe | Erreurs typées de configuration, fournisseur, stockage et effets inconnus ; refus et diagnostics précis. |
+| [`errors.nim`](../src/nimagent/runtime/errors.nim) | Façade | main modifié | Déterministe | Erreurs typées de configuration, fournisseur, stockage et effets inconnus ; refus et diagnostics précis. |
 | [`hooks.nim`](../src/nimagent/runtime/hooks.nim) | Façade | 0.5.1 | Pilotage | Événements de session et d'outils, callbacks et utilitaires locaux ; les outils attachés passent par dispatch et budgets. |
 | [`inference_receipts.nim`](../src/nimagent/runtime/inference_receipts.nim) | Opt-in | 0.5.1 | Déterministe | Exporte les reçus de tentatives fournisseur sans corps des requêtes ; distingue envois, retours et erreurs. |
 | [`inspection.nim`](../src/nimagent/runtime/inspection.nim) | Opt-in | main modifié | Déterministe | Manifeste inspectable de l'agent construit : profil, outils, contrôles, stockage, limites et capacités ; ne sonde pas le modèle. |
-| [`journal.nim`](../src/nimagent/runtime/journal.nim) | Façade | 0.5.1 | Déterministe | Journal d'événements/actions, checkpoints et sinks ; capture et restauration indépendantes de la génération du LLM. |
+| [`journal.nim`](../src/nimagent/runtime/journal.nim) | Façade | main modifié | Déterministe | Journal d'événements/actions, checkpoints et sinks ; capture et restauration indépendantes de la génération du LLM. |
 | [`journal_http.nim`](../src/nimagent/runtime/journal_http.nim) | Opt-in | 0.5.1 | Déterministe | Sink HTTP optionnel vers une tour de contrôle ; transport séparé du journal, nécessite politique et endpoint. |
 | [`journal_sql.nim`](../src/nimagent/runtime/journal_sql.nim) | Opt-in | 0.5.1 | Déterministe | Sink SQL optionnel du journal ; lie SQLite seulement dans les applications qui le sélectionnent. |
 | [`preparation.nim`](../src/nimagent/runtime/preparation.nim) | Opt-in | 0.5.1 | Déterministe | Reçu partagé de préparation de tâche : couverture et état ; contrat de préparation locale avant décisions. |
@@ -275,7 +275,7 @@ L'arborescence Git contient 202 fichiers Nim sous `src/`. Le catalogue retient l
 | Module | Accès | Édition | Rôle LLM | Fonction et spécificités |
 |---|---|---|---|---|
 | [`artifacts.nim`](../src/nimagent/storage/artifacts.nim) | Façade | 0.5.1 | Déterministe | Contrats, métadonnées et lecture bornée des artefacts ; conserve les sorties hors contexte tant que non nécessaires. |
-| [`backend.nim`](../src/nimagent/storage/backend.nim) | Façade | 0.5.1 | Déterministe | Backends mémoire/fichier, append, lecture, snapshots, rétention et récupération ; support de la reprise sans inférence. |
+| [`backend.nim`](../src/nimagent/storage/backend.nim) | Façade | main modifié | Déterministe | Backends mémoire/fichier, append, lecture, snapshots, rétention et récupération ; support de la reprise sans inférence. |
 
 ### `src/nimagent/tools` (10)
 
@@ -287,21 +287,21 @@ L'arborescence Git contient 202 fichiers Nim sous `src/`. Le catalogue retient l
 | [`macros.nim`](../src/nimagent/tools/macros.nim) | Façade | 0.5.1 | Outil | Macros d'outils Nim, notamment agentTool ; transforme signatures en schémas et fonctions d'appel typés. |
 | [`metatools.nim`](../src/nimagent/tools/metatools.nim) | Opt-in | 0.5.1 | Outil | Composition d'outils en étapes, arguments calculés, questions intermédiaires et reçus ; réutilise dispatch et quotas. |
 | [`permissions.nim`](../src/nimagent/tools/permissions.nim) | Façade | 0.5.1 | Déterministe | Métadonnées et familles de permissions d'outils ; sécurité, lecture/écriture et réseau explicites. |
-| [`registry.nim`](../src/nimagent/tools/registry.nim) | Façade | 0.5.1 | Outil | Registre, schémas et inscriptions d'outils, llmTool ; définit la surface effectivement exposée au modèle. |
-| [`shell.nim`](../src/nimagent/tools/shell.nim) | Opt-in | 0.5.1 | Outil | Shell et exécution sous politique hôte, délais et sorties bornées ; ne doit pas équivaloir à un accès shell global. |
+| [`registry.nim`](../src/nimagent/tools/registry.nim) | Façade | main modifié | Outil | Registre, schémas et inscriptions d'outils, llmTool ; définit la surface effectivement exposée au modèle. |
+| [`shell.nim`](../src/nimagent/tools/shell.nim) | Opt-in | main modifié | Outil | Shell et exécution sous politique hôte, délais et sorties bornées ; ne doit pas équivaloir à un accès shell global. |
 | [`web_search.nim`](../src/nimagent/tools/web_search.nim) | Opt-in | main nouveau | Outil / Contexte | Recherche via backend hôte/SearXNG et acquisition bornée de sources ; résultats de découverte distincts des snapshots citables. |
-| [`work_tools.nim`](../src/nimagent/tools/work_tools.nim) | Opt-in | 0.5.1 | Outil | Read/search/edit/command sous mandat Git, WorkEditor et révisions ; Exact/Patch/Hashline, artefacts et commandes approuvées. |
+| [`work_tools.nim`](../src/nimagent/tools/work_tools.nim) | Opt-in | main modifié | Outil | Read/search/edit/command sous mandat Git, WorkEditor et révisions ; Exact/Patch/Hashline, artefacts et commandes approuvées. |
 
 ### `src/nimagent/tools/builtin` (6)
 
 | Module | Accès | Édition | Rôle LLM | Fonction et spécificités |
 |---|---|---|---|---|
-| [`calculator.nim`](../src/nimagent/tools/builtin/calculator.nim) | Profil | 0.5.1 | Outil | Calcul déterministe proposé comme outil ; évite de confier l'arithmétique prise en charge au modèle. |
+| [`calculator.nim`](../src/nimagent/tools/builtin/calculator.nim) | Profil | main modifié | Outil | Calcul déterministe proposé comme outil ; évite de confier l'arithmétique prise en charge au modèle. |
 | [`computer_control.nim`](../src/nimagent/tools/builtin/computer_control.nim) | Profil | 0.5.1 | Outil | Automatisation locale X11 via xdotool, scrot et Tesseract ; argv direct, runner injectable et dépendances hôte explicites. |
 | [`echo_tool.nim`](../src/nimagent/tools/builtin/echo_tool.nim) | Profil | 0.5.1 | Outil | Écho déterministe pour démonstrations et contrôle des appels ; utile aux tests du protocole. |
-| [`time.nim`](../src/nimagent/tools/builtin/time.nim) | Profil | 0.5.1 | Outil | Date et heure locales comme outils ; observations du runtime plutôt que suppositions du modèle. |
+| [`time.nim`](../src/nimagent/tools/builtin/time.nim) | Profil | main modifié | Outil | Date et heure locales comme outils ; observations du runtime plutôt que suppositions du modèle. |
 | [`web.nim`](../src/nimagent/tools/builtin/web.nim) | Profil | 0.5.1 | Outil | Lecture HTTP bornée avec contrôles d'URL et transport sécurisé ; acquisition de contenu, pas moteur de recherche par mot-clé. |
-| [`workspace_tools.nim`](../src/nimagent/tools/builtin/workspace_tools.nim) | Profil | 0.5.1 | Outil | Liste, lecture, écriture et recherche du workspace de base ; configuration et validations existantes. |
+| [`workspace_tools.nim`](../src/nimagent/tools/builtin/workspace_tools.nim) | Profil | main modifié | Outil | Liste, lecture, écriture et recherche du workspace de base ; configuration et validations existantes. |
 
 ### `src/nimagent/utils` (2)
 
@@ -321,16 +321,16 @@ L'arborescence Git contient 202 fichiers Nim sous `src/`. Le catalogue retient l
 | Module | Accès | Édition | Rôle LLM | Fonction et spécificités |
 |---|---|---|---|---|
 | [`access.nim`](../src/nimagent/workspace/access.nim) | Opt-in | 0.5.1 | Déterministe | Contrôle des chemins lisibles/modifiables et inventaire autorisé selon mandat ; garde commune des outils. |
-| [`candidate.nim`](../src/nimagent/workspace/candidate.nim) | Opt-in | 0.5.1 | Déterministe | Prépare, vérifie et publie des arbres candidats ; sépare travail proposé et résultat accepté par oracle. |
+| [`candidate.nim`](../src/nimagent/workspace/candidate.nim) | Opt-in | main modifié | Déterministe | Prépare, vérifie et publie des arbres candidats ; sépare travail proposé et résultat accepté par oracle. |
 | [`confinement.nim`](../src/nimagent/workspace/confinement.nim) | Opt-in | 0.5.1 | Déterministe | Backend Docker Linux pour argv approuvé et images immuables locales ; confinement explicite, aucun pull automatique. |
-| [`fingerprint.nim`](../src/nimagent/workspace/fingerprint.nim) | Opt-in | 0.5.1 | Déterministe | Empreintes et vérification de révision/worktree, opérations Git bornées ; soutient le contrôle de dérive. |
-| [`localgit.nim`](../src/nimagent/workspace/localgit.nim) | Opt-in | 0.5.1 | Outil | Outils Git locaux avec working tree et politique fournis par l'hôte ; pas d'options Git arbitraires du modèle. |
+| [`fingerprint.nim`](../src/nimagent/workspace/fingerprint.nim) | Opt-in | main modifié | Déterministe | Empreintes et vérification de révision/worktree, opérations Git bornées ; soutient le contrôle de dérive. |
+| [`localgit.nim`](../src/nimagent/workspace/localgit.nim) | Opt-in | main modifié | Outil | Outils Git locaux avec working tree et politique fournis par l'hôte ; pas d'options Git arbitraires du modèle. |
 | [`native_edit.nim`](../src/nimagent/workspace/native_edit.nim) | Opt-in | 0.5.1 | Déterministe | Application native d'éditions avec vérification de l'état initial et résultat typé ; primitive d'écriture partagée par les outils. |
 | [`patch_guard.nim`](../src/nimagent/workspace/patch_guard.nim) | Opt-in | 0.5.1 | Déterministe | Contrôle des patches et périmètres modifiables ; inspecte les changements avant leur application. |
-| [`project_files.nim`](../src/nimagent/workspace/project_files.nim) | Opt-in | 0.5.1 | Déterministe | Primitives gouvernées des fichiers projet, lecture et opérations bornées ; protection des chemins et des liens. |
+| [`project_files.nim`](../src/nimagent/workspace/project_files.nim) | Opt-in | main modifié | Déterministe | Primitives gouvernées des fichiers projet, lecture et opérations bornées ; protection des chemins et des liens. |
 | [`project_policy.nim`](../src/nimagent/workspace/project_policy.nim) | Opt-in | 0.5.1 | Déterministe | Politique des classes de fichiers Git et des droits de lecture/écriture ; exclusions, ignorés et chemins cachés explicites. |
 | [`runner.nim`](../src/nimagent/workspace/runner.nim) | Opt-in | 0.5.1 | Déterministe | Exécution de commandes approuvées, argv, cwd, délais et sorties bornées ; résultats mesurables, sans demande au LLM. |
-| [`scopes.nim`](../src/nimagent/workspace/scopes.nim) | Opt-in | 0.5.1 | Outil / Déterministe | Scopes de workspace à racines explicites, extension approuvée et outils d'accès ; vérifie les droits à chaque opération. |
+| [`scopes.nim`](../src/nimagent/workspace/scopes.nim) | Opt-in | main modifié | Outil / Déterministe | Scopes de workspace à racines explicites, extension approuvée et outils d'accès ; vérifie les droits à chaque opération. |
 | [`session_binding.nim`](../src/nimagent/workspace/session_binding.nim) | Opt-in | 0.5.1 | Déterministe | Lie durablement une session à l'identité d'un worktree Git ; refus de restaurer sur un autre périmètre. |
 | [`session_forks.nim`](../src/nimagent/workspace/session_forks.nim) | Opt-in | 0.5.1 | Déterministe | Fork d'une conversation achevée vers un ref Git explicite ; contrôle hôte et journal parent conservé. |
 | [`types.nim`](../src/nimagent/workspace/types.nim) | Opt-in | 0.5.1 | Déterministe | Contrats de mandat, commandes approuvées et types de workspace ; configure le périmètre d'action. |
@@ -359,3 +359,25 @@ Ces combinaisons sont des repères de composition, pas des configurations compl�
 ### Composition facultative du confinement
 
 Importer explicitement `nimagent/tools/confinement` pour sélectionner un `ConfinementPlan` à la construction ou attacher `workShell` à un agent existant via `attachConfinedShell`. Linux Landlock/seccomp, Bubblewrap ou lanceur Nim natif (overlay/candidat), Windows AppContainer/LPAC (profil ou lease privée). Pas de sélection implicite ni de repli ; conserver les options et contrats natifs, dont journal/cgroup et témoin Windows. `cfNone` n'ajoute aucun outil. [Contrat et exemples](confinement.md).
+
+## Ajouts de confinement sur main
+
+Les modules suivants complètent le catalogue descriptif précédent ; consulter aussi l'inventaire exact.
+
+| Module | Rôle |
+|---|---|
+| [tools/confinement](../src/nimagent/tools/confinement.nim) | Plan de composition explicite, sans fallback |
+| [tools/disposable_shell](../src/nimagent/tools/disposable_shell.nim) | Exécution Linux par namespace, overlay/candidat |
+| [tools/windows_shell](../src/nimagent/tools/windows_shell.nim) | Exécuteur Windows AppContainer/LPAC |
+| [workspace/kernel_lock](../src/nimagent/workspace/kernel_lock.nim) | Landlock et seccomp |
+| [workspace/native_namespace](../src/nimagent/workspace/native_namespace.nim) | Lanceur Nim natif Linux |
+| [workspace/namespace_lock](../src/nimagent/workspace/namespace_lock.nim) | Second étage de verrouillage namespace |
+| [workspace/cgroup_limits](../src/nimagent/workspace/cgroup_limits.nim) | Limites et cycle de vie cgroup v2 |
+| [workspace/windows_process](../src/nimagent/workspace/windows_process.nim) | Runner Win32 et Job Object |
+| [workspace/windows_workspace](../src/nimagent/workspace/windows_workspace.nim) | Lease privée, export, reprise et nettoyage |
+| [workspace/windows_lease_journal](../src/nimagent/workspace/windows_lease_journal.nim) | Reçus et transitions durables |
+| [workspace/windows_job_guardian](../src/nimagent/workspace/windows_job_guardian.nim) | Témoin natif facultatif de terminaison |
+| [workspace/windows_bundle](../src/nimagent/workspace/windows_bundle.nim) | Transfert canonique borné de fichiers |
+| [workspace/windows_snapshot](../src/nimagent/workspace/windows_snapshot.nim) | Lecture Win32 sans suivi des points de réanalyse |
+| [workspace/windows_worktree_lock](../src/nimagent/workspace/windows_worktree_lock.nim) | Verrou exclusif noyau Windows |
+| [workspace/subprocess_result](../src/nimagent/workspace/subprocess_result.nim) | Résultat de processus commun |
