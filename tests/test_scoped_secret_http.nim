@@ -46,7 +46,7 @@ suite "Scoped secret HTTP integration":
         writer:proc(encoded:string):bool =
           writeFile(embPath,encoded)
           true)])
-    config.control = some(ControlPolicy(modes:{cmInteractive},modules:@[module]))
+    config.control = some(ControlPolicy(modes:{cmInteractive},modules: @[module]))
     let broker = newSecretBroker()
     var resolutions = 0
     let chatSource = cipher.envelopeSource(chatRef,chatScope,keys,proc():string =
@@ -98,7 +98,7 @@ suite "Scoped secret HTTP integration":
     setProviderExchangeCapture(proc(id,req,resp:string,code:int,outcome:ExchangeCaptureOutcome) =
       inc captures)
     defer: clearProviderExchangeCapture()
-    # Agent stamps the session, even when caller-provided options contain a different identity.
+    # Agent stamps the session from its own session state.
     let first = a.runSync("fixture question")
     check first.status == rsCompleted
     check first.text == "qualified"
