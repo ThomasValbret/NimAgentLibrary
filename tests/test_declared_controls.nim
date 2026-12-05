@@ -2,6 +2,7 @@ import std/[options, strutils, unittest]
 import nimagent
 import nimagent/controls/declarations
 import nimagent/cli/agentcli
+import nimagent/cli/tui_view
 
 type Detail = enum brief, full
 
@@ -108,3 +109,26 @@ suite "Practice admission and preparation":
     check a.lastContextManifest.get.preparations{"practices", "status"}.getStr == "reused"
     check not first.includedFragments.anyIt(it.sourceUri == "practice/publication")
     check first.stablePrefixSha256 == admitted.stablePrefixSha256
+
+
+suite "terminal presentation uses the declared control surface":
+  test "longest exact module name wins, prefixes do not dispatch":
+    let parent=ControlDeclaration(id:"git",description:"group")
+    let status=ControlDeclaration(id:"git-status",interactiveName:"git status",description:"inspect")
+    let detail=ControlDeclaration(id:"detail",parameter:"int",description:"detail",choices: @["1","2"])
+    let items= @[parent,status,detail]
+    check matchOperatorControl(items,"git status")==1
+    check matchOperatorControl(items,"git-status")==1
+    check matchOperatorControl(items,"git status extra")==1
+    check matchOperatorControl(items,"git-stat")== -1
+    check matchOperatorControl(items,"detailish")== -1
+    check operatorArgument(status,"git status extra")=="extra"
+    check paletteMatches(items,"git ").len==1
+    check paletteMatches(items,"detail")== @["/detail 1|2  detail"]
+    check paletteMatches(items,"secret").len==0
+  test "palette reflects only selected control channel and installed modules":
+    let item=declareQuery("identity","identity",{cmInteractive},proc(a:Agent):string=a.name)
+    let cfg=AgentConfig(control:some(ControlPolicy(modes:{cmInteractive},commands: @[item])))
+    let a=newAgent("ui",offline=true,config=cfg)
+    check paletteMatches(a.controlSurface(cmInteractive),"")== @["/identity  identity"]
+    check a.controlSurface(cmArguments).len==0

@@ -14,7 +14,8 @@ import ../messages
 when NimAgentPlatformPosix: import ./interrupt
 import ../runtime/errors
 import std/rdstdin
-import ./[tool_preview, inbox]
+import ./[tool_preview, inbox, tui_view]
+export TuiOptions
 import ../controls/[declarations, session_controls]
 import ../core/config
 import ../core/runtime
@@ -442,7 +443,8 @@ proc goalCommand*(agent: Agent, args: seq[string],
 
 type SessionSelector = proc(id: string) {.closure.}
 
-proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: SessionSelector = nil) {.async.} =
+proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: SessionSelector = nil,
+    tui=TuiOptions()) {.async.} =
   agent.requireControl(cmInteractive)
   if not stdin.isatty():
     raise newException(IOError, "Interactive CLI requires a terminal; use --prompt for one-shot execution")
@@ -482,6 +484,14 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
     remainder = text[length..<text.len]
     echo ""
     if remainder.len > 0: echo "[", remainder.len, " more bytes; /more]"
+  proc canInterrupt():bool =
+    when NimAgentPlatformPosix:
+      agent.allowsTerminalInterrupt() or (not agent.hasControlPolicy() and automatic)
+    else: false
+  if tui.enabled:
+    tui.tuiHeader(agent)
+    echo "/  command palette | /clear  display only"
+    if canInterrupt(): echo "/interrupt TEXT during a run: request stop and prioritize an operator update"
   echo agent.interactiveHelp(selectSession != nil)
   while true:
     proc readInput(prompt:string, input:var string):bool =
@@ -491,11 +501,20 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       stdout.flushFile()
       stdin.readLine(input)
     var input: string
-    let queued = inbox.hasMessage()
-    if queued:
+    let interventionReady=inbox.hasIntervention() and agent.journal.indeterminateActions().len==0 and
+      not agent.runCancellation.cancellationRequested()
+    let queued = interventionReady or (inbox.hasMessage() and not inbox.hasIntervention())
+    if interventionReady:
+      input="Operator intervention (the previous run has returned):\n" & inbox.takeIntervention() &
+        "\nAddress this update, then continue the preceding task only as consistent with it and current authority. Never replay an unconfirmed action."
+      echo "[starting operator intervention]"
+    elif queued:
       input = inbox.takeMessage()
       echo "[starting queued turn]"
-    elif not readInput("\nUser: ",input): break
+    else:
+      if inbox.hasIntervention(): echo "[operator intervention held: reconcile indeterminate actions or host cancellation before continuation]"
+      if tui.enabled: tui.tuiHeader(agent)
+      if not readInput("\n" & tui.tuiPrompt(),input): break
     while not queued and input.endsWith("\\"):
       var continuation:string
       if not readInput("... ",continuation): return
@@ -505,7 +524,21 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       echo "Disconnected."
       break
     if line == "/queue":
-      echo "[queued: 0]"
+      echo "[queued: ", (if inbox.hasMessage(): "yes" else: "0"),
+        "; intervention: ", inbox.hasIntervention(), "]"
+      continue
+    if tui.enabled and line=="/clear":
+      tui.tuiClear()
+      continue
+    if tui.enabled and (line=="/" or line=="/commands" or line.startsWith("/commands ")):
+      let prefix=if line.startsWith("/commands "): line[10..^1].strip else: ""
+      if prefix.len==0: display(agent.interactiveHelp(selectSession!=nil))
+      else:
+        let matches=paletteMatches(agent.terminalSurface(cmInteractive),prefix)
+        display(if matches.len>0: matches.join("\n") else: "No installed control matches")
+      continue
+    if tui.enabled and (line==InterruptCommand or line.startsWith(InterruptCommand & " ")):
+      echo "No active interruptible run."
       continue
     if line in ["/help", "/model", "/models"]:
       if line != "/help" and not agent.canConfigure(cfgModel) and not agent.canConfigure(cfgProvider):
@@ -575,39 +608,38 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
         except ValueError as e: echo "Configuration refused: " & e.msg
       else:
         try:
-          var matched = false
           let input = line[1..^1]
-          for item in agent.terminalSurface(cmInteractive):
-            let oldGitName = item.interactiveName.startsWith("git ") and (input == item.id or input.startsWith(item.id & " "))
-            let name = if oldGitName: item.id
-                       elif item.interactiveName.len > 0: item.interactiveName else: item.id
-            if input == name or input.startsWith(name & " "):
-              var value = input[name.len..<input.len].strip
-              if item.promptForValue.len > 0:
-                if value.len > 0: raise newException(ValueError,"Enter the value at the prompt")
-                stdout.write(item.promptForValue)
-                stdout.flushFile()
-                if not stdin.readLine(value): raise newException(ValueError,"No value supplied")
-              let id = item.id
-              display(await inbox.withInbox(agent, proc(): Future[string] =
-                agent.terminalCommand(id,value,cmInteractive,automatic)))
-              matched = true
-              break
-          if not matched:
-            var group: seq[string]
-            for item in agent.terminalSurface(cmInteractive):
-              if item.interactiveName.startsWith(input & " "): group.add("/" & item.interactiveName & "  " & item.description)
+          let controls=agent.terminalSurface(cmInteractive)
+          let index=matchOperatorControl(controls,input)
+          if index>=0:
+            let item=controls[index]
+            var value=operatorArgument(item,input)
+            if item.promptForValue.len > 0:
+              if value.len > 0: raise newException(ValueError,"Enter the value at the prompt")
+              writeCommandOutput(stdout,item.promptForValue)
+              if not stdin.readLine(value): raise newException(ValueError,"No value supplied")
+            let id=item.id
+            display(await inbox.withInbox(agent, proc(): Future[string] =
+              agent.terminalCommand(id,value,cmInteractive,automatic)))
+          else:
+            let group=paletteMatches(controls,input & " ")
             if group.len == 0: raise newException(ValueError,"Unknown command. Use /help.")
             display(group.join("\n"))
         except CatchableError as err: echo "Configuration refused: " & err.msg
       continue
     if line.len == 0: continue
-    let reply = await inbox.withInbox(agent, proc(): Future[RunResult] = agent.cliRun(input, stream, automatic))
-    display("\n" & agent.name & ": " & reply.text)
-    echo "Status: " & $reply.status & " " & reply.code
-    if reply.message.len > 0 and reply.message != reply.text: echo reply.message
-    for action in agent.toolActions(reply):
-      echo "Tool " & action.toolName & ": " & $action.state & " [" & action.actionId & "]"
+    try:
+      let reply = await inbox.withInbox(agent, proc(): Future[RunResult] = agent.cliRun(input, stream, automatic),
+        allowIntervention=tui.enabled and canInterrupt())
+      display("\n" & agent.name & ": " & reply.text)
+      echo "Status: " & $reply.status & " " & reply.code
+      if reply.message.len > 0 and reply.message != reply.text:
+        writeCommandOutput(stdout,reply.message)
+        echo ""
+      for action in agent.toolActions(reply):
+        echo "Tool " & action.toolName & ": " & $action.state & " [" & action.actionId & "]"
+    except RunCancelledError:
+      echo "[run cancelled; cancellation request has returned]"
 
 proc setCliConsoleTracing(agent: Agent, enabled: bool) =
   ## Only the built-in console competes with machine-readable stdout. Syncing all
@@ -618,7 +650,7 @@ proc setCliConsoleTracing(agent: Agent, enabled: bool) =
       if sink of ConsoleJournalSink: ConsoleJournalSink(sink).enabled = enabled
 
 proc executeCli(agent: Agent, args: seq[string], respectLocks: bool,
-                typedOutput: bool, selectSession: SessionSelector = nil): Future[RunResult] {.async.} =
+                typedOutput: bool, selectSession: SessionSelector = nil,tui=TuiOptions()): Future[RunResult] {.async.} =
   let opts = parseCliOptions(args, declarations=agent.terminalSurface(cmArguments))
   if opts.showHelp:
     echo cliHelpText(agent)
@@ -655,7 +687,7 @@ proc executeCli(agent: Agent, args: seq[string], respectLocks: bool,
   if opts.autoRun and agent.hasControlPolicy and agent.executionMode.workOrganization != emReAct and not agent.canConfigure(cfgExecution):
     raise newException(ValueError, "Execution mode is fixed by the host")
   if interactive:
-    await agent.chatLoop(opts.stream, opts.autoRun, selectSession)
+    await agent.chatLoop(opts.stream, opts.autoRun, selectSession,tui)
     return completedRun("", runId = "")
 
   let attachConfirmation = agent.confirmationHandler == nil and not agent.hasControlPolicy()
@@ -745,7 +777,7 @@ type CliSessionHost* = object
 
 proc runCliMain*(name: string, provider: LLMProvider, config: AgentConfig,
                  host: CliSessionHost, args = commandLineParams(),
-                 interactiveDefaults: seq[string] = @[]): Future[int] {.async.} =
+                 interactiveDefaults: seq[string] = @[],tui=TuiOptions()): Future[int] {.async.} =
   ## Durable entry point. Help uses only the constructor's control declaration.
   try:
     if config.control.isNone: raise newException(ValueError,"Declare control modes for the durable CLI")
@@ -827,7 +859,7 @@ proc runCliMain*(name: string, provider: LLMProvider, config: AgentConfig,
         next.close()
         raise
     while true:
-      let reply = await executeCli(current, rest, true, typedOutput=true, selectSession=(if host.allowResumeInTerminal: selectSession else: nil))
+      let reply = await executeCli(current, rest, true, typedOutput=true, selectSession=(if host.allowResumeInTerminal: selectSession else: nil),tui=tui)
       if selected == nil: return cliExitCode(reply.status)
       if current.storage == storage: initialOpen = false
       current.storage.close()

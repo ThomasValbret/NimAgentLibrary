@@ -114,3 +114,8 @@ The contract accepts `string`, `int`, `bool`, enumerations, and `JsonNode`. A de
 To add an effect, use the tool dispatch or the SDK primitive that holds its lock. A callback supplied by the host retains responsibility for its own asynchronous effects. Declaring a control creates neither a distributed transaction nor system authority.
 
 Local commands, the extensible perimeter, and context measures are detailed in the [local modules contract](local_agent_modules.md).
+
+
+## Interactive terminal
+
+Explicit import `nimagent/cli/tui` provides `runTui`, with the same declarations, host policy and durable session host. See [TUI guide](guides/tui.md). The inline terminal supports a module-driven palette and prioritized cooperative interruption; this is not a separate runtime.

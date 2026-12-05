@@ -333,10 +333,73 @@ esac
     print("PASS sudo dialogue double: authenticated, rejected, passwordless refused, no password echoed")
 
 
+
+def exercise_tui(binary, base):
+    root = base / "tui-project"
+    root.mkdir()
+    (root / "note.md").write_text("fixture note")
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=root, check=True)
+    subprocess.run(["git", "add", "note.md"], cwd=root, check=True)
+    subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@invalid",
+                    "commit", "-qm", "start"], cwd=root, check=True)
+    entered, release = threading.Event(), threading.Event()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Conversation)
+    server.posts, server.errors = [], []
+
+    def reply(body):
+        server.posts.append(body)
+        content = last_conversation_message(body["messages"])["content"]
+        if content == "hold for operator":
+            entered.set()
+            release.wait(10)
+            return "obsolete provisional answer", None
+        if "OPERATOR-WITNESS" in content:
+            return "updated instruction acknowledged", None
+        if content == "ordinary queued turn":
+            return "ordinary completed", None
+        raise AssertionError(content)
+
+    server.next_reply = reply
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    env = dict(os.environ, TERM="dumb", FIXTURE_TUI="1",
+               FIXTURE_URL=f"http://127.0.0.1:{server.server_port}/v1",
+               FIXTURE_SESSIONS=str(base / "tui-sessions"))
+    terminal = None
+    try:
+        terminal = Console(binary, root, env, [])
+        assert "/add-dir" in terminal.command("/")
+        assert "/git status" in terminal.command("/commands git")
+        assert "No installed control matches" in terminal.command("/commands absent")
+        assert "session unchanged" in terminal.command("/clear")
+        terminal.write("hold for operator")
+        assert entered.wait(6)
+        terminal.write("ordinary queued turn")
+        terminal.until("next user turn]")
+        terminal.write("/interrupt OPERATOR-WITNESS")
+        terminal.until("awaiting actual stop]")
+        assert len(server.posts) == 1
+        release.set()
+        output = terminal.until("User: ")
+        assert "updated instruction acknowledged" in output, output
+        assert "ordinary completed" in output, output
+        assert len(server.posts) == 3, server.posts
+        assert "OPERATOR-WITNESS" in last_conversation_message(server.posts[1]["messages"])["content"]
+        assert last_conversation_message(server.posts[2]["messages"])["content"] == "ordinary queued turn"
+        assert not server.errors, server.errors
+        print("PASS TUI installed palette, presentation-only clear, prioritized intervention after drain")
+    finally:
+        release.set()
+        if terminal is not None:
+            terminal.close()
+        server.shutdown()
+        server.server_close()
+
+
 if __name__ == "__main__":
     check_context_projection_fixture()
     with tempfile.TemporaryDirectory() as directory:
         exercise(Path(sys.argv[1]).resolve(), Path(directory))
         exercise_modules(Path(sys.argv[1]).resolve(), Path(directory))
+        exercise_tui(Path(sys.argv[1]).resolve(), Path(directory))
         if len(sys.argv) == 3:
             check_authentication(Path(sys.argv[2]).resolve(), Path(directory))

@@ -1,7 +1,7 @@
 ## A consumer's agent.nim. The name of the resulting executable comes from this file.
 import std/[options, os]
 import nimagent
-import nimagent/cli/[interactive, agentcli]
+import nimagent/cli/[interactive, agentcli, tui]
 import nimagent/controls/[declarations, shell_controls, session_controls]
 import nimagent/discovery
 import nimagent/discovery/commands
@@ -20,7 +20,7 @@ config.workspaceRoot = root
 config.enableTracing = false
 config.maxContextTokens = 16384
 config.maxProviderPosts = 16
-config.control = some(ControlPolicy(modes:channels, allowGoals:true,
+config.control = some(ControlPolicy(modes:channels, allowGoals:true, terminalInterrupt:true,
   features:{cfgSecurity,cfgExecution},
   modules: @[
     sessionModule(durable=true),
@@ -39,4 +39,7 @@ let host = CliSessionHost(directory:getEnv("FIXTURE_SESSIONS"), excludedWorkspac
     result = newAgent("agent", provider, session=session, config=config,
       confirmationHandler=defaultCliConfirmation)
     if fresh: session.rememberProjectWorkspace(root))
-quit(waitFor runCliMain("agent",provider,config,host))
+if getEnv("FIXTURE_TUI")=="1":
+  quit(waitFor runTui("agent",provider,config,host,color=false))
+else:
+  quit(waitFor runCliMain("agent",provider,config,host))
