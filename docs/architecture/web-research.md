@@ -31,7 +31,7 @@ cfg.control = some(ControlPolicy(modes: {cmInteractive, cmEmbedded},
 ```
 
 - /research QUESTION: candidate discovery only; snippets are not evidence.
-- /research-deep QUESTION: bounded evidence dossier, successive queries and
+- /research-collect QUESTION: bounded evidence dossier, successive queries and
   acquisitions, exact citation verification and checkpoints.
 - /research-status: inspect the dossier and recheck citation freshness.
 - /research-resume: resume a cancelled/running checkpoint within its original
@@ -60,6 +60,7 @@ dossier as untrusted data and proposes additional queries. The module bounds
 and deduplicates all proposals; no proposal grants authority.
 
 The dossier is an acquisition/verification result, NOT a semantic conclusion.
+The name /research-deep is deliberately reserved: do not expose it for a collector.
 It explicitly reports semanticConclusion=not_assessed and acquisition_only
 coverage. It does not infer that a claim is true, decide which contradictory
 source is authoritative, or call a model to write a synthesis. A future
@@ -96,3 +97,25 @@ missing acquisitions, host confirmation denial, bounded bytes, follow-up
 queries, close/reopen persistence and stale citations. The ambiguous pending
 checkpoint case is simulated, not a process-kill test. No live internet or paid
 model calls in this test. Registered in Nimble and cross-platform CI.
+
+## Acceptance gate for the actual deep research capability
+
+Do not expose /research-deep merely because the collection loop can run more
+than one query. A semantic investigation must plan distinct facets, assess
+verified passages against each facet, record competing interpretations and
+missing evidence, then use those findings to select new queries or targeted
+passages. The user question and scope stay invariant; an explicit host budget
+bounds provider sends, tokens, queries, acquisitions and elapsed time. The
+analysis and synthesis must use the existing context admission and conclusion
+contracts, not treat snippets or model output as evidence. Stop with partial
+findings when coverage cannot be improved or budgets expire. Every material
+claim must link to admitted, exact, current evidence or be marked uncertain;
+contradictions must be presented rather than settled by source count. A
+missing source must not prevent investigation of alternatives when no write
+occurred. A genuinely uncertain write must stop further dispatch.
+
+Qualification must demonstrate a multi-facet task where the initial sources
+are insufficient, the next query is driven by an observed substantive gap
+(not a fixed suffix), decisive evidence is found outside the initial passage,
+and the final synthesis changes when a key source is replaced or withdrawn.
+Include a controlled real web qualification separately from offline fixtures.
