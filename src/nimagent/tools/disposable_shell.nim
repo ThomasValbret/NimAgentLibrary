@@ -146,9 +146,11 @@ proc newNamespaceExecutor(workspace: string, options: DisposableShellOptions,
       raise newException(ValueError, "Trusted namespace launcher executable unavailable")
     let launcher = expandFilename(requestedLauncher)
     let launcherInfo = getFileInfo(launcher)
-    if native and (isSubpathOf(launcher,root) or launcherInfo.linkCount != 1 or
-        launcherInfo.kind != pcFile or launcherInfo.isSpecial or fpUserExec notin launcherInfo.permissions):
-      raise newException(ValueError,"Native namespace launcher must be independent of workspace")
+    # The launcher is part of the trusted host boundary in BOTH profiles.
+    # In particular a candidate must never be able to replace its own bwrap.
+    if isSubpathOf(launcher,root) or launcherInfo.linkCount != 1 or
+        launcherInfo.kind != pcFile or launcherInfo.isSpecial or fpUserExec notin launcherInfo.permissions:
+      raise newException(ValueError,"Namespace launcher must be an independent regular executable")
     let launcherIdentity = launcherInfo.id
     var boundOptions = options
     var helperIdentity = ""
@@ -169,13 +171,19 @@ proc newNamespaceExecutor(workspace: string, options: DisposableShellOptions,
                 timeoutMs, outputBytes, maxProcesses: int): SubprocessRunResult =
       if not dirExists(root) or expandFilename(root) != root or
           getFileInfo(root).id != identity or not fileExists(launcher) or
-          getFileInfo(launcher).id != launcherIdentity:
+          expandFilename(launcher) != launcher or getFileInfo(launcher).id != launcherIdentity or
+          getFileInfo(launcher).linkCount != 1 or getFileInfo(launcher).kind != pcFile or
+          getFileInfo(launcher).isSpecial or fpUserExec notin getFileInfo(launcher).permissions:
         return SubprocessRunResult(exitCode: -1, launchFailed: true,
           launchError: "Disposable workspace or launcher identity changed")
       if helperIdentity.len > 0 and
           (not fileExists(boundOptions.kernelLockLauncher) or
            expandFilename(boundOptions.kernelLockLauncher) != boundOptions.kernelLockLauncher or
-           $getFileInfo(boundOptions.kernelLockLauncher).id != helperIdentity):
+           $getFileInfo(boundOptions.kernelLockLauncher).id != helperIdentity or
+           getFileInfo(boundOptions.kernelLockLauncher).linkCount != 1 or
+           getFileInfo(boundOptions.kernelLockLauncher).kind != pcFile or
+           getFileInfo(boundOptions.kernelLockLauncher).isSpecial or
+           fpUserExec notin getFileInfo(boundOptions.kernelLockLauncher).permissions):
         return SubprocessRunResult(exitCode: -1, launchFailed:true,
           launchError:"Namespace lock launcher identity changed")
       if timeoutMs <= 0 or outputBytes <= 0:
