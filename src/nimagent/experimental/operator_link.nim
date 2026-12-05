@@ -41,7 +41,8 @@ type
     intervention: string
     lastReceipt: JsonNode
     approval: ApprovalRequest
-    approvalFuture: Future[ApprovalDecision]
+    approvalPending, approvalDecided: bool
+    approvalDecision: ApprovalDecision
     work: Future[void]
 
 proc validText(s:string, allowEmpty=false):bool =
@@ -101,11 +102,12 @@ proc newOperatorLink*(a:Agent,grant:OperatorGrant,capacity=128):OperatorLink =
   l
 
 proc decidePending(l:OperatorLink,approved:bool) =
-  if l.approvalFuture!=nil and not l.approvalFuture.finished:
+  if l.approvalPending and not l.approvalDecided:
     let req=l.approval
-    l.approvalFuture.complete(ApprovalDecision(sessionId:req.sessionId,runId:req.runId,
+    l.approvalDecision=ApprovalDecision(sessionId:req.sessionId,runId:req.runId,
       actionId:req.actionId,decisionId:"remote-" & $l.epoch & "-" & $l.highRequest,
-      approved:approved))
+      approved:approved)
+    l.approvalDecided=true
 
 proc disconnect*(l:OperatorLink,epoch:int64) =
   if l==nil or not l.connected or epoch!=l.epoch: return
@@ -166,7 +168,8 @@ proc runWork(l:OperatorLink,id:int64,kind,text,control:string):Future[void] {.as
     a.runCancellation=priorToken
     a.approvalHandler=priorApproval
     a.confirmationHandler=priorConfirm
-    l.approvalFuture=nil
+    l.approvalPending=false
+    l.approvalDecided=false
     l.approval=ApprovalRequest()
   # Every remote-initiated run uses normal approval dispatch. By default
   # preserve local approval, but never start foreground sudo from this link.
@@ -184,15 +187,17 @@ proc runWork(l:OperatorLink,id:int64,kind,text,control:string):Future[void] {.as
       return denied
     if not l.grant.approvalGate(req): return denied
     l.approval=req
-    l.approvalFuture=newFuture[ApprovalDecision]("operator.approval")
+    l.approvalPending=true
+    l.approvalDecided=false
     l.emit("approval",id,%*{"run":req.runId,"action":req.actionId})
     let deadline=getMonoTime()+initDuration(milliseconds=(if l.grant.approvalTimeoutMs==0:30_000 else:l.grant.approvalTimeoutMs))
-    while not l.approvalFuture.finished:
+    while not l.approvalDecided:
       if not l.connected or l.token.cancellationRequested() or getMonoTime()>=deadline:
         l.decidePending(false)
-      if not l.approvalFuture.finished: await sleepAsync(20)
-    let decision=await l.approvalFuture
-    l.approvalFuture=nil
+      if not l.approvalDecided: await sleepAsync(20)
+    let decision=l.approvalDecision
+    l.approvalPending=false
+    l.approvalDecided=false
     l.approval=ApprovalRequest()
     return decision
   var data:JsonNode
@@ -272,12 +277,12 @@ proc submit*(l:OperatorLink,frame:string):JsonNode =
     of "intervene":
       let text=n{"text"}.getStr()
       if not l.grant.allowIntervention or not l.turnActive or l.intervention.len>0 or
-          l.token.cancellationRequested() or l.approvalFuture!=nil or not validText(text):
+          l.token.cancellationRequested() or l.approvalPending or not validText(text):
         return l.reply(id,"reject","intervention_refused")
       l.intervention=text
       l.token.requestCancellation()
     of "approval":
-      if l.grant.approvalGate==nil or l.approvalFuture==nil or l.approvalFuture.finished or
+      if l.grant.approvalGate==nil or not l.approvalPending or l.approvalDecided or
           l.token.cancellationRequested() or n{"run"}.getStr()!=l.approval.runId or
           n{"action"}.getStr()!=l.approval.actionId or n{"approved"}==nil or n["approved"].kind!=JBool:
         return l.reply(id,"reject","approval_mismatch")
