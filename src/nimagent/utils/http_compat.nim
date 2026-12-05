@@ -183,7 +183,8 @@ when defined(useChronos):
                       headers: seq[(string, string)] = @[],
                       timeoutMs: int = 60_000,
                       sendRegistry: ProviderSendRegistry = nil,
-                      sendId: string = "", cancellation: RunCancellation = nil): Future[HttpCompatResponse] {.async.} =
+                      sendId: string = "", cancellation: RunCancellation = nil,
+                      captureExchange = true, maxResponseBytes = 0): Future[HttpCompatResponse] {.async.} =
     ## Chronos path: reservation is enforced before POST. Fragment delivery is
     ## buffered after the full response (not incremental on the wire).
     ## `timeoutMs` is accepted for API parity with the standard backend but is
@@ -193,7 +194,9 @@ when defined(useChronos):
     cancellation.raiseIfCancelled()
     try:
       let resp = await client.post(url, body, headers, timeoutMs)
-      noteProviderExchange(attemptId, body, resp.body, resp.code, ecoSent)
+      if maxResponseBytes > 0 and resp.body.len > maxResponseBytes:
+        raiseNetworkError("SSE response exceeds configured limit")
+      if captureExchange: noteProviderExchange(attemptId, body, resp.body, resp.code, ecoSent)
       if resp.is2xx:
         var buf = ""
         for payload in extractSseDataPayloads(buf, resp.body & "\n"):
@@ -205,7 +208,7 @@ when defined(useChronos):
     except ProviderSendExhaustedError:
       raise
     except CatchableError as e:
-      noteProviderExchange(attemptId, body, "", 0, ecoUnknown)
+      if captureExchange: noteProviderExchange(attemptId, body, "", 0, ecoUnknown)
       raise e
 
 else:
@@ -293,7 +296,8 @@ else:
                       headers: seq[(string, string)] = @[],
                       timeoutMs: int = 60_000,
                       sendRegistry: ProviderSendRegistry = nil,
-                      sendId: string = "", cancellation: RunCancellation = nil): Future[HttpCompatResponse] {.async.} =
+                      sendId: string = "", cancellation: RunCancellation = nil,
+                      captureExchange = true, maxResponseBytes = 0): Future[HttpCompatResponse] {.async.} =
     ## Sends an HTTP POST and reads Server-Sent Events (`data: ...`) incrementally.
     ## `timeoutMs` is the total wall-clock budget for connect + body (including error
     ## bodies). Each read also uses the remaining budget as an inactivity ceiling.
@@ -333,7 +337,7 @@ else:
           transport.resetConnection()
           raiseNetworkError("SSE error body timed out after " & $timeoutMs & "ms: " & url)
         let errBody = await errFut
-        noteProviderExchange(attemptId, body, errBody, statusCode, ecoSent)
+        if captureExchange: noteProviderExchange(attemptId, body, errBody, statusCode, ecoSent)
         return HttpCompatResponse(code: statusCode, body: errBody, is2xx: false)
 
       var lineBuffer = ""
@@ -349,11 +353,14 @@ else:
         let (hasData, chunk) = await readFut
         if not hasData:
           break
+        if maxResponseBytes > 0 and chunk.len > maxResponseBytes - fullRawBody.len:
+          transport.resetConnection()
+          raiseNetworkError("SSE response exceeds configured limit")
         fullRawBody.add(chunk)
         let payloads = extractSseDataPayloads(lineBuffer, chunk)
         for payload in payloads:
           if payload == "[DONE]":
-            noteProviderExchange(attemptId, body, fullRawBody, statusCode, ecoSent)
+            if captureExchange: noteProviderExchange(attemptId, body, fullRawBody, statusCode, ecoSent)
             return HttpCompatResponse(code: statusCode, body: fullRawBody, is2xx: true)
           if onData != nil:
             await onData(payload)
@@ -364,12 +371,12 @@ else:
           if payload != "[DONE]" and onData != nil:
             await onData(payload)
 
-      noteProviderExchange(attemptId, body, fullRawBody, statusCode, ecoSent)
+      if captureExchange: noteProviderExchange(attemptId, body, fullRawBody, statusCode, ecoSent)
       return HttpCompatResponse(code: statusCode, body: fullRawBody, is2xx: true)
     except ProviderSendExhaustedError:
       raise
     except CatchableError as e:
-      noteProviderExchange(attemptId, body, "", 0, ecoUnknown)
+      if captureExchange: noteProviderExchange(attemptId, body, "", 0, ecoUnknown)
       raise e
 
 # =============================================================================
@@ -400,12 +407,14 @@ proc reserveObserved(registry: ProviderSendRegistry, id, receiptId: string, retr
 proc postSseStream*(client: HttpCompatClient, url, body: string, onData: SseDataHandler,
                     headers: seq[(string, string)] = @[], timeoutMs = 60_000,
                     sendRegistry: ProviderSendRegistry = nil, sendId = "",
-                    attemptObserver: AttemptObserver = nil, cancellation: RunCancellation = nil): Future[HttpCompatResponse] {.async.} =
+                    attemptObserver: AttemptObserver = nil, cancellation: RunCancellation = nil,
+                    captureExchange = true, maxResponseBytes = 0): Future[HttpCompatResponse] {.async.} =
   let receiptId = if attemptObserver == nil: "" else: newProviderSendId("receipt")
   cancellation.raiseIfCancelled()
   let id = reserveObserved(sendRegistry, sendId, receiptId, 0, attemptObserver)
   try:
-    result = await client.receiveSse(url, body, onData, headers, timeoutMs, sendRegistry, id, cancellation)
+    result = await client.receiveSse(url, body, onData, headers, timeoutMs, sendRegistry, id, cancellation,
+      captureExchange, maxResponseBytes)
   except CatchableError:
     if attemptObserver != nil: attemptObserver(receiptId, id, 0, apIndeterminate, 0)
     raise
