@@ -9,6 +9,8 @@ export SecretScope, SecretRef, SecretSource, SecretBroker
 
 type
   SecretHttpError* = object of CatchableError
+  ScopedAuthKind* = enum
+    sakBearer, sakAnthropic, sakGemini
   HeaderSlot = ref object
     active: bool
     value: string
@@ -17,6 +19,7 @@ type
     reference: SecretRef
     scope: SecretScope
     slot: HeaderSlot
+    authKind: ScopedAuthKind
 
 const MaxJsonBytes = 8*1024*1024
 
@@ -43,7 +46,7 @@ proc validDestination(url: string, allowLoopbackHttp: bool): bool =
 
 proc newScopedSecretHttp*(broker: SecretBroker, reference: SecretRef, scope: SecretScope,
     ttlSeconds, maxUses: int, source: SecretSource,
-    allowLoopbackHttp = false): ScopedSecretHttp =
+    allowLoopbackHttp = false, authKind = sakBearer): ScopedSecretHttp =
   ## The grant is registered only by trusted host assembly. Never from a tool.
   ## HTTPS by default; literal loopback HTTP requires explicit fixture/local opt-in.
   when NimAgentNoNetwork:
@@ -59,11 +62,15 @@ proc newScopedSecretHttp*(broker: SecretBroker, reference: SecretRef, scope: Sec
       slot.value = newString(value.len)
       for i in 0..<value.len: slot.value[i] = value[i]
       true)
-  ScopedSecretHttp(broker: broker, reference: reference, scope: scope, slot: slot)
+  ScopedSecretHttp(broker: broker, reference: reference, scope: scope, slot: slot, authKind: authKind)
 
 proc boundScope*(binding: ScopedSecretHttp): SecretScope =
   if binding == nil: fail("Missing scoped HTTP binding")
   binding.scope
+
+proc authenticationKind*(binding: ScopedSecretHttp): ScopedAuthKind =
+  if binding == nil: fail("Missing scoped HTTP binding")
+  binding.authKind
 
 proc sameBinding*(a,b: ScopedSecretHttp): bool = a == b
 
@@ -80,10 +87,8 @@ proc containsCredential(node: JsonNode, value: string): bool =
   else: discard
   false
 
-proc postScopedJson*(binding: ScopedSecretHttp, sessionId, provider, operation,
-    destination, body: string, timeoutMs = 60_000,
-    registry: ProviderSendRegistry = nil, observer: AttemptObserver = nil,
-    cancellation: RunCancellation = nil): Future[JsonNode] {.async.} =
+proc resolveCredential(binding: ScopedSecretHttp, sessionId, provider, operation,
+    destination, body: string, timeoutMs: int, cancellation: RunCancellation): string =
   ## Caller identity comes from trusted host request state. Scope and endpoint
   ## cannot be overridden by a model. One grant use per one possible HTTP POST.
   when NimAgentNoNetwork:
@@ -110,11 +115,28 @@ proc postScopedJson*(binding: ScopedSecretHttp, sessionId, provider, operation,
     if status != surUsed: fail("Secret HTTP authorization refused: " & $status)
     credential = newString(binding.slot.value.len)
     for i in 0..<credential.len: credential[i] = binding.slot.value[i]
-  defer: wipe(credential)
+  var accepted = false
+  defer:
+    if not accepted: wipe(credential)
   cancellation.raiseIfCancelled()
   if credential in body or containsCredential(request,credential):
     fail("Credential detected in request body")
-  var headers = @[("Content-Type","application/json"),("Authorization","Bearer " & credential)]
+  accepted = true
+  result = credential
+
+proc credentialHeaders(binding: ScopedSecretHttp, credential: string): seq[(string,string)] =
+  case binding.authKind
+  of sakBearer: @[("Content-Type","application/json"),("Authorization","Bearer " & credential)]
+  of sakAnthropic: @[("Content-Type","application/json"),("x-api-key",credential),("anthropic-version","2023-06-01")]
+  of sakGemini: @[("Content-Type","application/json"),("x-goog-api-key",credential)]
+
+proc postScopedJson*(binding: ScopedSecretHttp, sessionId, provider, operation,
+    destination, body: string, timeoutMs = 60_000,
+    registry: ProviderSendRegistry = nil, observer: AttemptObserver = nil,
+    cancellation: RunCancellation = nil): Future[JsonNode] {.async.} =
+  var credential = resolveCredential(binding,sessionId,provider,operation,destination,body,timeoutMs,cancellation)
+  defer: wipe(credential)
+  var headers = credentialHeaders(binding,credential)
   defer: wipe(headers[1][1])
   var response: HttpCompatResponse
   try:
@@ -141,3 +163,67 @@ proc postScopedJson*(binding: ScopedSecretHttp, sessionId, provider, operation,
   except CatchableError: fail("Scoped HTTP invalid JSON response")
   if containsCredential(result,credential):
     fail("Scoped HTTP response refused")
+
+type
+  ScopedStreamFilter* = proc(event: JsonNode): seq[string] {.closure.}
+    ## Trusted protocol adapter. Returns full reconstructed logical fields,
+    ## not just deltas. No externally visible effect during this callback.
+  ScopedStreamPublish* = proc(safeText: string): Future[void] {.closure.}
+
+proc postScopedSse*(binding: ScopedSecretHttp, sessionId, provider, operation,
+    destination, body: string, filter: ScopedStreamFilter,
+    publish: ScopedStreamPublish = nil, timeoutMs = 60_000,
+    registry: ProviderSendRegistry = nil, observer: AttemptObserver = nil,
+    cancellation: RunCancellation = nil): Future[void] {.async.} =
+  ## OpenAI-style SSE: filter must return cumulative text as first field.
+  ## Withhold the longest suffix that is a prefix of the credential.
+  ## The filter owns all other accumulated fields, none are published here.
+  if filter == nil: fail("Missing scoped stream filter")
+  var credential = resolveCredential(binding,sessionId,provider,operation,destination,body,timeoutMs,cancellation)
+  defer: wipe(credential)
+  var headers = credentialHeaders(binding,credential)
+  defer: wipe(headers[1][1])
+  var emitted = 0
+  var previousText = ""
+  proc onEvent(payload: string): Future[void] {.async.} =
+    cancellation.raiseIfCancelled()
+    if payload.len > MaxJsonBytes or credential in payload:
+      fail("Scoped SSE event refused")
+    let event = parseJson(payload)
+    if containsCredential(event,credential): fail("Scoped SSE event refused")
+    let fields = filter(event)
+    if fields.len == 0: fail("Scoped SSE filter contract refused")
+    for field in fields:
+      if field.len > MaxJsonBytes or credential in field:
+        fail("Scoped SSE reconstructed field refused")
+    let current = fields[0]
+    if not current.startsWith(previousText): fail("Scoped SSE nonmonotone text")
+    previousText = current
+    var safeEnd = current.len
+    for n in countdown(min(credential.len-1,current.len),1):
+      if current.endsWith(credential[0..<n]):
+        safeEnd -= n
+        break
+    if safeEnd > emitted:
+      if publish != nil: await publish(current[emitted..<safeEnd])
+      emitted = safeEnd
+  var response: HttpCompatResponse
+  try:
+    let client = newHttpCompatClient(followRedirects=false)
+    defer: client.close()
+    response = await client.postSseStream(destination,body,onEvent,
+      headers=headers,timeoutMs=timeoutMs,sendRegistry=registry,
+      sendId=newProviderSendId("scoped_sse"),attemptObserver=observer,
+      cancellation=cancellation,captureExchange=false,maxResponseBytes=MaxJsonBytes)
+  except ProviderSendExhaustedError: raise
+  except StorageError: raise newException(StorageError,"Scoped SSE storage failed")
+  except RunCancelledError: raise
+  except SecretHttpError: raise
+  except CatchableError: fail("Scoped SSE transport or protocol failed")
+  cancellation.raiseIfCancelled()
+  if not response.is2xx: fail("Scoped SSE request refused: HTTP " & $response.code)
+  # Do not publish a retained credential-prefix tail on EOF. Protocol adapter
+  # must decide completion and the caller receives only an admitted final turn.
+  # A harmless partial prefix is released only after the stream was accepted.
+  if emitted < previousText.len and publish != nil:
+    await publish(previousText[emitted..^1])
