@@ -19,6 +19,15 @@ NimAgent is a library, not a hosted agent service. Start with one model and an o
 
 **Release vs development:** the tagged release is **0.5.1** ([immutable reference](https://github.com/ThomasValbret/NimAgentLibrary/commit/6d840e9838d1bd319f025e2a3ec00f06f9390648)). This README and the linked documentation describe the development tree after that tag. Newer capabilities, particularly native Linux/Windows confinement and Windows candidate recovery, require the corresponding development revision; they are not retroactively included in the tag. See [changelog](CHANGELOG.md) and [capabilities](docs/sdk_capabilities.md). No public Nimble-index availability is assumed.
 
+## Testing post-release operator modules
+
+The current development tree contains optional TUI, scoped secrets, web
+research, independent trace/control and loopback browser modules not in
+the v0.5.1 tag. For the first interactive acceptance pass, follow
+[the integration test guide](docs/qa/operator_integration_pass1.md), using
+the exact development revision under test. The synthetic exerciser needs
+no model credentials. This does not change the release quickstart below.
+
 ## Quickstart
 
 Requires Nim 2.4.0 or newer (CI pins 2.4.0), Nimble, a C compiler and Git. For the local chat example, start [Ollama](https://ollama.com/) and install a model.

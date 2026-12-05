@@ -42,6 +42,7 @@ type
     lastReceipt: JsonNode
     approval: ApprovalRequest
     approvalPending, approvalDecided: bool
+    approvalDeadline: MonoTime
     approvalDecision: ApprovalDecision
     work: Future[void]
 
@@ -78,7 +79,7 @@ proc capabilities(l:OperatorLink):JsonNode =
         item.promptForValue.len==0 and not item.startupSetting:
       # No dynamic choices or handler execution on discovery.
       result["controls"].add(%*{"id":item.id,"parameter":item.parameter,
-        "inspection":item.isQuery()})
+        "inspection":item.isQuery(),"description":item.description,"choices":item.choices})
 
 proc newOperatorLink*(a:Agent,grant:OperatorGrant,capacity=128):OperatorLink =
   if a==nil or not a.hasControlPolicy() or not a.allowsControl(cmRemote) or
@@ -132,6 +133,12 @@ proc close*(l:OperatorLink) =
   l.disconnect(l.epoch)
   l.closed=true
 
+proc pendingApproval(l:OperatorLink):JsonNode =
+  if l.approvalPending and not l.approvalDecided and
+      not l.token.cancellationRequested() and getMonoTime()<l.approvalDeadline:
+    return %*{"target":l.activeRequest,"run":l.approval.runId,"action":l.approval.actionId}
+  newJNull()
+
 proc poll*(l:OperatorLink,epoch,after:int64,limit=64):JsonNode =
   if l==nil or l.closed or not l.connected or epoch!=l.epoch or not l.sameSession() or
       after<0 or after>l.sequence or limit notin 1..128:
@@ -140,6 +147,7 @@ proc poll*(l:OperatorLink,epoch,after:int64,limit=64):JsonNode =
   result = %*{"version":OperatorProtocolVersion,"session":l.sessionId,"connection":epoch,
     "gap":after<oldest-1,"oldestSeq":oldest,"latestSeq":l.sequence,"events":[],
     "activeRequest":l.activeRequest,"interventionPending":l.intervention.len>0,
+    "pendingApproval":l.pendingApproval(),
     "lastReceipt":(if l.lastReceipt==nil:newJNull() else:copy(l.lastReceipt))}
   for ev in l.events:
     if ev["seq"].getBiggestInt()>after and result["events"].len<limit:
@@ -189,10 +197,10 @@ proc runWork(l:OperatorLink,id:int64,kind,text,control:string):Future[void] {.as
     l.approval=req
     l.approvalPending=true
     l.approvalDecided=false
+    l.approvalDeadline=getMonoTime()+initDuration(milliseconds=(if l.grant.approvalTimeoutMs==0:30_000 else:l.grant.approvalTimeoutMs))
     l.emit("approval",id,%*{"run":req.runId,"action":req.actionId})
-    let deadline=getMonoTime()+initDuration(milliseconds=(if l.grant.approvalTimeoutMs==0:30_000 else:l.grant.approvalTimeoutMs))
     while not l.approvalDecided:
-      if not l.connected or l.token.cancellationRequested() or getMonoTime()>=deadline:
+      if not l.connected or l.token.cancellationRequested() or getMonoTime()>=l.approvalDeadline:
         l.decidePending(false)
       if not l.approvalDecided: await sleepAsync(20)
     let decision=l.approvalDecision
@@ -283,7 +291,8 @@ proc submit*(l:OperatorLink,frame:string):JsonNode =
       l.token.requestCancellation()
     of "approval":
       if l.grant.approvalGate==nil or not l.approvalPending or l.approvalDecided or
-          l.token.cancellationRequested() or n{"run"}.getStr()!=l.approval.runId or
+          l.token.cancellationRequested() or getMonoTime()>=l.approvalDeadline or
+          n{"run"}.getStr()!=l.approval.runId or
           n{"action"}.getStr()!=l.approval.actionId or n{"approved"}==nil or n["approved"].kind!=JBool:
         return l.reply(id,"reject","approval_mismatch")
       l.decidePending(n["approved"].getBool())

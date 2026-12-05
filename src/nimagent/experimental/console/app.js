@@ -53,6 +53,12 @@ async function exclusive(fn){
   try{await fn();}catch(e){loseConnection(e);}
   finally{busy=false;buttons();schedule();}
 }
+function refreshArgument(){
+  const entry=hello?.capabilities?.controls?.find(c=>c.id===$("command").value);
+  $("argument").placeholder=entry?.parameter??"";
+  $("argument").disabled=!entry||entry.parameter.length===0;
+  $("commandHelp").textContent=entry?entry.description+(entry.choices?.length?" · Choices: "+entry.choices.join(", "):""):"";
+}
 function displayReceipt(receipt){
   if(receipt)$("receipt").textContent=JSON.stringify(receipt,null,2);
 }
@@ -69,7 +75,7 @@ async function chooseEndpoint(){
     const c=hello.capabilities;show("turnBox",!!(c.turn||c.cancel||c.intervention));
     $("command").replaceChildren();
     for(const entry of c.controls){const opt=document.createElement("option");opt.value=entry.id;opt.textContent=entry.id+" · "+entry.parameter;$("command").append(opt);}
-    show("commands",c.controls.length>0);
+    show("commands",c.controls.length>0);refreshArgument();
     $("traceSelect").replaceChildren();
     const none=document.createElement("option");none.value="";none.textContent="No trace feed";$("traceSelect").append(none);
     for(const entry of endpoints.filter(e=>e.kind==="trace")){const opt=document.createElement("option");opt.value=entry.id;opt.textContent=entry.label;$("traceSelect").append(opt);}
@@ -88,20 +94,22 @@ async function poll(){
       if(ev.kind==="text"){
         $("response").textContent=($("response").textContent+String(ev.data.text)).slice(-65536);
       }
-      if(ev.kind==="approval"&&ev.request===data.activeRequest){
-        pendingApproval={target:ev.request,run:ev.data.run,action:ev.data.action};
-        $("approvalInfo").textContent=JSON.stringify(pendingApproval,null,2);
-      }
     }
     if(selected.kind==="control"){
       active=data.activeRequest;pendingUpdate=data.interventionPending;
-      if(!active||pendingApproval?.target!==active)pendingApproval=null;
+      pendingApproval=data.pendingApproval??null;
+      $("approvalInfo").textContent=pendingApproval?JSON.stringify(pendingApproval,null,2):"";
       $("runState").textContent=active?"Active request "+active:"Idle";
       displayReceipt(data.lastReceipt);
       if(traceId){
-        const trace=await api("read",{after:traceAfter},traceId);
-        if(trace.gap)notice("Trace buffer gap; some records are no longer available.");
-        for(const ev of trace.records){appendRecord(ev,true);traceAfter=ev.sequence;}
+        try{
+          const trace=await api("read",{after:traceAfter},traceId);
+          if(trace.gap)notice("Trace buffer gap; some records are no longer available.");
+          for(const ev of trace.records){appendRecord(ev,true);traceAfter=ev.sequence;}
+        }catch(e){
+          traceId="";$("traceSelect").value="";show("download",false);
+          notice("Companion trace unavailable. Control remains connected; reselect the trace to retry.");
+        }
       }
     }
   });
@@ -114,7 +122,8 @@ async function command(kind,extra={}){
     // A transport failure never triggers replay. Reconnect for the next sequence.
     if(["request_sequence","stale_connection_or_session"].includes(ack.code))throw new Error("Reconcile connection");
     nextRequest++;notice(ack.kind+": "+ack.code);appendRecord({kind:"ack",...ack});
-    if(ack.kind==="ack"&&["turn","continue","control"].includes(kind)){active=frame.request;$("response").textContent="";}
+    if(ack.kind==="ack"&&["turn","continue","control"].includes(kind)){active=frame.request;$("response").textContent="";$("instruction").value="";}
+    if(ack.kind==="ack"&&kind==="intervene"){$("instruction").value="";}
     if(kind==="approval"&&ack.kind==="ack")pendingApproval=null;
   });
 }
@@ -142,7 +151,8 @@ $("intervene").addEventListener("click",()=>command("intervene",{target:active,t
 $("cancel").addEventListener("click",()=>command("cancel",{target:active}));
 $("continue").addEventListener("click",()=>command("continue"));
 $("discard").addEventListener("click",()=>command("discard-intervention"));
-$("invoke").addEventListener("click",()=>command("control",{control:$("command").value,text:$("argument").value}));
+$("command").addEventListener("change",()=>{$("argument").value="";refreshArgument();});
+$("invoke").addEventListener("click",()=>command("control",{control:$("command").value,text:$("argument").disabled?"":$("argument").value}));
 $("approve").addEventListener("click",()=>{if(pendingApproval)command("approval",{...pendingApproval,approved:true});});
 $("deny").addEventListener("click",()=>{if(pendingApproval)command("approval",{...pendingApproval,approved:false});});
 $("clear").addEventListener("click",()=>{$("eventList").replaceChildren();displayRecords=[];$("response").textContent="";});

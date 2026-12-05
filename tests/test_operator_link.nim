@@ -122,7 +122,7 @@ suite "Experimental operator link":
         return $reply.state)
     let a=newAgent("approval",offline=true,tools=[tool],config=AgentConfig(control:some(
       ControlPolicy(modes:{cmRemote},commands: @[cmd]))))
-    let l=newOperatorLink(a,OperatorGrant(controls: @["fixture-command"],
+    let l=newOperatorLink(a,OperatorGrant(controls: @["fixture-command"],approvalTimeoutMs:1000,
       approvalGate:proc(req:ApprovalRequest):bool =
         inc gated
         req.toolName=="fixtureRead" and req.arguments{"private"}.getStr()=="PRIVATE_APPROVAL_ARGUMENT"))
@@ -137,6 +137,7 @@ suite "Experimental operator link":
       waitFor sleepAsync(5)
     require approval!=nil
     check gated==1 and effects==0
+    check l.poll(e,0)["pendingApproval"]["action"]==approval["action"]
     check "PRIVATE_APPROVAL_ARGUMENT" notin $l.poll(e,0)
     check l.submit(frame(a,e,2,"approval",%*{"target":1,"run":approval["run"],
       "action":"wrong","approved":true}))["kind"].getStr()=="reject"
@@ -145,6 +146,7 @@ suite "Experimental operator link":
       "action":approval["action"],"approved":true}))["kind"].getStr()=="ack"
     waitFor l.waitIdle()
     check effects==1
+    check l.poll(e,0)["pendingApproval"].kind==JNull
     check "PRIVATE_TOOL_OUTPUT" notin $l.poll(e,0)
     check l.submit(frame(a,e,4,"approval",%*{"target":1,"run":approval["run"],
       "action":approval["action"],"approved":true}))["kind"].getStr()=="reject"
@@ -155,4 +157,21 @@ suite "Experimental operator link":
     check gated==2
     l.disconnect(e)
     waitFor l.waitIdle()
+    check effects==1
+
+    let e2=l.connect().epoch
+    check l.submit(frame(a,e2,6,"control",%*{"control":"fixture-command"}))["kind"].getStr()=="ack"
+    var third:JsonNode
+    for i in 0..<100:
+      let snapshot=l.poll(e2,0)
+      if snapshot["pendingApproval"].kind==JObject:
+        third=snapshot["pendingApproval"]
+        break
+      waitFor sleepAsync(5)
+    require third!=nil
+    waitFor sleepAsync(1200)
+    waitFor l.waitIdle()
+    check l.poll(e2,0)["pendingApproval"].kind==JNull
+    check l.submit(frame(a,e2,7,"approval",%*{"target":6,"run":third["run"],
+      "action":third["action"],"approved":true}))["kind"].getStr()=="reject"
     check effects==1
