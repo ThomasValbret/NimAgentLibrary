@@ -250,17 +250,22 @@ proc addTargetedPassage(m:ResearchModuleState,state,next:JsonNode):bool =
  
 proc dossier(m:ResearchModuleState, state:JsonNode):JsonNode =
   result = copy(state)
-  var hashes:seq[string]
+  var hashes,seenSources:seq[string]
   var count=0
   for row in result["sources"]:
     let ok = m.verified(row)
     row["verified"] = %ok
     let digest = row{"contentSha256"}.getStr()
-    let duplicate = ok and digest in hashes
+    let source=row{"source"}.getStr()
+    let repeated=ok and source in seenSources
+    let duplicate = ok and not repeated and digest in hashes
     row["mirror"] = %duplicate
-    if ok and not duplicate:
-      hashes.add(digest)
-      inc count
+    row["additionalPassage"] = %repeated
+    if ok:
+      if not repeated: seenSources.add(source)
+      if digest notin hashes:
+        hashes.add(digest)
+        inc count
   result["distinctVerifiedSources"] = %count
   result["semanticConclusion"] = %"not_assessed"
   result["coverage"] = %"acquisition_only"
@@ -349,7 +354,15 @@ proc cognitiveStep(m:ResearchModuleState,a:Agent,state:JsonNode,deadline:MonoTim
   state["reservedTokens"] = %(state["reservedTokens"].getInt()+c.contextTokens)
   state["pending"] = %*{"tool":"research_inference","decision":state["decisions"]}
   a.save(state)
-  let d=await c.decideResearch(a,m.store,state,m.scope,planning,int(remaining))
+  let decisionState=copy(state)
+  decisionState["findings"]=m.currentFindings(state)
+  let d=await c.decideResearch(a,m.store,decisionState,m.scope,planning,int(remaining))
+  if state{"inferenceReceipts"}==nil: state["inferenceReceipts"]=newJArray()
+  state["inferenceReceipts"].add(%*{"decision":state["decisions"],
+    "phase":(if planning:"plan" else:"assess"),"manifestId":d.manifest.manifestId,
+    "estimatedInputTokens":d.manifest.estimatedPromptTokens,"elapsedMs":d.elapsedMs,
+    "replyReceived":d.replyReceived,"usage":(if d.usage==nil:newJNull() else:d.usage),
+    "failure":d.failure})
   state["pending"]=newJNull()
   if d.failure.len>0:
     state["outcome"] = %d.failure
@@ -449,6 +462,7 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool,deep=
       state["facets"]=newJArray()
       state["findings"]=newJArray()
       state["decisionsLog"]=newJArray()
+      state["inferenceReceipts"]=newJArray()
       state["decisions"] = %0
       state["reservedTokens"] = %0
       state["passageReads"] = %0

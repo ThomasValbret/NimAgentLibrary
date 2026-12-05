@@ -132,6 +132,8 @@ jobs:
           fi
           # Independent credential crypto consumer: offline, no -d:ssl and no external crypto library.
           nim c --path:src -d:nimagentProfile=offline -o:build/compile-platforms/test_secret_crypto -r tests/test_secret_crypto.nim
+          # Local oracle only: no environment credentials, provider or web calls.
+          nim c --path:src -d:ssl -o:build/compile-platforms/research_qualification -r examples/research_qualification.nim --self-test
           # Compile and exercise the native Win32 boundary (live test needs a provisioned host).
           nim c --path:src -d:ssl -o:build/compile-platforms/test_windows_sandbox -r tests/test_windows_sandbox.nim
           nim c --path:src -d:ssl -o:build/compile-platforms/test_windows_process -r tests/test_windows_process.nim
