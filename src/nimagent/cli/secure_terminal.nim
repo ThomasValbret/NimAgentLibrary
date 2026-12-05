@@ -18,7 +18,7 @@ when NimAgentPlatformPosix or NimAgentPlatformWindows:
     #include <termios.h>
     #include <errno.h>
     static int na_read_secret(char *out, int cap, int *length) {
-      struct termios saved, hidden;
+      struct termios saved, hidden, actual;
       int fd=STDIN_FILENO, n=0, status=1, overflow=0;
       unsigned char c=0;
       *length=0;
@@ -29,7 +29,11 @@ when NimAgentPlatformPosix or NimAgentPlatformWindows:
       hidden.c_iflag |= ICRNL;
       hidden.c_cc[VMIN]=1; hidden.c_cc[VTIME]=0;
       if (tcsetattr(fd,TCSAFLUSH,&hidden)) return 0;
-      if (fputs("Secure input (hidden; Enter submits, Esc/Ctrl-C cancels): ",stderr)>=0 &&
+      /* POSIX permits successful tcsetattr with only some flags applied. */
+      int safe=tcgetattr(fd,&actual)==0 &&
+        !(actual.c_lflag&(ECHO|ECHONL|ICANON|ISIG|IEXTEN)) &&
+        actual.c_cc[VMIN]==1 && actual.c_cc[VTIME]==0;
+      if (safe && fputs("Secure input (hidden; Enter submits, Esc/Ctrl-C cancels): ",stderr)>=0 &&
           fflush(stderr)==0) {
         for (;;) {
           ssize_t count=read(fd,&c,1);
@@ -51,7 +55,11 @@ when NimAgentPlatformPosix or NimAgentPlatformWindows:
       /* Discard paste tails, partial lines and all pending input before echo. */
       int restored;
       do { restored=tcsetattr(fd,TCSAFLUSH,&saved); } while(restored && errno==EINTR);
-      if(restored) status=3;
+      if(restored || tcgetattr(fd,&actual) ||
+          actual.c_iflag!=saved.c_iflag || actual.c_oflag!=saved.c_oflag ||
+          actual.c_cflag!=saved.c_cflag || actual.c_lflag!=saved.c_lflag ||
+          memcmp(actual.c_cc,saved.c_cc,sizeof(saved.c_cc))) status=3;
+      else if(!safe) status=0;
       fputs("\n",stderr); fflush(stderr);
       if(status==2) *length=n; else na_secret_clear(out,(size_t)cap);
       return status;
@@ -62,7 +70,7 @@ when NimAgentPlatformPosix or NimAgentPlatformWindows:
     #include <windows.h>
     static int na_read_secret(char *out, int cap, int *length) {
       HANDLE h=GetStdHandle(STD_INPUT_HANDLE), e=GetStdHandle(STD_ERROR_HANDLE);
-      DWORD saved=0, emode=0, count=0;
+      DWORD saved=0, emode=0, count=0, actual=0;
       WCHAR text[4096];
       INPUT_RECORD event;
       int n=0,status=1,overflow=0,bytes=0;
@@ -70,7 +78,9 @@ when NimAgentPlatformPosix or NimAgentPlatformWindows:
       if(!h || h==INVALID_HANDLE_VALUE || !e || e==INVALID_HANDLE_VALUE ||
           !GetConsoleMode(h,&saved) || !GetConsoleMode(e,&emode)) return 0;
       if(!SetConsoleMode(h,saved&~(ENABLE_ECHO_INPUT|ENABLE_LINE_INPUT|ENABLE_PROCESSED_INPUT))) return 0;
-      if(FlushConsoleInputBuffer(h) &&
+      int safe=GetConsoleMode(h,&actual) &&
+        !(actual&(ENABLE_ECHO_INPUT|ENABLE_LINE_INPUT|ENABLE_PROCESSED_INPUT));
+      if(safe && FlushConsoleInputBuffer(h) &&
           fputs("Secure input (hidden; Enter submits, Esc/Ctrl-C cancels): ",stderr)>=0 &&
           fflush(stderr)==0) {
         for(;;) {
@@ -104,7 +114,8 @@ when NimAgentPlatformPosix or NimAgentPlatformWindows:
       na_secret_clear(text,sizeof(text));
       na_secret_clear(&event,sizeof(event));
       int flushed=FlushConsoleInputBuffer(h)!=0;
-      if(!SetConsoleMode(h,saved) || !flushed) status=3;
+      if(!SetConsoleMode(h,saved) || !flushed || !GetConsoleMode(h,&actual) || actual!=saved) status=3;
+      else if(!safe) status=0;
       fputs("\n",stderr); fflush(stderr);
       if(status==2) *length=bytes; else na_secret_clear(out,(size_t)cap);
       return status;
