@@ -1,6 +1,6 @@
 ## Optional web investigation composition, no implicit provider or network backend.
 ## All I/O goes through existing tool dispatch and existing snapshot store.
-import std/[json, strutils, uri, options, monotimes, times]
+import std/[json, strutils, uri, options, monotimes, times, tables]
 from std/unicode import validateUtf8
 import ../core/[runtime, execution, security]
 import ../memory/session
@@ -11,6 +11,8 @@ import ../utils/async_compat
 import ../tools/[registry, web_search]
 import ../context/[store_contract, evidence]
 import ../controls/declarations
+import ./research_cognition
+export research_cognition
 
 type
   ResearchLimits* = object
@@ -23,6 +25,7 @@ type
     scope: string
     limits: ResearchLimits
     refiner: ResearchRefiner
+    cognition: ResearchCognition
     sessionId: string
 
 const ResearchFact = "_nimagent.research.web.v1"
@@ -74,6 +77,177 @@ proc verified(m:ResearchModuleState, row:JsonNode):bool =
     got.meta.contentSha256==row{"contentSha256"}.getStr() and
     got.returnedRange.startLine==lo and got.returnedRange.endLine==hi and excerpt in got.content
 
+
+proc boundedText(n:JsonNode, maxBytes:int):bool =
+  n!=nil and n.kind==JString and n.getStr().strip().len>0 and
+    n.getStr().len<=maxBytes and validateUtf8(n.getStr())<0
+
+proc citationRead(m:ResearchModuleState,state,citation:JsonNode):FragmentReadResult =
+  ## Exact passage only, from this investigation, not arbitrary store entries.
+  let frag=citation{"fragmentId"}.getStr()
+  let rev=citation{"revision"}.getStr()
+  let lo=citation{"startLine"}.getInt()
+  let hi=citation{"endLine"}.getInt()
+  if lo<1 or hi<lo or hi-lo>=60 or not boundedText(citation{"quote"},4096): return FragmentReadResult(status:frsNotFound)
+  var found=false
+  var source,digest:string
+  for row in state["sources"]:
+    if row{"fragmentId"}.getStr()==frag and row{"revision"}.getStr()==rev and
+        lo>=row{"startLine"}.getInt() and hi<=row{"endLine"}.getInt() and m.verified(row):
+      found=true
+      source=row["source"].getStr()
+      digest=row["contentSha256"].getStr()
+      break
+  if not found: return FragmentReadResult(status:frsNotFound)
+  let got=m.store.getFragment(frag,rev,@[m.scope],startLine=lo,maxLines=hi-lo+1,maxBytes=MaxWebExcerptBytes)
+  if got.status!=frsOk or got.meta.sourceUri!=source or got.meta.contentSha256!=digest or
+      got.returnedRange.startLine!=lo or got.returnedRange.endLine!=hi or
+      got.returnedRange.lastLineTruncated or citation["quote"].getStr() notin got.content:
+    return FragmentReadResult(status:frsNotFound)
+  got
+
+proc currentFindings(m:ResearchModuleState,state:JsonNode):JsonNode =
+  ## Revalidate every material claim against current source revisions.
+  ## The ledger records proof dependencies, not semantic truth.
+  result=newJArray()
+  let findings=state{"findings"}
+  if findings==nil or findings.kind!=JArray: return
+  let ledger=newEvidenceLedger()
+  for row in findings:
+    var item=copy(row)
+    var deps:seq[EvidenceDependency]
+    var metas:seq[EvidenceFragmentMeta]
+    var stale=false
+    for cit in row["citations"]:
+      let got=m.citationRead(state,cit)
+      if got.status!=frsOk:
+        stale=true
+      else:
+        discard ledger.observeSourceRevision(got.meta)
+        deps.add(EvidenceDependency(fragmentId:got.meta.fragmentId,sourceUri:got.meta.sourceUri,
+          requiredRevision:got.meta.revision))
+        metas.add(got.meta)
+    let facet=row["facet"].getInt()
+    let status=row["status"].getStr()
+    if stale:
+      item["status"] = %"needs_reverification"
+      item["statement"] = %"Previous finding withheld: cited evidence is unavailable or revised."
+    else:
+      if status=="contested" and metas.len>=2:
+        var other = -1
+        for i in 1..<metas.len:
+          if metas[i].fragmentId!=metas[0].fragmentId and metas[i].contentSha256!=metas[0].contentSha256:
+            other=i
+            break
+        if other>=0:
+          discard ledger.openContradiction(ContradictionEntry(contradictionId:"research_conflict_" & $facet,
+            topic: $facet,leftFragmentId:metas[0].fragmentId,leftSourceUri:metas[0].sourceUri,
+            leftRevision:metas[0].revision,rightFragmentId:metas[other].fragmentId,
+            rightSourceUri:metas[other].sourceUri,rightRevision:metas[other].revision,
+            summary:row["statement"].getStr()))
+      let c=ledger.recordConclusion(EvidenceConclusion(conclusionId:"research_facet_" & $facet,
+        criterion: $facet,statement:item["statement"].getStr(),dependencies:deps,
+        status:(if status=="supported":csSupported elif status=="contested":csContradicted else:csInsufficientEvidence)))
+      item["dependencyStatus"] = %($c.status)
+      # A contradiction may affect a previously supported claim.
+    result.add(item)
+  # Recompute after all contradictions have been registered.
+  for row in result:
+    let id="research_facet_" & $row["facet"].getInt()
+    if ledger.conclusions.hasKey(id):
+      let c=ledger.conclusions[id]
+      row["dependencyStatus"] = %($c.status)
+      if c.status==csContradicted and row["status"].getStr()=="supported":
+        row["status"] = %"contested"
+        row["statement"] = %"Evidence also participates in an open contradiction; review this finding."
+  
+proc synthesis(m:ResearchModuleState,state:JsonNode):JsonNode =
+  let findings=m.currentFindings(state)
+  var markdown="# Research findings\n\n"
+  var covered=0
+  var contested=0
+  for i in 0..<state["facets"].len:
+    let facet=state["facets"][i]
+    markdown.add("## " & facet["question"].getStr() & "\n\n")
+    var present=false
+    for row in findings:
+      if row["facet"].getInt()!=i: continue
+      present=true
+      let status=row["status"].getStr()
+      if status=="supported": inc covered
+      if status=="contested": inc contested
+      markdown.add("**" & status & "**: " & row["statement"].getStr() & "\n\n")
+      if status!="needs_reverification":
+        for cit in row["citations"]:
+          let got=m.citationRead(state,cit)
+          if got.status==frsOk:
+            markdown.add("- " & got.meta.sourceUri & " (revision " & got.meta.revision &
+              ", lines " & $cit["startLine"].getInt() & "-" & $cit["endLine"].getInt() & "): " &
+              cit["quote"].getStr() & "\n")
+        markdown.add("\n")
+    if not present: markdown.add("**unknown**: no validated assessment.\n\n")
+  markdown.add("Outcome: " & state["outcome"].getStr() &
+    ". Semantic assessments are model judgments; exact citations establish provenance, not truth.\n")
+  %*{"findings":findings,"supportedFacets":covered,"contestedFacets":contested,
+    "totalFacets":state["facets"].len,"markdown":markdown}
+
+proc acceptFindings(m:ResearchModuleState,state:JsonNode,d:ResearchDecision):bool =
+  let rows=d.data{"findings"}
+  if rows==nil or rows.kind!=JArray or rows.len!=state["facets"].len: return false
+  var seen:seq[int]
+  for row in rows:
+    if row.kind!=JObject or row{"facet"}==nil or row["facet"].kind!=JInt or
+        not boundedText(row{"statement"},4096): return false
+    let idx=row["facet"].getInt()
+    if idx<0 or idx>=state["facets"].len or idx in seen: return false
+    seen.add(idx)
+    let status=row{"status"}.getStr()
+    let cites=row{"citations"}
+    if status notin ["supported","contested","unknown"] or cites==nil or
+        cites.kind!=JArray or cites.len>8: return false
+    if status=="unknown" and cites.len!=0: return false
+    if status!="unknown" and cites.len==0: return false
+    var hashes:seq[string]
+    for cit in cites:
+      if cit.kind!=JObject: return false
+      let got=m.citationRead(state,cit)
+      if got.status!=frsOk: return false
+      var admitted=false
+      for admittedRef in d.manifest.includedFragments:
+        if admittedRef.fragmentId==got.meta.fragmentId and admittedRef.revision==got.meta.revision and
+            admittedRef.sourceUri==got.meta.sourceUri and admittedRef.scope==m.scope and admittedRef.completeLines and
+            admittedRef.startLine<=cit["startLine"].getInt() and admittedRef.endLine>=cit["endLine"].getInt():
+          admitted=true
+      if not admitted: return false
+      if got.meta.contentSha256 notin hashes: hashes.add(got.meta.contentSha256)
+    if status=="contested" and hashes.len<2: return false
+  state["findings"]=copy(rows)
+  true
+
+proc addTargetedPassage(m:ResearchModuleState,state,next:JsonNode):bool =
+  let frag=next{"fragmentId"}.getStr()
+  let rev=next{"revision"}.getStr()
+  let lo=next{"startLine"}.getInt()
+  let count=next{"maxLines"}.getInt()
+  if lo<1 or lo>high(int)-100 or count notin 1..60: return false
+  var origin:JsonNode
+  for row in state["sources"]:
+    if row{"fragmentId"}.getStr()==frag and row{"revision"}.getStr()==rev and m.verified(row):
+      if origin==nil: origin=row
+      if lo>=row["startLine"].getInt() and lo+count-1<=row["endLine"].getInt(): return false
+  if origin==nil: return false
+  let got=m.store.getFragment(frag,rev,@[m.scope],startLine=lo,maxLines=count,maxBytes=MaxWebExcerptBytes)
+  if got.status!=frsOk or got.returnedRange.lastLineTruncated or
+      got.returnedRange.startLine!=lo or got.returnedRange.endLine<lo or got.content.strip().len==0:
+    return false
+  var row=copy(origin)
+  row["startLine"] = %lo
+  row["endLine"] = %got.returnedRange.endLine
+  row["excerpt"] = %got.content.strip()
+  if not m.verified(row): return false
+  state["sources"].add(row)
+  true
+ 
 proc dossier(m:ResearchModuleState, state:JsonNode):JsonNode =
   result = copy(state)
   var hashes:seq[string]
@@ -96,6 +270,19 @@ proc dossier(m:ResearchModuleState, state:JsonNode):JsonNode =
   for row in result["sources"]:
     if not row["verified"].getBool(): stale = true
   result["citationReviewRequired"] = %stale
+  if state{"mode"}.getStr()=="deep":
+    let report=m.synthesis(state)
+    result["synthesis"]=report
+    result["findings"]=report["findings"]
+    result["semanticConclusion"] = %"model_assessed_with_verified_citations"
+    result["coverage"] = %"facet_assessment"
+    if report["supportedFacets"].getInt()!=report["totalFacets"].getInt() or stale:
+      result["coverage"] = %"partial_or_contested"
+    if report["findings"].len==0:
+      result["semanticConclusion"] = %"not_assessed"
+      result["coverage"] = %"partial_or_contested"
+    if stale and result["outcome"].getStr()=="model_assessed_complete":
+      result["outcome"] = %"needs_reverification"
 
 proc save(a:Agent,state:JsonNode) =
   a.session.setFact(ResearchFact,$state)
@@ -145,7 +332,89 @@ proc queueQuery(state:JsonNode,q:string,l:ResearchLimits) =
   if state["queries"].len<l.queries:
     state["queries"].add(%*{"query":q.strip(),"status":"pending"})
 
-proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool):Future[string] {.async.} =
+proc cognitiveStep(m:ResearchModuleState,a:Agent,state:JsonNode,deadline:MonoTime):Future[bool] {.async.} =
+  ## Each model call reserves its full window before dispatch, regardless of
+  ## reported usage. The existing session inference/HTTP budgets also apply.
+  let c=m.cognition
+  if state["decisions"].getInt()>=c.maxDecisions or
+      state["reservedTokens"].getInt()>c.tokenBudget-c.contextTokens:
+    state["outcome"] = %"cognitive_budget"
+    return false
+  let remaining=max(0'i64,state["deadlineMs"].getBiggestInt()-nowUnixMs())
+  if remaining<=0 or getMonoTime()>=deadline:
+    state["outcome"] = %"elapsed_limit"
+    return false
+  let planning=state["facets"].len==0
+  state["decisions"] = %(state["decisions"].getInt()+1)
+  state["reservedTokens"] = %(state["reservedTokens"].getInt()+c.contextTokens)
+  state["pending"] = %*{"tool":"research_inference","decision":state["decisions"]}
+  a.save(state)
+  let d=await c.decideResearch(a,m.store,state,m.scope,planning,int(remaining))
+  state["pending"]=newJNull()
+  if d.failure.len>0:
+    state["outcome"] = %d.failure
+    a.save(state)
+    return false
+  if planning:
+    let facets=d.data{"facets"}
+    if facets==nil or facets.kind!=JArray or facets.len notin 1..min(8,m.limits.queries):
+      state["outcome"] = %"invalid_research_plan"
+      return false
+    var questions,queries:seq[string]
+    for facet in facets:
+      if facet.kind!=JObject or not boundedText(facet{"question"},1024) or
+          not boundedText(facet{"query"},MaxWebQueryBytes) or
+          facet["question"].getStr().toLowerAscii() in questions or
+          facet["query"].getStr().toLowerAscii() in queries:
+        state["outcome"] = %"invalid_research_plan"
+        return false
+      questions.add(facet["question"].getStr().toLowerAscii())
+      queries.add(facet["query"].getStr().toLowerAscii())
+    state["facets"]=copy(facets)
+    for facet in facets: state.queueQuery(facet["query"].getStr(),m.limits)
+    a.save(state)
+    return true
+  if not m.acceptFindings(state,d):
+    state["outcome"] = %"invalid_or_unadmitted_citation"
+    return false
+  let next=d.data{"next"}
+  if next==nil or next.kind!=JObject or not boundedText(next{"reason"},2048):
+    state["outcome"] = %"invalid_research_next"
+    return false
+  let kind=next{"kind"}.getStr()
+  state["decisionsLog"].add(%*{"kind":kind,"reason":next["reason"],
+    "manifestId":d.manifest.manifestId,"proposal":next})
+  if kind=="finish":
+    let report=m.synthesis(state)
+    state["outcome"] = %(if report["supportedFacets"].getInt()==state["facets"].len:
+      "model_assessed_complete" else: "partial_or_contested")
+    return false
+  let idx=next{"facet"}.getInt(-1)
+  if idx<0 or idx>=state["facets"].len:
+    state["outcome"] = %"invalid_research_next"
+    return false
+  case kind
+  of "search":
+    let before=state["queries"].len
+    state.queueQuery(next{"query"}.getStr(),m.limits)
+    if state["queries"].len==before:
+      state["outcome"] = %"no_new_query_or_query_budget"
+      return false
+  of "passage":
+    if state["passageReads"].getInt()>=c.passageReads:
+      state["outcome"] = %"passage_budget"
+      return false
+    state["passageReads"] = %(state["passageReads"].getInt()+1)
+    if not m.addTargetedPassage(state,next):
+      state["outcome"] = %"invalid_or_repeated_passage"
+      return false
+  else:
+    state["outcome"] = %"invalid_research_next"
+    return false
+  a.save(state)
+  true
+
+proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool,deep=false):Future[string] {.async.} =
   a.requireModuleIdle()
   if a.session.sessionId!=m.sessionId: raise newException(ValueError,"Research session changed; reassemble module")
   let owner=a.journal.newRunId()
@@ -157,6 +426,8 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool):Futu
     if state==nil: raise newException(ValueError,"No research checkpoint")
     if state["limits"]!=limitsJson(m.limits) or state["scope"].getStr()!=m.scope:
       raise newException(ValueError,"Research policy changed; checkpoint refused")
+    if state{"mode"}.getStr()=="deep" and state{"cognition"}!=m.cognition.cognitionIdentity():
+      raise newException(ValueError,"Research model or cognitive budget changed; checkpoint refused")
     if state["pending"].kind!=JNull:
       state["outcome"] = %"unresolved_operation"
       a.save(state)
@@ -171,7 +442,19 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool):Futu
       "question":question,"limits":limitsJson(m.limits),"deadlineMs":nowUnixMs()+int64(m.limits.elapsedMs),
       "queries":[],"candidates":[],"sources":[],"failures":[],"acquisitions":0,
       "reservedSourceBytes":0,"pending":newJNull(),"outcome":"running"}
-    state.queueQuery(question,m.limits)
+    if deep:
+      if m.cognition.provider==nil: raise newException(ValueError,"Deep research needs explicit cognition")
+      state["mode"] = %"deep"
+      state["cognition"]=m.cognition.cognitionIdentity()
+      state["facets"]=newJArray()
+      state["findings"]=newJArray()
+      state["decisionsLog"]=newJArray()
+      state["decisions"] = %0
+      state["reservedTokens"] = %0
+      state["passageReads"] = %0
+    else:
+      state["mode"] = %"collect"
+      state.queueQuery(question,m.limits)
     a.save(state)
   let remaining=max(0'i64,state["deadlineMs"].getBiggestInt()-nowUnixMs())
   let deadline=getMonoTime()+initDuration(milliseconds=min(remaining,int64(m.limits.elapsedMs)))
@@ -191,6 +474,11 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool):Futu
     if next>=0:
       if state["acquisitions"].getInt()>=m.limits.acquisitions or
           state["reservedSourceBytes"].getInt()>m.limits.totalSourceBytes-m.limits.maxSourceBytes:
+        if state{"mode"}.getStr()=="deep":
+          for row in state["candidates"]:
+            if row["status"].getStr()=="pending": row["status"] = %"acquisition_budget"
+          a.save(state)
+          continue
         state["outcome"] = %"acquisition_budget"
         break
       let row=state["candidates"][next]
@@ -218,6 +506,9 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool):Futu
         queryIdx=i
         break
     if queryIdx<0:
+      if state{"mode"}.getStr()=="deep":
+        if not (await m.cognitiveStep(a,state,deadline)): break
+        continue
       let count=state["queries"].len
       if count<m.limits.queries:
         if m.refiner!=nil:
@@ -267,13 +558,18 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool):Futu
 
 proc researchModule*(search:WebSearchBackend, acquisition:WebAcquireBackend = nil,
     scope="web-research", limits=defaultResearchLimits(), refiner:ResearchRefiner=nil,
-    channels=operatorChannels):ControlModule =
+    channels=operatorChannels, cognition=ResearchCognition()):ControlModule =
   ## Explicit opt-in; fresh store over the existing agent backend per assembly.
   ## With search alone only /research is declared. No interface dependency.
   limits.validate()
   if search==nil or scope.strip().len==0: raise newException(ValueError,"Research backend/scope required")
+  if cognition.provider!=nil:
+    if acquisition==nil or refiner!=nil:
+      raise newException(ValueError,"Deep research requires acquisition and its own cognitive policy")
+    discard researchCognition(cognition.provider,cognition.maxDecisions,cognition.contextTokens,
+      cognition.outputTokens,cognition.tokenBudget,cognition.passageReads)
   operatorModule(proc():ModuleInstance =
-    let m=ResearchModuleState(scope:scope,limits:limits,refiner:refiner)
+    let m=ResearchModuleState(scope:scope,limits:limits,refiner:refiner,cognition:cognition)
     result.attach=proc(a:Agent) =
       if a.tools.hasTool("webSearch") or (acquisition!=nil and a.tools.hasTool("webAcquire")):
         raise newException(ValueError,"Research tool name already registered")
@@ -301,6 +597,10 @@ proc researchModule*(search:WebSearchBackend, acquisition:WebAcquireBackend = ni
       result.commands.add(declareControl[string]("research-collect","Collect and verify web evidence (no semantic synthesis)",channels,
         proc(a:Agent,q:string,ch:ControlMode):Future[string] {.async.} =
           return await m.researchRun(a,q,false),accepts=validQuery))
+      if cognition.provider!=nil:
+        result.commands.add(declareControl[string]("research-deep","Evidence-driven cognitive investigation with sourced findings",channels,
+          proc(a:Agent,q:string,ch:ControlMode):Future[string] {.async.} =
+            return await m.researchRun(a,q,false,deep=true),accepts=validQuery))
       result.commands.add(declareCommand("research-resume","Resume web investigation checkpoint",channels,
         proc(a:Agent,ch:ControlMode):Future[string] {.async.} =
           return await m.researchRun(a,"",true)))
