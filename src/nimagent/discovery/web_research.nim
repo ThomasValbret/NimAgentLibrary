@@ -116,8 +116,14 @@ proc dispatchResearch(a:Agent, state:JsonNode, name:string, args:JsonNode):Futur
   let id = a.journal.newActionId("research")
   state["pending"] = %*{"id":id,"tool":name,"arguments":args}
   a.save(state) # write-ahead; an interrupted operation is never replayed
-  let reply = await a.dispatchToolCall(ToolCall(id:id,name:name,arguments: $args),
-    state["question"].getStr(),state["runId"].getStr(),decisionSource="operator_research")
+  var reply: ToolDispatchResult
+  try:
+    reply = await a.dispatchToolCall(ToolCall(id:id,name:name,arguments: $args),
+      state["question"].getStr(),state["runId"].getStr(),decisionSource="operator_research")
+  except ToolOutcomeUnknownError:
+    state["outcome"] = %"unresolved_operation"
+    a.save(state)
+    return %*{"status":"unresolved_operation"}
   var outcome:JsonNode
   if reply.state==asCompleted:
     try:
@@ -192,6 +198,7 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool):Futu
       state["reservedSourceBytes"] = %(state["reservedSourceBytes"].getInt()+m.limits.maxSourceBytes)
       row["status"] = %"attempted"
       let receipt=await dispatchResearch(a,state,"webAcquire",%*{"url":row["url"].getStr(),"startLine":1,"maxLines":100})
+      if receipt["status"].getStr()=="unresolved_operation": break
       if receipt["status"].getStr()=="ok" and m.verified(receipt["data"]):
         row["status"] = %"acquired"
         state["sources"].add(receipt["data"])
@@ -232,6 +239,7 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool):Futu
     row["status"] = %"attempted"
     let receipt=await dispatchResearch(a,state,"webSearch",
       %*{"query":row["query"].getStr(),"limit":m.limits.candidatesPerQuery})
+    if receipt["status"].getStr()=="unresolved_operation": break
     if receipt["status"].getStr()=="ok" and receipt["data"]{"candidates"}!=nil and
         receipt["data"]["candidates"].kind==JArray and receipt["data"]{"evidence"}!=nil and
         receipt["data"]["evidence"].kind==JBool and
@@ -290,7 +298,7 @@ proc researchModule*(search:WebSearchBackend, acquisition:WebAcquireBackend = ni
         if reply.state!=asCompleted: raise newException(ValueError,"Search failed: " & $reply.state)
         return reply.rawOutput, accepts=validQuery))
     if acquisition!=nil:
-      result.commands.add(declareControl[string]("research-deep","Bounded web evidence investigation",channels,
+      result.commands.add(declareControl[string]("research-collect","Collect and verify web evidence (no semantic synthesis)",channels,
         proc(a:Agent,q:string,ch:ControlMode):Future[string] {.async.} =
           return await m.researchRun(a,q,false),accepts=validQuery))
       result.commands.add(declareCommand("research-resume","Resume web investigation checkpoint",channels,
