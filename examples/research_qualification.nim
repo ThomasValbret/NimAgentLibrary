@@ -165,6 +165,15 @@ proc selfTest() =
   doAssert controlledChecks(valid,c)["structuralGate"].getBool()
   doAssert not controlledChecks(valid,c2)["structuralGate"].getBool()
   doAssert not controlledChecks(valid,selectedCase("case-conflict"))["structuralGate"].getBool()
+  var conflict=copy(valid)
+  conflict["outcome"] = %"partial_or_contested"
+  let disputed=conflict["synthesis"]["findings"][1]
+  disputed["status"] = %"contested"
+  disputed["statement"] = %"Records conflict: 73 versus 91 days."
+  disputed["citations"].add(%*{"fragmentId":snapshotFragmentId(opposingUrl),
+    "revision":computeContentSha256("Independent register:\n" & operativeClause(91))[0..<16],
+    "startLine":2,"endLine":2,"quote":operativeClause(91)})
+  doAssert controlledChecks(conflict,selectedCase("case-conflict"))["structuralGate"].getBool()
   echo "research qualification oracle self-test: OK (no live calls)"
 
 proc configuredProvider(session:Session):LLMProvider =
@@ -237,11 +246,13 @@ proc runQualification(mode,q:string):int =
   let usage=qualificationUsage(d)
   let checks=if mode=="web":
       %*{"structuralGate":d{"distinctVerifiedSources"}.getInt()>0 and
-        d{"synthesis","findings"}!=nil and d["synthesis"]["findings"].len>0,
+        d{"synthesis","findings"}!=nil and
+        (d["synthesis"]{"supportedFacets"}.getInt()+d["synthesis"]{"contestedFacets"}.getInt())>0 and
+        reservedCount(session.providerPosts)>0 and d{"pending"}.kind==JNull,
         "semanticReview":"required"}
     else: controlledChecks(d,c)
   let receipt = %*{"schema":"nimagent-research-qualification-v1","mode":mode,
-    "model":p.resolvedModel(),"provider":p.providerKind(),"elapsedMs":(getMonoTime()-started).inMilliseconds,
+    "model":p.resolvedModel(),"provider":p.providerKind(),"recordedAt":now().utc().format("yyyy-MM-dd\'T\'HH:mm:ss\'Z\'"),"elapsedMs":(getMonoTime()-started).inMilliseconds,
     "reservedProviderPosts":reservedCount(session.providerPosts),
     "reservedInferences":reservedCount(session.providerSends),"usage":usage,
     "checks":checks,"dossier":d,"qualityVerdict":"not_assessed"}
