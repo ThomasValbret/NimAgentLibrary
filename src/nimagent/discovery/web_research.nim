@@ -293,7 +293,7 @@ proc researchModule*(search:WebSearchBackend, acquisition:WebAcquireBackend = ni
       result.commands.add(declareControl[string]("research-deep","Bounded web evidence investigation",channels,
         proc(a:Agent,q:string,ch:ControlMode):Future[string] {.async.} =
           return await m.researchRun(a,q,false),accepts=validQuery))
-        result.commands.add(declareCommand("research-resume","Resume web investigation checkpoint",channels,
+      result.commands.add(declareCommand("research-resume","Resume web investigation checkpoint",channels,
         proc(a:Agent,ch:ControlMode):Future[string] {.async.} =
           return await m.researchRun(a,"",true)))
       result.commands.add(declareQuery("research-status","Inspect current research dossier",channels,
