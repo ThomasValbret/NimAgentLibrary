@@ -2,6 +2,7 @@
 ## Reuses the existing wire codec. No persistent apiKey field or legacy fallback.
 import ../utils/[async_compat, json_compat, digest]
 import ../runtime/errors
+import ../core/run_result
 import std/strutils
 import ../messages
 import ../secrets/scoped_http
@@ -119,7 +120,7 @@ method generateStream*(p: ScopedOpenAIProvider, messages: seq[Message],
     onChunk: StreamCallback, toolsSchema: JsonNode, forceJson: bool,
     requestOptions: GenerationOptions): Future[Message] {.async.} =
   let opts = p.checkedOptions(requestOptions)
-  var body = buildOpenAIRequestBody(p.model,messages,toolsSchema,forceJson,stream=true,opts=opts)
+  let body = buildOpenAIRequestBody(p.model,messages,toolsSchema,forceJson,stream=true,opts=opts)
   var content, finishReason: string
   var calls: seq[ToolCall]
   var usage: TokenUsage
@@ -170,7 +171,8 @@ method generateStream*(p: ScopedOpenAIProvider, messages: seq[Message],
   await p.chat.postScopedSse(opts.hostSessionId,ScopedOpenAIFamily,"chat",
     p.chat.boundScope().destination,$body,filter,publish,timeoutMs=opts.timeoutMs,
     registry=(if opts.sendRegistry != nil: opts.sendRegistry else: p.sendRegistry),
-    observer=opts.attemptObserver,cancellation=opts.cancellation)
+    observer=opts.attemptObserver,cancellation=opts.cancellation,
+    complete=proc():bool = isOpenAiStreamTurnComplete(finishReason))
   return Message(role:Role.Assistant,content:content,toolCalls:calls,usage:usage,
     finishReason:finishReason,protocol:(if isOpenAiStreamTurnComplete(finishReason):
       "openai_chat_completions_sse" else: "openai_sse_incomplete"))
