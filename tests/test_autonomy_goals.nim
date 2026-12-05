@@ -573,7 +573,7 @@ suite "Verifier clearance for a revised proposal":
 
 suite "Host-owned conversational goal intervention":
   test "cancelled run pauses only when opted in and resumes the same durable objective":
-    let p=ScriptedProvider(name:"intervention",scripts: @[assistantMsg("old"),assistantMsg("acknowledged")])
+    let p=ScriptedProvider(options: defaultGenerationOptions(), scripts: @[assistantMsg("old"),assistantMsg("acknowledged")])
     let a=newAgent(p,config=cfg())
     let token=newRunCancellation(proc():bool=p.calls>=1)
     a.runCancellation=token
@@ -600,7 +600,7 @@ suite "Host-owned conversational goal intervention":
     check "OPERATOR-UPDATE" in p.received[^1][^1].content
 
   test "legacy cancellation remains terminal, and host intervention cannot release it":
-    let p=ScriptedProvider(name:"cancel",scripts: @[assistantMsg("old")])
+    let p=ScriptedProvider(options: defaultGenerationOptions(), scripts: @[assistantMsg("old")])
     let a=newAgent(p,config=cfg())
     a.runCancellation=newRunCancellation(proc():bool=p.calls>=1)
     let g=a.startGoal("cancelled objective")
