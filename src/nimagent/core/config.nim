@@ -41,7 +41,7 @@ type
     cfgExecution  ## Allows updating execution mode at runtime
 
   ControlMode* = enum
-    cmEmbedded, cmArguments, cmInteractive
+    cmEmbedded, cmArguments, cmInteractive, cmRemote ## Explicit experimental host-granted channel
 
   ControlBinding* = ref object of RootObj
     ## The implementation remains in the optional module that supplies the control.

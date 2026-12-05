@@ -610,6 +610,8 @@ proc hasConstructionControl*(agent: Agent, declaration: ControlPolicy): bool =
 proc hasControlPolicy*(agent: Agent): bool = agent.control.isSome
 
 proc allowsControl*(agent: Agent, channel: ControlMode): bool =
+  if channel == cmRemote:
+    return agent.hasControlPolicy and channel in agent.control.get.modes
   not agent.hasControlPolicy or channel in agent.control.get.modes
 
 proc requireControl*(agent: Agent, channel: ControlMode) =
