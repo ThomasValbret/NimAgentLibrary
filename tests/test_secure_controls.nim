@@ -1,4 +1,4 @@
-import std/[options, strutils, unittest]
+import std/[options, strutils, unittest, terminal]
 import nimagent
 import nimagent/controls/declarations
 import nimagent/secrets/enrollment
@@ -58,5 +58,7 @@ suite "Dedicated local secure controls":
     let unsafeReader: SecureInputReader = proc(value: var string): SecureInputStatus = sisUnsafe
     expect SecureInputUnsafeError: discard a.invokeSecureControl("secret", "KEY", unsafeReader)
   test "native reader refuses redirected input":
-    # The matrix job has redirected stdin; never block on a developer's real TTY.
-    discard readSecureTerminal
+    if not stdin.isatty() or not stderr.isatty():
+      var value = canary
+      check readSecureTerminal(value) == sisUnavailable
+      check value.len == 0
