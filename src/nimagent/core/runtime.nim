@@ -463,6 +463,7 @@ proc sessionRequestOptions*(agent: Agent, requestOptions: GenerationOptions): Ge
     raise newException(ValueError, "Request output cap exceeds the full context reservation")
   agent.ensureProviderSendRegistry()
   result.sendRegistry = agent.session.providerPosts
+  result.hostSessionId = agent.session.sessionId
   if agent.runCancellation != nil: result.cancellation = agent.runCancellation
 
 proc sessionRequestOptions*(agent: Agent): GenerationOptions =
@@ -474,6 +475,7 @@ proc receiptActionId*(agent: Agent, prefix: string): string =
 proc observedOptions*(agent: Agent, opts: GenerationOptions, runId, actionId, purpose: string,
                       provider: LLMProvider): GenerationOptions =
   result = opts
+  if agent.session != nil: result.hostSessionId = agent.session.sessionId
   if not agent.recordProviderAttempts or provider == nil: return
   let journal = agent.journal
   let family = provider.providerKind()
