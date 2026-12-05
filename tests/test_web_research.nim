@@ -210,7 +210,9 @@ method generate(p:ResearchFixtureModel,messages:seq[Message],toolsSchema:JsonNod
     p.sawDecisive=true
     findings[1]=finding(1,"supported","Remote operators: 90 days under annex B.",
       @[cite(appendixUrl,appendixBody(),decisive,105)])
-    return assistantMsg($(%*{"findings":findings,"next":{"kind":"finish","reason":"Both facets have specific evidence."}}))
+    return assistantMsg($(%*{"findings":findings,"next":{"kind":"finish","reason":"Both facets have specific evidence."}}),
+      usage=TokenUsage(isReported:true,counterPresence:some({ucInput,ucOutput,ucTotal}),
+        promptTokens:120,completionTokens:40,totalTokens:160))
   if snapshotFragmentId(appendixUrl) in input:
     return assistantMsg($(%*{"findings":findings,"next":{"kind":"passage","facet":1,
       "fragmentId":snapshotFragmentId(appendixUrl),"revision":computeContentSha256(appendixBody())[0..<16],
@@ -252,6 +254,13 @@ suite "Evidence-driven research decisions":
       check d["passageReads"].getInt()==1
       check d["decisions"].getInt()==4 and p.calls==4
       check d["reservedTokens"].getInt()==32768
+      check d["inferenceReceipts"].len==4
+      check d["inferenceReceipts"][0]["usage"].kind==JNull
+      check d["inferenceReceipts"][3]["usage"]["total_tokens"].getInt()==160
+      check d["inferenceReceipts"][3]["usage"]{"cached_tokens"}==nil
+      check d["inferenceReceipts"][3]["replyReceived"].getBool()
+      check d["sources"][d["sources"].len-1]["additionalPassage"].getBool()
+      check not d["sources"][^1]["mirror"].getBool()
       check d["synthesis"]["supportedFacets"].getInt()==2
       check p.sawDecisive
       check decisive in d["synthesis"]["markdown"].getStr()
