@@ -166,16 +166,20 @@ method generateStream*(p: ScopedOpenAIProvider, messages: seq[Message],
           else: discard
         collect(node,result)
       except CatchableError: discard
+  var admittedContent = ""
   let publish: ScopedStreamPublish = proc(text:string):Future[void] {.async.} =
+    admittedContent.add(text)
     if onChunk != nil: await onChunk(text)
   await p.chat.postScopedSse(opts.hostSessionId,ScopedOpenAIFamily,"chat",
     p.chat.boundScope().destination,$body,filter,publish,timeoutMs=opts.timeoutMs,
     registry=(if opts.sendRegistry != nil: opts.sendRegistry else: p.sendRegistry),
     observer=opts.attemptObserver,cancellation=opts.cancellation,
     complete=proc():bool = isOpenAiStreamTurnComplete(finishReason))
-  return Message(role:Role.Assistant,content:content,toolCalls:calls,usage:usage,
-    finishReason:finishReason,protocol:(if isOpenAiStreamTurnComplete(finishReason):
-      "openai_chat_completions_sse" else: "openai_sse_incomplete"))
+  if not isOpenAiStreamTurnComplete(finishReason):
+    return Message(role:Role.Assistant,content:admittedContent,usage:usage,
+      protocol:"openai_sse_incomplete")
+  return Message(role:Role.Assistant,content:admittedContent,toolCalls:calls,usage:usage,
+    finishReason:finishReason,protocol:"openai_chat_completions_sse")
 
 method generateStream*(p: ScopedOpenAIProvider, messages: seq[Message],
     onChunk: StreamCallback, toolsSchema: JsonNode = nil,
