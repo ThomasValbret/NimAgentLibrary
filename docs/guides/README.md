@@ -7,3 +7,5 @@
 5. [Execution, recovery and automation](execution.md): goals, procedures, scheduler, delegation and durable effects.
 
 These are current navigation guides. Detailed recipes remain linked from each guide. See [API map](../reference/api.md) for precise import paths and [contracts](../contracts/README.md) for invariants.
+
+6. [Interactive terminal](tui.md): module-driven command palette, presentation and operator interventions.

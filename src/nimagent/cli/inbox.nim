@@ -2,14 +2,33 @@
 import std/[deques, strutils, json]
 import ../utils/async_compat
 import ../core/runtime
+import ../runtime/errors
 import ../utils/platform
 when NimAgentPlatformPosix:
   import std/posix
   import posix/termios
 
+const InterruptCommand* = "/interrupt"
+
 type TerminalInbox* = ref object
   lines: Deque[string]
   active, paused: bool
+  intervention: string
+  interruptToken, priorToken: RunCancellation
+  allowIntervention: bool
+
+proc hasIntervention*(q:TerminalInbox):bool = q.intervention.len>0
+proc takeIntervention*(q:TerminalInbox):string =
+  result=q.intervention
+  q.intervention=""
+proc submitIntervention*(q:TerminalInbox,text:string):bool =
+  if not q.active or q.paused or not q.allowIntervention or
+      q.interruptToken==nil or q.interruptToken==q.priorToken or
+      q.interruptToken.cancellationRequested() or q.hasIntervention() or
+      text.strip.len==0 or text.len>4095 or '\0' in text: return false
+  q.intervention=text
+  q.interruptToken.requestCancellation()
+  true
 
 proc hasMessage*(q: TerminalInbox): bool = q.lines.len > 0
 proc takeMessage*(q: TerminalInbox): string = q.lines.popFirst()
@@ -30,6 +49,14 @@ proc drain(q: TerminalInbox) =
         stderr.writeLine("[input too long or incomplete; resend at the prompt]")
         continue
       line = line.strip()
+      if line==InterruptCommand or line.startsWith(InterruptCommand & " "):
+        let update=line[InterruptCommand.len..<line.len].strip
+        if q.submitIntervention(update):
+          stderr.writeLine("[intervention accepted; cancellation requested; awaiting actual stop]")
+        else:
+          stderr.writeLine("[intervention refused; use /interrupt TEXT during an interruptible run]")
+        stderr.flushFile()
+        continue
       if line == "/queue":
         stderr.writeLine("[queued: ", q.lines.len, "]")
         continue
@@ -44,18 +71,23 @@ proc drain(q: TerminalInbox) =
         stderr.writeLine("[queued ", q.lines.len, "; next user turn]")
       stderr.flushFile()
 
-proc capture(q: TerminalInbox): Future[void] {.async.} =
+proc capture(q: TerminalInbox,a:Agent): Future[void] {.async.} =
   while q.active:
+    q.interruptToken=a.runCancellation
     q.drain()
     await sleepAsync(30)
 
 proc handOff(q: TerminalInbox) =
+  let allowed=q.allowIntervention
+  q.allowIntervention=false
   q.drain()
+  q.allowIntervention=allowed
   q.paused = true
   # A partial pre-approval line must never answer the approval prompt.
   when NimAgentPlatformPosix: discard tcFlush(STDIN_FILENO, TCIFLUSH)
 
-proc withInbox*[T](q: TerminalInbox, a: Agent, start: proc(): Future[T] {.closure.}): Future[T] {.async.} =
+proc withInbox*[T](q: TerminalInbox, a: Agent, start: proc(): Future[T] {.closure.},
+    allowIntervention=false): Future[T] {.async.} =
   when NimAgentPlatformPosix:
     let confirm = a.confirmationHandler
     let approve = a.approvalHandler
@@ -70,10 +102,16 @@ proc withInbox*[T](q: TerminalInbox, a: Agent, start: proc(): Future[T] {.closur
         defer: q.paused = false
         return await approve(req)
     q.active = true
-    let watcher = q.capture()
+    q.allowIntervention=allowIntervention
+    q.priorToken=a.runCancellation
+    q.interruptToken=nil
+    let watcher = q.capture(a)
     defer:
+      q.allowIntervention=false
       q.drain()
       q.active = false
+      q.interruptToken=nil
+      q.priorToken=nil
       a.confirmationHandler = confirm
       a.approvalHandler = approve
       await watcher

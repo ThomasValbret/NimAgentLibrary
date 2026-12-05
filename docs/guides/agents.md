@@ -20,3 +20,6 @@ Use `runSync` outside an event loop; `await agent.runResult(...)` in asynchronou
 ## Operator controls
 
 Compile the CLI when needed or attach `nimagent/cli/interactive` explicitly. Controls, roles, settings and provider locks belong to the host. A model cannot expand its own permissions through a role change. See [compiled controls](../compiled_control.md), [runtime composition](../runtime_composition.md), [hooks](../runtime_hooks.md), [explicit execution](../explicit_execution.md) and [platform/profile reference](../reference/platforms.md).
+
+
+[Interactive terminal (TUI)](tui.md) describes the optional richer terminal presentation and cooperative operator intervention.
