@@ -38,3 +38,16 @@ envelope byte tampered, missing key, fixed failures and no consumer on denial.
 CI requires provisioned OpenSSL 3, not a mocked cryptographic backend.
 Provider/connector HTTP integration and real terminal-to-vault-to-network
 canary qualification are a separate increment.
+
+## Explicit enrollment composition
+
+The optional `nimagent/secrets/encrypted_enrollment` adapter composes the prior
+`secretModule` with the envelope writer. Each `EncryptedEnrollment` binds a
+public name, exact session scope, reference, runtime key source and writer.
+It refuses a foreign session before writing, and passes only ciphertext to
+the writer. Attach it explicitly as a ControlPolicy module. The broker still
+requires a separate explicit grant whose source is `envelopeSource`; enrollment
+does not confer access, modify provider selection or automatically register a
+grant. A host should use a separate credential directory with restricted access,
+not its ordinary workspace, conversation storage or journal. A real network
+consumer and the OS-level storage policy remain to be qualified.
