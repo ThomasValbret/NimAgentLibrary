@@ -32,7 +32,6 @@ type
     session: Session
     sessionId: string
     grant: OperatorGrant
-    subscription: ObservationSubscription
     events: Deque[JsonNode]
     capacity: int
     sequence, epoch, highRequest: int64
@@ -98,13 +97,7 @@ proc newOperatorLink*(a:Agent,grant:OperatorGrant,capacity=128):OperatorLink =
       if item.id==id and not item.secureInput and item.promptForValue.len==0 and not item.startupSetting:
         found=true
     if not found: raise newException(ValueError,"Remote control not explicitly declared")
-  l.subscription=a.journal.subscribeListener(proc(ev:JournalEvent) =
-    if l.closed or ev.sessionId!=l.sessionId: return
-    # Deliberately narrower than the normal diagnostic projection: no
-    # attributes, messages, model/provider strings, tool args or private reasoning.
-    l.emit("observation",l.activeRequest,%*{"event": $ev.kind,
-      "journalSeq":ev.seqNo,"run":ev.runId,"action":ev.actionId,
-      "durationMs":ev.durationMs,"usage":usageJson(ev.usage)}),opPresentation)
+
   l
 
 proc decidePending(l:OperatorLink,approved:bool) =
@@ -136,13 +129,11 @@ proc close*(l:OperatorLink) =
   if l==nil or l.closed: return
   l.disconnect(l.epoch)
   l.closed=true
-  l.subscription.close()
-  l.subscription=nil
 
 proc poll*(l:OperatorLink,epoch,after:int64,limit=64):JsonNode =
   if l==nil or l.closed or not l.connected or epoch!=l.epoch or not l.sameSession() or
       after<0 or after>l.sequence or limit notin 1..128:
-    raise newException(ValueError,"Invalid observation cursor")
+    raise newException(ValueError,"Invalid control receipt cursor")
   let oldest=if l.events.len==0:l.sequence+1 else:l.events.peekFirst()["seq"].getBiggestInt()
   result = %*{"version":OperatorProtocolVersion,"session":l.sessionId,"connection":epoch,
     "gap":after<oldest-1,"oldestSeq":oldest,"latestSeq":l.sequence,"events":[],
@@ -327,7 +318,8 @@ proc submit*(l:OperatorLink,frame:string):JsonNode =
   l.active=true
   l.turnActive=kind!="control"
   l.activeRequest=id
-  l.token=newRunCancellation()
+  let hostToken=l.agent.runCancellation
+  l.token=newRunCancellation(proc():bool = hostToken.cancellationRequested())
   if kind=="continue": l.intervention=""
   l.emit("accepted",id,newJObject())
   l.work=l.runWork(id,kind,text,control)
