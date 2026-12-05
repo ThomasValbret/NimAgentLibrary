@@ -93,6 +93,7 @@ suite "Scoped stream and native protocols":
     let incomplete = waitFor p.generateStream(@[userMsg("fixture")],cb,nil,false,opts)
     check incomplete.protocol == "openai_sse_incomplete"
     check shown == "partial "
+    check incomplete.content == shown and incomplete.toolCalls.len == 0
     check posts == 6 and redirects == 0 and captures == 0 and wireOk
     check reservedCount(opts.sendRegistry) == 6
     b.revokeSecret(refId)
