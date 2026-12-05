@@ -2,6 +2,8 @@
 ## Reuses the existing wire codec. No persistent apiKey field or legacy fallback.
 import ../utils/[async_compat, json_compat, digest]
 import ../runtime/errors
+import ../core/run_result
+import std/strutils
 import ../messages
 import ../secrets/scoped_http
 import ./[base, openai_compatible]
@@ -19,12 +21,12 @@ proc newScopedOpenAIProvider*(chat: ScopedSecretHttp, model: string,
   validateModelId(model)
   if contextTokens <= 0: raise newException(ValueError,"Declare positive context capacity")
   let scope = chat.boundScope()
-  if scope.provider != ScopedOpenAIFamily or scope.operation != "chat":
+  if chat.authenticationKind() != sakBearer or scope.provider != ScopedOpenAIFamily or scope.operation != "chat":
     raise newException(ValueError,"Expected scoped chat binding")
   if embedding != nil:
     validateModelId(embeddingModel)
     let em = embedding.boundScope()
-    if em.provider != ScopedOpenAIFamily or em.operation != "embedding" or
+    if embedding.authenticationKind() != sakBearer or em.provider != ScopedOpenAIFamily or em.operation != "embedding" or
         em.sessionId != scope.sessionId:
       raise newException(ValueError,"Expected separately scoped embedding binding")
   var opts = defaultGenerationOptions()
@@ -39,9 +41,11 @@ method providerKind*(p: ScopedOpenAIProvider): string = ScopedOpenAIFamily
 method knownContextTokens*(p: ScopedOpenAIProvider): int = p.contextTokens
 method getMaxContextTokens*(p: ScopedOpenAIProvider): Future[int] {.async.} =
   return p.contextTokens
-method supportsProgressiveTransmission*(p: ScopedOpenAIProvider): bool = false
+method supportsProgressiveTransmission*(p: ScopedOpenAIProvider): bool =
+  not defined(useChronos)
 method progressiveRefusalReason*(p: ScopedOpenAIProvider): string =
-  "scoped_secret_stream_not_qualified"
+  when defined(useChronos): "scoped_secret_requires_redirect_safe_transport"
+  else: ""
 method reasoningEfforts*(p: ScopedOpenAIProvider): seq[string] = @["low","medium","high"]
 
 method modelSelectionId*(p: ScopedOpenAIProvider): string =
@@ -111,3 +115,73 @@ method getEmbedding*(p: ScopedOpenAIProvider, text: string): Future[seq[float]] 
 method isAlive*(p: ScopedOpenAIProvider): Future[bool] {.async.} =
   # No implicit /models probe with a chat credential.
   return false
+
+method generateStream*(p: ScopedOpenAIProvider, messages: seq[Message],
+    onChunk: StreamCallback, toolsSchema: JsonNode, forceJson: bool,
+    requestOptions: GenerationOptions): Future[Message] {.async.} =
+  let opts = p.checkedOptions(requestOptions)
+  let body = buildOpenAIRequestBody(p.model,messages,toolsSchema,forceJson,stream=true,opts=opts)
+  var content, finishReason: string
+  var calls: seq[ToolCall]
+  var usage: TokenUsage
+  let filter: ScopedStreamFilter = proc(event:JsonNode):seq[string] =
+    # One choice only, and bounded indices before the legacy accumulator.
+    if event.kind != JObject or event.hasKey("error"):
+      raise newException(ValueError,"Scoped SSE invalid event")
+    let choices = event{"choices"}
+    if choices != nil:
+      if choices.kind != JArray or choices.len > 1:
+        raise newException(ValueError,"Scoped SSE invalid choices")
+      if choices.len == 1:
+        let choice = choices[0]
+        if choice{"index"}.getInt(0) != 0:
+          raise newException(ValueError,"Scoped SSE invalid choice index")
+        let tc = choice{"delta","tool_calls"}
+        if tc != nil:
+          if tc.kind != JArray or tc.len > 128:
+            raise newException(ValueError,"Scoped SSE invalid tool calls")
+          for item in tc:
+            let idx = item{"index"}
+            if idx == nil or idx.kind != JInt or idx.getInt notin 0..127:
+              raise newException(ValueError,"Scoped SSE invalid tool index")
+    discard applyOpenAISseDelta($event,content,calls,usage,finishReason)
+    result = @[content,finishReason]
+    for call in calls:
+      result.add(call.id)
+      result.add(call.name)
+      result.add(call.arguments)
+      # Decode reconstructed tool arguments when complete, to catch escapes
+      # split over multiple SSE events. Partial JSON is checked on completion.
+      try:
+        let node = parseJson(call.arguments)
+        proc collect(n:JsonNode, fields:var seq[string]) =
+          case n.kind
+          of JString: fields.add(n.getStr())
+          of JObject:
+            for k,v in n.pairs:
+              fields.add(k)
+              collect(v,fields)
+          of JArray:
+            for v in n: collect(v,fields)
+          else: discard
+        collect(node,result)
+      except CatchableError: discard
+  var admittedContent = ""
+  let publish: ScopedStreamPublish = proc(text:string):Future[void] {.async.} =
+    admittedContent.add(text)
+    if onChunk != nil: await onChunk(text)
+  await p.chat.postScopedSse(opts.hostSessionId,ScopedOpenAIFamily,"chat",
+    p.chat.boundScope().destination,$body,filter,publish,timeoutMs=opts.timeoutMs,
+    registry=(if opts.sendRegistry != nil: opts.sendRegistry else: p.sendRegistry),
+    observer=opts.attemptObserver,cancellation=opts.cancellation,
+    complete=proc():bool = isOpenAiStreamTurnComplete(finishReason))
+  if not isOpenAiStreamTurnComplete(finishReason):
+    return Message(role:Role.Assistant,content:admittedContent,usage:usage,
+      protocol:"openai_sse_incomplete")
+  return Message(role:Role.Assistant,content:admittedContent,toolCalls:calls,usage:usage,
+    finishReason:finishReason,protocol:"openai_chat_completions_sse")
+
+method generateStream*(p: ScopedOpenAIProvider, messages: seq[Message],
+    onChunk: StreamCallback, toolsSchema: JsonNode = nil,
+    forceJson: bool = false): Future[Message] {.async.} =
+  return await p.generateStream(messages,onChunk,toolsSchema,forceJson,p.options)

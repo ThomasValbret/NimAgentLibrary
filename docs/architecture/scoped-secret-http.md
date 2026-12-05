@@ -37,8 +37,8 @@ calls must supply the trusted session ID explicitly in GenerationOptions;
 this is not a security boundary against arbitrary trusted host code. Model
 selection and endpoints are fixed; same-selection copies share the grant
 rather than renewing its quota. The optional embedding binding must be a
-separate reference and operation for the same session. Streaming is explicitly
-unsupported; no /models probe is issued. Normal nonstream cancellation is
+separate reference and operation for the same session. OpenAI-compatible streaming is supported through the scoped SSE path described
+below; no /models probe is issued. Normal nonstream cancellation is
 checked before and after the network future, not claimed to abort a blocked
 HTTP operation. The host configures model context capacity and persistence.
 
@@ -64,6 +64,42 @@ foreign session/destination, retries, revocation, redirection, echoed errors,
 escaped echo in successful response, capture suppression, POST accounting and
 canary absence in session/journal/storage files. All fixtures are synthetic
 and the tests require no paid inference or Python. Real terminal no-echo was
-covered in #150; this test injects a host reader, not a live terminal. Native
-SSE, other provider protocols, model discovery grants and live HTTPS endpoint
-qualification remain separate work.
+covered in #150; this test injects a host reader, not a live terminal. The next section records the added SSE and native JSON qualifications.
+Native Anthropic/Gemini SSE, model discovery grants and live HTTPS remain separate.
+
+## Scoped SSE and native provider protocols (second increment)
+
+The standard async transport supports per-call raw capture suppression and an
+8 MiB cumulative successful SSE response bound. The OpenAI-compatible adapter
+uses the same chat grant and one POST reservation for streaming. Every decoded
+event and reconstructed text/tool ID/name/argument field is checked for the
+literal credential. Reconstructed valid tool JSON is checked for escaped
+credential strings too. A suffix that could be the start of the credential is
+held back from the text callback; only admitted text is delivered. A successful
+protocol-complete turn releases a harmless remaining prefix. Incomplete EOF
+returns only admitted text, no partial tool calls, and an explicit incomplete
+protocol marker. A leak attempt refuses the turn before returning tool calls.
+Raw captures stay disabled; status/attempt metadata and usage remain available.
+This does not prevent arbitrary encodings, deliberate distribution over
+independent fields or leakage by a malicious authorized host/endpoint. Error
+bodies are discarded, not claimed to be bounded before allocation. The raw
+successful SSE body is still buffered within the configured bound. Chronos is
+refused before secret resolution because the existing backend cannot guarantee
+redirect control. No global interception of legacy providers.
+
+`nimagent/providers/scoped_native` provides explicit Anthropic and Gemini JSON
+adapters. Bind `authKind=sakAnthropic` or `sakGemini` when constructing
+`newScopedSecretHttp`, with the corresponding ScopedAnthropicFamily or
+ScopedGeminiFamily and exact chat URL. Anthropic uses x-api-key plus its fixed
+version header; Gemini uses x-goog-api-key, never a query parameter. Gemini
+model and endpoint are matched; both adapters lock provider/model and require
+matching host session, bounded timeout, zero retries. Their native streaming,
+embeddings and model discovery remain unsupported in this increment.
+
+`tests/test_scoped_secret_stream.nim` uses actual loopback HTTP and SSE framing,
+including split credentials in text and tool arguments, escaped tool JSON,
+incomplete EOF, redirect, revocation, raw capture suppression, accounting and
+native header isolation. It is included in Nimble and the three OS matrix jobs.
+No Python, real credentials or paid API calls. The SSE fixture uses a real HTTP
+response containing multiple events; it does not demonstrate timing with a
+server that deliberately pauses between TCP chunks.

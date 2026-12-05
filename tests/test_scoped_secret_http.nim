@@ -122,7 +122,7 @@ suite "Scoped secret HTTP integration":
         root & "/redirected","{}")
     expect ValueError: p.setBaseUrl(root & "/redirected")
     expect ValueError: p.setApiKey("literal")
-    check not p.supportsProgressiveTransmission()
+    check p.supportsProgressiveTransmission()
     check posts == 2 and resolutions == 1
     for badMode in 1..3:
       mode = badMode
