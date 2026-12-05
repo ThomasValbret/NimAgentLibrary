@@ -92,6 +92,18 @@ proc decideResearch*(c:ResearchCognition,a:Agent,store:ContextFragmentStore,
   # omitted by the normal assembler and then cannot be cited in this decision.
   var ordered:seq[PinnedFragmentRequest]
   for i in countdown(pins.high,0): ordered.add(pins[i])
+  var previous=newJArray()
+  for finding in state["findings"]:
+    # Previous judgments are continuity data, not a way to bypass admission.
+    # Never carry forward the quoted source content outside its manifest.
+    var item = %*{"facet":finding["facet"],"status":finding["status"]}
+    if finding["statement"].getStr().len<=1024:
+      item["statement"]=finding["statement"]
+    previous.add(item)
+  var last=newJNull()
+  if state["decisionsLog"].len>0:
+    let entry=state["decisionsLog"][state["decisionsLog"].len-1]
+    last = %*{"kind":entry["kind"],"reason":entry["reason"]}
   let facts = %*{"question":state["question"],"facets":state["facets"],
     "queries":state["queries"],"failures":state["failures"],"catalog":catalog,
     "remainingQueries":state["limits"]["queries"].getInt()-state["queries"].len,
@@ -99,8 +111,7 @@ proc decideResearch*(c:ResearchCognition,a:Agent,store:ContextFragmentStore,
     "remainingAcquisitions":state["limits"]["acquisitions"].getInt()-state["acquisitions"].getInt(),
     "remainingSourceBytes":state["limits"]["totalSourceBytes"].getInt()-state["reservedSourceBytes"].getInt(),
     "remainingDecisions":c.maxDecisions-state["decisions"].getInt(),
-    "previousFindings":state["findings"],
-    "lastProposal":(if state["decisionsLog"].len>0: state["decisionsLog"][state["decisionsLog"].len-1] else: newJNull())}
+    "previousFindings":previous,"lastProposal":last}
   let req=DecisionContextRequest(
     purpose:"web_research",mode:(if planning:dcmExplore else:dcmVerify),
     stepName:(if planning:"plan" else:"assess"),
