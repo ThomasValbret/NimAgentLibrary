@@ -226,7 +226,10 @@ task examples, "Compile all example binaries":
     "usage_costs_schema2_smoke",
     "deep_cli",
     "example_corpus_inquiry",
-    "context_selection_lab"
+    "context_selection_lab",
+    "browser_console",
+    "research_qualification",
+    "operator_integration"
   ]:
     if i mod shard.count == shard.index:
       qaExec "nim c -d:release -d:ssl --path:src -o:build/examples/" & exFile & " examples/" & exFile & ".nim"
