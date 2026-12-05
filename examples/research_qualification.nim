@@ -5,7 +5,7 @@ import nimagent
 import nimagent/controls/declarations
 import nimagent/discovery/web_research
 import nimagent/tools/web_search
-import nimagent/secrets/scoped_http
+import nimagent/secrets/[broker, scoped_http]
 import nimagent/providers/[scoped_openai, scoped_native]
 import nimagent/utils/provider_send_registry
 
