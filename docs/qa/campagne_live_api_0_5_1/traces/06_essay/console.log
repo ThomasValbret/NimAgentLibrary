@@ -1,0 +1,19 @@
+[30m[2m03:52:14 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m03:52:24 [33m[1m[AGENT] [NimAgent] [39mInference (9329ms): jekInferenceCompleted[0m
+[30m[2m03:52:24 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 9331ms] jekRunCompleted[0m
+[30m[2m03:52:24 [36m[1m[INFO] [NimAgent] [39m[run=run_0002] jekRunStarted[0m
+[30m[2m03:52:40 [33m[1m[AGENT] [NimAgent] [39mInference (15897ms): jekInferenceCompleted[0m
+[30m[2m03:52:40 [36m[1m[INFO] [NimAgent] [39m[run=run_0002 done in 15900ms] jekRunCompleted[0m
+[30m[2m03:52:40 [36m[1m[INFO] [NimAgent] [39m[run=run_0003] jekRunStarted[0m
+[30m[2m03:52:41 [33m[1m[AGENT] [NimAgent] [39mInference (874ms): jekInferenceCompleted[0m
+[30m[2m03:52:41 [36m[1m[INFO] [NimAgent] [39m[run=run_0003 done in 879ms] jekRunCompleted[0m
+[30m[2m03:52:41 [36m[1m[INFO] [NimAgent] [39m[run=run_0004] jekRunStarted[0m
+[30m[2m03:52:41 [33m[1m[AGENT] [NimAgent] [39mInference (723ms): jekInferenceCompleted[0m
+[30m[2m03:52:41 [36m[1m[INFO] [NimAgent] [39m[run=run_0004 done in 729ms] jekRunCompleted[0m
+[30m[2m03:52:41 [36m[1m[INFO] [NimAgent] [39m[run=run_0005] jekRunStarted[0m
+[30m[2m03:53:00 [33m[1m[AGENT] [NimAgent] [39mInference (18693ms): jekInferenceCompleted[0m
+[30m[2m03:53:00 [36m[1m[INFO] [NimAgent] [39m[run=run_0005 done in 18700ms] jekRunCompleted[0m
+[30m[2m03:53:00 [36m[1m[INFO] [NimAgent] [39m[run=run_0006] jekRunStarted[0m
+[30m[2m03:53:01 [33m[1m[AGENT] [NimAgent] [39mInference (530ms): jekInferenceCompleted[0m
+[30m[2m03:53:01 [36m[1m[INFO] [NimAgent] [39m[run=run_0006 done in 539ms] jekRunCompleted[0m
+ESSAY_OK chars=23393

@@ -1,0 +1,30 @@
+{
+  "model": "gpt-5.6-luna",
+  "providerCalls": 33,
+  "promptTokens": 96529,
+  "completionTokens": 5275,
+  "estimatedUsdConservative": 0.235258,
+  "estimatedEurConservative": 0.255715,
+  "priorCampaignEur": 0.022,
+  "totalEurInclPrior": 0.277715,
+  "softStopEur": 4.5,
+  "pricingAssumptionUsdPer1M": {
+    "prompt": 2.0,
+    "completion": 8.0,
+    "note": "conservative stand-in for unpublished Luna list price"
+  },
+  "byStep": {
+    "01_documentary_form": {
+      "calls": 14,
+      "prompt": 29827,
+      "completion": 1551,
+      "estimatedEur": 0.078328
+    },
+    "02_coder_ambitious": {
+      "calls": 19,
+      "prompt": 66702,
+      "completion": 3724,
+      "estimatedEur": 0.177387
+    }
+  }
+}

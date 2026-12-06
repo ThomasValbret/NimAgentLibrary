@@ -1,0 +1,19 @@
+{
+  "step": "03_smoke",
+  "status": "pass",
+  "utc": "2026-12-06T03:50:57Z",
+  "detail": {
+    "sessionId": "sess_1796529055234_1",
+    "heartbeatTicks": 2,
+    "runStatus": "rsCompleted",
+    "text": "42",
+    "providerCalls": 2,
+    "estimatedEur": 0.000038967391304347826
+  },
+  "campaign": {
+    "providerCalls": 2,
+    "promptTokens": 163,
+    "completionTokens": 19,
+    "estimatedEur": 0.000038967391304347826
+  }
+}

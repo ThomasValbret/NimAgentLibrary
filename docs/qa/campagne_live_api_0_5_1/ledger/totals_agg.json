@@ -1,0 +1,59 @@
+{
+  "model": "gpt-4o-mini",
+  "baseUrl": "https://api.openai.com/v1",
+  "providerCalls": 45,
+  "promptTokens": 91521,
+  "completionTokens": 11222,
+  "estimatedUsd": 0.020461,
+  "estimatedEur": 0.022241,
+  "envelopeMaxEur": 5.0,
+  "usdPerEur": 0.92,
+  "listPriceUsdPer1M": {
+    "prompt": 0.15,
+    "completion": 0.6
+  },
+  "byStep": {
+    "03_smoke": {
+      "calls": 2,
+      "prompt": 163,
+      "completion": 19,
+      "estimatedEur": 3.9e-05
+    },
+    "04_research": {
+      "calls": 3,
+      "prompt": 2148,
+      "completion": 444,
+      "estimatedEur": 0.00064
+    },
+    "05_research_deep": {
+      "calls": 9,
+      "prompt": 22428,
+      "completion": 1250,
+      "estimatedEur": 0.004472
+    },
+    "06_essay": {
+      "calls": 7,
+      "prompt": 17577,
+      "completion": 6528,
+      "estimatedEur": 0.007123
+    },
+    "07a_coder_simple": {
+      "calls": 7,
+      "prompt": 6495,
+      "completion": 280,
+      "estimatedEur": 0.001242
+    },
+    "07b_coder_server_react": {
+      "calls": 6,
+      "prompt": 7620,
+      "completion": 1103,
+      "estimatedEur": 0.001962
+    },
+    "07c_goal_plan_autonomy": {
+      "calls": 11,
+      "prompt": 35090,
+      "completion": 1598,
+      "estimatedEur": 0.006763
+    }
+  }
+}

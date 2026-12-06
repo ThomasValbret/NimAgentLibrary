@@ -1,0 +1,44 @@
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: is subject to change. To configure the initial branch name to use in all
+hint: of your new repositories, which will suppress this warning, call:
+hint: 
+hint: 	git config --global init.defaultBranch <name>
+hint: 
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint: 
+hint: 	git branch -m <name>
+Initialized empty Git repository in /tmp/campagne_live_api_0_5_1/artifacts/07c_goal_plan_autonomy/.git/
+[master (root-commit) d34ca04] init
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+[30m[2m03:54:41 [36m[1m[INFO] [NimAgent] [39m[CONFIG] jekConfigUpdated[0m
+[30m[2m03:54:41 [36m[1m[INFO] [NimAgent] [39m[run=goal_7637C1E43664AF3B713568C473865A72] jekRunStarted[0m
+[30m[2m03:54:41 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m03:54:44 [33m[1m[AGENT] [NimAgent] [39mInference (3228ms): jekInferenceCompleted[0m
+[30m[2m03:54:44 [33m[1m[AGENT] [NimAgent] [39mGenerated Plan: jekPlanGenerated[0m
+[30m[2m03:54:45 [33m[1m[AGENT] [NimAgent] [39mInference (626ms): jekInferenceCompleted[0m
+[30m[2m03:54:45 [35m[1m[ACTION] [NimAgent] [39m[act=act_0003] jekToolStarted[0m
+[30m[2m03:54:50 [33m[1m[AGENT] [NimAgent] [39mInference (4711ms): jekInferenceCompleted[0m
+[30m[2m03:54:50 [35m[1m[ACTION] [NimAgent] [39m[act=act_0005] jekToolStarted[0m
+[30m[2m03:54:51 [33m[1m[AGENT] [NimAgent] [39mInference (951ms): jekInferenceCompleted[0m
+[30m[2m03:54:51 [35m[1m[ACTION] [NimAgent] [39m[act=act_0007] jekToolStarted[0m
+[30m[2m03:54:51 [33m[1m[AGENT] [NimAgent] [39mInference (601ms): jekInferenceCompleted[0m
+[30m[2m03:54:51 [35m[1m[ACTION] [NimAgent] [39m[act=act_0009] jekToolStarted[0m
+[30m[2m03:54:52 [33m[1m[AGENT] [NimAgent] [39mInference (832ms): jekInferenceCompleted[0m
+[30m[2m03:54:52 [35m[1m[ACTION] [NimAgent] [39m[act=act_0011] jekToolStarted[0m
+[30m[2m03:54:52 [35m[1m[ACTION] [NimAgent] [39m[act=act_0012] jekToolStarted[0m
+[30m[2m03:54:55 [33m[1m[AGENT] [NimAgent] [39mInference (2920ms): jekInferenceCompleted[0m
+[30m[2m03:54:55 [35m[1m[ACTION] [NimAgent] [39m[act=act_0014] jekToolStarted[0m
+[30m[2m03:54:56 [33m[1m[AGENT] [NimAgent] [39mInference (556ms): jekInferenceCompleted[0m
+[30m[2m03:54:56 [35m[1m[ACTION] [NimAgent] [39m[act=act_0016] jekToolStarted[0m
+[30m[2m03:54:58 [33m[1m[AGENT] [NimAgent] [39mInference (1807ms): jekInferenceCompleted[0m
+[30m[2m03:54:58 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 13184ms] jekRunCompleted[0m
+[30m[2m03:54:58 [36m[1m[INFO] [NimAgent] [39m[CONFIG] jekConfigUpdated[0m
+[30m[2m03:54:58 [36m[1m[INFO] [NimAgent] [39m[run=goal_CD151A1D4561A783A04B35A9C9ECE813] jekRunStarted[0m
+[30m[2m03:54:58 [36m[1m[INFO] [NimAgent] [39m[run=run_0002] jekRunStarted[0m
+[30m[2m03:54:58 [33m[1m[AGENT] [NimAgent] [39mInference (752ms): jekInferenceCompleted[0m
+[30m[2m03:54:58 [35m[1m[ACTION] [NimAgent] [39m[act=act_0019] jekToolStarted[0m
+[30m[2m03:55:01 [33m[1m[AGENT] [NimAgent] [39mInference (2549ms): jekInferenceCompleted[0m
+[30m[2m03:55:01 [36m[1m[INFO] [NimAgent] [39m[run=run_0002 done in 3339ms] jekRunCompleted[0m
+GOAL_PLAN_OK advances=1+1 attainment1=final_answer_received attainment2=final_answer_received session=sess_1796529281598_1

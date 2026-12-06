@@ -1,0 +1,28 @@
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: is subject to change. To configure the initial branch name to use in all
+hint: of your new repositories, which will suppress this warning, call:
+hint: 
+hint: 	git config --global init.defaultBranch <name>
+hint: 
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint: 
+hint: 	git branch -m <name>
+Initialized empty Git repository in /tmp/campagne_live_api_0_5_1/artifacts/07b_coder_server_react/.git/
+[master (root-commit) 09fda72] init
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+[30m[2m03:53:13 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m03:53:14 [33m[1m[AGENT] [NimAgent] [39mInference (670ms): jekInferenceCompleted[0m
+[30m[2m03:53:14 [35m[1m[ACTION] [NimAgent] [39m[act=act_0002] jekToolStarted[0m
+[30m[2m03:53:19 [33m[1m[AGENT] [NimAgent] [39mInference (4675ms): jekInferenceCompleted[0m
+[30m[2m03:53:19 [35m[1m[ACTION] [NimAgent] [39m[act=act_0004] jekToolStarted[0m
+[30m[2m03:53:21 [33m[1m[AGENT] [NimAgent] [39mInference (2678ms): jekInferenceCompleted[0m
+[30m[2m03:53:21 [35m[1m[ACTION] [NimAgent] [39m[act=act_0006] jekToolStarted[0m
+[30m[2m03:53:22 [33m[1m[AGENT] [NimAgent] [39mInference (596ms): jekInferenceCompleted[0m
+[30m[2m03:53:22 [35m[1m[ACTION] [NimAgent] [39m[act=act_0008] jekToolStarted[0m
+[30m[2m03:53:25 [33m[1m[AGENT] [NimAgent] [39mInference (3132ms): jekInferenceCompleted[0m
+[30m[2m03:53:25 [35m[1m[ACTION] [NimAgent] [39m[act=act_0010] jekToolStarted[0m
+[30m[2m03:53:28 [33m[1m[AGENT] [NimAgent] [39mInference (3002ms): jekInferenceCompleted[0m
+[30m[2m03:53:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 14870ms] jekRunCompleted[0m
+07b_coder_server_react_OK mode=emReAct files=2

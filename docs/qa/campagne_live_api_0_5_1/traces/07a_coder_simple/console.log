@@ -1,0 +1,33 @@
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: is subject to change. To configure the initial branch name to use in all
+hint: of your new repositories, which will suppress this warning, call:
+hint: 
+hint: 	git config --global init.defaultBranch <name>
+hint: 
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint: 
+hint: 	git branch -m <name>
+Initialized empty Git repository in /tmp/campagne_live_api_0_5_1/artifacts/coder_simple/.git/
+[master (root-commit) c52dec0] init
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+[master e4071e8] hello
+ 1 file changed, 1 insertion(+)
+ create mode 100644 hello.nim
+[30m[2m03:53:05 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m03:53:05 [33m[1m[AGENT] [NimAgent] [39mInference (498ms): jekInferenceCompleted[0m
+[30m[2m03:53:05 [35m[1m[ACTION] [NimAgent] [39m[act=act_0002] jekToolStarted[0m
+[30m[2m03:53:06 [33m[1m[AGENT] [NimAgent] [39mInference (600ms): jekInferenceCompleted[0m
+[30m[2m03:53:06 [35m[1m[ACTION] [NimAgent] [39m[act=act_0004] jekToolStarted[0m
+[30m[2m03:53:07 [33m[1m[AGENT] [NimAgent] [39mInference (1045ms): jekInferenceCompleted[0m
+[30m[2m03:53:07 [35m[1m[ACTION] [NimAgent] [39m[act=act_0006] jekToolStarted[0m
+[30m[2m03:53:08 [33m[1m[AGENT] [NimAgent] [39mInference (827ms): jekInferenceCompleted[0m
+[30m[2m03:53:08 [35m[1m[ACTION] [NimAgent] [39m[act=act_0008] jekToolStarted[0m
+[30m[2m03:53:09 [33m[1m[AGENT] [NimAgent] [39mInference (1535ms): jekInferenceCompleted[0m
+[30m[2m03:53:09 [35m[1m[ACTION] [NimAgent] [39m[act=act_0010] jekToolStarted[0m
+[30m[2m03:53:10 [33m[1m[AGENT] [NimAgent] [39mInference (667ms): jekInferenceCompleted[0m
+[30m[2m03:53:10 [35m[1m[ACTION] [NimAgent] [39m[act=act_0012] jekToolStarted[0m
+[30m[2m03:53:11 [33m[1m[AGENT] [NimAgent] [39mInference (1108ms): jekInferenceCompleted[0m
+[30m[2m03:53:11 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 6388ms] jekRunCompleted[0m
+CODER_SIMPLE_OK

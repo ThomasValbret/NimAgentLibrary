@@ -1,0 +1,28 @@
+[30m[2m05:02:55 [36m[1m[INFO] [NimAgent] [39m[CONFIG] jekConfigUpdated[0m
+[30m[2m05:02:55 [36m[1m[INFO] [NimAgent] [39m[run=goal_37EC3328C0A16550F5D06CA256919EB6] jekRunStarted[0m
+[30m[2m05:02:55 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m05:02:56 [33m[1m[AGENT] [NimAgent] [39mInference (1502ms): jekInferenceCompleted[0m
+[30m[2m05:02:56 [33m[1m[AGENT] [NimAgent] [39mGenerated Plan: jekPlanGenerated[0m
+[30m[2m05:02:57 [33m[1m[AGENT] [NimAgent] [39mInference (752ms): jekInferenceCompleted[0m
+[30m[2m05:02:57 [35m[1m[ACTION] [NimAgent] [39m[act=act_0003] jekToolStarted[0m
+[30m[2m05:02:59 [33m[1m[AGENT] [NimAgent] [39mInference (1700ms): jekInferenceCompleted[0m
+[30m[2m05:02:59 [35m[1m[ACTION] [NimAgent] [39m[act=act_0005] jekToolStarted[0m
+[30m[2m05:02:59 [35m[1m[ACTION] [NimAgent] [39m[act=act_0006] jekToolStarted[0m
+[30m[2m05:02:59 [35m[1m[ACTION] [NimAgent] [39m[act=act_0007] jekToolStarted[0m
+[30m[2m05:02:59 [35m[1m[ACTION] [NimAgent] [39m[act=act_0008] jekToolStarted[0m
+[30m[2m05:02:59 [35m[1m[ACTION] [NimAgent] [39m[act=act_0009] jekToolStarted[0m
+[30m[2m05:02:59 [35m[1m[ACTION] [NimAgent] [39m[act=act_0010] jekToolStarted[0m
+[30m[2m05:03:00 [33m[1m[AGENT] [NimAgent] [39mInference (1424ms): jekInferenceCompleted[0m
+[30m[2m05:03:00 [35m[1m[ACTION] [NimAgent] [39m[act=act_0012] jekToolStarted[0m
+[30m[2m05:03:00 [35m[1m[ACTION] [NimAgent] [39m[act=act_0013] jekToolStarted[0m
+[30m[2m05:03:00 [35m[1m[ACTION] [NimAgent] [39m[act=act_0014] jekToolStarted[0m
+[30m[2m05:03:00 [35m[1m[ACTION] [NimAgent] [39m[act=act_0015] jekToolStarted[0m
+[30m[2m05:03:00 [35m[1m[ACTION] [NimAgent] [39m[act=act_0016] jekToolStarted[0m
+[30m[2m05:03:03 [33m[1m[AGENT] [NimAgent] [39mInference (2244ms): jekInferenceCompleted[0m
+[30m[2m05:03:03 [35m[1m[ACTION] [NimAgent] [39m[act=act_0018] jekToolStarted[0m
+[30m[2m05:03:04 [33m[1m[AGENT] [NimAgent] [39mInference (1388ms): jekInferenceCompleted[0m
+[30m[2m05:03:04 [35m[1m[ACTION] [NimAgent] [39m[act=act_0020] jekToolStarted[0m
+[30m[2m05:03:04 [35m[1m[ACTION] [NimAgent] [39m[act=act_0021] jekToolStarted[0m
+[30m[2m05:03:05 [33m[1m[AGENT] [NimAgent] [39mInference (1316ms): jekInferenceCompleted[0m
+[30m[2m05:03:05 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 9165ms] jekRunCompleted[0m
+DOC_OK hits=5/6
