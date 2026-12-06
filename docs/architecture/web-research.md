@@ -132,10 +132,34 @@ specific initial queries. Then it sees only acquired, scoped, current excerpts
 admitted by the normal decision-context assembler. Each assessment covers all
 facets with supported, contested or unknown findings; the next action is a
 new query tied to an observed gap, a bounded line range of an already acquired
-document, or finish. The host validates the proposed action and keeps all
+document, selection of an offered deferred candidate, or finish. The host validates the proposed action and keeps all
 search and acquisition on the existing governed dispatch path. A model cannot
 invoke a tool directly, expand permissions, or set budgets. Targeted reading
 uses the existing fragment store and does not fetch again.
+
+Deep mode eagerly acquires at most two new candidates per query, sharing
+initial acquisition capacity across planned queries and preserving one slot
+for later decisions when at least two slots are available. Capacity is the
+minimum of the count and remaining byte reservations. Other candidates remain
+in the durable frontier, with up to eight deferred entries offered at each
+assessment. The model may propose `next.kind=acquire` with a facet and an
+integer candidate index from that assessment. The host resolves the exact
+known URL, checks remaining capacity and dispatches through the same governed
+acquisition path. Failed or refused sources are not retried. Candidate titles
+and URLs are unverified selection hints, not evidence. Initial deep reads
+admit at most 12 lines per source, while the full bounded snapshot is retained
+for targeted passages. Collection-only mode is unchanged.
+
+Query receipts report new and duplicate candidate counts, and the number
+scheduled for eager acquisition. A duplicate/invalid query, exhausted action
+budget, invalid/repeated passage or unoffered candidate gets a bounded
+rejection receipt. The next assessment receives the reason and may choose a
+different action, within the original decision, time, token and I/O budgets.
+Two consecutive rejected proposals stop with `strategy_stalled`, preserving
+validated findings. Invalid citations and truncated model responses remain
+fail-closed; they are not accepted as findings. Accepted proposals are not
+proof of successful I/O; inspect source receipts. This is bounded adaptation,
+not a guarantee that a model chooses the most relevant source.
 
 A supported or contested finding must cite a literal quote within an exact
 line range admitted to that very inference, with matching fragment identity,
@@ -162,6 +186,9 @@ operation. Pending inference/effect is not automatically replayed.
 The offline orchestration fixture chooses follow-up queries and targeted
 passages based on actual admitted text, rejects invented quotes, tests a
 decision ceiling and checks source revision invalidation after reopening.
+Additional fixtures exercise a decisive fourth-ranked source with only three
+acquisitions, duplicate-query recovery, refused candidate indices, repeated
+strategy refusal and a parseable but truncated cognitive response.
 This is not a measurement of a live model's research quality. Live web and
 provider qualification remains a separate controlled acceptance step.
 

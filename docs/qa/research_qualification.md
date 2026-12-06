@@ -47,18 +47,23 @@ Run individually, keeping each JSON receipt locally:
 ./build/research_qualification case-a > case-a.json
 ./build/research_qualification case-b > case-b.json
 ./build/research_qualification case-conflict > case-conflict.json
+./build/research_qualification case-frontier > case-frontier.json
 ```
 
-These three invocations use a real model but a local, transparent controlled
+These invocations use a real model but a local, transparent controlled
 search index (not the public web). The question is identical. Initial sources
 identify a named exception; the decisive clause is on line 105 of its annex.
 A variable model query containing the discovered annex name retrieves it.
 No full query or sequence of model decisions is scripted. The two variants
 change the remote retention clause from 73 to 91 days. The third adds a
-conflicting independent record. The answer key is used by the independent
+conflicting independent record. The fourth ranks three distractors before the
+controlling annex, caps total acquisitions at four and candidate results at
+four per query. It requires a successful explicit selection of the deferred
+annex, then the targeted operative passage. The answer key is used by the independent
 oracle, not injected into the model prompt. The oracle checks a substantive
 follow-up query, targeted reading, answer markers and exact citations, and
-preserved contradiction. It cannot certify semantic entailment; the reviewer
+preserved contradiction. Rejected proposals cannot satisfy the strategy gate;
+the frontier case also requires the selected candidate to have been acquired. It cannot certify semantic entailment; the reviewer
 must inspect the actual findings. Exit 0 means structural gate passed, exit 3
 means structural gate failed, exit 2 means refused or interrupted. A failure
 is a measurement, not permission to change the oracle to make it green.
