@@ -299,3 +299,111 @@ suite "Evidence-driven research decisions":
     check p.calls==2
     check d["synthesis"]["supportedFacets"].getInt()==1
     check d["coverage"].getStr()=="partial_or_contested"
+
+
+# Evidence-dependent model fixture. The strategy is not an implicit fallback
+# query, and no search candidate is promoted to evidence by its title.
+const
+  frontierQuery="aster retention initial"
+  frontierDecisive="The controlling exception is 73 days."
+  frontierUrl="https://example.test/decisive-frontier"
+  decoyA="https://example.test/decoy-a"
+  decoyB="https://example.test/decoy-b"
+  decoyC="https://example.test/decoy-c"
+
+type FrontierFixtureModel = ref object of LLMProvider
+  calls:int
+  repeatForever, badCandidate, truncated:bool
+  sawRejection, sawDecisive:bool
+
+method modelSelectionId(p:FrontierFixtureModel):string = "frontier-fixture-v1"
+method resolvedModel(p:FrontierFixtureModel):string = "frontier-fixture"
+method knownContextTokens(p:FrontierFixtureModel):int = 8192
+
+method generate(p:FrontierFixtureModel,messages:seq[Message],toolsSchema:JsonNode,
+    forceJson:bool,requestOptions:GenerationOptions):Future[Message] {.async.} =
+  inc p.calls
+  var input=""
+  for msg in messages: input.add(msg.content & "\n")
+  check toolsSchema==nil and forceJson
+  check "UNVERIFIED_SNIPPET" notin input
+  if "Phase: planning" in input:
+    return assistantMsg($(%*{"facets":[{"question":"What is the controlling exception?","query":frontierQuery}]}))
+  if frontierDecisive in input:
+    p.sawDecisive=true
+    var m=assistantMsg($(%*{"findings": @[finding(0,"supported","Exception: 73 days.",
+      @[cite(frontierUrl,frontierDecisive,frontierDecisive,1)])],
+      "next":{"kind":"finish","reason":"The acquired controlling record answers the question."}}))
+    if p.truncated: m.finishReason="length"
+    return m
+  let findings = @[finding(0,"unknown","No controlling clause acquired.",@[])]
+  if "duplicate_or_invalid_query" in input:
+    p.sawRejection=true
+  if not p.sawRejection or p.repeatForever:
+    return assistantMsg($(%*{"findings":findings,"next":{"kind":"search","facet":0,
+      "query":frontierQuery,"reason":"Try the initial search again."}}))
+  # The title of the deferred source is an actual hint from the search backend.
+  check "Controlling exception register" in input
+  return assistantMsg($(%*{"findings":findings,"next":{"kind":"acquire","facet":0,
+    "candidate":(if p.badCandidate:99 else:3),"reason":"The deferred register may contain the missing operative clause."}}))
+
+proc frontierFixture(p:FrontierFixtureModel):ControlModule =
+  let search=fixtureWebSearchBackend(frontierQuery,@[
+    candidate(decoyA),candidate(decoyB),candidate(decoyC),
+    WebSearchCandidate(url:frontierUrl,title:"Controlling exception register",
+      excerpt:"UNVERIFIED_SNIPPET",source:"fixture")])
+  let acquire=fixtureWebAcquireBackend(@[
+    (url:decoyA,body:"Historical commentary."),
+    (url:decoyB,body:"General retention applies in ordinary cases."),
+    (url:decoyC,body:"Another non-controlling overview."),
+    (url:frontierUrl,body:frontierDecisive)])
+  var limits=defaultResearchLimits()
+  limits.queries=4
+  limits.acquisitions=3
+  limits.candidatesPerQuery=4
+  researchModule(search,acquire,limits=limits,cognition=researchCognition(p,maxDecisions=6))
+
+suite "Adaptive deep research candidate frontier":
+  test "reserve a decisive read, reject duplicate search and select a deferred source":
+    let p=FrontierFixtureModel(options:defaultGenerationOptions())
+    let a=newAgent("frontier",offline=true,config=config(frontierFixture(p)),
+      confirmationHandler=allowResearch)
+    let d=parseJson(waitFor a.invokeControl("research-deep","Find the controlling exception",cmInteractive))
+    check d["outcome"].getStr()=="model_assessed_complete"
+    check p.calls==4 and p.sawRejection and p.sawDecisive
+    check d["queries"].len==1
+    check d["queries"][0]["newCandidates"].getInt()==4
+    check d["queries"][0]["automaticAcquisitions"].getInt()==2
+    check d["acquisitions"].getInt()==3
+    check d["candidates"][2]["status"].getStr()=="deferred"
+    check d["candidates"][3]["status"].getStr()=="acquired"
+    check d["decisionsLog"][0]["disposition"].getStr()=="rejected"
+    check d["decisionsLog"][0]["rejection"].getStr()=="duplicate_or_invalid_query"
+    check d["decisionsLog"][1]["kind"].getStr()=="acquire"
+    check d["synthesis"]["supportedFacets"].getInt()==1
+    check frontierDecisive in d["synthesis"]["markdown"].getStr()
+
+  test "repeated refusals or unoffered candidate cannot spend the reserved acquisition":
+    for badCandidate in [false,true]:
+      let p=FrontierFixtureModel(options:defaultGenerationOptions(),
+        repeatForever:not badCandidate,badCandidate:badCandidate)
+      let a=newAgent("stalled",offline=true,config=config(frontierFixture(p)),
+        confirmationHandler=allowResearch)
+      let d=parseJson(waitFor a.invokeControl("research-deep","Find the controlling exception",cmInteractive))
+      check d["outcome"].getStr()=="strategy_stalled"
+      check d["coverage"].getStr()=="partial_or_contested"
+      check d["acquisitions"].getInt()==2
+      check d["queries"].len==1 and p.calls==3
+      check d["consecutiveRejectedProposals"].getInt()==2
+      check d["pending"].kind==JNull
+      check d["lastRejectedProposal"]["code"].getStr()==
+        (if badCandidate:"candidate_not_offered" else:"duplicate_or_invalid_query")
+
+  test "a parseable but truncated provider reply is never a final finding":
+    let p=FrontierFixtureModel(options:defaultGenerationOptions(),truncated:true)
+    let a=newAgent("truncated-research",offline=true,config=config(frontierFixture(p)),
+      confirmationHandler=allowResearch)
+    let d=parseJson(waitFor a.invokeControl("research-deep","Find the controlling exception",cmInteractive))
+    check d["outcome"].getStr()=="research_output_truncated"
+    check d["synthesis"]["supportedFacets"].getInt()==0
+    check p.sawDecisive
