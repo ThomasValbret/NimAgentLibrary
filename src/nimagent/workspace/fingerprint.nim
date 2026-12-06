@@ -66,7 +66,7 @@ proc elapsedMillis(startMono: MonoTime): int64 =
   inMilliseconds(getMonoTime() - startMono)
 
 when NimAgentPlatformPosix:
-  proc resolveExecutablePathPosix(
+  proc resolveExecutablePathPosix*(
     executable: string,
     env: StringTableRef,
     usePath: bool
