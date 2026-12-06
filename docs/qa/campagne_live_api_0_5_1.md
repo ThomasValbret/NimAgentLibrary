@@ -46,9 +46,10 @@ Journal requête-par-requête (sans secrets) : `docs/qa/campagne_live_api_0_5_1/
 Chaque étape a un `trace.json` avec événements `prompt` (messages complets via `messageToJson`) et `response` (contenu, toolCalls, usage rapporté), plus `tool_call` / `tool_result`.
 
 Répertoire durable :  
-`docs/qa/campagne_live_api_0_5_1/traces/`
+`docs/qa/campagne_live_api_0_5_1/traces/`  
+(y compris `06_essay_attempt1_short/` — première réponse trop courte, prompt + réponse complets).
 
-Harness : `docs/qa/campagne_live_api_0_5_1/work/campaign_live.nim`  
+Harness local d’exécution : `/tmp/campagne_live_api_0_5_1/work/campaign_live.nim`  
 Workspace temporaire d’exécution : `/tmp/campagne_live_api_0_5_1/`
 
 ## Résultats par étape
