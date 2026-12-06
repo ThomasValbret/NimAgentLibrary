@@ -16,6 +16,7 @@ const
   RunCodeSessionHookFailed* = "session_hook_failed"
   RunCodeInferenceBlocked* = "inference_blocked"
   RunCodeMaxSteps* = "max_steps_reached"
+  RunCodeReadStagnation* = "repeated_read_observations"
   RunCodeIndispensableBudget* = "indispensable_context_exceeds_budget"
   RunCodeProviderSendExhausted* = "provider_send_registry_exhausted"
   RunCodeProviderMissing* = "provider_missing"
@@ -26,7 +27,7 @@ const
 
 type
   RunStatus* = enum
-    rsCompleted  ## Final valid answer (including on the last allowed step)
+    rsCompleted  ## Final protocol answer, not an attestation of goal or artifact success.
     rsPartial    ## Provider signaled truncated output (`finish_reason=length`)
     rsBlocked    ## Hook / policy refused inference before send
     rsSuspended  ## Recoverable stop: step limit, budget, send registry
