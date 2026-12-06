@@ -226,15 +226,18 @@ suite "Lot A1 autonomy goals":
     opts.successCriteria = "Executable independently tested"
     opts.verifier = proc(g:GoalRecord,host:Agent):GoalCheckOutcome =
       # Presence of source is not proof of compilation or runtime.
-      if not fileExists(dir / "independent-test-receipt"):
-        return GoalCheckOutcome(unverifiable:true,detail:"No independent execution receipt")
+      let receipt = dir / "independent-test-receipt"
+      if not fileExists(receipt) or readFile(receipt) != g.requested & "\n" & readFile(dir / "program.nim"):
+        return GoalCheckOutcome(unverifiable:true,detail:"No matching independent execution receipt")
       GoalCheckOutcome(passed:true,detail:"Independent test passed",
         proofRefs: @[dir / "independent-test-receipt"])
     let noProof = a.runTowardGoalSync("Deliver runnable program",opts)
     check noProof.run.status == rsCompleted
     check noProof.attainment == gaUnverifiable
     check noProof.goal.phase == gpCompletedUnverified
-    writeFile(dir / "independent-test-receipt","fixture host checked output")
+    # Synthetic host witness binds the checked candidate and requested goal;
+    # this test is not a real compilation receipt.
+    writeFile(dir / "independent-test-receipt","Deliver another checked program\necho 42")
     let proof = a.runTowardGoalSync("Deliver another checked program",opts)
     check proof.attainment == gaVerifiedSuccess
     check proof.goal.phase == gpVerified
