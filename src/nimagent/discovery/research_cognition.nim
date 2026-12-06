@@ -124,11 +124,12 @@ proc decideResearch*(c:ResearchCognition,a:Agent,store:ContextFragmentStore,
       result.visibleCandidates.add(i)
   let facts = %*{"question":state["question"],"facets":state["facets"],
     "candidateFrontier":frontier,"deferredCandidateCount":deferredCount,
-    "lastRejectedProposal":state{"lastRejectedProposal"},
+    "lastRejectedProposal":(if state{"lastRejectedProposal"}==nil:newJNull() else:state["lastRejectedProposal"]),
     "queries":state["queries"],"failures":state["failures"],"catalog":catalog,
     "remainingQueries":state["limits"]["queries"].getInt()-state["queries"].len,
     "remainingPassages":c.passageReads-state["passageReads"].getInt(),
-    "remainingAcquisitions":state["limits"]["acquisitions"].getInt()-state["acquisitions"].getInt(),
+    "remainingAcquisitions":min(state["limits"]["acquisitions"].getInt()-state["acquisitions"].getInt(),
+      (state["limits"]["totalSourceBytes"].getInt()-state["reservedSourceBytes"].getInt()) div state["limits"]["maxSourceBytes"].getInt()),
     "remainingSourceBytes":state["limits"]["totalSourceBytes"].getInt()-state["reservedSourceBytes"].getInt(),
     "remainingDecisions":c.maxDecisions-state["decisions"].getInt(),
     "previousFindings":previous,"lastProposal":last}
@@ -166,6 +167,9 @@ proc decideResearch*(c:ResearchCognition,a:Agent,store:ContextFragmentStore,
       if result.usage==nil or result.usage.kind==JNull: result.usage=newJObject()
       result.usage["total_tokens"] = %reply.usage.totalTokens
     a.totalUsage+=reply.usage
+    if reply.finishReason.strip().toLowerAscii() in ["length","max_tokens","model_context_window_exceeded"]:
+      result.failure="research_output_truncated"
+      return
     if reply.toolCalls.len>0 or reply.content.len>65536:
       result.failure="invalid_research_decision"
       return
