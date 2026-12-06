@@ -193,11 +193,12 @@ method generateStream*(
 method behaviorSettings*(provider: LLMProvider): JsonNode {.base.} =
   ## Local reproducibility inputs. Excludes credentials, headers and budget registries.
   let opts = provider.options
-  %*{"temperature": opts.temperature, "maxTokens": opts.maxTokens, "topP":opts.topP,
+  result = %*{"temperature": opts.temperature, "maxTokens": opts.maxTokens, "topP":opts.topP,
      "stop": opts.stop, "timeoutMs":opts.timeoutMs, "retries":opts.maxRetries,
-     "reasoning":opts.reasoningEffort, "openAIToolReasoningEffort":opts.openAIToolReasoningEffort,
-     "completionLimit":opts.useMaxCompletionTokens,
+     "reasoning":opts.reasoningEffort, "completionLimit":opts.useMaxCompletionTokens,
      "schemaName":opts.schemaName, "schema":(if opts.responseSchema == nil: newJNull() else: opts.responseSchema)}
+  if opts.openAIToolReasoningEffort.len>0:
+    result["openAIToolReasoningEffort"] = %opts.openAIToolReasoningEffort
 
 method modelSelectionId*(provider: LLMProvider): string {.base.} =
   ## Local opaque identity for the selected endpoint/model; empty means unknown.
