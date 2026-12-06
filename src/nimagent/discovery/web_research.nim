@@ -533,7 +533,8 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool,deep=
       state["acquisitions"] = %(state["acquisitions"].getInt()+1)
       state["reservedSourceBytes"] = %(state["reservedSourceBytes"].getInt()+m.limits.maxSourceBytes)
       row["status"] = %"attempted"
-      let receipt=await dispatchResearch(a,state,"webAcquire",%*{"url":row["url"].getStr(),"startLine":1,"maxLines":100})
+      let initialLines=if state{"mode"}.getStr()=="deep":12 else:100
+      let receipt=await dispatchResearch(a,state,"webAcquire",%*{"url":row["url"].getStr(),"startLine":1,"maxLines":initialLines})
       if receipt["status"].getStr()=="unresolved_operation": break
       if receipt["status"].getStr()=="ok" and m.verified(receipt["data"]):
         row["status"] = %"acquired"
