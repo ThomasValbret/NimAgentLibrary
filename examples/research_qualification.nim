@@ -13,6 +13,8 @@ const
   overviewUrl = "https://research-fixture.invalid/aster-policy"
   annexUrl = "https://research-fixture.invalid/cobalt-17"
   opposingUrl = "https://research-fixture.invalid/cobalt-17-audit"
+  frontierDecoys = ["https://research-fixture.invalid/commentary",
+    "https://research-fixture.invalid/archive","https://research-fixture.invalid/faq"]
   question = "For the fictional Aster protocol, compare retention for onsite and remote operators. Investigate any exception, cite the controlling passages, and report conflicting evidence or uncertainty."
   overviewBody = "Aster policy: onsite retention is 30 days.\nRemote operator exceptions are governed by annex Cobalt-17, not the general policy."
   maxDecisions = 10
@@ -23,12 +25,14 @@ type
   QualificationCase = object
     remoteDays: int
     conflict: bool
+    frontier: bool
 
 proc selectedCase(mode:string):QualificationCase =
   case mode
   of "case-a": QualificationCase(remoteDays:73)
   of "case-b": QualificationCase(remoteDays:91)
   of "case-conflict": QualificationCase(remoteDays:73,conflict:true)
+  of "case-frontier": QualificationCase(remoteDays:73,frontier:true)
   else: raise newException(ValueError,"Unknown controlled case")
 
 proc operativeClause(days:int):string =
@@ -47,7 +51,10 @@ proc controlledSearch(c:QualificationCase):WebSearchBackend =
   fixtureWebSearchBackend(proc(q:string,limit:int):Future[seq[WebSearchCandidate]] {.async.} =
     let terms=q.toLowerAscii()
     if "cobalt" in terms:
-      result.add(candidate(annexUrl,"Annex Cobalt-17"))
+      if c.frontier:
+        for i,url in frontierDecoys:
+          if result.len<limit: result.add(candidate(url,["Commentary on Cobalt-17","Historical archive","General FAQ"][i]))
+      if result.len<limit: result.add(candidate(annexUrl,"Controlling annex Cobalt-17"))
       if c.conflict and result.len<limit:
         result.add(candidate(opposingUrl,"Independent conflicting record: Cobalt-17"))
     elif "aster" in terms or "retention" in terms or "operator" in terms:
@@ -58,6 +65,9 @@ proc controlledAcquire(c:QualificationCase):WebAcquireBackend =
     (url:annexUrl,body:annexBody(c.remoteDays))]
   if c.conflict:
     docs.add((url:opposingUrl,body:"Independent register:\n" & operativeClause(91)))
+  if c.frontier:
+    for i,url in frontierDecoys:
+      docs.add((url:url,body:["Commentary: the annex governs exceptions.","Archive: superseded background material.","FAQ: consult the controlling annex for the exact rule."][i]))
   fixtureWebAcquireBackend(docs)
 
 proc containsNumber(text:string,n:int):bool =
@@ -84,7 +94,7 @@ proc cites(row:JsonNode,url,body,quote:string,line:int):bool =
 proc controlledChecks(d:JsonNode,c:QualificationCase):JsonNode =
   ## Independent deterministic checks. They do NOT score entailment,
   ## source quality or prose. Human review remains mandatory.
-  var onsite,remote,contradiction,followup,targeted=false
+  var onsite,remote,contradiction,followup,targeted,frontierSelected=false
   let findings=d{"synthesis","findings"}
   if findings!=nil and findings.kind==JArray:
     for row in findings:
@@ -104,17 +114,24 @@ proc controlledChecks(d:JsonNode,c:QualificationCase):JsonNode =
   if decisions!=nil and decisions.kind==JArray:
     for row in decisions:
       let proposal=row{"proposal"}
+      if row{"disposition"}.getStr()!="accepted": continue
       if row{"kind"}.getStr()=="search" and "cobalt" in proposal{"query"}.getStr().toLowerAscii():
         followup=true
       if row{"kind"}.getStr()=="passage" and proposal{"fragmentId"}.getStr()==snapshotFragmentId(annexUrl):
         let start=proposal{"startLine"}.getInt()
         let count=proposal{"maxLines"}.getInt()
         if start in 1..105 and count in 1..60 and start+count-1>=105: targeted=true
+      if row{"kind"}.getStr()=="acquire":
+        let index=proposal{"candidate"}.getInt(-1)
+        let candidates=d{"candidates"}
+        if candidates!=nil and candidates.kind==JArray and index>=0 and index<candidates.len and
+            candidates[index]{"url"}.getStr()==annexUrl and candidates[index]{"status"}.getStr()=="acquired":
+          frontierSelected=true
   let expectedOutcome=if c.conflict:"partial_or_contested" else:"model_assessed_complete"
   let outcomeOk=d{"outcome"}.getStr()==expectedOutcome
   %*{"onsiteEvidence":onsite,"remoteEvidence":remote,"contradictionPreserved":contradiction,
-    "gapDrivenQuery":followup,"targetedClause":targeted,"expectedOutcome":outcomeOk,
-    "structuralGate":onsite and followup and targeted and outcomeOk and
+    "gapDrivenQuery":followup,"targetedClause":targeted,"frontierSelected":frontierSelected,"expectedOutcome":outcomeOk,
+    "structuralGate":onsite and followup and targeted and outcomeOk and (not c.frontier or frontierSelected) and
       (if c.conflict: contradiction and not remote else: remote),
     "semanticReview":"required"}
 
@@ -160,9 +177,20 @@ proc selfTest() =
     {"status":"supported","statement":"Remote is 73 days.","citations":[
       {"fragmentId":snapshotFragmentId(annexUrl),"revision":computeContentSha256(annexBody(73))[0..<16],
        "startLine":105,"endLine":105,"quote":operativeClause(73)}]}]},
-    "decisionsLog":[{"kind":"search","proposal":{"query":"Cobalt-17"}},
-      {"kind":"passage","proposal":{"fragmentId":snapshotFragmentId(annexUrl),"startLine":105,"maxLines":1}}]}
+    "decisionsLog":[{"kind":"search","disposition":"accepted","proposal":{"query":"Cobalt-17"}},
+      {"kind":"passage","disposition":"accepted","proposal":{"fragmentId":snapshotFragmentId(annexUrl),"startLine":105,"maxLines":1}}]}
   doAssert controlledChecks(valid,c)["structuralGate"].getBool()
+  var rejected=copy(valid)
+  rejected["decisionsLog"][0]["disposition"] = %"rejected"
+  doAssert not controlledChecks(rejected,c)["structuralGate"].getBool()
+  let frontierCase=selectedCase("case-frontier")
+  let ranked=waitFor searchWeb(controlledSearch(frontierCase),"Cobalt-17",4)
+  doAssert ranked.len==4 and ranked[3].url==annexUrl
+  doAssert not controlledChecks(valid,frontierCase)["structuralGate"].getBool()
+  var selected=copy(valid)
+  selected["candidates"] = %*[{"url":annexUrl,"status":"acquired"}]
+  selected["decisionsLog"].add(%*{"kind":"acquire","disposition":"accepted","proposal":{"candidate":0}})
+  doAssert controlledChecks(selected,frontierCase)["structuralGate"].getBool()
   doAssert not controlledChecks(valid,c2)["structuralGate"].getBool()
   doAssert not controlledChecks(valid,selectedCase("case-conflict"))["structuralGate"].getBool()
   var conflict=copy(valid)
@@ -229,6 +257,9 @@ proc runQualification(mode,q:string):int =
   limits.queries=8
   limits.acquisitions=8
   limits.candidatesPerQuery=2
+  if c.frontier:
+    limits.candidatesPerQuery=4
+    limits.acquisitions=4
   limits.elapsedMs=240_000
   var cfg=defaultConfig()
   cfg.enableTracing=false
@@ -264,10 +295,10 @@ when isMainModule:
   if args == @["--self-test"]:
     selfTest()
   elif args.len==0 or args == @["--help"]:
-    echo "Usage: research_qualification case-a|case-b|case-conflict|web [public question]"
+    echo "Usage: research_qualification case-a|case-b|case-conflict|case-frontier|web [public question]"
     echo "Live calls require NIMAGENT_RESEARCH_QUALIFY=1 and explicit provider/model/HTTPS endpoint/key."
     echo "Use --self-test for local checks only. See docs/qa/research_qualification.md."
-  elif (args.len==1 and args[0] in ["case-a","case-b","case-conflict"]) or
+  elif (args.len==1 and args[0] in ["case-a","case-b","case-conflict","case-frontier"]) or
       (args.len==2 and args[0]=="web" and args[1].strip().len>0 and args[1].len<=MaxWebQueryBytes):
     try:
       quit(runQualification(args[0],if args[0]=="web":args[1] else:question))
