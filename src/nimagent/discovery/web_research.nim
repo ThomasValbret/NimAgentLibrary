@@ -337,6 +337,23 @@ proc queueQuery(state:JsonNode,q:string,l:ResearchLimits) =
   if state["queries"].len<l.queries:
     state["queries"].add(%*{"query":q.strip(),"status":"pending"})
 
+proc acquisitionCapacity(m:ResearchModuleState,state:JsonNode):int =
+  min(m.limits.acquisitions-state["acquisitions"].getInt(),
+    (m.limits.totalSourceBytes-state["reservedSourceBytes"].getInt()) div m.limits.maxSourceBytes)
+
+proc rejectProposal(a:Agent,state:JsonNode,reason:string):bool =
+  ## A bounded new decision, not a replay of the failed action. Preserve
+  ## findings already validated in this turn. All normal budgets still apply.
+  let count=state{"consecutiveRejectedProposals"}.getInt()+1
+  state["consecutiveRejectedProposals"] = %count
+  state["lastRejectedProposal"] = %*{"code":reason,"decision":state["decisions"]}
+  state["decisionsLog"][^1]["disposition"] = %"rejected"
+  state["decisionsLog"][^1]["rejection"] = %reason
+  if count>=2:
+    state["outcome"] = %"strategy_stalled"
+  a.save(state)
+  count<2
+
 proc cognitiveStep(m:ResearchModuleState,a:Agent,state:JsonNode,deadline:MonoTime):Future[bool] {.async.} =
   ## Each model call reserves its full window before dispatch, regardless of
   ## reported usage. The existing session inference/HTTP budgets also apply.
@@ -398,6 +415,7 @@ proc cognitiveStep(m:ResearchModuleState,a:Agent,state:JsonNode,deadline:MonoTim
   state["decisionsLog"].add(%*{"kind":kind,"reason":next["reason"],
     "manifestId":d.manifest.manifestId,"proposal":next})
   if kind=="finish":
+    state["decisionsLog"][^1]["disposition"] = %"accepted"
     let report=m.synthesis(state)
     state["outcome"] = %(if report["supportedFacets"].getInt()==state["facets"].len:
       "model_assessed_complete" else: "partial_or_contested")
@@ -408,22 +426,36 @@ proc cognitiveStep(m:ResearchModuleState,a:Agent,state:JsonNode,deadline:MonoTim
     return false
   case kind
   of "search":
+    if m.acquisitionCapacity(state)<=0:
+      return rejectProposal(a,state,"acquisition_budget")
+    if state["queries"].len>=m.limits.queries:
+      return rejectProposal(a,state,"query_budget")
     let before=state["queries"].len
     state.queueQuery(next{"query"}.getStr(),m.limits)
     if state["queries"].len==before:
-      state["outcome"] = %"no_new_query_or_query_budget"
-      return false
+      return rejectProposal(a,state,"duplicate_or_invalid_query")
   of "passage":
     if state["passageReads"].getInt()>=c.passageReads:
-      state["outcome"] = %"passage_budget"
-      return false
+      return rejectProposal(a,state,"passage_budget")
     state["passageReads"] = %(state["passageReads"].getInt()+1)
     if not m.addTargetedPassage(state,next):
-      state["outcome"] = %"invalid_or_repeated_passage"
-      return false
+      return rejectProposal(a,state,"invalid_or_repeated_passage")
+  of "acquire":
+    if m.acquisitionCapacity(state)<=0:
+      return rejectProposal(a,state,"acquisition_budget")
+    if next{"candidate"}==nil or next["candidate"].kind!=JInt:
+      return rejectProposal(a,state,"invalid_candidate")
+    let index=next["candidate"].getInt(-1)
+    if index notin d.visibleCandidates or index<0 or index>=state["candidates"].len or
+        state["candidates"][index]["status"].getStr()!="deferred":
+      return rejectProposal(a,state,"candidate_not_offered")
+    state["candidates"][index]["status"] = %"pending"
   else:
     state["outcome"] = %"invalid_research_next"
     return false
+  state["decisionsLog"][^1]["disposition"] = %"accepted"
+  state["consecutiveRejectedProposals"] = %0
+  state["lastRejectedProposal"] = newJNull()
   a.save(state)
   true
 
@@ -466,6 +498,8 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool,deep=
       state["decisions"] = %0
       state["reservedTokens"] = %0
       state["passageReads"] = %0
+      state["consecutiveRejectedProposals"] = %0
+      state["lastRejectedProposal"] = newJNull()
     else:
       state["mode"] = %"collect"
       state.queueQuery(question,m.limits)
@@ -550,15 +584,38 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool,deep=
         receipt["data"]["evidence"].kind==JBool and
         not receipt["data"]["evidence"].getBool():
       row["status"] = %(if receipt["data"]["candidates"].len==0: "empty" else: "searched")
+      var fresh=0
+      var duplicates=0
+      var automatic=0
+      let deepMode=state{"mode"}.getStr()=="deep"
+      # Reserve one slot from the initial discovery stage when capacity permits.
+      # Subsequent refinement queries may spend the reserve. Limit eager reads
+      # to two per query; all remaining candidates can be selected explicitly.
+      let capacity=m.acquisitionCapacity(state)
+      let totalCapacity=min(m.limits.acquisitions,m.limits.totalSourceBytes div m.limits.maxSourceBytes)
+      let initialStage=deepMode and state["decisionsLog"].len==0
+      let reserve=if initialStage and totalCapacity>1:1 else:0
+      # Distribute initial reads across planned facets, not just the first query.
+      let remainingInitial=if initialStage:state["queries"].len-queryIdx else:1
+      let allowance=if deepMode:
+        min(2,max(0,capacity-reserve) div max(1,remainingInitial)) else:m.limits.candidatesPerQuery
       for candidate in receipt["data"]["candidates"]:
         let url=candidate{"url"}.getStr()
         let identity=canonicalUrl(url)
         var duplicate=false
         for prior in state["candidates"]:
           if prior["canonical"].getStr()==identity: duplicate=true
-        if not duplicate:
+        if duplicate:
+          inc duplicates
+        else:
+          inc fresh
+          let eager=not deepMode or automatic<allowance
+          if eager: inc automatic
           state["candidates"].add(%*{"url":url,"canonical":identity,"query":row["query"],
-            "title":candidate{"title"}.getStr(),"status":"pending"})
+            "title":candidate{"title"}.getStr(),"status":(if eager:"pending" else:"deferred")})
+      row["newCandidates"] = %fresh
+      row["duplicateCandidates"] = %duplicates
+      row["automaticAcquisitions"] = %automatic
     else:
       row["status"] = %"failed"
       state["failures"].add(%*{"stage":"search","query":row["query"],"status":receipt["status"]})
