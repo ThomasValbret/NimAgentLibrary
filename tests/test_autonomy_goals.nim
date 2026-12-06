@@ -216,6 +216,39 @@ suite "Lot A1 autonomy goals":
       if o.kind == "verification" and "tool:add" in o.proofRefs: sawProof = true
     check sawProof
 
+  test "campaign verdict requires independent proof, not successful response or created files":
+    let dir = createTempDir("nimagent-goal-oracle-", "")
+    defer: removeDir(dir)
+    writeFile(dir / "program.nim", "echo 42")
+    let p = ScriptedProvider(options:defaultGenerationOptions(),scripts: @[assistantMsg("Built and tested.")])
+    let a = newAgent(p,config=cfg())
+    var opts = defaultGoalStartOptions()
+    opts.successCriteria = "Executable independently tested"
+    opts.verifier = proc(g:GoalRecord,host:Agent):GoalCheckOutcome =
+      # Presence of source is not proof of compilation or runtime.
+      if not fileExists(dir / "independent-test-receipt"):
+        return GoalCheckOutcome(unverifiable:true,detail:"No independent execution receipt")
+      GoalCheckOutcome(passed:true,detail:"Independent test passed",
+        proofRefs: @[dir / "independent-test-receipt"])
+    let noProof = a.runTowardGoalSync("Deliver runnable program",opts)
+    check noProof.run.status == rsCompleted
+    check noProof.attainment == gaUnverifiable
+    check noProof.goal.phase == gpCompletedUnverified
+    writeFile(dir / "independent-test-receipt","fixture host checked output")
+    let proof = a.runTowardGoalSync("Deliver another checked program",opts)
+    check proof.attainment == gaVerifiedSuccess
+    check proof.goal.phase == gpVerified
+
+  test "verifier success without proof reference remains unverified":
+    let p = ScriptedProvider(options:defaultGenerationOptions(),scripts: @[assistantMsg("done")])
+    let a = newAgent(p,config=cfg())
+    var opts = defaultGoalStartOptions()
+    opts.verifier = proc(g:GoalRecord,host:Agent):GoalCheckOutcome =
+      GoalCheckOutcome(passed:true,detail:"unsupported assertion")
+    let result = a.runTowardGoalSync("Deliver result",opts)
+    check result.attainment == gaUnverifiable
+    check result.goal.phase == gpCompletedUnverified
+
   test "revision limit suspends with state preserved":
     let agent = newAgent(offline = true, config = cfg())
     var start = defaultGoalStartOptions()
