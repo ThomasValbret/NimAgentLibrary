@@ -30,7 +30,7 @@ import ./config
 import ./runtime
 import ./security
 import ./run_result
-import std/[strutils, tables, options, json]
+import std/[strutils, tables, options, json, algorithm]
 
 export run_result
 
@@ -196,6 +196,22 @@ type
     names: seq[string]
     fromModel, nativeOwner: bool
 
+
+proc readObservationSignature(agent: Agent, observations: seq[TurnObservation]): string =
+  ## Exact observation-set equality, not semantic equivalence. Ignore request
+  ## IDs, argument variation and duplicate observations within a turn.
+  ## Only explicitly classified, completed read-only actions participate.
+  if observations.len notin 1..128 or agent.tools == nil: return ""
+  var keys: seq[string]
+  for item in observations:
+    if item.state != asCompleted or not agent.tools.hasTool(item.call.name) or
+        agent.tools.getTool(item.call.name).effectClass() != teReadOnly or
+        item.output.len > 1_048_576:
+      return ""
+    let key = sha256Hex($item.call.name.len & ":" & item.call.name & item.output)
+    if key notin keys: keys.add(key)
+  keys.sort()
+  sha256Hex(keys.join(""))
 
 include ./private/execution_dispatch
 
