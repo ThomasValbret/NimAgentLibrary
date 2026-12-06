@@ -129,6 +129,23 @@ proc httpWebAcquireBackend*(maxBytes = 262_144, timeoutMs = 15_000,
     acquire: proc(url: string): Future[string] {.async.} =
       return await fetch.action(%*{"url":url,"extractText":true}))
 
+proc fixedHttpWebAcquireBackend*(sourceUrl:string,maxBytes=262_144,timeoutMs=15_000,
+    caFile="",allowLoopbackHttp=false):WebAcquireBackend =
+  ## Host-selected exact source, never arbitrary private-network access.
+  ## The optional exception is restricted to literal IPv4 loopback HTTP.
+  ## Reuses the bounded, non-redirecting HTTP transport.
+  if not validHttpUrl(sourceUrl):
+    raise newException(ValueError,"Invalid fixed source URL")
+  let u=parseUri(sourceUrl)
+  if u.anchor.len>0 or u.query.len>0 or
+      (allowLoopbackHttp and (u.scheme!="http" or u.hostname!="127.0.0.1")):
+    raise newException(ValueError,"Invalid fixed source policy")
+  let fetch=httpFetchTool(maxBytes=maxBytes,timeoutMs=timeoutMs,
+    allowPrivateNetworks=allowLoopbackHttp,caFile=caFile)
+  WebAcquireBackend(network:true,acquire:proc(url:string):Future[string] {.async.} =
+    if url!=sourceUrl: raise newException(ValueError,"Source not in fixed acquisition policy")
+    return await fetch.action(%*{"url":sourceUrl,"extractText":true}))
+
 proc fixtureWebAcquireBackend*(url, body: string): WebAcquireBackend =
   WebAcquireBackend(network: false,
     acquire: proc(source: string): Future[string] {.async.} =
