@@ -39,6 +39,7 @@ type
     responseSchema*: JsonNode ## Optional strict JSON Schema for Structured Outputs
     schemaName*: string       ## Schema identifier when responseSchema is set
     reasoningEffort*: string  ## "" = omit; OpenAI-compatible Chat Completions `reasoning_effort`
+    openAIToolReasoningEffort*: string ## Explicit OpenAI Chat override only when function tools are sent; empty inherits reasoningEffort.
     useMaxCompletionTokens*: bool ## when true with maxTokens, emit `max_completion_tokens` instead of `max_tokens`
 
   LLMProvider* = ref object of RootObj
@@ -152,10 +153,11 @@ method generate*(
     raise newException(RequestOptionsUnsupportedError, "Historical provider cannot enforce a per-session HTTP POST ceiling; implement the requestOptions overload and forward sendRegistry.")
   if requestOptions.responseSchema != nil or
      requestOptions.reasoningEffort.len > 0 or
+     requestOptions.openAIToolReasoningEffort.len > 0 or
      requestOptions.useMaxCompletionTokens:
     raise newException(
       RequestOptionsUnsupportedError,
-      "Provider does not support per-request responseSchema/reasoningEffort/useMaxCompletionTokens without mutating shared options."
+      "Provider does not support per-request responseSchema/reasoningEffort/openAIToolReasoningEffort/useMaxCompletionTokens without mutating shared options."
     )
   return await provider.generate(messages, toolsSchema, forceJson)
 
@@ -184,7 +186,7 @@ method generateStream*(
      requestOptions.useMaxCompletionTokens:
     raise newException(
       RequestOptionsUnsupportedError,
-      "Provider does not support per-request responseSchema/reasoningEffort/useMaxCompletionTokens without mutating shared options."
+      "Provider does not support per-request responseSchema/reasoningEffort/openAIToolReasoningEffort/useMaxCompletionTokens without mutating shared options."
     )
   return await provider.generateStream(messages, onChunk, toolsSchema, forceJson)
 
@@ -193,7 +195,8 @@ method behaviorSettings*(provider: LLMProvider): JsonNode {.base.} =
   let opts = provider.options
   %*{"temperature": opts.temperature, "maxTokens": opts.maxTokens, "topP":opts.topP,
      "stop": opts.stop, "timeoutMs":opts.timeoutMs, "retries":opts.maxRetries,
-     "reasoning":opts.reasoningEffort, "completionLimit":opts.useMaxCompletionTokens,
+     "reasoning":opts.reasoningEffort, "openAIToolReasoningEffort":opts.openAIToolReasoningEffort,
+     "completionLimit":opts.useMaxCompletionTokens,
      "schemaName":opts.schemaName, "schema":(if opts.responseSchema == nil: newJNull() else: opts.responseSchema)}
 
 method modelSelectionId*(provider: LLMProvider): string {.base.} =
