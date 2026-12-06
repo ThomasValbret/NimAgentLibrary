@@ -249,6 +249,25 @@ suite "Lot A1 autonomy goals":
     check result.attainment == gaUnverifiable
     check result.goal.phase == gpCompletedUnverified
 
+  test "read stagnation remains a suspended goal and cannot invoke the success verifier":
+    var c = cfg()
+    c.maxRepeatedReadTurns = 2
+    let p = ScriptedProvider(options:defaultGenerationOptions(),scripts: @[
+      assistantMsg("",@[ToolCall(id:"one",name:"observeA",arguments:"{}")]),
+      assistantMsg("",@[ToolCall(id:"two",name:"observeA",arguments:"{}")]),
+      assistantMsg("not reached")])
+    let a = newAgent(p,tools=[inertTool("observeA","unchanged")],config=c)
+    var checks = 0
+    var opts = defaultGoalStartOptions()
+    opts.verifier = proc(g:GoalRecord,host:Agent):GoalCheckOutcome =
+      inc checks
+      GoalCheckOutcome(passed:true,proofRefs: @["not applicable"])
+    let stopped = a.runTowardGoalSync("Find new evidence",opts)
+    check stopped.attainment == gaSuspended
+    check stopped.run.code == RunCodeReadStagnation
+    check stopped.goal.phase == gpSuspended
+    check p.calls == 2 and checks == 0
+
   test "revision limit suspends with state preserved":
     let agent = newAgent(offline = true, config = cfg())
     var start = defaultGoalStartOptions()
