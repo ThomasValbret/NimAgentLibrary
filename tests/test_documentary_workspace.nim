@@ -111,6 +111,7 @@ when NimAgentCapWebTransport:
         let a=newAgent("documentary-witness",offline=true,tools=[tool],config=cfg,
           confirmationHandler=proc(a:Agent,name:string,args:JsonNode,reason:string):Future[bool] {.async.} =
             return name=="webAcquire")
+        a.setWorkspace(dir)
         let denied=await a.dispatchToolCall(ToolCall(id:"wrong",name:"webAcquire",
           arguments: $(%*{"url":root & "/other"})),"Fill remote field","doc-run")
         check denied.state==asFailed
@@ -133,8 +134,9 @@ when NimAgentCapWebTransport:
         if rev.isSome:
           let got=store.getFragment(snapshotFragmentId(url),rev.get(),@["documentary"])
           check got.status==frsOk and remoteBody in got.content
-        for kind,path in walkDir(dir):
-          check false # The witness body was never copied into a readable local file.
+        var localEntries=0
+        for kind,path in walkDir(dir): inc localEntries
+        check localEntries==0 # No local mirror in the actual agent workspace.
         check a.journal.indeterminateActions.len==0
       waitFor exercise()
 
