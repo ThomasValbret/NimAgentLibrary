@@ -1,7 +1,7 @@
 ## OCR ergonomics — separate from computer_control mouse/keyboard.
 ## Default engine is tesseract when present; hosts may inject a runner.
 ## Tests cover missing engine, empty result, and process failure.
-import std/[os, strutils]
+import std/[os, strutils, tempfiles]
 import ../utils/async_compat
 import ../utils/json_compat
 import ../core/security
@@ -31,7 +31,9 @@ proc runOcrOnImage*(imagePath: string, options: OcrOptions = defaultOcrOptions()
     else: defaultExternalRunner
   let exe = if options.executable.len > 0: options.executable else: "tesseract"
   let lang = if options.language.len > 0: options.language else: "eng"
-  let tempBase = getTempDir() / ("nimagent_ocr_" & $getCurrentProcessId())
+  let tempDir = createTempDir("nimagent-ocr-", "")
+  defer: removeDir(tempDir)
+  let tempBase = tempDir / "output"
   let run = runner(exe, @[imagePath, tempBase, "-l", lang], "")
   case run.kind
   of eokMissingEngine:
