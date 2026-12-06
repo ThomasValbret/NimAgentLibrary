@@ -7,25 +7,35 @@ import ../utils/async_compat
 import ../core/security
 import ../tools/[registry, permissions]
 
-type WorkspaceOcrAuthorization* = proc(relativePath:string):bool {.closure.}
+type
+  WorkspaceOcrAuthorization* = proc(relativePath:string):bool {.closure.}
+  PdfPageRenderer* = proc(pdfBytes:string,page:int):string {.closure.}
+    ## Host-selected bounded renderer; return PNG bytes for the requested page.
 
 proc workspaceOcrTool*(root:string,authorize:WorkspaceOcrAuthorization,
     engine:OcrEngine,language="eng",engineId="tesseract",
     maxBytes=DefaultOcrMaxBytes,maxPixels=DefaultOcrMaxPixels,
-    maxTextBytes=DefaultOcrTextBytes):Tool =
+    maxTextBytes=DefaultOcrTextBytes,pdfRenderer:PdfPageRenderer=nil,
+    rendererId="",maxPdfPage=100):Tool =
   ## Fixed root, language and engine. The model supplies only a relative path.
   ## The trusted host authorizes exact file reads and provides the OCR engine.
   if authorize==nil or not root.isAbsolute or not dirExists(root) or
       symlinkExists(root) or maxBytes notin 1..16_777_216 or
-      maxTextBytes notin 1..262144:
+      maxTextBytes notin 1..262144 or maxPdfPage notin 1..1000 or
+      (pdfRenderer!=nil and (rendererId.strip().len==0 or rendererId.len>128)):
     raise newException(ValueError,"Explicit bounded workspace OCR policy required")
   let fixedRoot=expandFilename(root)
   let rootIdentity=getFileInfo(fixedRoot).id
   let decode=pngOcrDecoder(engine,language,engineId,maxBytes,maxPixels,maxTextBytes)
   proc action(args:JsonNode):Future[string] {.async.} =
     let path=args{"path"}.getStr()
-    if path.len notin 1..4095 or not path.toLowerAscii().endsWith(".png"):
-      return $(%*{"status":"unsupported_format","detail":"Workspace OCR accepts relative PNG pages; PDF rendering requires an explicit host decoder."})
+    let isPdf=path.toLowerAscii().endsWith(".pdf")
+    let page=args{"page"}.getInt(1)
+    if path.len notin 1..4095 or (not path.toLowerAscii().endsWith(".png") and not isPdf) or
+        (isPdf and pdfRenderer==nil):
+      return $(%*{"status":"unsupported_format","detail":"PNG supported; PDF requires an explicit host renderer."})
+    if page notin 1..maxPdfPage or (not isPdf and page!=1):
+      return $(%*{"status":"denied","detail":"Page outside configured policy."})
     if path.isAbsolute or path.contains({'\\','\0','\r','\n','\t',':'}) or
         path.split('/').anyIt(it.len==0 or it.startsWith(".")):
       return $(%*{"status":"denied","detail":"Use an authorized workspace-relative PNG path."})
@@ -35,18 +45,30 @@ proc workspaceOcrTool*(root:string,authorize:WorkspaceOcrAuthorization,
       if symlinkExists(fixedRoot) or getFileInfo(fixedRoot).id!=rootIdentity:
         return $(%*{"status":"denied","detail":"Workspace root identity changed."})
       let bytes=readWorkspaceBinary(fixedRoot,path,maxBytes)
-      let decoded=decode(path,bytes)
+      var raster=bytes
+      if isPdf:
+        if not bytes.startsWith("%PDF-"):
+          return $(%*{"status":"failure","detail":"Invalid PDF header."})
+        raster=pdfRenderer(bytes,page)
+      let decoded=decode((if isPdf:path & ".png" else:path),raster)
       let newline=decoded.find('\n')
       if newline<0: raise newException(ValueError,"Missing OCR provenance")
       let metadata=parseJson(decoded["OCR_METADATA ".len..<newline])
+      if isPdf:
+        metadata["rasterSha256"]=metadata["sourceSha256"]
+        metadata["sourceSha256"] = %computeContentSha256(bytes)
+        metadata["path"] = %path
+        metadata["page"] = %page
+        metadata["renderer"] = %rendererId
       return $(%*{"status":"ok","text":decoded[newline+2..^1],
         "provenance":metadata,"verifiedTranscription":false})
     except CatchableError:
       return $(%*{"status":"failure","detail":"Authorized source could not be read or decoded within policy."})
   Tool(name:"ocrRead",owner:"workspace_ocr",
-    description:"Read an authorized workspace-relative PNG page using host-selected OCR. Returns transcription and source digest, not a verified factual conclusion.",
+    description:"Read an authorized workspace-relative PNG page or PDF page if a host renderer is configured. Returns transcription and source digest, not a verified factual conclusion.",
     schema: %*{"type":"object","required":["path"],"additionalProperties":false,
-      "properties":{"path":{"type":"string","maxLength":4095,"description":"Workspace-relative PNG path"}}},
+      "properties":{"path":{"type":"string","maxLength":4095,"description":"Workspace-relative PNG or supported PDF path"},
+        "page":{"type":"integer","minimum":1,"maximum":maxPdfPage}}},
     securityLevel:secStandard,
     permissions:{tpSafe,tpNoNetwork,tpReadOnly,tpWorkspaceOnly},
     action:action)
