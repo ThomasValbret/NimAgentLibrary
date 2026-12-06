@@ -1,0 +1,228 @@
+{
+  "step": "03_smoke",
+  "providerCalls": 2,
+  "promptTokens": 163,
+  "completionTokens": 19,
+  "estimatedEur": 0.000038967391304347826,
+  "events": [
+    {
+      "kind": "session",
+      "sessionId": "sess_1796529055234_1"
+    },
+    {
+      "kind": "heartbeat_tick",
+      "tick": 1,
+      "utc": "2026-12-06T03:50:55Z"
+    },
+    {
+      "kind": "heartbeat_tick",
+      "tick": 2,
+      "utc": "2026-12-06T03:50:55Z"
+    },
+    {
+      "kind": "heartbeat_done",
+      "ticks": 2
+    },
+    {
+      "kind": "prompt",
+      "turn": 1,
+      "utc": "2026-12-06T03:50:55Z",
+      "messages": [
+        {
+          "role": "System",
+          "content": "You are a helpful AI assistant.",
+          "toolCallId": "",
+          "toolName": "",
+          "usage": {
+            "promptTokens": 0,
+            "completionTokens": 0,
+            "totalTokens": 0
+          },
+          "toolCalls": []
+        },
+        {
+          "role": "User",
+          "content": "Use the add tool to compute 20 + 22. Reply with only the number.",
+          "toolCallId": "",
+          "toolName": "",
+          "usage": {
+            "promptTokens": 0,
+            "completionTokens": 0,
+            "totalTokens": 0
+          },
+          "toolCalls": []
+        }
+      ]
+    },
+    {
+      "kind": "response",
+      "turn": 1,
+      "utc": "2026-12-06T03:50:57Z",
+      "message": {
+        "role": "Assistant",
+        "content": "",
+        "toolCallId": "",
+        "toolName": "",
+        "usage": {
+          "promptTokens": 69,
+          "completionTokens": 17,
+          "totalTokens": 86,
+          "isReported": true,
+          "reportedCounters": [
+            "ucInput",
+            "ucOutput",
+            "ucTotal",
+            "ucCache",
+            "ucReasoning"
+          ]
+        },
+        "protocol": "openai.chat",
+        "finishReason": "tool_calls",
+        "toolCalls": [
+          {
+            "id": "call_dIcTYcYRH4lc3plyhGJbfJ5l",
+            "name": "add",
+            "arguments": "{\"a\":20,\"b\":22}"
+          }
+        ]
+      },
+      "usage": {
+        "promptTokens": 69,
+        "completionTokens": 17,
+        "totalTokens": 86,
+        "isReported": true
+      },
+      "campaignSpentEur": 0.00002233695652173913
+    },
+    {
+      "kind": "tool_call",
+      "turn": 1,
+      "utc": "2026-12-06T03:50:57Z",
+      "tool": "add",
+      "args": {
+        "a": 20,
+        "b": 22
+      }
+    },
+    {
+      "kind": "tool_result",
+      "turn": 1,
+      "utc": "2026-12-06T03:50:57Z",
+      "tool": "add",
+      "result": "42",
+      "resultChars": 2
+    },
+    {
+      "kind": "prompt",
+      "turn": 2,
+      "utc": "2026-12-06T03:50:57Z",
+      "messages": [
+        {
+          "role": "System",
+          "content": "You are a helpful AI assistant.",
+          "toolCallId": "",
+          "toolName": "",
+          "usage": {
+            "promptTokens": 0,
+            "completionTokens": 0,
+            "totalTokens": 0
+          },
+          "toolCalls": []
+        },
+        {
+          "role": "User",
+          "content": "Use the add tool to compute 20 + 22. Reply with only the number.",
+          "toolCallId": "",
+          "toolName": "",
+          "usage": {
+            "promptTokens": 0,
+            "completionTokens": 0,
+            "totalTokens": 0
+          },
+          "toolCalls": []
+        },
+        {
+          "role": "Assistant",
+          "content": "",
+          "toolCallId": "",
+          "toolName": "",
+          "usage": {
+            "promptTokens": 69,
+            "completionTokens": 17,
+            "totalTokens": 86,
+            "isReported": true,
+            "reportedCounters": [
+              "ucInput",
+              "ucOutput",
+              "ucTotal",
+              "ucCache",
+              "ucReasoning"
+            ]
+          },
+          "protocol": "openai.chat",
+          "finishReason": "tool_calls",
+          "toolCalls": [
+            {
+              "id": "call_dIcTYcYRH4lc3plyhGJbfJ5l",
+              "name": "add",
+              "arguments": "{\"a\":20,\"b\":22}"
+            }
+          ]
+        },
+        {
+          "role": "Tool",
+          "content": "42",
+          "toolCallId": "call_dIcTYcYRH4lc3plyhGJbfJ5l",
+          "toolName": "add",
+          "usage": {
+            "promptTokens": 0,
+            "completionTokens": 0,
+            "totalTokens": 0
+          },
+          "toolCalls": []
+        }
+      ]
+    },
+    {
+      "kind": "response",
+      "turn": 2,
+      "utc": "2026-12-06T03:50:57Z",
+      "message": {
+        "role": "Assistant",
+        "content": "42",
+        "toolCallId": "",
+        "toolName": "",
+        "usage": {
+          "promptTokens": 94,
+          "completionTokens": 2,
+          "totalTokens": 96,
+          "isReported": true,
+          "reportedCounters": [
+            "ucInput",
+            "ucOutput",
+            "ucTotal",
+            "ucCache",
+            "ucReasoning"
+          ]
+        },
+        "protocol": "openai.chat",
+        "finishReason": "stop",
+        "toolCalls": []
+      },
+      "usage": {
+        "promptTokens": 94,
+        "completionTokens": 2,
+        "totalTokens": 96,
+        "isReported": true
+      },
+      "campaignSpentEur": 0.000038967391304347826
+    },
+    {
+      "kind": "run_result",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "42",
+      "text": "42"
+    }
+  ]
+}

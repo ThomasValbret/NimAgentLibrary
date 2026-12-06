@@ -1,0 +1,9 @@
+{
+  "model": "gpt-5.6-luna",
+  "baseUrl": "https://api.openai.com/v1",
+  "useMaxCompletionTokens": true,
+  "envelopeMaxEur": 5.0,
+  "priorSpendEur": 0.022,
+  "softStopEur": 4.5,
+  "listPriceNote": "Luna pricing not published here; track tokens and stop soft at 4.5 EUR using conservative gpt-5-class estimate if needed"
+}

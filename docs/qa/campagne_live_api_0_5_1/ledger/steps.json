@@ -1,0 +1,169 @@
+[
+  {
+    "step": "03_smoke",
+    "status": "pass",
+    "utc": "2026-12-06T03:50:57Z",
+    "detail": {
+      "sessionId": "sess_1796529055234_1",
+      "heartbeatTicks": 2,
+      "runStatus": "rsCompleted",
+      "text": "42",
+      "providerCalls": 2,
+      "estimatedEur": 3.8967391304347826e-05
+    },
+    "campaign": {
+      "providerCalls": 2,
+      "promptTokens": 163,
+      "completionTokens": 19,
+      "estimatedEur": 3.8967391304347826e-05
+    }
+  },
+  {
+    "step": "04_research",
+    "status": "pass",
+    "utc": "2026-12-06T03:51:10Z",
+    "detail": {
+      "runStatus": "rsCompleted",
+      "textChars": 1381,
+      "artifact": "/tmp/campagne_live_api_0_5_1/artifacts/04_research_answer.md",
+      "providerCalls": 3,
+      "estimatedEur": 0.000639782608695652
+    },
+    "campaign": {
+      "providerCalls": 3,
+      "promptTokens": 2148,
+      "completionTokens": 444,
+      "estimatedEur": 0.000639782608695652
+    }
+  },
+  {
+    "step": "05_research_deep",
+    "status": "pass",
+    "utc": "2026-12-06T03:51:30Z",
+    "detail": {
+      "runStatus": "rsCompleted",
+      "textChars": 608,
+      "artifact": "/tmp/campagne_live_api_0_5_1/artifacts/05_research_deep_answer.md",
+      "providerCalls": 9,
+      "estimatedEur": 0.00447195652173913
+    },
+    "campaign": {
+      "providerCalls": 9,
+      "promptTokens": 22428,
+      "completionTokens": 1250,
+      "estimatedEur": 0.00447195652173913
+    }
+  },
+  {
+    "step": "06_essay",
+    "status": "pass",
+    "utc": "2026-12-06T03:53:01Z",
+    "detail": {
+      "runStatus": "rsCompleted",
+      "textChars": 23393,
+      "targetChars": 25000,
+      "parts": 6,
+      "artifact": "/tmp/campagne_live_api_0_5_1/artifacts/essai_nim.txt",
+      "providerCalls": 6,
+      "estimatedEur": 0.006000815217391303
+    },
+    "campaign": {
+      "providerCalls": 6,
+      "promptTokens": 17269,
+      "completionTokens": 4884,
+      "estimatedEur": 0.006000815217391303
+    }
+  },
+  {
+    "step": "07a_coder_simple",
+    "status": "pass",
+    "utc": "2026-12-06T03:53:11Z",
+    "detail": {
+      "runStatus": "rsCompleted",
+      "fileChars": 22,
+      "containsMarker": true,
+      "providerCalls": 7,
+      "estimatedEur": 0.0012415760869565217
+    },
+    "campaign": {
+      "providerCalls": 7,
+      "promptTokens": 6495,
+      "completionTokens": 280,
+      "estimatedEur": 0.0012415760869565217
+    }
+  },
+  {
+    "step": "07b_coder_server_react",
+    "status": "pass",
+    "utc": "2026-12-06T03:53:28Z",
+    "detail": {
+      "runStatus": "rsCompleted",
+      "executionMode": "emReAct",
+      "files": [
+        {
+          "path": "README.md",
+          "chars": 791
+        },
+        {
+          "path": "server.nim",
+          "chars": 1104
+        }
+      ],
+      "textChars": 1053,
+      "providerCalls": 6,
+      "estimatedEur": 0.0019617391304347824
+    },
+    "campaign": {
+      "providerCalls": 6,
+      "promptTokens": 7620,
+      "completionTokens": 1103,
+      "estimatedEur": 0.0019617391304347824
+    }
+  },
+  {
+    "step": "07c_goal_plan_autonomy",
+    "status": "pass",
+    "utc": "2026-12-06T03:55:01Z",
+    "detail": {
+      "sessionId": "sess_1796529281598_1",
+      "goal1": {
+        "id": "goal_7637C1E43664AF3B713568C473865A72",
+        "advances": 1,
+        "attainment": "final_answer_received"
+      },
+      "goal2": {
+        "id": "goal_CD151A1D4561A783A04B35A9C9ECE813",
+        "advances": 1,
+        "attainment": "final_answer_received"
+      },
+      "modesExercised": [
+        "emPlanAndExecute(/plan)",
+        "emReAct(/auto)"
+      ],
+      "files": [
+        {
+          "path": "README.md",
+          "chars": 27
+        },
+        {
+          "path": "server.nim",
+          "chars": 1544
+        }
+      ],
+      "providerCalls": 11,
+      "estimatedEur": 0.006763369565217391,
+      "impactNotes": [
+        "/plan sets executionMode=emPlanAndExecute for subsequent advances on the same agent",
+        "/goal start+advance keeps requested immutable and session continuity across advances",
+        "/auto restores emReAct without reconstructing the agent",
+        "No per-turn agent relaunch; one sessionId for the whole step"
+      ]
+    },
+    "campaign": {
+      "providerCalls": 11,
+      "promptTokens": 35090,
+      "completionTokens": 1598,
+      "estimatedEur": 0.006763369565217391
+    }
+  }
+]

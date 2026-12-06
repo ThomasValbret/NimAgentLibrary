@@ -1,0 +1,28 @@
+{
+  "step": "01_documentary_form",
+  "status": "fail",
+  "utc": "2026-12-06T05:02:33Z",
+  "detail": {
+    "sessionId": "doc_campaign",
+    "attainment": "failed",
+    "formChars": 266,
+    "groundTruthHits": {
+      "company": false,
+      "email": false,
+      "registration": false,
+      "founded": false,
+      "motto": false,
+      "city": false
+    },
+    "hitCount": 0,
+    "providerCalls": 1,
+    "estimatedEurStep": 0.0019239130434782609
+  },
+  "campaign": {
+    "providerCalls": 1,
+    "promptTokens": 337,
+    "completionTokens": 137,
+    "estimatedEurTotalInclPrior": 0.02392391304347826,
+    "model": "gpt-5.6-luna"
+  }
+}

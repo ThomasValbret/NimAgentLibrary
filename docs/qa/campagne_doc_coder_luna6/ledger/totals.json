@@ -1,0 +1,16 @@
+{
+  "utc": "2026-12-06T05:04:44Z",
+  "model": "gpt-5.6-luna",
+  "providerCalls": 6,
+  "promptTokens": 13010,
+  "completionTokens": 725,
+  "estimatedEurThisRun": 0.03458695652173913,
+  "estimatedEurInclPrior": 0.05658695652173913,
+  "softStopEur": 4.5,
+  "pricingAssumptionUsdPer1M": {
+    "prompt": 2.0,
+    "completion": 8.0
+  },
+  "stopped": false,
+  "stopReason": ""
+}
