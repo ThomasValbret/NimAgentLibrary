@@ -113,6 +113,35 @@ suite "opt-in project tools and authorized processes":
     let timeout = call("workShell", %*{"mode":"argv","argv":["sleep","3"]})
     check timeout["timedOut"].getBool and timeout["status"].getStr == "timed_out"
 
+  test "toolchain preflight shares explicit shell PATH, never inherits host PATH":
+    let bin = sandbox / "toolchain"
+    createDir(bin)
+    let executable = bin / "campaign-fixture"
+    writeFile(executable, "#!/bin/sh\nprintf '%s' toolchain-ok\n")
+    setFilePermissions(executable, {fpUserRead, fpUserWrite, fpUserExec})
+    var policy = ShellPolicy(modes:{smArgv},allowSubdirectories:true,requireConfirmation:false,
+      authorize:proc(req:ShellRequest):bool = req.executable=="campaign-fixture" and req.cwd==root)
+    let originalPath = getEnv("PATH")
+    putEnv("PATH",bin & $PathSep & originalPath)
+    defer: putEnv("PATH",originalPath)
+    check shellToolchainPreflight(policy,["campaign-fixture"])["allResolvable"].getBool()==false
+    reg.register(newShellTool(root,session,policy))
+    let missing=call("workShell",%*{"mode":"argv","argv":["campaign-fixture"],"cwd":""})
+    check missing["status"].getStr()=="launch_failed"
+    check missing["launchCode"].getStr()=="executable_not_in_configured_path"
+    check missing["launchHint"].getStr().len>0
+    policy.environment = @[("PATH",bin & $PathSep & "/usr/bin:/bin")]
+    check shellToolchainPreflight(policy,["campaign-fixture"])["allResolvable"].getBool()
+    reg.register(newShellTool(root,session,policy))
+    for cwd in ["","."]:
+      let result=call("workShell",%*{"mode":"argv","argv":["campaign-fixture"],"cwd":cwd})
+      check result["status"].getStr()=="ok"
+      check result["stdout"].getStr()=="toolchain-ok"
+    check call("workShell",%*{"mode":"argv","argv":["campaign-fixture"],"cwd":".."})["status"].getStr()=="denied"
+    policy.environment = @[("PATH","relative")]
+    expect ValueError: discard shellToolchainPreflight(policy,["campaign-fixture"])
+    expect ValueError: discard shellToolchainPreflight(ShellPolicy(),["../fixture"])
+
   test "local shell closes inherited high descriptors and rejects an unenforceable root process quota":
     let fd = posix.open((root / "tracked").cstring, O_RDONLY)
     doAssert fd >= 0

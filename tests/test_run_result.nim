@@ -451,3 +451,63 @@ suite "runResult typed outcomes":
     )
     check streamed == "streamed ok"
     check chunks >= 1
+
+
+suite "Opt-in read observation stagnation":
+  test "same observations despite reordered calls and modified arguments suspend before another inference":
+    for parallel in [false,true]:
+      var cfg = silentConfig()
+      cfg.maxRepeatedReadTurns = 3
+      cfg.maxSteps = 0
+      cfg.parallelToolCalls = parallel
+      var replies: seq[Message]
+      for i in 1..3:
+        var calls = @[ToolCall(id:"a" & $i,name:"searchFixture",arguments: $(%*{"query":"overview","limit":i})),
+          ToolCall(id:"b" & $i,name:"searchFixture",arguments: $(%*{"query":"memory","limit":i}))]
+        if i==2: swap(calls[0],calls[1])
+        replies.add(assistantMsg("",calls))
+      replies.add(assistantMsg("must not be reached"))
+      let p=ScriptedProvider(replies:replies,options:defaultGenerationOptions())
+      let a=newAgent("stagnation",p,config=cfg)
+      var executed=0
+      a.tools.register(Tool(name:"searchFixture",description:"Read-only fixture",
+        schema: %*{"type":"object","properties":{"query":{"type":"string"},"limit":{"type":"integer"}}},
+        permissions:defaultSafePermissions(),
+        action:proc(args:JsonNode):Future[string] {.async.} =
+          inc executed
+          return "candidate:" & args["query"].getStr()))
+      let receipt=waitFor a.runResult("Find evidence")
+      check receipt.status==rsSuspended
+      check receipt.code==RunCodeReadStagnation
+      check p.callIndex==3
+      check executed==6
+      let terminal=terminalForRun(a,receipt.runId)
+      check terminal.isSome
+      check outcomeOf(terminal.get())=="suspended"
+      check codeOf(terminal.get())==RunCodeReadStagnation
+      check (waitFor a.runResult("Change strategy")).text=="must not be reached"
+
+  test "new observations reset the streak and the default is disabled":
+    for threshold in [0,2]:
+      var cfg=silentConfig()
+      cfg.maxRepeatedReadTurns=threshold
+      var replies:seq[Message]
+      for i in 1..3:
+        replies.add(assistantMsg("",@[ToolCall(id: $i,name:"readFixture",arguments:"{}")]))
+      replies.add(assistantMsg("finished"))
+      let p=ScriptedProvider(replies:replies,options:defaultGenerationOptions())
+      let a=newAgent("progress",p,config=cfg)
+      var reads=0
+      a.tools.register(Tool(name:"readFixture",description:"Read",
+        schema: %*{"type":"object"},permissions:defaultSafePermissions(),
+        action:proc(args:JsonNode):Future[string] {.async.} =
+          inc reads
+          return (if threshold==0:"same" else:"revision-" & $reads)))
+      let receipt=waitFor a.runResult("Read evidence")
+      check receipt.status==rsCompleted
+      check p.callIndex==4
+
+  test "invalid opt-in threshold is refused":
+    var cfg=silentConfig()
+    cfg.maxRepeatedReadTurns=1
+    expect ValueError: discard newAgent(offline=true,config=cfg)

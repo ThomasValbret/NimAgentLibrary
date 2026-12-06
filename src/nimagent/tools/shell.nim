@@ -51,6 +51,36 @@ proc outputField(raw: string): JsonNode =
   if validateUtf8(raw) < 0: return %raw
   %*{"encoding":"base64","data":base64.encode(raw)}
 
+proc shellEnvironment(policy: ShellPolicy): StringTableRef =
+  result = newStringTable(modeCaseSensitive)
+  result["PATH"] = "/usr/bin:/bin"
+  for item in policy.environment:
+    if item.name.len == 0 or '=' in item.name or '\0' in item.name or '\0' in item.value:
+      raise newException(ValueError,"Invalid shell environment")
+    result[item.name] = item.value
+  for entry in result["PATH"].split(PathSep):
+    if not entry.isAbsolute: raise newException(ValueError,"PATH must contain absolute directories")
+
+proc shellToolchainPreflight*(policy: ShellPolicy, executables: openArray[string]): JsonNode =
+  ## Host-only, no process launches and no inherited environment. Native Linux
+  ## PATH discovery only; custom/isolated executor availability is unknown.
+  ## Existence and executable permission are not proof a command can run.
+  if executables.len notin 1..64:
+    raise newException(ValueError,"Declare 1..64 executable names")
+  let env = shellEnvironment(policy)
+  result = %*{"scope":"configured_shell_path","commands":[],"allResolvable":true}
+  for name in executables:
+    if name.len notin 1..128 or name in [".",".."] or
+        name.anyIt(it notin {'a'..'z','A'..'Z','0'..'9','-','_','+','.'}):
+      raise newException(ValueError,"Preflight accepts executable names only")
+    var status = "executor_unassessed"
+    when NimAgentPlatformLinux:
+      if policy.executor == nil:
+        let found = resolveExecutablePathPosix(name,env,true)
+        status = if found.ok: "path_resolved" else: "not_found_in_configured_path"
+    if status != "path_resolved": result["allResolvable"] = %false
+    result["commands"].add(%*{"name":name,"status":status})
+
 proc newShellTool*(root: string, session: Session, policy: ShellPolicy, stop:proc():bool {.closure.} = nil): Tool =
   if session == nil or session.storage == nil or policy.authorize == nil or policy.modes == {}:
     raise newException(ValueError,"Shell requires a session, explicit modes and authorization callback")
@@ -75,14 +105,7 @@ proc newShellTool*(root: string, session: Session, policy: ShellPolicy, stop:pro
     for path in lock.writableRoots:
       if not isSubpathOf(path,boundRoot) and path != boundRoot:
         raise newException(ValueError,"Shell kernel lock writable roots must stay inside workspace")
-  let env = newStringTable(modeCaseSensitive)
-  env["PATH"] = "/usr/bin:/bin"
-  for item in policy.environment:
-    if item.name.len == 0 or '=' in item.name or '\0' in item.name or '\0' in item.value:
-      raise newException(ValueError,"Invalid shell environment")
-    env[item.name] = item.value
-  for entry in env["PATH"].split(PathSep):
-    if not entry.isAbsolute: raise newException(ValueError,"PATH must contain absolute directories")
+  let env = shellEnvironment(policy)
   var choices = newJArray()
   let stringProp = %*{"type":"string"}
   var props = %*{"mode":{"type":"string"}}
@@ -92,7 +115,8 @@ proc newShellTool*(root: string, session: Session, policy: ShellPolicy, stop:pro
   if smScript in policy.modes:
     choices.add(%"shell")
     props["script"] = stringProp
-  if policy.allowSubdirectories: props["cwd"] = stringProp
+  if policy.allowSubdirectories:
+    props["cwd"] = %*{"type":"string","description":"Workspace-relative directory; omit, empty or dot for workspace root."}
   props["mode"]["enum"] = choices
   let schema = %*{"type":"object","additionalProperties":false,"properties":props,"required":["mode"]}
   var permissions: ToolPermissions = {tpShell}
@@ -102,7 +126,8 @@ proc newShellTool*(root: string, session: Session, policy: ShellPolicy, stop:pro
     if not dirExists(boundRoot) or expandFilename(boundRoot) != boundRoot or
         getFileInfo(boundRoot).id != rootIdentity:
       return "workspace identity changed"
-    let rel = a{"cwd"}.getStr(".")
+    let requested = a{"cwd"}.getStr(".")
+    let rel = if requested.len == 0: "." else: requested
     if rel != "." and (not policy.allowSubdirectories or hasUnsafeRepoRelSegments(rel) or
         hasSymlinkAlongRelPath(boundRoot,rel) or rel.split('/').anyIt(it.startsWith("."))):
       return "invalid working directory"
@@ -165,6 +190,9 @@ proc newShellTool*(root: string, session: Session, policy: ShellPolicy, stop:pro
         "stdoutBytes":completed.stdoutBytes,"stderrBytes":completed.stderrBytes,
         "cancelled":completed.cancelled,"timedOut":completed.timedOut,"outputLimitExceeded":completed.outputLimitExceeded,
         "launchError":completed.launchError,"durationMs":completed.durationMs}
+      if completed.launchFailed and completed.launchError.startsWith("Executable not found in PATH:"):
+        record["launchCode"] = %"executable_not_in_configured_path"
+        record["launchHint"] = %"The shell uses a host-configured minimal PATH. Ask the host to provision the toolchain or explicitly configure ShellPolicy.environment; do not assume the parent process PATH is inherited."
       let meta = session.storage.putArtifact(session.sessionId, operation, actionId, "workShell",
         $record, status, some(completed.exitCode))
       session.registerArtifact(meta.artifactId)

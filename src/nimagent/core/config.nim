@@ -84,6 +84,7 @@ type
   AgentConfig* = object
     control*: Option[ControlPolicy]
     maxSteps*: int = 10
+    maxRepeatedReadTurns*: int ## Opt-in: identical read-only observation sets in consecutive turns; 0 disables.
     maxContextTokens*: int          ## 0 = auto-query provider
     useDeclaredContextWindow*: bool ## Host-attested joint window for a locked endpoint/model.
     modelCapacityEvidence*: string  ## Public source/reference supporting the declared window.
@@ -146,6 +147,8 @@ proc normalizeConfigDefaults*(cfg: AgentConfig): AgentConfig =
     if value < 0:
       raise newException(ValueError, "AgentConfig." & name & " must be >= 0; use 0 for " &
         (if name == "maxContextTokens": "automatic context sizing" else: "no limit/disabled") & ".")
+  if cfg.maxRepeatedReadTurns != 0 and cfg.maxRepeatedReadTurns notin 2..32:
+    raise newException(ValueError,"maxRepeatedReadTurns must be 0 or 2..32")
   let b = cfg.contextBudget
   if cfg.useDeclaredContextWindow and (cfg.maxContextTokens <= 0 or
       not b.fullOutputReservation or cfg.modelCapacityEvidence.strip().len == 0):

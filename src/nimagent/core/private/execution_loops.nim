@@ -368,6 +368,9 @@ proc runReActLoopResult*(
   var lastManifestId = ""
   var providerSends = priorProviderSends
   var blockedByHook = false
+  let repeatLimit = agent.config.maxRepeatedReadTurns
+  var previousReadSignature = ""
+  var repeatedReadTurns = 0
 
   while not isDone and (agent.config.maxSteps <= 0 or steps < agent.config.maxSteps):
     steps += 1
@@ -612,6 +615,7 @@ proc runReActLoopResult*(
         for fut in pendingFutures:
           try:
             let item = await fut
+            if repeatLimit > 0: observations.add(item.observation)
             discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId,
               runId=runId, actionId=item.observation.actionId)
           except CatchableError as err:
@@ -620,7 +624,7 @@ proc runReActLoopResult*(
       else:
         for i, tc in response.toolCalls:
           let item = await executeSingleToolCallInternal(agent, tc, prompt, runId, parentActionId = infActId, adjustment=preparedAt(i))
-          if agent.behavior != nil: observations.add(item.observation)
+          if agent.behavior != nil or repeatLimit > 0: observations.add(item.observation)
           discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId,
             runId=runId, actionId=item.observation.actionId)
     else:
@@ -642,6 +646,27 @@ proc runReActLoopResult*(
 
     if agent.hooks.onCycleEnd != nil:
       await agent.hooks.onCycleEnd(agent, steps, finalResponse)
+
+    if repeatLimit > 0:
+      let signature = readObservationSignature(agent, observations)
+      if signature.len == 0:
+        repeatedReadTurns = 0
+      elif signature == previousReadSignature:
+        inc repeatedReadTurns
+      else:
+        repeatedReadTurns = 1
+      previousReadSignature = signature
+      if repeatedReadTurns >= repeatLimit:
+        # All calls in the last turn have settled and their messages have
+        # been persisted. Do not retry, invent an answer or skip reconciliation.
+        if agent.journal != nil:
+          discard agent.journal.emitEvent(jekPolicyDecision, runId=runId,
+            attributes= %*{"policy":"read_observation_stagnation_v1",
+              "reason":RunCodeReadStagnation,"consecutiveTurns":repeatedReadTurns})
+        var stopped = suspendedRun(RunCodeReadStagnation,
+          "Repeated read-only observations without new results; review the strategy before resuming.",
+          runId, finalResponse, lastManifestId, runUsage)
+        return finalizeRunResult(agent, stopped, runStartMs, steps, emitTerminal = emitTerminalEvent)
 
   if blockedByHook:
     var blocked = blockedRun(
