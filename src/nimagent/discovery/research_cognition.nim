@@ -18,6 +18,7 @@ type
     usage*: JsonNode
     elapsedMs*: int64
     replyReceived*: bool
+    visibleCandidates*: seq[int] ## Candidate indices actually offered in this decision.
 
 proc researchCognition*(provider: LLMProvider, maxDecisions = 8,
     contextTokens = 8192, outputTokens = 1536, tokenBudget = 65536,
@@ -48,7 +49,11 @@ Analysis: return {"findings":[{"facet":0,"status":"supported|contested|unknown",
 "citations":[{"fragmentId":"id","revision":"rev","startLine":1,"endLine":2,"quote":"exact substring"}]}],
 "next":{"kind":"search","facet":0,"query":"specific new query","reason":"observed substantive gap"}}.
 Alternatively next.kind is "passage" with facet, fragmentId, revision, startLine, maxLines and reason;
-or "finish" with reason. A passage must refer to an already acquired source. Cite both sides of
+or "acquire" with facet, candidate (integer index from the offered candidate list), and reason;
+or "finish" with reason. A passage must refer to an already acquired source. Candidate metadata
+is unverified and may only guide selection. If a proposal was rejected, choose a different feasible
+action, using the rejection and remaining budgets. Do not retry a refused or failed acquisition.
+Cite both sides of
 a contradiction. Do not equate duplicated content with independent support. Unknown findings need no
 citations; do not make unsupported factual claims. Return one finding for every facet; update your
 assessment from the new evidence, including missing scope, competing interpretations and limitations.
@@ -104,7 +109,22 @@ proc decideResearch*(c:ResearchCognition,a:Agent,store:ContextFragmentStore,
   if state["decisionsLog"].len>0:
     let entry=state["decisionsLog"][state["decisionsLog"].len-1]
     last = %*{"kind":entry["kind"],"reason":entry["reason"]}
+  var frontier=newJArray()
+  var deferredCount=0
+  if not planning:
+    for i in 0..<state["candidates"].len:
+      let row=state["candidates"][i]
+      if row["status"].getStr()!="deferred": continue
+      inc deferredCount
+      if frontier.len>=8: continue
+      # URL may be long; host retains exact URL and maps the stable index.
+      let url=row["url"].getStr()
+      let displayUrl=if url.len<=512:url else:"(long URL; exact destination retained by host)"
+      frontier.add(%*{"candidate":i,"title":row["title"],"url":displayUrl,"query":row["query"]})
+      result.visibleCandidates.add(i)
   let facts = %*{"question":state["question"],"facets":state["facets"],
+    "candidateFrontier":frontier,"deferredCandidateCount":deferredCount,
+    "lastRejectedProposal":state{"lastRejectedProposal"},
     "queries":state["queries"],"failures":state["failures"],"catalog":catalog,
     "remainingQueries":state["limits"]["queries"].getInt()-state["queries"].len,
     "remainingPassages":c.passageReads-state["passageReads"].getInt(),
