@@ -121,6 +121,9 @@ suite "opt-in project tools and authorized processes":
     setFilePermissions(executable, {fpUserRead, fpUserWrite, fpUserExec})
     var policy = ShellPolicy(modes:{smArgv},allowSubdirectories:true,requireConfirmation:false,
       authorize:proc(req:ShellRequest):bool = req.executable=="campaign-fixture" and req.cwd==root)
+    let originalPath = getEnv("PATH")
+    putEnv("PATH",bin & $PathSep & originalPath)
+    defer: putEnv("PATH",originalPath)
     check shellToolchainPreflight(policy,["campaign-fixture"])["allResolvable"].getBool()==false
     reg.register(newShellTool(root,session,policy))
     let missing=call("workShell",%*{"mode":"argv","argv":["campaign-fixture"],"cwd":""})
