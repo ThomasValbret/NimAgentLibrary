@@ -4,8 +4,8 @@ Import `nimagent/cli/tui` explicitly. `runTui(agent)` and the durable overload u
 
 ```nim
 import nimagent
-import nimagent/cli/tui
-let agent = newAgent()
+import "nimagent/interface/terminal"
+let agent = newAgent(config = buildConfig(interactive = true))
 waitFor agent.runTui()
 ```
 
