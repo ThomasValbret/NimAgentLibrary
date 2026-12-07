@@ -1,7 +1,7 @@
 ## Canonical construction, with no compile flags or live model requests.
 import std/[unittest, os, tempfiles, json]
 import nimagent
-import nimagent/interface
+import "nimagent/interface/terminal"
 import nimagent/roles/profiles
 
 suite "Canonical agent construction":
