@@ -4,6 +4,7 @@
 
 | Section | Purpose |
 |---|---|
+| [Construct an agent](guides/agent_construction.md) | Canonical constructors, configuration, tools, memory, interface, Nimble |
 | [Get started](guides/quickstart.md) | Install, create an agent, add a tool, inspect a result |
 | [Guides](guides/README.md) | Learn the building blocks and their lifecycle |
 | [Recipes](recipes/README.md) | Compose a coding, research, assistant or automation application |
