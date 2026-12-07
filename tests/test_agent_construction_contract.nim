@@ -18,7 +18,7 @@ suite "Canonical agent construction":
     check not a.allowsControl(cmInteractive)
     for name in ["workspaceList","workspaceRead","workspaceWrite","workspaceSearch"]:
       check a.tools.hasTool(name)
-    let headless=newAgent(offline=true,config=buildConfig(interface=false,workspaceTools=false))
+    let headless=newAgent(offline=true,config=buildConfig(interfaceEnabled=false,workspaceTools=false))
     check headless.provider==nil
     check headless.tools.getToolsSchema()==nil
     check not headless.allowsControl(cmArguments)
@@ -32,7 +32,7 @@ suite "Canonical agent construction":
     check interactive.allowsLocalConfirmation()
 
   test "role is configuration, exact tool store is explicit":
-    let cfg=roleConfig(RoleProfile(id:"documentalist"),config=buildConfig(interface=false,workspaceTools=false))
+    let cfg=roleConfig(RoleProfile(id:"documentalist"),config=buildConfig(interfaceEnabled=false,workspaceTools=false))
     let registry=newToolRegistry()
     let a=newAgent(offline=true,config=cfg,tools=registry)
     check a.tools==registry
@@ -48,7 +48,7 @@ suite "Canonical agent construction":
     let dir=createTempDir("nimagent-construction-","")
     defer: removeDir(dir)
     let root=dir/"workspace"
-    var cfg=buildConfig(interface=false)
+    var cfg=buildConfig(interfaceEnabled=false)
     cfg.workspaceRoot=root
     let a=newAgent(offline=true,config=cfg)
     check not dirExists(root)
@@ -62,5 +62,5 @@ suite "Canonical agent construction":
     check explicit.tools.getToolsSchema()==nil
 
   test "interface import works without -d:withCli and honors disabled runtime channel":
-    let a=newAgent(offline=true,config=buildConfig(interface=false,workspaceTools=false))
+    let a=newAgent(offline=true,config=buildConfig(interfaceEnabled=false,workspaceTools=false))
     check (waitFor a.runCliMain(@["--prompt=hello"]))==64
