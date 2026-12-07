@@ -4,6 +4,12 @@ import nimagent
 import "nimagent/interface/terminal"
 import nimagent/roles/profiles
 
+static:
+  doAssert not declared(newAssistant)
+  doAssert not declared(newOfflineAssistant)
+  doAssert not declared(newFrontierAssistant)
+  doAssert not declared(newOfflineAgent)
+
 suite "Canonical agent construction":
   test "default application profile and headless option":
     let a=newAgent()
