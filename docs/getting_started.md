@@ -193,7 +193,7 @@ python3 "$SDK/tests/explicit_consumers.py" "$PILOT" "$SDK" --first-steps
 
 ## Compose tools, roles, context and controls
 
-`buildAgent` is a convenience facade. Its strict registry requires explicit tool permissions by default. `requireExplicitPermissions: false` opts into legacy metadata. Native code remains the tool author's responsibility. The direct constructors `newAgent` and `newOfflineAgent` support injection of an existing tool registry, session or journal. Historical defaults include Ollama in profiles that incorporate it. Choose the provider or offline mode explicitly for a new program.
+`buildAgent` is a convenience facade. Its strict registry requires explicit tool permissions by default. `requireExplicitPermissions: false` opts into legacy metadata. Native code remains the tool author's responsibility. `newAgent` supports injection of an existing tool registry, session or journal; use `offline = true` for a provider-free instance. Historical defaults include Ollama in profiles that incorporate it. Choose the provider or offline mode explicitly for a new program.
 
 Use `AgentOptions.storage` for recovery from a selected backend, or pass an existing `session`. Use `memory` for a supplied history, `hooks` for callbacks and `contributors` for the context assembler. Attach optional roles with `attachRoles`. [Memory contract](editable_memory.md)
 
