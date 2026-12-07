@@ -1,0 +1,213 @@
+# Constructing an agent
+
+[Français](agent_construction.fr.md)
+
+This guide describes the development SDK, not the 0.5.1 tag. The two
+ordinary construction entry points are `newAgent` and `buildAgent`.
+A role is configuration, not a new agent type. Deprecated constructors
+live in the explicit, non-reexported `nimagent/compat/constructors` module.
+
+## 1. Constructors and profiles
+
+```nim
+import nimagent
+let agent = newAgent()
+let receipt = agent.runSync("Explain the workspace contents.")
+```
+
+With no arguments, the standard application profile selects Ollama
+(llama3.2, local endpoint configured by OLLAMA_HOST), ReAct, rtOneShot,
+enabled security, a generalist/coding prompt, four workspace tools,
+in-memory session memory and internal journal, without verbose console
+tracing. No subagents, web search, shell, OCR, remote transfer or crypto
+are attached. Construction does not call a model or write workspace
+files. Actual inference requires Ollama and its model to be available.
+The default directory is ./workspace; the host creates it if needed
+(a read never creates it).
+
+- `newAgent`: convenient general-purpose assembly. Named/unnamed
+  overloads accept a registry or tool list. An explicit registry/list,
+  even an empty one, replaces the default tools.
+- `buildAgent(name, AgentOptions(...))`: explicit advanced assembly,
+  session/memory/storage consistency checks, strict permission declarations,
+  exact tool list and injected context contributors/extensions. Requires
+  an explicit provider or offline=true; no implicit model selection or
+  skill discovery.
+
+`buildConfig()` supplies the application profile when newAgent is
+called without config. Three booleans: interfaceEnabled=true allows local
+arguments, interactive=false additionally permits terminal interaction
+and interruption when true, workspaceTools=true enables default workspace
+tools if no explicit registry is supplied. interface is a reserved Nim
+keyword, hence interfaceEnabled. `defaultConfig()` retains the historical
+low-level minimal configuration without automatic tools or explicit
+control policy; it is not the application profile.
+
+```nim
+let headless = newAgent(offline = true,
+  config = buildConfig(interfaceEnabled = false, workspaceTools = false))
+
+var cfg = buildConfig()
+cfg.workspaceRoot = "/absolute/authorized/project"
+cfg.maxSteps = 20
+cfg.maxRepeatedReadTurns = 3
+let worker = newAgent(newOpenAIProvider(), config = cfg)
+```
+
+Optional role profiles in `nimagent/roles/profiles`: assistant, coder,
+researcher, documentalist. Example:
+
+```nim
+import nimagent/roles/profiles
+let cfg = roleConfig(RoleProfile(id: "documentalist",
+  instructions: "Verify provenance before concluding."),
+  config = buildConfig(workspaceTools = false))
+let worker = newAgent(config = cfg)
+```
+
+Roles grant no authority. Explicitly assembled modules contribute their
+own context instructions and tool descriptions through existing slots.
+Do not duplicate these descriptions in the global system prompt.
+For research, OCR or coding, import and configure the required module/tool
+and assemble the same agent.
+
+### Arguments
+
+| newAgent argument | Purpose |
+|---|---|
+| name | Agent name, defaults to NimAgent |
+| provider | LLM adapter; omitted selects Ollama in standard profile |
+| config | AgentConfig, application profile by default |
+| tools | ToolRegistry or openArray[Tool], explicit store replaces defaults |
+| memory, session, storage | Injection/recovery, in-memory storage by default |
+| journal, sinks | Explicit journal and observation destinations |
+| hooks, confirmationHandler | Trusted host callbacks; no implicit grant |
+| security | true by default |
+| executionMode, runtimeMode | emReAct, rtOneShot; direct/plan and lifecycle variants |
+| forceJson, autoSave, systemPrompt | Historical compatibility; prefer configuration and result contracts |
+| offline | true instantiates no provider; authorized procedures/tools remain available |
+| skills, vectorMemory | Optional when compiled; no subagents |
+
+AgentOptions for buildAgent: provider/offline, config, tools,
+requireExplicitPermissions (true), hooks, confirmationHandler, security,
+executionMode, runtimeMode, storage, session, memory, sinks, contributors,
+and skills/vectorMemory when compiled. This entry assembles the journal
+from session/storage, rather than accepting an arbitrary journal.
+Its tool list is exact; declare workspace tools/modules explicitly if
+wanted. No role-specific constructor is needed.
+
+## 2. Tool store
+
+```nim
+let registry = newToolRegistry(requireExplicitPermissions = true)
+for tool in newWorkspaceTools(defaultWorkspaceConfig("/absolute/project")):
+  registry.register(tool)
+let a = newAgent(tools = registry)
+```
+
+A Tool carries name, description, JSON schema, permissions, security
+level, native action and optionally an effect contract. llmTool macros,
+native tools and optional adapters feed the same registry. Agent dispatch
+checks authority and journals execution. invokeToolRaw is a trusted host
+primitive, not a replacement for dispatch. Default workspace tools are
+workspaceList, workspaceRead, workspaceSearch, workspaceWrite with a
+dedicated root and symbolic-link refusal in the application profile.
+For revision-checked edits, shell or confinement, explicitly assemble
+work_tools/shell and corresponding workspace policies. A missing
+confirmation does not grant write authority.
+
+## 3. Memory
+
+The core has Session (messages, working memory, facts, summaries),
+MemoryHistory (history view), memory/durable storage, journal and
+context assembly. To reopen a session:
+
+```nim
+let store = newFileStorageBackend("/absolute/private/state", "session-a")
+let a = newAgent(storage = store)
+# Close the host-owned backend at the end of the session.
+```
+
+VectorMemory is optional and injected. ContextFragmentStore and
+EvidenceLedger manage fragments and evidence. Editable memory
+(`nimagent/memory/editable`, openMemory), documentary ingestion and
+prospective consolidation are optional services. Build their stores
+outside the agent and attach contributions via useContext or the
+existing assembler. Do not create a second conversation history.
+Persistent stores require scope, retention and ownership; information
+does not automatically cross projects or sessions.
+
+## 4. Interface
+
+```nim
+import nimagent
+import "nimagent/interface/terminal"
+
+let a = newAgent()
+quit(waitFor a.runCliMain())
+```
+
+Compile with `nim c app.nim`; pass `--prompt="..."` or a declared
+command. Importing does not run anything automatically. For TUI, use
+newAgent(config = buildConfig(interactive = true)) then waitFor a.runTui().
+Modules declare commands and arguments in config.control; sessionModule
+provides ask, verbose, effort, compact and others. Core commands and
+installed modules determine the surface, not a role name.
+interfaceEnabled=false refuses local terminal channels; no remote
+authority is granted. A local interface may supply confirmation only
+during explicit execution when policy permits; non-TTY input is refused.
+OperatorLink, TraceFeed, experimental browser and cryptography are
+independently assembled with separate rights.
+
+The interface/terminal namespace works without -d:withCli. The cli/
+implementation directory and legacy imports remain transitional.
+Historical compile profiles are code exclusions, not agent roles:
+offline, noWorkspace, noBuiltinTools, noRag, noSkills, noSecurity, etc.
+Runtime settings in a standard binary can leave corresponding
+capabilities unattached; they do not remove compiled code or provide
+OS network isolation. HTTPS builds may still require -d:ssl.
+Full conditional-variant removal and the physical cli/ relocation
+remain separate migration work. Runtime cannot restore code removed
+from a stripped binary.
+
+## 5. Nimble
+
+The .nimble file declares version 0.5.1, srcDir=src, Nim >=2.4.0,
+Apache-2.0 and excludes docs/tests/examples/scripts/build from the
+installed package. It does not publish a universal agent executable.
+
+| Task | Purpose |
+|---|---|
+| nimble install | Install library source, then compile your own Nim program |
+| nimble test | Compile/run suites including Linux extras |
+| nimble examples | Compile examples into build/examples without running them |
+| nimble sdk_capabilities_acceptance | Test installed consumers, context/memory/extensions |
+| nimble sdk_acceptance, sdk_async_acceptance, sdk_installation_acceptance | Installation, tool metadata, terminal journeys |
+| nimble sdk_convergence_acceptance, sdk_profile_acceptance, sdk_cli_acceptance | Budgets, provider transitions, compiled profiles, exit codes and PTY |
+| nimble wave1_acceptance, wave2_acceptance, wave3_acceptance | Historical integration suites, separate from minimal usage |
+| nimble decision_bench | Compile and run R42 decision bench |
+| nimble code_zero | Compile historical Code Zero example; not an SDK constructor |
+| nimble namespace_lock, native_namespace | Separately compile Linux native helpers |
+| nimble windows_job_guardian | Separately compile Win32 recovery witness |
+
+Historical QA tasks use Python for testing/PTY, not a Nim runtime
+dependency. NIMAGENT_QA_SHARD_COUNT, NIMAGENT_QA_SHARD_INDEX and
+NIMAGENT_QA_LIST control CI, not agent roles. Tag and development main
+installation are different; pin the actual source revision.
+
+## 6. Components external to the agent instance
+
+| Component | Status |
+|---|---|
+| Builder | buildAgent is an in-process assembler. No generic external agent-builder executable is shipped. Composition examples and consumer hosts are separate Nim programs. |
+| Memory/context | StorageBackend, EditableMemory, ContextFragmentStore, EvidenceLedger, ingestion and contributors can be built outside Agent and injected; host owns storage/lifecycle. |
+| Interface | Terminal compiled into the application by import; independent OperatorLink and TraceFeed; static browser client embedded in optional server. No universal remote controller binary required. |
+| Workspaces/verifiers | CandidateWorkspace, mandates, executors, candidate oracles and GoalVerifier are host services. No automatic publication authority. |
+| Native processes | namespace_lock, native_namespace and windows_job_guardian are optional separate binaries. |
+| Providers/connectors | Injected adapters; Ollama, API services, MCP stdio, OCR/voice engines are external processes/services only if selected. |
+| Orchestration | scheduler, jobs, bounded delegation and documentary workers are optional; no active scheduler/subagent by default. |
+| Secrets/transfers | Broker, envelopes, scoped transport, trace export and asymmetric protection are independent opt-ins. |
+
+This is the canonical construction guide. Historical recipe guides may
+mention names now isolated in the compatibility module. Constructor and
+candidate tests qualify contracts, not actual language model autonomy.
