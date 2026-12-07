@@ -1805,8 +1805,9 @@ proc createDeepRuntime*(
         security = true,
         session = sess,
         storage = storageBackend,
-        journal = journal
-      , offline = true, executionMode = emDirect)
+        journal = journal,
+        offline = true, executionMode = emDirect
+      )
 
   ag.mandateRequired = true
   ag.mandateCheck = proc(a: Agent, toolName: string, args: JsonNode): MandateCheckResult =
