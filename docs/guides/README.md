@@ -1,5 +1,7 @@
 # Developer guides
 
+Start with [Constructing an agent](agent_construction.md) · [Français](agent_construction.fr.md).
+
 1. [Quickstart](quickstart.md): installation and first verified tool exchange.
 2. [Agents and providers](agents.md): construction, profiles, roles, run outcomes and controls.
 3. [Tools and workspace](workspace.md): authority, code editing, execution and optional confinement.
