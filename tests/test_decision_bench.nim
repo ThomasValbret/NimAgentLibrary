@@ -161,8 +161,9 @@ when isMainModule:
         let agent = newAgent(
           "BaselineFailOnError",
           tools = newToolRegistry(newReleaseBenchTools(sim, workdir)),
-          config = cfg
-        , offline = true, executionMode = emDirect)
+          config = cfg,
+          offline = true, executionMode = emDirect
+        )
         agent.mandateCheck = newReleaseMandateChecker(sim)
         let procDef = newReleaseDecisionProcedure(workdir)
         let res = waitFor agent.runTask(procedure = procDef, policy = detPol)
@@ -194,8 +195,9 @@ when isMainModule:
             "MissionAgent",
             tools = newToolRegistry(newReleaseBenchTools(sim, workdir)),
             config = cfg,
-            storage = store
-          , offline = true, executionMode = emDirect)
+            storage = store,
+            offline = true, executionMode = emDirect
+          )
           agent.mandateCheck = newReleaseMandateChecker(sim)
           let procDef = newReleaseDecisionProcedure(workdir)
           let res = waitFor agent.runTask(
@@ -279,8 +281,9 @@ when isMainModule:
         let agRe = newAgent(
           "ReexamineAgent",
           tools = newToolRegistry(newReleaseBenchTools(simRe, reexamDir)),
-          config = cfgRe
-        , offline = true, executionMode = emDirect)
+          config = cfgRe,
+          offline = true, executionMode = emDirect
+        )
         agRe.mandateCheck = newReleaseMandateChecker(simRe)
         let procRe = newReleaseDecisionProcedure(reexamDir)
         let polRe = newAdaptiveProofPolicy()
@@ -326,8 +329,9 @@ when isMainModule:
           "Var1Agent",
           tools = newToolRegistry(newReleaseBenchTools(sim, workdir)),
           config = cfg,
-          storage = store
-        , offline = true, executionMode = emDirect)
+          storage = store,
+          offline = true, executionMode = emDirect
+        )
         agent.mandateCheck = newReleaseMandateChecker(sim)
         let procDef = newReleaseDecisionProcedure(workdir)
         let res = waitFor agent.runTask(
@@ -367,8 +371,9 @@ when isMainModule:
           let agent = newAgent(
             "Var2Agent_" & $slot,
             tools = newToolRegistry(newReleaseBenchTools(sim, workdir)),
-            config = cfg
-          , offline = true, executionMode = emDirect)
+            config = cfg,
+            offline = true, executionMode = emDirect
+          )
           agent.mandateCheck = newReleaseMandateChecker(sim)
           let procDef = newReleaseDecisionProcedure(workdir)
           let pol: TaskPolicy = if slot == 1: newSimpleAlternativePolicy() else: newAdaptiveProofPolicy()
@@ -412,8 +417,9 @@ when isMainModule:
           let agNaive = newAgent(
             "Var3Naive_" & $slot,
             tools = newToolRegistry(newReleaseBenchTools(simNaive, staleDir)),
-            config = cfgNaive
-          , offline = true, executionMode = emDirect)
+            config = cfgNaive,
+            offline = true, executionMode = emDirect
+          )
           agNaive.mandateCheck = newReleaseMandateChecker(simNaive)
           let procNaive = newReleaseDecisionProcedure(staleDir)
           let polNaive: TaskPolicy = if slot == 0: newDeterministicPolicy() else: newSimpleAlternativePolicy()
@@ -438,8 +444,9 @@ when isMainModule:
         let agent = newAgent(
           "Var3Adaptive",
           tools = newToolRegistry(newReleaseBenchTools(sim, workdir)),
-          config = cfg
-        , offline = true, executionMode = emDirect)
+          config = cfg,
+          offline = true, executionMode = emDirect
+        )
         agent.mandateCheck = newReleaseMandateChecker(sim)
         let procDef = newReleaseDecisionProcedure(workdir)
         let res = waitFor agent.runTask(
@@ -571,8 +578,9 @@ when isMainModule:
           tools = newToolRegistry(newReleaseBenchTools(sim5a, dir5a)),
           config = cfg5a,
           storage = store5a,
-          journal = recJournal
-        , offline = true, executionMode = emDirect)
+          journal = recJournal,
+          offline = true, executionMode = emDirect
+        )
         ag5a.mandateCheck = newReleaseMandateChecker(sim5a)
         let proc5a = newReleaseDecisionProcedure(dir5a, enablePassiveWriteReconcile = true)
         let res5a = waitFor ag5a.runTask(
@@ -612,8 +620,9 @@ when isMainModule:
           "Var5bResumer",
           tools = newToolRegistry(newReleaseBenchTools(sim5b, dir5b)),
           config = cfg5b,
-          storage = store5b
-        , offline = true, executionMode = emDirect)
+          storage = store5b,
+          offline = true, executionMode = emDirect
+        )
         ag5b.mandateCheck = newReleaseMandateChecker(sim5b)
         let proc5b = newReleaseDecisionProcedure(dir5b, enablePassiveWriteReconcile = true)
         let res5b = waitFor ag5b.runTask(
@@ -640,8 +649,9 @@ when isMainModule:
         let agent = newAgent(
           "Var6Agent",
           tools = newToolRegistry(newReleaseBenchTools(sim, workdir)),
-          config = cfg
-        , offline = true, executionMode = emDirect)
+          config = cfg,
+          offline = true, executionMode = emDirect
+        )
         agent.mandateCheck = newReleaseMandateChecker(sim)
         let procDef = newReleaseDecisionProcedure(workdir)
 
@@ -702,8 +712,9 @@ when isMainModule:
         let ag1 = newAgent(
           "CorrelationP1",
           tools = newToolRegistry(newReleaseBenchTools(sim, workdir)),
-          config = cfg
-        , offline = true, executionMode = emDirect)
+          config = cfg,
+          offline = true, executionMode = emDirect
+        )
         let origSessionId = ag1.session.sessionId
         ag1.mandateCheck = newReleaseMandateChecker(sim)
         let procDef = newReleaseDecisionProcedure(workdir)
@@ -752,8 +763,9 @@ when isMainModule:
         let ag2 = newAgent(
           "CorrelationP2",
           tools = newToolRegistry(newReleaseBenchTools(sim, workdir)),
-          config = cfg
-        , offline = true, executionMode = emDirect)
+          config = cfg,
+          offline = true, executionMode = emDirect
+        )
         ag2.mandateCheck = newReleaseMandateChecker(sim)
         let regProcs = newProcedureRegistry([procDef])
         let resP2 = waitFor ag2.resumeFromCheckpoint(
@@ -872,8 +884,9 @@ when isMainModule:
           "SessionAAgent",
           tools = newToolRegistry(newReleaseBenchTools(simA, dirA)),
           config = cfgA,
-          session = sessAObj
-        , offline = true, executionMode = emDirect)
+          session = sessAObj,
+          offline = true, executionMode = emDirect
+        )
         agA.mandateCheck = newReleaseMandateChecker(simA)
         let procA = newReleaseDecisionProcedure(dirA)
         let resA = waitFor agA.runTask(
@@ -904,8 +917,9 @@ when isMainModule:
           tools = newToolRegistry(newReleaseBenchTools(simB, dirB)),
           config = cfgB,
           storage = storeB,
-          sinks = [JournalSink(sinkB)]
-        , offline = true, executionMode = emDirect)
+          sinks = [JournalSink(sinkB)],
+          offline = true, executionMode = emDirect
+        )
         agB.mandateCheck = newReleaseMandateChecker(simB)
         let procOnlyB = newProcedure(
           id = "session_b_probe",
@@ -980,8 +994,9 @@ when isMainModule:
         let agBEmptyJournalWithHistory = newAgent(
           "BEmptyJournalWithSessionMsg",
           tools = newToolRegistry(newReleaseBenchTools(simB, dirB)),
-          config = cfgB
-        , offline = true, executionMode = emDirect)
+          config = cfgB,
+          offline = true, executionMode = emDirect
+        )
         let histSid = agBEmptyJournalWithHistory.session.sessionId
         discard agBEmptyJournalWithHistory.session.appendMessage(userMsg("Existing turn in session B"))
         check agBEmptyJournalWithHistory.journal.events.len == 0
@@ -1008,8 +1023,9 @@ when isMainModule:
           "DurableGammaAgent",
           tools = newToolRegistry(newReleaseBenchTools(simB, dirB)),
           config = cfgB,
-          storage = storeGamma
-        , offline = true, executionMode = emDirect)
+          storage = storeGamma,
+          offline = true, executionMode = emDirect
+        )
         check agGamma.journal.events.len == 0
         check storeGamma.listRecords().len == 0
         var rejectedGamma = false
@@ -1037,8 +1053,9 @@ when isMainModule:
           "FreshCompatResumer",
           tools = newToolRegistry(newReleaseBenchTools(simCompat, dirCompat)),
           config = cfgCompat,
-          sinks = [JournalSink(sinkCompat)]
-        , offline = true, executionMode = emDirect)
+          sinks = [JournalSink(sinkCompat)],
+          offline = true, executionMode = emDirect
+        )
         agCompat.mandateCheck = newReleaseMandateChecker(simCompat)
         let procCompat = newReleaseDecisionProcedure(dirCompat)
         let regCompat = newProcedureRegistry([procCompat])
@@ -1073,8 +1090,9 @@ when isMainModule:
           "SameSessionAgent",
           tools = newToolRegistry(newReleaseBenchTools(simSame, dirSame)),
           config = cfgSame,
-          session = newSession(cfgSame.systemPrompt, sessionId = "sess_same_1")
-        , offline = true, executionMode = emDirect)
+          session = newSession(cfgSame.systemPrompt, sessionId = "sess_same_1"),
+          offline = true, executionMode = emDirect
+        )
         agSame.mandateCheck = newReleaseMandateChecker(simSame)
         let procSame = newReleaseDecisionProcedure(dirSame)
         let regSame = newProcedureRegistry([procSame])
@@ -1169,8 +1187,9 @@ when isMainModule:
         let agLegacyFresh = newAgent(
           "LegacyFreshResumer",
           tools = newToolRegistry(newReleaseBenchTools(simLegacy, dirLegacy)),
-          config = cfgLegacy
-        , offline = true, executionMode = emDirect)
+          config = cfgLegacy,
+          offline = true, executionMode = emDirect
+        )
         let freshLegacySid = agLegacyFresh.session.sessionId
         agLegacyFresh.mandateCheck = newReleaseMandateChecker(simLegacy)
         let procLegacy = newReleaseDecisionProcedure(dirLegacy)
