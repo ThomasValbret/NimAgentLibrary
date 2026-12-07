@@ -1798,7 +1798,7 @@ proc createDeepRuntime*(
         journal = journal
       )
     else:
-      newOfflineAgent(
+      newAgent(
         name = "DeepV0Offline",
         tools = tools,
         config = aCfg,
@@ -1806,7 +1806,7 @@ proc createDeepRuntime*(
         session = sess,
         storage = storageBackend,
         journal = journal
-      )
+      , offline = true, executionMode = emDirect)
 
   ag.mandateRequired = true
   ag.mandateCheck = proc(a: Agent, toolName: string, args: JsonNode): MandateCheckResult =
