@@ -126,7 +126,7 @@ when NimAgentCapWebTransport:
         check received==1
         let receipt=parseJson(reply.rawOutput)
         check receipt["source"].getStr()==url
-        check receipt["provenance"].getStr()=="web:httpFetch"
+        check receipt["provenance"].getStr()==CitableSnapshotProducerPrefix & ":web:httpFetch"
         check receipt["excerpt"].getStr()==remoteBody
         check receipt["contentSha256"].getStr()==computeContentSha256(remoteBody)
         let rev=store.latestRevision(url)
