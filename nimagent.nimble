@@ -106,6 +106,8 @@ task test, "Run all unit and integration tests":
     "test_tool_qualification",
     "test_run_result",
     "test_sdk_simple_api",
+    "test_agent_construction_contract",
+    "test_candidate_goal_verifier",
     "test_sdk_convergence",
     "test_runtime_invariants",
     "test_provider_options_isolation",
