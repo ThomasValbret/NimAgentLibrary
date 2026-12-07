@@ -1,7 +1,7 @@
 ## nimagent - Reference Deterministic Diagnostic Procedure (`service_mode_diagnostic`)
 ## ==================================================================================
 ## Implements the canonical local synthetic diagnostic procedure used to verify:
-##   1. 100% offline deterministic execution (`newOfflineAgent` + `DeterministicPolicy`)
+##   1. 100% offline deterministic execution (`newAgent(offline = true)` + `DeterministicPolicy`)
 ##   2. Seamless LLM-to-deterministic fallback on provider outage (`HybridFallbackPolicy`)
 ##   3. Controlled stop, explicit-allowlist checkpoint export, and cross-process resume
 ##      where `writeDiagnosticReport` runs once across two OS processes while Process 2
