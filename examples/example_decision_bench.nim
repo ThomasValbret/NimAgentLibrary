@@ -75,7 +75,7 @@ proc runChildCrashProcess(mode: string, workdir: string) =
   cfg.enableTracing = false
   cfg.workspaceRoot = workdir
   let tools = newToolRegistry(newReleaseBenchTools(sim, workdir))
-  let agent = newOfflineAgent("BenchCrashWriter", tools = tools, config = cfg, storage = store)
+  let agent = newAgent("BenchCrashWriter", tools = tools, config = cfg, storage = store, offline = true, executionMode = emDirect)
   agent.mandateCheck = newReleaseMandateChecker(sim)
   let procDef = newReleaseDecisionProcedure(workdir)
   let budget = initTaskBudget(maxSteps = 20, maxToolCalls = 10, maxInferences = 2)
@@ -124,7 +124,7 @@ proc runSingleCell(
     cfg.enableTracing = false
     cfg.workspaceRoot = workdir
     let tools = newToolRegistry(newReleaseBenchTools(sim, workdir))
-    let agent = newOfflineAgent("BenchResumer", tools = tools, config = cfg, storage = store)
+    let agent = newAgent("BenchResumer", tools = tools, config = cfg, storage = store, offline = true, executionMode = emDirect)
     agent.mandateCheck = newReleaseMandateChecker(sim)
 
     # Baseline without passive reconciliation vs Adaptive/Simple with passive reconciliation
@@ -166,7 +166,7 @@ proc runSingleCell(
     if useProvider:
       newAgent("BenchHybridAgent", provider = Failing503Provider(), tools = tools, config = cfg, storage = store)
     else:
-      newOfflineAgent("BenchOfflineAgent", tools = tools, config = cfg, storage = store)
+      newAgent("BenchOfflineAgent", tools = tools, config = cfg, storage = store, offline = true, executionMode = emDirect)
   agent.mandateCheck = newReleaseMandateChecker(sim)
 
   let procDef = newReleaseDecisionProcedure(workdir)
