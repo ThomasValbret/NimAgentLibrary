@@ -54,8 +54,7 @@ with a list require that parameter; `newAgent()`, `tools = nil`, and calls with
 a registry continue to select the older constructors. The list is
 converted by `newToolRegistry`, with no second registration system. Signatures
 with name, provider, hooks, storage, and other options remain
-usable. The specialized constructor `newOfflineAgent` keeps its API with
-a registry; this lot concerns `newAgent`.
+usable. Use `newAgent(offline = true, executionMode = emDirect, config = defaultConfig())` for the historical provider-free direct profile. The former alias is available only through the explicit compatibility import. See [the canonical construction guide](guides/agent_construction.md).
 
 ## Reproducible external recipe, without a paid model
 
