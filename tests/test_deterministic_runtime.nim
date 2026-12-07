@@ -112,7 +112,7 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
 
     let counters = newServiceDiagnosticCounters()
     let tools = newToolRegistry(newServiceDiagnosticTools(workdir, counters))
-    let offlineAgent = newOfflineAgent("OfflineWorker", tools = tools, config = cfg)
+    let offlineAgent = newAgent("OfflineWorker", tools = tools, config = cfg, offline = true, executionMode = emDirect)
 
     check offlineAgent.offline == true
     check offlineAgent.provider == nil
@@ -184,7 +184,7 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     cfg.workspaceRoot = workdir
     let counters = newServiceDiagnosticCounters()
     let reg = newToolRegistry(newServiceDiagnosticTools(workdir, counters))
-    let agent = newOfflineAgent("SuspendOnUnknownFormat", tools = reg, config = cfg)
+    let agent = newAgent("SuspendOnUnknownFormat", tools = reg, config = cfg, offline = true, executionMode = emDirect)
 
     let res = waitFor agent.runProcedure(newServiceDiagnosticProcedure(baseDir = workdir))
     check res.status == tosSuspended
@@ -238,13 +238,13 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
 
     # A) Deterministic policy -> blocked by shared `GenericValidator` with `asDenied` / `ekSecurity`
     let detCounters = newServiceDiagnosticCounters()
-    let detAgent = newOfflineAgent(
+    let detAgent = newAgent(
       "DetSecAgent",
       tools = newToolRegistry(newServiceDiagnosticTools(workdir, detCounters)),
       config = cfg,
       hooks = hooks,
       security = true
-    )
+    , offline = true, executionMode = emDirect)
     let detRes = waitFor detAgent.runProcedure(traversalProc)
     check detRes.status == tosFailed
     check detRes.errorKind == ekSecurity
@@ -313,7 +313,7 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
         )
       ]
     )
-    let critAgent = newOfflineAgent(
+    let critAgent = newAgent(
       "CritOffline",
       tools = newToolRegistry([critTool]),
       config = cfg,
@@ -321,7 +321,7 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
       confirmationHandler = proc(ag: Agent, tName: string, args: JsonNode, reason: string): Future[bool] {.async.} =
         inc confirmAsked
         return false
-    )
+    , offline = true, executionMode = emDirect)
     let critRes = waitFor critAgent.runProcedure(critProc)
     check confirmAsked == 1
     check critRes.status == tosFailed
@@ -464,7 +464,7 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
         )
       ]
     )
-    let extAgent = newOfflineAgent("IndetRelayAgent", tools = newToolRegistry([extTool]), config = cfg)
+    let extAgent = newAgent("IndetRelayAgent", tools = newToolRegistry([extTool]), config = cfg, offline = true, executionMode = emDirect)
     # Inject `jekToolRequested` + `jekToolStarted` without terminal event to model interrupted in-flight action
     discard extAgent.journal.emitEvent(
       kind = jekToolRequested,
@@ -573,12 +573,12 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     let recStore = newFileStorageBackend(crashWriteDir / "durable_store", "sess_crash_write", syncPolicy = sspFsync)
     check recStore.lastRecovery.recoveredStaleLock == true
     let recCounters = newServiceDiagnosticCounters()
-    let recAgent = newOfflineAgent(
+    let recAgent = newAgent(
       "RecoveredAfterCrashWrite",
       tools = newToolRegistry(newServiceDiagnosticTools(crashWriteDir, recCounters)),
       config = recCfg,
       storage = recStore
-    )
+    , offline = true, executionMode = emDirect)
     check recAgent.journal.indeterminateActions().len == 1
 
     # Recover pre-crash TaskState (`taskId`, `verifiedSteps`, `config_sha256`, `budget`) from durable `FileStorageBackend`!
@@ -623,12 +623,12 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
         inc retryWebhookCalls
         return "sent"
     )
-    let extRecAgent = newOfflineAgent(
+    let extRecAgent = newAgent(
       "RecoveredExternalWorker",
       tools = newToolRegistry([webhookTool]),
       config = extRecCfg,
       storage = extStore
-    )
+    , offline = true, executionMode = emDirect)
     check extRecAgent.journal.indeterminateActions().len == 1
     let extProc = newProcedure(
       id = "external_notify_proc",
@@ -663,7 +663,7 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
 
     let counters = newServiceDiagnosticCounters()
     let reg = newToolRegistry(newServiceDiagnosticTools(workdir, counters))
-    let exporter = newOfflineAgent("ExporterForTamper", tools = reg, config = cfg)
+    let exporter = newAgent("ExporterForTamper", tools = reg, config = cfg, offline = true, executionMode = emDirect)
     let procDef = newServiceDiagnosticProcedure(baseDir = workdir)
     let stopRes = waitFor exporter.runProcedure(procDef, stopAfterStep = "write_report")
     let validCpPath = workdir / "valid_cp.json"
@@ -673,7 +673,7 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     # Reset counters for resume attempts — EVERY invalid import MUST keep `readCalls == 0` and `writeCalls == 0`!
     let resCounters = newServiceDiagnosticCounters()
     let resTools = newToolRegistry(newServiceDiagnosticTools(workdir, resCounters))
-    let resAgent = newOfflineAgent("StrictImporter", tools = resTools, config = cfg)
+    let resAgent = newAgent("StrictImporter", tools = resTools, config = cfg, offline = true, executionMode = emDirect)
     let procReg = newProcedureRegistry([procDef])
 
     # 7a. Unsupported checkpoint format version
@@ -704,7 +704,7 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     check resCounters.readCalls == 0 and resCounters.writeCalls == 0
 
     # 7c. Missing required tool in resume process registry
-    let emptyToolsAgent = newOfflineAgent("MissingToolsImporter", tools = newToolRegistry(), config = cfg)
+    let emptyToolsAgent = newAgent("MissingToolsImporter", tools = newToolRegistry(), config = cfg, offline = true, executionMode = emDirect)
     try:
       discard waitFor emptyToolsAgent.resumeFromCheckpoint(validCpPath, procReg, workdir)
       check false
@@ -782,11 +782,11 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
       ))
 
     let counters = newServiceDiagnosticCounters()
-    let agent = newOfflineAgent(
+    let agent = newAgent(
       "ClassifierRefAgent",
       tools = newToolRegistry(newServiceDiagnosticTools(workdir, counters)),
       config = cfg
-    )
+    , offline = true, executionMode = emDirect)
     let detWithClassifier = newDeterministicPolicy(id = "det_with_classifier", classifier = classifier)
     let res = waitFor agent.runTask(
       newServiceDiagnosticProcedure(baseDir = workdir),
@@ -982,12 +982,12 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     cfgA.workspaceRoot = staleBeforeDir
     let storeA = newFileStorageBackend(staleBeforeDir / "durable_store", "sess_crash_write", syncPolicy = sspFsync)
     let countersA = newServiceDiagnosticCounters()
-    let agentA = newOfflineAgent(
+    let agentA = newAgent(
       "RecoverStaleBeforeWrite",
       tools = newToolRegistry(newServiceDiagnosticTools(staleBeforeDir, countersA)),
       config = cfgA,
       storage = storeA
-    )
+    , offline = true, executionMode = emDirect)
     let procA = newServiceDiagnosticProcedure(
       baseDir = staleBeforeDir,
       expectedMode = "test",
@@ -1046,12 +1046,12 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     cfgB.workspaceRoot = staleOverwrittenDir
     let storeB = newFileStorageBackend(staleOverwrittenDir / "durable_store", "sess_crash_write", syncPolicy = sspFsync)
     let countersB = newServiceDiagnosticCounters()
-    let agentB = newOfflineAgent(
+    let agentB = newAgent(
       "RecoverOverwrittenReport",
       tools = newToolRegistry(newServiceDiagnosticTools(staleOverwrittenDir, countersB)),
       config = cfgB,
       storage = storeB
-    )
+    , offline = true, executionMode = emDirect)
     let procB = newServiceDiagnosticProcedure(
       baseDir = staleOverwrittenDir,
       expectedMode = "test",
@@ -1079,7 +1079,7 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
 
     # Export from a PERMISSIVE agent (`security = false`)
     let expTools = newToolRegistry(newServiceDiagnosticTools(workdir))
-    let permissiveExporter = newOfflineAgent("PermissiveExporter", tools = expTools, config = cfg, security = false)
+    let permissiveExporter = newAgent("PermissiveExporter", tools = expTools, config = cfg, security = false, offline = true, executionMode = emDirect)
     let procDef = newServiceDiagnosticProcedure(baseDir = workdir)
     let stopRes = waitFor permissiveExporter.runProcedure(procDef, stopAfterStep = "write_report")
     let validCpPath = workdir / "valid_cp.json"
@@ -1087,11 +1087,11 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     let baseCp = parseFile(validCpPath)
 
     let resCounters = newServiceDiagnosticCounters()
-    let resAgent = newOfflineAgent(
+    let resAgent = newAgent(
       "TamperValidator",
       tools = newToolRegistry(newServiceDiagnosticTools(workdir, resCounters)),
       config = cfg
-    )
+    , offline = true, executionMode = emDirect)
     let procReg = newProcedureRegistry([procDef])
 
     proc expectInconsistent(mutated: JsonNode, tag: string) =
@@ -1168,7 +1168,7 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
         strictToolsSeq[i].permissions.incl(tpRequiresConfirmation)
 
     var confirmPrompted = 0
-    let strictResumer = newOfflineAgent(
+    let strictResumer = newAgent(
       "StrictSecurityResumer",
       tools = newToolRegistry(strictToolsSeq),
       config = cfg,
@@ -1176,7 +1176,7 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
       confirmationHandler = proc(ag: Agent, tName: string, args: JsonNode, reason: string): Future[bool] {.async.} =
         inc confirmPrompted
         return false
-    )
+    , offline = true, executionMode = emDirect)
     let deniedResume = waitFor strictResumer.resumeFromCheckpoint(validCpPath, procReg, workdir)
     check strictResumer.security == true
     check confirmPrompted == 1
@@ -1486,7 +1486,7 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
       id = "vision_llm",
       capabilityReq = CapabilityRequirement(needsTools: true, needsVision: true)
     )
-    let offlineUnresolvedAgent = newOfflineAgent("UnresolvedProvWorker", tools = tools, config = cfg)
+    let offlineUnresolvedAgent = newAgent("UnresolvedProvWorker", tools = tools, config = cfg, offline = true, executionMode = emDirect)
     let unresolvedInit = newTaskState(
       procedure = procedure,
       policyId = visionReqPolicy.id,
