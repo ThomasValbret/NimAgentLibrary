@@ -2,7 +2,7 @@
 ## provenance-aware PNG decoder. No default process runner or implicit grant.
 import std/[os, json, strutils, sequtils, options, tempfiles]
 import ../workspace/[candidate, types, runner]
-import ../context/ocr_chain
+import ../context/[ocr_chain, store_contract]
 import ../utils/async_compat
 import ../core/security
 import ../tools/[registry, permissions]
