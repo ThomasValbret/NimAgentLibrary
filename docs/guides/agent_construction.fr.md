@@ -1,0 +1,224 @@
+# Construire un agent
+
+[English](agent_construction.md)
+
+Ce guide décrit le contrat de construction du SDK de développement, pas le
+tag 0.5.1. Les deux seules entrées de construction ordinaires sont
+`newAgent` et `buildAgent`. Un rôle est une configuration, non un type
+d'agent. Les anciennes recettes de construction ont été déplacées dans
+`nimagent/compat/constructors`, qui n'est pas réexporté.
+
+## 1. Constructeurs et profils
+
+```nim
+import nimagent
+
+let agent = newAgent()
+let receipt = agent.runSync("Explique le contenu du workspace.")
+```
+
+Sans argument, le profil standard choisit Ollama (llama3.2, endpoint local
+configuré par OLLAMA_HOST), ReAct, rtOneShot, sécurité active, un prompt
+généraliste/codeur, les quatre outils de workspace, mémoire de session
+en RAM, journal interne et pas de sortie de trace console verbeuse.
+Aucun sous-agent, recherche web, shell, OCR, transfert distant ou
+chiffrement n'est ajouté. Aucune inférence ni écriture de workspace au
+moment de la construction. Ollama et son modèle doivent être disponibles
+pour une inférence réelle. Le dossier par défaut est ./workspace ;
+l'hôte le crée au besoin (une lecture ne le crée jamais).
+
+- `newAgent` : raccourci généraliste. Surcharges nommées/non nommées,
+  registre ou tableau/liste de Tool. Un registre ou une liste explicites
+  remplacent les outils par défaut, même vides.
+- `buildAgent(name, AgentOptions(...))` : assemblage explicite d'un
+  consommateur avancé, contrôles de cohérence session/mémoire/stockage,
+  permissions déclarées strictement et liste exacte des outils, contributeurs
+  de contexte et extensions injectés. Provider explicite ou offline=true ;
+  pas de sélection implicite de modèle ni de découverte de skills.
+
+`buildConfig()` est la configuration applicative utilisée par newAgent
+quand on ne fournit pas de config. Elle prend trois booléens :
+interfaceEnabled=true (autorise les arguments locaux), interactive=false
+(autorise aussi le terminal interactif et l'interruption si true),
+workspaceTools=true (outils par défaut si aucun registre explicite).
+interface est un mot réservé Nim ; d'où interfaceEnabled.
+`defaultConfig()` reste le profil de base historique et minimal pour
+les consommateurs bas niveau, sans outils automatiques ni politique de
+contrôle explicite. Ne pas confondre ces deux profils.
+
+```nim
+let headless = newAgent(offline = true,
+  config = buildConfig(interfaceEnabled = false, workspaceTools = false))
+
+var cfg = buildConfig()
+cfg.workspaceRoot = "/absolute/authorized/project"
+cfg.maxSteps = 20
+cfg.maxRepeatedReadTurns = 3
+let worker = newAgent(newOpenAIProvider(), config = cfg)
+```
+
+Profils de rôle facultatifs dans `nimagent/roles/profiles` :
+assistant, coder, researcher, documentalist. Exemple :
+
+```nim
+import nimagent/roles/profiles
+let cfg = roleConfig(RoleProfile(id: "documentalist",
+  instructions: "Vérifier la provenance avant de conclure."),
+  config = buildConfig(workspaceTools = false))
+let worker = newAgent(config = cfg)
+```
+
+Le rôle ne donne aucun droit. Les modules explicitement assemblés
+fournissent leurs instructions de contexte et descriptions d'outils via
+les slots existants. Une description ne doit pas être recopiée dans le
+prompt global. Pour un module de recherche, OCR ou code, importer le
+module, construire sa configuration/outil, et assembler le même agent.
+
+### Arguments
+
+| Argument newAgent | Usage |
+|---|---|
+| name | Nom de l'agent, défaut NimAgent |
+| provider | Adaptateur LLM ; absent : Ollama dans le profil standard |
+| config | AgentConfig ; profil applicatif par défaut |
+| tools | ToolRegistry ou openArray[Tool] ; liste explicite remplace le magasin automatique |
+| memory, session, storage | Injection ou reprise ; stockage RAM par défaut |
+| journal, sinks | Journal et destinations d'observation explicites |
+| hooks, confirmationHandler | Callbacks de l'hôte ; jamais de droit implicite |
+| security | true par défaut |
+| executionMode, runtimeMode | emReAct, rtOneShot par défaut ; variantes direct/plan et cycle de vie |
+| forceJson, autoSave, systemPrompt | Compatibilité historique ; préférer la configuration et le contrat de résultat |
+| offline | true : aucun provider instancié, procédures et outils autorisés toujours utilisables |
+| skills, vectorMemory | Optionnels, quand les composants sont présents ; pas de sous-agent |
+
+AgentOptions pour buildAgent : provider/offline, config, tools,
+requireExplicitPermissions (true), hooks, confirmationHandler, security,
+executionMode, runtimeMode, storage, session, memory, sinks, contributors,
+et skills/vectorMemory lorsqu'ils sont compilés. Pas de journal arbitraire
+injecté par cette entrée : il est assemblé à partir de la session/du stockage.
+La liste tools est exacte ; si l'on souhaite les outils de workspace,
+les déclarer ou assembler un module correspondant. Aucun constructeur
+spécifique au rôle n'est requis.
+
+## 2. Magasin d'outils
+
+```nim
+let registry = newToolRegistry(requireExplicitPermissions = true)
+for tool in newWorkspaceTools(defaultWorkspaceConfig("/absolute/project")):
+  registry.register(tool)
+let a = newAgent(tools = registry)
+```
+
+Un Tool porte nom, description, schéma JSON, permissions, niveau de
+sécurité, action native et éventuellement un contrat d'effet. Les macros
+llmTool, les outils natifs et les adaptateurs optionnels alimentent le même
+registre. Le dispatch de l'agent contrôle l'autorisation et journalise
+l'exécution. invokeToolRaw est réservé au code hôte de confiance, pas un
+substitut au dispatch. Les outils de workspace par défaut sont
+workspaceList, workspaceRead, workspaceSearch et workspaceWrite, avec
+racine dédiée et refus de liens symboliques dans le profil applicatif.
+Pour des éditions par révision, un shell ou un confinement, assembler
+explicitement work_tools/shell et les politiques de workspace nécessaires.
+L'absence de confirmation ne donne pas une permission d'écriture.
+
+## 3. Mémoires
+
+Le noyau contient Session (messages, mémoire de travail, faits, résumés),
+MemoryHistory (vue historique), stockage RAM ou durable, journal et
+construction du contexte. Pour reprendre :
+
+```nim
+let store = newFileStorageBackend("/absolute/private/state", "session-a")
+let a = newAgent(storage = store)
+# À la fin de la session, fermer le backend dont l'hôte est propriétaire.
+```
+
+VectorMemory est une option injectée ; les fragments de contexte et
+preuves sont gérés par ContextFragmentStore et EvidenceLedger. Mémoire
+éditable (`nimagent/memory/editable`, openMemory), ingestion documentaire
+et consolidation prospective sont des services facultatifs : construire
+leurs magasins hors de l'agent, puis rattacher les contributions via
+`useContext` ou l'assembleur existant. Ne pas créer un second historique
+de conversation. Un magasin persistant doit avoir sa portée, sa politique
+de rétention et son propriétaire ; les données ne passent pas
+automatiquement entre projets ou sessions.
+
+## 4. Interface
+
+```nim
+import nimagent
+import "nimagent/interface/terminal"
+
+let a = newAgent()
+quit(waitFor a.runCliMain())
+```
+
+Compiler `nim c app.nim` ; passer `--prompt="..."` ou une commande
+déclarée. L'import n'exécute rien automatiquement. Pour le TUI, utiliser
+`newAgent(config = buildConfig(interactive = true))` puis
+`waitFor a.runTui()`. Les modules déclarent leurs commandes et arguments
+dans la config.control ; sessionModule fournit notamment ask, verbose,
+effort, compact, etc. Les commandes de cœur et les modules installés
+déterminent la surface réelle, pas le nom d'un rôle. interfaceEnabled=false
+refuse les canaux locaux ; aucun droit distant n'est accordé par ce profil.
+Une interface locale peut fournir une confirmation seulement pendant son
+exécution explicite, si la politique l'autorise ; une entrée non TTY est
+refusée. Les clients distants (OperatorLink), flux TraceFeed, navigateur
+expérimental et cryptographie sont assemblés séparément. Leurs droits
+restent indépendants.
+
+Le nouveau namespace interface/terminal est disponible sans -d:withCli.
+Le dossier d'implémentation cli/ et les anciens imports subsistent comme
+compatibilité de transition. Les flags de profils de compilation
+historiques restent des exclusions de code, non des rôles : offline,
+noWorkspace, noBuiltinTools, noRag, noSkills, noSecurity, etc. Les options
+runtime permettent de ne pas attacher les capacités correspondantes dans
+le binaire standard ; elles n'enlèvent pas le code compilé et ne sont pas
+une isolation réseau OS. Les builds HTTPS peuvent encore requérir -d:ssl.
+La suppression complète des variantes conditionnelles et le déplacement
+physique de cli/ restent un chantier distinct ; les profils dépouillés
+ne peuvent pas reconstituer à l'exécution un module absent.
+
+## 5. Nimble
+
+Le .nimble déclare version 0.5.1, srcDir=src, Nim >=2.4.0, licence
+Apache-2.0 et exclut docs/tests/examples/scripts/build du paquet installé.
+Il ne publie pas un binaire d'agent universel.
+
+| Tâche | Fonction |
+|---|---|
+| nimble install | Installer les sources de bibliothèque ; compiler ensuite son propre programme Nim |
+| nimble test | Compiler et exécuter les suites, extras Linux inclus |
+| nimble examples | Compiler les exemples dans build/examples, sans les lancer |
+| nimble sdk_capabilities_acceptance | Tester les consommateurs du paquet installé, contexte/mémoires/extensions |
+| nimble sdk_acceptance, sdk_async_acceptance, sdk_installation_acceptance | Qualification installation, métadonnées des outils et parcours terminal |
+| nimble sdk_convergence_acceptance, sdk_profile_acceptance, sdk_cli_acceptance | Budgets, transitions fournisseurs, profils compilés, codes de sortie et PTY |
+| nimble wave1_acceptance, wave2_acceptance, wave3_acceptance | Suites d'intégration historiques, indépendantes du chemin minimal |
+| nimble decision_bench | Compiler et exécuter le banc de décisions R42 |
+| nimble code_zero | Compiler l'ancien exemple Code Zero ; pas un constructeur SDK |
+| nimble namespace_lock, native_namespace | Compiler séparément les auxiliaires natifs Linux |
+| nimble windows_job_guardian | Compiler séparément le témoin de récupération Win32 |
+
+Les tâches QA historiques utilisent Python pour le banc/PTY, pas comme
+dépendance du runtime Nim. Les variables NIMAGENT_QA_SHARD_COUNT,
+NIMAGENT_QA_SHARD_INDEX, NIMAGENT_QA_LIST servent à la CI, pas à sélectionner
+un type d'agent. L'installation du tag et celle du main ne sont pas
+interchangeables ; épingler le commit de développement.
+
+## 6. Composants externes à l'instance
+
+| Composant | Situation |
+|---|---|
+| Builder | buildAgent est un assembleur in-process. Pas de builder externe générique d'agents livré comme programme SDK. Les exemples/composition et hôtes consommateurs sont des programmes Nim distincts. |
+| Mémoires et contexte | StorageBackend, EditableMemory, ContextFragmentStore, EvidenceLedger, ingestion et contributeurs peuvent être construits hors Agent et injectés. Leur stockage et leur cycle de vie appartiennent à l'hôte. |
+| Interface | Terminal compilé avec l'application via import ; OperatorLink et TraceFeed indépendants, client navigateur statique intégré à un serveur optionnel. Pas de binaire universel de contrôle distant imposé. |
+| Workspaces et vérificateurs | CandidateWorkspace, mandats, exécuteurs, vérificateurs de candidat et GoalVerifier sont des services hôte. Aucun droit de publication automatique. |
+| Processus natifs | namespace_lock, native_namespace, windows_job_guardian sont des binaires auxiliaires facultatifs. |
+| Fournisseurs et connecteurs | Adaptateurs injectés ; Ollama, services API, MCP stdio, moteurs OCR/voix sont des services/processus externes seulement si choisis. |
+| Orchestration | scheduler, jobs, délégation bornée, workers documentaires sont facultatifs ; pas de sous-agent ou de planificateur actif par défaut. |
+| Secrets et transferts | Broker, enveloppes, transport scoped, export de traces et protection asymétrique sont des modules séparés, non installés par défaut. |
+
+Ce guide est le chemin canonique pour construire. Les anciens guides de
+recettes décrivent parfois des noms désormais rangés dans le module de
+compatibilité. Les tests de construction et de candidat vérifient les
+contrats, sans prétendre mesurer l'autonomie d'un véritable modèle.
