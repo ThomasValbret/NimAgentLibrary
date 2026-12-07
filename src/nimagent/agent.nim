@@ -39,6 +39,8 @@ export config, runtime, execution, security, procedure, task_runtime, goal
 when NimAgentWithWorkspace:
   import ./core/workspace
   export workspace
+  when NimAgentWithBuiltinTools:
+    import ./tools/builtin/workspace_tools
 
 when NimAgentWithRag:
   import ./memory/vector_memory
@@ -237,6 +239,13 @@ proc buildAgentInternal(
 
   when NimAgentWithWorkspace:
     result.workspace = newWorkspace(finalConfig.workspaceRoot)
+  if finalConfig.workspaceTools and tools == nil:
+    when NimAgentWithWorkspace and NimAgentWithBuiltinTools:
+      result.workspace.config.rejectSymlinks = true
+      for tool in newWorkspaceTools(result.workspace):
+        reg.register(tool)
+    else:
+      raise newException(ValueError, "Workspace tools unavailable in this compiled profile; set workspaceTools = false")
 
   result.syncTracerConfig()
   result.installControlModules()
@@ -309,7 +318,7 @@ proc assistantConfig*(instructions = "You are a helpful AI assistant.",
 proc newAssistant*(provider: LLMProvider, tools: openArray[Tool] = [],
     config = assistantConfig(), name = "assistant",
     storage: StorageBackend = nil, session: Session = nil,
-    confirmationHandler: ConfirmationCallback = nil): Agent =
+    confirmationHandler: ConfirmationCallback = nil): Agent {.deprecated: "Use newAgent or buildAgent with an AgentConfig".} =
   ## Explicit provider, typed permissions and existing AgentOptions assembly.
   ## No default paid provider, ambient tools, skills or filesystem grants.
   buildAgent(name, AgentOptions(provider: provider, config: config,
@@ -318,7 +327,7 @@ proc newAssistant*(provider: LLMProvider, tools: openArray[Tool] = [],
 
 proc newOfflineAssistant*(tools: openArray[Tool] = [],
     config = assistantConfig(), name = "offline-assistant",
-    storage: StorageBackend = nil, session: Session = nil): Agent =
+    storage: StorageBackend = nil, session: Session = nil): Agent {.deprecated: "Use buildAgent with AgentOptions(offline: true)".} =
   ## Deterministic procedures, no language-model provider instantiated.
   buildAgent(name, AgentOptions(offline: true, config: config,
     tools: @tools, storage: storage, session: session, executionMode: emDirect))
@@ -327,7 +336,7 @@ proc newFrontierAssistant*(provider: LLMProvider, contextTokens, outputTokens: i
     capacityEvidence: string, reasoningEffort = "", completionTokens = false,
     tools: openArray[Tool] = [], config = assistantConfig(),
     name = "frontier-assistant", storage: StorageBackend = nil,
-    confirmationHandler: ConfirmationCallback = nil): Agent =
+    confirmationHandler: ConfirmationCallback = nil): Agent {.deprecated: "Use buildAgent with explicit provider capacity and AgentConfig".} =
   ## Host-attested capacity for an exact endpoint/model. contextTokens is a
   ## conservative joint input/output window; outputTokens is the requested cap.
   ## No capability discovery call or mutation of the caller's provider.
@@ -369,7 +378,7 @@ when NimAgentWithRag and NimAgentWithSkills:
     provider: LLMProvider = nil,
     memory: MemoryHistory = nil,
     tools: ToolRegistry = nil,
-    config: AgentConfig = defaultConfig(),
+    config: AgentConfig = buildConfig(),
     hooks: RuntimeHooks = nil,
     skills: SkillManager = nil,
     vectorMemory: VectorMemory = nil,
@@ -399,7 +408,7 @@ when NimAgentWithRag and NimAgentWithSkills:
     provider: LLMProvider = nil,
     memory: MemoryHistory = nil,
     tools: ToolRegistry = nil,
-    config: AgentConfig = defaultConfig(),
+    config: AgentConfig = buildConfig(),
     hooks: RuntimeHooks = nil,
     skills: SkillManager = nil,
     vectorMemory: VectorMemory = nil,
@@ -457,7 +466,7 @@ when NimAgentWithRag and NimAgentWithSkills:
     storage: StorageBackend = nil,
     journal: ExecutionJournal = nil,
     sinks: openArray[JournalSink] = []
-  ): Agent =
+  ): Agent {.deprecated: "Use newAgent(offline = true) or buildAgent".} =
     ## Dedicated offline entrypoint: constructs an `Agent` without instantiating any `LLMProvider`.
     newAgent(
       name = name,
@@ -498,7 +507,7 @@ when NimAgentWithRag and NimAgentWithSkills:
     storage: StorageBackend = nil,
     journal: ExecutionJournal = nil,
     sinks: openArray[JournalSink] = []
-  ): Agent =
+  ): Agent {.deprecated: "Use newAgent(offline = true) or buildAgent".} =
     ## Zero-name dedicated offline entrypoint: `newOfflineAgent(tools = reg)`.
     newOfflineAgent(
       name = "NimAgentOffline",
@@ -524,7 +533,7 @@ else:
     provider: LLMProvider = nil,
     memory: MemoryHistory = nil,
     tools: ToolRegistry = nil,
-    config: AgentConfig = defaultConfig(),
+    config: AgentConfig = buildConfig(),
     hooks: RuntimeHooks = nil,
     confirmationHandler: ConfirmationCallback = nil,
     forceJson: bool = false,
@@ -550,7 +559,7 @@ else:
     provider: LLMProvider = nil,
     memory: MemoryHistory = nil,
     tools: ToolRegistry = nil,
-    config: AgentConfig = defaultConfig(),
+    config: AgentConfig = buildConfig(),
     hooks: RuntimeHooks = nil,
     confirmationHandler: ConfirmationCallback = nil,
     forceJson: bool = false,
@@ -601,7 +610,7 @@ else:
     storage: StorageBackend = nil,
     journal: ExecutionJournal = nil,
     sinks: openArray[JournalSink] = []
-  ): Agent =
+  ): Agent {.deprecated: "Use newAgent(offline = true) or buildAgent".} =
     newAgent(
       name = name,
       provider = nil,
@@ -637,7 +646,7 @@ else:
     storage: StorageBackend = nil,
     journal: ExecutionJournal = nil,
     sinks: openArray[JournalSink] = []
-  ): Agent =
+  ): Agent {.deprecated: "Use newAgent(offline = true) or buildAgent".} =
     newOfflineAgent(
       name = "NimAgentOffline",
       memory = memory,
