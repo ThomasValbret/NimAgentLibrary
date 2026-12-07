@@ -1,5 +1,7 @@
 # Documentation NimAgent
 
+**[Guide de construction d'un agent](guides/agent_construction.fr.md)** : les deux constructeurs, la configuration, les outils, les mémoires, l'interface et Nimble.
+
 NimAgent est un SDK Nim natif pour composer des agents à partir d'un runtime commun, de fournisseurs, d'outils, de contexte et de politiques explicites. Le tag publié [v0.5.1](https://github.com/ThomasValbret/NimAgentLibrary/tree/v0.5.1) est distinct de main, qui contient les développements ultérieurs. [Version et plateformes](reference/platforms.md).
 
 | Besoin | Documentation |
