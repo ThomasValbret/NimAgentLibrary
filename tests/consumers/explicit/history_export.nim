@@ -9,7 +9,7 @@ let snapshot = dir / "history.json"
 case paramStr(2)
 of "write":
   doAssert session.entries.len == 0
-  let agent = newOfflineAgent("catalog", session = session)
+  let agent = newAgent("catalog", session = session, offline = true, executionMode = emDirect, config = defaultConfig())
   discard session.appendMessage(userMsg("Check B-73"))
   session.setFact("edition", "2026A")
   agent.memory.saveToDisk(snapshot)
