@@ -140,7 +140,7 @@ proc defaultConfig*(): AgentConfig =
 
 const GeneralistAgentPrompt* = "You are a general-purpose assistant and coding agent. Use only declared tools and authorized workspace paths. Inspect before changing files, preserve existing work, verify results against the user's request, and distinguish completed execution from independently verified success. Report missing capabilities and uncertainty; do not invent evidence."
 
-proc buildConfig*(`interface` = true, interactive = false,
+proc buildConfig*(interfaceEnabled = true, interactive = false,
     workspaceTools = true): AgentConfig =
   ## Ordinary application profile. A profile is configuration, never a new Agent type.
   ## Interface authority is fixed at assembly; this does not launch a UI.
@@ -149,7 +149,7 @@ proc buildConfig*(`interface` = true, interactive = false,
   result.systemPrompt = GeneralistAgentPrompt
   result.enableTracing = false # The execution journal still records lifecycle and receipts.
   var policy = ControlPolicy(modes: {cmEmbedded})
-  if `interface`:
+  if interfaceEnabled:
     policy.modes.incl(cmArguments)
     if interactive: policy.modes.incl(cmInteractive)
     policy.features = {cfgExecution}
