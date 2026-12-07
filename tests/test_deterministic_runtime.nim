@@ -243,8 +243,9 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
       tools = newToolRegistry(newServiceDiagnosticTools(workdir, detCounters)),
       config = cfg,
       hooks = hooks,
-      security = true
-    , offline = true, executionMode = emDirect)
+      security = true,
+      offline = true, executionMode = emDirect
+    )
     let detRes = waitFor detAgent.runProcedure(traversalProc)
     check detRes.status == tosFailed
     check detRes.errorKind == ekSecurity
@@ -320,8 +321,9 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
       security = true,
       confirmationHandler = proc(ag: Agent, tName: string, args: JsonNode, reason: string): Future[bool] {.async.} =
         inc confirmAsked
-        return false
-    , offline = true, executionMode = emDirect)
+        return false,
+      offline = true, executionMode = emDirect
+    )
     let critRes = waitFor critAgent.runProcedure(critProc)
     check confirmAsked == 1
     check critRes.status == tosFailed
@@ -577,8 +579,9 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
       "RecoveredAfterCrashWrite",
       tools = newToolRegistry(newServiceDiagnosticTools(crashWriteDir, recCounters)),
       config = recCfg,
-      storage = recStore
-    , offline = true, executionMode = emDirect)
+      storage = recStore,
+      offline = true, executionMode = emDirect
+    )
     check recAgent.journal.indeterminateActions().len == 1
 
     # Recover pre-crash TaskState (`taskId`, `verifiedSteps`, `config_sha256`, `budget`) from durable `FileStorageBackend`!
@@ -627,8 +630,9 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
       "RecoveredExternalWorker",
       tools = newToolRegistry([webhookTool]),
       config = extRecCfg,
-      storage = extStore
-    , offline = true, executionMode = emDirect)
+      storage = extStore,
+      offline = true, executionMode = emDirect
+    )
     check extRecAgent.journal.indeterminateActions().len == 1
     let extProc = newProcedure(
       id = "external_notify_proc",
@@ -785,8 +789,9 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     let agent = newAgent(
       "ClassifierRefAgent",
       tools = newToolRegistry(newServiceDiagnosticTools(workdir, counters)),
-      config = cfg
-    , offline = true, executionMode = emDirect)
+      config = cfg,
+      offline = true, executionMode = emDirect
+    )
     let detWithClassifier = newDeterministicPolicy(id = "det_with_classifier", classifier = classifier)
     let res = waitFor agent.runTask(
       newServiceDiagnosticProcedure(baseDir = workdir),
@@ -986,8 +991,9 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
       "RecoverStaleBeforeWrite",
       tools = newToolRegistry(newServiceDiagnosticTools(staleBeforeDir, countersA)),
       config = cfgA,
-      storage = storeA
-    , offline = true, executionMode = emDirect)
+      storage = storeA,
+      offline = true, executionMode = emDirect
+    )
     let procA = newServiceDiagnosticProcedure(
       baseDir = staleBeforeDir,
       expectedMode = "test",
@@ -1050,8 +1056,9 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
       "RecoverOverwrittenReport",
       tools = newToolRegistry(newServiceDiagnosticTools(staleOverwrittenDir, countersB)),
       config = cfgB,
-      storage = storeB
-    , offline = true, executionMode = emDirect)
+      storage = storeB,
+      offline = true, executionMode = emDirect
+    )
     let procB = newServiceDiagnosticProcedure(
       baseDir = staleOverwrittenDir,
       expectedMode = "test",
@@ -1090,8 +1097,9 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
     let resAgent = newAgent(
       "TamperValidator",
       tools = newToolRegistry(newServiceDiagnosticTools(workdir, resCounters)),
-      config = cfg
-    , offline = true, executionMode = emDirect)
+      config = cfg,
+      offline = true, executionMode = emDirect
+    )
     let procReg = newProcedureRegistry([procDef])
 
     proc expectInconsistent(mutated: JsonNode, tag: string) =
@@ -1175,8 +1183,9 @@ suite "Deterministic Runtime, Provider Fallback & Cross-Process Recovery":
       security = true,
       confirmationHandler = proc(ag: Agent, tName: string, args: JsonNode, reason: string): Future[bool] {.async.} =
         inc confirmPrompted
-        return false
-    , offline = true, executionMode = emDirect)
+        return false,
+      offline = true, executionMode = emDirect
+    )
     let deniedResume = waitFor strictResumer.resumeFromCheckpoint(validCpPath, procReg, workdir)
     check strictResumer.security == true
     check confirmPrompted == 1
