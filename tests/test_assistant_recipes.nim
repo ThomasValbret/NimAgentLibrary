@@ -1,6 +1,7 @@
 ## Model-free constructor and scope qualification.
 import std/[unittest, os, tempfiles, json, options, strutils]
 import nimagent
+import nimagent/compat/constructors
 import nimagent/recipes
 import nimagent/workspace/change_watch
 import nimagent/utils/platform
