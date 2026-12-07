@@ -247,7 +247,7 @@ suite "Invariant: exceeded token budget remains importable":
     cfg.workspaceRoot = workdir
     let counters = newServiceDiagnosticCounters()
     let tools = newToolRegistry(newServiceDiagnosticTools(workdir, counters))
-    let exporter = newOfflineAgent("Exporter", tools = tools, config = cfg)
+    let exporter = newAgent("Exporter", tools = tools, config = cfg, offline = true, executionMode = emDirect)
     let procDef = newServiceDiagnosticProcedure(baseDir = workdir)
     let stopRes = waitFor exporter.runProcedure(procDef, stopAfterStep = "write_report")
     let cpPath = workdir / "cp.json"
