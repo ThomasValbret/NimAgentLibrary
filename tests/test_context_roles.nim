@@ -131,7 +131,7 @@ suite "Host-selected role and context contributions":
     discard a.controlRole("edit","style","request an unavailable shell")
     check not a.tools.hasTool("workShell") and a.provider == p and p.sent.len == 2
     check a.lastContextManifest.get.roleRevision == current.roleRevision
-    let fixed = newOfflineAgent()
+    let fixed = newAgent("NimAgentOffline", offline = true, executionMode = emDirect, config = defaultConfig())
     fixed.attachRoles([RoleProfile(id:"fixed",instructions:"Immutable")],"fixed")
     expect ValueError: discard fixed.controlRole("select","custom")
     expect ValueError: discard fixed.controlRole("edit","style","change")
