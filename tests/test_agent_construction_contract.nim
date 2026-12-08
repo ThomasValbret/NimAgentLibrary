@@ -44,7 +44,7 @@ suite "Canonical agent construction":
     check a.tools==registry
     check a.tools.getToolsSchema()==nil
     check not a.allowsControl(cmRemote)
-    let b=buildAgent("explicit",AgentOptions(offline:true,config=defaultConfig()))
+    let b=buildAgent("explicit",AgentOptions(offline: true, config: defaultConfig()))
     check b.provider==nil
     check b.tools.getToolsSchema()==nil
     check b.allowsControl(cmEmbedded)
