@@ -94,6 +94,30 @@ suite "Provider Wire Protocols & SSE Parsing (Offline)":
     check lcpp of OpenAIProvider
     check lcpp.resolveEndpointUrl("/embeddings") == "http://localhost:8080/v1/embeddings"
 
+  test "explicit OpenAI tool-only effort override applies to both wire modes without mutation":
+    let messages = @[userMsg("inspect")]
+    let tools = %*[{"type":"function","function":{"name":"inspect","parameters":{"type":"object"}}}]
+    var opts = defaultGenerationOptions()
+    opts.reasoningEffort = "high"
+    opts.useMaxCompletionTokens = true
+    opts.maxTokens = some(512)
+    for stream in [false,true]:
+      check buildOpenAIRequestBody("fixture",messages,tools,stream=stream,opts=opts)["reasoning_effort"].getStr()=="high"
+    opts.openAIToolReasoningEffort = "none"
+    for stream in [false,true]:
+      let body=buildOpenAIRequestBody("fixture",messages,tools,stream=stream,opts=opts)
+      check body["reasoning_effort"].getStr()=="none"
+      check body["tools"]==tools
+      check body["max_completion_tokens"].getInt()==512
+      check not body.hasKey("max_tokens")
+      check buildOpenAIRequestBody("fixture",messages,stream=stream,opts=opts)["reasoning_effort"].getStr()=="high"
+      check buildOpenAIRequestBody("fixture",messages,newJArray(),stream=stream,opts=opts)["reasoning_effort"].getStr()=="high"
+    check opts.reasoningEffort=="high"
+    check snapshotGenerationOptions(opts).openAIToolReasoningEffort=="none"
+    opts.reasoningEffort=""
+    check not buildOpenAIRequestBody("fixture",messages,opts=opts).hasKey("reasoning_effort")
+    check buildOpenAIRequestBody("fixture",messages,tools,opts=opts)["reasoning_effort"].getStr()=="none"
+
   test "OpenAI request builder, response parser (inline & string tool args), and SSE delta accumulator":
     var opts = defaultGenerationOptions()
     opts.temperature = some(0.2)

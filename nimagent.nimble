@@ -144,6 +144,7 @@ task test, "Run all unit and integration tests":
     "test_citation_short_form",
     "test_citable_snapshot",
     "test_web_research",
+    "test_documentary_workspace",
     "test_operator_link",
     "test_trace_feed",
     "test_browser_console",

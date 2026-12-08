@@ -307,6 +307,21 @@ proc readBounded(root, rel: string, maxBytes: int): tuple[data, mode: string] =
   var extra: char
   require(file.readBuffer(addr extra, 1) == 0, "File grew during snapshot: " & rel)
 
+proc readWorkspaceBinary*(root, relativePath: string, maxBytes: int): string =
+  ## Host-only bounded read, using the existing native snapshot-file reader.
+  ## The caller fixes the root and supplies any narrower file authorization.
+  ## Not an OS sandbox; root and its parent directories are host-owned.
+  when NimAgentPlatformPosix or NimAgentPlatformWindows:
+    require(root.isAbsolute and dirExists(root) and not symlinkExists(root),
+      "An existing host-owned absolute workspace is required")
+    require(maxBytes in 1..MaxFileBytes, "Invalid workspace binary byte bound")
+    checkPath(relativePath)
+    for part in relativePath.split('/'):
+      require(not part.startsWith("."), "Hidden source paths are not permitted")
+    return readBounded(root, relativePath, maxBytes).data
+  else:
+    raise newException(ValueError, "Native workspace binary reader unavailable")
+
 proc snapshot(c: CandidateWorkspace, root: string, projectInto = ""): CandidateSnapshot =
   ## Assemble Git objects from actual disk bytes, without using the candidate index,
   ## clean/smudge filters, .gitignore or executable configuration from the checkout.

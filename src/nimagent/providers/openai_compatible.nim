@@ -142,8 +142,11 @@ proc buildOpenAIRequestBody*(
     result["top_p"] = %opts.topP.get()
   if opts.stop.len > 0:
     result["stop"] = %opts.stop
-  if opts.reasoningEffort.len > 0:
-    result["reasoning_effort"] = %opts.reasoningEffort
+  let sendsTools = not toolsSchema.isNil and toolsSchema.kind == JArray and toolsSchema.len > 0
+  let effort = if sendsTools and opts.openAIToolReasoningEffort.len>0:
+    opts.openAIToolReasoningEffort else: opts.reasoningEffort
+  if effort.len > 0:
+    result["reasoning_effort"] = %effort
 
   if opts.responseSchema != nil:
     result["response_format"] = %*{
@@ -157,7 +160,7 @@ proc buildOpenAIRequestBody*(
   elif forceJson:
     result["response_format"] = %*{"type": "json_object"}
 
-  if not toolsSchema.isNil and toolsSchema.kind == JArray and toolsSchema.len > 0:
+  if sendsTools:
     result["tools"] = toolsSchema
     result["tool_choice"] = %"auto"
 
