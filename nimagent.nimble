@@ -155,6 +155,7 @@ task test, "Run all unit and integration tests":
     "test_deep_v0",
     "test_context_selection_deep",
     "test_context_selection_api",
+    "test_cognitive_procedures",
     "test_context_roles",
     "test_declared_controls",
     "test_repair_stop_report",

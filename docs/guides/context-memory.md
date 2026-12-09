@@ -92,3 +92,52 @@ Policy restrictions and structured blockers/contradictions still take precedence
 The manifest records selector, primary method, optional similarity/margin and
 verification flag; similarity is not a calibrated probability. The vector
 contract tests use synthetic vectors, not proof of quality of a real embedder.
+
+
+### Executable cognitive procedures (first structured methods)
+
+The catalogue and optional intent selector remain advisory for ordinary ReAct.
+An agent assembled with the cognition module can also execute a structured
+host-supplied method explicitly:
+
+```nim
+import nimagent
+import nimagent/cognition
+
+let agent = newAgent(offline = true,
+  config = buildConfig(workspaceTools = false, modules = [cognitionModule()]))
+let spec = deductionProcedure(["approved"], [
+  DeductionRule(id: "r1", premises: @["approved"], conclusion: "blue")], "blue")
+let execution = waitFor agent.runCognitiveProcedure(spec)
+echo cognitiveResult(spec, execution)
+```
+
+Four method-specific computations use the existing Procedure/TaskState runtime:
+
+| Method | Structured input | Result and boundary |
+|---|---|---|
+| Deduction | Finite positive facts and Horn rules | Closure and rule witnesses; not entailed does not mean false |
+| Decomposition | Named deliverables and dependencies | Topological waves or blocked nodes; does not execute the deliverables |
+| Abduction | Observations with host evidence references and hypotheses with predicted values | Matched, contradicted, unobserved, unexplained; leading hypotheses or unresolved; no probabilities or confirmed cause |
+| Verification | Criteria and observed values with host evidence references | Supported, contradicted, unverified; compares supplied observations, does not independently acquire or authenticate them |
+
+The common three verified stages bind a fingerprint of the structured input,
+compute the result and audit consistency by recomputing it. Completion is
+distinct from a positive domain conclusion. The ordinary task runtime controls
+the budget, journal, checkpoints and session ownership; default four decision
+turns (three stages plus completion). The procedure proposes no tool action
+or provider inference. Explicit host session hooks may still run within the
+ordinary budget. The input is bounded (64 items per collection, 256 bytes per
+atom, 128 KiB total serialized input); structured premises, predictions and evidence references are supplied by
+the trusted host, not inferred from arbitrary prose.
+
+`stopAfterStep = "evaluate"` returns a resumable state; use
+`runCognitiveProcedure(spec, state = execution.state)` to continue.
+For existing checkpoint recovery, obtain the canonical recipe with
+`cognitiveProcedureDefinition(spec)`, reconstruct the same typed input and
+use the ordinary procedure registry. The fingerprint and exact stage/result
+invariants reject changed input or inconsistent state. `cognitiveResult` returns
+null until a consistent completed computation exists. This is not a new
+runtime, automatic ReAct strategy takeover, deep research, or a claim that the
+other seven catalogue methods are executable. Natural-language extraction,
+independent evidence acquisition and live integration are later qualification.

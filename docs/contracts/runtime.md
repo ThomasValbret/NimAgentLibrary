@@ -46,3 +46,23 @@ retain method, selector, optional cosine score/margin, reason and review
 flag. Similarity is not calibrated confidence. Review-only ablation uses a
 neutral classifier and `allowed = {cgmDirect, cgmVerification}`; it does not
 grant authority or change budgets.
+
+
+### Explicit executable cognitive methods
+
+`nimagent/cognition/procedures` builds four finite, structured computations
+(deduction, dependency decomposition, abduction and verification) as ordinary
+`Procedure` objects. `runCognitiveProcedure` requires the attached cognitive
+policy to permit the method; it uses the existing task runtime and a positive
+finite budget. It rejects changed procedure identity/input, out-of-order or
+inconsistent verified stages and expanded step ceilings. The bound input is
+copied at construction, fingerprinted and rechecked on controlled resume.
+It proposes no tool or inference; explicitly configured session hooks remain
+under ordinary dispatch and task budgets. A trusted host can obtain the
+underlying procedure for the standard checkpoint registry; direct use of generic
+runTask is a separate host operation, not a model-facing capability grant.
+No nested task is started during ReAct. No new tool or interface is installed.
+Method results distinguish non-entailment, ambiguity, missing observation,
+contradiction and computation completion. Recomputing consistency does not
+authenticate host evidence or prove arbitrary real-world claims. No generic
+LLM reasoning is represented as verified by these methods.
