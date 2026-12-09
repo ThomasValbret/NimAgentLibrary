@@ -128,7 +128,7 @@ the budget, journal, checkpoints and session ownership; default four decision
 turns (three stages plus completion). The procedure proposes no tool action
 or provider inference. Explicit host session hooks may still run within the
 ordinary budget. The input is bounded (64 items per collection, 256 bytes per
-atom); structured premises, predictions and evidence references are supplied by
+atom, 128 KiB total serialized input); structured premises, predictions and evidence references are supplied by
 the trusted host, not inferred from arbitrary prose.
 
 `stopAfterStep = "evaluate"` returns a resumable state; use

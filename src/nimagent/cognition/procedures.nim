@@ -8,6 +8,7 @@ import ./catalog
 const
   MaxCognitiveItems* = 64
   MaxCognitiveAtomBytes* = 256
+  MaxCognitiveInputBytes* = 128 * 1024
   CognitiveProcedureVersion* = 1
   CognitiveProcedureSteps* = 4 ## Three verified stages plus completion turn.
   InputKey = "cognitive_input_sha256"
@@ -171,13 +172,19 @@ proc buildCognitiveProcedure(kind: CognitiveMethod, input: JsonNode,
     evaluate: proc(input: JsonNode): JsonNode {.closure.}): CognitiveProcedure =
   # The host-provided structured input is copied and bound to the procedure ID.
   # The runtime persists only the verified stages and their observations.
-  let sealed = input.copy()
-  let digest = sha256Hex($sealed)
+  let serialized = $input
+  if serialized.len > MaxCognitiveInputBytes:
+    raise newException(ValueError, "Cognitive input exceeds total byte ceiling")
+  let sealed = parseJson(serialized)
+  let digest = sha256Hex(serialized)
   let recipeId = "cognitive." & $kind & "." & digest
   proc stateError(view: TaskStateView, baseDir: string): Option[string] =
     if view.procedureId != recipeId or view.procedureVersion != CognitiveProcedureVersion:
       return some("Cognitive input or procedure revision changed")
     let ordered = ["bind_inputs","evaluate","audit"]
+    if view.stepAttempts.len != 0 or view.budget.inferenceAttempts != 0 or
+        view.budget.inferencesUsed != 0:
+      return some("Unexpected tool or inference attempt in structured computation")
     if view.verifiedSteps.len > ordered.len:
       return some("Unexpected cognitive steps")
     for i, step in view.verifiedSteps:
@@ -332,10 +339,13 @@ proc runCognitiveProcedure*(agent: Agent, spec: CognitiveProcedure,
     else: state
   let invalid = spec.recipe.validateState(active.toView(),"")
   if invalid.isSome: raise newException(ValueError,invalid.get)
+  if active.status != tosCompleted and active.businessStatus != bcsNotApplicable:
+    raise newException(ValueError,"Premature cognitive business verdict")
   if active.budget.maxSteps <= 0 or active.budget.maxSteps > ceiling or
       active.budget.stepsUsed < active.verifiedSteps.len or
       active.budget.stepsUsed > active.budget.maxSteps or
-      active.budget.maxToolCalls != 1 or active.budget.maxInferences != 1:
+      active.budget.maxToolCalls != 1 or active.budget.maxInferences != 1 or
+      active.budget.toolCallsUsed < 0 or active.budget.toolCallsUsed > 1:
     raise newException(ValueError,"Invalid or expanded cognitive task budget")
   return await agent.runTask(spec.recipe,state = active,stopAfterStep = stopAfterStep)
 

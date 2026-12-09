@@ -1,4 +1,4 @@
-import std/[json, options, unittest]
+import std/[json, options, os, unittest]
 import nimagent
 import nimagent/cognition
 
@@ -111,3 +111,28 @@ suite "Executable cognitive procedures using the existing task engine":
       discard verificationProcedure([CognitiveCriterion(id:"x",expected:"42",evidenceRef:"fake")])
     expect ValueError:
       discard deductionProcedure(["a","a"],newSeq[DeductionRule](),"a")
+
+
+  test "durable session checkpoint reopens the same bound procedure":
+    let root = getTempDir() / ("nimagent-cognitive-" & $getCurrentProcessId())
+    createDir(root)
+    defer: removeDir(root)
+    let spec = deductionProcedure(["a"], [DeductionRule(id:"r",premises: @["a"],conclusion:"b")],"b")
+    let cfg = buildConfig(interfaceEnabled = false, workspaceTools = false,
+      modules = [cognitionModule()])
+    let firstStore = newFileStorageBackend(root / "state", "cognitive-resume")
+    let first = newAgent(offline = true, config = cfg, storage = firstStore)
+    let stopped = waitFor first.runCognitiveProcedure(spec,stopAfterStep = "evaluate")
+    require stopped.status == tosSuspended
+    firstStore.close()
+    let secondStore = newFileStorageBackend(root / "state", "cognitive-resume")
+    defer: secondStore.close()
+    let second = newAgent(offline = true, config = cfg, storage = secondStore)
+    let recovered = second.recoverTaskState(cognitiveProcedureDefinition(spec),root)
+    require recovered.isSome
+    check recovered.get.budget.stepsUsed == 2
+    let completed = waitFor second.runCognitiveProcedure(spec,state = recovered.get)
+    check completed.status == tosCompleted
+    check completed.state.taskId == stopped.state.taskId
+    check completed.state.budget.stepsUsed == 3
+    check cognitiveResult(spec,completed)["status"].getStr == "entailed"
