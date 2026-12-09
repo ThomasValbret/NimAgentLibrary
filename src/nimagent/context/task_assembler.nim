@@ -94,6 +94,7 @@ type
     relevantToolNames*: seq[string]
     pinnedFragments*: seq[PinnedFragmentRequest]
     searchQuery*: ContextSearchQuery
+    queryFacets*: seq[string] ## Optional bounded independent lexical recall axes; never instructions.
     maxContextTokens*: int
     reservedOutputTokens*: int
     store*: ContextFragmentStore
@@ -116,6 +117,8 @@ type
     contribution: int ## One-based; zero uses the primary store.
     priorityTier: int
     rank: int
+    facetIndex: int ## One-based recall axis, zero for legacy search and links.
+    searchOrdinal: int ## Round-robin order, independent of ranked external authority.
     sourceUri: string
     score: float
     fragmentId: string
@@ -129,6 +132,40 @@ type
     requiredRange: bool ## Pin with an explicit range: preserved verbatim, never re-windowed
     extraTerms: seq[string] ## Additional lexical hints for passage selection
 
+
+const
+  MaxContextQueryFacets* = 6
+  MaxContextFacetBytes* = 2048
+  MaxContextFacetHits = 8
+  MaxContextFacetCandidates = 32
+
+proc validateQueryFacets*(facets: openArray[string]): seq[string] =
+  if facets.len > MaxContextQueryFacets:
+    raise newException(ValueError, "Too many context recall axes")
+  var seen = initHashSet[string]()
+  for raw in facets:
+    let facet = raw.strip()
+    if facet.len == 0 or facet.len > MaxContextFacetBytes:
+      raise newException(ValueError, "Invalid context recall axis")
+    let key = facet.toLowerAscii()
+    if key notin seen:
+      seen.incl(key)
+      result.add(facet)
+
+proc questionFacets*(question: string): seq[string] =
+  ## Conservative deterministic split: only multiple explicit questions.
+  ## The original task is always retained; no semantic rewrite or model call.
+  if question.count('?') < 2 or question.count('?') > MaxContextQueryFacets or
+      question.len > MaxContextQueryFacets * MaxContextFacetBytes:
+    return @[]
+  let chunks = question.split('?')
+  var axes: seq[string]
+  for i in 0 ..< chunks.high:
+    let axis = chunks[i].strip()
+    if axis.len == 0 or axis.len > MaxContextFacetBytes: return @[]
+    axes.add(axis)
+  result = validateQueryFacets(axes)
+  if result.len < 2: result = @[]
 
 include ./private/assembler_helpers
 include ./private/assembler_pipeline
