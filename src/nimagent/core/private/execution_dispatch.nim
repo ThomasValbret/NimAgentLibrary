@@ -106,6 +106,9 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
       return denyTool("Unknown tool in active context", ekValidation, diagnosticCode="wrong_tool")
     return denyTool("Tool outside the active decision context", ekSecurity, diagnosticCode="tool_forbidden")
 
+  if tc.name == CognitiveComputeToolName and tc.arguments.len > MaxCognitiveCallBytes:
+    return denyTool("Cognitive input exceeds byte ceiling",ekValidation,
+      diagnosticCode="cognitive_input_limit")
   var argsNode = newJObject()
   if tc.arguments.strip().len > 0:
     try:
@@ -121,10 +124,18 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
 
   if not autoRead and not toolExists:
     return denyTool("Error: Tool '" & tc.name & "' does not exist.", ekValidation, diagnosticCode="wrong_tool")
-  if toolExists and agent.tools.getTool(tc.name).owner == CognitiveComputeOwner and
-      not agent.cognitiveExecutionAllowed(argsNode{"method"}.getStr):
-    return denyTool("Cognitive computation is outside the attached policy", ekSecurity,
-      diagnosticCode="cognitive_method_denied")
+  if toolExists and agent.tools.getTool(tc.name).owner == CognitiveComputeOwner:
+    let name = argsNode{"method"}
+    if name == nil or name.kind != JString:
+      return denyTool("Cognitive method must be a string",ekValidation,diagnosticCode="invalid_arguments")
+    var known = false
+    for kind in CognitiveMethod:
+      if $kind == name.getStr and kind notin {cgmDirect,cgmResearch}: known = true
+    if not known:
+      return denyTool("Unknown structured cognitive method",ekValidation,diagnosticCode="invalid_arguments")
+    if not agent.cognitiveExecutionAllowed(name.getStr):
+      return denyTool("Cognitive computation is outside the attached policy", ekSecurity,
+        diagnosticCode="cognitive_method_denied")
 
   if agent.journal != nil:
     for pending in agent.journal.indeterminateActions():

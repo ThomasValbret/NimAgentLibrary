@@ -252,7 +252,7 @@ proc buildAgentInternal(
 
   result.syncTracerConfig()
   result.installControlModules()
-  if activeProvider != nil and reg.tools.len > 0 and not activeProvider.supportsTools():
+  if activeProvider != nil and result.tools.tools.len > 0 and not activeProvider.supportsTools():
     raise newException(ValueError, "Provider lacks tool calling required by the installed modules")
 
 type AgentOptions* = object

@@ -1,5 +1,6 @@
 ## Model-facing typed computation adapter. No new loop, I/O or evidence grant.
-import std/[json, options, strutils]
+import std/[json, options]
+from std/unicode import validateUtf8
 import ../utils/async_compat
 import ../tools/registry
 import ../core/security
@@ -14,7 +15,8 @@ proc fields(n: JsonNode, required: openArray[string]) =
     if not n.hasKey(key): raise newException(ValueError,"Missing cognitive field: " & key)
 
 proc atom(n: JsonNode): string =
-  if n == nil or n.kind != JString or n.getStr.len > MaxCognitiveAtomBytes:
+  if n == nil or n.kind != JString or n.getStr.len > MaxCognitiveAtomBytes or
+      validateUtf8(n.getStr) != -1:
     raise newException(ValueError,"Expected bounded string")
   n.getStr
 
@@ -46,8 +48,8 @@ proc criterion(n: JsonNode): CognitiveCriterion =
 proc decodeCognitiveProcedure*(kind: CognitiveMethod, input: JsonNode): CognitiveProcedure =
   ## Exact shape and scalar types before the existing typed builders enforce
   ## identifiers, semantic invariants, nested collection and total byte bounds.
-  if input == nil or ($input).len > MaxCognitiveInputBytes:
-    raise newException(ValueError,"Cognitive input exceeds byte ceiling")
+  if input == nil or input.kind != JObject:
+    raise newException(ValueError,"Expected structured cognitive input")
   case kind
   of cgmDeduction:
     fields(input,["facts","rules","query"])

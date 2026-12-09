@@ -274,8 +274,9 @@ proc buildCognitiveProcedure(kind: CognitiveMethod, input: JsonNode,
     else: discard
     passOutcome("Cognitive result: " & status, businessPassed = business,
       criterion = "cognitive_result_consistency")
+  let atomicCompute = proc(): JsonNode = evaluate(sealed)
   CognitiveProcedure(kind:kind, inputDigest:digest,
-    compute:proc(): JsonNode = evaluate(sealed),
+    compute:atomicCompute,
     recipe:newProcedure(recipeId,
       "Execute bounded " & $kind, steps, version = CognitiveProcedureVersion,
       globalVerify = complete, validateState = stateError))

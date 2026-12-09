@@ -1,4 +1,4 @@
-import std/[json, options, os, unittest]
+import std/[json, options, os, strutils, unittest]
 import nimagent
 import nimagent/cognition
 
@@ -280,3 +280,13 @@ suite "Model-callable cognitive computation adapter":
       %*{"method":"deduction","input":newJNull()}]:
       check computeCognitiveCall(allowed,invalid)["status"].getStr == "invalid_input"
     check computeCognitiveCall(allowed,%*{"method":"verification","input":{"criteria":[]}})["status"].getStr == "denied"
+
+
+  test "oversized and invalid nested values are rejected before evaluation":
+    let oversized = repeat("x", MaxCognitiveAtomBytes + 1)
+    let reply = computeCognitiveCall({cgmDeduction},
+      %*{"method":"deduction","input":{"facts":[oversized],"rules":[],"query":"a"}})
+    check reply["status"].getStr == "invalid_input"
+    let fractional = computeCognitiveCall({cgmExploration},
+      %*{"method":"exploration","input":{"criteria":[{"id":"q","minimum":1.0}],"options":[]}})
+    check fractional["status"].getStr == "invalid_input"

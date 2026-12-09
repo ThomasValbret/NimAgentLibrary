@@ -670,10 +670,11 @@ method generate(p: ComputeFixtureProvider,messages:seq[Message],
         "rules":[{"id":"r","premises":["approved"],"conclusion":"blue"}],"query":"blue"}}))])
   for message in messages:
     if message.role == Role.Tool:
-      let reply = parseJson(message.content)
-      if reply{"status"}.getStr == "computed":
-        p.received = reply{"result","status"}.getStr == "entailed" and
-          not reply{"independent_verification"}.getBool
+      # Context may wrap tool output as untrusted data.
+      if "\"status\":\"computed\"" in message.content and
+          "\"status\":\"entailed\"" in message.content and
+          "\"independent_verification\":false" in message.content:
+        p.received = true
   return assistantMsg("blue")
 
 suite "Cognitive computation in the existing ReAct dispatcher":

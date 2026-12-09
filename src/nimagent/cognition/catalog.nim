@@ -64,6 +64,7 @@ type
 
 const CognitiveComputeToolName* = "cognitiveCompute"
 const CognitiveComputeOwner* = "nimagent.cognition.compute"
+const MaxCognitiveCallBytes* = 129 * 1024 ## Input plus public envelope.
 
 proc cognitiveSpec*(kind: CognitiveMethod): CognitiveMethodSpec =
   case kind

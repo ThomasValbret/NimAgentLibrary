@@ -120,3 +120,8 @@ completion nor a supported criterion attests source identity, actual effects,
 goal attainment or independent verification. Invalid inputs return a typed
 non-success computation envelope. Host-driven runCognitiveProcedure retains
 its separate staged checkpoint and business-verification semantics.
+
+The public call additionally rejects an oversized raw argument envelope before
+JSON decoding; typed input builders check the canonical input size before
+creating the evaluator. Malformed method names are contract failures;
+recognized methods excluded by the current policy are authority denials.
