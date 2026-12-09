@@ -11,7 +11,8 @@ running a tool-capable model, this is a complete interactive entry point.
 import nimagent
 import nimagent/cli/interactive
 
-let agent = newAgent(newOllamaProvider(model = "qwen3:8b"))
+let agent = newAgent(newOllamaProvider(model = "qwen3:8b"),
+  config = buildConfig(interactive = true))
 waitFor agent.runInteractive()
 ```
 
@@ -29,8 +30,8 @@ the next chunk. A custom provider controls when it yields or checks cancellation
 Inside the terminal, `/help` lists the available controls. `/goal TEXT` creates an
 objective, `/goal` lists objectives and `/goal advance ID` advances one. `/plan`
 switches subsequent requests to plan-and-execute. `/auto` restores streamed
-ReAct. `/model` uses the host's model choices. The simple interactive entry
-point enables execution and security settings. An explicit `ControlPolicy`
+ReAct. The simple interactive entry point permits execution-mode changes,
+not arbitrary model, provider or security changes. An explicit `ControlPolicy`
 selects the channels, features, goals and commands that an operator can use.
 
 Modules can install their tools and operator controls together. For example, a durable
@@ -365,11 +366,23 @@ first project:
 
 <!-- sdk-cli-program -->
 ```nim
+import std/options
 import nimagent
+import "nimagent/interface/terminal"
+
 llmTool "Adds two integers":
   proc add(a, b: int): int = a + b
-let agent = newAgent(tools = [addTool()])
-agent.provider.options.timeoutMs = 180_000
+
+let primary = newOllamaProvider(model = "llama3.2")
+let alternate = newOllamaProvider(model = "qwen2.5-coder:3b")
+primary.options.timeoutMs = 180_000
+alternate.options.timeoutMs = 180_000
+var cfg = buildConfig(interactive = true, workspaceTools = false)
+var policy = cfg.control.get()
+policy.features.incl(cfgModel)
+policy.selections = @[LLMProvider(primary), LLMProvider(alternate)]
+cfg.control = some(policy)
+let agent = newAgent(primary, tools = [addTool()], config = cfg)
 quit(waitFor agent.runCliMain())
 ```
 
@@ -378,15 +391,16 @@ nim c --nimblePath:"$NIMBLE_ROOT/pkgs2" -d:nimagentProfile=cli --nimcache:build/
 ./cli_agent -i
 ```
 
-The example uses the historical selection defaults. For a compiled agent with fixed connections, a finite model menu or an embedded-only interface, supply `AgentConfig.control` when constructing it. The help and startup options follow that policy. [Host control policy](compiled_control.md)
+This development SDK example explicitly permits interactive control and two local model choices on the same connection. Install both models before selecting them on a real Ollama server. The help and startup options follow the host policy. To allow switching providers, explicitly attach the permitted adapters and grant both cfgProvider and cfgModel. [Host control policy](compiled_control.md)
 
-Use `/help`, `/model`, `/model ollama:llama3.2` or `/model openai:MODEL_ID`.
+Use `/help`, `/model` or `/model qwen2.5-coder:3b`. The following selection syntax also applies to hosts that permit provider changes.
 `/model MODEL_ID` keeps the active connection, including ids such as
 `/model qwen2.5-coder:3b`. Only the six built-in adapter prefixes are reserved
 for provider selection. `/model -- MODEL_ID` forces a literal id even when
 it begins with a reserved prefix. A known adapter absent from this build
-is refused explicitly, without network discovery. The CLI lists the six compiled
-adapters, not a remotely fetched catalog of models. An absent adapter, a locked
+is refused explicitly, without network discovery. With an explicit control policy, the CLI lists only permitted model choices,
+not a remotely fetched catalog. Historical hosts without a control policy
+retain the compiled-adapter selection behavior. An absent adapter, a locked
 choice or incompatible retained context is refused explicitly. The old provider
 stays active. Transitions happen between runs, preserving history, tool results,
 evidence and consumed ceilings; tools are not replayed.
@@ -395,8 +409,9 @@ evidence and consumed ceilings; tools are not replayed.
 `lockModel = true` separately freezes the model. The provider lock permits model
 and connection-setting changes. A locked model rejects cross-provider and cross-endpoint transitions
 because model identity across servers is not established. These are application
-controls, not isolation from host code. The CLI profile also supplies real terminal
-confirmation; absent a terminal it refuses without reading stdin.
+controls, not isolation from host code. An explicitly invoked terminal interface
+supplies confirmation when permitted by the host; absent a terminal it refuses
+without reading stdin.
 
 ## Script exit status
 
