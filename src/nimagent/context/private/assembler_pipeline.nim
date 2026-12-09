@@ -13,6 +13,13 @@ proc assembleDecisionContext*(
 ): DecisionContextOutcome =
   ## Executes the 5-step decision context assembly contract and persists the resulting
   ## `ContextManifest` in `session.storage` when available.
+  let facets = validateQueryFacets(req.queryFacets)
+  var facetSearch: JsonNode = nil
+  if facets.len > 0:
+    facetSearch = %*{"status":"not_searched","axes":[]}
+    for i in 0..<facets.len:
+      facetSearch["axes"].add(%*{"index":i+1,"returned":0,"queued":0,"admitted":0})
+    facetSearch["axes"].add(%*{"index":facets.len+1,"kind":"original","returned":0,"queued":0,"admitted":0})
   let effMax = if req.maxContextTokens > 0: req.maxContextTokens else: 8192
   var effCfg = budgetCfg
   if req.reservedOutputTokens > 0:
@@ -77,7 +84,7 @@ proc assembleDecisionContext*(
       "), exceeding usable input budget of " & $usableBudget &
       " tokens (maxContextTokens=" & $effMax & ")."
     let failManifest = ContextManifest(
-      stablePrefixBytes:sysContent.len, stablePrefixSha256:prefixDigest,toolSchemaSha256:schemaDigest,preparations:preparations,
+      stablePrefixBytes:sysContent.len, stablePrefixSha256:prefixDigest,toolSchemaSha256:schemaDigest,preparations:preparations,facetSearch:facetSearch,
       roleId: req.role.id, roleRevision: req.role.revision,
       manifestId: manId,
       sessionId: (if session != nil: session.sessionId else: ""),
@@ -214,37 +221,106 @@ proc assembleDecisionContext*(
             break
         if not excluded:
           searchScopes.add(sc)
-    let hits = req.store.searchCandidates(
-      query = req.searchQuery,
-      allowedScopes = searchScopes,
-      forbiddenDataSubjects = req.forbiddenDataSubjects
-    )
-    for hit in hits:
-      let vKey = fragmentVersionKey(hit.meta.fragmentId, hit.meta.revision)
-      # Skip search hits already covered by a pin/contradiction on the same fragment version
-      # (including pins with empty revision that will resolve to the live revision). Otherwise
-      # search would enqueue a second window and conflate discovery with passage selection.
-      var alreadyQueued = vKey in queuedVersionKeys
-      if not alreadyQueued:
-        for wi in workItems:
-          if wi.fragmentId == hit.meta.fragmentId and
-             (wi.revision.len == 0 or hit.meta.revision.len == 0 or
-              wi.revision == hit.meta.revision):
-            alreadyQueued = true
+    if facets.len == 0:
+      let hits = req.store.searchCandidates(
+        query = req.searchQuery,
+        allowedScopes = searchScopes,
+        forbiddenDataSubjects = req.forbiddenDataSubjects
+      )
+      for hit in hits:
+        let vKey = fragmentVersionKey(hit.meta.fragmentId, hit.meta.revision)
+        # Skip search hits already covered by a pin/contradiction on the same fragment version
+        # (including pins with empty revision that will resolve to the live revision). Otherwise
+        # search would enqueue a second window and conflate discovery with passage selection.
+        var alreadyQueued = vKey in queuedVersionKeys
+        if not alreadyQueued:
+          for wi in workItems:
+            if wi.fragmentId == hit.meta.fragmentId and
+               (wi.revision.len == 0 or hit.meta.revision.len == 0 or
+                wi.revision == hit.meta.revision):
+              alreadyQueued = true
+              break
+        if not alreadyQueued:
+          queuedVersionKeys.incl(vKey)
+          workItems.add(CandidateWorkItem(
+            priorityTier: 3,
+            score: hit.score,
+            fragmentId: hit.meta.fragmentId,
+            revision: hit.meta.revision,
+            startLine: max(1, hit.recommendedStartLine),
+            maxLines: hit.recommendedLineCount,
+            reason: "search:" & hit.matchReason,
+            isContradictionSide: false,
+            allowHistorical: req.searchQuery.includeHistoricalRevisions
+          ))
+
+    else:
+      # Preserve the primary query's explicit exact signals. Derived axes only
+      # vary lexical terms and cannot widen the authorized scope or freshness.
+      let totalLimit = if req.searchQuery.limit > 0:
+          min(MaxContextFacetCandidates, req.searchQuery.limit)
+        else: MaxContextFacetCandidates
+      var queries: seq[ContextSearchQuery]
+      for facet in facets:
+        queries.add(ContextSearchQuery(lexicalTerms:facet,
+          includeHistoricalRevisions:req.searchQuery.includeHistoricalRevisions,
+          limit:min(MaxContextFacetHits,totalLimit)))
+      var original = req.searchQuery
+      original.limit = min(MaxContextFacetHits,totalLimit)
+      queries.add(original)
+      let originalIndex = queries.high
+      var order: seq[int]
+      if original.citedFragmentIds.len > 0 or original.exactPaths.len > 0 or
+          original.symbols.len > 0 or original.errorSignals.len > 0:
+        order.add(originalIndex)
+      for i in 0..<originalIndex: order.add(i)
+      if originalIndex notin order: order.add(originalIndex)
+      var lists: seq[seq[ContextCandidateHit]]
+      for i, query in queries:
+        var hits = req.store.searchCandidates(query, searchScopes, req.forbiddenDataSubjects)
+        if hits.len > query.limit: hits.setLen(query.limit)
+        facetSearch["axes"][i]["returned"] = %hits.len
+        lists.add(hits)
+      facetSearch["status"] = %"searched"
+      let fixedItems = workItems.len
+      var selected = 0
+      var positions = newSeq[int](queries.len)
+      var seen = initHashSet[(int,string,string)]()
+      var facetVersions = initHashSet[(string,string)]()
+      # Round robin over unique candidates, not raw incomparable retrieval scores.
+      # Same revision can supply distinct passages for separate axes.
+      while selected < totalLimit:
+        var advanced = false
+        for axis in order:
+          if selected >= totalLimit: break
+          while positions[axis] < lists[axis].len:
+            let hit = lists[axis][positions[axis]]
+            inc positions[axis]
+            let key = (hit.meta.fragmentId,hit.meta.revision)
+            let axisKey = (axis,key[0],key[1])
+            if axisKey in seen: continue
+            seen.incl(axisKey)
+            if axis == originalIndex and key in facetVersions: continue
+            var pinned = false
+            for j in 0..<fixedItems:
+              let wi = workItems[j]
+              if wi.fragmentId == key[0] and
+                  (wi.revision.len == 0 or key[1].len == 0 or wi.revision == key[1]):
+                pinned = true
+                break
+            if pinned: continue
+            inc selected
+            advanced = true
+            facetVersions.incl(key)
+            facetSearch["axes"][axis]["queued"] = %(facetSearch["axes"][axis]["queued"].getInt()+1)
+            workItems.add(CandidateWorkItem(priorityTier:3, score:hit.score,
+              facetIndex:axis+1,searchOrdinal:selected,
+              fragmentId:key[0],revision:key[1],
+              startLine:max(1,hit.recommendedStartLine),maxLines:hit.recommendedLineCount,
+              reason:"search_facet:" & $(axis+1) & ":" & hit.matchReason,
+              allowHistorical:req.searchQuery.includeHistoricalRevisions))
             break
-      if not alreadyQueued:
-        queuedVersionKeys.incl(vKey)
-        workItems.add(CandidateWorkItem(
-          priorityTier: 3,
-          score: hit.score,
-          fragmentId: hit.meta.fragmentId,
-          revision: hit.meta.revision,
-          startLine: max(1, hit.recommendedStartLine),
-          maxLines: hit.recommendedLineCount,
-          reason: "search:" & hit.matchReason,
-          isContradictionSide: false,
-          allowHistorical: req.searchQuery.includeHistoricalRevisions
-        ))
+        if not advanced: break
 
     # Bounded link traversal (variant D): targets discovered from OBSERVED links become ordinary
     # candidates, so scope / data-subject / revision checks and the budget apply unchanged.
@@ -412,6 +488,9 @@ proc assembleDecisionContext*(
     if t != 0: return t
     let ordinal = cmp(a.rank, b.rank)
     if ordinal != 0: return ordinal
+    if facets.len > 0 and a.priorityTier == 3:
+      let fair = cmp(a.searchOrdinal, b.searchOrdinal)
+      if fair != 0: return fair
     let score = cmp(b.score, a.score)
     if score != 0 or a.rank == 0: return score
     return cmp((a.sourceUri, a.startLine, a.maxLines, a.revision, a.fragmentId, a.contribution),
@@ -535,7 +614,10 @@ proc assembleDecisionContext*(
       # Required ranges (explicit pin ranges) and error-window logs keep their existing behaviour.
       if req.selectionPolicy == cspTargetedPassages and not item.requiredRange and item.rank == 0 and
          meta.sourceKind notin {eskDiagnosticLog, eskTestResult}:
-        let sel = selectBestPassage(fullText, req.searchQuery, effMaxLines, item.extraTerms)
+        var passageQuery = req.searchQuery
+        if item.facetIndex in 1..facets.len:
+          passageQuery = ContextSearchQuery(lexicalTerms:facets[item.facetIndex-1])
+        let sel = selectBestPassage(fullText, passageQuery, effMaxLines, item.extraTerms)
         if sel.found:
           itemStartLine = sel.startLine
           effMaxLines = sel.lineCount
@@ -885,8 +967,17 @@ proc assembleDecisionContext*(
           contributorId = source.id
           recordOmissionOnce(pin.fragmentId, "", pin.revision, "", failureCode)
 
+  if facetSearch != nil:
+    # Count only ranges that survive final rendering, not discovery or proposed admission.
+    for i in 0..<facetSearch["axes"].len:
+      let prefix = "search_facet:" & $(i+1) & ":"
+      var count = 0
+      for included in includedRefs:
+        if included.selectionReason.startsWith(prefix): inc count
+      facetSearch["axes"][i]["admitted"] = %count
+
   let manifest = ContextManifest(
-    stablePrefixBytes:sysContent.len, stablePrefixSha256:prefixDigest,toolSchemaSha256:schemaDigest,preparations:preparations,
+    stablePrefixBytes:sysContent.len, stablePrefixSha256:prefixDigest,toolSchemaSha256:schemaDigest,preparations:preparations,facetSearch:facetSearch,
       roleId: req.role.id, roleRevision: req.role.revision,
     manifestId: manId,
     sessionId: (if session != nil: session.sessionId else: ""),

@@ -41,7 +41,8 @@ proc contextRequest*(
   reservedOutputTokens: int = 512,
   allowedScopes: seq[string] = @["context"],
   forbiddenDataSubjects: seq[string] = @[],
-  ledger: EvidenceLedger = nil
+  ledger: EvidenceLedger = nil,
+  facets: seq[string] = @[]
 ): DecisionContextRequest =
   ## Select current, authorized evidence with the existing targeted-passage policy.
   ## The returned request is live: prepareContext re-reads the store on every call.
@@ -60,6 +61,7 @@ proc contextRequest*(
     store: store,
     ledger: ledger,
     searchQuery: ContextSearchQuery(lexicalTerms: query),
+    queryFacets: validateQueryFacets(facets),
     allowedScopes: allowedScopes,
     forbiddenDataSubjects: forbiddenDataSubjects,
     selectionPolicy: cspTargetedPassages,

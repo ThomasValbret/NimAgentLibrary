@@ -13,7 +13,8 @@ proc replaceContext*(
   reservedOutputTokens: int = 512,
   allowedScopes: seq[string] = @["context"],
   forbiddenDataSubjects: seq[string] = @[],
-  ledger: EvidenceLedger = nil
+  ledger: EvidenceLedger = nil,
+  decomposeQuestions = true
 ) =
   ## Replace the primary source factory, preserving all explicitly attached contributors.
   ## Bind live selection to the ordinary runResult/runSync inference boundary.
@@ -38,14 +39,16 @@ proc replaceContext*(
           query = active.session.getFullEntryContent(i)
           break
     contextRequest(store, query, maxContextTokens, reservedOutputTokens,
-      scopes, subjects, ledger)
+      scopes, subjects, ledger,
+      facets = (if decomposeQuestions: questionFacets(query) else: @[]))
 
 proc useContext*(agent: Agent, store: ContextFragmentStore, maxContextTokens: int,
                  reservedOutputTokens: int = 512, allowedScopes: seq[string] = @["context"],
-                 forbiddenDataSubjects: seq[string] = @[], ledger: EvidenceLedger = nil) =
+                 forbiddenDataSubjects: seq[string] = @[], ledger: EvidenceLedger = nil,
+                 decomposeQuestions = true) =
   ## Compatibility name for replacing the primary context selection.
   agent.replaceContext(store, maxContextTokens, reservedOutputTokens, allowedScopes,
-    forbiddenDataSubjects, ledger)
+    forbiddenDataSubjects, ledger, decomposeQuestions)
 
 proc addContextSource*(agent: Agent, id: string, store: ContextFragmentStore,
                        pin: PinnedFragmentRequest, required = false,

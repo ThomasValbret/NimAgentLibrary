@@ -38,6 +38,68 @@ proc prompt(outcome: DecisionContextOutcome): string =
   for message in outcome.messages: result.add(message.content & "\n")
 
 suite "Public relevant context API":
+  test "independent axes receive a fair chance within the same retrieval limit":
+    let store = newAutonomousContextStore()
+    discard store.putContextSource("alpha-a", "ALPHA_KEY ALPHA_SECOND alpha result")
+    discard store.putContextSource("alpha-b", "ALPHA_KEY ALPHA_SECOND another result")
+    discard store.putContextSource("beta", "BETA_KEY beta result")
+    discard store.putContextSource("secret", "BETA_KEY SECRET_WITNESS", scope="private")
+    var baseline = store.contextRequest("ALPHA_KEY ALPHA_SECOND BETA_KEY", 4096, 256)
+    baseline.searchQuery.limit = 2
+    let flat = baseline.prepareContext()
+    check flat.ok
+    check "BETA_KEY beta result" notin flat.prompt()
+    var balanced = baseline
+    balanced.queryFacets = @["ALPHA_KEY ALPHA_SECOND", "BETA_KEY"]
+    let projected = balanced.prepareContext()
+    check projected.ok
+    check "ALPHA_KEY ALPHA_SECOND" in projected.prompt()
+    check "BETA_KEY beta result" in projected.prompt()
+    check "SECRET_WITNESS" notin projected.prompt()
+    check projected.manifest.includedFragments.len == 2
+    check projected.manifest.facetSearch["axes"][0]["admitted"].getInt == 1
+    check projected.manifest.facetSearch["axes"][1]["admitted"].getInt == 1
+    check manifestFromJson(manifestToJson(projected.manifest)).facetSearch == projected.manifest.facetSearch
+    check projected.manifest.estimatedPromptTokens <= projected.manifest.usableInputBudget
+
+  test "distinct distant passages of the same revision and negative recall are retained":
+    let store = newAutonomousContextStore()
+    var text = ""
+    for i in 1..200:
+      text.add(if i == 20: "AXIS_FIRST: exact first witness\n"
+        elif i == 175: "AXIS_SECOND: exact second witness\n"
+        else: "unrelated filler line\n")
+    discard store.putContextSource("report", text)
+    let request = store.contextRequest("AXIS_FIRST AXIS_SECOND", 8192, 256,
+      facets = @["AXIS_FIRST", "AXIS_SECOND", "MISSING_WITNESS"])
+    let projected = request.prepareContext()
+    check projected.ok
+    check "AXIS_FIRST: exact first witness" in projected.prompt()
+    check "AXIS_SECOND: exact second witness" in projected.prompt()
+    check projected.manifest.includedFragments.len == 2
+    check projected.manifest.facetSearch["axes"][2]["returned"].getInt == 0
+    check projected.manifest.facetSearch["axes"][2]["admitted"].getInt == 0
+    check questionFacets("One question? A subsequent instruction.").len == 0
+    check questionFacets("ALPHA_KEY? BETA_KEY?") == @["ALPHA_KEY", "BETA_KEY"]
+    expect ValueError: discard validateQueryFacets(@["a","b","c","d","e","f","g"])
+
+  test "ordinary agent binding decomposes explicit multiple questions without another inference":
+    let store = newAutonomousContextStore()
+    discard store.putContextSource("first", "AXIS_FIRST: unique first witness")
+    discard store.putContextSource("second", "AXIS_SECOND: unique second witness")
+    let provider = CapturingContextProvider()
+    let agent = newAgent(provider = provider, config = AgentConfig(enableTracing:false,maxContextTokens:4096))
+    agent.useContext(store,3072,256)
+    let reply = agent.runSync("AXIS_FIRST? AXIS_SECOND?")
+    check reply.status == rsCompleted
+    var transmitted = ""
+    for message in provider.captured: transmitted.add(message.content & "\n")
+    check "AXIS_FIRST? AXIS_SECOND?" in transmitted
+    check "unique first witness" in transmitted
+    check "unique second witness" in transmitted
+    require agent.lastContextManifest.isSome
+    check agent.lastContextManifest.get().facetSearch["axes"].len == 3
+
   test "local calibrated context exposes only supplied excerpts and constraints":
     let request = localCalibratedContextRequest(
       [LocalCalibratedExcerpt(id: "patch:fn", text: "proc add(a, b: int): int = a - b\n")],
