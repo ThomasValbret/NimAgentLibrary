@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "protocol_version": "1.0.0",
+  "case": {
+    "id": "A1",
+    "title": "Governed write and read",
+    "family": "coding",
+    "readiness": "runnable",
+    "oracle": "Actual exact file content and completed write/read actions",
+    "prerequisite": "Linux native workspace write",
+    "comparable": true,
+    "max_steps": 12,
+    "max_sends": 16,
+    "max_posts": 16
+  },
+  "arm": "cognition",
+  "model": "gpt-4.1-mini",
+  "provider": "openai",
+  "sdk_sha": "059681574490bf86548fc52da8784c2a971b9b9d",
+  "harness_sha": "599677e54b2eb70c0fdf9e3986de8c0e8b6061ce",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-09T09:01:42Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsFailed",
+      "code": "provider_error",
+      "message": "value of header 'authorization' contains a newline or NUL character",
+      "text": "",
+      "manifest_id": "man_0002",
+      "usage": {
+        "reported": false,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "actions": [],
+      "manifest": {
+        "manifestId": "man_0002",
+        "sessionId": "sess_1796806902669_1",
+        "runId": "run_0001",
+        "step": 1,
+        "model": "gpt-4.1-mini",
+        "stablePrefixBytes": 744,
+        "stablePrefixSha256": "9d625105e9bf38a3d91b5c2b0e23d7aedeb7a55643f12b167a23fca9c2636fba",
+        "toolSchemaSha256": "1e4a38cd6d6b972cc90daaa9b8fd8310a655f09c515721fc5f4623215ad1d930",
+        "preparations": {},
+        "cognition": {
+          "primary": "direct",
+          "review": false,
+          "reason": "simple_or_unclassified",
+          "extraInferences": 0
+        },
+        "facetSearch": null,
+        "roleId": "coder",
+        "roleRevision": "1d036eff9f1cc5ba641b52b3329ef138fa3acdf32bd452466b5239578fee8aef",
+        "decisionId": "dec_man_0002",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 503,
+        "indispensableTokens": 503,
+        "toolsSchemaTokens": 259,
+        "estimatedPromptTokens": 503,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "workspaceList",
+          "workspaceSearch",
+          "workspaceRead",
+          "workspaceWrite"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1796806902669
+      },
+      "reserved_posts": 1,
+      "reserved_inferences": 1
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "Use workspaceWrite to create answer.txt containing exactly NIMAGENT_QA_42 with no newline. Then call workspaceRead on that file. Report the result."
+  ],
+  "checks": {
+    "completed": false,
+    "artifact": false,
+    "write": false,
+    "read": false
+  },
+  "verdict": "FAIL",
+  "reason": "At least one oracle check failed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "elapsed_ms": 11
+}

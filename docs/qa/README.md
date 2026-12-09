@@ -36,6 +36,7 @@ The full strict campaign requires a provisioned Linux or Windows host. It checks
 | Recovery and installed consumer examples | [Resume proof](emblematic_resume_proof.md) · [CLI live delivery](sdk_cli_real_delivery.md) · [Offline qualification](offline_qualification.md) |
 | Live API campaign 0.5.1 (gpt-4o-mini) | [campagne_live_api_0_5_1.md](campagne_live_api_0_5_1.md) · [evidence](campagne_live_api_0_5_1/) |
 | Documentary + coder campaign (gpt-5.6-luna) | [campagne_doc_coder_luna6.md](campagne_doc_coder_luna6.md) · [evidence](campagne_doc_coder_luna6/) |
+| Tri-model live campaign 2026-12-09 (gpt-4.1-mini, gpt-4.1, gpt-6-luna) | [campagne_tri_modele_20261209.md](campagne_tri_modele_20261209.md) · [evidence](campagne_tri_modele_20261209/) |
 | Documentary workspace integration | [Relative OCR, provider options and remote evidence](documentary_workspace_integration.md) |
 | Historical recovery | [Recovery 2026-11-17](recovery_20261117.md) · [Heritage receipt](heritage_wave1.md) |
 

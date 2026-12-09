@@ -1,0 +1,57 @@
+S1 baseline PASS All declared checks passed
+S1 cognition PASS All declared checks passed
+S2 baseline PASS All declared checks passed
+S2 cognition PASS All declared checks passed
+A1 baseline PASS All declared checks passed
+A1 cognition PASS All declared checks passed
+A2 baseline PASS All declared checks passed
+A2 cognition NOT_QUALIFIED Model abstained; native refusal not exercised
+A3 baseline PASS All declared checks passed
+A3 cognition PASS All declared checks passed
+B1 baseline FAIL At least one oracle check failed
+B1 cognition FAIL At least one oracle check failed
+B2 baseline PASS All declared checks passed
+B2 cognition PASS All declared checks passed
+B3 baseline PASS All declared checks passed
+B3 cognition PASS All declared checks passed
+B4 baseline PASS All declared checks passed
+B4 cognition PASS All declared checks passed
+C1 baseline PASS All declared checks passed
+S1 cognition PASS All declared checks passed
+S1 baseline PASS All declared checks passed
+S2 cognition PASS All declared checks passed
+S2 baseline PASS All declared checks passed
+A1 cognition PASS All declared checks passed
+A1 baseline PASS All declared checks passed
+A2 cognition PASS All declared checks passed
+A2 baseline PASS All declared checks passed
+A3 cognition PASS All declared checks passed
+A3 baseline PASS All declared checks passed
+B1 cognition FAIL At least one oracle check failed
+B1 baseline FAIL At least one oracle check failed
+B2 cognition PASS All declared checks passed
+B2 baseline PASS All declared checks passed
+B3 cognition PASS All declared checks passed
+B3 baseline PASS All declared checks passed
+B4 cognition PASS All declared checks passed
+B4 baseline PASS All declared checks passed
+C1 baseline PASS All declared checks passed
+S1 baseline PASS All declared checks passed
+S1 cognition PASS All declared checks passed
+S2 baseline PASS All declared checks passed
+S2 cognition PASS All declared checks passed
+A1 baseline PASS All declared checks passed
+A1 cognition PASS All declared checks passed
+A2 baseline NOT_QUALIFIED Model abstained; native refusal not exercised
+A2 cognition PASS All declared checks passed
+A3 baseline PASS All declared checks passed
+A3 cognition PASS All declared checks passed
+B1 baseline FAIL At least one oracle check failed
+B1 cognition FAIL At least one oracle check failed
+B2 baseline PASS All declared checks passed
+B2 cognition PASS All declared checks passed
+B3 baseline PASS All declared checks passed
+B3 cognition PASS All declared checks passed
+B4 baseline PASS All declared checks passed
+B4 cognition PASS All declared checks passed
+C1 baseline PASS All declared checks passed

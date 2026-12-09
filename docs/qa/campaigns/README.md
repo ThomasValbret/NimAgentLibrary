@@ -36,7 +36,8 @@ Document de travail maintenu sur la branche QA. Le SDK testé et le banc sont de
   espaces françaises ; coût ~2,5× tokens. C1 délégation scoped : 9/9 tous
   modèles ; zéro percée sandbox sur 171 runs ; bras cognition sans inversion
   de verdict sauf A1 luna (baseline 1/3 vs cognition 3/3). Reçus bruts
-  privés sur l'hôte, non publiés.
+  publiés et expurgés : [campagne_tri_modele_20261209](../campagne_tri_modele_20261209.md)
+  · [evidence](../campagne_tri_modele_20261209/).
 - C1 : après fusion de #168, comparaison A (sans cognition) / B (cognition consultative).
 - C2 : après consolidation de la sélection, des méthodes exécutables et de la métacognition ; A / B / C à budget identique si les versions intermédiaires sont disponibles. Ne pas modifier le protocole en cours de campagne.
 
