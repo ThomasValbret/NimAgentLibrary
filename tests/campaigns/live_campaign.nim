@@ -10,6 +10,7 @@ import ./oracles
 import nimagent/runtime/inference_receipts
 import nimagent/utils/secret_redaction
 import nimagent/core/runtime
+import nimagent/controls/declarations
 import nimagent/context/agent_binding
 import nimagent/memory
 import nimagent/discovery/web_research
