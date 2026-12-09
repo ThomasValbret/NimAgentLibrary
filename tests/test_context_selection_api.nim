@@ -2,13 +2,16 @@ import std/[json, options, strutils, unittest]
 import nimagent
 import nimagent/context
 import nimagent/context/agent_binding
+import nimagent/cognition
 
 type CapturingContextProvider = ref object of LLMProvider
   captured: seq[Message]
+  calls: int
 
 method generate(p: CapturingContextProvider, messages: seq[Message],
                 toolsSchema: JsonNode = nil, forceJson: bool = false): Future[Message] {.async.} =
   await sleepAsync(1)
+  inc p.calls
   p.captured = messages
   return assistantMsg("fixture response")
 
@@ -356,3 +359,78 @@ suite "Public relevant context API":
       if manifests.len == 1 and agent.lastContextManifest.isSome:
         check manifests[0].payload["manifestId"].getStr() == agent.lastContextManifest.get().manifestId
         check manifests[0].payload["includedFragments"].len == 1
+
+suite "Optional generic cognition":
+  test "host catalogue is discriminating and has a zero-call direct fallback":
+    let policy = defaultCognitivePolicy()
+    for kind in CognitiveMethod:
+      let spec = cognitiveSpec(kind)
+      check spec.trigger.len > 0 and spec.inputs.len > 0 and spec.steps.len > 0
+      check spec.resultContract.len > 0 and spec.stop.len > 0 and spec.fallback.len > 0
+      check spec.extraInferences == 0
+    check chooseCognition(policy,CognitiveInput(task:"Hello")).primary == cgmDirect
+    check chooseCognition(policy,CognitiveInput(task:"Compare competing hypotheses")).primary == cgmAbduction
+    check chooseCognition(policy,CognitiveInput(task:"Research the missing sources")).primary == cgmResearch
+    check chooseCognition(policy,CognitiveInput(task:"Summarize findings",blocked:true)).primary == cgmCritique
+    check chooseCognition(policy,CognitiveInput(task:"Verify the result")).primary == cgmVerification
+    let restricted = CognitivePolicy(allowed:{cgmDirect})
+    let refused = chooseCognition(restricted,CognitiveInput(task:"Research missing evidence",afterObservation:true))
+    check refused.primary == cgmDirect and refused.reason == cgrRestricted and not refused.review
+    expect ValueError: discard chooseCognition(CognitivePolicy(),CognitiveInput())
+
+  test "simple request takes one ordinary inference and no method guidance":
+    let provider = CapturingContextProvider()
+    let agent = newAgent(provider = provider,config = AgentConfig(enableTracing:false,
+      maxContextTokens:4096,maxProviderSends:1))
+    agent.attachCognition()
+    check agent.runSync("Hello").status == rsCompleted
+    check provider.calls == 1
+    require agent.lastContextManifest.isSome
+    check agent.lastContextManifest.get().cognition["primary"].getStr == "direct"
+    for message in provider.captured:
+      check "[ADVISORY COGNITIVE METHOD]" notin message.content
+
+  test "same agent and budget, optional cognitive guidance reaches actual inference":
+    let provider = CapturingContextProvider()
+    let agent = newAgent(provider = provider,config = AgentConfig(enableTracing:false,maxContextTokens:4096))
+    agent.attachCognition(classifier = proc(input: CognitiveInput): CognitiveSignals =
+      CognitiveSignals(rulesGiven:true))
+    check agent.runSync("Apply this rule to the given premise.").status == rsCompleted
+    var sent = ""
+    for message in provider.captured: sent.add(message.content & "\n")
+    check "Selected method: deduction" in sent
+    require agent.lastContextManifest.isSome
+    let manifest = agent.lastContextManifest.get()
+    check manifest.cognition["primary"].getStr == "deduction"
+    check manifest.cognition["extraInferences"].getInt == 0
+    check manifestFromJson(manifestToJson(manifest)).cognition == manifest.cognition
+    check manifest.estimatedPromptTokens <= manifest.usableInputBudget
+    agent.detachCognition()
+    check agent.runSync("Hello").status == rsCompleted
+    check not agent.hasCognition()
+    sent = ""
+    for message in provider.captured: sent.add(message.content & "\n")
+    check "Selected method: deduction" notin sent
+
+  test "observed tool result enables complementary verification without another call":
+    var invoked = 0
+    let refresh = Tool(name:"refresh",description:"Read current value",
+      schema: %*{"type":"object","properties":{}},securityLevel:secStandard,
+      permissions:{tpSafe,tpNoNetwork},action:proc(args:JsonNode):Future[string] {.async.} =
+        inc invoked
+        return "observed value 42")
+    let provider = ToolRoundtripContextProvider()
+    let agent = newAgent(provider = provider,tools = [refresh],
+      config = AgentConfig(enableTracing:false,maxContextTokens:4096,maxProviderSends:2))
+    agent.attachCognition()
+    check agent.runSync("Research the current value.").status == rsCompleted
+    check invoked == 1
+    require provider.captures.len == 2
+    var first, second: string
+    for message in provider.captures[0]: first.add(message.content & "\n")
+    for message in provider.captures[1]: second.add(message.content & "\n")
+    check "Selected method: research" in first
+    check "Complementary verification:" notin first
+    check "Complementary verification:" in second
+    check "observed value 42" in second
+    check agent.lastContextManifest.get().cognition["review"].getBool

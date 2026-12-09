@@ -166,6 +166,8 @@ type
     journal*: ExecutionJournal             ## Single operational event, action-state, checkpoint & sink hub
     lastContextManifest*: Option[ContextManifest]
     contextRequestFactory*: proc(agent: Agent): DecisionContextRequest {.closure.}
+    cognitivePolicy: Option[CognitivePolicy]
+    cognitiveClassifier: CognitiveClassifier
     when NimAgentWithRag:
       vectorMemory*: VectorMemory
     tools*: ToolRegistry
@@ -203,6 +205,44 @@ proc requireModuleIdle*(agent: Agent) =
   if agent == nil or agent.session == nil or agent.journal == nil or agent.session.advancingGoal or
       agent.session.isSessionRunBusy or agent.journal.indeterminateActions.len > 0:
     raise newException(ValueError, "Module changes require an idle reconciled session")
+
+proc attachCognition*(agent: Agent, policy = defaultCognitivePolicy(),
+    classifier: CognitiveClassifier = nil) =
+  agent.requireModuleIdle()
+  validateCognitivePolicy(policy)
+  agent.cognitivePolicy = some(policy)
+  agent.cognitiveClassifier = classifier
+
+proc detachCognition*(agent: Agent) =
+  agent.requireModuleIdle()
+  agent.cognitivePolicy = none(CognitivePolicy)
+  agent.cognitiveClassifier = nil
+
+proc hasCognition*(agent: Agent): bool =
+  agent.cognitivePolicy.isSome
+
+proc applyCognition*(agent: Agent, request: var DecisionContextRequest,
+    fallbackTask = "", inspectDialogue = true, afterObservation = false) =
+  if not agent.hasCognition: return
+  var input = CognitiveInput(task:request.continuity.goal,
+    afterObservation:afterObservation,blocked:request.continuity.blockingErrors.len>0,
+    multipleAxes:request.queryFacets.len>1)
+  if request.ledger != nil:
+    # Only relevant contradictions trigger abduction; unrelated historical data
+    # should not turn simple questions into investigations.
+    for contradiction in request.ledger.activeContradictions():
+      if contradictionRelevance(contradiction.topic & " " & contradiction.summary,request.searchQuery)>0:
+        input.contradictory = true
+        break
+  if input.task.len == 0: input.task = fallbackTask
+  if inspectDialogue and agent.session != nil:
+    for i in countdown(agent.session.entries.high,0):
+      let entry = agent.session.entries[i]
+      if entry.message.role == Role.Tool: input.afterObservation = true
+      if entry.message.role == Role.User:
+        if input.task.len == 0: input.task = agent.session.getFullEntryContent(i)
+        break
+  request.cognition = chooseCognition(agent.cognitivePolicy.get(),input,agent.cognitiveClassifier)
 
 proc attachContributor*(agent: Agent, contributor: ContextContributor) =
   agent.requireModuleIdle()

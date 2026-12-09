@@ -85,7 +85,7 @@ proc assembleDecisionContext*(
       " tokens (maxContextTokens=" & $effMax & ")."
     let failManifest = ContextManifest(
       stablePrefixBytes:sysContent.len, stablePrefixSha256:prefixDigest,toolSchemaSha256:schemaDigest,preparations:preparations,facetSearch:facetSearch,
-      roleId: req.role.id, roleRevision: req.role.revision,
+      roleId: req.role.id, roleRevision: req.role.revision, cognition:cognitionToJson(req.cognition),
       manifestId: manId,
       sessionId: (if session != nil: session.sessionId else: ""),
       runId: runId,
@@ -978,7 +978,7 @@ proc assembleDecisionContext*(
 
   let manifest = ContextManifest(
     stablePrefixBytes:sysContent.len, stablePrefixSha256:prefixDigest,toolSchemaSha256:schemaDigest,preparations:preparations,facetSearch:facetSearch,
-      roleId: req.role.id, roleRevision: req.role.revision,
+      roleId: req.role.id, roleRevision: req.role.revision, cognition:cognitionToJson(req.cognition),
     manifestId: manId,
     sessionId: (if session != nil: session.sessionId else: ""),
     runId: runId,

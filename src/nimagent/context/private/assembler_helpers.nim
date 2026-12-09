@@ -225,6 +225,10 @@ proc composeIndispensableBlocks(
     if errLines.len > 0:
       headerParts.add("[BLOCKING DIAGNOSTICS]\n" & errLines.join("\n"))
 
+  let guidance = cognitiveGuidance(req.cognition)
+  if guidance.len > 0:
+    headerParts.add("[ADVISORY COGNITIVE METHOD]\n" & guidance)
+
   if req.decisionDirective.strip().len > 0:
     headerParts.add("[DECISION DIRECTIVE]\n" & req.decisionDirective.strip())
 

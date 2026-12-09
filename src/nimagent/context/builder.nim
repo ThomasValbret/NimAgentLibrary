@@ -49,6 +49,7 @@ type
     stablePrefixBytes*:int
     stablePrefixSha256*, toolSchemaSha256*:string
     preparations*:JsonNode
+    cognition*:JsonNode ## Metadata only: selected method, reason and complementary review.
     facetSearch*:JsonNode ## Bounded recall counts; no raw axis text.
     roleId*, roleRevision*: string
     manifestId*: string
@@ -136,6 +137,7 @@ proc manifestToJson*(m: ContextManifest): JsonNode =
     "model": m.model,
     "stablePrefixBytes":m.stablePrefixBytes,"stablePrefixSha256":m.stablePrefixSha256,
     "toolSchemaSha256":m.toolSchemaSha256,"preparations":(if m.preparations == nil: newJNull() else: m.preparations),
+    "cognition": (if m.cognition == nil: newJNull() else: m.cognition),
     "facetSearch": (if m.facetSearch == nil: newJNull() else: m.facetSearch),
     "roleId": m.roleId, "roleRevision": m.roleRevision,
     "decisionId": m.decisionId,
@@ -237,6 +239,7 @@ proc manifestFromJson*(node: JsonNode): ContextManifest =
     model: node{"model"}.getStr(""),
     stablePrefixBytes:node{"stablePrefixBytes"}.getInt,stablePrefixSha256:node{"stablePrefixSha256"}.getStr,
     toolSchemaSha256:node{"toolSchemaSha256"}.getStr,preparations:node{"preparations"},
+    cognition:node{"cognition"},
     facetSearch:node{"facetSearch"},
     roleId: node{"roleId"}.getStr(), roleRevision: node{"roleRevision"}.getStr(),
     decisionId: node{"decisionId"}.getStr(""),
