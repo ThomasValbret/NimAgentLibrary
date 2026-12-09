@@ -104,7 +104,7 @@ proc cognitiveSpec*(kind: CognitiveMethod): CognitiveMethodSpec =
       fallback:"Report unverified, never invent a receipt.")
 
 proc defaultCognitivePolicy*(): CognitivePolicy =
-  CognitivePolicy(allowed:{low(CognitiveMethod)..high(CognitiveMethod)},reviewAfterObservation:true)
+  CognitivePolicy(allowed:{cgmDirect..cgmVerification},reviewAfterObservation:true)
 
 proc validateCognitivePolicy*(policy: CognitivePolicy) =
   if cgmDirect notin policy.allowed:

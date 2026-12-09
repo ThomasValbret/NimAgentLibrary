@@ -209,6 +209,7 @@ proc handleRequestInference*(
                   systemRoleInstruction: agent.session.systemPrompt & "\nSelect the next admissible action for procedure " & procedure.id)
     if agent.hasContributors:
       agent.collectContributions(dcReq)
+    if agent.hasContributors or agent.hasCognition:
       if agent.config.maxContextTokens > 0 and (dcReq.maxContextTokens <= 0 or
           dcReq.maxContextTokens > agent.config.maxContextTokens):
         dcReq.maxContextTokens = agent.config.maxContextTokens

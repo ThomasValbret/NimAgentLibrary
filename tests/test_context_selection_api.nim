@@ -6,10 +6,12 @@ import nimagent/cognition
 
 type CapturingContextProvider = ref object of LLMProvider
   captured: seq[Message]
+  calls: int
 
 method generate(p: CapturingContextProvider, messages: seq[Message],
                 toolsSchema: JsonNode = nil, forceJson: bool = false): Future[Message] {.async.} =
   await sleepAsync(1)
+  inc p.calls
   p.captured = messages
   return assistantMsg("fixture response")
 
@@ -376,6 +378,18 @@ suite "Optional generic cognition":
     check refused.primary == cgmDirect and refused.reason == cgrRestricted and not refused.review
     expect ValueError: discard chooseCognition(CognitivePolicy(),CognitiveInput())
 
+  test "simple request takes one ordinary inference and no method guidance":
+    let provider = CapturingContextProvider()
+    let agent = newAgent(provider = provider,config = AgentConfig(enableTracing:false,
+      maxContextTokens:4096,maxProviderSends:1))
+    agent.attachCognition()
+    check agent.runSync("Hello").status == rsCompleted
+    check provider.calls == 1
+    require agent.lastContextManifest.isSome
+    check agent.lastContextManifest.get().cognition["primary"].getStr == "direct"
+    for message in provider.captured:
+      check "[ADVISORY COGNITIVE METHOD]" notin message.content
+
   test "same agent and budget, optional cognitive guidance reaches actual inference":
     let provider = CapturingContextProvider()
     let agent = newAgent(provider = provider,config = AgentConfig(enableTracing:false,maxContextTokens:4096))
@@ -401,7 +415,7 @@ suite "Optional generic cognition":
   test "observed tool result enables complementary verification without another call":
     var invoked = 0
     let refresh = Tool(name:"refresh",description:"Read current value",
-      schema:%*{"type":"object","properties":{}},securityLevel:secStandard,
+      schema: %*{"type":"object","properties":{}},securityLevel:secStandard,
       permissions:{tpSafe,tpNoNetwork},action:proc(args:JsonNode):Future[string] {.async.} =
         inc invoked
         return "observed value 42")
