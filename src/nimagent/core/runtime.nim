@@ -10,6 +10,7 @@ import ../runtime/command_output
 export command_output
 import ../utils/json_compat
 import ../adaptation/correction
+import ../cognition/metacognition
 import ../messages
 import ../providers/base
 import ../storage/backend
@@ -225,8 +226,12 @@ proc cognitiveMethodAllowed*(agent: Agent, methodKind: CognitiveMethod): bool =
   agent != nil and agent.cognitivePolicy.isSome and
     methodKind in agent.cognitivePolicy.get().allowed
 
+proc hasMetacognition*(agent: Agent): bool =
+  agent.hasCognition and agent.cognitivePolicy.get().metacognition
+
 proc applyCognition*(agent: Agent, request: var DecisionContextRequest,
-    fallbackTask = "", inspectDialogue = true, afterObservation = false) =
+    fallbackTask = "", inspectDialogue = true, afterObservation = false,
+    meta = MetaDecision()) =
   if not agent.hasCognition: return
   var input = CognitiveInput(task:request.continuity.goal,
     afterObservation:afterObservation,blocked:request.continuity.blockingErrors.len>0,
@@ -247,6 +252,8 @@ proc applyCognition*(agent: Agent, request: var DecisionContextRequest,
         if input.task.len == 0: input.task = agent.session.getFullEntryContent(i)
         break
   request.cognition = chooseCognition(agent.cognitivePolicy.get(),input,agent.cognitiveClassifier)
+  if agent.hasMetacognition:
+    applyMetaDecision(request.cognition,meta,agent.cognitivePolicy.get().allowed)
 
 proc attachContributor*(agent: Agent, contributor: ContextContributor) =
   agent.requireModuleIdle()

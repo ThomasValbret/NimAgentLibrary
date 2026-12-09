@@ -88,3 +88,18 @@ research decision. The parent RunResult aggregates reported nested inference
 usage once from correlated journal events. No automatic replay of ambiguous
 effects; one started investigation per run, operator-only checkpoint resume.
 A completed composition is not proof of semantic completeness or source truth.
+
+
+### Bounded ReAct metacognition
+
+The standard cognition policy opts into observation-driven strategy review.
+`metacognition = false` preserves the consultative-only policy. The controller
+uses dispatch classifications and exact read-only observation digests, not
+untrusted textual interpretations. Authority denial and unknown effects
+suspend; typed failures or repeated reads select a bounded corrective method
+only within the allowed set, then suspend at the finite repetition ceiling.
+The next existing inference carries the method and host-generated hint, with
+no added authority or autonomous retry. Explicit adaptation and read-stagnation
+policies remain in force. Decisions are correlated with run, manifest and action
+IDs. Counters are run-local; durable cross-run progress and dynamic structured
+procedure execution remain separate contracts.

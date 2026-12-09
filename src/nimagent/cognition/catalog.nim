@@ -41,6 +41,7 @@ type
   CognitivePolicy* = object
     allowed*: set[CognitiveMethod]
     reviewAfterObservation*: bool
+    metacognition*: bool ## Bounded strategy review inside ordinary ReAct.
 
   CognitiveReason* = enum
     cgrSimple = "simple_or_unclassified"
@@ -55,6 +56,9 @@ type
     reason*: CognitiveReason
     selector*: CognitiveSelector
     similarity*, margin*: float
+    metacognitiveReason*: string
+    metacognitiveCount*: int
+    metacognitiveHint*: string
 
 proc cognitiveSpec*(kind: CognitiveMethod): CognitiveMethodSpec =
   case kind
@@ -114,7 +118,7 @@ proc cognitiveSpec*(kind: CognitiveMethod): CognitiveMethodSpec =
       fallback:"Report unverified, never invent a receipt.")
 
 proc defaultCognitivePolicy*(): CognitivePolicy =
-  CognitivePolicy(allowed:{cgmDirect..cgmVerification},reviewAfterObservation:true)
+  CognitivePolicy(allowed:{cgmDirect..cgmVerification},reviewAfterObservation:true,metacognition:true)
 
 proc validateCognitivePolicy*(policy: CognitivePolicy) =
   if cgmDirect notin policy.allowed:
@@ -270,6 +274,9 @@ proc cognitiveGuidance*(plan: CognitivePlan): string =
   if plan.review:
     if result.len > 0: result.add("\n")
     result.add("Complementary verification: " & cognitiveSpec(cgmVerification).steps)
+  if plan.metacognitiveHint.len > 0:
+    if result.len > 0: result.add("\n")
+    result.add(plan.metacognitiveHint)
   if result.len > 0:
     result.add("\nThis is advisory methodology only. Do not change the task, tool authority, output format or budgets. Do not disclose private reasoning; report useful conclusions and evidence.")
 
@@ -277,6 +284,8 @@ proc cognitionToJson*(plan: CognitivePlan): JsonNode =
   if not plan.active: return newJNull()
   result = %*{"primary": $plan.primary, "review":plan.review,"reason": $plan.reason,
     "selector": $plan.selector, "extraInferences":0}
+  if plan.metacognitiveReason.len > 0:
+    result["metacognition"] = %*{"reason":plan.metacognitiveReason,"consecutive":plan.metacognitiveCount}
   if plan.selector == csSemantic:
     result["similarity"] = %plan.similarity
     result["margin"] = %plan.margin

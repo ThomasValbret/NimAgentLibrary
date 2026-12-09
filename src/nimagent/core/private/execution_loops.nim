@@ -371,6 +371,9 @@ proc runReActLoopResult*(
   let repeatLimit = agent.config.maxRepeatedReadTurns
   var previousReadSignature = ""
   var repeatedReadTurns = 0
+  let metaEnabled = agent.hasMetacognition
+  var metaState: MetaState
+  var meta: MetaDecision
 
   while not isDone and (agent.config.maxSteps <= 0 or steps < agent.config.maxSteps):
     steps += 1
@@ -378,7 +381,7 @@ proc runReActLoopResult*(
     var toolsSchema = getEffectiveToolsSchema(agent)
     let (built, auxiliaryUsage, preparedToolsSchema) = await prepareBudgetedInferenceContext(
       agent, runId, step = steps, toolsSchema = toolsSchema,
-      vectorQuery, skillPrompt, skillNames
+      vectorQuery, skillPrompt, skillNames, cognitiveTask=prompt, meta=meta
     )
     toolsSchema = preparedToolsSchema
     runUsage += auxiliaryUsage
@@ -616,7 +619,7 @@ proc runReActLoopResult*(
         for fut in pendingFutures:
           try:
             let item = await fut
-            if repeatLimit > 0: observations.add(item.observation)
+            if repeatLimit > 0 or metaEnabled: observations.add(item.observation)
             discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId,
               runId=runId, actionId=item.observation.actionId)
           except CatchableError as err:
@@ -625,7 +628,7 @@ proc runReActLoopResult*(
       else:
         for i, tc in response.toolCalls:
           let item = await executeSingleToolCallInternal(agent, tc, prompt, runId, parentActionId = infActId, adjustment=preparedAt(i))
-          if agent.behavior != nil or repeatLimit > 0: observations.add(item.observation)
+          if agent.behavior != nil or repeatLimit > 0 or metaEnabled: observations.add(item.observation)
           discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId,
             runId=runId, actionId=item.observation.actionId)
       # Auxiliary inferences inside a governed tool composition share session
@@ -653,6 +656,25 @@ proc runReActLoopResult*(
       if advice.reminder.len > 0:
         discard agent.session.appendMessage(userMsg(advice.reminder))
         isDone = false
+
+    if metaEnabled:
+      meta = observeMetacognition(metaState,metaObservation(agent,observations))
+      if meta.revise or meta.suspend:
+        let attrs = metaDecisionJson(meta)
+        attrs["step"] = %steps
+        attrs["observedActions"] = newJArray()
+        for item in observations: attrs["observedActions"].add(%item.actionId)
+        if built.manifest.cognition != nil:
+          attrs["previousMethod"] = %built.manifest.cognition{"primary"}.getStr()
+        discard agent.journal.emitEvent(jekPolicyDecision,runId=runId,
+          manifestId=lastManifestId,attributes=attrs)
+      if meta.suspend:
+        let reason = case meta.trigger
+          of mtAuthorityDenied: "An action was denied; clarify or obtain explicit host authorization before resuming. Do not substitute the refused effect."
+          of mtUnresolved: "Reconcile the uncertain action before resuming."
+          else: "Repeated observations or failures without a changed strategy; review the mandate before resuming."
+        var stopped = suspendedRun(meta.code,reason,runId,finalResponse,lastManifestId,runUsage)
+        return finalizeRunResult(agent,stopped,runStartMs,steps,emitTerminal=emitTerminalEvent)
 
     if agent.hooks.onCycleEnd != nil:
       await agent.hooks.onCycleEnd(agent, steps, finalResponse)
