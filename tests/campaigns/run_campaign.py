@@ -37,7 +37,7 @@ def main():
     args = parser.parse_args()
     if args.repeats not in range(1, 101) or len(set(args.models)) != len(args.models):
         parser.error("Choose 1..100 repetitions and distinct models")
-    if any(not m or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for c in m)
+    if any(not m or m in ('.', '..') or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for c in m)
            for m in args.models):
         parser.error("Model names must be safe path components")
     os.umask(0o077)
@@ -83,7 +83,8 @@ def main():
     plan_file.write_text(json.dumps(plan,indent=2)+"\n")
     print(f"Frozen plan: {plan['runs']} runs, at most {plan['max_posts']} reserved POSTs",flush=True)
     if args.sdk_tests:
-        command(["nimble","test","-y"],cwd=sdk,env=env)
+        with (out/"sdk-tests.log").open("w") as log:
+            subprocess.run(["nimble","test","-y"],cwd=sdk,env=env,text=True,stdout=log,stderr=subprocess.STDOUT,check=True)
     if not args.execute:
         return 0
     if args.max_runs is None or args.max_posts is None or plan["runs"]>args.max_runs or plan["max_posts"]>args.max_posts:

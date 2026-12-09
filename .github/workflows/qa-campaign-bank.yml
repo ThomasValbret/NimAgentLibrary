@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: 92c63059ec195901760fcca59556318a19d42f75
+          ref: 280b3feac65feda5c63dea8cd2ab34009debf9dd
           path: sdk-under-test
       - uses: jiro4989/setup-nim-action@v2
         with:

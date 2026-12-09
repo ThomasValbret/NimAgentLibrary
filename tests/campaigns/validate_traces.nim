@@ -2,7 +2,7 @@
 ## Replays the event journals captured by live_campaign (journal.jsonl)
 ## through the SDK's own mission_trace validator.
 ## Usage: validate_traces JOURNAL.jsonl...   (one report per file + summary)
-import std/[os, json, strutils]
+import std/[os, json, strutils, tables]
 import nimagent
 import nimagent/mission_trace
 
