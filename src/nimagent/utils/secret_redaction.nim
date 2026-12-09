@@ -62,7 +62,7 @@ proc scrubCaptureNode*(node:JsonNode, embeddedDepth=0):JsonNode =
         if clean!=parsed: return %($clean)
         return %value
       except JsonParsingError: discard
-    %scrubCaptureText(value)
+    result = %scrubCaptureText(value)
   of JObject:
     result=newJObject()
     for key,value in node:
