@@ -1798,14 +1798,15 @@ proc createDeepRuntime*(
         journal = journal
       )
     else:
-      newOfflineAgent(
+      newAgent(
         name = "DeepV0Offline",
         tools = tools,
         config = aCfg,
         security = true,
         session = sess,
         storage = storageBackend,
-        journal = journal
+        journal = journal,
+        offline = true, executionMode = emDirect
       )
 
   ag.mandateRequired = true

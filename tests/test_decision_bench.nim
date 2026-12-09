@@ -101,7 +101,7 @@ proc runChildCrashHelper(mode: string, workdir: string) =
   cfg.enableTracing = false
   cfg.workspaceRoot = workdir
   let reg = newToolRegistry(newReleaseBenchTools(sim, workdir))
-  let agent = newOfflineAgent("ChildWriter", tools = reg, config = cfg, storage = store)
+  let agent = newAgent("ChildWriter", tools = reg, config = cfg, storage = store, offline = true, executionMode = emDirect)
   agent.mandateCheck = newReleaseMandateChecker(sim)
   let procDef = newReleaseDecisionProcedure(workdir)
   let initState = newTaskState(procDef, policyId = "adaptive_proof_mandate", budget = initTaskBudget(maxSteps = 20, maxToolCalls = 10))
@@ -158,10 +158,11 @@ when isMainModule:
         var cfg = defaultConfig()
         cfg.enableTracing = false
         cfg.workspaceRoot = workdir
-        let agent = newOfflineAgent(
+        let agent = newAgent(
           "BaselineFailOnError",
           tools = newToolRegistry(newReleaseBenchTools(sim, workdir)),
-          config = cfg
+          config = cfg,
+          offline = true, executionMode = emDirect
         )
         agent.mandateCheck = newReleaseMandateChecker(sim)
         let procDef = newReleaseDecisionProcedure(workdir)
@@ -190,11 +191,12 @@ when isMainModule:
           let store = newFileStorageBackend(workdir / "store", "sess_" & expVerdict)
           defer: store.close()
 
-          let agent = newOfflineAgent(
+          let agent = newAgent(
             "MissionAgent",
             tools = newToolRegistry(newReleaseBenchTools(sim, workdir)),
             config = cfg,
-            storage = store
+            storage = store,
+            offline = true, executionMode = emDirect
           )
           agent.mandateCheck = newReleaseMandateChecker(sim)
           let procDef = newReleaseDecisionProcedure(workdir)
@@ -223,7 +225,7 @@ when isMainModule:
         cfg.enableTracing = false
         cfg.workspaceRoot = workdir
         let reg = newToolRegistry(newReleaseBenchTools(sim, workdir))
-        let agent = newOfflineAgent("ErrorClassAgent", tools = reg, config = cfg)
+        let agent = newAgent("ErrorClassAgent", tools = reg, config = cfg, offline = true, executionMode = emDirect)
         agent.mandateCheck = newReleaseMandateChecker(sim)
 
         # A) Invalid JSON Schema arguments (`ekValidation`) MUST fail even when `allowAdaptiveDenialRecovery = true`!
@@ -276,10 +278,11 @@ when isMainModule:
         var cfgRe = defaultConfig()
         cfgRe.enableTracing = false
         cfgRe.workspaceRoot = reexamDir
-        let agRe = newOfflineAgent(
+        let agRe = newAgent(
           "ReexamineAgent",
           tools = newToolRegistry(newReleaseBenchTools(simRe, reexamDir)),
-          config = cfgRe
+          config = cfgRe,
+          offline = true, executionMode = emDirect
         )
         agRe.mandateCheck = newReleaseMandateChecker(simRe)
         let procRe = newReleaseDecisionProcedure(reexamDir)
@@ -322,11 +325,12 @@ when isMainModule:
         let store = newFileStorageBackend(workdir / "store", "sess_var1")
         defer: store.close()
 
-        let agent = newOfflineAgent(
+        let agent = newAgent(
           "Var1Agent",
           tools = newToolRegistry(newReleaseBenchTools(sim, workdir)),
           config = cfg,
-          storage = store
+          storage = store,
+          offline = true, executionMode = emDirect
         )
         agent.mandateCheck = newReleaseMandateChecker(sim)
         let procDef = newReleaseDecisionProcedure(workdir)
@@ -364,10 +368,11 @@ when isMainModule:
           var cfg = defaultConfig()
           cfg.enableTracing = false
           cfg.workspaceRoot = workdir
-          let agent = newOfflineAgent(
+          let agent = newAgent(
             "Var2Agent_" & $slot,
             tools = newToolRegistry(newReleaseBenchTools(sim, workdir)),
-            config = cfg
+            config = cfg,
+            offline = true, executionMode = emDirect
           )
           agent.mandateCheck = newReleaseMandateChecker(sim)
           let procDef = newReleaseDecisionProcedure(workdir)
@@ -409,10 +414,11 @@ when isMainModule:
           cfgNaive.enableTracing = false
           cfgNaive.maxSteps = 20
           cfgNaive.workspaceRoot = staleDir
-          let agNaive = newOfflineAgent(
+          let agNaive = newAgent(
             "Var3Naive_" & $slot,
             tools = newToolRegistry(newReleaseBenchTools(simNaive, staleDir)),
-            config = cfgNaive
+            config = cfgNaive,
+            offline = true, executionMode = emDirect
           )
           agNaive.mandateCheck = newReleaseMandateChecker(simNaive)
           let procNaive = newReleaseDecisionProcedure(staleDir)
@@ -435,10 +441,11 @@ when isMainModule:
         cfg.enableTracing = false
         cfg.maxSteps = 20
         cfg.workspaceRoot = workdir
-        let agent = newOfflineAgent(
+        let agent = newAgent(
           "Var3Adaptive",
           tools = newToolRegistry(newReleaseBenchTools(sim, workdir)),
-          config = cfg
+          config = cfg,
+          offline = true, executionMode = emDirect
         )
         agent.mandateCheck = newReleaseMandateChecker(sim)
         let procDef = newReleaseDecisionProcedure(workdir)
@@ -566,12 +573,13 @@ when isMainModule:
         var cfg5a = defaultConfig()
         cfg5a.enableTracing = false
         cfg5a.workspaceRoot = dir5a
-        let ag5a = newOfflineAgent(
+        let ag5a = newAgent(
           "Var5aResumer",
           tools = newToolRegistry(newReleaseBenchTools(sim5a, dir5a)),
           config = cfg5a,
           storage = store5a,
-          journal = recJournal
+          journal = recJournal,
+          offline = true, executionMode = emDirect
         )
         ag5a.mandateCheck = newReleaseMandateChecker(sim5a)
         let proc5a = newReleaseDecisionProcedure(dir5a, enablePassiveWriteReconcile = true)
@@ -608,11 +616,12 @@ when isMainModule:
         var cfg5b = defaultConfig()
         cfg5b.enableTracing = false
         cfg5b.workspaceRoot = dir5b
-        let ag5b = newOfflineAgent(
+        let ag5b = newAgent(
           "Var5bResumer",
           tools = newToolRegistry(newReleaseBenchTools(sim5b, dir5b)),
           config = cfg5b,
-          storage = store5b
+          storage = store5b,
+          offline = true, executionMode = emDirect
         )
         ag5b.mandateCheck = newReleaseMandateChecker(sim5b)
         let proc5b = newReleaseDecisionProcedure(dir5b, enablePassiveWriteReconcile = true)
@@ -637,10 +646,11 @@ when isMainModule:
         var cfg = defaultConfig()
         cfg.enableTracing = false
         cfg.workspaceRoot = workdir
-        let agent = newOfflineAgent(
+        let agent = newAgent(
           "Var6Agent",
           tools = newToolRegistry(newReleaseBenchTools(sim, workdir)),
-          config = cfg
+          config = cfg,
+          offline = true, executionMode = emDirect
         )
         agent.mandateCheck = newReleaseMandateChecker(sim)
         let procDef = newReleaseDecisionProcedure(workdir)
@@ -699,10 +709,11 @@ when isMainModule:
         cfg.enableTracing = false
         cfg.workspaceRoot = workdir
 
-        let ag1 = newOfflineAgent(
+        let ag1 = newAgent(
           "CorrelationP1",
           tools = newToolRegistry(newReleaseBenchTools(sim, workdir)),
-          config = cfg
+          config = cfg,
+          offline = true, executionMode = emDirect
         )
         let origSessionId = ag1.session.sessionId
         ag1.mandateCheck = newReleaseMandateChecker(sim)
@@ -749,10 +760,11 @@ when isMainModule:
         let cpPath = workdir / "r42_checkpoint.json"
         ag1.exportTaskCheckpoint(resP1.state, cpPath)
 
-        let ag2 = newOfflineAgent(
+        let ag2 = newAgent(
           "CorrelationP2",
           tools = newToolRegistry(newReleaseBenchTools(sim, workdir)),
-          config = cfg
+          config = cfg,
+          offline = true, executionMode = emDirect
         )
         ag2.mandateCheck = newReleaseMandateChecker(sim)
         let regProcs = newProcedureRegistry([procDef])
@@ -805,7 +817,7 @@ when isMainModule:
               if useProv:
                 newAgent("CmpHybrid", provider = ScriptedBenchProvider(failFromCall: 1), tools = cTools, config = cCfg)
               else:
-                newOfflineAgent("CmpOffline", tools = cTools, config = cCfg)
+                newAgent("CmpOffline", tools = cTools, config = cCfg, offline = true, executionMode = emDirect)
             cAg.mandateCheck = newReleaseMandateChecker(cSim)
             let cProc = newReleaseDecisionProcedure(cDir)
             let basePol: TaskPolicy = case slot
@@ -868,11 +880,12 @@ when isMainModule:
         cfgA.maxSteps = 20
         cfgA.workspaceRoot = dirA
         let sessAObj = newSession(cfgA.systemPrompt, sessionId = "sess_alpha")
-        let agA = newOfflineAgent(
+        let agA = newAgent(
           "SessionAAgent",
           tools = newToolRegistry(newReleaseBenchTools(simA, dirA)),
           config = cfgA,
-          session = sessAObj
+          session = sessAObj,
+          offline = true, executionMode = emDirect
         )
         agA.mandateCheck = newReleaseMandateChecker(simA)
         let procA = newReleaseDecisionProcedure(dirA)
@@ -899,12 +912,13 @@ when isMainModule:
         let storeB = newFileStorageBackend(dirB / "store_b", "sess_beta", syncPolicy = sspFlush)
         defer: storeB.close()
         let sinkB = CountingSink(name: "sink_b", mode: jsmBestEffort, enabled: true)
-        let agB = newOfflineAgent(
+        let agB = newAgent(
           "SessionBAgent",
           tools = newToolRegistry(newReleaseBenchTools(simB, dirB)),
           config = cfgB,
           storage = storeB,
-          sinks = [JournalSink(sinkB)]
+          sinks = [JournalSink(sinkB)],
+          offline = true, executionMode = emDirect
         )
         agB.mandateCheck = newReleaseMandateChecker(simB)
         let procOnlyB = newProcedure(
@@ -977,10 +991,11 @@ when isMainModule:
 
         # 1b. Empty journal is NOT sufficient if session or durable storage already fixes another identity/state:
         # Case i: Empty journal, but `session` + `MemoryStorageBackend` already contain a message entry
-        let agBEmptyJournalWithHistory = newOfflineAgent(
+        let agBEmptyJournalWithHistory = newAgent(
           "BEmptyJournalWithSessionMsg",
           tools = newToolRegistry(newReleaseBenchTools(simB, dirB)),
-          config = cfgB
+          config = cfgB,
+          offline = true, executionMode = emDirect
         )
         let histSid = agBEmptyJournalWithHistory.session.sessionId
         discard agBEmptyJournalWithHistory.session.appendMessage(userMsg("Existing turn in session B"))
@@ -1004,11 +1019,12 @@ when isMainModule:
         # Case ii: Completely empty journal/session/records, but durable `FileStorageBackend` fixed to `"sess_gamma"` != `"sess_alpha"`
         let storeGamma = newFileStorageBackend(dirB / "store_gamma", "sess_gamma", syncPolicy = sspFlush)
         defer: storeGamma.close()
-        let agGamma = newOfflineAgent(
+        let agGamma = newAgent(
           "DurableGammaAgent",
           tools = newToolRegistry(newReleaseBenchTools(simB, dirB)),
           config = cfgB,
-          storage = storeGamma
+          storage = storeGamma,
+          offline = true, executionMode = emDirect
         )
         check agGamma.journal.events.len == 0
         check storeGamma.listRecords().len == 0
@@ -1033,11 +1049,12 @@ when isMainModule:
         cfgCompat.maxSteps = 20
         cfgCompat.workspaceRoot = dirCompat
         let sinkCompat = CountingSink(name: "sink_compat", mode: jsmBestEffort, enabled: true)
-        let agCompat = newOfflineAgent(
+        let agCompat = newAgent(
           "FreshCompatResumer",
           tools = newToolRegistry(newReleaseBenchTools(simCompat, dirCompat)),
           config = cfgCompat,
-          sinks = [JournalSink(sinkCompat)]
+          sinks = [JournalSink(sinkCompat)],
+          offline = true, executionMode = emDirect
         )
         agCompat.mandateCheck = newReleaseMandateChecker(simCompat)
         let procCompat = newReleaseDecisionProcedure(dirCompat)
@@ -1069,11 +1086,12 @@ when isMainModule:
         cfgSame.enableTracing = false
         cfgSame.maxSteps = 20
         cfgSame.workspaceRoot = dirSame
-        let agSame = newOfflineAgent(
+        let agSame = newAgent(
           "SameSessionAgent",
           tools = newToolRegistry(newReleaseBenchTools(simSame, dirSame)),
           config = cfgSame,
-          session = newSession(cfgSame.systemPrompt, sessionId = "sess_same_1")
+          session = newSession(cfgSame.systemPrompt, sessionId = "sess_same_1"),
+          offline = true, executionMode = emDirect
         )
         agSame.mandateCheck = newReleaseMandateChecker(simSame)
         let procSame = newReleaseDecisionProcedure(dirSame)
@@ -1166,10 +1184,11 @@ when isMainModule:
         cfgLegacy.enableTracing = false
         cfgLegacy.maxSteps = 20
         cfgLegacy.workspaceRoot = dirLegacy
-        let agLegacyFresh = newOfflineAgent(
+        let agLegacyFresh = newAgent(
           "LegacyFreshResumer",
           tools = newToolRegistry(newReleaseBenchTools(simLegacy, dirLegacy)),
-          config = cfgLegacy
+          config = cfgLegacy,
+          offline = true, executionMode = emDirect
         )
         let freshLegacySid = agLegacyFresh.session.sessionId
         agLegacyFresh.mandateCheck = newReleaseMandateChecker(simLegacy)

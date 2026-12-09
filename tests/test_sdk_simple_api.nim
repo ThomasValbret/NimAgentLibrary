@@ -54,10 +54,17 @@ suite "Simple SDK entrypoints":
       let issued = waitFor agent.dispatchToolCall(ToolCall(id: "sum", name: "add",
         arguments: """{"a":20,"b":22}"""), "Compute", agent.journal.newRunId())
       check issued.state == asCompleted and issued.rawOutput == "42"
-    for agent in [newAgent(), newAgent("Named"), newAgent(tools = []),
-                  newAgent(tools = @[]), newAgent("Named", tools = []),
+    for agent in [newAgent(), newAgent("Named"), newAgent(tools = nil)]:
+      for name in ["workspaceList","workspaceRead","workspaceWrite","workspaceSearch"]:
+        check agent.tools.hasTool(name)
+      check agent.security
+      check agent.config.systemPrompt==GeneralistAgentPrompt
+      check agent.allowsControl(cmArguments) and not agent.allowsControl(cmRemote)
+      check not agent.allowsControl(cmInteractive)
+      check agent.provider of OllamaProvider
+    for agent in [newAgent(tools = []), newAgent(tools = @[]), newAgent("Named", tools = []),
                   newAgent("Named", tools = @[]), newAgent(nil, tools = []),
-                  newAgent("Named", nil, tools = @[]), newAgent(tools = nil)]:
+                  newAgent("Named", nil, tools = @[]), newAgent(config=defaultConfig())]:
       check agent.tools.getToolsSchema() == nil
       check agent.provider of OllamaProvider
       check agent.provider.resolvedModel() == "llama3.2"

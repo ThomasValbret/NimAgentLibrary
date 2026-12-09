@@ -130,6 +130,11 @@ jobs:
             nim c --path:src -d:ssl -o:build/compile-platforms/secure_terminal_agent tests/fixtures/secure_terminal_agent.nim
             python3 tests/secure_terminal_acceptance.py build/compile-platforms/secure_terminal_agent
           fi
+          # Standard constructor/interface consumer, no CLI define.
+          nim c --path:src -o:build/compile-platforms/test_agent_construction_contract -r tests/test_agent_construction_contract.nim
+          if [[ "${{ runner.os }}" == "Linux" ]]; then
+            nim c --path:src -o:build/compile-platforms/test_candidate_goal_verifier -r tests/test_candidate_goal_verifier.nim
+          fi
           # Independent credential crypto consumer: offline, no -d:ssl and no external crypto library.
           nim c --path:src -d:nimagentProfile=offline -o:build/compile-platforms/test_secret_crypto -r tests/test_secret_crypto.nim
           # Optional asymmetric backend: use a preinstalled trusted system library if present.

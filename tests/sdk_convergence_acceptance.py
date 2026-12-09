@@ -219,11 +219,15 @@ def main():
                 assert "Tool result: 42" in output, output
             binary = compile_source("cli_agent.nim", "documented-cli", packages, ["-d:nimagentProfile=cli"])
             before_cli = len(WIRE)
-            transcript = terminal_session(binary, "-i", ["/model", "first", "/quit"], consumer, env)
+            transcript = terminal_session(binary, "-i", ["/model", "/model qwen2.5-coder:3b",
+                                                        "first", "/quit"], consumer, env)
+            assert "Model choices:" in transcript, transcript
+            assert "Configuration refused:" not in transcript, transcript
             assert "Tool add: asCompleted" in transcript, transcript
             assert "Status: rsCompleted" in transcript, transcript
             cli_posts = WIRE[before_cli:]
             assert len(cli_posts) == 2, cli_posts
+            assert all(p["body"]["model"] == "qwen2.5-coder:3b" for p in cli_posts), cli_posts
             assert all(p["path"] == "/v1/chat/completions" and p["body"].get("stream") is True
                        for p in cli_posts), cli_posts
             assert cli_posts[-1]["body"]["messages"][-1]["role"] == "tool", cli_posts

@@ -9,7 +9,7 @@ proc runProcedure*(
   options: TaskExecutionOptions = TaskExecutionOptions()
 ): Future[TaskRunResult] {.async.} =
   ## Convenience entrypoint for running an executable `Procedure` on `agent`
-  ## (defaults to `DeterministicPolicy` and works 100% offline with `newOfflineAgent`).
+  ## (defaults to `DeterministicPolicy` and works 100% offline with `newAgent(offline = true)`).
   return await agent.runTask(
     procedure = procedure,
     policy = policy,

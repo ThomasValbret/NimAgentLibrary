@@ -23,6 +23,7 @@ type
   CandidateOracle* = proc(workspace: string): bool {.closure.}
   CandidateVerification* = object
     passed*: bool
+    oracleRejected*: bool ## A negative oracle verdict on an unchanged, verified snapshot.
     revision*, reason*, eventId*: string
   PublicationReceipt* = object
     published*, reconciliationRequired*: bool
@@ -479,17 +480,20 @@ proc verifyCandidateUnlocked(c: CandidateWorkspace, journal: ExecutionJournal, n
     let before = c.snapshot(c.root, projection)
     result.revision = before.tree
     manifest = before.changes
-    if not verify(projection):
-      result.reason = "Verifier rejected the candidate"
-    elif c.snapshot(projection).tree != before.tree or c.snapshot(c.root).tree != before.tree:
+    let accepted = verify(projection)
+    if c.snapshot(projection).tree != before.tree or c.snapshot(c.root).tree != before.tree:
       result.reason = "Candidate changed during verification"
+    elif not accepted:
+      result.oracleRejected = true
+      result.reason = "Verifier rejected the candidate"
     else:
       result.passed = true
   except CatchableError as error:
     result.reason = error.msg
   let event = journal.emitEvent(jekStepVerified, message = "candidate verification",
     attributes = %*{"candidate":c.identity, "base":c.base, "name":name,
-      "tree":result.revision, "passed":result.passed, "reason":result.reason, "changes":manifest})
+      "tree":result.revision, "passed":result.passed, "oracleRejected":result.oracleRejected,
+      "reason":result.reason, "changes":manifest})
   result.eventId = event.eventId
 
 proc verifyCandidate*(c: CandidateWorkspace, journal: ExecutionJournal, name: string,

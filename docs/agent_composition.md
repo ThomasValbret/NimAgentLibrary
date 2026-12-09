@@ -6,7 +6,7 @@
 
 | Developer need | Public API |
 |---|---|
-| Provide an existing registry, journal, hooks, or session | `newAgent` accepts these objects. `newOfflineAgent` also provides a direct path without a provider. |
+| Provide an existing registry, journal, hooks, or session | `newAgent` accepts these objects. Use `offline = true, executionMode = emDirect` for a provider-free direct path. |
 | Build with typed options | `buildAgent(name, AgentOptions(...))` requires a provider or offline mode and by default checks the tools’ declared permissions. It uses the same internal assembly. |
 | Add an optional capability | Import its module and apply its contract to the instance, for example `attachRoles`, `attachContributor`, or `attachProjectGuidance`. |
 | Expose a setting | Declare its channels and bounds with `hostSetting` or `declareControl`. An embedded host can call `invokeControl`. The optional import of `cli/agentcli` gives access to `runCliMain`. |

@@ -170,7 +170,8 @@ def main():
                      *flags, f"-o:{consumer / ('legacy-' + profile)}", "legacy.nim"], consumer, env)
                 print(f"PASS {profile}: installed consumer tool=42; historical caller compiles", flush=True)
 
-            for profile, flags in [("cli", ["-d:withCli"]),
+            # Explicit terminal import must work without legacy CLI flags too.
+            for profile, flags in [("standard", []), ("cli", ["-d:withCli"]),
                                    ("minimal-cli", ["-d:nimagentMinimal", "-d:nimagentCli"])]:
                 binary = consumer / f"confirmation-{profile}"
                 run([nim, "c", "--hints:off", f"--nimblePath:{pkgdir / 'pkgs2'}",

@@ -1,5 +1,7 @@
 # Start simple, expand deliberately (development branch)
 
+> Historical compatibility recipes. New applications should use [the construction guide](guides/agent_construction.md). Old constructor examples require `import nimagent/compat/constructors` in addition to `import nimagent`.
+
 These additive recipes are not in the immutable release v0.5.1. Install the
 candidate/current development revision using the exact-commit recipe in the
 README. They do not replace legacy constructors, AgentOptions, or specialized

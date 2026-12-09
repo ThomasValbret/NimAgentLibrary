@@ -6,7 +6,7 @@
 
 | Besoin du développeur | API publique |
 |---|---|
-| Fournir un registre, un journal, des hooks ou une session existante | `newAgent` accepte ces objets. `newOfflineAgent` fournit aussi une voie directe sans fournisseur. |
+| Fournir un registre, un journal, des hooks ou une session existante | `newAgent` accepte ces objets. Utiliser `offline = true, executionMode = emDirect` pour la voie directe sans fournisseur. |
 | Construire avec des options typées | `buildAgent(name, AgentOptions(...))` demande un fournisseur ou le mode offline et vérifie par défaut les permissions déclarées des outils. Il utilise le même assemblage interne. |
 | Ajouter une capacité facultative | Importer son module et appliquer son contrat à l’instance, par exemple `attachRoles`, `attachContributor` ou `attachProjectGuidance`. |
 | Exposer un réglage | Déclarer ses canaux et ses bornes avec `hostSetting` ou `declareControl`. Un hôte embarqué peut appeler `invokeControl`. L’import facultatif de `cli/agentcli` donne accès à `runCliMain`. |

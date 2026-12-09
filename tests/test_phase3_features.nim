@@ -463,7 +463,7 @@ suite "Construction and coexisting instances":
       requireExplicitPermissions:false))
     check compat.tools.getTool("oldLength").permissionsInferred
     let registry = newToolRegistry([legacy])
-    let direct = newOfflineAgent("direct", tools = registry)
+    let direct = newAgent("direct", tools = registry, offline = true, executionMode = emDirect, config = defaultConfig())
     check direct.tools == registry and direct.offline and direct.tools.hasTool("oldLength")
 
   test "overlapping Direct and ReAct runs own their journals, policies, and allowances":

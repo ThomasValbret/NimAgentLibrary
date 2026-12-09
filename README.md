@@ -19,6 +19,10 @@ NimAgent is a library, not a hosted agent service. Start with one model and an o
 
 **Release vs development:** the tagged release is **0.5.1** ([immutable reference](https://github.com/ThomasValbret/NimAgentLibrary/commit/6d840e9838d1bd319f025e2a3ec00f06f9390648)). This README and the linked documentation describe the development tree after that tag. Newer capabilities, particularly native Linux/Windows confinement and Windows candidate recovery, require the corresponding development revision; they are not retroactively included in the tag. See [changelog](CHANGELOG.md) and [capabilities](docs/sdk_capabilities.md). No public Nimble-index availability is assumed.
 
+## Construct an agent (development SDK)
+
+[Construction guide (English)](docs/guides/agent_construction.md) · [Guide de construction (français)](docs/guides/agent_construction.fr.md). The canonical public entries are `newAgent` and `buildAgent`; legacy aliases require an explicit compatibility import. The immutable release quickstart below is unchanged.
+
 ## Testing post-release operator modules
 
 The current development tree contains optional TUI, scoped secrets, web

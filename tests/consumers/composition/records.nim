@@ -31,8 +31,8 @@ let agent = if projection:
   buildAgent("Records", AgentOptions(offline: true, executionMode: emDirect,
     config: config, session: session, tools: tools))
 else:
-  newOfflineAgent("Records", config = config, session = session, storage = store,
-    tools = newToolRegistry(tools, requireExplicitPermissions = true))
+  newAgent("Records", config = config, session = session, storage = store,
+    tools = newToolRegistry(tools, requireExplicitPermissions = true), offline = true, executionMode = emDirect)
 agent.attachRoles([RoleProfile(id: "curator", instructions: "Track record provenance.")], "curator")
 let targets = if projection: agent.tools.guidanceTargets()
               else: @[

@@ -482,7 +482,8 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
     if not agent.hasControlPolicy(): agent.allowedRuntimeConfigs = agent.allowedRuntimeConfigs - interactiveFeatures
   defer:
     if not agent.hasControlPolicy(): agent.runtimeMode = previousRuntime
-  let attachConfirmation = agent.confirmationHandler == nil and not agent.hasControlPolicy()
+  let attachConfirmation = agent.confirmationHandler == nil and
+    (not agent.hasControlPolicy() or agent.allowsLocalConfirmation())
   if attachConfirmation: agent.confirmationHandler = defaultCliConfirmation
   defer:
     if attachConfirmation: agent.confirmationHandler = nil
@@ -760,7 +761,8 @@ proc executeCli(agent: Agent, args: seq[string], respectLocks: bool,
     await agent.chatLoop(opts.stream, opts.autoRun, selectSession,tui)
     return completedRun("", runId = "")
 
-  let attachConfirmation = agent.confirmationHandler == nil and not agent.hasControlPolicy()
+  let attachConfirmation = agent.confirmationHandler == nil and
+    (not agent.hasControlPolicy() or agent.allowsLocalConfirmation())
   if attachConfirmation: agent.confirmationHandler = defaultCliConfirmation
   defer:
     if attachConfirmation: agent.confirmationHandler = nil

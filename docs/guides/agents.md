@@ -6,7 +6,7 @@
 |---|---|
 | `newAgent` | Compatibility/convenience constructor; optional provider, tools, config, hooks, storage/session/journal |
 | `buildAgent(name, AgentOptions(...))` | Explicit provider or offline mode; strict tool permission declarations by default |
-| `newOfflineAgent` | Provider-free application |
+| `newAgent(offline = true)` | Provider-free application |
 | `attachContributor`, module-specific attachment APIs | Compose capabilities on an idle agent |
 
 Do not introduce a constructor per role. `roleConfig` and role profiles configure the same runtime; they do not grant rights. Compile-time availability, instance selection and runtime controls are separate decisions. [Composition](../agent_composition.md) · [French](../agent_composition.fr.md) · [Compiled agents](../compiled_agents.md).

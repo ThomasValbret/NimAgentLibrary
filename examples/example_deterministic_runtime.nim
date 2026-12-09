@@ -115,7 +115,7 @@ proc main() {.async.} =
     resetProviderInstantiationCount()
     let counters = newServiceDiagnosticCounters()
     let reg = newToolRegistry(newServiceDiagnosticTools(workdir, counters))
-    let agent = newOfflineAgent("DiagOfflineWorker", tools = reg, config = cfg)
+    let agent = newAgent("DiagOfflineWorker", tools = reg, config = cfg, offline = true, executionMode = emDirect)
     let procedure = newServiceDiagnosticProcedure(baseDir = workdir, expectedMode = "test")
 
     let res = await agent.runProcedure(procedure)
@@ -182,7 +182,7 @@ proc main() {.async.} =
     resetProviderInstantiationCount()
     let counters = newServiceDiagnosticCounters()
     let reg = newToolRegistry(newServiceDiagnosticTools(workdir, counters))
-    let agent = newOfflineAgent("DiagExporter", tools = reg, config = cfg)
+    let agent = newAgent("DiagExporter", tools = reg, config = cfg, offline = true, executionMode = emDirect)
     let procedure = newServiceDiagnosticProcedure(baseDir = workdir, expectedMode = "test")
 
     # Stop cleanly right after `write_report` and BEFORE `verify_report`
@@ -207,7 +207,7 @@ proc main() {.async.} =
     resetProviderInstantiationCount()
     let counters = newServiceDiagnosticCounters()
     let reg = newToolRegistry(newServiceDiagnosticTools(workdir, counters))
-    let agent = newOfflineAgent("DiagResumer", tools = reg, config = cfg)
+    let agent = newAgent("DiagResumer", tools = reg, config = cfg, offline = true, executionMode = emDirect)
     let procedure = newServiceDiagnosticProcedure(baseDir = workdir, expectedMode = "test")
     let procReg = newProcedureRegistry([procedure])
     let cpPath = if checkpointOverride.len > 0: checkpointOverride else: workdir / "checkpoint.json"
@@ -243,7 +243,7 @@ proc main() {.async.} =
       # Crash OS process abruptly right after bytes hit disk, BEFORE `jekToolCompleted` is logged!
       c_exit(42)
     let reg = newToolRegistry(newServiceDiagnosticTools(workdir, counters, afterWriteStartedHook = crashHook))
-    let agent = newOfflineAgent("CrashMidWriteWorker", tools = reg, config = cfg, storage = store)
+    let agent = newAgent("CrashMidWriteWorker", tools = reg, config = cfg, storage = store, offline = true, executionMode = emDirect)
     let procedure = newServiceDiagnosticProcedure(
       baseDir = workdir,
       expectedMode = "test",
@@ -262,7 +262,7 @@ proc main() {.async.} =
       # Crash OS process right after `jekToolStarted` was fsynced, BEFORE overwriting any existing `report.json`!
       c_exit(44)
     let reg = newToolRegistry(newServiceDiagnosticTools(workdir, counters, beforeWriteDiskHook = crashBeforeHook))
-    let agent = newOfflineAgent("CrashBeforeWriteWorker", tools = reg, config = cfg, storage = store)
+    let agent = newAgent("CrashBeforeWriteWorker", tools = reg, config = cfg, storage = store, offline = true, executionMode = emDirect)
     let procedure = newServiceDiagnosticProcedure(
       baseDir = workdir,
       expectedMode = "test",
@@ -309,7 +309,7 @@ proc main() {.async.} =
         c_exit(43)
     )
     let reg = newToolRegistry([extTool])
-    let agent = newOfflineAgent("CrashExternalWorker", tools = reg, config = cfg, storage = store)
+    let agent = newAgent("CrashExternalWorker", tools = reg, config = cfg, storage = store, offline = true, executionMode = emDirect)
     let extProc = newProcedure(
       id = "external_notify_proc",
       goal = "Notify external lab webhook once.",

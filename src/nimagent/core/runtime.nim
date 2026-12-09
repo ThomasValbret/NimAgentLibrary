@@ -633,6 +633,11 @@ proc declaredControls*(agent: Agent, channel: ControlMode): seq[ControlDeclarati
     for item in agent.moduleControls:
       if channel in item.channels: result.add(item)
 
+proc allowsLocalConfirmation*(agent:Agent):bool =
+  ## Only a host-granted local terminal, never remote or embedded calls.
+  agent.control.isSome and agent.control.get.localConfirmation and
+    (agent.control.get.modes * {cmArguments,cmInteractive}) != {}
+
 proc allowsTerminalInterrupt*(agent:Agent):bool =
   agent.control.isSome and agent.control.get.terminalInterrupt
 

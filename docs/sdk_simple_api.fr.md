@@ -54,8 +54,7 @@ avec liste exigent ce paramètre ; `newAgent()`, `tools = nil` et les appels ave
 registre continuent à sélectionner les anciens constructeurs. La liste est
 convertie par `newToolRegistry`, sans second système d'enregistrement. Les
 signatures avec nom, fournisseur, hooks, stockage et autres options restent
-utilisables. Le constructeur spécialisé `newOfflineAgent` conserve son API avec
-registre ; ce lot concerne `newAgent`.
+utilisables. Utiliser `newAgent(offline = true, executionMode = emDirect, config = defaultConfig())` pour le profil direct historique sans fournisseur. L'ancien alias nécessite l'import explicite de compatibilité. Voir [le guide de construction](guides/agent_construction.fr.md).
 
 ## Recette extérieure reproductible, sans modèle payant
 

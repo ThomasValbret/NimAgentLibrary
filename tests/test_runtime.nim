@@ -24,7 +24,7 @@ suite "Runtime":
     check cfg.systemPrompt == "You are a helpful AI assistant."
 
   test "Default journal attaches only ConsoleJournalSink with zero file/SQL/HTTP sinks":
-    let ag = newOfflineAgent("SinkCheckBot")
+    let ag = newAgent("SinkCheckBot", offline = true, executionMode = emDirect, config = defaultConfig())
     check ag.journal != nil
     check ag.journal.sinks.len == 1
     check ag.journal.sinks[0] of ConsoleJournalSink

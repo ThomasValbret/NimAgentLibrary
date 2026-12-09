@@ -75,6 +75,7 @@ type
     modes*: set[ControlMode]
     features*: set[ConfigFeature]
     selections*: seq[LLMProvider]
+    localConfirmation*: bool ## Permit the explicitly invoked local terminal to supply its approval callback.
     terminalInterrupt*: bool ## Opt in to cooperative foreground SIGINT handling.
     allowGoals*: bool
     ## Optional further restriction for ordinary configuration values. Receives
@@ -82,6 +83,7 @@ type
     acceptsValue*: proc(field: string, value: JsonNode): bool {.closure.}
 
   AgentConfig* = object
+    workspaceTools*: bool ## Assemble default workspace tools when no explicit tool registry is supplied.
     control*: Option[ControlPolicy]
     maxSteps*: int = 10
     maxRepeatedReadTurns*: int ## Opt-in: identical read-only observation sets in consecutive turns; 0 disables.
@@ -135,6 +137,26 @@ proc defaultConfig*(): AgentConfig =
     contextBudget: defaultContextBudgetConfig(),
     retention: defaultRetentionPolicy()
   )
+
+const GeneralistAgentPrompt* = "You are a general-purpose assistant and coding agent. Use only declared tools and authorized workspace paths. Inspect before changing files, preserve existing work, verify results against the user's request, and distinguish completed execution from independently verified success. Report missing capabilities and uncertainty; do not invent evidence."
+
+proc buildConfig*(interfaceEnabled = true, interactive = false,
+    workspaceTools = true): AgentConfig =
+  ## Ordinary application profile. A profile is configuration, never a new Agent type.
+  ## Interface authority is fixed at assembly; this does not launch a UI.
+  result = defaultConfig()
+  result.workspaceTools = workspaceTools
+  result.systemPrompt = GeneralistAgentPrompt
+  result.enableTracing = false # The execution journal still records lifecycle and receipts.
+  var policy = ControlPolicy(modes: {cmEmbedded})
+  if interfaceEnabled:
+    policy.modes.incl(cmArguments)
+    if interactive: policy.modes.incl(cmInteractive)
+    policy.features = {cfgExecution}
+    policy.allowGoals = true
+    policy.localConfirmation = true
+    policy.terminalInterrupt = interactive
+  result.control = some(policy)
 
 proc normalizeConfigDefaults*(cfg: AgentConfig): AgentConfig =
   ## Object field defaults distinguish omission from an explicit zero/false.
