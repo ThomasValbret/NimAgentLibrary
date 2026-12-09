@@ -97,7 +97,7 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
       return denyTool("Tool outside the presented interface", ekSecurity, diagnosticCode="tool_forbidden")
   if adjustment.refusal == "tool_not_presented":
     return denyTool("Tool absent from the current schema", ekSecurity, diagnosticCode="tool_forbidden")
-  if adjustment.refusal.len > 0:
+  if adjustment.refusal.len > 0 and adjustment.refusal != "cognitive_not_admitted":
     return denyTool("Invalid structured arguments: " & adjustment.refusal, ekValidation, diagnosticCode=adjustment.refusal)
 
   if agent.behavior != nil and path.fromModel and
@@ -136,6 +136,9 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
     if not agent.cognitiveExecutionAllowed(name.getStr):
       return denyTool("Cognitive computation is outside the attached policy", ekSecurity,
         diagnosticCode="cognitive_method_denied")
+    if adjustment.refusal == "cognitive_not_admitted":
+      return denyTool("Cognitive calculation was not admitted for this decision; answer directly or use permitted evidence tools",ekValidation,
+        diagnosticCode="cognitive_not_admitted")
 
   if agent.journal != nil:
     for pending in agent.journal.indeterminateActions():
@@ -735,9 +738,10 @@ proc prepareBudgetedInferenceContext(
   vectorQuery: Option[seq[float]],
   skillPrompt: string,
   skillNames: seq[string],
-  phaseInstruction = "", cognitiveTask = "", meta = MetaDecision()
+  phaseInstruction = "", cognitiveTask = "", meta = MetaDecision(),
+  computeAttempts = -1
 ): Future[tuple[context: BuiltContext, usage: TokenUsage, toolsSchema: JsonNode]] {.async.} =
-  let fullToolsSchema = if toolsSchema != nil: copy(toolsSchema) else: nil
+  var fullToolsSchema = if toolsSchema != nil: copy(toolsSchema) else: nil
   var selectedToolsSchema = fullToolsSchema
   var maxCtx = agent.provider.boundedContextWindow(agent.config.maxContextTokens, agent.config.useDeclaredContextWindow)
   if maxCtx <= 0 and agent.provider != nil:
@@ -750,6 +754,25 @@ proc prepareBudgetedInferenceContext(
     if agent.behavior != nil: agent.behavior.context(agent, request)
     agent.collectContributions(request)
     agent.applyCognition(request,fallbackTask=cognitiveTask,meta=meta)
+    if computeAttempts >= 0 and agent.hasCognition and fullToolsSchema != nil:
+      let admission = computationAdmission(agent.cognitivePolicySnapshot.get(),
+        request.cognition,cognitiveTask,computeAttempts)
+      var admitted = newJArray()
+      for spec in fullToolsSchema:
+        if spec{"function","name"}.getStr == CognitiveComputeToolName and
+            agent.tools.hasTool(CognitiveComputeToolName) and
+            agent.tools.getTool(CognitiveComputeToolName).owner == CognitiveComputeOwner:
+          request.cognition.computeAdmission = admission.reason
+          if admission.methods == {}: continue
+          var names: seq[string]
+          for kind in admission.methods: names.add($kind)
+          spec["function"]["parameters"]["properties"]["method"]["enum"] = %names
+          # Never override an explicit host presentation's description.
+          if agent.presentation == nil:
+            spec["function"]["description"] = %cognitiveComputeDescription(admission.methods)
+        admitted.add(spec)
+      fullToolsSchema = if admitted.len == 0: nil else: admitted
+      selectedToolsSchema = fullToolsSchema
     when NimAgentWithRag:
       if vectorQuery.isSome:
         let scopes = if agent.contextRequestFactory != nil or request.store != nil:

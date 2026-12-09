@@ -162,27 +162,12 @@ proc computeCognitiveCall*(allowed: set[CognitiveMethod], args: JsonNode): JsonN
   except ValueError as err:
     return %*{"status":"invalid_input","reason":err.msg}
 
-proc inputShape(kind: CognitiveMethod): string =
-  case kind
-  of cgmDeduction: "{facts:[string],rules:[{id,premises:[string],conclusion}],query}"
-  of cgmDecomposition: "{items:[{id,requires:[string]}]}"
-  of cgmAbduction: "{observations:[{id,value,evidence_ref}],hypotheses:[{id,predictions:[{observation_id,value}]}]}"
-  of cgmInduction: "{cases:[{id,group,value:bool|null,evidence_ref}],min_observed:int}"
-  of cgmAnalogy: "{source_case,target_case,features:[{id,source,target,target_known:bool,critical:bool,evidence_ref}]}"
-  of cgmExploration: "{criteria:[{id,minimum:int}],options:[{id,scores:[{criterion,value:int,evidence_ref}]}]}"
-  of cgmCritique: "{findings:[{criterion:{id,expected,observed,evidence_ref,available:bool},repair}]}"
-  of cgmSynthesis: "{topics:[string],findings:[{id,topic,value,evidence_ref}]}"
-  of cgmVerification: "{criteria:[{id,expected,observed,evidence_ref,available:bool}]}"
-  else: ""
-
 proc cognitiveComputeTool*(allowed: set[CognitiveMethod]): Tool =
   let methods = allowed * executableCognitiveMethods()
   if methods == {}: raise newException(ValueError,"No executable cognitive method")
   var names:seq[string]
-  var description = "Run a finite cognitive calculation on structured inputs. All fields required, strings unless typed below. Use only supplied premises; references are unverified labels, not proof. No source acquisition or repair execution. Empty strings for unavailable observations/evidence or absent repair. Shapes by method:"
-  for kind in methods:
-    names.add($kind)
-    description.add("\n" & $kind & ": " & inputShape(kind))
+  let description = cognitiveComputeDescription(methods)
+  for kind in methods: names.add($kind)
   Tool(name:CognitiveComputeToolName,owner:CognitiveComputeOwner,description:description,
     schema: %*{"type":"object","additionalProperties":false,"required":["method","input"],
       "properties":{"method":{"type":"string","enum":names},"input":{"type":"object"}}},

@@ -374,6 +374,7 @@ proc runReActLoopResult*(
   let metaEnabled = agent.hasMetacognition
   var metaState: MetaState
   var meta: MetaDecision
+  var computeAttempts = 0
 
   while not isDone and (agent.config.maxSteps <= 0 or steps < agent.config.maxSteps):
     steps += 1
@@ -381,7 +382,8 @@ proc runReActLoopResult*(
     var toolsSchema = getEffectiveToolsSchema(agent)
     let (built, auxiliaryUsage, preparedToolsSchema) = await prepareBudgetedInferenceContext(
       agent, runId, step = steps, toolsSchema = toolsSchema,
-      vectorQuery, skillPrompt, skillNames, cognitiveTask=prompt, meta=meta
+      vectorQuery, skillPrompt, skillNames, cognitiveTask=prompt, meta=meta,
+      computeAttempts=computeAttempts
     )
     toolsSchema = preparedToolsSchema
     runUsage += auxiliaryUsage
@@ -576,13 +578,36 @@ proc runReActLoopResult*(
     var adjustments: seq[CallAdjustment]
     template preparedAt(i: int): CallAdjustment =
       (if adjustments.len == 0: CallAdjustment() else: adjustments[i])
-    if agent.normalizeArguments != nil or agent.presentation != nil:
+    let ordinaryGate = agent.normalizeArguments != nil or agent.presentation != nil
+    if ordinaryGate or agent.hasCognition:
       adjustments.setLen(response.toolCalls.len)
       for i, call in response.toolCalls:
-        adjustments[i].refusal = "tool_not_presented"
+        let compute = call.name == CognitiveComputeToolName and agent.hasCognition and
+          agent.tools.hasTool(call.name) and agent.tools.getTool(call.name).owner == CognitiveComputeOwner
+        if not ordinaryGate and not compute: continue
+        if compute:
+          inc computeAttempts
+          if computeAttempts > cognitiveComputeCeiling(agent.cognitivePolicySnapshot.get()):
+            adjustments[i].refusal = "cognitive_not_admitted"
+            continue
+        adjustments[i].refusal = if compute and not ordinaryGate:
+          "cognitive_not_admitted" else: "tool_not_presented"
         if toolsSchema == nil: continue
         for spec in toolsSchema:
           if spec{"function","name"}.getStr == call.name:
+            if compute and call.arguments.len <= MaxCognitiveCallBytes:
+              try:
+                let args = parseJson(call.arguments)
+                let methodName = args{"method"}
+                let choices = spec{"function","parameters","properties","method","enum"}
+                if methodName != nil and methodName.kind == JString and choices != nil:
+                  var admitted = false
+                  for choice in choices:
+                    if choice == methodName: admitted = true
+                  if not admitted:
+                    adjustments[i].refusal = "cognitive_not_admitted"
+                    break
+              except CatchableError: discard # Existing dispatcher diagnoses malformed JSON.
             if agent.normalizeArguments == nil:
               adjustments[i] = CallAdjustment()
               break

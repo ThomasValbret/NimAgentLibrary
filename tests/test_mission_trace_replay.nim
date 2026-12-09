@@ -103,3 +103,12 @@ suite "Mission Trace Replay / offline validator":
       "someOutput": "API_KEY=sk-abc"
     })
     check secret.decision == trdUnsafe
+
+
+suite "Shared token boundary for journal redaction":
+  test "redacted markers and ordinary task words do not invalidate a journal event":
+    let event = %*{"kind":"jekRunStarted","eventId":"ev_1","seqNo":1,
+      "attributes":{"text":"task-decision task-specific sk-<redacted>"}}
+    check validateJournalEventNode(event).decision==trdValid
+    event["attributes"]["text"] = %"Authorization: sk-fakeABC"
+    check validateJournalEventNode(event).decision==trdUnsafe

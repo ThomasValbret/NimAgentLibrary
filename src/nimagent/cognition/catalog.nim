@@ -43,6 +43,8 @@ type
     reviewAfterObservation*: bool
     metacognition*: bool ## Bounded strategy review inside ordinary ReAct.
     executableProcedures*: bool ## Model-callable bounded computations at module assembly.
+    alwaysExposeComputations*: bool ## Host override of adaptive presentation, not of call limits.
+    maxComputeCallsPerRun*: int ## Zero uses the standard ceiling of two; 1..32 explicit.
 
   CognitiveReason* = enum
     cgrSimple = "simple_or_unclassified"
@@ -61,6 +63,7 @@ type
     metacognitiveCount*: int
     metacognitiveBase*: CognitiveMethod
     metacognitiveHint*: string
+    computeAdmission*: string ## Why the registered computation was shown or withheld.
 
 const CognitiveComputeToolName* = "cognitiveCompute"
 const CognitiveComputeOwner* = "nimagent.cognition.compute"
@@ -127,6 +130,8 @@ proc defaultCognitivePolicy*(): CognitivePolicy =
   CognitivePolicy(allowed:{cgmDirect..cgmVerification},reviewAfterObservation:true,metacognition:true,executableProcedures:true)
 
 proc validateCognitivePolicy*(policy: CognitivePolicy) =
+  if policy.maxComputeCallsPerRun notin 0..32:
+    raise newException(ValueError,"Invalid cognitive computation ceiling")
   if cgmDirect notin policy.allowed:
     raise newException(ValueError,"Cognitive policy requires the direct fallback")
 
@@ -279,7 +284,8 @@ proc cognitiveGuidance*(plan: CognitivePlan): string =
       " Expected result: " & spec.resultContract & ". " & spec.stop & " " & spec.fallback
   if plan.review:
     if result.len > 0: result.add("\n")
-    result.add("Complementary verification: " & cognitiveSpec(cgmVerification).steps)
+    result.add("Complementary verification: " & cognitiveSpec(cgmVerification).steps &
+      " If the requested result already has sufficient evidence, finish in the requested format. Do not repeat a check solely to restate it.")
   if plan.metacognitiveHint.len > 0:
     if result.len > 0: result.add("\n")
     result.add(plan.metacognitiveHint)
@@ -293,6 +299,50 @@ proc cognitionToJson*(plan: CognitivePlan): JsonNode =
   if plan.metacognitiveReason.len > 0:
     result["metacognition"] = %*{"reason":plan.metacognitiveReason,"consecutive":plan.metacognitiveCount,
       "basePrimary": $plan.metacognitiveBase}
+  if plan.computeAdmission.len > 0:
+    result["computeAdmission"] = %plan.computeAdmission
   if plan.selector == csSemantic:
     result["similarity"] = %plan.similarity
     result["margin"] = %plan.margin
+
+proc cognitiveInputShape*(kind: CognitiveMethod): string =
+  case kind
+  of cgmDeduction: "{facts:[string],rules:[{id,premises:[string],conclusion}],query}"
+  of cgmDecomposition: "{items:[{id,requires:[string]}]}"
+  of cgmAbduction: "{observations:[{id,value,evidence_ref}],hypotheses:[{id,predictions:[{observation_id,value}]}]}"
+  of cgmInduction: "{cases:[{id,group,value:bool|null,evidence_ref}],min_observed:int}"
+  of cgmAnalogy: "{source_case,target_case,features:[{id,source,target,target_known:bool,critical:bool,evidence_ref}]}"
+  of cgmExploration: "{criteria:[{id,minimum:int}],options:[{id,scores:[{criterion,value:int,evidence_ref}]}]}"
+  of cgmCritique: "{findings:[{criterion:{id,expected,observed,evidence_ref,available:bool},repair}]}"
+  of cgmSynthesis: "{topics:[string],findings:[{id,topic,value,evidence_ref}]}"
+  of cgmVerification: "{criteria:[{id,expected,observed,evidence_ref,available:bool}]}"
+  else: ""
+
+
+proc cognitiveComputeDescription*(methods: set[CognitiveMethod]): string =
+  result = "Run a finite cognitive calculation only if useful for this task. All fields required, strings unless typed below. Use supplied premises; references are unverified labels, not proof. No source acquisition or repair execution. Empty strings for unavailable observations/evidence or absent repair. Shapes by method:"
+  for kind in methods:
+    result.add("\n" & $kind & ": " & cognitiveInputShape(kind))
+
+proc cognitiveComputeCeiling*(policy: CognitivePolicy): int =
+  if policy.maxComputeCallsPerRun == 0: 2 else: policy.maxComputeCallsPerRun
+
+proc computationAdmission*(policy: CognitivePolicy, plan: CognitivePlan,
+    task: string, attempts: int): tuple[reason:string,methods:set[CognitiveMethod]] =
+  ## Conservative first admission policy, not a learned complexity classifier.
+  ## Only the original task/host plan is examined, never tool body or evidence.
+  let possible = policy.allowed - {cgmDirect,cgmResearch}
+  if not policy.executableProcedures or possible == {}:
+    return ("disabled",{})
+  if attempts >= cognitiveComputeCeiling(policy):
+    return ("call_ceiling",{})
+  if policy.alwaysExposeComputations:
+    return ("host_override",possible)
+  let bounded = boundedCognitiveTask(task)
+  if "cognitivecompute" in bounded.toLowerAscii:
+    return ("explicit_task_request",possible)
+  if plan.primary notin possible or plan.primary == cgmVerification:
+    return ("no_structured_need",{})
+  if bounded.len < 256:
+    return ("short_task",{})
+  ("selected_complex_method",{plan.primary})

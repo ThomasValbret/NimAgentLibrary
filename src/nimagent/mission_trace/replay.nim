@@ -5,6 +5,7 @@
 
 import std/[json, strutils, tables]
 import ../runtime/journal
+import ../utils/secret_redaction
 import ./trace_export
 
 export journal
@@ -104,7 +105,7 @@ proc validateTraceSecurityInvariants*(trace: JsonNode): seq[TraceReplayFinding] 
       "RAG was used as evidence, violating security invariants")
 
   let traceStr = $trace
-  if "sk-" in traceStr or "password=" in traceStr.toLowerAscii() or
+  if hasUnredactedSkToken(traceStr) or "password=" in traceStr.toLowerAscii() or
       "API_KEY=" in traceStr:
     addFinding(result, trfkRedactionFailure, "Critical", "trace",
       "Unredacted secret found in trace")
@@ -178,7 +179,7 @@ proc validateJournalEventNode*(node: JsonNode): TraceReplayReport =
     result.sessionId = node["sessionId"].getStr()
 
   let blob = $node
-  if "sk-" in blob or "password=" in blob.toLowerAscii():
+  if hasUnredactedSkToken(blob) or "password=" in blob.toLowerAscii():
     addFinding(result.findings, trfkRedactionFailure, "Critical", "event",
       "Unredacted secret found in journal event")
 

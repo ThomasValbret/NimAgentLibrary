@@ -235,6 +235,10 @@ proc cognitiveExecutionAllowed*(agent: Agent, methodName: string): bool =
     if $kind == methodName and kind notin {cgmDirect,cgmResearch}:
       return agent.cognitiveMethodAllowed(kind)
 
+proc cognitivePolicySnapshot*(agent: Agent): Option[CognitivePolicy] =
+  ## Read-only value for host preflight and diagnostics; no provider call.
+  agent.cognitivePolicy
+
 proc hasMetacognition*(agent: Agent): bool =
   agent.hasCognition and agent.cognitivePolicy.get().metacognition
 
