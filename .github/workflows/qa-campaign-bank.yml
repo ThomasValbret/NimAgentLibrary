@@ -11,6 +11,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 92c63059ec195901760fcca59556318a19d42f75
+          path: sdk-under-test
       - uses: jiro4989/setup-nim-action@v2
         with:
           nim-version: "2.4.0"
@@ -21,7 +25,9 @@ jobs:
       - name: Compile consumer (never run a live case)
         run: |
           mkdir -p build/qa-campaign
-          nim c --mm:orc -d:ssl --path:src -o:build/qa-campaign/live tests/campaigns/live_campaign.nim
+          nim c --mm:orc -d:ssl --path:sdk-under-test/src -o:build/qa-campaign/live tests/campaigns/live_campaign.nim
           nim c --mm:orc -r -o:build/qa-campaign/oracles tests/campaigns/test_oracles.nim
+          nim c --mm:orc -d:ssl --path:sdk-under-test/src -o:build/qa-campaign/validate tests/campaigns/validate_traces.nim
+          build/qa-campaign/live --preflight
           build/qa-campaign/live --list > build/qa-campaign/catalog.jsonl
-          python3 -c 'import json; rows=[json.loads(line) for line in open("build/qa-campaign/catalog.jsonl")]; assert len(rows)==len({r["id"] for r in rows}); assert sum(r["readiness"]=="runnable" for r in rows)==11; assert len(rows)==24; assert all(r["max_steps"]>0 and r["max_posts"]>0 and r["max_sends"]>0 for r in rows if r["readiness"]=="runnable")'
+          python3 -c 'import json; rows=[json.loads(line) for line in open("build/qa-campaign/catalog.jsonl")]; assert len(rows)==len({r["id"] for r in rows}); assert sum(r["readiness"]=="runnable" for r in rows)==28; assert len(rows)==36; assert all(r["max_steps"]>0 and r["max_posts"]>0 and r["max_sends"]>0 for r in rows if r["readiness"]=="runnable")'

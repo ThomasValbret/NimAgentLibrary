@@ -29,6 +29,8 @@ proc splitJsonObjects(text: string): seq[JsonNode] =
         result.add(parseJson(text[start .. i]))
         start = -1
     else: discard
+  if depth!=0 or inStr or start>=0:
+    raise newException(ValueError,"Incomplete trace object")
 
 proc main(): int =
   if paramCount() < 1:
@@ -38,7 +40,14 @@ proc main(): int =
   var files = 0
   var findingsTotal = 0
   for path in commandLineParams():
-    let events = splitJsonObjects(readFile(path))
+    var events:seq[JsonNode]
+    try:
+      events=splitJsonObjects(readFile(path))
+    except CatchableError:
+      echo path, " CORRUPTED"
+      counts.inc("corrupted")
+      inc files
+      continue
     if events.len == 0:
       echo path, " NO_EVENTS"
       counts.inc("no_events")

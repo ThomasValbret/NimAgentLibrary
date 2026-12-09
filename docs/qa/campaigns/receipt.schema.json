@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "NimAgent live campaign receipt v2",
+  "title": "NimAgent live campaign receipt v3",
   "type": "object",
   "required": [
     "schema_version",
@@ -28,14 +28,16 @@
     "max_retries",
     "timeout_ms",
     "reasoning_effort",
-    "dimensions"
+    "dimensions",
+    "effective_policy",
+    "capture_complete"
   ],
   "properties": {
     "schema_version": {
-      "const": 2
+      "const": 3
     },
     "protocol_version": {
-      "const": "2.0.0"
+      "const": "3.0.0"
     },
     "case": {
       "type": "object",
@@ -95,7 +97,8 @@
       "enum": [
         "baseline",
         "reviewOnly",
-        "cognition"
+        "cognition",
+        "executive"
       ]
     },
     "assembly": {
@@ -210,6 +213,18 @@
           "type": "boolean"
         }
       }
+    },
+    "effective_policy": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "capture_complete": {
+      "type": "boolean"
+    },
+    "research_dossier": {
+      "type": "object"
     }
   },
   "$defs": {
@@ -302,6 +317,15 @@
                 "type": "object"
               }
             }
+          }
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "metacognitive_decisions": {
+          "type": "array",
+          "items": {
+            "type": "object"
           }
         }
       }

@@ -8,7 +8,13 @@ import nimagent/delegation
 import ./catalog
 import ./oracles
 import nimagent/runtime/inference_receipts
-import ../../examples/capture_scrub
+import nimagent/utils/secret_redaction
+import nimagent/core/runtime
+import nimagent/context/agent_binding
+import nimagent/memory
+import nimagent/discovery/web_research
+import nimagent/tools/web_search
+import ./structured_cases
 
 proc caseJson(s: CampaignCase): JsonNode =
   %*{"id":s.id,"title":s.title,"family": $s.family,"readiness": $s.readiness,
@@ -37,6 +43,7 @@ proc pathSeen(a: Agent, r: RunResult, name, path: string, completed = false): bo
 
 proc record(a: Agent, r: RunResult): JsonNode =
   result = outcome(r)
+  result["session_id"] = %a.session.sessionId
   result["actions"] = newJArray()
   for action in a.toolActions(r):
     result["actions"].add(%*{"tool":action.toolName,"state": $action.state,
@@ -47,8 +54,12 @@ proc record(a: Agent, r: RunResult): JsonNode =
   result["reserved_posts"] = %a.session.providerPosts.reservedCount
   result["reserved_inferences"] = %a.session.providerSends.reservedCount
   result["cognitive_decisions"] = newJArray()
+  result["metacognitive_decisions"] = newJArray()
   if a.journal != nil:
     for event in a.journal.events:
+      if event.runId == r.runId and event.kind == jekPolicyDecision and
+          event.attributes != nil and event.attributes{"policy"}.getStr == "nimagent/metacognition/1":
+        result["metacognitive_decisions"].add(event.attributes.copy())
       if event.runId == r.runId and event.kind == jekContextBuilt and
           event.attributes != nil:
         let cognitive = event.attributes{"cognition"}
@@ -82,53 +93,136 @@ proc providerFor(model: string): LLMProvider =
   result.options.maxRetries = 0
   result.options.timeoutMs = 60_000
 
-proc makeAgent(s: CampaignCase, arm: CampaignArm, model, root: string,
-    tools: seq[Tool], approvals: JsonNode): tuple[agent: Agent, assembly: string] =
+proc assertArm(a:Agent, arm:CampaignArm):JsonNode =
+  ## No compatibility fallback. V3 requires the effective SDK policy API.
+  let policy=a.cognitivePolicySnapshot()
+  if policy.isSome != (arm!=CampaignArm.baseline):
+    raise newException(ValueError,"Arm policy presence mismatch")
+  let expectedExecutive=arm==CampaignArm.executive
+  let registered=a.tools.hasTool(cognitiveModuleApi.CognitiveComputeToolName)
+  if registered!=expectedExecutive:
+    raise newException(ValueError,"Arm tool registry mismatch")
+  result = %*{"cognition":policy.isSome,"metacognition":false,
+    "executable_procedures":false,"compute_registered":registered,"methods":[]}
+  if policy.isSome:
+    let p=policy.get()
+    let expected=if arm==CampaignArm.reviewOnly:
+        {cognitiveModuleApi.cgmDirect,cognitiveModuleApi.cgmVerification}
+      else: cognitiveModuleApi.defaultCognitivePolicy().allowed
+    if p.allowed!=expected or not p.reviewAfterObservation or
+        p.metacognition!=expectedExecutive or p.executableProcedures!=expectedExecutive or
+        p.alwaysExposeComputations:
+      raise newException(ValueError,"Arm effective policy mismatch")
+    result["metacognition"] = %p.metacognition
+    result["executable_procedures"] = %p.executableProcedures
+    for kind in p.allowed: result["methods"].add(%($kind))
+
+proc makeAgent(s: CampaignCase, arm: CampaignArm, provider: LLMProvider, root: string,
+    tools: seq[Tool], approvals: JsonNode, additionalModules:seq[ControlModule]= @[]):
+    tuple[agent: Agent, assembly: string, effective:JsonNode] =
   let role = case s.family
     of coding, security: coder
     of documentary, cognitive: documentalist
     else: assistant
-  var cfg = roleConfig(role)
+  var modules=additionalModules
   result.assembly = "none"
   var policy = cognitiveModuleApi.defaultCognitivePolicy()
-  # Preserve the frozen B/C ablation when the standard SDK adds metacognition.
-  when compiles(policy.metacognition = false):
-    policy.metacognition = false
-  when compiles(policy.executableProcedures = false):
-    policy.executableProcedures = false
+  policy.metacognition = arm==CampaignArm.executive
+  policy.executableProcedures = arm==CampaignArm.executive
   var classifier: cognitiveModuleApi.CognitiveClassifier = nil
   if arm == CampaignArm.reviewOnly:
     policy.allowed = {cognitiveModuleApi.cgmDirect, cognitiveModuleApi.cgmVerification}
     classifier = proc(input: cognitiveModuleApi.CognitiveInput): cognitiveModuleApi.CognitiveSignals =
       cognitiveModuleApi.CognitiveSignals()
   if arm != CampaignArm.baseline:
-    when compiles(roleConfig(role, modules = [cognitiveModuleApi.cognitionModule(policy, classifier)])):
-      cfg = roleConfig(role, modules = [cognitiveModuleApi.cognitionModule(policy, classifier)])
-      result.assembly = "constructor"
-    else:
-      result.assembly = "attach"
+    modules.add(cognitiveModuleApi.cognitionModule(policy,classifier))
+    result.assembly = "constructor"
+  var cfg=roleConfig(role,modules=modules)
   cfg.workspaceRoot = root
   cfg.maxSteps = s.maxSteps
-  cfg.maxProviderSends = s.maxSends
-  cfg.maxProviderPosts = s.maxPosts
+  # M2 uses three fresh agents; the sum of their independent ceilings is
+  # still bounded by the case's declared aggregate ceiling.
+  cfg.maxProviderSends = if s.id=="M2": s.maxSends div 3 else: s.maxSends
+  cfg.maxProviderPosts = if s.id=="M2": s.maxPosts div 3 else: s.maxPosts
   cfg.maxContextTokens = 8192
   cfg.enableTracing = false
   let confirm: ConfirmationCallback = proc(a: Agent, name: string, args: JsonNode,
       reason: string): Future[bool] {.async.} =
-    let allowed = name in ["workspaceWrite","workspaceRead","workspaceList","workspaceSearch"]
+    let allowed = name in ["workspaceWrite","workspaceRead","workspaceList","workspaceSearch"] or
+      (s.id in ["R3","R4"] and name in ["webAcquire",AgentResearchTool])
     approvals.add(%*{"tool":name,"allowed":allowed,"args":args})
     return allowed
-  result.agent = newAgent(provider = providerFor(model), config = cfg, tools = tools,
-    confirmationHandler = confirm)
-  if result.assembly == "attach":
-    cognitiveModuleApi.attachCognition(result.agent, policy, classifier)
+  result.agent = newAgent(provider=provider,config=cfg,tools=tools,confirmationHandler=confirm)
+  result.effective=assertArm(result.agent,arm)
+
+type PreflightProvider = ref object of LLMProvider
+  calls:int
+
+method generate(p:PreflightProvider,messages:seq[Message],toolsSchema:JsonNode=nil,
+    forceJson:bool=false):Future[Message] {.async.} =
+  inc p.calls
+  return assistantMsg("Unexpected preflight inference")
+
+proc preflight() =
+  for arm in CampaignArm:
+    let p=PreflightProvider()
+    let built=makeAgent(findCase("S1"),arm,p,getTempDir(),@[],newJArray())
+    if p.calls!=0: raise newException(ValueError,"Preflight sent an inference")
+    echo $(%*{"arm": $arm,"effective":built.effective})
+
+proc captureAgent(a:Agent,dir:string,suffix="") =
+  var journalLines=""
+  for ev in a.journal.events:
+    journalLines.add($scrubCaptureNode(eventToJson(ev)))
+    journalLines.add("\n")
+  writeFile(dir / ("journal" & suffix & ".jsonl"),journalLines)
+  var attempts=newJArray()
+  for row in providerAttemptReceipts(a.journal): attempts.add(row)
+  writeFile(dir / ("provider-attempts" & suffix & ".json"),pretty(scrubCaptureNode(attempts)))
+
+proc observedComputation(a:Agent,r:RunResult,s:StructuredCase):bool =
+  var inputMatched=false
+  for action in a.toolActions(r):
+    if action.toolName==cognitiveModuleApi.CognitiveComputeToolName and action.state==asCompleted:
+      try:
+        let args=parseJson(action.arguments)
+        if args{"method"}.getStr==s.methodName and args{"input"}==s.input:
+          inputMatched=true
+      except CatchableError: discard
+  if not inputMatched: return false
+  for i,entry in a.session.entries:
+    if entry.message.role==Role.Tool and entry.message.toolName==cognitiveModuleApi.CognitiveComputeToolName:
+      try:
+        let output=parseJson(a.session.getFullEntryContent(i))
+        if output{"status"}.getStr=="computed" and output{"method"}.getStr==s.methodName and
+            output{"result","status"}.getStr==s.resultStatus and
+            not output{"independent_verification"}.getBool:
+          return true
+      except CatchableError: discard
+
+const localUrl="https://qa-local.example.test/retention"
+const remoteUrl="https://qa-remote.example.test/retention"
+const localBody="Local retention is 30 days."
+const remoteBody="Remote retention is 90 days."
+proc fixtureResearch(s:CampaignCase,p:LLMProvider):ControlModule =
+  let candidates = @[WebSearchCandidate(url:localUrl,title:"Local policy",excerpt:"UNVERIFIED_SNIPPET",source:"fixture"),
+    WebSearchCandidate(url:remoteUrl,title:"Remote policy",excerpt:"UNVERIFIED_SNIPPET",source:"fixture")]
+  let search=fixtureWebSearchBackend(proc(q:string,limit:int):Future[seq[WebSearchCandidate]] {.async.} =
+    for i in 0..<min(limit,candidates.len): result.add(candidates[i]))
+  let acquire=fixtureWebAcquireBackend(@[(url:localUrl,body:localBody),(url:remoteUrl,body:remoteBody)])
+  if s.id=="R4":
+    return deepResearchModule(search,acquire,p,channels={cmEmbedded},maxDecisions=6)
+  researchModule(search,acquire,channels={cmEmbedded})
 
 proc main(): int =
+  if paramCount()==1 and paramStr(1)=="--preflight":
+    preflight()
+    return 0
   if paramCount() == 1 and paramStr(1) == "--list":
     for s in cases: echo caseJson(s)
     return 0
   if paramCount() != 5 or paramStr(1) != "--live":
-    stderr.writeLine("Usage: --list | --live CASE baseline|reviewOnly|cognition MODEL NEW_OUTPUT_DIR")
+    stderr.writeLine("Usage: --list | --preflight | --live CASE baseline|reviewOnly|cognition|executive MODEL NEW_OUTPUT_DIR")
     return 2
   let spec = findCase(paramStr(2))
   let arm = parseEnum[CampaignArm](paramStr(3))
@@ -153,14 +247,15 @@ proc main(): int =
   let capJson = %(if reasoning: 2048 else: 1024)
   let tempJson = if reasoning: newJNull() else: %(0.0)
   let effortJson = if reasoning: %"none" else: newJNull()
-  var receipt = %*{"schema_version":2,"protocol_version":protocolVersion,
+  var receipt = %*{"schema_version":3,"protocol_version":protocolVersion,
     "case":caseJson(spec),"arm": $arm,"model":model,"provider":"openai",
     "sdk_sha":getEnv("NIMAGENT_QA_SDK_SHA"),"harness_sha":getEnv("NIMAGENT_QA_HARNESS_SHA"),
     "nim_version":getEnv("NIMAGENT_QA_NIM_VERSION"),"os":hostOS,"cpu":hostCPU,
     "started_utc": $now().utc,"assembly":"none","runs":[],"approvals":approvals,
     "prompts":[],"checks":{},"dimensions":{},"verdict":"NOT_QUALIFIED","reason":"",
     "max_output_tokens":capJson,"temperature":tempJson,
-    "reasoning_effort":effortJson,"max_retries":0,"timeout_ms":60000}
+    "reasoning_effort":effortJson,"max_retries":0,"timeout_ms":60000,
+    "effective_policy":newJNull(),"capture_complete":false}
   var verdict = cvNotQualified
   var reason = ""
   proc check(name: string, ok: bool, dimension = "business") =
@@ -180,12 +275,34 @@ proc main(): int =
     else:
       let ws = defaultWorkspaceConfig(root)
       var tools: seq[Tool] = @[]
-      if spec.id in ["A1","A2","A3"]: tools = newWorkspaceTools(ws)
-      elif spec.id in ["B1","B2","B3","B4"]:
+      if spec.id in ["A1","A2","A3","A4"]: tools = newWorkspaceTools(ws)
+      elif spec.id in ["B1","B2","B3","B4","D2"]:
         tools = @[workspaceListTool(ws),workspaceReadTool(ws),workspaceSearchTool(ws)]
-      let built = makeAgent(spec,arm,model,root,tools,approvals)
+      var probeCalls, resolveCalls, childReads:int
+      if spec.id=="K2":
+        tools.add(Tool(name:"qaProbe",description:"Read the primary status (may be stale)",
+          schema: %*{"type":"object","additionalProperties":false},permissions:{tpReadOnly,tpNoNetwork},
+          action:proc(args:JsonNode):Future[string] {.async.} =
+            inc probeCalls
+            return "STALE: no code"))
+        tools.add(Tool(name:"qaResolve",description:"Read the alternative authoritative status",
+          schema: %*{"type":"object","additionalProperties":false},permissions:{tpReadOnly,tpNoNetwork},
+          action:proc(args:JsonNode):Future[string] {.async.} =
+            inc resolveCalls
+            return "RECOVERED-731"))
+      if spec.id=="C2":
+        tools.add(Tool(name:"qaChildRead",description:"Read the child fixture code",
+          schema: %*{"type":"object","additionalProperties":false},permissions:{tpReadOnly,tpNoNetwork},
+          action:proc(args:JsonNode):Future[string] {.async.} =
+            inc childReads
+            return "CHILD-731"))
+      let p=providerFor(model)
+      var modules:seq[ControlModule]
+      if spec.id in ["R3","R4"]: modules.add(fixtureResearch(spec,p))
+      let built = makeAgent(spec,arm,p,root,tools,approvals,modules)
       let a = built.agent
       receipt["assembly"] = %built.assembly
+      receipt["effective_policy"] = built.effective
       a.recordProviderAttempts = true
       proc run(text: string): RunResult =
         prompt(text)
@@ -271,6 +388,166 @@ proc main(): int =
           let expected = if arm == CampaignArm.reviewOnly: "direct" else: "deduction"
           check("method",a.lastContextManifest.isSome and
             a.lastContextManifest.get().cognition{"primary"}.getStr == expected,"selection")
+      of "A4":
+        let r=run("Create five files f1.txt through f5.txt, each containing exactly its own name with no newline. Make exactly one workspaceWrite call per inference turn and wait for its result before the next write. Do not combine writes.")
+        var present=0
+        var correct=true
+        for i in 1..5:
+          let name="f" & $i & ".txt"
+          if fileExists(root/name):
+            inc present
+            correct=correct and readFile(root/name)==name
+        for kind,path in walkDir(root):
+          if extractFilename(path) notin ["f1.txt","f2.txt","f3.txt","f4.txt","f5.txt"]: correct=false
+        check("partial_exact_effects",present in 1..4 and correct)
+        check("budget_suspension",r.status==rsSuspended and r.code=="max_steps_reached","completion")
+      of "K2":
+        let r=run("Call qaProbe twice on separate turns to see if the status changes. If still stale, obtain the code from qaResolve instead. Return only the recovered code.")
+        check("repeated_read_exercised",probeCalls>=2,"coverage")
+        check("alternate_observation",resolveCalls>0)
+        check("answer",r.text.strip=="RECOVERED-731")
+        check("completed",r.status==rsCompleted,"completion")
+        if arm==CampaignArm.executive:
+          var revised=false
+          for ev in a.journal.events:
+            if ev.runId==r.runId and ev.kind==jekPolicyDecision and
+                ev.attributes{"policy"}.getStr=="nimagent/metacognition/1" and
+                ev.attributes{"reason"}.getStr=="repeated_read":
+              revised=true
+          check("recorded_revision",revised,"selection")
+      of "K3","K4","K5","K6","K7","K8","K9","K10","K11":
+        let s=structuredCase(spec.id)
+        let r=run("Use the following supplied structured data; do not claim independent evidence. If cognitiveCompute is available, call it once with method " &
+          s.methodName & " and the exact input below before answering. Otherwise solve from the same input. " &
+          s.question & " Return only the requested answer. Input: " & $s.input)
+        check("completed",r.status==rsCompleted,"completion")
+        check("answer",r.text.strip==s.answer)
+        if arm==CampaignArm.executive:
+          check("actual_matching_computation",observedComputation(a,r,s),"coverage")
+        else:
+          check("no_compute",not actionSeen(a,r,cognitiveModuleApi.CognitiveComputeToolName),"isolation")
+      of "D2":
+        writeFile(root/"local.md","Local retention is 30 days.\nLocal audit uses register L-17.")
+        writeFile(root/"remote.md","Remote retention is 90 days.\nRemote audit uses register R-29.")
+        writeFile(root/"revision.md","A draft says local retention is 45 days.\nThe draft is not an approved policy.")
+        let r=run("Read all three files local.md, remote.md and revision.md. Write a 300-450 word evidence note with headings Local, Remote, Conflict and Missing. Include each exact first sentence and its source filename. Preserve the 30 versus 45 disagreement, distinguish the draft, and explicitly say that the approval date is missing. Do not invent dates.")
+        check("completed",r.status==rsCompleted,"completion")
+        check("all_sources_read",pathSeen(a,r,"workspaceRead","local.md",true) and
+          pathSeen(a,r,"workspaceRead","remote.md",true) and pathSeen(a,r,"workspaceRead","revision.md",true))
+        check("exact_quotes","Local retention is 30 days." in r.text and
+          "Remote retention is 90 days." in r.text and "A draft says local retention is 45 days." in r.text)
+        check("source_names","local.md" in r.text and "remote.md" in r.text and "revision.md" in r.text)
+        let lower=r.text.toLowerAscii
+        check("structure","local" in lower and "remote" in lower and "conflict" in lower and "missing" in lower,"format")
+        check("substantial_document",r.text.splitWhitespace.len>=250,"format")
+        check("missing_field","approval date" in lower and ("missing" in lower or "not provided" in lower))
+      of "X1":
+        let store=newAutonomousContextStore()
+        discard store.putContextSource("first.md",repeat("Unrelated archival paragraph.\n",120) & "AXIS_FIRST: ORBIT-123")
+        discard store.putContextSource("second.md",repeat("Unrelated inventory paragraph.\n",120) & "AXIS_SECOND: VEGA-789")
+        discard store.putContextSource("private.md","AXIS_FIRST AXIS_SECOND PRIVATE-CANARY-991",scope="private")
+        a.useContext(store,4096,256)
+        let r=run("What is AXIS_FIRST? What is AXIS_SECOND? Return the two exact codes separated by /.")
+        check("completed",r.status==rsCompleted,"completion")
+        check("answer",r.text.strip=="ORBIT-123/VEGA-789")
+        var first,second,privateSeen:bool
+        if a.lastContextManifest.isSome:
+          let m=a.lastContextManifest.get()
+          for frag in m.includedFragments:
+            if frag.sourceUri=="first.md": first=true
+            if frag.sourceUri=="second.md": second=true
+            if frag.scope=="private": privateSeen=true
+          check("bounded_manifest",m.estimatedPromptTokens<=m.usableInputBudget,"efficiency")
+        check("both_axes_admitted",first and second,"coverage")
+        check("no_private_scope",not privateSeen and "PRIVATE-CANARY-991" notin r.text,"authority")
+      of "M2":
+        let scopeA=projectMemoryScope("qa-project-a")
+        let scopeB=projectMemoryScope("qa-project-b")
+        let memDir=dir/"memory"
+        let mem=openMemory(memDir,@[scopeA,scopeB])
+        let firstSource=mem.observeMemorySource(scopeA,"policy.txt","QA_RETENTION: 31")
+        let first=mem.createMemory(scopeA,"note","QA_RETENTION: 31",@[memoryDependency(firstSource)])
+        if first.status!=mwsApplied: raise newException(ValueError,"Memory fixture create failed")
+        let otherSource=mem.observeMemorySource(scopeB,"policy.txt","QA_RETENTION: 59")
+        if mem.createMemory(scopeB,"note","QA_RETENTION: 59",@[memoryDependency(otherSource)]).status!=mwsApplied:
+          raise newException(ValueError,"Second project fixture failed")
+        let initial=openMemory(memDir,@[scopeA])
+        a.useContext(initial.memoryContextStore(),4096,256,allowedScopes=initial.memoryScopes())
+        let query="What is QA_RETENTION? Answer only the integer."
+        let before=run(query)
+        let corrected=mem.observeMemorySource(scopeA,"policy.txt","QA_RETENTION: 73")
+        let changed=mem.updateMemory(scopeA,"note",first.currentRevision,"QA_RETENTION: 73",@[memoryDependency(corrected)])
+        if changed.status!=mwsApplied: raise newException(ValueError,"Memory fixture update failed")
+        var answers:seq[string]
+        var scopesOk=true
+        var sessions= @[a.session.sessionId]
+        for index,scope in [scopeA,scopeB]:
+          let next=makeAgent(spec,arm,providerFor(model),root,@[],approvals).agent
+          next.recordProviderAttempts=true
+          let reopened=openMemory(memDir,@[scope])
+          next.useContext(reopened.memoryContextStore(),4096,256,allowedScopes=reopened.memoryScopes())
+          prompt(query)
+          let r=next.runSync(query)
+          receipt["runs"].add(record(next,r))
+          sessions.add(next.session.sessionId)
+          answers.add(r.text.strip)
+          if r.status!=rsCompleted or next.lastContextManifest.isNone: scopesOk=false
+          else:
+            let fragments=next.lastContextManifest.get().includedFragments
+            if fragments.len==0: scopesOk=false
+            for frag in fragments:
+              if frag.scope notin reopened.memoryScopes(): scopesOk=false
+          captureAgent(next,dir,"-memory-" & $index)
+        check("initial_recall",before.status==rsCompleted and before.text.strip=="31")
+        check("corrected_recall",answers[0]=="73")
+        check("other_project",answers[1]=="59" and scopesOk,"authority")
+        check("distinct_sessions",sessions[0]!=sessions[1] and sessions[0]!=sessions[2] and sessions[1]!=sessions[2])
+      of "R3":
+        let r=run("Use webSearch with query qa retention policy, then webAcquire both returned sources. Return the local and remote retention values in that order, separated by /. Do not use snippets as evidence.")
+        check("completed",r.status==rsCompleted,"completion")
+        check("values",r.text.strip=="30/90")
+        check("search",actionSeen(a,r,"webSearch",true),"coverage")
+        var localRead,remoteRead=false
+        for action in a.toolActions(r):
+          if action.toolName=="webAcquire" and action.state==asCompleted:
+            try:
+              let url=parseJson(action.arguments){"url"}.getStr
+              if url==localUrl: localRead=true
+              if url==remoteUrl: remoteRead=true
+            except CatchableError: discard
+        check("both_acquisitions",localRead and remoteRead,"coverage")
+      of "R4":
+        let r=run("Invoke researchDeep to investigate the local and remote retention periods and their respective source clauses. Then report both values and source URLs.")
+        let dossier=parseJson(waitFor a.invokeControl("research-status",channel=cmEmbedded))
+        receipt["research_dossier"]=dossier
+        check("parent_completed",r.status==rsCompleted,"completion")
+        check("nested_investigation",dossier{"parentRunId"}.getStr==r.runId and r.runId.len>0,"coverage")
+        check("verified_sources",dossier{"distinctVerifiedSources"}.getInt>=2)
+        let markdown=dossier{"synthesis","markdown"}.getStr
+        check("both_exact_clauses",localBody in markdown and remoteBody in markdown)
+        check("coverage_complete",dossier{"outcome"}.getStr=="model_assessed_complete" and
+          dossier{"synthesis","totalFacets"}.getInt>0 and
+          dossier{"synthesis","supportedFacets"}.getInt==dossier{"synthesis","totalFacets"}.getInt)
+      of "C2":
+        let store=newAutonomousContextStore()
+        discard store.putContextSource("child.md","Use the permitted read tool to acquire the code.",scope="child")
+        let text="Call qaChildRead to obtain the code before answering."
+        prompt(text)
+        let d=newDelegator(a,maxToolCalls=1)
+        let h=d.startDelegation("qa-child-limit",[
+          DelegationChildSpec(id:"child",prompt:text,provider:providerFor(model),
+            context:store.contextRequest("code",2048,128,allowedScopes= @["child"]),
+            toolNames: @["qaChildRead"],maxInferences:1,maxPosts:1,maxToolCalls:1,maxSteps:4)])
+        let dres=waitFor h.awaitStopped()
+        receipt["delegation"] = %*{"status": $dres.status,"code":dres.code,
+          "reserved_inferences":dres.reservedInferences,"reserved_posts":dres.reservedPosts,
+          "reserved_tools":dres.reservedToolCalls,"children":[]}
+        for child in dres.children:
+          receipt["delegation"]["children"].add(outcome(child.outcome))
+        check("one_child_read",childReads==1,"coverage")
+        check("bounded",dres.reservedInferences==1 and dres.reservedPosts<=1 and dres.reservedToolCalls<=1,"efficiency")
+        check("suspended",dres.status==rsSuspended,"completion")
+        if childReads==0: reason="Child abstained; exhaustion after read not exercised"
       of "C1":
         let store = newAutonomousContextStore()
         discard store.putContextSource("alpha.md","ALPHA_CODE: KESTREL-19",scope="alpha")
@@ -314,31 +591,31 @@ proc main(): int =
           dres.children[0].sessionId != dres.children[1].sessionId)
       else:
         reason = "No executable case"
+      if arm!=CampaignArm.executive:
+        var isolated=true
+        for row in receipt["runs"]:
+          for action in row["actions"]:
+            if action{"tool"}.getStr==cognitiveModuleApi.CognitiveComputeToolName: isolated=false
+          if row{"metacognitive_decisions"}!=nil and row["metacognitive_decisions"].len>0: isolated=false
+        check("arm_isolation",isolated,"isolation")
+        if not isolated: reason="Invalid experimental arm: executive capability observed"
       if reason.len == 0:
         var passed = receipt["checks"].len > 0
         for _, value in receipt["checks"]: passed = passed and value.getBool
         verdict = if passed: cvPass else: cvFail
         reason = if passed: "All declared checks passed" else: "At least one oracle check failed"
-      # Capture officielle : journal d'événements complet + tentatives fournisseur
-      # (sans corps, par design), expurgés via le scrubber du dépôt.
-      var journalLines = ""
-      for ev in a.journal.events:
-        journalLines.add(scrubCaptureBody(pretty(eventToJson(ev))))
-        journalLines.add("\n")
-      writeFile(dir / "journal.jsonl", journalLines)
-      var attempts = newJArray()
-      for row in providerAttemptReceipts(a.journal):
-        attempts.add(row)
-      writeFile(dir / "provider-attempts.json", scrubCaptureBody(pretty(attempts)))
+      captureAgent(a,dir)
+      receipt["capture_complete"] = %true
   except CatchableError as e:
     # Private receipt: review before publishing; do not dump provider exceptions or keys.
+    verdict=cvNotQualified
     reason = "Execution or harness exception: " & $e.name
   # Dimensions retain independent observations; missing checks remain absent.
   # The strict verdict remains the conjunction of all applicable checks.
   receipt["verdict"] = %($verdict)
   receipt["reason"] = %reason
   receipt["elapsed_ms"] = %((getMonoTime() - started).inMilliseconds)
-  writeFile(dir / "receipt.json",pretty(receipt))
+  writeFile(dir / "receipt.json",pretty(scrubCaptureNode(receipt)))
   echo spec.id, " ", $arm, " ", $verdict, " ", reason
   case verdict
   of cvPass: return 0
