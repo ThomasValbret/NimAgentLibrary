@@ -1,0 +1,26 @@
+name: QA campaign bank (compile only)
+on:
+  push:
+    branches: [qa/live-campaigns]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile-catalog-and-pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jiro4989/setup-nim-action@v2
+        with:
+          nim-version: "2.4.0"
+          parent-nim-install-directory: ${{ runner.temp }}
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install OpenSSL
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+      - name: Compile consumer (never run a live case)
+        run: |
+          mkdir -p build/qa-campaign
+          nim c --mm:orc -d:ssl --path:src -o:build/qa-campaign/live tests/campaigns/live_campaign.nim
+          build/qa-campaign/live --list > build/qa-campaign/catalog.jsonl
+          python3 -c 'import json; rows=[json.loads(line) for line in open("build/qa-campaign/catalog.jsonl")]; assert len(rows)==len({r["id"] for r in rows}); assert sum(r["readiness"]=="runnable" for r in rows)==10; assert len(rows)==24; assert all(r["max_steps"]>0 and r["max_posts"]>0 and r["max_sends"]>0 for r in rows if r["readiness"]=="runnable")'

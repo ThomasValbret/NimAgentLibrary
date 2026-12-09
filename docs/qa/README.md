@@ -10,6 +10,10 @@
 | Provisioned confinement | Kernel/ACL/profile/cgroup/network canaries on the specified host |
 | Live model | Actual configured provider/model; cost and behavior specific to campaign |
 
+## Campaign working bank
+
+The [typed live campaign protocol](campaigns/README.md) maintains stable cases, real-model agents and receipts independently of SDK qualification. Run live calls only by explicit opt-in.
+
 ## Run the checks
 
 ```bash

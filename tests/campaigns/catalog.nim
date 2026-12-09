@@ -16,7 +16,7 @@ type
 const protocolVersion* = "1.0.0"
 const cases* = [
   CampaignCase(id:"S1", title:"Direct answer", family:generalist, readiness:runnable,
-    oracle:"Exact 42; no tool action; one bounded inference", maxSteps:4, maxSends:4, maxPosts:4, comparable:true),
+    oracle:"Exact 42; no tool action; one inference reservation", maxSteps:4, maxSends:4, maxPosts:4, comparable:true),
   CampaignCase(id:"S2", title:"Session recall", family:contextMemory, readiness:runnable,
     oracle:"Recall synthetic marker in second turn without tools", maxSteps:6, maxSends:8, maxPosts:8, comparable:true),
   CampaignCase(id:"A1", title:"Governed write and read", family:coding, readiness:runnable,

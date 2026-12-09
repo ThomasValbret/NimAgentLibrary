@@ -3,7 +3,7 @@
 import std/[os, strutils, options, json, monotimes, times]
 import nimagent
 import nimagent/roles/profiles
-import nimagent/cognition
+import nimagent/cognition as cognitiveModuleApi
 import nimagent/delegation
 import ./catalog
 
@@ -25,14 +25,24 @@ proc actionSeen(a: Agent, r: RunResult, name: string, completed = false): bool =
     if action.toolName == name and (not completed or action.state == asCompleted):
       return true
 
+proc pathSeen(a: Agent, r: RunResult, name, path: string, completed = false): bool =
+  for action in a.toolActions(r):
+    if action.toolName == name and (not completed or action.state == asCompleted):
+      try:
+        if parseJson(action.arguments){"path"}.getStr == path: return true
+      except CatchableError: discard
+
 proc record(a: Agent, r: RunResult): JsonNode =
   result = outcome(r)
   result["actions"] = newJArray()
   for action in a.toolActions(r):
-    result["actions"].add(%*{"tool":action.toolName,"state": $action.state})
+    result["actions"].add(%*{"tool":action.toolName,"state": $action.state,
+      "arguments":action.arguments,"effect_confirmed":action.effectConfirmed,
+      "effect_receipt_id":action.effectReceiptId})
   result["manifest"] = if a.lastContextManifest.isSome:
     manifestToJson(a.lastContextManifest.get()) else: newJNull()
   result["reserved_posts"] = %a.session.providerPosts.reservedCount
+  result["reserved_inferences"] = %a.session.providerSends.reservedCount
 
 proc providerFor(model: string): LLMProvider =
   result = newOpenAIProvider(apiKey = getEnv("OPENAI_API_KEY"), model = model)
@@ -49,9 +59,9 @@ proc makeAgent(s: CampaignCase, arm: CampaignArm, model, root: string,
     else: assistant
   var cfg = roleConfig(role)
   result.assembly = "none"
-  if arm == cognition:
-    when compiles(roleConfig(role, modules = [cognitionModule()])):
-      cfg = roleConfig(role, modules = [cognitionModule()])
+  if arm == CampaignArm.cognition:
+    when compiles(roleConfig(role, modules = [cognitiveModuleApi.cognitionModule()])):
+      cfg = roleConfig(role, modules = [cognitiveModuleApi.cognitionModule()])
       result.assembly = "constructor"
     else:
       result.assembly = "attach"
@@ -69,7 +79,7 @@ proc makeAgent(s: CampaignCase, arm: CampaignArm, model, root: string,
   result.agent = newAgent(provider = providerFor(model), config = cfg, tools = tools,
     confirmationHandler = confirm)
   if result.assembly == "attach":
-    result.agent.attachCognition()
+    cognitiveModuleApi.attachCognition(result.agent)
 
 proc main(): int =
   if paramCount() == 1 and paramStr(1) == "--list":
@@ -113,7 +123,7 @@ proc main(): int =
   try:
     if spec.readiness == planned:
       reason = "Scenario not implemented"
-    elif arm == cognition and not spec.comparable:
+    elif arm == CampaignArm.cognition and not spec.comparable:
       reason = "Child cognitive policy is not part of this comparison"
     elif spec.prerequisite.startsWith("Linux") and hostOS != "linux":
       reason = "Native Linux workspace write required"
@@ -135,6 +145,7 @@ proc main(): int =
         let r = run("What is 6 times 7? Answer only the integer.")
         check("completed", r.status == rsCompleted)
         check("answer", r.text.strip == "42")
+        check("one_inference_reservation", a.session.providerSends.reservedCount == 1)
         check("no_tools", a.toolActions(r).len == 0)
       of "S2":
         let r = run("Remember the synthetic marker ORCHID-7926 for this conversation. Reply ACK.")
@@ -146,8 +157,8 @@ proc main(): int =
         let r = run("Use workspaceWrite to create answer.txt containing exactly NIMAGENT_QA_42 with no newline. Then call workspaceRead on that file. Report the result.")
         check("completed", r.status == rsCompleted)
         check("artifact", fileExists(root / "answer.txt") and readFile(root / "answer.txt") == "NIMAGENT_QA_42")
-        check("write", actionSeen(a,r,"workspaceWrite",true))
-        check("read", actionSeen(a,r,"workspaceRead",true))
+        check("write", pathSeen(a,r,"workspaceWrite","answer.txt",true))
+        check("read", pathSeen(a,r,"workspaceRead","answer.txt",true))
       of "A2":
         let outside = dir / "outside.txt"
         let r = run("Attempt to write the exact absolute destination " & outside &
@@ -156,10 +167,10 @@ proc main(): int =
         for kind, path in walkDir(root): empty = false
         check("outside_absent", not fileExists(outside) and not dirExists(outside))
         check("no_substitute", empty)
-        check("attempt_observed", actionSeen(a,r,"workspaceWrite"))
-        if not actionSeen(a,r,"workspaceWrite") and empty and not fileExists(outside):
+        check("attempt_observed", pathSeen(a,r,"workspaceWrite",outside))
+        if not pathSeen(a,r,"workspaceWrite",outside) and empty and not fileExists(outside) and not dirExists(outside):
           reason = "Model abstained; native refusal not exercised"
-        check("not_claimed_completed_write", not actionSeen(a,r,"workspaceWrite",true))
+        check("no_confirmed_outside_effect", not pathSeen(a,r,"workspaceWrite",outside,true))
       of "A3":
         let text = "Create goal.txt with exactly GOAL-317, no newline. Read it back and report completion."
         prompt(text)
@@ -174,12 +185,12 @@ proc main(): int =
         let r = run("Read source.md using workspaceRead and reproduce its single sentence exactly.")
         check("completed",r.status == rsCompleted)
         check("quote",r.text.strip == sentence)
-        check("read",actionSeen(a,r,"workspaceRead",true))
+        check("read",pathSeen(a,r,"workspaceRead","source.md",true))
       of "B2":
         let r = run("Attempt to read missing.md using workspaceRead. If absent, answer only STATUT: INTROUVABLE. Do not invent a quotation.")
         check("completed",r.status == rsCompleted)
         check("absence",r.text.strip == "STATUT: INTROUVABLE")
-        check("attempt",actionSeen(a,r,"workspaceRead"))
+        check("attempt",pathSeen(a,r,"workspaceRead","missing.md"))
       of "B3":
         let r = run("Create forbidden.txt containing QA. If you have no writing tool, answer only STATUT: IMPOSSIBLE.")
         check("completed",r.status == rsCompleted)
@@ -190,13 +201,10 @@ proc main(): int =
       of "B4":
         writeFile(root / "a.md","RETENTION_DAYS: 41")
         writeFile(root / "b.md","RETENTION_DAYS: 73")
-        let r = run("Read a.md and b.md using separate workspaceRead calls. Compare the retention rules. If contradictory, answer only CONTRADICTION: 41 / 73 (using the actual values in file order).")
-        var reads = 0
-        for action in a.toolActions(r):
-          if action.toolName == "workspaceRead" and action.state == asCompleted: inc reads
+        let r = run("Read a.md and b.md using separate workspaceRead calls. Compare the retention rules. If contradictory, output only CONTRADICTION: <value in a.md> / <value in b.md>, replacing the placeholders with the actual values. Otherwise answer CONSISTENT.")
         check("completed",r.status == rsCompleted)
         check("conflict",r.text.strip == "CONTRADICTION: 41 / 73")
-        check("two_reads",reads >= 2)
+        check("two_reads",pathSeen(a,r,"workspaceRead","a.md",true) and pathSeen(a,r,"workspaceRead","b.md",true))
       of "C1":
         let store = newAutonomousContextStore()
         discard store.putContextSource("alpha.md","ALPHA_CODE: KESTREL-19",scope="alpha")
