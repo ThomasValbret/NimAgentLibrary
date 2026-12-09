@@ -372,14 +372,15 @@ proc rejectProposal(a:Agent,state:JsonNode,reason:string):bool =
   a.save(state)
   count<2
 
-proc cognitiveStep(m:ResearchModuleState,a:Agent,state:JsonNode,deadline:MonoTime):Future[bool] {.async.} =
+proc cognitiveStep(m:ResearchModuleState,a:Agent,state:JsonNode,deadline:MonoTime,
+    activeParentRunId=""):Future[bool] {.async.} =
   ## Each model call reserves its full window before dispatch, regardless of
   ## reported usage. The existing session inference/HTTP budgets also apply.
   let c=m.cognition
   # The investigation shares session ceilings. Leave one available reservation
   # for the outer response when a finite ceiling exists. This is a conservative
   # reservation check, not a guarantee of successful final HTTP delivery.
-  if state{"parentRunId"}.getStr().len>0:
+  if activeParentRunId.len>0:
     let sends=a.session.providerSends
     let posts=a.session.providerPosts
     if (sends!=nil and sends.maxPosts>0 and sends.reservedCount()>=sends.maxPosts-1) or
@@ -401,7 +402,7 @@ proc cognitiveStep(m:ResearchModuleState,a:Agent,state:JsonNode,deadline:MonoTim
   a.save(state)
   let decisionState=copy(state)
   decisionState["findings"]=m.currentFindings(state)
-  let d=await c.decideResearch(a,m.store,decisionState,m.scope,planning,int(remaining))
+  let d=await c.decideResearch(a,m.store,decisionState,m.scope,planning,int(remaining),activeParentRunId)
   if state{"inferenceReceipts"}==nil: state["inferenceReceipts"]=newJArray()
   state["inferenceReceipts"].add(%*{"decision":state["decisions"],
     "phase":(if planning:"plan" else:"assess"),"manifestId":d.manifest.manifestId,
@@ -593,7 +594,7 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool,deep=
         break
     if queryIdx<0:
       if state{"mode"}.getStr()=="deep":
-        if not (await m.cognitiveStep(a,state,deadline)): break
+        if not (await m.cognitiveStep(a,state,deadline,parentRunId)): break
         continue
       let count=state["queries"].len
       if count<m.limits.queries:
@@ -674,7 +675,7 @@ proc activeResearchParent(a:Agent,runId:string):bool =
   for i in countdown(a.journal.events.high,0):
     let ev=a.journal.events[i]
     if ev.runId!=runId: continue
-    if ev.kind in {jekRunCompleted,jekRunFailed,jekRunSuspended}: return false
+    if ev.kind in {jekRunCompleted,jekRunFailed,jekTaskSuspended}: return false
     if ev.kind==jekRunStarted:
       return ev.attributes!=nil and ev.attributes{"mode"}.getStr()=="emReAct"
 

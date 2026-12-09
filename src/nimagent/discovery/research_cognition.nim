@@ -62,7 +62,7 @@ Finish only when additional work is unlikely to improve the answer; missing find
 The host validates syntax, citations, and budgets, not the semantic truth of your judgments."""
 
 proc decideResearch*(c:ResearchCognition,a:Agent,store:ContextFragmentStore,
-    state:JsonNode,scope:string,planning:bool,timeoutMs:int):Future[ResearchDecision] {.async.} =
+    state:JsonNode,scope:string,planning:bool,timeoutMs:int,activeParentRunId=""):Future[ResearchDecision] {.async.} =
   let started=getMonoTime()
   defer: result.elapsedMs=(getMonoTime()-started).inMilliseconds
   let p=c.provider
@@ -167,9 +167,9 @@ proc decideResearch*(c:ResearchCognition,a:Agent,store:ContextFragmentStore,
       if result.usage==nil or result.usage.kind==JNull: result.usage=newJObject()
       result.usage["total_tokens"] = %reply.usage.totalTokens
     a.totalUsage+=reply.usage
-    if state{"parentRunId"}.getStr().len>0:
+    if activeParentRunId.len>0:
       discard a.journal.emitEvent(jekInferenceCompleted,
-        runId=state["parentRunId"].getStr(),actionId=actionId,
+        runId=activeParentRunId,actionId=actionId,
         manifestId=built.manifest.manifestId,usage=reply.usage,
         attributes= %*{"purpose":"research","auxiliaryToolInference":true})
     if reply.finishReason.strip().toLowerAscii() in ["length","max_tokens","model_context_window_exceeded"]:

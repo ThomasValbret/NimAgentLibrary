@@ -6,6 +6,8 @@ import nimagent/discovery/web_research
 import nimagent/tools/web_search
 import nimagent/runtime/errors
 import nimagent/utils/provider_send_registry
+import nimagent/cognition
+import nimagent/core/execution
 
 const
   question = "What is the retention period?"
@@ -510,3 +512,28 @@ suite "Explicit model-callable research composition":
     let d=parseJson(waitFor a.invokeControl("research-status",channel=cmInteractive))
     check d["outcome"].getStr()=="parent_inference_reserve"
     check d["coverage"].getStr()=="partial_or_contested"
+
+
+  test "restricted generic cognition cannot start research":
+    let p=ResearchFixtureModel(options:defaultGenerationOptions())
+    let caller=ResearchCallerModel(options:defaultGenerationOptions())
+    var cfg=config(cognitiveFixture(p,agentCallable=true))
+    cfg.control.get().modules.add(cognitionModule(CognitivePolicy(allowed:{cgmDirect})))
+    var approvals=0
+    let a=newAgent("restricted",provider=caller,config=cfg,
+      confirmationHandler=proc(a:Agent,name:string,args:JsonNode,reason:string):Future[bool] {.async.} =
+        inc approvals
+        return true)
+    check a.runSync("Investigate retention").status==rsCompleted
+    check p.calls==0 and approvals==0
+    check (waitFor a.invokeControl("research-status",channel=cmInteractive))=="{}"
+
+  test "direct dispatch without an active ReAct parent is refused":
+    let p=ResearchFixtureModel(options:defaultGenerationOptions())
+    let a=newAgent("unowned",offline=true,config=config(cognitiveFixture(p,agentCallable=true)),
+      confirmationHandler=allowResearch)
+    let reply=waitFor a.dispatchToolCall(ToolCall(id:"unowned",name:AgentResearchTool,
+      arguments: $(%*{"question":"Investigate retention"})),"Investigate retention","not-a-run")
+    check reply.state==asDenied
+    check p.calls==0
+    check (waitFor a.invokeControl("research-status",channel=cmInteractive))=="{}"
