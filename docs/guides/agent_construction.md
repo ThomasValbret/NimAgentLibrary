@@ -211,3 +211,38 @@ installation are different; pin the actual source revision.
 This is the canonical construction guide. Historical recipe guides may
 mention names now isolated in the compatibility module. Constructor and
 candidate tests qualify contracts, not actual language model autonomy.
+
+## 7. Optional acceptance for a long Markdown draft
+
+Use the same generic agent, existing goal/revision loop and an authorized
+candidate workspace. The draft must be an actual file, not just a final chat
+answer. The host declares the acceptance contract before starting the goal:
+
+```nim
+import nimagent
+import nimagent/workspace/[candidate, markdown_goal]
+
+# candidateWorkspace is a host-prepared CandidateWorkspace, with report.md
+# included in its explicit modifiable/addable file mandate.
+var options = defaultGoalStartOptions()
+options.successCriteria = "Deliver report.md with findings and conclusion."
+options.maxStrategyRevisions = 3
+options.verifier = markdownGoalVerifier(candidateWorkspace,
+  MarkdownDraftSpec(path: "report.md", maxBytes: 512 * 1024, minWords: 1200,
+    sections: @[DraftSection(heading: "## Findings", minWords: 700),
+                DraftSection(heading: "## Conclusion", minWords: 250)],
+    forbiddenLiterals: @["TODO"]))
+let result = agent.runTowardGoalSync("Complete report.md.", options)
+```
+
+The optional verifier checks the actual private tree: ordered unique required
+ATX headings, minimum whitespace-delimited narrative counts, file size,
+placeholder absence and optional trusted host review. Fenced code cannot satisfy
+section coverage. Negative evidence on an unchanged tree permits bounded
+revision. Integrity failure is unavailable, not success. The verifier never
+writes, grants shell access or publishes a candidate. The semantic review
+callback is optional; without it, verified success means **only the declared
+structural contract**, not factual accuracy, source quality or literary merit.
+A host can attach a separately implemented independent semantic evaluator. This
+is a first acceptance primitive for long writing, not a full chapter scheduler
+or a validated real-model long-document campaign.
