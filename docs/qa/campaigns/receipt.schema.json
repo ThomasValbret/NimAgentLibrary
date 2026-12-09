@@ -277,6 +277,32 @@
         },
         "reserved_posts": {
           "type": "integer"
+        },
+        "cognitive_decisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "seq",
+              "manifest_id",
+              "action_id",
+              "cognition"
+            ],
+            "properties": {
+              "seq": {
+                "type": "integer"
+              },
+              "manifest_id": {
+                "type": "string"
+              },
+              "action_id": {
+                "type": "string"
+              },
+              "cognition": {
+                "type": "object"
+              }
+            }
+          }
         }
       }
     }

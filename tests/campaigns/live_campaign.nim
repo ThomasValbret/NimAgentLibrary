@@ -44,6 +44,16 @@ proc record(a: Agent, r: RunResult): JsonNode =
     manifestToJson(a.lastContextManifest.get()) else: newJNull()
   result["reserved_posts"] = %a.session.providerPosts.reservedCount
   result["reserved_inferences"] = %a.session.providerSends.reservedCount
+  result["cognitive_decisions"] = newJArray()
+  if a.journal != nil:
+    for event in a.journal.events:
+      if event.runId == r.runId and event.kind == jekContextBuilt and
+          event.attributes != nil:
+        let cognitive = event.attributes{"cognition"}
+        if cognitive != nil and cognitive.kind == JObject:
+          result["cognitive_decisions"].add(%*{"seq":event.seqNo,
+            "manifest_id":event.manifestId,"action_id":event.actionId,
+            "cognition":cognitive})
 
 proc reasoningModel*(model: string): bool =
   ## Modèles raisonneurs OpenAI (gpt-5*, gpt-6*, *-luna). Refus HTTP 400
