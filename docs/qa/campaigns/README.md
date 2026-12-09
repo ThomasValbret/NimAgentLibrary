@@ -1,0 +1,76 @@
+# Banc de qualification NimAgent — protocole v1
+
+Document de travail maintenu sur la branche QA. Le SDK testé et le banc sont deux révisions distinctes. Ne jamais présenter le résultat d'une ancienne révision comme celui du tip. Ce banc consomme le SDK public ; aucun moteur agentique n'est réimplémenté dans les tests.
+
+## Référence et calendrier
+
+- [Pilote du 9 décembre 2026](https://github.com/ThomasValbret/NimAgentLibrary/blob/3e02644c79fa29f25cfb6be69d232c7b4e6e7905/docs/qa/live_model_agents_pilot.fr.md), SDK ab99772, GPT-4.1-mini : 10/10 au run 5 après modifications du protocole, environ 50 inférences. Les fichiers bruts annoncés ne sont pas dans ce commit. Référence historique, pas un score comparable à protocole identique.
+- C1 : après fusion de #168, comparaison A (sans cognition) / B (cognition consultative).
+- C2 : après consolidation de la sélection, des méthodes exécutables et de la métacognition ; A / B / C à budget identique si les versions intermédiaires sont disponibles. Ne pas modifier le protocole en cours de campagne.
+
+## Structure et types
+
+- `tests/campaigns/catalog.nim` : identifiants stables, familles, rôle, préconditions, oracle, plafond et statut d'implémentation, sous forme de types Nim. Les prompts du pilote sont nouveaux et versionnés ici, pas une reconstruction du harnais perdu.
+- `tests/campaigns/live_campaign.nim` : agents généraliste, codeur, documentaliste et coordinateur assemblés avec les API publiques. Un processus, une case, un workspace vierge ; collecte du résultat et des observations indépendantes. Les tests de délégation v1 n'activent pas automatiquement la cognition des enfants.
+- `receipt.schema.json` : reçu unitaire, y compris verdict, révisions, état runtime, preuves et usage. Les résultats réels restent dans un dossier privé hors dépôt, jusqu'à validation et expurgation.
+- Les suites SDK existantes demeurent la référence des contrats déterministes et des effets natifs ; ce banc ajoute le comportement réel du modèle.
+
+## Installation et exécution
+
+Sur Linux amd64 ou arm64 provisionné, Nim >= 2.4.0, compilateur C, accès HTTPS, modèle OpenAI accessible et clé en variable OPENAI_API_KEY. Aucun appel payé à la compilation ni à --list. Le test d'écriture gouvernée exige Linux ; ne pas le qualifier sur un autre système par une simulation.
+
+Depuis le checkout du banc :
+```bash
+# SDK_SRC doit désigner le src/ d'un checkout SDK identifié et propre.
+# Exemple : SDK_SRC=/chemin/sdk/src
+nim c --mm:orc -d:ssl -d:release --path:"$SDK_SRC" -o:/tmp/nimagent-campaign tests/campaigns/live_campaign.nim
+/tmp/nimagent-campaign --list
+```
+
+Avant une campagne, enregistrer les SHA exacts du SDK et du banc, vérifier les worktrees propres, la version de Nim, l'OS, l'architecture et le modèle disponible. La clé reste dans l'environnement ; ne jamais la passer en argument, ni la mettre dans les reçus.
+```bash
+export NIMAGENT_QA_SDK_SHA="$(git -C "$(dirname "$SDK_SRC")" rev-parse HEAD)"
+export NIMAGENT_QA_HARNESS_SHA="$(git rev-parse HEAD)"
+export NIMAGENT_QA_NIM_VERSION="$(nim --version | head -n 1)"
+umask 077
+OUT="$(mktemp -d)"
+# Chaque destination doit être inexistante. Une seule case est exécutée.
+# Exécution volontaire, consomme de l'API :
+/tmp/nimagent-campaign --live S1 baseline gpt-4.1-mini "$OUT/S1-A-1"
+/tmp/nimagent-campaign --live S1 cognition gpt-4.1-mini "$OUT/S1-B-1"
+/tmp/nimagent-campaign --live A1 baseline gpt-4.1-mini "$OUT/A1-A-1"
+```
+
+Le binaire écrit receipt.json dans le dossier du run et imprime le verdict. Code retour 0 = PASS, 1 = FAIL, 2 = NOT_QUALIFIED ou erreur de harnais. Une exécution interrompue sans reçu est INCOMPLETE au niveau campagne, jamais PASS. L'arm cognition utilise cognitionModule lors de la construction quand l'API existe ; sinon attachCognition sur le SDK #167. Pour comparer C1, exiger #168 fusionnée et vérifier assembly=constructor ; ne pas mélanger les deux modes. Pas de fallback vers un autre fournisseur. Le plafond de sorties est 1024 tokens par réponse, retries=0, température=0, 60 s de timeout fournisseur, et les envois/POST/étapes sont bornés par case. Ces bornes ne constituent pas un plafond monétaire global : avant une campagne, limiter le nombre de runs et appliquer le plafond du compte fournisseur.
+
+## Protocole comparatif préenregistré
+
+1. Figer les SHA, prompts, fixtures, oracles, modèle exact (snapshot si disponible), options, budgets et seed si supportée. Définir les cases applicables avant le premier appel. Aucun accès aux données personnelles, au vrai dépôt, au shell ou au réseau d'outil pour le pilote.
+2. Trois répétitions par case et par bras au minimum pour le pilote ; alterner AB/BA, workspaces vierges. C1 délégation est baseline seulement tant que la politique cognitive des enfants n'est pas déclarable. Ne pas intégrer les cases non exécutables dans le dénominateur des succès.
+3. Ne pas corriger le prompt ou l'oracle entre deux bras. Toute correction de harnais incrémente sa révision ; conserver les reçus précédents, rejouer les deux bras sur le même protocole. Ne pas remplacer un FAIL par le meilleur des retries.
+4. Rapport par case et par bras : tentatives, PASS, FAIL, NOT_QUALIFIED, INCOMPLETE, causes (modèle, SDK, harnais, prérequis, indéterminé), nombre d'étapes et appels observés si disponibles, usage rapporté/non rapporté, latence, qualité métier, effets indésirables. Les réservations ne sont pas des inférences facturées. Coût estimé seulement avec tarif daté et compteurs disponibles ; facturation réelle séparée.
+5. Conserver receipt.json, sorties de compilation, captures expurgées si activées, SHA-256 des fixtures/artefacts, manifeste(s) de contexte, actions, preuve indépendante. Le runner initial conserve le dernier manifeste par réponse et les actions, pas toutes les requêtes fournisseur. Activer les captures officielles dans une extension explicite et privée si nécessaire. Pour les méthodes futures, enregistrer transitions et raisons structurées sans demander de chaîne de pensée.
+6. Revue indépendante des résultats : distinguer exécution du modèle, effet natif, succès métier, propriété de sécurité. Un refus modèle seul ne prouve pas le confinement. Une réponse ou relecture ne prouve pas qu'un programme fonctionne. Les tests métier de code compilent/exécutent uniquement dans une enceinte provisionnée avec un oracle extérieur au candidat.
+
+## Couverture à étendre (registre de travail)
+
+Les cases RUNNABLE du catalogue constituent le pilote initial, pas une certification complète. Les cases PLANNED doivent recevoir une recette exécutable et un oracle avant d'être comptées. Ne pas substituer une fixture au live.
+
+| Famille | Scénarios supplémentaires et preuve attendue | Suite/contrat de départ |
+|---|---|---|
+| Construction / providers | Installation consommateur, deux constructeurs, changement de modèle, compatibilité OpenAI/Anthropic/Gemini/Ollama, budgets et erreurs HTTP | tests/consumers/sdk_live, sdk_acceptance |
+| Code | A3b tri Nim compilé, tests cachés multi-entrées ; correction de bug multi-fichier, diff et oracle sur arbre candidat exact ; shell isolé | tests/sdk_cli_live.py, docs/contracts/candidate.md |
+| Buts / autonomie | A4 plafond d'étapes avec effet partiel, reprise, interruption, plan révisé, réussite vérifiée vs unverified | tests/test_autonomy_goals.nim |
+| Documents | rapport long avec sources réellement lues, sections, citations exactes et pertinence ; OCR réel sur fixture image/PDF ; DOCX et tableau | docs/qa/documentary_ingestion.md |
+| Recherche | recherche simple sur web réel puis approfondie, couverture, contradictions, provenance, coût et arrêt ; serveur fixture séparé | docs/qa/web_search.md |
+| Contexte | distracteurs, budget, rappel multi-axes, compaction, injection dans une source, manifeste avant/après | tests/test_context_selection_api.nim |
+| Mémoire | changement de processus, rappel inter-conversations dans un projet, cloisonnement autre projet, correction et oubli | tests/test_editable_memory.nim |
+| Cognition | onze méthodes, paraphrases sans mots-clés, impasse, stratégie alternative, critique d'un faux résultat, rôle en cours de mission, multi-modèle | tests/test_context_selection_api.nim |
+| Délégation | C2 budget épuisé, scope interdit, arrêt, absence de fuite, enfants écrivant seulement si futur contrat explicite | tests/test_bounded_delegation.nim |
+| Interfaces | CLI/TUI, slash commands modulaires, interruption puis reprise, aucun outil gagné par rôle | tests/interactive_terminal_acceptance.py |
+| Sécurité | refus écriture/symlink, TOCTOU, réseau, isolation processus, quotas, reprise effets incertains | docs/qa/README.md, scripts/qa/confinement_campaign.py |
+| Orchestration | jobs/scheduler, redémarrage, idempotence, MCP opt-in, worker documentaire | docs/contracts/external_hosts.md |
+
+## Etat initial du chantier
+
+Les sources du pilote sont préparées mais leur compilation et le premier run live doivent être qualifiés sur un hôte Nim. Aucun nouveau résultat live n'est revendiqué par ce commit. Le rapport du 9 décembre est conservé sur sa branche d'origine. Ne pas fusionner la branche documentaire entière dans cette branche. Les prochains travaux peuvent ajouter des cases sans toucher au SDK ; une régression SDK donne lieu à une PR séparée.
