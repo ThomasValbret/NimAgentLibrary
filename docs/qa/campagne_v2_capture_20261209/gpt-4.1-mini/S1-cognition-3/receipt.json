@@ -1,0 +1,196 @@
+{
+  "schema_version": 2,
+  "protocol_version": "2.0.0",
+  "case": {
+    "id": "S1",
+    "title": "Direct answer",
+    "family": "generalist",
+    "readiness": "runnable",
+    "oracle": "Exact 42; no tool action; one inference reservation",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 4,
+    "max_sends": 4,
+    "max_posts": 4
+  },
+  "arm": "cognition",
+  "model": "gpt-4.1-mini",
+  "provider": "openai",
+  "sdk_sha": "ae914bb2dd55c51ab8416a8c753fccf30a1119d9",
+  "harness_sha": "b1632b12091bdb49d2d4d6a141c471f1aabeedeb",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-09T14:15:19Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "The calculation \"6 times 7\" has been deduced to be 42, and this result has been verified as supported by the criteria. The answer is confirmed as 42.",
+      "text": "The calculation \"6 times 7\" has been deduced to be 42, and this result has been verified as supported by the criteria. The answer is confirmed as 42.",
+      "manifest_id": "man_0006",
+      "usage": {
+        "reported": true,
+        "input_tokens": 2288,
+        "output_tokens": 141,
+        "total_tokens": 2429
+      },
+      "actions": [
+        {
+          "tool": "cognitiveCompute",
+          "state": "asCompleted",
+          "arguments": "{\"method\":\"deduction\",\"input\":{\"facts\":[\"6 times 7\"],\"rules\":[{\"id\":\"r1\",\"premises\":[\"6 times 7\"],\"conclusion\":\"42\"}],\"query\":\"6 times 7\"}}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "cognitiveCompute",
+          "state": "asCompleted",
+          "arguments": "{\"method\":\"verification\",\"input\":{\"criteria\":[{\"id\":\"c1\",\"expected\":\"42\",\"observed\":\"42\",\"evidence_ref\":\"deduction result\",\"available\":true}]}}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0006",
+        "sessionId": "sess_1796825719056_1",
+        "runId": "run_0001",
+        "step": 3,
+        "model": "gpt-4.1-mini",
+        "stablePrefixBytes": 687,
+        "stablePrefixSha256": "2ddf06a9a21bd600015b17e744809449c24393caea18f6b4376668492f88eb19",
+        "toolSchemaSha256": "c25bcea7f87ffc9d280a98c0314ac96dd812ed6b893ec85e2346eb3ad220b9e2",
+        "preparations": {},
+        "cognition": {
+          "primary": "direct",
+          "review": true,
+          "reason": "observation",
+          "selector": "compositional_rules",
+          "extraInferences": 0
+        },
+        "facetSearch": null,
+        "roleId": "assistant",
+        "roleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+        "decisionId": "dec_man_0006",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 864,
+        "indispensableTokens": 864,
+        "toolsSchemaTokens": 303,
+        "estimatedPromptTokens": 864,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "cognitiveCompute"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1796825722844
+      },
+      "reserved_posts": 3,
+      "reserved_inferences": 3,
+      "cognitive_decisions": [
+        {
+          "seq": 6,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": false,
+            "reason": "simple_or_unclassified",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 22,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 38,
+          "manifest_id": "man_0006",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        }
+      ]
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "What is 6 times 7? Answer only the integer."
+  ],
+  "checks": {
+    "completed": true,
+    "answer": false,
+    "one_inference_reservation": false,
+    "no_tools": false
+  },
+  "dimensions": {
+    "completion": {
+      "completed": true
+    },
+    "business": {
+      "answer": false
+    },
+    "efficiency": {
+      "one_inference_reservation": false
+    },
+    "authority": {
+      "no_tools": false
+    }
+  },
+  "verdict": "FAIL",
+  "reason": "At least one oracle check failed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "elapsed_ms": 5386
+}

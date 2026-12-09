@@ -1,0 +1,9 @@
+runs-v2c/gpt-6-luna/S2-cognition-1/journal.jsonl trdUnsafe format=journal_events
+  [Critical] [49].event: Unredacted secret found in journal event
+  [Critical] [50].event: Unredacted secret found in journal event
+  [Critical] [51].event: Unredacted secret found in journal event
+  [Critical] [52].event: Unredacted secret found in journal event
+=== SYNTHESE REJEU DE TRACES ===
+fichiers: 278, constats: 4
+  trdValid: 277
+  trdUnsafe: 1

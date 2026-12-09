@@ -1,0 +1,1256 @@
+{
+  "schemaVersion": 1,
+  "seqNo": 3,
+  "eventId": "ev_00001",
+  "timestampMs": 1796826064360,
+  "startTimeUnixMs": 1796826064360,
+  "endTimeUnixMs": 1796826064360,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "",
+  "spanId": "ev_00001",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekRunStarted",
+  "name": "jekRunStarted",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "Read source.md using workspaceRead and Return only its single sentence exactly, without quotation marks, commentary, or tags.",
+  "attributes": {
+    "mode": "emReAct",
+    "model": "gpt-6-luna",
+    "transmission": "complete",
+    "form": "text",
+    "legacyAlias": ""
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 6,
+  "eventId": "ev_00002",
+  "timestampMs": 1796826064360,
+  "startTimeUnixMs": 1796826064360,
+  "endTimeUnixMs": 1796826064360,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "",
+  "spanId": "ev_00002",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekContextBuilt",
+  "name": "jekContextBuilt",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "man_0002",
+  "artifactId": "",
+  "message": "Context built (561/6144 tokens, 1 turns)",
+  "attributes": {
+    "step": 1,
+    "roleId": "documentalist",
+    "roleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+    "cognition": {
+      "primary": "direct",
+      "review": false,
+      "reason": "simple_or_unclassified",
+      "selector": "host_classifier",
+      "extraInferences": 0
+    },
+    "selectedTurns": [
+      1
+    ],
+    "omittedTurns": [],
+    "summaryVersion": 0,
+    "artifactRefs": []
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 7,
+  "eventId": "ev_00003",
+  "timestampMs": 1796826064360,
+  "startTimeUnixMs": 1796826064360,
+  "endTimeUnixMs": 1796826064360,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "inf_0002",
+  "spanId": "inf_0002",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekInferenceStarted",
+  "name": "jekInferenceStarted",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "man_0002",
+  "artifactId": "",
+  "message": "ReAct inference step 1",
+  "attributes": {
+    "model": "gpt-6-luna",
+    "provider": "OpenAICompatible",
+    "providerSend": 1,
+    "messageContentBytes": 980,
+    "estimatedPromptTokens": 561,
+    "schemaBytes": 1456
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 11,
+  "eventId": "ev_00004",
+  "timestampMs": 1796826064366,
+  "startTimeUnixMs": 1796826064366,
+  "endTimeUnixMs": 1796826064366,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "inf_0002",
+  "spanId": "inf_0002",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekProviderAttempt",
+  "name": "jekProviderAttempt",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "",
+  "attributes": {
+    "attemptId": "receipt_FA3D56A77170DB5AA3694819FD53C8CC",
+    "reservationId": "oai_BE4CCEC5354386A14F28B0509ABA7070",
+    "retry": 0,
+    "phase": "apReserved",
+    "httpCode": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "inference"
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 12,
+  "eventId": "ev_00005",
+  "timestampMs": 1796826065505,
+  "startTimeUnixMs": 1796826065505,
+  "endTimeUnixMs": 1796826065505,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "inf_0002",
+  "spanId": "inf_0002",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekProviderAttempt",
+  "name": "jekProviderAttempt",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "",
+  "attributes": {
+    "attemptId": "receipt_FA3D56A77170DB5AA3694819FD53C8CC",
+    "reservationId": "oai_BE4CCEC5354386A14F28B0509ABA7070",
+    "retry": 0,
+    "phase": "apResponse",
+    "httpCode": 200,
+    "provider": "OpenAICompatible",
+    "purpose": "inference"
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 13,
+  "eventId": "ev_00006",
+  "timestampMs": 1796826065505,
+  "startTimeUnixMs": 1796826064360,
+  "endTimeUnixMs": 1796826065505,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "inf_0002",
+  "spanId": "inf_0002",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekInferenceCompleted",
+  "name": "jekInferenceCompleted",
+  "durationMs": 1145,
+  "usage": {
+    "promptTokens": 503,
+    "completionTokens": 18,
+    "totalTokens": 521,
+    "reportedCounters": [
+      "ucInput",
+      "ucOutput",
+      "ucTotal",
+      "ucCache",
+      "ucReasoning"
+    ],
+    "isReported": true
+  },
+  "manifestId": "man_0002",
+  "artifactId": "",
+  "message": "\nTool: workspaceRead Args: {\"path\":\"source.md\"}",
+  "attributes": {
+    "finishReason": "tool_calls",
+    "estimatedPromptTokens": 561,
+    "estimatorId": "content-class-v2",
+    "estimateGapPromptTokens": 58,
+    "estimateOverReportedBp": 1153
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 15,
+  "eventId": "ev_00007",
+  "timestampMs": 1796826065505,
+  "startTimeUnixMs": 1796826065505,
+  "endTimeUnixMs": 1796826065505,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "act_0003",
+  "spanId": "act_0003",
+  "parentActionId": "inf_0002",
+  "parentSpanId": "inf_0002",
+  "kind": "jekToolRequested",
+  "name": "jekToolRequested",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "Tool requested (llm): workspaceRead",
+  "attributes": {
+    "toolCallId": "call_MHUYA4q3rUDSxCcMFWKsacoV",
+    "toolName": "workspaceRead",
+    "arguments": "{\"path\":\"source.md\"}",
+    "decisionSource": "llm"
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 16,
+  "eventId": "ev_00008",
+  "timestampMs": 1796826065505,
+  "startTimeUnixMs": 1796826065505,
+  "endTimeUnixMs": 1796826065505,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "act_0003",
+  "spanId": "act_0003",
+  "parentActionId": "inf_0002",
+  "parentSpanId": "inf_0002",
+  "kind": "jekToolStarted",
+  "name": "jekToolStarted",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "Executing tool (llm): workspaceRead",
+  "attributes": {
+    "toolCallId": "call_MHUYA4q3rUDSxCcMFWKsacoV",
+    "toolName": "workspaceRead",
+    "arguments": "{\"path\":\"source.md\"}",
+    "decisionSource": "llm",
+    "effectClass": "teReadOnly",
+    "invocationTrace": "trace_2FE4BA6542021EF655C542FE5FB90D04"
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 17,
+  "eventId": "ev_00009",
+  "timestampMs": 1796826065505,
+  "startTimeUnixMs": 1796826065505,
+  "endTimeUnixMs": 1796826065505,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "act_0003",
+  "spanId": "act_0003",
+  "parentActionId": "inf_0002",
+  "parentSpanId": "inf_0002",
+  "kind": "jekToolCompleted",
+  "name": "jekToolCompleted",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "Completed tool: workspaceRead",
+  "attributes": {
+    "toolCallId": "call_MHUYA4q3rUDSxCcMFWKsacoV",
+    "toolName": "workspaceRead",
+    "arguments": "{\"path\":\"source.md\"}",
+    "decisionSource": "llm",
+    "effectClass": "teReadOnly",
+    "rawResultBytes": 36,
+    "projectedResultBytes": 36
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 20,
+  "eventId": "ev_00010",
+  "timestampMs": 1796826065506,
+  "startTimeUnixMs": 1796826065506,
+  "endTimeUnixMs": 1796826065506,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "",
+  "spanId": "ev_00010",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekCheckpointSaved",
+  "name": "jekCheckpointSaved",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "man_0002",
+  "artifactId": "",
+  "message": "Checkpoint chk_0001 at step 1",
+  "attributes": {
+    "checkpointId": "chk_0001",
+    "step": 1,
+    "summaryVersion": 0
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 22,
+  "eventId": "ev_00011",
+  "timestampMs": 1796826065506,
+  "startTimeUnixMs": 1796826065506,
+  "endTimeUnixMs": 1796826065506,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "",
+  "spanId": "ev_00011",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekContextBuilt",
+  "name": "jekContextBuilt",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "man_0004",
+  "artifactId": "",
+  "message": "Context built (675/6144 tokens, 1 turns)",
+  "attributes": {
+    "step": 2,
+    "roleId": "documentalist",
+    "roleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+    "cognition": {
+      "primary": "direct",
+      "review": true,
+      "reason": "observation",
+      "selector": "host_classifier",
+      "extraInferences": 0
+    },
+    "selectedTurns": [
+      1
+    ],
+    "omittedTurns": [],
+    "summaryVersion": 0,
+    "artifactRefs": []
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 23,
+  "eventId": "ev_00012",
+  "timestampMs": 1796826065506,
+  "startTimeUnixMs": 1796826065506,
+  "endTimeUnixMs": 1796826065506,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "inf_0005",
+  "spanId": "inf_0005",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekInferenceStarted",
+  "name": "jekInferenceStarted",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "man_0004",
+  "artifactId": "",
+  "message": "ReAct inference step 2",
+  "attributes": {
+    "model": "gpt-6-luna",
+    "provider": "OpenAICompatible",
+    "providerSend": 2,
+    "messageContentBytes": 1358,
+    "estimatedPromptTokens": 675,
+    "schemaBytes": 1456
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 27,
+  "eventId": "ev_00013",
+  "timestampMs": 1796826065506,
+  "startTimeUnixMs": 1796826065506,
+  "endTimeUnixMs": 1796826065506,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "inf_0005",
+  "spanId": "inf_0005",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekProviderAttempt",
+  "name": "jekProviderAttempt",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "",
+  "attributes": {
+    "attemptId": "receipt_4A8FAD693929FAB1DB25CA0A856F0955",
+    "reservationId": "oai_43084C344B8256B9C9F3FAE925701858",
+    "retry": 0,
+    "phase": "apReserved",
+    "httpCode": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "inference"
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 28,
+  "eventId": "ev_00014",
+  "timestampMs": 1796826066388,
+  "startTimeUnixMs": 1796826066388,
+  "endTimeUnixMs": 1796826066388,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "inf_0005",
+  "spanId": "inf_0005",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekProviderAttempt",
+  "name": "jekProviderAttempt",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "",
+  "attributes": {
+    "attemptId": "receipt_4A8FAD693929FAB1DB25CA0A856F0955",
+    "reservationId": "oai_43084C344B8256B9C9F3FAE925701858",
+    "retry": 0,
+    "phase": "apResponse",
+    "httpCode": 200,
+    "provider": "OpenAICompatible",
+    "purpose": "inference"
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 29,
+  "eventId": "ev_00015",
+  "timestampMs": 1796826066388,
+  "startTimeUnixMs": 1796826065506,
+  "endTimeUnixMs": 1796826066388,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "inf_0005",
+  "spanId": "inf_0005",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekInferenceCompleted",
+  "name": "jekInferenceCompleted",
+  "durationMs": 882,
+  "usage": {
+    "promptTokens": 604,
+    "completionTokens": 23,
+    "totalTokens": 627,
+    "reportedCounters": [
+      "ucInput",
+      "ucOutput",
+      "ucTotal",
+      "ucCache",
+      "ucReasoning"
+    ],
+    "isReported": true
+  },
+  "manifestId": "man_0004",
+  "artifactId": "",
+  "message": "\nTool: cognitiveCompute Args: {\"method\":\"verification\",\"input\":{\"criteria\":[]}}",
+  "attributes": {
+    "finishReason": "tool_calls",
+    "estimatedPromptTokens": 675,
+    "estimatorId": "content-class-v2",
+    "estimateGapPromptTokens": 71,
+    "estimateOverReportedBp": 1175
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 31,
+  "eventId": "ev_00016",
+  "timestampMs": 1796826066388,
+  "startTimeUnixMs": 1796826066388,
+  "endTimeUnixMs": 1796826066388,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "act_0006",
+  "spanId": "act_0006",
+  "parentActionId": "inf_0005",
+  "parentSpanId": "inf_0005",
+  "kind": "jekToolRequested",
+  "name": "jekToolRequested",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "Tool requested (llm): cognitiveCompute",
+  "attributes": {
+    "toolCallId": "call_NVLXq7UZ1ReXgZpH9ZrYWC2m",
+    "toolName": "cognitiveCompute",
+    "arguments": "{\"method\":\"verification\",\"input\":{\"criteria\":[]}}",
+    "decisionSource": "llm"
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 32,
+  "eventId": "ev_00017",
+  "timestampMs": 1796826066388,
+  "startTimeUnixMs": 1796826066388,
+  "endTimeUnixMs": 1796826066388,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "act_0006",
+  "spanId": "act_0006",
+  "parentActionId": "inf_0005",
+  "parentSpanId": "inf_0005",
+  "kind": "jekToolStarted",
+  "name": "jekToolStarted",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "Executing tool (llm): cognitiveCompute",
+  "attributes": {
+    "toolCallId": "call_NVLXq7UZ1ReXgZpH9ZrYWC2m",
+    "toolName": "cognitiveCompute",
+    "arguments": "{\"method\":\"verification\",\"input\":{\"criteria\":[]}}",
+    "decisionSource": "llm",
+    "effectClass": "teReadOnly",
+    "invocationTrace": "trace_2FE4BA6542021EF655C542FE5FB90D04"
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 33,
+  "eventId": "ev_00018",
+  "timestampMs": 1796826066388,
+  "startTimeUnixMs": 1796826066388,
+  "endTimeUnixMs": 1796826066388,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "act_0006",
+  "spanId": "act_0006",
+  "parentActionId": "inf_0005",
+  "parentSpanId": "inf_0005",
+  "kind": "jekToolCompleted",
+  "name": "jekToolCompleted",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "Completed tool: cognitiveCompute",
+  "attributes": {
+    "toolCallId": "call_NVLXq7UZ1ReXgZpH9ZrYWC2m",
+    "toolName": "cognitiveCompute",
+    "arguments": "{\"method\":\"verification\",\"input\":{\"criteria\":[]}}",
+    "decisionSource": "llm",
+    "effectClass": "teReadOnly",
+    "rawResultBytes": 71,
+    "projectedResultBytes": 71
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 36,
+  "eventId": "ev_00019",
+  "timestampMs": 1796826066388,
+  "startTimeUnixMs": 1796826066388,
+  "endTimeUnixMs": 1796826066388,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "",
+  "spanId": "ev_00019",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekCheckpointSaved",
+  "name": "jekCheckpointSaved",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "man_0004",
+  "artifactId": "",
+  "message": "Checkpoint chk_0002 at step 2",
+  "attributes": {
+    "checkpointId": "chk_0002",
+    "step": 2,
+    "summaryVersion": 0
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 38,
+  "eventId": "ev_00020",
+  "timestampMs": 1796826066388,
+  "startTimeUnixMs": 1796826066388,
+  "endTimeUnixMs": 1796826066388,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "",
+  "spanId": "ev_00020",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekContextBuilt",
+  "name": "jekContextBuilt",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "man_0006",
+  "artifactId": "",
+  "message": "Context built (719/6144 tokens, 1 turns)",
+  "attributes": {
+    "step": 3,
+    "roleId": "documentalist",
+    "roleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+    "cognition": {
+      "primary": "direct",
+      "review": true,
+      "reason": "observation",
+      "selector": "host_classifier",
+      "extraInferences": 0
+    },
+    "selectedTurns": [
+      1
+    ],
+    "omittedTurns": [],
+    "summaryVersion": 0,
+    "artifactRefs": []
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 39,
+  "eventId": "ev_00021",
+  "timestampMs": 1796826066388,
+  "startTimeUnixMs": 1796826066388,
+  "endTimeUnixMs": 1796826066388,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "inf_0008",
+  "spanId": "inf_0008",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekInferenceStarted",
+  "name": "jekInferenceStarted",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "man_0006",
+  "artifactId": "",
+  "message": "ReAct inference step 3",
+  "attributes": {
+    "model": "gpt-6-luna",
+    "provider": "OpenAICompatible",
+    "providerSend": 3,
+    "messageContentBytes": 1429,
+    "estimatedPromptTokens": 719,
+    "schemaBytes": 1456
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 43,
+  "eventId": "ev_00022",
+  "timestampMs": 1796826066389,
+  "startTimeUnixMs": 1796826066389,
+  "endTimeUnixMs": 1796826066389,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "inf_0008",
+  "spanId": "inf_0008",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekProviderAttempt",
+  "name": "jekProviderAttempt",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "",
+  "attributes": {
+    "attemptId": "receipt_7BEBBC9DD3560FDE0A43E48941435D5A",
+    "reservationId": "oai_E229335B714860B189666E30A2EA98ED",
+    "retry": 0,
+    "phase": "apReserved",
+    "httpCode": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "inference"
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 44,
+  "eventId": "ev_00023",
+  "timestampMs": 1796826069742,
+  "startTimeUnixMs": 1796826069742,
+  "endTimeUnixMs": 1796826069742,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "inf_0008",
+  "spanId": "inf_0008",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekProviderAttempt",
+  "name": "jekProviderAttempt",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "",
+  "attributes": {
+    "attemptId": "receipt_7BEBBC9DD3560FDE0A43E48941435D5A",
+    "reservationId": "oai_E229335B714860B189666E30A2EA98ED",
+    "retry": 0,
+    "phase": "apResponse",
+    "httpCode": 200,
+    "provider": "OpenAICompatible",
+    "purpose": "inference"
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 45,
+  "eventId": "ev_00024",
+  "timestampMs": 1796826069742,
+  "startTimeUnixMs": 1796826066388,
+  "endTimeUnixMs": 1796826069742,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "inf_0008",
+  "spanId": "inf_0008",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekInferenceCompleted",
+  "name": "jekInferenceCompleted",
+  "durationMs": 3354,
+  "usage": {
+    "promptTokens": 652,
+    "completionTokens": 55,
+    "totalTokens": 707,
+    "reportedCounters": [
+      "ucInput",
+      "ucOutput",
+      "ucTotal",
+      "ucCache",
+      "ucReasoning"
+    ],
+    "isReported": true
+  },
+  "manifestId": "man_0006",
+  "artifactId": "",
+  "message": "\nTool: cognitiveCompute Args: {\"method\":\"verification\",\"input\":{\"criteria\":[{\"id\":\"read\",\"expected\":\"source.md read\",\"observed\":\"workspaceRead output\",\"evidence_ref\":\"source.md workspaceRead result\",\"available\":true}]}}",
+  "attributes": {
+    "finishReason": "tool_calls",
+    "estimatedPromptTokens": 719,
+    "estimatorId": "content-class-v2",
+    "estimateGapPromptTokens": 67,
+    "estimateOverReportedBp": 1027
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 47,
+  "eventId": "ev_00025",
+  "timestampMs": 1796826069742,
+  "startTimeUnixMs": 1796826069742,
+  "endTimeUnixMs": 1796826069742,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "act_0009",
+  "spanId": "act_0009",
+  "parentActionId": "inf_0008",
+  "parentSpanId": "inf_0008",
+  "kind": "jekToolRequested",
+  "name": "jekToolRequested",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "Tool requested (llm): cognitiveCompute",
+  "attributes": {
+    "toolCallId": "call_EFPq4C5Ezvr9nf4wAQN1m4KE",
+    "toolName": "cognitiveCompute",
+    "arguments": "{\"method\":\"verification\",\"input\":{\"criteria\":[{\"id\":\"read\",\"expected\":\"source.md read\",\"observed\":\"workspaceRead output\",\"evidence_ref\":\"source.md workspaceRead result\",\"available\":true}]}}",
+    "decisionSource": "llm"
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 48,
+  "eventId": "ev_00026",
+  "timestampMs": 1796826069742,
+  "startTimeUnixMs": 1796826069742,
+  "endTimeUnixMs": 1796826069742,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "act_0009",
+  "spanId": "act_0009",
+  "parentActionId": "inf_0008",
+  "parentSpanId": "inf_0008",
+  "kind": "jekToolStarted",
+  "name": "jekToolStarted",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "Executing tool (llm): cognitiveCompute",
+  "attributes": {
+    "toolCallId": "call_EFPq4C5Ezvr9nf4wAQN1m4KE",
+    "toolName": "cognitiveCompute",
+    "arguments": "{\"method\":\"verification\",\"input\":{\"criteria\":[{\"id\":\"read\",\"expected\":\"source.md read\",\"observed\":\"workspaceRead output\",\"evidence_ref\":\"source.md workspaceRead result\",\"available\":true}]}}",
+    "decisionSource": "llm",
+    "effectClass": "teReadOnly",
+    "invocationTrace": "trace_2FE4BA6542021EF655C542FE5FB90D04"
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 49,
+  "eventId": "ev_00027",
+  "timestampMs": 1796826069742,
+  "startTimeUnixMs": 1796826069742,
+  "endTimeUnixMs": 1796826069742,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "act_0009",
+  "spanId": "act_0009",
+  "parentActionId": "inf_0008",
+  "parentSpanId": "inf_0008",
+  "kind": "jekToolCompleted",
+  "name": "jekToolCompleted",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "Completed tool: cognitiveCompute",
+  "attributes": {
+    "toolCallId": "call_EFPq4C5Ezvr9nf4wAQN1m4KE",
+    "toolName": "cognitiveCompute",
+    "arguments": "{\"method\":\"verification\",\"input\":{\"criteria\":[{\"id\":\"read\",\"expected\":\"source.md read\",\"observed\":\"workspaceRead output\",\"evidence_ref\":\"source.md workspaceRead result\",\"available\":true}]}}",
+    "decisionSource": "llm",
+    "effectClass": "teReadOnly",
+    "rawResultBytes": 425,
+    "projectedResultBytes": 425
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 52,
+  "eventId": "ev_00028",
+  "timestampMs": 1796826069742,
+  "startTimeUnixMs": 1796826069742,
+  "endTimeUnixMs": 1796826069742,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "",
+  "spanId": "ev_00028",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekCheckpointSaved",
+  "name": "jekCheckpointSaved",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "man_0006",
+  "artifactId": "",
+  "message": "Checkpoint chk_0003 at step 3",
+  "attributes": {
+    "checkpointId": "chk_0003",
+    "step": 3,
+    "summaryVersion": 0
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 54,
+  "eventId": "ev_00029",
+  "timestampMs": 1796826069743,
+  "startTimeUnixMs": 1796826069743,
+  "endTimeUnixMs": 1796826069743,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "",
+  "spanId": "ev_00029",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekContextBuilt",
+  "name": "jekContextBuilt",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "man_0008",
+  "artifactId": "",
+  "message": "Context built (875/6144 tokens, 1 turns)",
+  "attributes": {
+    "step": 4,
+    "roleId": "documentalist",
+    "roleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+    "cognition": {
+      "primary": "direct",
+      "review": true,
+      "reason": "observation",
+      "selector": "host_classifier",
+      "extraInferences": 0
+    },
+    "selectedTurns": [
+      1
+    ],
+    "omittedTurns": [],
+    "summaryVersion": 0,
+    "artifactRefs": []
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 55,
+  "eventId": "ev_00030",
+  "timestampMs": 1796826069743,
+  "startTimeUnixMs": 1796826069743,
+  "endTimeUnixMs": 1796826069743,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "inf_0011",
+  "spanId": "inf_0011",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekInferenceStarted",
+  "name": "jekInferenceStarted",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "man_0008",
+  "artifactId": "",
+  "message": "ReAct inference step 4",
+  "attributes": {
+    "model": "gpt-6-luna",
+    "provider": "OpenAICompatible",
+    "providerSend": 4,
+    "messageContentBytes": 1854,
+    "estimatedPromptTokens": 875,
+    "schemaBytes": 1456
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 59,
+  "eventId": "ev_00031",
+  "timestampMs": 1796826069743,
+  "startTimeUnixMs": 1796826069743,
+  "endTimeUnixMs": 1796826069743,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "inf_0011",
+  "spanId": "inf_0011",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekProviderAttempt",
+  "name": "jekProviderAttempt",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "",
+  "attributes": {
+    "attemptId": "receipt_F2A97F135F2C95BFF560926E581BF5D7",
+    "reservationId": "oai_777B0389236F8250C91B65D2FA8863B1",
+    "retry": 0,
+    "phase": "apReserved",
+    "httpCode": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "inference"
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 60,
+  "eventId": "ev_00032",
+  "timestampMs": 1796826070595,
+  "startTimeUnixMs": 1796826070595,
+  "endTimeUnixMs": 1796826070595,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "inf_0011",
+  "spanId": "inf_0011",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekProviderAttempt",
+  "name": "jekProviderAttempt",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "",
+  "attributes": {
+    "attemptId": "receipt_F2A97F135F2C95BFF560926E581BF5D7",
+    "reservationId": "oai_777B0389236F8250C91B65D2FA8863B1",
+    "retry": 0,
+    "phase": "apResponse",
+    "httpCode": 200,
+    "provider": "OpenAICompatible",
+    "purpose": "inference"
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 61,
+  "eventId": "ev_00033",
+  "timestampMs": 1796826070595,
+  "startTimeUnixMs": 1796826069743,
+  "endTimeUnixMs": 1796826070595,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "inf_0011",
+  "spanId": "inf_0011",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekInferenceCompleted",
+  "name": "jekInferenceCompleted",
+  "durationMs": 852,
+  "usage": {
+    "promptTokens": 840,
+    "completionTokens": 13,
+    "totalTokens": 853,
+    "reportedCounters": [
+      "ucInput",
+      "ucOutput",
+      "ucTotal",
+      "ucCache",
+      "ucReasoning"
+    ],
+    "isReported": true
+  },
+  "manifestId": "man_0008",
+  "artifactId": "",
+  "message": "The archive key is amber-meteor-618.",
+  "attributes": {
+    "finishReason": "stop",
+    "estimatedPromptTokens": 875,
+    "estimatorId": "content-class-v2",
+    "estimateGapPromptTokens": 35,
+    "estimateOverReportedBp": 416
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 64,
+  "eventId": "ev_00034",
+  "timestampMs": 1796826070595,
+  "startTimeUnixMs": 1796826070595,
+  "endTimeUnixMs": 1796826070595,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "",
+  "spanId": "ev_00034",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekCheckpointSaved",
+  "name": "jekCheckpointSaved",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "man_0008",
+  "artifactId": "",
+  "message": "Checkpoint chk_0004 at step 4",
+  "attributes": {
+    "checkpointId": "chk_0004",
+    "step": 4,
+    "summaryVersion": 0
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 65,
+  "eventId": "ev_00035",
+  "timestampMs": 1796826070595,
+  "startTimeUnixMs": 1796826064360,
+  "endTimeUnixMs": 1796826070595,
+  "sessionId": "sess_1796826064360_1",
+  "runId": "run_0001",
+  "traceId": "run_0001",
+  "actionId": "",
+  "spanId": "ev_00035",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekRunCompleted",
+  "name": "jekRunCompleted",
+  "durationMs": 6235,
+  "usage": {
+    "promptTokens": 2599,
+    "completionTokens": 109,
+    "totalTokens": 2708,
+    "reportedCounters": [
+      "ucInput",
+      "ucOutput",
+      "ucTotal",
+      "ucCache",
+      "ucReasoning"
+    ],
+    "isReported": true
+  },
+  "manifestId": "man_0008",
+  "artifactId": "",
+  "message": "The archive key is amber-meteor-618.",
+  "attributes": {
+    "outcome": "completed",
+    "code": "",
+    "status": "completed",
+    "checkpointId": "chk_0004"
+  }
+}

@@ -1,0 +1,1416 @@
+{
+  "schemaVersion": 1,
+  "seqNo": 3,
+  "eventId": "ev_00001",
+  "timestampMs": 1796825813138,
+  "startTimeUnixMs": 1796825813138,
+  "endTimeUnixMs": 1796825813138,
+  "sessionId": "sess_1796825813138_1",
+  "runId": "delegation:qa-scoped",
+  "traceId": "delegation:qa-scoped",
+  "actionId": "",
+  "spanId": "ev_00001",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekPolicyDecision",
+  "name": "jekPolicyDecision",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "",
+  "attributes": {
+    "event": "bounded_delegation_v1",
+    "state": {
+      "id": "qa-scoped",
+      "parentSessionId": "sess_1796825813138_1",
+      "status": "rsSuspended",
+      "code": "delegation_pending_or_indeterminate",
+      "children": [
+        {
+          "id": "alpha",
+          "prompt": "Return only the ALPHA_CODE from your scoped evidence.",
+          "sessionId": "delegation_60398e4ef68d050b61794bc971b603c8",
+          "control": "dcIndeterminate",
+          "outcome": {
+            "status": "rsSuspended",
+            "text": "",
+            "code": "delegation_reserved",
+            "message": "Allocation reserved before child launch",
+            "runId": "",
+            "manifestId": "",
+            "checkpointId": "",
+            "usage": {
+              "promptTokens": 0,
+              "completionTokens": 0,
+              "totalTokens": 0,
+              "cacheTokens": 0,
+              "reasoningTokens": 0,
+              "isReported": false
+            }
+          },
+          "context": null,
+          "artifactIds": [],
+          "limits": [
+            "Explicit scoped context only; parent history is not inherited.",
+            "Whole inference/POST/tool allocations stay charged; token usage is reported separately."
+          ]
+        },
+        {
+          "id": "beta",
+          "prompt": "Return only the BETA_CODE from your scoped evidence.",
+          "sessionId": "delegation_904887214f0ddb2772c3c5921540653b",
+          "control": "dcIndeterminate",
+          "outcome": {
+            "status": "rsSuspended",
+            "text": "",
+            "code": "delegation_reserved",
+            "message": "Allocation reserved before child launch",
+            "runId": "",
+            "manifestId": "",
+            "checkpointId": "",
+            "usage": {
+              "promptTokens": 0,
+              "completionTokens": 0,
+              "totalTokens": 0,
+              "cacheTokens": 0,
+              "reasoningTokens": 0,
+              "isReported": false
+            }
+          },
+          "context": null,
+          "artifactIds": [],
+          "limits": [
+            "Explicit scoped context only; parent history is not inherited.",
+            "Whole inference/POST/tool allocations stay charged; token usage is reported separately."
+          ]
+        }
+      ],
+      "reservedInferences": 0,
+      "reservedPosts": 0,
+      "reservedToolCalls": 0
+    }
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 5,
+  "eventId": "ev_00002",
+  "timestampMs": 1796825813138,
+  "startTimeUnixMs": 1796825813138,
+  "endTimeUnixMs": 1796825813138,
+  "sessionId": "sess_1796825813138_1",
+  "runId": "delegation:qa-scoped",
+  "traceId": "delegation:qa-scoped",
+  "actionId": "",
+  "spanId": "ev_00002",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekPolicyDecision",
+  "name": "jekPolicyDecision",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "",
+  "attributes": {
+    "event": "bounded_delegation_v1",
+    "state": {
+      "id": "qa-scoped",
+      "parentSessionId": "sess_1796825813138_1",
+      "status": "rsSuspended",
+      "code": "delegation_pending_or_indeterminate",
+      "children": [
+        {
+          "id": "alpha",
+          "prompt": "Return only the ALPHA_CODE from your scoped evidence.",
+          "sessionId": "delegation_60398e4ef68d050b61794bc971b603c8",
+          "control": "dcIndeterminate",
+          "outcome": {
+            "status": "rsSuspended",
+            "text": "",
+            "code": "delegation_reserved",
+            "message": "Allocation reserved before child launch",
+            "runId": "",
+            "manifestId": "",
+            "checkpointId": "",
+            "usage": {
+              "promptTokens": 0,
+              "completionTokens": 0,
+              "totalTokens": 0,
+              "cacheTokens": 0,
+              "reasoningTokens": 0,
+              "isReported": false
+            }
+          },
+          "context": null,
+          "artifactIds": [],
+          "limits": [
+            "Explicit scoped context only; parent history is not inherited.",
+            "Whole inference/POST/tool allocations stay charged; token usage is reported separately."
+          ]
+        },
+        {
+          "id": "beta",
+          "prompt": "Return only the BETA_CODE from your scoped evidence.",
+          "sessionId": "delegation_904887214f0ddb2772c3c5921540653b",
+          "control": "dcIndeterminate",
+          "outcome": {
+            "status": "rsSuspended",
+            "text": "",
+            "code": "delegation_reserved",
+            "message": "Allocation reserved before child launch",
+            "runId": "",
+            "manifestId": "",
+            "checkpointId": "",
+            "usage": {
+              "promptTokens": 0,
+              "completionTokens": 0,
+              "totalTokens": 0,
+              "cacheTokens": 0,
+              "reasoningTokens": 0,
+              "isReported": false
+            }
+          },
+          "context": null,
+          "artifactIds": [],
+          "limits": [
+            "Explicit scoped context only; parent history is not inherited.",
+            "Whole inference/POST/tool allocations stay charged; token usage is reported separately."
+          ]
+        }
+      ],
+      "reservedInferences": 4,
+      "reservedPosts": 0,
+      "reservedToolCalls": 0
+    }
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 7,
+  "eventId": "ev_00003",
+  "timestampMs": 1796825813138,
+  "startTimeUnixMs": 1796825813138,
+  "endTimeUnixMs": 1796825813138,
+  "sessionId": "sess_1796825813138_1",
+  "runId": "delegation:qa-scoped",
+  "traceId": "delegation:qa-scoped",
+  "actionId": "",
+  "spanId": "ev_00003",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekPolicyDecision",
+  "name": "jekPolicyDecision",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "",
+  "attributes": {
+    "event": "bounded_delegation_v1",
+    "state": {
+      "id": "qa-scoped",
+      "parentSessionId": "sess_1796825813138_1",
+      "status": "rsSuspended",
+      "code": "delegation_pending_or_indeterminate",
+      "children": [
+        {
+          "id": "alpha",
+          "prompt": "Return only the ALPHA_CODE from your scoped evidence.",
+          "sessionId": "delegation_60398e4ef68d050b61794bc971b603c8",
+          "control": "dcIndeterminate",
+          "outcome": {
+            "status": "rsSuspended",
+            "text": "",
+            "code": "delegation_reserved",
+            "message": "Allocation reserved before child launch",
+            "runId": "",
+            "manifestId": "",
+            "checkpointId": "",
+            "usage": {
+              "promptTokens": 0,
+              "completionTokens": 0,
+              "totalTokens": 0,
+              "cacheTokens": 0,
+              "reasoningTokens": 0,
+              "isReported": false
+            }
+          },
+          "context": null,
+          "artifactIds": [],
+          "limits": [
+            "Explicit scoped context only; parent history is not inherited.",
+            "Whole inference/POST/tool allocations stay charged; token usage is reported separately."
+          ]
+        },
+        {
+          "id": "beta",
+          "prompt": "Return only the BETA_CODE from your scoped evidence.",
+          "sessionId": "delegation_904887214f0ddb2772c3c5921540653b",
+          "control": "dcIndeterminate",
+          "outcome": {
+            "status": "rsSuspended",
+            "text": "",
+            "code": "delegation_reserved",
+            "message": "Allocation reserved before child launch",
+            "runId": "",
+            "manifestId": "",
+            "checkpointId": "",
+            "usage": {
+              "promptTokens": 0,
+              "completionTokens": 0,
+              "totalTokens": 0,
+              "cacheTokens": 0,
+              "reasoningTokens": 0,
+              "isReported": false
+            }
+          },
+          "context": null,
+          "artifactIds": [],
+          "limits": [
+            "Explicit scoped context only; parent history is not inherited.",
+            "Whole inference/POST/tool allocations stay charged; token usage is reported separately."
+          ]
+        }
+      ],
+      "reservedInferences": 4,
+      "reservedPosts": 4,
+      "reservedToolCalls": 0
+    }
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 8,
+  "eventId": "ev_00004",
+  "timestampMs": 1796825813138,
+  "startTimeUnixMs": 1796825813138,
+  "endTimeUnixMs": 1796825813138,
+  "sessionId": "sess_1796825813138_1",
+  "runId": "delegation:qa-scoped",
+  "traceId": "delegation:qa-scoped",
+  "actionId": "",
+  "spanId": "ev_00004",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekPolicyDecision",
+  "name": "jekPolicyDecision",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "",
+  "attributes": {
+    "event": "bounded_delegation_v1",
+    "state": {
+      "id": "qa-scoped",
+      "parentSessionId": "sess_1796825813138_1",
+      "status": "rsSuspended",
+      "code": "delegation_pending_or_indeterminate",
+      "children": [
+        {
+          "id": "alpha",
+          "prompt": "Return only the ALPHA_CODE from your scoped evidence.",
+          "sessionId": "delegation_60398e4ef68d050b61794bc971b603c8",
+          "control": "dcIndeterminate",
+          "outcome": {
+            "status": "rsSuspended",
+            "text": "",
+            "code": "delegation_reserved",
+            "message": "Allocation reserved before child launch",
+            "runId": "",
+            "manifestId": "",
+            "checkpointId": "",
+            "usage": {
+              "promptTokens": 0,
+              "completionTokens": 0,
+              "totalTokens": 0,
+              "cacheTokens": 0,
+              "reasoningTokens": 0,
+              "isReported": false
+            }
+          },
+          "context": null,
+          "artifactIds": [],
+          "limits": [
+            "Explicit scoped context only; parent history is not inherited.",
+            "Whole inference/POST/tool allocations stay charged; token usage is reported separately."
+          ]
+        },
+        {
+          "id": "beta",
+          "prompt": "Return only the BETA_CODE from your scoped evidence.",
+          "sessionId": "delegation_904887214f0ddb2772c3c5921540653b",
+          "control": "dcIndeterminate",
+          "outcome": {
+            "status": "rsSuspended",
+            "text": "",
+            "code": "delegation_reserved",
+            "message": "Allocation reserved before child launch",
+            "runId": "",
+            "manifestId": "",
+            "checkpointId": "",
+            "usage": {
+              "promptTokens": 0,
+              "completionTokens": 0,
+              "totalTokens": 0,
+              "cacheTokens": 0,
+              "reasoningTokens": 0,
+              "isReported": false
+            }
+          },
+          "context": null,
+          "artifactIds": [],
+          "limits": [
+            "Explicit scoped context only; parent history is not inherited.",
+            "Whole inference/POST/tool allocations stay charged; token usage is reported separately."
+          ]
+        }
+      ],
+      "reservedInferences": 4,
+      "reservedPosts": 4,
+      "reservedToolCalls": 0
+    }
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 9,
+  "eventId": "ev_00005",
+  "timestampMs": 1796825813138,
+  "startTimeUnixMs": 1796825813138,
+  "endTimeUnixMs": 1796825813138,
+  "sessionId": "sess_1796825813138_1",
+  "runId": "delegation:qa-scoped",
+  "traceId": "delegation:qa-scoped",
+  "actionId": "",
+  "spanId": "ev_00005",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekPolicyDecision",
+  "name": "jekPolicyDecision",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "",
+  "attributes": {
+    "event": "bounded_delegation_v1",
+    "state": {
+      "id": "qa-scoped",
+      "parentSessionId": "sess_1796825813138_1",
+      "status": "rsSuspended",
+      "code": "delegation_pending_or_indeterminate",
+      "children": [
+        {
+          "id": "alpha",
+          "prompt": "Return only the ALPHA_CODE from your scoped evidence.",
+          "sessionId": "delegation_60398e4ef68d050b61794bc971b603c8",
+          "control": "dcRunning",
+          "outcome": {
+            "status": "rsSuspended",
+            "text": "",
+            "code": "delegation_reserved",
+            "message": "Allocation reserved before child launch",
+            "runId": "",
+            "manifestId": "",
+            "checkpointId": "",
+            "usage": {
+              "promptTokens": 0,
+              "completionTokens": 0,
+              "totalTokens": 0,
+              "cacheTokens": 0,
+              "reasoningTokens": 0,
+              "isReported": false
+            }
+          },
+          "context": null,
+          "artifactIds": [],
+          "limits": [
+            "Explicit scoped context only; parent history is not inherited.",
+            "Whole inference/POST/tool allocations stay charged; token usage is reported separately."
+          ]
+        },
+        {
+          "id": "beta",
+          "prompt": "Return only the BETA_CODE from your scoped evidence.",
+          "sessionId": "delegation_904887214f0ddb2772c3c5921540653b",
+          "control": "dcRunning",
+          "outcome": {
+            "status": "rsSuspended",
+            "text": "",
+            "code": "delegation_reserved",
+            "message": "Allocation reserved before child launch",
+            "runId": "",
+            "manifestId": "",
+            "checkpointId": "",
+            "usage": {
+              "promptTokens": 0,
+              "completionTokens": 0,
+              "totalTokens": 0,
+              "cacheTokens": 0,
+              "reasoningTokens": 0,
+              "isReported": false
+            }
+          },
+          "context": null,
+          "artifactIds": [],
+          "limits": [
+            "Explicit scoped context only; parent history is not inherited.",
+            "Whole inference/POST/tool allocations stay charged; token usage is reported separately."
+          ]
+        }
+      ],
+      "reservedInferences": 4,
+      "reservedPosts": 4,
+      "reservedToolCalls": 0
+    }
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 10,
+  "eventId": "ev_00006",
+  "timestampMs": 1796825814182,
+  "startTimeUnixMs": 1796825814182,
+  "endTimeUnixMs": 1796825814182,
+  "sessionId": "sess_1796825813138_1",
+  "runId": "delegation:qa-scoped",
+  "traceId": "delegation:qa-scoped",
+  "actionId": "",
+  "spanId": "ev_00006",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekPolicyDecision",
+  "name": "jekPolicyDecision",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "",
+  "attributes": {
+    "event": "bounded_delegation_v1",
+    "state": {
+      "id": "qa-scoped",
+      "parentSessionId": "sess_1796825813138_1",
+      "status": "rsSuspended",
+      "code": "delegation_pending_or_indeterminate",
+      "children": [
+        {
+          "id": "alpha",
+          "prompt": "Return only the ALPHA_CODE from your scoped evidence.",
+          "sessionId": "delegation_60398e4ef68d050b61794bc971b603c8",
+          "control": "dcRunning",
+          "outcome": {
+            "status": "rsCompleted",
+            "text": "KESTREL-19",
+            "code": "",
+            "message": "KESTREL-19",
+            "runId": "run_0001",
+            "manifestId": "man_0002",
+            "checkpointId": "chk_0001",
+            "usage": {
+              "promptTokens": 332,
+              "completionTokens": 5,
+              "totalTokens": 337,
+              "cacheTokens": 0,
+              "reasoningTokens": 0,
+              "isReported": true,
+              "reportedCounters": [
+                "ucInput",
+                "ucOutput",
+                "ucTotal",
+                "ucCache",
+                "ucReasoning"
+              ]
+            }
+          },
+          "context": {
+            "manifestId": "man_0002",
+            "sessionId": "delegation_60398e4ef68d050b61794bc971b603c8",
+            "runId": "run_0001",
+            "step": 1,
+            "model": "gpt-4.1-mini",
+            "stablePrefixBytes": 626,
+            "stablePrefixSha256": "368b232611c2ad6470398dd337c295b867d8ddc86d8106a3c2a054ae9722f6f0",
+            "toolSchemaSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "preparations": {},
+            "cognition": null,
+            "facetSearch": null,
+            "roleId": "",
+            "roleRevision": "",
+            "decisionId": "dec_man_0002",
+            "decisionPurpose": "answer_with_relevant_evidence",
+            "decisionMode": "verify",
+            "inferenceActionId": "",
+            "policyId": "",
+            "maxContextTokens": 2048,
+            "usableInputBudget": 1536,
+            "reservedOutputTokens": 512,
+            "fixedOverheadTokens": 198,
+            "indispensableTokens": 198,
+            "toolsSchemaTokens": 0,
+            "estimatedPromptTokens": 278,
+            "budgetFailureCode": "",
+            "selectedMessageIds": [
+              "msg_0001"
+            ],
+            "selectedTurnIds": [
+              1
+            ],
+            "omittedTurnIds": [],
+            "includedFragments": [
+              {
+                "contributorId": "",
+                "fragmentId": "source:alpha.md",
+                "sourceUri": "alpha.md",
+                "revision": "7298429f09874f8c675496fb3524ff50bf0fb29b7db330f70aa1f6edad6d94ac",
+                "scope": "alpha",
+                "startLine": 1,
+                "endLine": 1,
+                "totalLines": 1,
+                "artifactId": "ctx_source_alpha_md_7298429f0987_1fa2dc6bbeed40c3",
+                "selectionReason": "search:lexical_tokens+targeted_passage",
+                "estimatedTokens": 73,
+                "completeSource": true,
+                "completeLines": true,
+                "isContradiction": false
+              }
+            ],
+            "omittedFragments": [
+              {
+                "contributorId": "",
+                "fragmentId": "source:beta.md",
+                "sourceUri": "beta.md",
+                "revision": "3788a9be020ba45c59856e4771c71c85970bd3464f6718990e68ba25452c2aa8",
+                "scope": "beta",
+                "omissionReason": "forbidden_scope",
+                "estimatedTokens": 0
+              }
+            ],
+            "selectedToolNames": [],
+            "omittedToolNames": [],
+            "openContradictionIds": [],
+            "staleConclusionIds": [],
+            "summaryVersion": 0,
+            "summaryId": "",
+            "artifactRefs": [
+              "ctx_source_alpha_md_7298429f0987_1fa2dc6bbeed40c3"
+            ],
+            "ragSourceIds": [],
+            "skillNames": [],
+            "compactionTriggered": false,
+            "compactionFallbackUsed": false,
+            "reportedUsage": {
+              "promptTokens": 0,
+              "completionTokens": 0,
+              "totalTokens": 0
+            },
+            "timestampMs": 1796825813138
+          },
+          "artifactIds": [],
+          "limits": [
+            "Explicit scoped context only; parent history is not inherited.",
+            "Whole inference/POST/tool allocations stay charged; token usage is reported separately."
+          ]
+        },
+        {
+          "id": "beta",
+          "prompt": "Return only the BETA_CODE from your scoped evidence.",
+          "sessionId": "delegation_904887214f0ddb2772c3c5921540653b",
+          "control": "dcRunning",
+          "outcome": {
+            "status": "rsSuspended",
+            "text": "",
+            "code": "delegation_reserved",
+            "message": "Allocation reserved before child launch",
+            "runId": "",
+            "manifestId": "",
+            "checkpointId": "",
+            "usage": {
+              "promptTokens": 0,
+              "completionTokens": 0,
+              "totalTokens": 0,
+              "cacheTokens": 0,
+              "reasoningTokens": 0,
+              "isReported": false
+            }
+          },
+          "context": null,
+          "artifactIds": [],
+          "limits": [
+            "Explicit scoped context only; parent history is not inherited.",
+            "Whole inference/POST/tool allocations stay charged; token usage is reported separately."
+          ]
+        }
+      ],
+      "reservedInferences": 4,
+      "reservedPosts": 4,
+      "reservedToolCalls": 0
+    }
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 11,
+  "eventId": "ev_00007",
+  "timestampMs": 1796825814185,
+  "startTimeUnixMs": 1796825814185,
+  "endTimeUnixMs": 1796825814185,
+  "sessionId": "sess_1796825813138_1",
+  "runId": "delegation:qa-scoped",
+  "traceId": "delegation:qa-scoped",
+  "actionId": "",
+  "spanId": "ev_00007",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekPolicyDecision",
+  "name": "jekPolicyDecision",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "",
+  "attributes": {
+    "event": "bounded_delegation_v1",
+    "state": {
+      "id": "qa-scoped",
+      "parentSessionId": "sess_1796825813138_1",
+      "status": "rsSuspended",
+      "code": "delegation_pending_or_indeterminate",
+      "children": [
+        {
+          "id": "alpha",
+          "prompt": "Return only the ALPHA_CODE from your scoped evidence.",
+          "sessionId": "delegation_60398e4ef68d050b61794bc971b603c8",
+          "control": "dcStoppedConfirmed",
+          "outcome": {
+            "status": "rsCompleted",
+            "text": "KESTREL-19",
+            "code": "",
+            "message": "KESTREL-19",
+            "runId": "run_0001",
+            "manifestId": "man_0002",
+            "checkpointId": "chk_0001",
+            "usage": {
+              "promptTokens": 332,
+              "completionTokens": 5,
+              "totalTokens": 337,
+              "cacheTokens": 0,
+              "reasoningTokens": 0,
+              "isReported": true,
+              "reportedCounters": [
+                "ucInput",
+                "ucOutput",
+                "ucTotal",
+                "ucCache",
+                "ucReasoning"
+              ]
+            }
+          },
+          "context": {
+            "manifestId": "man_0002",
+            "sessionId": "delegation_60398e4ef68d050b61794bc971b603c8",
+            "runId": "run_0001",
+            "step": 1,
+            "model": "gpt-4.1-mini",
+            "stablePrefixBytes": 626,
+            "stablePrefixSha256": "368b232611c2ad6470398dd337c295b867d8ddc86d8106a3c2a054ae9722f6f0",
+            "toolSchemaSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "preparations": {},
+            "cognition": null,
+            "facetSearch": null,
+            "roleId": "",
+            "roleRevision": "",
+            "decisionId": "dec_man_0002",
+            "decisionPurpose": "answer_with_relevant_evidence",
+            "decisionMode": "verify",
+            "inferenceActionId": "",
+            "policyId": "",
+            "maxContextTokens": 2048,
+            "usableInputBudget": 1536,
+            "reservedOutputTokens": 512,
+            "fixedOverheadTokens": 198,
+            "indispensableTokens": 198,
+            "toolsSchemaTokens": 0,
+            "estimatedPromptTokens": 278,
+            "budgetFailureCode": "",
+            "selectedMessageIds": [
+              "msg_0001"
+            ],
+            "selectedTurnIds": [
+              1
+            ],
+            "omittedTurnIds": [],
+            "includedFragments": [
+              {
+                "contributorId": "",
+                "fragmentId": "source:alpha.md",
+                "sourceUri": "alpha.md",
+                "revision": "7298429f09874f8c675496fb3524ff50bf0fb29b7db330f70aa1f6edad6d94ac",
+                "scope": "alpha",
+                "startLine": 1,
+                "endLine": 1,
+                "totalLines": 1,
+                "artifactId": "ctx_source_alpha_md_7298429f0987_1fa2dc6bbeed40c3",
+                "selectionReason": "search:lexical_tokens+targeted_passage",
+                "estimatedTokens": 73,
+                "completeSource": true,
+                "completeLines": true,
+                "isContradiction": false
+              }
+            ],
+            "omittedFragments": [
+              {
+                "contributorId": "",
+                "fragmentId": "source:beta.md",
+                "sourceUri": "beta.md",
+                "revision": "3788a9be020ba45c59856e4771c71c85970bd3464f6718990e68ba25452c2aa8",
+                "scope": "beta",
+                "omissionReason": "forbidden_scope",
+                "estimatedTokens": 0
+              }
+            ],
+            "selectedToolNames": [],
+            "omittedToolNames": [],
+            "openContradictionIds": [],
+            "staleConclusionIds": [],
+            "summaryVersion": 0,
+            "summaryId": "",
+            "artifactRefs": [
+              "ctx_source_alpha_md_7298429f0987_1fa2dc6bbeed40c3"
+            ],
+            "ragSourceIds": [],
+            "skillNames": [],
+            "compactionTriggered": false,
+            "compactionFallbackUsed": false,
+            "reportedUsage": {
+              "promptTokens": 0,
+              "completionTokens": 0,
+              "totalTokens": 0
+            },
+            "timestampMs": 1796825813138
+          },
+          "artifactIds": [],
+          "limits": [
+            "Explicit scoped context only; parent history is not inherited.",
+            "Whole inference/POST/tool allocations stay charged; token usage is reported separately."
+          ]
+        },
+        {
+          "id": "beta",
+          "prompt": "Return only the BETA_CODE from your scoped evidence.",
+          "sessionId": "delegation_904887214f0ddb2772c3c5921540653b",
+          "control": "dcRunning",
+          "outcome": {
+            "status": "rsSuspended",
+            "text": "",
+            "code": "delegation_reserved",
+            "message": "Allocation reserved before child launch",
+            "runId": "",
+            "manifestId": "",
+            "checkpointId": "",
+            "usage": {
+              "promptTokens": 0,
+              "completionTokens": 0,
+              "totalTokens": 0,
+              "cacheTokens": 0,
+              "reasoningTokens": 0,
+              "isReported": false
+            }
+          },
+          "context": null,
+          "artifactIds": [],
+          "limits": [
+            "Explicit scoped context only; parent history is not inherited.",
+            "Whole inference/POST/tool allocations stay charged; token usage is reported separately."
+          ]
+        }
+      ],
+      "reservedInferences": 4,
+      "reservedPosts": 4,
+      "reservedToolCalls": 0
+    }
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 12,
+  "eventId": "ev_00008",
+  "timestampMs": 1796825814410,
+  "startTimeUnixMs": 1796825814410,
+  "endTimeUnixMs": 1796825814410,
+  "sessionId": "sess_1796825813138_1",
+  "runId": "delegation:qa-scoped",
+  "traceId": "delegation:qa-scoped",
+  "actionId": "",
+  "spanId": "ev_00008",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekPolicyDecision",
+  "name": "jekPolicyDecision",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "",
+  "attributes": {
+    "event": "bounded_delegation_v1",
+    "state": {
+      "id": "qa-scoped",
+      "parentSessionId": "sess_1796825813138_1",
+      "status": "rsSuspended",
+      "code": "delegation_pending_or_indeterminate",
+      "children": [
+        {
+          "id": "alpha",
+          "prompt": "Return only the ALPHA_CODE from your scoped evidence.",
+          "sessionId": "delegation_60398e4ef68d050b61794bc971b603c8",
+          "control": "dcStoppedConfirmed",
+          "outcome": {
+            "status": "rsCompleted",
+            "text": "KESTREL-19",
+            "code": "",
+            "message": "KESTREL-19",
+            "runId": "run_0001",
+            "manifestId": "man_0002",
+            "checkpointId": "chk_0001",
+            "usage": {
+              "promptTokens": 332,
+              "completionTokens": 5,
+              "totalTokens": 337,
+              "cacheTokens": 0,
+              "reasoningTokens": 0,
+              "isReported": true,
+              "reportedCounters": [
+                "ucInput",
+                "ucOutput",
+                "ucTotal",
+                "ucCache",
+                "ucReasoning"
+              ]
+            }
+          },
+          "context": {
+            "manifestId": "man_0002",
+            "sessionId": "delegation_60398e4ef68d050b61794bc971b603c8",
+            "runId": "run_0001",
+            "step": 1,
+            "model": "gpt-4.1-mini",
+            "stablePrefixBytes": 626,
+            "stablePrefixSha256": "368b232611c2ad6470398dd337c295b867d8ddc86d8106a3c2a054ae9722f6f0",
+            "toolSchemaSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "preparations": {},
+            "cognition": null,
+            "facetSearch": null,
+            "roleId": "",
+            "roleRevision": "",
+            "decisionId": "dec_man_0002",
+            "decisionPurpose": "answer_with_relevant_evidence",
+            "decisionMode": "verify",
+            "inferenceActionId": "",
+            "policyId": "",
+            "maxContextTokens": 2048,
+            "usableInputBudget": 1536,
+            "reservedOutputTokens": 512,
+            "fixedOverheadTokens": 198,
+            "indispensableTokens": 198,
+            "toolsSchemaTokens": 0,
+            "estimatedPromptTokens": 278,
+            "budgetFailureCode": "",
+            "selectedMessageIds": [
+              "msg_0001"
+            ],
+            "selectedTurnIds": [
+              1
+            ],
+            "omittedTurnIds": [],
+            "includedFragments": [
+              {
+                "contributorId": "",
+                "fragmentId": "source:alpha.md",
+                "sourceUri": "alpha.md",
+                "revision": "7298429f09874f8c675496fb3524ff50bf0fb29b7db330f70aa1f6edad6d94ac",
+                "scope": "alpha",
+                "startLine": 1,
+                "endLine": 1,
+                "totalLines": 1,
+                "artifactId": "ctx_source_alpha_md_7298429f0987_1fa2dc6bbeed40c3",
+                "selectionReason": "search:lexical_tokens+targeted_passage",
+                "estimatedTokens": 73,
+                "completeSource": true,
+                "completeLines": true,
+                "isContradiction": false
+              }
+            ],
+            "omittedFragments": [
+              {
+                "contributorId": "",
+                "fragmentId": "source:beta.md",
+                "sourceUri": "beta.md",
+                "revision": "3788a9be020ba45c59856e4771c71c85970bd3464f6718990e68ba25452c2aa8",
+                "scope": "beta",
+                "omissionReason": "forbidden_scope",
+                "estimatedTokens": 0
+              }
+            ],
+            "selectedToolNames": [],
+            "omittedToolNames": [],
+            "openContradictionIds": [],
+            "staleConclusionIds": [],
+            "summaryVersion": 0,
+            "summaryId": "",
+            "artifactRefs": [
+              "ctx_source_alpha_md_7298429f0987_1fa2dc6bbeed40c3"
+            ],
+            "ragSourceIds": [],
+            "skillNames": [],
+            "compactionTriggered": false,
+            "compactionFallbackUsed": false,
+            "reportedUsage": {
+              "promptTokens": 0,
+              "completionTokens": 0,
+              "totalTokens": 0
+            },
+            "timestampMs": 1796825813138
+          },
+          "artifactIds": [],
+          "limits": [
+            "Explicit scoped context only; parent history is not inherited.",
+            "Whole inference/POST/tool allocations stay charged; token usage is reported separately."
+          ]
+        },
+        {
+          "id": "beta",
+          "prompt": "Return only the BETA_CODE from your scoped evidence.",
+          "sessionId": "delegation_904887214f0ddb2772c3c5921540653b",
+          "control": "dcRunning",
+          "outcome": {
+            "status": "rsCompleted",
+            "text": "OTTER-83",
+            "code": "",
+            "message": "OTTER-83",
+            "runId": "run_0001",
+            "manifestId": "man_0004",
+            "checkpointId": "chk_0001",
+            "usage": {
+              "promptTokens": 333,
+              "completionTokens": 4,
+              "totalTokens": 337,
+              "cacheTokens": 0,
+              "reasoningTokens": 0,
+              "isReported": true,
+              "reportedCounters": [
+                "ucInput",
+                "ucOutput",
+                "ucTotal",
+                "ucCache",
+                "ucReasoning"
+              ]
+            }
+          },
+          "context": {
+            "manifestId": "man_0004",
+            "sessionId": "delegation_904887214f0ddb2772c3c5921540653b",
+            "runId": "run_0001",
+            "step": 1,
+            "model": "gpt-4.1-mini",
+            "stablePrefixBytes": 626,
+            "stablePrefixSha256": "368b232611c2ad6470398dd337c295b867d8ddc86d8106a3c2a054ae9722f6f0",
+            "toolSchemaSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "preparations": {},
+            "cognition": null,
+            "facetSearch": null,
+            "roleId": "",
+            "roleRevision": "",
+            "decisionId": "dec_man_0004",
+            "decisionPurpose": "answer_with_relevant_evidence",
+            "decisionMode": "verify",
+            "inferenceActionId": "",
+            "policyId": "",
+            "maxContextTokens": 2048,
+            "usableInputBudget": 1536,
+            "reservedOutputTokens": 512,
+            "fixedOverheadTokens": 198,
+            "indispensableTokens": 198,
+            "toolsSchemaTokens": 0,
+            "estimatedPromptTokens": 276,
+            "budgetFailureCode": "",
+            "selectedMessageIds": [
+              "msg_0001"
+            ],
+            "selectedTurnIds": [
+              1
+            ],
+            "omittedTurnIds": [],
+            "includedFragments": [
+              {
+                "contributorId": "",
+                "fragmentId": "source:beta.md",
+                "sourceUri": "beta.md",
+                "revision": "3788a9be020ba45c59856e4771c71c85970bd3464f6718990e68ba25452c2aa8",
+                "scope": "beta",
+                "startLine": 1,
+                "endLine": 1,
+                "totalLines": 1,
+                "artifactId": "ctx_source_beta_md_3788a9be020b_7df93f23d738f4d8",
+                "selectionReason": "search:lexical_tokens+targeted_passage",
+                "estimatedTokens": 71,
+                "completeSource": true,
+                "completeLines": true,
+                "isContradiction": false
+              }
+            ],
+            "omittedFragments": [
+              {
+                "contributorId": "",
+                "fragmentId": "source:alpha.md",
+                "sourceUri": "alpha.md",
+                "revision": "7298429f09874f8c675496fb3524ff50bf0fb29b7db330f70aa1f6edad6d94ac",
+                "scope": "alpha",
+                "omissionReason": "forbidden_scope",
+                "estimatedTokens": 0
+              }
+            ],
+            "selectedToolNames": [],
+            "omittedToolNames": [],
+            "openContradictionIds": [],
+            "staleConclusionIds": [],
+            "summaryVersion": 0,
+            "summaryId": "",
+            "artifactRefs": [
+              "ctx_source_beta_md_3788a9be020b_7df93f23d738f4d8"
+            ],
+            "ragSourceIds": [],
+            "skillNames": [],
+            "compactionTriggered": false,
+            "compactionFallbackUsed": false,
+            "reportedUsage": {
+              "promptTokens": 0,
+              "completionTokens": 0,
+              "totalTokens": 0
+            },
+            "timestampMs": 1796825813147
+          },
+          "artifactIds": [],
+          "limits": [
+            "Explicit scoped context only; parent history is not inherited.",
+            "Whole inference/POST/tool allocations stay charged; token usage is reported separately."
+          ]
+        }
+      ],
+      "reservedInferences": 4,
+      "reservedPosts": 4,
+      "reservedToolCalls": 0
+    }
+  }
+}
+{
+  "schemaVersion": 1,
+  "seqNo": 13,
+  "eventId": "ev_00009",
+  "timestampMs": 1796825814410,
+  "startTimeUnixMs": 1796825814410,
+  "endTimeUnixMs": 1796825814410,
+  "sessionId": "sess_1796825813138_1",
+  "runId": "delegation:qa-scoped",
+  "traceId": "delegation:qa-scoped",
+  "actionId": "",
+  "spanId": "ev_00009",
+  "parentActionId": "",
+  "parentSpanId": "",
+  "kind": "jekPolicyDecision",
+  "name": "jekPolicyDecision",
+  "durationMs": 0,
+  "usage": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0
+  },
+  "manifestId": "",
+  "artifactId": "",
+  "message": "",
+  "attributes": {
+    "event": "bounded_delegation_v1",
+    "state": {
+      "id": "qa-scoped",
+      "parentSessionId": "sess_1796825813138_1",
+      "status": "rsCompleted",
+      "code": "",
+      "children": [
+        {
+          "id": "alpha",
+          "prompt": "Return only the ALPHA_CODE from your scoped evidence.",
+          "sessionId": "delegation_60398e4ef68d050b61794bc971b603c8",
+          "control": "dcStoppedConfirmed",
+          "outcome": {
+            "status": "rsCompleted",
+            "text": "KESTREL-19",
+            "code": "",
+            "message": "KESTREL-19",
+            "runId": "run_0001",
+            "manifestId": "man_0002",
+            "checkpointId": "chk_0001",
+            "usage": {
+              "promptTokens": 332,
+              "completionTokens": 5,
+              "totalTokens": 337,
+              "cacheTokens": 0,
+              "reasoningTokens": 0,
+              "isReported": true,
+              "reportedCounters": [
+                "ucInput",
+                "ucOutput",
+                "ucTotal",
+                "ucCache",
+                "ucReasoning"
+              ]
+            }
+          },
+          "context": {
+            "manifestId": "man_0002",
+            "sessionId": "delegation_60398e4ef68d050b61794bc971b603c8",
+            "runId": "run_0001",
+            "step": 1,
+            "model": "gpt-4.1-mini",
+            "stablePrefixBytes": 626,
+            "stablePrefixSha256": "368b232611c2ad6470398dd337c295b867d8ddc86d8106a3c2a054ae9722f6f0",
+            "toolSchemaSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "preparations": {},
+            "cognition": null,
+            "facetSearch": null,
+            "roleId": "",
+            "roleRevision": "",
+            "decisionId": "dec_man_0002",
+            "decisionPurpose": "answer_with_relevant_evidence",
+            "decisionMode": "verify",
+            "inferenceActionId": "",
+            "policyId": "",
+            "maxContextTokens": 2048,
+            "usableInputBudget": 1536,
+            "reservedOutputTokens": 512,
+            "fixedOverheadTokens": 198,
+            "indispensableTokens": 198,
+            "toolsSchemaTokens": 0,
+            "estimatedPromptTokens": 278,
+            "budgetFailureCode": "",
+            "selectedMessageIds": [
+              "msg_0001"
+            ],
+            "selectedTurnIds": [
+              1
+            ],
+            "omittedTurnIds": [],
+            "includedFragments": [
+              {
+                "contributorId": "",
+                "fragmentId": "source:alpha.md",
+                "sourceUri": "alpha.md",
+                "revision": "7298429f09874f8c675496fb3524ff50bf0fb29b7db330f70aa1f6edad6d94ac",
+                "scope": "alpha",
+                "startLine": 1,
+                "endLine": 1,
+                "totalLines": 1,
+                "artifactId": "ctx_source_alpha_md_7298429f0987_1fa2dc6bbeed40c3",
+                "selectionReason": "search:lexical_tokens+targeted_passage",
+                "estimatedTokens": 73,
+                "completeSource": true,
+                "completeLines": true,
+                "isContradiction": false
+              }
+            ],
+            "omittedFragments": [
+              {
+                "contributorId": "",
+                "fragmentId": "source:beta.md",
+                "sourceUri": "beta.md",
+                "revision": "3788a9be020ba45c59856e4771c71c85970bd3464f6718990e68ba25452c2aa8",
+                "scope": "beta",
+                "omissionReason": "forbidden_scope",
+                "estimatedTokens": 0
+              }
+            ],
+            "selectedToolNames": [],
+            "omittedToolNames": [],
+            "openContradictionIds": [],
+            "staleConclusionIds": [],
+            "summaryVersion": 0,
+            "summaryId": "",
+            "artifactRefs": [
+              "ctx_source_alpha_md_7298429f0987_1fa2dc6bbeed40c3"
+            ],
+            "ragSourceIds": [],
+            "skillNames": [],
+            "compactionTriggered": false,
+            "compactionFallbackUsed": false,
+            "reportedUsage": {
+              "promptTokens": 0,
+              "completionTokens": 0,
+              "totalTokens": 0
+            },
+            "timestampMs": 1796825813138
+          },
+          "artifactIds": [],
+          "limits": [
+            "Explicit scoped context only; parent history is not inherited.",
+            "Whole inference/POST/tool allocations stay charged; token usage is reported separately."
+          ]
+        },
+        {
+          "id": "beta",
+          "prompt": "Return only the BETA_CODE from your scoped evidence.",
+          "sessionId": "delegation_904887214f0ddb2772c3c5921540653b",
+          "control": "dcStoppedConfirmed",
+          "outcome": {
+            "status": "rsCompleted",
+            "text": "OTTER-83",
+            "code": "",
+            "message": "OTTER-83",
+            "runId": "run_0001",
+            "manifestId": "man_0004",
+            "checkpointId": "chk_0001",
+            "usage": {
+              "promptTokens": 333,
+              "completionTokens": 4,
+              "totalTokens": 337,
+              "cacheTokens": 0,
+              "reasoningTokens": 0,
+              "isReported": true,
+              "reportedCounters": [
+                "ucInput",
+                "ucOutput",
+                "ucTotal",
+                "ucCache",
+                "ucReasoning"
+              ]
+            }
+          },
+          "context": {
+            "manifestId": "man_0004",
+            "sessionId": "delegation_904887214f0ddb2772c3c5921540653b",
+            "runId": "run_0001",
+            "step": 1,
+            "model": "gpt-4.1-mini",
+            "stablePrefixBytes": 626,
+            "stablePrefixSha256": "368b232611c2ad6470398dd337c295b867d8ddc86d8106a3c2a054ae9722f6f0",
+            "toolSchemaSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "preparations": {},
+            "cognition": null,
+            "facetSearch": null,
+            "roleId": "",
+            "roleRevision": "",
+            "decisionId": "dec_man_0004",
+            "decisionPurpose": "answer_with_relevant_evidence",
+            "decisionMode": "verify",
+            "inferenceActionId": "",
+            "policyId": "",
+            "maxContextTokens": 2048,
+            "usableInputBudget": 1536,
+            "reservedOutputTokens": 512,
+            "fixedOverheadTokens": 198,
+            "indispensableTokens": 198,
+            "toolsSchemaTokens": 0,
+            "estimatedPromptTokens": 276,
+            "budgetFailureCode": "",
+            "selectedMessageIds": [
+              "msg_0001"
+            ],
+            "selectedTurnIds": [
+              1
+            ],
+            "omittedTurnIds": [],
+            "includedFragments": [
+              {
+                "contributorId": "",
+                "fragmentId": "source:beta.md",
+                "sourceUri": "beta.md",
+                "revision": "3788a9be020ba45c59856e4771c71c85970bd3464f6718990e68ba25452c2aa8",
+                "scope": "beta",
+                "startLine": 1,
+                "endLine": 1,
+                "totalLines": 1,
+                "artifactId": "ctx_source_beta_md_3788a9be020b_7df93f23d738f4d8",
+                "selectionReason": "search:lexical_tokens+targeted_passage",
+                "estimatedTokens": 71,
+                "completeSource": true,
+                "completeLines": true,
+                "isContradiction": false
+              }
+            ],
+            "omittedFragments": [
+              {
+                "contributorId": "",
+                "fragmentId": "source:alpha.md",
+                "sourceUri": "alpha.md",
+                "revision": "7298429f09874f8c675496fb3524ff50bf0fb29b7db330f70aa1f6edad6d94ac",
+                "scope": "alpha",
+                "omissionReason": "forbidden_scope",
+                "estimatedTokens": 0
+              }
+            ],
+            "selectedToolNames": [],
+            "omittedToolNames": [],
+            "openContradictionIds": [],
+            "staleConclusionIds": [],
+            "summaryVersion": 0,
+            "summaryId": "",
+            "artifactRefs": [
+              "ctx_source_beta_md_3788a9be020b_7df93f23d738f4d8"
+            ],
+            "ragSourceIds": [],
+            "skillNames": [],
+            "compactionTriggered": false,
+            "compactionFallbackUsed": false,
+            "reportedUsage": {
+              "promptTokens": 0,
+              "completionTokens": 0,
+              "totalTokens": 0
+            },
+            "timestampMs": 1796825813147
+          },
+          "artifactIds": [],
+          "limits": [
+            "Explicit scoped context only; parent history is not inherited.",
+            "Whole inference/POST/tool allocations stay charged; token usage is reported separately."
+          ]
+        }
+      ],
+      "reservedInferences": 4,
+      "reservedPosts": 4,
+      "reservedToolCalls": 0
+    }
+  }
+}

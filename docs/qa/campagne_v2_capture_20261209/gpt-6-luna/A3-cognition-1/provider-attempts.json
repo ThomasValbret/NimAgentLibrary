@@ -1,0 +1,90 @@
+[
+  {
+    "sessionId": "sess_1796826053101_1",
+    "runId": "run_0001",
+    "actionId": "inf_0002",
+    "attemptId": "receipt_F7EFDDD6C367C687F6850290E4C0531C",
+    "source": "http_transport",
+    "reservationId": "oai_3A1D94B53F7A07EF05CD98F52B25AFBB",
+    "retry": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "inference",
+    "reserved": true,
+    "outcome": "http_response",
+    "httpCode": 200,
+    "usage": {
+      "ucInput": 925,
+      "ucOutput": 13,
+      "ucTotal": 938,
+      "ucCache": 0,
+      "ucReasoning": 0
+    },
+    "actionEvent": "jekInferenceCompleted"
+  },
+  {
+    "sessionId": "sess_1796826053101_1",
+    "runId": "run_0001",
+    "actionId": "inf_0005",
+    "attemptId": "receipt_51AAED2DFB632873B8E90C8E6EBBD9F3",
+    "source": "http_transport",
+    "reservationId": "oai_4C5228C48DC255896B7E37AAD46E319F",
+    "retry": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "inference",
+    "reserved": true,
+    "outcome": "http_response",
+    "httpCode": 200,
+    "usage": {
+      "ucInput": 950,
+      "ucOutput": 30,
+      "ucTotal": 980,
+      "ucCache": 0,
+      "ucReasoning": 0
+    },
+    "actionEvent": "jekInferenceCompleted"
+  },
+  {
+    "sessionId": "sess_1796826053101_1",
+    "runId": "run_0001",
+    "actionId": "inf_0008",
+    "attemptId": "receipt_3B32C778E13CCD09F74865F5453AED72",
+    "source": "http_transport",
+    "reservationId": "oai_594386DAF17303ECF454D6392D8BD143",
+    "retry": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "inference",
+    "reserved": true,
+    "outcome": "http_response",
+    "httpCode": 200,
+    "usage": {
+      "ucInput": 999,
+      "ucOutput": 23,
+      "ucTotal": 1022,
+      "ucCache": 0,
+      "ucReasoning": 0
+    },
+    "actionEvent": "jekInferenceCompleted"
+  },
+  {
+    "sessionId": "sess_1796826053101_1",
+    "runId": "run_0001",
+    "actionId": "inf_0011",
+    "attemptId": "receipt_5467777C708AB26B52065D844BAC8DA1",
+    "source": "http_transport",
+    "reservationId": "oai_039E56C1CAB63C18950D9FA0BED5E38D",
+    "retry": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "inference",
+    "reserved": true,
+    "outcome": "http_response",
+    "httpCode": 200,
+    "usage": {
+      "ucInput": 1037,
+      "ucOutput": 27,
+      "ucTotal": 1064,
+      "ucCache": 0,
+      "ucReasoning": 0
+    },
+    "actionEvent": "jekInferenceCompleted"
+  }
+]

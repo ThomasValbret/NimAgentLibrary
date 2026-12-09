@@ -55,6 +55,22 @@ Document de travail maintenu sur la branche QA. Le SDK testé et le banc sont de
   aucune clef, aucun Bearer) :
   [campagne_v2_tri_modele_20261209](../campagne_v2_tri_modele_20261209.md)
   · [evidence](../campagne_v2_tri_modele_20261209/).
+
+- **Rejeu v2 avec capture du 2026-12-09** (banc b1632b1, SDK main ae914bb,
+  279 runs, capture officielle active) : verdicts stables (4.1 90 %, mini
+  72 %, luna 74 %, aucune inversion, 4.1 A2 9/9 sans abstention). 279
+  journaux d'événements complets + 279 reçus de tentatives fournisseur
+  (sans corps par design). **Rejeu des traces à coût nul** par le nouveau
+  `validate_traces` (validateur SDK `mission_trace`) : 277/279 trdValid.
+  Deux constats scrubber capturés sur contenu réel (PR séparée requise) :
+  masquage `sk-*` sans frontière de mot (« task-decision » →
+  « task-<redacted> »), et span avalant le `\` d'un `\"` échappé → un
+  journal JSON corrompu (luna S2-reviewOnly-1, événement 23) ; le
+  validateur flagge par ailleurs son propre marqueur (trdUnsafe faux
+  positif). Les deux fichiers affectés sont conservés comme reproduction.
+  Expurgation vérifiée (aucune clef, aucun sk- réel, aucun Bearer sur 13 Mo).
+  [campagne_v2_capture_20261209](../campagne_v2_capture_20261209.md)
+  · [evidence](../campagne_v2_capture_20261209/).
 - C1 : après fusion de #168, comparaison A (sans cognition) / B (cognition consultative).
 - C2 : après consolidation de la sélection, des méthodes exécutables et de la métacognition ; A / B / C à budget identique si les versions intermédiaires sont disponibles. Ne pas modifier le protocole en cours de campagne.
 
