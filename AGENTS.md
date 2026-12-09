@@ -48,7 +48,11 @@
   être déclarée sans arguments quand des valeurs normales existent ; seuls
   les écarts sont configurés. Résoudre les ressources depuis l'agent et sa
   configuration hôte, sans registre global ni provider caché. Les remplacements
-  séparés sont indépendants de l'ordre et les conflits sont refusés.
+  séparés sont indépendants de l'ordre et les conflits sont refusés. Un seul
+  catalogue de providers déclarés par agent : le constructeur générique
+  choisit automatiquement l'unique provider ; avec plusieurs, nommer le
+  principal. Les modules héritent du principal, sauf référence nommée au
+  même catalogue. Aucun constructeur de provider spécialisé par module.
   Réutiliser les mécanismes existants,
   conserver l'assemblage fin et les choix de l'hôte (providers, droits,
   confirmation, budgets, stockage, etc.). Ne pas activer implicitement une

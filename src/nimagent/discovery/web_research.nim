@@ -2,7 +2,7 @@
 ## All I/O goes through existing tool dispatch and existing snapshot store.
 import std/[json, strutils, uri, options, monotimes, times, tables, os]
 from std/unicode import validateUtf8
-import ../core/[runtime, execution, security]
+import ../core/[config, runtime, execution, security]
 import ../memory/session
 import ../storage/backend
 import ../runtime/[journal, errors]
@@ -32,32 +32,11 @@ type
     agentBusy: bool
     followAgentProvider: bool
     defaultPolicy: ResearchCognition
-  ResearchProviderBinding = ref object of ControlBinding
-    provider: LLMProvider
 
 const
   ResearchFact = "_nimagent.research.web.v1"
   DefaultResearchSearchEndpoint* = "http://127.0.0.1:8080/search"
   ResearchSearchEndpointEnv* = "NIMAGENT_SEARCH_ENDPOINT"
-
-proc configuredResearchProvider(a: Agent): LLMProvider =
-  ## Read the complete host configuration, not installation order.
-  if a.config.control.isSome:
-    for module in a.config.control.get.modules:
-      if module.binding of ResearchProviderBinding:
-        if result != nil:
-          raise newException(ValueError,"Duplicate research provider configuration")
-        result = ResearchProviderBinding(module.binding).provider
-
-method install(binding: ResearchProviderBinding, agent: Agent): seq[ControlDeclaration] =
-  discard configuredResearchProvider(agent)
-  @[]
-
-proc deepResearchProvider*(provider: LLMProvider): ControlModule =
-  ## An inert, agent-local provider override, not a global setter or tool grant.
-  if provider == nil or provider.modelSelectionId().len == 0:
-    raise newException(ValueError,"Configured research provider requires stable model identity")
-  ControlModule(binding: ResearchProviderBinding(provider:provider))
 
 proc defaultSearchBackend(): WebSearchBackend =
   ## The standard route is a local SearXNG service, not an implicit public
@@ -70,7 +49,7 @@ proc defaultSearchBackend(): WebSearchBackend =
 
 proc resolveDeepPolicy(templatePolicy: ResearchCognition, provider: LLMProvider): ResearchCognition =
   if provider == nil:
-    raise newException(ValueError,"Deep research needs the agent provider or deepResearchProvider")
+    raise newException(ValueError,"Deep research needs an active agent provider or a declared providerName")
   let known = provider.knownContextTokens()
   let window = if templatePolicy.contextTokens == 0:
       (if known > 0: min(8192,known) else: 8192)
@@ -783,7 +762,7 @@ proc installAgentResearch(m:ResearchModuleState,a:Agent) =
 proc researchModuleImpl(search:WebSearchBackend, acquisition:WebAcquireBackend,
     scope:string, limits:ResearchLimits, refiner:ResearchRefiner,
     channels:set[ControlMode], cognition:ResearchCognition, agentCallable:bool,
-    standardDeep=false):ControlModule =
+    standardDeep=false, providerName=""):ControlModule =
   ## Explicit opt-in; fresh store over the existing agent backend per assembly.
   ## With search alone only /research is declared. No interface dependency.
   limits.validate()
@@ -803,14 +782,11 @@ proc researchModuleImpl(search:WebSearchBackend, acquisition:WebAcquireBackend,
           httpWebAcquireBackend(maxBytes=limits.maxSourceBytes)
         else: acquisition
       if standardDeep:
-        let configured=configuredResearchProvider(a)
-        if cognition.provider!=nil and configured!=nil:
-          raise newException(ValueError,"Choose either direct research provider or deepResearchProvider, not both")
         let selected=if cognition.provider!=nil: cognition.provider
-                     elif configured!=nil: configured
+                     elif providerName.len>0: namedProvider(a.config,providerName)
                      else: a.provider
         m.defaultPolicy=cognition
-        m.followAgentProvider=cognition.provider==nil and configured==nil
+        m.followAgentProvider=cognition.provider==nil and providerName.len==0
         m.cognition=resolveDeepPolicy(cognition,selected)
       if a.tools.hasTool("webSearch") or (actualAcquire!=nil and a.tools.hasTool("webAcquire")) or
           (agentCallable and a.tools.hasTool(AgentResearchTool)):
@@ -865,10 +841,12 @@ proc deepResearchModule*(search: WebSearchBackend = nil, acquisition: WebAcquire
     provider: LLMProvider = nil, scope = "web-research", limits = defaultResearchLimits(),
     channels = operatorChannels, agentCallable = true,
     maxDecisions = 8, contextTokens = 0, outputTokens = 0,
-    tokenBudget = 65536, passageReads = 12): ControlModule =
+    tokenBudget = 65536, passageReads = 12, providerName = ""): ControlModule =
   ## Standard composition. All omitted resources use the local/default policy.
-  ## No network or provider call at construction. Explicit provider or separate
-  ## deepResearchProvider overrides the enclosing agent's active provider.
+  ## No network or provider call at construction. A named provider uses the
+  ## same host catalog as the agent; the direct adapter overload remains available.
+  if provider != nil and providerName.len > 0:
+    raise newException(ValueError,"Choose provider or providerName, not both")
   if maxDecisions notin 2..32 or
       (contextTokens != 0 and contextTokens notin 2048..131072) or
       (outputTokens != 0 and outputTokens notin 256..8192) or
@@ -880,4 +858,4 @@ proc deepResearchModule*(search: WebSearchBackend = nil, acquisition: WebAcquire
     passageReads:passageReads)
   if provider!=nil: discard resolveDeepPolicy(policy,provider)
   researchModuleImpl(search,acquisition,scope,limits,nil,channels,policy,agentCallable,
-    standardDeep=true)
+    standardDeep=true,providerName=providerName)

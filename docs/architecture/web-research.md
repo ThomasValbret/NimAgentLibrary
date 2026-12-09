@@ -248,10 +248,15 @@ internet search. Live qualification remains a separate campaign.
 ### Standard composition
 
 ```nim
-let cfg = buildConfig(modules = [deepResearchModule()])
-# Optional separate provider override (either order).
-let custom = buildConfig(modules = [
-  deepResearchProvider(otherProvider), deepResearchModule()])
+let cfg = buildConfig(providers = [("main", LLMProvider(mainProvider))],
+  modules = [deepResearchModule()])
+let agent = newAgent(config = cfg)
+
+let custom = buildConfig(providers = [
+    ("main", LLMProvider(mainProvider)),
+    ("research", LLMProvider(otherProvider))],
+  providerName = "main",
+  modules = [deepResearchModule(providerName = "research")])
 ```
 
 Defaults: active agent provider at each new investigation (or resume, which
@@ -262,11 +267,11 @@ install or launch it. NIMAGENT_SEARCH_ENDPOINT overrides the fixed endpoint
 at assembly; only literal HTTP IPv4 loopback receives the local private
 network exception. A different backend can be supplied explicitly. No
 fallback to an arbitrary public service, no global provider state, no probe
-or inference at construction. Explicit provider override and a separate
-deepResearchProvider declaration conflict; duplicate declarations are refused.
-An offline agent must supply an explicit research provider. Default context
-window is 8192 tokens, reduced to known provider capacity if necessary; output
-is at most 1536 and half the window. Explicit nonzero overrides retain the
-existing validation. Model-callable is true by default, operator-only is
-`agentCallable = false`. Generic cognition remains independent. The granular
-researchModule assembly is unchanged.
+or inference at construction. A named override resolves the existing host
+provider catalog; unknown names and simultaneous direct/named overrides are
+refused. An offline main agent must supply an explicit research provider
+or a named research override. Default context window is 8192 tokens,
+reduced to known provider capacity if necessary; output is at most 1536
+and half the window. Explicit nonzero overrides retain existing validation.
+Model-callable is true by default, operator-only is `agentCallable = false`.
+Generic cognition remains independent. The granular researchModule is unchanged.

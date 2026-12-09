@@ -569,7 +569,6 @@ suite "Named deep research composition":
     let m=deepResearchModule(search,acquire,p,agentCallable=false)
     let a=newAgent("host-only-composed",offline=true,config=config(m))
     check not a.tools.hasTool(AgentResearchTool)
-    expect ValueError: discard deepResearchProvider(nil)
     expect ValueError: discard newAgent("no-provider",offline=true,config=config(deepResearchModule(search,acquire)))
     expect ValueError: discard deepResearchModule(search,acquire,p,maxDecisions=1)
     check p.calls==0
@@ -577,14 +576,17 @@ suite "Named deep research composition":
 
   test "zero argument composition uses the active provider and standard tools":
     let p=ResearchFixtureModel(options:defaultGenerationOptions())
-    let a=newAgent("default-deep",provider=p,config=config(deepResearchModule()))
+    let a=newAgent("default-deep",config=buildConfig(workspaceTools=false,
+      providers=[("main",LLMProvider(p))],modules=[deepResearchModule()]))
+    check a.provider==p
     check a.tools.hasTool(AgentResearchTool)
     check a.tools.hasTool("webSearch") and a.tools.hasTool("webAcquire")
     check a.tools.getTool("webAcquire").mandatoryConfirmation
     check moduleCatalog(deepResearchModule()).len==5
     check p.calls==0
 
-  test "separate provider override is order independent and used for actual research":
+
+  test "named provider selection is shared by agent and research without another constructor":
     let search=fixtureWebSearchBackend(@[
       (query:queryGeneral,candidates: @[candidate(overviewUrl)]),
       (query:queryLocal,candidates: @[candidate(localUrl)]),
@@ -595,19 +597,33 @@ suite "Named deep research composition":
     for reverseOrder in [false,true]:
       let p=ResearchFixtureModel(options:defaultGenerationOptions())
       let main=ResearchCallerModel(options:defaultGenerationOptions())
-      let m=deepResearchModule(search=search,acquisition=acquire)
-      let override=deepResearchProvider(p)
-      var cfg=config(m)
-      cfg.control.get().modules=if reverseOrder: @[m,override] else: @[override,m]
-      let a=newAgent("separate-provider",provider=main,config=cfg,confirmationHandler=allowResearch)
+      let m=deepResearchModule(search=search,acquisition=acquire,providerName="research")
+      let declared:seq[NamedProvider]=if reverseOrder:
+          @[("research",LLMProvider(p)),("main",LLMProvider(main))]
+        else: @[("main",LLMProvider(main)),("research",LLMProvider(p))]
+      let cfg=buildConfig(interactive=true,workspaceTools=false,
+        providers=declared,providerName="main",modules=[m])
+      let a=newAgent("named-provider",config=cfg,confirmationHandler=allowResearch)
+      check a.provider==main
       let d=parseJson(waitFor a.invokeControl("research-deep","Compare retention",cmInteractive))
       check d["outcome"].getStr()=="model_assessed_complete"
       check main.calls==0 and p.calls==4
     let p=ResearchFixtureModel(options:defaultGenerationOptions())
-    var bad=config(deepResearchModule(search=search,acquisition=acquire))
-    bad.control.get().modules.add(deepResearchProvider(p))
-    bad.control.get().modules.add(deepResearchProvider(p))
-    expect ValueError: discard newAgent("duplicate-research-provider",offline=true,config=bad)
-    var conflict=config(deepResearchModule(search,acquire,p))
-    conflict.control.get().modules.add(deepResearchProvider(p))
-    expect ValueError: discard newAgent("ambiguous-research-provider",offline=true,config=conflict)
+    let main=ResearchCallerModel(options:defaultGenerationOptions())
+    let providers:seq[NamedProvider]= @[("main",LLMProvider(main)),("research",LLMProvider(p))]
+    let ambiguous=buildConfig(workspaceTools=false,providers=providers)
+    expect ValueError: discard newAgent("ambiguous",config=ambiguous)
+    expect ValueError: discard buildAgent("ambiguous",AgentOptions(config:ambiguous))
+    var bad=buildConfig(workspaceTools=false,providers=providers,providerName="absent")
+    expect ValueError: discard newAgent("unknown-main",config=bad)
+    bad=buildConfig(workspaceTools=false,providers=providers,providerName="main",
+      modules=[deepResearchModule(search=search,acquisition=acquire,providerName="absent")])
+    expect ValueError: discard newAgent("unknown-research",config=bad)
+    bad=buildConfig(workspaceTools=false,providers=[("same",LLMProvider(main)),("same",LLMProvider(p))])
+    expect ValueError: discard newAgent("duplicate-alias",config=bad)
+    expect ValueError: discard deepResearchModule(search,acquire,p,providerName="research")
+    let single=buildConfig(workspaceTools=false,providers=[("main",LLMProvider(main))])
+    check buildAgent("single",AgentOptions(config:single)).provider==main
+    check newAgent("single",config=single).provider==main
+    check newAgent("offline",offline=true,config=single).provider==nil
+    check p.calls==0 and main.calls==0

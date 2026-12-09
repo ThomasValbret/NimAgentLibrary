@@ -96,16 +96,28 @@ ni appel au modèle. Le rôle seul ne l'active pas. Recherche web, OCR et
 autres capacités restent à assembler explicitement. Voir
 [contexte et mémoire](context-memory.md#optional-generic-cognition-g01g02).
 
-### Compositions de capacités nommées
+### Compositions de capacités et providers nommés
 
-Le parcours standard de recherche approfondie est `deepResearchModule()`,
-dans `buildConfig(modules = [...])` ou `roleConfig(..., modules = [...])`.
-Le fournisseur actif de l'agent, le lecteur HTTP public borné et un service
-SearXNG local sont les valeurs par défaut. Ne déclarer que les écarts :
-`modules = [deepResearchProvider(otherProvider), deepResearchModule()]`.
-L'ordre est indifférent. Le service local doit être réellement disponible ;
-l'hôte peut définir NIMAGENT_SEARCH_ENDPOINT ou fournir son backend.
-L'assemblage fin reste disponible. Voir [recherche web](../architecture/web-research.md).
+Déclarer les adaptateurs existants une seule fois dans
+`buildConfig(providers = ...)`. Un seul fournisseur nommé devient
+automatiquement le fournisseur de l'agent. Avec plusieurs, choisir
+`providerName` dans la configuration ou passer un adaptateur déclaré.
+Les noms sont des alias de la liste de sélections hôte existante ;
+ils ne donnent aucun droit supplémentaire de changement de fournisseur.
+
+```nim
+let cfg = buildConfig(providers = [("main", LLMProvider(mainProvider))],
+  modules = [deepResearchModule()])
+let agent = newAgent(config = cfg)
+```
+
+Avec deux adaptateurs, choisir `providerName = "main"` dans buildConfig
+et `deepResearchModule(providerName = "research")` si la recherche doit
+utiliser l'autre. Sans surcharge, elle hérite du fournisseur actif.
+Même configuration pour buildAgent et roleConfig(profile, config).
+Le service de recherche local doit réellement fonctionner ; l'hôte peut
+définir NIMAGENT_SEARCH_ENDPOINT ou fournir son backend.
+Voir [recherche web](../architecture/web-research.md).
 
 ### Arguments
 

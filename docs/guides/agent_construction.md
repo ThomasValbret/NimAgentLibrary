@@ -92,16 +92,27 @@ The role alone does not enable it. Research backends, OCR and other
 capabilities must still be assembled explicitly. See
 [context and memory](context-memory.md#optional-generic-cognition-g01g02).
 
-### Named capability compositions
+### Named capability compositions and providers
 
-Use `deepResearchModule()` for standard deep research in
-`buildConfig(modules = [...])` or `roleConfig(..., modules = [...])`.
-By default it uses the enclosing agent's active provider, bounded public HTTP
-acquisition and a local SearXNG search endpoint. Configure only deviations,
-e.g. `modules = [deepResearchProvider(otherProvider), deepResearchModule()]`.
-Order does not matter. The local search service must actually be running;
-the host may set NIMAGENT_SEARCH_ENDPOINT or supply a backend. Granular
-assembly remains available. See [web research](../architecture/web-research.md).
+Declare existing provider adapters once in `buildConfig(providers = ...)`.
+The sole named provider becomes the agent provider automatically; multiple
+providers require `providerName` in the configuration or an explicit declared
+adapter. Names alias the existing host selection list and do not enable
+provider switching permissions.
+
+```nim
+let cfg = buildConfig(providers = [("main", LLMProvider(mainProvider))],
+  modules = [deepResearchModule()])
+let agent = newAgent(config = cfg)
+```
+
+With a second declared adapter, set `providerName = "main"` in buildConfig
+and `deepResearchModule(providerName = "research")` if research should use
+that named adapter. Without the module override it uses the active provider.
+The same configuration works with buildAgent and roleConfig(profile, config).
+No global provider registry. The local search service must actually be
+running; set NIMAGENT_SEARCH_ENDPOINT or supply a backend if needed.
+See [web research](../architecture/web-research.md).
 
 ### Arguments
 
