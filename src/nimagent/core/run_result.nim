@@ -16,6 +16,7 @@ const
   RunCodeSessionHookFailed* = "session_hook_failed"
   RunCodeInferenceBlocked* = "inference_blocked"
   RunCodeMaxSteps* = "max_steps_reached"
+  RunCodeFinalizationToolCall* = "finalization_tool_call_refused"
   RunCodeReadStagnation* = "repeated_read_observations"
   RunCodeIndispensableBudget* = "indispensable_context_exceeds_budget"
   RunCodeProviderSendExhausted* = "provider_send_registry_exhausted"

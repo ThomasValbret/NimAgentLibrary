@@ -126,6 +126,7 @@ type
     actionId*, output*, diagnosticCode*: string
     state*: ActionState
     error*: ErrorKind
+    followupFailed*: bool ## A settled native action can still have a failed follow-up.
   TurnAdvice* = object
     suspension*, reminder*, resumeCondition*: string
   BehaviorBinding* = ref object

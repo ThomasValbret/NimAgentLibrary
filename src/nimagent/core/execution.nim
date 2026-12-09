@@ -10,6 +10,7 @@ import ../adaptation/correction
 import ../cognition/metacognition
 import ./features
 import ../utils/digest
+import ../utils/provider_send_registry
 import ../utils/async_compat
 import ../utils/json_compat
 import ../messages
@@ -247,6 +248,28 @@ proc metaObservation(agent: Agent, observations: seq[TurnObservation]): MetaObse
   if signature.len > 0:
     return MetaObservation(trigger:mtRepeatedRead,signature:signature)
 
+
+proc finalizationRemaining(reg: ProviderSendRegistry): int =
+  ## A conservative snapshot including explicit provider-wide ancestors.
+  ## Reservations still happen through the authoritative registry.
+  result = -1
+  var current = reg
+  var depth = 0
+  while current != nil:
+    inc depth
+    if depth > 64: return 0
+    if current.maxPosts > 0:
+      let left = max(0,current.maxPosts-current.reservedCount())
+      result = if result < 0: left else: min(result,left)
+    current = current.parent
+
+proc settledFinalizationActions(agent: Agent, observations: seq[TurnObservation]): seq[string] =
+  if observations.len notin 1..128 or agent.journal == nil or
+      agent.journal.indeterminateActions.len > 0: return
+  for item in observations:
+    if item.state != asCompleted or item.error != ekNone or item.followupFailed or
+        item.actionId.len == 0: return @[]
+    result.add(item.actionId)
 
 include ./private/execution_dispatch
 

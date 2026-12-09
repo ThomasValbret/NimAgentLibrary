@@ -677,7 +677,8 @@ proc executeSingleToolCallInternal(
   let dispatched = await dispatchToolCall(agent, tc, userPrompt, runId, parentActionId, decisionSource = "llm", adjustment=adjustment)
   return ExecutedToolEntry(
     observation: TurnObservation(diagnosis:dispatched.diagnosis, call: tc, actionId: dispatched.actionId, output: dispatched.rawOutput,
-      state: dispatched.state, error: dispatched.errorKind, diagnosticCode: dispatched.diagnosticCode),
+      state: dispatched.state, error: dispatched.errorKind, diagnosticCode: dispatched.diagnosticCode,
+      followupFailed:dispatched.followupFailed),
     rawMsg: toolMsg(dispatched.rawOutput, tc.id, tc.name),
     projectedContent: dispatched.projectedOutput,
     artifactId: dispatched.artifactId
@@ -739,7 +740,8 @@ proc prepareBudgetedInferenceContext(
   skillPrompt: string,
   skillNames: seq[string],
   phaseInstruction = "", cognitiveTask = "", meta = MetaDecision(),
-  computeAttempts = -1
+  computeAttempts = -1, skipCompaction = false,
+  finalization = CognitiveFinalizationDecision()
 ): Future[tuple[context: BuiltContext, usage: TokenUsage, toolsSchema: JsonNode]] {.async.} =
   var fullToolsSchema = if toolsSchema != nil: copy(toolsSchema) else: nil
   var selectedToolsSchema = fullToolsSchema
@@ -754,6 +756,10 @@ proc prepareBudgetedInferenceContext(
     if agent.behavior != nil: agent.behavior.context(agent, request)
     agent.collectContributions(request)
     agent.applyCognition(request,fallbackTask=cognitiveTask,meta=meta)
+    if finalization.mode != cfmNone and request.cognition.active:
+      request.cognition.finalization = finalization.reason
+      request.cognition.computeAdmission = "finalization"
+      request.cognition.review = false
     if computeAttempts >= 0 and agent.hasCognition and fullToolsSchema != nil:
       let admission = computationAdmission(agent.cognitivePolicySnapshot.get(),
         request.cognition,cognitiveTask,computeAttempts)
@@ -803,21 +809,22 @@ proc prepareBudgetedInferenceContext(
   # Budget-driven pre-inference compaction check (80% trigger -> 60% target)
   let compId = agent.receiptActionId("compact")
   var compOutcome: CompactionOutcome
-  try:
-    compOutcome = await maybeCompactSession(
-      session = agent.session,
-      provider = agent.provider,
-      maxContextTokens = maxCtx,
-      fixedOverheadTokens = fixedOverhead,
-      cfg = contextCfg,
-      force = false,
-      requestOptions = agent.observedOptions(agent.sessionRequestOptions(), runId, compId, "compaction", agent.provider),
-      beforeSend = proc() = agent.reserveInference(runId, compId, "compaction")
-    )
-  except ProviderSendExhaustedError as e:
-    # No summarization request sent. The primary reservation below will return
-    # the ordinary suspended RunResult with its run id and checkpoint.
-    compOutcome = CompactionOutcome(triggered: true, fallbackUsed: true, error: e.msg)
+  if not skipCompaction:
+    try:
+      compOutcome = await maybeCompactSession(
+        session = agent.session,
+        provider = agent.provider,
+        maxContextTokens = maxCtx,
+        fixedOverheadTokens = fixedOverhead,
+        cfg = contextCfg,
+        force = false,
+        requestOptions = agent.observedOptions(agent.sessionRequestOptions(), runId, compId, "compaction", agent.provider),
+        beforeSend = proc() = agent.reserveInference(runId, compId, "compaction")
+      )
+    except ProviderSendExhaustedError as e:
+      # No summarization request sent. The primary reservation below will return
+      # the ordinary suspended RunResult with its run id and checkpoint.
+      compOutcome = CompactionOutcome(triggered: true, fallbackUsed: true, error: e.msg)
   agent.totalUsage += compOutcome.usage
 
   if compOutcome.triggered and agent.journal != nil:
