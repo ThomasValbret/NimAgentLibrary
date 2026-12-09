@@ -16,3 +16,16 @@
 Source: [registry](../../src/nimagent/tools/registry.nim), [execution](../../src/nimagent/core/execution.nim), [RunResult](../../src/nimagent/core/run_result.nim), [journal](../../src/nimagent/runtime/journal.nim), [storage](../../src/nimagent/storage/backend.nim). See [explicit execution](../explicit_execution.md), [candidate](candidate.md), [durable scheduler](durable_scheduler.md) and [security](../../SECURITY.md). Qualification: [QA index](../qa/README.md).
 
 The host supplies truthful oracles, trusted executables and policies. Neither a model assertion nor a returned zero exit code proves the business effect. The SDK cannot protect against a hostile host process or a malicious provider beyond the explicit contract boundary.
+
+### Optional advisory cognition at construction
+
+`nimagent/cognition.cognitionModule` uses the ordinary module assembly contract.
+The host explicitly supplies the module to `buildConfig` or `roleConfig`; both
+canonical agent constructors consume the same configuration. A role identifier
+alone never enables cognition or grants authority. An invalid policy is rejected
+when declared, and duplicate cognition modules fail assembly rather than silently
+replacing one another. The module adds no tools, controls, provider calls or
+permissions. A host-supplied classifier is trusted code, not persisted; the host
+must supply it again on reopen and manage any shared closure state. Runtime
+attach/detach remains restricted to an idle reconciled session. Cognitive advice
+is budgeted in the existing context and never replaces an independent verifier.

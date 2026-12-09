@@ -1,4 +1,17 @@
-## Optional generic cognition module. Attach explicitly to any generic Agent.
+## Optional generic cognition module, assembled at construction or attached explicitly.
 import ./cognition/catalog
-import ./core/runtime
+import ./core/[config, runtime]
+import ./controls/declarations
 export catalog, attachCognition, detachCognition, hasCognition
+
+proc cognitionModule*(policy = defaultCognitivePolicy(),
+    classifier: CognitiveClassifier = nil): ControlModule =
+  ## Host-owned advisory policy; no tools, provider calls or interface required.
+  ## The classifier, if supplied, is trusted host code. Its closure may be shared
+  ## across agents; use a pure classifier or give each agent its own closure.
+  validateCognitivePolicy(policy)
+  operatorModule(proc(): ModuleInstance =
+    result.attach = proc(agent: Agent) =
+      if agent.hasCognition():
+        raise newException(ValueError, "Duplicate cognition module")
+      agent.attachCognition(policy, classifier))

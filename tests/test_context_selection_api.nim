@@ -3,6 +3,7 @@ import nimagent
 import nimagent/context
 import nimagent/context/agent_binding
 import nimagent/cognition
+import nimagent/roles/profiles
 
 type CapturingContextProvider = ref object of LLMProvider
   captured: seq[Message]
@@ -378,11 +379,33 @@ suite "Optional generic cognition":
     check refused.primary == cgmDirect and refused.reason == cgrRestricted and not refused.review
     expect ValueError: discard chooseCognition(CognitivePolicy(),CognitiveInput())
 
+  test "constructor composition is optional, independent and headless":
+    let cfg = buildConfig(interfaceEnabled = false, workspaceTools = false,
+      modules = [cognitionModule()])
+    let first = newAgent(offline = true, config = cfg)
+    let second = buildAgent("explicit", AgentOptions(offline: true, config: cfg))
+    let role = newAgent(offline = true,
+      config = roleConfig(documentalist, modules = [cognitionModule()]))
+    let plain = newAgent(offline = true, config = defaultConfig())
+    check first.hasCognition() and second.hasCognition() and role.hasCognition()
+    check not plain.hasCognition()
+    check not first.allowsControl(cmInteractive)
+    check not first.allowsControl(cmArguments)
+    check first.tools.getToolsSchema() == nil
+    first.detachCognition()
+    check not first.hasCognition() and second.hasCognition()
+    expect ValueError: discard cognitionModule(CognitivePolicy())
+    expect ValueError:
+      discard newAgent(offline = true, config = buildConfig(interfaceEnabled = false,
+        workspaceTools = false, modules = [cognitionModule(), cognitionModule()]))
+
   test "simple request takes one ordinary inference and no method guidance":
     let provider = CapturingContextProvider()
-    let agent = newAgent(provider = provider,config = AgentConfig(enableTracing:false,
-      maxContextTokens:4096,maxProviderSends:1))
-    agent.attachCognition()
+    var cfg = buildConfig(interfaceEnabled = false, workspaceTools = false,
+      modules = [cognitionModule()])
+    cfg.maxContextTokens = 4096
+    cfg.maxProviderSends = 1
+    let agent = newAgent(provider = provider, config = cfg)
     check agent.runSync("Hello").status == rsCompleted
     check provider.calls == 1
     require agent.lastContextManifest.isSome
@@ -392,9 +415,11 @@ suite "Optional generic cognition":
 
   test "same agent and budget, optional cognitive guidance reaches actual inference":
     let provider = CapturingContextProvider()
-    let agent = newAgent(provider = provider,config = AgentConfig(enableTracing:false,maxContextTokens:4096))
-    agent.attachCognition(classifier = proc(input: CognitiveInput): CognitiveSignals =
-      CognitiveSignals(rulesGiven:true))
+    var cfg = buildConfig(interfaceEnabled = false, workspaceTools = false,
+      modules = [cognitionModule(classifier = proc(input: CognitiveInput): CognitiveSignals =
+        CognitiveSignals(rulesGiven:true))])
+    cfg.maxContextTokens = 4096
+    let agent = buildAgent("cognitive", AgentOptions(provider: provider, config: cfg))
     check agent.runSync("Apply this rule to the given premise.").status == rsCompleted
     var sent = ""
     for message in provider.captured: sent.add(message.content & "\n")
