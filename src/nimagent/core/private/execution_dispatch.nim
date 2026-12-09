@@ -121,6 +121,10 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
 
   if not autoRead and not toolExists:
     return denyTool("Error: Tool '" & tc.name & "' does not exist.", ekValidation, diagnosticCode="wrong_tool")
+  if toolExists and agent.tools.getTool(tc.name).owner == CognitiveComputeOwner and
+      not agent.cognitiveExecutionAllowed(argsNode{"method"}.getStr):
+    return denyTool("Cognitive computation is outside the attached policy", ekSecurity,
+      diagnosticCode="cognitive_method_denied")
 
   if agent.journal != nil:
     for pending in agent.journal.indeterminateActions():

@@ -211,11 +211,14 @@ proc attachCognition*(agent: Agent, policy = defaultCognitivePolicy(),
     classifier: CognitiveClassifier = nil) =
   agent.requireModuleIdle()
   validateCognitivePolicy(policy)
+  if agent.cognitivePolicy.isSome:
+    agent.tools.removeOwnedTool(CognitiveComputeToolName,CognitiveComputeOwner)
   agent.cognitivePolicy = some(policy)
   agent.cognitiveClassifier = classifier
 
 proc detachCognition*(agent: Agent) =
   agent.requireModuleIdle()
+  agent.tools.removeOwnedTool(CognitiveComputeToolName,CognitiveComputeOwner)
   agent.cognitivePolicy = none(CognitivePolicy)
   agent.cognitiveClassifier = nil
 
@@ -225,6 +228,12 @@ proc hasCognition*(agent: Agent): bool =
 proc cognitiveMethodAllowed*(agent: Agent, methodKind: CognitiveMethod): bool =
   agent != nil and agent.cognitivePolicy.isSome and
     methodKind in agent.cognitivePolicy.get().allowed
+
+proc cognitiveExecutionAllowed*(agent: Agent, methodName: string): bool =
+  if not agent.hasCognition or not agent.cognitivePolicy.get().executableProcedures: return false
+  for kind in CognitiveMethod:
+    if $kind == methodName and kind notin {cgmDirect,cgmResearch}:
+      return agent.cognitiveMethodAllowed(kind)
 
 proc hasMetacognition*(agent: Agent): bool =
   agent.hasCognition and agent.cognitivePolicy.get().metacognition

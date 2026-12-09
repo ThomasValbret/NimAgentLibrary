@@ -19,6 +19,8 @@ type
   CognitiveProcedure* = ref object
     kind: CognitiveMethod
     recipe: Procedure
+    compute: proc(): JsonNode {.closure.}
+    inputDigest: string
 
   DeductionRule* = object
     id*, conclusion*: string
@@ -272,9 +274,11 @@ proc buildCognitiveProcedure(kind: CognitiveMethod, input: JsonNode,
     else: discard
     passOutcome("Cognitive result: " & status, businessPassed = business,
       criterion = "cognitive_result_consistency")
-  CognitiveProcedure(kind:kind, recipe:newProcedure(recipeId,
-    "Execute bounded " & $kind, steps, version = CognitiveProcedureVersion,
-    globalVerify = complete, validateState = stateError))
+  CognitiveProcedure(kind:kind, inputDigest:digest,
+    compute:proc(): JsonNode = evaluate(sealed),
+    recipe:newProcedure(recipeId,
+      "Execute bounded " & $kind, steps, version = CognitiveProcedureVersion,
+      globalVerify = complete, validateState = stateError))
 
 proc deductionProcedure*(facts: openArray[string], rules: openArray[DeductionRule],
     query: string): CognitiveProcedure =
@@ -578,6 +582,15 @@ proc executableCognitiveMethods*(): set[CognitiveMethod] =
   ## research requires actual authorized acquisition and is not implemented here.
   {cgmDecomposition,cgmDeduction,cgmAbduction,cgmInduction,cgmAnalogy,
     cgmExploration,cgmCritique,cgmSynthesis,cgmVerification}
+
+proc computeCognitiveResult*(spec: CognitiveProcedure): JsonNode =
+  ## Atomic computation, not a nested TaskState run. Uses exactly the sealed
+  ## evaluator of the host procedure; checks reproducibility, not source truth.
+  if spec == nil: raise newException(ValueError,"Cognitive procedure required")
+  let computed = spec.compute()
+  if computed != spec.compute():
+    raise newException(ValueError,"Inconsistent cognitive computation")
+  %*{"method": $spec.kind,"input_sha256":spec.inputDigest,"result":computed}
 
 proc cognitiveProcedureDefinition*(spec: CognitiveProcedure): Procedure =
   ## For the existing checkpoint registry/recovery API; trusted host only.

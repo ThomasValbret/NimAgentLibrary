@@ -122,6 +122,24 @@ proc register*(registry: ToolRegistry, tool: Tool) =
   registry.tools[tool.name] = registered
   registry.toolSecurity[tool.name] = tool.securityLevel
 
+proc forkToolRegistry*(registry: ToolRegistry): ToolRegistry =
+  ## Isolate registrations/security overrides made by an agent-local module.
+  ## Existing host callbacks remain shared; schemas are copied.
+  if registry == nil: return newToolRegistry()
+  result = newToolRegistry(registry.requireExplicitPermissions)
+  result.security = registry.security
+  for name, tool in registry.tools:
+    var copied = tool
+    if tool.schema != nil: copied.schema = tool.schema.copy()
+    result.tools[name] = copied
+  for name, level in registry.toolSecurity:
+    result.toolSecurity[name] = level
+
+proc removeOwnedTool*(registry: ToolRegistry, name, owner: string) =
+  if registry != nil and registry.tools.hasKey(name) and registry.tools[name].owner == owner:
+    registry.tools.del(name)
+    registry.toolSecurity.del(name)
+
 proc registerAll*(registry: ToolRegistry, tools: openArray[Tool]) =
   for t in tools:
     registry.register(t)
