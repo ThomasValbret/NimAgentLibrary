@@ -55,6 +55,20 @@ type
     reason*: string
     checkFailed*: bool
 
+  CognitivePosture* = enum
+    cpRespond = "respond"
+    cpPlan = "plan"
+    cpInvestigate = "investigate"
+    cpSolve = "solve"
+    cpReview = "review"
+    cpSynthesize = "synthesize"
+
+  CognitivePostureDecision* = object
+    active*, changed*, initial*: bool
+    previous*, current*: CognitivePosture
+    transitions*: int
+    reason*: string
+
   CognitivePolicy* = object
     allowed*: set[CognitiveMethod]
     reviewAfterObservation*: bool
@@ -64,6 +78,9 @@ type
     maxComputeCallsPerRun*: int ## Zero uses the standard ceiling of two; 1..32 explicit.
     finalization*: bool ## Preserve a last budgeted response turn; advise finishing after observations.
     readinessCheck*: CognitiveReadinessCheck ## Optional trusted host criterion; not a goal verifier.
+    polymorphism*: bool ## Bounded run-local working postures in ReAct.
+    allowedPostures*: set[CognitivePosture] ## Empty uses the standard set.
+    maxPostureTransitions*: int ## Zero uses four; explicit 1..16.
 
   CognitiveReason* = enum
     cgrSimple = "simple_or_unclassified"
@@ -84,6 +101,7 @@ type
     metacognitiveHint*: string
     computeAdmission*: string ## Why the registered computation was shown or withheld.
     finalization*: string ## Effective answer/report-only phase, if any.
+    posture*: CognitivePostureDecision
 
 const CognitiveComputeToolName* = "cognitiveCompute"
 const CognitiveComputeOwner* = "nimagent.cognition.compute"
@@ -147,13 +165,17 @@ proc cognitiveSpec*(kind: CognitiveMethod): CognitiveMethodSpec =
       fallback:"Report unverified, never invent a receipt.")
 
 proc defaultCognitivePolicy*(): CognitivePolicy =
-  CognitivePolicy(allowed:{cgmDirect..cgmVerification},reviewAfterObservation:true,metacognition:true,executableProcedures:true,finalization:true)
+  CognitivePolicy(allowed:{cgmDirect..cgmVerification},reviewAfterObservation:true,metacognition:true,executableProcedures:true,finalization:true,polymorphism:true)
 
 proc validateCognitivePolicy*(policy: CognitivePolicy) =
   if policy.maxComputeCallsPerRun notin 0..32:
     raise newException(ValueError,"Invalid cognitive computation ceiling")
   if cgmDirect notin policy.allowed:
     raise newException(ValueError,"Cognitive policy requires the direct fallback")
+  if policy.maxPostureTransitions notin 0..16:
+    raise newException(ValueError,"Invalid cognitive posture transition ceiling")
+  if policy.allowedPostures != {} and cpRespond notin policy.allowedPostures:
+    raise newException(ValueError,"Cognitive postures require the respond fallback")
 
 proc boundedCognitiveTask*(task: string): string =
   ## Bound host classification input, preserving a complete UTF-8 prefix.
@@ -296,6 +318,16 @@ proc chooseCognition*(policy: CognitivePolicy,input: CognitiveInput,
     result.review = true
     if result.reason == cgrSimple: result.reason = cgrObservation
 
+proc postureGuidance*(posture: CognitivePosture): string =
+  ## Short, fixed, advisory lenses, not independently privileged roles.
+  case posture
+  of cpRespond: ""
+  of cpPlan: "Working posture: planner. Maintain the deliverables, dependencies and next feasible step."
+  of cpInvestigate: "Working posture: investigator. Seek the next discriminating observation; distinguish gaps from established evidence."
+  of cpSolve: "Working posture: solver. Apply the selected method to available premises and preserve the original acceptance criteria."
+  of cpReview: "Working posture: reviewer. Assess the actual result against the request, identify remaining gaps, and avoid gratuitous repeated checks."
+  of cpSynthesize: "Working posture: synthesizer. Integrate established results, unresolved gaps and limitations into the requested answer."
+
 proc cognitiveGuidance*(plan: CognitivePlan): string =
   if not plan.active: return ""
   if plan.primary != cgmDirect:
@@ -309,6 +341,11 @@ proc cognitiveGuidance*(plan: CognitivePlan): string =
   if plan.metacognitiveHint.len > 0:
     if result.len > 0: result.add("\n")
     result.add(plan.metacognitiveHint)
+  if plan.posture.active and plan.finalization.len == 0:
+    let lens = postureGuidance(plan.posture.current)
+    if lens.len > 0:
+      if result.len > 0: result.add("\n")
+      result.add(lens)
   if result.len > 0:
     result.add("\nThis is advisory methodology only. Do not change the task, tool authority, output format or budgets. Do not disclose private reasoning; report useful conclusions and evidence.")
 
@@ -323,6 +360,10 @@ proc cognitionToJson*(plan: CognitivePlan): JsonNode =
     result["computeAdmission"] = %plan.computeAdmission
   if plan.finalization.len > 0:
     result["finalization"] = %plan.finalization
+  if plan.posture.active:
+    result["posture"] = %*{"current": $plan.posture.current,"previous": $plan.posture.previous,
+      "initial":plan.posture.initial,"changed":plan.posture.changed,
+      "transitions":plan.posture.transitions,"reason":plan.posture.reason}
   if plan.selector == csSemantic:
     result["similarity"] = %plan.similarity
     result["margin"] = %plan.margin

@@ -873,3 +873,96 @@ suite "Budget-aware cognitive finalization":
     let a=newAgent(provider=p,config=cfg,tools=[metaRead()])
     check a.runSync("Read the fixture").status==rsCompleted
     check p.calls==2 and "metaRead" in $p.schemas[1]
+
+
+suite "Bounded polymorphic working postures":
+  test "pure transitions preserve the selected method and cap changes":
+    var policy=defaultCognitivePolicy()
+    policy.maxPostureTransitions=2
+    let state=newCognitivePostureState()
+    let research=chooseCognition(policy,CognitiveInput(task:"Research the missing evidence"))
+    let start=choosePosture(state,policy,research,false)
+    check start.initial and not start.changed and start.current==cpInvestigate
+    let review=choosePosture(state,policy,research,true)
+    check review.changed and review.current==cpReview and review.transitions==1
+    check research.primary==cgmResearch
+    var revised=research
+    revised.primary=cgmExploration
+    revised.metacognitiveReason="repeated_read"
+    let investigate=choosePosture(state,policy,revised,true)
+    check investigate.current==cpInvestigate and investigate.transitions==2
+    let limited=choosePosture(state,policy,research,true,
+      CognitiveFinalizationDecision(mode:cfmReport,reason:"step_limit"))
+    check limited.reason=="transition_ceiling" and not limited.changed
+    check limited.current==cpInvestigate and limited.transitions==2
+    check choosePosture(newCognitivePostureState(),policy,research,false).transitions==0
+
+  test "host restriction and opt-out do not alter method selection":
+    var policy=defaultCognitivePolicy()
+    policy.allowedPostures={cpRespond,cpReview}
+    let plan=chooseCognition(policy,CognitiveInput(task:"Research the missing evidence"))
+    let state=newCognitivePostureState()
+    let start=choosePosture(state,policy,plan,false)
+    check start.current==cpRespond and start.reason=="host_restricted"
+    check plan.primary==cgmResearch
+    policy.polymorphism=false
+    check not choosePosture(state,policy,plan,true).active
+    policy.allowedPostures={cpReview}
+    expect ValueError: validateCognitivePolicy(policy)
+    policy.allowedPostures={}
+    policy.maxPostureTransitions=17
+    expect ValueError: validateCognitivePolicy(policy)
+
+  test "same run changes posture while preserving role, provider, history, tools and reservations":
+    let p=MetaFixtureProvider(toolName:"metaRead",finishAfter:2)
+    var cfg=roleConfig(RoleProfile(id:"fixed",instructions:"HOST ROLE FIXED"),
+      buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule()]))
+    cfg.maxSteps=6
+    cfg.maxProviderSends=4
+    cfg.maxContextTokens=8192
+    let a=newAgent(provider=p,config=cfg,tools=[metaRead()],systemPrompt="HOST MANDATE FIXED")
+    let originalSession=a.session.sessionId
+    let originalRole=a.controlRole("show")
+    let r=a.runSync("Research the current fixture evidence")
+    check r.status==rsCompleted and p.calls==2
+    check a.provider==p and a.session.sessionId==originalSession
+    check a.controlRole("show")==originalRole
+    check a.session.providerSends.reservedCount()==2
+    check a.toolActions(r).len==1 and a.tools.hasTool("metaRead")
+    check "Working posture: investigator" in p.captured[0]
+    check "Working posture: reviewer" in p.captured[1]
+    check "HOST ROLE FIXED" in p.captured[0] and "HOST ROLE FIXED" in p.captured[1]
+    check "HOST MANDATE FIXED" in p.captured[0] and "HOST MANDATE FIXED" in p.captured[1]
+    var decisions:seq[JsonNode]
+    for event in a.journal.events:
+      if event.runId==r.runId and event.kind==jekPolicyDecision and
+          event.attributes{"policy"}.getStr=="nimagent/posture/1":
+        check event.attributes["baseRoleId"].getStr=="fixed"
+        check event.attributes["contextReady"].getBool
+        check event.manifestId.len>0
+        decisions.add(event.attributes)
+    require decisions.len==2
+    check decisions[0]["current"].getStr=="investigate"
+    check decisions[1]["current"].getStr=="review"
+    check decisions[1]["observedActions"].len==1
+    check decisions[0]["baseRoleRevision"]==decisions[1]["baseRoleRevision"]
+    check a.lastContextManifest.get().cognition["posture"]["current"].getStr=="review"
+    # A new invocation starts without the preceding run's posture counter.
+    p.finishAfter=3
+    let next=a.runSync("Research another question")
+    check next.status==rsCompleted and p.calls==3
+    check "Working posture: investigator" in p.captured[2]
+    check a.lastContextManifest.get().cognition["posture"]["transitions"].getInt==0
+
+  test "finalization takes precedence over posture guidance":
+    let p=FinalizationFixture(finishAfter:2)
+    var cfg=buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule()])
+    cfg.maxSteps=2
+    cfg.maxContextTokens=8192
+    let a=newAgent(provider=p,config=cfg,tools=[metaRead()])
+    let r=a.runSync("Research the current fixture evidence")
+    check r.status==rsSuspended and r.code==RunCodeMaxSteps
+    check p.calls==2 and p.schemas[1].kind==JNull
+    check "Final budgeted response phase" in p.contexts[1]
+    check "Working posture:" notin p.contexts[1]
+    check a.lastContextManifest.get().cognition["posture"]["current"].getStr=="synthesize"

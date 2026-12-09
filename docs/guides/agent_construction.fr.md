@@ -267,3 +267,6 @@ Ce guide est le chemin canonique pour construire. Les anciens guides de
 recettes décrivent parfois des noms désormais rangés dans le module de
 compatibilité. Les tests de construction et de candidat vérifient les
 contrats, sans prétendre mesurer l'autonomie d'un véritable modèle.
+
+
+Un rôle permanent choisi par `roleConfig` peut être associé à `cognitionModule()` sans argument de composition supplémentaire. La politique cognitive optionnelle change seulement les postures de travail temporaires et bornées du run, jamais le profil permanent, le fournisseur, les modules ou les droits. Voir [contexte et mémoire](context-memory.md).

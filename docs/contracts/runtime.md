@@ -152,3 +152,20 @@ contract; earlier authority/unknown-effect/stop guards remain authoritative.
 A tool proposal during finalization is withheld and returns
 `finalization_tool_call_refused`; truncation and incomplete-stream rules
 remain in force. Disabled finalization preserves the historical loop.
+
+
+### Bounded polymorphic cognition
+
+The permanent host-selected role is invariant during a ReAct invocation.
+The optional standard cognitive policy can add a finite, advisory
+working posture, selected from the effective cognitive method, settled
+observations, typed strategy revision and finalization. It is not a role
+selection command and cannot change providers, tools, scopes, mandate,
+budgets, or persistent role preferences. The host may disable or restrict
+postures and limit transitions. The controller freezes the lens at its
+ceiling; normal method selection, dispatch and safety/finalization rules
+continue. The existing cognitive context budget includes the lens; the
+manifest records the effective decision and the journal correlates
+transitions with the unchanged role revision and preceding clean actions.
+Explicit adaptation takes precedence. Run-local state is never restored
+as a persistent host role.

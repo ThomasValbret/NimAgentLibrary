@@ -379,6 +379,10 @@ proc runReActLoopResult*(
   # Explicit adaptation owns its completion contract; do not override it.
   let finalizeEnabled = cognitivePolicy.isSome and cognitivePolicy.get().finalization and agent.behavior == nil
   var finalizationActions: seq[string]
+  # Like finalization, explicit adaptation owns its strategy contract.
+  let postureState = if cognitivePolicy.isSome and cognitivePolicy.get().polymorphism and agent.behavior == nil:
+      newCognitivePostureState() else: nil
+  var postureActions: seq[string]
 
   while not isDone and (agent.config.maxSteps <= 0 or steps < agent.config.maxSteps):
     steps += 1
@@ -407,7 +411,7 @@ proc runReActLoopResult*(
       agent, runId, step = steps, toolsSchema = toolsSchema,
       vectorQuery, skillPrompt, skillNames, phaseInstruction=phase,cognitiveTask=prompt, meta=meta,
       computeAttempts=computeAttempts,skipCompaction=finalTurn or reserveLastResponse,
-      finalization=finalization
+      finalization=finalization,postureState=postureState,postureActions=postureActions
     )
     toolsSchema = preparedToolsSchema
     runUsage += auxiliaryUsage
@@ -701,7 +705,7 @@ proc runReActLoopResult*(
         for fut in pendingFutures:
           try:
             let item = await fut
-            if repeatLimit > 0 or metaEnabled or finalizeEnabled: observations.add(item.observation)
+            if repeatLimit > 0 or metaEnabled or finalizeEnabled or postureState != nil: observations.add(item.observation)
             discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId,
               runId=runId, actionId=item.observation.actionId)
           except CatchableError as err:
@@ -710,7 +714,7 @@ proc runReActLoopResult*(
       else:
         for i, tc in response.toolCalls:
           let item = await executeSingleToolCallInternal(agent, tc, prompt, runId, parentActionId = infActId, adjustment=preparedAt(i))
-          if agent.behavior != nil or repeatLimit > 0 or metaEnabled or finalizeEnabled: observations.add(item.observation)
+          if agent.behavior != nil or repeatLimit > 0 or metaEnabled or finalizeEnabled or postureState != nil: observations.add(item.observation)
           discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId,
             runId=runId, actionId=item.observation.actionId)
       # Auxiliary inferences inside a governed tool composition share session
@@ -786,6 +790,8 @@ proc runReActLoopResult*(
     # Reached only after all dispatches, hooks and explicit stop rules settled.
     if finalizeEnabled:
       finalizationActions = settledFinalizationActions(agent,observations)
+    if postureState != nil:
+      postureActions = settledFinalizationActions(agent,observations)
 
   if blockedByHook:
     var blocked = blockedRun(
