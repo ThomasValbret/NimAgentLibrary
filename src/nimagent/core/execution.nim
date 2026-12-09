@@ -7,7 +7,7 @@
 ## Propagates `StorageError` explicitly whenever a durable `StorageBackend` fails.
 
 import ../adaptation/correction
-import ../cognition/metacognition
+import ../cognition/[metacognition, postures]
 import ./features
 import ../utils/digest
 import ../utils/provider_send_registry

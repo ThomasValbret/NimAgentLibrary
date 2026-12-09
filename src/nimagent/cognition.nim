@@ -1,10 +1,10 @@
 ## Optional generic cognition module, assembled at construction or attached explicitly.
-import ./cognition/[catalog, semantic, procedures, metacognition, compute_tool]
+import ./cognition/[catalog, semantic, procedures, metacognition, compute_tool, postures]
 import ./tools/registry
 import ./providers/base
 import ./core/[config, runtime]
 import ./controls/declarations
-export catalog, semantic, procedures, metacognition, compute_tool, attachCognition, detachCognition, hasCognition
+export catalog, semantic, procedures, metacognition, compute_tool, postures, attachCognition, detachCognition, hasCognition
 
 proc cognitionModule*(policy = defaultCognitivePolicy(),
     classifier: CognitiveClassifier = nil): ControlModule =

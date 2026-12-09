@@ -247,3 +247,34 @@ controller is run-local and does not claim semantic completeness or detect
 all possible cycles. A provider returning a tool call during an answer-only
 phase is suspended without dispatching the call; no dangling tool-call
 pair is added to history.
+
+
+### Polymorphic working postures
+
+The standard cognitive module includes a bounded run-local posture controller
+(responder, planner, investigator, solver, reviewer, synthesizer). The
+permanent host RoleProfile remains the same. A posture is a short advisory
+working lens in the existing cognitive decision envelope, not another agent,
+a role-control command, a different model, or a permission grant.
+
+The initial lens follows the selected method; relevant method changes and
+typed metacognitive revisions can change it. After a clean settled tool
+batch, planning/investigation/solving may move to review when complementary
+verification is permitted. This checks coverage and gaps, not proof of
+sufficiency. Finalization takes priority: it may record a synthesizer posture
+but the answer-only directive overrides posture guidance. The transition
+ceiling defaults to four; after it is reached the lens stays unchanged.
+The selected method, dispatcher and finalization still operate independently.
+Set `policy.polymorphism = false` for consultative ablations, or restrict
+`policy.allowedPostures` (nonempty sets must contain cpRespond) and
+`policy.maxPostureTransitions` (1..16).
+
+The controller applies only inside ordinary ReAct, without explicit
+adaptation. State is local to the current invocation. No role preference
+or durable role selection is changed, no extra inference or tool is
+introduced. The existing manifest records each effective posture and
+the journal records initial/changed/ceiling decisions with the unchanged
+base role ID/revision, action IDs of clean preceding observations,
+step and context readiness. A new run starts from its own selected
+method; a durable autonomous transition graph or role-specific capability
+reassembly is not implemented.

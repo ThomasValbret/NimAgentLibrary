@@ -289,3 +289,6 @@ structural contract**, not factual accuracy, source quality or literary merit.
 A host can attach a separately implemented independent semantic evaluator. This
 is a first acceptance primitive for long writing, not a full chapter scheduler
 or a validated real-model long-document campaign.
+
+
+A permanent role selected by `roleConfig` can be combined with `cognitionModule()` without additional constructor arguments. The optional cognitive policy changes only bounded run-local working postures, not the role profile, provider, module set or authority. See [context and memory](context-memory.md).

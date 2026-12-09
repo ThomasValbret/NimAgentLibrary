@@ -741,7 +741,8 @@ proc prepareBudgetedInferenceContext(
   skillNames: seq[string],
   phaseInstruction = "", cognitiveTask = "", meta = MetaDecision(),
   computeAttempts = -1, skipCompaction = false,
-  finalization = CognitiveFinalizationDecision()
+  finalization = CognitiveFinalizationDecision(),
+  postureState: CognitivePostureState = nil, postureActions: seq[string] = @[]
 ): Future[tuple[context: BuiltContext, usage: TokenUsage, toolsSchema: JsonNode]] {.async.} =
   var fullToolsSchema = if toolsSchema != nil: copy(toolsSchema) else: nil
   var selectedToolsSchema = fullToolsSchema
@@ -760,6 +761,9 @@ proc prepareBudgetedInferenceContext(
       request.cognition.finalization = finalization.reason
       request.cognition.computeAdmission = "finalization"
       request.cognition.review = false
+    if postureState != nil and agent.hasCognition:
+      request.cognition.posture = choosePosture(postureState,agent.cognitivePolicySnapshot.get(),
+        request.cognition,postureActions.len>0,finalization)
     if computeAttempts >= 0 and agent.hasCognition and fullToolsSchema != nil:
       let admission = computationAdmission(agent.cognitivePolicySnapshot.get(),
         request.cognition,cognitiveTask,computeAttempts)
@@ -913,6 +917,18 @@ proc prepareBudgetedInferenceContext(
   agent.lastContextManifest = some(built.manifest)
 
   if agent.journal != nil:
+    if contextRequest.isSome:
+      let decision = contextRequest.get().cognition.posture
+      if decision.active and (decision.initial or decision.changed or decision.reason == "transition_ceiling"):
+        let attrs = postureDecisionJson(decision)
+        attrs["step"] = %step
+        attrs["baseRoleId"] = %built.manifest.roleId
+        attrs["baseRoleRevision"] = %built.manifest.roleRevision
+        attrs["observedActions"] = %postureActions
+        attrs["method"] = %($contextRequest.get().cognition.primary)
+        attrs["contextReady"] = %(built.manifest.budgetFailureCode.len == 0)
+        discard agent.journal.emitEvent(jekPolicyDecision,runId=runId,
+          manifestId=built.manifest.manifestId,attributes=attrs)
     discard agent.journal.emitEvent(
       kind = jekContextBuilt,
       runId = runId,
