@@ -92,6 +92,8 @@ proc makeAgent(s: CampaignCase, arm: CampaignArm, model, root: string,
   # Preserve the frozen B/C ablation when the standard SDK adds metacognition.
   when compiles(policy.metacognition = false):
     policy.metacognition = false
+  when compiles(policy.executableProcedures = false):
+    policy.executableProcedures = false
   var classifier: cognitiveModuleApi.CognitiveClassifier = nil
   if arm == CampaignArm.reviewOnly:
     policy.allowed = {cognitiveModuleApi.cgmDirect, cognitiveModuleApi.cgmVerification}

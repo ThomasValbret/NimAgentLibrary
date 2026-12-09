@@ -149,3 +149,5 @@ experimental distinction even when the SDK's standard cognitionModule enables
 run-local strategy review by default. D (executive integration and
 metacognition) remains reserved until its contract and dedicated scenarios
 are implemented. Do not compare a changed default as if it were the same arm.
+
+The frozen B/C arms also disable executableProcedures when available. They remain consultative even when the SDK exposes cognitiveCompute by default. D requires a dedicated executable arm and scenarios before qualification.
