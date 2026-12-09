@@ -139,3 +139,13 @@ Les cases RUNNABLE du catalogue constituent le pilote initial, pas une certifica
 ## Etat initial du chantier
 
 Le pilote v1 a été compilé et exécuté sur un hôte Nim ; v2 doit être compilé et qualifié à nouveau. Aucun nouveau résultat live n'est revendiqué par cette révision. Le rapport du 9 décembre est conservé sur sa branche d'origine. Ne pas fusionner la branche documentaire entière dans cette branche. Les prochains travaux peuvent ajouter des cases sans toucher au SDK ; une régression SDK donne lieu à une PR séparée.
+
+
+### Compatibility with the metacognitive controller
+
+The existing B reviewOnly and C consultative arms explicitly disable the
+metacognition policy when that field is available. This preserves the v2
+experimental distinction even when the SDK's standard cognitionModule enables
+run-local strategy review by default. D (executive integration and
+metacognition) remains reserved until its contract and dedicated scenarios
+are implemented. Do not compare a changed default as if it were the same arm.
