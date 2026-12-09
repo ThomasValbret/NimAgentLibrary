@@ -395,7 +395,7 @@ This development SDK example explicitly permits interactive control and two loca
 
 Use `/help`, `/model` or `/model qwen2.5-coder:3b`. The following selection syntax also applies to hosts that permit provider changes.
 `/model MODEL_ID` keeps the active connection, including ids such as
-`/model qwen2.5-coder:3b`. Only the six built-in adapter prefixes are reserved
+`/model qwen2.5-coder:3b`. Only the built-in adapter prefixes (including allmodels) are reserved
 for provider selection. `/model -- MODEL_ID` forces a literal id even when
 it begins with a reserved prefix. A known adapter absent from this build
 is refused explicitly, without network discovery. With an explicit control policy, the CLI lists only permitted model choices,

@@ -49,6 +49,39 @@ suite "Provider Wire Protocols & SSE Parsing (Offline)":
     check capped["think"].kind == JBool and not capped["think"].getBool
     expect ValueError: discard buildOllamaChatRequestBody("test",messages,numThreads= -1)
 
+  test "AllModels route is explicit, validated and preserved across model copies":
+    var routing = defaultAllModelsRouting()
+    routing.only = @["fixture"]
+    routing.order = @["fixture"]
+    routing.ignore = @["other"]
+    routing.allowFallbacks = some(false)
+    routing.sortByPrice = true
+    routing.maxPromptPrice = some(1.0)
+    routing.maxCompletionPrice = some(3.0)
+    let p = newAllModelsProvider(model = "author/model", apiKey = "fixture", routing = routing)
+    check p.providerKind() == "AllModels"
+    check p.resolveEndpointUrl("/chat/completions") == "https://api.allmodels.io/oai/chat/completions"
+    let request = p.buildProviderChatBody(@[userMsg("hello")], stream = true)
+    check request["provider"] == %*{"order":["fixture"],"only":["fixture"],"ignore":["other"],
+      "allow_fallbacks":false,"sort":"price","max_price":{"prompt":1.0,"completion":3.0},"zdr":true}
+    check request["stream_options"]["include_usage"].getBool
+    request["provider"]["zdr"] = %false
+    routing.only[0] = "changed"
+    let copy = OpenAIProvider(p.copyWithModel("author/other"))
+    check copy.buildProviderChatBody(@[userMsg("hello")])["provider"]["zdr"].getBool
+    check copy.buildProviderChatBody(@[userMsg("hello")])["provider"]["only"][0].getStr == "fixture"
+    let weak = newAllModelsProvider(model = p.model, apiKey = "fixture",
+      routing = AllModelsRouting(zdr: some(false)))
+    check not p.sameModelSelection(weak)
+    check p.modelSelectionId() != weak.modelSelectionId()
+    check not newOpenAIProvider(apiKey = "fixture").buildProviderChatBody(@[userMsg("hello")]).hasKey("provider")
+    expect ValueError: discard waitFor p.getEmbedding("no unsupported request")
+    routing.maxPromptPrice = some(-1.0)
+    expect ValueError: discard allModelsRoutingJson(routing)
+    routing.maxPromptPrice = some(0.0)
+    routing.only = @["a", "A"]
+    expect ValueError: discard allModelsRoutingJson(routing)
+
   test "standard service tier is opt-in on the OpenAI wire":
     let messages = @[userMsg("hello")]
     check not buildOpenAIRequestBody("fixture", messages).hasKey("service_tier")

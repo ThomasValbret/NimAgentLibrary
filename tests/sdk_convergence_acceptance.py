@@ -36,6 +36,32 @@ class ProtocolFixture(Fixture):
         self.rfile = io.BytesIO(payload)
         request = json.loads(payload)
         WIRE.append({"path": self.path, "body": request})
+        if self.path == "/oai/chat/completions":
+            assert self.headers["Authorization"] == "Bearer fixture-allmodels"
+            assert request["provider"] == {"only": ["fixture-upstream"], "allow_fallbacks": False,
+                                           "sort": "price", "max_price": {"prompt": 1.0, "completion": 3.0},
+                                           "zdr": True}, request
+            if request["model"] == "unavailable":
+                self.respond_json({"error": {"message": "no_matching_provider"}}, 404)
+                return
+            served = "wrong" if request["model"] == "wrong-route" else "fixture-upstream"
+            usage = {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12}
+            if request.get("stream"):
+                assert request["stream_options"]["include_usage"] is True
+                frames = [{"provider": served, "choices": [{"delta": {"content": "4"}}]},
+                          {"choices": [{"delta": {"content": "2"}, "finish_reason": "stop"}]},
+                          {"choices": [], "usage": usage}]
+                body = ("".join("data: " + json.dumps(frame) + "\n\n" for frame in frames)
+                        + "data: [DONE]\n\n").encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                self.respond_json({"provider": served, "choices": [{"message": {
+                    "role": "assistant", "content": "42"}, "finish_reason": "stop"}], "usage": usage})
+            return
         if self.path == "/v1/chat/completions":
             model = request.get("model")
             if model == "failure":
@@ -204,6 +230,14 @@ def main():
                                          "process1": first, "process2": second}
                 print("REPRODUCED baseline: second agent contaminated; new process resets POST ceiling", flush=True)
             packages = install(ROOT, "packages")
+            binary = compile_source("allmodels.nim", "allmodels", packages, ["-d:nimagentProfile=openai"])
+            before = len(WIRE)
+            output = run([str(binary)], consumer, env)
+            assert "ALLMODELS routing, streaming, refusal and receipt verified" in output, output
+            routes = WIRE[before:]
+            assert len(routes) == 4 and all(x["path"] == "/oai/chat/completions" for x in routes), routes
+            assert [x["body"]["model"] for x in routes] == ["fixture", "fixture", "unavailable", "wrong-route"]
+            evidence["allmodels"] = "installed consumer; real JSON/SSE; fail-closed routing; no remote calls"
             guide = (ROOT / "docs/getting_started.md").read_text()
             import re
             def guide_program(marker):
