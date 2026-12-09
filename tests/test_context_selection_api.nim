@@ -538,3 +538,118 @@ suite "Optional generic cognition":
     expect ValueError: discard semanticCognitiveClassifier(embed,minMargin = 0.0)
     expect ValueError:
       discard semanticCognitiveClassifier(proc(text:string): seq[float] = @[0.0])
+
+
+type MetaFixtureProvider = ref object of LLMProvider
+  calls: int
+  finishAfter: int
+  captured: seq[string]
+  toolName: string
+
+method generate(p: MetaFixtureProvider,messages:seq[Message],
+    toolsSchema:JsonNode=nil,forceJson:bool=false):Future[Message] {.async.} =
+  inc p.calls
+  var sent = ""
+  for message in messages: sent.add(message.content & "\n")
+  p.captured.add(sent)
+  if p.finishAfter > 0 and p.calls >= p.finishAfter: return assistantMsg("done")
+  return assistantMsg("",@[ToolCall(id:"meta-" & $p.calls,name:p.toolName,arguments:"{}")])
+
+proc metaRead(): Tool =
+  Tool(name:"metaRead",description:"Read a stable fixture",schema: %*{"type":"object"},
+    permissions:{tpReadOnly,tpNoNetwork},action:proc(args:JsonNode):Future[string] {.async.} =
+      return "unchanged observation")
+
+suite "Bounded metacognition in ordinary ReAct":
+  test "pure controller distinguishes new evidence, repeated observations and authority":
+    var state: MetaState
+    let repeated = MetaObservation(trigger:mtRepeatedRead,signature:"a")
+    check not observeMetacognition(state,repeated).revise
+    let revision = observeMetacognition(state,repeated)
+    check revision.revise and revision.preferred == cgmExploration
+    var plan = chooseCognition(defaultCognitivePolicy(),CognitiveInput(task:"Hello"))
+    applyMetaDecision(plan,revision,{cgmDirect,cgmVerification})
+    check plan.primary == cgmDirect
+    applyMetaDecision(plan,revision,{cgmDirect,cgmExploration})
+    check plan.primary == cgmExploration
+    check observeMetacognition(state,repeated).suspend
+    check not observeMetacognition(state,MetaObservation(trigger:mtRepeatedRead,signature:"b")).revise
+    check observeMetacognition(state,MetaObservation(trigger:mtAuthorityDenied,signature:"x")).suspend
+    check observeMetacognition(state,MetaObservation(trigger:mtUnresolved,signature:"x")).code == "tool_outcome_unknown"
+    let failure = MetaObservation(trigger:mtContractFailure,signature:"schema")
+    check observeMetacognition(state,failure).preferred == cgmCritique
+    check not observeMetacognition(state,failure).suspend
+    check observeMetacognition(state,failure).suspend
+
+  test "actual repeated reads change method in the next existing inference and then stop":
+    let p = MetaFixtureProvider(toolName:"metaRead")
+    var cfg=buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule()])
+    cfg.maxSteps=8
+    cfg.maxContextTokens=8192
+    let a=newAgent(provider=p,config=cfg,tools=[metaRead()])
+    let r=a.runSync("Read the fixture")
+    check r.status==rsSuspended and r.code=="cognitive_stagnation"
+    check p.calls==3
+    require p.captured.len==3
+    check "Selected method: exploration" in p.captured[2]
+    check "same read-only observation set recurred" in p.captured[2]
+    var decisions=0
+    for event in a.journal.events:
+      if event.runId==r.runId and event.kind==jekPolicyDecision and
+          event.attributes{"policy"}.getStr=="nimagent/metacognition/1":
+        inc decisions
+        check event.attributes["observedActions"].len==1
+    check decisions==2
+
+  test "disabled policy preserves the consultative loop":
+    let p=MetaFixtureProvider(toolName:"metaRead",finishAfter:4)
+    var policy=defaultCognitivePolicy()
+    policy.metacognition=false
+    var cfg=buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule(policy)])
+    cfg.maxSteps=8
+    cfg.maxContextTokens=8192
+    let a=newAgent(provider=p,config=cfg,tools=[metaRead()])
+    check a.runSync("Read the fixture").status==rsCompleted
+    check p.calls==4
+    check "same read-only observation set recurred" notin p.captured[2]
+
+  test "authority denial suspends instead of prompting a substitute":
+    let p=MetaFixtureProvider(toolName:"metaDenied")
+    var cfg=buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule()])
+    cfg.maxContextTokens=8192
+    var effects=0
+    let tool=Tool(name:"metaDenied",description:"Host confirmation required",
+      schema: %*{"type":"object"},permissions:{tpReadOnly,tpNoNetwork,tpRequiresConfirmation},
+      mandatoryConfirmation:true,action:proc(args:JsonNode):Future[string] {.async.} =
+        inc effects
+        return "unexpected")
+    let a=newAgent(provider=p,config=cfg,tools=[tool],
+      confirmationHandler=proc(a:Agent,name:string,args:JsonNode,reason:string):Future[bool] {.async.} =
+        return false)
+    let r=a.runSync("Read restricted fixture")
+    check r.status==rsSuspended and r.code=="cognitive_authority_denied"
+    check effects==0 and p.calls==1
+
+
+  test "run-local counters do not carry a previous read into the next invocation":
+    let p=MetaFixtureProvider(toolName:"metaRead",finishAfter:3)
+    var cfg=buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule()])
+    cfg.maxSteps=8
+    cfg.maxContextTokens=8192
+    let a=newAgent(provider=p,config=cfg,tools=[metaRead()])
+    check a.runSync("Read the fixture").status==rsCompleted
+    check p.calls==3
+    p.finishAfter=6
+    check a.runSync("Read the fixture again").status==rsCompleted
+    check p.calls==6
+
+  test "explicit earlier read ceiling remains authoritative":
+    let p=MetaFixtureProvider(toolName:"metaRead")
+    var cfg=buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule()])
+    cfg.maxSteps=8
+    cfg.maxRepeatedReadTurns=2
+    cfg.maxContextTokens=8192
+    let a=newAgent(provider=p,config=cfg,tools=[metaRead()])
+    let r=a.runSync("Read the fixture")
+    check r.status==rsSuspended and r.code=="repeated_read_observations"
+    check p.calls==2

@@ -187,7 +187,7 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
     if agent.toolCallBudget != nil:
       agent.ensureProviderSendRegistry()
       if agent.toolCallBudget.tryReservePost(newProviderSendId("tool")) != psrReservedNew:
-        return denyTool("Shared tool-call budget exhausted", ekConfig)
+        return denyTool("Shared tool-call budget exhausted", ekConfig, diagnosticCode="tool_call_budget_exhausted")
     let began = nowUnixMs()
     let response = await meta.invoke(agent.session.sessionId, runId, argsNode, children("metatool", true))
     let raw = $response
@@ -720,7 +720,7 @@ proc prepareBudgetedInferenceContext(
   vectorQuery: Option[seq[float]],
   skillPrompt: string,
   skillNames: seq[string],
-  phaseInstruction = ""
+  phaseInstruction = "", cognitiveTask = "", meta = MetaDecision()
 ): Future[tuple[context: BuiltContext, usage: TokenUsage, toolsSchema: JsonNode]] {.async.} =
   let fullToolsSchema = if toolsSchema != nil: copy(toolsSchema) else: nil
   var selectedToolsSchema = fullToolsSchema
@@ -734,7 +734,7 @@ proc prepareBudgetedInferenceContext(
     if agent.contextRequestFactory != nil: request = agent.contextRequestFactory(agent)
     if agent.behavior != nil: agent.behavior.context(agent, request)
     agent.collectContributions(request)
-    agent.applyCognition(request)
+    agent.applyCognition(request,fallbackTask=cognitiveTask,meta=meta)
     when NimAgentWithRag:
       if vectorQuery.isSome:
         let scopes = if agent.contextRequestFactory != nil or request.store != nil:

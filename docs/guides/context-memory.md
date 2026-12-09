@@ -148,3 +148,26 @@ ordinary agent path rather than creating a redundant procedure. Use
 `executableCognitiveMethods()` to inspect the nine structured methods.
 Natural-language extraction,
 independent evidence acquisition and live integration are later qualification.
+
+
+### Observation-driven metacognition
+
+The standard cognition policy now enables a bounded ReAct controller. To
+reproduce consultative-only or verification-only ablations, set
+`policy.metacognition = false` before constructing cognitionModule.
+No new model call or tool is scheduled by the controller. It observes settled
+dispatch results: repeated equal read-only output sets, typed contract failures,
+known failures, authorization denials and unresolved effects. After two equal
+read sets it requests exploration on the next ordinary inference (if allowed);
+after three it suspends. Contract/known failures request critique on the first
+failure and suspend on the third equivalent signature. Typed security denials, explicit tool-budget exhaustion and unresolved effects
+suspend without a substitute prompt.
+The existing adaptation policy has first refusal and the existing explicit read
+stagnation ceiling remains authoritative. No method is selected outside the
+host's allowed set. The manifest records the applied metacognitive reason and
+count and base method (selector similarity still describes that base), and the
+journal records the proposed decision with observed action IDs.
+The original prompt remains the cognitive fallback task rather than a corrective
+hint. State is local to one ReAct invocation; a new run resets counters. No
+semantic equivalence, arbitrary write-effect comparison, autonomous structured
+procedure dispatch or durable cross-run metacognition is claimed yet.

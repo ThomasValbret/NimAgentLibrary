@@ -7,6 +7,7 @@
 ## Propagates `StorageError` explicitly whenever a durable `StorageBackend` fails.
 
 import ../adaptation/correction
+import ../cognition/metacognition
 import ./features
 import ../utils/digest
 import ../utils/async_compat
@@ -212,6 +213,40 @@ proc readObservationSignature(agent: Agent, observations: seq[TurnObservation]):
     if key notin keys: keys.add(key)
   keys.sort()
   sha256Hex(keys.join(""))
+
+proc metaObservation(agent: Agent, observations: seq[TurnObservation]): MetaObservation =
+  ## Do not infer success, denial, or contradiction from prose tool output.
+  if agent.journal.indeterminateActions.len > 0:
+    return MetaObservation(trigger:mtUnresolved,signature:"unresolved")
+  for item in observations:
+    if item.state notin {asCompleted,asDenied,asFailed}:
+      return MetaObservation(trigger:mtUnresolved,signature:"unresolved")
+  for item in observations:
+    if item.state in {asDenied,asFailed} and item.error == ekSecurity:
+      return MetaObservation(trigger:mtAuthorityDenied,signature:"authority")
+  for item in observations:
+    if item.state == asDenied and item.diagnosticCode == "tool_call_budget_exhausted":
+      return MetaObservation(trigger:mtBudget,signature:"budget")
+  if observations.len notin 1..128: return
+  var keys: seq[string]
+  var trigger = mtNone
+  for item in observations:
+    if item.state == asDenied and item.error == ekValidation:
+      trigger = mtContractFailure
+    elif item.state in {asFailed,asDenied} and trigger != mtContractFailure:
+      trigger = mtKnownFailure
+    if item.state in {asDenied,asFailed}:
+      keys.add(sha256Hex($item.call.name.len & ":" & item.call.name &
+        ":" & $item.error & ":" & item.diagnosticCode))
+  if trigger != mtNone:
+    # A completed sibling does not erase a refusal, but do not claim a failed
+    # effect is a safe retry. Repeated failure is a bounded stopping signal.
+    keys.sort()
+    return MetaObservation(trigger:trigger,signature:sha256Hex(keys.join("")))
+  let signature = readObservationSignature(agent,observations)
+  if signature.len > 0:
+    return MetaObservation(trigger:mtRepeatedRead,signature:signature)
+
 
 include ./private/execution_dispatch
 
