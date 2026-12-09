@@ -96,6 +96,19 @@ ni appel au modèle. Le rôle seul ne l'active pas. Recherche web, OCR et
 autres capacités restent à assembler explicitement. Voir
 [contexte et mémoire](context-memory.md#optional-generic-cognition-g01g02).
 
+### Compositions de capacités nommées
+
+Une combinaison d'usage courant doit disposer d'une entrée nommée compatible
+avec les constructeurs génériques, sans imposer l'ordre d'assemblage interne.
+`deepResearchModule(search, acquire, researchProvider)` associe la politique
+cognitive de recherche au module de recherche et expose l'outil invocable
+par l'agent. Le module obtenu se passe à `buildConfig(modules = [...])` ou
+`roleConfig(..., modules = [...])`. La cognition générique, utile séparément,
+reste optionnelle. L'assemblage fin par `researchModule` et
+`researchCognition` demeure disponible. Aucun fournisseur, identifiant,
+service réseau ou droit de confirmation n'est choisi à la place de l'hôte.
+Voir [recherche web](../architecture/web-research.md).
+
 ### Arguments
 
 | Argument newAgent | Usage |

@@ -537,3 +537,39 @@ suite "Explicit model-callable research composition":
     check reply.state==asDenied
     check p.calls==0
     check (waitFor a.invokeControl("research-status",channel=cmInteractive))=="{}"
+
+
+suite "Named deep research composition":
+  test "same controls and installed tools as granular assembly, no inference at construction":
+    let p=ResearchFixtureModel(options:defaultGenerationOptions())
+    let search=fixtureWebSearchBackend(question,@[candidate(primary)])
+    let acquire=fixtureWebAcquireBackend(primary,"RETENTION=30")
+    let granular=researchModule(search,acquire,cognition=researchCognition(p),agentCallable=true)
+    let composed=deepResearchModule(search,acquire,p)
+    let left=moduleCatalog(granular)
+    let right=moduleCatalog(composed)
+    check left.len==right.len
+    for i in 0..<left.len:
+      check left[i].id==right[i].id
+    let a=newAgent("explicit",offline=true,config=config(granular))
+    let b=newAgent("composed",offline=true,config=config(composed))
+    for name in ["webSearch","webAcquire",AgentResearchTool]:
+      check a.tools.hasTool(name) and b.tools.hasTool(name)
+      check a.tools.getTool(name).schema==b.tools.getTool(name).schema
+      check a.tools.getTool(name).permissions==b.tools.getTool(name).permissions
+      check a.tools.getTool(name).mandatoryConfirmation==b.tools.getTool(name).mandatoryConfirmation
+    check b.tools.getTool(AgentResearchTool).mandatoryConfirmation
+    check not b.hasCognition()
+    check p.calls==0
+
+  test "host-only mode and invalid prerequisites preserve the original contract":
+    let p=ResearchFixtureModel(options:defaultGenerationOptions())
+    let search=fixtureWebSearchBackend(question,@[candidate(primary)])
+    let acquire=fixtureWebAcquireBackend(primary,"RETENTION=30")
+    let m=deepResearchModule(search,acquire,p,agentCallable=false)
+    let a=newAgent("host-only-composed",offline=true,config=config(m))
+    check not a.tools.hasTool(AgentResearchTool)
+    expect ValueError: discard deepResearchModule(search,acquire,nil)
+    expect ValueError: discard deepResearchModule(search,nil,p)
+    expect ValueError: discard deepResearchModule(search,acquire,p,maxDecisions=1)
+    check p.calls==0

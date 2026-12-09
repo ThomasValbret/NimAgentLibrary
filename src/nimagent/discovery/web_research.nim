@@ -7,6 +7,7 @@ import ../memory/session
 import ../storage/backend
 import ../runtime/[journal, errors]
 import ../messages
+import ../providers/base
 import ../utils/[async_compat, provider_send_registry]
 import ../tools/[registry, web_search, composition_contract]
 import ../context/[store_contract, evidence]
@@ -788,3 +789,18 @@ proc researchModule*(search:WebSearchBackend, acquisition:WebAcquireBackend = ni
           m.store.rebuildIndex()
           $m.dossier(state)))
     )
+
+
+proc deepResearchModule*(search: WebSearchBackend, acquisition: WebAcquireBackend,
+    provider: LLMProvider, scope = "web-research", limits = defaultResearchLimits(),
+    channels = operatorChannels, agentCallable = true,
+    maxDecisions = 8, contextTokens = 8192, outputTokens = 1536,
+    tokenBudget = 65536, passageReads = 12): ControlModule =
+  ## Named standard composition. The caller chooses all authority-bearing
+  ## resources; construction is inert and installs no separate cognition runtime.
+  ## Use researchModule for granular search/collection-only assembly.
+  researchModule(search, acquisition, scope = scope, limits = limits,
+    channels = channels, cognition = researchCognition(provider,
+      maxDecisions = maxDecisions, contextTokens = contextTokens,
+      outputTokens = outputTokens, tokenBudget = tokenBudget,
+      passageReads = passageReads), agentCallable = agentCallable)

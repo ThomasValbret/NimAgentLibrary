@@ -243,3 +243,15 @@ agent.totalUsage. Unknown usage remains unknown; inspect the per-decision
 receipts for coverage. The deterministic ReAct fixture exercises actual
 dispatch and the same research engine; it does not qualify a real model or
 internet search. Live qualification remains a separate campaign.
+
+
+### Standard composition
+
+For the common deep-research case, use
+`deepResearchModule(search, acquisition, researchProvider)` in the
+generic constructor's modules configuration. This is equivalent to
+`researchModule(search, acquisition, cognition = researchCognition(researchProvider),
+agentCallable = true)`, with the same explicit limits and optional
+`agentCallable = false` for operator-only use. It does not attach generic
+cognition, launch a model, select a provider or approve acquisitions.
+The lower-level composition remains available.
