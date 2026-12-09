@@ -2,19 +2,19 @@
 
 La priorité est une campagne large, espacée, préqualifiée hors ligne, plutôt
 que des relances payantes après chaque PR. Les preuves v1/v2 restent
-immuables (schémas versionnés à côté). V3 nécessite le SDK avec la PR #176
+immuables (schémas versionnés à côté). V3 nécessite le SDK avec la PR #177
 ou une révision ultérieure compatible. Aucun fallback de compilation sur
 les options cognitives : le harnais doit échouer à construire si le
 contrat requis n'est pas disponible.
 
 ## Ablation et précontrôle
 
-| Bras | Méthode | Vérification | Métacognition | Calcul |
-|---|---|---|---|---|
-| A baseline | aucune | non | non | non |
-| B reviewOnly | direct neutre | oui | non | non |
-| C cognition | sélection normale | oui | non | non |
-| D executive | sélection normale | oui | oui | admission adaptative |
+| Bras | Méthode | Vérification | Métacognition | Calcul | Finalisation |
+|---|---|---|---|---|---|
+| A baseline | aucune | non | non | non | non |
+| B reviewOnly | direct neutre | oui | non | non | non |
+| C cognition | sélection normale | oui | non | non | non |
+| D executive | sélection normale | oui | oui | admission adaptative | bornée |
 
 Chaque construction vérifie les valeurs effectives de la politique et
 l'enregistrement de cognitiveCompute avant toute inférence. `--preflight`
@@ -25,15 +25,19 @@ jamais les verdicts historiques.
 
 ## Matrice étendue
 
-36 scénarios catalogués, 28 exécutables (26 comparables A/B/C/D, C1/C2
+37 scénarios catalogués, 29 exécutables (27 comparables A/B/C/D, C1/C2
 baseline seulement). Les 11 cas v2 sont conservés ; nouveaux A4, C2, D2,
-X1, K2, K3-K11, M2, R3/R4. Les neuf calculs ont chacun un cas avec input
+X1, K2, K3-K12, M2, R3/R4. Les neuf calculs ont chacun un cas avec input
 structuré et oracle métier indépendant ; en D on vérifie aussi l'appel et
 son reçu non authentifiant. M2 réouvre la mémoire durable avec trois
 sessions fraîches dans le même processus, correction et cloisonnement.
 X1 teste la sélection multi-axes et les scopes, pas une compaction effective.
 K2 induit des répétitions et un changement d'outil, sans revendiquer une
-découverte autonome de la stratégie. R3/R4 utilisent des sources contrôlées
+découverte autonome de la stratégie. K12 teste le bilan au dernier pas :
+une lecture effective, code exact, D sans outils au dernier tour et état
+suspendu (pas de réussite métier certifiée) ; A/B/C conservent leur fin
+ordinaire. Les verdicts d'achèvement sont spécifiques à ce contrat et ne
+sont pas un classement de la qualité métier. R3/R4 utilisent des sources contrôlées
 mais de vrais appels modèle, y compris le modèle de recherche. Ce n'est
 pas une qualification d'Internet. R1/R2 réels, M1 cross-process live,
 D1 code compilé en sandbox, I1, N1, O1, P1 restent PLANNED ; compléter
@@ -48,7 +52,7 @@ précontrôles, prépare la matrice dans des ordres ABCD/BCDA/CDAB/DABC,
 puis exige explicitement `--execute --max-runs N --max-posts N`.
 Sans execute, aucune inférence ; la planification donne le nombre de
 runs et la somme conservatrice des plafonds de POST. Une campagne
-complète à quatre répétitions et trois modèles représente 1272 runs.
+complète à quatre répétitions et trois modèles représente 1320 runs.
 Le plafond de POST est une borne de planification, pas un prix ni une
 facture. Conserver les limites fournisseur de compte en plus.
 
@@ -57,7 +61,7 @@ Exemple depuis la branche QA, checkout SDK distinct et propre :
 ```sh
 python3 tests/campaigns/run_campaign.py --sdk-dir /opt/NimAgentLibrary --output /tmp/qa-v3 --repeats 4
 # Après vérification du plan et choix explicite des plafonds :
-python3 tests/campaigns/run_campaign.py --sdk-dir /opt/NimAgentLibrary --output /tmp/qa-v3 --repeats 4 --execute --max-runs 1272 --max-posts 20000
+python3 tests/campaigns/run_campaign.py --sdk-dir /opt/NimAgentLibrary --output /tmp/qa-v3 --repeats 4 --execute --max-runs 1320 --max-posts 20000
 ```
 
 Le plan fixe les modèles (par défaut gpt-4.1-mini, gpt-4.1, gpt-6-luna),
