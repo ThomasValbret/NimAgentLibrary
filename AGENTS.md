@@ -44,7 +44,12 @@
   une entrée publique nommée pour cette combinaison : configuration réutilisable
   acceptée par un constructeur générique, paramètre typé ou module composite.
   Le parcours usuel ne doit pas obliger à assembler les composants ni à
-  connaître leur ordre d'installation. Réutiliser les mécanismes existants,
+  connaître leur ordre d'installation. Une capacité standard doit pouvoir
+  être déclarée sans arguments quand des valeurs normales existent ; seuls
+  les écarts sont configurés. Résoudre les ressources depuis l'agent et sa
+  configuration hôte, sans registre global ni provider caché. Les remplacements
+  séparés sont indépendants de l'ordre et les conflits sont refusés.
+  Réutiliser les mécanismes existants,
   conserver l'assemblage fin et les choix de l'hôte (providers, droits,
   confirmation, budgets, stockage, etc.). Ne pas activer implicitement une
   capacité payante ou à effets ; ne pas créer un type d'agent par métier.

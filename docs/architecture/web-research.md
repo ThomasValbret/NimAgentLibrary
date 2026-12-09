@@ -247,11 +247,26 @@ internet search. Live qualification remains a separate campaign.
 
 ### Standard composition
 
-For the common deep-research case, use
-`deepResearchModule(search, acquisition, researchProvider)` in the
-generic constructor's modules configuration. This is equivalent to
-`researchModule(search, acquisition, cognition = researchCognition(researchProvider),
-agentCallable = true)`, with the same explicit limits and optional
-`agentCallable = false` for operator-only use. It does not attach generic
-cognition, launch a model, select a provider or approve acquisitions.
-The lower-level composition remains available.
+```nim
+let cfg = buildConfig(modules = [deepResearchModule()])
+# Optional separate provider override (either order).
+let custom = buildConfig(modules = [
+  deepResearchProvider(otherProvider), deepResearchModule()])
+```
+
+Defaults: active agent provider at each new investigation (or resume, which
+must match the saved model identity), SearXNG at http://127.0.0.1:8080/search,
+bounded public-only HTTP acquisition, ordinary confirmation requirements.
+The search service must exist and enable JSON results; construction does not
+install or launch it. NIMAGENT_SEARCH_ENDPOINT overrides the fixed endpoint
+at assembly; only literal HTTP IPv4 loopback receives the local private
+network exception. A different backend can be supplied explicitly. No
+fallback to an arbitrary public service, no global provider state, no probe
+or inference at construction. Explicit provider override and a separate
+deepResearchProvider declaration conflict; duplicate declarations are refused.
+An offline agent must supply an explicit research provider. Default context
+window is 8192 tokens, reduced to known provider capacity if necessary; output
+is at most 1536 and half the window. Explicit nonzero overrides retain the
+existing validation. Model-callable is true by default, operator-only is
+`agentCallable = false`. Generic cognition remains independent. The granular
+researchModule assembly is unchanged.

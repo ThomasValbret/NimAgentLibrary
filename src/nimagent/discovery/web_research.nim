@@ -1,6 +1,6 @@
 ## Optional web investigation composition, no implicit provider or network backend.
 ## All I/O goes through existing tool dispatch and existing snapshot store.
-import std/[json, strutils, uri, options, monotimes, times, tables]
+import std/[json, strutils, uri, options, monotimes, times, tables, os]
 from std/unicode import validateUtf8
 import ../core/[runtime, execution, security]
 import ../memory/session
@@ -30,8 +30,56 @@ type
     cognition: ResearchCognition
     sessionId: string
     agentBusy: bool
+    followAgentProvider: bool
+    defaultPolicy: ResearchCognition
+  ResearchProviderBinding = ref object of ControlBinding
+    provider: LLMProvider
 
-const ResearchFact = "_nimagent.research.web.v1"
+const
+  ResearchFact = "_nimagent.research.web.v1"
+  DefaultResearchSearchEndpoint* = "http://127.0.0.1:8080/search"
+  ResearchSearchEndpointEnv* = "NIMAGENT_SEARCH_ENDPOINT"
+
+proc configuredResearchProvider(a: Agent): LLMProvider =
+  ## Read the complete host configuration, not installation order.
+  if a.config.control.isSome:
+    for module in a.config.control.get.modules:
+      if module.binding of ResearchProviderBinding:
+        if result != nil:
+          raise newException(ValueError,"Duplicate research provider configuration")
+        result = ResearchProviderBinding(module.binding).provider
+
+method install(binding: ResearchProviderBinding, agent: Agent): seq[ControlDeclaration] =
+  discard configuredResearchProvider(agent)
+  @[]
+
+proc deepResearchProvider*(provider: LLMProvider): ControlModule =
+  ## An inert, agent-local provider override, not a global setter or tool grant.
+  if provider == nil or provider.modelSelectionId().len == 0:
+    raise newException(ValueError,"Configured research provider requires stable model identity")
+  ControlModule(binding: ResearchProviderBinding(provider:provider))
+
+proc defaultSearchBackend(): WebSearchBackend =
+  ## The standard route is a local SearXNG service, not an implicit public
+  ## third-party search account. A host environment override may use a public
+  ## endpoint. The only implicit private destination is literal IPv4 loopback.
+  let endpoint = getEnv(ResearchSearchEndpointEnv, DefaultResearchSearchEndpoint)
+  let parsed = parseUri(endpoint)
+  searxngWebSearchBackend(endpoint,
+    allowPrivateNetworks = parsed.scheme == "http" and parsed.hostname == "127.0.0.1")
+
+proc resolveDeepPolicy(templatePolicy: ResearchCognition, provider: LLMProvider): ResearchCognition =
+  if provider == nil:
+    raise newException(ValueError,"Deep research needs the agent provider or deepResearchProvider")
+  let known = provider.knownContextTokens()
+  let window = if templatePolicy.contextTokens == 0:
+      (if known > 0: min(8192,known) else: 8192)
+    else: templatePolicy.contextTokens
+  let output = if templatePolicy.outputTokens == 0: min(1536,window div 2)
+               else: templatePolicy.outputTokens
+  researchCognition(provider, maxDecisions=templatePolicy.maxDecisions,
+    contextTokens=window, outputTokens=output, tokenBudget=templatePolicy.tokenBudget,
+    passageReads=templatePolicy.passageReads)
 
 proc defaultResearchLimits*(): ResearchLimits =
   ResearchLimits(queries: 6, acquisitions: 8, candidatesPerQuery: 4,
@@ -503,6 +551,8 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool,deep=
     raise newException(ValueError,"Research session busy")
   defer:
     if not nested: a.session.releaseSessionRun(owner)
+  if m.followAgentProvider:
+    m.cognition=resolveDeepPolicy(m.defaultPolicy,a.provider)
   var state=a.load()
   m.store.rebuildIndex()
   if resume:
@@ -730,16 +780,17 @@ proc installAgentResearch(m:ResearchModuleState,a:Agent) =
   a.metaBindings.add(MetaBinding(name:"agent_deep_research",owner:AgentResearchTool,
     description:description,schema:schema,invoke:invoke))
 
-proc researchModule*(search:WebSearchBackend, acquisition:WebAcquireBackend = nil,
-    scope="web-research", limits=defaultResearchLimits(), refiner:ResearchRefiner=nil,
-    channels=operatorChannels, cognition=ResearchCognition(), agentCallable=false):ControlModule =
+proc researchModuleImpl(search:WebSearchBackend, acquisition:WebAcquireBackend,
+    scope:string, limits:ResearchLimits, refiner:ResearchRefiner,
+    channels:set[ControlMode], cognition:ResearchCognition, agentCallable:bool,
+    standardDeep=false):ControlModule =
   ## Explicit opt-in; fresh store over the existing agent backend per assembly.
   ## With search alone only /research is declared. No interface dependency.
   limits.validate()
-  if agentCallable and (cognition.provider==nil or acquisition==nil):
+  if not standardDeep and agentCallable and (cognition.provider==nil or acquisition==nil):
     raise newException(ValueError,"Agent-callable research requires explicit cognitive provider and acquisition")
-  if search==nil or scope.strip().len==0: raise newException(ValueError,"Research backend/scope required")
-  if cognition.provider!=nil:
+  if (not standardDeep and search==nil) or scope.strip().len==0: raise newException(ValueError,"Research backend/scope required")
+  if not standardDeep and cognition.provider!=nil:
     if acquisition==nil or refiner!=nil:
       raise newException(ValueError,"Deep research requires acquisition and its own cognitive policy")
     discard researchCognition(cognition.provider,cognition.maxDecisions,cognition.contextTokens,
@@ -747,15 +798,29 @@ proc researchModule*(search:WebSearchBackend, acquisition:WebAcquireBackend = ni
   operatorModule(proc():ModuleInstance =
     let m=ResearchModuleState(scope:scope,limits:limits,refiner:refiner,cognition:cognition)
     result.attach=proc(a:Agent) =
-      if a.tools.hasTool("webSearch") or (acquisition!=nil and a.tools.hasTool("webAcquire")) or
+      let actualSearch=if standardDeep and search==nil: defaultSearchBackend() else: search
+      let actualAcquire=if standardDeep and acquisition==nil:
+          httpWebAcquireBackend(maxBytes=limits.maxSourceBytes)
+        else: acquisition
+      if standardDeep:
+        let configured=configuredResearchProvider(a)
+        if cognition.provider!=nil and configured!=nil:
+          raise newException(ValueError,"Choose either direct research provider or deepResearchProvider, not both")
+        let selected=if cognition.provider!=nil: cognition.provider
+                     elif configured!=nil: configured
+                     else: a.provider
+        m.defaultPolicy=cognition
+        m.followAgentProvider=cognition.provider==nil and configured==nil
+        m.cognition=resolveDeepPolicy(cognition,selected)
+      if a.tools.hasTool("webSearch") or (actualAcquire!=nil and a.tools.hasTool("webAcquire")) or
           (agentCallable and a.tools.hasTool(AgentResearchTool)):
         raise newException(ValueError,"Research tool name already registered")
       m.sessionId=a.session.sessionId
       m.store=newAutonomousContextStore(storage=a.storage,defaultSessionId=m.sessionId)
       m.store.rebuildIndex()
-      a.tools.register(webSearchTool(search))
-      if acquisition!=nil:
-        a.tools.register(webAcquireTool(acquisition,m.store,proc():int64=nowUnixMs(),scope,
+      a.tools.register(webSearchTool(actualSearch))
+      if actualAcquire!=nil:
+        a.tools.register(webAcquireTool(actualAcquire,m.store,proc():int64=nowUnixMs(),scope,
           maxBodyBytes=limits.maxSourceBytes))
       if agentCallable: m.installAgentResearch(a)
     result.commands.add(declareControl[string]("research","Search candidate sources (not evidence)",channels,
@@ -771,11 +836,11 @@ proc researchModule*(search:WebSearchBackend, acquisition:WebAcquireBackend = ni
           arguments: $(%*{"query":q,"limit":limits.candidatesPerQuery})),q,owner,decisionSource="operator_research")
         if reply.state!=asCompleted: raise newException(ValueError,"Search failed: " & $reply.state)
         return reply.rawOutput, accepts=validQuery))
-    if acquisition!=nil:
+    if standardDeep or acquisition!=nil:
       result.commands.add(declareControl[string]("research-collect","Collect and verify web evidence (no semantic synthesis)",channels,
         proc(a:Agent,q:string,ch:ControlMode):Future[string] {.async.} =
           return await m.researchRun(a,q,false),accepts=validQuery))
-      if cognition.provider!=nil:
+      if standardDeep or cognition.provider!=nil:
         result.commands.add(declareControl[string]("research-deep","Evidence-driven cognitive investigation with sourced findings",channels,
           proc(a:Agent,q:string,ch:ControlMode):Future[string] {.async.} =
             return await m.researchRun(a,q,false,deep=true),accepts=validQuery))
@@ -791,16 +856,28 @@ proc researchModule*(search:WebSearchBackend, acquisition:WebAcquireBackend = ni
     )
 
 
-proc deepResearchModule*(search: WebSearchBackend, acquisition: WebAcquireBackend,
-    provider: LLMProvider, scope = "web-research", limits = defaultResearchLimits(),
+proc researchModule*(search:WebSearchBackend, acquisition:WebAcquireBackend = nil,
+    scope="web-research", limits=defaultResearchLimits(), refiner:ResearchRefiner=nil,
+    channels=operatorChannels, cognition=ResearchCognition(), agentCallable=false):ControlModule =
+  researchModuleImpl(search,acquisition,scope,limits,refiner,channels,cognition,agentCallable)
+
+proc deepResearchModule*(search: WebSearchBackend = nil, acquisition: WebAcquireBackend = nil,
+    provider: LLMProvider = nil, scope = "web-research", limits = defaultResearchLimits(),
     channels = operatorChannels, agentCallable = true,
-    maxDecisions = 8, contextTokens = 8192, outputTokens = 1536,
+    maxDecisions = 8, contextTokens = 0, outputTokens = 0,
     tokenBudget = 65536, passageReads = 12): ControlModule =
-  ## Named standard composition. The caller chooses all authority-bearing
-  ## resources; construction is inert and installs no separate cognition runtime.
-  ## Use researchModule for granular search/collection-only assembly.
-  researchModule(search, acquisition, scope = scope, limits = limits,
-    channels = channels, cognition = researchCognition(provider,
-      maxDecisions = maxDecisions, contextTokens = contextTokens,
-      outputTokens = outputTokens, tokenBudget = tokenBudget,
-      passageReads = passageReads), agentCallable = agentCallable)
+  ## Standard composition. All omitted resources use the local/default policy.
+  ## No network or provider call at construction. Explicit provider or separate
+  ## deepResearchProvider overrides the enclosing agent's active provider.
+  if maxDecisions notin 2..32 or
+      (contextTokens != 0 and contextTokens notin 2048..131072) or
+      (outputTokens != 0 and outputTokens notin 256..8192) or
+      tokenBudget notin 2048..4_194_304 or passageReads notin 1..64 or
+      (contextTokens>0 and (tokenBudget<contextTokens or outputTokens>contextTokens div 2)):
+    raise newException(ValueError,"Invalid research cognition policy")
+  let policy=ResearchCognition(provider:provider,maxDecisions:maxDecisions,
+    contextTokens:contextTokens,outputTokens:outputTokens,tokenBudget:tokenBudget,
+    passageReads:passageReads)
+  if provider!=nil: discard resolveDeepPolicy(policy,provider)
+  researchModuleImpl(search,acquisition,scope,limits,nil,channels,policy,agentCallable,
+    standardDeep=true)

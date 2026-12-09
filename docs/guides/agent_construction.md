@@ -94,16 +94,14 @@ capabilities must still be assembled explicitly. See
 
 ### Named capability compositions
 
-Frequently combined components must have a named composition accepted by the
-generic constructors. For example, `deepResearchModule(search, acquire,
-researchProvider)` bundles the explicit research cognitive policy and the
-research module, with the agent-callable tool enabled. Pass the resulting
-module to `buildConfig(modules = [...])` or `roleConfig(..., modules = [...])`.
-No generic cognition policy is implicitly attached: it remains a separately
-useful capability. To customize all parts independently, use
-`researchModule` and `researchCognition`. Neither entry chooses credentials,
-network services or approval policy for the host. See
-[web research](../architecture/web-research.md).
+Use `deepResearchModule()` for standard deep research in
+`buildConfig(modules = [...])` or `roleConfig(..., modules = [...])`.
+By default it uses the enclosing agent's active provider, bounded public HTTP
+acquisition and a local SearXNG search endpoint. Configure only deviations,
+e.g. `modules = [deepResearchProvider(otherProvider), deepResearchModule()]`.
+Order does not matter. The local search service must actually be running;
+the host may set NIMAGENT_SEARCH_ENDPOINT or supply a backend. Granular
+assembly remains available. See [web research](../architecture/web-research.md).
 
 ### Arguments
 

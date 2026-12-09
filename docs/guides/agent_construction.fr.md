@@ -98,16 +98,14 @@ autres capacités restent à assembler explicitement. Voir
 
 ### Compositions de capacités nommées
 
-Une combinaison d'usage courant doit disposer d'une entrée nommée compatible
-avec les constructeurs génériques, sans imposer l'ordre d'assemblage interne.
-`deepResearchModule(search, acquire, researchProvider)` associe la politique
-cognitive de recherche au module de recherche et expose l'outil invocable
-par l'agent. Le module obtenu se passe à `buildConfig(modules = [...])` ou
-`roleConfig(..., modules = [...])`. La cognition générique, utile séparément,
-reste optionnelle. L'assemblage fin par `researchModule` et
-`researchCognition` demeure disponible. Aucun fournisseur, identifiant,
-service réseau ou droit de confirmation n'est choisi à la place de l'hôte.
-Voir [recherche web](../architecture/web-research.md).
+Le parcours standard de recherche approfondie est `deepResearchModule()`,
+dans `buildConfig(modules = [...])` ou `roleConfig(..., modules = [...])`.
+Le fournisseur actif de l'agent, le lecteur HTTP public borné et un service
+SearXNG local sont les valeurs par défaut. Ne déclarer que les écarts :
+`modules = [deepResearchProvider(otherProvider), deepResearchModule()]`.
+L'ordre est indifférent. Le service local doit être réellement disponible ;
+l'hôte peut définir NIMAGENT_SEARCH_ENDPOINT ou fournir son backend.
+L'assemblage fin reste disponible. Voir [recherche web](../architecture/web-research.md).
 
 ### Arguments
 

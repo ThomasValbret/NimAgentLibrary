@@ -6,7 +6,7 @@ NimAgent is a pre-1.0 SDK. Read [AGENTS.md](AGENTS.md), [architecture](docs/arch
 
 - Use Nim >= 2.4.0 (CI: 2.4.0), Nimble, a C compiler, Git and Python 3 for acceptance scripts.
 - Reuse the common registry, dispatch, context and journal. No role-specific constructor; attach opt-in modules explicitly.
-- When a capability normally requires several components, expose a named reusable configuration, typed constructor argument or composite module for the usual combination. Retain the granular assembly path, explicit host authority and resource choices; test equivalence and failure cases. Do not require callers to know internal assembly order.
+- When a capability normally requires several components, expose a named reusable configuration, typed constructor argument or composite module for the usual combination. Retain the granular assembly path, explicit host authority and resource choices; test equivalence and failure cases. Do not require callers to know internal assembly order. Standard compositions should have zero-argument entry points wherever sensible defaults exist; configure only deviations, resolve agent-local overrides independent of installation order, reject conflicting overrides, and document real external service prerequisites.
 - Keep host authority explicit; do not weaken failure, scope, cancellation or durability semantics.
 - Add a positive and negative regression; distinguish compiler checks, deterministic fixtures, actual native effects and live models.
 - Run `nimble test`, the affected suites and installed-consumer acceptance where relevant. See [QA](docs/qa/README.md). No secrets, private evidence or paid calls in ordinary CI.
