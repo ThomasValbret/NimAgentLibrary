@@ -243,3 +243,35 @@ agent.totalUsage. Unknown usage remains unknown; inspect the per-decision
 receipts for coverage. The deterministic ReAct fixture exercises actual
 dispatch and the same research engine; it does not qualify a real model or
 internet search. Live qualification remains a separate campaign.
+
+
+### Standard composition
+
+```nim
+let cfg = buildConfig(providers = [("main", LLMProvider(mainProvider))],
+  modules = [deepResearchModule()])
+let agent = newAgent(config = cfg)
+
+let custom = buildConfig(providers = [
+    ("main", LLMProvider(mainProvider)),
+    ("research", LLMProvider(otherProvider))],
+  providerName = "main",
+  modules = [deepResearchModule(providerName = "research")])
+```
+
+Defaults: active agent provider at each new investigation (or resume, which
+must match the saved model identity), SearXNG at http://127.0.0.1:8080/search,
+bounded public-only HTTP acquisition, ordinary confirmation requirements.
+The search service must exist and enable JSON results; construction does not
+install or launch it. NIMAGENT_SEARCH_ENDPOINT overrides the fixed endpoint
+at assembly; only literal HTTP IPv4 loopback receives the local private
+network exception. A different backend can be supplied explicitly. No
+fallback to an arbitrary public service, no global provider state, no probe
+or inference at construction. A named override resolves the existing host
+provider catalog; unknown names and simultaneous direct/named overrides are
+refused. An offline main agent must supply an explicit research provider
+or a named research override. Default context window is 8192 tokens,
+reduced to known provider capacity if necessary; output is at most 1536
+and half the window. Explicit nonzero overrides retain existing validation.
+Model-callable is true by default, operator-only is `agentCallable = false`.
+Generic cognition remains independent. The granular researchModule is unchanged.

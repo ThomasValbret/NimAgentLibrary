@@ -537,3 +537,93 @@ suite "Explicit model-callable research composition":
     check reply.state==asDenied
     check p.calls==0
     check (waitFor a.invokeControl("research-status",channel=cmInteractive))=="{}"
+
+
+suite "Named deep research composition":
+  test "same controls and installed tools as granular assembly, no inference at construction":
+    let p=ResearchFixtureModel(options:defaultGenerationOptions())
+    let search=fixtureWebSearchBackend(question,@[candidate(primary)])
+    let acquire=fixtureWebAcquireBackend(primary,"RETENTION=30")
+    let granular=researchModule(search,acquire,cognition=researchCognition(p),agentCallable=true)
+    let composed=deepResearchModule(search,acquire,p)
+    let left=moduleCatalog(granular)
+    let right=moduleCatalog(composed)
+    check left.len==right.len
+    for i in 0..<left.len:
+      check left[i].id==right[i].id
+    let a=newAgent("explicit",offline=true,config=config(granular))
+    let b=newAgent("composed",offline=true,config=config(composed))
+    for name in ["webSearch","webAcquire",AgentResearchTool]:
+      check a.tools.hasTool(name) and b.tools.hasTool(name)
+      check a.tools.getTool(name).schema==b.tools.getTool(name).schema
+      check a.tools.getTool(name).permissions==b.tools.getTool(name).permissions
+      check a.tools.getTool(name).mandatoryConfirmation==b.tools.getTool(name).mandatoryConfirmation
+    check b.tools.getTool(AgentResearchTool).mandatoryConfirmation
+    check not b.hasCognition()
+    check p.calls==0
+
+  test "host-only mode and invalid prerequisites preserve the original contract":
+    let p=ResearchFixtureModel(options:defaultGenerationOptions())
+    let search=fixtureWebSearchBackend(question,@[candidate(primary)])
+    let acquire=fixtureWebAcquireBackend(primary,"RETENTION=30")
+    let m=deepResearchModule(search,acquire,p,agentCallable=false)
+    let a=newAgent("host-only-composed",offline=true,config=config(m))
+    check not a.tools.hasTool(AgentResearchTool)
+    expect ValueError: discard newAgent("no-provider",offline=true,config=config(deepResearchModule(search,acquire)))
+    expect ValueError: discard deepResearchModule(search,acquire,p,maxDecisions=1)
+    check p.calls==0
+
+
+  test "zero argument composition uses the active provider and standard tools":
+    let p=ResearchFixtureModel(options:defaultGenerationOptions())
+    let a=newAgent("default-deep",config=buildConfig(workspaceTools=false,
+      providers=[("main",LLMProvider(p))],modules=[deepResearchModule()]))
+    check a.provider==p
+    check a.tools.hasTool(AgentResearchTool)
+    check a.tools.hasTool("webSearch") and a.tools.hasTool("webAcquire")
+    check a.tools.getTool("webAcquire").mandatoryConfirmation
+    check moduleCatalog(deepResearchModule()).len==5
+    check p.calls==0
+
+
+  test "named provider selection is shared by agent and research without another constructor":
+    let search=fixtureWebSearchBackend(@[
+      (query:queryGeneral,candidates: @[candidate(overviewUrl)]),
+      (query:queryLocal,candidates: @[candidate(localUrl)]),
+      (query:queryAnnex,candidates: @[candidate(appendixUrl)])])
+    let acquire=fixtureWebAcquireBackend(@[
+      (url:overviewUrl,body:overviewBody),(url:localUrl,body:localBody),
+      (url:appendixUrl,body:appendixBody())])
+    for reverseOrder in [false,true]:
+      let p=ResearchFixtureModel(options:defaultGenerationOptions())
+      let main=ResearchCallerModel(options:defaultGenerationOptions())
+      let m=deepResearchModule(search=search,acquisition=acquire,providerName="research")
+      let declared:seq[NamedProvider]=if reverseOrder:
+          @[("research",LLMProvider(p)),("main",LLMProvider(main))]
+        else: @[("main",LLMProvider(main)),("research",LLMProvider(p))]
+      let cfg=buildConfig(interactive=true,workspaceTools=false,
+        providers=declared,providerName="main",modules=[m])
+      let a=newAgent("named-provider",config=cfg,confirmationHandler=allowResearch)
+      check a.provider==main
+      let d=parseJson(waitFor a.invokeControl("research-deep","Compare retention",cmInteractive))
+      check d["outcome"].getStr()=="model_assessed_complete"
+      check main.calls==0 and p.calls==4
+    let p=ResearchFixtureModel(options:defaultGenerationOptions())
+    let main=ResearchCallerModel(options:defaultGenerationOptions())
+    let providers:seq[NamedProvider]= @[("main",LLMProvider(main)),("research",LLMProvider(p))]
+    let ambiguous=buildConfig(workspaceTools=false,providers=providers)
+    expect ValueError: discard newAgent("ambiguous",config=ambiguous)
+    expect ValueError: discard buildAgent("ambiguous",AgentOptions(config:ambiguous))
+    var bad=buildConfig(workspaceTools=false,providers=providers,providerName="absent")
+    expect ValueError: discard newAgent("unknown-main",config=bad)
+    bad=buildConfig(workspaceTools=false,providers=providers,providerName="main",
+      modules=[deepResearchModule(search=search,acquisition=acquire,providerName="absent")])
+    expect ValueError: discard newAgent("unknown-research",config=bad)
+    bad=buildConfig(workspaceTools=false,providers=[("same",LLMProvider(main)),("same",LLMProvider(p))])
+    expect ValueError: discard newAgent("duplicate-alias",config=bad)
+    expect ValueError: discard deepResearchModule(search,acquire,p,providerName="research")
+    let single=buildConfig(workspaceTools=false,providers=[("main",LLMProvider(main))])
+    check buildAgent("single",AgentOptions(config:single)).provider==main
+    check newAgent("single",config=single).provider==main
+    check newAgent("offline",offline=true,config=single).provider==nil
+    check p.calls==0 and main.calls==0

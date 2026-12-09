@@ -74,9 +74,10 @@ proc buildAgentInternal(
   runtimeMode: RuntimeMode,
   offline: bool = false
 ): Agent =
+  let configured = initialProvider(config, provider, offline)
   var activeProvider =
     if offline: nil
-    elif provider != nil: provider
+    elif configured != nil: configured
     else:
       when NimAgentWithOllama:
         newOllamaProvider()
@@ -90,6 +91,8 @@ proc buildAgentInternal(
     if activeProvider.lockModel and activeProvider.modelSelectionId().len == 0:
       raise newException(ValueError, "lockModel requires an identifiable model/endpoint; implement modelSelectionId in this custom adapter, or leave lockModel false.")
     if finalConfig.model.len > 0 and finalConfig.model != activeProvider.resolvedModel():
+      if finalConfig.control.isSome and finalConfig.control.get.selectionNames.len > 0:
+        raise newException(ValueError,"Model override conflicts with a named provider; configure its adapter instead")
       activeProvider = activeProvider.copyWithModel(finalConfig.model)
     if activeProvider.resolvedModel().len > 0:
       finalConfig.model = activeProvider.resolvedModel()
@@ -275,8 +278,9 @@ type AgentOptions* = object
     vectorMemory*: VectorMemory
 
 proc buildAgent*(name: string, options: AgentOptions): Agent =
-  if options.offline == (options.provider != nil):
-    raise newException(ValueError, "Choose exactly one of provider or offline = true")
+  if (options.offline and options.provider != nil) or
+      (not options.offline and initialProvider(options.config,options.provider,false)==nil):
+    raise newException(ValueError, "Choose a configured provider or offline = true")
   if options.session != nil and options.storage != nil and options.session.storage != options.storage:
     raise newException(ValueError, "The supplied session belongs to different storage")
   if options.memory != nil and options.memory.session != nil and

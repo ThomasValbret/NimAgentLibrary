@@ -39,6 +39,29 @@
 
 - Préférer `roleConfig(role = coder)` et les fiches YAML de rôle, puis `newAgent(config = config)`. Les fiches déclarent les instructions et réglages, jamais les droits d'accès. Ne pas multiplier les fonctions par rôle.
 
+- **Composition ergonomique des capacités.** Lorsqu'un module n'a pas ou peu
+  d'usage autonome et s'utilise normalement avec d'autres modules, fournir
+  une entrée publique nommée pour cette combinaison : configuration réutilisable
+  acceptée par un constructeur générique, paramètre typé ou module composite.
+  Le parcours usuel ne doit pas obliger à assembler les composants ni à
+  connaître leur ordre d'installation. Une capacité standard doit pouvoir
+  être déclarée sans arguments quand des valeurs normales existent ; seuls
+  les écarts sont configurés. Résoudre les ressources depuis l'agent et sa
+  configuration hôte, sans registre global ni provider caché. Les remplacements
+  séparés sont indépendants de l'ordre et les conflits sont refusés. Un seul
+  catalogue de providers déclarés par agent : le constructeur générique
+  choisit automatiquement l'unique provider ; avec plusieurs, nommer le
+  principal. Les modules héritent du principal, sauf référence nommée au
+  même catalogue. Aucun constructeur de provider spécialisé par module.
+  Réutiliser les mécanismes existants,
+  conserver l'assemblage fin et les choix de l'hôte (providers, droits,
+  confirmation, budgets, stockage, etc.). Ne pas activer implicitement une
+  capacité payante ou à effets ; ne pas créer un type d'agent par métier.
+  Tester le parcours composé et son équivalence avec l'assemblage explicite,
+  ainsi que les prérequis invalides et les refus d'autorité. Appliquer cette
+  règle aux nouvelles capacités et lors de la revue des capacités existantes ;
+  ne pas inventer de combinaisons sans usage récurrent.
+
 - Maintenir les guides, contrats et preuves séparés ; les documents historiques
   sont indexés dans `docs/archive/README.md`. Ne pas réintroduire leurs bilans
   comme exigences courantes. Le wiki est une navigation dérivée de `docs/wiki/`.

@@ -66,6 +66,9 @@ type
     persist*: bool
     maxUserBytes*: int = 4096
 
+  NamedProvider* = tuple[name: string, provider: LLMProvider]
+    ## A name for an existing configured adapter, not another provider constructor.
+
   ControlPolicy* = object
     modules*: seq[ControlModule]
     commands*: seq[ControlDeclaration]
@@ -75,6 +78,7 @@ type
     modes*: set[ControlMode]
     features*: set[ConfigFeature]
     selections*: seq[LLMProvider]
+    selectionNames*: seq[string] ## Optional parallel aliases for host selections.
     localConfirmation*: bool ## Permit the explicitly invoked local terminal to supply its approval callback.
     terminalInterrupt*: bool ## Opt in to cooperative foreground SIGINT handling.
     allowGoals*: bool
@@ -85,6 +89,7 @@ type
   AgentConfig* = object
     workspaceTools*: bool ## Assemble default workspace tools when no explicit tool registry is supplied.
     control*: Option[ControlPolicy]
+    providerName*: string ## Initial named selection; empty means infer a sole named selection.
     maxSteps*: int = 10
     maxRepeatedReadTurns*: int ## Opt-in: identical read-only observation sets in consecutive turns; 0 disables.
     maxContextTokens*: int          ## 0 = auto-query provider
@@ -141,7 +146,8 @@ proc defaultConfig*(): AgentConfig =
 const GeneralistAgentPrompt* = "You are a general-purpose assistant and coding agent. Use only declared tools and authorized workspace paths. Inspect before changing files, preserve existing work, verify results against the user's request, and distinguish completed execution from independently verified success. Report missing capabilities and uncertainty; do not invent evidence."
 
 proc buildConfig*(interfaceEnabled = true, interactive = false,
-    workspaceTools = true, modules: openArray[ControlModule] = []): AgentConfig =
+    workspaceTools = true, modules: openArray[ControlModule] = [],
+    providers: openArray[NamedProvider] = [], providerName = ""): AgentConfig =
   ## Ordinary application profile. A profile is configuration, never a new Agent type.
   ## Interface authority is fixed at assembly; this does not launch a UI.
   result = defaultConfig()
@@ -149,6 +155,10 @@ proc buildConfig*(interfaceEnabled = true, interactive = false,
   result.systemPrompt = GeneralistAgentPrompt
   result.enableTracing = false # The execution journal still records lifecycle and receipts.
   var policy = ControlPolicy(modes: {cmEmbedded}, modules: @modules)
+  for entry in providers:
+    policy.selections.add(entry.provider)
+    policy.selectionNames.add(entry.name)
+  result.providerName = providerName
   if interfaceEnabled:
     policy.modes.incl(cmArguments)
     if interactive: policy.modes.incl(cmInteractive)
@@ -158,10 +168,61 @@ proc buildConfig*(interfaceEnabled = true, interactive = false,
     policy.terminalInterrupt = interactive
   result.control = some(policy)
 
+proc validateProviderNames*(cfg: AgentConfig) =
+  ## Aliases refer to the existing host selection list. No global registry.
+  if cfg.control.isNone or cfg.control.get.selectionNames.len == 0:
+    if cfg.providerName.len > 0:
+      raise newException(ValueError,"Initial provider name requires declared providers")
+    return
+  let policy = cfg.control.get
+  if policy.selectionNames.len != policy.selections.len:
+    raise newException(ValueError,"Provider aliases must match declared selections")
+  var seen: seq[string]
+  for i, name in policy.selectionNames:
+    if name.len notin 1..64 or name in seen:
+      raise newException(ValueError,"Empty, duplicate or oversized provider alias")
+    for ch in name:
+      if ch notin {'a'..'z','A'..'Z','0'..'9','_','-','.'}:
+        raise newException(ValueError,"Invalid provider alias")
+    if policy.selections[i] == nil:
+      raise newException(ValueError,"Named provider has no adapter")
+    seen.add(name)
+  if cfg.providerName.len > 0 and cfg.providerName notin seen:
+    raise newException(ValueError,"Unknown initial provider alias")
+
+proc namedProvider*(cfg: AgentConfig, name: string): LLMProvider =
+  ## Trusted host lookup for any optional capability; never constructs a provider.
+  validateProviderNames(cfg)
+  if name.len > 0 and cfg.control.isSome:
+    let policy = cfg.control.get
+    for i, alias in policy.selectionNames:
+      if alias == name: return policy.selections[i]
+  raise newException(ValueError,"Unknown named provider")
+
+proc initialProvider*(cfg: AgentConfig, supplied: LLMProvider,
+    offline: bool): LLMProvider =
+  validateProviderNames(cfg)
+  let named = cfg.control.isSome and cfg.control.get.selectionNames.len > 0
+  if offline:
+    if cfg.providerName.len > 0 or (named and supplied != nil):
+      raise newException(ValueError,"Offline main agent cannot select an initial provider")
+    return nil
+  if not named: return supplied
+  let policy = cfg.control.get
+  if supplied != nil:
+    if supplied notin policy.selections or
+        (cfg.providerName.len > 0 and supplied != cfg.namedProvider(cfg.providerName)):
+      raise newException(ValueError,"Explicit provider conflicts with declared selections")
+    return supplied
+  if cfg.providerName.len > 0: return cfg.namedProvider(cfg.providerName)
+  if policy.selections.len == 1: return policy.selections[0]
+  raise newException(ValueError,"Multiple providers declared; select providerName")
+
 proc normalizeConfigDefaults*(cfg: AgentConfig): AgentConfig =
   ## Object field defaults distinguish omission from an explicit zero/false.
   ## Zero ceilings explicitly mean unlimited; negative ceilings are invalid.
   result = cfg
+  validateProviderNames(cfg)
   for (name, value) in [("maxSteps", cfg.maxSteps),
       ("maxContextTokens", cfg.maxContextTokens), ("maxProviderSends", cfg.maxProviderSends),
       ("maxProviderPosts", cfg.maxProviderPosts), ("heartbeatMs", cfg.heartbeatMs),
