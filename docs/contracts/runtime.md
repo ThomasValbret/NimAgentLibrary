@@ -95,7 +95,7 @@ A completed composition is not proof of semantic completeness or source truth.
 The standard cognition policy opts into observation-driven strategy review.
 `metacognition = false` preserves the consultative-only policy. The controller
 uses dispatch classifications and exact read-only observation digests, not
-untrusted textual interpretations. Authority denial and unknown effects
+untrusted textual interpretations. Authority denial, explicit tool-budget exhaustion and unknown effects
 suspend; typed failures or repeated reads select a bounded corrective method
 only within the allowed set, then suspend at the finite repetition ceiling.
 The next existing inference carries the method and host-generated hint, with

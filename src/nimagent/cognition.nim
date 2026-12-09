@@ -6,7 +6,8 @@ export catalog, semantic, procedures, metacognition, attachCognition, detachCogn
 
 proc cognitionModule*(policy = defaultCognitivePolicy(),
     classifier: CognitiveClassifier = nil): ControlModule =
-  ## Host-owned advisory policy; no tools, provider calls or interface required.
+  ## Host-owned cognitive policy, including bounded ReAct metacognition by
+  ## default; no new tools, provider calls or interface required.
   ## The classifier, if supplied, is trusted host code. Its closure may be shared
   ## across agents; use a pure classifier or give each agent its own closure.
   validateCognitivePolicy(policy)

@@ -160,12 +160,13 @@ dispatch results: repeated equal read-only output sets, typed contract failures,
 known failures, authorization denials and unresolved effects. After two equal
 read sets it requests exploration on the next ordinary inference (if allowed);
 after three it suspends. Contract/known failures request critique on the first
-failure and suspend on the third equivalent signature. Denials other than
-argument validation and unresolved effects suspend without a substitute prompt.
+failure and suspend on the third equivalent signature. Typed security denials, explicit tool-budget exhaustion and unresolved effects
+suspend without a substitute prompt.
 The existing adaptation policy has first refusal and the existing explicit read
 stagnation ceiling remains authoritative. No method is selected outside the
 host's allowed set. The manifest records the applied metacognitive reason and
-count, and the journal records the proposed decision with observed action IDs.
+count and base method (selector similarity still describes that base), and the
+journal records the proposed decision with observed action IDs.
 The original prompt remains the cognitive fallback task rather than a corrective
 hint. State is local to one ReAct invocation; a new run resets counters. No
 semantic equivalence, arbitrary write-effect comparison, autonomous structured

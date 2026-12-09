@@ -601,7 +601,7 @@ suite "Bounded metacognition in ordinary ReAct":
         check event.attributes["observedActions"].len==1
     check decisions==2
 
-  test "new run resets metacognitive counters and disabled policy preserves legacy loop":
+  test "disabled policy preserves the consultative loop":
     let p=MetaFixtureProvider(toolName:"metaRead",finishAfter:4)
     var policy=defaultCognitivePolicy()
     policy.metacognition=false
@@ -629,3 +629,27 @@ suite "Bounded metacognition in ordinary ReAct":
     let r=a.runSync("Read restricted fixture")
     check r.status==rsSuspended and r.code=="cognitive_authority_denied"
     check effects==0 and p.calls==1
+
+
+  test "run-local counters do not carry a previous read into the next invocation":
+    let p=MetaFixtureProvider(toolName:"metaRead",finishAfter:3)
+    var cfg=buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule()])
+    cfg.maxSteps=8
+    cfg.maxContextTokens=8192
+    let a=newAgent(provider=p,config=cfg,tools=[metaRead()])
+    check a.runSync("Read the fixture").status==rsCompleted
+    check p.calls==3
+    p.finishAfter=6
+    check a.runSync("Read the fixture again").status==rsCompleted
+    check p.calls==6
+
+  test "explicit earlier read ceiling remains authoritative":
+    let p=MetaFixtureProvider(toolName:"metaRead")
+    var cfg=buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule()])
+    cfg.maxSteps=8
+    cfg.maxRepeatedReadTurns=2
+    cfg.maxContextTokens=8192
+    let a=newAgent(provider=p,config=cfg,tools=[metaRead()])
+    let r=a.runSync("Read the fixture")
+    check r.status==rsSuspended and r.code=="repeated_read_observations"
+    check p.calls==2

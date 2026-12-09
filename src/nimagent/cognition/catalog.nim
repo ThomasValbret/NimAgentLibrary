@@ -58,6 +58,7 @@ type
     similarity*, margin*: float
     metacognitiveReason*: string
     metacognitiveCount*: int
+    metacognitiveBase*: CognitiveMethod
     metacognitiveHint*: string
 
 proc cognitiveSpec*(kind: CognitiveMethod): CognitiveMethodSpec =
@@ -285,7 +286,8 @@ proc cognitionToJson*(plan: CognitivePlan): JsonNode =
   result = %*{"primary": $plan.primary, "review":plan.review,"reason": $plan.reason,
     "selector": $plan.selector, "extraInferences":0}
   if plan.metacognitiveReason.len > 0:
-    result["metacognition"] = %*{"reason":plan.metacognitiveReason,"consecutive":plan.metacognitiveCount}
+    result["metacognition"] = %*{"reason":plan.metacognitiveReason,"consecutive":plan.metacognitiveCount,
+      "basePrimary": $plan.metacognitiveBase}
   if plan.selector == csSemantic:
     result["similarity"] = %plan.similarity
     result["margin"] = %plan.margin

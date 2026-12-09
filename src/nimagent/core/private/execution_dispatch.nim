@@ -187,7 +187,7 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
     if agent.toolCallBudget != nil:
       agent.ensureProviderSendRegistry()
       if agent.toolCallBudget.tryReservePost(newProviderSendId("tool")) != psrReservedNew:
-        return denyTool("Shared tool-call budget exhausted", ekConfig)
+        return denyTool("Shared tool-call budget exhausted", ekConfig, diagnosticCode="tool_call_budget_exhausted")
     let began = nowUnixMs()
     let response = await meta.invoke(agent.session.sessionId, runId, argsNode, children("metatool", true))
     let raw = $response

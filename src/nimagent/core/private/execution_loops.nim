@@ -657,25 +657,6 @@ proc runReActLoopResult*(
         discard agent.session.appendMessage(userMsg(advice.reminder))
         isDone = false
 
-    if metaEnabled:
-      meta = observeMetacognition(metaState,metaObservation(agent,observations))
-      if meta.revise or meta.suspend:
-        let attrs = metaDecisionJson(meta)
-        attrs["step"] = %steps
-        attrs["observedActions"] = newJArray()
-        for item in observations: attrs["observedActions"].add(%item.actionId)
-        if built.manifest.cognition != nil:
-          attrs["previousMethod"] = %built.manifest.cognition{"primary"}.getStr()
-        discard agent.journal.emitEvent(jekPolicyDecision,runId=runId,
-          manifestId=lastManifestId,attributes=attrs)
-      if meta.suspend:
-        let reason = case meta.trigger
-          of mtAuthorityDenied: "An action was denied; clarify or obtain explicit host authorization before resuming. Do not substitute the refused effect."
-          of mtUnresolved: "Reconcile the uncertain action before resuming."
-          else: "Repeated observations or failures without a changed strategy; review the mandate before resuming."
-        var stopped = suspendedRun(meta.code,reason,runId,finalResponse,lastManifestId,runUsage)
-        return finalizeRunResult(agent,stopped,runStartMs,steps,emitTerminal=emitTerminalEvent)
-
     if agent.hooks.onCycleEnd != nil:
       await agent.hooks.onCycleEnd(agent, steps, finalResponse)
 
@@ -699,6 +680,27 @@ proc runReActLoopResult*(
           "Repeated read-only observations without new results; review the strategy before resuming.",
           runId, finalResponse, lastManifestId, runUsage)
         return finalizeRunResult(agent, stopped, runStartMs, steps, emitTerminal = emitTerminalEvent)
+
+    if metaEnabled:
+      meta = observeMetacognition(metaState,metaObservation(agent,observations))
+      if meta.revise or meta.suspend:
+        let attrs = metaDecisionJson(meta)
+        attrs["step"] = %steps
+        attrs["observedActions"] = newJArray()
+        for item in observations: attrs["observedActions"].add(%item.actionId)
+        if built.manifest.cognition != nil:
+          attrs["previousMethod"] = %built.manifest.cognition{"primary"}.getStr()
+        discard agent.journal.emitEvent(jekPolicyDecision,runId=runId,
+          manifestId=lastManifestId,attributes=attrs)
+      if meta.suspend:
+        let reason = case meta.trigger
+          of mtAuthorityDenied: "An action was denied; clarify or obtain explicit host authorization before resuming. Do not substitute the refused effect."
+          of mtUnresolved: "Reconcile the uncertain action before resuming."
+          of mtBudget: "The shared tool-call allowance is exhausted. Resume only with an authorized budget."
+          else: "Repeated observations or failures without a changed strategy; review the mandate before resuming."
+        var stopped = suspendedRun(meta.code,reason,runId,finalResponse,lastManifestId,runUsage)
+        return finalizeRunResult(agent,stopped,runStartMs,steps,emitTerminal=emitTerminalEvent)
+
 
   if blockedByHook:
     var blocked = blockedRun(

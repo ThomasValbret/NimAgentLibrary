@@ -10,6 +10,7 @@ type
     mtContractFailure = "contract_failure"
     mtKnownFailure = "known_failure"
     mtAuthorityDenied = "authority_denied"
+    mtBudget = "budget_exhausted"
     mtUnresolved = "unresolved_effect"
 
   MetaObservation* = object
@@ -48,6 +49,9 @@ proc observeMetacognition*(state: var MetaState, input: MetaObservation): MetaDe
   of mtAuthorityDenied:
     result.suspend = true
     result.code = "cognitive_authority_denied"
+  of mtBudget:
+    result.suspend = true
+    result.code = "tool_call_budget_exhausted"
   of mtRepeatedRead, mtContractFailure, mtKnownFailure:
     if state.consecutive >= 3:
       result.suspend = true
@@ -63,6 +67,7 @@ proc observeMetacognition*(state: var MetaState, input: MetaObservation): MetaDe
 proc applyMetaDecision*(plan: var CognitivePlan, decision: MetaDecision,
     allowed: set[CognitiveMethod]) =
   if not plan.active or not decision.revise or decision.suspend: return
+  plan.metacognitiveBase = plan.primary
   if decision.preferred in allowed:
     plan.primary = decision.preferred
     plan.reason = cgrObservation
