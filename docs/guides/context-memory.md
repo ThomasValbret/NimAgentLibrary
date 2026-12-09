@@ -112,7 +112,7 @@ let execution = waitFor agent.runCognitiveProcedure(spec)
 echo cognitiveResult(spec, execution)
 ```
 
-Four method-specific computations use the existing Procedure/TaskState runtime:
+Nine structured method-specific computations use the existing Procedure/TaskState runtime:
 
 | Method | Structured input | Result and boundary |
 |---|---|---|
@@ -120,6 +120,11 @@ Four method-specific computations use the existing Procedure/TaskState runtime:
 | Decomposition | Named deliverables and dependencies | Topological waves or blocked nodes; does not execute the deliverables |
 | Abduction | Observations with host evidence references and hypotheses with predicted values | Matched, contradicted, unobserved, unexplained; leading hypotheses or unresolved; no probabilities or confirmed cause |
 | Verification | Criteria and observed values with host evidence references | Supported, contradicted, unverified; compares supplied observations, does not independently acquire or authenticate them |
+| Induction | Named cases, groups and optional Boolean observations | Counts, counterexamples and descriptive patterns; no population inference |
+| Analogy | Source/target features, criticality and evidence references | Matches, differences, critical blockers; no automatic transfer |
+| Exploration | Common higher-is-better integer criteria, thresholds and option scores | Feasibility and Pareto frontier; missing scores prevent definitive selection |
+| Critique | Criteria, observations and optional host-proposed repairs | Defects, unknowns, passed checks; never applies repairs |
+| Synthesis | Required topics and source-linked findings | Exact-value grouping, disagreements and gaps; no fabricated resolution |
 
 The common three verified stages bind a fingerprint of the structured input,
 compute the result and audit consistency by recomputing it. Completion is
@@ -138,6 +143,8 @@ For existing checkpoint recovery, obtain the canonical recipe with
 use the ordinary procedure registry. The fingerprint and exact stage/result
 invariants reject changed input or inconsistent state. `cognitiveResult` returns
 null until a consistent completed computation exists. This is not a new
-runtime, automatic ReAct strategy takeover, deep research, or a claim that the
-other seven catalogue methods are executable. Natural-language extraction,
+runtime, automatic ReAct strategy takeover, deep research, or a claim that research acquisition is executable here. Direct retains the
+ordinary agent path rather than creating a redundant procedure. Use
+`executableCognitiveMethods()` to inspect the nine structured methods.
+Natural-language extraction,
 independent evidence acquisition and live integration are later qualification.

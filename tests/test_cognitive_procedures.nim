@@ -136,3 +136,105 @@ suite "Executable cognitive procedures using the existing task engine":
     check completed.state.taskId == stopped.state.taskId
     check completed.state.budget.stepsUsed == 3
     check cognitiveResult(spec,completed)["status"].getStr == "entailed"
+
+
+  test "induction separates missing cases and counterexamples from observed prevalence":
+    let spec = inductionProcedure([
+      InductionCase(id:"a",group:"g",value:some(true),evidenceRef:"fixture:1"),
+      InductionCase(id:"b",group:"g",value:some(false),evidenceRef:"fixture:2"),
+      InductionCase(id:"c",group:"g",value:some(true),evidenceRef:"fixture:3"),
+      InductionCase(id:"d",group:"g"),
+      InductionCase(id:"e",group:"h",value:some(true),evidenceRef:"fixture:4")])
+    let execution = waitFor cognitiveAgent().runCognitiveProcedure(spec)
+    require execution.status == tosCompleted
+    let answer = cognitiveResult(spec,execution)
+    check answer["groups"][0]["pattern"].getStr == "positive_majority"
+    check answer["groups"][0]["observed"].getInt == 3
+    check answer["groups"][0]["negative"] == %* ["b"]
+    check answer["groups"][0]["unknown"] == %* ["d"]
+    check answer["groups"][1]["pattern"].getStr == "insufficient"
+    check execution.businessStatus == bcsNotApplicable
+    check execution.state.budget.inferenceAttempts == 0
+
+  test "analogy preserves critical disanalogies and missing target features":
+    let spec = analogyProcedure("source","target",[
+      AnalogyFeature(id:"match",sourceValue:"yes",targetValue:"yes",targetKnown:true,evidenceRef:"fixture:1"),
+      AnalogyFeature(id:"different",sourceValue:"yes",targetValue:"no",targetKnown:true,critical:true,evidenceRef:"fixture:2"),
+      AnalogyFeature(id:"unknown",sourceValue:"yes",critical:true)])
+    let execution = waitFor cognitiveAgent().runCognitiveProcedure(spec)
+    require execution.status == tosCompleted
+    let answer = cognitiveResult(spec,execution)
+    check answer["status"].getStr == "critical_gap"
+    check answer["critical_blockers"] == %* ["different","unknown"]
+    check answer["matches"] == %* ["match"]
+    expect ValueError:
+      discard analogyProcedure("a","b",[AnalogyFeature(id:"x",sourceValue:"yes",targetValue:"no")])
+
+  test "exploration computes a Pareto frontier, excludes violated constraints and flags incomplete alternatives":
+    let criteria = [ExplorationCriterion(id:"quality",minimum:2),ExplorationCriterion(id:"speed",minimum:2)]
+    proc candidate(id: string, quality, speed: int): ExplorationOption =
+      ExplorationOption(id:id,scores: @[
+        ExplorationScore(criterionId:"quality",value:quality,evidenceRef:"fixture:q"),
+        ExplorationScore(criterionId:"speed",value:speed,evidenceRef:"fixture:s")])
+    let spec = explorationProcedure(criteria,[candidate("a",5,3),candidate("b",3,5),
+      candidate("dominated",2,2),candidate("infeasible",9,1),ExplorationOption(id:"missing")])
+    let execution = waitFor cognitiveAgent().runCognitiveProcedure(spec)
+    require execution.status == tosCompleted
+    let answer = cognitiveResult(spec,execution)
+    check answer["status"].getStr == "incomplete"
+    check answer["frontier"] == %* ["a","b"]
+    check answer["dominated"][0]["id"].getStr == "dominated"
+    check answer["assessments"][3]["violations"] == %* ["speed"]
+    check answer["incomplete"] == %* ["missing"]
+    let complete = explorationProcedure(criteria,[candidate("a",5,3),candidate("b",3,5)])
+    let other = waitFor cognitiveAgent().runCognitiveProcedure(complete)
+    check cognitiveResult(complete,other)["status"].getStr == "tradeoff"
+
+  test "critique records defects and unknowns but never executes proposed repairs":
+    let spec = critiqueProcedure([
+      CritiqueFinding(criterion:CognitiveCriterion(id:"bad",expected:"42",observed:"43",
+        available:true,evidenceRef:"fixture:1"),repair:"Change the observed value after investigation"),
+      CritiqueFinding(criterion:CognitiveCriterion(id:"unknown",expected:"42")),
+      CritiqueFinding(criterion:CognitiveCriterion(id:"good",expected:"42",observed:"42",
+        available:true,evidenceRef:"fixture:2"))])
+    let execution = waitFor cognitiveAgent().runCognitiveProcedure(spec)
+    require execution.status == tosCompleted
+    let answer = cognitiveResult(spec,execution)
+    check answer["status"].getStr == "defects_found"
+    check answer["defects"][0]["id"].getStr == "bad"
+    check answer["unknown"][0]["id"].getStr == "unknown"
+    check answer["passed"] == %* ["good"]
+    check not answer["repairs_applied"].getBool
+    check execution.state.budget.toolCallsUsed == 0
+
+  test "synthesis retains provenance, differing values and unanswered topics":
+    let spec = synthesisProcedure(["retention","missing"],[
+      SynthesisFinding(id:"a",topic:"retention",value:"41",evidenceRef:"source:1"),
+      SynthesisFinding(id:"b",topic:"retention",value:"73",evidenceRef:"source:2"),
+      SynthesisFinding(id:"c",topic:"retention",value:"41",evidenceRef:"source:1")])
+    let execution = waitFor cognitiveAgent().runCognitiveProcedure(spec)
+    require execution.status == tosCompleted
+    let answer = cognitiveResult(spec,execution)
+    check answer["status"].getStr == "partial"
+    check answer["disagreements"] == %* ["retention"]
+    check answer["gaps"] == %* ["missing"]
+    check answer["topics"][0]["alternatives"][0]["finding_ids"] == %* ["a","c"]
+    check answer["topics"][0]["alternatives"][0]["evidence_refs"] == %* ["source:1"]
+    check answer["topics"][0]["alternatives"][1]["value"].getStr == "73"
+    expect ValueError:
+      discard synthesisProcedure(["known"],[SynthesisFinding(id:"x",topic:"other",value:"yes",evidenceRef:"s")])
+
+  test "structured method inventory is explicit and new methods obey the same policy and resume contract":
+    check card(executableCognitiveMethods()) == 9
+    check cgmDirect notin executableCognitiveMethods()
+    check cgmResearch notin executableCognitiveMethods()
+    let spec = synthesisProcedure(["x"],[SynthesisFinding(id:"a",topic:"x",value:"yes",evidenceRef:"s")])
+    let restricted = cognitiveAgent(CognitivePolicy(allowed:{cgmDirect,cgmVerification}))
+    expect ValueError: discard waitFor restricted.runCognitiveProcedure(spec)
+    let agent = cognitiveAgent()
+    let stopped = waitFor agent.runCognitiveProcedure(spec,stopAfterStep = "evaluate")
+    require stopped.status == tosSuspended
+    let resumed = waitFor agent.runCognitiveProcedure(spec,state = stopped.state)
+    check resumed.status == tosCompleted
+    check resumed.state.budget.stepsUsed == 3
+    check cognitiveResult(spec,resumed)["status"].getStr == "assembled"

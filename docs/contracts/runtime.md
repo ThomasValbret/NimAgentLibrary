@@ -50,8 +50,9 @@ grant authority or change budgets.
 
 ### Explicit executable cognitive methods
 
-`nimagent/cognition/procedures` builds four finite, structured computations
-(deduction, dependency decomposition, abduction and verification) as ordinary
+`nimagent/cognition/procedures` builds nine finite, structured computations
+(deduction, dependency decomposition, abduction, verification, induction,
+analogy, exploration, critique and synthesis) as ordinary
 `Procedure` objects. `runCognitiveProcedure` requires the attached cognitive
 policy to permit the method; it uses the existing task runtime and a positive
 finite budget. It rejects changed procedure identity/input, out-of-order or
@@ -65,4 +66,9 @@ No nested task is started during ReAct. No new tool or interface is installed.
 Method results distinguish non-entailment, ambiguity, missing observation,
 contradiction and computation completion. Recomputing consistency does not
 authenticate host evidence or prove arbitrary real-world claims. No generic
-LLM reasoning is represented as verified by these methods.
+LLM reasoning is represented as verified by these methods. Induction reports
+sample descriptions only; analogy never proves transfer; exploration computes
+nondominance only among complete feasible options, retaining incomplete ones;
+critique never applies repairs; synthesis retains distinct values and evidence
+references without asserting semantic equivalence. Direct remains the ordinary
+agent path; research requires actual acquisition and is outside this contract.

@@ -42,6 +42,33 @@ type
     id*, expected*, observed*, evidenceRef*: string
     available*: bool
 
+  InductionCase* = object
+    id*, group*, evidenceRef*: string
+    value*: Option[bool] ## Unknown is not a negative observation.
+
+  AnalogyFeature* = object
+    id*, sourceValue*, targetValue*, evidenceRef*: string
+    targetKnown*, critical*: bool
+
+  ExplorationCriterion* = object
+    id*: string
+    minimum*: int ## Higher is better. Host defines common units per criterion.
+
+  ExplorationScore* = object
+    criterionId*, evidenceRef*: string
+    value*: int
+
+  ExplorationOption* = object
+    id*: string
+    scores*: seq[ExplorationScore]
+
+  CritiqueFinding* = object
+    criterion*: CognitiveCriterion
+    repair*: string ## Host-proposed correction, never executed by this method.
+
+  SynthesisFinding* = object
+    id*, topic*, value*, evidenceRef*: string
+
 proc checkedText(value: string) =
   if value.len == 0 or value.len > MaxCognitiveAtomBytes or value != value.strip:
     raise newException(ValueError, "Expected bounded nonempty cognitive input")
@@ -316,6 +343,241 @@ proc verificationProcedure*(criteria: openArray[CognitiveCriterion]): CognitiveP
     encoded.add(%*{"id":criterion.id,"expected":criterion.expected,
       "observed":criterion.observed,"available":criterion.available,"evidence_ref":criterion.evidenceRef})
   buildCognitiveProcedure(cgmVerification,%*{"criteria":encoded},verifyCriteria)
+
+proc induce(input: JsonNode): JsonNode =
+  let groups = newJArray()
+  var names: seq[string]
+  for item in input["cases"]:
+    let name = item["group"].getStr
+    if name notin names: names.add(name)
+  for name in names:
+    var positive, negative, unknown: seq[string]
+    for item in input["cases"]:
+      if item["group"].getStr != name: continue
+      let id = item["id"].getStr
+      if item["value"].kind == JNull: unknown.add(id)
+      elif item["value"].getBool: positive.add(id)
+      else: negative.add(id)
+    let observed = positive.len + negative.len
+    let pattern = if observed < input["min_observed"].getInt: "insufficient"
+                  elif positive.len == negative.len: "mixed"
+                  elif positive.len > negative.len: "positive_majority"
+                  else: "negative_majority"
+    groups.add(%*{"group":name,"pattern":pattern,"observed":observed,
+      "positive":positive,"negative":negative,"unknown":unknown,
+      "positive_fraction":(if observed == 0: newJNull() else: %(positive.len.float / observed.float))})
+  %*{"method":"induction","status":"descriptive_only","groups":groups,
+    "cases":input["cases"],"limitation":"Observed cases only; no population inference or independence assumption."}
+
+proc inductionProcedure*(cases: openArray[InductionCase], minObserved = 2): CognitiveProcedure =
+  checkCount(cases.len)
+  if minObserved < 2 or minObserved > MaxCognitiveItems:
+    raise newException(ValueError,"Invalid induction observation threshold")
+  let encoded = newJArray()
+  var ids = initHashSet[string]()
+  for item in cases:
+    uniqueId(ids,item.id)
+    checkedText(item.group)
+    if item.value.isSome: checkedText(item.evidenceRef)
+    elif item.evidenceRef.len != 0: checkedText(item.evidenceRef)
+    encoded.add(%*{"id":item.id,"group":item.group,"evidence_ref":item.evidenceRef,
+      "value":(if item.value.isSome: %item.value.get else: newJNull())})
+  buildCognitiveProcedure(cgmInduction,%*{"cases":encoded,"min_observed":minObserved},induce)
+
+proc compareAnalogy(input: JsonNode): JsonNode =
+  var matches, differences, unknown, blockers: seq[string]
+  for feature in input["features"]:
+    let id = feature["id"].getStr
+    if not feature["target_known"].getBool:
+      unknown.add(id)
+      if feature["critical"].getBool: blockers.add(id)
+    elif feature["source"] == feature["target"]: matches.add(id)
+    else:
+      differences.add(id)
+      if feature["critical"].getBool: blockers.add(id)
+  let status = if blockers.len > 0: "critical_gap"
+               elif matches.len == 0: "insufficient_similarity"
+               else: "conditional_analogy"
+  %*{"method":"analogy","status":status,"source_case":input["source_case"],
+    "target_case":input["target_case"],"matches":matches,"differences":differences,
+    "unknown":unknown,"critical_blockers":blockers,"features":input["features"],
+    "limitation":"Matching supplied features does not establish transfer of a conclusion."}
+
+proc analogyProcedure*(sourceCase, targetCase: string,
+    features: openArray[AnalogyFeature]): CognitiveProcedure =
+  checkedText(sourceCase)
+  checkedText(targetCase)
+  if sourceCase == targetCase: raise newException(ValueError,"Distinct analogy cases required")
+  checkCount(features.len)
+  var ids = initHashSet[string]()
+  let encoded = newJArray()
+  for feature in features:
+    uniqueId(ids,feature.id)
+    checkedText(feature.sourceValue)
+    if feature.targetKnown:
+      checkedText(feature.targetValue)
+      checkedText(feature.evidenceRef)
+    elif feature.targetValue.len > 0:
+      raise newException(ValueError,"Unknown analogy target cannot claim a value")
+    elif feature.evidenceRef.len > 0: checkedText(feature.evidenceRef)
+    encoded.add(%*{"id":feature.id,"source":feature.sourceValue,"target":feature.targetValue,
+      "target_known":feature.targetKnown,"critical":feature.critical,"evidence_ref":feature.evidenceRef})
+  buildCognitiveProcedure(cgmAnalogy,%*{"source_case":sourceCase,"target_case":targetCase,
+    "features":encoded},compareAnalogy)
+
+proc scoreFor(candidate: JsonNode, criterion: string): Option[int] =
+  for score in candidate["scores"]:
+    if score["criterion"].getStr == criterion: return some(score["value"].getInt)
+  none(int)
+
+proc explore(input: JsonNode): JsonNode =
+  let assessments = newJArray()
+  var feasible: seq[JsonNode]
+  var incomplete: seq[string]
+  for candidate in input["options"]:
+    var missing, violations: seq[string]
+    for criterion in input["criteria"]:
+      let id = criterion["id"].getStr
+      let score = scoreFor(candidate,id)
+      if score.isNone: missing.add(id)
+      elif score.get < criterion["minimum"].getInt: violations.add(id)
+    let id = candidate["id"].getStr
+    if missing.len == 0 and violations.len == 0: feasible.add(candidate)
+    elif missing.len > 0 and violations.len == 0: incomplete.add(id)
+    assessments.add(%*{"id":id,"missing":missing,"violations":violations})
+  var frontier: seq[string]
+  let dominated = newJArray()
+  for candidate in feasible:
+    var dominators: seq[string]
+    for rival in feasible:
+      if candidate["id"] == rival["id"]: continue
+      var atLeastAsGood = true
+      var strictlyBetter = false
+      for criterion in input["criteria"]:
+        let id = criterion["id"].getStr
+        let a = scoreFor(candidate,id).get
+        let b = scoreFor(rival,id).get
+        if b < a: atLeastAsGood = false
+        if b > a: strictlyBetter = true
+      if atLeastAsGood and strictlyBetter: dominators.add(rival["id"].getStr)
+    if dominators.len == 0: frontier.add(candidate["id"].getStr)
+    else: dominated.add(%*{"id":candidate["id"],"by":dominators})
+  let status = if incomplete.len > 0: "incomplete"
+               elif frontier.len == 0: "no_feasible_option"
+               elif frontier.len == 1: "single_nondominated"
+               else: "tradeoff"
+  %*{"method":"exploration","status":status,"frontier":frontier,"dominated":dominated,
+    "incomplete":incomplete,"assessments":assessments,"criteria":input["criteria"],
+    "options":input["options"]}
+
+proc explorationProcedure*(criteria: openArray[ExplorationCriterion],
+    options: openArray[ExplorationOption]): CognitiveProcedure =
+  checkCount(criteria.len)
+  checkCount(options.len)
+  var criterionIds = initHashSet[string]()
+  var optionIds = initHashSet[string]()
+  let encodedCriteria = newJArray()
+  let encodedOptions = newJArray()
+  for criterion in criteria:
+    uniqueId(criterionIds,criterion.id)
+    encodedCriteria.add(%*{"id":criterion.id,"minimum":criterion.minimum})
+  for candidate in options:
+    uniqueId(optionIds,candidate.id)
+    checkCount(candidate.scores.len,true)
+    var seen = initHashSet[string]()
+    let encoded = newJArray()
+    for score in candidate.scores:
+      uniqueId(seen,score.criterionId)
+      if score.criterionId notin criterionIds:
+        raise newException(ValueError,"Unknown exploration criterion")
+      checkedText(score.evidenceRef)
+      encoded.add(%*{"criterion":score.criterionId,"value":score.value,
+        "evidence_ref":score.evidenceRef})
+    encodedOptions.add(%*{"id":candidate.id,"scores":encoded})
+  buildCognitiveProcedure(cgmExploration,%*{"criteria":encodedCriteria,"options":encodedOptions},explore)
+
+proc critique(input: JsonNode): JsonNode =
+  let defects = newJArray()
+  let unknown = newJArray()
+  var passed: seq[string]
+  for finding in input["findings"]:
+    if not finding["available"].getBool: unknown.add(finding)
+    elif finding["expected"] != finding["observed"]: defects.add(finding)
+    else: passed.add(finding["id"].getStr)
+  let status = if defects.len > 0: "defects_found"
+               elif unknown.len > 0: "incomplete"
+               else: "no_defect_on_supplied_criteria"
+  %*{"method":"critique","status":status,"defects":defects,"unknown":unknown,
+    "passed":passed,"findings":input["findings"],"repairs_applied":false}
+
+proc critiqueProcedure*(findings: openArray[CritiqueFinding]): CognitiveProcedure =
+  checkCount(findings.len)
+  var ids = initHashSet[string]()
+  let encoded = newJArray()
+  for finding in findings:
+    let criterion = finding.criterion
+    uniqueId(ids,criterion.id)
+    checkedText(criterion.expected)
+    if criterion.available:
+      checkedText(criterion.observed)
+      checkedText(criterion.evidenceRef)
+    elif criterion.observed.len != 0 or criterion.evidenceRef.len != 0:
+      raise newException(ValueError,"Unavailable observation cannot claim evidence")
+    if finding.repair.len > 0: checkedText(finding.repair)
+    encoded.add(%*{"id":criterion.id,"expected":criterion.expected,
+      "observed":criterion.observed,"available":criterion.available,
+      "evidence_ref":criterion.evidenceRef,"proposed_repair":finding.repair})
+  buildCognitiveProcedure(cgmCritique,%*{"findings":encoded},critique)
+
+proc synthesize(input: JsonNode): JsonNode =
+  let topics = newJArray()
+  var gaps, disagreements: seq[string]
+  for topicNode in input["topics"]:
+    let topic = topicNode.getStr
+    var values: seq[string]
+    for finding in input["findings"]:
+      if finding["topic"].getStr == topic:
+        let value = finding["value"].getStr
+        if value notin values: values.add(value)
+    let alternatives = newJArray()
+    for value in values:
+      var findings, refs: seq[string]
+      for finding in input["findings"]:
+        if finding["topic"].getStr == topic and finding["value"].getStr == value:
+          findings.add(finding["id"].getStr)
+          let reference = finding["evidence_ref"].getStr
+          if reference notin refs: refs.add(reference)
+      alternatives.add(%*{"value":value,"finding_ids":findings,"evidence_refs":refs})
+    if values.len == 0: gaps.add(topic)
+    elif values.len > 1: disagreements.add(topic)
+    topics.add(%*{"topic":topic,"alternatives":alternatives})
+  let status = if gaps.len > 0: "partial"
+               elif disagreements.len > 0: "divergent"
+               else: "assembled"
+  %*{"method":"synthesis","status":status,"topics":topics,"gaps":gaps,
+    "disagreements":disagreements,"limitation":"Distinct values remain distinct; no semantic equivalence or source truth inferred."}
+
+proc synthesisProcedure*(topics: openArray[string],
+    findings: openArray[SynthesisFinding]): CognitiveProcedure =
+  checkCount(topics.len)
+  checkCount(findings.len,true)
+  let encodedTopics = stringsNode(topics)
+  var ids = initHashSet[string]()
+  let encoded = newJArray()
+  for finding in findings:
+    uniqueId(ids,finding.id)
+    if finding.topic notin topics: raise newException(ValueError,"Unknown synthesis topic")
+    checkedText(finding.value)
+    checkedText(finding.evidenceRef)
+    encoded.add(%*{"id":finding.id,"topic":finding.topic,"value":finding.value,
+      "evidence_ref":finding.evidenceRef})
+  buildCognitiveProcedure(cgmSynthesis,%*{"topics":encodedTopics,"findings":encoded},synthesize)
+
+proc executableCognitiveMethods*(): set[CognitiveMethod] =
+  ## Structured finite procedures. Direct uses the ordinary agent path;
+  ## research requires actual authorized acquisition and is not implemented here.
+  {cgmDecomposition,cgmDeduction,cgmAbduction,cgmInduction,cgmAnalogy,
+    cgmExploration,cgmCritique,cgmSynthesis,cgmVerification}
 
 proc cognitiveProcedureDefinition*(spec: CognitiveProcedure): Procedure =
   ## For the existing checkpoint registry/recovery API; trusted host only.
