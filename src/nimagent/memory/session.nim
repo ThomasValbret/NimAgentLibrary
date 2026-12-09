@@ -113,6 +113,7 @@ proc messageToJson*(m: Message): JsonNode =
     "usage": storedUsage(m.usage)
   }
   if m.protocol.len > 0: result["protocol"] = %m.protocol
+  if m.servedProvider.len > 0: result["servedProvider"] = %m.servedProvider
   if m.parts.len > 0:
     result["parts"] = newJArray()
     for part in m.parts: result["parts"].add(%*[ord(part.kind),part.offset,part.length])
@@ -137,6 +138,7 @@ proc messageFromJson*(node: JsonNode): Message =
     content: node{"content"}.getStr(""),
     toolCallId: node{"toolCallId"}.getStr(""),
     protocol: node{"protocol"}.getStr,
+    servedProvider: node{"servedProvider"}.getStr,
     finishReason: node{"finishReason"}.getStr,
     toolName: node{"toolName"}.getStr("")
   )

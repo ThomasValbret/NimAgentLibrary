@@ -345,7 +345,7 @@ proc configureInteractive(agent: Agent, command, argument: string) =
     if argument.startsWith("-- "):
       cfg["model"] = %argument[3 .. ^1].strip()
     elif colon >= 0 and argument[0 ..< colon].toLowerAscii() in
-        ["openai", "ollama", "anthropic", "gemini", "lmstudio", "llamacpp"]:
+        ["openai", "ollama", "anthropic", "gemini", "lmstudio", "llamacpp", "allmodels"]:
       if colon + 1 == argument.len: raise newException(ValueError, "/model requires a model id")
       cfg["provider"] = %*{"kind": argument[0 ..< colon], "model": argument[colon + 1 .. ^1]}
     elif argument == "--" or argument.len == 0:

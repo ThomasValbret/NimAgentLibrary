@@ -52,3 +52,5 @@ fidélité et comparer sa ronde aux vecteurs amont plutôt qu’à une duplicati
 Aucun changement dans les domaines gelés : dispatch/permissions, confirmation,
 comptabilité d’usage, sous-agents/dispatch hôte, hooks de session/reprise,
 retrieval, drapeaux de compilation.
+
+L'extension additive facultative `servedProvider` conserve l'identifiant amont déclaré par un routeur. Une valeur absente reste inconnue. Ce champ n'est pas réinjecté dans les requêtes des fournisseurs et ne constitue pas une attestation indépendante de confidentialité.

@@ -519,7 +519,9 @@ proc emitConfigEvent(agent: Agent, msg: string) =
 
 proc availableProviders*(): seq[string] =
   ## Available adapters in this compilation; no network discovery call.
-  when NimAgentWithOpenAI: result.add("openai")
+  when NimAgentWithOpenAI:
+    result.add("openai")
+    result.add("allmodels")
   when NimAgentWithOllama: result.add("ollama")
   when NimAgentWithAnthropic: result.add("anthropic")
   when NimAgentWithGemini: result.add("gemini")
@@ -834,6 +836,8 @@ proc providerChoice(agent: Agent, providerId, model, baseUrl, apiKey: string): P
   case providerId.toLowerAscii()
   of "openai":
     when NimAgentWithOpenAI: candidate = newOpenAIProvider(model = model)
+  of "allmodels":
+    when NimAgentWithOpenAI: candidate = newAllModelsProvider(model = model)
   of "ollama":
     when NimAgentWithOllama: candidate = newOllamaProvider(model = model)
   of "anthropic":

@@ -41,6 +41,45 @@ provider.options.timeoutMs = 45_000
 provider.options.maxRetries = 2
 ```
 
+## AllModels (OpenAI-compatible routed LLMs)
+
+Available with the OpenAI adapter (standard, cli or openai profile). Explicitly
+select a model from the [AllModels catalog](https://allmodels.io/llm/docs/models).
+Set `ALLMODELS_API_KEY`; credentials are never borrowed from OpenAI.
+
+```nim
+import std/options
+import nimagent
+
+var route = defaultAllModelsRouting() # ZDR required by default
+route.only = @["YOUR_PROVIDER_ID"] # IDs from the selected model's catalog
+route.allowFallbacks = some(false)
+route.sortByPrice = true
+route.maxPromptPrice = some(1.0)
+route.maxCompletionPrice = some(3.0)
+let provider = newAllModelsProvider(model = "YOUR_MODEL_ID", routing = route)
+let agent = newAgent(provider)
+```
+
+The `provider` object accompanies JSON and SSE Chat Completions requests to
+`https://api.allmodels.io/oai/chat/completions`. The host may also set
+`order`, `ignore` and `zdr` (including an explicit opt-out). Routing is snapshotted
+at construction, included in model-selection identity, and preserved across model
+copies; changing it requires a new host-configured provider. The optional
+`Message.servedProvider` field records the reported upstream, not the requested
+route; absence remains unknown. No automatic external service fallback is added.
+Provider prices are USD per million tokens, including the router margin.
+These are rate ceilings, not a total spend limit: configure an API-key guardrail
+on the service and SDK token/POST ceilings separately. ZDR is the service's
+upstream filter, not an independent privacy attestation or control over local
+session storage. Consult the current policies before sending sensitive content.
+
+The first adapter covers Chat Completions, not Responses, audio, embeddings
+or route-specific vision. The context capacity is deliberately unknown until
+the host sets a locally verified envelope. No automatic model selection or paid
+probe occurs. See [provider routing](https://allmodels.io/llm/docs/providers),
+[privacy](https://allmodels.io/fr/zdr) and [key spend limits](https://allmodels.io/docs/spend-limits).
+
 ## Anthropic (Claude)
 
 Uses the native `/v1/messages` endpoint with automatic consecutive `tool_result` merging and SSE streaming:

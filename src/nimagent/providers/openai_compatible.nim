@@ -10,14 +10,23 @@ import ../core/config
 import ../core/run_result
 when NimAgentWithUsageCosts:
   import ../runtime/usage_costs
-import std/[strformat, strutils, options]
+import std/[strformat, strutils, options, math]
 import ../utils/digest
 
 type
+  AllModelsRouting* = object
+    ## AllModels provider eligibility and routing; prices in USD / million tokens.
+    order*, only*, ignore*: seq[string]
+    allowFallbacks*: Option[bool] ## none = server default
+    sortByPrice*: bool
+    maxPromptPrice*, maxCompletionPrice*: Option[float]
+    zdr*: Option[bool] ## true restricts all routes, including fallbacks
+
   OpenAIProvider* = ref object of LLMProvider
     chatAccounting*: proc(attemptId: string, request, response: JsonNode) {.closure.}
       ## A nil response reserves a single POST. A successful response settles it.
       ## Exceptions block progress. Transport errors retain the reservation.
+    allModelsRoute: JsonNode ## Private, validated routing snapshot; nil for ordinary OpenAI adapters.
     standardServiceTier*: bool ## Request the standard text pricing tier explicitly.
     apiKey*: string
     model*: string
@@ -51,6 +60,48 @@ proc newOpenAIProvider*(
     embeddingModel: "text-embedding-3-small",
     options: defaultGenerationOptions()
   )
+
+proc defaultAllModelsRouting*(): AllModelsRouting =
+  ## Prefer privacy by default. Hosts can explicitly opt out.
+  AllModelsRouting(zdr: some(true))
+
+proc allModelsRoutingJson*(routing: AllModelsRouting): JsonNode =
+  result = newJObject()
+  for (key, ids) in [("order", routing.order), ("only", routing.only), ("ignore", routing.ignore)]:
+    if ids.len > 0:
+      var seen: seq[string]
+      for id in ids:
+        validateModelId(id)
+        let canonical = id.toLowerAscii()
+        if canonical in seen:
+          raise newException(ValueError, "Duplicate AllModels provider ID in " & key)
+        seen.add(canonical)
+      result[key] = %ids
+  if routing.allowFallbacks.isSome:
+    result["allow_fallbacks"] = %routing.allowFallbacks.get()
+  if routing.sortByPrice: result["sort"] = %"price"
+  var prices = newJObject()
+  for (key, price) in [("prompt", routing.maxPromptPrice), ("completion", routing.maxCompletionPrice)]:
+    if price.isSome:
+      let value = price.get()
+      if value.classify in {fcNan, fcInf, fcNegInf} or value < 0:
+        raise newException(ValueError, "AllModels price ceilings must be finite and non-negative")
+      prices[key] = %value
+  if prices.len > 0: result["max_price"] = prices
+  if routing.zdr.isSome: result["zdr"] = %routing.zdr.get()
+
+proc newAllModelsProvider*(model: string,
+    apiKey: string = getApiKeyOrDefault("allmodels"),
+    routing: AllModelsRouting = defaultAllModelsRouting(),
+    baseUrl: string = "https://api.allmodels.io/oai",
+    lockProvider: bool = false, lockModel: bool = false): OpenAIProvider =
+  ## Dedicated Chat Completions adapter over the shared OpenAI transport.
+  ## No default model, no inference at construction, no automatic fallback to another service.
+  let route = allModelsRoutingJson(routing)
+  result = newOpenAIProvider(apiKey, model, baseUrl, lockProvider, lockModel)
+  result.allModelsRoute = route
+  result.embeddingModel = ""
+  result.options.maxRetries = 0 # router itself manages eligible upstream retries
 
 # =============================================================================
 # Pure Protocol Serialization & Parsing (Offline-Testable)
@@ -164,6 +215,36 @@ proc buildOpenAIRequestBody*(
     result["tools"] = toolsSchema
     result["tool_choice"] = %"auto"
 
+proc buildProviderChatBody*(provider: OpenAIProvider, messages: seq[Message],
+    toolsSchema: JsonNode = nil, forceJson = false, stream = false,
+    opts: GenerationOptions = defaultGenerationOptions()): JsonNode =
+  result = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream, opts,
+    standardServiceTier = provider.standardServiceTier)
+  if provider.allModelsRoute != nil:
+    result["provider"] = provider.allModelsRoute.copy()
+    if stream: result["stream_options"] = %*{"include_usage": true}
+
+proc allModelsServedProvider(provider: OpenAIProvider, response: JsonNode): string =
+  if provider.allModelsRoute == nil: return ""
+  result = response{"provider"}.getStr()
+  if result.len == 0: return # Unknown, never infer from order or only.
+  let actual = result.toLowerAscii()
+  let route = provider.allModelsRoute
+  if route.hasKey("only"):
+    var allowed = false
+    for id in route["only"]:
+      if id.getStr().toLowerAscii() == actual: allowed = true
+    if not allowed: raise newException(ValueError, "AllModels reported a provider outside the allowlist")
+  if route.hasKey("ignore"):
+    for id in route["ignore"]:
+      if id.getStr().toLowerAscii() == actual:
+        raise newException(ValueError, "AllModels reported an excluded provider")
+  if route{"allow_fallbacks"}.getBool(true) == false and route.hasKey("order"):
+    var allowed = false
+    for id in route["order"]:
+      if id.getStr().toLowerAscii() == actual: allowed = true
+    if not allowed: raise newException(ValueError, "AllModels reported a provider outside the fixed routing order")
+
 proc parseOpenAIUsage*(jsonResp: JsonNode): TokenUsage =
   if jsonResp.kind == JObject and jsonResp.hasKey("usage") and jsonResp["usage"].kind == JObject:
     let u = jsonResp["usage"]
@@ -215,6 +296,7 @@ proc assistantMessageToUsageCostsJson(msg: Message): JsonNode =
     "content": msg.content,
     "finish_reason": msg.finishReason
   }
+  if msg.servedProvider.len > 0: result["provider"] = %msg.servedProvider
   if msg.toolCalls.len > 0:
     var tcs = newJArray()
     for tc in msg.toolCalls:
@@ -244,7 +326,7 @@ proc emitOpenAIUsageCostAttempt(
     )
     discard recordUsageCostAttempt(
       provider.usageCosts,
-      provider = "openai-compatible",
+      provider = (if provider.allModelsRoute != nil: "allmodels" else: "openai-compatible"),
       model = effectiveModel,
       mode = mode,
       status = status,
@@ -386,7 +468,7 @@ method resolvedModel*(provider: OpenAIProvider): string =
 method reasoningEfforts*(provider: OpenAIProvider): seq[string] = @["low", "medium", "high"]
 
 method providerKind*(provider: OpenAIProvider): string =
-  "OpenAICompatible"
+  if provider.allModelsRoute != nil: "AllModels" else: "OpenAICompatible"
 
 method supportsProgressiveTransmission*(provider: OpenAIProvider): bool =
   ## Accounted Chat Completions cover non-streaming POSTs only.
@@ -405,13 +487,12 @@ method generate*(
   forceJson: bool,
   requestOptions: GenerationOptions
 ): Future[Message] {.async.} =
-  let client = newHttpCompatClient(followRedirects = provider.chatAccounting == nil)
+  let client = newHttpCompatClient(followRedirects = provider.chatAccounting == nil and provider.allModelsRoute == nil)
   defer: client.close()
 
   let opts = snapshotGenerationOptions(requestOptions)
   let headers = provider.authHeaders()
-  let body = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream = false, opts = opts,
-    standardServiceTier = provider.standardServiceTier)
+  let body = provider.buildProviderChatBody(messages, toolsSchema, forceJson, stream = false, opts = opts)
   let apiUrl = provider.resolveEndpointUrl("/chat/completions")
   let promptNode =
     if body.hasKey("messages"): body["messages"]
@@ -439,7 +520,8 @@ method generate*(
       let jsonResp = parseJson(response.body)
       if provider.chatAccounting != nil:
         provider.chatAccounting(sendId, body, jsonResp)
-      let msg = parseOpenAIChatResponse(jsonResp)
+      var msg = parseOpenAIChatResponse(jsonResp)
+      msg.servedProvider = provider.allModelsServedProvider(jsonResp)
       emitOpenAIUsageCostAttempt(
         provider,
         opts = opts,
@@ -502,21 +584,27 @@ method generateStream*(
 ): Future[Message] {.async.} =
   if provider.chatAccounting != nil:
     raise newException(ValueError, "This provider budget covers non-streaming chat only")
-  let client = newHttpCompatClient()
+  let client = newHttpCompatClient(followRedirects = provider.allModelsRoute == nil)
   defer: client.close()
 
   let opts = snapshotGenerationOptions(requestOptions)
   let headers = provider.authHeaders()
-  let body = buildOpenAIRequestBody(provider.model, messages, toolsSchema, forceJson, stream = true, opts = opts,
-    standardServiceTier = provider.standardServiceTier)
+  let body = provider.buildProviderChatBody(messages, toolsSchema, forceJson, stream = true, opts = opts)
   let apiUrl = provider.resolveEndpointUrl("/chat/completions")
 
   var accContent = ""
   var accTools: seq[ToolCall] = @[]
   var accUsage = TokenUsage()
   var accFinishReason = ""
+  var servedProvider = ""
 
   proc handleEvent(dataPayload: string): Future[void] {.async.} =
+    if provider.allModelsRoute != nil and dataPayload.len > 0 and dataPayload != "[DONE]":
+      let reported = provider.allModelsServedProvider(parseJson(dataPayload))
+      if reported.len > 0:
+        if servedProvider.len > 0 and servedProvider.toLowerAscii() != reported.toLowerAscii():
+          raise newException(ValueError, "AllModels changed reported provider within one stream")
+        servedProvider = reported
     let textDelta = applyOpenAISseDelta(dataPayload, accContent, accTools, accUsage, accFinishReason)
     if textDelta.len > 0 and onChunk != nil:
       await onChunk(textDelta)
@@ -573,6 +661,7 @@ method generateStream*(
         toolCalls: accTools,
         usage: accUsage,
         finishReason: "",
+        servedProvider: servedProvider,
         protocol: "openai_sse_incomplete"
       )
 
@@ -582,6 +671,7 @@ method generateStream*(
       toolCalls: accTools,
       usage: accUsage,
       finishReason: accFinishReason,
+      servedProvider: servedProvider,
       protocol: "openai_chat_completions_sse"
     )
     emitOpenAIUsageCostAttempt(
@@ -623,6 +713,8 @@ method generateStream*(
   return await generateStream(provider, messages, onChunk, toolsSchema, forceJson, opts)
 
 method getEmbedding*(provider: OpenAIProvider, text: string, requestOptions: GenerationOptions): Future[seq[float]] {.async.} =
+  if provider.allModelsRoute != nil:
+    raise newException(ValueError, "AllModels LLM adapter does not expose embeddings; attach a separate embedding provider")
   if provider.chatAccounting != nil:
     raise newException(ValueError, "This provider budget covers non-streaming chat only")
   let client = newHttpCompatClient()
@@ -665,7 +757,7 @@ method getEmbedding*(provider: OpenAIProvider, text: string): Future[seq[float]]
   return await provider.getEmbedding(text, snapshotGenerationOptions(provider.options))
 
 method isAlive*(provider: OpenAIProvider): Future[bool] {.async.} =
-  let client = newHttpCompatClient()
+  let client = newHttpCompatClient(followRedirects = provider.allModelsRoute == nil)
   defer: client.close()
   try:
     let response = await client.get(
@@ -678,7 +770,7 @@ method isAlive*(provider: OpenAIProvider): Future[bool] {.async.} =
     return false
 
 method getAvailableModels*(provider: OpenAIProvider): Future[seq[string]] {.async.} =
-  let client = newHttpCompatClient()
+  let client = newHttpCompatClient(followRedirects = provider.allModelsRoute == nil)
   defer: client.close()
   try:
     let response = await client.get(
@@ -699,8 +791,10 @@ method getAvailableModels*(provider: OpenAIProvider): Future[seq[string]] {.asyn
 method behaviorSettings*(provider: OpenAIProvider): JsonNode =
   result = procCall behaviorSettings(LLMProvider(provider))
   result["standardTier"] = %provider.standardServiceTier
+  if provider.allModelsRoute != nil: result["routing"] = provider.allModelsRoute.copy()
 
 method knownContextTokens*(provider: OpenAIProvider): int =
+  if provider.allModelsRoute != nil: return 0 # Catalog routes may have different windows.
   let m = provider.model.toLowerAscii()
   if m.contains("gpt-4.1") or m.contains("o3") or m.contains("o4"): return 200_000
   if m.contains("gpt-4o") or m.contains("gpt-4-turbo") or m.contains("o1"): return 128_000
@@ -713,6 +807,7 @@ method getMaxContextTokens*(provider: OpenAIProvider): Future[int] {.async.} =
   return (if capacity > 0: capacity else: 8192) # Legacy operational budget.
 
 method supportsVision*(provider: OpenAIProvider): bool =
+  if provider.allModelsRoute != nil: return false # Until explicit route capability is attested.
   let m = provider.model.toLowerAscii()
   return m.contains("gpt-4o") or m.contains("gpt-4.1") or m.contains("vision") or m.contains("o1") or m.contains("o3")
 
@@ -742,7 +837,10 @@ method copyWithModel*(provider: OpenAIProvider, model: string): LLMProvider =
 method sameModelSelection*(provider: OpenAIProvider, candidate: LLMProvider): bool =
   candidate of OpenAIProvider and provider.providerKind() == candidate.providerKind() and
     provider.baseUrl == OpenAIProvider(candidate).baseUrl and
-    provider.resolvedModel() == candidate.resolvedModel()
+    provider.resolvedModel() == candidate.resolvedModel() and
+    (provider.allModelsRoute == OpenAIProvider(candidate).allModelsRoute)
 
 method modelSelectionId*(provider: OpenAIProvider): string =
-  sha256Hex(provider.providerKind() & "\0" & provider.baseUrl & "\0" & provider.resolvedModel())
+  let identity = provider.providerKind() & "\0" & provider.baseUrl & "\0" & provider.resolvedModel()
+  if provider.allModelsRoute != nil: sha256Hex(identity & "\0" & $provider.allModelsRoute)
+  else: sha256Hex(identity)

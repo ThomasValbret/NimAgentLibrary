@@ -32,6 +32,7 @@ type
 
   Message* = object
     protocol*: string
+    servedProvider*: string    ## Actual upstream as reported by a router; empty means unknown.
     parts*: seq[MessagePart]  ## Optional provider block order, with no duplicated payload.
     role*: Role
     content*: string
