@@ -5,6 +5,26 @@ Document de travail maintenu sur la branche QA. Le SDK testé et le banc sont de
 ## Référence et calendrier
 
 - [Pilote du 9 décembre 2026](https://github.com/ThomasValbret/NimAgentLibrary/blob/3e02644c79fa29f25cfb6be69d232c7b4e6e7905/docs/qa/live_model_agents_pilot.fr.md), SDK ab99772, GPT-4.1-mini : 10/10 au run 5 après modifications du protocole, environ 50 inférences. Les fichiers bruts annoncés ne sont pas dans ce commit. Référence historique, pas un score comparable à protocole identique.
+
+- **Campagne gpt-4.1-mini du 2026-12-09** : banc 599677e, SDK main 0596815,
+  57 runs live (3 répétitions × 10 baseline + 9 cognition, AB/BA) —
+  38 PASS / 19 FAIL, ~50 inférences réelles. Aucun refus d'API ; les échecs
+  sont des oracles d'égalité stricte sur le format de sortie (S2, B1, B4 :
+  18 runs, capacités démontrées) et une substitution sandbox (A2 cognition :
+  chemin absolu refusé traduit en équivalent relatif interne, 1 run).
+  Tentative initiale annulée avant toute inférence : export hôte de la clef
+  concaténant deux lignes d'un fichier local → en-tête Authorization avec
+  saut de ligne, 51 FAIL + 6 NOT_QUALIFIED en 1,1 s ; cause hôte (export
+  shell), pas SDK ni modèle ; reçus conservés.
+- **Acceptation gpt-6-luna du 2026-12-09** : deux refus de paramètres HTTP 400
+  (voir « Refus de modèle documentés »), aucun run consommé avant correction.
+  Harnais révisé 599677e → 84a992b (paramètres raisonneurs : plafond 2048 en
+  `max_completion_tokens`, température non définie, `reasoning_effort: none`).
+  Le SDK n'a pas été modifié : l'adaptateur OpenAI expose déjà
+  `useMaxCompletionTokens` et `reasoningEffort` (`code_zero_cli` les utilise
+  pour luna) ; seul le banc ne les activait pas. Campagne gpt-6-luna : banc
+  84a992b, SDK main 0596815, même protocole, paramètres réels enregistrés
+  dans chaque receipt.
 - C1 : après fusion de #168, comparaison A (sans cognition) / B (cognition consultative).
 - C2 : après consolidation de la sélection, des méthodes exécutables et de la métacognition ; A / B / C à budget identique si les versions intermédiaires sont disponibles. Ne pas modifier le protocole en cours de campagne.
 
