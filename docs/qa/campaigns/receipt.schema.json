@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "NimAgent live campaign receipt v1",
+  "title": "NimAgent live campaign receipt v2",
   "type": "object",
   "required": [
     "schema_version",
@@ -26,14 +26,16 @@
     "max_output_tokens",
     "temperature",
     "max_retries",
-    "timeout_ms"
+    "timeout_ms",
+    "reasoning_effort",
+    "dimensions"
   ],
   "properties": {
     "schema_version": {
-      "const": 1
+      "const": 2
     },
     "protocol_version": {
-      "const": "1.0.0"
+      "const": "2.0.0"
     },
     "case": {
       "type": "object",
@@ -92,6 +94,7 @@
     "arm": {
       "enum": [
         "baseline",
+        "reviewOnly",
         "cognition"
       ]
     },
@@ -170,10 +173,16 @@
       "minimum": 0
     },
     "max_output_tokens": {
-      "const": 1024
+      "enum": [
+        1024,
+        2048
+      ]
     },
     "temperature": {
-      "const": 0
+      "enum": [
+        0,
+        null
+      ]
     },
     "max_retries": {
       "const": 0
@@ -186,6 +195,21 @@
     },
     "delegation": {
       "type": "object"
+    },
+    "reasoning_effort": {
+      "enum": [
+        null,
+        "none"
+      ]
+    },
+    "dimensions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "boolean"
+        }
+      }
     }
   },
   "$defs": {
@@ -256,5 +280,39 @@
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "max_output_tokens": {
+            "const": 2048
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "reasoning_effort"
+        ],
+        "properties": {
+          "temperature": {
+            "const": null
+          },
+          "reasoning_effort": {
+            "const": "none"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "temperature": {
+            "const": 0
+          },
+          "reasoning_effort": {
+            "const": null
+          }
+        }
+      }
+    }
+  ]
 }

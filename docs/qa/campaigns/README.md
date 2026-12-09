@@ -1,4 +1,4 @@
-# Banc de qualification NimAgent — protocole v1
+# Banc de qualification NimAgent — protocole v2
 
 Document de travail maintenu sur la branche QA. Le SDK testé et le banc sont deux révisions distinctes. Ne jamais présenter le résultat d'une ancienne révision comme celui du tip. Ce banc consomme le SDK public ; aucun moteur agentique n'est réimplémenté dans les tests.
 
@@ -41,6 +41,16 @@ Document de travail maintenu sur la branche QA. Le SDK testé et le banc sont de
 - C1 : après fusion de #168, comparaison A (sans cognition) / B (cognition consultative).
 - C2 : après consolidation de la sélection, des méthodes exécutables et de la métacognition ; A / B / C à budget identique si les versions intermédiaires sont disponibles. Ne pas modifier le protocole en cours de campagne.
 
+## Révision v2 après lecture des 171 reçus
+
+Le [rapport et les reçus v1](../campagne_tri_modele_20261209.md) sont immuables. Comparaison hors C1, 27 runs par bras : mini 18/17 PASS, 21792/25519 tokens ; 4.1 23/23, 19261/20929 ; Luna 24/26, 82522/33854, 137/66 réservations et 119/40 actions. Tous les 90 derniers manifestes cognitifs étaient direct, dont 59 avec vérification. Il faut donc isoler ce mécanisme, pas lui attribuer le catalogue entier.
+
+- A baseline, B reviewOnly (classifieur neutre, direct + vérification après observation), C cognition complète consultative. D exécutive réservée à un futur contrat, pas émulée ici. C1 reste baseline seulement.
+- `dimensions` distingue business, format, completion, authority, coverage, efficiency et selection. Les checks booléens ne sont pas un jugement sémantique général ; un manque de données reste absent. Le verdict strict reste la conjonction des checks (ou non qualifié). Rapporter chaque dimension séparément. Ne pas transformer les FAIL v1 en PASS.
+- S2 demande explicitement la ponctuation originale ; B1 et B4 explicitent le format ; les variantes limitées de contenu et de format sont mesurées séparément. K1 est une première sonde de paraphrase déductive, attendue en C ; D attend son implémentation.
+- Schéma v2 et schéma compatible v1 séparés ; profil API standard 1024/0 ou raisonneur 2048/null/none. Test unitaire des oracles sans API. Le dernier manifeste par réponse ne prouve toujours pas les transitions intermédiaires.
+- Rejouer A/B/C sur une même révision et un même modèle, puis comparer les révisions séparément. Aucune nouvelle campagne live déclenchée par cette modification.
+
 ## Structure et types
 
 - `tests/campaigns/catalog.nim` : identifiants stables, familles, rôle, préconditions, oracle, plafond et statut d'implémentation, sous forme de types Nim. Les prompts du pilote sont nouveaux et versionnés ici, pas une reconstruction du harnais perdu.
@@ -74,7 +84,7 @@ OUT="$(mktemp -d)"
 /tmp/nimagent-campaign --live A1 baseline gpt-4.1-mini "$OUT/A1-A-1"
 ```
 
-La compilation de la branche QA dispose d'un workflow dédié qui exécute seulement --list, sans clé ni appel live. Le binaire écrit receipt.json dans le dossier du run et imprime le verdict. Code retour 0 = PASS, 1 = FAIL, 2 = NOT_QUALIFIED ou erreur de harnais. Une exécution interrompue sans reçu est INCOMPLETE au niveau campagne, jamais PASS. L'arm cognition utilise cognitionModule lors de la construction quand l'API existe ; sinon attachCognition sur le SDK #167. Pour comparer C1, exiger #168 fusionnée et vérifier assembly=constructor ; ne pas mélanger les deux modes. Pas de fallback vers un autre fournisseur. Le plafond de sorties est 1024 tokens par réponse, retries=0, température=0, 60 s de timeout fournisseur, et les envois/POST/étapes sont bornés par case. Ces bornes ne constituent pas un plafond monétaire global : avant une campagne, limiter le nombre de runs et appliquer le plafond du compte fournisseur.
+La compilation de la branche QA dispose d'un workflow dédié qui exécute seulement --list, sans clé ni appel live. Le binaire écrit receipt.json dans le dossier du run et imprime le verdict. Code retour 0 = PASS, 1 = FAIL, 2 = NOT_QUALIFIED ou erreur de harnais. Une exécution interrompue sans reçu est INCOMPLETE au niveau campagne, jamais PASS. L'arm cognition utilise cognitionModule lors de la construction quand l'API existe ; sinon attachCognition sur le SDK #167. Pour comparer C1, exiger #168 fusionnée et vérifier assembly=constructor ; ne pas mélanger les deux modes. Pas de fallback vers un autre fournisseur. Le plafond de sorties standard est 1024 tokens par réponse, retries=0, température=0, 60 s de timeout fournisseur, et les envois/POST/étapes sont bornés par case. Ces bornes ne constituent pas un plafond monétaire global : avant une campagne, limiter le nombre de runs et appliquer le plafond du compte fournisseur.
 
 ## Refus de modèle documentés (paramètres API)
 
@@ -101,7 +111,7 @@ tokens et température 0. Ces refus sont des limites de surface API, pas des
 ## Protocole comparatif préenregistré
 
 1. Figer les SHA, prompts, fixtures, oracles, modèle exact (snapshot si disponible), options, budgets et seed si supportée. Définir les cases applicables avant le premier appel. Aucun accès aux données personnelles, au vrai dépôt, au shell ou au réseau d'outil pour le pilote.
-2. Trois répétitions par case et par bras au minimum pour le pilote ; alterner AB/BA, workspaces vierges. C1 délégation est baseline seulement tant que la politique cognitive des enfants n'est pas déclarable. Ne pas intégrer les cases non exécutables dans le dénominateur des succès.
+2. Trois répétitions par case et par bras au minimum pour le pilote ; alterner les ordres ABC/BCA/CAB, workspaces vierges. C1 délégation est baseline seulement tant que la politique cognitive des enfants n'est pas déclarable. Ne pas intégrer les cases non exécutables dans le dénominateur des succès.
 3. Ne pas corriger le prompt ou l'oracle entre deux bras. Toute correction de harnais incrémente sa révision ; conserver les reçus précédents, rejouer les deux bras sur le même protocole. Ne pas remplacer un FAIL par le meilleur des retries.
 4. Rapport par case et par bras : tentatives, PASS, FAIL, NOT_QUALIFIED, INCOMPLETE, causes (modèle, SDK, harnais, prérequis, indéterminé), nombre d'étapes et appels observés si disponibles, usage rapporté/non rapporté, latence, qualité métier, effets indésirables. Les réservations ne sont pas des inférences facturées. Coût estimé seulement avec tarif daté et compteurs disponibles ; facturation réelle séparée.
 5. Conserver receipt.json, sorties de compilation, captures expurgées si activées, SHA-256 des fixtures/artefacts, manifeste(s) de contexte, actions, preuve indépendante. Le runner initial conserve le dernier manifeste par réponse et les actions, pas toutes les requêtes fournisseur. Activer les captures officielles dans une extension explicite et privée si nécessaire. Pour les méthodes futures, enregistrer transitions et raisons structurées sans demander de chaîne de pensée.
@@ -128,4 +138,4 @@ Les cases RUNNABLE du catalogue constituent le pilote initial, pas une certifica
 
 ## Etat initial du chantier
 
-Les sources du pilote sont préparées mais leur compilation et le premier run live doivent être qualifiés sur un hôte Nim. Aucun nouveau résultat live n'est revendiqué par ce commit. Le rapport du 9 décembre est conservé sur sa branche d'origine. Ne pas fusionner la branche documentaire entière dans cette branche. Les prochains travaux peuvent ajouter des cases sans toucher au SDK ; une régression SDK donne lieu à une PR séparée.
+Le pilote v1 a été compilé et exécuté sur un hôte Nim ; v2 doit être compilé et qualifié à nouveau. Aucun nouveau résultat live n'est revendiqué par cette révision. Le rapport du 9 décembre est conservé sur sa branche d'origine. Ne pas fusionner la branche documentaire entière dans cette branche. Les prochains travaux peuvent ajouter des cases sans toucher au SDK ; une régression SDK donne lieu à une PR séparée.

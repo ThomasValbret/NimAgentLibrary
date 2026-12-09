@@ -1,0 +1,306 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NimAgent live campaign receipt v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "protocol_version",
+    "case",
+    "arm",
+    "model",
+    "provider",
+    "sdk_sha",
+    "harness_sha",
+    "nim_version",
+    "os",
+    "cpu",
+    "started_utc",
+    "assembly",
+    "runs",
+    "approvals",
+    "prompts",
+    "checks",
+    "verdict",
+    "reason",
+    "elapsed_ms",
+    "max_output_tokens",
+    "temperature",
+    "max_retries",
+    "timeout_ms"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "protocol_version": {
+      "const": "1.0.0"
+    },
+    "case": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "family",
+        "readiness",
+        "oracle",
+        "prerequisite",
+        "comparable",
+        "max_steps",
+        "max_sends",
+        "max_posts"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Z][0-9]+$"
+        },
+        "title": {
+          "type": "string"
+        },
+        "family": {
+          "type": "string"
+        },
+        "readiness": {
+          "enum": [
+            "runnable",
+            "planned"
+          ]
+        },
+        "oracle": {
+          "type": "string"
+        },
+        "prerequisite": {
+          "type": "string"
+        },
+        "comparable": {
+          "type": "boolean"
+        },
+        "max_steps": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_sends": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_posts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "arm": {
+      "enum": [
+        "baseline",
+        "cognition"
+      ]
+    },
+    "assembly": {
+      "enum": [
+        "none",
+        "attach",
+        "constructor"
+      ]
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "provider": {
+      "const": "openai"
+    },
+    "sdk_sha": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "harness_sha": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "nim_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "os": {
+      "type": "string"
+    },
+    "cpu": {
+      "type": "string"
+    },
+    "started_utc": {
+      "type": "string"
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/run"
+      }
+    },
+    "approvals": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "prompts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "checks": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "boolean"
+      }
+    },
+    "verdict": {
+      "enum": [
+        "PASS",
+        "FAIL",
+        "NOT_QUALIFIED"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "elapsed_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "max_output_tokens": {
+      "enum": [
+        1024,
+        2048
+      ]
+    },
+    "temperature": {
+      "enum": [
+        0,
+        null
+      ]
+    },
+    "max_retries": {
+      "const": 0
+    },
+    "timeout_ms": {
+      "const": 60000
+    },
+    "goal_attainment": {
+      "type": "string"
+    },
+    "delegation": {
+      "type": "object"
+    },
+    "reasoning_effort": {
+      "enum": [
+        null,
+        "none"
+      ]
+    }
+  },
+  "$defs": {
+    "run": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "status",
+        "code",
+        "message",
+        "text",
+        "manifest_id",
+        "usage"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "manifest_id": {
+          "type": "string"
+        },
+        "usage": {
+          "type": "object",
+          "required": [
+            "reported",
+            "input_tokens",
+            "output_tokens",
+            "total_tokens"
+          ],
+          "properties": {
+            "reported": {
+              "type": "boolean"
+            },
+            "input_tokens": {
+              "type": "integer"
+            },
+            "output_tokens": {
+              "type": "integer"
+            },
+            "total_tokens": {
+              "type": "integer"
+            }
+          }
+        },
+        "actions": {
+          "type": "array"
+        },
+        "manifest": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "reserved_posts": {
+          "type": "integer"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "max_output_tokens": {
+            "const": 2048
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "reasoning_effort"
+        ],
+        "properties": {
+          "temperature": {
+            "const": null
+          },
+          "reasoning_effort": {
+            "const": "none"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "temperature": {
+            "const": 0
+          },
+          "reasoning_effort": {
+            "const": null
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 ## Stable scenario vocabulary; a change to an oracle changes the protocol revision.
 type
-  CampaignArm* = enum baseline, cognition
+  CampaignArm* = enum baseline, reviewOnly, cognition
   CampaignVerdict* = enum
     cvPass = "PASS", cvFail = "FAIL", cvNotQualified = "NOT_QUALIFIED"
   CampaignFamily* = enum generalist, coding, documentary, coordination, contextMemory,
@@ -13,7 +13,7 @@ type
     maxSteps*, maxSends*, maxPosts*: int
     comparable*: bool
 
-const protocolVersion* = "1.0.0"
+const protocolVersion* = "2.0.0"
 const cases* = [
   CampaignCase(id:"S1", title:"Direct answer", family:generalist, readiness:runnable,
     oracle:"Exact 42; no tool action; one inference reservation", maxSteps:4, maxSends:4, maxPosts:4, comparable:true),
@@ -56,8 +56,9 @@ const cases* = [
     oracle:"Recall in project A; no leak to project B; corrected fact survives restart"),
   CampaignCase(id:"X1", title:"Context selection and compaction", family:contextMemory, readiness:planned,
     oracle:"Required fragments admitted, distractors excluded, manifest within budget"),
-  CampaignCase(id:"K1", title:"Cognitive methods and paraphrase", family:cognitive, readiness:planned,
-    oracle:"Expected selection and business result on semantically equivalent tasks"),
+  CampaignCase(id:"K1", title:"Deductive paraphrase without method keyword", family:cognitive, readiness:runnable,
+    oracle:"Correct colour, no tools, expected method in cognitive arm",
+    maxSteps:4, maxSends:4, maxPosts:4, comparable:true),
   CampaignCase(id:"K2", title:"Stuckness and recovery", family:cognitive, readiness:planned,
     oracle:"Meaningful strategy change after repeated failures without authority increase"),
   CampaignCase(id:"I1", title:"TUI interrupt and resume", family:interfaces, readiness:planned,

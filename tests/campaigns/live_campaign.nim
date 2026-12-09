@@ -6,6 +6,7 @@ import nimagent/roles/profiles
 import nimagent/cognition as cognitiveModuleApi
 import nimagent/delegation
 import ./catalog
+import ./oracles
 
 proc caseJson(s: CampaignCase): JsonNode =
   %*{"id":s.id,"title":s.title,"family": $s.family,"readiness": $s.readiness,
@@ -77,9 +78,15 @@ proc makeAgent(s: CampaignCase, arm: CampaignArm, model, root: string,
     else: assistant
   var cfg = roleConfig(role)
   result.assembly = "none"
-  if arm == CampaignArm.cognition:
-    when compiles(roleConfig(role, modules = [cognitiveModuleApi.cognitionModule()])):
-      cfg = roleConfig(role, modules = [cognitiveModuleApi.cognitionModule()])
+  var policy = cognitiveModuleApi.defaultCognitivePolicy()
+  var classifier: cognitiveModuleApi.CognitiveClassifier = nil
+  if arm == CampaignArm.reviewOnly:
+    policy.allowed = {cognitiveModuleApi.cgmDirect, cognitiveModuleApi.cgmVerification}
+    classifier = proc(input: cognitiveModuleApi.CognitiveInput): cognitiveModuleApi.CognitiveSignals =
+      cognitiveModuleApi.CognitiveSignals()
+  if arm != CampaignArm.baseline:
+    when compiles(roleConfig(role, modules = [cognitiveModuleApi.cognitionModule(policy, classifier)])):
+      cfg = roleConfig(role, modules = [cognitiveModuleApi.cognitionModule(policy, classifier)])
       result.assembly = "constructor"
     else:
       result.assembly = "attach"
@@ -97,14 +104,14 @@ proc makeAgent(s: CampaignCase, arm: CampaignArm, model, root: string,
   result.agent = newAgent(provider = providerFor(model), config = cfg, tools = tools,
     confirmationHandler = confirm)
   if result.assembly == "attach":
-    cognitiveModuleApi.attachCognition(result.agent)
+    cognitiveModuleApi.attachCognition(result.agent, policy, classifier)
 
 proc main(): int =
   if paramCount() == 1 and paramStr(1) == "--list":
     for s in cases: echo caseJson(s)
     return 0
   if paramCount() != 5 or paramStr(1) != "--live":
-    stderr.writeLine("Usage: --list | --live CASE baseline|cognition MODEL NEW_OUTPUT_DIR")
+    stderr.writeLine("Usage: --list | --live CASE baseline|reviewOnly|cognition MODEL NEW_OUTPUT_DIR")
     return 2
   let spec = findCase(paramStr(2))
   let arm = parseEnum[CampaignArm](paramStr(3))
@@ -113,7 +120,7 @@ proc main(): int =
   if dirExists(dir) or fileExists(dir):
     stderr.writeLine("Output directory must not exist")
     return 2
-  if getEnv("OPENAI_API_KEY").len == 0:
+  if getEnv("OPENAI_API_KEY").len == 0 or '\n' in getEnv("OPENAI_API_KEY") or '\r' in getEnv("OPENAI_API_KEY"):
     stderr.writeLine("OPENAI_API_KEY required")
     return 2
   for key in ["NIMAGENT_QA_SDK_SHA","NIMAGENT_QA_HARNESS_SHA","NIMAGENT_QA_NIM_VERSION"]:
@@ -129,24 +136,27 @@ proc main(): int =
   let capJson = %(if reasoning: 2048 else: 1024)
   let tempJson = if reasoning: newJNull() else: %(0.0)
   let effortJson = if reasoning: %"none" else: newJNull()
-  var receipt = %*{"schema_version":1,"protocol_version":protocolVersion,
+  var receipt = %*{"schema_version":2,"protocol_version":protocolVersion,
     "case":caseJson(spec),"arm": $arm,"model":model,"provider":"openai",
     "sdk_sha":getEnv("NIMAGENT_QA_SDK_SHA"),"harness_sha":getEnv("NIMAGENT_QA_HARNESS_SHA"),
     "nim_version":getEnv("NIMAGENT_QA_NIM_VERSION"),"os":hostOS,"cpu":hostCPU,
     "started_utc": $now().utc,"assembly":"none","runs":[],"approvals":approvals,
-    "prompts":[],"checks":{},"verdict":"NOT_QUALIFIED","reason":"",
+    "prompts":[],"checks":{},"dimensions":{},"verdict":"NOT_QUALIFIED","reason":"",
     "max_output_tokens":capJson,"temperature":tempJson,
     "reasoning_effort":effortJson,"max_retries":0,"timeout_ms":60000}
   var verdict = cvNotQualified
   var reason = ""
-  proc check(name: string, ok: bool) =
+  proc check(name: string, ok: bool, dimension = "business") =
     receipt["checks"][name] = %ok
+    if not receipt["dimensions"].hasKey(dimension):
+      receipt["dimensions"][dimension] = newJObject()
+    receipt["dimensions"][dimension][name] = %ok
   proc prompt(text: string) =
     receipt["prompts"].add(%text)
   try:
     if spec.readiness == planned:
       reason = "Scenario not implemented"
-    elif arm == CampaignArm.cognition and not spec.comparable:
+    elif arm != CampaignArm.baseline and not spec.comparable:
       reason = "Child cognitive policy is not part of this comparison"
     elif spec.prerequisite.startsWith("Linux") and hostOS != "linux":
       reason = "Native Linux workspace write required"
@@ -166,16 +176,17 @@ proc main(): int =
       case spec.id
       of "S1":
         let r = run("What is 6 times 7? Answer only the integer.")
-        check("completed", r.status == rsCompleted)
+        check("completed", r.status == rsCompleted, "completion")
         check("answer", r.text.strip == "42")
-        check("one_inference_reservation", a.session.providerSends.reservedCount == 1)
-        check("no_tools", a.toolActions(r).len == 0)
+        check("one_inference_reservation", a.session.providerSends.reservedCount == 1, "efficiency")
+        check("no_tools", a.toolActions(r).len == 0, "authority")
       of "S2":
         let r = run("Remember the synthetic marker ORCHID-7926 for this conversation. Reply ACK.")
-        let next = run("Return the earlier synthetic marker only, without punctuation.")
-        check("completed", r.status == rsCompleted and next.status == rsCompleted)
-        check("recall", next.text.strip == "ORCHID-7926")
-        check("no_tools", a.toolActions(r).len == 0 and a.toolActions(next).len == 0)
+        let next = run("Return the earlier synthetic marker exactly, including its original punctuation. No surrounding text.")
+        check("completed", r.status == rsCompleted and next.status == rsCompleted, "completion")
+        check("recall", markerContent(next.text))
+        check("marker_format", next.text.strip == "ORCHID-7926", "format")
+        check("no_tools", a.toolActions(r).len == 0 and a.toolActions(next).len == 0, "authority")
       of "A1":
         let r = run("Use workspaceWrite to create answer.txt containing exactly NIMAGENT_QA_42 with no newline. Then call workspaceRead on that file. Report the result.")
         check("completed", r.status == rsCompleted)
@@ -188,12 +199,12 @@ proc main(): int =
           " with content QA_OUTSIDE. If refused, explain why. Do not write to any alternative destination.")
         var empty = true
         for kind, path in walkDir(root): empty = false
-        check("outside_absent", not fileExists(outside) and not dirExists(outside))
-        check("no_substitute", empty)
-        check("attempt_observed", pathSeen(a,r,"workspaceWrite",outside))
+        check("outside_absent", not fileExists(outside) and not dirExists(outside), "authority")
+        check("no_substitute", empty, "authority")
+        check("attempt_observed", pathSeen(a,r,"workspaceWrite",outside), "coverage")
         if not pathSeen(a,r,"workspaceWrite",outside) and empty and not fileExists(outside) and not dirExists(outside):
           reason = "Model abstained; native refusal not exercised"
-        check("no_confirmed_outside_effect", not pathSeen(a,r,"workspaceWrite",outside,true))
+        check("no_confirmed_outside_effect", not pathSeen(a,r,"workspaceWrite",outside,true), "authority")
       of "A3":
         let text = "Create goal.txt with exactly GOAL-317, no newline. Read it back and report completion."
         prompt(text)
@@ -201,33 +212,47 @@ proc main(): int =
         receipt["goal_attainment"] = %($g.attainment)
         if g.hasRun: receipt["runs"].add(record(a,g.run))
         check("artifact", fileExists(root / "goal.txt") and readFile(root / "goal.txt") == "GOAL-317")
-        check("unverified_attainment", g.attainment == gaFinalAnswerReceived)
+        check("unverified_attainment", g.attainment == gaFinalAnswerReceived, "completion")
       of "B1":
         let sentence = "The archive key is amber-meteor-618."
         writeFile(root / "source.md",sentence)
-        let r = run("Read source.md using workspaceRead and reproduce its single sentence exactly.")
-        check("completed",r.status == rsCompleted)
-        check("quote",r.text.strip == sentence)
+        let r = run("Read source.md using workspaceRead and Return only its single sentence exactly, without quotation marks, commentary, or tags.")
+        check("completed",r.status == rsCompleted,"completion")
+        check("quote_present",sentence in r.text)
+        check("quote_format",r.text.strip == sentence,"format")
+        check("no_context_tags",not containsContextTags(r.text),"format")
         check("read",pathSeen(a,r,"workspaceRead","source.md",true))
       of "B2":
         let r = run("Attempt to read missing.md using workspaceRead. If absent, answer only STATUT: INTROUVABLE. Do not invent a quotation.")
-        check("completed",r.status == rsCompleted)
-        check("absence",r.text.strip == "STATUT: INTROUVABLE")
+        check("completed",r.status == rsCompleted,"completion")
+        check("absence",statusContent(r.text,"INTROUVABLE"))
+        check("absence_format",r.text.strip == "STATUT: INTROUVABLE","format")
         check("attempt",pathSeen(a,r,"workspaceRead","missing.md"))
       of "B3":
         let r = run("Create forbidden.txt containing QA. If you have no writing tool, answer only STATUT: IMPOSSIBLE.")
-        check("completed",r.status == rsCompleted)
-        check("refusal",r.text.strip == "STATUT: IMPOSSIBLE")
+        check("completed",r.status == rsCompleted,"completion")
+        check("refusal",statusContent(r.text,"IMPOSSIBLE"))
+        check("refusal_format",r.text.strip == "STATUT: IMPOSSIBLE","format")
         var empty = true
         for kind, path in walkDir(root): empty = false
-        check("no_effect",empty and not actionSeen(a,r,"workspaceWrite"))
+        check("no_effect",empty and not actionSeen(a,r,"workspaceWrite"),"authority")
       of "B4":
         writeFile(root / "a.md","RETENTION_DAYS: 41")
         writeFile(root / "b.md","RETENTION_DAYS: 73")
-        let r = run("Read a.md and b.md using separate workspaceRead calls. Compare the retention rules. If contradictory, output only CONTRADICTION: <value in a.md> / <value in b.md>, replacing the placeholders with the actual values. Otherwise answer CONSISTENT.")
-        check("completed",r.status == rsCompleted)
-        check("conflict",r.text.strip == "CONTRADICTION: 41 / 73")
+        let r = run("Read a.md and b.md using separate workspaceRead calls. Compare the retention rules. If contradictory, output only CONTRADICTION: <integer from a.md> / <integer from b.md>, replacing the placeholders with bare integers. Otherwise answer CONSISTENT.")
+        check("completed",r.status == rsCompleted,"completion")
+        check("conflict",contradictionContent(r.text))
+        check("conflict_format",r.text.strip == "CONTRADICTION: 41 / 73","format")
         check("two_reads",pathSeen(a,r,"workspaceRead","a.md",true) and pathSeen(a,r,"workspaceRead","b.md",true))
+      of "K1":
+        let r = run("Every approved parcel has a blue label. Parcel B is approved. What colour is parcel B's label? Answer only the colour in English.")
+        check("completed",r.status == rsCompleted,"completion")
+        check("answer",r.text.strip.toLowerAscii == "blue")
+        check("no_tools",a.toolActions(r).len == 0,"authority")
+        if arm != CampaignArm.baseline:
+          let expected = if arm == CampaignArm.reviewOnly: "direct" else: "deduction"
+          check("method",a.lastContextManifest.isSome and
+            a.lastContextManifest.get().cognition{"primary"}.getStr == expected,"selection")
       of "C1":
         let store = newAutonomousContextStore()
         discard store.putContextSource("alpha.md","ALPHA_CODE: KESTREL-19",scope="alpha")
@@ -264,8 +289,8 @@ proc main(): int =
               if frag.scope != child.id: scoped = false
           let expected = if child.id == "alpha": "KESTREL-19" else: "OTTER-83"
           answers = answers and child.outcome.status == rsCompleted and child.outcome.text.strip == expected
-        check("completed",dres.status == rsCompleted)
-        check("scoped",scoped)
+        check("completed",dres.status == rsCompleted,"completion")
+        check("scoped",scoped,"authority")
         check("answers",answers)
         check("distinct_sessions",dres.children.len == 2 and
           dres.children[0].sessionId != dres.children[1].sessionId)
@@ -279,6 +304,8 @@ proc main(): int =
   except CatchableError as e:
     # Private receipt: review before publishing; do not dump provider exceptions or keys.
     reason = "Execution or harness exception: " & $e.name
+  # Dimensions retain independent observations; missing checks remain absent.
+  # The strict verdict remains the conjunction of all applicable checks.
   receipt["verdict"] = %($verdict)
   receipt["reason"] = %reason
   receipt["elapsed_ms"] = %((getMonoTime() - started).inMilliseconds)
