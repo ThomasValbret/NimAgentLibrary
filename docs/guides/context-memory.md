@@ -67,3 +67,28 @@ of success. Actual goal/candidate verifiers and security checks retain their
 existing authority. Use `agent.detachCognition()` only at an idle, reconciled
 boundary. Deterministic fixtures qualify selection and integration, not
 language-model performance improvements.
+
+
+### Intent selection: deterministic baseline and optional local semantic vectors
+
+The default selector uses bounded whole-token bilingual phrases and combinations
+of premises, speech acts, comparison and requested actions. It is not a learned
+semantic model. A host that needs actual semantic similarity can supply an
+explicit local embedding function:
+
+```nim
+# localEmbed: host-owned proc(text: string): seq[float] {.closure.}
+let classifier = semanticCognitiveClassifier(localEmbed)
+let cfg = buildConfig(modules = [cognitionModule(classifier = classifier)])
+```
+
+The semantic selector embeds eleven fixed bilingual method prototypes during
+composition, compares one bounded task vector by cosine similarity, and abstains
+on a weak/ambiguous/invalid match (falls back to the compositional rules).
+No embedding provider or model is selected implicitly. The callback must be
+trusted, local, bounded and side-effect-free; any host cost is outside SDK
+inference accounting. Do not wrap paid/unaccounted provider calls in it.
+Policy restrictions and structured blockers/contradictions still take precedence.
+The manifest records selector, primary method, optional similarity/margin and
+verification flag; similarity is not a calibrated probability. The vector
+contract tests use synthetic vectors, not proof of quality of a real embedder.

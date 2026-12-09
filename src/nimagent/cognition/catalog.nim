@@ -20,7 +20,15 @@ type
     trigger*, inputs*, steps*, resultContract*, stop*, fallback*: string
     extraInferences*: int ## These recipes shape an existing inference, never schedule another.
 
+  CognitiveSelector* = enum
+    csHost = "host_classifier"
+    csRules = "compositional_rules"
+    csSemantic = "semantic_similarity"
+    csSemanticFallback = "semantic_fallback"
+
   CognitiveSignals* = object
+    selector*: CognitiveSelector
+    similarity*, margin*: float ## Only populated by an accepted semantic match.
     dependentSteps*, rulesGiven*, competingExplanations*, examplesGiven*: bool
     analogicalComparison*, compareOptions*, missingEvidence*, critique*, synthesize*, verify*: bool
 
@@ -45,6 +53,8 @@ type
     primary*: CognitiveMethod
     review*: bool ## Only verification as a complementary check.
     reason*: CognitiveReason
+    selector*: CognitiveSelector
+    similarity*, margin*: float
 
 proc cognitiveSpec*(kind: CognitiveMethod): CognitiveMethodSpec =
   case kind
@@ -110,32 +120,123 @@ proc validateCognitivePolicy*(policy: CognitivePolicy) =
   if cgmDirect notin policy.allowed:
     raise newException(ValueError,"Cognitive policy requires the direct fallback")
 
+proc boundedCognitiveTask*(task: string): string =
+  ## Bound host classification input, preserving a complete UTF-8 prefix.
+  var stop = min(task.len, 8192)
+  if stop < task.len:
+    while stop > 0 and (ord(task[stop]) and 0xC0) == 0x80: dec stop
+  task[0..<stop]
+
+proc normalizedTask(task: string): string =
+  let lower = boundedCognitiveTask(task).toLowerAscii()
+    .replace("É", "é").replace("È", "è").replace("Ê", "ê").replace("À", "à")
+    .replace("Ç", "ç").replace("Ù", "ù").replace("Î", "î").replace("Ô", "ô")
+  result = " "
+  for ch in lower:
+    if ch in {'a'..'z', '0'..'9'} or ord(ch) >= 128:
+      result.add(ch)
+    elif result[^1] != ' ': result.add(' ')
+  if result[^1] != ' ': result.add(' ')
+
 proc classifyCognitiveTask*(input: CognitiveInput): CognitiveSignals =
-  ## Conservative bilingual lexical baseline, not a semantic classifier.
-  ## Limit work on unusually long inputs; explicit host classifiers may replace it.
-  let text = input.task[0..<min(input.task.len,8192)].toLowerAscii()
+  ## Deterministic compositional intent baseline, not a learned semantic model.
+  ## Whole-token phrases plus combinations of speech acts, premises and
+  ## requested deliverables. Unknown/simple requests stay direct.
+  let raw = boundedCognitiveTask(input.task)
+  let text = normalizedTask(raw)
   template has(terms: untyped): bool =
     block:
       var found = false
       for term in terms:
-        if term in text: found = true
+        if (" " & term & " ") in text: found = true
       found
-  result.dependentSteps = input.multipleAxes or has(["step by step","étape par étape","decompose","décompose","planifie","plan the"])
-  result.rulesGiven = has(["deduc","dédu","apply the rule","applique la règle"])
-  result.competingExplanations = has(["hypoth","alternative explanation","diagnostic différentiel"])
-  result.examplesGiven = has(["generalize from","généralise","induction","across cases"])
-  result.analogicalComparison = has(["analogy","analogie","par analogie"])
-  result.compareOptions = has(["compare options","compare les options","tradeoff","avantages et inconvénients"])
-  result.missingEvidence = has(["research","recherche","find sources","cherche des sources"])
-  result.critique = has(["critique","review","audit","analyse les défauts"])
-  result.synthesize = has(["synthes","synthès","summarize","résume"])
-  result.verify = has(["verify","vérifie","validate","valide","check the"])
+  let comparison = has(["compare", "comparing", "contrast", "confront", "versus",
+    "comparer", "comparez", "confronte", "confronter", "comparaison"])
+  let conflict = has(["contradictory", "contradiction", "conflicting", "disagree",
+    "inconsistent", "contradictoire", "contradiction", "divergent", "incompatibles"])
+  let evidence = has(["evidence", "sources", "source", "records", "documentation",
+    "preuves", "documents", "données", "références"])
+  let acquire = has(["find", "locate", "look up", "consult", "obtain", "retrieve",
+    "trouve", "retrouve", "consulte", "obtiens", "localise", "identifie"])
+  let read = has(["read", "re read", "inspect", "quote", "lis", "lire", "relis", "cite"])
+  let write = has(["write", "create", "implement", "build", "edit", "écris", "crée",
+    "rédige", "implémente", "modifie"])
+  let ordered = has(["then", "before", "afterwards", "first", "ensuite", "puis",
+    "avant de", "après avoir", "d abord"])
+  let universal = has(["every", "all", "each", "no", "tous", "toutes", "chaque", "aucun"])
+  let predicate = has(["is", "are", "has", "have", "est", "sont", "possède", "a"])
+  let question = '?' in raw or has(["therefore", "what follows", "can we conclude",
+    "donc", "qu en conclure", "quelle conclusion"])
+  let twoPremises = raw.count('.') >= 2 or has(["given that", "knowing that",
+    "sachant que", "or", "suppose that", "supposons que"])
+  result.selector = csRules
+  result.dependentSteps = input.multipleAxes or
+    has(["step by step","étape par étape","decompose","décompose","planifie","plan the",
+      "break down","split into","découpe","décomposer","successive stages"]) or
+    (ordered and write and (read or has(["test", "run", "compile", "teste", "compile", "exécute"])))
+  result.rulesGiven =
+    has(["deduce","deduction","déduis","déduire","déduction","apply the rule","applique la règle"]) or
+    (universal and predicate and question and twoPremises) or
+    (has(["if", "si"]) and has(["then", "alors"]) and question and twoPremises)
+  result.competingExplanations =
+    has(["hypothesis","hypotheses","hypothèse","hypothèses","alternative explanation",
+      "diagnostic différentiel","what could explain","qu est ce qui pourrait expliquer",
+      "which explanation","quelle explication","possible causes","causes possibles"]) or
+    (conflict and (comparison or evidence))
+  result.examplesGiven =
+    has(["generalize from","généralise","induction","across cases","infer a pattern",
+      "common pattern","common property","point commun","régularité"]) or
+    (has(["examples","cases","observations","exemples","cas"]) and
+      has(["pattern","trend","recurring","tendance","récurrent","généralisation"]))
+  result.analogicalComparison =
+    has(["analogy","analogie","par analogie","analogous","analogue","correspondence",
+      "map the similarities","transfer the principle","transposer le principe",
+      "transfère le principe","même principe"])
+  result.compareOptions =
+    has(["compare options","compare les options","tradeoff","tradeoffs","trade offs",
+      "avantages et inconvénients","pros and cons","which approach","quelle approche",
+      "which option","quelle option","choose between","choisir entre"]) or
+    (comparison and has(["alternatives","options","approaches","solutions","approches"]))
+  result.missingEvidence =
+    has(["research","recherche","find sources","cherche des sources","investigate",
+      "enquête","documentation manquante","missing evidence"]) or
+    (evidence and acquire) or (read and evidence and has(["quote","reproduce","cite","reproduis"]))
+  result.critique =
+    has(["critique","review","audit","analyse les défauts","identify defects",
+      "what is wrong","what could be improved","spot the flaws","repère les défauts",
+      "points faibles","faiblesses","qu est ce qui ne va pas"])
+  result.synthesize =
+    has(["synthesis","synthesize","synthèse","synthétise","summarize","summarise","résume",
+      "combine the findings","bring together","assemble findings","fais le bilan",
+      "réunis les conclusions","rassemble les résultats","common account"])
+  result.verify =
+    has(["verify","verification","vérifie","vérification","validate","valide","check the",
+      "check whether","make sure","assure toi","confirm that","confirme que",
+      "does it meet","respecte t il","read it back","relis le fichier"])
+
+proc signalsForMethod*(methodKind: CognitiveMethod): CognitiveSignals =
+  ## Bridge a semantic selector to the existing host policy and priority order.
+  case methodKind
+  of cgmDirect: discard
+  of cgmDecomposition: result.dependentSteps = true
+  of cgmDeduction: result.rulesGiven = true
+  of cgmAbduction: result.competingExplanations = true
+  of cgmInduction: result.examplesGiven = true
+  of cgmAnalogy: result.analogicalComparison = true
+  of cgmExploration: result.compareOptions = true
+  of cgmResearch: result.missingEvidence = true
+  of cgmCritique: result.critique = true
+  of cgmSynthesis: result.synthesize = true
+  of cgmVerification: result.verify = true
 
 proc chooseCognition*(policy: CognitivePolicy,input: CognitiveInput,
     classifier: CognitiveClassifier = nil): CognitivePlan =
   validateCognitivePolicy(policy)
-  let signals = if classifier == nil: classifyCognitiveTask(input) else: classifier(input)
-  result = CognitivePlan(active:true,primary:cgmDirect,reason:cgrSimple)
+  var bounded = input
+  bounded.task = boundedCognitiveTask(input.task)
+  let signals = if classifier == nil: classifyCognitiveTask(bounded) else: classifier(bounded)
+  result = CognitivePlan(active:true,primary:cgmDirect,reason:cgrSimple,
+    selector:signals.selector,similarity:signals.similarity,margin:signals.margin)
   let requested =
     if input.blocked: cgmCritique
     elif input.contradictory or signals.competingExplanations: cgmAbduction
@@ -174,5 +275,8 @@ proc cognitiveGuidance*(plan: CognitivePlan): string =
 
 proc cognitionToJson*(plan: CognitivePlan): JsonNode =
   if not plan.active: return newJNull()
-  %*{"primary": $plan.primary, "review":plan.review,"reason": $plan.reason,
-    "extraInferences":0}
+  result = %*{"primary": $plan.primary, "review":plan.review,"reason": $plan.reason,
+    "selector": $plan.selector, "extraInferences":0}
+  if plan.selector == csSemantic:
+    result["similarity"] = %plan.similarity
+    result["margin"] = %plan.margin

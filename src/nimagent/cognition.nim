@@ -1,8 +1,8 @@
 ## Optional generic cognition module, assembled at construction or attached explicitly.
-import ./cognition/catalog
+import ./cognition/[catalog, semantic]
 import ./core/[config, runtime]
 import ./controls/declarations
-export catalog, attachCognition, detachCognition, hasCognition
+export catalog, semantic, attachCognition, detachCognition, hasCognition
 
 proc cognitionModule*(policy = defaultCognitivePolicy(),
     classifier: CognitiveClassifier = nil): ControlModule =

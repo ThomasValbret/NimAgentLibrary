@@ -29,3 +29,20 @@ permissions. A host-supplied classifier is trusted code, not persisted; the host
 must supply it again on reopen and manage any shared closure state. Runtime
 attach/detach remains restricted to an idle reconciled session. Cognitive advice
 is budgeted in the existing context and never replaces an independent verifier.
+
+
+### Cognitive intent selection and ablation
+
+The default compositional rules use only bounded host/user task text and
+structured observations; they do not consume retrieved source text as an
+instruction. Optional `semanticCognitiveClassifier` accepts a trusted local
+embedding callback, fixed method prototypes, finite vector dimensions and
+explicit similarity/margin thresholds. Invalid prototype vectors fail assembly;
+weak, ambiguous, malformed or failed task embeddings fall back to the rules.
+No implicit network or additional SDK inference. Host-owned callback cost
+and latency remain the host's responsibility. Structured blockers and
+contradictions and the allowed-method policy remain authoritative. Manifests
+retain method, selector, optional cosine score/margin, reason and review
+flag. Similarity is not calibrated confidence. Review-only ablation uses a
+neutral classifier and `allowed = {cgmDirect, cgmVerification}`; it does not
+grant authority or change budgets.

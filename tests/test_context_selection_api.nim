@@ -459,3 +459,82 @@ suite "Optional generic cognition":
     check "Complementary verification:" in second
     check "observed value 42" in second
     check agent.lastContextManifest.get().cognition["review"].getBool
+
+
+  test "compositional selector recognizes paraphrases and preserves direct requests":
+    let policy = defaultCognitivePolicy()
+    for example in [
+      ("Hello there", cgmDirect),
+      ("What is 6 times 7?", cgmDirect),
+      ("What is a researcher?", cgmDirect),
+      ("What is an auditor?", cgmDirect),
+      ("Create a file, then compile it.", cgmDecomposition),
+      ("Every approved parcel has a blue label. Parcel B is approved. What colour is parcel B's label?", cgmDeduction),
+      ("Tous les colis autorisés ont une étiquette bleue. B est autorisé. Quelle couleur ?", cgmDeduction),
+      ("Compare the conflicting sources and report the discrepancy.", cgmAbduction),
+      ("Quelles sont les causes possibles de ce résultat ?", cgmAbduction),
+      ("Identify a recurring pattern across these observations.", cgmInduction),
+      ("Transposer le principe à cette situation.", cgmAnalogy),
+      ("Choose between these two designs.", cgmExploration),
+      ("Locate the relevant records.", cgmResearch),
+      ("What is wrong with this candidate?", cgmCritique),
+      ("Bring together the findings.", cgmSynthesis),
+      ("Make sure the result meets the criteria.", cgmVerification)]:
+      let plan = chooseCognition(policy,CognitiveInput(task:example[0]))
+      check plan.primary == example[1]
+      check plan.selector == csRules
+
+  test "default routing reaches real inference without extra sends":
+    let provider = CapturingContextProvider()
+    var cfg = buildConfig(interfaceEnabled = false, workspaceTools = false,
+      modules = [cognitionModule()])
+    cfg.maxContextTokens = 4096
+    cfg.maxProviderSends = 1
+    let a = newAgent(provider = provider,config = cfg)
+    check a.runSync("Every approved parcel has a blue label. Parcel B is approved. What colour is parcel B's label?").status == rsCompleted
+    check provider.calls == 1
+    require a.lastContextManifest.isSome
+    check a.lastContextManifest.get().cognition["primary"].getStr == "deduction"
+    check a.lastContextManifest.get().cognition["selector"].getStr == "compositional_rules"
+
+  test "semantic vector selector is host bounded, ambiguous matches fall back":
+    var calls = 0
+    let embed: CognitiveEmbedder = proc(text:string): seq[float] =
+      inc calls
+      result = newSeq[float](ord(high(CognitiveMethod)) + 1)
+      for methodKind in CognitiveMethod:
+        if text == cognitivePrototype(methodKind):
+          result[ord(methodKind)] = 1.0
+          return
+      case text
+      of "opaque paraphrase":
+        result[ord(cgmSynthesis)] = 1.0
+      of "Hello":
+        result[ord(cgmDirect)] = 1.0
+      of "ambiguous":
+        result[ord(cgmDeduction)] = 1.0
+        result[ord(cgmAnalogy)] = 1.0
+      of "Research the missing sources":
+        result = @[1.0, 0.0] # malformed task vector
+      else: discard
+    let classify = semanticCognitiveClassifier(embed)
+    check calls == ord(high(CognitiveMethod)) + 1
+    let policy = defaultCognitivePolicy()
+    let selected = chooseCognition(policy,CognitiveInput(task:"opaque paraphrase"),classify)
+    check selected.primary == cgmSynthesis and selected.selector == csSemantic
+    check selected.similarity > 0.99 and selected.margin > 0.99
+    check calls == ord(high(CognitiveMethod)) + 2
+    check chooseCognition(policy,CognitiveInput(task:"Hello"),classify).primary == cgmDirect
+    let ambiguous = chooseCognition(policy,CognitiveInput(task:"ambiguous"),classify)
+    check ambiguous.primary == cgmDirect and ambiguous.selector == csSemanticFallback
+    let fallback = chooseCognition(policy,CognitiveInput(task:"Research the missing sources"),classify)
+    check fallback.primary == cgmResearch and fallback.selector == csSemanticFallback
+    let blocked = chooseCognition(policy,CognitiveInput(task:"opaque paraphrase",blocked:true),classify)
+    check blocked.primary == cgmCritique
+    let restricted = chooseCognition(CognitivePolicy(allowed:{cgmDirect}),
+      CognitiveInput(task:"opaque paraphrase"),classify)
+    check restricted.primary == cgmDirect and restricted.reason == cgrRestricted
+    expect ValueError: discard semanticCognitiveClassifier(nil)
+    expect ValueError: discard semanticCognitiveClassifier(embed,minMargin = 0.0)
+    expect ValueError:
+      discard semanticCognitiveClassifier(proc(text:string): seq[float] = @[0.0])
