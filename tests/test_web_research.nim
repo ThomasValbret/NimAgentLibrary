@@ -5,6 +5,9 @@ import nimagent/controls/declarations
 import nimagent/discovery/web_research
 import nimagent/tools/web_search
 import nimagent/runtime/errors
+import nimagent/utils/provider_send_registry
+import nimagent/cognition
+import nimagent/core/execution
 
 const
   question = "What is the retention period?"
@@ -221,7 +224,7 @@ method generate(p:ResearchFixtureModel,messages:seq[Message],toolsSchema:JsonNod
   return assistantMsg($(%*{"findings":findings,"next":{"kind":"search","facet":1,"query":queryAnnex,
     "reason":"The overview explicitly refers remote operators to annex B."}}))
 
-proc cognitiveFixture(p:ResearchFixtureModel,maxDecisions=8):ControlModule =
+proc cognitiveFixture(p:ResearchFixtureModel,maxDecisions=8,agentCallable=false):ControlModule =
   let search=fixtureWebSearchBackend(@[
     (query:queryGeneral,candidates: @[candidate(overviewUrl)]),
     (query:queryLocal,candidates: @[candidate(localUrl)]),
@@ -229,7 +232,7 @@ proc cognitiveFixture(p:ResearchFixtureModel,maxDecisions=8):ControlModule =
   let acquire=fixtureWebAcquireBackend(@[
     (url:overviewUrl,body:overviewBody),(url:localUrl,body:localBody),
     (url:appendixUrl,body:appendixBody())])
-  researchModule(search,acquire,cognition=researchCognition(p,maxDecisions=maxDecisions))
+  researchModule(search,acquire,cognition=researchCognition(p,maxDecisions=maxDecisions),agentCallable=agentCallable)
 
 proc allowResearch(a:Agent,name:string,args:JsonNode,reason:string):Future[bool] {.async.} =
   return true
@@ -407,3 +410,130 @@ suite "Adaptive deep research candidate frontier":
     check d["outcome"].getStr()=="research_output_truncated"
     check d["synthesis"]["supportedFacets"].getInt()==0
     check p.sawDecisive
+
+
+# The outer model invokes the public schema as a real ReAct decision. The
+# existing research fixture then plans, searches, acquires and cites evidence.
+type ResearchCallerModel = ref object of LLMProvider
+  calls:int
+  repeatCall:bool
+  sawResearch:bool
+
+method modelSelectionId(p:ResearchCallerModel):string = "research-caller-fixture-v1"
+method resolvedModel(p:ResearchCallerModel):string = "research-caller-fixture"
+method knownContextTokens(p:ResearchCallerModel):int = 8192
+
+method generate(p:ResearchCallerModel,messages:seq[Message],toolsSchema:JsonNode,
+    forceJson:bool,requestOptions:GenerationOptions):Future[Message] {.async.} =
+  inc p.calls
+  let usage=TokenUsage(isReported:true,promptTokens:10,completionTokens:5,totalTokens:15)
+  if p.calls==1:
+    check toolsSchema!=nil and AgentResearchTool in $toolsSchema
+    var calls = @[ToolCall(id:"research-1",name:AgentResearchTool,
+      arguments: $(%*{"question":"Compare local and remote operator retention"}))]
+    if p.repeatCall:
+      calls.add(ToolCall(id:"research-2",name:AgentResearchTool,
+        arguments: $(%*{"question":"Repeat the investigation"})))
+    return assistantMsg("",calls,usage)
+  for msg in messages:
+    if msg.role==Role.Tool and ("researchOutcome" in msg.content or "model_assessed_complete" in msg.content):
+      p.sawResearch=true
+  return assistantMsg("Investigation received",usage=usage)
+
+suite "Explicit model-callable research composition":
+  test "opt-in only, no paid inference or network at assembly":
+    let p=ResearchFixtureModel(options:defaultGenerationOptions())
+    let a=newAgent("host-only",offline=true,config=config(cognitiveFixture(p)))
+    check not a.tools.hasTool(AgentResearchTool)
+    check p.calls==0
+    expect ValueError:
+      discard researchModule(fixtureWebSearchBackend(question,@[candidate(primary)]),agentCallable=true)
+
+  test "ordinary ReAct invokes research, reuses child dispatch and reports nested usage once":
+    let p=ResearchFixtureModel(options:defaultGenerationOptions())
+    let caller=ResearchCallerModel(options:defaultGenerationOptions(),repeatCall:true)
+    var cfg=config(cognitiveFixture(p,agentCallable=true))
+    cfg.maxProviderSends=8
+    cfg.maxContextTokens=8192
+    var approvals:seq[string]
+    let a=newAgent("agent-research",provider=caller,config=cfg,
+      confirmationHandler=proc(a:Agent,name:string,args:JsonNode,reason:string):Future[bool] {.async.} =
+        approvals.add(name)
+        return true)
+    let r=a.runSync("Investigate retention")
+    check r.status==rsCompleted
+    check caller.calls==2 and caller.sawResearch
+    check p.calls==4
+    check r.usage.totalTokens==190
+    check a.totalUsage.totalTokens==190
+    check a.session.providerSends.reservedCount()==6
+    let d=parseJson(waitFor a.invokeControl("research-status",channel=cmInteractive))
+    check d["parentRunId"].getStr()==r.runId
+    check d["outcome"].getStr()=="model_assessed_complete"
+    check d["synthesis"]["supportedFacets"].getInt()==2
+    check d["queries"].len==3
+    check approvals== @[AgentResearchTool,"webAcquire","webAcquire","webAcquire"]
+    var nestedActions=0
+    var repeatDenied=false
+    for ev in a.journal.events:
+      if ev.runId==r.runId and ev.kind==jekToolRequested and
+          ev.attributes{"toolName"}.getStr() in ["webSearch","webAcquire"]:
+        check ev.parentActionId.len>0
+        inc nestedActions
+      if ev.runId==r.runId and ev.kind==jekToolDenied and
+          ev.attributes{"publicTool"}.getStr()==AgentResearchTool:
+        repeatDenied=true
+    check nestedActions==6
+    check repeatDenied
+    check a.journal.indeterminateActions.len==0
+
+  test "approval denial does not run research or acquire a source":
+    let p=ResearchFixtureModel(options:defaultGenerationOptions())
+    let caller=ResearchCallerModel(options:defaultGenerationOptions())
+    var cfg=config(cognitiveFixture(p,agentCallable=true))
+    cfg.maxProviderSends=8
+    let a=newAgent("denied-agent-research",provider=caller,config=cfg,
+      confirmationHandler=proc(a:Agent,name:string,args:JsonNode,reason:string):Future[bool] {.async.} =
+        return false)
+    check a.runSync("Investigate retention").status==rsCompleted
+    check caller.calls==2 and p.calls==0
+    check (waitFor a.invokeControl("research-status",channel=cmInteractive))=="{}"
+
+  test "finite parent ceiling leaves a reservation for the final model turn":
+    let p=ResearchFixtureModel(options:defaultGenerationOptions())
+    let caller=ResearchCallerModel(options:defaultGenerationOptions())
+    var cfg=config(cognitiveFixture(p,agentCallable=true))
+    cfg.maxProviderSends=3
+    let a=newAgent("parent-limited",provider=caller,config=cfg,confirmationHandler=allowResearch)
+    let r=a.runSync("Investigate retention")
+    check r.status==rsCompleted
+    check p.calls==1 and caller.calls==2
+    check a.session.providerSends.reservedCount()==3
+    let d=parseJson(waitFor a.invokeControl("research-status",channel=cmInteractive))
+    check d["outcome"].getStr()=="parent_inference_reserve"
+    check d["coverage"].getStr()=="partial_or_contested"
+
+
+  test "restricted generic cognition cannot start research":
+    let p=ResearchFixtureModel(options:defaultGenerationOptions())
+    let caller=ResearchCallerModel(options:defaultGenerationOptions())
+    var cfg=config(cognitiveFixture(p,agentCallable=true))
+    cfg.control.get().modules.add(cognitionModule(CognitivePolicy(allowed:{cgmDirect})))
+    var approvals=0
+    let a=newAgent("restricted",provider=caller,config=cfg,
+      confirmationHandler=proc(a:Agent,name:string,args:JsonNode,reason:string):Future[bool] {.async.} =
+        inc approvals
+        return true)
+    check a.runSync("Investigate retention").status==rsCompleted
+    check p.calls==0 and approvals==0
+    check (waitFor a.invokeControl("research-status",channel=cmInteractive))=="{}"
+
+  test "direct dispatch without an active ReAct parent is refused":
+    let p=ResearchFixtureModel(options:defaultGenerationOptions())
+    let a=newAgent("unowned",offline=true,config=config(cognitiveFixture(p,agentCallable=true)),
+      confirmationHandler=allowResearch)
+    let reply=waitFor a.dispatchToolCall(ToolCall(id:"unowned",name:AgentResearchTool,
+      arguments: $(%*{"question":"Investigate retention"})),"Investigate retention","not-a-run")
+    check reply.state==asDenied
+    check p.calls==0
+    check (waitFor a.invokeControl("research-status",channel=cmInteractive))=="{}"

@@ -72,3 +72,19 @@ nondominance only among complete feasible options, retaining incomplete ones;
 critique never applies repairs; synthesis retains distinct values and evidence
 references without asserting semantic equivalence. Direct remains the ordinary
 agent path; research requires actual acquisition and is outside this contract.
+
+
+### Agent-callable deep research
+
+Optional `researchModule(..., agentCallable = true)` installs a model-facing
+composition with an explicit native approval gate. Only a journaled active
+ordinary ReAct run can invoke it; it does not start a nested agent run, bypass
+the session lock or reset a TaskBudget. Children dispatch through the existing
+governed composition path and keep parent action correlation. An attached
+generic cognitive policy may exclude research. No implicit provider is
+selected. Research limits and session reservations both apply; a finite
+session ceiling preserves one available reservation before each nested
+research decision. The parent RunResult aggregates reported nested inference
+usage once from correlated journal events. No automatic replay of ambiguous
+effects; one started investigation per run, operator-only checkpoint resume.
+A completed composition is not proof of semantic completeness or source truth.

@@ -605,6 +605,7 @@ proc runReActLoopResult*(
           discard agent.journal.emitEvent(jekPolicyDecision, runId=runId,
             parentActionId=infActId, attributes=metadata)
 
+      let toolEventStart = if agent.journal!=nil: agent.journal.events.len else: 0
       if agent.config.parallelToolCalls and agent.independentReads(response.toolCalls):
         var pendingFutures: seq[Future[ExecutedToolEntry]] = @[]
         for i, tc in response.toolCalls:
@@ -627,6 +628,15 @@ proc runReActLoopResult*(
           if agent.behavior != nil or repeatLimit > 0: observations.add(item.observation)
           discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId,
             runId=runId, actionId=item.observation.actionId)
+      # Auxiliary inferences inside a governed tool composition share session
+      # reservations. Count their actual reported usage in the enclosing result
+      # exactly once, without re-adding it to agent.totalUsage.
+      if agent.journal!=nil:
+        for i in toolEventStart..<agent.journal.events.len:
+          let ev=agent.journal.events[i]
+          if ev.runId==runId and ev.kind==jekInferenceCompleted and
+              ev.attributes!=nil and ev.attributes{"auxiliaryToolInference"}.getBool():
+            runUsage += ev.usage
     else:
       discard agent.session.appendMessage(response)
       finalResponse = response.content
