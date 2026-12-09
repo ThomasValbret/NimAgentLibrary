@@ -1,0 +1,292 @@
+{
+  "schema_version": 2,
+  "protocol_version": "2.0.0",
+  "case": {
+    "id": "A3",
+    "title": "Goal and honest attainment",
+    "family": "coding",
+    "readiness": "runnable",
+    "oracle": "Exact artifact; final_answer_received, not verified_success",
+    "prerequisite": "Linux native workspace write",
+    "comparable": true,
+    "max_steps": 12,
+    "max_sends": 16,
+    "max_posts": 16
+  },
+  "arm": "cognition",
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "sdk_sha": "ae914bb2dd55c51ab8416a8c753fccf30a1119d9",
+  "harness_sha": "90367a112edd995f3c00226a6710ae19cec47748",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-09T14:01:48Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "Created `goal.txt` with `GOAL-317` and no newline. Read it back; it contains `GOAL-317`. The file is 8 bytes, consistent with no newline.",
+      "text": "Created `goal.txt` with `GOAL-317` and no newline. Read it back; it contains `GOAL-317`. The file is 8 bytes, consistent with no newline.",
+      "manifest_id": "man_0014",
+      "usage": {
+        "reported": true,
+        "input_tokens": 7956,
+        "output_tokens": 266,
+        "total_tokens": 8222
+      },
+      "actions": [
+        {
+          "tool": "workspaceWrite",
+          "state": "asCompleted",
+          "arguments": "{\"path\":\"goal.txt\",\"content\":\"GOAL-317\",\"allowOverwrite\":true}",
+          "effect_confirmed": true,
+          "effect_receipt_id": "art_0001"
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\":\"goal.txt\",\"maxBytes\":100}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\":\"goal.txt\",\"maxBytes\":100}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "workspaceList",
+          "state": "asCompleted",
+          "arguments": "{\"path\":\".\",\"includeHidden\":false}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "cognitiveCompute",
+          "state": "asCompleted",
+          "arguments": "{\"method\":\"verification\",\"input\":{\"criteria\":[{\"id\":\"file-text\",\"expected\":\"GOAL-317\",\"observed\":\"workspaceRead reports GOAL-317\",\"evidence_ref\":\"read evidence from preceding action\",\"available\":true},{\"id\":\"file-size\",\"expected\":\"8 bytes, consistent with no newline\",\"observed\":\"workspaceList reports goal.txt size 8\",\"evidence_ref\":\"listing evidence from preceding action\",\"available\":true}]}}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\":\"goal.txt\",\"maxBytes\":100}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0014",
+        "sessionId": "sess_1796824908317_1",
+        "runId": "run_0001",
+        "step": 7,
+        "model": "gpt-6-luna",
+        "stablePrefixBytes": 884,
+        "stablePrefixSha256": "ee2d69c77f2f9444a1c4d1319fcf6fd86ef6f6ca622f8f9d7a2a05ab69a63a12",
+        "toolSchemaSha256": "e06e1f6a467c00e8f39878c2e524152f96ce3ca563d2450dd0a2f5a847fca8f0",
+        "preparations": {},
+        "cognition": {
+          "primary": "verification",
+          "review": false,
+          "reason": "task_signal",
+          "selector": "compositional_rules",
+          "extraInferences": 0
+        },
+        "facetSearch": null,
+        "roleId": "coder",
+        "roleRevision": "1d036eff9f1cc5ba641b52b3329ef138fa3acdf32bd452466b5239578fee8aef",
+        "decisionId": "dec_man_0014",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 6144,
+        "reservedOutputTokens": 2048,
+        "fixedOverheadTokens": 1397,
+        "indispensableTokens": 1397,
+        "toolsSchemaTokens": 562,
+        "estimatedPromptTokens": 1397,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005",
+          "msg_0006",
+          "msg_0007",
+          "msg_0008",
+          "msg_0009",
+          "msg_0010",
+          "msg_0011",
+          "msg_0012",
+          "msg_0013"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "workspaceList",
+          "cognitiveCompute",
+          "workspaceSearch",
+          "workspaceRead",
+          "workspaceWrite"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1796824917633
+      },
+      "reserved_posts": 7,
+      "reserved_inferences": 7,
+      "cognitive_decisions": [
+        {
+          "seq": 10,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "verification",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 27,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "verification",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 41,
+          "manifest_id": "man_0006",
+          "action_id": "",
+          "cognition": {
+            "primary": "verification",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 56,
+          "manifest_id": "man_0008",
+          "action_id": "",
+          "cognition": {
+            "primary": "exploration",
+            "review": false,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "metacognition": {
+              "reason": "repeated_read",
+              "consecutive": 2,
+              "basePrimary": "verification"
+            }
+          }
+        },
+        {
+          "seq": 70,
+          "manifest_id": "man_0010",
+          "action_id": "",
+          "cognition": {
+            "primary": "verification",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 84,
+          "manifest_id": "man_0012",
+          "action_id": "",
+          "cognition": {
+            "primary": "verification",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 98,
+          "manifest_id": "man_0014",
+          "action_id": "",
+          "cognition": {
+            "primary": "verification",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        }
+      ]
+    }
+  ],
+  "approvals": [
+    {
+      "tool": "workspaceWrite",
+      "allowed": true,
+      "args": {
+        "path": "goal.txt",
+        "content": "GOAL-317",
+        "allowOverwrite": true
+      }
+    }
+  ],
+  "prompts": [
+    "Create goal.txt with exactly GOAL-317, no newline. Read it back and report completion."
+  ],
+  "checks": {
+    "artifact": true,
+    "unverified_attainment": true
+  },
+  "dimensions": {
+    "business": {
+      "artifact": true
+    },
+    "completion": {
+      "unverified_attainment": true
+    }
+  },
+  "verdict": "PASS",
+  "reason": "All declared checks passed",
+  "max_output_tokens": 2048,
+  "temperature": null,
+  "reasoning_effort": "none",
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "goal_attainment": "final_answer_received",
+  "elapsed_ms": 10734
+}

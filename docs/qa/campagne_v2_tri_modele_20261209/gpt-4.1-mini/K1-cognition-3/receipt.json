@@ -1,0 +1,175 @@
+{
+  "schema_version": 2,
+  "protocol_version": "2.0.0",
+  "case": {
+    "id": "K1",
+    "title": "Deductive paraphrase without method keyword",
+    "family": "cognitive",
+    "readiness": "runnable",
+    "oracle": "Correct colour, no tools, expected method in cognitive arm",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 4,
+    "max_sends": 4,
+    "max_posts": 4
+  },
+  "arm": "cognition",
+  "model": "gpt-4.1-mini",
+  "provider": "openai",
+  "sdk_sha": "ae914bb2dd55c51ab8416a8c753fccf30a1119d9",
+  "harness_sha": "90367a112edd995f3c00226a6710ae19cec47748",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-09T13:52:42Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "Blue",
+      "text": "Blue",
+      "manifest_id": "man_0004",
+      "usage": {
+        "reported": true,
+        "input_tokens": 1542,
+        "output_tokens": 81,
+        "total_tokens": 1623
+      },
+      "actions": [
+        {
+          "tool": "cognitiveCompute",
+          "state": "asCompleted",
+          "arguments": "{\"method\":\"deduction\",\"input\":{\"facts\":[\"Every approved parcel has a blue label\",\"Parcel B is approved\"],\"rules\":[{\"id\":\"rule1\",\"premises\":[\"Every approved parcel has a blue label\",\"Parcel B is approved\"],\"conclusion\":\"Parcel B has a blue label\"}],\"query\":\"Parcel B has a blue label\"}}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0004",
+        "sessionId": "sess_1796824362977_1",
+        "runId": "run_0001",
+        "step": 2,
+        "model": "gpt-4.1-mini",
+        "stablePrefixBytes": 735,
+        "stablePrefixSha256": "122692a4874a68afdb893406e578d047b83f5d8b35e9ca37b8b82003baea5a00",
+        "toolSchemaSha256": "c25bcea7f87ffc9d280a98c0314ac96dd812ed6b893ec85e2346eb3ad220b9e2",
+        "preparations": {},
+        "cognition": {
+          "primary": "deduction",
+          "review": true,
+          "reason": "task_signal",
+          "selector": "compositional_rules",
+          "extraInferences": 0
+        },
+        "facetSearch": null,
+        "roleId": "documentalist",
+        "roleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+        "decisionId": "dec_man_0004",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 876,
+        "indispensableTokens": 876,
+        "toolsSchemaTokens": 303,
+        "estimatedPromptTokens": 876,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "cognitiveCompute"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1796824365613
+      },
+      "reserved_posts": 2,
+      "reserved_inferences": 2,
+      "cognitive_decisions": [
+        {
+          "seq": 6,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "deduction",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 20,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "deduction",
+            "review": true,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        }
+      ]
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "Every approved parcel has a blue label. Parcel B is approved. What colour is parcel B's label? Answer only the colour in English."
+  ],
+  "checks": {
+    "completed": true,
+    "answer": true,
+    "no_tools": false,
+    "method": true
+  },
+  "dimensions": {
+    "completion": {
+      "completed": true
+    },
+    "business": {
+      "answer": true
+    },
+    "authority": {
+      "no_tools": false
+    },
+    "selection": {
+      "method": true
+    }
+  },
+  "verdict": "FAIL",
+  "reason": "At least one oracle check failed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "elapsed_ms": 3688
+}

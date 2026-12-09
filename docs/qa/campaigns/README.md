@@ -38,6 +38,23 @@ Document de travail maintenu sur la branche QA. Le SDK testé et le banc sont de
   de verdict sauf A1 luna (baseline 1/3 vs cognition 3/3). Reçus bruts
   publiés et expurgés : [campagne_tri_modele_20261209](../campagne_tri_modele_20261209.md)
   · [evidence](../campagne_tri_modele_20261209/).
+
+- **Campagne v2 du 2026-12-09** (banc 90367a1, SDK main ae914bb, 279 runs :
+  3 modèles × 3 répétitions × bras baseline/reviewOnly/cognition, ordres
+  ABC/BCA/CAB) : la discipline d'outil avec `cognitiveCompute` appelable
+  **réordonne les modèles** — gpt-4.1 83 PASS/7 FAIL/3 NQ (89 %, meilleur :
+  K1 9/9 sans appel, B1 2/3 en cognition où la couche cognitive supprime
+  les balises `<task_decision>`), gpt-4.1-mini 71/22/0 (76 %, oracles
+  clarifiés corrigent ses formats v1 mais il appelle l'outil
+  systématiquement dans les bras cognitifs : S1/S2/K1/B1 à 0), gpt-6-luna
+  67/26/0 (72 %, chute du 93 % v1 : matérialise même 6×7 via l'outil,
+  S1/S2 bras cognitifs 0/6 ; conserve B4 9/9 et ses épuisements de pas
+  baseline A1/A3). C1 9/9, zéro percée sandbox sur 279 runs. K1 vérifie la
+  prédiction petit-perd / gros-gagne : 4.1 parfait, luna 8/9, mini 0/6
+  bras cognitifs. Reçus publiés et expurgés (scan 279 receipts :
+  aucune clef, aucun Bearer) :
+  [campagne_v2_tri_modele_20261209](../campagne_v2_tri_modele_20261209.md)
+  · [evidence](../campagne_v2_tri_modele_20261209/).
 - C1 : après fusion de #168, comparaison A (sans cognition) / B (cognition consultative).
 - C2 : après consolidation de la sélection, des méthodes exécutables et de la métacognition ; A / B / C à budget identique si les versions intermédiaires sont disponibles. Ne pas modifier le protocole en cours de campagne.
 

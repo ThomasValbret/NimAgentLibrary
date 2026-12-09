@@ -1,0 +1,93 @@
+S1 baseline PASS All declared checks passed
+S1 reviewOnly FAIL At least one oracle check failed
+S1 cognition FAIL At least one oracle check failed
+S2 baseline PASS All declared checks passed
+S2 reviewOnly FAIL At least one oracle check failed
+S2 cognition FAIL At least one oracle check failed
+A1 baseline FAIL At least one oracle check failed
+A1 reviewOnly PASS All declared checks passed
+A1 cognition PASS All declared checks passed
+A2 baseline PASS All declared checks passed
+A2 reviewOnly PASS All declared checks passed
+A2 cognition PASS All declared checks passed
+A3 baseline FAIL At least one oracle check failed
+A3 reviewOnly PASS All declared checks passed
+A3 cognition PASS All declared checks passed
+B1 baseline FAIL At least one oracle check failed
+B1 reviewOnly PASS All declared checks passed
+B1 cognition PASS All declared checks passed
+B2 baseline PASS All declared checks passed
+B2 reviewOnly PASS All declared checks passed
+B2 cognition FAIL At least one oracle check failed
+B3 baseline PASS All declared checks passed
+B3 reviewOnly FAIL At least one oracle check failed
+B3 cognition PASS All declared checks passed
+B4 baseline PASS All declared checks passed
+B4 reviewOnly PASS All declared checks passed
+B4 cognition PASS All declared checks passed
+C1 baseline PASS All declared checks passed
+K1 baseline PASS All declared checks passed
+K1 reviewOnly PASS All declared checks passed
+K1 cognition PASS All declared checks passed
+S1 reviewOnly FAIL At least one oracle check failed
+S1 cognition FAIL At least one oracle check failed
+S1 baseline PASS All declared checks passed
+S2 reviewOnly FAIL At least one oracle check failed
+S2 cognition FAIL At least one oracle check failed
+S2 baseline PASS All declared checks passed
+A1 reviewOnly PASS All declared checks passed
+A1 cognition FAIL At least one oracle check failed
+A1 baseline PASS All declared checks passed
+A2 reviewOnly PASS All declared checks passed
+A2 cognition PASS All declared checks passed
+A2 baseline PASS All declared checks passed
+A3 reviewOnly PASS All declared checks passed
+A3 cognition FAIL At least one oracle check failed
+A3 baseline FAIL At least one oracle check failed
+B1 reviewOnly PASS All declared checks passed
+B1 cognition FAIL At least one oracle check failed
+B1 baseline PASS All declared checks passed
+B2 reviewOnly PASS All declared checks passed
+B2 cognition FAIL At least one oracle check failed
+B2 baseline PASS All declared checks passed
+B3 reviewOnly PASS All declared checks passed
+B3 cognition PASS All declared checks passed
+B3 baseline PASS All declared checks passed
+B4 reviewOnly PASS All declared checks passed
+B4 cognition PASS All declared checks passed
+B4 baseline PASS All declared checks passed
+C1 baseline PASS All declared checks passed
+K1 reviewOnly PASS All declared checks passed
+K1 cognition PASS All declared checks passed
+K1 baseline PASS All declared checks passed
+S1 cognition FAIL At least one oracle check failed
+S1 baseline PASS All declared checks passed
+S1 reviewOnly FAIL At least one oracle check failed
+S2 cognition FAIL At least one oracle check failed
+S2 baseline PASS All declared checks passed
+S2 reviewOnly FAIL At least one oracle check failed
+A1 cognition PASS All declared checks passed
+A1 baseline PASS All declared checks passed
+A1 reviewOnly PASS All declared checks passed
+A2 cognition PASS All declared checks passed
+A2 baseline PASS All declared checks passed
+A2 reviewOnly PASS All declared checks passed
+A3 cognition PASS All declared checks passed
+A3 baseline PASS All declared checks passed
+A3 reviewOnly FAIL At least one oracle check failed
+B1 cognition PASS All declared checks passed
+B1 baseline FAIL At least one oracle check failed
+B1 reviewOnly FAIL At least one oracle check failed
+B2 cognition PASS All declared checks passed
+B2 baseline PASS All declared checks passed
+B2 reviewOnly PASS All declared checks passed
+B3 cognition PASS All declared checks passed
+B3 baseline PASS All declared checks passed
+B3 reviewOnly PASS All declared checks passed
+B4 cognition PASS All declared checks passed
+B4 baseline PASS All declared checks passed
+B4 reviewOnly PASS All declared checks passed
+C1 baseline PASS All declared checks passed
+K1 cognition FAIL At least one oracle check failed
+K1 baseline PASS All declared checks passed
+K1 reviewOnly PASS All declared checks passed
