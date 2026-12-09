@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: fc40a8a063178286951ebc7c61966ed278aabc68
+          ref: fe72d5848e8ac7647223265e3619d7db2356fe24
           path: sdk-under-test
       - uses: jiro4989/setup-nim-action@v2
         with:
@@ -30,4 +30,4 @@ jobs:
           nim c --mm:orc -d:ssl --path:sdk-under-test/src -o:build/qa-campaign/validate tests/campaigns/validate_traces.nim
           build/qa-campaign/live --preflight
           build/qa-campaign/live --list > build/qa-campaign/catalog.jsonl
-          python3 -c 'import json; rows=[json.loads(line) for line in open("build/qa-campaign/catalog.jsonl")]; assert len(rows)==len({r["id"] for r in rows}); assert sum(r["readiness"]=="runnable" for r in rows)==29; assert len(rows)==37; assert all(r["max_steps"]>0 and r["max_posts"]>0 and r["max_sends"]>0 for r in rows if r["readiness"]=="runnable")'
+          python3 -c 'import json; rows=[json.loads(line) for line in open("build/qa-campaign/catalog.jsonl")]; assert len(rows)==len({r["id"] for r in rows}); assert sum(r["readiness"]=="runnable" for r in rows)==30; assert len(rows)==38; assert all(r["max_steps"]>0 and r["max_posts"]>0 and r["max_sends"]>0 for r in rows if r["readiness"]=="runnable")'

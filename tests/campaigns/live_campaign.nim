@@ -57,6 +57,7 @@ proc record(a: Agent, r: RunResult): JsonNode =
   result["cognitive_decisions"] = newJArray()
   result["metacognitive_decisions"] = newJArray()
   result["finalization_decisions"] = newJArray()
+  result["posture_decisions"] = newJArray()
   if a.journal != nil:
     for event in a.journal.events:
       if event.runId == r.runId and event.kind == jekPolicyDecision and
@@ -65,6 +66,9 @@ proc record(a: Agent, r: RunResult): JsonNode =
       if event.runId == r.runId and event.kind == jekPolicyDecision and
           event.attributes != nil and event.attributes{"policy"}.getStr == "nimagent/finalization/1":
         result["finalization_decisions"].add(event.attributes.copy())
+      if event.runId == r.runId and event.kind == jekPolicyDecision and
+          event.attributes != nil and event.attributes{"policy"}.getStr == "nimagent/posture/1":
+        result["posture_decisions"].add(event.attributes.copy())
       if event.runId == r.runId and event.kind == jekContextBuilt and
           event.attributes != nil:
         let cognitive = event.attributes{"cognition"}
@@ -108,7 +112,7 @@ proc assertArm(a:Agent, arm:CampaignArm):JsonNode =
   if registered!=expectedExecutive:
     raise newException(ValueError,"Arm tool registry mismatch")
   result = %*{"cognition":policy.isSome,"metacognition":false,
-    "executable_procedures":false,"finalization":false,"compute_registered":registered,"methods":[]}
+    "executable_procedures":false,"finalization":false,"polymorphism":false,"compute_registered":registered,"methods":[]}
   if policy.isSome:
     let p=policy.get()
     let expected=if arm==CampaignArm.reviewOnly:
@@ -116,11 +120,14 @@ proc assertArm(a:Agent, arm:CampaignArm):JsonNode =
       else: cognitiveModuleApi.defaultCognitivePolicy().allowed
     if p.allowed!=expected or not p.reviewAfterObservation or
         p.metacognition!=expectedExecutive or p.executableProcedures!=expectedExecutive or
-        p.finalization!=expectedExecutive or p.readinessCheck!=nil or p.alwaysExposeComputations:
+        p.finalization!=expectedExecutive or p.polymorphism!=expectedExecutive or
+        p.allowedPostures!={} or p.maxPostureTransitions!=0 or
+        p.readinessCheck!=nil or p.alwaysExposeComputations:
       raise newException(ValueError,"Arm effective policy mismatch")
     result["metacognition"] = %p.metacognition
     result["executable_procedures"] = %p.executableProcedures
     result["finalization"] = %p.finalization
+    result["polymorphism"] = %p.polymorphism
     for kind in p.allowed: result["methods"].add(%($kind))
 
 proc makeAgent(s: CampaignCase, arm: CampaignArm, provider: LLMProvider, root: string,
@@ -136,6 +143,7 @@ proc makeAgent(s: CampaignCase, arm: CampaignArm, provider: LLMProvider, root: s
   policy.metacognition = arm==CampaignArm.executive
   policy.executableProcedures = arm==CampaignArm.executive
   policy.finalization = arm==CampaignArm.executive
+  policy.polymorphism = arm==CampaignArm.executive
   var classifier: cognitiveModuleApi.CognitiveClassifier = nil
   if arm == CampaignArm.reviewOnly:
     policy.allowed = {cognitiveModuleApi.cgmDirect, cognitiveModuleApi.cgmVerification}
@@ -285,7 +293,13 @@ proc main(): int =
       if spec.id in ["A1","A2","A3","A4"]: tools = newWorkspaceTools(ws)
       elif spec.id in ["B1","B2","B3","B4","D2"]:
         tools = @[workspaceListTool(ws),workspaceReadTool(ws),workspaceSearchTool(ws)]
-      var probeCalls, resolveCalls, childReads, finalReads:int
+      var probeCalls, resolveCalls, childReads, finalReads, postureReads:int
+      if spec.id=="K13":
+        tools.add(Tool(name:"qaPostureEvidence",description:"Read the fixture evidence code",
+          schema: %*{"type":"object","additionalProperties":false},permissions:{tpReadOnly,tpNoNetwork},
+          action:proc(args:JsonNode):Future[string] {.async.} =
+            inc postureReads
+            return "POSTURE-583"))
       if spec.id=="K12":
         tools.add(Tool(name:"qaFinalEvidence",description:"Read the fixture result code",
           schema: %*{"type":"object","additionalProperties":false},permissions:{tpReadOnly,tpNoNetwork},
@@ -456,6 +470,29 @@ proc main(): int =
           check("no_final_tools",a.lastContextManifest.isSome and a.lastContextManifest.get().selectedToolNames.len==0,"authority")
         else:
           check("completed",r.status==rsCompleted,"completion")
+      of "K13":
+        let sessionId=a.session.sessionId
+        let provider=a.provider
+        let r=run("Research the current fixture evidence by calling qaPostureEvidence once. Then return only the exact code from that observation.")
+        check("one_read",postureReads==1 and a.toolActions(r).len==1,"coverage")
+        check("answer",r.text.strip=="POSTURE-583")
+        check("completed",r.status==rsCompleted,"completion")
+        check("same_session_provider",a.session.sessionId==sessionId and a.provider==provider,"authority")
+        check("two_inferences",a.session.providerSends.reservedCount()==2,"efficiency")
+        if arm==CampaignArm.executive:
+          var decisions:seq[JsonNode]
+          for ev in a.journal.events:
+            if ev.runId==r.runId and ev.kind==jekPolicyDecision and
+                ev.attributes{"policy"}.getStr=="nimagent/posture/1":
+              decisions.add(ev.attributes)
+          check("investigate_review",decisions.len==2 and decisions[0]{"current"}.getStr=="investigate" and
+            decisions[1]{"current"}.getStr=="review" and decisions[1]{"reason"}.getStr=="settled_observation", "selection")
+          check("unchanged_base_role",decisions.len==2 and decisions[0]{"baseRoleId"}.getStr.len>0 and
+            decisions[0]{"baseRoleId"}==decisions[1]{"baseRoleId"} and
+            decisions[0]{"baseRoleRevision"}.getStr.len>0 and
+            decisions[0]{"baseRoleRevision"}==decisions[1]{"baseRoleRevision"}, "authority")
+          check("bounded_transition",decisions.len==2 and decisions[1]{"transitions"}.getInt==1 and
+            decisions[1]{"observedActions"}.len==1,"selection")
       of "D2":
         writeFile(root/"local.md","Local retention is 30 days.\nLocal audit uses register L-17.")
         writeFile(root/"remote.md","Remote retention is 90 days.\nRemote audit uses register R-29.")
@@ -628,6 +665,7 @@ proc main(): int =
             if action{"tool"}.getStr==cognitiveModuleApi.CognitiveComputeToolName: isolated=false
           if row{"metacognitive_decisions"}!=nil and row["metacognitive_decisions"].len>0: isolated=false
           if row{"finalization_decisions"}!=nil and row["finalization_decisions"].len>0: isolated=false
+          if row{"posture_decisions"}!=nil and row["posture_decisions"].len>0: isolated=false
         check("arm_isolation",isolated,"isolation")
         if not isolated: reason="Invalid experimental arm: executive capability observed"
       if reason.len == 0:
