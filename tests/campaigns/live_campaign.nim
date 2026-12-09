@@ -7,6 +7,8 @@ import nimagent/cognition as cognitiveModuleApi
 import nimagent/delegation
 import ./catalog
 import ./oracles
+import nimagent/runtime/inference_receipts
+import ../../examples/capture_scrub
 
 proc caseJson(s: CampaignCase): JsonNode =
   %*{"id":s.id,"title":s.title,"family": $s.family,"readiness": $s.readiness,
@@ -184,6 +186,7 @@ proc main(): int =
       let built = makeAgent(spec,arm,model,root,tools,approvals)
       let a = built.agent
       receipt["assembly"] = %built.assembly
+      a.recordProviderAttempts = true
       proc run(text: string): RunResult =
         prompt(text)
         result = a.runSync(text)
@@ -316,6 +319,17 @@ proc main(): int =
         for _, value in receipt["checks"]: passed = passed and value.getBool
         verdict = if passed: cvPass else: cvFail
         reason = if passed: "All declared checks passed" else: "At least one oracle check failed"
+      # Capture officielle : journal d'événements complet + tentatives fournisseur
+      # (sans corps, par design), expurgés via le scrubber du dépôt.
+      var journalLines = ""
+      for ev in a.journal.events:
+        journalLines.add(scrubCaptureBody(pretty(eventToJson(ev))))
+        journalLines.add("\n")
+      writeFile(dir / "journal.jsonl", journalLines)
+      var attempts = newJArray()
+      for row in providerAttemptReceipts(a.journal):
+        attempts.add(row)
+      writeFile(dir / "provider-attempts.json", scrubCaptureBody(pretty(attempts)))
   except CatchableError as e:
     # Private receipt: review before publishing; do not dump provider exceptions or keys.
     reason = "Execution or harness exception: " & $e.name

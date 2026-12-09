@@ -132,6 +132,15 @@ tokens et température 0. Ces refus sont des limites de surface API, pas des
 3. Ne pas corriger le prompt ou l'oracle entre deux bras. Toute correction de harnais incrémente sa révision ; conserver les reçus précédents, rejouer les deux bras sur le même protocole. Ne pas remplacer un FAIL par le meilleur des retries.
 4. Rapport par case et par bras : tentatives, PASS, FAIL, NOT_QUALIFIED, INCOMPLETE, causes (modèle, SDK, harnais, prérequis, indéterminé), nombre d'étapes et appels observés si disponibles, usage rapporté/non rapporté, latence, qualité métier, effets indésirables. Les réservations ne sont pas des inférences facturées. Coût estimé seulement avec tarif daté et compteurs disponibles ; facturation réelle séparée.
 5. Conserver receipt.json, sorties de compilation, captures expurgées si activées, SHA-256 des fixtures/artefacts, manifeste(s) de contexte, actions, preuve indépendante. Le runner conserve le dernier manifeste par réponse, les décisions cognitives journalisées et les actions, pas toutes les requêtes fournisseur. Activer les captures officielles dans une extension explicite et privée si nécessaire. Pour les méthodes futures, enregistrer transitions et raisons structurées sans demander de chaîne de pensée.
+
+**Extension capture active (révision du 2026-12-09).** Le runner active
+désormais `recordProviderAttempts` et exporte par run : `journal.jsonl`
+(journal d'événements complet via `eventToJson`, expurgé par le scrubber du
+dépôt : lignes Authorization et préfixes sk-* masqués) et
+`provider-attempts.json` (reçus de tentatives fournisseur sans corps — par
+design, les payloads HTTP ne sont jamais journalisés). Les reçus sans journaux
+publiés antérieurement restent valables pour leur révision ; toute rejeu à
+cette révision capture les journaux complets.
 6. Revue indépendante des résultats : distinguer exécution du modèle, effet natif, succès métier, propriété de sécurité. Un refus modèle seul ne prouve pas le confinement. Une réponse ou relecture ne prouve pas qu'un programme fonctionne. Les tests métier de code compilent/exécutent uniquement dans une enceinte provisionnée avec un oracle extérieur au candidat.
 
 ## Couverture à étendre (registre de travail)
