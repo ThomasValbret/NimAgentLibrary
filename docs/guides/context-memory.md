@@ -196,3 +196,21 @@ effect. No automatic promotion into the evidence ledger. A model must use
 actual authorized observation tools or host verifiers for business proof.
 Input limits are the existing 128 KiB/64 items/256 bytes; returned JSON is
 bounded to 256 KiB and follows ordinary artifact projection.
+
+
+### Adaptive computation admission after the live v2 campaign
+
+A registered computation is no longer presented on every ReAct turn. The
+standard policy hides it for direct requests, complementary verification,
+short tasks and research. A task explicitly requesting cognitiveCompute or
+a selected structured method on a longer task can admit it; the latter
+narrows the method enum and built-in description to the selected method.
+This is a deliberately conservative heuristic, not a semantic complexity
+guarantee. An explicit host override `alwaysExposeComputations = true`
+retains the broad tool surface. Both paths use a run-local attempt ceiling
+(default two; configure `maxComputeCallsPerRun` from 1 to 32).
+Unsolicited, non-presented or over-ceiling computation calls cannot execute.
+The manifest records the admission reason. The registered tool remains
+available to the trusted host via ordinary governed dispatch. The policy
+snapshot is readable for zero-call experiment preflight. The controller does
+not change tool authority or promise a final response within every budget.

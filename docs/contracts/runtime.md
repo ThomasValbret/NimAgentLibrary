@@ -125,3 +125,12 @@ The public call additionally rejects an oversized raw argument envelope before
 JSON decoding; typed input builders check the canonical input size before
 creating the evaluator. Malformed method names are contract failures;
 recognized methods excluded by the current policy are authority denials.
+
+
+Cognitive computation admission in ordinary ReAct is distinct from tool
+registration and method authority. A conservative task/plan heuristic
+filters the actual per-turn schema before context budgeting; the dispatcher
+rejects hidden or over-ceiling calls as contract failures and still rejects
+host-forbidden methods as security failures. A host may explicitly choose
+broad exposure, but the same run-local attempt ceiling applies. Direct host
+dispatch and the host procedural engine retain their separate contracts.

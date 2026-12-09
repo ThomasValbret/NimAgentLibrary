@@ -1,5 +1,5 @@
 ## Red/green regression for production capture scrubber (no network, fake secrets only).
-import std/[strutils, unittest]
+import std/[json, strutils, unittest]
 import ../examples/capture_scrub
 
 suite "capture scrub body":
@@ -29,3 +29,23 @@ suite "capture scrub body":
   test "body without patterns is unchanged":
     let raw = """{"model":"fixture-model","ok":true,"n":2}"""
     check scrubCaptureBody(raw) == raw
+
+
+  test "ordinary task words and redaction markers survive":
+    let text="task-decision task-specific task-specification sk-<redacted>"
+    check scrubCaptureBody(text)==text
+    check not hasUnredactedSkToken(text)
+    check hasUnredactedSkToken("value=sk-fakeABC")
+    check scrubCaptureBody("sk-fakeABC\\\"quoted")=="sk-<redacted>\\\"quoted"
+
+  test "structured capture preserves JSON and embedded escaped arguments":
+    let raw = %*{"arguments":$(%*{"id":"task-specification","value":"sk-fakeABC"}),
+      "Authorization":"Bearer arbitrary-token","other":"intact"}
+    let clean = parseJson(scrubCaptureBody(pretty(raw)))
+    check clean["Authorization"].getStr=="<redacted>"
+    let args=parseJson(clean["arguments"].getStr)
+    check args["id"].getStr=="task-specification"
+    check args["value"].getStr=="sk-<redacted>"
+    check clean["other"].getStr=="intact"
+    check not hasUnredactedSkToken($clean)
+    check scrubCaptureNode(clean)==clean

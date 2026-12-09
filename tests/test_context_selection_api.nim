@@ -687,7 +687,7 @@ suite "Cognitive computation in the existing ReAct dispatcher":
     let a=newAgent(provider=p,config=cfg,tools=shared)
     check a.tools.hasTool(CognitiveComputeToolName)
     check not shared.hasTool(CognitiveComputeToolName)
-    let r=a.runSync("Derive the colour from the supplied premises")
+    let r=a.runSync("Use cognitiveCompute to derive the colour from the supplied premises")
     check r.status==rsCompleted and p.calls==2 and p.received
     let actions=a.toolActions(r)
     check actions.len==1
@@ -703,10 +703,61 @@ suite "Cognitive computation in the existing ReAct dispatcher":
     var cfg=buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule(policy)])
     cfg.maxContextTokens=8192
     let a=newAgent(provider=p,config=cfg)
-    let r=a.runSync("Derive the colour")
+    let r=a.runSync("Use cognitiveCompute to derive the colour")
     check r.status==rsSuspended and p.calls==1
     check not p.received
     policy.executableProcedures=false
     let b=newAgent(provider=CapturingContextProvider(),config=buildConfig(
       interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule(policy)]))
     check not b.tools.hasTool(CognitiveComputeToolName)
+
+
+type ComputeAdmissionFixture = ref object of LLMProvider
+  calls: int
+  schemas: seq[JsonNode]
+  unsolicited: bool
+
+method generate(p: ComputeAdmissionFixture,messages:seq[Message],
+    toolsSchema:JsonNode=nil,forceJson:bool=false):Future[Message] {.async.} =
+  inc p.calls
+  p.schemas.add(if toolsSchema == nil: newJNull() else: toolsSchema.copy())
+  if p.unsolicited and p.calls == 1:
+    return assistantMsg("",@[ToolCall(id:"hidden",name:CognitiveComputeToolName,
+      arguments: $(%*{"method":"deduction","input":{"facts":["a"],"rules":[],"query":"a"}}))])
+  return assistantMsg("42")
+
+suite "Adaptive cognitive computation admission":
+  test "registered calculations are absent from ordinary direct and short deduction schemas":
+    let p=ComputeAdmissionFixture()
+    let a=newAgent(provider=p,config=buildConfig(interfaceEnabled=false,
+      workspaceTools=false,modules=[cognitionModule()]))
+    check a.tools.hasTool(CognitiveComputeToolName)
+    check a.runSync("What is 6 times 7? Answer only the integer.").status==rsCompleted
+    check a.runSync("Every approved parcel has a blue label. Parcel B is approved. What colour?").status==rsCompleted
+    check p.calls==2
+    for schema in p.schemas: check CognitiveComputeToolName notin $schema
+
+  test "an unsolicited hidden computation is denied before execution":
+    let p=ComputeAdmissionFixture(unsolicited:true)
+    let a=newAgent(provider=p,config=buildConfig(interfaceEnabled=false,
+      workspaceTools=false,modules=[cognitionModule()]))
+    let r=a.runSync("What is 6 times 7?")
+    check r.status==rsCompleted
+    check p.calls==2
+    check CognitiveComputeToolName notin $p.schemas[0]
+    let actions=a.toolActions(r)
+    check actions.len==1 and actions[0].state==asDenied
+
+  test "policy admission is bounded, explicit and independent of complementary verification":
+    var policy=defaultCognitivePolicy()
+    let direct=chooseCognition(policy,CognitiveInput(task:"Hello",afterObservation:true))
+    check computationAdmission(policy,direct,"Hello",0).methods=={}
+    let longTask="Deduce a conclusion from the premises. " & repeat("premise ",40)
+    let deduction=chooseCognition(policy,CognitiveInput(task:longTask))
+    check computationAdmission(policy,deduction,longTask,0).methods=={cgmDeduction}
+    check cgmDeduction in computationAdmission(policy,direct,"Use cognitiveCompute",0).methods
+    check computationAdmission(policy,direct,"Use cognitiveCompute",2).reason=="call_ceiling"
+    policy.alwaysExposeComputations=true
+    check cgmDeduction in computationAdmission(policy,direct,"Hello",0).methods
+    policy.executableProcedures=false
+    check computationAdmission(policy,direct,"Hello",0).methods=={}

@@ -12,6 +12,7 @@
 import std/[json, strutils]
 import ../runtime/journal
 import ../runtime/trace
+import ../utils/secret_redaction
 
 export journal
 
@@ -21,7 +22,7 @@ proc redactTrace*(content: string): string =
   if content.len == 0:
     return content
   let lower = content.toLowerAscii()
-  if "sk-" in content or "password" in lower or "api_key" in lower or
+  if hasUnredactedSkToken(content) or "password" in lower or "api_key" in lower or
       "api-key" in lower or "nimagent_sandbox_" in content:
     return "[REDACTED]"
   if "authorization" in lower and (":" in content or "=" in content):
