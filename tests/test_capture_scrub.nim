@@ -39,7 +39,7 @@ suite "capture scrub body":
     check scrubCaptureBody("sk-fakeABC\\\"quoted")=="sk-<redacted>\\\"quoted"
 
   test "structured capture preserves JSON and embedded escaped arguments":
-    let raw = %*{"arguments":$(%*{"id":"task-specification","value":"sk-fakeABC"}),
+    let raw = %*{"arguments": $(%*{"id":"task-specification","value":"sk-fakeABC"}),
       "Authorization":"Bearer arbitrary-token","other":"intact"}
     let clean = parseJson(scrubCaptureBody(pretty(raw)))
     check clean["Authorization"].getStr=="<redacted>"

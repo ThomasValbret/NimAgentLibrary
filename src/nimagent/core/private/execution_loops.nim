@@ -598,12 +598,12 @@ proc runReActLoopResult*(
             if compute and call.arguments.len <= MaxCognitiveCallBytes:
               try:
                 let args = parseJson(call.arguments)
-                let method = args{"method"}
+                let methodName = args{"method"}
                 let choices = spec{"function","parameters","properties","method","enum"}
-                if method != nil and method.kind == JString and choices != nil:
+                if methodName != nil and methodName.kind == JString and choices != nil:
                   var admitted = false
                   for choice in choices:
-                    if choice == method: admitted = true
+                    if choice == methodName: admitted = true
                   if not admitted:
                     adjustments[i].refusal = "cognitive_not_admitted"
                     break
