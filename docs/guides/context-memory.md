@@ -214,3 +214,36 @@ The manifest records the admission reason. The registered tool remains
 available to the trusted host via ordinary governed dispatch. The policy
 snapshot is readable for zero-call experiment preflight. The controller does
 not change tool authority or promise a final response within every budget.
+
+
+### Finishing rather than accumulating checks
+
+The standard cognitive policy enables budget-aware finalization. After a
+fully settled tool turn, the next existing inference receives a short
+instruction to answer once sufficient and preserve the original output
+format. This is advisory, not a proof of sufficiency. At the last available
+ReAct step, inference reservation or POST reservation, if the preceding
+tool batch settled without error or failed follow-up, the next inference
+uses an answer-only schema. It produces a budget report, retaining the
+suspended outcome and the existing ceiling code even if the answer appears
+correct. A model's final text is not proof that the mandate is complete.
+Known last reservations are not spent on optional provider compaction;
+indispensable context may still exceed the available window and stop the run.
+
+For a host with an independently established readiness condition, set
+`policy.readinessCheck` to a trusted bounded callback accepting
+`CognitiveFinalizationInput` (original task, run ID and settled preceding
+action IDs). True permits an earlier answer-only phase and ordinary
+protocol completion, not verified business attainment. The existing
+GoalVerifier remains the business proof contract. No new tool is installed.
+The standard constructor remains `cognitionModule()`; set
+`policy.finalization = false` for consultative-only or legacy experiments.
+The callback must not perform effects, extra inference, or alter the agent;
+a caught callback error does not authorize completion.
+
+Explicit adaptation, earlier safety suspensions, cancellation, unresolved
+effects and configured repeated-read ceilings retain precedence. This
+controller is run-local and does not claim semantic completeness or detect
+all possible cycles. A provider returning a tool call during an answer-only
+phase is suspended without dispatching the call; no dangling tool-call
+pair is added to history.

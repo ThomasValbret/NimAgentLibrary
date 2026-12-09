@@ -446,7 +446,7 @@ suite "Optional generic cognition":
         return "observed value 42")
     let provider = ToolRoundtripContextProvider()
     let agent = newAgent(provider = provider,tools = [refresh],
-      config = AgentConfig(enableTracing:false,maxContextTokens:4096,maxProviderSends:2))
+      config = AgentConfig(enableTracing:false,maxContextTokens:4096,maxProviderSends:3))
     agent.attachCognition()
     check agent.runSync("Research the current value.").status == rsCompleted
     check invoked == 1
@@ -683,7 +683,7 @@ suite "Cognitive computation in the existing ReAct dispatcher":
     let shared=newToolRegistry()
     var cfg=buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule()])
     cfg.maxContextTokens=8192
-    cfg.maxProviderSends=2
+    cfg.maxProviderSends=3
     let a=newAgent(provider=p,config=cfg,tools=shared)
     check a.tools.hasTool(CognitiveComputeToolName)
     check not shared.hasTool(CognitiveComputeToolName)
@@ -761,3 +761,115 @@ suite "Adaptive cognitive computation admission":
     check cgmDeduction in computationAdmission(policy,direct,"Hello",0).methods
     policy.executableProcedures=false
     check computationAdmission(policy,direct,"Hello",0).methods=={}
+
+
+type FinalizationFixture = ref object of LLMProvider
+  calls:int
+  finishAfter:int
+  insistOnTool:bool
+  schemas:seq[JsonNode]
+  contexts:seq[string]
+
+method generate(p:FinalizationFixture,messages:seq[Message],
+    toolsSchema:JsonNode=nil,forceJson:bool=false):Future[Message] {.async.} =
+  inc p.calls
+  p.schemas.add(if toolsSchema==nil: newJNull() else: toolsSchema.copy())
+  var context=""
+  for message in messages: context.add(message.content & "\n")
+  p.contexts.add(context)
+  if p.calls>=p.finishAfter and not p.insistOnTool: return assistantMsg("OBSERVED-42")
+  return assistantMsg("",@[ToolCall(id:"final-" & $p.calls,name:"metaRead",arguments:"{}")])
+
+suite "Budget-aware cognitive finalization":
+  test "pure decision distinguishes host readiness, finite allowance and disabled policy":
+    var policy=defaultCognitivePolicy()
+    let input=CognitiveFinalizationInput(task:"Read evidence",runId:"r",actionIds: @["a"])
+    check decideCognitiveFinalization(policy,input,false,-1,-1).mode==cfmNone
+    check decideCognitiveFinalization(policy,input,true,-1,-1).reason=="step_limit"
+    check decideCognitiveFinalization(policy,input,false,1,-1).reason=="inference_limit"
+    check decideCognitiveFinalization(policy,input,false,-1,1).reason=="post_limit"
+    policy.readinessCheck=proc(i:CognitiveFinalizationInput):bool = i.actionIds== @["a"]
+    check decideCognitiveFinalization(policy,input,false,1,1).mode==cfmAnswer
+    check decideCognitiveFinalization(policy,input,false,0,1).mode==cfmNone
+    policy.readinessCheck=proc(i:CognitiveFinalizationInput):bool =
+      raise newException(ValueError,"fixture")
+    let failed=decideCognitiveFinalization(policy,input,false,1,-1)
+    check failed.mode==cfmReport and failed.checkFailed
+    policy.finalization=false
+    check decideCognitiveFinalization(policy,input,true,1,1).mode==cfmNone
+
+  test "last step gives a report without another tool, without claiming completion":
+    let p=FinalizationFixture(finishAfter:2)
+    var cfg=buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule()])
+    cfg.maxSteps=2
+    cfg.maxContextTokens=8192
+    let a=newAgent(provider=p,config=cfg,tools=[metaRead()])
+    let r=a.runSync("Read the fixture")
+    check r.status==rsSuspended and r.code==RunCodeMaxSteps
+    check r.text=="OBSERVED-42" and p.calls==2
+    check a.toolActions(r).len==1
+    check "metaRead" in $p.schemas[0]
+    check p.schemas[1].kind==JNull
+    check "Final budgeted response phase" in p.contexts[1]
+    require a.lastContextManifest.isSome
+    check a.lastContextManifest.get().cognition["finalization"].getStr=="step_limit"
+    var decisionSeen=false
+    for ev in a.journal.events:
+      if ev.kind==jekPolicyDecision and ev.runId==r.runId and
+          ev.attributes{"policy"}.getStr=="nimagent/finalization/1":
+        decisionSeen=ev.attributes{"mode"}.getStr=="budget_report" and
+          ev.attributes{"observedActions"}.len==1
+    check decisionSeen
+
+  test "host readiness leads to an answer-only turn within the ordinary run":
+    var policy=defaultCognitivePolicy()
+    var checked=0
+    policy.readinessCheck=proc(input:CognitiveFinalizationInput):bool =
+      inc checked
+      input.task=="Read the fixture" and input.actionIds.len==1
+    let p=FinalizationFixture(finishAfter:2)
+    var cfg=buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule(policy)])
+    cfg.maxSteps=8
+    cfg.maxContextTokens=8192
+    let a=newAgent(provider=p,config=cfg,tools=[metaRead()])
+    let r=a.runSync("Read the fixture")
+    check r.status==rsCompleted and r.text=="OBSERVED-42"
+    check p.calls==2 and checked==1 and p.schemas[1].kind==JNull
+    check a.toolActions(r).len==1
+    check "Final answer phase" in p.contexts[1]
+    check a.lastContextManifest.get().cognition["finalization"].getStr=="host_ready"
+
+  test "an unsolicited tool call in the final response never reaches dispatch":
+    let p=FinalizationFixture(finishAfter:2,insistOnTool:true)
+    var cfg=buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule()])
+    cfg.maxSteps=2
+    cfg.maxContextTokens=8192
+    let a=newAgent(provider=p,config=cfg,tools=[metaRead()])
+    let r=a.runSync("Read the fixture")
+    check r.status==rsSuspended and r.code==RunCodeFinalizationToolCall
+    check p.calls==2 and a.toolActions(r).len==1
+    check p.schemas[1].kind==JNull
+    check a.session.entries[^1].message.toolCalls.len==0
+
+  test "last finite inference reservation is used for reporting rather than more tools":
+    let p=FinalizationFixture(finishAfter:2)
+    var cfg=buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule()])
+    cfg.maxSteps=8
+    cfg.maxProviderSends=2
+    cfg.maxContextTokens=8192
+    let a=newAgent(provider=p,config=cfg,tools=[metaRead()])
+    let r=a.runSync("Read the fixture")
+    check r.status==rsSuspended and r.code==RunCodeProviderSendExhausted
+    check r.text=="OBSERVED-42" and p.calls==2
+    check p.schemas[1].kind==JNull and a.toolActions(r).len==1
+
+  test "disabled finalization preserves normal tool schema and protocol completion":
+    var policy=defaultCognitivePolicy()
+    policy.finalization=false
+    let p=FinalizationFixture(finishAfter:2)
+    var cfg=buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule(policy)])
+    cfg.maxSteps=2
+    cfg.maxContextTokens=8192
+    let a=newAgent(provider=p,config=cfg,tools=[metaRead()])
+    check a.runSync("Read the fixture").status==rsCompleted
+    check p.calls==2 and "metaRead" in $p.schemas[1]

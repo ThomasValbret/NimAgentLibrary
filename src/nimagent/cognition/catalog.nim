@@ -38,6 +38,23 @@ type
 
   CognitiveClassifier* = proc(input: CognitiveInput): CognitiveSignals {.closure.}
 
+  CognitiveFinalizationInput* = object
+    ## Host-owned readiness check inputs, not model-generated proof.
+    task*, runId*: string
+    actionIds*: seq[string] ## Settled actions in the preceding turn.
+
+  CognitiveReadinessCheck* = proc(input: CognitiveFinalizationInput): bool {.closure.}
+
+  CognitiveFinalizationMode* = enum
+    cfmNone = "none"
+    cfmAnswer = "answer"
+    cfmReport = "budget_report"
+
+  CognitiveFinalizationDecision* = object
+    mode*: CognitiveFinalizationMode
+    reason*: string
+    checkFailed*: bool
+
   CognitivePolicy* = object
     allowed*: set[CognitiveMethod]
     reviewAfterObservation*: bool
@@ -45,6 +62,8 @@ type
     executableProcedures*: bool ## Model-callable bounded computations at module assembly.
     alwaysExposeComputations*: bool ## Host override of adaptive presentation, not of call limits.
     maxComputeCallsPerRun*: int ## Zero uses the standard ceiling of two; 1..32 explicit.
+    finalization*: bool ## Preserve a last budgeted response turn; advise finishing after observations.
+    readinessCheck*: CognitiveReadinessCheck ## Optional trusted host criterion; not a goal verifier.
 
   CognitiveReason* = enum
     cgrSimple = "simple_or_unclassified"
@@ -64,6 +83,7 @@ type
     metacognitiveBase*: CognitiveMethod
     metacognitiveHint*: string
     computeAdmission*: string ## Why the registered computation was shown or withheld.
+    finalization*: string ## Effective answer/report-only phase, if any.
 
 const CognitiveComputeToolName* = "cognitiveCompute"
 const CognitiveComputeOwner* = "nimagent.cognition.compute"
@@ -127,7 +147,7 @@ proc cognitiveSpec*(kind: CognitiveMethod): CognitiveMethodSpec =
       fallback:"Report unverified, never invent a receipt.")
 
 proc defaultCognitivePolicy*(): CognitivePolicy =
-  CognitivePolicy(allowed:{cgmDirect..cgmVerification},reviewAfterObservation:true,metacognition:true,executableProcedures:true)
+  CognitivePolicy(allowed:{cgmDirect..cgmVerification},reviewAfterObservation:true,metacognition:true,executableProcedures:true,finalization:true)
 
 proc validateCognitivePolicy*(policy: CognitivePolicy) =
   if policy.maxComputeCallsPerRun notin 0..32:
@@ -301,6 +321,8 @@ proc cognitionToJson*(plan: CognitivePlan): JsonNode =
       "basePrimary": $plan.metacognitiveBase}
   if plan.computeAdmission.len > 0:
     result["computeAdmission"] = %plan.computeAdmission
+  if plan.finalization.len > 0:
+    result["finalization"] = %plan.finalization
   if plan.selector == csSemantic:
     result["similarity"] = %plan.similarity
     result["margin"] = %plan.margin
@@ -346,3 +368,39 @@ proc computationAdmission*(policy: CognitivePolicy, plan: CognitivePlan,
   if bounded.len < 256:
     return ("short_task",{})
   ("selected_complex_method",{plan.primary})
+
+
+proc decideCognitiveFinalization*(policy: CognitivePolicy,
+    input: CognitiveFinalizationInput, lastStep: bool,
+    remainingInferences, remainingPosts: int): CognitiveFinalizationDecision =
+  ## -1 denotes unlimited. The caller has already checked settled observations,
+  ## safety gates and the explicit adaptation policy. Never reserve or send here.
+  if not policy.finalization or input.actionIds.len == 0 or
+      remainingInferences == 0 or remainingPosts == 0: return
+  if policy.readinessCheck != nil:
+    try:
+      if policy.readinessCheck(input):
+        return CognitiveFinalizationDecision(mode:cfmAnswer,reason:"host_ready")
+    except CatchableError:
+      result.checkFailed = true
+  if lastStep:
+    result.mode = cfmReport
+    result.reason = "step_limit"
+  elif remainingInferences == 1:
+    result.mode = cfmReport
+    result.reason = "inference_limit"
+  elif remainingPosts == 1:
+    result.mode = cfmReport
+    result.reason = "post_limit"
+
+proc cognitiveFinalizationInstruction*(decision: CognitiveFinalizationDecision,
+    observed: bool): string =
+  case decision.mode
+  of cfmAnswer:
+    "Final answer phase. The host has indicated that sufficient observations are available. No further tool calls are permitted in this turn. Answer the original request in its requested format using only established evidence. Readiness is not independent proof of success."
+  of cfmReport:
+    "Final budgeted response phase. No further tool calls are permitted in this turn. Report the available result or progress in the requested format, distinguish missing or unverified work, and do not claim that unfinished work succeeded. This run will remain suspended for budget review."
+  of cfmNone:
+    if observed:
+      "Use the settled observations to answer the original request as soon as sufficient. Do not repeat a check solely to restate a result. Preserve the requested output format; internal decision envelopes and source wrappers are not part of the answer."
+    else: ""

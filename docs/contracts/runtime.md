@@ -134,3 +134,21 @@ rejects hidden or over-ceiling calls as contract failures and still rejects
 host-forbidden methods as security failures. A host may explicitly choose
 broad exposure, but the same run-local attempt ceiling applies. Direct host
 dispatch and the host procedural engine retain their separate contracts.
+
+
+### Answer-only cognitive finalization
+
+Optional standard cognition can reserve the last available ordinary ReAct
+response for a report instead of another tool batch, after a clean settled
+preceding batch. No extra inference reservation, no automatic budget
+extension, no extra provider compaction on a known last reservation.
+The context builder accounts for the phase instruction and absent tool
+schema; journal decisions and cognitive manifests retain the reason.
+Budget reports stay suspended, preserving resumability and never
+promoting an unfinished goal to verified success. A trusted host readiness
+callback may authorize normal final-answer completion earlier, still not
+independent verification. Explicit adaptation owns its own completion
+contract; earlier authority/unknown-effect/stop guards remain authoritative.
+A tool proposal during finalization is withheld and returns
+`finalization_tool_call_refused`; truncation and incomplete-stream rules
+remain in force. Disabled finalization preserves the historical loop.
