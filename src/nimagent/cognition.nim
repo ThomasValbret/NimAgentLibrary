@@ -1,13 +1,16 @@
 ## Optional generic cognition module, assembled at construction or attached explicitly.
-import ./cognition/[catalog, semantic, procedures, metacognition]
+import ./cognition/[catalog, semantic, procedures, metacognition, compute_tool]
+import ./tools/registry
+import ./providers/base
 import ./core/[config, runtime]
 import ./controls/declarations
-export catalog, semantic, procedures, metacognition, attachCognition, detachCognition, hasCognition
+export catalog, semantic, procedures, metacognition, compute_tool, attachCognition, detachCognition, hasCognition
 
 proc cognitionModule*(policy = defaultCognitivePolicy(),
     classifier: CognitiveClassifier = nil): ControlModule =
   ## Host-owned cognitive policy, including bounded ReAct metacognition by
-  ## default; no new tools, provider calls or interface required.
+  ## default. Tool-capable online agents expose the bounded computation tool;
+  ## no extra provider calls or interface required.
   ## The classifier, if supplied, is trusted host code. Its closure may be shared
   ## across agents; use a pure classifier or give each agent its own closure.
   validateCognitivePolicy(policy)
@@ -15,4 +18,13 @@ proc cognitionModule*(policy = defaultCognitivePolicy(),
     result.attach = proc(agent: Agent) =
       if agent.hasCognition():
         raise newException(ValueError, "Duplicate cognition module")
-      agent.attachCognition(policy, classifier))
+      let expose = policy.executableProcedures and
+        (policy.allowed * executableCognitiveMethods()) != {} and
+        agent.provider != nil and agent.provider.supportsTools()
+      if expose and agent.tools.hasTool(CognitiveComputeToolName):
+        raise newException(ValueError,"Cognitive computation tool name already registered")
+      agent.attachCognition(policy, classifier)
+      if expose:
+        # Keep host-shared registry registrations and security settings isolated.
+        agent.tools = agent.tools.forkToolRegistry()
+        agent.tools.register(cognitiveComputeTool(policy.allowed)))

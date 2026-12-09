@@ -103,3 +103,25 @@ no added authority or autonomous retry. Explicit adaptation and read-stagnation
 policies remain in force. Decisions are correlated with run, manifest and action
 IDs. Counters are run-local; durable cross-run progress and dynamic structured
 procedure execution remain separate contracts.
+
+
+### Model-callable structured cognition
+
+`cognitiveCompute` is an optional agent-local native read-only/no-network
+tool installed by the standard cognition module on tool-capable providers.
+No nested task/session lock, network, tool recursion or provider invocation.
+One ordinary dispatch action, validated by method and exact JSON structure
+before the same typed procedure builders and bounded pure evaluators are used.
+The active host method policy is checked in dispatch as well as by the tool's
+allowed set. Explicit policy opt-out and detachment remove exposure.
+Input digest, computation result and unverified-premise marker are returned
+through normal tool output/journal/artifact handling; neither computation
+completion nor a supported criterion attests source identity, actual effects,
+goal attainment or independent verification. Invalid inputs return a typed
+non-success computation envelope. Host-driven runCognitiveProcedure retains
+its separate staged checkpoint and business-verification semantics.
+
+The public call additionally rejects an oversized raw argument envelope before
+JSON decoding; typed input builders check the canonical input size before
+creating the evaluator. Malformed method names are contract failures;
+recognized methods excluded by the current policy are authority denials.

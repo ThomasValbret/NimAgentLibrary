@@ -1,4 +1,4 @@
-import std/[json, options, os, unittest]
+import std/[json, options, os, strutils, unittest]
 import nimagent
 import nimagent/cognition
 
@@ -238,3 +238,55 @@ suite "Executable cognitive procedures using the existing task engine":
     check resumed.status == tosCompleted
     check resumed.state.budget.stepsUsed == 3
     check cognitiveResult(spec,resumed)["status"].getStr == "assembled"
+
+
+suite "Model-callable cognitive computation adapter":
+  test "all nine methods use the sealed host computation without independent truth claims":
+    let examples = [
+      (cgmDeduction, %*{"facts":["a"],"rules":[{"id":"r","premises":["a"],"conclusion":"b"}],"query":"b"}, "entailed"),
+      (cgmDecomposition, %*{"items":[{"id":"a","requires":[]}]}, "ordered"),
+      (cgmAbduction, %*{"observations":[{"id":"o","value":"yes","evidence_ref":"unverified"}],
+        "hypotheses":[{"id":"h","predictions":[{"observation_id":"o","value":"yes"}]}]}, "leading_hypothesis"),
+      (cgmInduction, %*{"cases":[{"id":"a","group":"g","value":true,"evidence_ref":"r"},
+        {"id":"b","group":"g","value":newJNull(),"evidence_ref":""}],"min_observed":2}, "descriptive_only"),
+      (cgmAnalogy, %*{"source_case":"a","target_case":"b","features":[
+        {"id":"f","source":"yes","target":"","target_known":false,"critical":true,"evidence_ref":""}]}, "critical_gap"),
+      (cgmExploration, %*{"criteria":[{"id":"q","minimum":1}],"options":[
+        {"id":"a","scores":[{"criterion":"q","value":2,"evidence_ref":"r"}]}]}, "single_nondominated"),
+      (cgmCritique, %*{"findings":[{"criterion":{"id":"a","expected":"x","observed":"y",
+        "evidence_ref":"r","available":true},"repair":"inspect"}]}, "defects_found"),
+      (cgmSynthesis, %*{"topics":["q"],"findings":[]}, "partial"),
+      (cgmVerification, %*{"criteria":[{"id":"a","expected":"x","observed":"",
+        "evidence_ref":"","available":false}]}, "unverified")]
+    for item in examples:
+      let spec = decodeCognitiveProcedure(item[0],item[1])
+      let native = waitFor cognitiveAgent().runCognitiveProcedure(spec)
+      require native.status == tosCompleted
+      let reply = computeCognitiveCall(executableCognitiveMethods(),%*{"method": $item[0],"input":item[1]})
+      check reply["status"].getStr == "computed"
+      check reply["result"] == cognitiveResult(spec,native)
+      check reply["result"]["status"].getStr == item[2]
+      check reply["premise_trust"].getStr == "caller_supplied_unverified"
+      check not reply["independent_verification"].getBool
+
+  test "strict decoding rejects malformed, extra, forged and unauthorized inputs":
+    let allowed = {cgmDeduction}
+    for invalid in [
+      %*{"method":"deduction","input":{"facts":[1],"rules":[],"query":"a"}},
+      %*{"method":"deduction","input":{"facts":["a"],"rules":[],"query":"a","verified":true}},
+      %*{"method":"deduction","input":{"facts":["a","a"],"rules":[],"query":"a"}},
+      %*{"method":"deduction","input":{"facts":["a"],"rules":[{"id":"r","premises":[],"conclusion":"b"}],"query":"b"}},
+      %*{"method":"research","input":{}},
+      %*{"method":"deduction","input":newJNull()}]:
+      check computeCognitiveCall(allowed,invalid)["status"].getStr == "invalid_input"
+    check computeCognitiveCall(allowed,%*{"method":"verification","input":{"criteria":[]}})["status"].getStr == "denied"
+
+
+  test "oversized and invalid nested values are rejected before evaluation":
+    let oversized = repeat("x", MaxCognitiveAtomBytes + 1)
+    let reply = computeCognitiveCall({cgmDeduction},
+      %*{"method":"deduction","input":{"facts":[oversized],"rules":[],"query":"a"}})
+    check reply["status"].getStr == "invalid_input"
+    let fractional = computeCognitiveCall({cgmExploration},
+      %*{"method":"exploration","input":{"criteria":[{"id":"q","minimum":1.0}],"options":[]}})
+    check fractional["status"].getStr == "invalid_input"

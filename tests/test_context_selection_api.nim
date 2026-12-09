@@ -653,3 +653,60 @@ suite "Bounded metacognition in ordinary ReAct":
     let r=a.runSync("Read the fixture")
     check r.status==rsSuspended and r.code=="repeated_read_observations"
     check p.calls==2
+
+
+type ComputeFixtureProvider = ref object of LLMProvider
+  calls: int
+  received: bool
+  requestMethod: string
+
+method generate(p: ComputeFixtureProvider,messages:seq[Message],
+    toolsSchema:JsonNode=nil,forceJson:bool=false):Future[Message] {.async.} =
+  inc p.calls
+  if p.calls == 1:
+    check toolsSchema != nil and CognitiveComputeToolName in $toolsSchema
+    return assistantMsg("",@[ToolCall(id:"compute-1",name:CognitiveComputeToolName,
+      arguments: $(%*{"method":p.requestMethod,"input":{"facts":["approved"],
+        "rules":[{"id":"r","premises":["approved"],"conclusion":"blue"}],"query":"blue"}}))])
+  for message in messages:
+    if message.role == Role.Tool:
+      # Context may wrap tool output as untrusted data.
+      if "\"status\":\"computed\"" in message.content and
+          "\"status\":\"entailed\"" in message.content and
+          "\"independent_verification\":false" in message.content:
+        p.received = true
+  return assistantMsg("blue")
+
+suite "Cognitive computation in the existing ReAct dispatcher":
+  test "standard cognition exposes a governed calculation and receives its result in two sends":
+    let p=ComputeFixtureProvider(requestMethod:"deduction")
+    let shared=newToolRegistry()
+    var cfg=buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule()])
+    cfg.maxContextTokens=8192
+    cfg.maxProviderSends=2
+    let a=newAgent(provider=p,config=cfg,tools=shared)
+    check a.tools.hasTool(CognitiveComputeToolName)
+    check not shared.hasTool(CognitiveComputeToolName)
+    let r=a.runSync("Derive the colour from the supplied premises")
+    check r.status==rsCompleted and p.calls==2 and p.received
+    let actions=a.toolActions(r)
+    check actions.len==1
+    check actions[0].toolName==CognitiveComputeToolName
+    check actions[0].state==asCompleted
+    a.detachCognition()
+    check not a.tools.hasTool(CognitiveComputeToolName)
+
+  test "restricted method cannot execute and advisory mode does not expose a tool":
+    var policy=defaultCognitivePolicy()
+    policy.allowed={cgmDirect,cgmVerification}
+    let p=ComputeFixtureProvider(requestMethod:"deduction")
+    var cfg=buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule(policy)])
+    cfg.maxContextTokens=8192
+    let a=newAgent(provider=p,config=cfg)
+    let r=a.runSync("Derive the colour")
+    check r.status==rsSuspended and p.calls==1
+    check not p.received
+    policy.executableProcedures=false
+    let b=newAgent(provider=CapturingContextProvider(),config=buildConfig(
+      interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule(policy)]))
+    check not b.tools.hasTool(CognitiveComputeToolName)

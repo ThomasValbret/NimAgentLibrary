@@ -171,3 +171,28 @@ The original prompt remains the cognitive fallback task rather than a corrective
 hint. State is local to one ReAct invocation; a new run resets counters. No
 semantic equivalence, arbitrary write-effect comparison, autonomous structured
 procedure dispatch or durable cross-run metacognition is claimed yet.
+
+
+### Executable computations in ReAct
+
+The standard cognitionModule() exposes one bounded `cognitiveCompute` tool
+on an online tool-capable agent when at least one of the nine structured
+methods is permitted. It is installed in an agent-local registry snapshot,
+not the caller's shared registry. Set `policy.executableProcedures = false`
+for advisory-only cognition. Offline/no-tool providers retain the original
+host procedure interface. Direct attachCognition is advisory; detach removes
+the owned computation tool. The ordinary dispatcher enforces the active
+policy, presentation, mandate, security, tool budget and journal.
+
+The model supplies `{"method":"deduction","input":{"facts":["a"],"rules":[{"id":"r","premises":["a"],"conclusion":"b"}],"query":"b"}}`.
+The tool validates the exact shape and scalar types, invokes the same typed
+builder and sealed evaluator as the host procedure, recomputes for consistency
+and returns a structured result (or invalid_input/result_limit). It is one
+atomic read-only, no-network action, not a nested runTask; no additional
+inference is imposed. All evidence references and observations are supplied
+by the caller and marked unverified; even verification means consistency
+with those inputs, not independent evidence acquisition or proof of a real
+effect. No automatic promotion into the evidence ledger. A model must use
+actual authorized observation tools or host verifiers for business proof.
+Input limits are the existing 128 KiB/64 items/256 bytes; returned JSON is
+bounded to 256 KiB and follows ordinary artifact projection.

@@ -42,6 +42,7 @@ type
     allowed*: set[CognitiveMethod]
     reviewAfterObservation*: bool
     metacognition*: bool ## Bounded strategy review inside ordinary ReAct.
+    executableProcedures*: bool ## Model-callable bounded computations at module assembly.
 
   CognitiveReason* = enum
     cgrSimple = "simple_or_unclassified"
@@ -60,6 +61,10 @@ type
     metacognitiveCount*: int
     metacognitiveBase*: CognitiveMethod
     metacognitiveHint*: string
+
+const CognitiveComputeToolName* = "cognitiveCompute"
+const CognitiveComputeOwner* = "nimagent.cognition.compute"
+const MaxCognitiveCallBytes* = 129 * 1024 ## Input plus public envelope.
 
 proc cognitiveSpec*(kind: CognitiveMethod): CognitiveMethodSpec =
   case kind
@@ -119,7 +124,7 @@ proc cognitiveSpec*(kind: CognitiveMethod): CognitiveMethodSpec =
       fallback:"Report unverified, never invent a receipt.")
 
 proc defaultCognitivePolicy*(): CognitivePolicy =
-  CognitivePolicy(allowed:{cgmDirect..cgmVerification},reviewAfterObservation:true,metacognition:true)
+  CognitivePolicy(allowed:{cgmDirect..cgmVerification},reviewAfterObservation:true,metacognition:true,executableProcedures:true)
 
 proc validateCognitivePolicy*(policy: CognitivePolicy) =
   if cgmDirect notin policy.allowed:
