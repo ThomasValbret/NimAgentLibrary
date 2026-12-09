@@ -100,7 +100,43 @@ jobs:
             Get-ChildItem $chosen -Filter 'libssl*.dll' | ForEach-Object { Write-Host $_.Name }
           }
 
+      # The Windows runner no longer reliably ships unzip in Git Bash.
+      # Extract the same official pinned release using native PowerShell,
+      # without downloading another package manager or skipping validation.
+      - name: Setup Nim 2.4.0 (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installRoot = Join-Path $env:RUNNER_TEMP 'nimagent-nim-2.4.0'
+          New-Item -ItemType Directory -Path $installRoot -Force | Out-Null
+          $archive = Join-Path $installRoot 'nim.zip'
+          Invoke-WebRequest -Uri 'https://nim-lang.org/download/nim-2.4.0_x64.zip' -OutFile $archive
+          Expand-Archive -LiteralPath $archive -DestinationPath $installRoot -Force
+          $bin = Join-Path $installRoot 'nim-2.4.0\bin'
+          $nim = Join-Path $bin 'nim.exe'
+          $nimble = Join-Path $bin 'nimble.exe'
+          if (-not (Test-Path -LiteralPath $nim -PathType Leaf) -or
+              -not (Test-Path -LiteralPath $nimble -PathType Leaf)) {
+            throw 'Official Nim archive is missing the expected compiler or Nimble'
+          }
+          $nimbleBin = Join-Path $HOME '.nimble\bin'
+          New-Item -ItemType Directory -Path $nimbleBin -Force | Out-Null
+          Add-Content -Path $env:GITHUB_PATH -Value $bin -Encoding utf8
+          Add-Content -Path $env:GITHUB_PATH -Value $nimbleBin -Encoding utf8
+          $env:PATH = "$bin;$nimbleBin;$env:PATH"
+          $version = & $nim --version
+          if ($LASTEXITCODE -ne 0 -or ($version -join "`n") -notmatch 'Version 2\.4\.0\b') {
+            throw 'Unexpected Nim compiler version'
+          }
+          $version | Write-Host
+          & $nimble --version
+          if ($LASTEXITCODE -ne 0) { throw 'Nimble failed to start' }
+          Remove-Item -LiteralPath $archive -Force
+
       - uses: jiro4989/setup-nim-action@v2
+        if: runner.os != 'Windows'
         with:
           nim-version: "2.4.0"
           parent-nim-install-directory: ${{ runner.temp }}
