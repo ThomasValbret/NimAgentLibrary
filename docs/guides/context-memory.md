@@ -43,8 +43,11 @@ No automatic embedding request, new index or new agent constructor is introduced
 
 ## Optional generic cognition (G01/G02)
 
-Import `nimagent/cognition` and call `agent.attachCognition()` on an existing
-agent. The same execution loop selects an advisory method at each decision:
+Import `nimagent/cognition` and compose `cognitionModule()` in
+`buildConfig(modules = [...])` or `roleConfig(..., modules = [...])`.
+Pass that config to `newAgent` or `buildAgent` (via AgentOptions).
+The module installs even in a headless agent; duplicate instances are rejected.
+For an existing idle agent, `agent.attachCognition()` remains available. The same execution loop selects an advisory method at each decision:
 direct, decomposition, deduction, abduction, induction, analogy, exploration,
 research, critique, synthesis, or verification. The host can restrict the
 catalogue and inject a trusted local `CognitiveClassifier`; direct is the

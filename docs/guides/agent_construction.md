@@ -39,7 +39,8 @@ called without config. Three booleans: interfaceEnabled=true allows local
 arguments, interactive=false additionally permits terminal interaction
 and interruption when true, workspaceTools=true enables default workspace
 tools if no explicit registry is supplied. interface is a reserved Nim
-keyword, hence interfaceEnabled. `defaultConfig()` retains the historical
+keyword, hence interfaceEnabled. The optional `modules` argument composes
+capabilities even with all terminal channels disabled. `defaultConfig()` retains the historical
 low-level minimal configuration without automatic tools or explicit
 control policy; it is not the application profile.
 
@@ -70,6 +71,26 @@ own context instructions and tool descriptions through existing slots.
 Do not duplicate these descriptions in the global system prompt.
 For research, OCR or coding, import and configure the required module/tool
 and assemble the same agent.
+
+### Optional cognition at construction
+
+```nim
+import nimagent
+import nimagent/cognition
+import nimagent/roles/profiles
+
+let cfg = buildConfig(interfaceEnabled = false,
+  modules = [cognitionModule()])
+let general = newAgent(config = cfg)
+let documentary = newAgent(config =
+  roleConfig(documentalist, modules = [cognitionModule()]))
+```
+
+The same config can be passed to `buildAgent` through AgentOptions.
+Cognition is opt-in and does not add tools, permissions or model calls.
+The role alone does not enable it. Research backends, OCR and other
+capabilities must still be assembled explicitly. See
+[context and memory](context-memory.md#optional-generic-cognition-g01g02).
 
 ### Arguments
 
