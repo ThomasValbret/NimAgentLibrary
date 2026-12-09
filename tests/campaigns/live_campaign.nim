@@ -44,12 +44,30 @@ proc record(a: Agent, r: RunResult): JsonNode =
   result["reserved_posts"] = %a.session.providerPosts.reservedCount
   result["reserved_inferences"] = %a.session.providerSends.reservedCount
 
+proc reasoningModel*(model: string): bool =
+  ## Modèles raisonneurs OpenAI (gpt-5*, gpt-6*, *-luna). Refus HTTP 400
+  ## observés sur api.openai.com/v1 avec gpt-6-luna (2026-12-09) :
+  ##  - unsupported_parameter : "'max_tokens' is not supported with this
+  ##    model. Use 'max_completion_tokens' instead."
+  ##  - unsupported_value : "'temperature' does not support 0.0 with this
+  ##    model. Only the default (1) value is supported."
+  let normalized = model.toLowerAscii()
+  "luna" in normalized or normalized.startsWith("gpt-5") or
+    normalized.startsWith("gpt-6")
+
 proc providerFor(model: string): LLMProvider =
   result = newOpenAIProvider(apiKey = getEnv("OPENAI_API_KEY"), model = model)
-  result.options.maxTokens = some(1024)
+  if reasoningModel(model):
+    result.options.maxTokens = some(2048)
+    result.options.useMaxCompletionTokens = true
+    result.options.reasoningEffort = "none"
+    ## Température laissée non définie : seule la valeur par défaut (1)
+    ## est acceptée par ces modèles.
+  else:
+    result.options.maxTokens = some(1024)
+    result.options.temperature = some(0.0)
   result.options.maxRetries = 0
   result.options.timeoutMs = 60_000
-  result.options.temperature = some(0.0)
 
 proc makeAgent(s: CampaignCase, arm: CampaignArm, model, root: string,
     tools: seq[Tool], approvals: JsonNode): tuple[agent: Agent, assembly: string] =
@@ -107,13 +125,18 @@ proc main(): int =
   let root = expandFilename(dir / "workspace")
   let started = getMonoTime()
   let approvals = newJArray()
+  let reasoning = reasoningModel(model)
+  let capJson = %(if reasoning: 2048 else: 1024)
+  let tempJson = if reasoning: newJNull() else: %(0.0)
+  let effortJson = if reasoning: %"none" else: newJNull()
   var receipt = %*{"schema_version":1,"protocol_version":protocolVersion,
     "case":caseJson(spec),"arm": $arm,"model":model,"provider":"openai",
     "sdk_sha":getEnv("NIMAGENT_QA_SDK_SHA"),"harness_sha":getEnv("NIMAGENT_QA_HARNESS_SHA"),
     "nim_version":getEnv("NIMAGENT_QA_NIM_VERSION"),"os":hostOS,"cpu":hostCPU,
     "started_utc": $now().utc,"assembly":"none","runs":[],"approvals":approvals,
     "prompts":[],"checks":{},"verdict":"NOT_QUALIFIED","reason":"",
-    "max_output_tokens":1024,"temperature":0.0,"max_retries":0,"timeout_ms":60000}
+    "max_output_tokens":capJson,"temperature":tempJson,
+    "reasoning_effort":effortJson,"max_retries":0,"timeout_ms":60000}
   var verdict = cvNotQualified
   var reason = ""
   proc check(name: string, ok: bool) =

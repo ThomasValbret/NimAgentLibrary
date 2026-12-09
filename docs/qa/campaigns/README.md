@@ -43,6 +43,28 @@ OUT="$(mktemp -d)"
 
 La compilation de la branche QA dispose d'un workflow dédié qui exécute seulement --list, sans clé ni appel live. Le binaire écrit receipt.json dans le dossier du run et imprime le verdict. Code retour 0 = PASS, 1 = FAIL, 2 = NOT_QUALIFIED ou erreur de harnais. Une exécution interrompue sans reçu est INCOMPLETE au niveau campagne, jamais PASS. L'arm cognition utilise cognitionModule lors de la construction quand l'API existe ; sinon attachCognition sur le SDK #167. Pour comparer C1, exiger #168 fusionnée et vérifier assembly=constructor ; ne pas mélanger les deux modes. Pas de fallback vers un autre fournisseur. Le plafond de sorties est 1024 tokens par réponse, retries=0, température=0, 60 s de timeout fournisseur, et les envois/POST/étapes sont bornés par case. Ces bornes ne constituent pas un plafond monétaire global : avant une campagne, limiter le nombre de runs et appliquer le plafond du compte fournisseur.
 
+## Refus de modèle documentés (paramètres API)
+
+Certains modèles OpenAI raisonneurs refusent des paramètres valides pour les
+modèles standards. Refus HTTP 400 observés sur `api.openai.com/v1` avec
+**gpt-6-luna** le 2026-12-09, sans qu'aucune inférence ne soit consommée :
+
+| Paramètre envoyé | Refus (`type`) | Message API | Modèles concernés |
+|---|---|---|---|
+| `max_tokens: 1024` | `unsupported_parameter` | « 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead. » | gpt-5*, gpt-6*, *-luna |
+| `temperature: 0.0` | `unsupported_value` | « 'temperature' does not support 0.0 with this model. Only the default (1) value is supported. » | gpt-5*, gpt-6*, *-luna |
+
+Le banc classifie ces modèles (`reasoningModel`) et, pour eux seulement :
+envoie `max_completion_tokens` (plafond 2048, le raisonnement consommant la
+même allocation), laisse la température non définie (défaut 1) et fixe
+`reasoning_effort: "none"` conformément au chemin outils de `code_zero_cli`.
+Le receipt enregistre les paramètres réels (`max_output_tokens`,
+`temperature` absente, `reasoning_effort`) : une campagne raisonneuse est une
+variante de protocole préenregistrée, comparable à protocole identique
+uniquement entre runs du même modèle. Les modèles standards conservent 1024
+tokens et température 0. Ces refus sont des limites de surface API, pas des
+échecs du SDK ni du banc ; ils sont conservés comme preuve de compatibilité.
+
 ## Protocole comparatif préenregistré
 
 1. Figer les SHA, prompts, fixtures, oracles, modèle exact (snapshot si disponible), options, budgets et seed si supportée. Définir les cases applicables avant le premier appel. Aucun accès aux données personnelles, au vrai dépôt, au shell ou au réseau d'outil pour le pilote.
