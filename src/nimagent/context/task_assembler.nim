@@ -30,9 +30,10 @@ import ./store_contract
 import ./builder
 import ./passages
 import ./relations
+import ../cognition/catalog
 
 export passages
-export relations
+export relations, catalog
 
 const
   IndispensableBudgetExceededCode* = "indispensable_context_exceeds_budget"
@@ -75,6 +76,7 @@ type
   DecisionContextRequest* = object
     contributions*: seq[tuple[id: string, fragments: FragmentContribution]]
     role*: RoleInstructions
+    cognition*: CognitivePlan ## Host-selected advisory method; no authority.
     decisionId*: string
     purpose*: string
     mode*: DecisionContextMode

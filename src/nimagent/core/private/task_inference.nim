@@ -196,7 +196,7 @@ proc handleRequestInference*(
 
   let infActId = if agent.journal != nil: agent.journal.newActionId("inf") else: "inf_1"
   let infStartMs = nowUnixMs()
-  let hasDecisionContext = decision.decisionContext.isSome or agent.hasContributors or
+  let hasDecisionContext = decision.decisionContext.isSome or agent.hasContributors or agent.hasCognition or
     agent.config.contextBudget.fullOutputReservation
   var assembledOutcome: DecisionContextOutcome
   var activeManifestId = ""
@@ -212,6 +212,8 @@ proc handleRequestInference*(
       if agent.config.maxContextTokens > 0 and (dcReq.maxContextTokens <= 0 or
           dcReq.maxContextTokens > agent.config.maxContextTokens):
         dcReq.maxContextTokens = agent.config.maxContextTokens
+    agent.applyCognition(dcReq, fallbackTask = decision.inferencePrompt,
+      inspectDialogue = false, afterObservation = activeState.budget.toolCallsUsed > 0)
     if agent.config.contextBudget.fullOutputReservation:
       let ceiling = activeProv.boundedContextWindow(agent.config.maxContextTokens,
         agent.config.useDeclaredContextWindow)

@@ -58,6 +58,7 @@ proc constructionManifest*(a: Agent): JsonNode =
   result["fullOutputReservation"] = %a.config.contextBudget.fullOutputReservation
   result["reservedOutputTokens"] = %a.config.contextBudget.reservedOutputTokens
   result["behaviorAttached"] = %(a.behavior != nil)
+  result["cognitionAttached"] = %a.hasCognition()
   result["mandateRequired"] = %a.mandateRequired
   if a.session.providerPosts != nil:
     result["parentPosts"] = allowance(a.session.providerPosts.parent)

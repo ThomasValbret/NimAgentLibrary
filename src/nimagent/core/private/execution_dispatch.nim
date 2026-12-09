@@ -729,11 +729,12 @@ proc prepareBudgetedInferenceContext(
     maxCtx = await agent.provider.getMaxContextTokens()
   var contextRequest = none(DecisionContextRequest)
   var contextCfg = agent.config.contextBudget
-  if vectorQuery.isSome or agent.hasContributors or agent.contextRequestFactory != nil or agent.behavior != nil or agent.presentation != nil:
+  if vectorQuery.isSome or agent.hasContributors or agent.contextRequestFactory != nil or agent.behavior != nil or agent.presentation != nil or agent.hasCognition:
     var request: DecisionContextRequest
     if agent.contextRequestFactory != nil: request = agent.contextRequestFactory(agent)
     if agent.behavior != nil: agent.behavior.context(agent, request)
     agent.collectContributions(request)
+    agent.applyCognition(request)
     when NimAgentWithRag:
       if vectorQuery.isSome:
         let scopes = if agent.contextRequestFactory != nil or request.store != nil:
@@ -754,7 +755,7 @@ proc prepareBudgetedInferenceContext(
       contextCfg.reservedOutputTokens =
         if contextCfg.fullOutputReservation: max(contextCfg.reservedOutputTokens, request.reservedOutputTokens)
         else: request.reservedOutputTokens
-    if vectorQuery.isSome or agent.hasContributors or request.systemRoleInstruction.len > 0 or agent.contextRequestFactory != nil or (agent.behavior != nil and not agent.behavior.compactContext):
+    if vectorQuery.isSome or agent.hasContributors or request.systemRoleInstruction.len > 0 or agent.contextRequestFactory != nil or (agent.behavior != nil and not agent.behavior.compactContext) or agent.hasCognition:
       contextRequest = some(request)
 
   let (fixedOverhead, _) = estimateFixedContextOverhead(
@@ -827,6 +828,7 @@ proc prepareBudgetedInferenceContext(
     if contextRequest.isSome:
       built.manifest.roleId = contextRequest.get.role.id
       built.manifest.roleRevision = contextRequest.get.role.revision
+      built.manifest.cognition = cognitionToJson(contextRequest.get.cognition)
     if contextRequest.isNone or history.manifest.budgetFailureCode.len > 0:
       break
     var request = contextRequest.get()
@@ -875,6 +877,7 @@ proc prepareBudgetedInferenceContext(
         "step": step,
         "roleId": built.manifest.roleId,
         "roleRevision": built.manifest.roleRevision,
+        "cognition": (if built.manifest.cognition == nil: newJNull() else: built.manifest.cognition),
         "selectedTurns": built.manifest.selectedTurnIds,
         "omittedTurns": built.manifest.omittedTurnIds,
         "summaryVersion": built.manifest.summaryVersion,

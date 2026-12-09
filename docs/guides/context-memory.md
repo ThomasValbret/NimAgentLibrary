@@ -40,3 +40,27 @@ admitted counts, including zero-hit axes. It does not duplicate question text
 or assert semantic coverage. Deduplicated shared ranges may satisfy more than
 one axis but are counted only under the axis that supplied the admitted range.
 No automatic embedding request, new index or new agent constructor is introduced.
+
+## Optional generic cognition (G01/G02)
+
+Import `nimagent/cognition` and call `agent.attachCognition()` on an existing
+agent. The same execution loop selects an advisory method at each decision:
+direct, decomposition, deduction, abduction, induction, analogy, exploration,
+research, critique, synthesis, or verification. The host can restrict the
+catalogue and inject a trusted local `CognitiveClassifier`; direct is the
+mandatory fallback. The default classifier is a bounded bilingual lexical
+baseline, not a semantic intent model. Only one primary recipe and an optional
+complementary verification after an observed tool response are admitted.
+The method card exposes trigger, inputs, steps, result, fallback and stop;
+none schedules a supplementary inference or grants tools.
+
+The decision assembler counts the advisory instructions against the ordinary
+context budget. The manifest and journal record method identifiers and reason,
+not hidden reasoning or raw task text. Roles, retrieval, adaptation behavior
+and procedural decisions remain independent. Explicit host attachment is
+required on reopening; this is not a new durable workflow or a multi-model
+debate engine. An observed tool reply is not necessarily independent evidence
+of success. Actual goal/candidate verifiers and security checks retain their
+existing authority. Use `agent.detachCognition()` only at an idle, reconciled
+boundary. Deterministic fixtures qualify selection and integration, not
+language-model performance improvements.
