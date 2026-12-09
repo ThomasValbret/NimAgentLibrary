@@ -221,6 +221,10 @@ proc detachCognition*(agent: Agent) =
 proc hasCognition*(agent: Agent): bool =
   agent.cognitivePolicy.isSome
 
+proc cognitiveMethodAllowed*(agent: Agent, methodKind: CognitiveMethod): bool =
+  agent != nil and agent.cognitivePolicy.isSome and
+    methodKind in agent.cognitivePolicy.get().allowed
+
 proc applyCognition*(agent: Agent, request: var DecisionContextRequest,
     fallbackTask = "", inspectDialogue = true, afterObservation = false) =
   if not agent.hasCognition: return
