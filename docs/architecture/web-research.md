@@ -202,3 +202,44 @@ Previous assessments are supplied as bounded provisional continuity data;
 source excerpts still require fresh admission. Additional passages from the
 same source are not classified as mirrors. Stable model identity is checked
 before each cognitive decision.
+
+
+## Model-callable investigation (explicit opt-in)
+
+`researchModule(search, acquire, cognition = researchCognition(provider),
+agentCallable = true)` exposes `researchDeep({"question": "..."})` to the ordinary
+ReAct agent, even without an interface. The flag defaults to false. It requires
+both an explicit acquisition backend and cognitive provider. If generic cognition
+is installed, its policy must allow research. The cognitive research provider
+remains host-selected, not chosen by the model.
+
+The public tool is a governed composition, not a nested run or a raw call to
+the acquisition backend. Its native owner is an approval gate with mandatory
+confirmation; the existing dispatcher checks it before any research inference.
+All search/acquisition children use the same parent dispatch, including
+presentation/mandate restrictions, confirmations, tool-call ceiling and
+effect journaling. No implicit cognitive security supervisor is invoked.
+One started investigation is allowed per ordinary ReAct run. Procedural
+TaskPolicy calls and direct/unowned invocations are refused because their
+separate inference budget is not composed here. No new tool is installed
+without the flag.
+
+The same investigator owns the durable checkpoint, invariant question, scoped
+sources, adaptive facets, deferred candidates, targeted passages and citation
+checks. A prior unresolved or cancelled checkpoint requires host intervention;
+unknown effects are not converted to successful tool results. The outer tool
+returns a dossier with explicit researchOutcome and coverage (completion of
+the tool does not mean completeness of the investigation). Large dossiers
+use existing artifact projection; inspect `/research-status` for current
+citation validity. No model-facing resume or automatic retry is granted.
+
+Nested decisions consume the same session inference and HTTP reservation
+registries and the original research token/decision/deadline limits. A finite
+session ceiling leaves one available reservation for the enclosing response
+when checked before each research inference. This is not a guarantee of final
+delivery or of provider-specific HTTP behavior. Reported nested inference
+usage is included in the enclosing ReAct RunResult without double counting
+agent.totalUsage. Unknown usage remains unknown; inspect the per-decision
+receipts for coverage. The deterministic ReAct fixture exercises actual
+dispatch and the same research engine; it does not qualify a real model or
+internet search. Live qualification remains a separate campaign.

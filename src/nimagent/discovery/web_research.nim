@@ -7,10 +7,11 @@ import ../memory/session
 import ../storage/backend
 import ../runtime/[journal, errors]
 import ../messages
-import ../utils/async_compat
-import ../tools/[registry, web_search]
+import ../utils/[async_compat, provider_send_registry]
+import ../tools/[registry, web_search, composition_contract]
 import ../context/[store_contract, evidence]
 import ../controls/declarations
+import ../cognition/catalog
 import ./research_cognition
 export research_cognition
 
@@ -27,6 +28,7 @@ type
     refiner: ResearchRefiner
     cognition: ResearchCognition
     sessionId: string
+    agentBusy: bool
 
 const ResearchFact = "_nimagent.research.web.v1"
 
@@ -300,7 +302,8 @@ proc load(a:Agent):JsonNode =
       result{"session"}.getStr()!=a.session.sessionId:
     raise newException(ValueError,"Invalid research checkpoint")
 
-proc dispatchResearch(a:Agent, state:JsonNode, name:string, args:JsonNode):Future[JsonNode] {.async.} =
+proc dispatchResearch(a:Agent, state:JsonNode, name:string, args:JsonNode,
+    child:ChildDispatch=nil):Future[JsonNode] {.async.} =
   # Never silently invoke a paid cognitive supervisor. Respect its policy by
   # refusing rather than lowering the security level.
   if a.getToolSecurity(name)==secCognitif:
@@ -308,6 +311,21 @@ proc dispatchResearch(a:Agent, state:JsonNode, name:string, args:JsonNode):Futur
   let id = a.journal.newActionId("research")
   state["pending"] = %*{"id":id,"tool":name,"arguments":args}
   a.save(state) # write-ahead; an interrupted operation is never replayed
+  if child!=nil:
+    # A model-triggered investigation MUST use the parent's governed composition
+    # dispatch. It does not acquire a second lock or call raw tool actions.
+    try:
+      let receipt=await child(name,args)
+      if not receipt.ok:
+        return %*{"status":"child_not_completed"}
+      try:
+        return %*{"status":"ok","data":parseJson(receipt.output)}
+      except CatchableError:
+        return %*{"status":"invalid_receipt"}
+    except ToolOutcomeUnknownError:
+      state["outcome"] = %"unresolved_operation"
+      a.save(state)
+      return %*{"status":"unresolved_operation"}
   var reply: ToolDispatchResult
   try:
     reply = await a.dispatchToolCall(ToolCall(id:id,name:name,arguments: $args),
@@ -358,6 +376,16 @@ proc cognitiveStep(m:ResearchModuleState,a:Agent,state:JsonNode,deadline:MonoTim
   ## Each model call reserves its full window before dispatch, regardless of
   ## reported usage. The existing session inference/HTTP budgets also apply.
   let c=m.cognition
+  # The investigation shares session ceilings. Leave one available reservation
+  # for the outer response when a finite ceiling exists. This is a conservative
+  # reservation check, not a guarantee of successful final HTTP delivery.
+  if state{"parentRunId"}.getStr().len>0:
+    let sends=a.session.providerSends
+    let posts=a.session.providerPosts
+    if (sends!=nil and sends.maxPosts>0 and sends.reservedCount()>=sends.maxPosts-1) or
+        (posts!=nil and posts.maxPosts>0 and posts.reservedCount()>=posts.maxPosts-1):
+      state["outcome"] = %"parent_inference_reserve"
+      return false
   if state["decisions"].getInt()>=c.maxDecisions or
       state["reservedTokens"].getInt()>c.tokenBudget-c.contextTokens:
     state["outcome"] = %"cognitive_budget"
@@ -459,12 +487,20 @@ proc cognitiveStep(m:ResearchModuleState,a:Agent,state:JsonNode,deadline:MonoTim
   a.save(state)
   true
 
-proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool,deep=false):Future[string] {.async.} =
-  a.requireModuleIdle()
+proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool,deep=false,
+    parentRunId="",child:ChildDispatch=nil):Future[string] {.async.} =
+  let nested=child!=nil
+  if nested:
+    if parentRunId.len==0 or resume or not deep or not a.session.isSessionRunBusy:
+      raise newException(ValueError,"Research requires an active parent ReAct composition")
+  else:
+    a.requireModuleIdle()
   if a.session.sessionId!=m.sessionId: raise newException(ValueError,"Research session changed; reassemble module")
-  let owner=a.journal.newRunId()
-  if not a.session.tryAcquireSessionRun(owner): raise newException(ValueError,"Research session busy")
-  defer: a.session.releaseSessionRun(owner)
+  let owner=if nested:parentRunId else:a.journal.newRunId()
+  if not nested and not a.session.tryAcquireSessionRun(owner):
+    raise newException(ValueError,"Research session busy")
+  defer:
+    if not nested: a.session.releaseSessionRun(owner)
   var state=a.load()
   m.store.rebuildIndex()
   if resume:
@@ -487,6 +523,7 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool,deep=
       "question":question,"limits":limitsJson(m.limits),"deadlineMs":nowUnixMs()+int64(m.limits.elapsedMs),
       "queries":[],"candidates":[],"sources":[],"failures":[],"acquisitions":0,
       "reservedSourceBytes":0,"pending":newJNull(),"outcome":"running"}
+    if nested: state["parentRunId"] = %parentRunId
     if deep:
       if m.cognition.provider==nil: raise newException(ValueError,"Deep research needs explicit cognition")
       state["mode"] = %"deep"
@@ -508,7 +545,7 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool,deep=
   let deadline=getMonoTime()+initDuration(milliseconds=min(remaining,int64(m.limits.elapsedMs)))
   # Session hooks, if present, must acquire/reuse our run owner. Their policy is
   # the host's, not invented by research; normal dispatch still governs tools.
-  await a.ensureSessionStarted(lockOwner=owner)
+  if not nested: await a.ensureSessionStarted(lockOwner=owner)
   while true:
     let stop=stopped(a,state,deadline)
     if stop.len>0:
@@ -534,7 +571,7 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool,deep=
       state["reservedSourceBytes"] = %(state["reservedSourceBytes"].getInt()+m.limits.maxSourceBytes)
       row["status"] = %"attempted"
       let initialLines=if state{"mode"}.getStr()=="deep":12 else:100
-      let receipt=await dispatchResearch(a,state,"webAcquire",%*{"url":row["url"].getStr(),"startLine":1,"maxLines":initialLines})
+      let receipt=await dispatchResearch(a,state,"webAcquire",%*{"url":row["url"].getStr(),"startLine":1,"maxLines":initialLines},child)
       if receipt["status"].getStr()=="unresolved_operation": break
       if receipt["status"].getStr()=="ok" and m.verified(receipt["data"]):
         row["status"] = %"acquired"
@@ -578,7 +615,7 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool,deep=
     let row=state["queries"][queryIdx]
     row["status"] = %"attempted"
     let receipt=await dispatchResearch(a,state,"webSearch",
-      %*{"query":row["query"].getStr(),"limit":m.limits.candidatesPerQuery})
+      %*{"query":row["query"].getStr(),"limit":m.limits.candidatesPerQuery},child)
     if receipt["status"].getStr()=="unresolved_operation": break
     if receipt["status"].getStr()=="ok" and receipt["data"]{"candidates"}!=nil and
         receipt["data"]["candidates"].kind==JArray and receipt["data"]{"evidence"}!=nil and
@@ -628,12 +665,77 @@ proc researchRun(m:ResearchModuleState,a:Agent,question:string,resume:bool,deep=
   a.save(state)
   return $m.dossier(state)
 
+const AgentResearchTool* = "researchDeep"
+
+proc activeResearchParent(a:Agent,runId:string):bool =
+  # Deliberately only ordinary ReAct. TaskPolicy runs have separate inference
+  # budgets and cannot use this binding until those budgets are composed.
+  if runId.len==0 or not a.session.isSessionRunBusy: return false
+  for i in countdown(a.journal.events.high,0):
+    let ev=a.journal.events[i]
+    if ev.runId!=runId: continue
+    if ev.kind in {jekRunCompleted,jekRunFailed,jekRunSuspended}: return false
+    if ev.kind==jekRunStarted:
+      return ev.attributes!=nil and ev.attributes{"mode"}.getStr()=="emReAct"
+
+proc installAgentResearch(m:ResearchModuleState,a:Agent) =
+  let schema = %*{"type":"object","required":["question"],"additionalProperties":false,
+    "properties":{"question":{"type":"string","minLength":1,"maxLength":MaxWebQueryBytes}}}
+  let description = "Investigate a bounded question using actual web search, acquired sources and a dedicated research model. " &
+    "Requires host approval; at most one investigation in this ReAct run. Use the resulting coverage, findings and citations; partial is not complete."
+  # This native owner is an approval gate only. It must run through the ordinary
+  # dispatcher before the composition can spend inference or acquisition budget.
+  a.tools.register(Tool(name:AgentResearchTool,owner:"web_research",description:description,
+    schema:schema.copy(),securityLevel:secStandard,
+    permissions:{tpReadOnly,tpNoNetwork,tpRequiresConfirmation},mandatoryConfirmation:true,
+    requiresResolvedActions:true,
+    authorizeArgs:proc(args:JsonNode):string =
+      if not validQuery(args{"question"}.getStr()): return "Invalid research question"
+      if a.hasCognition and not a.cognitiveMethodAllowed(cgmResearch):
+        return "Research method denied by cognitive policy"
+      "",
+    action:proc(args:JsonNode):Future[string] {.async.} =
+      return $(%*{"approved":true})))
+  let invoke=proc(sessionId,runId:string,args:JsonNode,call:ChildDispatch):Future[JsonNode] {.async.} =
+    if sessionId!=m.sessionId or not activeResearchParent(a,runId):
+      return %*{"status":"invalid_start","reason":"active_react_required"}
+    if m.agentBusy: return %*{"status":"busy"}
+    if a.hasCognition and not a.cognitiveMethodAllowed(cgmResearch):
+      return %*{"status":"invalid_start","reason":"cognitive_policy_denied"}
+    if a.getToolSecurity(AgentResearchTool)==secCognitif or
+        a.getToolSecurity("webSearch")==secCognitif or a.getToolSecurity("webAcquire")==secCognitif:
+      return %*{"status":"invalid_start","reason":"cognitive_supervisor_requires_explicit_host_workflow"}
+    let previous=a.load()
+    if previous!=nil:
+      if previous{"parentRunId"}.getStr()==runId:
+        return %*{"status":"invalid_start","reason":"research_already_invoked_in_run"}
+      if previous["pending"].kind!=JNull or previous["outcome"].getStr() in ["running","cancelled"]:
+        return %*{"status":"invalid_start","reason":"research_checkpoint_requires_host_resume"}
+    m.agentBusy=true
+    defer: m.agentBusy=false
+    let gate=await call(AgentResearchTool,args)
+    if not gate.ok:
+      return %*{"status":"step_failed","reason":"research_approval_denied","ownerCompleted":false}
+    let question=args["question"].getStr()
+    let dossier=parseJson(await m.researchRun(a,question,false,deep=true,parentRunId=runId,child=call))
+    if dossier["outcome"].getStr()=="unresolved_operation":
+      raise newException(ToolOutcomeUnknownError,"Research operation requires reconciliation")
+    # Keep the standard composition projection: large raw dossiers may be
+    # externalized; compact outcome/coverage survive in the public envelope.
+    return %*{"status":"completed","ownerCompleted":true,
+      "researchOutcome":dossier["outcome"],"coverage":dossier["coverage"],
+      "parentRunId":runId,"decisions":dossier["decisions"],"results":[dossier]}
+  a.metaBindings.add(MetaBinding(name:"agent_deep_research",owner:AgentResearchTool,
+    description:description,schema:schema,invoke:invoke))
+
 proc researchModule*(search:WebSearchBackend, acquisition:WebAcquireBackend = nil,
     scope="web-research", limits=defaultResearchLimits(), refiner:ResearchRefiner=nil,
-    channels=operatorChannels, cognition=ResearchCognition()):ControlModule =
+    channels=operatorChannels, cognition=ResearchCognition(), agentCallable=false):ControlModule =
   ## Explicit opt-in; fresh store over the existing agent backend per assembly.
   ## With search alone only /research is declared. No interface dependency.
   limits.validate()
+  if agentCallable and (cognition.provider==nil or acquisition==nil):
+    raise newException(ValueError,"Agent-callable research requires explicit cognitive provider and acquisition")
   if search==nil or scope.strip().len==0: raise newException(ValueError,"Research backend/scope required")
   if cognition.provider!=nil:
     if acquisition==nil or refiner!=nil:
@@ -643,7 +745,8 @@ proc researchModule*(search:WebSearchBackend, acquisition:WebAcquireBackend = ni
   operatorModule(proc():ModuleInstance =
     let m=ResearchModuleState(scope:scope,limits:limits,refiner:refiner,cognition:cognition)
     result.attach=proc(a:Agent) =
-      if a.tools.hasTool("webSearch") or (acquisition!=nil and a.tools.hasTool("webAcquire")):
+      if a.tools.hasTool("webSearch") or (acquisition!=nil and a.tools.hasTool("webAcquire")) or
+          (agentCallable and a.tools.hasTool(AgentResearchTool)):
         raise newException(ValueError,"Research tool name already registered")
       m.sessionId=a.session.sessionId
       m.store=newAutonomousContextStore(storage=a.storage,defaultSessionId=m.sessionId)
@@ -652,6 +755,7 @@ proc researchModule*(search:WebSearchBackend, acquisition:WebAcquireBackend = ni
       if acquisition!=nil:
         a.tools.register(webAcquireTool(acquisition,m.store,proc():int64=nowUnixMs(),scope,
           maxBodyBytes=limits.maxSourceBytes))
+      if agentCallable: m.installAgentResearch(a)
     result.commands.add(declareControl[string]("research","Search candidate sources (not evidence)",channels,
       proc(a:Agent,q:string,ch:ControlMode):Future[string] {.async.} =
         a.requireModuleIdle()

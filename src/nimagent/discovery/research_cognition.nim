@@ -167,6 +167,11 @@ proc decideResearch*(c:ResearchCognition,a:Agent,store:ContextFragmentStore,
       if result.usage==nil or result.usage.kind==JNull: result.usage=newJObject()
       result.usage["total_tokens"] = %reply.usage.totalTokens
     a.totalUsage+=reply.usage
+    if state{"parentRunId"}.getStr().len>0:
+      discard a.journal.emitEvent(jekInferenceCompleted,
+        runId=state["parentRunId"].getStr(),actionId=actionId,
+        manifestId=built.manifest.manifestId,usage=reply.usage,
+        attributes= %*{"purpose":"research","auxiliaryToolInference":true})
     if reply.finishReason.strip().toLowerAscii() in ["length","max_tokens","model_context_window_exceeded"]:
       result.failure="research_output_truncated"
       return
