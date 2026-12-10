@@ -56,10 +56,11 @@ proc learnFromSettlement*(m:ProceduralMemory,a:Agent,event:GoalSettlementEvent,
   if m==nil or a==nil or a.session==nil or event.sessionId!=a.session.sessionId:
     raise newException(ValueError,"Learning event session mismatch")
   a.requireModuleIdle()
-  let episode=if event.verdict==gsvVerifiedSuccess:
-    captureProcedureEpisode(a,event.goalId,event.runId,spec.context,
-      argumentFields=spec.argumentFields,outputFields=spec.outputFields,
-      allowRecoveredReadFailures=spec.allowRecoveredReadFailures)
+  let episode =
+    if event.verdict==gsvVerifiedSuccess:
+      captureProcedureEpisode(a,event.goalId,event.runId,spec.context,
+        argumentFields=spec.argumentFields,outputFields=spec.outputFields,
+        allowRecoveredReadFailures=spec.allowRecoveredReadFailures)
     else:
       captureNegativeProcedureEpisode(a,event.goalId,event.runId,spec.context,
         argumentFields=spec.argumentFields,outputFields=spec.outputFields)
