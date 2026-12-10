@@ -92,7 +92,7 @@ suite "Scoped procedural learning":
       config=buildConfig(interfaceEnabled=false,workspaceTools=false,
         modules=[proceduralLearningModule(reopened,proc(host:Agent):ProcedureContext = state())]))
     let lookup=waitFor consumer.dispatchToolCall(ToolCall(id:"lookup",name:ProcedureFindTool,
-      arguments: "{\"query\":\"document\"}"}),"lookup","host")
+      arguments: $(%*{"query":"document"})),"lookup","host")
     check lookup.state==asCompleted and id in lookup.rawOutput
     check "verify document observation" notin lookup.rawOutput
     let read=waitFor consumer.dispatchToolCall(ToolCall(id:"read",name:ProcedureReadTool,
