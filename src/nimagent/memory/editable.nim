@@ -307,7 +307,7 @@ proc invalidateMemory*(memory: EditableMemory, scope: MemoryScope, id, expectedR
   memory.mutate(scope, id, "", expectedRevision, @[], mcsInvalidated, reason, false)
 
 proc observeMemorySource*(memory: EditableMemory, scope: MemoryScope, sourceUri, content: string,
-                          producerActionId: string = ""): EvidenceFragmentMeta =
+                          producerActionId: string = "", immutable = false): EvidenceFragmentMeta =
   ## Explicit host observation, never file/URL I/O. A return to old bytes is a new
   ## observation revision; contentSha256/subjectRevision retain the exact byte hash.
   if not memory.authorized(scope): raise newException(ValueError, "Memory scope is not granted")
@@ -317,9 +317,12 @@ proc observeMemorySource*(memory: EditableMemory, scope: MemoryScope, sourceUri,
   defer: view.backend.close()
   let digest = computeContentSha256(content)
   let previous = view.store.latestRevision(uri)
+  if immutable and view.unavailable.hasKey(uri):
+    raise newException(ValueError, "Revoked immutable observation cannot be reimported")
   if previous.isSome:
     let old = view.store.getFragment(fid, previous.get(), @[memoryScopeName(scope)])
     if old.status == frsOk and old.meta.contentSha256 == digest and not view.unavailable.hasKey(uri): return old.meta
+    if immutable: raise newException(ValueError, "Conflicting immutable observation")
   let revision = if previous.isNone: digest else: computeContentSha256(digest & "\n" & previous.get())
   result = view.store.putFragment(fid, uri, revision, memoryScopeName(scope), content,
     sourceKind = eskDocument, producerActionId = producerActionId, subjectRevision = digest)
@@ -328,6 +331,29 @@ proc observeMemorySource*(memory: EditableMemory, scope: MemoryScope, sourceUri,
     view.publishAvailability()
   view.reconcile()
   view.publishLedger()
+
+proc readMemorySourcesByPrefix*(memory: EditableMemory, scope: MemoryScope,
+    prefix: string, limit = 4096): seq[tuple[meta: EvidenceFragmentMeta, content: string]] =
+  ## Trusted bounded batch view, one backend lock and catalogue reconstruction.
+  ## Never silently truncate evidence or expose unavailable/historical sources.
+  if not memory.authorized(scope) or limit notin 1..8192:
+    raise newException(ValueError,"Authorized scope and bounded source limit required")
+  let uriPrefix="memory://" & memoryScopeName(scope) & "/source/" & validId(prefix,"source prefix")
+  var view=memory.load()
+  defer: view.backend.close()
+  for meta in view.store.listAllFragments():
+    if meta.scope!=memoryScopeName(scope) or not meta.fragmentId.startsWith("memory-source:") or
+        not meta.sourceUri.startsWith(uriPrefix) or view.unavailable.hasKey(meta.sourceUri) or
+        meta.producerActionId=="documentary_ingestion:deleted" or
+        view.store.latestRevision(meta.sourceUri)!=some(meta.revision): continue
+    if result.len>=limit:
+      raise newException(ValueError,"Memory source batch ceiling exceeded")
+    if meta.range.totalBytes>MaxMemoryTextBytes:
+      raise newException(ValueError,"Memory source exceeds batch item ceiling")
+    let rd=view.store.getFragment(meta.fragmentId,meta.revision,@[meta.scope])
+    if rd.status!=frsOk or rd.returnedRange.hasMore or rd.content.len>MaxMemoryTextBytes:
+      raise newException(StorageError,"Complete memory source unavailable")
+    result.add((meta,rd.content))
 
 proc searchMemory*(memory: EditableMemory, query: string = "", limit: int = 20): seq[MemoryCard] =
   if limit < 1 or limit > 1000: raise newException(ValueError, "Memory result limit must be 1..1000")
