@@ -8,11 +8,13 @@ type
     minPaired*: int = 2
     regressionPercent*: int = 50
     maxFeedback*: int = 4096
+    plasticity*: Option[PlasticityPolicy] ## None keeps the original unweighted policy.
   ProcedureUtility* = object
     consultations*, uses*, successes*, failures*: int
     paired*, gains*, regressions*: int
     actionSamples*, tokenSamples*: int
     totalActions*, totalTokens*: int64
+    plasticity*: Option[PlasticityAssessment]
   ProcedureRevisionRef* = tuple[id,revision:string]
 
 proc defaultProcedureUtilityPolicy*():ProcedureUtilityPolicy =
@@ -23,6 +25,7 @@ proc validateUtilityPolicy(p:ProcedureUtilityPolicy) =
       p.failurePercent notin 1..100 or p.regressionPercent notin 1..100 or
       p.maxFeedback notin 1..8192:
     raise newException(ValueError,"Invalid procedure utility policy")
+  if p.plasticity.isSome: validatePlasticityPolicy(p.plasticity.get())
 
 proc utilityKey(id,revision:string):string =
   sha256Hex($( %[id,revision]))
@@ -35,11 +38,14 @@ proc feedbackName(id,revision,episodeId:string):string =
 
 proc smoothedUtility*(u:ProcedureUtility):int =
   ## Beta(1,1) posterior mean scaled to 1000, not a calibrated prediction.
+  if u.plasticity.isSome: return int(u.plasticity.get().fast.confidence*1000)
   (u.successes+1)*1000 div (u.uses+2)
 
 proc needsReview*(u:ProcedureUtility,p=defaultProcedureUtilityPolicy()):bool =
-  (u.uses>=p.minUses and u.failures*100>=p.failurePercent*u.uses) or
-    (u.paired>=p.minPaired and u.regressions*100>=p.regressionPercent*u.paired)
+  let pairedReview=u.paired>=p.minPaired and u.regressions*100>=p.regressionPercent*u.paired
+  if u.plasticity.isSome:
+    return pairedReview or u.plasticity.get().signal==plsReview
+  (u.uses>=p.minUses and u.failures*100>=p.failurePercent*u.uses) or pairedReview
 
 proc loadUtility(m:ProceduralMemory,policy:ProcedureUtilityPolicy,
     id="",revision=""):Table[string,ProcedureUtility] =
@@ -47,6 +53,8 @@ proc loadUtility(m:ProceduralMemory,policy:ProcedureUtilityPolicy,
   let prefix=if id.len==0: "procedure-use-" else: feedbackPrefix(id,revision)
   let rows=m.memory.readMemorySourcesByPrefix(m.scope,prefix,policy.maxFeedback)
   var seenBaselines:Table[string,seq[string]]
+  var observations:Table[string,seq[PlasticityObservation]]
+  let evaluatedAt=nowUnixMs()
   # Sorting ensures deterministic handling of duplicate baseline references.
   var ordered=rows
   ordered.sort(proc(x,y:tuple[meta:EvidenceFragmentMeta,content:string]):int =
@@ -66,6 +74,9 @@ proc loadUtility(m:ProceduralMemory,policy:ProcedureUtilityPolicy,
     inc u.consultations
     if n["used"].getBool():
       inc u.uses
+      if policy.plasticity.isSome:
+        observations.mgetOrPut(key,@[]).add(PlasticityObservation(id:episode,
+          atMs:row.meta.createdAtMs,passed:n["passed"].getBool()))
       if n["passed"].getBool(): inc u.successes
       else: inc u.failures
       let actions=n["actions"].getBiggestInt()
@@ -100,12 +111,18 @@ proc loadUtility(m:ProceduralMemory,policy:ProcedureUtilityPolicy,
           if regression: inc u.regressions
           elif gain: inc u.gains
     result[key]=u
+  if policy.plasticity.isSome:
+    for key,u in result.mpairs:
+      u.plasticity=some(assessPlasticity(observations.getOrDefault(key),evaluatedAt,
+        policy.plasticity.get()))
 
 proc procedureUtility*(m:ProceduralMemory,id,revision:string,
     policy=defaultProcedureUtilityPolicy()):ProcedureUtility =
   requireText(id,"procedure id",128)
   requireText(revision,"procedure revision",128)
-  loadUtility(m,policy,id,revision).getOrDefault(utilityKey(id,revision))
+  result=loadUtility(m,policy,id,revision).getOrDefault(utilityKey(id,revision))
+  if policy.plasticity.isSome and result.plasticity.isNone:
+    result.plasticity=some(assessPlasticity([],nowUnixMs(),policy.plasticity.get()))
 
 proc goalFeedbackVerdict(a:Agent,goalId,runId:string):tuple[passed:bool,proof:seq[string]] =
   let got=a.getGoal(goalId)
