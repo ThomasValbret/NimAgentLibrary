@@ -159,6 +159,7 @@ task test, "Run all unit and integration tests":
     "test_multimodel_deliberation",
     "test_procedural_learning",
     "test_procedural_plasticity",
+    "test_state_machine",
     "test_context_roles",
     "test_declared_controls",
     "test_repair_stop_report",
