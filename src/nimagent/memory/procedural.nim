@@ -88,6 +88,7 @@ type
   ProcedureHit* = object
     id*, revision*, description*: string
     score*: int
+    utilityScore*: int ## Smoothed observed success, secondary to lexical match.
 
 proc requireText(value,label:string,maximum=512) =
   if value.strip().len==0 or value.len>maximum or '\0' in value:
@@ -370,9 +371,7 @@ proc persistEpisode(m:ProceduralMemory,ep:ProcedureEpisode):EvidenceDependency =
     raise newException(ValueError,"Missing captured episode")
   let body=episodeBody(ep)
   let digest=sha256Hex(body)
-  if episodeUri(m,digest) in m.memory.unavailableMemorySources(m.scope):
-    raise newException(ValueError,"Revoked episode cannot be reimported")
-  memoryDependency(m.memory.observeMemorySource(m.scope,"episode-" & digest,body))
+  memoryDependency(m.memory.observeMemorySource(m.scope,"episode-" & digest,body,immutable=true))
 
 proc recordProcedureEpisode*(m:ProceduralMemory,ep:ProcedureEpisode):string =
   ## Host-only content-addressed receipt, durable before a second episode exists.
@@ -790,15 +789,18 @@ proc qualifyProcedure*(m:ProceduralMemory,a:Agent,id,expectedRevision:string,
 proc withdrawProcedure*(m:ProceduralMemory,id,expectedRevision,reason:string):MemoryWriteResult =
   m.memory.withdrawMemory(m.scope,id,expectedRevision,reason)
 
+include ./private/procedural_feedback
+
 proc words(s:string):seq[string] =
   for word in s.toLowerAscii().split({' ','\t','\n','.',',',':',';','/','-','_','?','!'}):
     if word.len>=3 and word notin result: result.add(word)
 
 proc findProcedures*(m:ProceduralMemory,a:Agent,c:ProcedureContext,
-    query:string,limit=3):seq[ProcedureHit] =
+    query:string,limit=3,utility=defaultProcedureUtilityPolicy()):seq[ProcedureHit] =
   validateContext(c)
   requireText(query,"procedure query",1024)
   if limit notin 1..8: raise newException(ValueError,"Invalid result limit")
+  validateUtilityPolicy(utility)
   let terms=words(query)
   if terms.len==0: return
   let cards=m.memory.searchMemory("",MaxCatalogue)
@@ -811,25 +813,43 @@ proc findProcedures*(m:ProceduralMemory,a:Agent,c:ProcedureContext,
     var score=0
     for term in terms:
       if term in vocabulary: inc score
-    if score>0: result.add(ProcedureHit(id:p.id,revision:p.revision,description:p.description,score:score))
+    if score>0: result.add(ProcedureHit(id:p.id,revision:p.revision,description:p.description,
+      score:score,utilityScore:500))
+  if utility.enabled and result.len>0:
+    let summaries=loadUtility(m,utility)
+    var retained:seq[ProcedureHit]
+    for hit in result:
+      var item=hit
+      let summary=summaries.getOrDefault(utilityKey(hit.id,hit.revision))
+      if needsReview(summary,utility): continue
+      item.utilityScore=smoothedUtility(summary)
+      retained.add(item)
+    result=retained
   result.sort(proc(x,y:ProcedureHit):int =
     let rank=cmp(y.score,x.score)
-    if rank!=0: rank else: cmp(x.id,y.id))
+    if rank!=0: return rank
+    let measured=cmp(y.utilityScore,x.utilityScore)
+    if measured!=0: measured else: cmp(x.id,y.id))
   if result.len>limit: result.setLen(limit)
 
 proc readApplicableProcedure*(m:ProceduralMemory,a:Agent,c:ProcedureContext,
-    id,revision:string):Option[LearnedProcedure] =
+    id,revision:string,utility=defaultProcedureUtilityPolicy()):Option[LearnedProcedure] =
+  validateUtilityPolicy(utility)
   let p=m.inspectProcedure(id)
   if p.isSome and p.get().revision==revision and p.get().state==psPromoted and
-      applicable(p.get(),a,c): return p
+      applicable(p.get(),a,c):
+    if utility.enabled and needsReview(m.procedureUtility(id,revision,utility),utility):
+      return none(LearnedProcedure)
+    return p
   none(LearnedProcedure)
 
 proc proceduralLearningModule*(memory:ProceduralMemory,
-    currentContext:ProcedureContextReader):ControlModule =
+    currentContext:ProcedureContextReader,utility=defaultProcedureUtilityPolicy()):ControlModule =
   ## No default path or state: the host must grant these explicitly.
   ## Recall is progressive and read-only; induction/promotion are host APIs.
   if memory==nil or currentContext==nil:
     raise newException(ValueError,"Explicit procedural memory and state reader required")
+  validateUtilityPolicy(utility)
   operatorModule(proc():ModuleInstance =
     result.attach=proc(a:Agent) =
       if a.tools.hasTool(ProcedureFindTool) or a.tools.hasTool(ProcedureReadTool):
@@ -841,7 +861,7 @@ proc proceduralLearningModule*(memory:ProceduralMemory,
           "properties":{"query":{"type":"string","minLength":1,"maxLength":1024}}},
         securityLevel:secStandard,permissions:{tpReadOnly,tpNoNetwork},
         action:proc(args:JsonNode):Future[string] {.async.} =
-          let hits=memory.findProcedures(a,currentContext(a),args["query"].getStr())
+          let hits=memory.findProcedures(a,currentContext(a),args["query"].getStr(),utility=utility)
           var rows=newJArray()
           for h in hits: rows.add(%*{"id":h.id,"revision":h.revision,"description":h.description})
           return $(%*{"status":"advisory","matches":rows})))
@@ -852,12 +872,13 @@ proc proceduralLearningModule*(memory:ProceduralMemory,
         securityLevel:secStandard,permissions:{tpReadOnly,tpNoNetwork},
         action:proc(args:JsonNode):Future[string] {.async.} =
           let got=memory.readApplicableProcedure(a,currentContext(a),
-            args["id"].getStr(),args["revision"].getStr())
+            args["id"].getStr(),args["revision"].getStr(),utility=utility)
           if got.isNone: return $(%*{"status":"not_applicable_or_stale"})
           let p=got.get()
           var steps=newJArray()
           for step in p.steps: steps.add(%step.tool)
-          return $(%*{"status":"advisory","description":p.description,
+          return $(%*{"status":"advisory","id":p.id,"revision":p.revision,
+            "scope":memoryScopeName(memory.scope),"description":p.description,
             "steps":steps,"bindings":bindingJson(p),"outputBindings":outputBindingJson(p),
             "postcondition":p.postcondition,"cautions":p.cautions,
             "independentVerification":false})))

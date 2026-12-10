@@ -298,3 +298,125 @@ suite "Semantic induction and contrast evidence":
     check exhausted.status=="refused" and p.calls==2
     m.revokeProcedureEpisode(negRef,"negative oracle revoked")
     check m.inspectProcedure(candidate.id).isNone
+
+
+type UsageLearner = ref object of LLMProvider
+  calls:int
+  skillId,revision:string
+  useSteps:bool
+
+method generate(p:UsageLearner,messages:seq[Message],toolsSchema:JsonNode,
+    forceJson:bool,requestOptions:GenerationOptions):Future[Message] {.async.} =
+  inc p.calls
+  if p.calls==1:
+    return assistantMsg("",@[ToolCall(id:"skill-read",name:ProcedureReadTool,
+      arguments: $(%*{"id":p.skillId,"revision":p.revision}))])
+  if p.useSteps and p.calls in 2..3:
+    return assistantMsg("",@[ToolCall(id:"step-" & $p.calls,
+      name:(if p.calls==2:"locate" else:"inspect"),arguments:"{\"object\":\"new-value\"}")])
+  return assistantMsg("finished",usage=TokenUsage(isReported:true,promptTokens:10,
+    completionTokens:5,totalTokens:15))
+
+proc utilityAgent(m:ProceduralMemory,id,revision:string,useSteps:bool,
+    seen:ref int,policy:ProcedureUtilityPolicy):Agent =
+  let p=UsageLearner(skillId:id,revision:revision,useSteps:useSteps,options:defaultGenerationOptions())
+  newAgent("use",provider=p,tools=[relationTool("locate",seen),relationTool("inspect",seen)],
+    config=buildConfig(interfaceEnabled=false,workspaceTools=false,
+      modules=[proceduralLearningModule(m,proc(host:Agent):ProcedureContext = state(),utility=policy)]))
+
+proc observedUse(a:Agent,passed:bool,label:string):tuple[goalId,runId,readId:string] =
+  let g=a.startGoal("Verify a document")
+  let adv=GoalAdvanceOptions(verifier:proc(goal:GoalRecord,host:Agent):GoalCheckOutcome =
+    GoalCheckOutcome(passed:passed,detail:"fixture independent verdict",proofRefs: @[label]))
+  let r=a.advanceGoalSync(g.id,adv)
+  check r.attainment==(if passed:gaVerifiedSuccess else:gaProgressObserved)
+  result.goalId=r.goalId
+  result.runId=r.run.runId
+  for ev in a.journal.events:
+    if ev.runId==result.runId and ev.kind==jekToolCompleted and
+        ev.attributes{"toolName"}.getStr()==ProcedureReadTool:
+      result.readId=ev.actionId
+
+suite "Procedural utility and curation":
+  test "consultation is not use; immutable verified feedback suppresses bad revisions":
+    let dir=createTempDir("nimagent-utility-","")
+    defer: removeDir(dir)
+    let scope=projectMemoryScope("utility")
+    let m=openProceduralMemory(dir,scope)
+    let e1=relationEpisode("one")
+    let e2=relationEpisode("two")
+    let saved=m.induceProcedure([e1,e2],"locate document and inspect","verified read",
+      preconditions= @[("ready","true")])
+    let id=saved.card.get().id
+    var seen:ref int
+    new(seen)
+    let host=newAgent("host",offline=true,tools=[relationTool("locate",seen),relationTool("inspect",seen)])
+    let cases= @[ProcedureValidationCase(id:"positive-1",context:state(),expectApplicable:true),
+      ProcedureValidationCase(id:"positive-2",context:state(),expectApplicable:true),
+      ProcedureValidationCase(id:"negative-1",context:state(ready=false),expectApplicable:false)]
+    let evaluate:ProcedureEvaluator=proc(skill:LearnedProcedure,c:ProcedureValidationCase,
+        withProcedure:bool):ProcedureTrial =
+      ProcedureTrial(passed:true,verified:true,actions:(if withProcedure:2 else:4),
+        tokens:(if withProcedure:10 else:20),proofRef:c.id & "-" & $withProcedure)
+    let promoted=m.qualifyProcedure(host,id,saved.currentRevision,cases,evaluate)
+    let rev=promoted.currentRevision
+    var policy=defaultProcedureUtilityPolicy()
+    policy.minUses=2
+    let justRead=utilityAgent(m,id,rev,false,seen,policy)
+    let consultation=observedUse(justRead,true,"consultation-proof")
+    expect ValueError:
+      discard m.recordProcedureFeedback(justRead,consultation.goalId,consultation.runId,
+        consultation.readId,true)
+    discard m.recordProcedureFeedback(justRead,consultation.goalId,consultation.runId,
+      consultation.readId,false)
+    check m.procedureUtility(id,rev,policy).uses==0
+    check m.procedureUtility(id,rev,policy).consultations==1
+    let first=utilityAgent(m,id,rev,true,seen,policy)
+    let a=observedUse(first,false,"first-failure")
+    let baseline=some(ProcedureTrial(passed:true,verified:true,actions:3,tokens:50,
+      proofRef:"first-baseline"))
+    let ref1=m.recordProcedureFeedback(first,a.goalId,a.runId,a.readId,true,baseline)
+    check m.recordProcedureFeedback(first,a.goalId,a.runId,a.readId,true,baseline)==ref1
+    expect ValueError: discard m.recordProcedureFeedback(first,a.goalId,a.runId,a.readId,false)
+    check m.findProcedures(host,state(),"document",utility=policy).len==1
+    let second=utilityAgent(m,id,rev,true,seen,policy)
+    let b=observedUse(second,false,"second-failure")
+    let ref2=m.recordProcedureFeedback(second,b.goalId,b.runId,b.readId,true)
+    let reopened=openProceduralMemory(dir,scope)
+    let stats=reopened.procedureUtility(id,rev,policy)
+    check stats.consultations==3 and stats.uses==2 and stats.failures==2
+    check stats.paired==1 and stats.regressions==1
+    check stats.tokenSamples==0 # Some fixture replies omit usage, never zero-filled.
+    check needsReview(stats,policy)
+    check reopened.findProcedures(host,state(),"document",utility=policy).len==0
+    check reopened.readApplicableProcedure(host,state(),id,rev,utility=policy).isNone
+    reopened.revokeProcedureFeedback(ref2,"oracle invalidated")
+    check reopened.findProcedures(host,state(),"document",utility=policy).len==1
+    expect ValueError: discard reopened.recordProcedureFeedback(second,b.goalId,b.runId,b.readId,true)
+    let revised=reopened.reviseProcedure(id,rev,"refine method",[e1,e2],
+      "locate document and verify observation","verified read",preconditions= @[("ready","true")])
+    check revised.status==mwsApplied and revised.currentRevision!=rev
+    check reopened.inspectProcedure(id).get().state==psCandidate
+    check reopened.procedureUtility(id,revised.currentRevision,policy).uses==0
+    check reopened.findProcedures(host,state(),"document",utility=policy).len==0
+    check reopened.reviseProcedure(id,rev,"stale revision",[e1,e2],
+      "locate and inspect","verified read").status==mwsStaleRevision
+
+  test "consolidation reinduces over all parent episodes and leaves parents intact":
+    let dir=createTempDir("nimagent-consolidate-","")
+    defer: removeDir(dir)
+    let m=openProceduralMemory(dir,projectMemoryScope("consolidation"))
+    let e1=relationEpisode("one")
+    let e2=relationEpisode("two")
+    let e3=relationEpisode("three")
+    let a=m.induceProcedure([e1,e2],"find document","verified read")
+    let b=m.induceProcedure([e2,e3],"inspect document","verified read")
+    let p1=(a.card.get().id,a.currentRevision)
+    let p2=(b.card.get().id,b.currentRevision)
+    expect ValueError:
+      discard m.proposeProcedureConsolidation([p1,p2],[e1,e2],"combined","verified read")
+    let combined=m.proposeProcedureConsolidation([p1,p2],[e1,e2,e3],"combined","verified read")
+    check combined.status==mwsApplied
+    let skill=m.inspectProcedure(combined.card.get().id).get()
+    check skill.sourceEpisodes.len==3 and skill.state==psCandidate
+    check m.inspectProcedure(p1[0]).isSome and m.inspectProcedure(p2[0]).isSome
