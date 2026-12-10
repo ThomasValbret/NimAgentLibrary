@@ -12,8 +12,7 @@ import ../context/store_contract
 import ./editable
 
 export MemoryScope, projectMemoryScope, sessionMemoryScope, missionMemoryScope,
-  MemoryWriteResult, MemoryWriteStatus, mwsApplied, mwsStaleRevision,
-  mwsAlreadyExists, mwsNotFound, mwsForbiddenScope
+  MemoryWriteResult, MemoryWriteStatus
 
 const
   ProcedureFindTool* = "procedureFind"
