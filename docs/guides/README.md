@@ -11,3 +11,4 @@ Start with [Constructing an agent](agent_construction.md) · [Français](agent_c
 These are current navigation guides. Detailed recipes remain linked from each guide. See [API map](../reference/api.md) for precise import paths and [contracts](../contracts/README.md) for invariants.
 
 6. [Interactive terminal](tui.md): module-driven command palette, presentation and operator interventions.
+7. [Multimodel deliberation](deliberation.md): optional bounded advisory cooperation.
