@@ -17,7 +17,8 @@ type
     replies: seq[string]
     prompts: seq[string]
     calls: int
-    invalidTool: bool
+    invalidTool, reserveHttp: bool
+    posts: int
 
 method modelSelectionId(p:Caller):string = "deliberation-parent-fixture"
 method resolvedModel(p:Caller):string = "parent"
@@ -54,6 +55,9 @@ method generate(p:Specialist,messages:seq[Message],toolsSchema:JsonNode,
     body.add(msg.content)
   p.prompts.add(body)
   inc p.calls
+  if p.reserveHttp:
+    requestOptions.sendRegistry.raiseIfNotReservable("fixture-" & p.identity & "-" & $p.calls)
+    inc p.posts
   if p.invalidTool:
     return assistantMsg("",@[ToolCall(id:"illegal",name:"write",arguments:"{}")],usage())
   check p.calls<=p.replies.len
@@ -156,3 +160,79 @@ suite "Governed optional multimodel deliberation":
       discard newAgent("unknown",provider=main,config=buildConfig(workspaceTools=false,
         modules=[deliberationModule(policy)]))
     check main.calls==0
+
+  test "session and disjoint auxiliary POST ledgers both reserve before send":
+    for exhausted in [false,true]:
+      let main=Caller(mode:"best_of_n",options:defaultGenerationOptions())
+      let p=specialist("p",@["P"])
+      let q=specialist("q",@["Q"])
+      let j=specialist("judge",@["{\"selected\":1,\"limitations\":\"unknown\"}"])
+      p.reserveHttp=true
+      q.reserveHttp=true
+      j.reserveHttp=true
+      p.sendRegistry=newProviderSendRegistry(1)
+      if exhausted: p.sendRegistry.raiseIfNotReservable("existing")
+      var cfg=setup(main,p,q,j)
+      cfg.maxProviderPosts=8
+      let a=newAgent("post-ledgers",config=cfg,confirmationHandler=allow)
+      check a.runSync("Compare alternatives").status==rsCompleted
+      check p.sendRegistry.reservedCount()==1
+      if exhausted:
+        check p.posts==0 and q.posts==0 and j.posts==0
+        check a.session.providerPosts.reservedCount()==1
+        check "provider_budget_exhausted" in main.visible
+      else:
+        check p.posts==1 and q.posts==1 and j.posts==1
+        check a.session.providerPosts.reservedCount()==3
+        check "advisory_complete" in main.visible
+
+  test "arbiter cannot invent a winning slot":
+    let main=Caller(mode:"best_of_n",options:defaultGenerationOptions())
+    let p=specialist("p",@["P"]);let q=specialist("q",@["Q"])
+    let j=specialist("judge",@["{\"selected\":3,\"limitations\":\"unknown\"}"])
+    let a=newAgent("invalid-winner",config=setup(main,p,q,j),confirmationHandler=allow)
+    check a.runSync("Compare alternatives").status==rsCompleted
+    check "invalid_arbiter_selection" in main.visible
+    check "advisory_complete" notin main.visible
+
+type UnifiedFixture = ref object of LLMProvider
+  primaryCalls, auxiliaryCalls:int
+  invokeDeliberation:bool
+  visible:string
+
+method modelSelectionId(p:UnifiedFixture):string = "unified-fixture"
+method resolvedModel(p:UnifiedFixture):string = "unified"
+method knownContextTokens(p:UnifiedFixture):int = 8192
+
+method generate(p:UnifiedFixture,messages:seq[Message],toolsSchema:JsonNode,
+    forceJson:bool,requestOptions:GenerationOptions):Future[Message] {.async.} =
+  if toolsSchema!=nil and DeliberationToolName in $toolsSchema:
+    inc p.primaryCalls
+    if p.primaryCalls==1 and p.invokeDeliberation:
+      return assistantMsg("",@[ToolCall(id:"solo",name:DeliberationToolName,
+        arguments: $(%*{"mode":"best_of_n","question":"Compare alternatives"}))],usage())
+    for msg in messages:
+      if msg.role==Role.Tool: p.visible.add(msg.content)
+    return assistantMsg("parent conclusion",usage=usage())
+  inc p.auxiliaryCalls
+  if forceJson:
+    return assistantMsg("{\"selected\":1,\"limitations\":\"same model; no independent proof\"}",usage=usage())
+  return assistantMsg("sample " & $p.auxiliaryCalls,usage=usage())
+
+suite "Default single-provider composition":
+  test "zero argument module uses the active provider only when called":
+    for enabled in [false,true]:
+      let p=UnifiedFixture(invokeDeliberation:enabled,options:defaultGenerationOptions())
+      let a=newAgent("default-deliberation",provider=p,config=buildConfig(
+        interfaceEnabled=false,workspaceTools=false,modules=[deliberationModule()]),
+        confirmationHandler=allow)
+      check p.primaryCalls==0 and p.auxiliaryCalls==0
+      check a.runSync("A problem to solve").status==rsCompleted
+      if enabled:
+        check p.primaryCalls==2 and p.auxiliaryCalls==3
+        check "advisory_complete" in p.visible
+        check "sample 1" in p.visible
+        check a.session.providerSends.reservedCount()==5
+      else:
+        check p.primaryCalls==1 and p.auxiliaryCalls==0
+        check a.session.providerSends.reservedCount()==1

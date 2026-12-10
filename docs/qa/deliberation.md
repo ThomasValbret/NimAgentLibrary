@@ -1,6 +1,6 @@
 # Deliberation qualification (lot 08)
 
-Deterministic suite `tests/test_multimodel_deliberation.nim` exercises actual ReAct dispatch with fake providers: all four protocols, named catalog, first-layer independence, frozen second layer, exact selection, usage, confirmation refusal, budget preservation, repeated invocation, unowned dispatch, invalid adviser tool request and no calls at construction. The suite is registered in `nimble test`. These tests do not establish actual model quality or real network enforcement.
+Deterministic suite `tests/test_multimodel_deliberation.nim` exercises actual ReAct dispatch with fake providers: all four protocols, named catalog, first-layer independence, frozen second layer, exact selection, usage, confirmation refusal, budget preservation, repeated invocation, unowned dispatch, invalid adviser tool request, invalid arbiter index, session and disjoint upstream POST ledgers (fixture reservations), zero-argument single-provider composition, no auxiliary work without invocation and no calls at construction. The suite is registered in `nimble test`. These tests do not establish actual model quality or real network enforcement.
 
 Next live campaign, opt-in and separately budgeted:
 

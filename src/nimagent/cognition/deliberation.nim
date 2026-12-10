@@ -246,12 +246,16 @@ proc phase(a:Agent,s:DeliberationRun,member:Participant,stage,instruction:string
   var completed=attrs.copy()
   completed["auxiliaryToolInference"]= %true
   completed["finishReason"]= %reply.finishReason
+  if reply.servedProvider.len>0: completed["servedProvider"]= %reply.servedProvider
   discard a.journal.emitEvent(jekInferenceCompleted,runId=s.runId,actionId=actionId,
     manifestId=built.manifest.manifestId,usage=reply.usage,attributes=completed)
   receipt["replyReceived"]= %true
   receipt["usageReported"]= %reply.usage.isReported
+  if reply.servedProvider.len>0: receipt["servedProvider"]= %reply.servedProvider
   a.runCancellation.raiseIfCancelled()
-  if reply.finishReason.strip().toLowerAscii() in
+  if (getMonoTime()-s.started).inMilliseconds>=s.policy.elapsedMs.int64:
+    result.failure="elapsed_limit"
+  elif reply.finishReason.strip().toLowerAscii() in
       ["length","max_tokens","model_context_window_exceeded","max_output_tokens","tool_calls","content_filter"]:
     result.failure="incomplete_participant_reply"
   elif reply.toolCalls.len>0 or not validText(%reply.content):
@@ -316,7 +320,7 @@ proc deliberate(a:Agent,s:DeliberationRun,members:seq[Participant],arbiter:Parti
       return envelope(s,"partial",failure="invalid_arbiter_output")
     if s.mode==dmBestOfN:
       if doc.len!=2 or doc{"selected"}==nil or doc["selected"].kind!=JInt or
-          doc["selected"].getBiggestInt() notin 1.int64..candidates.len.int64:
+          doc["selected"].getBiggestInt() notin 1'i64..candidates.len.int64:
         return envelope(s,"partial",failure="invalid_arbiter_selection")
       let selected=doc["selected"].getInt()
       return envelope(s,"advisory_complete",candidates[selected-1]["text"].getStr(),
