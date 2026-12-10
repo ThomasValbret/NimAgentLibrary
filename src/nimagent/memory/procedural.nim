@@ -15,6 +15,8 @@ import ../providers/base
 import ../context/task_assembler
 import ../runtime/errors
 import ./editable
+import ./plasticity
+export plasticity
 
 export MemoryScope, projectMemoryScope, sessionMemoryScope, missionMemoryScope,
   MemoryWriteResult, MemoryWriteStatus
@@ -816,15 +818,22 @@ proc findProcedures*(m:ProceduralMemory,a:Agent,c:ProcedureContext,
     if score>0: result.add(ProcedureHit(id:p.id,revision:p.revision,description:p.description,
       score:score,utilityScore:500))
   if utility.enabled and result.len>0:
-    let summaries=loadUtility(m,utility)
-    var retained:seq[ProcedureHit]
-    for hit in result:
-      var item=hit
-      let summary=summaries.getOrDefault(utilityKey(hit.id,hit.revision))
-      if needsReview(summary,utility): continue
-      item.utilityScore=smoothedUtility(summary)
-      retained.add(item)
-    result=retained
+    try:
+      let summaries=loadUtility(m,utility)
+      var retained:seq[ProcedureHit]
+      for hit in result:
+        var item=hit
+        let summary=summaries.getOrDefault(utilityKey(hit.id,hit.revision))
+        if needsReview(summary,utility): continue
+        item.utilityScore=smoothedUtility(summary)
+        retained.add(item)
+      result=retained
+    except RunCancelledError,ToolOutcomeUnknownError: raise
+    except CatchableError:
+      # Adaptive evidence unavailable: abstain, never expose an unreviewed
+      # skill by bypassing an unknown suppression. Ordinary ReAct continues.
+      result.setLen(0)
+      return
   result.sort(proc(x,y:ProcedureHit):int =
     let rank=cmp(y.score,x.score)
     if rank!=0: return rank
@@ -838,8 +847,12 @@ proc readApplicableProcedure*(m:ProceduralMemory,a:Agent,c:ProcedureContext,
   let p=m.inspectProcedure(id)
   if p.isSome and p.get().revision==revision and p.get().state==psPromoted and
       applicable(p.get(),a,c):
-    if utility.enabled and needsReview(m.procedureUtility(id,revision,utility),utility):
-      return none(LearnedProcedure)
+    if utility.enabled:
+      try:
+        if needsReview(m.procedureUtility(id,revision,utility),utility):
+          return none(LearnedProcedure)
+      except RunCancelledError,ToolOutcomeUnknownError: raise
+      except CatchableError: return none(LearnedProcedure)
     return p
   none(LearnedProcedure)
 

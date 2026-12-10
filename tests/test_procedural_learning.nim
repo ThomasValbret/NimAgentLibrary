@@ -390,6 +390,20 @@ suite "Procedural utility and curation":
     check needsReview(stats,policy)
     check reopened.findProcedures(host,state(),"document",utility=policy).len==0
     check reopened.readApplicableProcedure(host,state(),id,rev,utility=policy).isNone
+    var adaptive=policy
+    adaptive.plasticity=some(defaultPlasticityPolicy())
+    let weighted=reopened.procedureUtility(id,rev,adaptive)
+    check weighted.plasticity.isSome
+    check weighted.plasticity.get().observations==2
+    var unavailable=policy
+    unavailable.maxFeedback=1
+    check reopened.findProcedures(host,state(),"document",utility=unavailable).len==0
+    check reopened.readApplicableProcedure(host,state(),id,rev,utility=unavailable).isNone
+    var disabled=unavailable
+    disabled.enabled=false
+    check reopened.findProcedures(host,state(),"document",utility=disabled).len==1
+    check reopened.readApplicableProcedure(host,state(),id,rev,utility=disabled).isSome
+    check reopened.readApplicableProcedure(host,state(ready=false),id,rev,utility=disabled).isNone
     reopened.revokeProcedureFeedback(ref2,"oracle invalidated")
     check reopened.findProcedures(host,state(),"document",utility=policy).len==1
     expect ValueError: discard reopened.recordProcedureFeedback(second,b.goalId,b.runId,b.readId,true)
