@@ -34,7 +34,8 @@ suite "Agent":
     let agent = newAgent(name = "TestAgent", provider = mock)
     check agent.name == "TestAgent"
     check agent.config.maxSteps == 10
-    check agent.config.systemPrompt == "You are a helpful AI assistant."
+    check agent.config.systemPrompt == GeneralistAgentPrompt
+    check agent.memory.systemPrompt == GeneralistAgentPrompt
 
   test "Partial AgentConfig literal still receives default systemPrompt":
     let mock = newMockProvider()

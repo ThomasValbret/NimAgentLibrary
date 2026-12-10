@@ -104,6 +104,13 @@ def commands(paths):
             "README.md": ("sdk_installation_acceptance",),
             "docs/getting_started.md": ("sdk_installation_acceptance", "sdk_convergence_acceptance"),
             "nimagent.nimble": ("sdk_installation_acceptance",),
+            # Installed Wave 3 copies these examples out of the source tree.
+            # Qualify changes before merge, not only in the exhaustive main matrix.
+            "examples/capture_scrub.nim": ("wave3_acceptance",),
+            "examples/repair_stop_report.nim": ("wave3_acceptance",),
+            "examples/example_usage_repair.nim": ("wave3_acceptance",),
+            "examples/example_usage_revision.nim": ("wave3_acceptance",),
+            "src/nimagent/utils/secret_redaction.nim": ("wave3_acceptance",),
         }
         for task in ("sdk_async_acceptance", "sdk_installation_acceptance",
                      "sdk_convergence_acceptance", "sdk_cli_acceptance",
