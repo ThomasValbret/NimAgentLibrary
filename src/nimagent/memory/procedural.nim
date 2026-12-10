@@ -8,10 +8,12 @@ import ../runtime/journal
 import ../storage/backend
 import ../utils/[async_compat, digest]
 import ../controls/declarations
+import ../context/store_contract
 import ./editable
 
-export editable.MemoryScope, editable.projectMemoryScope, editable.sessionMemoryScope,
-  editable.missionMemoryScope, editable.MemoryWriteResult, editable.MemoryWriteStatus
+export MemoryScope, projectMemoryScope, sessionMemoryScope, missionMemoryScope,
+  MemoryWriteResult, MemoryWriteStatus, mwsApplied, mwsStaleRevision,
+  mwsAlreadyExists, mwsNotFound, mwsForbiddenScope
 
 const
   ProcedureFindTool* = "procedureFind"
@@ -33,6 +35,7 @@ type
     id, environment, family: string
     steps: seq[ProcedureStep]
     proofDigest: string
+    facts: seq[ProcedureFact]
   ProcedureState* = enum
     psCandidate = "candidate"
     psPromoted = "promoted"
@@ -151,6 +154,62 @@ proc captureProcedureEpisode*(a:Agent,goalId,runId:string,
   result.family=context.family
   result.environment=context.environment
   result.proofDigest=sha256Hex($(%proof))
+  result.facts= @(context.facts)
+  result.facts.sort(proc(x,y:ProcedureFact):int = cmp(x.key,y.key))
+
+
+proc episodeBody(ep:ProcedureEpisode):string =
+  var trace=newJArray()
+  for step in ep.steps: trace.add(%*{"tool":step.tool,"contract":step.contract})
+  var facts=newJArray()
+  for fact in ep.facts: facts.add(%*{"key":fact.key,"value":fact.value})
+  $(%*{"schema":"nimagent.procedure_episode/1","id":ep.id,"family":ep.family,
+    "environment":ep.environment,"proofDigest":ep.proofDigest,"facts":facts,"steps":trace})
+
+proc episodeUri(m:ProceduralMemory,episodeRef:string):string =
+  if episodeRef.len!=64 or not episodeRef.allCharsInSet(HexDigits):
+    raise newException(ValueError,"Invalid episode reference")
+  "memory://" & memoryScopeName(m.scope) & "/source/episode-" & episodeRef
+
+proc persistEpisode(m:ProceduralMemory,ep:ProcedureEpisode):EvidenceDependency =
+  if ep.id.len==0 or ep.proofDigest.len==0 or ep.steps.len notin 2..MaxEpisodeSteps:
+    raise newException(ValueError,"Missing captured episode")
+  let body=episodeBody(ep)
+  let digest=sha256Hex(body)
+  if episodeUri(m,digest) in m.memory.unavailableMemorySources(m.scope):
+    raise newException(ValueError,"Revoked episode cannot be reimported")
+  memoryDependency(m.memory.observeMemorySource(m.scope,"episode-" & digest,body))
+
+proc recordProcedureEpisode*(m:ProceduralMemory,ep:ProcedureEpisode):string =
+  ## Host-only content-addressed receipt, durable before a second episode exists.
+  discard persistEpisode(m,ep)
+  sha256Hex(episodeBody(ep))
+
+proc loadProcedureEpisode*(m:ProceduralMemory,episodeRef:string):ProcedureEpisode =
+  let uri=episodeUri(m,episodeRef)
+  let store=m.memory.memorySourceContextStore(m.scope)
+  let rd=store.getFragment("memory-source:" & sha256Hex(uri),
+    allowedScopes= @[memoryScopeName(m.scope)])
+  if rd.status!=frsOk or rd.meta.sourceUri!=uri or sha256Hex(rd.content)!=episodeRef:
+    raise newException(ValueError,"Episode missing, revoked or changed")
+  let n=parseJson(rd.content)
+  if n{"schema"}.getStr()!="nimagent.procedure_episode/1":
+    raise newException(ValueError,"Unknown episode format")
+  result.id=n["id"].getStr()
+  result.family=n["family"].getStr()
+  result.environment=n["environment"].getStr()
+  result.proofDigest=n["proofDigest"].getStr()
+  for step in n["steps"]:
+    result.steps.add(ProcedureStep(tool:step["tool"].getStr(),contract:step["contract"].getStr()))
+  for fact in n["facts"]:
+    result.facts.add((fact["key"].getStr(),fact["value"].getStr()))
+  validateContext(ProcedureContext(family:result.family,environment:result.environment,facts:result.facts))
+  if result.id.len==0 or result.proofDigest.len==0 or result.steps.len notin 2..MaxEpisodeSteps:
+    raise newException(ValueError,"Invalid captured episode")
+
+proc revokeProcedureEpisode*(m:ProceduralMemory,episodeRef,reason:string) =
+  ## Existing evidence invalidation propagates to all dependent procedures.
+  m.memory.markMemorySourcesUnavailable(m.scope,@[episodeUri(m,episodeRef)],reason)
 
 proc commonSubroutine(a,b:seq[ProcedureStep]):seq[ProcedureStep] =
   ## Bounded longest common contiguous subsequence, deterministic tie break.
@@ -202,6 +261,9 @@ proc induceProcedure*(m:ProceduralMemory,first,second:ProcedureEpisode,
       first.family!=second.family or first.environment!=second.environment:
     raise newException(ValueError,"Need two distinct verified episodes in the same family/environment")
   validateContext(ProcedureContext(family:first.family,environment:first.environment,facts:preconditions))
+  for fact in preconditions:
+    if fact notin first.facts or fact notin second.facts:
+      raise newException(ValueError,"Precondition was not observed in both source episodes")
   let steps=commonSubroutine(first.steps,second.steps)
   if steps.len<2: raise newException(ValueError,"No shared sub-procedure")
   var p=LearnedProcedure(family:first.family,environment:first.environment,
@@ -218,12 +280,7 @@ proc induceProcedure*(m:ProceduralMemory,first,second:ProcedureEpisode,
     return MemoryWriteResult(status:mwsAlreadyExists,currentRevision:existing.get().revision)
   var deps:seq[EvidenceDependency]
   for ep in [first,second]:
-    var trace=newJArray()
-    for step in ep.steps: trace.add(%*{"tool":step.tool,"contract":step.contract})
-    let source=m.memory.observeMemorySource(m.scope,"episode-" & ep.id,
-      $(%*{"family":ep.family,"environment":ep.environment,"proofDigest":ep.proofDigest,
-        "steps":trace}))
-    deps.add(memoryDependency(source))
+    deps.add(persistEpisode(m,ep))
   m.memory.createMemory(m.scope,p.id,$encoded(p),deps)
 
 proc applicable*(p:LearnedProcedure,a:Agent,c:ProcedureContext):bool =
@@ -270,6 +327,7 @@ proc qualifyProcedure*(m:ProceduralMemory,a:Agent,id,expectedRevision:string,
     raise newException(ValueError,"Need at least two positive and one negative held-out cases")
   var receipts=newJArray()
   var gain=false
+  var proofRefs:seq[string]
   for c in cases:
     if not c.expectApplicable: continue
     let baseline=evaluate(p,c,false)
@@ -277,8 +335,14 @@ proc qualifyProcedure*(m:ProceduralMemory,a:Agent,id,expectedRevision:string,
     if not baseline.verified or not learned.verified or not learned.passed or
         baseline.proofRef.strip().len==0 or learned.proofRef.strip().len==0 or
         baseline.proofRef==learned.proofRef or
-        min(baseline.actions,baseline.tokens)< -1 or min(learned.actions,learned.tokens)< -1:
+        min(baseline.actions,baseline.tokens) < -1 or min(learned.actions,learned.tokens) < -1:
       raise newException(ValueError,"Independent held-out verification failed")
+    if baseline.proofRef in proofRefs or learned.proofRef in proofRefs:
+      raise newException(ValueError,"Reused held-out verification receipt")
+    proofRefs.add(baseline.proofRef)
+    proofRefs.add(learned.proofRef)
+    if not applicable(p,a,c.context):
+      raise newException(ValueError,"Environment changed during evaluation")
     if (baseline.actions>=0 and learned.actions>=0 and learned.actions>baseline.actions) or
         (baseline.tokens>=0 and learned.tokens>=0 and learned.tokens>baseline.tokens):
       raise newException(ValueError,"Measured regression against baseline")
@@ -290,8 +354,8 @@ proc qualifyProcedure*(m:ProceduralMemory,a:Agent,id,expectedRevision:string,
       "baselineTokens":baseline.tokens,"learnedTokens":learned.tokens,
       "baselineProof":sha256Hex(baseline.proofRef),"learnedProof":sha256Hex(learned.proofRef)})
   if not gain: raise newException(ValueError,"No measured benefit against baseline")
-  let evidence=m.memory.observeMemorySource(m.scope,"validation-" & sha256Hex(id & expectedRevision),
-    $(%*{"procedure":id,"revision":expectedRevision,"receipts":receipts,"negativeCases":negatives}))
+  let report = $( %*{"procedure":id,"revision":expectedRevision,"receipts":receipts,"negativeCases":negatives})
+  let evidence=m.memory.observeMemorySource(m.scope,"validation-" & sha256Hex(report),report)
   var promoted=p
   promoted.state=psPromoted
   m.memory.updateMemory(m.scope,id,expectedRevision,$encoded(promoted),

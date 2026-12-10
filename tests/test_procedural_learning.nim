@@ -47,10 +47,13 @@ suite "Scoped procedural learning":
     new(seen)
     let p=Learner(options:defaultGenerationOptions())
     let a=newAgent("learn",provider=p,tools=[localTool("locate",seen),localTool("inspect",seen)])
-    let e1=capture(a,seen,"one")
+    let first=capture(a,seen,"one")
+    let firstRef=m.recordProcedureEpisode(first)
+    let e1=openProceduralMemory(dir,scope).loadProcedureEpisode(firstRef)
     let e2=capture(a,seen,"two")
     check p.calls==6
     expect ValueError: discard m.induceProcedure(e1,e1,"document lookup","observed")
+    expect ValueError: discard m.induceProcedure(e1,e2,"document lookup","observed",@[("ready","false")])
     let saved=m.induceProcedure(e1,e2,"locate document and inspect it","verify document observation",@[("ready","true")])
     check saved.status==mwsApplied
     let id=saved.card.get().id
@@ -96,6 +99,10 @@ suite "Scoped procedural learning":
       arguments: $(%*{"id":id,"revision":promoted.currentRevision})),"read","host")
     check read.state==asCompleted and "verify document observation" in read.rawOutput
     check reopened.withdrawProcedure(id,rev,"stale request").status==mwsStaleRevision
+    reopened.revokeProcedureEpisode(firstRef,"source proof invalidated")
+    check reopened.findProcedures(a,state(),"document").len==0
+    expect ValueError: discard reopened.loadProcedureEpisode(firstRef)
+    expect ValueError: discard reopened.recordProcedureEpisode(e1)
     check reopened.withdrawProcedure(id,promoted.currentRevision,"obsolete").status==mwsApplied
     check reopened.findProcedures(a,state(),"document").len==0
     check p.calls==6
