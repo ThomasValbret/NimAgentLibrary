@@ -114,3 +114,106 @@ suite "Scoped procedural learning":
     let a=newAgent(provider=p,tools=[localTool("locate",seen),localTool("inspect",seen)])
     let progress=a.runTowardGoalSync("Find document")
     expect ValueError: discard captureProcedureEpisode(a,progress.goalId,progress.run.runId,state())
+
+
+type RelationLearner = ref object of LLMProvider
+  calls:int
+  value:string
+  different:bool
+  recover:bool
+
+method generate(p:RelationLearner,messages:seq[Message],toolsSchema:JsonNode,
+    forceJson:bool,requestOptions:GenerationOptions):Future[Message] {.async.} =
+  inc p.calls
+  var tool=""
+  var value=p.value
+  if p.recover:
+    case p.calls
+    of 1: tool="locate"
+    of 2: tool="broken"
+    of 3: tool="locate"
+    of 4: tool="inspect"
+    else: return assistantMsg("observed")
+  else:
+    case p.calls
+    of 1: tool="locate"
+    of 2: tool="inspect"
+    else: return assistantMsg("observed")
+  if tool=="inspect" and p.different: value="another-object"
+  return assistantMsg("",@[ToolCall(id:"rel-" & $p.calls,name:tool,
+    arguments: $(%*{"object":value}))])
+
+proc relationTool(name:string,seen:ref int):Tool =
+  Tool(name:name,owner:"fixture",description:"Read a fixture",
+    schema: %*{"type":"object","properties":{"object":{"type":"string"}},
+      "required":["object"],"additionalProperties":false},
+    securityLevel:secStandard,permissions:{tpReadOnly,tpNoNetwork},
+    action:proc(args:JsonNode):Future[string] {.async.} =
+      if name=="broken": raise newException(IOError,"controlled read failure")
+      inc seen[]
+      return "fixture observation")
+
+proc relationEpisode(value:string,different=false,recover=false):ProcedureEpisode =
+  var seen:ref int
+  new(seen)
+  let p=RelationLearner(value:value,different:different,recover:recover,
+    options:defaultGenerationOptions())
+  let a=newAgent("relations",provider=p,tools=[relationTool("locate",seen),
+    relationTool("inspect",seen),relationTool("broken",seen)])
+  var start=defaultGoalStartOptions()
+  start.verifier=proc(g:GoalRecord,host:Agent):GoalCheckOutcome =
+    GoalCheckOutcome(passed:seen[]==(if recover:3 else:2),
+      proofRefs: @["fixture-native-" & $seen[]],detail:"independent read count")
+  let g=a.runTowardGoalSync("Find object",start)
+  check g.attainment==gaVerifiedSuccess
+  if recover:
+    expect ValueError: discard captureProcedureEpisode(a,g.goalId,g.run.runId,state())
+  captureProcedureEpisode(a,g.goalId,g.run.runId,state(),
+    argumentFields= @[("locate","object"),("inspect","object")],
+    allowRecoveredReadFailures=recover)
+
+suite "Procedural parameter induction":
+  test "same parameter across independently varied objects, no saved values":
+    let dir=createTempDir("nimagent-relation-","")
+    defer: removeDir(dir)
+    let scope=projectMemoryScope("relations")
+    let m=openProceduralMemory(dir,scope)
+    let e1=relationEpisode("FIRST_PRIVATE_OBJECT")
+    let e2=relationEpisode("SECOND_PRIVATE_OBJECT")
+    let e3=relationEpisode("THIRD_PRIVATE_OBJECT")
+    let receipt=m.recordProcedureEpisode(e1)
+    let reopened=openProceduralMemory(dir,scope)
+    let saved=reopened.induceProcedure([e3,reopened.loadProcedureEpisode(receipt),e2],
+      "locate then inspect","verified read",inferSharedFacts=true)
+    check saved.status==mwsApplied
+    let skill=reopened.inspectProcedure(saved.card.get().id).get()
+    check skill.sourceEpisodes.len==3
+    check skill.preconditions== @[("ready","true")]
+    check skill.bindings.len==2
+    check skill.bindings[0].parameter==skill.bindings[1].parameter
+    check skill.bindings[0].field=="object"
+    check skill.bindings[0].kind=="JString"
+    check "PRIVATE_OBJECT" notin saved.card.get().text
+    check reopened.induceProcedure([e2,e1,e3],"locate then inspect","verified read",
+      inferSharedFacts=true).status==mwsAlreadyExists
+    let different=relationEpisode("FOURTH_PRIVATE_OBJECT",different=true)
+    let revised=reopened.induceProcedure([e1,e2,different],"locate then inspect","verified read")
+    let uncertain=reopened.inspectProcedure(revised.card.get().id).get()
+    check uncertain.bindings.len==2
+    check uncertain.bindings[0].parameter!=uncertain.bindings[1].parameter
+
+  test "a recovered native read failure splits the successful subsequences":
+    let dir=createTempDir("nimagent-recovered-","")
+    defer: removeDir(dir)
+    let m=openProceduralMemory(dir,projectMemoryScope("recovered"))
+    let e1=relationEpisode("one",recover=true)
+    let e2=relationEpisode("two",recover=true)
+    let failures=e1.recoveredReadFailures()
+    check failures.len==1 and failures[0].tool=="broken" and failures[0].afterSteps==1
+    let first=m.loadProcedureEpisode(m.recordProcedureEpisode(e1))
+    let saved=m.induceProcedure([first,e2],"locate then inspect","verified read")
+    let skill=m.inspectProcedure(saved.card.get().id).get()
+    check skill.steps.len==2
+    check skill.steps[0].tool=="locate" and skill.steps[1].tool=="inspect"
+    check skill.bindings.len==2
+    check skill.bindings[0].parameter==skill.bindings[1].parameter

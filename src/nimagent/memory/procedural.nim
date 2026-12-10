@@ -19,6 +19,8 @@ const
   ProcedureReadTool* = "procedureRead"
   MaxEpisodeSteps = 64
   MaxProcedureSteps = 6
+  MaxLearningEpisodes = 8
+  MaxObservedFields = 16
   MaxCatalogue = 1000
 
 type
@@ -29,12 +31,25 @@ type
   ProcedureContextReader* = proc(a:Agent):ProcedureContext {.closure.}
   ProcedureStep* = object
     tool*, contract*: string
+  ArgumentField* = tuple[tool, key: string] ## Explicit host allowlist.
+  ArgumentObservation = object
+    key, kind: string
+    group: int
+  ArgumentBinding* = object
+    step*: int ## One-based index into the induced subroutine.
+    field*, kind*, parameter*: string
+  RecoveredReadFailure* = object
+    tool*, contract*: string
+    afterSteps*: int
   ProcedureEpisode* = object
     # Deliberately opaque to callers; constructed from settled native events.
     id, environment, family: string
     steps: seq[ProcedureStep]
     proofDigest: string
     facts: seq[ProcedureFact]
+    arguments: seq[seq[ArgumentObservation]]
+    segments: seq[int]
+    failures: seq[RecoveredReadFailure]
   ProcedureState* = enum
     psCandidate = "candidate"
     psPromoted = "promoted"
@@ -43,6 +58,7 @@ type
     preconditions*: seq[ProcedureFact]
     steps*: seq[ProcedureStep]
     sourceEpisodes*: seq[string]
+    bindings*: seq[ArgumentBinding]
     state*: ProcedureState
   ProceduralMemory* = ref object
     memory: EditableMemory
@@ -93,11 +109,34 @@ proc toolContract(a:Agent,name:string):string =
     "effectContract":t.effectContractId,"security": $a.getToolSecurity(name)}))
 
 proc captureProcedureEpisode*(a:Agent,goalId,runId:string,
-    context:ProcedureContext):ProcedureEpisode =
+    context:ProcedureContext, argumentFields:seq[ArgumentField] = @[],
+    allowRecoveredReadFailures = false):ProcedureEpisode =
   ## Only a host-verified conversational goal's last run. No raw arguments,
   ## output, prompt, credentials, paths, or arbitrary model reflections copied.
   a.requireModuleIdle()
   validateContext(context)
+  if argumentFields.len > MaxObservedFields:
+    raise newException(ValueError,"Too many argument fields")
+  var allowed:seq[ArgumentField]
+  for field in argumentFields:
+    requireText(field.tool,"argument tool",128)
+    requireText(field.key,"argument field",128)
+    if field in allowed or a.tools==nil or not a.tools.hasTool(field.tool):
+      raise newException(ValueError,"Invalid argument observation allowlist")
+    let schema=a.tools.getTool(field.tool).schema
+    let props=if schema!=nil and schema.kind==JObject: schema{"properties"} else: nil
+    if props==nil or props.kind!=JObject or not props.hasKey(field.key):
+      raise newException(ValueError,"Argument field must be in the declared tool schema")
+    let declared=props[field.key]{"type"}.getStr()
+    if declared notin ["string","integer","number","boolean"]:
+      raise newException(ValueError,"Only declared scalar argument fields can be observed")
+    allowed.add(field)
+  allowed.sort(proc(x,y:ArgumentField):int =
+    let order=cmp(x.tool,y.tool)
+    if order!=0: order else: cmp(x.key,y.key))
+  # Values are transient and never serialized, hashed, or included in prompts.
+  var localValues:seq[JsonNode]
+  var segment=0
   let got=a.getGoal(goalId)
   if got.isNone: raise newException(ValueError,"Unknown goal")
   let g=got.get()
@@ -129,20 +168,58 @@ proc captureProcedureEpisode*(a:Agent,goalId,runId:string,
         raise newException(ValueError,"Episode is incomplete or contains overlapping actions")
       let rec=a.journal.actions[ev.actionId]
       let contract=toolContract(a,rec.toolName)
-      if rec.state!=asCompleted or contract.len==0 or rec.effectSkipped or
+      let recovered=allowRecoveredReadFailures and rec.state==asFailed and
+        rec.effectClass=="teReadOnly" and a.tools.hasTool(rec.toolName) and
+        a.tools.getTool(rec.toolName).effectClass()==teReadOnly
+      if (rec.state!=asCompleted and not recovered) or contract.len==0 or rec.effectSkipped or
           (rec.effectClass!="teReadOnly" and
             (rec.effectClass!="teVerified" or not rec.effectConfirmed or rec.effectOutcome!="epsPresent")):
         raise newException(ValueError,"Episode contains an unverified, opaque or unsupported action")
       inc actionCount
       if actionCount>MaxEpisodeSteps: raise newException(ValueError,"Episode too large")
-      result.steps.add(ProcedureStep(tool:rec.toolName,contract:contract))
       pending=ev.actionId
+      if recovered:
+        result.failures.add(RecoveredReadFailure(tool:rec.toolName,contract:contract,
+          afterSteps:result.steps.len))
+        inc segment
+        continue
+      result.steps.add(ProcedureStep(tool:rec.toolName,contract:contract))
+      result.segments.add(segment)
+      var observed:seq[ArgumentObservation]
+      # Normalized calls may not retain their actual arguments. Abstain rather
+      # than guess from a model request or from effect witnesses.
+      if allowed.len>0 and rec.arguments.len in 1..65536:
+        let input=parseJson(rec.arguments)
+        if input.kind==JObject:
+          for field in allowed:
+            if field.tool!=rec.toolName or not input.hasKey(field.key): continue
+            let value=input[field.key]
+            if value.kind notin {JString,JInt,JFloat,JBool} or
+                (value.kind==JString and value.getStr().len>4096): continue
+            var group=0
+            for i, old in localValues:
+              if old.kind==value.kind and old==value:
+                group=i+1
+                break
+            if group==0:
+              localValues.add(value.copy())
+              group=localValues.len
+            observed.add(ArgumentObservation(key:field.key,kind: $value.kind,group:group))
+      result.arguments.add(observed)
     of jekToolCompleted:
       if pending!=ev.actionId:
         raise newException(ValueError,"Episode contains a composition or non-native completion")
       pending=""
-    of jekToolDenied,jekToolFailed,jekRunFailed,jekTaskSuspended:
-      raise newException(ValueError,"Episode has a refused, failed or suspended action")
+    of jekToolFailed:
+      if not allowRecoveredReadFailures or pending!=ev.actionId or
+          not a.journal.actions.hasKey(ev.actionId) or
+          a.journal.actions[ev.actionId].state!=asFailed or
+          a.journal.actions[ev.actionId].effectClass!="teReadOnly" or
+          ev.attributes==nil or ev.attributes{"errorKind"}.getStr() notin ["","ekTool"]:
+        raise newException(ValueError,"Episode contains an unsupported failure")
+      pending=""
+    of jekToolDenied,jekRunFailed,jekTaskSuspended:
+      raise newException(ValueError,"Episode has a refused or suspended action")
     of jekRunCompleted:
       if pending.len>0 or completed: raise newException(ValueError,"Incomplete episode")
       completed=true
@@ -155,15 +232,34 @@ proc captureProcedureEpisode*(a:Agent,goalId,runId:string,
   result.proofDigest=sha256Hex($(%proof))
   result.facts= @(context.facts)
   result.facts.sort(proc(x,y:ProcedureFact):int = cmp(x.key,y.key))
+  if argumentFields.len==0: result.arguments.setLen(0)
+  if result.failures.len==0: result.segments.setLen(0)
 
+proc recoveredReadFailures*(episode:ProcedureEpisode):seq[RecoveredReadFailure] =
+  @(episode.failures)
 
 proc episodeBody(ep:ProcedureEpisode):string =
   var trace=newJArray()
   for step in ep.steps: trace.add(%*{"tool":step.tool,"contract":step.contract})
   var facts=newJArray()
   for fact in ep.facts: facts.add(%*{"key":fact.key,"value":fact.value})
-  $(%*{"schema":"nimagent.procedure_episode/1","id":ep.id,"family":ep.family,
-    "environment":ep.environment,"proofDigest":ep.proofDigest,"facts":facts,"steps":trace})
+  let body= %*{"schema":"nimagent.procedure_episode/1","id":ep.id,"family":ep.family,
+    "environment":ep.environment,"proofDigest":ep.proofDigest,"facts":facts,"steps":trace}
+  if ep.arguments.len>0 or ep.failures.len>0:
+    body["schema"]= %"nimagent.procedure_episode/2"
+    var groups=newJArray()
+    for observations in ep.arguments:
+      var row=newJArray()
+      for obs in observations:
+        row.add(%*{"key":obs.key,"kind":obs.kind,"group":obs.group})
+      groups.add(row)
+    body["arguments"]=groups
+    body["segments"]= %ep.segments
+    var failures=newJArray()
+    for fail in ep.failures:
+      failures.add(%*{"tool":fail.tool,"contract":fail.contract,"afterSteps":fail.afterSteps})
+    body["failures"]=failures
+  $body
 
 proc episodeUri(m:ProceduralMemory,episodeRef:string):string =
   if episodeRef.len!=64 or not episodeRef.allCharsInSet(HexDigits):
@@ -192,7 +288,7 @@ proc loadProcedureEpisode*(m:ProceduralMemory,episodeRef:string):ProcedureEpisod
   if rd.status!=frsOk or rd.meta.sourceUri!=uri or sha256Hex(rd.content)!=episodeRef:
     raise newException(ValueError,"Episode missing, revoked or changed")
   let n=parseJson(rd.content)
-  if n{"schema"}.getStr()!="nimagent.procedure_episode/1":
+  if n{"schema"}.getStr() notin ["nimagent.procedure_episode/1","nimagent.procedure_episode/2"]:
     raise newException(ValueError,"Unknown episode format")
   result.id=n["id"].getStr()
   result.family=n["family"].getStr()
@@ -202,6 +298,29 @@ proc loadProcedureEpisode*(m:ProceduralMemory,episodeRef:string):ProcedureEpisod
     result.steps.add(ProcedureStep(tool:step["tool"].getStr(),contract:step["contract"].getStr()))
   for fact in n["facts"]:
     result.facts.add((fact["key"].getStr(),fact["value"].getStr()))
+  if n["schema"].getStr()=="nimagent.procedure_episode/2":
+    for row in n["arguments"]:
+      var observations:seq[ArgumentObservation]
+      for item in row:
+        let obs=ArgumentObservation(key:item["key"].getStr(),kind:item["kind"].getStr(),
+          group:item["group"].getInt())
+        if obs.group notin 1..MaxEpisodeSteps*MaxObservedFields or
+            obs.kind notin ["JString","JInt","JFloat","JBool"] or obs.key.len==0:
+          raise newException(ValueError,"Invalid argument observation")
+        observations.add(obs)
+      if observations.len>MaxObservedFields: raise newException(ValueError,"Too many observations")
+      result.arguments.add(observations)
+    for item in n["segments"]: result.segments.add(item.getInt())
+    for item in n["failures"]:
+      let fail=RecoveredReadFailure(tool:item["tool"].getStr(),contract:item["contract"].getStr(),
+        afterSteps:item["afterSteps"].getInt())
+      if fail.afterSteps notin 0..result.steps.len:
+        raise newException(ValueError,"Invalid failure position")
+      result.failures.add(fail)
+    if (result.arguments.len!=0 and result.arguments.len!=result.steps.len) or
+        (result.segments.len!=0 and result.segments.len!=result.steps.len) or
+        result.failures.len>MaxEpisodeSteps:
+      raise newException(ValueError,"Malformed episode observations")
   validateContext(ProcedureContext(family:result.family,environment:result.environment,facts:result.facts))
   if result.id.len==0 or result.proofDigest.len==0 or result.steps.len notin 2..MaxEpisodeSteps:
     raise newException(ValueError,"Invalid captured episode")
@@ -210,29 +329,92 @@ proc revokeProcedureEpisode*(m:ProceduralMemory,episodeRef,reason:string) =
   ## Existing evidence invalidation propagates to all dependent procedures.
   m.memory.markMemorySourcesUnavailable(m.scope,@[episodeUri(m,episodeRef)],reason)
 
-proc commonSubroutine(a,b:seq[ProcedureStep]):seq[ProcedureStep] =
-  ## Bounded longest common contiguous subsequence, deterministic tie break.
-  ## This is structural induction, not semantic program synthesis. Arguments
-  ## are intentionally abstracted; the caller must bind them in the new state.
-  for i in 0..<a.len:
-    for j in 0..<b.len:
-      var n=0
-      while n<MaxProcedureSteps and i+n<a.len and j+n<b.len and a[i+n]==b[j+n]:
-        inc n
-      if n>result.len: result=a[i..<i+n]
+proc sameSegment(ep:ProcedureEpisode,start,last:int):bool =
+  ep.segments.len==0 or ep.segments[start]==ep.segments[last]
+
+proc commonSubroutine(episodes:seq[ProcedureEpisode]):tuple[steps:seq[ProcedureStep],offsets:seq[int]] =
+  ## Maximal bounded contiguous subroutine supported by every episode.
+  ## Canonical episode order makes selection independent of caller order.
+  let anchor=episodes[0]
+  for start in 0..<anchor.steps.len:
+    for size in countdown(min(MaxProcedureSteps,anchor.steps.len-start),2):
+      if size<=result.steps.len: break
+      if not sameSegment(anchor,start,start+size-1): continue
+      let candidate=anchor.steps[start..<start+size]
+      var offsets= @[start]
+      for i in 1..<episodes.len:
+        let ep=episodes[i]
+        var offset = -1
+        for j in 0..ep.steps.len-size:
+          if sameSegment(ep,j,j+size-1) and ep.steps[j..<j+size]==candidate:
+            # Multiple occurrences make argument alignment ambiguous. Retain
+            # structure but do not infer equality from an arbitrary occurrence.
+            if offset>=0:
+              offset = -2
+              break
+            offset=j
+        if offset == -1: break
+        offsets.add(offset)
+      if offsets.len==episodes.len:
+        # The anchor can be ambiguous as well.
+        for j in 0..anchor.steps.len-size:
+          if j!=start and sameSegment(anchor,j,j+size-1) and anchor.steps[j..<j+size]==candidate:
+            offsets[0] = -2
+            break
+        result=(candidate,offsets)
+        break
+
+proc observedBindings(episodes:seq[ProcedureEpisode],offsets:seq[int],
+    length:int):seq[ArgumentBinding] =
+  for i, ep in episodes:
+    if offsets[i]<0 or ep.arguments.len!=ep.steps.len: return
+  var signatures:seq[seq[int]]
+  for step in 0..<length:
+    for first in episodes[0].arguments[offsets[0]+step]:
+      var signature= @[first.group]
+      for i in 1..<episodes.len:
+        for obs in episodes[i].arguments[offsets[i]+step]:
+          if obs.key==first.key and obs.kind==first.kind:
+            signature.add(obs.group)
+            break
+      if signature.len!=episodes.len: continue
+      var index=signatures.find(signature)
+      if index<0:
+        signatures.add(signature)
+        index=signatures.high
+      result.add(ArgumentBinding(step:step+1,field:first.key,kind:first.kind,
+        parameter:"p" & $(index+1)))
+
+proc sharedProcedureFacts*(episodes:openArray[ProcedureEpisode]):seq[ProcedureFact] =
+  ## Correlated observations, not causal preconditions. Host may opt in to
+  ## using this conservative intersection for a candidate.
+  if episodes.len==0: return
+  for fact in episodes[0].facts:
+    var common=true
+    for i in 1..<episodes.len:
+      if fact notin episodes[i].facts: common=false
+    if common: result.add(fact)
+
+proc bindingJson(p:LearnedProcedure):JsonNode =
+  result=newJArray()
+  for b in p.bindings:
+    result.add(%*{"step":b.step,"field":b.field,"kind":b.kind,"parameter":b.parameter})
 
 proc encoded(p:LearnedProcedure):JsonNode =
   var facts=newJArray()
   for f in p.preconditions: facts.add(%*{"key":f.key,"value":f.value})
   var steps=newJArray()
   for s in p.steps: steps.add(%*{"tool":s.tool,"contract":s.contract})
-  %*{"schema":"nimagent.procedure/1","id":p.id,"family":p.family,
+  result= %*{"schema":"nimagent.procedure/1","id":p.id,"family":p.family,
     "environment":p.environment,"description":p.description,"postcondition":p.postcondition,
     "preconditions":facts,"steps":steps,"episodes":p.sourceEpisodes,"state": $p.state}
+  if p.bindings.len>0:
+    result["schema"]= %"nimagent.procedure/2"
+    result["bindings"]=bindingJson(p)
 
 proc decoded(card:MemoryCard):LearnedProcedure =
   let n=parseJson(card.text)
-  if n{"schema"}.getStr()!="nimagent.procedure/1" or n{"id"}.getStr()!=card.id:
+  if n{"schema"}.getStr() notin ["nimagent.procedure/1","nimagent.procedure/2"] or n{"id"}.getStr()!=card.id:
     raise newException(ValueError,"Invalid procedural record")
   result=LearnedProcedure(id:card.id,revision:card.revision,family:n["family"].getStr(),
     environment:n["environment"].getStr(),description:n["description"].getStr(),
@@ -243,34 +425,62 @@ proc decoded(card:MemoryCard):LearnedProcedure =
   validateContext(ProcedureContext(family:result.family,environment:result.environment,facts:result.preconditions))
   requireText(result.description,"description",1024)
   requireText(result.postcondition,"postcondition",1024)
-  if result.steps.len notin 2..MaxProcedureSteps or result.sourceEpisodes.len!=2 or
-      result.sourceEpisodes[0]==result.sourceEpisodes[1]:
+  if result.steps.len notin 2..MaxProcedureSteps or
+      result.sourceEpisodes.len notin 2..MaxLearningEpisodes:
     raise newException(ValueError,"Malformed procedural record")
+  var seen:seq[string]
+  for id in result.sourceEpisodes:
+    if id.len==0 or id in seen: raise newException(ValueError,"Duplicate source episode")
+    seen.add(id)
+  if n["schema"].getStr()=="nimagent.procedure/2":
+    var fields:seq[tuple[step:int,key:string]]
+    for item in n["bindings"]:
+      let b=ArgumentBinding(step:item["step"].getInt(),field:item["field"].getStr(),
+        kind:item["kind"].getStr(),parameter:item["parameter"].getStr())
+      if b.step notin 1..result.steps.len or b.field.len==0 or b.parameter.len==0 or
+          b.kind notin ["JString","JInt","JFloat","JBool"] or (b.step,b.field) in fields:
+        raise newException(ValueError,"Invalid procedure binding")
+      fields.add((b.step,b.field))
+      result.bindings.add(b)
+    if result.bindings.len>MaxProcedureSteps*MaxObservedFields:
+      raise newException(ValueError,"Too many procedure bindings")
 
 proc inspectProcedure*(m:ProceduralMemory,id:string):Option[LearnedProcedure] =
   let card=m.memory.readMemory(m.scope,id)
   if card.isNone or card.get().state!=mcsCurrent: return none(LearnedProcedure)
   some(decoded(card.get()))
 
-proc induceProcedure*(m:ProceduralMemory,first,second:ProcedureEpisode,
-    description,postcondition:string,preconditions:seq[ProcedureFact]= @[]):MemoryWriteResult =
+proc induceProcedure*(m:ProceduralMemory,episodes:openArray[ProcedureEpisode],
+    description,postcondition:string,preconditions:seq[ProcedureFact]= @[],
+    inferSharedFacts=false):MemoryWriteResult =
   requireText(description,"description",1024)
   requireText(postcondition,"postcondition",1024)
-  if first.id.len==0 or second.id.len==0 or first.id==second.id or
-      first.family!=second.family or first.environment!=second.environment:
-    raise newException(ValueError,"Need two distinct verified episodes in the same family/environment")
-  validateContext(ProcedureContext(family:first.family,environment:first.environment,facts:preconditions))
-  for fact in preconditions:
-    if fact notin first.facts or fact notin second.facts:
-      raise newException(ValueError,"Precondition was not observed in both source episodes")
-  let steps=commonSubroutine(first.steps,second.steps)
-  if steps.len<2: raise newException(ValueError,"No shared sub-procedure")
+  if episodes.len notin 2..MaxLearningEpisodes:
+    raise newException(ValueError,"Need two to eight distinct verified episodes")
+  var ordered= @episodes
+  ordered.sort(proc(x,y:ProcedureEpisode):int = cmp(x.id,y.id))
+  let first=ordered[0]
+  var ids:seq[string]
+  for ep in ordered:
+    if ep.id.len==0 or ep.id in ids or ep.family!=first.family or
+        ep.environment!=first.environment:
+      raise newException(ValueError,"Need distinct verified episodes in the same family/environment")
+    ids.add(ep.id)
+  if inferSharedFacts and preconditions.len>0:
+    raise newException(ValueError,"Choose explicit or inferred preconditions")
+  let facts=if inferSharedFacts: sharedProcedureFacts(ordered) else: preconditions
+  validateContext(ProcedureContext(family:first.family,environment:first.environment,facts:facts))
+  for fact in facts:
+    for ep in ordered:
+      if fact notin ep.facts:
+        raise newException(ValueError,"Precondition was not observed in every source episode")
+  let matched=commonSubroutine(ordered)
+  if matched.steps.len<2: raise newException(ValueError,"No shared sub-procedure")
   var p=LearnedProcedure(family:first.family,environment:first.environment,
-    description:description,postcondition:postcondition,preconditions:preconditions,
-    steps:steps,sourceEpisodes: @[first.id,second.id],state:psCandidate)
-  p.sourceEpisodes.sort()
+    description:description,postcondition:postcondition,preconditions:facts,
+    steps:matched.steps,sourceEpisodes:ids,state:psCandidate,
+    bindings:observedBindings(ordered,matched.offsets,matched.steps.len))
   p.preconditions.sort(proc(x,y:ProcedureFact):int = cmp(x.key,y.key))
-  # Stable semantic identity ignores episode ordering and lifecycle status.
   let identity=encoded(p)
   identity.delete("episodes")
   p.id="proc_" & sha256Hex($identity)
@@ -278,9 +488,12 @@ proc induceProcedure*(m:ProceduralMemory,first,second:ProcedureEpisode,
   if existing.isSome:
     return MemoryWriteResult(status:mwsAlreadyExists,currentRevision:existing.get().revision)
   var deps:seq[EvidenceDependency]
-  for ep in [first,second]:
-    deps.add(persistEpisode(m,ep))
+  for ep in ordered: deps.add(persistEpisode(m,ep))
   m.memory.createMemory(m.scope,p.id,$encoded(p),deps)
+
+proc induceProcedure*(m:ProceduralMemory,first,second:ProcedureEpisode,
+    description,postcondition:string,preconditions:seq[ProcedureFact]= @[]):MemoryWriteResult =
+  m.induceProcedure([first,second],description,postcondition,preconditions)
 
 proc applicable*(p:LearnedProcedure,a:Agent,c:ProcedureContext):bool =
   validateContext(c)
@@ -431,5 +644,6 @@ proc proceduralLearningModule*(memory:ProceduralMemory,
           var steps=newJArray()
           for step in p.steps: steps.add(%step.tool)
           return $(%*{"status":"advisory","description":p.description,
-            "steps":steps,"postcondition":p.postcondition,"independentVerification":false})))
+            "steps":steps,"bindings":bindingJson(p),"postcondition":p.postcondition,
+            "independentVerification":false})))
   )
