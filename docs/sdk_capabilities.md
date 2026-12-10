@@ -16,6 +16,7 @@ Availability is not activation or qualification. Many capabilities require expli
 | Durable and editable memory | `nimagent/storage/backend; nimagent/memory` | session, editable scopes, candidates, write gate | [Read](editable_memory.md) |
 | Vector memory and embeddings | `nimagent/memory/vector_memory` | optional profile/provider; cost and availability depend on host | [Read](guides/context-memory.md) |
 | Optional multimodel deliberation (main) | `nimagent/cognition/deliberation` | governed advisory tool, named providers | [Read](guides/deliberation.md) |
+| Optional state machines (main) | `nimagent/state_machine` | pure hierarchical and orthogonal regions, plan/commit and snapshot codec | [Read](guides/state_machines.md) |
 | Optional procedural learning (main) | `nimagent/memory/procedural` | verified episodes, candidate induction, held-out promotion and recall | [Read](guides/procedural_learning.md) |
 | Goals, procedures, budgets | `nimagent` | startGoal, advanceGoal, runTask | [Read](autonomy_goals.md) |
 | Background jobs and schedules | `nimagent/jobs; nimagent/scheduler` | durable host-driven scheduling and leases | [Read](durable_scheduler.md) |

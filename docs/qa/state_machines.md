@@ -1,0 +1,3 @@
+# State machine qualification (10a)
+
+`tests/test_state_machine.nim` is an offline deterministic unit suite registered in Nimble: hierarchical inheritance and self re-entry, simultaneous region decisions against pre-state, all-region conflict refusal, stale plans, tampered decisions, duplicate IDs and conflicting content, strict snapshot round trip and definition-version mismatch, malformed definitions, duplicate facts and bounded receipt window. No agent, provider, I/O or native effects are needed. CI must compile and execute the suite before merge. Durability across process failure, native dispatch integration and learned automata are separate qualification work. No live model or paid request.
