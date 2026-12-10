@@ -380,14 +380,8 @@ proc recordProcedureEpisode*(m:ProceduralMemory,ep:ProcedureEpisode):string =
   discard persistEpisode(m,ep)
   sha256Hex(episodeBody(ep))
 
-proc loadProcedureEpisode*(m:ProceduralMemory,episodeRef:string):ProcedureEpisode =
-  let uri=episodeUri(m,episodeRef)
-  let store=m.memory.memorySourceContextStore(m.scope)
-  let rd=store.getFragment("memory-source:" & sha256Hex(uri),
-    allowedScopes= @[memoryScopeName(m.scope)])
-  if rd.status!=frsOk or rd.meta.sourceUri!=uri or sha256Hex(rd.content)!=episodeRef:
-    raise newException(ValueError,"Episode missing, revoked or changed")
-  let n=parseJson(rd.content)
+proc decodeProcedureEpisode(body:string):ProcedureEpisode =
+  let n=parseStrictObject(body)
   if n{"schema"}.getStr() notin ["nimagent.procedure_episode/1","nimagent.procedure_episode/2","nimagent.procedure_episode/3"]:
     raise newException(ValueError,"Unknown episode format")
   result.id=n["id"].getStr()
@@ -441,6 +435,44 @@ proc loadProcedureEpisode*(m:ProceduralMemory,episodeRef:string):ProcedureEpisod
   validateContext(ProcedureContext(family:result.family,environment:result.environment,facts:result.facts))
   if not validEpisode(result):
     raise newException(ValueError,"Invalid captured episode")
+
+proc loadProcedureEpisode*(m:ProceduralMemory,episodeRef:string):ProcedureEpisode =
+  let uri=episodeUri(m,episodeRef)
+  let store=m.memory.memorySourceContextStore(m.scope)
+  let rd=store.getFragment("memory-source:" & sha256Hex(uri),
+    allowedScopes= @[memoryScopeName(m.scope)])
+  if rd.status!=frsOk or rd.meta.sourceUri!=uri or sha256Hex(rd.content)!=episodeRef:
+    raise newException(ValueError,"Episode missing, revoked or changed")
+  decodeProcedureEpisode(rd.content)
+
+type
+  StoredProcedureEpisode* = object
+    reference*, runIdentity*: string
+    observedAtMs*: int64
+    episode*: ProcedureEpisode
+
+proc listProcedureEpisodes*(m:ProceduralMemory,context:ProcedureContext,
+    maxScan=256):seq[StoredProcedureEpisode] =
+  ## Bounded, scope-local observation batch. Different captures of the same
+  ## run are ambiguous, not independent samples. No revoked/historical source.
+  validateContext(context)
+  if maxScan notin 1..8192: raise newException(ValueError,"Invalid episode scan limit")
+  let rows=m.memory.readMemorySourcesByPrefix(m.scope,"episode-",maxScan)
+  var seen:seq[string]
+  for row in rows:
+    let digest=sha256Hex(row.content)
+    if row.meta.sourceUri!=episodeUri(m,digest):
+      raise newException(ValueError,"Procedure episode content identity mismatch")
+    let ep=decodeProcedureEpisode(row.content)
+    if ep.family!=context.family or ep.environment!=context.environment: continue
+    if ep.id in seen:
+      raise newException(ValueError,"Ambiguous multiple captures of a training run")
+    seen.add(ep.id)
+    result.add(StoredProcedureEpisode(reference:digest,runIdentity:ep.id,
+      observedAtMs:row.meta.createdAtMs,episode:ep))
+  result.sort(proc(x,y:StoredProcedureEpisode):int =
+    let order=cmp(y.observedAtMs,x.observedAtMs)
+    if order!=0: order else: cmp(x.runIdentity,y.runIdentity))
 
 proc revokeProcedureEpisode*(m:ProceduralMemory,episodeRef,reason:string) =
   ## Existing evidence invalidation propagates to all dependent procedures.

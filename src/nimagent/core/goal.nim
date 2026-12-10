@@ -702,7 +702,7 @@ proc markStaleProof*(
   GoalProgress(goalId: goalId, attainment: gaProgressObserved,
     message: "Stale proof invalidated", goal: g)
 
-proc advanceGoal*(
+proc advanceGoalInternal(
   agent: Agent,
   goalId: string,
   options: GoalAdvanceOptions = GoalAdvanceOptions()
@@ -960,6 +960,35 @@ proc advanceGoal*(
     goalId: goalId, attainment: attainment, message: detail, goal: g,
     run: run, hasRun: true
   )
+
+proc advanceGoal*(
+  agent: Agent,
+  goalId: string,
+  options: GoalAdvanceOptions = GoalAdvanceOptions()
+): Future[GoalProgress] {.async.} =
+  result=await advanceGoalInternal(agent,goalId,options)
+  # Internal defer released advancingGoal. Do not send duplicate events for
+  # previously completed goals, unverified answers or procedural task runs.
+  if not agent.hasGoalSettlementObservers() or not result.hasRun or
+      result.run.status!=rsCompleted or result.goal==nil: return
+  let g=result.goal
+  let passed=result.attainment==gaVerifiedSuccess and g.phase==gpVerified
+  let failed=(g.phase==gpActive and g.transitionReason=="verification_requires_revision") or
+    (g.phase==gpSuspended and g.transitionReason=="max_strategy_revisions")
+  if not passed and not failed: return
+  var proof,stale:seq[string]
+  for obs in g.observations:
+    if obs.kind=="run_result": proof.setLen(0)
+    elif (passed and obs.kind=="verification") or
+        (failed and obs.kind=="verification_failed"):
+      proof= @(obs.proofRefs)
+    elif obs.kind=="stale_proof": stale.add(obs.proofRefs)
+  if proof.len==0: return
+  for refId in proof:
+    if refId.strip().len==0 or refId in stale: return
+  agent.notifyGoalSettlement(GoalSettlementEvent(sessionId:agent.session.sessionId,
+    goalId:result.goalId,runId:result.run.runId,
+    verdict:(if passed:gsvVerifiedSuccess else:gsvVerifiedFailure)))
 
 proc advanceGoalSync*(
   agent: Agent,

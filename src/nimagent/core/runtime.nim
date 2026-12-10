@@ -148,7 +148,17 @@ type
     permanent*: bool ## Effect-bound sources cannot be removed independently of their guards.
     maxContextTokens*, reservedOutputTokens*: int ## Optional tighter request envelope.
 
+  GoalSettlementVerdict* = enum
+    gsvVerifiedSuccess, gsvVerifiedFailure
+  GoalSettlementEvent* = object
+    sessionId*, goalId*, runId*: string
+    verdict*: GoalSettlementVerdict
+  GoalSettlementObserver* = object
+    id*: string
+    notify*: proc(agent:Agent,event:GoalSettlementEvent) {.closure.}
+
   Agent* = ref object
+    goalSettlementObservers: seq[GoalSettlementObserver]
     localPreferences:JsonNode
     contributors: seq[ContextContributor]
     roleHandler: proc(verb, key, value: string): string {.closure.}
@@ -207,6 +217,38 @@ proc requireModuleIdle*(agent: Agent) =
   if agent == nil or agent.session == nil or agent.journal == nil or agent.session.advancingGoal or
       agent.session.isSessionRunBusy or agent.journal.indeterminateActions.len > 0:
     raise newException(ValueError, "Module changes require an idle reconciled session")
+
+proc attachGoalSettlementObserver*(agent:Agent,observer:GoalSettlementObserver) =
+  ## Trusted optional synchronous observer, after the goal board has been saved
+  ## and its run lock released. No dependency on a learning or state module.
+  agent.requireModuleIdle()
+  if observer.id.len notin 1..128 or observer.notify==nil or
+      not observer.id.allCharsInSet(IdentChars + {'-','.'}):
+    raise newException(ValueError,"Invalid goal settlement observer")
+  if agent.goalSettlementObservers.len>=16:
+    raise newException(ValueError,"Goal settlement observer ceiling")
+  for item in agent.goalSettlementObservers:
+    if item.id==observer.id: raise newException(ValueError,"Duplicate goal settlement observer")
+  agent.goalSettlementObservers.add(observer)
+
+proc hasGoalSettlementObservers*(agent:Agent):bool =
+  agent!=nil and agent.goalSettlementObservers.len>0
+
+proc notifyGoalSettlement*(agent:Agent,event:GoalSettlementEvent) =
+  ## Observers do not determine the returned goal verdict. Ordinary
+  ## exceptions from optional observers are isolated, including diagnostic
+  ## persistence failure. Defects/process crashes cannot be isolated here.
+  if not agent.hasGoalSettlementObservers(): return
+  let observers= @(agent.goalSettlementObservers)
+  for observer in observers:
+    try:
+      observer.notify(agent,event)
+    except CatchableError:
+      try:
+        discard agent.journal.emitEvent(jekPolicyDecision,runId=event.runId,
+          attributes= %*{"purpose":"goal_settlement_observer",
+            "observer":observer.id,"outcome":"observer_failed"})
+      except CatchableError: discard
 
 proc attachCognition*(agent: Agent, policy = defaultCognitivePolicy(),
     classifier: CognitiveClassifier = nil) =

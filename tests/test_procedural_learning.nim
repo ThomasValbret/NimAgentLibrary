@@ -3,6 +3,7 @@ import nimagent
 import nimagent/core/goal
 import nimagent/core/execution
 import nimagent/memory/procedural
+import nimagent/memory/procedural_events
 
 type Learner = ref object of LLMProvider
   calls:int
@@ -434,3 +435,106 @@ suite "Procedural utility and curation":
     let skill=m.inspectProcedure(combined.card.get().id).get()
     check skill.sourceEpisodes.len==3 and skill.state==psCandidate
     check m.inspectProcedure(p1[0]).isSome and m.inspectProcedure(p2[0]).isSome
+
+
+suite "Optional settlement-driven procedural learning":
+  test "verified events capture and induce across fresh agent instances without extra calls":
+    let dir=createTempDir("nimagent-event-learning-","")
+    defer: removeDir(dir)
+    let scope=projectMemoryScope("events")
+    var outcomes:seq[ProcedureLearningOutcome]
+    var policy=defaultProcedureLearningEventPolicy()
+    policy.minPositive=2
+    policy.induceEvery=2
+    let describe:ProcedureLearningSpecReader=proc(host:Agent,event:GoalSettlementEvent):
+        Option[ProcedureLearningSpec] =
+      check not host.session.advancingGoal and not host.session.isSessionRunBusy
+      some(ProcedureLearningSpec(context:state(),description:"locate and inspect document",
+        postcondition:"verify observation",inferSharedFacts:true,
+        argumentFields: @[("locate","object"),("inspect","object")],
+        outputFields: @[("locate","found")]))
+    for i in 1..2:
+      let m=openProceduralMemory(dir,scope)
+      var seen:ref int
+      new(seen)
+      let provider=RelationLearner(value:"object-" & $i,options:defaultGenerationOptions())
+      let a=newAgent("event",provider=provider,
+        tools=[relationTool("locate",seen),relationTool("inspect",seen)],
+        config=buildConfig(interfaceEnabled=false,workspaceTools=false,
+          modules=[proceduralEventLearningModule(m,describe,policy,
+            proc(o:ProcedureLearningOutcome) = outcomes.add(o))]))
+      let g=a.startGoal("Verify document " & $i)
+      let adv=GoalAdvanceOptions(verifier:proc(goal:GoalRecord,host:Agent):GoalCheckOutcome =
+        GoalCheckOutcome(passed:seen[]==2,detail:"independent read count",
+          proofRefs: @["event-oracle-" & $i]))
+      let progress=a.advanceGoalSync(g.id,adv)
+      check progress.attainment==gaVerifiedSuccess and provider.calls==3
+      check not a.tools.hasTool(ProcedureReadTool)
+      check a.advanceGoalSync(g.id,adv).attainment==gaVerifiedSuccess
+      check provider.calls==3 and outcomes.len==i
+    check outcomes[0].kind==ploCaptured
+    check outcomes[1].kind==ploCandidateCreated
+    let m=openProceduralMemory(dir,scope)
+    let candidate=m.inspectProcedure(outcomes[1].candidateId).get()
+    check candidate.state==psCandidate and candidate.sourceEpisodes.len==2
+    check candidate.outputBindings.len==1
+    check m.listProcedureEpisodes(state()).len==2
+    m.revokeProcedureEpisode(outcomes[0].episodeRef,"invalidated source")
+    check m.listProcedureEpisodes(state()).len==1
+    check m.inspectProcedure(candidate.id).isNone
+
+  test "unverified runs and disabled learning do not capture; observer errors do not change success":
+    let dir=createTempDir("nimagent-event-isolation-","")
+    defer: removeDir(dir)
+    let m=openProceduralMemory(dir,projectMemoryScope("isolation"))
+    var calls=0
+    let describe:ProcedureLearningSpecReader=proc(host:Agent,event:GoalSettlementEvent):
+        Option[ProcedureLearningSpec] =
+      inc calls
+      raise newException(IOError,"controlled optional failure")
+    var policy=defaultProcedureLearningEventPolicy()
+    for enabled in [false,true]:
+      policy.enabled=enabled
+      var seen:ref int
+      new(seen)
+      let p=RelationLearner(value:"x",options:defaultGenerationOptions())
+      let a=newAgent("isolation",provider=p,tools=[relationTool("locate",seen),
+        relationTool("inspect",seen)],config=buildConfig(interfaceEnabled=false,workspaceTools=false,
+          modules=[proceduralEventLearningModule(m,describe,policy)]))
+      let g=a.startGoal("Verify document")
+      let adv=GoalAdvanceOptions(verifier:proc(goal:GoalRecord,host:Agent):GoalCheckOutcome =
+        GoalCheckOutcome(passed:true,proofRefs: @["isolation-oracle"]))
+      check a.advanceGoalSync(g.id,adv).attainment==gaVerifiedSuccess
+      check p.calls==3
+    check calls==1 and m.listProcedureEpisodes(state()).len==0
+    var seen:ref int
+    new(seen)
+    let p=RelationLearner(value:"unverified",options:defaultGenerationOptions())
+    let a=newAgent("unverified",provider=p,tools=[relationTool("locate",seen),
+      relationTool("inspect",seen)],config=buildConfig(interfaceEnabled=false,workspaceTools=false,
+        modules=[proceduralEventLearningModule(m,describe)]))
+    check a.runTowardGoalSync("Unverified document").attainment==gaFinalAnswerReceived
+    check calls==1 and p.calls==3
+
+  test "negative verification is captured separately and never induces alone":
+    let dir=createTempDir("nimagent-event-negative-","")
+    defer: removeDir(dir)
+    let m=openProceduralMemory(dir,projectMemoryScope("negative"))
+    var seen:ref int
+    new(seen)
+    var outcomes:seq[ProcedureLearningOutcome]
+    let describe:ProcedureLearningSpecReader=proc(host:Agent,event:GoalSettlementEvent):
+        Option[ProcedureLearningSpec] =
+      some(ProcedureLearningSpec(context:state(),description:"lookup",postcondition:"verify"))
+    let p=RelationLearner(value:"x",options:defaultGenerationOptions())
+    let a=newAgent("negative-event",provider=p,tools=[relationTool("locate",seen),
+      relationTool("inspect",seen)],config=buildConfig(interfaceEnabled=false,workspaceTools=false,
+        modules=[proceduralEventLearningModule(m,describe,onOutcome=proc(o:ProcedureLearningOutcome) =
+          outcomes.add(o))]))
+    let g=a.startGoal("Verify document")
+    let adv=GoalAdvanceOptions(verifier:proc(goal:GoalRecord,host:Agent):GoalCheckOutcome =
+      GoalCheckOutcome(passed:false,detail:"independent negative",proofRefs: @["negative-oracle"]))
+    check a.advanceGoalSync(g.id,adv).attainment==gaProgressObserved
+    check p.calls==3 and outcomes.len==1 and outcomes[0].kind==ploCaptured
+    let rows=m.listProcedureEpisodes(state())
+    check rows.len==1 and rows[0].episode.isNegativeEpisode()
