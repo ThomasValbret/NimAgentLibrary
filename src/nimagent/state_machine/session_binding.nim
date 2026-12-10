@@ -29,6 +29,13 @@ type
     session: Session
     sessionId, instanceId, key: string
     uncertain: bool
+  SessionMachinePlan* = object
+    decision*: MachineDecision
+    owner: Session
+    sessionId, key: string
+
+proc belongsToSession*(b:SessionMachine,s:Session):bool =
+  b!=nil and s!=nil and b.session==s and b.sessionId==s.sessionId
 
 proc sessionMachineKey*(m:StateMachine,instanceId:string):string =
   let initial=m.initialSnapshot(instanceId)
@@ -144,9 +151,10 @@ proc readSessionMachine*(b:SessionMachine):MachineSessionView =
   b.readLocked()
 
 proc planSessionMachine*(b:SessionMachine,event:MachineEvent,
-    facts:seq[MachineFact]= @[]):MachineDecision =
+    facts:seq[MachineFact]= @[]):SessionMachinePlan =
   let current=b.readSessionMachine()
-  b.machine.planMachineEvent(current.snapshot,event,facts)
+  SessionMachinePlan(decision:b.machine.planMachineEvent(current.snapshot,event,facts),
+    owner:b.session,sessionId:b.sessionId,key:b.key)
 
 proc commitLocked(b:SessionMachine,current:MachineSessionView,
     d:MachineDecision):MachineSessionUpdate =
@@ -171,10 +179,12 @@ proc commitLocked(b:SessionMachine,current:MachineSessionView,
   result.view=MachineSessionView(snapshot:next,lastReceipt:some(receipt))
   result.receipt=some(receipt)
 
-proc commitSessionMachine*(b:SessionMachine,d:MachineDecision):MachineSessionUpdate =
+proc commitSessionMachine*(b:SessionMachine,plan:SessionMachinePlan):MachineSessionUpdate =
   let owner=b.lockBinding()
   defer: b.session.releaseSessionRun(owner)
-  b.commitLocked(b.readLocked(),d)
+  if plan.owner!=b.session or plan.sessionId!=b.sessionId or plan.key!=b.key:
+    raise newException(ValueError,"Machine plan belongs to another session or instance")
+  b.commitLocked(b.readLocked(),plan.decision)
 
 proc advanceSessionMachine*(b:SessionMachine,event:MachineEvent,
     facts:seq[MachineFact]= @[]):MachineSessionUpdate =

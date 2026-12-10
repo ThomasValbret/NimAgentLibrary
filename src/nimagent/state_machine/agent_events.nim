@@ -27,7 +27,7 @@ proc consumeGoalSettlement*(b:SessionMachine,a:Agent,event:GoalSettlementEvent,
     facts:seq[MachineFact]= @[]):MachineSessionUpdate =
   ## Trusted host bridge; GoalSettlementEvent is a notification, not authority.
   a.requireModuleIdle()
-  if event.sessionId!=a.session.sessionId:
+  if event.sessionId!=a.session.sessionId or not b.belongsToSession(a.session):
     raise newException(ValueError,"Goal settlement session mismatch")
   b.advanceSessionMachine(goalSettlementMachineEvent(event),facts)
 

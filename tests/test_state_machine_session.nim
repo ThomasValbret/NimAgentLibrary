@@ -1,4 +1,4 @@
-import std/[json, options, os, tempfiles, unittest]
+import std/[json, options, os, strutils, tempfiles, unittest]
 import nimagent
 import nimagent/state_machine/session_binding
 import nimagent/state_machine/agent_events
@@ -48,6 +48,10 @@ suite "Optional state-machine session integration":
     let event=MachineEvent(id:"verified-1",kind:"goal.verified")
     let first=b.planSessionMachine(event)
     let stale=b.planSessionMachine(MachineEvent(id:"other",kind:"goal.rejected"))
+    let foreign=newSession(sessionId="foreign")
+    let foreignBinding=openSessionMachine(m,foreign,"worker")
+    expect ValueError: discard foreignBinding.commitSessionMachine(first)
+    check foreignBinding.readSessionMachine().snapshot.revision==0
     let applied=b.commitSessionMachine(first)
     check applied.status==msAdvanced and applied.receipt.isSome
     check applied.receipt.get().intentions.len==1
