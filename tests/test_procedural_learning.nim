@@ -151,7 +151,7 @@ proc relationTool(name:string,seen:ref int):Tool =
     action:proc(args:JsonNode):Future[string] {.async.} =
       if name=="broken": raise newException(IOError,"controlled read failure")
       inc seen[]
-      return "fixture observation")
+      return $(%*{"found":args["object"].getStr()}))
 
 proc relationEpisode(value:string,different=false,recover=false):ProcedureEpisode =
   var seen:ref int
@@ -170,7 +170,7 @@ proc relationEpisode(value:string,different=false,recover=false):ProcedureEpisod
     expect ValueError: discard captureProcedureEpisode(a,g.goalId,g.run.runId,state())
   captureProcedureEpisode(a,g.goalId,g.run.runId,state(),
     argumentFields= @[("locate","object"),("inspect","object")],
-    allowRecoveredReadFailures=recover)
+    allowRecoveredReadFailures=recover,outputFields= @[("locate","found")])
 
 suite "Procedural parameter induction":
   test "same parameter across independently varied objects, no saved values":
@@ -192,6 +192,9 @@ suite "Procedural parameter induction":
     check skill.bindings.len==2
     check skill.bindings[0].parameter==skill.bindings[1].parameter
     check skill.bindings[0].field=="object"
+    check skill.outputBindings.len==1
+    check skill.outputBindings[0].sourceStep==1 and skill.outputBindings[0].targetStep==2
+    check skill.outputBindings[0].sourceField=="found" and skill.outputBindings[0].targetField=="object"
     check skill.bindings[0].kind=="JString"
     check "PRIVATE_OBJECT" notin saved.card.get().text
     check reopened.induceProcedure([e2,e1,e3],"locate then inspect","verified read",
@@ -201,6 +204,7 @@ suite "Procedural parameter induction":
     let uncertain=reopened.inspectProcedure(revised.card.get().id).get()
     check uncertain.bindings.len==2
     check uncertain.bindings[0].parameter!=uncertain.bindings[1].parameter
+    check uncertain.outputBindings.len==0
 
   test "a recovered native read failure splits the successful subsequences":
     let dir=createTempDir("nimagent-recovered-","")
@@ -217,3 +221,80 @@ suite "Procedural parameter induction":
     check skill.steps[0].tool=="locate" and skill.steps[1].tool=="inspect"
     check skill.bindings.len==2
     check skill.bindings[0].parameter==skill.bindings[1].parameter
+
+
+type SemanticLearner = ref object of LLMProvider
+  calls:int
+  mode:string
+  captured:string
+method modelSelectionId(p:SemanticLearner):string = "semantic-fixture-v1"
+method resolvedModel(p:SemanticLearner):string = "semantic-fixture"
+method knownContextTokens(p:SemanticLearner):int = 8192
+method generate(p:SemanticLearner,messages:seq[Message],toolsSchema:JsonNode,
+    forceJson:bool,requestOptions:GenerationOptions):Future[Message] {.async.} =
+  inc p.calls
+  check toolsSchema==nil and forceJson
+  check requestOptions.maxRetries==0 and requestOptions.sendRegistry.maxPosts==1
+  for msg in messages: p.captured.add(msg.content)
+  if p.mode=="invent":
+    return assistantMsg("{\"description\":\"lookup\",\"postcondition\":\"verify\",\"conditions\":[99],\"cautions\":[]}")
+  return assistantMsg("{\"description\":\"Find then inspect a document\",\"postcondition\":\"Object is independently verified\",\"conditions\":[1],\"cautions\":[\"A completed tool chain does not prove the target was found\"]}",
+    usage=TokenUsage(isReported:true,promptTokens:10,completionTokens:5,totalTokens:15))
+
+proc failedRelationEpisode():ProcedureEpisode =
+  var seen:ref int
+  new(seen)
+  let p=RelationLearner(value:"NEGATIVE_PRIVATE_OBJECT",options:defaultGenerationOptions())
+  let a=newAgent("negative",provider=p,tools=[relationTool("locate",seen),
+    relationTool("inspect",seen)])
+  let goal=a.startGoal("Verify a document")
+  let adv=GoalAdvanceOptions(verifier:proc(g:GoalRecord,host:Agent):GoalCheckOutcome =
+    GoalCheckOutcome(passed:false,detail:"Independent target check failed",
+      proofRefs: @["negative-oracle"]))
+  let g=a.advanceGoalSync(goal.id,adv)
+  check g.attainment==gaProgressObserved
+  expect ValueError: discard captureProcedureEpisode(a,g.goalId,g.run.runId,state())
+  captureNegativeProcedureEpisode(a,g.goalId,g.run.runId,state(),
+    argumentFields= @[("locate","object"),("inspect","object")],
+    outputFields= @[("locate","found")])
+
+suite "Semantic induction and contrast evidence":
+  test "one explicit isolated inference creates only an unpromoted candidate":
+    let dir=createTempDir("nimagent-semantic-","")
+    defer: removeDir(dir)
+    let m=openProceduralMemory(dir,projectMemoryScope("semantic"))
+    let e1=relationEpisode("FIRST_PRIVATE_OBJECT")
+    let e2=relationEpisode("SECOND_PRIVATE_OBJECT")
+    let neg=failedRelationEpisode()
+    check neg.isNegativeEpisode
+    let negRef=m.recordProcedureEpisode(neg)
+    let negative=m.loadProcedureEpisode(negRef)
+    check negative.isNegativeEpisode
+    expect ValueError: discard m.induceProcedure([e1,negative],"lookup","verify")
+    let p=SemanticLearner(options:defaultGenerationOptions())
+    var seen:ref int
+    new(seen)
+    var cfg=defaultConfig()
+    cfg.maxProviderSends=2
+    let a=newAgent("semantic",provider=p,config=cfg,
+      tools=[relationTool("locate",seen),relationTool("inspect",seen)])
+    check p.calls==0
+    let r=waitFor m.induceSemanticProcedure(a,@[e1,e2],"Document lookup",@[negative])
+    check r.status=="applied"
+    check p.calls==1 and r.usage.totalTokens==15 and a.totalUsage.totalTokens==15
+    check a.session.providerSends.reservedCount()==1
+    check "PRIVATE_OBJECT" notin p.captured
+    check "host_verified_failure" in p.captured
+    check a.session.entries.len==0
+    let candidate=m.inspectProcedure(r.write.card.get().id).get()
+    check candidate.state==psCandidate and candidate.cautions.len==1
+    check candidate.contrastEpisodes.len==1 and candidate.outputBindings.len==1
+    check m.findProcedures(a,state(),"document").len==0
+    p.mode="invent"
+    let bad=waitFor m.induceSemanticProcedure(a,@[e1,e2],"Document lookup")
+    check bad.status=="refused" and bad.reason=="invalid_semantic_proposal"
+    check p.calls==2
+    let exhausted=waitFor m.induceSemanticProcedure(a,@[e1,e2],"Document lookup")
+    check exhausted.status=="refused" and p.calls==2
+    m.revokeProcedureEpisode(negRef,"negative oracle revoked")
+    check m.inspectProcedure(candidate.id).isNone
