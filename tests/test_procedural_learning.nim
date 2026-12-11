@@ -3,6 +3,7 @@ import nimagent
 import nimagent/core/goal
 import nimagent/core/execution
 import nimagent/memory/procedural
+import nimagent/memory/procedural_compiler
 import nimagent/memory/procedural_events
 import nimagent/state_machine/procedural_traces
 
@@ -566,3 +567,88 @@ suite "Procedural evidence to automaton bridge":
     m.revokeProcedureEpisode(pos,"source invalidated")
     expect ValueError: discard m.induceProceduralAutomaton("document-monitor",@[pos,neg])
     expect ValueError: discard m.qualifyProceduralAutomaton(c,@[pos,neg])
+
+
+suite "Qualified procedural compilation through existing TaskRuntime":
+  test "read-only compiled routine runs native steps, verifies results, and refuses stale evidence":
+    let dir=createTempDir("nimagent-compiled-","")
+    defer: removeDir(dir)
+    let m=openProceduralMemory(dir,projectMemoryScope("compiled"))
+    let first=relationEpisode("training-one")
+    let second=relationEpisode("training-two")
+    let firstRef=m.recordProcedureEpisode(first)
+    let saved=m.induceProcedure([first,second],"locate document and inspect",
+      "verified document",preconditions= @[("ready","true")])
+    let id=saved.card.get().id
+    var native:ref int
+    new(native)
+    proc fresh():Agent =
+      newAgent("compiled-fixture",offline=true,
+        tools=[relationTool("locate",native),relationTool("inspect",native)])
+    let host=fresh()
+    let cases= @[ProcedureValidationCase(id:"skill-positive-1",context:state(),expectApplicable:true),
+      ProcedureValidationCase(id:"skill-positive-2",context:state(),expectApplicable:true),
+      ProcedureValidationCase(id:"skill-negative",context:state(ready=false),expectApplicable:false)]
+    let evaluate:ProcedureEvaluator=proc(skill:LearnedProcedure,c:ProcedureValidationCase,
+        withProcedure:bool):ProcedureTrial =
+      ProcedureTrial(passed:true,verified:true,actions:(if withProcedure:2 else:4),
+        tokens:(if withProcedure:10 else:20),proofRef:c.id & "-" & $withProcedure)
+    let promoted=m.qualifyProcedure(host,id,saved.currentRevision,cases,evaluate)
+    let rev=promoted.currentRevision
+    let contract=CompilationContract(id:"fixture-oracles-v1",useObservedOutputs:true,
+      step:proc(a:Agent,index:int,v:TaskStateView,attempt:StepAttemptRecord):StepCheckOutcome =
+        let output=parseJson(attempt.rawOutput)
+        let args=parseJson(attempt.arguments)
+        if output{"found"}.getStr()!=args{"object"}.getStr():
+          return failCheckOutcome("unexpected output")
+        passOutcome(proofRef:a.session.sessionId & "-step-" & $index),
+      final:proc(a:Agent,v:TaskStateView):StepCheckOutcome =
+        if v.verifiedSteps.len!=2: return failCheckOutcome("incomplete")
+        passOutcome(proofRef:a.session.sessionId & "-independent-final"))
+    let c=m.compileProcedureCandidate(host,state(),id,rev,contract)
+    check c.compiledInputs().len==1
+    let key=c.compiledInputs()[0].parameter
+    proc inputs(value:string):JsonNode =
+      result=newJObject()
+      result[key]= %value
+    var heldOut:seq[CompilationCase]
+    for i in 1..2:
+      let value="held-out-" & $i
+      # Real baseline fixture ReAct execution, not a fabricated cost counter.
+      let provider=RelationLearner(value:value,options:defaultGenerationOptions())
+      var baselineSeen:ref int
+      new(baselineSeen)
+      let a=newAgent("baseline",provider=provider,
+        tools=[relationTool("locate",baselineSeen),relationTool("inspect",baselineSeen)])
+      let g=a.startGoal("Verify document " & value)
+      let adv=GoalAdvanceOptions(verifier:proc(goal:GoalRecord,host:Agent):GoalCheckOutcome =
+        GoalCheckOutcome(passed:baselineSeen[]==2,proofRefs: @["baseline-" & value]))
+      check a.advanceGoalSync(g.id,adv).attainment==gaVerifiedSuccess
+      check provider.calls==3 and baselineSeen[]==2
+      heldOut.add(CompilationCase(id:"compiled-positive-" & $i,context:state(),
+        inputs:inputs(value),expectApplicable:true,
+        baseline:CompilationBaseline(trial:ProcedureTrial(passed:true,verified:true,
+          actions:baselineSeen[],tokens: -1,proofRef:"baseline-" & value),
+          inferenceAttempts:provider.calls)))
+    heldOut.add(CompilationCase(id:"compiled-negative",context:state(ready=false),
+      inputs:inputs("not-applicable"),expectApplicable:false))
+    let q=waitFor qualifyCompiledProcedure(c,heldOut,proc(item:CompilationCase):Agent = fresh())
+    let report=q.compilationReport()
+    check report.completed==2 and report.improved==2
+    check report.baselineInferences==6 and report.compiledInferences==0
+    check native[]==4
+    let run=waitFor q.runQualifiedCompiledProcedure(fresh(),inputs("new-object"),
+      proc(a:Agent):ProcedureContext = state())
+    check run.status==crCompleted and run.task.status==tosCompleted
+    check run.task.state.budget.toolCallsUsed==2 and run.task.state.budget.inferenceAttempts==0
+    check native[]==6
+    let refused=waitFor q.runQualifiedCompiledProcedure(fresh(),inputs("new-object"),
+      proc(a:Agent):ProcedureContext = state(ready=false))
+    check refused.status==crRefused and not refused.hasRun and native[]==6
+    let invalid=waitFor q.runQualifiedCompiledProcedure(fresh(),newJObject(),
+      proc(a:Agent):ProcedureContext = state())
+    check invalid.status==crRefused and not invalid.hasRun and native[]==6
+    m.revokeProcedureEpisode(firstRef,"qualification source revoked")
+    let revoked=waitFor q.runQualifiedCompiledProcedure(fresh(),inputs("another"),
+      proc(a:Agent):ProcedureContext = state())
+    check revoked.status==crRefused and not revoked.hasRun and native[]==6

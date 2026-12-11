@@ -1,0 +1,12 @@
+# Research rationale — procedural compilation (11a)
+
+Research reviewed 2026-12-11. These papers describe different environments; their reported measurements are not NimAgent benchmarks.
+
+- [Voyager (2023)](https://arxiv.org/abs/2305.16291): executable skills and iterative environmental feedback. Adopt reusable typed skills and independent verification; do not adopt arbitrary generated code as a privileged execution format.
+- [StateFlow (2024)](https://arxiv.org/abs/2403.11322): separates state-driven control from semantic task solving; reported improvements depend on InterCode SQL and ALFWorld. Keep pure state machines separate from dispatch and use model escalation only where needed.
+- [Agent Workflow Memory (2024)](https://arxiv.org/abs/2409.07429): abstraction of recurrent subroutines from trajectories. NimAgent already distinguishes advisory procedures, grounded parameters and contrast evidence. A retrieved recipe is not yet a compiled program.
+- [ActionEngine (2026)](https://arxiv.org/abs/2602.20502): state-machine memory, programmatic planning and local visual re-grounding after failures. The reported 95% Reddit-WebArena success, 11.8x cost reduction and 2x latency reduction are specific to its experiment. Adopt local verification boundaries, do not generalize its numeric results.
+- [Compile, Then Page (2026)](https://arxiv.org/abs/2607.11346): compiled SOP representation and capability-gated semantic runtime; selective guidance can hurt weaker models. Separate compiled structure from model-dependent runtime policy.
+- [Program synthesis: challenges and opportunities (2017)](https://pmc.ncbi.nlm.nih.gov/articles/PMC5597726/): CEGIS separates candidate induction from counterexample-providing verification. Here we use bounded held-out tests, not a sound formal CEGIS solver or a proof of all inputs.
+
+Engineering choice: lower into existing Procedure/TaskState/TaskRuntime rather than create a new DSL executor. Restrict 11a to local native read-only scalar tools and explicit trusted verification; dynamic output links are hypotheses guarded at execution. Future steps: qualified branch/loop control using typed observations, isolated repair proposals and explicit fallback; persistent qualification/revocation and safe continuation; only then explicitly authorized effects with native witness/reconciliation. Compare equivalent workloads against ReAct and advisory recall, record success, refusal, cost, latency, actions and false acceptance, without conflating fixture success with empirical improvement.
