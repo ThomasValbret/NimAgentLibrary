@@ -161,6 +161,7 @@ task test, "Run all unit and integration tests":
     "test_procedural_plasticity",
     "test_state_machine",
     "test_state_machine_session",
+    "test_automaton_induction",
     "test_context_roles",
     "test_declared_controls",
     "test_repair_stop_report",

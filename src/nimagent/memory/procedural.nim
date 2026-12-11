@@ -368,6 +368,33 @@ proc validEpisode(ep:ProcedureEpisode):bool =
   ep.id.len>0 and ep.proofDigest.len>0 and ep.steps.len<=MaxEpisodeSteps and
     (if ep.negative: ep.steps.len+ep.failures.len>0 else: ep.steps.len>=2)
 
+type
+  ProcedureTraceAction* = object
+    tool*, contract*: string
+    completed*: bool
+  ProcedureTraceView* = object
+    runIdentity*, episodeRef*, family*, environment*: string
+    negative*: bool
+    actions*: seq[ProcedureTraceAction]
+
+proc procedureTraceView*(ep:ProcedureEpisode):ProcedureTraceView =
+  ## Read-only structural projection for optional trace induction. No raw
+  ## values, state facts, prompt, output, or proof references are returned.
+  if not validEpisode(ep): raise newException(ValueError,"Invalid procedure episode")
+  result=ProcedureTraceView(runIdentity:ep.id,episodeRef:sha256Hex(episodeBody(ep)),
+    family:ep.family,environment:ep.environment,negative:ep.negative)
+  var failure=0
+  for i in 0..ep.steps.len:
+    while failure<ep.failures.len and ep.failures[failure].afterSteps==i:
+      let item=ep.failures[failure]
+      result.actions.add(ProcedureTraceAction(tool:item.tool,contract:item.contract,completed:false))
+      inc failure
+    if i<ep.steps.len:
+      let item=ep.steps[i]
+      result.actions.add(ProcedureTraceAction(tool:item.tool,contract:item.contract,completed:true))
+  if failure!=ep.failures.len or result.actions.len notin 1..MaxEpisodeSteps:
+    raise newException(ValueError,"Invalid ordered episode failure positions")
+
 proc persistEpisode(m:ProceduralMemory,ep:ProcedureEpisode):EvidenceDependency =
   if not validEpisode(ep):
     raise newException(ValueError,"Missing captured episode")

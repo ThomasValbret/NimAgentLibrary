@@ -4,6 +4,7 @@ import nimagent/core/goal
 import nimagent/core/execution
 import nimagent/memory/procedural
 import nimagent/memory/procedural_events
+import nimagent/state_machine/procedural_traces
 
 type Learner = ref object of LLMProvider
   calls:int
@@ -538,3 +539,30 @@ suite "Optional settlement-driven procedural learning":
     check p.calls==3 and outcomes.len==1 and outcomes[0].kind==ploCaptured
     let rows=m.listProcedureEpisodes(state())
     check rows.len==1 and rows[0].episode.isNegativeEpisode()
+
+
+suite "Procedural evidence to automaton bridge":
+  test "verified episodes retain their structural alphabet and recovered-failure order":
+    let dir=createTempDir("nimagent-automaton-","")
+    defer: removeDir(dir)
+    let m=openProceduralMemory(dir,projectMemoryScope("automata"))
+    let positive=relationEpisode("PRIVATE_POSITIVE",recover=true)
+    let negative=failedRelationEpisode()
+    let view=procedureTraceView(positive)
+    check view.actions.len==4
+    check view.actions[0].tool=="locate" and view.actions[0].completed
+    check view.actions[1].tool=="broken" and not view.actions[1].completed
+    check view.actions[2].tool=="locate" and view.actions[3].tool=="inspect"
+    let pos=m.recordProcedureEpisode(positive)
+    let neg=m.recordProcedureEpisode(negative)
+    let c=m.induceProceduralAutomaton("document-monitor",@[pos,neg])
+    check c.proceduralAutomatonSummary().trainingTraces==2
+    let symbols=c.proceduralAutomatonSymbols()
+    var sawFailure=false
+    for symbol in symbols:
+      check "PRIVATE_" notin symbol.event
+      if symbol.tool=="broken" and not symbol.completed: sawFailure=true
+    check sawFailure
+    m.revokeProcedureEpisode(pos,"source invalidated")
+    expect ValueError: discard m.induceProceduralAutomaton("document-monitor",@[pos,neg])
+    expect ValueError: discard m.qualifyProceduralAutomaton(c,@[pos,neg])
