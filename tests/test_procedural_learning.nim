@@ -3,6 +3,7 @@ import nimagent
 import nimagent/core/goal
 import nimagent/core/execution
 import nimagent/memory/procedural
+import nimagent/memory/procedural_compiler
 import nimagent/memory/procedural_events
 import nimagent/state_machine/procedural_traces
 
@@ -123,6 +124,7 @@ type RelationLearner = ref object of LLMProvider
   value:string
   different:bool
   recover:bool
+  derived:bool
 
 method generate(p:RelationLearner,messages:seq[Message],toolsSchema:JsonNode,
     forceJson:bool,requestOptions:GenerationOptions):Future[Message] {.async.} =
@@ -141,11 +143,12 @@ method generate(p:RelationLearner,messages:seq[Message],toolsSchema:JsonNode,
     of 1: tool="locate"
     of 2: tool="inspect"
     else: return assistantMsg("observed")
+  if tool=="inspect" and p.derived: value="id:" & value
   if tool=="inspect" and p.different: value="another-object"
   return assistantMsg("",@[ToolCall(id:"rel-" & $p.calls,name:tool,
     arguments: $(%*{"object":value}))])
 
-proc relationTool(name:string,seen:ref int):Tool =
+proc relationTool(name:string,seen:ref int,derived=false):Tool =
   Tool(name:name,owner:"fixture",description:"Read a fixture",
     schema: %*{"type":"object","properties":{"object":{"type":"string"}},
       "required":["object"],"additionalProperties":false},
@@ -153,15 +156,18 @@ proc relationTool(name:string,seen:ref int):Tool =
     action:proc(args:JsonNode):Future[string] {.async.} =
       if name=="broken": raise newException(IOError,"controlled read failure")
       inc seen[]
-      return $(%*{"found":args["object"].getStr()}))
+      let value=args["object"].getStr()
+      let found=if name=="locate" and derived: "id:" & value else: value
+      return $(%*{"found":found}))
 
-proc relationEpisode(value:string,different=false,recover=false):ProcedureEpisode =
+proc relationEpisode(value:string,different=false,recover=false,derived=false):ProcedureEpisode =
   var seen:ref int
   new(seen)
-  let p=RelationLearner(value:value,different:different,recover:recover,
+  let p=RelationLearner(value:value,different:different,recover:recover,derived:derived,
     options:defaultGenerationOptions())
-  let a=newAgent("relations",provider=p,tools=[relationTool("locate",seen),
-    relationTool("inspect",seen),relationTool("broken",seen)])
+  let a=newAgent("relations",provider=p,tools=[relationTool("locate",seen,derived),
+    relationTool("inspect",seen,derived),relationTool("broken",seen,derived)])
+  let context=state(if derived: "derived-v1" else: "fixture-v1")
   var start=defaultGoalStartOptions()
   start.verifier=proc(g:GoalRecord,host:Agent):GoalCheckOutcome =
     GoalCheckOutcome(passed:seen[]==(if recover:3 else:2),
@@ -169,8 +175,8 @@ proc relationEpisode(value:string,different=false,recover=false):ProcedureEpisod
   let g=a.runTowardGoalSync("Find object",start)
   check g.attainment==gaVerifiedSuccess
   if recover:
-    expect ValueError: discard captureProcedureEpisode(a,g.goalId,g.run.runId,state())
-  captureProcedureEpisode(a,g.goalId,g.run.runId,state(),
+    expect ValueError: discard captureProcedureEpisode(a,g.goalId,g.run.runId,context)
+  captureProcedureEpisode(a,g.goalId,g.run.runId,context,
     argumentFields= @[("locate","object"),("inspect","object")],
     allowRecoveredReadFailures=recover,outputFields= @[("locate","found")])
 
@@ -566,3 +572,116 @@ suite "Procedural evidence to automaton bridge":
     m.revokeProcedureEpisode(pos,"source invalidated")
     expect ValueError: discard m.induceProceduralAutomaton("document-monitor",@[pos,neg])
     expect ValueError: discard m.qualifyProceduralAutomaton(c,@[pos,neg])
+
+
+suite "Qualified procedural compilation through existing TaskRuntime":
+  test "read-only compiled routine runs native steps, verifies results, and refuses stale evidence":
+    for derived in [false,true]:
+      proc context(ready=true):ProcedureContext =
+        state(if derived: "derived-v1" else: "fixture-v1",ready=ready)
+      let dir=createTempDir("nimagent-compiled-","")
+      defer: removeDir(dir)
+      let m=openProceduralMemory(dir,projectMemoryScope("compiled"))
+      let first=relationEpisode("training-one",derived=derived)
+      let second=relationEpisode("training-two",derived=derived)
+      let firstRef=m.recordProcedureEpisode(first)
+      let saved=m.induceProcedure([first,second],"locate document and inspect",
+        "verified document",preconditions= @[("ready","true")])
+      let id=saved.card.get().id
+      var native:ref int
+      new(native)
+      proc fresh():Agent =
+        newAgent("compiled-fixture",offline=true,
+          tools=[relationTool("locate",native,derived),relationTool("inspect",native,derived)])
+      let host=fresh()
+      let cases= @[ProcedureValidationCase(id:"skill-positive-1",context:context(),expectApplicable:true),
+        ProcedureValidationCase(id:"skill-positive-2",context:context(),expectApplicable:true),
+        ProcedureValidationCase(id:"skill-negative",context:context(ready=false),expectApplicable:false)]
+      let evaluate:ProcedureEvaluator=proc(skill:LearnedProcedure,c:ProcedureValidationCase,
+          withProcedure:bool):ProcedureTrial =
+        ProcedureTrial(passed:true,verified:true,actions:(if withProcedure:2 else:4),
+          tokens:(if withProcedure:10 else:20),proofRef:c.id & "-" & $withProcedure)
+      let promoted=m.qualifyProcedure(host,id,saved.currentRevision,cases,evaluate)
+      let rev=promoted.currentRevision
+      let contract=CompilationContract(id:"fixture-oracles-v1",useObservedOutputs:true,
+        step:proc(a:Agent,index:int,v:TaskStateView,attempt:StepAttemptRecord):StepCheckOutcome =
+          let output=parseJson(attempt.rawOutput)
+          let args=parseJson(attempt.arguments)
+          let found=output{"found"}.getStr()
+          if found.len==0 or (index==2 and found!=args{"object"}.getStr()) or
+              (derived and index==1 and not found.startsWith("id:")):
+            return failCheckOutcome("unexpected output")
+          passOutcome(proofRef=a.session.sessionId & "-step-" & $index),
+        final:proc(a:Agent,v:TaskStateView):StepCheckOutcome =
+          if v.verifiedSteps.len!=2 or v.stepAttempts.len!=2:
+            return failCheckOutcome("incomplete")
+          let requested=parseJson(v.stepAttempts[0].arguments)["object"].getStr()
+          let expected=if derived: "id:" & requested else: requested
+          if parseJson(v.stepAttempts[1].arguments)["object"].getStr()!=expected or
+              parseJson(v.stepAttempts[1].rawOutput)["found"].getStr()!=expected:
+            return failCheckOutcome("wrong resolved object")
+          passOutcome(proofRef=a.session.sessionId & "-independent-final"))
+      let c=m.compileProcedureCandidate(host,context(),id,rev,contract)
+      check c.compiledInputs().len==1
+      var withoutLinks=contract
+      withoutLinks.useObservedOutputs=false
+      let unlinked=m.compileProcedureCandidate(host,context(),id,rev,withoutLinks)
+      check unlinked.compiledInputs().len==(if derived:2 else:1)
+      let key=c.compiledInputs()[0].parameter
+      proc inputs(value:string):JsonNode =
+        result=newJObject()
+        result[key]= %value
+      var heldOut:seq[CompilationCase]
+      for i in 1..2:
+        let value="held-out-" & $i
+        # Real baseline fixture ReAct execution, not a fabricated cost counter.
+        let provider=RelationLearner(value:value,derived:derived,options:defaultGenerationOptions())
+        var baselineSeen:ref int
+        new(baselineSeen)
+        let a=newAgent("baseline",provider=provider,
+          tools=[relationTool("locate",baselineSeen,derived),relationTool("inspect",baselineSeen,derived)])
+        let g=a.startGoal("Verify document " & value)
+        let adv=GoalAdvanceOptions(verifier:proc(goal:GoalRecord,host:Agent):GoalCheckOutcome =
+          GoalCheckOutcome(passed:baselineSeen[]==2,proofRefs: @["baseline-" & value]))
+        check a.advanceGoalSync(g.id,adv).attainment==gaVerifiedSuccess
+        check provider.calls==3 and baselineSeen[]==2
+        heldOut.add(CompilationCase(id:"compiled-positive-" & $i,context:context(),
+          inputs:inputs(value),expectApplicable:true,
+          baseline:CompilationBaseline(trial:ProcedureTrial(passed:true,verified:true,
+            actions:baselineSeen[],tokens: -1,proofRef:"baseline-" & value),
+            inferenceAttempts:provider.calls)))
+      heldOut.add(CompilationCase(id:"compiled-negative",context:context(ready=false),
+        inputs:inputs("not-applicable"),expectApplicable:false))
+      let q=waitFor qualifyCompiledProcedure(c,heldOut,proc(item:CompilationCase):Agent = fresh())
+      let report=q.compilationReport()
+      check report.completed==2 and report.improved==2
+      check report.baselineInferences==6 and report.compiledInferences==0
+      check native[]==4
+      let run=waitFor q.runQualifiedCompiledProcedure(fresh(),inputs("new-object"),
+        proc(a:Agent):ProcedureContext = context())
+      check run.status==crCompleted and run.task.status==tosCompleted
+      check run.task.state.budget.toolCallsUsed==2 and run.task.state.budget.inferenceAttempts==0
+      check native[]==6
+      let actual=parseJson(run.task.state.stepAttempts[1].arguments)["object"].getStr()
+      check actual==(if derived:"id:new-object" else:"new-object")
+      let refused=waitFor q.runQualifiedCompiledProcedure(fresh(),inputs("new-object"),
+        proc(a:Agent):ProcedureContext = context(ready=false))
+      check refused.status==crRefused and not refused.hasRun and native[]==6
+      let invalid=waitFor q.runQualifiedCompiledProcedure(fresh(),newJObject(),
+        proc(a:Agent):ProcedureContext = context())
+      check invalid.status==crRefused and not invalid.hasRun and native[]==6
+      var driftReads=0
+      var unexpected=relationTool("locate",native,derived)
+      unexpected.action=proc(args:JsonNode):Future[string] {.async.} =
+        inc driftReads
+        return $(%*{"found":"different-object"})
+      let driftAgent=newAgent("drift",offline=true,
+        tools=[unexpected,relationTool("inspect",native,derived)])
+      let drifted=waitFor q.runQualifiedCompiledProcedure(driftAgent,inputs("fresh-object"),
+        proc(a:Agent):ProcedureContext = context())
+      check drifted.status==crStopped and drifted.hasRun
+      check driftReads==1 and native[]==6
+      m.revokeProcedureEpisode(firstRef,"qualification source revoked")
+      let revoked=waitFor q.runQualifiedCompiledProcedure(fresh(),inputs("another"),
+        proc(a:Agent):ProcedureContext = context())
+      check revoked.status==crRefused and not revoked.hasRun and native[]==6
