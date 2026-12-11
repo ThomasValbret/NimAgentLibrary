@@ -218,7 +218,8 @@ suite "Explicit network and tool boundaries":
           # (transport_error, blocked_destination, dns_failed…) ne déclenchera
           # jamais la connexion qu'acceptRequest attend : échec explicite du
           # test, jamais un gel de la suite.
-          fail("fetch n'a jamais contacté le serveur local; accept en attente")
+          checkpoint("fetch n'a jamais contacté le serveur local; accept en attente")
+          fail()
         else:
           await accepted
         if path == "/allowed": check output == "witness" and code.len == 0
