@@ -235,6 +235,7 @@ def test_inventory(checkout, output, env, timeout):
                   env=inventory_env, timeout=timeout)
     commands = []
     produced = {}
+    source_commands = set()
     for line in raw.splitlines():
         if not line.startswith("QA_COMMAND "):
             continue
@@ -244,6 +245,9 @@ def test_inventory(checkout, output, env, timeout):
             raise CampaignError("Malformed command in the Nimble test inventory") from None
         if not argv or any(arg in {";", "&&", "||", "|", ">", "<"} for arg in argv):
             raise CampaignError("Test inventory requires explicit argv, not shell expressions")
+        if tuple(argv) in source_commands:
+            raise CampaignError("Duplicate Nimble test command")
+        source_commands.add(tuple(argv))
         dependencies = []
         if argv[0].startswith("build/"):
             if argv[0] not in produced:
@@ -252,7 +256,12 @@ def test_inventory(checkout, output, env, timeout):
         artifact = next((arg[3:] for arg in argv if arg.startswith("-o:")), None)
         if artifact and (Path(artifact).is_absolute() or ".." in Path(artifact).parts):
             raise CampaignError("Test output must stay in the campaign checkout")
-        job = {"id": f"{len(commands) + 1:04d}", "argv": argv,
+        job_id = f"{len(commands) + 1:04d}"
+        if argv[:2] == ["nim", "c"]:
+            # Separate campaigns must not race through ~/.cache/nim. The
+            # relative path is rooted in this campaign's isolated worktree.
+            argv.insert(2, "--nimcache:build/campaign-cache/" + job_id)
+        job = {"id": job_id, "argv": argv,
                "dependencies": dependencies, "artifact": artifact}
         commands.append(job)
         if artifact:

@@ -283,11 +283,13 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(passed_env["NIMAGENT_QA_SHARD_COUNT"], "1")
         self.assertEqual(passed_env["NIMAGENT_QA_SHARD_INDEX"], "0")
         self.assertEqual(jobs[1]["dependencies"], ["0001"])
+        self.assertIn("--nimcache:build/campaign-cache/0001", jobs[0]["argv"])
         self.assertIn("--reject", capture.call_args.args[0])
         self.assertIn("--offline", capture.call_args.args[0])
 
     def test_empty_duplicate_or_unproduced_inventory_fails(self):
-        for raw in ("", "QA_COMMAND x\nQA_COMMAND x\n", "QA_COMMAND build/tests/old\n"):
+        for raw in ("", "QA_COMMAND x\nQA_COMMAND x\n", "QA_COMMAND build/tests/old\n",
+                    "QA_COMMAND nim c test.nim\nQA_COMMAND nim c test.nim\n"):
             with self.subTest(raw=raw), patch.object(campaign, "capture", return_value=raw):
                 with self.assertRaises(campaign.CampaignError):
                     campaign.test_inventory(self.checkout, self.output, self.env, 2)

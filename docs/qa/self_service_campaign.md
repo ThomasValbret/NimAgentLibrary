@@ -11,7 +11,8 @@ Requirements: Linux/POSIX, Git, Python 3.10+, Nim 2.4.0+ and Nimble on `PATH`, p
 the native prerequisites of the ordinary SDK tests. Commit or isolate source
 changes before starting; the launcher never labels a modified checkout as its
 parent commit. It creates its own detached worktree automatically and preserves
-the operator's checkout.
+the operator's checkout. Each listed Nim compilation uses a separate cache
+inside that worktree, so concurrent campaigns do not share compiler outputs.
 
 ```bash
 nimble campaign --plan
