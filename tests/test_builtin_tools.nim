@@ -213,7 +213,14 @@ suite "Explicit network and tool boundaries":
         except WebFetchError as error:
           code = error.code
           status = error.httpStatus
-        await accepted
+        if not (await withTimeout(accepted, 5_000)):
+          # Un fetch qui échoue AVANT d'avoir contacté le serveur local
+          # (transport_error, blocked_destination, dns_failed…) ne déclenchera
+          # jamais la connexion qu'acceptRequest attend : échec explicite du
+          # test, jamais un gel de la suite.
+          fail("fetch n'a jamais contacté le serveur local; accept en attente")
+        else:
+          await accepted
         if path == "/allowed": check output == "witness" and code.len == 0
         else: check code == "http_status" and status == 302
       check seen == @["/allowed", "/redirect"]
