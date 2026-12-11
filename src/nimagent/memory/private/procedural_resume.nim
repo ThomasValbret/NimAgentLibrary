@@ -170,7 +170,17 @@ proc recordCompiledPause(a:Agent,task:TaskRunResult,preparation:CompiledPreparat
       a.session.getFact(preparation.pauseKey)!="consumed":
     return
   let raw=a.session.getFact(preparation.key)
-  if raw.len==0 or raw!= $taskStateToCheckpointJson(task.state,a.journal): return
+  if raw.len==0: return
+  # The native serializer generates a fresh exportedAtMs on every call.
+  # Compare all actual state/evidence fields, ignoring ONLY that volatile
+  # export metadata. Seal the exact stored bytes, including their timestamp.
+  let saved=parseStrictObject(raw)
+  let current=taskStateToCheckpointJson(task.state,a.journal)
+  if saved{"exportedAtMs"}==nil or saved["exportedAtMs"].kind!=JInt or
+      current{"exportedAtMs"}==nil or current["exportedAtMs"].kind!=JInt:
+    return
+  current["exportedAtMs"]=saved["exportedAtMs"].copy()
+  if saved!=current: return
   let marker= $(%*{"binding":preparation.identity,"checkpoint":sha256Hex(raw),
     "run":task.runId})
   a.session.setFact(preparation.pauseKey,marker)

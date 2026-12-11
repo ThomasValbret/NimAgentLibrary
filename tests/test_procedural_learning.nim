@@ -724,6 +724,7 @@ suite "Qualified procedural compilation through existing TaskRuntime":
         let pause=waitFor restored.runQualifiedCompiledProcedure(persistentAgent(firstStore),
           inputs("paused-object"),proc(a:Agent):ProcedureContext = context(),
           control=CompiledRunControl(executionId:"linear-1",stopAfterActions:1))
+        require pause.hasRun and pause.task.state!=nil
         check pause.status==crStopped and pause.task.status==tosSuspended
         check pause.task.state.verifiedSteps== @["compiled_1"]
         check pause.task.state.budget.toolCallsUsed==1 and persistedReads[]==3
@@ -738,6 +739,8 @@ suite "Qualified procedural compilation through existing TaskRuntime":
         let resumed=waitFor restored.runQualifiedCompiledProcedure(resumedAgent,
           inputs("paused-object"),proc(a:Agent):ProcedureContext = context(),
           control=CompiledRunControl(executionId:"linear-1",resume:true))
+        checkpoint "Controlled linear resume: " & resumed.reason
+        require resumed.hasRun and resumed.task.state!=nil
         check resumed.status==crCompleted and resumed.task.taskId==pause.task.taskId
         check resumed.task.state.budget.toolCallsUsed==2 and persistedReads[]==4
         check resumed.task.state.budget.stepsUsed==4 and resumed.task.state.budget.inferenceAttempts==0
@@ -849,6 +852,7 @@ suite "Qualified procedural compilation through existing TaskRuntime":
         let flowPause=waitFor restoredFlow.runQualifiedCompiledFlow(flowFixture(storage=flowStore),
           inputs("resume-flow"),proc(a:Agent):ProcedureContext = context(),
           control=CompiledRunControl(executionId:"flow-1",stopAfterActions:2))
+        require flowPause.run.hasRun and flowPause.run.task.state!=nil
         check flowPause.run.status==crStopped and flowPause.run.task.status==tosSuspended
         check flowPause.transitions== @["repeat","inspect"] and flowReads==20
         flowStore.close()
@@ -858,6 +862,8 @@ suite "Qualified procedural compilation through existing TaskRuntime":
         let flowResumed=waitFor restoredFlow.runQualifiedCompiledFlow(flowAgent,
           inputs("resume-flow"),proc(a:Agent):ProcedureContext = context(),
           control=CompiledRunControl(executionId:"flow-1",resume:true))
+        checkpoint "Controlled flow resume: " & flowResumed.stopCode
+        require flowResumed.run.hasRun and flowResumed.run.task.state!=nil
         check flowResumed.run.status==crCompleted and flowResumed.transitions== @["repeat","inspect","done"]
         check flowResumed.run.task.taskId==flowPause.run.task.taskId
         check flowResumed.run.task.state.budget.toolCallsUsed==3 and flowReads==21
