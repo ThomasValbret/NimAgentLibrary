@@ -574,6 +574,21 @@ suite "Procedural evidence to automaton bridge":
     expect ValueError: discard m.qualifyProceduralAutomaton(c,@[pos,neg])
 
 
+type FlowBaselineProvider = ref object of LLMProvider
+  calls:int
+  value:string
+method generate(p:FlowBaselineProvider,messages:seq[Message],toolsSchema:JsonNode,
+    forceJson:bool,requestOptions:GenerationOptions):Future[Message] {.async.} =
+  inc p.calls
+  # The fixture follows the same observable short/long paths, not a real LLM.
+  if p.calls==1 or (p.value!="short" and p.calls==2):
+    return assistantMsg("",@[ToolCall(id:"flow-base-" & $p.calls,name:"locate",
+      arguments:$(%*{"object":p.value}))])
+  if p.value!="short" and p.calls==3:
+    return assistantMsg("",@[ToolCall(id:"flow-base-inspect",name:"inspect",
+      arguments:$(%*{"object":p.value}))])
+  return assistantMsg("verified observation")
+
 suite "Qualified procedural compilation through existing TaskRuntime":
   test "read-only compiled routine runs native steps, verifies results, and refuses stale evidence":
     for derived in [false,true]:
@@ -685,7 +700,7 @@ suite "Qualified procedural compilation through existing TaskRuntime":
       # verified output chooses an early terminal or a bounded repetition.
       if not derived:
         var flowReads=0
-        proc flowFixture():Agent =
+        proc flowFixture(provider:LLMProvider=nil):Agent =
           var locate=relationTool("locate",native)
           var inspect=relationTool("inspect",native)
           var visits=0
@@ -693,6 +708,8 @@ suite "Qualified procedural compilation through existing TaskRuntime":
             inc visits
             inc flowReads
             let value=args["object"].getStr()
+            if value=="missing": return $(%*{"found":value})
+            if value=="wrong-type": return $(%*{"found":value,"next":true})
             let next=if value=="short": "finish"
               elif value=="forever": "repeat"
               elif value=="unknown": "unknown"
@@ -701,7 +718,7 @@ suite "Qualified procedural compilation through existing TaskRuntime":
           inspect.action=proc(args:JsonNode):Future[string] {.async.} =
             inc flowReads
             return $(%*{"found":args["object"].getStr()})
-          newAgent("flow-fixture",offline=true,tools=[locate,inspect])
+          newAgent("flow-fixture",offline=provider==nil,provider=provider,tools=[locate,inspect])
         var flowContract=contract
         flowContract.id="flow-oracle-v1"
         flowContract.final=proc(a:Agent,v:TaskStateView):StepCheckOutcome =
@@ -722,25 +739,40 @@ suite "Qualified procedural compilation through existing TaskRuntime":
             FlowEdge(id:"inspect",source:1,target:2,field:"next",kind:"JString",equals: %"inspect"),
             FlowEdge(id:"done",source:2,target:0)]))
         proc flowCase(value:string,status:CompiledRunStatus,actions:int,why=""):FlowCase =
+          var baseline=CompilationBaseline(inferenceAttempts: -1)
+          if status==crCompleted:
+            let provider=FlowBaselineProvider(value:value,options:defaultGenerationOptions())
+            let a=flowFixture(provider)
+            let before=flowReads
+            let goal=a.startGoal("Verify document " & value)
+            let adv=GoalAdvanceOptions(verifier:proc(g:GoalRecord,host:Agent):GoalCheckOutcome =
+              GoalCheckOutcome(passed:flowReads-before==actions,
+                proofRefs: @["flow-baseline-" & value]))
+            check a.advanceGoalSync(goal.id,adv).attainment==gaVerifiedSuccess
+            check flowReads-before==actions and provider.calls==actions+1
+            baseline=CompilationBaseline(trial:ProcedureTrial(passed:true,verified:true,
+              actions:flowReads-before,tokens: -1,proofRef:"flow-baseline-" & value),
+              inferenceAttempts:provider.calls)
           FlowCase(caseData:CompilationCase(id:"flow-" & value,
             context:context(ready=status!=crRefused),inputs:inputs(value),
-            expectApplicable:status!=crRefused,baseline:CompilationBaseline(
-              trial:ProcedureTrial(passed:true,verified:true,actions:actions,
-                tokens: -1,proofRef:"flow-baseline-" & value),inferenceAttempts:3)),
+            expectApplicable:status!=crRefused,baseline:baseline),
             expected:status,expectedActions:actions,expectedStop:why)
         let flowCases= @[flowCase("short",crCompleted,1),
           flowCase("long",crCompleted,3),flowCase("denied",crRefused,0),
           flowCase("forever",crStopped,4,"flow_action_limit"),
-          flowCase("unknown",crStopped,1,"flow_guard_unmatched")]
+          flowCase("unknown",crStopped,1,"flow_guard_unmatched"),
+          flowCase("missing",crStopped,1,"flow_guard_unavailable"),
+          flowCase("wrong-type",crStopped,1,"flow_guard_unavailable")]
+        check flowReads==4
         let qualified=waitFor qualifyCompiledFlow(flow,flowCases,
           proc(item:CompilationCase):Agent = flowFixture())
         let summary=qualified.flowQualificationReport()
-        check summary.completed==2 and summary.refused==1 and summary.stopped==2
-        check summary.coveredTransitions.len==4 and flowReads==9
+        check summary.completed==2 and summary.refused==1 and summary.stopped==4
+        check summary.coveredTransitions.len==4 and flowReads==15
         let actual=waitFor qualified.runQualifiedCompiledFlow(flowFixture(),inputs("fresh"),
           proc(a:Agent):ProcedureContext = context())
         check actual.run.status==crCompleted and actual.transitions== @["repeat","inspect","done"]
-        check actual.run.task.state.budget.inferenceAttempts==0 and flowReads==12
+        check actual.run.task.state.budget.inferenceAttempts==0 and flowReads==18
       m.revokeProcedureEpisode(firstRef,"qualification source revoked")
       let revoked=waitFor q.runQualifiedCompiledProcedure(fresh(),inputs("another"),
         proc(a:Agent):ProcedureContext = context())
