@@ -1,0 +1,193 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "R3",
+    "title": "Model-driven search and acquisition on controlled sources",
+    "family": "research",
+    "readiness": "runnable",
+    "oracle": "Actual search and both source acquisitions, correct values; no internet claim",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 12,
+    "max_sends": 16,
+    "max_posts": 16
+  },
+  "arm": "baseline",
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T17:04:19Z",
+  "assembly": "none",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "30 days / 90 days",
+      "text": "30 days / 90 days",
+      "manifest_id": "man_0006",
+      "usage": {
+        "reported": true,
+        "input_tokens": 1984,
+        "output_tokens": 92,
+        "total_tokens": 2076
+      },
+      "session_id": "sess_1797008659684_1",
+      "actions": [
+        {
+          "tool": "webSearch",
+          "state": "asCompleted",
+          "arguments": "{\"query\":\"qa retention policy\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "webAcquire",
+          "state": "asCompleted",
+          "arguments": "{\"url\": \"https://qa-local.example.test/retention\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": "art_0003"
+        },
+        {
+          "tool": "webAcquire",
+          "state": "asCompleted",
+          "arguments": "{\"url\": \"https://qa-remote.example.test/retention\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": "art_0006"
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0006",
+        "sessionId": "sess_1797008659684_1",
+        "runId": "run_0001",
+        "step": 3,
+        "model": "gpt-6-luna",
+        "stablePrefixBytes": 687,
+        "stablePrefixSha256": "2ddf06a9a21bd600015b17e744809449c24393caea18f6b4376668492f88eb19",
+        "toolSchemaSha256": "5349aa384ac7da763353ea2053a89f12f81e5f19a7603a8d494ccfc057ce861c",
+        "preparations": {},
+        "cognition": null,
+        "facetSearch": null,
+        "roleId": "assistant",
+        "roleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+        "decisionId": "dec_man_0006",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 6144,
+        "reservedOutputTokens": 2048,
+        "fixedOverheadTokens": 752,
+        "indispensableTokens": 752,
+        "toolsSchemaTokens": 202,
+        "estimatedPromptTokens": 752,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005",
+          "msg_0006"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "webAcquire",
+          "webSearch"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797008661756
+      },
+      "reserved_posts": 3,
+      "reserved_inferences": 3,
+      "cognitive_decisions": [],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": []
+    }
+  ],
+  "approvals": [
+    {
+      "tool": "webAcquire",
+      "allowed": true,
+      "args": {
+        "url": "https://qa-local.example.test/retention"
+      }
+    },
+    {
+      "tool": "webAcquire",
+      "allowed": true,
+      "args": {
+        "url": "https://qa-remote.example.test/retention"
+      }
+    }
+  ],
+  "prompts": [
+    "Use webSearch with query qa retention policy, then webAcquire both returned sources. Return the local and remote retention values in that order, separated by /. Do not use snippets as evidence."
+  ],
+  "checks": {
+    "completed": true,
+    "values": false,
+    "search": true,
+    "both_acquisitions": true,
+    "arm_isolation": true
+  },
+  "dimensions": {
+    "completion": {
+      "completed": true
+    },
+    "business": {
+      "values": false
+    },
+    "coverage": {
+      "search": true,
+      "both_acquisitions": true
+    },
+    "isolation": {
+      "arm_isolation": true
+    }
+  },
+  "verdict": "FAIL",
+  "reason": "At least one oracle check failed",
+  "max_output_tokens": 2048,
+  "temperature": null,
+  "reasoning_effort": "none",
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": false,
+    "metacognition": false,
+    "executable_procedures": false,
+    "finalization": false,
+    "polymorphism": false,
+    "compute_registered": false,
+    "methods": []
+  },
+  "capture_complete": true,
+  "elapsed_ms": 3004
+}

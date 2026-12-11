@@ -1,0 +1,199 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "R4",
+    "title": "Agent-callable deep research on controlled sources",
+    "family": "research",
+    "readiness": "runnable",
+    "oracle": "Real outer and research model calls, verified citations, coverage and bounded stop",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 12,
+    "max_sends": 20,
+    "max_posts": 20
+  },
+  "arm": "reviewOnly",
+  "model": "gpt-4.1",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T18:00:07Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "The researchDeep tool request was denied, so I cannot provide a direct investigation or cite specific source clauses for local and remote retention periods at this time.\n\n- Local retention period: Unknown (no evidence available).\n- Remote retention period: Unknown (no evidence available).\n- Source clauses and URLs: Not available due to lack of access.\n\nIf you can provide a specific service, policy, or context, I can attempt to locate and cite the relevant retention periods and their source clauses using other available tools.",
+      "text": "The researchDeep tool request was denied, so I cannot provide a direct investigation or cite specific source clauses for local and remote retention periods at this time.\n\n- Local retention period: Unknown (no evidence available).\n- Remote retention period: Unknown (no evidence available).\n- Source clauses and URLs: Not available due to lack of access.\n\nIf you can provide a specific service, policy, or context, I can attempt to locate and cite the relevant retention periods and their source clauses using other available tools.",
+      "manifest_id": "man_0004",
+      "usage": {
+        "reported": true,
+        "input_tokens": 1049,
+        "output_tokens": 143,
+        "total_tokens": 1192
+      },
+      "session_id": "sess_1797012007138_1",
+      "actions": [
+        {
+          "tool": "agent_deep_research",
+          "state": "asDenied",
+          "arguments": "{\"question\":\"What are the local and remote data retention periods for typical systems or services, and what are the respective source clauses or references for these retention periods?\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0004",
+        "sessionId": "sess_1797012007138_1",
+        "runId": "run_0001",
+        "step": 2,
+        "model": "gpt-4.1",
+        "stablePrefixBytes": 687,
+        "stablePrefixSha256": "2ddf06a9a21bd600015b17e744809449c24393caea18f6b4376668492f88eb19",
+        "toolSchemaSha256": "4df90a0d06b41f3737c6e1a2f823b8390c95aacf68754e5a98d925951f5ecefd",
+        "preparations": {},
+        "cognition": {
+          "primary": "direct",
+          "review": true,
+          "reason": "observation",
+          "selector": "host_classifier",
+          "extraInferences": 0
+        },
+        "facetSearch": null,
+        "roleId": "assistant",
+        "roleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+        "decisionId": "dec_man_0004",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 723,
+        "indispensableTokens": 723,
+        "toolsSchemaTokens": 308,
+        "estimatedPromptTokens": 723,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "researchDeep",
+          "webAcquire",
+          "webSearch"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797012007966
+      },
+      "reserved_posts": 2,
+      "reserved_inferences": 2,
+      "cognitive_decisions": [
+        {
+          "seq": 6,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": false,
+            "reason": "simple_or_unclassified",
+            "selector": "host_classifier",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 21,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "host_classifier",
+            "extraInferences": 0
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": []
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "Invoke researchDeep to investigate the local and remote retention periods and their respective source clauses. Then report both values and source URLs."
+  ],
+  "checks": {
+    "parent_completed": true,
+    "nested_investigation": false,
+    "verified_sources": false,
+    "both_exact_clauses": false,
+    "coverage_complete": false,
+    "arm_isolation": true
+  },
+  "dimensions": {
+    "completion": {
+      "parent_completed": true
+    },
+    "coverage": {
+      "nested_investigation": false
+    },
+    "business": {
+      "verified_sources": false,
+      "both_exact_clauses": false,
+      "coverage_complete": false
+    },
+    "isolation": {
+      "arm_isolation": true
+    }
+  },
+  "verdict": "FAIL",
+  "reason": "At least one oracle check failed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": false,
+    "executable_procedures": false,
+    "finalization": false,
+    "polymorphism": false,
+    "compute_registered": false,
+    "methods": [
+      "direct",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "research_dossier": {},
+  "elapsed_ms": 2669
+}

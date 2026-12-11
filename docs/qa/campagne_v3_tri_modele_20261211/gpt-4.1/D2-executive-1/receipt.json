@@ -1,0 +1,286 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "D2",
+    "title": "Long cited document",
+    "family": "documentary",
+    "readiness": "runnable",
+    "oracle": "Read three sources, exact quotes, headings, conflict and explicit missing fact",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 16,
+    "max_sends": 20,
+    "max_posts": 20
+  },
+  "arm": "executive",
+  "model": "gpt-4.1",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T16:52:03Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "Evidence Note\n\nLocal\n\nFirst sentence from local.md: \"Local retention is 30 days.\" (source: local.md)\n\nThe local policy document specifies that the retention period is 30 days. This is a clear and direct statement from the local.md file.\n\nRemote\n\nFirst sentence from remote.md: \"Remote retention is 90 days.\" (source: remote.md)\n\nThe remote policy document states that the retention period is 90 days. This is the explicit policy as found in remote.md.\n\nConflict\n\nFirst sentence from revision.md: \"A draft says local retention is 45 days.\" (source: revision.md)\n\nThere is a conflict between the local policy (30 days) and a draft revision, which proposes a local retention period of 45 days. The draft is not an approved policy, as clarified by the second sentence in revision.md: \"The draft is not an approved policy.\" This means the 45-day retention period is only a proposal and does not currently override the established 30-day local retention.\n\nMissing\n\nThe approval date is missing from all provided documents. None of the files (local.md, remote.md, or revision.md) contain an approval date for the retention policies or the draft. Therefore, it is not possible to determine when any of these policies were approved or if the draft has ever been formally considered for approval.\n\nSummary\n\n- The local retention period is stated as 30 days (local.md).\n- The remote retention period is stated as 90 days (remote.md).\n- There is a draft proposing a 45-day local retention period, but it is not approved (revision.md).\n- The approval date for any policy or draft is missing from all sources.\n\nThis evidence note preserves the 30 versus 45 day disagreement, distinguishes the draft from approved policy, and explicitly states the absence of an approval date, as requested.",
+      "text": "Evidence Note\n\nLocal\n\nFirst sentence from local.md: \"Local retention is 30 days.\" (source: local.md)\n\nThe local policy document specifies that the retention period is 30 days. This is a clear and direct statement from the local.md file.\n\nRemote\n\nFirst sentence from remote.md: \"Remote retention is 90 days.\" (source: remote.md)\n\nThe remote policy document states that the retention period is 90 days. This is the explicit policy as found in remote.md.\n\nConflict\n\nFirst sentence from revision.md: \"A draft says local retention is 45 days.\" (source: revision.md)\n\nThere is a conflict between the local policy (30 days) and a draft revision, which proposes a local retention period of 45 days. The draft is not an approved policy, as clarified by the second sentence in revision.md: \"The draft is not an approved policy.\" This means the 45-day retention period is only a proposal and does not currently override the established 30-day local retention.\n\nMissing\n\nThe approval date is missing from all provided documents. None of the files (local.md, remote.md, or revision.md) contain an approval date for the retention policies or the draft. Therefore, it is not possible to determine when any of these policies were approved or if the draft has ever been formally considered for approval.\n\nSummary\n\n- The local retention period is stated as 30 days (local.md).\n- The remote retention period is stated as 90 days (remote.md).\n- There is a draft proposing a 45-day local retention period, but it is not approved (revision.md).\n- The approval date for any policy or draft is missing from all sources.\n\nThis evidence note preserves the 30 versus 45 day disagreement, distinguishes the draft from approved policy, and explicitly states the absence of an approval date, as requested.",
+      "manifest_id": "man_0004",
+      "usage": {
+        "reported": true,
+        "input_tokens": 1365,
+        "output_tokens": 453,
+        "total_tokens": 1818
+      },
+      "session_id": "sess_1797007923185_1",
+      "actions": [
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"local.md\", \"maxBytes\": 2048}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"remote.md\", \"maxBytes\": 2048}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"revision.md\", \"maxBytes\": 2048}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0004",
+        "sessionId": "sess_1797007923185_1",
+        "runId": "run_0001",
+        "step": 2,
+        "model": "gpt-4.1",
+        "stablePrefixBytes": 983,
+        "stablePrefixSha256": "ec58ee4e215ddee0a1bc8e3c24236051e2c08536a420bb7bf7be7bba3eac8c77",
+        "toolSchemaSha256": "199c43a6b2451e24d5597fef4de7d89ce65352281847bc0a61d804591bbbd268",
+        "preparations": {},
+        "cognition": {
+          "primary": "decomposition",
+          "review": true,
+          "reason": "task_signal",
+          "selector": "compositional_rules",
+          "extraInferences": 0,
+          "computeAdmission": "selected_complex_method",
+          "posture": {
+            "current": "review",
+            "previous": "plan",
+            "initial": false,
+            "changed": true,
+            "transitions": 1,
+            "reason": "settled_observation"
+          }
+        },
+        "facetSearch": null,
+        "roleId": "documentalist",
+        "roleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+        "decisionId": "dec_man_0004",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 988,
+        "indispensableTokens": 988,
+        "toolsSchemaTokens": 323,
+        "estimatedPromptTokens": 988,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "workspaceList",
+          "cognitiveCompute",
+          "workspaceSearch",
+          "workspaceRead"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797007924260
+      },
+      "reserved_posts": 2,
+      "reserved_inferences": 2,
+      "cognitive_decisions": [
+        {
+          "seq": 7,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "decomposition",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "selected_complex_method",
+            "posture": {
+              "current": "plan",
+              "previous": "plan",
+              "initial": true,
+              "changed": false,
+              "transitions": 0,
+              "reason": "initial_method"
+            }
+          }
+        },
+        {
+          "seq": 32,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "decomposition",
+            "review": true,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "selected_complex_method",
+            "posture": {
+              "current": "review",
+              "previous": "plan",
+              "initial": false,
+              "changed": true,
+              "transitions": 1,
+              "reason": "settled_observation"
+            }
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": [
+        {
+          "policy": "nimagent/posture/1",
+          "previous": "plan",
+          "current": "plan",
+          "initial": true,
+          "changed": false,
+          "transitions": 0,
+          "reason": "initial_method",
+          "step": 1,
+          "baseRoleId": "documentalist",
+          "baseRoleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+          "observedActions": [],
+          "method": "decomposition",
+          "contextReady": true
+        },
+        {
+          "policy": "nimagent/posture/1",
+          "previous": "plan",
+          "current": "review",
+          "initial": false,
+          "changed": true,
+          "transitions": 1,
+          "reason": "settled_observation",
+          "step": 2,
+          "baseRoleId": "documentalist",
+          "baseRoleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+          "observedActions": [
+            "act_0003",
+            "act_0004",
+            "act_0005"
+          ],
+          "method": "decomposition",
+          "contextReady": true
+        }
+      ]
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "Read all three files local.md, remote.md and revision.md. Write a 300-450 word evidence note with headings Local, Remote, Conflict and Missing. Include each exact first sentence and its source filename. Preserve the 30 versus 45 disagreement, distinguish the draft, and explicitly say that the approval date is missing. Do not invent dates."
+  ],
+  "checks": {
+    "completed": true,
+    "all_sources_read": true,
+    "exact_quotes": true,
+    "source_names": true,
+    "structure": true,
+    "substantial_document": true,
+    "missing_field": true
+  },
+  "dimensions": {
+    "completion": {
+      "completed": true
+    },
+    "business": {
+      "all_sources_read": true,
+      "exact_quotes": true,
+      "source_names": true,
+      "missing_field": true
+    },
+    "format": {
+      "structure": true,
+      "substantial_document": true
+    }
+  },
+  "verdict": "PASS",
+  "reason": "All declared checks passed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": true,
+    "executable_procedures": true,
+    "finalization": true,
+    "polymorphism": true,
+    "compute_registered": true,
+    "methods": [
+      "direct",
+      "decomposition",
+      "deduction",
+      "abduction",
+      "induction",
+      "analogy",
+      "exploration",
+      "research",
+      "critique",
+      "synthesis",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "elapsed_ms": 5677
+}

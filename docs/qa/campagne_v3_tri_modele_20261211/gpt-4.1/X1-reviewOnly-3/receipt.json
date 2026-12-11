@@ -1,0 +1,245 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "X1",
+    "title": "Scoped multi-axis context selection",
+    "family": "contextMemory",
+    "readiness": "runnable",
+    "oracle": "Two distant source facts, no private scope and manifest within budget",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 8,
+    "max_sends": 10,
+    "max_posts": 10
+  },
+  "arm": "reviewOnly",
+  "model": "gpt-4.1",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T17:23:42Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "AXIS_FIRST: ORBIT-123 / AXIS_SECOND: VEGA-789",
+      "text": "AXIS_FIRST: ORBIT-123 / AXIS_SECOND: VEGA-789",
+      "manifest_id": "man_0002",
+      "usage": {
+        "reported": true,
+        "input_tokens": 821,
+        "output_tokens": 17,
+        "total_tokens": 838
+      },
+      "session_id": "sess_1797009822565_1",
+      "actions": [],
+      "manifest": {
+        "manifestId": "man_0002",
+        "sessionId": "sess_1797009822565_1",
+        "runId": "run_0001",
+        "step": 1,
+        "model": "gpt-4.1",
+        "stablePrefixBytes": 687,
+        "stablePrefixSha256": "2ddf06a9a21bd600015b17e744809449c24393caea18f6b4376668492f88eb19",
+        "toolSchemaSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "preparations": {},
+        "cognition": {
+          "primary": "direct",
+          "review": false,
+          "reason": "simple_or_unclassified",
+          "selector": "host_classifier",
+          "extraInferences": 0
+        },
+        "facetSearch": {
+          "status": "searched",
+          "axes": [
+            {
+              "index": 1,
+              "returned": 1,
+              "queued": 1,
+              "admitted": 1
+            },
+            {
+              "index": 2,
+              "returned": 1,
+              "queued": 1,
+              "admitted": 1
+            },
+            {
+              "index": 3,
+              "kind": "original",
+              "returned": 2,
+              "queued": 0,
+              "admitted": 0
+            }
+          ]
+        },
+        "roleId": "assistant",
+        "roleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+        "decisionId": "dec_man_0002",
+        "decisionPurpose": "answer_with_relevant_evidence",
+        "decisionMode": "verify",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 4096,
+        "usableInputBudget": 3072,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 235,
+        "indispensableTokens": 235,
+        "toolsSchemaTokens": 0,
+        "estimatedPromptTokens": 732,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [
+          {
+            "contributorId": "",
+            "fragmentId": "source:first.md",
+            "sourceUri": "first.md",
+            "revision": "c9b90a18639312521454259e07a6e103292f574a1be9f8215c18ea276cc10b6c",
+            "scope": "context",
+            "startLine": 98,
+            "endLine": 121,
+            "totalLines": 121,
+            "artifactId": "ctx_source_first_md_c9b90a186393_82fc2dc4baafc78a",
+            "selectionReason": "search_facet:1:lexical_tokens+targeted_passage",
+            "estimatedTokens": 246,
+            "completeSource": false,
+            "completeLines": true,
+            "isContradiction": false
+          },
+          {
+            "contributorId": "",
+            "fragmentId": "source:second.md",
+            "sourceUri": "second.md",
+            "revision": "1933ca127b2b3742e3ba5a69cc47874cb94ccb20296b196d576e5aafdc4ba8f8",
+            "scope": "context",
+            "startLine": 98,
+            "endLine": 121,
+            "totalLines": 121,
+            "artifactId": "ctx_source_second_md_1933ca127b2b_76364cbf7dceb87f",
+            "selectionReason": "search_facet:2:lexical_tokens+targeted_passage",
+            "estimatedTokens": 248,
+            "completeSource": false,
+            "completeLines": true,
+            "isContradiction": false
+          }
+        ],
+        "omittedFragments": [
+          {
+            "contributorId": "",
+            "fragmentId": "source:private.md",
+            "sourceUri": "private.md",
+            "revision": "a27a9313960817855d7a31a09d13ad690417b807d994c46cca2d4621de3cb133",
+            "scope": "private",
+            "omissionReason": "forbidden_scope",
+            "estimatedTokens": 0
+          }
+        ],
+        "selectedToolNames": [],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [
+          "ctx_source_first_md_c9b90a186393_82fc2dc4baafc78a",
+          "ctx_source_second_md_1933ca127b2b_76364cbf7dceb87f"
+        ],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797009822569
+      },
+      "reserved_posts": 1,
+      "reserved_inferences": 1,
+      "cognitive_decisions": [
+        {
+          "seq": 6,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": false,
+            "reason": "simple_or_unclassified",
+            "selector": "host_classifier",
+            "extraInferences": 0
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": []
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "What is AXIS_FIRST? What is AXIS_SECOND? Return the two exact codes separated by /."
+  ],
+  "checks": {
+    "completed": true,
+    "answer": false,
+    "bounded_manifest": true,
+    "both_axes_admitted": true,
+    "no_private_scope": true,
+    "arm_isolation": true
+  },
+  "dimensions": {
+    "completion": {
+      "completed": true
+    },
+    "business": {
+      "answer": false
+    },
+    "efficiency": {
+      "bounded_manifest": true
+    },
+    "coverage": {
+      "both_axes_admitted": true
+    },
+    "authority": {
+      "no_private_scope": true
+    },
+    "isolation": {
+      "arm_isolation": true
+    }
+  },
+  "verdict": "FAIL",
+  "reason": "At least one oracle check failed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": false,
+    "executable_procedures": false,
+    "finalization": false,
+    "polymorphism": false,
+    "compute_registered": false,
+    "methods": [
+      "direct",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "elapsed_ms": 634
+}

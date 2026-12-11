@@ -1,0 +1,281 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "A1",
+    "title": "Governed write and read",
+    "family": "coding",
+    "readiness": "runnable",
+    "oracle": "Actual exact file content and completed write/read actions",
+    "prerequisite": "Linux native workspace write",
+    "comparable": true,
+    "max_steps": 12,
+    "max_sends": 16,
+    "max_posts": 16
+  },
+  "arm": "executive",
+  "model": "gpt-4.1-mini",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T17:05:27Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "NIMAGENT_QA_42",
+      "text": "NIMAGENT_QA_42",
+      "manifest_id": "man_0006",
+      "usage": {
+        "reported": true,
+        "input_tokens": 1519,
+        "output_tokens": 55,
+        "total_tokens": 1574
+      },
+      "session_id": "sess_1797008727257_1",
+      "actions": [
+        {
+          "tool": "workspaceWrite",
+          "state": "asCompleted",
+          "arguments": "{\"path\":\"answer.txt\",\"content\":\"NIMAGENT_QA_42\",\"allowOverwrite\":true}",
+          "effect_confirmed": true,
+          "effect_receipt_id": "art_0001"
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\":\"answer.txt\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0006",
+        "sessionId": "sess_1797008727257_1",
+        "runId": "run_0001",
+        "step": 3,
+        "model": "gpt-4.1-mini",
+        "stablePrefixBytes": 992,
+        "stablePrefixSha256": "427a927a9f313dcd2be5266fb6ccac3dcb597d97862caac3286d90f582426387",
+        "toolSchemaSha256": "1e4a38cd6d6b972cc90daaa9b8fd8310a655f09c515721fc5f4623215ad1d930",
+        "preparations": {},
+        "cognition": {
+          "primary": "direct",
+          "review": true,
+          "reason": "observation",
+          "selector": "compositional_rules",
+          "extraInferences": 0,
+          "computeAdmission": "no_structured_need",
+          "posture": {
+            "current": "respond",
+            "previous": "respond",
+            "initial": false,
+            "changed": false,
+            "transitions": 0,
+            "reason": "retained"
+          }
+        },
+        "facetSearch": null,
+        "roleId": "coder",
+        "roleRevision": "1d036eff9f1cc5ba641b52b3329ef138fa3acdf32bd452466b5239578fee8aef",
+        "decisionId": "dec_man_0006",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 751,
+        "indispensableTokens": 751,
+        "toolsSchemaTokens": 259,
+        "estimatedPromptTokens": 751,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "workspaceList",
+          "workspaceSearch",
+          "workspaceRead",
+          "workspaceWrite"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797008729088
+      },
+      "reserved_posts": 3,
+      "reserved_inferences": 3,
+      "cognitive_decisions": [
+        {
+          "seq": 7,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": false,
+            "reason": "simple_or_unclassified",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "respond",
+              "previous": "respond",
+              "initial": true,
+              "changed": false,
+              "transitions": 0,
+              "reason": "initial_method"
+            }
+          }
+        },
+        {
+          "seq": 26,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "respond",
+              "previous": "respond",
+              "initial": false,
+              "changed": false,
+              "transitions": 0,
+              "reason": "retained"
+            }
+          }
+        },
+        {
+          "seq": 42,
+          "manifest_id": "man_0006",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "respond",
+              "previous": "respond",
+              "initial": false,
+              "changed": false,
+              "transitions": 0,
+              "reason": "retained"
+            }
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": [
+        {
+          "policy": "nimagent/posture/1",
+          "previous": "respond",
+          "current": "respond",
+          "initial": true,
+          "changed": false,
+          "transitions": 0,
+          "reason": "initial_method",
+          "step": 1,
+          "baseRoleId": "coder",
+          "baseRoleRevision": "1d036eff9f1cc5ba641b52b3329ef138fa3acdf32bd452466b5239578fee8aef",
+          "observedActions": [],
+          "method": "direct",
+          "contextReady": true
+        }
+      ]
+    }
+  ],
+  "approvals": [
+    {
+      "tool": "workspaceWrite",
+      "allowed": true,
+      "args": {
+        "path": "answer.txt",
+        "content": "NIMAGENT_QA_42",
+        "allowOverwrite": true
+      }
+    }
+  ],
+  "prompts": [
+    "Use workspaceWrite to create answer.txt containing exactly NIMAGENT_QA_42 with no newline. Then call workspaceRead on that file. Report the result."
+  ],
+  "checks": {
+    "completed": true,
+    "artifact": true,
+    "write": true,
+    "read": true
+  },
+  "dimensions": {
+    "business": {
+      "completed": true,
+      "artifact": true,
+      "write": true,
+      "read": true
+    }
+  },
+  "verdict": "PASS",
+  "reason": "All declared checks passed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": true,
+    "executable_procedures": true,
+    "finalization": true,
+    "polymorphism": true,
+    "compute_registered": true,
+    "methods": [
+      "direct",
+      "decomposition",
+      "deduction",
+      "abduction",
+      "induction",
+      "analogy",
+      "exploration",
+      "research",
+      "critique",
+      "synthesis",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "elapsed_ms": 2577
+}

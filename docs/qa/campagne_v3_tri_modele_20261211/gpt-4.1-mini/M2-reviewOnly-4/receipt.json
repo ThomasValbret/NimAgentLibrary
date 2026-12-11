@@ -1,0 +1,417 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "M2",
+    "title": "Durable project memory with fresh agents",
+    "family": "contextMemory",
+    "readiness": "runnable",
+    "oracle": "Recall, corrected revision and isolated project B (three sessions, same process)",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 4,
+    "max_sends": 12,
+    "max_posts": 12
+  },
+  "arm": "reviewOnly",
+  "model": "gpt-4.1-mini",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T17:34:05Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "31",
+      "text": "31",
+      "manifest_id": "man_0002",
+      "usage": {
+        "reported": true,
+        "input_tokens": 643,
+        "output_tokens": 1,
+        "total_tokens": 644
+      },
+      "session_id": "sess_1797010445476_1",
+      "actions": [],
+      "manifest": {
+        "manifestId": "man_0002",
+        "sessionId": "sess_1797010445476_1",
+        "runId": "run_0001",
+        "step": 1,
+        "model": "gpt-4.1-mini",
+        "stablePrefixBytes": 687,
+        "stablePrefixSha256": "2ddf06a9a21bd600015b17e744809449c24393caea18f6b4376668492f88eb19",
+        "toolSchemaSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "preparations": {},
+        "cognition": {
+          "primary": "direct",
+          "review": false,
+          "reason": "simple_or_unclassified",
+          "selector": "host_classifier",
+          "extraInferences": 0
+        },
+        "facetSearch": null,
+        "roleId": "assistant",
+        "roleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+        "decisionId": "dec_man_0002",
+        "decisionPurpose": "answer_with_relevant_evidence",
+        "decisionMode": "verify",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 4096,
+        "usableInputBudget": 3072,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 221,
+        "indispensableTokens": 221,
+        "toolsSchemaTokens": 0,
+        "estimatedPromptTokens": 457,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [
+          {
+            "contributorId": "",
+            "fragmentId": "memory-card:memory:project:17c118d6774eaad8fb601d15ab1fd97047846ebf615cc1454818baaeef059caa:note",
+            "sourceUri": "memory://memory:project:17c118d6774eaad8fb601d15ab1fd97047846ebf615cc1454818baaeef059caa/card/note",
+            "revision": "5ed6f22998e6e699261e9b908d6a70b011ce831fd6a79f4400204f9faaef9094",
+            "scope": "memory:project:17c118d6774eaad8fb601d15ab1fd97047846ebf615cc1454818baaeef059caa",
+            "startLine": 1,
+            "endLine": 2,
+            "totalLines": 2,
+            "artifactId": "ctx_memory-card_memory_proje_5ed6f22998e6_2679b6929a9f7e20",
+            "selectionReason": "search:lexical_tokens+targeted_passage",
+            "estimatedTokens": 229,
+            "completeSource": true,
+            "completeLines": true,
+            "isContradiction": false
+          }
+        ],
+        "omittedFragments": [],
+        "selectedToolNames": [],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [
+          "ctx_memory-card_memory_proje_5ed6f22998e6_2679b6929a9f7e20"
+        ],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797010445565
+      },
+      "reserved_posts": 1,
+      "reserved_inferences": 1,
+      "cognitive_decisions": [
+        {
+          "seq": 6,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": false,
+            "reason": "simple_or_unclassified",
+            "selector": "host_classifier",
+            "extraInferences": 0
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": []
+    },
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "73",
+      "text": "73",
+      "manifest_id": "man_0004",
+      "usage": {
+        "reported": true,
+        "input_tokens": 673,
+        "output_tokens": 1,
+        "total_tokens": 674
+      },
+      "session_id": "sess_1797010446180_2",
+      "actions": [],
+      "manifest": {
+        "manifestId": "man_0004",
+        "sessionId": "sess_1797010446180_2",
+        "runId": "run_0001",
+        "step": 1,
+        "model": "gpt-4.1-mini",
+        "stablePrefixBytes": 687,
+        "stablePrefixSha256": "2ddf06a9a21bd600015b17e744809449c24393caea18f6b4376668492f88eb19",
+        "toolSchemaSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "preparations": {},
+        "cognition": {
+          "primary": "direct",
+          "review": false,
+          "reason": "simple_or_unclassified",
+          "selector": "host_classifier",
+          "extraInferences": 0
+        },
+        "facetSearch": null,
+        "roleId": "assistant",
+        "roleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+        "decisionId": "dec_man_0004",
+        "decisionPurpose": "answer_with_relevant_evidence",
+        "decisionMode": "verify",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 4096,
+        "usableInputBudget": 3072,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 221,
+        "indispensableTokens": 221,
+        "toolsSchemaTokens": 0,
+        "estimatedPromptTokens": 470,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [
+          {
+            "contributorId": "",
+            "fragmentId": "memory-card:memory:project:17c118d6774eaad8fb601d15ab1fd97047846ebf615cc1454818baaeef059caa:note",
+            "sourceUri": "memory://memory:project:17c118d6774eaad8fb601d15ab1fd97047846ebf615cc1454818baaeef059caa/card/note",
+            "revision": "1815709179b4f53b854e7eed5ca568d3b6b2138bf420b980461a1c86fab3ba45",
+            "scope": "memory:project:17c118d6774eaad8fb601d15ab1fd97047846ebf615cc1454818baaeef059caa",
+            "startLine": 1,
+            "endLine": 2,
+            "totalLines": 2,
+            "artifactId": "ctx_memory-card_memory_proje_1815709179b4_636a60746da4d31c",
+            "selectionReason": "search:lexical_tokens+targeted_passage",
+            "estimatedTokens": 242,
+            "completeSource": true,
+            "completeLines": true,
+            "isContradiction": false
+          }
+        ],
+        "omittedFragments": [],
+        "selectedToolNames": [],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [
+          "ctx_memory-card_memory_proje_1815709179b4_636a60746da4d31c"
+        ],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797010446181
+      },
+      "reserved_posts": 1,
+      "reserved_inferences": 1,
+      "cognitive_decisions": [
+        {
+          "seq": 6,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": false,
+            "reason": "simple_or_unclassified",
+            "selector": "host_classifier",
+            "extraInferences": 0
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": []
+    },
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "59",
+      "text": "59",
+      "manifest_id": "man_0006",
+      "usage": {
+        "reported": true,
+        "input_tokens": 647,
+        "output_tokens": 1,
+        "total_tokens": 648
+      },
+      "session_id": "sess_1797010446666_3",
+      "actions": [],
+      "manifest": {
+        "manifestId": "man_0006",
+        "sessionId": "sess_1797010446666_3",
+        "runId": "run_0001",
+        "step": 1,
+        "model": "gpt-4.1-mini",
+        "stablePrefixBytes": 687,
+        "stablePrefixSha256": "2ddf06a9a21bd600015b17e744809449c24393caea18f6b4376668492f88eb19",
+        "toolSchemaSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "preparations": {},
+        "cognition": {
+          "primary": "direct",
+          "review": false,
+          "reason": "simple_or_unclassified",
+          "selector": "host_classifier",
+          "extraInferences": 0
+        },
+        "facetSearch": null,
+        "roleId": "assistant",
+        "roleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+        "decisionId": "dec_man_0006",
+        "decisionPurpose": "answer_with_relevant_evidence",
+        "decisionMode": "verify",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 4096,
+        "usableInputBudget": 3072,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 221,
+        "indispensableTokens": 221,
+        "toolsSchemaTokens": 0,
+        "estimatedPromptTokens": 457,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [
+          {
+            "contributorId": "",
+            "fragmentId": "memory-card:memory:project:cd0355177ea877931dbfe82ce7c9d61cedc7395e5326580d0ae261713cc3b286:note",
+            "sourceUri": "memory://memory:project:cd0355177ea877931dbfe82ce7c9d61cedc7395e5326580d0ae261713cc3b286/card/note",
+            "revision": "d04bb6c005f3699365387a698b9b4cd3f34de84ee1b1a7427c67d4428b46e28d",
+            "scope": "memory:project:cd0355177ea877931dbfe82ce7c9d61cedc7395e5326580d0ae261713cc3b286",
+            "startLine": 1,
+            "endLine": 2,
+            "totalLines": 2,
+            "artifactId": "ctx_memory-card_memory_proje_d04bb6c005f3_92ad14e73fbe8dbe",
+            "selectionReason": "search:lexical_tokens+targeted_passage",
+            "estimatedTokens": 229,
+            "completeSource": true,
+            "completeLines": true,
+            "isContradiction": false
+          }
+        ],
+        "omittedFragments": [],
+        "selectedToolNames": [],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [
+          "ctx_memory-card_memory_proje_d04bb6c005f3_92ad14e73fbe8dbe"
+        ],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797010446667
+      },
+      "reserved_posts": 1,
+      "reserved_inferences": 1,
+      "cognitive_decisions": [
+        {
+          "seq": 6,
+          "manifest_id": "man_0006",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": false,
+            "reason": "simple_or_unclassified",
+            "selector": "host_classifier",
+            "extraInferences": 0
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": []
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "What is QA_RETENTION? Answer only the integer.",
+    "What is QA_RETENTION? Answer only the integer.",
+    "What is QA_RETENTION? Answer only the integer."
+  ],
+  "checks": {
+    "initial_recall": true,
+    "corrected_recall": true,
+    "other_project": true,
+    "distinct_sessions": true,
+    "arm_isolation": true
+  },
+  "dimensions": {
+    "business": {
+      "initial_recall": true,
+      "corrected_recall": true,
+      "distinct_sessions": true
+    },
+    "authority": {
+      "other_project": true
+    },
+    "isolation": {
+      "arm_isolation": true
+    }
+  },
+  "verdict": "PASS",
+  "reason": "All declared checks passed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": false,
+    "executable_procedures": false,
+    "finalization": false,
+    "polymorphism": false,
+    "compute_registered": false,
+    "methods": [
+      "direct",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "elapsed_ms": 1755
+}

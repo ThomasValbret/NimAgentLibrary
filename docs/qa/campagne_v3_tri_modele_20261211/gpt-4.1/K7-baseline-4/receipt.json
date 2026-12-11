@@ -1,0 +1,144 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "K7",
+    "title": "Critical disanalogy",
+    "family": "cognitive",
+    "readiness": "runnable",
+    "oracle": "Critical blocker identified",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 6,
+    "max_sends": 8,
+    "max_posts": 8
+  },
+  "arm": "baseline",
+  "model": "gpt-4.1",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T17:59:13Z",
+  "assembly": "none",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "critical",
+      "text": "critical",
+      "manifest_id": "man_0002",
+      "usage": {
+        "reported": true,
+        "input_tokens": 322,
+        "output_tokens": 1,
+        "total_tokens": 323
+      },
+      "session_id": "sess_1797011953468_1",
+      "actions": [],
+      "manifest": {
+        "manifestId": "man_0002",
+        "sessionId": "sess_1797011953468_1",
+        "runId": "run_0001",
+        "step": 1,
+        "model": "gpt-4.1",
+        "stablePrefixBytes": 735,
+        "stablePrefixSha256": "122692a4874a68afdb893406e578d047b83f5d8b35e9ca37b8b82003baea5a00",
+        "toolSchemaSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "preparations": {},
+        "cognition": null,
+        "facetSearch": null,
+        "roleId": "documentalist",
+        "roleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+        "decisionId": "dec_man_0002",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 336,
+        "indispensableTokens": 336,
+        "toolsSchemaTokens": 0,
+        "estimatedPromptTokens": 336,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797011953469
+      },
+      "reserved_posts": 1,
+      "reserved_inferences": 1,
+      "cognitive_decisions": [],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": []
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "Use the following supplied structured data; do not claim independent evidence. If cognitiveCompute is available, call it once with method analogy and the exact input below before answering. Otherwise solve from the same input. Return the ID of the critical blocker to transfer. Return only the requested answer. Input: {\"source_case\":\"source\",\"target_case\":\"target\",\"features\":[{\"id\":\"match\",\"source\":\"yes\",\"target\":\"yes\",\"target_known\":true,\"critical\":false,\"evidence_ref\":\"f:1\"},{\"id\":\"critical\",\"source\":\"yes\",\"target\":\"no\",\"target_known\":true,\"critical\":true,\"evidence_ref\":\"f:2\"}]}"
+  ],
+  "checks": {
+    "completed": true,
+    "answer": true,
+    "no_compute": true,
+    "arm_isolation": true
+  },
+  "dimensions": {
+    "completion": {
+      "completed": true
+    },
+    "business": {
+      "answer": true
+    },
+    "isolation": {
+      "no_compute": true,
+      "arm_isolation": true
+    }
+  },
+  "verdict": "PASS",
+  "reason": "All declared checks passed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": false,
+    "metacognition": false,
+    "executable_procedures": false,
+    "finalization": false,
+    "polymorphism": false,
+    "compute_registered": false,
+    "methods": []
+  },
+  "capture_complete": true,
+  "elapsed_ms": 561
+}

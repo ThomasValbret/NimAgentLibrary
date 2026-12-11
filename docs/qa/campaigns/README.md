@@ -94,3 +94,18 @@ et la matrice changent. Les limites de qualification du v2, son protocole
 et ses preuves restent accessibles dans l'historique Git (747bbe7).
 
 [Protocole historique v2](protocol.v2.md).
+
+## Historique v3
+
+- **Campagne v3 du 2026-12-11** (banc 071823c, SDK main 3a7d382, 1368 runs :
+  4 répétitions × 3 modèles × 4 bras, ordres ABCD/BCDA/CDAB/DABC) :
+  modèles au coude-à-coude — gpt-4.1 332/456, gpt-4.1-mini 334/456,
+  gpt-6-luna 330/456 (72–73 %) — la v3 nivelle les écarts révélés par la
+  v2. 1464 traces revalidées, 0 échec. Échecs concentrés sur les cas
+  exigeants (R3 48, K10 43, K8 36, X1 32) ; C2 échoue 12/12 (oracle v3 à
+  documenter côté mainteneur). Interruption de session à 1167/1368 :
+  run en vol archivé intact, reprise des 201 manquants uniquement.
+  1,71 M tokens (clef section NimAgentLibrary). Expurgation vérifiée.
+  [campagne_v3_tri_modele_20261211](../campagne_v3_tri_modele_20261211.md)
+  · [evidence](../campagne_v3_tri_modele_20261211/).
+

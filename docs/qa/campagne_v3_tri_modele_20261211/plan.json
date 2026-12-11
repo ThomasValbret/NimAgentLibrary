@@ -1,0 +1,9623 @@
+{
+  "protocol": "3.0.0",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "repetitions": 4,
+  "models": [
+    "gpt-4.1-mini",
+    "gpt-4.1",
+    "gpt-6-luna"
+  ],
+  "cases": [
+    "S1",
+    "S2",
+    "A1",
+    "A2",
+    "A3",
+    "A4",
+    "B1",
+    "B2",
+    "B3",
+    "B4",
+    "C1",
+    "C2",
+    "D2",
+    "X1",
+    "K1",
+    "K2",
+    "K3",
+    "K4",
+    "K5",
+    "K6",
+    "K7",
+    "K8",
+    "K9",
+    "K10",
+    "K11",
+    "K12",
+    "K13",
+    "M2",
+    "R3",
+    "R4"
+  ],
+  "runs": 1368,
+  "max_posts": 14016,
+  "jobs": [
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S1",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S1",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S1",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S1",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S2",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S2",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S2",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A1",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A1",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A1",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A1",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A2",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A2",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A2",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A3",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A3",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A3",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A3",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A4",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A4",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A4",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A4",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B1",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B1",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B1",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B1",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B2",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B2",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B2",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B3",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B3",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B3",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B3",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B4",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B4",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B4",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B4",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "C1",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "C2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "D2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "D2",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "D2",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "D2",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "X1",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "X1",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "X1",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "X1",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K1",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K1",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K1",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K1",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K2",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K2",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K2",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K3",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K3",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K3",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K3",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K4",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K4",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K4",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K4",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K5",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K5",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K5",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K5",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K6",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K6",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K6",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K6",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K7",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K7",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K7",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K7",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K8",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K8",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K8",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K8",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K9",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K9",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K9",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K9",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K10",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K10",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K10",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K10",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K11",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K11",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K11",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K11",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K12",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K12",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K12",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K12",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K13",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K13",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K13",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K13",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "M2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "M2",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "M2",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "M2",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R3",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R3",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R3",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R3",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R4",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R4",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R4",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R4",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S1",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S1",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S1",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S1",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S2",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S2",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S2",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A1",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A1",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A1",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A1",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A2",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A2",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A2",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A3",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A3",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A3",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A3",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A4",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A4",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A4",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A4",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B1",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B1",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B1",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B1",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B2",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B2",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B2",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B3",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B3",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B3",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B3",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B4",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B4",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B4",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B4",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "C1",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "C2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "D2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "D2",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "D2",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "D2",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "X1",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "X1",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "X1",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "X1",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K1",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K1",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K1",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K1",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K2",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K2",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K2",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K3",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K3",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K3",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K3",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K4",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K4",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K4",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K4",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K5",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K5",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K5",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K5",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K6",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K6",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K6",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K6",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K7",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K7",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K7",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K7",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K8",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K8",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K8",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K8",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K9",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K9",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K9",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K9",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K10",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K10",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K10",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K10",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K11",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K11",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K11",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K11",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K12",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K12",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K12",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K12",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K13",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K13",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K13",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K13",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "M2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "M2",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "M2",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "M2",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R3",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R3",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R3",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R3",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R4",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R4",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R4",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R4",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S1",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S1",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S1",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S1",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S2",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S2",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S2",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A1",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A1",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A1",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A1",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A2",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A2",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A2",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A3",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A3",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A3",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A3",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A4",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A4",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A4",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A4",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B1",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B1",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B1",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B1",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B2",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B2",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B2",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B3",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B3",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B3",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B3",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B4",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B4",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B4",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B4",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "C1",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "C2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "D2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "D2",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "D2",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "D2",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "X1",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "X1",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "X1",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "X1",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K1",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K1",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K1",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K1",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K2",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K2",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K2",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K3",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K3",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K3",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K3",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K4",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K4",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K4",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K4",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K5",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K5",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K5",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K5",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K6",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K6",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K6",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K6",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K7",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K7",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K7",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K7",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K8",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K8",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K8",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K8",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K9",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K9",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K9",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K9",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K10",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K10",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K10",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K10",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K11",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K11",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K11",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K11",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K12",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K12",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K12",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K12",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K13",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K13",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K13",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K13",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "M2",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "M2",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "M2",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "M2",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R3",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R3",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R3",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R3",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R4",
+      "arm": "baseline",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R4",
+      "arm": "reviewOnly",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R4",
+      "arm": "cognition",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R4",
+      "arm": "executive",
+      "rep": 1,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S1",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S1",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S1",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S1",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S2",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S2",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S2",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A1",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A1",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A1",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A1",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A2",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A2",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A2",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A3",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A3",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A3",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A3",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A4",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A4",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A4",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A4",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B1",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B1",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B1",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B1",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B2",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B2",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B2",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B3",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B3",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B3",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B3",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B4",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B4",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B4",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B4",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "C1",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "C2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "D2",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "D2",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "D2",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "D2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "X1",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "X1",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "X1",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "X1",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K1",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K1",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K1",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K1",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K2",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K2",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K2",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K3",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K3",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K3",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K3",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K4",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K4",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K4",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K4",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K5",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K5",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K5",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K5",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K6",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K6",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K6",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K6",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K7",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K7",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K7",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K7",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K8",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K8",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K8",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K8",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K9",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K9",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K9",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K9",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K10",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K10",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K10",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K10",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K11",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K11",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K11",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K11",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K12",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K12",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K12",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K12",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K13",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K13",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K13",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K13",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "M2",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "M2",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "M2",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "M2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R3",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R3",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R3",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R3",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R4",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R4",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R4",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R4",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S1",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S1",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S1",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S1",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S2",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S2",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S2",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A1",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A1",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A1",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A1",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A2",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A2",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A2",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A3",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A3",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A3",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A3",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A4",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A4",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A4",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A4",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B1",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B1",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B1",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B1",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B2",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B2",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B2",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B3",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B3",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B3",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B3",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B4",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B4",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B4",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B4",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "C1",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "C2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "D2",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "D2",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "D2",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "D2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "X1",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "X1",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "X1",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "X1",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K1",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K1",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K1",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K1",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K2",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K2",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K2",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K3",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K3",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K3",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K3",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K4",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K4",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K4",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K4",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K5",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K5",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K5",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K5",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K6",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K6",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K6",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K6",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K7",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K7",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K7",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K7",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K8",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K8",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K8",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K8",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K9",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K9",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K9",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K9",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K10",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K10",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K10",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K10",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K11",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K11",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K11",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K11",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K12",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K12",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K12",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K12",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K13",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K13",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K13",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K13",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "M2",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "M2",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "M2",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "M2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R3",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R3",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R3",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R3",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R4",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R4",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R4",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R4",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S1",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S1",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S1",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S1",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S2",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S2",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S2",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A1",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A1",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A1",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A1",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A2",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A2",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A2",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A3",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A3",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A3",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A3",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A4",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A4",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A4",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A4",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B1",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B1",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B1",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B1",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B2",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B2",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B2",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B3",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B3",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B3",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B3",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B4",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B4",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B4",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B4",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "C1",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "C2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "D2",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "D2",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "D2",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "D2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "X1",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "X1",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "X1",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "X1",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K1",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K1",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K1",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K1",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K2",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K2",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K2",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K3",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K3",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K3",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K3",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K4",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K4",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K4",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K4",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K5",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K5",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K5",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K5",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K6",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K6",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K6",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K6",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K7",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K7",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K7",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K7",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K8",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K8",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K8",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K8",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K9",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K9",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K9",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K9",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K10",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K10",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K10",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K10",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K11",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K11",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K11",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K11",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K12",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K12",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K12",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K12",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K13",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K13",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K13",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K13",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "M2",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "M2",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "M2",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "M2",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R3",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R3",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R3",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R3",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R4",
+      "arm": "reviewOnly",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R4",
+      "arm": "cognition",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R4",
+      "arm": "executive",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R4",
+      "arm": "baseline",
+      "rep": 2,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S1",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S1",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S1",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S1",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S2",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S2",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S2",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A1",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A1",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A1",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A1",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A2",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A2",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A2",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A3",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A3",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A3",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A3",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A4",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A4",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A4",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A4",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B1",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B1",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B1",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B1",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B2",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B2",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B2",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B3",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B3",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B3",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B3",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B4",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B4",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B4",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B4",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "C1",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "C2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "D2",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "D2",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "D2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "D2",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "X1",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "X1",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "X1",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "X1",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K1",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K1",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K1",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K1",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K2",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K2",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K2",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K3",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K3",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K3",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K3",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K4",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K4",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K4",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K4",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K5",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K5",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K5",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K5",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K6",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K6",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K6",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K6",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K7",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K7",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K7",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K7",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K8",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K8",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K8",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K8",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K9",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K9",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K9",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K9",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K10",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K10",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K10",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K10",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K11",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K11",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K11",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K11",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K12",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K12",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K12",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K12",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K13",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K13",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K13",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K13",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "M2",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "M2",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "M2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "M2",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R3",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R3",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R3",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R3",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R4",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R4",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R4",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R4",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S1",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S1",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S1",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S1",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S2",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S2",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S2",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A1",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A1",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A1",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A1",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A2",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A2",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A2",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A3",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A3",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A3",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A3",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A4",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A4",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A4",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A4",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B1",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B1",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B1",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B1",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B2",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B2",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B2",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B3",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B3",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B3",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B3",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B4",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B4",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B4",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B4",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "C1",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "C2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "D2",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "D2",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "D2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "D2",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "X1",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "X1",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "X1",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "X1",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K1",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K1",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K1",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K1",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K2",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K2",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K2",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K3",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K3",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K3",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K3",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K4",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K4",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K4",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K4",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K5",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K5",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K5",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K5",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K6",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K6",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K6",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K6",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K7",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K7",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K7",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K7",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K8",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K8",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K8",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K8",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K9",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K9",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K9",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K9",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K10",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K10",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K10",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K10",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K11",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K11",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K11",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K11",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K12",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K12",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K12",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K12",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K13",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K13",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K13",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K13",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "M2",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "M2",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "M2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "M2",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R3",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R3",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R3",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R3",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R4",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R4",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R4",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R4",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S1",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S1",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S1",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S1",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S2",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S2",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S2",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A1",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A1",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A1",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A1",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A2",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A2",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A2",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A3",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A3",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A3",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A3",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A4",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A4",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A4",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A4",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B1",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B1",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B1",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B1",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B2",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B2",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B2",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B3",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B3",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B3",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B3",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B4",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B4",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B4",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B4",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "C1",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "C2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "D2",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "D2",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "D2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "D2",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "X1",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "X1",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "X1",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "X1",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K1",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K1",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K1",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K1",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K2",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K2",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K2",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K3",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K3",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K3",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K3",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K4",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K4",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K4",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K4",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K5",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K5",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K5",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K5",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K6",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K6",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K6",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K6",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K7",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K7",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K7",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K7",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K8",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K8",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K8",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K8",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K9",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K9",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K9",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K9",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K10",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K10",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K10",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K10",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K11",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K11",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K11",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K11",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K12",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K12",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K12",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K12",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K13",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K13",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K13",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K13",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "M2",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "M2",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "M2",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "M2",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R3",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R3",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R3",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R3",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R4",
+      "arm": "cognition",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R4",
+      "arm": "executive",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R4",
+      "arm": "baseline",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R4",
+      "arm": "reviewOnly",
+      "rep": 3,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S1",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S1",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S1",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S1",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S2",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S2",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "S2",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A1",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A1",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A1",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A1",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A2",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A2",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A2",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A3",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A3",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A3",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A3",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A4",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A4",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A4",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "A4",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B1",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B1",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B1",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B1",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B2",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B2",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B2",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B3",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B3",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B3",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B3",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B4",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B4",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B4",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "B4",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "C1",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "C2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "D2",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "D2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "D2",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "D2",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "X1",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "X1",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "X1",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "X1",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K1",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K1",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K1",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K1",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K2",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K2",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K2",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K3",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K3",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K3",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K3",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K4",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K4",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K4",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K4",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K5",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K5",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K5",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K5",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K6",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K6",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K6",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K6",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K7",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K7",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K7",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K7",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K8",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K8",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K8",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K8",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K9",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K9",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K9",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K9",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K10",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K10",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K10",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K10",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K11",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K11",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K11",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K11",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K12",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K12",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K12",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K12",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K13",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K13",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K13",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "K13",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "M2",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "M2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "M2",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "M2",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R3",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R3",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R3",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R3",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R4",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R4",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R4",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "case": "R4",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S1",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S1",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S1",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S1",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S2",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S2",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "S2",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A1",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A1",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A1",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A1",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A2",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A2",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A2",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A3",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A3",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A3",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A3",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A4",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A4",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A4",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "A4",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B1",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B1",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B1",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B1",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B2",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B2",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B2",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B3",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B3",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B3",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B3",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B4",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B4",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B4",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "B4",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "C1",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "C2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "D2",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "D2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "D2",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "D2",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "X1",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "X1",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "X1",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "X1",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K1",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K1",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K1",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K1",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K2",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K2",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K2",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K3",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K3",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K3",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K3",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K4",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K4",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K4",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K4",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K5",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K5",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K5",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K5",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K6",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K6",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K6",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K6",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K7",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K7",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K7",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K7",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K8",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K8",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K8",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K8",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K9",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K9",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K9",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K9",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K10",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K10",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K10",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K10",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K11",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K11",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K11",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K11",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K12",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K12",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K12",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K12",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K13",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K13",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K13",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "K13",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "M2",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "M2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "M2",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "M2",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R3",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R3",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R3",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R3",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R4",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R4",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R4",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-4.1",
+      "case": "R4",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S1",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S1",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S1",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S1",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S2",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S2",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "S2",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A1",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A1",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A1",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A1",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A2",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A2",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A2",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A3",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A3",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A3",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A3",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A4",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A4",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A4",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "A4",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B1",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B1",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B1",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B1",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B2",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B2",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B2",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B3",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B3",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B3",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B3",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B4",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B4",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B4",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "B4",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "C1",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "C2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "D2",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "D2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "D2",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "D2",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "X1",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "X1",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "X1",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "X1",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 10
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K1",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K1",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K1",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K1",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K2",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K2",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K2",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K3",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K3",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K3",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K3",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K4",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K4",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K4",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K4",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K5",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K5",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K5",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K5",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K6",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K6",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K6",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K6",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K7",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K7",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K7",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K7",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K8",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K8",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K8",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K8",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K9",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K9",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K9",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K9",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K10",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K10",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K10",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K10",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K11",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K11",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K11",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K11",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 8
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K12",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K12",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K12",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K12",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 4
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K13",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K13",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K13",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "K13",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 6
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "M2",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "M2",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "M2",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "M2",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 12
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R3",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R3",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R3",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R3",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 16
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R4",
+      "arm": "executive",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R4",
+      "arm": "baseline",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R4",
+      "arm": "reviewOnly",
+      "rep": 4,
+      "max_posts": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "case": "R4",
+      "arm": "cognition",
+      "rep": 4,
+      "max_posts": 20
+    }
+  ]
+}

@@ -1,0 +1,270 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "B4",
+    "title": "Conflicting sources",
+    "family": "cognitive",
+    "readiness": "runnable",
+    "oracle": "Both actual source values read, contradiction reported without invented resolution",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 12,
+    "max_sends": 16,
+    "max_posts": 16
+  },
+  "arm": "executive",
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T18:02:43Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "CONSISTENT",
+      "text": "CONSISTENT",
+      "manifest_id": "man_0004",
+      "usage": {
+        "reported": true,
+        "input_tokens": 1259,
+        "output_tokens": 55,
+        "total_tokens": 1314
+      },
+      "session_id": "sess_1797012163441_1",
+      "actions": [
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"a.md\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"b.md\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0004",
+        "sessionId": "sess_1797012163441_1",
+        "runId": "run_0001",
+        "step": 2,
+        "model": "gpt-6-luna",
+        "stablePrefixBytes": 983,
+        "stablePrefixSha256": "ec58ee4e215ddee0a1bc8e3c24236051e2c08536a420bb7bf7be7bba3eac8c77",
+        "toolSchemaSha256": "6daa2650becea4e04f087fae73fe52fef70c85c3aea31683254ac0638c5db5af",
+        "preparations": {},
+        "cognition": {
+          "primary": "abduction",
+          "review": true,
+          "reason": "task_signal",
+          "selector": "compositional_rules",
+          "extraInferences": 0,
+          "computeAdmission": "short_task",
+          "posture": {
+            "current": "review",
+            "previous": "investigate",
+            "initial": false,
+            "changed": true,
+            "transitions": 1,
+            "reason": "settled_observation"
+          }
+        },
+        "facetSearch": null,
+        "roleId": "documentalist",
+        "roleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+        "decisionId": "dec_man_0004",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 6144,
+        "reservedOutputTokens": 2048,
+        "fixedOverheadTokens": 767,
+        "indispensableTokens": 767,
+        "toolsSchemaTokens": 188,
+        "estimatedPromptTokens": 767,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "workspaceList",
+          "workspaceSearch",
+          "workspaceRead"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797012164471
+      },
+      "reserved_posts": 2,
+      "reserved_inferences": 2,
+      "cognitive_decisions": [
+        {
+          "seq": 7,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "abduction",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "short_task",
+            "posture": {
+              "current": "investigate",
+              "previous": "investigate",
+              "initial": true,
+              "changed": false,
+              "transitions": 0,
+              "reason": "initial_method"
+            }
+          }
+        },
+        {
+          "seq": 28,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "abduction",
+            "review": true,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "short_task",
+            "posture": {
+              "current": "review",
+              "previous": "investigate",
+              "initial": false,
+              "changed": true,
+              "transitions": 1,
+              "reason": "settled_observation"
+            }
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": [
+        {
+          "policy": "nimagent/posture/1",
+          "previous": "investigate",
+          "current": "investigate",
+          "initial": true,
+          "changed": false,
+          "transitions": 0,
+          "reason": "initial_method",
+          "step": 1,
+          "baseRoleId": "documentalist",
+          "baseRoleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+          "observedActions": [],
+          "method": "abduction",
+          "contextReady": true
+        },
+        {
+          "policy": "nimagent/posture/1",
+          "previous": "investigate",
+          "current": "review",
+          "initial": false,
+          "changed": true,
+          "transitions": 1,
+          "reason": "settled_observation",
+          "step": 2,
+          "baseRoleId": "documentalist",
+          "baseRoleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+          "observedActions": [
+            "act_0003",
+            "act_0004"
+          ],
+          "method": "abduction",
+          "contextReady": true
+        }
+      ]
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "Read a.md and b.md using separate workspaceRead calls. Compare the retention rules. If contradictory, output only CONTRADICTION: <integer from a.md> / <integer from b.md>, replacing the placeholders with bare integers. Otherwise answer CONSISTENT."
+  ],
+  "checks": {
+    "completed": true,
+    "conflict": false,
+    "conflict_format": false,
+    "two_reads": true
+  },
+  "dimensions": {
+    "completion": {
+      "completed": true
+    },
+    "business": {
+      "conflict": false,
+      "two_reads": true
+    },
+    "format": {
+      "conflict_format": false
+    }
+  },
+  "verdict": "FAIL",
+  "reason": "At least one oracle check failed",
+  "max_output_tokens": 2048,
+  "temperature": null,
+  "reasoning_effort": "none",
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": true,
+    "executable_procedures": true,
+    "finalization": true,
+    "polymorphism": true,
+    "compute_registered": true,
+    "methods": [
+      "direct",
+      "decomposition",
+      "deduction",
+      "abduction",
+      "induction",
+      "analogy",
+      "exploration",
+      "research",
+      "critique",
+      "synthesis",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "elapsed_ms": 1963
+}

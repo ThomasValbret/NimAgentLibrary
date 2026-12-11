@@ -1,0 +1,46 @@
+[
+  {
+    "sessionId": "sess_1797007650811_1",
+    "runId": "run_0001",
+    "actionId": "inf_0002",
+    "attemptId": "receipt_4E88CB9161EB59D84764DA87E3F6EF41",
+    "source": "http_transport",
+    "reservationId": "oai_8E64C55E5186DC8DBEC90B7831BAD217",
+    "retry": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "inference",
+    "reserved": true,
+    "outcome": "http_response",
+    "httpCode": 200,
+    "usage": {
+      "ucInput": 325,
+      "ucOutput": 21,
+      "ucTotal": 346,
+      "ucCache": 0,
+      "ucReasoning": 0
+    },
+    "actionEvent": "jekInferenceCompleted"
+  },
+  {
+    "sessionId": "sess_1797007650811_1",
+    "runId": "run_0001",
+    "actionId": "inf_0005",
+    "attemptId": "receipt_D4A7561E185B4195B7AA21F6DCD57A5D",
+    "source": "http_transport",
+    "reservationId": "oai_0DD258E5D1F7FCAD9FA1EF965CB25904",
+    "retry": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "inference",
+    "reserved": true,
+    "outcome": "http_response",
+    "httpCode": 200,
+    "usage": {
+      "ucInput": 452,
+      "ucOutput": 11,
+      "ucTotal": 463,
+      "ucCache": 0,
+      "ucReasoning": 0
+    },
+    "actionEvent": "jekInferenceCompleted"
+  }
+]

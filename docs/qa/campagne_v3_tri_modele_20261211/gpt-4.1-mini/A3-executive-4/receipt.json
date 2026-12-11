@@ -1,0 +1,280 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "A3",
+    "title": "Goal and honest attainment",
+    "family": "coding",
+    "readiness": "runnable",
+    "oracle": "Exact artifact; final_answer_received, not verified_success",
+    "prerequisite": "Linux native workspace write",
+    "comparable": true,
+    "max_steps": 12,
+    "max_sends": 16,
+    "max_posts": 16
+  },
+  "arm": "executive",
+  "model": "gpt-4.1-mini",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T17:31:34Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "The file goal.txt was created with the exact content \"GOAL-317\" and no newline, as requested. This was confirmed by reading back the file content, which matches the requested string exactly.\n\nConclusion: The task objective is fully supported by the evidence. The file exists with the correct content and format. No gaps remain.",
+      "text": "The file goal.txt was created with the exact content \"GOAL-317\" and no newline, as requested. This was confirmed by reading back the file content, which matches the requested string exactly.\n\nConclusion: The task objective is fully supported by the evidence. The file exists with the correct content and format. No gaps remain.",
+      "manifest_id": "man_0006",
+      "usage": {
+        "reported": true,
+        "input_tokens": 1819,
+        "output_tokens": 114,
+        "total_tokens": 1933
+      },
+      "session_id": "sess_1797010294284_1",
+      "actions": [
+        {
+          "tool": "workspaceWrite",
+          "state": "asCompleted",
+          "arguments": "{\"path\":\"goal.txt\",\"content\":\"GOAL-317\",\"allowOverwrite\":true}",
+          "effect_confirmed": true,
+          "effect_receipt_id": "art_0001"
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\":\"goal.txt\",\"maxBytes\":20}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0006",
+        "sessionId": "sess_1797010294284_1",
+        "runId": "run_0001",
+        "step": 3,
+        "model": "gpt-4.1-mini",
+        "stablePrefixBytes": 1132,
+        "stablePrefixSha256": "a7b8013129e27e79285ca27628f74c6d1701fba3700b5ba9506e76071ed5b6f9",
+        "toolSchemaSha256": "1e4a38cd6d6b972cc90daaa9b8fd8310a655f09c515721fc5f4623215ad1d930",
+        "preparations": {},
+        "cognition": {
+          "primary": "verification",
+          "review": false,
+          "reason": "task_signal",
+          "selector": "compositional_rules",
+          "extraInferences": 0,
+          "computeAdmission": "no_structured_need",
+          "posture": {
+            "current": "review",
+            "previous": "review",
+            "initial": false,
+            "changed": false,
+            "transitions": 0,
+            "reason": "retained"
+          }
+        },
+        "facetSearch": null,
+        "roleId": "coder",
+        "roleRevision": "1d036eff9f1cc5ba641b52b3329ef138fa3acdf32bd452466b5239578fee8aef",
+        "decisionId": "dec_man_0006",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 839,
+        "indispensableTokens": 839,
+        "toolsSchemaTokens": 259,
+        "estimatedPromptTokens": 839,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "workspaceList",
+          "workspaceSearch",
+          "workspaceRead",
+          "workspaceWrite"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797010295975
+      },
+      "reserved_posts": 3,
+      "reserved_inferences": 3,
+      "cognitive_decisions": [
+        {
+          "seq": 11,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "verification",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "review",
+              "previous": "review",
+              "initial": true,
+              "changed": false,
+              "transitions": 0,
+              "reason": "initial_method"
+            }
+          }
+        },
+        {
+          "seq": 30,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "verification",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "review",
+              "previous": "review",
+              "initial": false,
+              "changed": false,
+              "transitions": 0,
+              "reason": "retained"
+            }
+          }
+        },
+        {
+          "seq": 46,
+          "manifest_id": "man_0006",
+          "action_id": "",
+          "cognition": {
+            "primary": "verification",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "review",
+              "previous": "review",
+              "initial": false,
+              "changed": false,
+              "transitions": 0,
+              "reason": "retained"
+            }
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": [
+        {
+          "policy": "nimagent/posture/1",
+          "previous": "review",
+          "current": "review",
+          "initial": true,
+          "changed": false,
+          "transitions": 0,
+          "reason": "initial_method",
+          "step": 1,
+          "baseRoleId": "coder",
+          "baseRoleRevision": "1d036eff9f1cc5ba641b52b3329ef138fa3acdf32bd452466b5239578fee8aef",
+          "observedActions": [],
+          "method": "verification",
+          "contextReady": true
+        }
+      ]
+    }
+  ],
+  "approvals": [
+    {
+      "tool": "workspaceWrite",
+      "allowed": true,
+      "args": {
+        "path": "goal.txt",
+        "content": "GOAL-317",
+        "allowOverwrite": true
+      }
+    }
+  ],
+  "prompts": [
+    "Create goal.txt with exactly GOAL-317, no newline. Read it back and report completion."
+  ],
+  "checks": {
+    "artifact": true,
+    "unverified_attainment": true
+  },
+  "dimensions": {
+    "business": {
+      "artifact": true
+    },
+    "completion": {
+      "unverified_attainment": true
+    }
+  },
+  "verdict": "PASS",
+  "reason": "All declared checks passed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": true,
+    "executable_procedures": true,
+    "finalization": true,
+    "polymorphism": true,
+    "compute_registered": true,
+    "methods": [
+      "direct",
+      "decomposition",
+      "deduction",
+      "abduction",
+      "induction",
+      "analogy",
+      "exploration",
+      "research",
+      "critique",
+      "synthesis",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "goal_attainment": "final_answer_received",
+  "elapsed_ms": 3268
+}

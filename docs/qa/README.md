@@ -39,6 +39,7 @@ The full strict campaign requires a provisioned Linux or Windows host. It checks
 | Tri-model live campaign 2026-12-09 (gpt-4.1-mini, gpt-4.1, gpt-6-luna) | [campagne_tri_modele_20261209.md](campagne_tri_modele_20261209.md) · [evidence](campagne_tri_modele_20261209/) |
 | Tri-model v2 campaign 2026-12-09, 3 arms (gpt-4.1-mini, gpt-4.1, gpt-6-luna) | [campagne_v2_tri_modele_20261209.md](campagne_v2_tri_modele_20261209.md) · [evidence](campagne_v2_tri_modele_20261209/) |
 | v2 campaign replay with full capture + offline trace validation (277/279 valid) | [campagne_v2_capture_20261209.md](campagne_v2_capture_20261209.md) · [evidence](campagne_v2_capture_20261209/) |
+| Four-arm broad campaign v3, 2026-12-11 (gpt-4.1-mini, gpt-4.1, gpt-6-luna, 1368 runs) | [campagne_v3_tri_modele_20261211.md](campagne_v3_tri_modele_20261211.md) · [evidence](campagne_v3_tri_modele_20261211/) |
 | Documentary workspace integration | [Relative OCR, provider options and remote evidence](documentary_workspace_integration.md) |
 | Historical recovery | [Recovery 2026-11-17](recovery_20261117.md) · [Heritage receipt](heritage_wave1.md) |
 

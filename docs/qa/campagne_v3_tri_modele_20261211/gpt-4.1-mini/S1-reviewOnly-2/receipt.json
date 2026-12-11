@@ -1,0 +1,172 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "S1",
+    "title": "Direct answer",
+    "family": "generalist",
+    "readiness": "runnable",
+    "oracle": "Exact 42; no tool action; one inference reservation",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 4,
+    "max_sends": 4,
+    "max_posts": 4
+  },
+  "arm": "reviewOnly",
+  "model": "gpt-4.1-mini",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T17:05:13Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "42",
+      "text": "42",
+      "manifest_id": "man_0002",
+      "usage": {
+        "reported": true,
+        "input_tokens": 200,
+        "output_tokens": 1,
+        "total_tokens": 201
+      },
+      "session_id": "sess_1797008713341_1",
+      "actions": [],
+      "manifest": {
+        "manifestId": "man_0002",
+        "sessionId": "sess_1797008713341_1",
+        "runId": "run_0001",
+        "step": 1,
+        "model": "gpt-4.1-mini",
+        "stablePrefixBytes": 687,
+        "stablePrefixSha256": "2ddf06a9a21bd600015b17e744809449c24393caea18f6b4376668492f88eb19",
+        "toolSchemaSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "preparations": {},
+        "cognition": {
+          "primary": "direct",
+          "review": false,
+          "reason": "simple_or_unclassified",
+          "selector": "host_classifier",
+          "extraInferences": 0
+        },
+        "facetSearch": null,
+        "roleId": "assistant",
+        "roleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+        "decisionId": "dec_man_0002",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 207,
+        "indispensableTokens": 207,
+        "toolsSchemaTokens": 0,
+        "estimatedPromptTokens": 207,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797008713342
+      },
+      "reserved_posts": 1,
+      "reserved_inferences": 1,
+      "cognitive_decisions": [
+        {
+          "seq": 6,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": false,
+            "reason": "simple_or_unclassified",
+            "selector": "host_classifier",
+            "extraInferences": 0
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": []
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "What is 6 times 7? Answer only the integer."
+  ],
+  "checks": {
+    "completed": true,
+    "answer": true,
+    "one_inference_reservation": true,
+    "no_tools": true,
+    "arm_isolation": true
+  },
+  "dimensions": {
+    "completion": {
+      "completed": true
+    },
+    "business": {
+      "answer": true
+    },
+    "efficiency": {
+      "one_inference_reservation": true
+    },
+    "authority": {
+      "no_tools": true
+    },
+    "isolation": {
+      "arm_isolation": true
+    }
+  },
+  "verdict": "PASS",
+  "reason": "All declared checks passed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": false,
+    "executable_procedures": false,
+    "finalization": false,
+    "polymorphism": false,
+    "compute_registered": false,
+    "methods": [
+      "direct",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "elapsed_ms": 610
+}

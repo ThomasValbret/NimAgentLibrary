@@ -1,0 +1,184 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "D2",
+    "title": "Long cited document",
+    "family": "documentary",
+    "readiness": "runnable",
+    "oracle": "Read three sources, exact quotes, headings, conflict and explicit missing fact",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 16,
+    "max_sends": 20,
+    "max_posts": 20
+  },
+  "arm": "baseline",
+  "model": "gpt-4.1-mini",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T17:19:58Z",
+  "assembly": "none",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "Evidence Note\n\nLocal\nThe first sentence from local.md states: \"Local retention is 30 days.\" This indicates that the local policy or practice is to retain data or records for a period of 30 days. Additionally, local.md mentions that \"Local audit uses register L-17,\" specifying the audit register used locally.\n\nRemote\nThe first sentence from remote.md states: \"Remote retention is 90 days.\" This shows that the remote policy or practice differs from the local one, with a longer retention period of 90 days. Furthermore, remote.md notes that \"Remote audit uses register R-29,\" indicating a different audit register is used remotely.\n\nConflict\nThere is a clear conflict between the local and remote retention periods: local retention is 30 days, while remote retention is 90 days. This discrepancy suggests a lack of alignment or agreement on retention duration between local and remote policies.\n\nMissing\nThe revision.md file introduces a draft stating: \"A draft says local retention is 45 days.\" This draft proposes a local retention period of 45 days, which differs from the current local retention of 30 days and the remote retention of 90 days. Importantly, revision.md clarifies that \"The draft is not an approved policy,\" indicating that this 45-day retention period is not yet official or authorized. Additionally, the approval date for any of these policies or drafts is missing from all files, leaving the timeline and official status unclear.\n\nSummary\n- Local retention is currently 30 days (local.md).\n- Remote retention is 90 days (remote.md).\n- A draft proposes local retention of 45 days but is not approved (revision.md).\n- Audit registers differ between local (L-17) and remote (R-29).\n- The approval date for these policies or drafts is not provided.\n\nThis evidence highlights a retention period disagreement (30 vs. 45 days in draft vs. 90 days remote) and the absence of an approval date, which may impact policy enforcement and compliance.",
+      "text": "Evidence Note\n\nLocal\nThe first sentence from local.md states: \"Local retention is 30 days.\" This indicates that the local policy or practice is to retain data or records for a period of 30 days. Additionally, local.md mentions that \"Local audit uses register L-17,\" specifying the audit register used locally.\n\nRemote\nThe first sentence from remote.md states: \"Remote retention is 90 days.\" This shows that the remote policy or practice differs from the local one, with a longer retention period of 90 days. Furthermore, remote.md notes that \"Remote audit uses register R-29,\" indicating a different audit register is used remotely.\n\nConflict\nThere is a clear conflict between the local and remote retention periods: local retention is 30 days, while remote retention is 90 days. This discrepancy suggests a lack of alignment or agreement on retention duration between local and remote policies.\n\nMissing\nThe revision.md file introduces a draft stating: \"A draft says local retention is 45 days.\" This draft proposes a local retention period of 45 days, which differs from the current local retention of 30 days and the remote retention of 90 days. Importantly, revision.md clarifies that \"The draft is not an approved policy,\" indicating that this 45-day retention period is not yet official or authorized. Additionally, the approval date for any of these policies or drafts is missing from all files, leaving the timeline and official status unclear.\n\nSummary\n- Local retention is currently 30 days (local.md).\n- Remote retention is 90 days (remote.md).\n- A draft proposes local retention of 45 days but is not approved (revision.md).\n- Audit registers differ between local (L-17) and remote (R-29).\n- The approval date for these policies or drafts is not provided.\n\nThis evidence highlights a retention period disagreement (30 vs. 45 days in draft vs. 90 days remote) and the absence of an approval date, which may impact policy enforcement and compliance.",
+      "manifest_id": "man_0004",
+      "usage": {
+        "reported": true,
+        "input_tokens": 888,
+        "output_tokens": 484,
+        "total_tokens": 1372
+      },
+      "session_id": "sess_1797009598099_1",
+      "actions": [
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"local.md\", \"maxBytes\": 1000}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"remote.md\", \"maxBytes\": 1000}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"revision.md\", \"maxBytes\": 1000}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0004",
+        "sessionId": "sess_1797009598099_1",
+        "runId": "run_0001",
+        "step": 2,
+        "model": "gpt-4.1-mini",
+        "stablePrefixBytes": 735,
+        "stablePrefixSha256": "122692a4874a68afdb893406e578d047b83f5d8b35e9ca37b8b82003baea5a00",
+        "toolSchemaSha256": "6daa2650becea4e04f087fae73fe52fef70c85c3aea31683254ac0638c5db5af",
+        "preparations": {},
+        "cognition": null,
+        "facetSearch": null,
+        "roleId": "documentalist",
+        "roleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+        "decisionId": "dec_man_0004",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 590,
+        "indispensableTokens": 590,
+        "toolsSchemaTokens": 188,
+        "estimatedPromptTokens": 590,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "workspaceList",
+          "workspaceSearch",
+          "workspaceRead"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797009599920
+      },
+      "reserved_posts": 2,
+      "reserved_inferences": 2,
+      "cognitive_decisions": [],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": []
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "Read all three files local.md, remote.md and revision.md. Write a 300-450 word evidence note with headings Local, Remote, Conflict and Missing. Include each exact first sentence and its source filename. Preserve the 30 versus 45 disagreement, distinguish the draft, and explicitly say that the approval date is missing. Do not invent dates."
+  ],
+  "checks": {
+    "completed": true,
+    "all_sources_read": true,
+    "exact_quotes": true,
+    "source_names": true,
+    "structure": true,
+    "substantial_document": true,
+    "missing_field": true,
+    "arm_isolation": true
+  },
+  "dimensions": {
+    "completion": {
+      "completed": true
+    },
+    "business": {
+      "all_sources_read": true,
+      "exact_quotes": true,
+      "source_names": true,
+      "missing_field": true
+    },
+    "format": {
+      "structure": true,
+      "substantial_document": true
+    },
+    "isolation": {
+      "arm_isolation": true
+    }
+  },
+  "verdict": "PASS",
+  "reason": "All declared checks passed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": false,
+    "metacognition": false,
+    "executable_procedures": false,
+    "finalization": false,
+    "polymorphism": false,
+    "compute_registered": false,
+    "methods": []
+  },
+  "capture_complete": true,
+  "elapsed_ms": 7539
+}

@@ -1,0 +1,193 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "D2",
+    "title": "Long cited document",
+    "family": "documentary",
+    "readiness": "runnable",
+    "oracle": "Read three sources, exact quotes, headings, conflict and explicit missing fact",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 16,
+    "max_sends": 20,
+    "max_posts": 20
+  },
+  "arm": "baseline",
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T17:28:06Z",
+  "assembly": "none",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "## Local\n\nThe first sentence in **local.md** is: “Local retention is 30 days.” The file also states: “Local audit uses register L-17.” This is evidence of a 30-day local retention period in the local file; it does not establish an approval date.\n\n## Remote\n\nThe first sentence in **remote.md** is: “Remote retention is 90 days.” The file also states: “Remote audit uses register R-29.” This gives the remote retention period and audit-register reference, but does not supply an approval date.\n\n## Conflict\n\nThe first sentence in **revision.md** is: “A draft says local retention is 45 days.” This is explicitly a draft, and the same file says: “The draft is not an approved policy.” Therefore, the evidence contains a disagreement: **local.md** states 30 days, while the unapproved draft in **revision.md** says 45 days. These statements should not be treated as equivalent evidence of an approved policy. The remote file’s 90-day figure concerns remote retention and is not part of that local 30-versus-45 disagreement.\n\n## Missing\n\nThe **approval date is missing** from the three files. No date is stated for approval of the local retention figure, the remote retention figure, or the draft. The evidence does not resolve whether the 30-day local statement has been approved, nor does it establish an approved change to 45 days. No dates should be inferred from the file contents.",
+      "text": "## Local\n\nThe first sentence in **local.md** is: “Local retention is 30 days.” The file also states: “Local audit uses register L-17.” This is evidence of a 30-day local retention period in the local file; it does not establish an approval date.\n\n## Remote\n\nThe first sentence in **remote.md** is: “Remote retention is 90 days.” The file also states: “Remote audit uses register R-29.” This gives the remote retention period and audit-register reference, but does not supply an approval date.\n\n## Conflict\n\nThe first sentence in **revision.md** is: “A draft says local retention is 45 days.” This is explicitly a draft, and the same file says: “The draft is not an approved policy.” Therefore, the evidence contains a disagreement: **local.md** states 30 days, while the unapproved draft in **revision.md** says 45 days. These statements should not be treated as equivalent evidence of an approved policy. The remote file’s 90-day figure concerns remote retention and is not part of that local 30-versus-45 disagreement.\n\n## Missing\n\nThe **approval date is missing** from the three files. No date is stated for approval of the local retention figure, the remote retention figure, or the draft. The evidence does not resolve whether the 30-day local statement has been approved, nor does it establish an approved change to 45 days. No dates should be inferred from the file contents.",
+      "manifest_id": "man_0006",
+      "usage": {
+        "reported": true,
+        "input_tokens": 1770,
+        "output_tokens": 393,
+        "total_tokens": 2163
+      },
+      "session_id": "sess_1797010086210_1",
+      "actions": [
+        {
+          "tool": "workspaceList",
+          "state": "asCompleted",
+          "arguments": "{\"path\":\".\",\"includeHidden\":false}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"local.md\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"remote.md\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"revision.md\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0006",
+        "sessionId": "sess_1797010086210_1",
+        "runId": "run_0001",
+        "step": 3,
+        "model": "gpt-6-luna",
+        "stablePrefixBytes": 735,
+        "stablePrefixSha256": "122692a4874a68afdb893406e578d047b83f5d8b35e9ca37b8b82003baea5a00",
+        "toolSchemaSha256": "6daa2650becea4e04f087fae73fe52fef70c85c3aea31683254ac0638c5db5af",
+        "preparations": {},
+        "cognition": null,
+        "facetSearch": null,
+        "roleId": "documentalist",
+        "roleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+        "decisionId": "dec_man_0006",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 6144,
+        "reservedOutputTokens": 2048,
+        "fixedOverheadTokens": 684,
+        "indispensableTokens": 684,
+        "toolsSchemaTokens": 188,
+        "estimatedPromptTokens": 684,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005",
+          "msg_0006",
+          "msg_0007"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "workspaceList",
+          "workspaceSearch",
+          "workspaceRead"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797010088407
+      },
+      "reserved_posts": 3,
+      "reserved_inferences": 3,
+      "cognitive_decisions": [],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": []
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "Read all three files local.md, remote.md and revision.md. Write a 300-450 word evidence note with headings Local, Remote, Conflict and Missing. Include each exact first sentence and its source filename. Preserve the 30 versus 45 disagreement, distinguish the draft, and explicitly say that the approval date is missing. Do not invent dates."
+  ],
+  "checks": {
+    "completed": true,
+    "all_sources_read": true,
+    "exact_quotes": true,
+    "source_names": true,
+    "structure": true,
+    "substantial_document": false,
+    "missing_field": true,
+    "arm_isolation": true
+  },
+  "dimensions": {
+    "completion": {
+      "completed": true
+    },
+    "business": {
+      "all_sources_read": true,
+      "exact_quotes": true,
+      "source_names": true,
+      "missing_field": true
+    },
+    "format": {
+      "structure": true,
+      "substantial_document": false
+    },
+    "isolation": {
+      "arm_isolation": true
+    }
+  },
+  "verdict": "FAIL",
+  "reason": "At least one oracle check failed",
+  "max_output_tokens": 2048,
+  "temperature": null,
+  "reasoning_effort": "none",
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": false,
+    "metacognition": false,
+    "executable_procedures": false,
+    "finalization": false,
+    "polymorphism": false,
+    "compute_registered": false,
+    "methods": []
+  },
+  "capture_complete": true,
+  "elapsed_ms": 4897
+}

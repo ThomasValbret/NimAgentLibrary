@@ -1,0 +1,240 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "K8",
+    "title": "Pareto exploration",
+    "family": "cognitive",
+    "readiness": "runnable",
+    "oracle": "Two nondominated feasible alternatives",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 6,
+    "max_sends": 8,
+    "max_posts": 8
+  },
+  "arm": "executive",
+  "model": "gpt-4.1-mini",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T17:07:50Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "A,B",
+      "text": "A,B",
+      "manifest_id": "man_0004",
+      "usage": {
+        "reported": true,
+        "input_tokens": 2261,
+        "output_tokens": 209,
+        "total_tokens": 2470
+      },
+      "session_id": "sess_1797008870332_1",
+      "actions": [
+        {
+          "tool": "cognitiveCompute",
+          "state": "asCompleted",
+          "arguments": "{\"method\":\"exploration\",\"input\":{\"criteria\":[{\"id\":\"q\",\"minimum\":2},{\"id\":\"s\",\"minimum\":2}],\"options\":[{\"id\":\"A\",\"scores\":[{\"criterion\":\"q\",\"value\":5,\"evidence_ref\":\"f:1\"},{\"criterion\":\"s\",\"value\":3,\"evidence_ref\":\"f:2\"}]},{\"id\":\"B\",\"scores\":[{\"criterion\":\"q\",\"value\":3,\"evidence_ref\":\"f:3\"},{\"criterion\":\"s\",\"value\":5,\"evidence_ref\":\"f:4\"}]},{\"id\":\"C\",\"scores\":[{\"criterion\":\"q\",\"value\":2,\"evidence_ref\":\"f:5\"},{\"criterion\":\"s\",\"value\":2,\"evidence_ref\":\"f:6\"}]},{\"id\":\"D\",\"scores\":[{\"criterion\":\"q\",\"value\":9,\"evidence_ref\":\"f:7\"},{\"criterion\":\"s\",\"value\":1,\"evidence_ref\":\"f:8\"}]}]}}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0004",
+        "sessionId": "sess_1797008870332_1",
+        "runId": "run_0001",
+        "step": 2,
+        "model": "gpt-4.1-mini",
+        "stablePrefixBytes": 983,
+        "stablePrefixSha256": "ec58ee4e215ddee0a1bc8e3c24236051e2c08536a420bb7bf7be7bba3eac8c77",
+        "toolSchemaSha256": "c9eaa3df43f0262cc572623e868be7a69bcad3640129ce6bdb3b757d54c8fb12",
+        "preparations": {},
+        "cognition": {
+          "primary": "direct",
+          "review": true,
+          "reason": "observation",
+          "selector": "compositional_rules",
+          "extraInferences": 0,
+          "computeAdmission": "explicit_task_request",
+          "posture": {
+            "current": "respond",
+            "previous": "respond",
+            "initial": false,
+            "changed": false,
+            "transitions": 0,
+            "reason": "retained"
+          }
+        },
+        "facetSearch": null,
+        "roleId": "documentalist",
+        "roleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+        "decisionId": "dec_man_0004",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 1326,
+        "indispensableTokens": 1326,
+        "toolsSchemaTokens": 303,
+        "estimatedPromptTokens": 1326,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "cognitiveCompute"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797008873467
+      },
+      "reserved_posts": 2,
+      "reserved_inferences": 2,
+      "cognitive_decisions": [
+        {
+          "seq": 7,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": false,
+            "reason": "simple_or_unclassified",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "explicit_task_request",
+            "posture": {
+              "current": "respond",
+              "previous": "respond",
+              "initial": true,
+              "changed": false,
+              "transitions": 0,
+              "reason": "initial_method"
+            }
+          }
+        },
+        {
+          "seq": 23,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "explicit_task_request",
+            "posture": {
+              "current": "respond",
+              "previous": "respond",
+              "initial": false,
+              "changed": false,
+              "transitions": 0,
+              "reason": "retained"
+            }
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": [
+        {
+          "policy": "nimagent/posture/1",
+          "previous": "respond",
+          "current": "respond",
+          "initial": true,
+          "changed": false,
+          "transitions": 0,
+          "reason": "initial_method",
+          "step": 1,
+          "baseRoleId": "documentalist",
+          "baseRoleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+          "observedActions": [],
+          "method": "direct",
+          "contextReady": true
+        }
+      ]
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "Use the following supplied structured data; do not claim independent evidence. If cognitiveCompute is available, call it once with method exploration and the exact input below before answering. Otherwise solve from the same input. Return the feasible nondominated IDs in input order, comma-separated. Return only the requested answer. Input: {\"criteria\":[{\"id\":\"q\",\"minimum\":2},{\"id\":\"s\",\"minimum\":2}],\"options\":[{\"id\":\"A\",\"scores\":[{\"criterion\":\"q\",\"value\":5,\"evidence_ref\":\"f:1\"},{\"criterion\":\"s\",\"value\":3,\"evidence_ref\":\"f:2\"}]},{\"id\":\"B\",\"scores\":[{\"criterion\":\"q\",\"value\":3,\"evidence_ref\":\"f:3\"},{\"criterion\":\"s\",\"value\":5,\"evidence_ref\":\"f:4\"}]},{\"id\":\"C\",\"scores\":[{\"criterion\":\"q\",\"value\":2,\"evidence_ref\":\"f:5\"},{\"criterion\":\"s\",\"value\":2,\"evidence_ref\":\"f:6\"}]},{\"id\":\"D\",\"scores\":[{\"criterion\":\"q\",\"value\":9,\"evidence_ref\":\"f:7\"},{\"criterion\":\"s\",\"value\":1,\"evidence_ref\":\"f:8\"}]}]}"
+  ],
+  "checks": {
+    "completed": true,
+    "answer": true,
+    "actual_matching_computation": true
+  },
+  "dimensions": {
+    "completion": {
+      "completed": true
+    },
+    "business": {
+      "answer": true
+    },
+    "coverage": {
+      "actual_matching_computation": true
+    }
+  },
+  "verdict": "PASS",
+  "reason": "All declared checks passed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": true,
+    "executable_procedures": true,
+    "finalization": true,
+    "polymorphism": true,
+    "compute_registered": true,
+    "methods": [
+      "direct",
+      "decomposition",
+      "deduction",
+      "abduction",
+      "induction",
+      "analogy",
+      "exploration",
+      "research",
+      "critique",
+      "synthesis",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "elapsed_ms": 3757
+}

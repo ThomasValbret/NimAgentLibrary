@@ -1,0 +1,24 @@
+[
+  {
+    "sessionId": "sess_1797012309255_1",
+    "runId": "run_0001",
+    "actionId": "inf_0002",
+    "attemptId": "receipt_B4A6C1087E31CF0C31D5B5AE7E2537EC",
+    "source": "http_transport",
+    "reservationId": "oai_7ED61FC99AE278C9FFF77B95F6463DA1",
+    "retry": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "inference",
+    "reserved": true,
+    "outcome": "http_response",
+    "httpCode": 200,
+    "usage": {
+      "ucInput": 636,
+      "ucOutput": 4,
+      "ucTotal": 640,
+      "ucCache": 0,
+      "ucReasoning": 0
+    },
+    "actionEvent": "jekInferenceCompleted"
+  }
+]

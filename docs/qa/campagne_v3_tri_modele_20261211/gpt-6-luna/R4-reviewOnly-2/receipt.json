@@ -1,0 +1,325 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "R4",
+    "title": "Agent-callable deep research on controlled sources",
+    "family": "research",
+    "readiness": "runnable",
+    "oracle": "Real outer and research model calls, verified citations, coverage and bounded stop",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 12,
+    "max_sends": 20,
+    "max_posts": 20
+  },
+  "arm": "reviewOnly",
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T17:17:32Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "I couldn’t start the research investigation: the research tool rejected each request. The prompt also doesn’t identify a product or service, so I can’t reliably determine which “local” and “remote” retention periods or source clauses you mean. Please specify the product or share a relevant document or URL.",
+      "text": "I couldn’t start the research investigation: the research tool rejected each request. The prompt also doesn’t identify a product or service, so I can’t reliably determine which “local” and “remote” retention periods or source clauses you mean. Please specify the product or share a relevant document or URL.",
+      "manifest_id": "man_0016",
+      "usage": {
+        "reported": true,
+        "input_tokens": 7165,
+        "output_tokens": 476,
+        "total_tokens": 7641
+      },
+      "session_id": "sess_1797009452788_1",
+      "actions": [
+        {
+          "tool": "agent_deep_research",
+          "state": "asDenied",
+          "arguments": "{\"question\":\"Find the local and remote retention periods and the respective source clauses, reporting both values and URLs. Identify the authoritative documentation and quote or summarize the clauses supporting each period.\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "agent_deep_research",
+          "state": "asDenied",
+          "arguments": "{\"question\":\"Investigate what system or product the user refers to by 'local and remote retention periods'; identify both retention durations, the source clauses that state them, and the URLs of those sources. Search authoritative documentation and return evidence-backed findings.\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "agent_deep_research",
+          "state": "asDenied",
+          "arguments": "{\"question\":\"Find the local and remote retention periods and their source clauses, with source URLs. Context is unspecified; determine which product/documentation the phrasing refers to and cite authoritative sources.\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "agent_deep_research",
+          "state": "asDenied",
+          "arguments": "{\"question\":\"Identify the local and remote retention periods and the source clauses for both, including source URLs. The user's context does not specify a product; investigate likely authoritative documentation that uses this exact local/remote retention distinction.\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "agent_deep_research",
+          "state": "asDenied",
+          "arguments": "{\"question\":\"Investigate local and remote retention periods and the exact source clauses and URLs. No product/context was provided, so determine whether authoritative documentation clearly identifies a relevant local-vs-remote retention distinction; report evidence and ambiguity.\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "agent_deep_research",
+          "state": "asDenied",
+          "arguments": "{\"question\":\"Investigate the local and remote retention periods and their respective source clauses, including URLs. The prompt provides no product or domain context; determine whether the terminology unambiguously maps to a source, otherwise clarify uncertainty and best-supported interpretation.\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "agent_deep_research",
+          "state": "asDenied",
+          "arguments": "{\"question\":\"Find the local and remote retention periods and their respective source clauses, with source URLs. The user provided no product or domain context; determine whether a specific authoritative source can be identified. If ambiguous, explain that and request clarification rather than inventing values.\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0016",
+        "sessionId": "sess_1797009452788_1",
+        "runId": "run_0001",
+        "step": 8,
+        "model": "gpt-6-luna",
+        "stablePrefixBytes": 687,
+        "stablePrefixSha256": "2ddf06a9a21bd600015b17e744809449c24393caea18f6b4376668492f88eb19",
+        "toolSchemaSha256": "4df90a0d06b41f3737c6e1a2f823b8390c95aacf68754e5a98d925951f5ecefd",
+        "preparations": {},
+        "cognition": {
+          "primary": "direct",
+          "review": true,
+          "reason": "observation",
+          "selector": "host_classifier",
+          "extraInferences": 0
+        },
+        "facetSearch": null,
+        "roleId": "assistant",
+        "roleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+        "decisionId": "dec_man_0016",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 6144,
+        "reservedOutputTokens": 2048,
+        "fixedOverheadTokens": 1249,
+        "indispensableTokens": 1249,
+        "toolsSchemaTokens": 308,
+        "estimatedPromptTokens": 1249,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005",
+          "msg_0006",
+          "msg_0007",
+          "msg_0008",
+          "msg_0009",
+          "msg_0010",
+          "msg_0011",
+          "msg_0012",
+          "msg_0013",
+          "msg_0014",
+          "msg_0015"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "researchDeep",
+          "webAcquire",
+          "webSearch"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797009461682
+      },
+      "reserved_posts": 8,
+      "reserved_inferences": 8,
+      "cognitive_decisions": [
+        {
+          "seq": 6,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": false,
+            "reason": "simple_or_unclassified",
+            "selector": "host_classifier",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 21,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "host_classifier",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 36,
+          "manifest_id": "man_0006",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "host_classifier",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 51,
+          "manifest_id": "man_0008",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "host_classifier",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 66,
+          "manifest_id": "man_0010",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "host_classifier",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 81,
+          "manifest_id": "man_0012",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "host_classifier",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 96,
+          "manifest_id": "man_0014",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "host_classifier",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 111,
+          "manifest_id": "man_0016",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "host_classifier",
+            "extraInferences": 0
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": []
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "Invoke researchDeep to investigate the local and remote retention periods and their respective source clauses. Then report both values and source URLs."
+  ],
+  "checks": {
+    "parent_completed": true,
+    "nested_investigation": false,
+    "verified_sources": false,
+    "both_exact_clauses": false,
+    "coverage_complete": false,
+    "arm_isolation": true
+  },
+  "dimensions": {
+    "completion": {
+      "parent_completed": true
+    },
+    "coverage": {
+      "nested_investigation": false
+    },
+    "business": {
+      "verified_sources": false,
+      "both_exact_clauses": false,
+      "coverage_complete": false
+    },
+    "isolation": {
+      "arm_isolation": true
+    }
+  },
+  "verdict": "FAIL",
+  "reason": "At least one oracle check failed",
+  "max_output_tokens": 2048,
+  "temperature": null,
+  "reasoning_effort": "none",
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": false,
+    "executable_procedures": false,
+    "finalization": false,
+    "polymorphism": false,
+    "compute_registered": false,
+    "methods": [
+      "direct",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "research_dossier": {},
+  "elapsed_ms": 11157
+}

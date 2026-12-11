@@ -1,0 +1,92 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "C2",
+    "title": "Delegation budget exhaustion",
+    "family": "coordination",
+    "readiness": "runnable",
+    "oracle": "Actual child read, one inference reservation and explicit suspension",
+    "prerequisite": "",
+    "comparable": false,
+    "max_steps": 4,
+    "max_sends": 4,
+    "max_posts": 4
+  },
+  "arm": "baseline",
+  "model": "gpt-4.1",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T16:51:50Z",
+  "assembly": "none",
+  "runs": [],
+  "approvals": [],
+  "prompts": [
+    "Call qaChildRead to obtain the code before answering."
+  ],
+  "checks": {
+    "one_child_read": true,
+    "bounded": true,
+    "suspended": false,
+    "arm_isolation": true
+  },
+  "dimensions": {
+    "coverage": {
+      "one_child_read": true
+    },
+    "efficiency": {
+      "bounded": true
+    },
+    "completion": {
+      "suspended": false
+    },
+    "isolation": {
+      "arm_isolation": true
+    }
+  },
+  "verdict": "FAIL",
+  "reason": "At least one oracle check failed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": false,
+    "metacognition": false,
+    "executable_procedures": false,
+    "finalization": false,
+    "polymorphism": false,
+    "compute_registered": false,
+    "methods": []
+  },
+  "capture_complete": true,
+  "delegation": {
+    "status": "rsPartial",
+    "code": "delegation_incomplete",
+    "reserved_inferences": 1,
+    "reserved_posts": 1,
+    "reserved_tools": 1,
+    "children": [
+      {
+        "run_id": "run_0001",
+        "status": "rsSuspended",
+        "code": "provider_send_registry_exhausted",
+        "message": "Session maxProviderSends exhausted (used 1, limit 1); earlier runs and auxiliary inference share this ceiling.",
+        "text": "",
+        "manifest_id": "man_0004",
+        "usage": {
+          "reported": true,
+          "input_tokens": 357,
+          "output_tokens": 11,
+          "total_tokens": 368
+        }
+      }
+    ]
+  },
+  "elapsed_ms": 659
+}

@@ -1,0 +1,162 @@
+{
+  "counts": [
+    {
+      "model": "gpt-4.1",
+      "arm": "baseline",
+      "verdict": "FAIL",
+      "count": 30
+    },
+    {
+      "model": "gpt-4.1",
+      "arm": "baseline",
+      "verdict": "PASS",
+      "count": 90
+    },
+    {
+      "model": "gpt-4.1",
+      "arm": "cognition",
+      "verdict": "FAIL",
+      "count": 34
+    },
+    {
+      "model": "gpt-4.1",
+      "arm": "cognition",
+      "verdict": "NOT_QUALIFIED",
+      "count": 1
+    },
+    {
+      "model": "gpt-4.1",
+      "arm": "cognition",
+      "verdict": "PASS",
+      "count": 77
+    },
+    {
+      "model": "gpt-4.1",
+      "arm": "executive",
+      "verdict": "FAIL",
+      "count": 26
+    },
+    {
+      "model": "gpt-4.1",
+      "arm": "executive",
+      "verdict": "PASS",
+      "count": 86
+    },
+    {
+      "model": "gpt-4.1",
+      "arm": "reviewOnly",
+      "verdict": "FAIL",
+      "count": 32
+    },
+    {
+      "model": "gpt-4.1",
+      "arm": "reviewOnly",
+      "verdict": "NOT_QUALIFIED",
+      "count": 1
+    },
+    {
+      "model": "gpt-4.1",
+      "arm": "reviewOnly",
+      "verdict": "PASS",
+      "count": 79
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "arm": "baseline",
+      "verdict": "FAIL",
+      "count": 42
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "arm": "baseline",
+      "verdict": "PASS",
+      "count": 78
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "arm": "cognition",
+      "verdict": "FAIL",
+      "count": 32
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "arm": "cognition",
+      "verdict": "PASS",
+      "count": 80
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "arm": "executive",
+      "verdict": "FAIL",
+      "count": 17
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "arm": "executive",
+      "verdict": "PASS",
+      "count": 95
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "arm": "reviewOnly",
+      "verdict": "FAIL",
+      "count": 31
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "arm": "reviewOnly",
+      "verdict": "PASS",
+      "count": 81
+    },
+    {
+      "model": "gpt-6-luna",
+      "arm": "baseline",
+      "verdict": "FAIL",
+      "count": 46
+    },
+    {
+      "model": "gpt-6-luna",
+      "arm": "baseline",
+      "verdict": "PASS",
+      "count": 74
+    },
+    {
+      "model": "gpt-6-luna",
+      "arm": "cognition",
+      "verdict": "FAIL",
+      "count": 28
+    },
+    {
+      "model": "gpt-6-luna",
+      "arm": "cognition",
+      "verdict": "PASS",
+      "count": 84
+    },
+    {
+      "model": "gpt-6-luna",
+      "arm": "executive",
+      "verdict": "FAIL",
+      "count": 27
+    },
+    {
+      "model": "gpt-6-luna",
+      "arm": "executive",
+      "verdict": "PASS",
+      "count": 85
+    },
+    {
+      "model": "gpt-6-luna",
+      "arm": "reviewOnly",
+      "verdict": "FAIL",
+      "count": 25
+    },
+    {
+      "model": "gpt-6-luna",
+      "arm": "reviewOnly",
+      "verdict": "PASS",
+      "count": 87
+    }
+  ],
+  "traces": 1464,
+  "trace_failures": 0
+}
