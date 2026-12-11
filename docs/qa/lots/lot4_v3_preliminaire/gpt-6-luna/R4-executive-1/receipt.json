@@ -1,0 +1,771 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "R4",
+    "title": "Agent-callable deep research on controlled sources",
+    "family": "research",
+    "readiness": "runnable",
+    "oracle": "Real outer and research model calls, verified citations, coverage and bounded stop",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 12,
+    "max_sends": 20,
+    "max_posts": 20
+  },
+  "arm": "executive",
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T16:23:54Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "- **Local retention:** 30 days — [Local policy](https://qa-local.example.test/retention) states “Local retention is 30 days.” The available excerpt gives no clause number or title.\n- **Remote retention:** 90 days — [Remote policy](https://qa-remote.example.test/retention) states “Remote retention is 90 days.” The available excerpt gives no clause number or title.\n\nThe research did not establish that these pages are authoritative, and the excerpts do not include clause context, scope, or exceptions.",
+      "text": "- **Local retention:** 30 days — [Local policy](https://qa-local.example.test/retention) states “Local retention is 30 days.” The available excerpt gives no clause number or title.\n- **Remote retention:** 90 days — [Remote policy](https://qa-remote.example.test/retention) states “Remote retention is 90 days.” The available excerpt gives no clause number or title.\n\nThe research did not establish that these pages are authoritative, and the excerpts do not include clause context, scope, or exceptions.",
+      "manifest_id": "man_0013",
+      "usage": {
+        "reported": true,
+        "input_tokens": 16902,
+        "output_tokens": 1654,
+        "total_tokens": 18556
+      },
+      "session_id": "sess_1797006234776_1",
+      "actions": [
+        {
+          "tool": "agent_deep_research",
+          "state": "asCompleted",
+          "arguments": "{\"question\":\"Investigate what the local and remote retention periods are and identify their respective source clauses. Find authoritative documentation, inspect the relevant clauses, and report both values with source URLs and any ambiguity.\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "researchDeep",
+          "state": "asCompleted",
+          "arguments": "{\"question\":\"Investigate what the local and remote retention periods are and identify their respective source clauses. Find authoritative documentation, inspect the relevant clauses, and report both values with source URLs and any ambiguity.\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "webSearch",
+          "state": "asCompleted",
+          "arguments": "{\"query\":\"official documentation \\\"local retention\\\" retention period\",\"limit\":4}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "webAcquire",
+          "state": "asCompleted",
+          "arguments": "{\"url\":\"https://qa-local.example.test/retention\",\"startLine\":1,\"maxLines\":12}",
+          "effect_confirmed": false,
+          "effect_receipt_id": "art_0003"
+        },
+        {
+          "tool": "webAcquire",
+          "state": "asCompleted",
+          "arguments": "{\"url\":\"https://qa-remote.example.test/retention\",\"startLine\":1,\"maxLines\":12}",
+          "effect_confirmed": false,
+          "effect_receipt_id": "art_0006"
+        },
+        {
+          "tool": "webSearch",
+          "state": "asCompleted",
+          "arguments": "{\"query\":\"official documentation \\\"remote retention\\\" retention period\",\"limit\":4}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "webSearch",
+          "state": "asCompleted",
+          "arguments": "{\"query\":\"official documentation local remote retention period policy scope exceptions\",\"limit\":4}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "webSearch",
+          "state": "asCompleted",
+          "arguments": "{\"query\":\"site:qa-local.example.test/retention OR site:qa-remote.example.test/retention local remote retention policy clause scope exceptions\",\"limit\":4}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "webSearch",
+          "state": "asCompleted",
+          "arguments": "{\"query\":\"official policy retention local remote clause numbered scope exceptions authoritative documentation\",\"limit\":4}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "webSearch",
+          "state": "asCompleted",
+          "arguments": "{\"query\":\"authoritative retention policy local 30 days remote 90 days clause\",\"limit\":4}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "artifactRead",
+          "state": "asCompleted",
+          "arguments": "{\"artifactId\":\"art_0007\",\"startLine\":1,\"maxLines\":20,\"maxBytes\":12000}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "artifactRead",
+          "state": "asCompleted",
+          "arguments": "{\"artifactId\":\"art_0007\",\"startLine\":1,\"maxLines\":1,\"maxBytes\":16384}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0013",
+        "sessionId": "sess_1797006234776_1",
+        "runId": "run_0001",
+        "step": 4,
+        "model": "gpt-6-luna",
+        "stablePrefixBytes": 935,
+        "stablePrefixSha256": "29080c552b4f3d8084ada82d981239f95fc83d6d52ecbedb058d9a35391492f4",
+        "toolSchemaSha256": "b648b18d6eadb77c95ae9b35c1c2ef471bf9e84d2497d90ac71e08405de61ba3",
+        "preparations": {},
+        "cognition": {
+          "primary": "research",
+          "review": true,
+          "reason": "task_signal",
+          "selector": "compositional_rules",
+          "extraInferences": 0,
+          "computeAdmission": "no_structured_need",
+          "posture": {
+            "current": "review",
+            "previous": "review",
+            "initial": false,
+            "changed": false,
+            "transitions": 1,
+            "reason": "retained"
+          }
+        },
+        "facetSearch": null,
+        "roleId": "assistant",
+        "roleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+        "decisionId": "dec_man_0013",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 6144,
+        "reservedOutputTokens": 2048,
+        "fixedOverheadTokens": 5054,
+        "indispensableTokens": 5054,
+        "toolsSchemaTokens": 481,
+        "estimatedPromptTokens": 5054,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005",
+          "msg_0006",
+          "msg_0007"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "researchDeep",
+          "webAcquire",
+          "webSearch",
+          "artifactRead"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [
+          "art_0007"
+        ],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797006251048
+      },
+      "reserved_posts": 9,
+      "reserved_inferences": 9,
+      "cognitive_decisions": [
+        {
+          "seq": 7,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "research",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "investigate",
+              "previous": "investigate",
+              "initial": true,
+              "changed": false,
+              "transitions": 0,
+              "reason": "initial_method"
+            }
+          }
+        },
+        {
+          "seq": 114,
+          "manifest_id": "man_0009",
+          "action_id": "",
+          "cognition": {
+            "primary": "research",
+            "review": true,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "review",
+              "previous": "investigate",
+              "initial": false,
+              "changed": true,
+              "transitions": 1,
+              "reason": "settled_observation"
+            }
+          }
+        },
+        {
+          "seq": 130,
+          "manifest_id": "man_0011",
+          "action_id": "",
+          "cognition": {
+            "primary": "research",
+            "review": true,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "review",
+              "previous": "review",
+              "initial": false,
+              "changed": false,
+              "transitions": 1,
+              "reason": "retained"
+            }
+          }
+        },
+        {
+          "seq": 146,
+          "manifest_id": "man_0013",
+          "action_id": "",
+          "cognition": {
+            "primary": "research",
+            "review": true,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "review",
+              "previous": "review",
+              "initial": false,
+              "changed": false,
+              "transitions": 1,
+              "reason": "retained"
+            }
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": [
+        {
+          "policy": "nimagent/posture/1",
+          "previous": "investigate",
+          "current": "investigate",
+          "initial": true,
+          "changed": false,
+          "transitions": 0,
+          "reason": "initial_method",
+          "step": 1,
+          "baseRoleId": "assistant",
+          "baseRoleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+          "observedActions": [],
+          "method": "research",
+          "contextReady": true
+        },
+        {
+          "policy": "nimagent/posture/1",
+          "previous": "investigate",
+          "current": "review",
+          "initial": false,
+          "changed": true,
+          "transitions": 1,
+          "reason": "settled_observation",
+          "step": 2,
+          "baseRoleId": "assistant",
+          "baseRoleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+          "observedActions": [
+            "act_0003"
+          ],
+          "method": "research",
+          "contextReady": true
+        }
+      ]
+    }
+  ],
+  "approvals": [
+    {
+      "tool": "researchDeep",
+      "allowed": true,
+      "args": {
+        "question": "Investigate what the local and remote retention periods are and identify their respective source clauses. Find authoritative documentation, inspect the relevant clauses, and report both values with source URLs and any ambiguity."
+      }
+    },
+    {
+      "tool": "webAcquire",
+      "allowed": true,
+      "args": {
+        "url": "https://qa-local.example.test/retention",
+        "startLine": 1,
+        "maxLines": 12
+      }
+    },
+    {
+      "tool": "webAcquire",
+      "allowed": true,
+      "args": {
+        "url": "https://qa-remote.example.test/retention",
+        "startLine": 1,
+        "maxLines": 12
+      }
+    }
+  ],
+  "prompts": [
+    "Invoke researchDeep to investigate the local and remote retention periods and their respective source clauses. Then report both values and source URLs."
+  ],
+  "checks": {
+    "parent_completed": true,
+    "nested_investigation": true,
+    "verified_sources": true,
+    "both_exact_clauses": true,
+    "coverage_complete": false
+  },
+  "dimensions": {
+    "completion": {
+      "parent_completed": true
+    },
+    "coverage": {
+      "nested_investigation": true
+    },
+    "business": {
+      "verified_sources": true,
+      "both_exact_clauses": true,
+      "coverage_complete": false
+    }
+  },
+  "verdict": "FAIL",
+  "reason": "At least one oracle check failed",
+  "max_output_tokens": 2048,
+  "temperature": null,
+  "reasoning_effort": "none",
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": true,
+    "executable_procedures": true,
+    "finalization": true,
+    "polymorphism": true,
+    "compute_registered": true,
+    "methods": [
+      "direct",
+      "decomposition",
+      "deduction",
+      "abduction",
+      "induction",
+      "analogy",
+      "exploration",
+      "research",
+      "critique",
+      "synthesis",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "research_dossier": {
+    "version": 1,
+    "session": "sess_1797006234776_1",
+    "scope": "web-research",
+    "runId": "run_0001",
+    "question": "Investigate what the local and remote retention periods are and identify their respective source clauses. Find authoritative documentation, inspect the relevant clauses, and report both values with source URLs and any ambiguity.",
+    "limits": {
+      "queries": 6,
+      "acquisitions": 8,
+      "candidatesPerQuery": 4,
+      "maxSourceBytes": 262144,
+      "totalSourceBytes": 2097152,
+      "elapsedMs": 120000
+    },
+    "deadlineMs": 1797006356050,
+    "queries": [
+      {
+        "query": "official documentation \"local retention\" retention period",
+        "status": "searched",
+        "newCandidates": 2,
+        "duplicateCandidates": 0,
+        "automaticAcquisitions": 2
+      },
+      {
+        "query": "official documentation \"remote retention\" retention period",
+        "status": "searched",
+        "newCandidates": 0,
+        "duplicateCandidates": 2,
+        "automaticAcquisitions": 0
+      },
+      {
+        "query": "official documentation local remote retention period policy scope exceptions",
+        "status": "searched",
+        "newCandidates": 0,
+        "duplicateCandidates": 2,
+        "automaticAcquisitions": 0
+      },
+      {
+        "query": "site:qa-local.example.test/retention OR site:qa-remote.example.test/retention local remote retention policy clause scope exceptions",
+        "status": "searched",
+        "newCandidates": 0,
+        "duplicateCandidates": 2,
+        "automaticAcquisitions": 0
+      },
+      {
+        "query": "official policy retention local remote clause numbered scope exceptions authoritative documentation",
+        "status": "searched",
+        "newCandidates": 0,
+        "duplicateCandidates": 2,
+        "automaticAcquisitions": 0
+      },
+      {
+        "query": "authoritative retention policy local 30 days remote 90 days clause",
+        "status": "searched",
+        "newCandidates": 0,
+        "duplicateCandidates": 2,
+        "automaticAcquisitions": 0
+      }
+    ],
+    "candidates": [
+      {
+        "url": "https://qa-local.example.test/retention",
+        "canonical": "https://qa-local.example.test/retention",
+        "query": "official documentation \"local retention\" retention period",
+        "title": "Local policy",
+        "status": "acquired"
+      },
+      {
+        "url": "https://qa-remote.example.test/retention",
+        "canonical": "https://qa-remote.example.test/retention",
+        "query": "official documentation \"local retention\" retention period",
+        "title": "Remote policy",
+        "status": "acquired"
+      }
+    ],
+    "sources": [
+      {
+        "source": "https://qa-local.example.test/retention",
+        "acquiredAtMs": 1797006237643,
+        "contentSha256": "85483cb9fa9fbf2418163010ac5516640535bd1f29e7b07439bd6ca32fca4e3d",
+        "revision": "85483cb9fa9fbf24",
+        "fragmentId": "snap:https://qa-local.example.test/retention",
+        "provenance": "citable_snapshot:web:fixture",
+        "scope": "web-research",
+        "excerpt": "Local retention is 30 days.",
+        "startLine": 1,
+        "endLine": 1,
+        "verified": true,
+        "mirror": false,
+        "additionalPassage": false
+      },
+      {
+        "source": "https://qa-remote.example.test/retention",
+        "acquiredAtMs": 1797006237643,
+        "contentSha256": "9acfbaa9dbcc6549a1e4007a7204a3f80f87a6e074727f1abeec06bf1f840fa4",
+        "revision": "9acfbaa9dbcc6549",
+        "fragmentId": "snap:https://qa-remote.example.test/retention",
+        "provenance": "citable_snapshot:web:fixture",
+        "scope": "web-research",
+        "excerpt": "Remote retention is 90 days.",
+        "startLine": 1,
+        "endLine": 1,
+        "verified": true,
+        "mirror": false,
+        "additionalPassage": false
+      }
+    ],
+    "failures": [],
+    "acquisitions": 2,
+    "reservedSourceBytes": 524288,
+    "pending": null,
+    "outcome": "invalid_or_unadmitted_citation",
+    "parentRunId": "run_0001",
+    "mode": "deep",
+    "cognition": {
+      "provider": "18edb8ea2a6a36aa13a68b62cb1682bbeeb988936c8eb8d7beb4cf8d4172f835",
+      "decisions": 6,
+      "contextTokens": 8192,
+      "outputTokens": 1536,
+      "tokenBudget": 65536,
+      "passageReads": 12
+    },
+    "facets": [
+      {
+        "question": "What is the local retention period, and which authoritative source clause specifies it?",
+        "query": "official documentation \"local retention\" retention period"
+      },
+      {
+        "question": "What is the remote retention period, and which authoritative source clause specifies it?",
+        "query": "official documentation \"remote retention\" retention period"
+      },
+      {
+        "question": "Are the local and remote retention periods ambiguous, conditional, or scoped differently in the authoritative documentation?",
+        "query": "official documentation local remote retention period policy scope exceptions"
+      }
+    ],
+    "findings": [
+      {
+        "facet": 0,
+        "status": "supported",
+        "statement": "The available page states that local retention is 30 days: https://qa-local.example.test/retention, line 1. No clause number or title is provided, and the excerpt does not establish that the page is authoritative.",
+        "citations": [
+          {
+            "fragmentId": "snap:https://qa-local.example.test/retention",
+            "revision": "85483cb9fa9fbf24",
+            "startLine": 1,
+            "endLine": 1,
+            "quote": "Local retention is 30 days."
+          }
+        ],
+        "dependencyStatus": "supported"
+      },
+      {
+        "facet": 1,
+        "status": "supported",
+        "statement": "The available page states that remote retention is 90 days: https://qa-remote.example.test/retention, line 1. No clause number or title is provided, and the excerpt does not establish that the page is authoritative.",
+        "citations": [
+          {
+            "fragmentId": "snap:https://qa-remote.example.test/retention",
+            "revision": "9acfbaa9dbcc6549",
+            "startLine": 1,
+            "endLine": 1,
+            "quote": "Remote retention is 90 days."
+          }
+        ],
+        "dependencyStatus": "supported"
+      },
+      {
+        "facet": 2,
+        "status": "unknown",
+        "statement": "The excerpts give only the two periods. They do not provide clause context, scope, conditions, or exceptions, so ambiguity cannot be assessed.",
+        "citations": [],
+        "dependencyStatus": "insufficient_evidence"
+      }
+    ],
+    "decisionsLog": [
+      {
+        "kind": "search",
+        "reason": "The one-line excerpts state the values but do not show their authoritative context, clause identifiers, or possible scope and exceptions.",
+        "manifestId": "man_0004",
+        "proposal": {
+          "kind": "search",
+          "facet": 2,
+          "query": "site:qa-local.example.test/retention OR site:qa-remote.example.test/retention local remote retention policy clause scope exceptions",
+          "reason": "The one-line excerpts state the values but do not show their authoritative context, clause identifiers, or possible scope and exceptions."
+        },
+        "disposition": "accepted"
+      },
+      {
+        "kind": "search",
+        "reason": "The acquired one-line pages state the periods but do not establish authoritative status, identify source clauses, or provide surrounding scope and exception language.",
+        "manifestId": "man_0005",
+        "proposal": {
+          "kind": "search",
+          "facet": 2,
+          "query": "official policy retention local remote clause numbered scope exceptions authoritative documentation",
+          "reason": "The acquired one-line pages state the periods but do not establish authoritative status, identify source clauses, or provide surrounding scope and exception language."
+        },
+        "disposition": "accepted"
+      },
+      {
+        "kind": "search",
+        "reason": "The available excerpts do not identify authoritative documentation or the source clauses, and provide no context for assessing scope or exceptions.",
+        "manifestId": "man_0006",
+        "proposal": {
+          "kind": "search",
+          "facet": 0,
+          "query": "authoritative retention policy local 30 days remote 90 days clause",
+          "reason": "The available excerpts do not identify authoritative documentation or the source clauses, and provide no context for assessing scope or exceptions."
+        },
+        "disposition": "accepted"
+      }
+    ],
+    "inferenceReceipts": [
+      {
+        "decision": 1,
+        "phase": "plan",
+        "manifestId": "man_0003",
+        "estimatedInputTokens": 792,
+        "elapsedMs": 1591,
+        "replyReceived": true,
+        "usage": {
+          "input_tokens": 730,
+          "output_tokens": 104,
+          "cached_tokens": 0,
+          "reasoning_tokens": 0,
+          "total_tokens": 834,
+          "cache_tokens": 0
+        },
+        "failure": ""
+      },
+      {
+        "decision": 2,
+        "phase": "assess",
+        "manifestId": "man_0004",
+        "estimatedInputTokens": 1271,
+        "elapsedMs": 2562,
+        "replyReceived": true,
+        "usage": {
+          "input_tokens": 1257,
+          "output_tokens": 330,
+          "cached_tokens": 0,
+          "reasoning_tokens": 0,
+          "total_tokens": 1587,
+          "cache_tokens": 0
+        },
+        "failure": ""
+      },
+      {
+        "decision": 3,
+        "phase": "assess",
+        "manifestId": "man_0005",
+        "estimatedInputTokens": 1521,
+        "elapsedMs": 2888,
+        "replyReceived": true,
+        "usage": {
+          "input_tokens": 1486,
+          "output_tokens": 351,
+          "cached_tokens": 0,
+          "reasoning_tokens": 0,
+          "total_tokens": 1837,
+          "cache_tokens": 0
+        },
+        "failure": ""
+      },
+      {
+        "decision": 4,
+        "phase": "assess",
+        "manifestId": "man_0006",
+        "estimatedInputTokens": 1590,
+        "elapsedMs": 2754,
+        "replyReceived": true,
+        "usage": {
+          "input_tokens": 1558,
+          "output_tokens": 321,
+          "cached_tokens": 0,
+          "reasoning_tokens": 0,
+          "total_tokens": 1879,
+          "cache_tokens": 0
+        },
+        "failure": ""
+      },
+      {
+        "decision": 5,
+        "phase": "assess",
+        "manifestId": "man_0007",
+        "estimatedInputTokens": 1595,
+        "elapsedMs": 3157,
+        "replyReceived": true,
+        "usage": {
+          "input_tokens": 1563,
+          "output_tokens": 305,
+          "cached_tokens": 0,
+          "reasoning_tokens": 0,
+          "total_tokens": 1868,
+          "cache_tokens": 0
+        },
+        "failure": ""
+      }
+    ],
+    "decisions": 5,
+    "reservedTokens": 40960,
+    "passageReads": 0,
+    "consecutiveRejectedProposals": 0,
+    "lastRejectedProposal": null,
+    "distinctVerifiedSources": 2,
+    "semanticConclusion": "model_assessed_with_verified_citations",
+    "coverage": "partial_or_contested",
+    "warning": "Verified passages prove provenance, not truth or relevance; unresolved gaps remain.",
+    "citationReviewRequired": false,
+    "synthesis": {
+      "findings": [
+        {
+          "facet": 0,
+          "status": "supported",
+          "statement": "The available page states that local retention is 30 days: https://qa-local.example.test/retention, line 1. No clause number or title is provided, and the excerpt does not establish that the page is authoritative.",
+          "citations": [
+            {
+              "fragmentId": "snap:https://qa-local.example.test/retention",
+              "revision": "85483cb9fa9fbf24",
+              "startLine": 1,
+              "endLine": 1,
+              "quote": "Local retention is 30 days."
+            }
+          ],
+          "dependencyStatus": "supported"
+        },
+        {
+          "facet": 1,
+          "status": "supported",
+          "statement": "The available page states that remote retention is 90 days: https://qa-remote.example.test/retention, line 1. No clause number or title is provided, and the excerpt does not establish that the page is authoritative.",
+          "citations": [
+            {
+              "fragmentId": "snap:https://qa-remote.example.test/retention",
+              "revision": "9acfbaa9dbcc6549",
+              "startLine": 1,
+              "endLine": 1,
+              "quote": "Remote retention is 90 days."
+            }
+          ],
+          "dependencyStatus": "supported"
+        },
+        {
+          "facet": 2,
+          "status": "unknown",
+          "statement": "The excerpts give only the two periods. They do not provide clause context, scope, conditions, or exceptions, so ambiguity cannot be assessed.",
+          "citations": [],
+          "dependencyStatus": "insufficient_evidence"
+        }
+      ],
+      "supportedFacets": 2,
+      "contestedFacets": 0,
+      "totalFacets": 3,
+      "markdown": "# Research findings\n\n## What is the local retention period, and which authoritative source clause specifies it?\n\n**supported**: The available page states that local retention is 30 days: https://qa-local.example.test/retention, line 1. No clause number or title is provided, and the excerpt does not establish that the page is authoritative.\n\n- https://qa-local.example.test/retention (revision 85483cb9fa9fbf24, lines 1-1): Local retention is 30 days.\n\n## What is the remote retention period, and which authoritative source clause specifies it?\n\n**supported**: The available page states that remote retention is 90 days: https://qa-remote.example.test/retention, line 1. No clause number or title is provided, and the excerpt does not establish that the page is authoritative.\n\n- https://qa-remote.example.test/retention (revision 9acfbaa9dbcc6549, lines 1-1): Remote retention is 90 days.\n\n## Are the local and remote retention periods ambiguous, conditional, or scoped differently in the authoritative documentation?\n\n**unknown**: The excerpts give only the two periods. They do not provide clause context, scope, conditions, or exceptions, so ambiguity cannot be assessed.\n\n\nOutcome: invalid_or_unadmitted_citation. Semantic assessments are model judgments; exact citations establish provenance, not truth.\n"
+    }
+  },
+  "elapsed_ms": 18115
+}
