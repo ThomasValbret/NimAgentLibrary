@@ -583,10 +583,10 @@ method generate(p:FlowBaselineProvider,messages:seq[Message],toolsSchema:JsonNod
   # The fixture follows the same observable short/long paths, not a real LLM.
   if p.calls==1 or (p.value!="short" and p.calls==2):
     return assistantMsg("",@[ToolCall(id:"flow-base-" & $p.calls,name:"locate",
-      arguments:$(%*{"object":p.value}))])
+      arguments: $(%*{"object":p.value}))])
   if p.value!="short" and p.calls==3:
     return assistantMsg("",@[ToolCall(id:"flow-base-inspect",name:"inspect",
-      arguments:$(%*{"object":p.value}))])
+      arguments: $(%*{"object":p.value}))])
   return assistantMsg("verified observation")
 
 suite "Qualified procedural compilation through existing TaskRuntime":
