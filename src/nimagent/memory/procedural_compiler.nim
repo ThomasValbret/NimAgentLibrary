@@ -395,3 +395,5 @@ proc runQualifiedCompiledProcedure*(q:QualifiedCompiledProcedure,a:Agent,inputs:
       q.report.completed<2 or q.report.negativeCases<1 or q.report.improved<1:
     raise newException(ValueError,"Missing valid compilation qualification")
   return await runCandidate(q.candidate,a,inputs,readContext)
+
+include ./private/procedural_control_flow

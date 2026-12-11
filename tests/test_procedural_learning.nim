@@ -681,6 +681,66 @@ suite "Qualified procedural compilation through existing TaskRuntime":
         proc(a:Agent):ProcedureContext = context())
       check drifted.status==crStopped and drifted.hasRun
       check driftReads==1 and native[]==6
+      # Separate guarded flow qualification: exact same learned templates;
+      # verified output chooses an early terminal or a bounded repetition.
+      if not derived:
+        var flowReads=0
+        proc flowFixture():Agent =
+          var locate=relationTool("locate",native)
+          var inspect=relationTool("inspect",native)
+          var visits=0
+          locate.action=proc(args:JsonNode):Future[string] {.async.} =
+            inc visits
+            inc flowReads
+            let value=args["object"].getStr()
+            let next=if value=="short": "finish"
+              elif value=="forever": "repeat"
+              elif value=="unknown": "unknown"
+              elif visits==1: "repeat" else: "inspect"
+            return $(%*{"found":value,"next":next})
+          inspect.action=proc(args:JsonNode):Future[string] {.async.} =
+            inc flowReads
+            return $(%*{"found":args["object"].getStr()})
+          newAgent("flow-fixture",offline=true,tools=[locate,inspect])
+        var flowContract=contract
+        flowContract.id="flow-oracle-v1"
+        flowContract.final=proc(a:Agent,v:TaskStateView):StepCheckOutcome =
+          if v.verifiedSteps.len==0 or v.stepAttempts.len!=v.verifiedSteps.len:
+            return failCheckOutcome("incomplete")
+          let firstArgs=parseJson(v.stepAttempts[0].arguments)
+          let value=firstArgs["object"].getStr()
+          if value=="short":
+            if v.stepAttempts.len!=1: return failCheckOutcome("wrong branch")
+          elif v.stepAttempts.len!=3 or v.stepAttempts[^1].toolName!="inspect":
+            return failCheckOutcome("wrong loop path")
+          passOutcome(proofRef=a.session.sessionId & "-flow-final")
+        let linear=m.compileProcedureCandidate(host,context(),id,rev,flowContract)
+        let flow=compileGuardedFlow(linear,FlowSpec(id:"flow-v1",maxActions:4,
+          edges: @[
+            FlowEdge(id:"early",source:1,target:0,field:"next",kind:"JString",equals: %"finish"),
+            FlowEdge(id:"repeat",source:1,target:1,field:"next",kind:"JString",equals: %"repeat"),
+            FlowEdge(id:"inspect",source:1,target:2,field:"next",kind:"JString",equals: %"inspect"),
+            FlowEdge(id:"done",source:2,target:0)]))
+        proc flowCase(value:string,status:CompiledRunStatus,actions:int,why=""):FlowCase =
+          FlowCase(caseData:CompilationCase(id:"flow-" & value,
+            context:context(ready=status!=crRefused),inputs:inputs(value),
+            expectApplicable:status!=crRefused,baseline:CompilationBaseline(
+              trial:ProcedureTrial(passed:true,verified:true,actions:actions,
+                tokens: -1,proofRef:"flow-baseline-" & value),inferenceAttempts:3)),
+            expected:status,expectedActions:actions,expectedStop:why)
+        let flowCases= @[flowCase("short",crCompleted,1),
+          flowCase("long",crCompleted,3),flowCase("denied",crRefused,0),
+          flowCase("forever",crStopped,4,"flow_action_limit"),
+          flowCase("unknown",crStopped,1,"flow_guard_unmatched")]
+        let qualified=waitFor qualifyCompiledFlow(flow,flowCases,
+          proc(item:CompilationCase):Agent = flowFixture())
+        let summary=qualified.flowQualificationReport()
+        check summary.completed==2 and summary.refused==1 and summary.stopped==2
+        check summary.coveredTransitions.len==4 and flowReads==9
+        let actual=waitFor qualified.runQualifiedCompiledFlow(flowFixture(),inputs("fresh"),
+          proc(a:Agent):ProcedureContext = context())
+        check actual.run.status==crCompleted and actual.transitions== @["repeat","inspect","done"]
+        check actual.run.task.state.budget.inferenceAttempts==0 and flowReads==12
       m.revokeProcedureEpisode(firstRef,"qualification source revoked")
       let revoked=waitFor q.runQualifiedCompiledProcedure(fresh(),inputs("another"),
         proc(a:Agent):ProcedureContext = context())
