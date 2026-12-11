@@ -618,6 +618,10 @@ suite "Qualified procedural compilation through existing TaskRuntime":
           tokens:(if withProcedure:10 else:20),proofRef:c.id & "-" & $withProcedure)
       let promoted=m.qualifyProcedure(host,id,saved.currentRevision,cases,evaluate)
       let rev=promoted.currentRevision
+      let registryDir=createTempDir("nimagent-qualifications-","")
+      defer: removeDir(registryDir)
+      let registry=openCompilationRegistry(registryDir,projectMemoryScope("compiled"))
+      var revokeOnStep=""
       let contract=CompilationContract(id:"fixture-oracles-v1",useObservedOutputs:true,
         step:proc(a:Agent,index:int,v:TaskStateView,attempt:StepAttemptRecord):StepCheckOutcome =
           let output=parseJson(attempt.rawOutput)
@@ -626,6 +630,8 @@ suite "Qualified procedural compilation through existing TaskRuntime":
           if found.len==0 or (index==2 and found!=args{"object"}.getStr()) or
               (derived and index==1 and not found.startsWith("id:")):
             return failCheckOutcome("unexpected output")
+          if revokeOnStep.len>0 and index==1:
+            check registry.revokeCompilationQualification(revokeOnStep,"controlled live revocation")
           passOutcome(proofRef=a.session.sessionId & "-step-" & $index),
         final:proc(a:Agent,v:TaskStateView):StepCheckOutcome =
           if v.verifiedSteps.len!=2 or v.stepAttempts.len!=2:
@@ -696,6 +702,38 @@ suite "Qualified procedural compilation through existing TaskRuntime":
         proc(a:Agent):ProcedureContext = context())
       check drifted.status==crStopped and drifted.hasRun
       check driftReads==1 and native[]==6
+      if not derived:
+        let refId=registry.publishCompilationQualification(q)
+        check q.qualificationReference()==refId
+        let reopenedRegistry=openCompilationRegistry(registryDir,projectMemoryScope("compiled"))
+        let reopenedMemory=openProceduralMemory(dir,projectMemoryScope("compiled"))
+        let rebuilt=reopenedMemory.compileProcedureCandidate(host,context(),id,rev,contract)
+        let restored=reopenedRegistry.restoreCompilationQualification(rebuilt,refId)
+        check restored.compilationReport()==report
+        var persistedReads:ref int
+        new(persistedReads)
+        proc persistentAgent():Agent =
+          newAgent("persistent-compiled",offline=true,
+            tools=[relationTool("locate",persistedReads),relationTool("inspect",persistedReads)])
+        let restoredRun=waitFor restored.runQualifiedCompiledProcedure(persistentAgent(),
+          inputs("restored"),proc(a:Agent):ProcedureContext = context())
+        check restoredRun.status==crCompleted and persistedReads[]==2
+        var changedContract=contract
+        changedContract.id="other-oracle"
+        let changed=reopenedMemory.compileProcedureCandidate(host,context(),id,rev,changedContract)
+        expect ValueError: discard reopenedRegistry.restoreCompilationQualification(changed,refId)
+        let foreign=openCompilationRegistry(registryDir,projectMemoryScope("other-scope"))
+        expect ValueError: discard foreign.restoreCompilationQualification(rebuilt,refId)
+        revokeOnStep=refId
+        let stopped=waitFor restored.runQualifiedCompiledProcedure(persistentAgent(),
+          inputs("live-revocation"),proc(a:Agent):ProcedureContext = context())
+        revokeOnStep=""
+        check stopped.status==crStopped and persistedReads[]==3
+        expect ValueError: discard reopenedRegistry.restoreCompilationQualification(rebuilt,refId)
+        let denied=waitFor q.runQualifiedCompiledProcedure(persistentAgent(),
+          inputs("after-revocation"),proc(a:Agent):ProcedureContext = context())
+        check denied.status==crRefused and not denied.hasRun and persistedReads[]==3
+        expect ValueError: discard registry.publishCompilationQualification(q)
       # Separate guarded flow qualification: exact same learned templates;
       # verified output chooses an early terminal or a bounded repetition.
       if not derived:
@@ -773,6 +811,15 @@ suite "Qualified procedural compilation through existing TaskRuntime":
           proc(a:Agent):ProcedureContext = context())
         check actual.run.status==crCompleted and actual.transitions== @["repeat","inspect","done"]
         check actual.run.task.state.budget.inferenceAttempts==0 and flowReads==18
+        let flowRef=registry.publishCompilationQualification(qualified)
+        let reopenedRegistry=openCompilationRegistry(registryDir,projectMemoryScope("compiled"))
+        let restoredFlow=reopenedRegistry.restoreCompilationQualification(flow,flowRef)
+        check restoredFlow.flowQualificationReport()==summary
+        expect ValueError: discard reopenedRegistry.restoreCompilationQualification(linear,flowRef)
+        check reopenedRegistry.revokeCompilationQualification(flowRef,"flow oracle superseded")
+        let rejected=waitFor restoredFlow.runQualifiedCompiledFlow(flowFixture(),inputs("fresh"),
+          proc(a:Agent):ProcedureContext = context())
+        check rejected.run.status==crRefused and not rejected.run.hasRun and flowReads==18
       m.revokeProcedureEpisode(firstRef,"qualification source revoked")
       let revoked=waitFor q.runQualifiedCompiledProcedure(fresh(),inputs("another"),
         proc(a:Agent):ProcedureContext = context())

@@ -9,6 +9,8 @@ import ../runtime/journal
 import ../utils/[async_compat, digest]
 import ../validation/[strict_json, json_schema]
 import ./procedural as learned
+import ./editable
+import ../context/store_contract
 
 export learned
 
@@ -59,9 +61,25 @@ type
     fingerprint*:string
     positiveCases*,negativeCases*,completed*,improved*:int
     baselineInferences*,compiledInferences*,baselineInferenceSamples*:int
+  CompilationRegistry* = ref object
+    memory:EditableMemory
+    scope:MemoryScope
+  CompilationReceiptBinding = object
+    registry:CompilationRegistry
+    reference:string
+  CompilationGate = proc():bool {.closure.}
+  CompilationCaseWitness = object
+    caseDigest,baselineProofDigest,finalProofDigest:string
+    status:CompiledRunStatus
+    actions,inferences,baselineActions,baselineInferences:int
+    baselinePassed:bool
+    transitions:seq[string]
+    stopCode:string
   QualifiedCompiledProcedure* = ref object
     candidate:CompiledProcedureCandidate
     report:CompilationQualificationReport
+    witnesses:seq[CompilationCaseWitness]
+    binding:CompilationReceiptBinding
 
 proc validLabel(s:string):bool =
   s.len in 1..128 and s.allCharsInSet(Letters+Digits+{'_','-','.',':','/'})
@@ -234,17 +252,35 @@ proc preflight(c:CompiledProcedureCandidate,a:Agent,context:ProcedureContext,
     if not dependent and c.resolve(a,i+1,inputs,TaskStateView())==nil: return false
   true
 
+proc captureWitness(item:CompilationCase,run:CompiledRunResult,
+    transitions:seq[string]= @[],stopCode=""):CompilationCaseWitness =
+  result=CompilationCaseWitness(caseDigest:sha256Hex(item.id),status:run.status,
+    baselineActions: -1,baselineInferences: -1,transitions:transitions,stopCode:stopCode)
+  if run.hasRun:
+    result.actions=run.task.state.budget.toolCallsUsed
+    result.inferences=run.task.state.budget.inferenceAttempts
+  if run.status==crCompleted:
+    result.baselineProofDigest=sha256Hex(item.baseline.trial.proofRef)
+    result.finalProofDigest=sha256Hex(run.proofRef)
+    result.baselineActions=item.baseline.trial.actions
+    result.baselineInferences=item.baseline.inferenceAttempts
+    result.baselinePassed=item.baseline.trial.passed
+
+proc receiptCurrent(b:CompilationReceiptBinding):bool
+
 proc runCandidate(c:CompiledProcedureCandidate,a:Agent,inputs:JsonNode,
-    readContext:ProcedureContextReader):Future[CompiledRunResult] {.async.} =
+    readContext:ProcedureContextReader,gate:CompilationGate=nil):Future[CompiledRunResult] {.async.} =
   if c==nil or readContext==nil:
     raise newException(ValueError,"Compiled execution requires explicit host context")
   a.requireModuleIdle()
   let frozen=if inputs==nil: nil else: inputs.copy()
+  if gate!=nil and not gate():
+    return CompiledRunResult(status:crRefused,reason:"compiled_qualification_unavailable")
   if not c.preflight(a,readContext(a),frozen):
     return CompiledRunResult(status:crRefused,reason:"compiled_admission_refused")
   var finalProof=""
   proc admitted():bool =
-    try: c.current(a,readContext(a))
+    try: (gate==nil or gate()) and c.current(a,readContext(a))
     except CatchableError: false
   proc allVerified(view:TaskStateView):bool =
     for i in 1..c.steps.len:
@@ -323,6 +359,7 @@ proc qualifyCompiledProcedure*(c:CompiledProcedureCandidate,cases:seq[Compilatio
   var ids,proofs,inputsSeen,sessions:seq[string]
   var agents:seq[Agent]
   var report=CompilationQualificationReport(fingerprint:c.fingerprint)
+  var witnesses:seq[CompilationCaseWitness]
   for item in cases:
     if not validLabel(item.id) or item.id in ids or item.id in c.skill.sourceEpisodes or
         item.id in c.skill.contrastEpisodes:
@@ -358,6 +395,7 @@ proc qualifyCompiledProcedure*(c:CompiledProcedureCandidate,cases:seq[Compilatio
     let ctx=item.context
     let read:ProcedureContextReader=proc(a:Agent):ProcedureContext = ctx
     let run=await runCandidate(c,agents[i],item.inputs,read)
+    witnesses.add(captureWitness(item,run))
     if not item.expectApplicable:
       if run.status!=crRefused or run.hasRun:
         raise newException(ValueError,"Negative case performed work")
@@ -381,7 +419,7 @@ proc qualifyCompiledProcedure*(c:CompiledProcedureCandidate,cases:seq[Compilatio
       inc report.improved
   if report.improved==0:
     raise newException(ValueError,"No observed benefit relative to the baseline")
-  return QualifiedCompiledProcedure(candidate:c,report:report)
+  return QualifiedCompiledProcedure(candidate:c,report:report,witnesses:witnesses)
 
 proc compilationReport*(q:QualifiedCompiledProcedure):CompilationQualificationReport =
   if q==nil: raise newException(ValueError,"Missing compilation qualification")
@@ -394,6 +432,9 @@ proc runQualifiedCompiledProcedure*(q:QualifiedCompiledProcedure,a:Agent,inputs:
   if q==nil or q.candidate==nil or q.report.fingerprint!=q.candidate.fingerprint or
       q.report.completed<2 or q.report.negativeCases<1 or q.report.improved<1:
     raise newException(ValueError,"Missing valid compilation qualification")
-  return await runCandidate(q.candidate,a,inputs,readContext)
+  let gate:CompilationGate=proc():bool = receiptCurrent(q.binding)
+  return await runCandidate(q.candidate,a,inputs,readContext,gate)
 
 include ./private/procedural_control_flow
+
+include ./private/procedural_qualification_store

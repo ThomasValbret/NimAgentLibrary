@@ -112,6 +112,11 @@ proc openProceduralMemory*(dir:string,scope:MemoryScope):ProceduralMemory =
   ## memory: candidates must not become ordinary context fragments.
   ProceduralMemory(memory:openMemory(dir,@[scope]),scope:scope)
 
+proc proceduralScopeName*(m:ProceduralMemory):string =
+  ## Exact host-granted scope identity for optional qualified-program stores.
+  if m==nil: raise newException(ValueError,"Missing procedural memory")
+  memoryScopeName(m.scope)
+
 proc toolContract(a:Agent,name:string):string =
   if a==nil or a.tools==nil or not a.tools.hasTool(name): return ""
   let t=a.tools.getTool(name)
