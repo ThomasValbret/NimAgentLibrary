@@ -6,6 +6,9 @@ import ../core/[runtime, execution, task_runtime]
 import ../core/procedure as executable
 import ../tools/registry
 import ../runtime/journal
+import ../storage/backend
+import ../utils/provider_send_registry
+import std/sets
 import ../utils/[async_compat, digest]
 import ../validation/[strict_json, json_schema]
 import ./procedural as learned
@@ -268,8 +271,11 @@ proc captureWitness(item:CompilationCase,run:CompiledRunResult,
 
 proc receiptCurrent(b:CompilationReceiptBinding):bool
 
+include ./private/procedural_resume
+
 proc runCandidate(c:CompiledProcedureCandidate,a:Agent,inputs:JsonNode,
-    readContext:ProcedureContextReader,gate:CompilationGate=nil):Future[CompiledRunResult] {.async.} =
+    readContext:ProcedureContextReader,gate:CompilationGate=nil,
+    control:CompiledRunControl=CompiledRunControl(),receipt=""):Future[CompiledRunResult] {.async.} =
   if c==nil or readContext==nil:
     raise newException(ValueError,"Compiled execution requires explicit host context")
   a.requireModuleIdle()
@@ -340,9 +346,14 @@ proc runCandidate(c:CompiledProcedureCandidate,a:Agent,inputs:JsonNode,
       finalProof=checked.proofRef
       passOutcome("Independent compiled goal verified",businessPassed=some(true),
         criterion="compiled_final_oracle",proofRef=checked.proofRef,proofVersion=checked.proofVersion))
-  let state=newTaskState(p,budget=initTaskBudget(maxSteps=2*steps.len+2,
-    maxToolCalls=steps.len))
-  let task=await a.runTask(p,policy=newDeterministicPolicy(),state=state)
+  let preparation=prepareCompiledRun(a,p,c.inputs,frozen,receipt,c.fingerprint,
+    control,steps.len,stepName)
+  if preparation.state==nil:
+    return CompiledRunResult(status:crRefused,reason:preparation.reason)
+  let task=await a.runTask(p,policy=newDeterministicPolicy(),state=preparation.state,
+    stopAfterStep=preparation.stopName,options=preparation.options)
+  if control.executionId.len>0:
+    recordCompiledPause(a,task,preparation,control,gate)
   result=CompiledRunResult(status:crStopped,hasRun:true,task:task,reason:"compiled_execution_stopped")
   if task.status==tosCompleted and task.businessStatus==bcsPassed and finalProof.len>0 and
       task.state.budget.inferenceAttempts==0:
@@ -426,14 +437,14 @@ proc compilationReport*(q:QualifiedCompiledProcedure):CompilationQualificationRe
   q.report
 
 proc runQualifiedCompiledProcedure*(q:QualifiedCompiledProcedure,a:Agent,inputs:JsonNode,
-    readContext:ProcedureContextReader):Future[CompiledRunResult] {.async.} =
+    readContext:ProcedureContextReader,control:CompiledRunControl=CompiledRunControl()):Future[CompiledRunResult] {.async.} =
   ## Explicit host execution only. The source must still be current/promoted;
   ## exact oracles run afresh. No implicit ReAct retry on refusal or suspension.
   if q==nil or q.candidate==nil or q.report.fingerprint!=q.candidate.fingerprint or
       q.report.completed<2 or q.report.negativeCases<1 or q.report.improved<1:
     raise newException(ValueError,"Missing valid compilation qualification")
   let gate:CompilationGate=proc():bool = receiptCurrent(q.binding)
-  return await runCandidate(q.candidate,a,inputs,readContext,gate)
+  return await runCandidate(q.candidate,a,inputs,readContext,gate,control,q.binding.reference)
 
 include ./private/procedural_control_flow
 

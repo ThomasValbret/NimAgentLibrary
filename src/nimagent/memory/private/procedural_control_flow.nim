@@ -190,7 +190,8 @@ proc flowResolve(c:CompiledFlowCandidate,a:Agent,position:FlowCursor,
       validateNode(result,a.tools.getTool(step.tool).schema).len>0: return nil
 
 proc runFlow(c:CompiledFlowCandidate,a:Agent,inputs:JsonNode,
-    readContext:ProcedureContextReader,gate:CompilationGate=nil):Future[FlowRunResult] {.async.} =
+    readContext:ProcedureContextReader,gate:CompilationGate=nil,
+    control:CompiledRunControl=CompiledRunControl(),receipt=""):Future[FlowRunResult] {.async.} =
   if c==nil or readContext==nil: raise newException(ValueError,"Missing flow or context")
   a.requireModuleIdle()
   let frozen=if inputs==nil: nil else: inputs.copy()
@@ -280,9 +281,15 @@ proc runFlow(c:CompiledFlowCandidate,a:Agent,inputs:JsonNode,
       if args==nil: return stop("flow_binding_unavailable")
       decideExecuteTool(ProposedToolAction(stepName:name,toolName:c.linear.steps[pos.node-1].tool,
         arguments:args,targetCriterion:"compiled_flow_oracle"),policyId="compiled-flow"))
-  let state=newTaskState(p,budget=initTaskBudget(maxSteps=2*c.spec.maxActions+2,
-    maxToolCalls=c.spec.maxActions))
-  let task=await a.runTask(p,policy=policy,state=state)
+  let preparation=prepareCompiledRun(a,p,c.linear.inputs,frozen,receipt,c.fingerprint,
+    control,c.spec.maxActions,flowSlot)
+  if preparation.state==nil:
+    return FlowRunResult(run:CompiledRunResult(status:crRefused,reason:preparation.reason),
+      stopCode:preparation.reason)
+  let task=await a.runTask(p,policy=policy,state=preparation.state,
+    stopAfterStep=preparation.stopName,options=preparation.options)
+  if control.executionId.len>0:
+    recordCompiledPause(a,task,preparation,control,gate)
   let pos=c.cursor(task.state.toView())
   result.transitions=pos.transitions
   result.stopCode=if stopCode.len>0: stopCode elif pos.stop.len>0: pos.stop else: "flow_runtime_stopped"
@@ -381,9 +388,9 @@ proc flowQualificationReport*(q:QualifiedCompiledFlow):FlowQualificationReport =
   q.report
 
 proc runQualifiedCompiledFlow*(q:QualifiedCompiledFlow,a:Agent,inputs:JsonNode,
-    readContext:ProcedureContextReader):Future[FlowRunResult] {.async.} =
+    readContext:ProcedureContextReader,control:CompiledRunControl=CompiledRunControl()):Future[FlowRunResult] {.async.} =
   if q==nil or q.candidate==nil or q.report.fingerprint!=q.candidate.fingerprint or
       q.report.completed<2 or q.report.refused<1 or q.report.stopped<1 or q.report.improved<1:
     raise newException(ValueError,"Missing valid flow qualification")
   let gate:CompilationGate=proc():bool = receiptCurrent(q.binding)
-  return await runFlow(q.candidate,a,inputs,readContext,gate)
+  return await runFlow(q.candidate,a,inputs,readContext,gate,control,q.binding.reference)
