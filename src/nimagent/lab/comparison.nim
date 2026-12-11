@@ -2,7 +2,7 @@
 ## to the ordinary SDK. Workspaces and durable receipts remain with the host.
 ## Mission-document diffs go through `mission_trace/compare` — this module does
 ## not own a parallel JSON diff.
-import std/[json, os, strutils, tempfiles, times, monotimes, sets]
+import std/[json, os, strutils, tempfiles, times, monotimes, sets, options]
 import nimagent
 import ../tools/work_tools
 import ../workspace/candidate
@@ -50,7 +50,8 @@ proc newComparison*(repo, objective: string, modifiableFiles: seq[string],
     steps: maxSteps, sends: maxSends, posts: maxPosts, toolCalls: maxToolCalls)
 
 proc prepareTrial*(comparison: Comparison, strategy: EditStrategy, parent: string,
-    limits = defaultWorkToolLimits(), candidateWorkspace = false, publishVerified = false): ComparisonTrial =
+    limits = defaultWorkToolLimits(), candidateWorkspace = false, publishVerified = false,
+    controlPolicy: Option[ControlPolicy] = none(ControlPolicy)): ComparisonTrial =
   let started = getMonoTime()
   createDir(parent)
   let directory = createTempDir("trial-", "", absolutePath(parent))
@@ -70,6 +71,7 @@ proc prepareTrial*(comparison: Comparison, strategy: EditStrategy, parent: strin
   try:
     let session = newSession(storage = storage)
     var config = defaultConfig()
+    if controlPolicy.isSome: config.control=controlPolicy
     config.enableTracing = false
     config.workspaceRoot = workspace
     config.maxSteps = comparison.steps

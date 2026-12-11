@@ -13,6 +13,20 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 TASKS = ROOT / "holdout.json"
+ARCHITECTURES = ("react", "review", "methods", "metacognition", "compute",
+                 "finalization", "postures", "executive")
+
+
+def select_tasks(config, tasks):
+    if "caseIds" not in config:
+        return tasks
+    ids = config["caseIds"]
+    available = {task["id"]: task for task in tasks}
+    if (not isinstance(ids, list) or not ids or
+            not all(isinstance(x, str) and x in available for x in ids) or
+            len(ids) != len(set(ids))):
+        raise ValueError("caseIds must be distinct IDs in the selected fixture bank")
+    return [available[x] for x in ids]
 
 
 def positive(config, key):
@@ -24,7 +38,7 @@ def positive(config, key):
 
 def validate(c, pairs, *, authorize=True):
     reference = json.loads((ROOT / "config.example.json").read_text())
-    if set(c) - {"reservationMode"} != set(reference):
+    if set(c) - {"reservationMode", "caseIds"} != set(reference):
         raise ValueError("Campaign configuration has missing or unknown fields")
     if (c.get("provider"), c.get("protocol"), c.get("baseUrl")) != (
             "openai", "chat_completions", "https://api.openai.com/v1"):
@@ -41,12 +55,22 @@ def validate(c, pairs, *, authorize=True):
     if c["profile"] not in ("historical","integrated") or type(c["publishVerified"]) is not bool:
         raise ValueError("Invalid trial profile")
     if not isinstance(arms,list) or len(arms) != 2 or not all(
-            isinstance(a,dict) and set(a) in ({"strategy","enriched"},{"strategy","enriched","behavior"}) and
+            isinstance(a,dict) and {"strategy","enriched"} <= set(a) <=
+            {"strategy","enriched","behavior","architecture"} and
             a.get("behavior","pmFixed") in ("pmFixed","pmModel","pmModelTask","pmReactive") and
+            a.get("architecture","react") in ARCHITECTURES and
             a["strategy"] in ("Patch","Hashline","Exact") and type(a["enriched"]) is bool for a in arms):
         raise ValueError("Two explicit editor variants required")
-    if sum(arms[0].get(k,"pmFixed") != arms[1].get(k,"pmFixed") for k in ("strategy","enriched","behavior")) != 1:
-        raise ValueError("Change exactly one of strategy, feedback and behavior")
+    architecture_trial = any("architecture" in a for a in arms)
+    if architecture_trial:
+        if not all("architecture" in a and a.get("behavior","pmFixed") == "pmFixed" for a in arms):
+            raise ValueError("Architecture arms require explicit profiles and fixed editing policy")
+        if c["profile"] != "integrated" or c["publishVerified"]:
+            raise ValueError("Architecture trials require isolated unpublished candidates")
+    defaults = {"behavior":"pmFixed", "architecture":"react"}
+    if sum(arms[0].get(k,defaults.get(k)) != arms[1].get(k,defaults.get(k))
+           for k in ("strategy","enriched","behavior","architecture")) != 1:
+        raise ValueError("Change exactly one of strategy, feedback, behavior and architecture")
     if c["profile"] == "historical" and (c["publishVerified"] or any(a["enriched"] for a in arms)):
         raise ValueError("Historical profile requires minimal feedback without publication")
     if type(c["budgetUsdMicros"]) is not int or c["budgetUsdMicros"] < 0:
@@ -115,6 +139,7 @@ def main():
         regression["id"] = "development-stale-green"
         tasks.append(regression)
     cfg = json.loads(args.config.read_text())
+    tasks = select_tasks(cfg, tasks)
     gateway = args.worker.resolve().with_name("nimagent-confine")
     if args.mode == "reconcile":
         reconcile(Path(cfg["evidenceDir"]),gateway)
@@ -153,6 +178,7 @@ def main():
                 raise ValueError("Invalid credential file")
     manifest = {"fixtureSha256": hashlib.sha256(fixture_bytes).hexdigest(),
                 "workerSha256": hashlib.sha256(args.worker.read_bytes()).hexdigest(),
+                "caseIds": [t["id"] for t in tasks],
                 "allSlotsUsdMicros": bound, "worstCaseUsdMicros": min(bound,cfg["budgetUsdMicros"]) if live else bound, "mode": args.mode,
                 "settings": {k:v for k,v in cfg.items() if k != "secretFile"}}
     if live or args.mode == "smoke":

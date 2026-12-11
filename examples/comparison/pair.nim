@@ -1,8 +1,8 @@
 ## Internal consumer used by campaign.py. Real credentials can only arrive on stdin.
-import std/[os, json, options, strutils]
+import std/[os, json, options, strutils, tables]
 import nimagent
 import smoke_provider
-import nimagent/lab/comparison
+import nimagent/lab/[comparison, agent_models]
 import nimagent/adaptation/editing
 import nimagent/workspace/[fingerprint, verification, types]
 
@@ -80,8 +80,14 @@ when isMainModule:
     let strategy = parseEnum[EditStrategy]("es" & variant["strategy"].getStr)
     var limits = defaultWorkToolLimits()
     limits.enrichedFeedback = variant["enriched"].getBool
+    let architecture=variant{"architecture"}.getStr
+    let controls=if architecture.len==0: none(ControlPolicy)
+      else: some(modelControlPolicy(parseEnum[AgentModel](architecture)))
     trials[arm] = plan.prepareTrial(strategy, pair, limits,
-      candidateWorkspace = cfg["profile"].getStr == "integrated", publishVerified = cfg["publishVerified"].getBool)
+      candidateWorkspace = cfg["profile"].getStr == "integrated", publishVerified = cfg["publishVerified"].getBool,
+      controlPolicy=controls)
+    if architecture.len>0:
+      discard inspectAgentModel(trials[arm].agent,parseEnum[AgentModel](architecture))
     let mode = parseEnum[PolicyMode](variant{"behavior"}.getStr("pmFixed"))
     if mode != pmFixed:
       let policy = AdaptivePolicy(mode: mode, overrideTechnique: variant["strategy"].getStr.toLowerAscii)
@@ -138,6 +144,9 @@ when isMainModule:
         "session":trial.agent.session.sessionId,"simulation":smoke, "model":(if smoke: "scripted-development" else: model), "protocol":(if smoke: "scripted" else: "chat_completions"),
         "initialSchema":trial.agent.tools.getToolsSchema(), "maxPosts":allowed,
         "maxInferences":trial.agent.config.maxProviderSends, "sends":0, "status":"prepared"}
+      let architecture=cfg["variants"][arm]{"architecture"}.getStr
+      if architecture.len>0:
+        row["effectiveArchitecture"]=inspectAgentModel(trial.agent,parseEnum[AgentModel](architecture))
       if live or smoke:
         proc verify(workspace: string): bool =
           if stopReason.len > 0 or not fileExists(checks): return false
@@ -164,6 +173,18 @@ when isMainModule:
             (not job["publicCheck"].getBool or (sequence.verifiedRevision(before) and finalPublicCode == 0))
         let measured = trial.runTrial(verify)
         row["result"] = measured
+        if architecture.len>0:
+          row["effectiveArchitectureAfter"]=inspectAgentModel(trial.agent,parseEnum[AgentModel](architecture))
+          var usageByPolicy=newJObject()
+          for event in trial.agent.journal.events:
+            if event.kind==jekPolicyDecision:
+              let name=event.attributes{"policy"}.getStr
+              if name.len>0: usageByPolicy[name]= %(usageByPolicy{name}.getInt+1)
+          row["policyEvents"]=usageByPolicy
+          var computeCalls=0
+          for _,action in trial.agent.journal.actions:
+            if action.toolName=="cognitiveCompute" and action.state==asCompleted: inc computeCalls
+          row["completedCognitiveComputations"]= %computeCalls
         row["sends"] = measured["providerSends"]
         var promptTokens, completionTokens: int64
         if measured["reportedTokenDelta"].kind != JNull:
