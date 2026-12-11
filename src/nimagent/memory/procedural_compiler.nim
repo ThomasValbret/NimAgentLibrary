@@ -290,7 +290,7 @@ proc runCandidate(c:CompiledProcedureCandidate,a:Agent,inputs:JsonNode,
           return suspendCheckOutcome("compiled_oracle_rejected","Independent step oracle did not verify")
         # No arbitrary observations or artifact registration from this adapter.
         passOutcome("Independent compiled step verified",criterion="compiled_step_oracle",
-          proofRef:checked.proofRef,proofVersion:checked.proofVersion))
+          proofRef=checked.proofRef,proofVersion=checked.proofVersion))
   var steps:seq[executable.ProcedureStep]
   for i in 1..c.steps.len: steps.add(makeStep(i))
   let p=newProcedure("compiled_" & c.fingerprint,c.skill.description,steps,
@@ -303,7 +303,7 @@ proc runCandidate(c:CompiledProcedureCandidate,a:Agent,inputs:JsonNode,
         return failCheckOutcome("Independent final oracle did not verify")
       finalProof=checked.proofRef
       passOutcome("Independent compiled goal verified",businessPassed=some(true),
-        criterion="compiled_final_oracle",proofRef:checked.proofRef,proofVersion:checked.proofVersion))
+        criterion="compiled_final_oracle",proofRef=checked.proofRef,proofVersion=checked.proofVersion))
   let state=newTaskState(p,budget=initTaskBudget(maxSteps=2*steps.len+2,
     maxToolCalls=steps.len))
   let task=await a.runTask(p,policy=newDeterministicPolicy(),state=state)
