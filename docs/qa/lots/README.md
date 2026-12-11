@@ -16,3 +16,5 @@ rappelés pour la continuité temporelle.
 | 4 | 2026-12-11 | Campagne v3 préliminaire — gpt-6-luna, 228 runs + plan.json/précontrôle/summary.json (fin de campagne) | [lot4_v3_preliminaire/](lot4_v3_preliminaire/) |
 | — | 2026-12-11 | Campagne v3 complète (4 répétitions, 1368 runs, 1464 traces revalidées) — inclut l'archive du run interrompu | [campagne_v3_tri_modele_20261211/](../campagne_v3_tri_modele_20261211/) |
 | 5 | 2026-12-11 | Suite SDK hors-ligne, tentative 2 — journal en cours (snapshot au moment du lot ; mise à jour à la clôture) | [lot5_suite_sdk_tentative2_en_cours.log](lot5_suite_sdk_tentative2_en_cours.log) |
+| 6 | 2026-12-11 | Correctif du deadlock — premier jet, erreur de compilation (`fail` async masquant la forme unittest, ligne 2189) ; sortie complète conservée | [lot6_correctif_premier_jet_erreur_compilation.log](lot6_correctif_premier_jet_erreur_compilation.log) |
+| — | 2026-12-11 | Suite SDK corrigée : 147 s, 134 [OK], 1 [FAILED] attendu (gel éliminé) | [tests/evidence/…](../../tests/evidence/) sur la branche `fix/test-transport-deadlock` |

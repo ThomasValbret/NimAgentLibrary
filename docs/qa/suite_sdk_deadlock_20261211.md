@@ -90,7 +90,7 @@ dans tous les cas.
 
 ## Artefacts
 
-- Repro : `/tmp/repro_deadlock.nim` (points de contrôle A–I)
+- Repro : [suite_sdk_deadlock_20261211_repro.nim](suite_sdk_deadlock_20261211_repro.nim) (points de contrôle A–I)
 - Processus gelés laissés en vie (tentatives 1 et 2) pour inspection
 - Journaux : `lots/lot1_suite_sdk_tentative1_bloquee.log` (2284 lignes),
   `lots/lot5_suite_sdk_tentative2_en_cours.log`
