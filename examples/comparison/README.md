@@ -154,3 +154,31 @@ exécute l’inférence. La température locale est fixée à zéro.
 relit les fichiers candidats, contrôle l’identité des bases et des sessions,
 puis regroupe les verdicts par tâche, modèle et stratégie. Fournir les
 répertoires de continuation après leur campagne d’origine.
+
+## Agent-model ablation pilot (SDK-only)
+
+`nimagent/lab/agent_models` contains eight optional configurations of ordinary SDK agents. No replacement cognition, tool, provider or loop. Each pair fixes the editor (Patch), feedback, model, task, starting revision and budgets. The effective cognitive policy and tool registry are checked at assembly and after execution.
+
+| Configuration | Added cognitive mechanisms |
+|---|---|
+| react | none |
+| review | direct + verification, neutral selector |
+| methods | normal method selection, review |
+| metacognition | methods + strategy review |
+| compute | methods + bounded cognitive computation |
+| finalization | methods + budget-aware finalization |
+| postures | methods + working postures |
+| executive | methods + all four optional mechanisms |
+
+Use a private base config and a new private plan directory. The default pilot plans 3 paired contrasts, 2 held-out code tasks each (12 actual trials, at most 72 POSTs at the default six per trial). The full seven contrasts cover all eight configurations (28 trials on the same two tasks). Planning reads no credential and sends nothing. `--budget-usd-micros` defaults to zero; an operator may explicitly allocate a total amount across disjoint rolling ledgers after reviewing the model/tariffs. Each actual campaign still requires its own existing explicit authorization; do not run zero-budget plans. No automatic retries or reallocation between contrasts. The full reservation figure is conservative, not billed cost.
+
+```sh
+python3 model_pilot.py private-config.json /tmp/agent-model-plan
+# Full plan (zero calls):
+python3 model_pilot.py private-config.json /tmp/agent-model-all --contrasts react-vs-review review-vs-methods methods-vs-metacognition methods-vs-compute methods-vs-finalization methods-vs-postures methods-vs-executive
+# After explicit financial authorization and qualification of Docker confinement,
+# generate a new plan with --budget-usd-micros N and launch each selected config:
+python3 campaign.py run /private/plan/react-vs-review.json ./pair --authorize-usd-micros ALLOCATED_AMOUNT
+```
+
+The existing native Git candidate, bounded provider, journal, budget and private compiler/test oracle are used unchanged. A missing infrastructure oracle is not a pass. Inspect architecture and policy events, independent candidate verdict, completion, action counts, usage, latency and budget ledger per arm; do not pool repeated reference runs as independent model families. The default pilot does not measure learned procedures or multi-agent delegation: these need separate scenarios with real training/qualification costs and paired held-out executions. It also does not qualify every cognitive mechanism just because a profile is attached. No new paid call is implied by preparation. The historical QA v3 A/B/C/D bank remains a separate protocol; do not pool its results with these profiles.

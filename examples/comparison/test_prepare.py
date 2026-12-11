@@ -4,7 +4,8 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from campaign import ROOT, TASKS, validate
+from campaign import ROOT, TASKS, ARCHITECTURES, select_tasks, validate
+from model_pilot import CONTRASTS, make_plan
 
 def main(worker):
     sample = json.loads((ROOT / "config.example.json").read_text())
@@ -71,6 +72,28 @@ def main(worker):
             arms = [json.loads((pair / f"arm-{i}.json").read_text()) for i in range(2)]
             assert [a["behavior"] for a in arms] == ["pmFixed","pmReactive"]
             assert all(a["sends"] == 0 and a["strategy"] == "esPatch" for a in arms)
+        # Architecture plans use the same fixed editor and compare one profile at a time.
+        plans=make_plan(cfg,tasks,["routing","intervals"],CONTRASTS,root/"pilot",0)
+        assert len(plans)==7 and sum(r["runs"] for _,_,r in plans)==28
+        assert {a for _,_,r in plans for a in r["arms"]}==set(ARCHITECTURES)
+        for _,settings,row in plans:
+            assert row["allocatedUsdMicros"]==0 and len(select_tasks(settings,tasks))==2
+        for invalid in [[], ["routing","routing"], ["absent"], "routing"]:
+            try: select_tasks(dict(cfg,caseIds=invalid),tasks)
+            except ValueError: pass
+            else: raise AssertionError("Invalid selected case IDs accepted")
+        # Actually prepare every architecture through the same installed consumer.
+        # One real Git fixture per contrast; no provider call, no Docker needed.
+        for ident,settings,row in plans:
+            settings["caseIds"]=["routing"]
+            path.write_text(json.dumps(settings))
+            subprocess.run(call+["prepare",str(path),worker],check=True)
+            pair=Path(settings["evidenceDir"])/"routing"
+            first,second=[json.loads((pair/f"arm-{i}.json").read_text()) for i in range(2)]
+            assert [a["effectiveArchitecture"]["model"] for a in (first,second)]==row["arms"]
+            assert first["session"]!=second["session"] and first["base"]==second["base"]
+            assert first["strategy"]==second["strategy"]=="esPatch"
+            assert first["sends"]==second["sends"]==0
         assert not Path(cfg["secretFile"]).exists()
-    print("PASS six prepared pairs, zero sends, private oracles outside workspaces")
+    print("PASS prepared pairs and all eight model configurations, zero sends, private oracles")
 if __name__ == "__main__": main(sys.argv[1])

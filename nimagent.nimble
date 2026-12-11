@@ -74,6 +74,7 @@ task test, "Run all unit and integration tests":
     "test_adversarial_computer_control",
     "test_work_tools",
     "test_editing_comparison",
+    "test_agent_models",
     "test_revision_checks",
     "test_edit_feedback",
     "test_native_edit",
