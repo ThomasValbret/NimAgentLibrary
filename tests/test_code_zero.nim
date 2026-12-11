@@ -87,9 +87,28 @@ runTest "SDK mandateRequired profile locks security against applyRuntimeConfig a
       return "WRITTEN"
   ))
 
-  let ag = newAgent(name = "MandatedSdkTest", tools = reg, offline = true, security = true)
+  # Runtime flags may narrow, never expand, the authority fixed at assembly.
+  let locked = newAgent(name = "LockedSdkTest", tools = reg, offline = true, security = true)
+  locked.allowedRuntimeConfigs = {cfgSecurity}
+  doAssert not locked.canConfigure(cfgSecurity)
+  var hostDenied = false
+  try:
+    locked.applyRuntimeConfig(%*{"security": false})
+  except ValueError:
+    hostDenied = true
+  doAssert hostDenied and locked.security
+
+  # Explicitly grant the ordinary configuration channel before construction.
+  # The mandate must still prevent a downgrade even with this host grant.
+  var cfg = buildConfig(interfaceEnabled = false, workspaceTools = false)
+  var controls = cfg.control.get()
+  controls.features.incl(cfgSecurity)
+  cfg.control = some(controls)
+  let ag = newAgent(name = "MandatedSdkTest", tools = reg, offline = true,
+    security = true, config = cfg)
   ag.mandateRequired = true
   ag.allowedRuntimeConfigs = {cfgSecurity}
+  doAssert ag.canConfigure(cfgSecurity)
   ag.mandateCheck = proc(a: Agent, tName: string, args: JsonNode): MandateCheckResult =
     allowMandate()
 
