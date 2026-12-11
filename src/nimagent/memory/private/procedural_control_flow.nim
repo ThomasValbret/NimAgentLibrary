@@ -35,6 +35,8 @@ type
   QualifiedCompiledFlow* = ref object
     candidate:CompiledFlowCandidate
     report:FlowQualificationReport
+    witnesses:seq[CompilationCaseWitness]
+    binding:CompilationReceiptBinding
   FlowCursor = object
     machine:MachineSnapshot
     templates:seq[int]
@@ -188,17 +190,20 @@ proc flowResolve(c:CompiledFlowCandidate,a:Agent,position:FlowCursor,
       validateNode(result,a.tools.getTool(step.tool).schema).len>0: return nil
 
 proc runFlow(c:CompiledFlowCandidate,a:Agent,inputs:JsonNode,
-    readContext:ProcedureContextReader):Future[FlowRunResult] {.async.} =
+    readContext:ProcedureContextReader,gate:CompilationGate=nil):Future[FlowRunResult] {.async.} =
   if c==nil or readContext==nil: raise newException(ValueError,"Missing flow or context")
   a.requireModuleIdle()
   let frozen=if inputs==nil: nil else: inputs.copy()
+  if gate!=nil and not gate():
+    return FlowRunResult(run:CompiledRunResult(status:crRefused,reason:"compiled_qualification_unavailable"),
+      stopCode:"compiled_qualification_unavailable")
   if not c.linear.preflight(a,readContext(a),frozen):
     return FlowRunResult(run:CompiledRunResult(status:crRefused,reason:"compiled_admission_refused"),
       stopCode:"compiled_admission_refused")
   var finalProof=""
   var stopCode=""
   proc admitted():bool =
-    try: c.linear.current(a,readContext(a))
+    try: (gate==nil or gate()) and c.linear.current(a,readContext(a))
     except CatchableError: false
   proc stop(code:string):PolicyDecision =
     stopCode=code
@@ -294,6 +299,7 @@ proc qualifyCompiledFlow*(c:CompiledFlowCandidate,cases:seq[FlowCase],
   if c==nil or factory==nil or cases.len notin 4..16:
     raise newException(ValueError,"Bounded flow qualification required")
   var report=FlowQualificationReport(fingerprint:c.fingerprint)
+  var witnesses:seq[CompilationCaseWitness]
   var ids,proofs,inputsSeen,sessions:seq[string]
   var agents:seq[Agent]
   var positives,negatives,stops=0
@@ -339,6 +345,7 @@ proc qualifyCompiledFlow*(c:CompiledFlowCandidate,cases:seq[FlowCase],
     let ctx=item.caseData.context
     let read:ProcedureContextReader=proc(a:Agent):ProcedureContext = ctx
     let actual=await runFlow(c,agents[i],item.caseData.inputs,read)
+    witnesses.add(captureWitness(item.caseData,actual.run,actual.transitions,actual.stopCode))
     let actions=if actual.run.hasRun: actual.run.task.state.budget.toolCallsUsed else: 0
     if actual.run.status!=item.expected or actions!=item.expectedActions or
         (actual.run.hasRun and actual.run.task.state.budget.inferenceAttempts!=0):
@@ -367,7 +374,7 @@ proc qualifyCompiledFlow*(c:CompiledFlowCandidate,cases:seq[FlowCase],
     if edge.id notin report.coveredTransitions:
       raise newException(ValueError,"Unqualified flow transition")
   report.coveredTransitions.sort()
-  return QualifiedCompiledFlow(candidate:c,report:report)
+  return QualifiedCompiledFlow(candidate:c,report:report,witnesses:witnesses)
 
 proc flowQualificationReport*(q:QualifiedCompiledFlow):FlowQualificationReport =
   if q==nil: raise newException(ValueError,"Missing flow qualification")
@@ -378,4 +385,5 @@ proc runQualifiedCompiledFlow*(q:QualifiedCompiledFlow,a:Agent,inputs:JsonNode,
   if q==nil or q.candidate==nil or q.report.fingerprint!=q.candidate.fingerprint or
       q.report.completed<2 or q.report.refused<1 or q.report.stopped<1 or q.report.improved<1:
     raise newException(ValueError,"Missing valid flow qualification")
-  return await runFlow(q.candidate,a,inputs,readContext)
+  let gate:CompilationGate=proc():bool = receiptCurrent(q.binding)
+  return await runFlow(q.candidate,a,inputs,readContext,gate)
