@@ -66,6 +66,14 @@ suite "Bounded trace automaton induction":
     cases[2].events=cases[0].events
     expect ValueError: discard c.qualifyAutomaton(cases)
 
+  test "locally similar states with contradictory deeper outcomes cannot merge":
+    let rows= @[trace("positive",@["a","x","y","z"],true),
+      trace("negative",@["b","x","y","z"],false)]
+    let c=induceAutomaton("contrast",rows)
+    check c.automatonSummary().refusedMerges>0
+    check c.classifyTrace(rows[0].events)==tcAccepted
+    check c.classifyTrace(rows[1].events)==tcRejected
+
   test "contradictions, bounds and deterministic order":
     var rows=training()
     let a=induceAutomaton("monitor",rows)
