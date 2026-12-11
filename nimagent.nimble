@@ -11,6 +11,7 @@
 # Nimble 0.26.2 has no homepage/web field inside .nimble files; url/web/tags are
 # recorded at `nimble publish` time from the git remote and the publish prompt.
 import std/strutils
+from std/os import quoteShell
 
 version       = "0.5.1"
 author        = "Quentin Valbret"
@@ -199,6 +200,20 @@ task test, "Run all unit and integration tests":
       qaExec "build/tests/retrieval_consumer . heldOut"
       qaExec "nim c -d:nimagentProfile=offline --path:src -o:build/tests/retrieval_admission -r tests/consumers/retrieval/admission.nim"
       qaExec "nim c -d:nimagentProfile=offline --path:src -o:build/tests/offline_retrieval -r tests/consumers/retrieval/ranking.nim"
+      qaExec "python3 -m unittest discover -s tests -p test_campaign*.py"
+
+task campaign, "Run the bounded offline campaign prequalification (no model calls)":
+  var cmd = "python3 scripts/qa/campaign.py"
+  # Nimble 0.26.2's commandLineParams also includes the Nim VM's --define /
+  # --hints flags. Forward only arguments after the actual task action.
+  var afterTask = false
+  for i in 1 .. paramCount():
+    let arg = paramStr(i)
+    if afterTask:
+      cmd.add " " & quoteShell(arg)
+    elif arg == "campaign":
+      afterTask = true
+  exec cmd
 
 task examples, "Compile all example binaries":
   let shard = qaShard()

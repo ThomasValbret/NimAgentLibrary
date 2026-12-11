@@ -77,6 +77,10 @@ def commands(paths):
     for domain in domains:
         units.update(UNITS.get(domain, ["sdk_simple_api"]))
 
+    if any(p.as_posix().startswith("scripts/qa/campaign") or
+           p.name.startswith("test_campaign") or p.name == "nimagent.nimble" for p in paths):
+        yield ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_campaign*.py"]
+
     def nim(source, output, flags=(), run=True):
         return ["nim", "c", "--path:src", *flags, "-o:build/push/" + output,
                 *(["-r"] if run else []), source]

@@ -1,8 +1,11 @@
 # Self-service campaign contract
 
 A campaign is operated by a human with one command, not by a coding agent.
-This document is a mandatory acceptance specification, not a claim that the
-runner is already implemented.
+This document is the acceptance specification for the complete lifecycle.
+The first executable stage is the [offline prequalification launcher](self_service_campaign.md):
+bounded SDK tests, verified resumption and project-scoped credential checks.
+Live orchestration, historical harness replay and result publication remain
+separate work; this specification does not claim their implementation.
 
 ## Operator interface
 - One canonical entry point: `nimble campaign` runs the active frozen manifest.
@@ -19,8 +22,14 @@ runner is already implemented.
   explicit matching authorization permits noninteractive use. No coding agent.
 
 ## Credentials
-Read only OPENAI_API_KEY and OLLAMA_API_KEY from nonempty environment variables,
-then /home/work/.sec/.yek, then a private persistent user credential store.
+Read only OPENAI_API_KEY and OLLAMA_API_KEY, scoped to this project. Quentin's
+2026-12-11 clarification supersedes generic environment-first resolution:
+`.yek` separates projects to attribute costs to their respective budgets.
+Accept explicit NIMAGENT_ or NIMAGENTLIBRARY_ environment prefixes, then the
+exact `nimagent` or `nimagentlibrary` section of /home/work/.sec/.yek. Ignore
+generic provider environment keys; never fall back to another project or to an
+assignment outside the selected section. Reject ambiguous aliases/duplicates.
+A future private persistent store must preserve this same project identity.
 Parse assignments as data, never source or eval a file. Reject ambiguous duplicate
 assignments; support literal quoted values without shell interpolation. Prompt
 without echo only for missing required keys. Persist only with user permission
@@ -60,10 +69,12 @@ versions; only active or explicitly scheduled comparison manifests belong on mai
 Permanent unit/integration/regression tests remain on main.
 
 ## Required fixes before live execution
-- Reproduce local HTTP failure in web_transfer and identify actual libcurl
-  failure; do not disable SSRF checks or redirect policy.
-- Bound server accept in test_builtin_tools and all other transport fixtures;
-  a missing connection must fail rather than hang.
+- Identify the original VPS libcurl failure from the new numeric phase/code
+  diagnostics; it was not reproduced on the development host. Do not disable
+  SSRF checks or redirect policy.
+- `test_builtin_tools` now bounds server acceptance and tests missing connections.
+  The offline launcher bounds every listed SDK test process; inspect other
+  transport fixtures if a further timeout establishes a defect.
 - Correct R3, K10, X1 format vs content scoring, C2 parent rsPartial contract;
   analyze all K8 failures and fix R4 invalid_research_next finalization.
 - Re-score historical receipts separately with versioned oracles; retain originals.

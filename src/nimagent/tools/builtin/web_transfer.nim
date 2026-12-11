@@ -8,6 +8,9 @@ type
   FetchResponse* = object
     body*, error*: string
     status*: int
+    # Numeric libcurl diagnostics only: never copy its URL-bearing error buffer.
+    transportPhase*: string
+    transportCode*, transportOption*: int
   Transfer = object
     bytes: string
     limit, port: int
@@ -107,7 +110,10 @@ proc fetchBounded*(url: Uri, port, limit, timeoutMs: int, privateAllowed: bool,
   defer: easyFree(easy)
   var transfer = Transfer(limit: limit, port: port, privateAllowed: privateAllowed)
   template option(id: cint, value: untyped) =
-    if setOpt(easy, id, value) != 0: return FetchResponse(error: "transport_unavailable")
+    let status = setOpt(easy, id, value)
+    if status != 0:
+      return FetchResponse(error: "transport_unavailable", transportPhase: "setopt",
+                           transportCode: int(status), transportOption: int(id))
   let original = $url
   option(10002, original.cstring)          # URL retains the origin for SNI and certificate verification
   option(10004, cstring(""))               # PROXY, including environment proxies
@@ -126,27 +132,39 @@ proc fetchBounded*(url: Uri, port, limit, timeoutMs: int, privateAllowed: bool,
     routes = append(nil, route.cstring)
     if routes == nil: return FetchResponse(error: "transport_unavailable")
     option(10203, routes)                  # RESOLVE on this handle only
-  if add(multi, easy) != 0: return FetchResponse(error: "transport_unavailable")
+  let added = add(multi, easy)
+  if added != 0:
+    return FetchResponse(error: "transport_unavailable", transportPhase: "multi_add",
+                         transportCode: int(added))
   defer: discard remove(multi, easy)
   let deadline = getMonoTime() + initDuration(milliseconds = timeoutMs)
   var running, queued: cint
   while true:
     if stop.cancellationRequested(): return FetchResponse(error: "cancelled")
     if getMonoTime() >= deadline: return FetchResponse(error: "timeout")
-    if perform(multi, addr running) != 0: return FetchResponse(error: "transport_error")
+    let performed = perform(multi, addr running)
+    if performed != 0:
+      return FetchResponse(error: "transport_error", transportPhase: "multi_perform",
+                           transportCode: int(performed))
     if running == 0: break
     await sleepAsync(min(10, timeoutMs))
   let done = message(multi, addr queued)
   if done == nil or done.kind != 1 or done.easy != easy: return FetchResponse(error: "transport_error")
   if transfer.oversized: return FetchResponse(error: "body_limit")
   if done.data.code != 0:
-    if transfer.denied: return FetchResponse(error: "blocked_destination")
-    case done.data.code
-    of 28: return FetchResponse(error: "timeout")
-    of 51, 60, 77: return FetchResponse(error: "tls_verification_failed")
-    of 6: return FetchResponse(error: "dns_failed")
-    else: return FetchResponse(error: "transport_error")
+    let code = if transfer.denied: "blocked_destination"
+      else:
+        case done.data.code
+        of 28: "timeout"
+        of 51, 60, 77: "tls_verification_failed"
+        of 6: "dns_failed"
+        else: "transport_error"
+    return FetchResponse(error: code, transportPhase: "transfer",
+                         transportCode: int(done.data.code))
   var status: clong
-  if getInfo(easy, 0x200002, addr status) != 0: return FetchResponse(error: "transport_error")
+  let inspected = getInfo(easy, 0x200002, addr status)
+  if inspected != 0:
+    return FetchResponse(error: "transport_error", transportPhase: "getinfo",
+                         transportCode: int(inspected))
   if status notin 200..299: return FetchResponse(error: "http_status", status: int(status))
   return FetchResponse(body: move(transfer.bytes), status: int(status))

@@ -1,6 +1,7 @@
 ## Unit tests for Built-in Tools: Calculator, Echo, Time, Sandboxed Workspace, Web SSRF, Computer Control
 
-import std/[unittest, asyncdispatch, json, os, strutils, uri, asynchttpserver]
+import std/[unittest, asyncdispatch, json, os, strutils, uri, asynchttpserver,
+            net, monotimes, times]
 import ../src/nimagent/tools/registry
 import ../src/nimagent/utils/platform
 import ../src/nimagent/tools/builtin/calculator
@@ -9,6 +10,15 @@ import ../src/nimagent/tools/builtin/time
 import ../src/nimagent/tools/builtin/workspace_tools
 import ../src/nimagent/tools/builtin/web
 import ../src/nimagent/tools/builtin/computer_control
+
+proc finishRequest(server: AsyncHttpServer, accepted: Future[void],
+                   timeoutMs = 2_000): Future[void] {.async.} =
+  # A failed client may never connect. Closing the listener also unregisters the
+  # outstanding accept; a timeout alone would leave it in the dispatcher.
+  if not await withTimeout(accepted, timeoutMs):
+    server.close()
+    raise newException(IOError, "HTTP fixture did not receive a connection before deadline")
+  await accepted
 
 suite "Built-in Tools Suite":
 
@@ -190,7 +200,34 @@ suite "Explicit network and tool boundaries":
       expect ValueError: discard publicFetchTarget(parseUri(target), lookup)
     check calls == 2
 
-  test "authorized local transport returns the redirect without contacting either destination":
+  test "missing client connection fails the fixture within its deadline":
+    proc exercise() {.async.} =
+      let server = newAsyncHttpServer()
+      server.listen(Port(0), "127.0.0.1")
+      defer: server.close()
+      var seen = false
+      proc receive(req: Request) {.async, gcsafe.} =
+        seen = true
+        await req.respond(Http200, "unexpected")
+      let accepted = server.acceptRequest(receive)
+      let fetch = httpFetchTool()
+      var code = ""
+      try:
+        discard await fetch.action(%*{"url":"http://127.0.0.1:" & $server.getPort.uint16})
+      except WebFetchError as error:
+        code = error.code
+      check code == "blocked_destination"
+      let started = getMonoTime()
+      var timedOut = false
+      try: await finishRequest(server, accepted, 50)
+      except IOError as error:
+        timedOut = "did not receive a connection" in error.msg
+      check timedOut
+      check not seen
+      check (getMonoTime() - started).inMilliseconds < 2_000
+    waitFor exercise()
+
+  test "authorized local transport returns redirects without following Location":
     proc exercise() {.async.} =
       let server = newAsyncHttpServer()
       server.listen(Port(0), "127.0.0.1")
@@ -203,7 +240,7 @@ suite "Explicit network and tool boundaries":
         of "/allowed": await req.respond(Http200, "witness")
         of "/redirect": await req.respond(Http302, "", newHttpHeaders({"Location":base & "/forbidden"}))
         else: await req.respond(Http404, "")
-      let fetch = httpFetchTool(allowPrivateNetworks = true)
+      let fetch = httpFetchTool(allowPrivateNetworks = true, timeoutMs = 2_000)
       for path in ["/allowed", "/redirect"]:
         let accepted = server.acceptRequest(receive)
         var code = ""
@@ -213,11 +250,36 @@ suite "Explicit network and tool boundaries":
         except WebFetchError as error:
           code = error.code
           status = error.httpStatus
-        await accepted
+        await finishRequest(server, accepted)
         if path == "/allowed": check output == "witness" and code.len == 0
         else: check code == "http_status" and status == 302
       check seen == @["/allowed", "/redirect"]
     waitFor exercise()
+
+  when NimAgentPlatformLinux:
+    test "connection failure exposes numeric curl diagnostics without URL contents":
+      # Hold the port without listening, so no unrelated process can claim it.
+      let reserved = newSocket()
+      reserved.bindAddr(Port(0), "127.0.0.1")
+      defer: reserved.close()
+      let port = reserved.getLocalAddr()[1]
+      let fetch = httpFetchTool(allowPrivateNetworks = true, timeoutMs = 2_000)
+      var diagnosed = false
+      try:
+        discard waitFor fetch.action(%*{
+          "url":"http://127.0.0.1:" & $port.uint16 & "/private-path?secret=fixture-secret"})
+      except WebFetchError as error:
+        diagnosed = true
+        check error.code == "transport_error"
+        check error.transportPhase == "transfer"
+        check error.transportCode == 7 # CURLE_COULDNT_CONNECT
+        check error.transportOption == 0
+        let payload = parseJson(error.msg.split("\nAsync traceback:")[0])
+        check payload["error"]["transport"]["code"].getInt == 7
+        check "private-path" notin error.msg
+        check "fixture-secret" notin error.msg
+        check "127.0.0.1" notin error.msg
+      check diagnosed
 
   test "strict registry requires explicit coherent capability assertions":
     let old = newToolRegistry([lengthOfTool()])
