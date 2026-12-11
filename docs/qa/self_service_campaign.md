@@ -22,19 +22,21 @@ nimble campaign --campaign-help
 
 `nimble campaign` also runs offline. Nimble consumes global flags such as
 `--offline` and `--help`; `--campaign-help` addresses the launcher. For arguments
-with values, use Nimble's `--name:value` syntax (quote the whole argument if it
-contains spaces):
+with values, use Nimble's `--name:value` syntax and paths without spaces:
 
 ```bash
 nimble campaign --offline --timeout:180 --output:/home/work/nimagent-qa/run-1
 nimble campaign --offline --new
 ```
 
-The equivalent direct entry point supports ordinary Python argument syntax:
+The equivalent direct entry point supports ordinary Python argument syntax.
+Use it for paths containing spaces, with the path quoted as one shell argument;
+Nimble may split such values even when the complete flag is quoted:
 
 ```bash
 python3 scripts/qa/campaign.py --plan
 python3 scripts/qa/campaign.py --offline --timeout 180 --output /home/work/nimagent-qa/run-1
+python3 scripts/qa/campaign.py --plan --output "/home/work/campaign evidence/run-1"
 ```
 
 The output defaults to `$XDG_STATE_HOME/nimagent/campaigns/offline-<revision>`
@@ -74,10 +76,14 @@ verification. Native tests can report skips inside their logs; this is not a
 qualification of every platform feature. Live campaigns remain unqualified even
 when this offline stage succeeds.
 
+The following exit codes belong to the direct Python entry point. Nimble can
+normalize a failed task to exit code 1; automation that needs to distinguish
+invalid prerequisites from failed tests should call Python directly.
+
 | Exit code | Meaning |
 |---|---|
 | 0 | All offline commands passed, or planning/local credential selection succeeded |
-| 1 | At least one offline command failed, timed out, remained indeterminate or was blocked |
+| 1 | At least one offline command failed, timed out, remained indeterminate, was blocked or did not produce its declared output |
 | 2 | Invalid prerequisite, source, plan, credential selection or evidence |
 | 130 | Operator interrupted the command; evidence retained |
 
