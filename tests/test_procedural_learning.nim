@@ -648,6 +648,17 @@ suite "Qualified procedural compilation through existing TaskRuntime":
     let invalid=waitFor q.runQualifiedCompiledProcedure(fresh(),newJObject(),
       proc(a:Agent):ProcedureContext = state())
     check invalid.status==crRefused and not invalid.hasRun and native[]==6
+    var driftReads=0
+    var unexpected=relationTool("locate",native)
+    unexpected.action=proc(args:JsonNode):Future[string] {.async.} =
+      inc driftReads
+      return $(%*{"found":"different-object"})
+    let driftAgent=newAgent("drift",offline=true,
+      tools=[unexpected,relationTool("inspect",native)])
+    let drifted=waitFor q.runQualifiedCompiledProcedure(driftAgent,inputs("fresh-object"),
+      proc(a:Agent):ProcedureContext = state())
+    check drifted.status==crStopped and drifted.hasRun
+    check driftReads==1 and native[]==6
     m.revokeProcedureEpisode(firstRef,"qualification source revoked")
     let revoked=waitFor q.runQualifiedCompiledProcedure(fresh(),inputs("another"),
       proc(a:Agent):ProcedureContext = state())

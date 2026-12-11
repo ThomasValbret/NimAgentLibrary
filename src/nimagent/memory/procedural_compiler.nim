@@ -58,7 +58,7 @@ type
   CompilationQualificationReport* = object
     fingerprint*:string
     positiveCases*,negativeCases*,completed*,improved*:int
-    baselineInferences*,compiledInferences*:int
+    baselineInferences*,compiledInferences*,baselineInferenceSamples*:int
   QualifiedCompiledProcedure* = ref object
     candidate:CompiledProcedureCandidate
     report:CompilationQualificationReport
@@ -92,6 +92,11 @@ proc current(c:CompiledProcedureCandidate,a:Agent,context:ProcedureContext):bool
   if c==nil or a==nil or not a.security or a.normalizeArguments()!=nil or
       a.session==nil or a.session.getFact("_nimagent.normalization") notin ["","off"]:
     return false
+  # No hidden host-dispatched hook calls in the initial compiled subset.
+  if a.hooks!=nil and (a.hooks.calls.len>0 or a.hooks.sessionCalls.len>0 or
+      a.hooks.beforeToolCall!=nil or a.hooks.afterToolCall!=nil or
+      a.hooks.beforeInference!=nil or a.hooks.afterInference!=nil or
+      a.hooks.onCycleEnd!=nil or a.hooks.onError!=nil): return false
   try:
     if c.memory.readApplicableProcedure(a,context,c.skill.id,c.skill.revision).isNone:
       return false
@@ -256,8 +261,12 @@ proc runCandidate(c:CompiledProcedureCandidate,a:Agent,inputs:JsonNode,
           if not view.isStepVerified(stepName(prior)): return false
         c.resolve(a,i,frozen,view)!=nil,
       proposeAction=proc(view:TaskStateView):ProposedToolAction =
+        let args=c.resolve(a,i,frozen,view)
+        if args==nil or not admitted():
+          return ProposedToolAction(stepName:name,toolName:"",
+            arguments:newJObject(),targetCriterion:"compiled_admission_refused")
         ProposedToolAction(stepName:name,toolName:step.tool,
-          arguments:c.resolve(a,i,frozen,view),targetCriterion:"compiled_step_oracle"),
+          arguments:args,targetCriterion:"compiled_step_oracle"),
       verify=proc(view:TaskStateView,last:Option[StepAttemptRecord]):StepCheckOutcome =
         if not admitted() or last.isNone:
           return suspendCheckOutcome("compiled_unavailable","Compiled source or observation unavailable")
@@ -276,7 +285,8 @@ proc runCandidate(c:CompiledProcedureCandidate,a:Agent,inputs:JsonNode,
         except CatchableError:
           return failCheckOutcome("Executed arguments cannot be independently checked")
         let checked=c.contract.step(a,i,view,attempt)
-        if not checked.passed or checked.proofRef.strip().len==0:
+        if not checked.passed or checked.proofRef.strip().len==0 or
+            (checked.businessPassed.isSome and not checked.businessPassed.get()):
           return suspendCheckOutcome("compiled_oracle_rejected","Independent step oracle did not verify")
         # No arbitrary observations or artifact registration from this adapter.
         passOutcome("Independent compiled step verified",criterion="compiled_step_oracle",
@@ -330,7 +340,10 @@ proc qualifyCompiledProcedure*(c:CompiledProcedureCandidate,cases:seq[Compilatio
       raise newException(ValueError,"Compilation applicability counter-example")
     if item.expectApplicable:
       inc report.positiveCases
-      let raw= $item.inputs
+      var ordered=newJArray()
+      for input in c.inputs:
+        ordered.add(item.inputs[input.parameter])
+      let raw= $ordered
       if raw in inputsSeen: raise newException(ValueError,"Duplicate held-out input")
       inputsSeen.add(raw)
       let b=item.baseline.trial
@@ -358,10 +371,13 @@ proc qualifyCompiledProcedure*(c:CompiledProcedureCandidate,cases:seq[Compilatio
     if baseline.actions>=0 and budget.toolCallsUsed>baseline.actions:
       raise newException(ValueError,"Compiled action regression")
     if item.baseline.inferenceAttempts>=0:
+      inc report.baselineInferenceSamples
       report.baselineInferences+=item.baseline.inferenceAttempts
     report.compiledInferences+=budget.inferenceAttempts
+    # Unknown token accounting is not zero token accounting. Compare only
+    # observed action counts, measured inference attempts or business verdict.
     if not baseline.passed or (baseline.actions>=0 and budget.toolCallsUsed<baseline.actions) or
-        item.baseline.inferenceAttempts>0 or baseline.tokens>0:
+        item.baseline.inferenceAttempts>0:
       inc report.improved
   if report.improved==0:
     raise newException(ValueError,"No observed benefit relative to the baseline")
