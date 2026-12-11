@@ -712,12 +712,40 @@ suite "Qualified procedural compilation through existing TaskRuntime":
         check restored.compilationReport()==report
         var persistedReads:ref int
         new(persistedReads)
-        proc persistentAgent():Agent =
-          newAgent("persistent-compiled",offline=true,
+        proc persistentAgent(storage:StorageBackend=nil):Agent =
+          newAgent("persistent-compiled",offline=true,storage=storage,
             tools=[relationTool("locate",persistedReads),relationTool("inspect",persistedReads)])
         let restoredRun=waitFor restored.runQualifiedCompiledProcedure(persistentAgent(),
           inputs("restored"),proc(a:Agent):ProcedureContext = context())
         check restoredRun.status==crCompleted and persistedReads[]==2
+        let executionDir=createTempDir("nimagent-compiled-resume-","")
+        defer: removeDir(executionDir)
+        let firstStore=newFileStorageBackend(executionDir,"compiled-resume",syncPolicy=sspFsync)
+        let pause=waitFor restored.runQualifiedCompiledProcedure(persistentAgent(firstStore),
+          inputs("paused-object"),proc(a:Agent):ProcedureContext = context(),
+          control=CompiledRunControl(executionId:"linear-1",stopAfterActions:1))
+        check pause.status==crStopped and pause.task.status==tosSuspended
+        check pause.task.state.verifiedSteps== @["compiled_1"]
+        check pause.task.state.budget.toolCallsUsed==1 and persistedReads[]==3
+        firstStore.close()
+        let nextStore=newFileStorageBackend(executionDir,"compiled-resume",syncPolicy=sspFsync)
+        defer: nextStore.close()
+        let resumedAgent=persistentAgent(nextStore)
+        let wrong=waitFor restored.runQualifiedCompiledProcedure(resumedAgent,
+          inputs("different-object"),proc(a:Agent):ProcedureContext = context(),
+          control=CompiledRunControl(executionId:"linear-1",resume:true))
+        check wrong.status==crRefused and persistedReads[]==3
+        let resumed=waitFor restored.runQualifiedCompiledProcedure(resumedAgent,
+          inputs("paused-object"),proc(a:Agent):ProcedureContext = context(),
+          control=CompiledRunControl(executionId:"linear-1",resume:true))
+        check resumed.status==crCompleted and resumed.task.taskId==pause.task.taskId
+        check resumed.task.state.budget.toolCallsUsed==2 and persistedReads[]==4
+        check resumed.task.state.budget.stepsUsed==4 and resumed.task.state.budget.inferenceAttempts==0
+        for retry in [false,true]:
+          let replay=waitFor restored.runQualifiedCompiledProcedure(resumedAgent,
+            inputs("paused-object"),proc(a:Agent):ProcedureContext = context(),
+            control=CompiledRunControl(executionId:"linear-1",resume:retry))
+          check replay.status==crRefused and persistedReads[]==4
         var changedContract=contract
         changedContract.id="other-oracle"
         let changed=reopenedMemory.compileProcedureCandidate(host,context(),id,rev,changedContract)
@@ -728,17 +756,17 @@ suite "Qualified procedural compilation through existing TaskRuntime":
         let stopped=waitFor restored.runQualifiedCompiledProcedure(persistentAgent(),
           inputs("live-revocation"),proc(a:Agent):ProcedureContext = context())
         revokeOnStep=""
-        check stopped.status==crStopped and persistedReads[]==3
+        check stopped.status==crStopped and persistedReads[]==5
         expect ValueError: discard reopenedRegistry.restoreCompilationQualification(rebuilt,refId)
         let denied=waitFor q.runQualifiedCompiledProcedure(persistentAgent(),
           inputs("after-revocation"),proc(a:Agent):ProcedureContext = context())
-        check denied.status==crRefused and not denied.hasRun and persistedReads[]==3
+        check denied.status==crRefused and not denied.hasRun and persistedReads[]==5
         expect ValueError: discard registry.publishCompilationQualification(q)
       # Separate guarded flow qualification: exact same learned templates;
       # verified output chooses an early terminal or a bounded repetition.
       if not derived:
         var flowReads=0
-        proc flowFixture(provider:LLMProvider=nil):Agent =
+        proc flowFixture(provider:LLMProvider=nil,storage:StorageBackend=nil):Agent =
           var locate=relationTool("locate",native)
           var inspect=relationTool("inspect",native)
           var visits=0
@@ -756,7 +784,7 @@ suite "Qualified procedural compilation through existing TaskRuntime":
           inspect.action=proc(args:JsonNode):Future[string] {.async.} =
             inc flowReads
             return $(%*{"found":args["object"].getStr()})
-          newAgent("flow-fixture",offline=provider==nil,provider=provider,tools=[locate,inspect])
+          newAgent("flow-fixture",offline=provider==nil,provider=provider,storage=storage,tools=[locate,inspect])
         var flowContract=contract
         flowContract.id="flow-oracle-v1"
         flowContract.final=proc(a:Agent,v:TaskStateView):StepCheckOutcome =
@@ -815,11 +843,33 @@ suite "Qualified procedural compilation through existing TaskRuntime":
         let reopenedRegistry=openCompilationRegistry(registryDir,projectMemoryScope("compiled"))
         let restoredFlow=reopenedRegistry.restoreCompilationQualification(flow,flowRef)
         check restoredFlow.flowQualificationReport()==summary
+        let flowDir=createTempDir("nimagent-flow-resume-","")
+        defer: removeDir(flowDir)
+        let flowStore=newFileStorageBackend(flowDir,"flow-resume",syncPolicy=sspFsync)
+        let flowPause=waitFor restoredFlow.runQualifiedCompiledFlow(flowFixture(storage=flowStore),
+          inputs("resume-flow"),proc(a:Agent):ProcedureContext = context(),
+          control=CompiledRunControl(executionId:"flow-1",stopAfterActions:2))
+        check flowPause.run.status==crStopped and flowPause.run.task.status==tosSuspended
+        check flowPause.transitions== @["repeat","inspect"] and flowReads==20
+        flowStore.close()
+        let flowReopened=newFileStorageBackend(flowDir,"flow-resume",syncPolicy=sspFsync)
+        defer: flowReopened.close()
+        let flowAgent=flowFixture(storage=flowReopened)
+        let flowResumed=waitFor restoredFlow.runQualifiedCompiledFlow(flowAgent,
+          inputs("resume-flow"),proc(a:Agent):ProcedureContext = context(),
+          control=CompiledRunControl(executionId:"flow-1",resume:true))
+        check flowResumed.run.status==crCompleted and flowResumed.transitions== @["repeat","inspect","done"]
+        check flowResumed.run.task.taskId==flowPause.run.task.taskId
+        check flowResumed.run.task.state.budget.toolCallsUsed==3 and flowReads==21
+        let flowReplay=waitFor restoredFlow.runQualifiedCompiledFlow(flowAgent,
+          inputs("resume-flow"),proc(a:Agent):ProcedureContext = context(),
+          control=CompiledRunControl(executionId:"flow-1",resume:true))
+        check flowReplay.run.status==crRefused and flowReads==21
         expect ValueError: discard reopenedRegistry.restoreCompilationQualification(linear,flowRef)
         check reopenedRegistry.revokeCompilationQualification(flowRef,"flow oracle superseded")
         let rejected=waitFor restoredFlow.runQualifiedCompiledFlow(flowFixture(),inputs("fresh"),
           proc(a:Agent):ProcedureContext = context())
-        check rejected.run.status==crRefused and not rejected.run.hasRun and flowReads==18
+        check rejected.run.status==crRefused and not rejected.run.hasRun and flowReads==21
       m.revokeProcedureEpisode(firstRef,"qualification source revoked")
       let revoked=waitFor q.runQualifiedCompiledProcedure(fresh(),inputs("another"),
         proc(a:Agent):ProcedureContext = context())
