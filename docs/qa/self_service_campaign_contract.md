@@ -2,14 +2,17 @@
 
 A campaign is operated by a human with one command, not by a coding agent.
 This document is the acceptance specification for the complete lifecycle.
-The first executable stage is the [offline prequalification launcher](self_service_campaign.md):
-bounded SDK tests, verified resumption and project-scoped credential checks.
-Live orchestration, historical harness replay and result publication remain
-separate work; this specification does not claim their implementation.
+The [operator guide](self_service_campaign.md) describes the executable offline
+and live paths, frozen historical adapter, durable accounting and verified
+publication. This contract remains the acceptance specification: implementing a
+path does not establish a successful real-provider campaign. Preparation tests
+use explicit simulated providers; the target host repeats every required gate
+before it can make a real model request.
 
 ## Operator interface
-- One canonical entry point: `nimble campaign` runs the active frozen manifest.
-- `nimble campaign --version v3` retrieves the immutable historical harness
+- One canonical entry point: `nimble campaign --live` runs the active frozen manifest;
+  no arguments retain the offline-only default for compatibility.
+- `nimble campaign --live --version:v3` retrieves the immutable historical harness
   and SDK revisions in isolated Git worktrees automatically; no manual checkout.
 - `--plan` and `--offline` perform zero paid calls. `--resume` is implicit for
   an unfinished matching campaign. A completed campaign is not replayed unless
@@ -31,20 +34,23 @@ generic provider environment keys; never fall back to another project or to an
 assignment outside the selected section. Reject ambiguous aliases/duplicates.
 A future private persistent store must preserve this same project identity.
 Parse assignments as data, never source or eval a file. Reject ambiguous duplicate
-assignments; support literal quoted values without shell interpolation. Prompt
-without echo only for missing required keys. Persist only with user permission
+assignments; support literal quoted values and blank separators without shell
+interpolation. Missing keys currently stop explicitly, without falling back to
+another project. Any future interactive entry must disable echo. Persist only with user permission
 in a private directory/file (0700/0600), outside the repository. No keys in argv,
 logs, traces, Git, model context or reports. Do not copy the source file to the
 checkout. Preflight checks availability without paid inference; actual credential
-rejection halts the affected lane explicitly. Only pass required keys to live
-provider processes; offline and Git processes receive no model credentials.
+rejection halts the affected provider explicitly. Only the host gateway holds
+required real keys; SDK workers receive a synthetic loopback token. Offline and
+Git processes receive no model credentials.
 
 ## Lifecycle
 Acquire an exclusive campaign lock. Verify clean tracked SDK/harness revisions
 and dependencies. Resolve and pin all historical sources. Compile, run every
 offline SDK test with per-process deadline and complete aggregate reporting,
-test oracles with positive and negative controls, validate effective policy and
-catalog, then freeze plan. No paid calls if any required gate fails.
+freeze the source/catalogue/model/budget plan, then test oracles with positive
+and negative controls and validate the effective SDK policy. No paid calls if
+any required gate fails.
 Run in fresh isolated workspaces, checkpoint atomically after each attempt,
 reserve durable request and cost ceilings before every provider POST, including
 retry. Preserve in-flight unknown reservations after crash; do not silently replay
@@ -68,15 +74,18 @@ Keep a small durable local completion record. Git history retains old scenario
 versions; only active or explicitly scheduled comparison manifests belong on main.
 Permanent unit/integration/regression tests remain on main.
 
-## Required fixes before live execution
-- Identify the original VPS libcurl failure from the new numeric phase/code
-  diagnostics; it was not reproduced on the development host. Do not disable
-  SSRF checks or redirect policy.
+## Required controls before live execution
+
+- The VPS libcurl failure is reproduced and fixed in #197: recognize only the
+  known socket creation flags before comparing SOCK_STREAM. The VPS reports
+  148/148 offline commands on the resulting tree. No SSRF or redirect weakening.
 - `test_builtin_tools` now bounds server acceptance and tests missing connections.
   The offline launcher bounds every listed SDK test process; inspect other
   transport fixtures if a further timeout establishes a defect.
-- Correct R3, K10, X1 format vs content scoring, C2 parent rsPartial contract;
-  analyze all K8 failures and fix R4 invalid_research_next finalization.
+- Version the targeted R3, K10, X1 format/content reading and C2 parent rsPartial
+  contract. Keep K8 content failures. R4 reviewOnly is ineligible for research
+  finalization in the frozen v3 configuration; do not mutate that old SDK or
+  silently mark the invalid configuration successful.
 - Re-score historical receipts separately with versioned oracles; retain originals.
 - New active experiment: eight actual SDK ablation configurations, matched
   budgets and tasks; cover real coding with hidden tests, research, memory

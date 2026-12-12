@@ -53,6 +53,19 @@ class ProjectCredentialContract(unittest.TestCase):
                     self.load()
                 self.assertNotIn("wrong-project-secret", str(failure.exception))
 
+    def test_operator_yek_layout_with_blank_lines_between_project_keys(self):
+        for heading in ("nimagent", "NimAgentLibrary"):
+            with self.subTest(heading=heading):
+                self.write("NimFactory\nOPENAI_API_KEY=foreign-before\n\n"
+                           "OLLAMA_API_KEY=foreign-ollama-before\n\n\n"
+                           f"{heading}\n\nOPENAI_API_KEY=project-openai\n\n"
+                           "OLLAMA_API_KEY=project-ollama\n\n\n"
+                           "Companion\nOPENAI_API_KEY=foreign-after\n\n"
+                           "OLLAMA_API_KEY=foreign-ollama-after\n")
+                self.assertEqual(dict(self.load(("OPENAI_API_KEY", "OLLAMA_API_KEY"))),
+                                 {"OPENAI_API_KEY": "project-openai",
+                                  "OLLAMA_API_KEY": "project-ollama"})
+
     def test_no_substring_or_unscoped_fallback(self):
         for text in ("OPENAI_API_KEY=global\n", "[nimagent-prod]\nOPENAI_API_KEY=prod\n",
                      "# notnimagent\nOPENAI_API_KEY=other\n"):

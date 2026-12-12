@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Run the complete offline SDK prequalification with durable, bounded receipts.
+"""Prepare, qualify and run bounded SDK campaigns with durable receipts.
 
-This first executable stage has no live-model or publication path. It inventories
-the actual Nimble test task, rather than maintaining a second test catalogue.
+No arguments retains the complete offline qualification. --live adds the frozen
+comparison, exact project keys, per-POST accounting and sanitized publication.
 """
 from __future__ import annotations
 
@@ -431,17 +431,33 @@ def main(argv=None):
     parser.add_argument("--new", action="store_true", help="Use a new campaign directory; preserve previous evidence")
     parser.add_argument("--timeout", type=float, default=180, help="Deadline in seconds per test command")
     parser.add_argument("--inventory-timeout", type=float, default=60)
-    parser.add_argument("--providers", nargs="+", choices=("openai", "ollama"), default=["openai"])
+    parser.add_argument("--providers", nargs="+", choices=("openai", "ollama"))
     parser.add_argument("--key-file", type=Path, default=Path("/home/work/.sec/.yek"))
+    parser.add_argument("--live", action="store_true", help="Prepare and run the frozen real-provider comparison")
+    parser.add_argument("--prepare", action="store_true", help="Prepare all live prerequisites with zero model calls")
+    parser.add_argument("--publish-only", action="store_true", help="Retry a prepared sanitized publication with zero model calls")
+    parser.add_argument("--version", choices=("current", "v3"), default="current")
+    parser.add_argument("--models", nargs="+", help="Frozen provider:model entries from the verified catalogue")
+    parser.add_argument("--provider-budget-usd", action="append", help="Reduce a prepared provider ceiling, e.g. openai:3.00")
+    parser.add_argument("--repetitions", type=int, default=2, help="Matched rounds using the same panel and shared ceilings")
+    parser.add_argument("--max-completion-tokens", type=int, default=2048)
+    parser.add_argument("--request-seconds", type=int, default=60)
+    parser.add_argument("--job-seconds", type=float, default=900)
+    parser.add_argument("--remote", default="origin")
+    parser.add_argument("--publish-branch", default="qa/live-campaigns")
+    parser.add_argument("--authorize-plan", help="Authorize exactly this printed SHA-256 without an interactive prompt")
     args = parser.parse_args(normalize_arguments(sys.argv[1:] if argv is None else argv))
     if any(not math.isfinite(value) or value <= 0 for value in (args.timeout, args.inventory_timeout)):
         parser.error("Timeouts must be finite and positive")
     os.umask(0o077)
     if args.check_credentials:
-        keys = load_credentials([provider.upper() + "_API_KEY" for provider in args.providers], key_file=args.key_file)
+        keys = load_credentials([provider.upper() + "_API_KEY" for provider in (args.providers or ["openai"])], key_file=args.key_file)
         print(json.dumps({"project": "nimagent", "available": sorted(keys),
                           "sources": dict(keys.sources), "network_requests": 0}, indent=2))
         return 0
+    if args.live or args.prepare or args.publish_only or args.version != "current":
+        from campaign_live import main as live_main
+        return live_main(args)
     # No credential file is opened on either --plan or --offline.
     env = sanitized_environment()
     repo = ROOT.resolve()

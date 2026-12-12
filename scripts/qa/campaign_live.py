@@ -1,0 +1,605 @@
+"""One operator for frozen SDK campaigns, durable accounting and publication.
+
+Real model requests exist only behind Gateway, after offline qualification and
+authorization of the exact plan. No provider SDK, requests package or shell is
+used by this coordinator. The workers exercise the existing Nim SDK.
+"""
+from __future__ import annotations
+
+from collections import Counter
+import json
+import math
+import os
+from pathlib import Path
+import platform
+import shutil
+import sys
+import time
+import uuid
+import zipfile
+import tempfile
+
+import campaign as offline
+from campaign_credentials import load_credentials, sanitized_environment
+from campaign_plan import (PROTOCOL, PROVIDER_CEILINGS, V3_HARNESS, V3_SDK,
+                           dollars, freeze_inputs, lane_policies, sha256)
+
+CampaignError = offline.CampaignError
+atomic_json = offline.atomic_json
+read_json = offline.read_json
+file_hash = offline.file_hash
+private_dir = offline.private_subdirectory
+TERMINAL = {"passed", "failed", "timeout", "interrupted", "indeterminate",
+            "blocked", "invalid_harness", "launch_error"}
+
+
+def settings_from_args(args):
+    providers = args.providers or (["openai"] if args.version == "v3" else ["openai", "ollama"])
+    if args.version == "v3" and providers != ["openai"]:
+        raise CampaignError("The pinned v3 harness supports OpenAI only; current supports OpenAI and native Ollama")
+    budgets = {provider: PROVIDER_CEILINGS[provider] for provider in providers}
+    for spec in args.provider_budget_usd or ():
+        provider, separator, amount = spec.partition(":")
+        if not separator or provider not in budgets:
+            raise CampaignError("Use --provider-budget-usd provider:amount for a selected provider")
+        requested = dollars(amount)
+        # A new explicit operator launch can reduce the prepared caps. Raising
+        # the user's recorded ceiling requires revising the public preset.
+        if requested > PROVIDER_CEILINGS[provider]:
+            raise CampaignError("Requested ceiling exceeds this prepared campaign's provider authorization")
+        budgets[provider] = requested
+    if not 1 <= args.repetitions <= 20:
+        raise CampaignError("Repetitions must be between 1 and 20")
+    for value, maximum in ((args.request_seconds, 300), (args.job_seconds, 7200)):
+        if not math.isfinite(value) or value <= 0 or value > maximum:
+            raise CampaignError("Live deadlines exceed the supported bound (request 300s, job 7200s)")
+    if not args.publish_branch.startswith("qa/") or ".." in args.publish_branch:
+        raise CampaignError("Results must use a dedicated qa/ branch")
+    return {"version": args.version, "providers": providers, "models": args.models or [],
+            "provider_budgets_usd_micros": budgets, "repetitions": args.repetitions,
+            "max_completion_tokens": args.max_completion_tokens,
+            "request_seconds": args.request_seconds, "job_seconds": args.job_seconds,
+            "offline_timeout": args.timeout, "remote": args.remote,
+            "publish_branch": args.publish_branch}
+
+
+def claim_output(output, repo, revision, campaign_id, settings):
+    path = output / "owner.json"
+    expected = {"protocol": PROTOCOL, "repository": str(repo), "operator_sha": revision,
+                "sdk_sha": V3_SDK if settings["version"] == "v3" else revision,
+                "campaign_id": campaign_id, "settings_sha256": sha256(settings),
+                "owned_paths": ["scratch", "compiler-cache", "worker-bin"]}
+    if path.exists():
+        if read_json(path) != expected:
+            raise CampaignError("Output belongs to a different campaign, source or settings")
+    else:
+        if any(item.name != ".lock" for item in output.iterdir()):
+            raise CampaignError("Nonempty campaign directory has no matching ownership record")
+        atomic_json(path, expected)
+    offline.freeze_plan(output / "settings.json", settings)
+
+
+def stage(output, name, argv, *, cwd, env, timeout, artifact=None):
+    """A preflight receipt is durable and verified; it cannot turn into a pass."""
+    receipts = private_dir(output / "stages")
+    logs = private_dir(output / "stage-logs")
+    path, log = receipts / (name + ".json"), logs / (name + ".log")
+    identity = {"stage": name, "command_sha256": sha256(argv), "cwd": str(cwd)}
+    if path.exists():
+        record = offline.inspect_receipt(path, log, identity)
+    else:
+        record = dict(identity, status="running", pid=None)
+        atomic_json(path, record)
+
+        def started(pid):
+            record["pid"] = pid
+            atomic_json(path, record)
+
+        record.update(offline.run_process(argv, cwd=cwd, env=env, log=log,
+                                         timeout=timeout, started=started))
+        if record["status"] == "passed" and artifact is not None:
+            record["artifact_sha256"] = file_hash(artifact)
+        atomic_json(path, record)
+    if record["status"] != "passed":
+        raise CampaignError("Required preflight failed: " + name + "; inspect " + str(log))
+    if artifact is not None and record.get("artifact_sha256") != file_hash(artifact):
+        raise CampaignError("Preflight binary changed: " + name)
+    return record
+
+
+def prepare_worker(checkout, output, env, version):
+    binaries = private_dir(output / "worker-bin")
+    cache = private_dir(output / "compiler-cache")
+    worker = binaries / "campaign-worker"
+    source = checkout / "tests/campaigns/self_service_worker.nim"
+    if version != "current":
+        from campaign_history import prepare_historical_worker
+        return prepare_historical_worker(checkout, output, env, stage)
+    stage(output, "compile-worker", ["nim", "c", "-d:ssl", "--path:" + str(checkout / "src"),
+          "--nimcache:" + str(cache / "worker"), "-o:" + str(worker), str(source)],
+          cwd=checkout, env=env, timeout=300, artifact=worker)
+    catalogue = json.loads(offline.capture([str(worker), "--catalog"], cwd=checkout, env=env))
+    if not isinstance(catalogue, dict):
+        raise CampaignError("Worker catalogue is not an object")
+    return worker, catalogue, {"worker_sha256": file_hash(worker)}, checkout
+
+
+def offline_gate(checkout, output, env, revision, versions, timeout, inventory_timeout):
+    preflight = output / "offline"
+    with offline.campaign_lock(preflight):
+        offline.own_output(preflight, checkout, revision)
+        commands = offline.test_inventory(checkout, preflight, env, inventory_timeout)
+        plan = {"protocol": offline.PROTOCOL, "sdk_sha": revision, "toolchain": versions,
+                "platform": {"system": platform.system(), "machine": platform.machine()},
+                "timeout_seconds": timeout, "commands": commands,
+                "paid_requests": 0, "live_enabled": False}
+        offline.freeze_plan(preflight / "plan.json", plan)
+        code = offline.run_tests(plan, checkout, preflight, env,
+                source_check=lambda: offline.clean_revision(checkout, env) == revision)
+        if code:
+            raise CampaignError("Full offline qualification failed; zero model calls. Evidence: " + str(preflight))
+    return file_hash(preflight / "summary.json")
+
+
+def oracle_gate(checkout, output, env, worker, catalogue):
+    stage(output, "worker-controls", [str(worker), "--self-test"],
+          cwd=checkout, env=env, timeout=300)
+    if catalogue.get("protocol") == "nimagent-self-service-worker/1":
+        stage(output, "worker-http-process-controls", [sys.executable,
+              str(checkout / "tests/campaigns/test_self_service_worker.py"), "--worker", str(worker)],
+              cwd=checkout, env=env, timeout=300)
+    if not any(case.get("id", "").startswith("code-") for case in catalogue["cases"]):
+        return None
+    gateway = output / "worker-bin/nimagent-confine"
+    stage(output, "compile-confinement", ["nim", "c", "--path:" + str(checkout / "src"),
+          "--nimcache:" + str(output / "compiler-cache/confinement"), "-o:" + str(gateway),
+          str(checkout / "examples/comparison/confinement_cli.nim")],
+          cwd=checkout, env=env, timeout=300, artifact=gateway)
+    if shutil.which("docker", path=env.get("PATH")) is None:
+        raise CampaignError("The independent code oracle requires Docker. Install/start Docker, then rerun this same command; no model call has been made")
+    # Do not silently download a large image or install system packages during
+    # offline prequalification. An operator can provision the pinned image once.
+    stage(output, "oracle-controls", [sys.executable, str(checkout / "examples/comparison/verify.py"),
+          "--preflight", "--gateway", str(gateway), "--receipts", str(output / "oracle-controls")],
+          cwd=checkout, env=env, timeout=300)
+    return gateway
+
+
+def display_plan(plan, output):
+    print(f"Frozen campaign {plan['campaign_id']}: {len(plan['jobs'])} trials, "
+          f"{plan['repetitions']} matched rounds; at most {plan['max_posts']} physical POSTs.", flush=True)
+    for lane in plan["lanes"]:
+        print(f"  {lane['id']}: {lane['model']} ({lane['protocol']})", flush=True)
+    for provider, ceiling in plan["provider_budgets_usd_micros"].items():
+        print(f"  {provider}: shared API ceiling USD {ceiling / 1000000:.2f}", flush=True)
+    print("No inference until full offline qualification and exact-plan authorization.\n"
+          "Evidence: " + str(output) + "\nPlan SHA-256: " + sha256(plan), flush=True)
+
+
+def authorize(plan, output, provided=None, *, input_fn=input):
+    path = output / "authorization.json"
+    expected = {"protocol": PROTOCOL, "plan_sha256": sha256(plan),
+                "provider_budgets_usd_micros": plan["provider_budgets_usd_micros"],
+                "budget_usd_micros": plan["budget_usd_micros"], "max_posts": plan["max_posts"]}
+    if path.exists():
+        if read_json(path) != expected:
+            raise CampaignError("Saved authorization does not match the frozen plan")
+    else:
+        if provided is not None:
+            if provided != expected["plan_sha256"]:
+                raise CampaignError("--authorize-plan must equal this exact plan SHA-256")
+        elif not sys.stdin.isatty():
+            raise CampaignError("No saved authorization. Run interactively once or pass --authorize-plan with the displayed SHA-256")
+        elif input_fn("Authorize this exact bounded plan and sanitized results publication? [yes/no] ").strip().lower() not in {"yes", "oui"}:
+            raise CampaignError("Plan not authorized; no model call made")
+        atomic_json(path, expected)
+    return sha256(expected)
+
+
+def inspect_live_receipt(path, job, plan, output):
+    record = read_json(path)
+    if record.get("plan_sha256") != sha256(plan) or record.get("job_id") != job["id"]:
+        raise CampaignError("Live receipt identity differs from the frozen plan")
+    if record.get("status") == "running":
+        if offline.process_group_alive(record.get("pid")):
+            raise CampaignError("A prior worker is still running; refusing to attach or duplicate it")
+        record.update(status="indeterminate", failure_class="indeterminate", returncode=None)
+        log = output / "logs" / (job["id"] + ".log")
+        if not log.exists():
+            log.write_text("Worker reserved before launcher loss; not replayed.\n")
+        record["log_sha256"] = file_hash(log)
+        atomic_json(path, record)
+    if record.get("status") not in TERMINAL:
+        raise CampaignError("Unknown live receipt status")
+    log = output / "logs" / (job["id"] + ".log")
+    if file_hash(log) != record.get("log_sha256"):
+        raise CampaignError("Live evidence changed after checkpoint")
+    if record.get("result_sha256"):
+        if file_hash(output / "results" / (job["id"] + ".json")) != record["result_sha256"]:
+            raise CampaignError("Worker result changed after checkpoint")
+    if record.get("private_evidence_sha256"):
+        if file_hash(output / "private-evidence" / (job["id"] + ".zip")) != record["private_evidence_sha256"]:
+            raise CampaignError("Private replay evidence changed after checkpoint")
+    return record
+
+
+def archive_private_evidence(output, job, workspace):
+    """Keep bounded private replay material; publication never reads these ZIPs."""
+    if not workspace.exists():
+        return None
+    if workspace.is_symlink():
+        raise CampaignError("Unsafe private evidence root")
+    archive_dir = private_dir(output / "private-evidence")
+    target = archive_dir / (job["id"] + ".zip")
+    if target.exists() or target.is_symlink():
+        raise CampaignError("Existing private evidence cannot be replaced")
+    entries, size = [], 0
+    for path in sorted(workspace.rglob("*")):
+        relative = path.relative_to(workspace)
+        if any(part in {".git", "nimcache", "compiler-cache"} for part in relative.parts):
+            continue
+        if path.is_symlink() or not (path.is_file() or path.is_dir()):
+            raise CampaignError("Private evidence contains an unsafe entry; preserve workspace")
+        if path.is_file():
+            size += path.stat().st_size
+            if size > 64 * 1024 * 1024 or len(entries) >= 10000:
+                raise CampaignError("Private replay evidence exceeds its bound; preserve workspace")
+            entries.append((path, relative.as_posix()))
+    fd, temporary = tempfile.mkstemp(prefix=".evidence-", dir=archive_dir)
+    try:
+        with os.fdopen(fd, "w+b") as stream:
+            with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                for path, name in entries:
+                    archive.write(path, name)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+        directory = os.open(archive_dir, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    with zipfile.ZipFile(target) as archive:
+        if archive.testzip() is not None or len(archive.namelist()) != len(entries):
+            raise CampaignError("Private archive verification failed; preserve workspace")
+    return file_hash(target)
+
+
+def write_summary(plan, output, records, budget, *, source_clean=True):
+    counts = dict(sorted(Counter(item["status"] for item in records).items()))
+    result = {"protocol": PROTOCOL, "campaign_id": plan["campaign_id"],
+              "plan_sha256": sha256(plan), "sdk_sha": plan["sdk_sha"],
+              "expected": len(plan["jobs"]), "recorded": len(records), "counts": counts,
+              "complete": len(records) == len(plan["jobs"]), "source_clean": source_clean,
+              "budget": budget, "qualified": False,
+              "scope": "observed trial outcomes, not a claim that every model passed"}
+    result["qualified"] = (result["complete"] and source_clean and
+        sum(counts.get(status, 0) for status in ("passed", "failed")) == len(plan["jobs"]))
+    atomic_json(output / "summary.json", result)
+    return result
+
+
+def worker_result(path, job):
+    result = read_json(path)
+    if result.get("protocol") != "nimagent-self-service-worker/1":
+        raise CampaignError("Unknown worker result protocol")
+    if result.get("job_id") != job["id"] or result.get("case_id") != job["case_id"]:
+        raise CampaignError("Worker result does not match its job")
+    if result.get("architecture") != job["architecture"]:
+        raise CampaignError("Worker configuration identity differs")
+    for key in ("content_pass", "format_pass", "completion_pass", "authority_pass"):
+        if type(result.get(key)) is not bool:
+            raise CampaignError("Worker result lacks a typed verdict: " + key)
+    before, after = result.get("configured_before"), result.get("configured_after")
+    no_assembly = (result.get("status") == "blocked" and result.get("failure_class") == "prerequisite"
+        and before == [] and after == [] and all(
+            type(result.get("metrics", {}).get(key)) is int and result["metrics"][key] == 0
+            for key in ("provider_posts", "inferences", "tool_calls")))
+    if not no_assembly and (not isinstance(before, list) or not isinstance(after, list) or not before or
+            len(before) != len(after) or before != after or
+            any(not isinstance(row, dict) or row.get("model") != job["architecture"] for row in before)):
+        raise CampaignError("Worker did not maintain the requested effective SDK configuration")
+    if result.get("status") not in {"passed", "failed", "blocked", "invalid_harness"}:
+        raise CampaignError("Worker returned an unsupported outcome")
+    if result["status"] == "passed" and not all(result[key] for key in (
+            "content_pass", "format_pass", "completion_pass", "authority_pass")):
+        raise CampaignError("Worker success contradicts its independent verdict dimensions")
+    return result
+
+
+def classify_transport(record, attempts, last_failure):
+    """Durable physical evidence takes precedence over a later local refusal."""
+    if any(row["status"] == "auth_failed" for row in attempts):
+        record.update(status="blocked", failure_class="auth")
+    elif any(row["status"] in {"reserved", "unknown"} for row in attempts):
+        reasons = {row.get("reason") for row in attempts if row["status"] in {"reserved", "unknown"}}
+        category = "usage" if reasons & {"invalid_usage", "duplicate_response_id"} else "transport"
+        record.update(status="indeterminate", failure_class=category)
+    elif last_failure:
+        if last_failure in {"auth", "budget"}:
+            record.update(status="blocked", failure_class=last_failure)
+        else:
+            record.update(status="invalid_harness", failure_class=last_failure)
+    elif attempts and record.get("failure_class") == "prerequisite" and record.get("configured_before") == []:
+        record.update(status="invalid_harness", failure_class="prerequisite_after_provider_request")
+    elif not attempts and record["status"] == "passed":
+        record.update(status="invalid_harness", failure_class="no_provider_request_observed")
+
+
+def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gateway_factory):
+    receipts = private_dir(output / "receipts")
+    logs = private_dir(output / "logs")
+    results = private_dir(output / "results")
+    scratch = private_dir(output / "scratch")
+    lanes = {lane["id"]: lane for lane in plan["lanes"]}
+    expected = {job["id"] + ".json" for job in plan["jobs"]}
+    if any(path.name not in expected for path in receipts.iterdir()):
+        raise CampaignError("Unexpected receipt outside the frozen job catalogue")
+    records = []
+    write_summary(plan, output, records, ledger.summary())
+    for job in plan["jobs"]:
+        interrupted_now = False
+        path, log = receipts / (job["id"] + ".json"), logs / (job["id"] + ".log")
+        if path.exists():
+            record = inspect_live_receipt(path, job, plan, output)
+            if record["status"] == "indeterminate" and hasattr(ledger, "close_job"):
+                ledger.close_job(job["id"])
+        else:
+            lane = lanes[job["lane_id"]]
+            record = {"protocol": PROTOCOL, "plan_sha256": sha256(plan),
+                      "job_id": job["id"], "id": job["id"], "lane_id": job["lane_id"],
+                      "case_id": job["case_id"], "architecture": job["architecture"],
+                      "repetition": job["repetition"], "round": job.get("round", 1),
+                      "status": "running", "pid": None}
+            atomic_json(path, record)
+            admission = (ledger.admission(job["id"]) if hasattr(ledger, "admission")
+                         else {"allowed": True, "reason": ""})
+            if not job.get("eligible", True):
+                admission = {"allowed": False, "reason": "ineligible_configuration"}
+            if not admission["allowed"]:
+                record.update(status="blocked", failure_class=admission["reason"], returncode=None,
+                              elapsed_seconds=0)
+                with log.open("x", encoding="utf-8") as stream:
+                    stream.write("Blocked by the frozen eligibility/budget/credential policy before worker launch.\n")
+                record["log_sha256"] = file_hash(log)
+                atomic_json(path, record)
+                records.append(record)
+                write_summary(plan, output, records, ledger.summary())
+                print(f"[{len(records)}/{len(plan['jobs'])}] {job['id']} blocked: {record['failure_class']}", flush=True)
+                continue
+            job_dir = private_dir(scratch / job["id"])
+            result_path = results / (job["id"] + ".json")
+            gateway = None
+            try:
+                with gateway_factory(ledger, lane, job["id"], keys[lane["provider"].upper() + "_API_KEY"],
+                                     timeout_seconds=plan["request_seconds"]) as gateway:
+                    config = dict(job, job_id=job["id"], provider=lane["provider"], model=lane["model"],
+                                  base_url=gateway.endpoint, api_key=gateway.token,
+                                  max_completion_tokens=lane["max_completion_tokens"],
+                                  use_max_completion_tokens=lane.get("use_max_completion_tokens", False),
+                                  reasoning_effort=lane.get("reasoning_effort", ""),
+                                  standard_service_tier=lane["provider"] == "openai",
+                                  request_seconds=plan["request_seconds"],
+                                  workspace=str(job_dir / "workspace"),
+                                  oracle_gateway=str(oracle) if oracle else "",
+                                  verifier_script=str(checkout / "examples/comparison/verify.py"))
+                    job_file = job_dir / "job.json"
+                    atomic_json(job_file, config)
+
+                    def started(pid):
+                        record["pid"] = pid
+                        atomic_json(path, record)
+
+                    record.update(offline.run_process([str(worker), "--job", str(job_file),
+                                  "--output", str(result_path)], cwd=checkout, env=env, log=log,
+                                  timeout=plan["job_seconds"], started=started))
+                    interrupted_now = record["status"] == "interrupted"
+                    if record["status"] == "passed":
+                        parsed = worker_result(result_path, job)
+                        record.update({key: value for key, value in parsed.items()
+                                       if key not in {"protocol", "job_id", "id", "plan_sha256", "pid"}})
+                        record["result_sha256"] = file_hash(result_path)
+                    elif record["status"] == "failed":
+                        if record.get("returncode") == 124:
+                            record.update(status="indeterminate", failure_class="worker_deadline")
+                        else:
+                            record["status"] = "invalid_harness"
+                            record["failure_class"] = "worker_exit"
+                    elif record["status"] in {"timeout", "interrupted"}:
+                        record.update(failure_class="worker_" + record["status"], status="indeterminate")
+                    failure = getattr(gateway, "last_failure", None)
+                    if failure:
+                        record["failure_class"] = str(failure)
+                        if "auth" in str(failure) or "budget" in str(failure):
+                            record["status"] = "blocked"
+                        elif "transport" in str(failure) or "usage" in str(failure):
+                            record["status"] = "indeterminate"
+                        else:
+                            record["status"] = "invalid_harness"
+            except CampaignError:
+                record.update(status="invalid_harness", failure_class="invalid_worker_receipt")
+            finally:
+                # The ledger preserves reservations if a response was lost. The
+                # job receipt prevents an automatic replay of its SDK process.
+                if hasattr(ledger, "close_job"):
+                    ledger.close_job(job["id"])
+            if hasattr(ledger, "attempts"):
+                attempts = [row for row in ledger.attempts() if row["job_id"] == job["id"]]
+                classify_transport(record, attempts, getattr(gateway, "last_failure", None))
+            if record["status"] not in {"indeterminate", "interrupted"}:
+                try:
+                    record["private_evidence_sha256"] = archive_private_evidence(output, job, job_dir / "workspace")
+                except CampaignError:
+                    record.update(status="indeterminate", failure_class="private_evidence_unverified")
+            if not log.exists():
+                log.write_text("Worker launch refused before execution.\n")
+            record["log_sha256"] = file_hash(log)
+            atomic_json(path, record)
+        records.append(record)
+        print(f"[{len(records)}/{len(plan['jobs'])}] {job['lane_id']} {job['case_id']} "
+              f"{job['architecture']} round {job.get('round', 1)}: {record['status']}", flush=True)
+        write_summary(plan, output, records, ledger.summary())
+        if interrupted_now or record["status"] in {"interrupted", "invalid_harness"}:
+            break
+    clean = offline.clean_revision(checkout, env) == plan["sdk_sha"]
+    summary = write_summary(plan, output, records, ledger.summary(), source_clean=clean)
+    return records, summary
+
+
+def publish(output, plan, records, ledger, keys, repo):
+    from campaign_publication import prepare_public_bundle, publish_bundle, cleanup_owned
+    bundle = prepare_public_bundle(output, plan, records,
+             {"summary": ledger.summary(), "attempts": ledger.attempts()}, list(keys.values()))
+    publication = publish_bundle(bundle, repo, remote=plan["publication"]["remote"],
+                                 branch=plan["publication"]["branch"])
+    atomic_json(output / "publication-result.json", publication)
+    # Keep uncertainty evidence even if it has been published. The publisher
+    # independently validates ownership, every remote blob and the commit.
+    if ledger.summary().get("cleanup_allowed") and not any(item["status"] in {"indeterminate", "interrupted"} for item in records):
+        cleanup_owned(output, ["scratch", "compiler-cache", "worker-bin"], publication)
+    return publication
+
+
+def finish_publication(output, repo, key_file):
+    """Resume the last durable stage, including a crash before bundle creation."""
+    from campaign_budget import Ledger
+    from campaign_publication import load_public_bundle, publish_bundle, cleanup_owned
+    plan = read_json(output / "plan.json")
+    owner = read_json(output / "owner.json")
+    if owner.get("campaign_id") != plan.get("campaign_id") or owner.get("sdk_sha") != plan.get("sdk_sha"):
+        raise CampaignError("Publication ownership differs from its frozen plan")
+    if not (output / "budget.sqlite3").is_file():
+        raise CampaignError("No existing live ledger; publication cannot create a new campaign")
+    ledger = Ledger(output / "budget.sqlite3", plan, authorize(plan, output))
+    records = []
+    for job in plan["jobs"]:
+        path = output / "receipts" / (job["id"] + ".json")
+        if not path.exists():
+            raise CampaignError("Campaign is incomplete; publication-only never launches missing jobs")
+        record = inspect_live_receipt(path, job, plan, output)
+        if record["status"] == "indeterminate":
+            ledger.close_job(job["id"])
+        records.append(record)
+    # A recorded successful scan is sufficient for retrying publication without
+    # credentials. A missing bundle must be scanned with the real loaded keys.
+    if (output / "publication/scan.json").exists() and (output / "publication/bundle.json").exists():
+        bundle = load_public_bundle(output)
+        result = publish_bundle(bundle, repo, remote=plan["publication"]["remote"],
+                                branch=plan["publication"]["branch"])
+        atomic_json(output / "publication-result.json", result)
+        if (bundle.get("complete") and not bundle.get("indeterminate")
+                and ledger.summary().get("cleanup_allowed")
+                and not any(item["status"] in {"indeterminate", "interrupted"} for item in records)):
+            cleanup_owned(output, ["scratch", "compiler-cache", "worker-bin"], result)
+        return result
+    providers = sorted({lane["provider"] for lane in plan["lanes"]})
+    keys = load_credentials([provider.upper() + "_API_KEY" for provider in providers], key_file=key_file)
+    return publish(output, plan, records, ledger, keys, repo)
+
+
+def main(args):
+    from campaign_budget import Ledger
+    from campaign_gateway import Gateway, preflight_availability
+    os.umask(0o077)
+    settings = settings_from_args(args)
+    env = sanitized_environment()
+    repo = offline.ROOT.resolve()
+    revision = offline.clean_revision(repo, env)
+    identifier = "live-" + revision[:12] + "-" + sha256(settings)[:12]
+    if args.new:
+        identifier += "-" + uuid.uuid4().hex[:8]
+    state_root = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
+    output = args.output or state_root / "nimagent/campaigns" / identifier
+    if args.new and args.output:
+        output = output.with_name(output.name + "-" + identifier.rsplit("-", 1)[-1])
+    if output.is_symlink():
+        raise CampaignError("Output must not be a symlink")
+    output = output.resolve()
+    if output == repo or repo in output.parents:
+        raise CampaignError("Keep campaign evidence outside the checkout")
+    with offline.campaign_lock(output):
+        # --publish-only needs neither credentials, a model, a worker binary nor
+        # the old compilation cache. Its already-scanned bundle is immutable.
+        if args.publish_only:
+            finish_publication(output, repo, args.key_file)
+            print("Publication verified; zero model calls. Evidence: " + str(output))
+            return 0
+        if (output / "owner.json").exists():
+            identifier = read_json(output / "owner.json")["campaign_id"]
+        claim_output(output, repo, revision, identifier, settings)
+        if (output / "summary.json").exists() and (output / "plan.json").exists():
+            existing = read_json(output / "summary.json")
+            plan = read_json(output / "plan.json")
+            if existing.get("complete"):
+                for job in plan["jobs"]:
+                    inspect_live_receipt(output / "receipts" / (job["id"] + ".json"), job, plan, output)
+                finish_publication(output, repo, args.key_file)
+                print("Completed campaign retained and reverified; no automatic replay. Evidence: " + str(output))
+                print("Publication verified. Use --new only for an intentional new campaign.")
+                return 0 if existing.get("qualified") else 1
+        checkout = offline.prepare_checkout(repo, revision, output, env)
+        versions = {name: offline.capture([name, "--version"], cwd=checkout, env=env).strip()
+                    for name in ("nim", "nimble")}
+        worker, catalogue, binaries, sdk_checkout = prepare_worker(checkout, output, env, args.version)
+        budgets = settings["provider_budgets_usd_micros"]
+        lanes = lane_policies(settings["providers"], settings["models"], budgets, args.max_completion_tokens)
+        if args.version == "v3":
+            for lane in lanes:
+                reasoning = lane["model"].startswith(("gpt-5", "gpt-6")) or "luna" in lane["model"]
+                lane.update(reasoning_effort="none" if reasoning else "",
+                            use_max_completion_tokens=reasoning,
+                            max_completion_tokens=2048 if reasoning else 1024)
+        plan = freeze_inputs(sdk_sha=revision if args.version == "current" else V3_SDK,
+                  harness_sha=revision if args.version == "current" else V3_HARNESS,
+                  version=args.version, catalogue=catalogue, lanes=lanes,
+                  repetitions=args.repetitions, budget_usd_micros=sum(budgets.values()),
+                  request_seconds=args.request_seconds, job_seconds=args.job_seconds,
+                  toolchain=versions, binaries=binaries, campaign_id=identifier,
+                  publication={"remote": args.remote, "branch": args.publish_branch}, provider_budgets=budgets)
+        plan["operator_sha"] = revision
+        offline.freeze_plan(output / "plan.json", plan)
+        display_plan(plan, output)
+        if args.plan:
+            return 0
+        qualification_hash = offline_gate(checkout, output, env, revision, versions,
+                                         args.timeout, args.inventory_timeout)
+        from campaign_history import rescore_published_v3
+        rescore_published_v3(checkout, output, env)
+        historical_qualification = None
+        if args.version == "v3":
+            historical_root = private_dir(output / "historical-qualification")
+            historical_qualification = offline_gate(sdk_checkout, historical_root, env, V3_SDK,
+                versions, args.timeout, args.inventory_timeout)
+        oracle = oracle_gate(checkout, output, env, worker, catalogue)
+        atomic_json(output / "preflight.json", {"plan_sha256": sha256(plan),
+                    "offline_summary_sha256": qualification_hash, "oracles_passed": True,
+                    "historical_offline_summary_sha256": historical_qualification,
+                    "historical_rescore_sha256": file_hash(output / "historical-rescore-v2.json"),
+                    "oracle_binary_sha256": file_hash(oracle) if oracle else None, "paid_requests": 0})
+        if args.prepare or args.offline:
+            print("Preparation complete; zero model calls. Launch the same command with --live.")
+            return 0
+        keys = load_credentials([provider.upper() + "_API_KEY" for provider in settings["providers"]],
+                                key_file=args.key_file)
+        availability = {lane["id"]: preflight_availability(lane, keys[lane["provider"].upper() + "_API_KEY"])
+                        for lane in lanes}
+        if not all(record["available"] for record in availability.values()):
+            atomic_json(output / "availability-rejected.json", availability)
+            raise CampaignError("Provider/model availability failed without inference; inspect availability-rejected.json")
+        availability_file = output / "availability.json"
+        if availability_file.exists():
+            previous = read_json(availability_file)
+            for lane_id, record in availability.items():
+                if previous[lane_id].get("model_digest") != record.get("model_digest"):
+                    raise CampaignError("Provider model digest changed; no silent substitution on resume")
+        else:
+            atomic_json(availability_file, availability)
+        authorization_sha = authorize(plan, output, args.authorize_plan)
+        ledger = Ledger(output / "budget.sqlite3", plan, authorization_sha)
+        records, summary = execute_jobs(plan, output, sdk_checkout, env, worker, oracle, keys, ledger, Gateway)
+        if summary["complete"]:
+            publish(output, plan, records, ledger, keys, repo)
+        return (0 if summary["qualified"] else 1) if summary["complete"] else 130

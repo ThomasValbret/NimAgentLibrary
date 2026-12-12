@@ -39,6 +39,18 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           NIMAGENT_QA_FULL_CI: ${{ github.event_name == 'push' && '1' || '0' }}
         run: python3 scripts/qa/push_checks.py "$BASE_SHA" HEAD
+      - name: Verify self-service campaign worker and independent code oracle without inference
+        timeout-minutes: 12
+        run: |
+          NIMAGENT_CAMPAIGN_CI="$RUNNER_TEMP/nimagent-campaign-controls"
+          mkdir -p "$NIMAGENT_CAMPAIGN_CI"
+          python3 -m unittest discover -s tests -p 'test_campaign*.py'
+          nim c -d:ssl --path:src --nimcache:"$NIMAGENT_CAMPAIGN_CI/worker-cache" -o:"$NIMAGENT_CAMPAIGN_CI/worker" tests/campaigns/self_service_worker.nim
+          "$NIMAGENT_CAMPAIGN_CI/worker" --self-test
+          python3 tests/campaigns/test_self_service_worker.py --worker "$NIMAGENT_CAMPAIGN_CI/worker"
+          nim c --path:src --nimcache:"$NIMAGENT_CAMPAIGN_CI/confinement-cache" -o:"$NIMAGENT_CAMPAIGN_CI/confine" examples/comparison/confinement_cli.nim
+          docker pull nimlang/nim@sha256:e35e49da9bb8a5d4562f9c4f8afc1945c9cdeb525b2a9b3e76431d0556ac0c8f
+          python3 examples/comparison/verify.py --preflight --gateway "$NIMAGENT_CAMPAIGN_CI/confine" --receipts "$NIMAGENT_CAMPAIGN_CI/oracle-receipts"
 
   # Compile-time platform matrix: façade offline check + portable unit subset.
   # Full POSIX qualification (sudo, web transport, confinement, MCP stdio) stays on Linux acceptance.
