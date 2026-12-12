@@ -250,6 +250,11 @@ suite "Explicit network and tool boundaries":
         except WebFetchError as error:
           code = error.code
           status = error.httpStatus
+          # Keep the original client diagnosis if the missing connection makes
+          # finishRequest fail next. Do not copy its URL-bearing input/message.
+          checkpoint("HTTP client: code=" & error.code &
+            " status=" & $error.httpStatus & " phase=" & error.transportPhase &
+            " nativeCode=" & $error.transportCode & " option=" & $error.transportOption)
         await finishRequest(server, accepted)
         if path == "/allowed": check output == "witness" and code.len == 0
         else: check code == "http_status" and status == 302
