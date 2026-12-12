@@ -18,13 +18,22 @@ export web_address
 type WebFetchError* = object of CatchableError
   code*: string
   httpStatus*: int
+  transportPhase*: string
+  transportCode*, transportOption*: int
 
-proc reject(code: string, status = 0) {.noreturn.} =
+proc reject(code: string, status = 0, transportPhase = "",
+            transportCode = 0, transportOption = 0) {.noreturn.} =
   var error = %*{"code": code}
   if status != 0: error["httpStatus"] = %status
+  if transportPhase.len > 0:
+    error["transport"] = %*{"phase": transportPhase, "code": transportCode}
+    if transportOption != 0: error["transport"]["option"] = %transportOption
   var exc = newException(WebFetchError, $(%*{"error": error}))
   exc.code = code
   exc.httpStatus = status
+  exc.transportPhase = transportPhase
+  exc.transportCode = transportCode
+  exc.transportOption = transportOption
   raise exc
 
 proc stripTagBlock(html: string, tagName: string): string =
@@ -137,7 +146,9 @@ proc httpFetchTool*(
       if remaining <= 0: reject("timeout")
       let reply = await fetchBounded(url, port, maxBytes, int((remaining + 999_999) div 1_000_000), allowPrivateNetworks,
                                      route, caFile, cancellation)
-      if reply.error.len > 0: reject(reply.error, reply.status)
+      if reply.error.len > 0:
+        reject(reply.error, reply.status, reply.transportPhase,
+               reply.transportCode, reply.transportOption)
       let body = reply.body
       if args{"extractText"}.getBool(true):
         let lower = body.toLowerAscii()
