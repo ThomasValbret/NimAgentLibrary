@@ -221,6 +221,7 @@ def prepare_checkout(repo, revision, output, env):
 
 def test_inventory(checkout, output, env, timeout):
     """Use Nimble's actual full test list with an isolated, local-only package index."""
+    cache_root = private_subdirectory(output / "compiler-cache").resolve()
     nimble_dir = output / "nimble"
     private_subdirectory(nimble_dir)
     packages = nimble_dir / "packages_official.json"
@@ -258,9 +259,10 @@ def test_inventory(checkout, output, env, timeout):
             raise CampaignError("Test output must stay in the campaign checkout")
         job_id = f"{len(commands) + 1:04d}"
         if argv[:2] == ["nim", "c"]:
-            # Separate campaigns must not race through ~/.cache/nim. The
-            # relative path is rooted in this campaign's isolated worktree.
-            argv.insert(2, "--nimcache:build/campaign-cache/" + job_id)
+            # Keep each compiler cache private AND outside the SDK: discovery
+            # tests traverse the checkout and count generated files in budgets.
+            job_cache = private_subdirectory(cache_root / job_id)
+            argv.insert(2, "--nimcache:" + str(job_cache))
         job = {"id": job_id, "argv": argv,
                "dependencies": dependencies, "artifact": artifact}
         commands.append(job)

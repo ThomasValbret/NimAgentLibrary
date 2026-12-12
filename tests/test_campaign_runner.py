@@ -283,9 +283,48 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(passed_env["NIMAGENT_QA_SHARD_COUNT"], "1")
         self.assertEqual(passed_env["NIMAGENT_QA_SHARD_INDEX"], "0")
         self.assertEqual(jobs[1]["dependencies"], ["0001"])
-        self.assertIn("--nimcache:build/campaign-cache/0001", jobs[0]["argv"])
+        self.assertIn("--nimcache:" + str((self.output / "compiler-cache/0001").resolve()), jobs[0]["argv"])
         self.assertIn("--reject", capture.call_args.args[0])
         self.assertIn("--offline", capture.call_args.args[0])
+
+    def test_compiler_outputs_stay_outside_discovered_checkout(self):
+        raw = "QA_COMMAND nim c -o:build/tests/consumer -r tests/consumer.nim\n"
+        # A tiny compiler stand-in writes a real generated C file at the path
+        # it receives. Discovery must not encounter this output in the SDK.
+        writer = ("import sys; from pathlib import Path; "
+                  "p=Path(next(a.split(':',1)[1] for a in sys.argv[1:] if a.startswith('--nimcache:'))); "
+                  "p.mkdir(parents=True,exist_ok=True); (p/'generated.c').write_text('/* compiler output */')")
+        other = self.root / "another-campaign"
+        other.mkdir(mode=0o700)
+        caches = []
+        for output in (self.output, other):
+            with patch.object(campaign, "capture", return_value=raw):
+                job = campaign.test_inventory(self.checkout, output, self.env, 2)[0]
+            subprocess.run([sys.executable, "-c", writer, *job["argv"][2:]],
+                           cwd=self.checkout, env=self.env, check=True, timeout=5)
+            self.assertEqual(list(self.checkout.rglob("generated.c")), [])
+            cache = Path(next(a.split(":", 1)[1] for a in job["argv"] if a.startswith("--nimcache:")))
+            self.assertTrue(cache.is_absolute())
+            self.assertTrue((cache / "generated.c").is_file())
+            caches.append(cache)
+        self.assertNotEqual(caches[0], caches[1])
+
+    def test_compiler_cache_symlinks_are_refused(self):
+        raw = "QA_COMMAND nim c test.nim\n"
+        outside = self.root / "outside"
+        outside.mkdir()
+        for relative in ("compiler-cache", "compiler-cache/0001"):
+            with self.subTest(relative=relative):
+                link = self.output / relative
+                link.parent.mkdir(exist_ok=True)
+                link.symlink_to(outside, target_is_directory=True)
+                try:
+                    with patch.object(campaign, "capture", return_value=raw), \
+                         self.assertRaisesRegex(campaign.CampaignError, "symlink"):
+                        campaign.test_inventory(self.checkout, self.output, self.env, 2)
+                finally:
+                    link.unlink()
+        self.assertEqual(list(outside.iterdir()), [])
 
     def test_empty_duplicate_or_unproduced_inventory_fails(self):
         for raw in ("", "QA_COMMAND x\nQA_COMMAND x\n", "QA_COMMAND build/tests/old\n",

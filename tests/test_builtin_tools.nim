@@ -11,6 +11,10 @@ import ../src/nimagent/tools/builtin/workspace_tools
 import ../src/nimagent/tools/builtin/web
 import ../src/nimagent/tools/builtin/computer_control
 
+when NimAgentPlatformLinux:
+  import ./fixtures/web_socket_policy
+  runSocketPolicyTests()
+
 proc finishRequest(server: AsyncHttpServer, accepted: Future[void],
                    timeoutMs = 2_000): Future[void] {.async.} =
   # A failed client may never connect. Closing the listener also unregisters the
@@ -250,6 +254,11 @@ suite "Explicit network and tool boundaries":
         except WebFetchError as error:
           code = error.code
           status = error.httpStatus
+          # Keep the original client diagnosis if the missing connection makes
+          # finishRequest fail next. Do not copy its URL-bearing input/message.
+          checkpoint("HTTP client: code=" & error.code &
+            " status=" & $error.httpStatus & " phase=" & error.transportPhase &
+            " nativeCode=" & $error.transportCode & " option=" & $error.transportOption)
         await finishRequest(server, accepted)
         if path == "/allowed": check output == "witness" and code.len == 0
         else: check code == "http_status" and status == 302
