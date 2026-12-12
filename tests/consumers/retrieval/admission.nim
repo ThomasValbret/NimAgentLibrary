@@ -120,23 +120,32 @@ proc exercise(window, ceiling: int, admit: bool) =
     let selection = prepareContext(req, toolsSchema = schema)
     doAssert selection.ok
     buildOpenAIRequestBody("fixture", selection.messages, selection.toolsSchema).transcript
-  # Spend the same history on two real window sizes. Leave enough room in
-  # the smaller one for a single ranked block plus an omission pointer.
-  # Filler length follows TokenEstimator (C2): the old `4 * tokens` assumed len/4.
+  # Spend the same history on two real window sizes. Locate the first filler
+  # length that no longer admits both ranked blocks in the smaller window.
+  # A fixed token reserve depends on the absolute source paths in the metadata;
+  # use only the public manifest, leaving the pointer assertion independent.
   var underPressure = req
   underPressure.store = nil
   underPressure.maxContextTokens = 4096
-  let emptyWindow = prepareContext(underPressure, toolsSchema = schema).manifest
-  let headroom = emptyWindow.usableInputBudget - emptyWindow.indispensableTokens
-  # Reserve enough for one ranked block plus the by-reference omission notice
-  # under content-class-v2 estimates (E4; was 160 under content-class-v1).
-  let fillTokens = max(0, headroom - refs[0].estimatedTokens - 80)
-  let est = defaultTokenEstimator()
-  var filler = ""
-  while est.estimateString(filler) < fillTokens:
-    filler.add('x')
-  underPressure.conversation.messages[1].content.add(filler)
-  let small = prepareContext(underPressure, toolsSchema = schema)
+  let history = underPressure.conversation.messages[1].content
+  proc preparePressure(fillerBytes: int): DecisionContextOutcome =
+    underPressure.conversation.messages[1].content = history & repeat('x', fillerBytes)
+    prepareContext(underPressure, toolsSchema = schema)
+  const maxFillerBytes = 64 * 1024 # Resource bound, not a token-budget reserve.
+  let unpressured = preparePressure(0)
+  doAssert unpressured.ok and unpressured.manifest.includedFragments.len == 2
+  let exhausted = preparePressure(maxFillerBytes)
+  doAssert not exhausted.ok or exhausted.manifest.includedFragments.len < 2
+  var lo = 0
+  var hi = maxFillerBytes
+  while lo + 1 < hi:
+    let mid = lo + (hi - lo) div 2
+    let trial = preparePressure(mid)
+    if trial.ok and trial.manifest.includedFragments.len == 2:
+      lo = mid
+    else:
+      hi = mid
+  let small = preparePressure(hi)
   underPressure.maxContextTokens = 16384
   let large = prepareContext(underPressure, toolsSchema = schema)
   doAssert small.ok and large.ok
