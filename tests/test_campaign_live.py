@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -66,6 +67,17 @@ class FrozenPanel(unittest.TestCase):
         self.assertEqual(args.version, "v3")
         self.assertTrue(args.live)
         self.assertTrue(args.plan)
+
+    def test_direct_entry_point_reports_live_prerequisite_failure_without_traceback(self):
+        # This real CLI path must share its exception class with campaign_live.
+        # Argument validation fails before source preparation or key loading.
+        run = subprocess.run([sys.executable, str(campaign.ROOT / "scripts/qa/campaign.py"),
+                              "--live", "--repetitions", "0"],
+                             cwd=campaign.ROOT, capture_output=True, text=True, timeout=10)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertEqual(run.stdout, "")
+        self.assertEqual(run.stderr,
+                         "Campaign refused: Repetitions must be between 1 and 20\n")
 
 
 class FixtureLedger:
@@ -180,6 +192,25 @@ Path(a.output).write_text(json.dumps(r));print('synthetic worker completed')
             live.oracle_gate(self.sdk, self.output, self.env, self.worker, catalogue)
             self.assertEqual(capture.call_args.args[0][-1], image)
             self.assertIn("oracle-controls", [call.args[1] for call in stage.call_args_list])
+
+    def test_failed_oracle_stops_before_full_suite_and_credentials(self):
+        previous_mask = os.umask(0o077)
+        self.addCleanup(os.umask, previous_mask)
+        with patch.object(campaign, "ROOT", self.sdk), \
+             patch.object(campaign, "clean_revision", return_value="a" * 40), \
+             patch.object(campaign, "prepare_checkout", return_value=self.sdk), \
+             patch.object(campaign, "capture", return_value="synthetic-toolchain"), \
+             patch.object(live, "prepare_worker", return_value=(self.worker, {}, {}, self.sdk)), \
+             patch.object(live, "freeze_inputs", return_value={"jobs": []}), \
+             patch.object(live, "display_plan"), \
+             patch.object(live, "oracle_gate", side_effect=campaign.CampaignError("oracle unavailable")), \
+             patch.object(live, "offline_gate") as full_suite, \
+             patch("campaign_history.rescore_published_v3"), \
+             patch.object(live, "load_credentials") as credentials:
+            with self.assertRaisesRegex(campaign.CampaignError, "oracle unavailable"):
+                campaign.main(["--prepare", "--output", str(self.output)])
+            full_suite.assert_not_called()
+            credentials.assert_not_called()
 
     def test_unavailable_prerequisite_can_block_before_assembly_but_not_after_a_post(self):
         job = self.plan["jobs"][0]

@@ -33,6 +33,11 @@ qualification installs Docker or downloads the image. A missing engine/image or
 failed positive/negative verifier control stops before loading provider keys or
 making an inference. The same controls run again before each coding trial.
 
+The worker and Docker oracle controls run before the long offline SDK inventory,
+so an unavailable verifier stops promptly. Both gates must pass before any key
+is loaded. The oracle's synthetic source is readable by its unprivileged container
+user even under the launcher's private `umask 077`; campaign evidence stays private.
+
 Useful variants, all from the same checkout:
 
 ```bash
@@ -122,6 +127,12 @@ The default live directory is
 `XDG_STATE_HOME`). Repeat the exact command to resume safely. `--new` deliberately
 creates a different campaign and budget and requires a new plan authorization.
 It is not the way to retry a push or an uncertain model request.
+
+A failed oracle control has a durable receipt and is not rerun by repeating the
+command. Read `stage-logs/oracle-controls.log` in the printed evidence directory.
+Keep the failed receipt and its logs. A versioned source correction creates a new
+campaign and runs the required qualification on that revision; successful receipts
+from an older revision are retained as evidence, not relabelled for the new source.
 
 Completed receipts, raw private results, logs, the plan, ledger, authorization and
 publication record remain local. Per-job private ZIP archives preserve the
