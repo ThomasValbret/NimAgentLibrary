@@ -11,8 +11,11 @@ Requirements: Linux/POSIX, Git, Python 3.10+, Nim 2.4.0+ and Nimble on `PATH`, p
 the native prerequisites of the ordinary SDK tests. Commit or isolate source
 changes before starting; the launcher never labels a modified checkout as its
 parent commit. It creates its own detached worktree automatically and preserves
-the operator's checkout. Each listed Nim compilation uses a separate cache
-inside that worktree, so concurrent campaigns do not share compiler outputs.
+the operator's checkout. Each listed Nim compilation uses a separate private
+cache under the campaign's `compiler-cache/<command-id>/`, beside `sdk/`.
+The cache is outside the SDK so generated C/object files cannot consume the
+budgets of tests that discover repository files. Separate campaigns also keep
+separate compiler outputs.
 
 ```bash
 nimble campaign --plan
@@ -90,13 +93,15 @@ invalid prerequisites from failed tests should call Python directly.
 ## Inspect and resume
 
 The directory contains `plan.json`, `summary.json`, one receipt and one log per
-listed command, a campaign-owned SDK worktree and a private Nimble index. Receipts
+listed command, a campaign-owned SDK worktree, compiler caches and a private Nimble index. Receipts
 identify the plan and command and hash their logs; generated binaries are hashed
 when another command depends on them. These hashes detect changes, not malicious
 forgery by a person who can rewrite all the files.
 
 Run the same command again to verify existing receipts and execute only missing
-work. An interrupted attempt is not silently repeated. If a crashed launcher's
+work. This includes failed receipts: seeing the same failure on resume does not
+mean that the test was executed again. An interrupted attempt is not silently
+repeated. If a crashed launcher's
 test process still exists, resumption refuses concurrent work. After that process
 has stopped, its uncompleted receipt is recorded as `indeterminate`; independent
 missing tests may proceed. Use `--new` for a deliberate fresh campaign.
@@ -156,3 +161,20 @@ on the development host; these diagnostics make its next occurrence actionable.
 The independent isolated TLS/IPv6 recipe still requires a host permitting
 `unshare`. An environment rejecting namespaces is not evidence that that recipe
 passed.
+
+For a local HTTP failure whose client error is masked by a fixture timeout,
+`scripts/qa/http_callback_probe.py` runs a single loopback diagnostic. Point it
+at the failed campaign's frozen `sdk/` and an installed Nim compiler:
+
+```bash
+python3 scripts/qa/http_callback_probe.py --sdk-root /path/to/campaign/sdk --nim /path/to/nim
+```
+
+It copies `src/` into a private temporary directory outside the SDK and adds
+numeric traces to the existing socket callback, preserving its decisions. The
+original sources and receipts are unchanged. Compiler and probe processes use
+the campaign's filtered environment and bounded process-group runner. Output
+reports the loaded libcurl version, socket family/type/length, policy decision,
+socket error number and the client result; it never loads credentials. This
+is a diagnostic of one HTTP fixture, not a campaign qualification. A source
+layout that no longer matches the diagnostic baseline is refused explicitly.
