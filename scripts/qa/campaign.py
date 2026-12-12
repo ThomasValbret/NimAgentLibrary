@@ -496,6 +496,9 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # Live helpers import campaign; keep one module and one CampaignError when
+    # this file is executed directly rather than imported by a test or Nimble.
+    sys.modules["campaign"] = sys.modules[__name__]
     try:
         sys.exit(main())
     except (CampaignError, ValueError) as error:

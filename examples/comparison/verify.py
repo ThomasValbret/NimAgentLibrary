@@ -95,6 +95,9 @@ def preflight(gateway, receipts):
             ("candidate-125","quit(125)\nfunc square*(x:int): int = 0",1),
             ("correct","func square*(x:int): int = x*x",0)]:
             (root / "example.nim").write_text(source + "\n")
+            # The campaign uses umask 077; the verifier runs as uid 65534.
+            # Only this synthetic source is shared with its read-only mount.
+            (root / "example.nim").chmod(0o644)
             if verify(root,spec,gateway,receipts) != expected:
                 raise RuntimeError("Oracle control failed: " + label)
     return 0

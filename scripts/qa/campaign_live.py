@@ -583,6 +583,9 @@ def main(args):
         display_plan(plan, output)
         if args.plan:
             return 0
+        # Fail on missing host/oracle prerequisites before the long SDK suite.
+        # Both gates remain mandatory before credentials or any model request.
+        oracle = oracle_gate(checkout, output, env, worker, catalogue)
         qualification_hash = offline_gate(checkout, output, env, revision, versions,
                                          args.timeout, args.inventory_timeout)
         from campaign_history import rescore_published_v3
@@ -592,7 +595,6 @@ def main(args):
             historical_root = private_dir(output / "historical-qualification")
             historical_qualification = offline_gate(sdk_checkout, historical_root, env, V3_SDK,
                 versions, args.timeout, args.inventory_timeout)
-        oracle = oracle_gate(checkout, output, env, worker, catalogue)
         atomic_json(output / "preflight.json", {"plan_sha256": sha256(plan),
                     "offline_summary_sha256": qualification_hash, "oracles_passed": True,
                     "historical_offline_summary_sha256": historical_qualification,

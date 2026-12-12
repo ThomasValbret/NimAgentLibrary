@@ -50,6 +50,8 @@ jobs:
           python3 tests/campaigns/test_self_service_worker.py --worker "$NIMAGENT_CAMPAIGN_CI/worker"
           nim c --path:src --nimcache:"$NIMAGENT_CAMPAIGN_CI/confinement-cache" -o:"$NIMAGENT_CAMPAIGN_CI/confine" examples/comparison/confinement_cli.nim
           docker pull nimlang/nim@sha256:e35e49da9bb8a5d4562f9c4f8afc1945c9cdeb525b2a9b3e76431d0556ac0c8f
+          # Match the operator's private-file policy, including oracle fixtures.
+          umask 077
           python3 examples/comparison/verify.py --preflight --gateway "$NIMAGENT_CAMPAIGN_CI/confine" --receipts "$NIMAGENT_CAMPAIGN_CI/oracle-receipts"
 
   # Compile-time platform matrix: façade offline check + portable unit subset.
