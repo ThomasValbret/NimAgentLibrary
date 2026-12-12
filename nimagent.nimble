@@ -202,7 +202,7 @@ task test, "Run all unit and integration tests":
       qaExec "nim c -d:nimagentProfile=offline --path:src -o:build/tests/offline_retrieval -r tests/consumers/retrieval/ranking.nim"
       qaExec "python3 -m unittest discover -s tests -p test_campaign*.py"
 
-task campaign, "Run the bounded offline campaign prequalification (no model calls)":
+task campaign, "Qualify offline, or --live for the bounded provider comparison":
   var cmd = "python3 scripts/qa/campaign.py"
   # Nimble 0.26.2's commandLineParams also includes the Nim VM's --define /
   # --hints flags. Forward only arguments after the actual task action.
