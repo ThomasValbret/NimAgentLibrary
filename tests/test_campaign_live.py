@@ -154,6 +154,25 @@ Path(a.output).write_text(json.dumps(r));print('synthetic worker completed')
         self.assertEqual(records[0]["status"], "invalid_harness")
         self.assertFalse(summary["qualified"])
 
+    def test_missing_docker_image_is_repairable_without_a_failed_oracle_receipt(self):
+        verifier = self.sdk / "examples/comparison/verify.py"
+        verifier.parent.mkdir(parents=True)
+        image = "nimlang/nim@sha256:" + "a" * 64
+        verifier.write_text("IMAGE = " + repr(image) + "\n")
+        catalogue = {"cases": [{"id": "code-fixture"}]}
+        with patch.object(live.shutil, "which", return_value="/usr/bin/docker"), \
+             patch.object(live, "stage") as stage, \
+             patch.object(campaign, "capture", side_effect=campaign.CampaignError("image absent")):
+            with self.assertRaisesRegex(campaign.CampaignError, "rerun this same command"):
+                live.oracle_gate(self.sdk, self.output, self.env, self.worker, catalogue)
+            self.assertNotIn("oracle-controls", [call.args[1] for call in stage.call_args_list])
+        with patch.object(live.shutil, "which", return_value="/usr/bin/docker"), \
+             patch.object(live, "stage") as stage, \
+             patch.object(campaign, "capture", return_value="sha256:" + "b" * 64) as capture:
+            live.oracle_gate(self.sdk, self.output, self.env, self.worker, catalogue)
+            self.assertEqual(capture.call_args.args[0][-1], image)
+            self.assertIn("oracle-controls", [call.args[1] for call in stage.call_args_list])
+
     def test_unavailable_prerequisite_can_block_before_assembly_but_not_after_a_post(self):
         job = self.plan["jobs"][0]
         result = dict(protocol="nimagent-self-service-worker/1", job_id=job["id"],

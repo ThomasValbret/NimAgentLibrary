@@ -7,11 +7,13 @@ used by this coordinator. The workers exercise the existing Nim SDK.
 from __future__ import annotations
 
 from collections import Counter
+import ast
 import json
 import math
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import sys
 import time
@@ -157,6 +159,23 @@ def oracle_gate(checkout, output, env, worker, catalogue):
           cwd=checkout, env=env, timeout=300, artifact=gateway)
     if shutil.which("docker", path=env.get("PATH")) is None:
         raise CampaignError("The independent code oracle requires Docker. Install/start Docker, then rerun this same command; no model call has been made")
+    # Missing daemon/image is repairable provisioning, not a failed oracle
+    # attempt. Check it before creating the immutable oracle-controls receipt.
+    verifier = checkout / "examples/comparison/verify.py"
+    constants = [node for node in ast.parse(verifier.read_text()).body
+                 if isinstance(node, ast.Assign) and any(
+                     isinstance(target, ast.Name) and target.id == "IMAGE" for target in node.targets)]
+    image = ast.literal_eval(constants[0].value) if len(constants) == 1 else ""
+    if not isinstance(image, str) or not re.fullmatch(r"nimlang/nim@sha256:[0-9a-f]{64}", image):
+        raise CampaignError("The independent verifier does not declare one fixed image digest")
+    try:
+        installed = offline.capture(["docker", "image", "inspect", "--format", "{{.Id}}", image],
+                                    cwd=checkout, env=env).strip()
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", installed):
+            raise CampaignError("Unrecognized installed image identity")
+    except CampaignError:
+        raise CampaignError("Pinned verifier image is unavailable. Provision/start Docker and run: docker pull "
+                            + image + "; then rerun this same command. No model call has been made") from None
     # Do not silently download a large image or install system packages during
     # offline prequalification. An operator can provision the pinned image once.
     stage(output, "oracle-controls", [sys.executable, str(checkout / "examples/comparison/verify.py"),
