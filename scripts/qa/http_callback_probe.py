@@ -64,9 +64,18 @@ def instrument(text):
     " ipv6Size=", sizeof(Sockaddr_in6)
   posix.errno = entryErrno
 ''')
-    callback = replace_once(callback,
+    # Keep both the original diagnostic baseline and the corrected flag-aware
+    # guard usable. Match exact guards and retain the selected condition.
+    guards = (
         "  if purpose != 0 or dest.socktype != posix.SOCK_STREAM: return -1",
-        '''  if purpose != 0 or dest.socktype != posix.SOCK_STREAM:
+        "  if purpose != 0 or socketType != posix.SOCK_STREAM: return -1",
+    )
+    matching = [guard for guard in guards if guard in callback]
+    if len(matching) != 1:
+        raise ValueError("Transport source differs from the expected diagnostic baseline")
+    guard = matching[0]
+    callback = replace_once(callback, guard,
+        guard.removesuffix(": return -1") + ''':
     let traceErrno = posix.errno
     echo "curl-open reject=purpose_or_type"
     posix.errno = traceErrno

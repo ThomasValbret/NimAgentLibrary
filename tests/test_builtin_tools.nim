@@ -11,6 +11,10 @@ import ../src/nimagent/tools/builtin/workspace_tools
 import ../src/nimagent/tools/builtin/web
 import ../src/nimagent/tools/builtin/computer_control
 
+when NimAgentPlatformLinux:
+  import ./fixtures/web_socket_policy
+  runSocketPolicyTests()
+
 proc finishRequest(server: AsyncHttpServer, accepted: Future[void],
                    timeoutMs = 2_000): Future[void] {.async.} =
   # A failed client may never connect. Closing the listener also unregisters the

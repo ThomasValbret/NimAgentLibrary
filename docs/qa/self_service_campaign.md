@@ -155,8 +155,15 @@ loopback success and redirect-without-following checks remain in place.
 Linux libcurl failures retain the existing public error code and may include
 `error.transport.phase`, `code` and `option` as numeric/constant diagnostics.
 They never copy libcurl's raw URL-bearing error buffer. Address, redirect, proxy
-and TLS policy are unchanged. The earlier VPS HTTP failure was not reproduced
-on the development host; these diagnostics make its next occurrence actionable.
+and TLS policy are unchanged.
+
+The Linux socket guard compares the stream type after removing only the known
+creation flags `SOCK_CLOEXEC` and `SOCK_NONBLOCK`. It preserves the requested
+flags when creating the socket and always enforces `SOCK_CLOEXEC`; other socket
+types and unknown bits remain rejected. This handles libcurl versions that pass
+`SOCK_STREAM | SOCK_CLOEXEC` to the callback (524289 on the observed Linux VPS).
+The upstream change is listed in the [libcurl 8.19.0 release notes](https://curl.se/ch/8.19.0.html).
+Purpose, address family/length, destination port and address checks still apply.
 
 The independent isolated TLS/IPv6 recipe still requires a host permitting
 `unshare`. An environment rejecting namespaces is not evidence that that recipe
@@ -176,5 +183,6 @@ original sources and receipts are unchanged. Compiler and probe processes use
 the campaign's filtered environment and bounded process-group runner. Output
 reports the loaded libcurl version, socket family/type/length, policy decision,
 socket error number and the client result; it never loads credentials. This
-is a diagnostic of one HTTP fixture, not a campaign qualification. A source
-layout that no longer matches the diagnostic baseline is refused explicitly.
+is a diagnostic of one HTTP fixture, not a campaign qualification. It recognizes
+the exact legacy and flag-aware socket guards; other source layouts are refused
+explicitly.

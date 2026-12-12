@@ -33,9 +33,14 @@ type
     host: cstring
     features: cint
 
+var socketNonblock {.importc: "SOCK_NONBLOCK", header: "<sys/socket.h>".}: cint
+
 proc openChecked(data: pointer, purpose: cint, dest: ptr CurlAddress): cint {.cdecl.} =
   let t = cast[ptr Transfer](data)
-  if purpose != 0 or dest.socktype != posix.SOCK_STREAM: return -1
+  # libcurl can include Linux creation flags in socktype. Strip only those
+  # recognized flags for validation; preserve them when creating the socket.
+  let socketType = dest.socktype and not (SOCK_CLOEXEC or socketNonblock)
+  if purpose != 0 or socketType != posix.SOCK_STREAM: return -1
   var ip: IpAddress
   var port: uint16
   if dest.family == posix.AF_INET and dest.length == sizeof(Sockaddr_in).cuint:
