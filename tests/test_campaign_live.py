@@ -59,6 +59,14 @@ class FrozenPanel(unittest.TestCase):
              self.assertRaisesRegex(campaign.CampaignError, "offline-reached"):
             campaign.main([])
 
+    def test_nimble_campaign_version_alias_reaches_the_historical_operator(self):
+        with patch.object(live, "main", return_value=0) as main:
+            self.assertEqual(campaign.main(["--live", "--campaign-version:v3", "--plan"]), 0)
+        args = main.call_args.args[0]
+        self.assertEqual(args.version, "v3")
+        self.assertTrue(args.live)
+        self.assertTrue(args.plan)
+
 
 class FixtureLedger:
     def __init__(self):

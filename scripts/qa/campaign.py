@@ -436,7 +436,9 @@ def main(argv=None):
     parser.add_argument("--live", action="store_true", help="Prepare and run the frozen real-provider comparison")
     parser.add_argument("--prepare", action="store_true", help="Prepare all live prerequisites with zero model calls")
     parser.add_argument("--publish-only", action="store_true", help="Retry a prepared sanitized publication with zero model calls")
-    parser.add_argument("--version", choices=("current", "v3"), default="current")
+    parser.add_argument("--version", "--campaign-version", dest="version",
+                        choices=("current", "v3"), default="current",
+                        help="Campaign revision; use --campaign-version:v3 through Nimble")
     parser.add_argument("--models", nargs="+", help="Frozen provider:model entries from the verified catalogue")
     parser.add_argument("--provider-budget-usd", action="append", help="Reduce a prepared provider ceiling, e.g. openai:3.00")
     parser.add_argument("--repetitions", type=int, default=2, help="Matched rounds using the same panel and shared ceilings")

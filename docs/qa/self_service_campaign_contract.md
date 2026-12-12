@@ -12,7 +12,7 @@ before it can make a real model request.
 ## Operator interface
 - One canonical entry point: `nimble campaign --live` runs the active frozen manifest;
   no arguments retain the offline-only default for compatibility.
-- `nimble campaign --live --version:v3` retrieves the immutable historical harness
+- `nimble campaign --live --campaign-version:v3` retrieves the immutable historical harness
   and SDK revisions in isolated Git worktrees automatically; no manual checkout.
 - `--plan` and `--offline` perform zero paid calls. `--resume` is implicit for
   an unfinished matching campaign. A completed campaign is not replayed unless

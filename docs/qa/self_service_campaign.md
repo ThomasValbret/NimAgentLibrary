@@ -155,6 +155,11 @@ python3 scripts/qa/campaign.py --live --version v3 --plan
 python3 scripts/qa/campaign.py --live --version v3
 ```
 
+Through Nimble, use `nimble campaign --live --campaign-version:v3`. Nimble owns
+the global `--version` flag and rejects a value on it; the campaign-specific
+alias and colon syntax avoid that conflict. The direct Python form remains
+`--version v3`.
+
 The historical harness is `071823c5a174fcb5916745d8f252a9ec3ed1e7bd`, its SDK is
 `3a7d3822f786acd438c09612f8b9ea52da053cc5`. Both are retrieved automatically into
 separate clean worktrees. A versioned copy of five harness sources adds only the
