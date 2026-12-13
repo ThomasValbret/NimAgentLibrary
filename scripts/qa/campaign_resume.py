@@ -3,8 +3,10 @@
 
 Run this file outside the frozen repository. It verifies existing evidence in
 place, recovers the real Python executable identity, and passes only the chosen
-project keys to the unchanged controller. It never runs tests or writes proofs.
-The original controller retains authorization, accounting and publication.
+project keys to the original controller. It never runs qualification tests or
+rewrites their proofs. An explicit metadata adapter can correct the known cloud
+digest format and records its separate provenance. The original controller
+retains authorization, accounting, inference transport and publication.
 """
 from __future__ import annotations
 
@@ -18,22 +20,28 @@ from collections import deque
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 import importlib
+import hashlib
 import json
 import math
 import os
 from pathlib import Path
 import platform
 import re
+import runpy
 import sqlite3
 import stat
 import subprocess
+import tempfile
 import time
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 
 
 OFFLINE_RECEIPTS = 148
 PYTHON_NAME = re.compile(r"python(?:3(?:\.\d+)?[dt]?)?")
 HEX256 = re.compile(r"[0-9a-f]{64}")
+LEGACY_GATEWAY_SHA256 = "eb4dd3bd9adff608867feafbfcdfce1f42ee2b44fb7cddaa2575275a6688f5b9"
+CLOUD_GATEWAY_SHA256 = "ecdacb427ce17da753823e763b1b078480b36ffcf4e2c1a61fbe5197bb785e0f"
+CLOUD_ADAPTER_RECEIPT = "ollama-cloud-preflight-adapter-v1.json"
 
 
 class ResumeError(Exception):
@@ -46,6 +54,7 @@ class ResumeInvocation:
     environment: dict[str, str] = field(repr=False)
     receipts: int = OFFLINE_RECEIPTS
     stages: int = 0
+    adapter: dict | None = None
 
 
 def require(condition, message):
@@ -449,7 +458,140 @@ def recover_python(api, repo, output, commands, records, env, explicit=None):
                       "provide the original alias with --python. No evidence was changed.")
 
 
-def prepare_resume(repo, output, key_file, *, allow_shared=False, python=None, environ=None):
+def adapter_sources(repo):
+    """Accept only the reviewed original/fixed pair, not arbitrary modules."""
+    helper = Path(__file__).resolve()
+    companion = helper.with_name("campaign_gateway.py")
+    original = repo / "scripts/qa/campaign_gateway.py"
+    require(helper != repo / "scripts/qa/campaign_resume.py"
+            and not companion.is_symlink() and companion.is_file()
+            and not original.is_symlink() and original.is_file(),
+            "Extract the resume helper and its companion gateway outside the original checkout.")
+    old_bytes, fixed_bytes = original.read_bytes(), companion.read_bytes()
+    require(hashlib.sha256(old_bytes).hexdigest() == LEGACY_GATEWAY_SHA256,
+            "This metadata adapter supports only the reviewed original gateway.")
+    require(hashlib.sha256(fixed_bytes).hexdigest() == CLOUD_GATEWAY_SHA256,
+            "The companion gateway does not match the reviewed cloud metadata correction.")
+    return helper, companion, old_bytes, fixed_bytes
+
+
+def adapter_provenance(repo, output, revision):
+    helper, companion, old_bytes, fixed_bytes = adapter_sources(repo)
+    plan = json.loads((output / "plan.json").read_text())
+    digest = hashlib.sha256(json.dumps(plan, sort_keys=True, separators=(",", ":"),
+                                       allow_nan=False).encode()).hexdigest()
+    record = {"protocol": "nimagent-provider-preflight-adapter/1",
+              "adapter": "ollama-cloud-digests/1", "plan_sha256": digest,
+              "original_operator_sha": revision,
+              "original_gateway_sha256": hashlib.sha256(old_bytes).hexdigest(),
+              "adapter_gateway_sha256": hashlib.sha256(fixed_bytes).hexdigest(),
+              "helper_sha256": hashlib.sha256(helper.read_bytes()).hexdigest(),
+              "scope": "ollama_chat availability metadata at https://ollama.com/api",
+              "inference_transport": "original", "qualification_receipts": "retained"}
+    receipt = output / CLOUD_ADAPTER_RECEIPT
+    require(not receipt.is_symlink(), "Metadata adapter provenance must not be a symlink.")
+    if receipt.exists():
+        require(json.loads(receipt.read_text()) == record,
+                "Existing metadata adapter provenance differs; no evidence was changed.")
+    return record
+
+
+def record_adapter(output, record):
+    """Create one atomic provenance record; never replace existing evidence."""
+    target = output / CLOUD_ADAPTER_RECEIPT
+    if target.exists():
+        require(not target.is_symlink() and json.loads(target.read_text()) == record,
+                "Existing metadata adapter provenance differs.")
+        return
+    fd, temporary = tempfile.mkstemp(prefix=".ollama-adapter-", dir=output)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(record, stream, sort_keys=True, indent=2, allow_nan=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(temporary, target, follow_symlinks=False)
+        directory = os.open(output, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        os.unlink(temporary)
+
+
+def install_cloud_preflight(original, fixed):
+    """Replace metadata handling only; retain the exact original POST gateway."""
+    original_preflight = original.preflight_availability
+    def preflight(lane, api_key, timeout_seconds=30, _transport=None):
+        selected = fixed.preflight_availability if (
+            lane.get("protocol") == "ollama_chat"
+            and lane.get("base_url") == "https://ollama.com/api") else original_preflight
+        return selected(lane, api_key, timeout_seconds, _transport)
+    original.preflight_availability = preflight
+
+
+def run_adapter_controller(payload):
+    """Fresh original Python process; no campaign/live import before runpy."""
+    require(isinstance(payload, dict) and set(payload) == {"argv", "adapter"},
+            "Invalid metadata adapter handoff.")
+    argv = payload["argv"]
+    require(isinstance(argv, list) and len(argv) > 5
+            and all(isinstance(value, str) for value in argv)
+            and argv[0] == sys.executable and argv[2] == "--live"
+            and argv.count("--output") == 1 and "--new" not in argv
+            and "--authorize-plan" not in argv,
+            "Metadata adapter must retain the original Python and campaign invocation.")
+    controller = Path(argv[1]).resolve()
+    repo = controller.parents[2]
+    require(controller == repo / "scripts/qa/campaign.py", "Invalid original controller path.")
+    output = Path(argv[argv.index("--output") + 1])
+    require(not output.is_symlink() and output.is_absolute(), "Invalid existing campaign output.")
+    bootstrap_env = {name: os.environ[name] for name in ("PATH", "HOME", "LANG", "LC_ALL")
+                     if name in os.environ}
+    with existing_lock(output), existing_lock(output / "offline"):
+        revision = clean_revision(repo, bootstrap_env)
+        record = adapter_provenance(repo, output, revision)
+        require(record == payload["adapter"], "Metadata adapter sources or plan changed during handoff.")
+        owner = json.loads((output / "owner.json").read_text())
+        require(owner.get("repository") == str(repo) and owner.get("operator_sha") == revision,
+                "Metadata adapter ownership differs from the original campaign.")
+        plan = json.loads((output / "plan.json").read_text())
+        for name, command in stage_commands(output, plan["catalogue"], sys.executable).items():
+            identity = hashlib.sha256(json.dumps(command, sort_keys=True, separators=(",", ":"),
+                                                 allow_nan=False).encode()).hexdigest()
+            saved = json.loads((output / "stages" / (name + ".json")).read_text())
+            require(saved.get("command_sha256") == identity,
+                    "Original Python stage identity changed during handoff.")
+        helper, companion, old_bytes, fixed_bytes = adapter_sources(repo)
+        record_adapter(output, record)
+    names = ("campaign", "campaign_live", "campaign_gateway", "campaign_budget",
+             "campaign_plan", "campaign_credentials")
+    previous = {name: sys.modules.pop(name) for name in names if name in sys.modules}
+    old_path, old_argv = sys.path[:], sys.argv[:]
+    try:
+        sys.path.insert(0, str(repo / "scripts/qa"))
+        original = ModuleType("campaign_gateway")
+        original.__file__ = str(repo / "scripts/qa/campaign_gateway.py")
+        sys.modules["campaign_gateway"] = original
+        exec(compile(old_bytes, original.__file__, "exec"), original.__dict__)
+        fixed = ModuleType("_nimagent_cloud_metadata")
+        fixed.__file__ = str(companion)
+        exec(compile(fixed_bytes, str(companion), "exec"), fixed.__dict__)
+        install_cloud_preflight(original, fixed)
+        sys.argv = argv[1:]
+        print("Applied the recorded Ollama cloud metadata adapter; original inference gateway retained.", flush=True)
+        runpy.run_path(str(controller), run_name="__main__")
+    finally:
+        for name in names:
+            sys.modules.pop(name, None)
+        sys.modules.update(previous)
+        sys.path[:], sys.argv[:] = old_path, old_argv
+    return 0
+
+
+def prepare_resume(repo, output, key_file, *, allow_shared=False, python=None, environ=None,
+                   ollama_cloud_digests=False):
     require(os.name == "posix", "This recovery helper requires the original POSIX host.")
     source_env = dict(os.environ if environ is None else environ)
     bootstrap_env = {name: source_env[name] for name in ("PATH", "HOME", "LANG", "LC_ALL") if name in source_env}
@@ -476,8 +618,10 @@ def prepare_resume(repo, output, key_file, *, allow_shared=False, python=None, e
             interpreter = recover_python(api, repo, output, commands, records, source_env, python)
             require(clean_revision(repo, env) == revision, "The original source changed during validation.")
             env.update({"NIMAGENT_" + name: keys[name] for name in keys})
+            adapter = adapter_provenance(repo, output, revision) if ollama_cloud_digests else None
             return ResumeInvocation([interpreter, str(repo / "scripts/qa/campaign.py"), "--live",
-                "--output", str(output), "--key-file", str(key_file), *arguments], env, stages=len(records))
+                "--output", str(output), "--key-file", str(key_file), *arguments], env,
+                stages=len(records), adapter=adapter)
     except ResumeError:
         raise
     except Exception:
@@ -487,6 +631,17 @@ def prepare_resume(repo, output, key_file, *, allow_shared=False, python=None, e
 
 
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "--_ollama-cloud-bootstrap":
+        try:
+            require(len(argv) == 2, "Invalid metadata adapter handoff.")
+            return run_adapter_controller(json.loads(argv[1]))
+        except ResumeError as error:
+            print("Resume refused: " + str(error), file=sys.stderr)
+            return 2
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            print("Resume refused: metadata adapter handoff failed validation.", file=sys.stderr)
+            return 2
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
@@ -494,11 +649,14 @@ def main(argv=None):
     parser.add_argument("--allow-shared-key-file", action="store_true",
                         help="Explicitly ignore only key-file uid/mode metadata; never change the file")
     parser.add_argument("--python", type=Path, help="Original Python executable/alias, if known")
+    parser.add_argument("--ollama-cloud-digests", action="store_true",
+                        help="Apply the reviewed cloud metadata correction from the companion gateway")
     parser.add_argument("--check-only", action="store_true", help="Verify without resuming or making provider requests")
     args = parser.parse_args(argv)
     try:
         invocation = prepare_resume(args.repo, args.output, args.key_file,
-            allow_shared=args.allow_shared_key_file, python=args.python)
+            allow_shared=args.allow_shared_key_file, python=args.python,
+            ollama_cloud_digests=args.ollama_cloud_digests)
         print(f"Verified {invocation.receipts}/148 passed offline receipts and {invocation.stages} preflight stages. "
               "Helper launched zero tests and made zero provider requests.", flush=True)
         print("Original Python identity: " + invocation.argv[0], flush=True)
@@ -507,7 +665,11 @@ def main(argv=None):
             return 0
         print("Resuming the original controller in the same output. Its 148 passed lines re-read receipts; "
               "valid tests are not relaunched. Saved plan approval and budget rules remain in force.", flush=True)
-        os.execve(invocation.argv[0], invocation.argv, invocation.environment)
+        command = invocation.argv
+        if invocation.adapter is not None:
+            command = [invocation.argv[0], str(Path(__file__).resolve()), "--_ollama-cloud-bootstrap",
+                       json.dumps({"argv": invocation.argv, "adapter": invocation.adapter}, allow_nan=False)]
+        os.execve(invocation.argv[0], command, invocation.environment)
     except ResumeError as error:
         print("Resume refused: " + str(error), file=sys.stderr)
         return 2

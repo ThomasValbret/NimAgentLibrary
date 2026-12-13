@@ -44,6 +44,14 @@ rejection halts the affected provider explicitly. Only the host gateway holds
 required real keys; SDK workers receive a synthetic loopback token. Offline and
 Git processes receive no model credentials.
 
+Ollama Cloud availability uses an exact, unique name match in its direct API
+catalogue. Preserve the reported 12-hex catalogue identifier as a short marker,
+or a full SHA-256 as such, and distinguish an absent identifier. Never fabricate
+a full hash from a short marker or silently substitute a local `-cloud` alias.
+Malformed metadata remains a refusal. A metadata-only compatibility correction
+may resume an already qualified SDK with separate operator provenance while
+preserving its original plan, qualification receipts, inference path and budget.
+
 ## Lifecycle
 Acquire an exclusive campaign lock. Verify clean tracked SDK/harness revisions
 and dependencies. Resolve and pin all historical sources. Compile, run every

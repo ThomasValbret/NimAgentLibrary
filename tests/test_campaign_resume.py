@@ -42,7 +42,7 @@ class QualifiedResume(unittest.TestCase):
         qa = cls.seed / "scripts/qa"
         qa.mkdir(parents=True)
         for name in ("campaign.py", "campaign_live.py", "campaign_plan.py",
-                     "campaign_credentials.py", "campaign_budget.py"):
+                     "campaign_credentials.py", "campaign_budget.py", "campaign_gateway.py"):
             shutil.copyfile(QA / name, qa / name)
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": cls.seed_directory.name}
         def git(*args):
@@ -163,6 +163,14 @@ class QualifiedResume(unittest.TestCase):
 
     def prepare(self, **kwargs):
         return resume.prepare_resume(self.repo, self.output, self.key_file, environ=self.env, **kwargs)
+
+    @contextlib.contextmanager
+    def adapter_fixture(self):
+        # This synthetic repository uses the current gateway; production only
+        # accepts the pinned legacy file. Exercise that pin independently below.
+        value = hashlib.sha256((self.repo / "scripts/qa/campaign_gateway.py").read_bytes()).hexdigest()
+        with patch.object(resume, "LEGACY_GATEWAY_SHA256", value):
+            yield
 
     def test_existing_evidence_ledger_and_sources_are_byte_identical(self):
         before = snapshot(self.root)
@@ -402,6 +410,158 @@ class QualifiedResume(unittest.TestCase):
                 self.assertEqual(executable, command[0])
                 self.assertEqual(env["NIMAGENT_OPENAI_API_KEY"], "selected-openai-secret")
                 self.assertIn("re-read receipts", stdout.getvalue())
+
+    def test_cloud_adapter_preparation_is_read_only_and_exactly_scoped(self):
+        before = snapshot(self.root)
+        with self.adapter_fixture():
+            invocation = self.prepare(ollama_cloud_digests=True)
+        self.assertEqual(snapshot(self.root), before)
+        self.assertEqual(invocation.adapter["plan_sha256"], self.api.plans.sha256(self.plan))
+        self.assertEqual(invocation.adapter["original_operator_sha"], self.revision)
+        self.assertEqual(invocation.adapter["inference_transport"], "original")
+        self.assertEqual(invocation.adapter["adapter_gateway_sha256"], resume.CLOUD_GATEWAY_SHA256)
+        self.assertNotIn("secret", json.dumps(invocation.adapter))
+        self.assertFalse((self.output / resume.CLOUD_ADAPTER_RECEIPT).exists())
+
+    def test_cloud_adapter_rejects_unreviewed_original_and_companion_sources(self):
+        before = snapshot(self.root)
+        with self.assertRaisesRegex(resume.ResumeError, "original gateway"):
+            self.prepare(ollama_cloud_digests=True)
+        with self.adapter_fixture(), patch.object(resume, "CLOUD_GATEWAY_SHA256", "0" * 64):
+            with self.assertRaisesRegex(resume.ResumeError, "companion gateway"):
+                self.prepare(ollama_cloud_digests=True)
+        self.assertEqual(snapshot(self.root), before)
+        self.assertIsNone(self.prepare().adapter)
+
+    def test_cloud_adapter_cli_check_only_and_reexec_preserve_original_python(self):
+        argv = ["--repo", str(self.repo), "--output", str(self.output), "--key-file", str(self.key_file),
+                "--python", sys.executable, "--ollama-cloud-digests"]
+        for check in (True, False):
+            before = snapshot(self.root)
+            with self.adapter_fixture(), patch.dict(os.environ, self.env, clear=True), \
+                 patch.object(resume.os, "execve") as execute, contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(resume.main(argv + (["--check-only"] if check else [])), 0)
+            self.assertEqual(snapshot(self.root), before)
+            if check:
+                execute.assert_not_called()
+            else:
+                executable, command, env = execute.call_args.args
+                self.assertEqual(executable, sys.executable)
+                self.assertEqual(command[:3], [sys.executable, str(Path(resume.__file__).resolve()),
+                                              "--_ollama-cloud-bootstrap"])
+                payload = json.loads(command[3])
+                self.assertEqual(payload["argv"][0], sys.executable)
+                self.assertEqual(payload["argv"][1], str(self.repo / "scripts/qa/campaign.py"))
+                self.assertNotIn("secret", command[3])
+                self.assertEqual(env["NIMAGENT_OLLAMA_API_KEY"], "selected-ollama-secret")
+
+    def test_cloud_adapter_changes_only_cloud_preflight_not_paid_gateway(self):
+        calls = []
+        original_gateway = object()
+        original = resume.SimpleNamespace(Gateway=original_gateway,
+            preflight_availability=lambda *args: calls.append(("original", args)) or "original")
+        fixed = resume.SimpleNamespace(Gateway=object(),
+            preflight_availability=lambda *args: calls.append(("fixed", args)) or "fixed")
+        resume.install_cloud_preflight(original, fixed)
+        for protocol, endpoint, expected in (
+                ("ollama_chat", "https://ollama.com/api", "fixed"),
+                ("openai_chat", "https://api.openai.com/v1", "original"),
+                ("ollama_chat", "http://localhost:11434/api", "original")):
+            lane = {"protocol": protocol, "base_url": endpoint}
+            self.assertEqual(original.preflight_availability(lane, "fake-key", 7, "transport"), expected)
+            self.assertEqual(calls[-1], (expected, (lane, "fake-key", 7, "transport")))
+        self.assertIs(original.Gateway, original_gateway)
+
+    def test_cloud_bootstrap_retains_controller_identity_and_all_existing_evidence(self):
+        with self.adapter_fixture():
+            invocation = self.prepare(ollama_cloud_digests=True)
+            before = snapshot(self.root)
+            def controller(path, run_name):
+                self.assertEqual(path, str(self.repo / "scripts/qa/campaign.py"))
+                self.assertEqual(run_name, "__main__")
+                self.assertEqual(sys.argv, invocation.argv[1:])
+                self.assertNotIn("campaign", sys.modules)
+                self.assertNotIn("campaign_live", sys.modules)
+                gateway = sys.modules["campaign_gateway"]
+                self.assertEqual(gateway.__file__, str(self.repo / "scripts/qa/campaign_gateway.py"))
+                self.assertEqual(gateway.Gateway.__module__, "campaign_gateway")
+                lane = next(row for row in self.plan["lanes"] if row["model"] == "gpt-oss:120b")
+                calls = []
+                def transport(method, url, headers, body, timeout):
+                    calls.append((method, url, body))
+                    return 200, json.dumps({"models": [{"name": lane["model"], "digest": "d98fe6ba01e6"}]}).encode()
+                result = gateway.preflight_availability(lane, "synthetic-key", _transport=transport)
+                self.assertEqual(result["model_digest"], "d98fe6ba01e6")
+                self.assertEqual(result["digest_format"], "catalogue_id_12")
+                self.assertTrue(result["available"])
+                self.assertEqual(calls, [("GET", "https://ollama.com/api/tags", None)])
+            payload = {"argv": invocation.argv, "adapter": invocation.adapter}
+            with patch.dict(os.environ, invocation.environment, clear=True), \
+                 patch.object(resume, "clean_revision", wraps=resume.clean_revision) as git_probe, \
+                 patch.object(resume.runpy, "run_path", side_effect=controller) as run, \
+                 contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(resume.run_adapter_controller(payload), 0)
+                run.assert_called_once()
+                self.assertEqual(set(git_probe.call_args.args[1]) - {"PATH", "HOME", "LANG", "LC_ALL"}, set())
+            receipt = self.output / resume.CLOUD_ADAPTER_RECEIPT
+            self.assertEqual(json.loads(receipt.read_text()), invocation.adapter)
+            self.assertEqual(receipt.stat().st_mode & 0o777, 0o600)
+            after = snapshot(self.root)
+            self.assertEqual({name: value for name, value in after.items()
+                              if name != str(receipt.relative_to(self.root))}, before)
+            with patch.object(resume.runpy, "run_path"), contextlib.redirect_stdout(io.StringIO()):
+                resume.run_adapter_controller(payload)
+            self.assertEqual(snapshot(self.root), after)
+
+    def test_cloud_bootstrap_real_python_alias_runs_original_controller_entry(self):
+        bundle = self.root / "external-helper"
+        bundle.mkdir()
+        helper = bundle / "campaign_resume.py"
+        source = Path(resume.__file__).read_text()
+        fixture_hash = hashlib.sha256((self.repo / "scripts/qa/campaign_gateway.py").read_bytes()).hexdigest()
+        # Pin the synthetic repository's gateway in this isolated test bundle.
+        helper.write_text(source.replace(resume.LEGACY_GATEWAY_SHA256, fixture_hash))
+        shutil.copyfile(QA / "campaign_gateway.py", bundle / "campaign_gateway.py")
+        spec = importlib.util.spec_from_file_location("fixture_cloud_resume", helper)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        self.addCleanup(sys.modules.pop, spec.name, None)
+        spec.loader.exec_module(module)
+        alias = self.root / "saved-python"
+        alias.symlink_to(sys.executable)
+        self.make_evidence(python=str(alias))
+        invocation = module.prepare_resume(self.repo, self.output, self.key_file,
+            python=alias, environ=self.env, ollama_cloud_digests=True)
+        payload = {"argv": [*invocation.argv, "--help"], "adapter": invocation.adapter}
+        before = snapshot(self.root)
+        result = subprocess.run([str(alias), str(helper), "--_ollama-cloud-bootstrap", json.dumps(payload)],
+            env=invocation.environment, capture_output=True, text=True, timeout=10, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("usage: campaign.py", result.stdout)
+        self.assertIn("original inference gateway retained", result.stdout)
+        self.assertNotIn("secret", result.stdout + result.stderr)
+        receipt = self.output / resume.CLOUD_ADAPTER_RECEIPT
+        after = snapshot(self.root)
+        self.assertEqual({name: value for name, value in after.items()
+                          if name != str(receipt.relative_to(self.root))}, before)
+
+    def test_cloud_bootstrap_refuses_identity_plan_and_provenance_drift_without_writes(self):
+        with self.adapter_fixture():
+            invocation = self.prepare(ollama_cloud_digests=True)
+            for change in ("python", "plan", "provenance"):
+                payload = json.loads(json.dumps({"argv": invocation.argv, "adapter": invocation.adapter}))
+                if change == "python":
+                    payload["argv"][0] = "/wrong/python"
+                elif change == "plan":
+                    payload["adapter"]["plan_sha256"] = "0" * 64
+                else:
+                    write_json(self.output / resume.CLOUD_ADAPTER_RECEIPT, {"unexpected": True})
+                before = snapshot(self.root)
+                with self.subTest(change=change), patch.object(resume.runpy, "run_path") as run:
+                    with self.assertRaises(resume.ResumeError):
+                        resume.run_adapter_controller(payload)
+                    run.assert_not_called()
+                self.assertEqual(snapshot(self.root), before)
 
 
 if __name__ == "__main__":

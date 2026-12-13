@@ -141,7 +141,7 @@ def preflight_availability(lane, api_key, timeout_seconds=30, _transport=None):
     report = {"available": False, "reason": "transport_unknown", "model": lane["model"],
               "provider": lane["provider"], "http_status": None,
               "network_requests": 1, "inference_requests": 0,
-              "model_digest": None, "digest_reported": False}
+              "model_digest": None, "digest_reported": False, "digest_format": None}
     suffix = "/models/" + quote(lane["model"], safe="") if lane["protocol"] == "openai_chat" else "/tags"
     try:
         status, content = _request("GET", lane["base_url"] + suffix, None, api_key, timeout_seconds, _transport)
@@ -167,13 +167,25 @@ def preflight_availability(lane, api_key, timeout_seconds=30, _transport=None):
             found = len(matches) == 1
             if found and matches[0].get("digest") not in (None, ""):
                 digest = matches[0]["digest"]
-                if not isinstance(digest, str) or not re.fullmatch(r"(?:sha256:)?[0-9a-f]{64}", digest):
+                # The direct cloud catalogue reports a 12-hex identifier;
+                # local Ollama metadata commonly reports a full SHA-256.
+                # Retain exactly the reported identity and its strength. A
+                # short catalogue marker is not a full content hash.
+                if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{12}", digest):
+                    report["digest_format"] = "catalogue_id_12"
+                elif isinstance(digest, str) and re.fullmatch(r"(?:sha256:)?[0-9a-f]{64}", digest):
+                    report["digest_format"] = "sha256"
+                else:
                     raise GatewayError("invalid_model_digest")
                 report["model_digest"] = digest.removeprefix("sha256:")
                 report["digest_reported"] = True
         report.update(available=found, reason="available" if found else "model_not_found")
+    except GatewayError as error:
+        # Surface only fixed diagnostics, never exception or response contents.
+        reason = str(error) if str(error) in {"invalid_model_digest", "ambiguous_model_metadata"} else "availability_unverified"
+        report.update(available=False, reason=reason, model_digest=None, digest_reported=False, digest_format=None)
     except Exception:
-        report.update(available=False, reason="availability_unverified", model_digest=None, digest_reported=False)
+        report.update(available=False, reason="availability_unverified", model_digest=None, digest_reported=False, digest_format=None)
     return report
 
 

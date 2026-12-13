@@ -273,7 +273,78 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(self.upstream.calls[-1][:2], ("GET", "/api/tags"))
         self.assertEqual(receipt["model_digest"], "d"*64)
         self.assertTrue(receipt["digest_reported"])
+        self.assertEqual(receipt["digest_format"], "sha256")
         self.assertEqual(self.ledger.attempts(), [])
+
+    def test_preflight_cloud_catalogue_keeps_exact_names_and_short_identifiers(self):
+        # Public /api/tags shape observed on 2026-12-13. These are direct cloud
+        # API names, not the -cloud aliases consumed by the local Ollama client.
+        models = [{"name": "gpt-oss:120b", "model": "gpt-oss:120b", "digest": "d98fe6ba01e6"},
+                  {"name": "deepseek-v4.1-flash:1017", "model": "deepseek-v4.1-flash:1017", "digest": "7f8e880bc207"}]
+        self.upstream.reply = (200, {"models": models})
+        for model in models:
+            lane = dict(self.plan["lanes"][1], model=model["name"])
+            with self.subTest(model=lane["model"]):
+                result = preflight_availability(lane, FAKE_KEY, _transport=self.upstream.transport)
+                self.assertTrue(result["available"])
+                self.assertEqual(result["reason"], "available")
+                self.assertEqual(result["model"], lane["model"])
+                self.assertEqual(result["model_digest"], model["digest"])
+                self.assertEqual(result["digest_format"], "catalogue_id_12")
+                self.assertTrue(result["digest_reported"])
+                self.assertEqual(result["inference_requests"], 0)
+                self.assertEqual(result["network_requests"], 1)
+        self.assertEqual(self.upstream.routes, ["https://ollama.com/api/tags"] * 2)
+        self.assertEqual([(call[0], call[3]) for call in self.upstream.calls], [("GET", b"")] * 2)
+        self.assertEqual(self.ledger.attempts(), [])
+
+    def test_preflight_full_digest_and_missing_digest_remain_distinct(self):
+        for value in ("d" * 64, "sha256:" + "d" * 64, None, ""):
+            with self.subTest(digest=value):
+                row = {"name": "fixture:latest"}
+                if value is not None:
+                    row["digest"] = value
+                self.upstream.reply = (200, {"models": [row]})
+                result = preflight_availability(self.plan["lanes"][1], FAKE_KEY, _transport=self.upstream.transport)
+                self.assertTrue(result["available"])
+                self.assertEqual(result["model_digest"], "d" * 64 if value else None)
+                self.assertEqual(result["digest_format"], "sha256" if value else None)
+                self.assertEqual(result["digest_reported"], bool(value))
+
+    def test_preflight_rejects_malformed_digest_with_specific_redacted_reason(self):
+        for value in ("d" * 11, "d" * 13, "d" * 63, "d" * 65, "sha256:" + "d" * 12,
+                      "G" * 12, "d" * 12 + "\n", 123, True, [], {}, "not-a-digest"):
+            with self.subTest(digest=value):
+                self.upstream.reply = (200, {"models": [{"name": "fixture:latest", "digest": value}]})
+                result = preflight_availability(self.plan["lanes"][1], FAKE_KEY, _transport=self.upstream.transport)
+                self.assertFalse(result["available"])
+                self.assertEqual(result["reason"], "invalid_model_digest")
+                self.assertIsNone(result["model_digest"])
+                self.assertIsNone(result["digest_format"])
+                self.assertFalse(result["digest_reported"])
+                self.assertEqual(result["inference_requests"], 0)
+        self.assertEqual(self.ledger.attempts(), [])
+
+    def test_preflight_short_digest_never_relaxes_model_matching_or_redaction(self):
+        row = {"name": "fixture:latest", "digest": "d98fe6ba01e6"}
+        cases = [({"models": [dict(row, name="fixture:latest-cloud")]}, "model_not_found"),
+                 ({"models": [row, row]}, "ambiguous_model_metadata"),
+                 ({"models": [dict(row, detail=FAKE_KEY)]}, "availability_unverified"),
+                 ({"models": [dict(row, digest=FAKE_KEY)]}, "availability_unverified")]
+        for body, reason in cases:
+            with self.subTest(reason=reason, body=body):
+                self.upstream.reply = (200, body)
+                result = preflight_availability(self.plan["lanes"][1], FAKE_KEY, _transport=self.upstream.transport)
+                self.assertFalse(result["available"])
+                self.assertEqual(result["reason"], reason)
+                self.assertIsNone(result["model_digest"])
+                self.assertFalse(result["digest_reported"])
+                self.assertNotIn(FAKE_KEY, json.dumps(result))
+        def faulty_transport(*args):
+            raise GatewayError(FAKE_KEY)
+        result = preflight_availability(self.plan["lanes"][1], FAKE_KEY, _transport=faulty_transport)
+        self.assertEqual(result["reason"], "availability_unverified")
+        self.assertNotIn(FAKE_KEY, json.dumps(result))
 
     def test_preflight_refuses_unknown_model_redirect_and_secret(self):
         for status, body in [(200, {"id": "different"}), (302, {}), (200, {"id": "fixture-model", "error": FAKE_KEY}), (401, {"error": FAKE_KEY})]:
