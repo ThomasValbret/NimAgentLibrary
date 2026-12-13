@@ -23,7 +23,7 @@ import tempfile
 
 import campaign as offline
 from campaign_credentials import load_credentials, sanitized_environment
-from campaign_plan import (PROTOCOL, PROVIDER_CEILINGS, V3_HARNESS, V3_SDK,
+from campaign_plan import (BUDGET_ALLOWANCES, PROTOCOL, PROVIDER_CEILINGS, V3_HARNESS, V3_SDK,
                            dollars, freeze_inputs, lane_policies, sha256)
 
 CampaignError = offline.CampaignError
@@ -40,14 +40,24 @@ def settings_from_args(args):
     if args.version == "v3" and providers != ["openai"]:
         raise CampaignError("The pinned v3 harness supports OpenAI only; current supports OpenAI and native Ollama")
     budgets = {provider: PROVIDER_CEILINGS[provider] for provider in providers}
+    allowance = getattr(args, "budget_allowance", None)
+    if allowance and (allowance not in BUDGET_ALLOWANCES or args.version != "context" or
+                      not getattr(args, "carry_budget_from", None)):
+        raise CampaignError("A known --budget-allowance requires context and --carry-budget-from")
+    if allowance and BUDGET_ALLOWANCES[allowance]["provider"] not in budgets:
+        raise CampaignError("Budget allowance provider is not selected")
+    explicit_budgets = set()
     for spec in args.provider_budget_usd or ():
         provider, separator, amount = spec.partition(":")
         if not separator or provider not in budgets:
             raise CampaignError("Use --provider-budget-usd provider:amount for a selected provider")
         requested = dollars(amount)
-        # A new explicit operator launch can reduce the prepared caps. Raising
-        # the user's recorded ceiling requires revising the public preset.
-        if requested > PROVIDER_CEILINGS[provider]:
+        if provider in explicit_budgets or (allowance and provider == BUDGET_ALLOWANCES[allowance]["provider"]):
+            raise CampaignError("Choose one budget setting per provider; an allowance sets its available amount")
+        explicit_budgets.add(provider)
+        # A continuation may retain an already authorized larger parent cap;
+        # the verified lineage, not this CLI switch, bounds that permission.
+        if requested > PROVIDER_CEILINGS[provider] and not getattr(args, "carry_budget_from", None):
             raise CampaignError("Requested ceiling exceeds this prepared campaign's provider authorization")
         budgets[provider] = requested
     if not 1 <= args.repetitions <= 20:
@@ -65,7 +75,10 @@ def settings_from_args(args):
             "publish_branch": args.publish_branch}
     if getattr(args, "carry_budget_from", None):
         from campaign_lineage import budget_snapshot
-        settings["budget_lineage"] = budget_snapshot(args.carry_budget_from, budgets)
+        lineage = budget_snapshot(args.carry_budget_from, budgets, allowance_id=allowance,
+                                  inherit_providers=set(providers) - explicit_budgets)
+        budgets.update(lineage.get("provider_budgets_usd_micros", {}))
+        settings["budget_lineage"] = lineage
     return settings
 
 
@@ -210,6 +223,11 @@ def display_plan(plan, output):
         inherited = plan.get("provider_budget_carryover_usd_micros", {}).get(provider, 0)
         print(f"  {provider}: shared API ceiling USD {ceiling / 1000000:.2f}; "
               f"previously accounted {inherited / 1000000:.6f}; remaining {(ceiling - inherited) / 1000000:.6f}", flush=True)
+    allowance = plan.get("budget_lineage", {}).get("budget_allowance")
+    if allowance:
+        print(f"  Explicit allowance {allowance['id']}: EUR {allowance['requested_eur']} = "
+              f"USD {allowance['available_usd_micros'] / 1000000:.2f} available for new "
+              f"{allowance['provider']} calls; historical debits retained, applied once.", flush=True)
     if plan.get("provider_budget_carryover_usd_micros"):
         from campaign_budget import cost
         for lane in plan["lanes"]:

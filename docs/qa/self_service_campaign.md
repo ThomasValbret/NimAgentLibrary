@@ -96,7 +96,11 @@ margin. These are token-accounting ceilings at the frozen published rates,
 not an invoice exchange-rate or subscription guarantee. Both rounds and every
 model from a provider share that provider's ceiling. There is no automatic
 increase, and no new budget on resume. `--provider-budget-usd openai:2` may reduce
-a ceiling; raising it requires an explicitly revised preset.
+a ceiling or retain a larger cap already recorded by the predecessor.
+For the explicit authorization of EUR 5 available after the previous run,
+`--budget-allowance openai-eur5-2026-12-13` grants USD 5.41 available once in the
+context lineage, preserving all old accounting and the Ollama cap. See the
+[named allowance and exact commands](context_comparison.md#explicit-available-allowance-authorized-on-13-december-2026).
 
 Two matched rounds contain the same four models, six cases, eight actual SDK
 configurations and per-case limits: **384 planned trials**, at most 6,272 physical

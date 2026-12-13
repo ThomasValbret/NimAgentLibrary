@@ -110,7 +110,7 @@ the provider. A configuration refusal is distinct from a model quality failure.
 Only allowlisted error type/code/parameter values are retained, never the raw
 provider error message. Unknown financial outcomes keep their reservation.
 
-The existing USD 4 OpenAI / USD 8 Ollama allowance is **continued**, not renewed.
+By default, the existing USD 4 OpenAI / USD 8 Ollama allowance is **continued**, not renewed.
 `--carry-budget-from` reads a completed predecessor's real ledger, verifies its
 plan, authorization and summary, and carries its conservative accounted amount
 into the new plan. Unresolved old holds remain included. After exact-plan
@@ -121,6 +121,33 @@ Full provider-context reservations remain conservative. A small remainder can
 block a lane even when an expected request looks cheaper. No approximate
 tokenizer is presented as a guaranteed financial bound. Old HTTP-400 holds are
 not automatically refunded and a reported token cost is not a provider invoice.
+
+### Explicit available allowance authorized on 13 December 2026
+
+After checking the account balance, the operator explicitly authorized **EUR 5
+available for the next OpenAI trials**, keeping past accounting separate. Opt in
+with `--budget-allowance openai-eur5-2026-12-13`. The fixed ECB reference of
+11 December, 1 EUR = 1.0820 USD, gives **USD 5.41 available**. This is a reference
+conversion for the API allowance, not a bank or tax invoice.
+
+The new cumulative OpenAI cap is the verified inherited debit plus USD 5.41.
+For the preceding campaign's USD 3.770809 accounted amount, it is USD 9.180809;
+the new remaining amount is exactly USD 5.41. Nothing is refunded, subtracted
+twice or credited to Ollama. The frozen plan records the named authorization,
+conversion, former cap and revised cap. The default preset remains unchanged.
+
+This authorization can be applied **once per lineage**. Repeating the same
+command against the same parent resumes the same plan and does not add money.
+A later successor inherits the authorized cumulative cap and deducts its new
+usage; omit `--budget-allowance` when continuing that successor. Reapplying the
+same named authorization to a descendant is refused. A predecessor already
+claimed by another campaign must still be continued through that campaign;
+never delete its succession marker to obtain another allowance.
+
+An explicit `--provider-budget-usd` remains a cumulative cap, not an available
+amount. On a continuation it may retain or reduce the parent's recorded cap;
+it cannot authorize an arbitrary increase or combine with an allowance for the
+same provider. No existing plan, receipt or ledger is edited in place.
 
 Optional cached input prices are frozen from the model references: [GPT-4.1
 mini](https://developers.openai.com/api/docs/models/gpt-4.1-mini) and [GPT-5.4
@@ -137,6 +164,7 @@ it does not read `.yek` or call any provider during preparation.
 python3 scripts/qa/campaign.py \
   --campaign-version context \
   --prepare \
+  --budget-allowance openai-eur5-2026-12-13 \
   --carry-budget-from /root/.local/state/nimagent/campaigns/live-e14d995a336d-637c77f4a098 \
   --reuse-offline-from /root/.local/state/nimagent/campaigns/live-e14d995a336d-637c77f4a098 \
   --request-seconds 120 \
@@ -144,6 +172,8 @@ python3 scripts/qa/campaign.py \
 ```
 
 `--plan` can replace `--prepare` to freeze and inspect the catalogue only.
+The named allowance in this command applies the explicit EUR 5 authorization;
+omit it to retain only the previous remainder.
 To execute an approved plan, replace only `--prepare` with `--live`, retaining
 the other options and checkout. Exact-plan authorization is recorded once.
 Repeating that same command resumes recorded work; do not use `--new` to retry

@@ -445,10 +445,13 @@ def main(argv=None):
                         help="Campaign revision; use --campaign-version:v3 through Nimble")
     parser.add_argument("--carry-budget-from", type=Path,
                         help="Continue the shared financial envelope of a completed live campaign")
+    parser.add_argument("--budget-allowance",
+                        help="Apply a named operator-approved available allowance once to this context lineage")
     parser.add_argument("--reuse-offline-from", type=Path,
                         help="Verify and reuse an unchanged SDK's completed offline evidence")
     parser.add_argument("--models", nargs="+", help="Frozen provider:model entries from the verified catalogue")
-    parser.add_argument("--provider-budget-usd", action="append", help="Reduce a prepared provider ceiling, e.g. openai:3.00")
+    parser.add_argument("--provider-budget-usd", action="append",
+                        help="Set a cumulative ceiling within the preset or the predecessor's recorded authorization")
     parser.add_argument("--repetitions", type=int, default=2, help="Matched rounds using the same panel and shared ceilings")
     parser.add_argument("--max-completion-tokens", type=int, default=2048)
     parser.add_argument("--request-seconds", type=int, default=60)
@@ -474,7 +477,7 @@ def main(argv=None):
         print(json.dumps({"project": "nimagent", "available": sorted(keys),
                           "sources": dict(keys.sources), "network_requests": 0}, indent=2))
         return 0
-    if args.live or args.prepare or args.publish_only or args.version != "current":
+    if args.live or args.prepare or args.publish_only or args.version != "current" or args.budget_allowance:
         from campaign_live import main as live_main
         return live_main(args)
     # No credential file is opened on either --plan or --offline.
