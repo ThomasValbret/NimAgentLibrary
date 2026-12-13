@@ -11,6 +11,11 @@ For the opt-in paired composer experiment on 16k/64k source corpora, use the
 full admission with native selection limited to 32 candidate documents, separates
 quality from token savings, and continues an existing financial allowance.
 
+For durable Omnitest/tmux supervision of that native context campaign, see the
+[Omnitest bridge contract](omnitest_native.md). It retains native accounting and
+publication authority, supports read-only inspection and verified adoption,
+and keeps local credential bindings outside the remote manifest.
+
 ## Prepared live comparison
 
 From a clean checkout, with Nim, Nimble, Python, Git and Docker available:
@@ -50,6 +55,7 @@ python3 scripts/qa/campaign.py --live --plan
 python3 scripts/qa/campaign.py --prepare
 python3 scripts/qa/campaign.py --live --key-file /home/work/.sec/.yek
 python3 scripts/qa/campaign.py --publish-only --output /absolute/campaign/directory
+python3 scripts/qa/campaign.py --live --no-publish --output /absolute/campaign/directory
 ```
 
 `--plan` compiles the worker and prints the frozen inputs; it makes no provider
