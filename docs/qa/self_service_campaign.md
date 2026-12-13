@@ -128,6 +128,52 @@ The default live directory is
 creates a different campaign and budget and requires a new plan authorization.
 It is not the way to retry a push or an uncertain model request.
 
+#### Resume an already qualified campaign with a shared project key file
+
+Changing how the operator reads its keys does not invalidate the completed Nim
+qualification. `campaign_resume.py` is a separate operator helper for an existing
+current-version campaign whose offline qualification and oracle controls have
+already succeeded. It checks the original checkout, frozen settings, receipts
+and log hashes before launching the original controller in the same evidence
+directory. It does not create another campaign or budget, modify receipts, or
+transfer qualification to another SDK revision.
+
+Keep the original checkout at its qualified commit. When obtaining this helper
+from a later commit, extract it outside that checkout; updating the SDK would
+select a different source revision. For example, with the helper already saved
+as `/tmp/campaign_resume.py`:
+
+```bash
+python3 /tmp/campaign_resume.py \
+  --repo /path/to/original-clean-checkout \
+  --output /path/to/existing-qualified-campaign \
+  --key-file /home/work/.sec/.yek \
+  --allow-shared-key-file
+```
+
+The explicit `--allow-shared-key-file` option permits a shared source file whose
+POSIX owner or mode differs from the direct loader's private-file requirement.
+Operating-system read access, a regular non-symlink file, bounded input, exact
+project-section selection, and key validation still apply. The helper leaves
+the source file's contents, owner and mode unchanged. It transfers only the
+selected project/provider keys through the scoped environment variables already
+supported by the controller; it prints no values and creates no copy containing
+other projects' keys. Without this option, the normal private-file requirement
+remains in force.
+
+The helper also locates the original Python interpreter by matching the saved
+HTTP-control command hash. A different executable path can change that hash even
+when it points to the same Python installation. It never rewrites the hash or
+fabricates an interpreter identity. An unavailable matching interpreter or a
+missing, changed or unsuccessful qualification receipt stops recovery.
+
+The original controller rechecks existing proofs and runs only work still
+missing. Older controller versions print the same `passed` lines when reusing
+their 148 saved receipts; this display does not mean they compiled or ran those
+tests again. The exact-plan authorization and durable provider ceilings remain
+those of the existing campaign. `--check-only` validates the helper's local
+inputs without handing control to the live campaign.
+
 A failed oracle control has a durable receipt and is not rerun by repeating the
 command. Read `stage-logs/oracle-controls.log` in the printed evidence directory.
 Keep the failed receipt and its logs. A versioned source correction creates a new
@@ -320,8 +366,10 @@ Blank lines between the header, assignments and next project are accepted.
 The next project header ends the selection. Ambiguous comments end its scope;
 multiple target sections or duplicate assignments are refused. Values are parsed
 as literal data, with optional quotes and `export`, never executed as shell code.
-The file must be regular, owned by the operator and private (0600 or 0400); a
-symlink, FIFO or public file is rejected. Unsupported syntax fails explicitly.
+The direct loader requires a regular file owned by the operator and private
+(0600 or 0400); a symlink, FIFO or public file is rejected. An explicitly
+authorized shared file can instead be selected by the separate qualified-resume
+helper described above. Unsupported project-section syntax still fails explicitly.
 
 Explicit variables such as `NIMAGENT_OPENAI_API_KEY` or
 `NIMAGENTLIBRARY_OLLAMA_API_KEY` can override the corresponding project-file key.
