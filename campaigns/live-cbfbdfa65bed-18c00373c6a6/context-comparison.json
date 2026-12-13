@@ -1,0 +1,3599 @@
+{
+  "campaign_id": "live-cbfbdfa65bed-18c00373c6a6",
+  "experiment_axis": "selection-load",
+  "interpretation": {
+    "cache": "reported counters only; a matching prefix does not prove a cache hit; absent is null",
+    "context_sizes": "nominal source estimates, distinct from provider-reported input tokens",
+    "cost": "accounted amounts retain unknown holds; cache-based estimates are not provider invoices",
+    "inference": "matched pilot observations, not statistical equivalence or a general model ranking",
+    "input_saving": "full minus composer over every physical inference, only for two successful trajectories",
+    "quality": "facts, schema, citations, completion and authority; no cost threshold",
+    "scope": "increasing competing documents at fixed required facts; dense evidence is a separate future axis"
+  },
+  "pair_counts": {
+    "both_unsuccessful": 2,
+    "full_only": 11,
+    "incomparable": 3
+  },
+  "pairs": [
+    {
+      "composer_job_id": "00006",
+      "estimated_cost_saving_usd_micros": null,
+      "full_job_id": "00005",
+      "observed_input_reduction_fraction": null,
+      "observed_input_saving_tokens": null,
+      "pair_id": "context-documents-16k.ollama-1.r1",
+      "quality_relation": "full_only"
+    },
+    {
+      "composer_job_id": "00019",
+      "estimated_cost_saving_usd_micros": null,
+      "full_job_id": "00020",
+      "observed_input_reduction_fraction": null,
+      "observed_input_saving_tokens": null,
+      "pair_id": "context-documents-16k.ollama-1.r2",
+      "quality_relation": "incomparable"
+    },
+    {
+      "composer_job_id": "00007",
+      "estimated_cost_saving_usd_micros": null,
+      "full_job_id": "00008",
+      "observed_input_reduction_fraction": null,
+      "observed_input_saving_tokens": null,
+      "pair_id": "context-documents-16k.ollama-2.r1",
+      "quality_relation": "full_only"
+    },
+    {
+      "composer_job_id": "00022",
+      "estimated_cost_saving_usd_micros": null,
+      "full_job_id": "00021",
+      "observed_input_reduction_fraction": null,
+      "observed_input_saving_tokens": null,
+      "pair_id": "context-documents-16k.ollama-2.r2",
+      "quality_relation": "full_only"
+    },
+    {
+      "composer_job_id": "00002",
+      "estimated_cost_saving_usd_micros": null,
+      "full_job_id": "00001",
+      "observed_input_reduction_fraction": null,
+      "observed_input_saving_tokens": null,
+      "pair_id": "context-documents-16k.openai-1.r1",
+      "quality_relation": "full_only"
+    },
+    {
+      "composer_job_id": "00023",
+      "estimated_cost_saving_usd_micros": null,
+      "full_job_id": "00024",
+      "observed_input_reduction_fraction": null,
+      "observed_input_saving_tokens": null,
+      "pair_id": "context-documents-16k.openai-1.r2",
+      "quality_relation": "full_only"
+    },
+    {
+      "composer_job_id": "00003",
+      "estimated_cost_saving_usd_micros": null,
+      "full_job_id": "00004",
+      "observed_input_reduction_fraction": null,
+      "observed_input_saving_tokens": null,
+      "pair_id": "context-documents-16k.openai-2.r1",
+      "quality_relation": "full_only"
+    },
+    {
+      "composer_job_id": "00018",
+      "estimated_cost_saving_usd_micros": null,
+      "full_job_id": "00017",
+      "observed_input_reduction_fraction": null,
+      "observed_input_saving_tokens": null,
+      "pair_id": "context-documents-16k.openai-2.r2",
+      "quality_relation": "full_only"
+    },
+    {
+      "composer_job_id": "00011",
+      "estimated_cost_saving_usd_micros": null,
+      "full_job_id": "00012",
+      "observed_input_reduction_fraction": null,
+      "observed_input_saving_tokens": null,
+      "pair_id": "context-documents-64k.ollama-1.r1",
+      "quality_relation": "incomparable"
+    },
+    {
+      "composer_job_id": "00026",
+      "estimated_cost_saving_usd_micros": null,
+      "full_job_id": "00025",
+      "observed_input_reduction_fraction": null,
+      "observed_input_saving_tokens": null,
+      "pair_id": "context-documents-64k.ollama-1.r2",
+      "quality_relation": "incomparable"
+    },
+    {
+      "composer_job_id": "00014",
+      "estimated_cost_saving_usd_micros": null,
+      "full_job_id": "00013",
+      "observed_input_reduction_fraction": null,
+      "observed_input_saving_tokens": null,
+      "pair_id": "context-documents-64k.ollama-2.r1",
+      "quality_relation": "full_only"
+    },
+    {
+      "composer_job_id": "00027",
+      "estimated_cost_saving_usd_micros": null,
+      "full_job_id": "00028",
+      "observed_input_reduction_fraction": null,
+      "observed_input_saving_tokens": null,
+      "pair_id": "context-documents-64k.ollama-2.r2",
+      "quality_relation": "full_only"
+    },
+    {
+      "composer_job_id": "00015",
+      "estimated_cost_saving_usd_micros": null,
+      "full_job_id": "00016",
+      "observed_input_reduction_fraction": null,
+      "observed_input_saving_tokens": null,
+      "pair_id": "context-documents-64k.openai-1.r1",
+      "quality_relation": "full_only"
+    },
+    {
+      "composer_job_id": "00030",
+      "estimated_cost_saving_usd_micros": null,
+      "full_job_id": "00029",
+      "observed_input_reduction_fraction": null,
+      "observed_input_saving_tokens": null,
+      "pair_id": "context-documents-64k.openai-1.r2",
+      "quality_relation": "full_only"
+    },
+    {
+      "composer_job_id": "00010",
+      "estimated_cost_saving_usd_micros": null,
+      "full_job_id": "00009",
+      "observed_input_reduction_fraction": null,
+      "observed_input_saving_tokens": null,
+      "pair_id": "context-documents-64k.openai-2.r1",
+      "quality_relation": "both_unsuccessful"
+    },
+    {
+      "composer_job_id": "00031",
+      "estimated_cost_saving_usd_micros": null,
+      "full_job_id": "00032",
+      "observed_input_reduction_fraction": null,
+      "observed_input_saving_tokens": null,
+      "pair_id": "context-documents-64k.openai-2.r2",
+      "quality_relation": "both_unsuccessful"
+    }
+  ],
+  "protocol": "nimagent-context-comparison-report/1",
+  "trajectories": [
+    {
+      "accounted_usd_micros": 45271,
+      "cached_prompt_tokens": 0,
+      "case_id": "context-documents-16k",
+      "composition_policy": "full",
+      "corpus_target_tokens": 16384,
+      "estimated_usd_micros": 45271,
+      "id": "00001",
+      "lane_id": "openai-1",
+      "pair_id": "context-documents-16k.openai-1.r1",
+      "pair_position": 1,
+      "physical_posts": 4,
+      "provider_input_tokens": 110880,
+      "provider_output_tokens": 573,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": true,
+        "completion_pass": true,
+        "content_pass": true,
+        "format_pass": true
+      },
+      "quality_observed": true,
+      "quality_success": true,
+      "reasoning_tokens": 0,
+      "repetition": 1,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 2669,
+          "input_tokens": 54203,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004"
+          ],
+          "output_tokens": 297,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 2,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 43682,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 288,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 2211,
+          "input_tokens": 28192,
+          "manifest_ids": [
+            "man_0006"
+          ],
+          "output_tokens": 139,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 21841,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 2465,
+          "input_tokens": 28485,
+          "manifest_ids": [
+            "man_0008"
+          ],
+          "output_tokens": 137,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 21841,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "passed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 26550,
+      "cached_prompt_tokens": 5632,
+      "case_id": "context-documents-16k",
+      "composition_policy": "composer",
+      "corpus_target_tokens": 16384,
+      "estimated_usd_micros": 24861,
+      "id": "00002",
+      "lane_id": "openai-1",
+      "pair_id": "context-documents-16k.openai-1.r1",
+      "pair_position": 2,
+      "physical_posts": 5,
+      "provider_input_tokens": 63425,
+      "provider_output_tokens": 736,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": false,
+        "completion_pass": false,
+        "content_pass": false,
+        "format_pass": false
+      },
+      "quality_observed": true,
+      "quality_success": false,
+      "reasoning_tokens": 0,
+      "repetition": 1,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 2424,
+          "input_tokens": 22366,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004"
+          ],
+          "output_tokens": 254,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 2,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 16574,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 288,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 1792,
+          "fixed_overhead_tokens_estimated": 5671,
+          "input_tokens": 26433,
+          "manifest_ids": [
+            "man_0006",
+            "man_0008"
+          ],
+          "output_tokens": 352,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": true,
+            "content_pass": false,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 5,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 2,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 16574,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 288,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 3840,
+          "fixed_overhead_tokens_estimated": 3963,
+          "input_tokens": 14626,
+          "manifest_ids": [
+            "man_0010"
+          ],
+          "output_tokens": 130,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": false,
+            "content_pass": false,
+            "failure_code": "tool_call_budget_exhausted",
+            "format_pass": false,
+            "matched_facts": 0,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 8287,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "failed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 63183,
+      "cached_prompt_tokens": 0,
+      "case_id": "context-documents-16k",
+      "composition_policy": "composer",
+      "corpus_target_tokens": 16384,
+      "estimated_usd_micros": 63183,
+      "id": "00003",
+      "lane_id": "openai-2",
+      "pair_id": "context-documents-16k.openai-2.r1",
+      "pair_position": 1,
+      "physical_posts": 7,
+      "provider_input_tokens": 81382,
+      "provider_output_tokens": 476,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": false,
+        "completion_pass": true,
+        "content_pass": false,
+        "format_pass": true
+      },
+      "quality_observed": true,
+      "quality_success": false,
+      "reasoning_tokens": 0,
+      "repetition": 1,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 4355,
+          "input_tokens": 44404,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004",
+            "man_0006",
+            "man_0008"
+          ],
+          "output_tokens": 200,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 4,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 33148,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 576,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 3931,
+          "input_tokens": 24279,
+          "manifest_ids": [
+            "man_0010",
+            "man_0012"
+          ],
+          "output_tokens": 161,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": true,
+            "content_pass": false,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 4,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 2,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 16574,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 288,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 2449,
+          "input_tokens": 12699,
+          "manifest_ids": [
+            "man_0014"
+          ],
+          "output_tokens": 115,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 8287,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "failed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 61371,
+      "cached_prompt_tokens": 0,
+      "case_id": "context-documents-16k",
+      "composition_policy": "full",
+      "corpus_target_tokens": 16384,
+      "estimated_usd_micros": 61371,
+      "id": "00004",
+      "lane_id": "openai-2",
+      "pair_id": "context-documents-16k.openai-2.r1",
+      "pair_position": 2,
+      "physical_posts": 3,
+      "provider_input_tokens": 79944,
+      "provider_output_tokens": 314,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": true,
+        "completion_pass": true,
+        "content_pass": true,
+        "format_pass": true
+      },
+      "quality_observed": true,
+      "quality_success": true,
+      "reasoning_tokens": 0,
+      "repetition": 1,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 715,
+          "input_tokens": 26388,
+          "manifest_ids": [
+            "man_0002"
+          ],
+          "output_tokens": 104,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 21841,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 972,
+          "input_tokens": 26648,
+          "manifest_ids": [
+            "man_0004"
+          ],
+          "output_tokens": 106,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 21841,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 1226,
+          "input_tokens": 26908,
+          "manifest_ids": [
+            "man_0006"
+          ],
+          "output_tokens": 104,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 21841,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "passed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 13414,
+      "cached_prompt_tokens": null,
+      "case_id": "context-documents-16k",
+      "composition_policy": "full",
+      "corpus_target_tokens": 16384,
+      "estimated_usd_micros": null,
+      "id": "00005",
+      "lane_id": "ollama-1",
+      "pair_id": "context-documents-16k.ollama-1.r1",
+      "pair_position": 1,
+      "physical_posts": 3,
+      "provider_input_tokens": 80004,
+      "provider_output_tokens": 2354,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": true,
+        "completion_pass": true,
+        "content_pass": true,
+        "format_pass": true
+      },
+      "quality_observed": true,
+      "quality_success": true,
+      "reasoning_tokens": null,
+      "repetition": 1,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 715,
+          "input_tokens": 26373,
+          "manifest_ids": [
+            "man_0002"
+          ],
+          "output_tokens": 962,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 21841,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 972,
+          "input_tokens": 26668,
+          "manifest_ids": [
+            "man_0004"
+          ],
+          "output_tokens": 713,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 21841,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 1226,
+          "input_tokens": 26963,
+          "manifest_ids": [
+            "man_0006"
+          ],
+          "output_tokens": 679,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 21841,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "passed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 7252,
+      "cached_prompt_tokens": null,
+      "case_id": "context-documents-16k",
+      "composition_policy": "composer",
+      "corpus_target_tokens": 16384,
+      "estimated_usd_micros": null,
+      "id": "00006",
+      "lane_id": "ollama-1",
+      "pair_id": "context-documents-16k.ollama-1.r1",
+      "pair_position": 2,
+      "physical_posts": 4,
+      "provider_input_tokens": 43648,
+      "provider_output_tokens": 1172,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": false,
+        "completion_pass": false,
+        "content_pass": false,
+        "format_pass": false
+      },
+      "quality_observed": true,
+      "quality_success": false,
+      "reasoning_tokens": null,
+      "repetition": 1,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 3832,
+          "input_tokens": 43648,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004",
+            "man_0006",
+            "man_0008"
+          ],
+          "output_tokens": 1172,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": false,
+            "content_pass": false,
+            "failure_code": "max_steps_reached",
+            "format_pass": false,
+            "matched_facts": 0,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 4,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 33148,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 576,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": null,
+          "input_tokens": null,
+          "manifest_ids": [],
+          "output_tokens": null,
+          "quality": {},
+          "reasoning_tokens": null,
+          "recorded_calls": 0,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": null,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": null,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": null,
+          "input_tokens": null,
+          "manifest_ids": [],
+          "output_tokens": null,
+          "quality": {},
+          "reasoning_tokens": null,
+          "recorded_calls": 0,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": null,
+          "stage": "update",
+          "tool_schema_tokens_estimated": null,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "failed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 34411,
+      "cached_prompt_tokens": null,
+      "case_id": "context-documents-16k",
+      "composition_policy": "composer",
+      "corpus_target_tokens": 16384,
+      "estimated_usd_micros": null,
+      "id": "00007",
+      "lane_id": "ollama-2",
+      "pair_id": "context-documents-16k.ollama-2.r1",
+      "pair_position": 1,
+      "physical_posts": 8,
+      "provider_input_tokens": 104944,
+      "provider_output_tokens": 2438,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": false,
+        "completion_pass": false,
+        "content_pass": false,
+        "format_pass": false
+      },
+      "quality_observed": true,
+      "quality_success": false,
+      "reasoning_tokens": null,
+      "repetition": 1,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 3408,
+          "input_tokens": 35304,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004",
+            "man_0006"
+          ],
+          "output_tokens": 734,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 3,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 24861,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 432,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 6983,
+          "input_tokens": 40103,
+          "manifest_ids": [
+            "man_0008",
+            "man_0010",
+            "man_0012"
+          ],
+          "output_tokens": 714,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 3,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 24861,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 432,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 6762,
+          "input_tokens": 29537,
+          "manifest_ids": [
+            "man_0014",
+            "man_0016"
+          ],
+          "output_tokens": 990,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": false,
+            "content_pass": false,
+            "failure_code": "tool_call_budget_exhausted",
+            "format_pass": false,
+            "matched_facts": 0,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 2,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 16574,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 288,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "failed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 36808,
+      "cached_prompt_tokens": null,
+      "case_id": "context-documents-16k",
+      "composition_policy": "full",
+      "corpus_target_tokens": 16384,
+      "estimated_usd_micros": null,
+      "id": "00008",
+      "lane_id": "ollama-2",
+      "pair_id": "context-documents-16k.ollama-2.r1",
+      "pair_position": 2,
+      "physical_posts": 4,
+      "provider_input_tokens": 112120,
+      "provider_output_tokens": 2642,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": true,
+        "completion_pass": true,
+        "content_pass": true,
+        "format_pass": true
+      },
+      "quality_observed": true,
+      "quality_success": true,
+      "reasoning_tokens": null,
+      "repetition": 1,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 715,
+          "input_tokens": 27502,
+          "manifest_ids": [
+            "man_0002"
+          ],
+          "output_tokens": 636,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 21841,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 972,
+          "input_tokens": 27775,
+          "manifest_ids": [
+            "man_0004"
+          ],
+          "output_tokens": 558,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 21841,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 2968,
+          "input_tokens": 56843,
+          "manifest_ids": [
+            "man_0006",
+            "man_0008"
+          ],
+          "output_tokens": 1448,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 2,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 43682,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 288,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "passed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 230535,
+      "cached_prompt_tokens": 0,
+      "case_id": "context-documents-64k",
+      "composition_policy": "full",
+      "corpus_target_tokens": 65536,
+      "estimated_usd_micros": 230535,
+      "id": "00009",
+      "lane_id": "openai-2",
+      "pair_id": "context-documents-64k.openai-2.r1",
+      "pair_position": 1,
+      "physical_posts": 3,
+      "provider_input_tokens": 305458,
+      "provider_output_tokens": 320,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": false,
+        "completion_pass": true,
+        "content_pass": false,
+        "format_pass": true
+      },
+      "quality_observed": true,
+      "quality_success": false,
+      "reasoning_tokens": 0,
+      "repetition": 1,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 715,
+          "input_tokens": 101560,
+          "manifest_ids": [
+            "man_0002"
+          ],
+          "output_tokens": 103,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": true,
+            "content_pass": false,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 5,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 85826,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 972,
+          "input_tokens": 101819,
+          "manifest_ids": [
+            "man_0004"
+          ],
+          "output_tokens": 106,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 85826,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 1226,
+          "input_tokens": 102079,
+          "manifest_ids": [
+            "man_0006"
+          ],
+          "output_tokens": 111,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": false,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 5,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 85826,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "failed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 77507,
+      "cached_prompt_tokens": 2560,
+      "case_id": "context-documents-64k",
+      "composition_policy": "composer",
+      "corpus_target_tokens": 65536,
+      "estimated_usd_micros": 75779,
+      "id": "00010",
+      "lane_id": "openai-2",
+      "pair_id": "context-documents-64k.openai-2.r1",
+      "pair_position": 2,
+      "physical_posts": 8,
+      "provider_input_tokens": 99055,
+      "provider_output_tokens": 714,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": false,
+        "completion_pass": true,
+        "content_pass": false,
+        "format_pass": false
+      },
+      "quality_observed": true,
+      "quality_success": false,
+      "reasoning_tokens": 0,
+      "repetition": 1,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 3272,
+          "input_tokens": 45955,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004",
+            "man_0006",
+            "man_0008"
+          ],
+          "output_tokens": 280,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": true,
+            "content_pass": false,
+            "failure_code": "",
+            "format_pass": false,
+            "matched_facts": 2,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 4,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 35232,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 576,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 5797,
+          "input_tokens": 38910,
+          "manifest_ids": [
+            "man_0010",
+            "man_0012",
+            "man_0014"
+          ],
+          "output_tokens": 332,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": true,
+            "content_pass": false,
+            "failure_code": "",
+            "format_pass": false,
+            "matched_facts": 5,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 3,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 26505,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 432,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 2560,
+          "fixed_overhead_tokens_estimated": 2936,
+          "input_tokens": 14190,
+          "manifest_ids": [
+            "man_0016"
+          ],
+          "output_tokens": 102,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": false,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 4,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 8808,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "failed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 7666,
+      "cached_prompt_tokens": null,
+      "case_id": "context-documents-64k",
+      "composition_policy": "composer",
+      "corpus_target_tokens": 65536,
+      "estimated_usd_micros": null,
+      "id": "00011",
+      "lane_id": "ollama-1",
+      "pair_id": "context-documents-64k.ollama-1.r1",
+      "pair_position": 1,
+      "physical_posts": 4,
+      "provider_input_tokens": 46591,
+      "provider_output_tokens": 1126,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": false,
+        "completion_pass": false,
+        "content_pass": false,
+        "format_pass": false
+      },
+      "quality_observed": true,
+      "quality_success": false,
+      "reasoning_tokens": null,
+      "repetition": 1,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 3956,
+          "input_tokens": 46591,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004",
+            "man_0006",
+            "man_0008"
+          ],
+          "output_tokens": 1126,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": false,
+            "content_pass": false,
+            "failure_code": "max_steps_reached",
+            "format_pass": false,
+            "matched_facts": 0,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 4,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 35232,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 576,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": null,
+          "input_tokens": null,
+          "manifest_ids": [],
+          "output_tokens": null,
+          "quality": {},
+          "reasoning_tokens": null,
+          "recorded_calls": 0,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": null,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": null,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": null,
+          "input_tokens": null,
+          "manifest_ids": [],
+          "output_tokens": null,
+          "quality": {},
+          "reasoning_tokens": null,
+          "recorded_calls": 0,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": null,
+          "stage": "update",
+          "tool_schema_tokens_estimated": null,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "failed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 20890,
+      "cached_prompt_tokens": null,
+      "case_id": "context-documents-64k",
+      "composition_policy": "full",
+      "corpus_target_tokens": 65536,
+      "estimated_usd_micros": null,
+      "id": "00012",
+      "lane_id": "ollama-1",
+      "pair_id": "context-documents-64k.ollama-1.r1",
+      "pair_position": 2,
+      "physical_posts": 1,
+      "provider_input_tokens": null,
+      "provider_output_tokens": null,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": false,
+        "completion_pass": false,
+        "content_pass": false,
+        "format_pass": false
+      },
+      "quality_observed": false,
+      "quality_success": false,
+      "reasoning_tokens": null,
+      "repetition": 1,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 715,
+          "input_tokens": null,
+          "manifest_ids": [
+            "man_0002"
+          ],
+          "output_tokens": null,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": false,
+            "content_pass": false,
+            "failure_code": "provider_error",
+            "format_pass": false,
+            "matched_facts": 0,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 85826,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": null,
+          "input_tokens": null,
+          "manifest_ids": [],
+          "output_tokens": null,
+          "quality": {},
+          "reasoning_tokens": null,
+          "recorded_calls": 0,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": null,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": null,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": null,
+          "input_tokens": null,
+          "manifest_ids": [],
+          "output_tokens": null,
+          "quality": {},
+          "reasoning_tokens": null,
+          "recorded_calls": 0,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": null,
+          "stage": "update",
+          "tool_schema_tokens_estimated": null,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "blocked",
+      "usage_settled": false
+    },
+    {
+      "accounted_usd_micros": 96793,
+      "cached_prompt_tokens": null,
+      "case_id": "context-documents-64k",
+      "composition_policy": "full",
+      "corpus_target_tokens": 65536,
+      "estimated_usd_micros": null,
+      "id": "00013",
+      "lane_id": "ollama-2",
+      "pair_id": "context-documents-64k.ollama-2.r1",
+      "pair_position": 1,
+      "physical_posts": 3,
+      "provider_input_tokens": 316595,
+      "provider_output_tokens": 1511,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": true,
+        "completion_pass": true,
+        "content_pass": true,
+        "format_pass": true
+      },
+      "quality_observed": true,
+      "quality_success": true,
+      "reasoning_tokens": null,
+      "repetition": 1,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 715,
+          "input_tokens": 105261,
+          "manifest_ids": [
+            "man_0002"
+          ],
+          "output_tokens": 597,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 85826,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 972,
+          "input_tokens": 105534,
+          "manifest_ids": [
+            "man_0004"
+          ],
+          "output_tokens": 476,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 85826,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 1226,
+          "input_tokens": 105800,
+          "manifest_ids": [
+            "man_0006"
+          ],
+          "output_tokens": 438,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 85826,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "passed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 36191,
+      "cached_prompt_tokens": null,
+      "case_id": "context-documents-64k",
+      "composition_policy": "composer",
+      "corpus_target_tokens": 65536,
+      "estimated_usd_micros": null,
+      "id": "00014",
+      "lane_id": "ollama-2",
+      "pair_id": "context-documents-64k.ollama-2.r1",
+      "pair_position": 2,
+      "physical_posts": 8,
+      "provider_input_tokens": 111320,
+      "provider_output_tokens": 2326,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": false,
+        "completion_pass": false,
+        "content_pass": false,
+        "format_pass": false
+      },
+      "quality_observed": true,
+      "quality_success": false,
+      "reasoning_tokens": null,
+      "repetition": 1,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 3875,
+          "input_tokens": 37866,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004",
+            "man_0006"
+          ],
+          "output_tokens": 843,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": true,
+            "content_pass": false,
+            "failure_code": "",
+            "format_pass": false,
+            "matched_facts": 0,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 3,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 26424,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 432,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 10562,
+          "input_tokens": 57902,
+          "manifest_ids": [
+            "man_0008",
+            "man_0010",
+            "man_0012",
+            "man_0014"
+          ],
+          "output_tokens": 1077,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": true,
+            "content_pass": false,
+            "failure_code": "",
+            "format_pass": false,
+            "matched_facts": 0,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 4,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 35340,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 576,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 3465,
+          "input_tokens": 15552,
+          "manifest_ids": [
+            "man_0016"
+          ],
+          "output_tokens": 406,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": false,
+            "content_pass": false,
+            "failure_code": "tool_call_budget_exhausted",
+            "format_pass": false,
+            "matched_facts": 0,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 8808,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "failed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 31620,
+      "cached_prompt_tokens": 1792,
+      "case_id": "context-documents-64k",
+      "composition_policy": "composer",
+      "corpus_target_tokens": 65536,
+      "estimated_usd_micros": 31082,
+      "id": "00015",
+      "lane_id": "openai-1",
+      "pair_id": "context-documents-64k.openai-1.r1",
+      "pair_position": 1,
+      "physical_posts": 6,
+      "provider_input_tokens": 76381,
+      "provider_output_tokens": 666,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": false,
+        "completion_pass": false,
+        "content_pass": false,
+        "format_pass": false
+      },
+      "quality_observed": true,
+      "quality_success": false,
+      "reasoning_tokens": 0,
+      "repetition": 1,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 2165,
+          "input_tokens": 23397,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004"
+          ],
+          "output_tokens": 210,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": true,
+            "content_pass": false,
+            "failure_code": "",
+            "format_pass": false,
+            "matched_facts": 5,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 2,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 17616,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 288,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 1792,
+          "fixed_overhead_tokens_estimated": 6341,
+          "input_tokens": 38985,
+          "manifest_ids": [
+            "man_0006",
+            "man_0008",
+            "man_0010"
+          ],
+          "output_tokens": 266,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": false,
+            "failure_code": "",
+            "format_pass": false,
+            "matched_facts": 5,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 3,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 26505,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 432,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 2941,
+          "input_tokens": 13999,
+          "manifest_ids": [
+            "man_0012"
+          ],
+          "output_tokens": 190,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": false,
+            "content_pass": false,
+            "failure_code": "tool_call_budget_exhausted",
+            "format_pass": false,
+            "matched_facts": 0,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 8808,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "failed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 208961,
+      "cached_prompt_tokens": 1792,
+      "case_id": "context-documents-64k",
+      "composition_policy": "full",
+      "corpus_target_tokens": 65536,
+      "estimated_usd_micros": 208423,
+      "id": "00016",
+      "lane_id": "openai-1",
+      "pair_id": "context-documents-64k.openai-1.r1",
+      "pair_position": 2,
+      "physical_posts": 5,
+      "provider_input_tokens": 519340,
+      "provider_output_tokens": 764,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": true,
+        "completion_pass": true,
+        "content_pass": true,
+        "format_pass": true
+      },
+      "quality_observed": true,
+      "quality_success": true,
+      "reasoning_tokens": 0,
+      "repetition": 1,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 2907,
+          "input_tokens": 204847,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004"
+          ],
+          "output_tokens": 327,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 2,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 171652,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 288,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 1792,
+          "fixed_overhead_tokens_estimated": 6139,
+          "input_tokens": 208932,
+          "manifest_ids": [
+            "man_0006",
+            "man_0008"
+          ],
+          "output_tokens": 300,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 2,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 171652,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 288,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 3944,
+          "input_tokens": 105561,
+          "manifest_ids": [
+            "man_0010"
+          ],
+          "output_tokens": 137,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 85826,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "passed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 61371,
+      "cached_prompt_tokens": 79488,
+      "case_id": "context-documents-16k",
+      "composition_policy": "full",
+      "corpus_target_tokens": 16384,
+      "estimated_usd_micros": 7718,
+      "id": "00017",
+      "lane_id": "openai-2",
+      "pair_id": "context-documents-16k.openai-2.r2",
+      "pair_position": 1,
+      "physical_posts": 3,
+      "provider_input_tokens": 79944,
+      "provider_output_tokens": 314,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": true,
+        "completion_pass": true,
+        "content_pass": true,
+        "format_pass": true
+      },
+      "quality_observed": true,
+      "quality_success": true,
+      "reasoning_tokens": 0,
+      "repetition": 2,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": 26240,
+          "fixed_overhead_tokens_estimated": 715,
+          "input_tokens": 26388,
+          "manifest_ids": [
+            "man_0002"
+          ],
+          "output_tokens": 104,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 21841,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 26496,
+          "fixed_overhead_tokens_estimated": 972,
+          "input_tokens": 26648,
+          "manifest_ids": [
+            "man_0004"
+          ],
+          "output_tokens": 106,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 21841,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 26752,
+          "fixed_overhead_tokens_estimated": 1226,
+          "input_tokens": 26908,
+          "manifest_ids": [
+            "man_0006"
+          ],
+          "output_tokens": 104,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 21841,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "passed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 84736,
+      "cached_prompt_tokens": 37632,
+      "case_id": "context-documents-16k",
+      "composition_policy": "composer",
+      "corpus_target_tokens": 16384,
+      "estimated_usd_micros": 59334,
+      "id": "00018",
+      "lane_id": "openai-2",
+      "pair_id": "context-documents-16k.openai-2.r2",
+      "pair_position": 2,
+      "physical_posts": 9,
+      "provider_input_tokens": 109092,
+      "provider_output_tokens": 647,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": false,
+        "completion_pass": true,
+        "content_pass": false,
+        "format_pass": true
+      },
+      "quality_observed": true,
+      "quality_success": false,
+      "reasoning_tokens": 0,
+      "repetition": 2,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": 32512,
+          "fixed_overhead_tokens_estimated": 4355,
+          "input_tokens": 44404,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004",
+            "man_0006",
+            "man_0008"
+          ],
+          "output_tokens": 200,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 4,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 33148,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 576,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 0,
+          "fixed_overhead_tokens_estimated": 6419,
+          "input_tokens": 37041,
+          "manifest_ids": [
+            "man_0010",
+            "man_0012",
+            "man_0014"
+          ],
+          "output_tokens": 237,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": true,
+            "content_pass": false,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 5,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 3,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 24861,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 432,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 5120,
+          "fixed_overhead_tokens_estimated": 6685,
+          "input_tokens": 27647,
+          "manifest_ids": [
+            "man_0016",
+            "man_0018"
+          ],
+          "output_tokens": 210,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 2,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 16574,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 288,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "failed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 0,
+      "cached_prompt_tokens": null,
+      "case_id": "context-documents-16k",
+      "composition_policy": "composer",
+      "corpus_target_tokens": 16384,
+      "estimated_usd_micros": null,
+      "id": "00019",
+      "lane_id": "ollama-1",
+      "pair_id": "context-documents-16k.ollama-1.r2",
+      "pair_position": 1,
+      "physical_posts": 0,
+      "provider_input_tokens": null,
+      "provider_output_tokens": null,
+      "quality": {
+        "authority_pass": null,
+        "citations_pass": null,
+        "completion_pass": null,
+        "content_pass": null,
+        "format_pass": null
+      },
+      "quality_observed": false,
+      "quality_success": false,
+      "reasoning_tokens": null,
+      "repetition": 2,
+      "stage_usage_complete": false,
+      "stages": [
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": null,
+          "input_tokens": null,
+          "manifest_ids": [],
+          "output_tokens": null,
+          "quality": {},
+          "reasoning_tokens": null,
+          "recorded_calls": 0,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": null,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": null,
+          "usage_attribution_complete": false
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": null,
+          "input_tokens": null,
+          "manifest_ids": [],
+          "output_tokens": null,
+          "quality": {},
+          "reasoning_tokens": null,
+          "recorded_calls": 0,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": null,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": null,
+          "usage_attribution_complete": false
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": null,
+          "input_tokens": null,
+          "manifest_ids": [],
+          "output_tokens": null,
+          "quality": {},
+          "reasoning_tokens": null,
+          "recorded_calls": 0,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": null,
+          "stage": "update",
+          "tool_schema_tokens_estimated": null,
+          "usage_attribution_complete": false
+        }
+      ],
+      "status": "blocked",
+      "usage_settled": false
+    },
+    {
+      "accounted_usd_micros": 0,
+      "cached_prompt_tokens": null,
+      "case_id": "context-documents-16k",
+      "composition_policy": "full",
+      "corpus_target_tokens": 16384,
+      "estimated_usd_micros": null,
+      "id": "00020",
+      "lane_id": "ollama-1",
+      "pair_id": "context-documents-16k.ollama-1.r2",
+      "pair_position": 2,
+      "physical_posts": 0,
+      "provider_input_tokens": null,
+      "provider_output_tokens": null,
+      "quality": {
+        "authority_pass": null,
+        "citations_pass": null,
+        "completion_pass": null,
+        "content_pass": null,
+        "format_pass": null
+      },
+      "quality_observed": false,
+      "quality_success": false,
+      "reasoning_tokens": null,
+      "repetition": 2,
+      "stage_usage_complete": false,
+      "stages": [
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": null,
+          "input_tokens": null,
+          "manifest_ids": [],
+          "output_tokens": null,
+          "quality": {},
+          "reasoning_tokens": null,
+          "recorded_calls": 0,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": null,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": null,
+          "usage_attribution_complete": false
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": null,
+          "input_tokens": null,
+          "manifest_ids": [],
+          "output_tokens": null,
+          "quality": {},
+          "reasoning_tokens": null,
+          "recorded_calls": 0,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": null,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": null,
+          "usage_attribution_complete": false
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": null,
+          "input_tokens": null,
+          "manifest_ids": [],
+          "output_tokens": null,
+          "quality": {},
+          "reasoning_tokens": null,
+          "recorded_calls": 0,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": null,
+          "stage": "update",
+          "tool_schema_tokens_estimated": null,
+          "usage_attribution_complete": false
+        }
+      ],
+      "status": "blocked",
+      "usage_settled": false
+    },
+    {
+      "accounted_usd_micros": 26596,
+      "cached_prompt_tokens": null,
+      "case_id": "context-documents-16k",
+      "composition_policy": "full",
+      "corpus_target_tokens": 16384,
+      "estimated_usd_micros": null,
+      "id": "00021",
+      "lane_id": "ollama-2",
+      "pair_id": "context-documents-16k.ollama-2.r2",
+      "pair_position": 1,
+      "physical_posts": 3,
+      "provider_input_tokens": 83318,
+      "provider_output_tokens": 1333,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": true,
+        "completion_pass": true,
+        "content_pass": true,
+        "format_pass": true
+      },
+      "quality_observed": true,
+      "quality_success": true,
+      "reasoning_tokens": null,
+      "repetition": 2,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 715,
+          "input_tokens": 27502,
+          "manifest_ids": [
+            "man_0002"
+          ],
+          "output_tokens": 538,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 21841,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 972,
+          "input_tokens": 27775,
+          "manifest_ids": [
+            "man_0004"
+          ],
+          "output_tokens": 397,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 21841,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 1226,
+          "input_tokens": 28041,
+          "manifest_ids": [
+            "man_0006"
+          ],
+          "output_tokens": 398,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 21841,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "passed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 32192,
+      "cached_prompt_tokens": null,
+      "case_id": "context-documents-16k",
+      "composition_policy": "composer",
+      "corpus_target_tokens": 16384,
+      "estimated_usd_micros": null,
+      "id": "00022",
+      "lane_id": "ollama-2",
+      "pair_id": "context-documents-16k.ollama-2.r2",
+      "pair_position": 2,
+      "physical_posts": 7,
+      "provider_input_tokens": 95284,
+      "provider_output_tokens": 3003,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": false,
+        "completion_pass": false,
+        "content_pass": false,
+        "format_pass": false
+      },
+      "quality_observed": true,
+      "quality_success": false,
+      "reasoning_tokens": null,
+      "repetition": 2,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 4160,
+          "input_tokens": 36399,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004",
+            "man_0006"
+          ],
+          "output_tokens": 1744,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 3,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 24861,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 432,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 9239,
+          "input_tokens": 43490,
+          "manifest_ids": [
+            "man_0008",
+            "man_0010",
+            "man_0012"
+          ],
+          "output_tokens": 778,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 3,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 24861,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 432,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 3752,
+          "input_tokens": 15395,
+          "manifest_ids": [
+            "man_0014"
+          ],
+          "output_tokens": 481,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": false,
+            "content_pass": false,
+            "failure_code": "tool_call_budget_exhausted",
+            "format_pass": false,
+            "matched_facts": 0,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 8287,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "failed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 31157,
+      "cached_prompt_tokens": 16128,
+      "case_id": "context-documents-16k",
+      "composition_policy": "composer",
+      "corpus_target_tokens": 16384,
+      "estimated_usd_micros": 26318,
+      "id": "00023",
+      "lane_id": "openai-1",
+      "pair_id": "context-documents-16k.openai-1.r2",
+      "pair_position": 1,
+      "physical_posts": 6,
+      "provider_input_tokens": 74819,
+      "provider_output_tokens": 767,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": false,
+        "completion_pass": false,
+        "content_pass": false,
+        "format_pass": false
+      },
+      "quality_observed": true,
+      "quality_success": false,
+      "reasoning_tokens": 0,
+      "repetition": 2,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": 10496,
+          "fixed_overhead_tokens_estimated": 3884,
+          "input_tokens": 33936,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004",
+            "man_0006"
+          ],
+          "output_tokens": 313,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 3,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 24861,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 432,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 1792,
+          "fixed_overhead_tokens_estimated": 5671,
+          "input_tokens": 26529,
+          "manifest_ids": [
+            "man_0008",
+            "man_0010"
+          ],
+          "output_tokens": 294,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": true,
+            "content_pass": false,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 5,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 2,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 16574,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 288,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 3840,
+          "fixed_overhead_tokens_estimated": 3710,
+          "input_tokens": 14354,
+          "manifest_ids": [
+            "man_0012"
+          ],
+          "output_tokens": 160,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": false,
+            "content_pass": false,
+            "failure_code": "tool_call_budget_exhausted",
+            "format_pass": false,
+            "matched_facts": 0,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 8287,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "failed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 45271,
+      "cached_prompt_tokens": 110464,
+      "case_id": "context-documents-16k",
+      "composition_policy": "full",
+      "corpus_target_tokens": 16384,
+      "estimated_usd_micros": 12131,
+      "id": "00024",
+      "lane_id": "openai-1",
+      "pair_id": "context-documents-16k.openai-1.r2",
+      "pair_position": 2,
+      "physical_posts": 4,
+      "provider_input_tokens": 110880,
+      "provider_output_tokens": 573,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": true,
+        "completion_pass": true,
+        "content_pass": true,
+        "format_pass": true
+      },
+      "quality_observed": true,
+      "quality_success": true,
+      "reasoning_tokens": 0,
+      "repetition": 2,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": 54016,
+          "fixed_overhead_tokens_estimated": 2669,
+          "input_tokens": 54203,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004"
+          ],
+          "output_tokens": 297,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 2,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 43682,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 288,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 28032,
+          "fixed_overhead_tokens_estimated": 2211,
+          "input_tokens": 28192,
+          "manifest_ids": [
+            "man_0006"
+          ],
+          "output_tokens": 139,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 21841,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 28416,
+          "fixed_overhead_tokens_estimated": 2465,
+          "input_tokens": 28485,
+          "manifest_ids": [
+            "man_0008"
+          ],
+          "output_tokens": 137,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 21841,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "passed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 0,
+      "cached_prompt_tokens": null,
+      "case_id": "context-documents-64k",
+      "composition_policy": "full",
+      "corpus_target_tokens": 65536,
+      "estimated_usd_micros": null,
+      "id": "00025",
+      "lane_id": "ollama-1",
+      "pair_id": "context-documents-64k.ollama-1.r2",
+      "pair_position": 1,
+      "physical_posts": 0,
+      "provider_input_tokens": null,
+      "provider_output_tokens": null,
+      "quality": {
+        "authority_pass": null,
+        "citations_pass": null,
+        "completion_pass": null,
+        "content_pass": null,
+        "format_pass": null
+      },
+      "quality_observed": false,
+      "quality_success": false,
+      "reasoning_tokens": null,
+      "repetition": 2,
+      "stage_usage_complete": false,
+      "stages": [
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": null,
+          "input_tokens": null,
+          "manifest_ids": [],
+          "output_tokens": null,
+          "quality": {},
+          "reasoning_tokens": null,
+          "recorded_calls": 0,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": null,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": null,
+          "usage_attribution_complete": false
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": null,
+          "input_tokens": null,
+          "manifest_ids": [],
+          "output_tokens": null,
+          "quality": {},
+          "reasoning_tokens": null,
+          "recorded_calls": 0,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": null,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": null,
+          "usage_attribution_complete": false
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": null,
+          "input_tokens": null,
+          "manifest_ids": [],
+          "output_tokens": null,
+          "quality": {},
+          "reasoning_tokens": null,
+          "recorded_calls": 0,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": null,
+          "stage": "update",
+          "tool_schema_tokens_estimated": null,
+          "usage_attribution_complete": false
+        }
+      ],
+      "status": "blocked",
+      "usage_settled": false
+    },
+    {
+      "accounted_usd_micros": 0,
+      "cached_prompt_tokens": null,
+      "case_id": "context-documents-64k",
+      "composition_policy": "composer",
+      "corpus_target_tokens": 65536,
+      "estimated_usd_micros": null,
+      "id": "00026",
+      "lane_id": "ollama-1",
+      "pair_id": "context-documents-64k.ollama-1.r2",
+      "pair_position": 2,
+      "physical_posts": 0,
+      "provider_input_tokens": null,
+      "provider_output_tokens": null,
+      "quality": {
+        "authority_pass": null,
+        "citations_pass": null,
+        "completion_pass": null,
+        "content_pass": null,
+        "format_pass": null
+      },
+      "quality_observed": false,
+      "quality_success": false,
+      "reasoning_tokens": null,
+      "repetition": 2,
+      "stage_usage_complete": false,
+      "stages": [
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": null,
+          "input_tokens": null,
+          "manifest_ids": [],
+          "output_tokens": null,
+          "quality": {},
+          "reasoning_tokens": null,
+          "recorded_calls": 0,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": null,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": null,
+          "usage_attribution_complete": false
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": null,
+          "input_tokens": null,
+          "manifest_ids": [],
+          "output_tokens": null,
+          "quality": {},
+          "reasoning_tokens": null,
+          "recorded_calls": 0,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": null,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": null,
+          "usage_attribution_complete": false
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": null,
+          "input_tokens": null,
+          "manifest_ids": [],
+          "output_tokens": null,
+          "quality": {},
+          "reasoning_tokens": null,
+          "recorded_calls": 0,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": null,
+          "stage": "update",
+          "tool_schema_tokens_estimated": null,
+          "usage_attribution_complete": false
+        }
+      ],
+      "status": "blocked",
+      "usage_settled": false
+    },
+    {
+      "accounted_usd_micros": 38346,
+      "cached_prompt_tokens": null,
+      "case_id": "context-documents-64k",
+      "composition_policy": "composer",
+      "corpus_target_tokens": 65536,
+      "estimated_usd_micros": null,
+      "id": "00027",
+      "lane_id": "ollama-2",
+      "pair_id": "context-documents-64k.ollama-2.r2",
+      "pair_position": 1,
+      "physical_posts": 8,
+      "provider_input_tokens": 111647,
+      "provider_output_tokens": 4039,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": false,
+        "completion_pass": false,
+        "content_pass": false,
+        "format_pass": false
+      },
+      "quality_observed": true,
+      "quality_success": false,
+      "reasoning_tokens": null,
+      "repetition": 2,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 3615,
+          "input_tokens": 37529,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004",
+            "man_0006"
+          ],
+          "output_tokens": 745,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 3,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 26424,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 432,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 10800,
+          "input_tokens": 58230,
+          "manifest_ids": [
+            "man_0008",
+            "man_0010",
+            "man_0012",
+            "man_0014"
+          ],
+          "output_tokens": 2669,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 4,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 35340,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 576,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 3707,
+          "input_tokens": 15888,
+          "manifest_ids": [
+            "man_0016"
+          ],
+          "output_tokens": 625,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": false,
+            "content_pass": false,
+            "failure_code": "tool_call_budget_exhausted",
+            "format_pass": false,
+            "matched_facts": 0,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 8808,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "failed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 129973,
+      "cached_prompt_tokens": null,
+      "case_id": "context-documents-64k",
+      "composition_policy": "full",
+      "corpus_target_tokens": 65536,
+      "estimated_usd_micros": null,
+      "id": "00028",
+      "lane_id": "ollama-2",
+      "pair_id": "context-documents-64k.ollama-2.r2",
+      "pair_position": 2,
+      "physical_posts": 4,
+      "provider_input_tokens": 423156,
+      "provider_output_tokens": 2520,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": true,
+        "completion_pass": true,
+        "content_pass": true,
+        "format_pass": true
+      },
+      "quality_observed": true,
+      "quality_success": true,
+      "reasoning_tokens": null,
+      "repetition": 2,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 715,
+          "input_tokens": 105261,
+          "manifest_ids": [
+            "man_0002"
+          ],
+          "output_tokens": 629,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 85826,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 972,
+          "input_tokens": 105534,
+          "manifest_ids": [
+            "man_0004"
+          ],
+          "output_tokens": 467,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 85826,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": null,
+          "fixed_overhead_tokens_estimated": 2968,
+          "input_tokens": 212361,
+          "manifest_ids": [
+            "man_0006",
+            "man_0008"
+          ],
+          "output_tokens": 1424,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": null,
+          "recorded_calls": 2,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 171652,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 288,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "passed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 208961,
+      "cached_prompt_tokens": 313856,
+      "case_id": "context-documents-64k",
+      "composition_policy": "full",
+      "corpus_target_tokens": 65536,
+      "estimated_usd_micros": 114803,
+      "id": "00029",
+      "lane_id": "openai-1",
+      "pair_id": "context-documents-64k.openai-1.r2",
+      "pair_position": 1,
+      "physical_posts": 5,
+      "provider_input_tokens": 519344,
+      "provider_output_tokens": 763,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": true,
+        "completion_pass": true,
+        "content_pass": true,
+        "format_pass": true
+      },
+      "quality_observed": true,
+      "quality_success": true,
+      "reasoning_tokens": 0,
+      "repetition": 2,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": 204672,
+          "fixed_overhead_tokens_estimated": 2907,
+          "input_tokens": 204847,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004"
+          ],
+          "output_tokens": 327,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 2,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 171652,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 288,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 105344,
+          "fixed_overhead_tokens_estimated": 6139,
+          "input_tokens": 208934,
+          "manifest_ids": [
+            "man_0006",
+            "man_0008"
+          ],
+          "output_tokens": 299,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 2,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 171652,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 288,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 3840,
+          "fixed_overhead_tokens_estimated": 3944,
+          "input_tokens": 105563,
+          "manifest_ids": [
+            "man_0010"
+          ],
+          "output_tokens": 137,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 85826,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "passed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 34196,
+      "cached_prompt_tokens": 16768,
+      "case_id": "context-documents-64k",
+      "composition_policy": "composer",
+      "corpus_target_tokens": 65536,
+      "estimated_usd_micros": 29165,
+      "id": "00030",
+      "lane_id": "openai-1",
+      "pair_id": "context-documents-64k.openai-1.r2",
+      "pair_position": 2,
+      "physical_posts": 6,
+      "provider_input_tokens": 81989,
+      "provider_output_tokens": 874,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": false,
+        "completion_pass": false,
+        "content_pass": false,
+        "format_pass": false
+      },
+      "quality_observed": true,
+      "quality_success": false,
+      "reasoning_tokens": 0,
+      "repetition": 2,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": 11136,
+          "fixed_overhead_tokens_estimated": 2451,
+          "input_tokens": 23766,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004"
+          ],
+          "output_tokens": 273,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": true,
+            "content_pass": false,
+            "failure_code": "",
+            "format_pass": false,
+            "matched_facts": 5,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 2,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 17616,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 288,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 1792,
+          "fixed_overhead_tokens_estimated": 8981,
+          "input_tokens": 42484,
+          "manifest_ids": [
+            "man_0006",
+            "man_0008",
+            "man_0010"
+          ],
+          "output_tokens": 441,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 3,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 26505,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 432,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 3840,
+          "fixed_overhead_tokens_estimated": 4253,
+          "input_tokens": 15739,
+          "manifest_ids": [
+            "man_0012"
+          ],
+          "output_tokens": 160,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": false,
+            "content_pass": false,
+            "failure_code": "tool_call_budget_exhausted",
+            "format_pass": false,
+            "matched_facts": 0,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 8808,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "failed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 73939,
+      "cached_prompt_tokens": 18944,
+      "case_id": "context-documents-64k",
+      "composition_policy": "composer",
+      "corpus_target_tokens": 65536,
+      "estimated_usd_micros": 61152,
+      "id": "00031",
+      "lane_id": "openai-2",
+      "pair_id": "context-documents-64k.openai-2.r2",
+      "pair_position": 1,
+      "physical_posts": 7,
+      "provider_input_tokens": 94136,
+      "provider_output_tokens": 741,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": false,
+        "completion_pass": false,
+        "content_pass": false,
+        "format_pass": false
+      },
+      "quality_observed": true,
+      "quality_success": false,
+      "reasoning_tokens": 0,
+      "repetition": 2,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": 11264,
+          "fixed_overhead_tokens_estimated": 6104,
+          "input_tokens": 49439,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004",
+            "man_0006",
+            "man_0008"
+          ],
+          "output_tokens": 391,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": true,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 7,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 4,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 35232,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 576,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 5120,
+          "fixed_overhead_tokens_estimated": 6676,
+          "input_tokens": 29316,
+          "manifest_ids": [
+            "man_0010",
+            "man_0012"
+          ],
+          "output_tokens": 215,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": true,
+            "content_pass": false,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 3,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 2,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 17670,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 288,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 2560,
+          "fixed_overhead_tokens_estimated": 3956,
+          "input_tokens": 15381,
+          "manifest_ids": [
+            "man_0014"
+          ],
+          "output_tokens": 135,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": false,
+            "content_pass": false,
+            "failure_code": "tool_call_budget_exhausted",
+            "format_pass": false,
+            "matched_facts": 0,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 8808,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "failed",
+      "usage_settled": true
+    },
+    {
+      "accounted_usd_micros": 312913,
+      "cached_prompt_tokens": 106624,
+      "case_id": "context-documents-64k",
+      "composition_policy": "full",
+      "corpus_target_tokens": 65536,
+      "estimated_usd_micros": 240942,
+      "id": "00032",
+      "lane_id": "openai-2",
+      "pair_id": "context-documents-64k.openai-2.r2",
+      "pair_position": 2,
+      "physical_posts": 4,
+      "provider_input_tokens": 413801,
+      "provider_output_tokens": 569,
+      "quality": {
+        "authority_pass": true,
+        "citations_pass": false,
+        "completion_pass": true,
+        "content_pass": false,
+        "format_pass": true
+      },
+      "quality_observed": true,
+      "quality_success": false,
+      "reasoning_tokens": 0,
+      "repetition": 2,
+      "stage_usage_complete": true,
+      "stages": [
+        {
+          "cached_prompt_tokens": 101504,
+          "fixed_overhead_tokens_estimated": 3199,
+          "input_tokens": 205381,
+          "manifest_ids": [
+            "man_0002",
+            "man_0004"
+          ],
+          "output_tokens": 360,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": true,
+            "content_pass": false,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 5,
+            "question_id": "first-use",
+            "stage": "initial",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 2,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 171652,
+          "stage": "initial",
+          "tool_schema_tokens_estimated": 288,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 2560,
+          "fixed_overhead_tokens_estimated": 2741,
+          "input_tokens": 104080,
+          "manifest_ids": [
+            "man_0006"
+          ],
+          "output_tokens": 106,
+          "quality": {
+            "citations_pass": true,
+            "completion_pass": true,
+            "content_pass": false,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 6,
+            "question_id": "reuse",
+            "stage": "reuse",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 85826,
+          "stage": "reuse",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        },
+        {
+          "cached_prompt_tokens": 2560,
+          "fixed_overhead_tokens_estimated": 2995,
+          "input_tokens": 104340,
+          "manifest_ids": [
+            "man_0008"
+          ],
+          "output_tokens": 103,
+          "quality": {
+            "citations_pass": false,
+            "completion_pass": true,
+            "content_pass": false,
+            "failure_code": "",
+            "format_pass": true,
+            "matched_facts": 5,
+            "question_id": "updated-source",
+            "stage": "update",
+            "total_facts": 7
+          },
+          "reasoning_tokens": 0,
+          "recorded_calls": 1,
+          "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
+          "source_tokens_estimated": 85826,
+          "stage": "update",
+          "tool_schema_tokens_estimated": 144,
+          "usage_attribution_complete": true
+        }
+      ],
+      "status": "failed",
+      "usage_settled": true
+    }
+  ]
+}

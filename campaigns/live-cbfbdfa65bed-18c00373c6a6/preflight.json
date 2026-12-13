@@ -1,0 +1,9 @@
+{
+  "historical_offline_summary_sha256": null,
+  "historical_rescore_sha256": null,
+  "offline_summary_sha256": "0337c2483a44070b77e7c9051d4b0e04e1cc5d7b239e0a58ffc3e9102b0b2d13",
+  "oracle_binary_sha256": null,
+  "oracles_passed": true,
+  "paid_requests": 0,
+  "plan_sha256": "c2eb79de3d1227d8cd355c07e8405804db3b3b9d4cf83535627645f96abd6d05"
+}
