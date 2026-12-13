@@ -82,6 +82,15 @@ Context live execution continues a completed predecessor using
 `--carry-budget-from`, including unresolved reservations. Only one successor may
 claim a predecessor's remainder. Invalid provider configurations stop their lane
 after one rejected physical POST; they are not model quality failures.
+An explicit named `--budget-allowance` may set a newly authorized available
+amount for its provider. Its cumulative cap is inherited accounting plus that
+amount; existing usages and unresolved holds remain intact. Record the preset,
+currency conversion and applied identifier in the frozen lineage. The same
+identifier cannot be applied again to any descendant. Resuming the same child
+does not recreate available funds. Other providers retain their authorized caps,
+and the single-successor rule still applies. Without this opt-in, no new
+allowance is granted. The EUR 5 OpenAI authorization and operator commands are
+documented in [the context guide](context_comparison.md#explicit-available-allowance-authorized-on-13-december-2026).
 
 ## Publication and cleanup
 Export allowlisted, sanitized receipts, aggregate report and provenance to a

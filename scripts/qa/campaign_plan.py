@@ -21,6 +21,19 @@ BUDGET_REFERENCE = {
     "scope": "all models and both rounds of this comparison share the provider ceilings",
 }
 
+# Explicit operator authorization of 2026-12-13: EUR 5 available for the next
+# OpenAI trials, after the operator checked their balance. This is opt-in and
+# applied once per lineage; it never replaces or refunds historical debits.
+BUDGET_ALLOWANCES = {
+    "openai-eur5-2026-12-13": {
+        "provider": "openai", "requested_eur": "5.00",
+        "available_usd_micros": 5410000,
+        "fx_date": "2026-12-11", "reference_usd_per_eur": "1.0820",
+        "fx_source": BUDGET_REFERENCE["fx_source"],
+        "scope": "new available API allowance; prior accounting remains intact",
+    },
+}
+
 # Standard text-token upper rates; no cached-token discount is assumed. The
 # source URLs and date are part of the frozen plan, not an inferred account rate.
 MODEL_POLICIES = {

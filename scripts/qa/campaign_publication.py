@@ -170,6 +170,13 @@ def _public_plan(plan):
         result["budget_lineage"] = _simple(lineage,
             lineage_hashes | lineage_numbers | {"source_campaign_id", "policy"}, hashes=lineage_hashes,
             numbers=lineage_numbers, identifiers={"source_campaign_id"})
+        if "applied_budget_allowances" in lineage:
+            result["budget_lineage"]["applied_budget_allowances"] = _identifiers(lineage["applied_budget_allowances"])
+        if "budget_allowance" in lineage:
+            allowance_numbers = {"available_usd_micros", "previous_ceiling_usd_micros", "revised_ceiling_usd_micros"}
+            result["budget_lineage"]["budget_allowance"] = _simple(lineage["budget_allowance"],
+                allowance_numbers | {"id", "provider", "requested_eur", "fx_date", "reference_usd_per_eur", "fx_source", "scope"},
+                numbers=allowance_numbers, identifiers={"id", "provider"})
     if plan.get("experiment") == "context":
         catalogue = _object(plan.get("catalogue", {}))
         case_numbers = {"corpus_target_tokens", "estimated_tokens", "source_bytes", "updated_source_bytes",
