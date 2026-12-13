@@ -98,6 +98,33 @@ def claim_output(output, repo, revision, campaign_id, settings):
     offline.freeze_plan(output / "settings.json", settings)
 
 
+def invocation_arguments(args, output):
+    """Effective options, independent of plan/live/publication mode; no keys."""
+    result = [sys.executable, str(offline.ROOT / "scripts/qa/campaign.py"),
+              "--campaign-version", args.version, "--output", str(output),
+              "--repetitions", str(args.repetitions),
+              "--max-completion-tokens", str(args.max_completion_tokens),
+              "--request-seconds", str(args.request_seconds), "--job-seconds", str(args.job_seconds),
+              "--timeout", str(args.timeout), "--inventory-timeout", str(args.inventory_timeout),
+              "--remote", args.remote, "--publish-branch", args.publish_branch,
+              "--key-file", str(args.key_file)]
+    for field, option in (("carry_budget_from", "--carry-budget-from"),
+                          ("reuse_offline_from", "--reuse-offline-from"),
+                          ("budget_allowance", "--budget-allowance")):
+        value = getattr(args, field, None)
+        if value is not None:
+            result.extend((option, str(value)))
+    for field, option in (("providers", "--providers"), ("models", "--models")):
+        values = getattr(args, field, None)
+        if values:
+            result.extend((option, *values))
+    for spec in getattr(args, "provider_budget_usd", None) or ():
+        result.extend(("--provider-budget-usd", spec))
+    if getattr(args, "allow_shared_key_file", False):
+        result.append("--allow-shared-key-file")
+    return result
+
+
 def stage(output, name, argv, *, cwd, env, timeout, artifact=None):
     """A preflight receipt is durable and verified; it cannot turn into a pass."""
     receipts = private_dir(output / "stages")
@@ -112,6 +139,8 @@ def stage(output, name, argv, *, cwd, env, timeout, artifact=None):
 
         def started(pid):
             record["pid"] = pid
+            from campaign_processes import identity as process_identity
+            record["process_identity"] = process_identity(pid)
             atomic_json(path, record)
 
         record.update(offline.run_process(argv, cwd=cwd, env=env, log=log,
@@ -271,7 +300,10 @@ def inspect_live_receipt(path, job, plan, output):
     if record.get("plan_sha256") != sha256(plan) or record.get("job_id") != job["id"]:
         raise CampaignError("Live receipt identity differs from the frozen plan")
     if record.get("status") == "running":
-        if offline.process_group_alive(record.get("pid")):
+        from campaign_processes import alive as owned_process_alive
+        present = (owned_process_alive(record["process_identity"]) if isinstance(record.get("process_identity"), dict)
+                   else offline.process_group_alive(record.get("pid")))
+        if present:
             raise CampaignError("A prior worker is still running; refusing to attach or duplicate it")
         record.update(status="indeterminate", failure_class="indeterminate", returncode=None)
         log = output / "logs" / (job["id"] + ".log")
@@ -483,6 +515,8 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
 
                     def started(pid):
                         record["pid"] = pid
+                        from campaign_processes import identity as process_identity
+                        record["process_identity"] = process_identity(pid)
                         atomic_json(path, record)
 
                     record.update(offline.run_process([str(worker), "--job", str(job_file),
@@ -628,13 +662,27 @@ def main(args):
             existing = read_json(output / "summary.json")
             plan = read_json(output / "plan.json")
             if existing.get("complete"):
+                # Inspection of a completed plan must not load credentials,
+                # reconcile receipts, migrate the ledger or finish a push.
+                if args.plan or args.prepare or args.offline:
+                    display_plan(plan, output)
+                    return 0
                 for job in plan["jobs"]:
                     inspect_live_receipt(output / "receipts" / (job["id"] + ".json"), job, plan, output)
-                finish_publication(output, repo, args.key_file,
-                                   allow_shared_key_file=getattr(args, "allow_shared_key_file", False))
+                if not getattr(args, "no_publish", False):
+                    finish_publication(output, repo, args.key_file,
+                                       allow_shared_key_file=getattr(args, "allow_shared_key_file", False))
                 print("Completed campaign retained and reverified; no automatic replay. Evidence: " + str(output))
-                print("Publication verified. Use --new only for an intentional new campaign.")
+                print("Publication disabled." if getattr(args, "no_publish", False) else
+                      "Publication verified. Use --new only for an intentional new campaign.")
                 return 0 if existing.get("qualified") else 1
+        # A separate optional record adds launch provenance without rewriting
+        # historical owner.json or authorizing a different native plan.
+        invocation = {"protocol": "nimagent-invocation/1", "repository": str(repo),
+                      "operator_sha": revision, "python": sys.executable,
+                      "argv": invocation_arguments(args, output), "output": str(output)}
+        if not (output / "invocation.json").exists():
+            atomic_json(output / "invocation.json", invocation)
         checkout = offline.prepare_checkout(repo, revision, output, env)
         versions = {name: offline.capture([name, "--version"], cwd=checkout, env=env).strip()
                     for name in ("nim", "nimble")}
@@ -716,6 +764,6 @@ def main(args):
             claim_budget_successor(args.carry_budget_from, plan)
         ledger = Ledger(output / "budget.sqlite3", plan, authorization_sha)
         records, summary = execute_jobs(plan, output, sdk_checkout, env, worker, oracle, keys, ledger, Gateway)
-        if summary["complete"]:
+        if summary["complete"] and not getattr(args, "no_publish", False):
             publish(output, plan, records, ledger, keys, repo)
         return (0 if summary["qualified"] else 1) if summary["complete"] else 130

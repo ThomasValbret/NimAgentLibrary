@@ -141,10 +141,13 @@ def run_process(argv, *, cwd, env, log, timeout, started=None):
                 launch = [sys.executable, "-c", START_GATE, str(gate_read), *argv]
             else:
                 launch = argv
+            from campaign_processes import inherited_lock_fd
+            lifetime_fd = inherited_lock_fd()
+            inherited = tuple(fd for fd in (gate_read, lifetime_fd) if fd is not None)
             process = subprocess.Popen(launch, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                        stdout=stream, stderr=subprocess.STDOUT,
                                        start_new_session=True,
-                                       pass_fds=(gate_read,) if gate_read is not None else ())
+                                       pass_fds=inherited)
             try:
                 if started:
                     os.close(gate_read)
@@ -304,7 +307,10 @@ def inspect_receipt(path, log, identity):
         raise CampaignError("Receipt identity mismatch: " + path.name)
     state = receipt.get("status")
     if state == "running":
-        if process_group_alive(receipt.get("pid")):
+        from campaign_processes import alive as owned_process_alive
+        present = (owned_process_alive(receipt["process_identity"]) if isinstance(receipt.get("process_identity"), dict)
+                   else process_group_alive(receipt.get("pid")))
+        if present:
             raise CampaignError("An interrupted test process is still present; no automatic replay")
         # A crash is not a pass and never silently replays the uncertain command.
         if not log.exists():
@@ -373,6 +379,8 @@ def run_tests(plan, checkout, output, env, source_check=None):
 
                 def started(pid):
                     record["pid"] = pid
+                    from campaign_processes import identity as process_identity
+                    record["process_identity"] = process_identity(pid)
                     atomic_json(path, record)
 
                 record.update(run_process(job["argv"], cwd=checkout, env=env, log=log,
@@ -440,6 +448,7 @@ def main(argv=None):
     parser.add_argument("--live", action="store_true", help="Prepare and run the frozen real-provider comparison")
     parser.add_argument("--prepare", action="store_true", help="Prepare all live prerequisites with zero model calls")
     parser.add_argument("--publish-only", action="store_true", help="Retry a prepared sanitized publication with zero model calls")
+    parser.add_argument("--no-publish", action="store_true", help="Retain private evidence without publishing, including an already complete campaign")
     parser.add_argument("--version", "--campaign-version", dest="version",
                         choices=("current", "v3", "context"), default="current",
                         help="Campaign revision; use --campaign-version:v3 through Nimble")
@@ -460,6 +469,8 @@ def main(argv=None):
     parser.add_argument("--publish-branch", default="qa/live-campaigns")
     parser.add_argument("--authorize-plan", help="Authorize exactly this printed SHA-256 without an interactive prompt")
     args = parser.parse_args(normalize_arguments(sys.argv[1:] if argv is None else argv))
+    if args.publish_only and args.no_publish:
+        parser.error("--publish-only and --no-publish cannot be combined")
     if any(not math.isfinite(value) or value <= 0 for value in (args.timeout, args.inventory_timeout)):
         parser.error("Timeouts must be finite and positive")
     os.umask(0o077)
