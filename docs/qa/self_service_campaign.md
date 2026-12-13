@@ -69,8 +69,20 @@ into `plan.json` before authorization.
 
 The OpenAI snapshot identifiers are fixed. Ollama's exact model names are fixed;
 when its metadata reports a digest, the operator records it and rejects a changed
-digest on resume. An absent digest is reported as absent, not a byte-level model
-pin. GPT-4.1 mini has an announced shutdown of 14 January 2027; a later unavailable
+value on resume. The [direct cloud catalogue](https://ollama.com/api/tags) reports
+12-hex identifiers for this panel: these are retained as `catalogue_id_12`, not
+represented as full content hashes. A full 64-hex digest is recorded as `sha256`;
+an absent digest remains absent. Catalogue presence does not establish that the
+account has inference credit or that a model will complete a trial.
+
+The prepared endpoint is `https://ollama.com/api`. Its catalogue names are
+`gpt-oss:120b` and `deepseek-v4.1-flash:1017`. The local Ollama client uses
+`gpt-oss:120b-cloud` and `deepseek-v4.1-flash:1017-cloud` to route requests to the
+cloud; these local aliases do not change the frozen direct-API names. See
+[cloud models](https://docs.ollama.com/cloud/models) and
+[direct API access](https://docs.ollama.com/cloud/api).
+
+GPT-4.1 mini has an announced shutdown of 14 January 2027; a later unavailable
 model stops this preset rather than silently changing the comparison.
 
 Quentin authorized at most EUR 5 for OpenAI and EUR 10 for Ollama. This preset
@@ -173,6 +185,36 @@ their 148 saved receipts; this display does not mean they compiled or ran those
 tests again. The exact-plan authorization and durable provider ceilings remain
 those of the existing campaign. `--check-only` validates the helper's local
 inputs without handing control to the live campaign.
+
+#### Recover the original Ollama Cloud metadata check
+
+The original controller rejected the valid 12-hex catalogue identifiers because
+its metadata validator required a full 64-hex SHA-256. The resulting receipt was
+`http_status: 200`, `reason: availability_unverified`, with zero inference
+requests. This failure occurs after model-name matching and does not mean that
+the frozen model names need a `-cloud` suffix.
+
+For an already qualified campaign, extract the updated `campaign_resume.py` and
+`campaign_gateway.py` from the same corrected commit into the same directory
+outside the original checkout. Add `--ollama-cloud-digests` to the helper command:
+
+```bash
+python3 /tmp/campaign-recovery/campaign_resume.py \
+  --repo /path/to/original-clean-checkout \
+  --output /path/to/existing-qualified-campaign \
+  --key-file /home/work/.sec/.yek \
+  --allow-shared-key-file \
+  --ollama-cloud-digests
+```
+
+This explicit compatibility option changes only the Ollama Cloud metadata
+preflight in the original controller process. It preserves the exact interpreter,
+SDK, models, plan, test receipts, inference gateway and durable budget. The helper
+checks the original and corrected gateway sources and records separate adapter
+provenance in the private campaign evidence. It does not relabel old qualification
+receipts or imply that the original operator revision already contained the fix.
+`--check-only` remains read-only. Availability and adapter provenance remain
+private evidence; they are not added to the existing public bundle allowlist.
 
 A failed oracle control has a durable receipt and is not rerun by repeating the
 command. Read `stage-logs/oracle-controls.log` in the printed evidence directory.
