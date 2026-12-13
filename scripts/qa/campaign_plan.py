@@ -28,6 +28,7 @@ MODEL_POLICIES = {
         "protocol": "openai_chat", "base_url": "https://api.openai.com/v1",
         "context_tokens_bound": 1047576,
         "input_usd_micros_per_million": 400000,
+        "cached_input_usd_micros_per_million": 100000,
         "output_usd_micros_per_million": 1600000,
         "price_source": "https://developers.openai.com/api/docs/models/gpt-4.1-mini",
         "context_source": "https://developers.openai.com/api/docs/models/gpt-4.1-mini",
@@ -39,12 +40,16 @@ MODEL_POLICIES = {
         "protocol": "openai_chat", "base_url": "https://api.openai.com/v1",
         "context_tokens_bound": 400000,
         "input_usd_micros_per_million": 750000,
+        "cached_input_usd_micros_per_million": 75000,
         "output_usd_micros_per_million": 4500000,
         "price_source": "https://developers.openai.com/api/docs/models/gpt-5.4-mini",
         "context_source": "https://developers.openai.com/api/docs/models/gpt-5.4-mini",
         "service_tier": "default",
         "profile": "recent compact reasoning and coding model",
         "use_max_completion_tokens": True, "reasoning_effort": "low",
+        # Chat Completions tools require this explicit profile. Requests with
+        # no tools retain the separately frozen reasoning_effort above.
+        "openai_tool_reasoning_effort": "none",
     },
     ("ollama", "gpt-oss:120b"): {
         "protocol": "ollama_chat", "base_url": "https://ollama.com/api",
@@ -127,6 +132,8 @@ def lane_policies(providers, models, provider_budgets, max_completion_tokens):
 def build_jobs(catalogue, lanes, repetitions):
     """Counterbalance architectures and providers, holding case caps identical."""
     positive_int(repetitions, "repetitions", 20)
+    if catalogue.get("experiment") == "context":
+        return build_context_jobs(catalogue, lanes, repetitions)
     cases = catalogue.get("cases", [])
     if not cases or len({case["id"] for case in cases}) != len(cases):
         raise ValueError("Empty or duplicate case catalogue")
@@ -156,13 +163,68 @@ def build_jobs(catalogue, lanes, repetitions):
     return jobs
 
 
+def build_context_jobs(catalogue, lanes, repetitions):
+    """Paired composition policies; successive questions stay in one trajectory.
+
+    Corpus identity, model, tools and inference caps are fixed within each pair.
+    Order is counterbalanced across rounds; it is not evidence of a cache hit.
+    The fixture seed is held fixed across repetitions for a matched pilot.
+    """
+    if catalogue.get("architectures") != ["react"] or catalogue.get("composition_policies") != ["full", "composer"]:
+        raise ValueError("Context comparison requires react and the full/composer pair")
+    cases = catalogue.get("cases", [])
+    if [case.get("id") for case in cases] != ["context-documents-16k", "context-documents-64k"]:
+        raise ValueError("Context comparison requires the two fixed corpus sizes")
+    if not lanes:
+        raise ValueError("Context comparison requires a frozen model panel")
+    jobs = []
+    for repetition in range(1, repetitions + 1):
+        for index, case in enumerate(cases):
+            target = (16384, 65536)[index]
+            if case.get("corpus_target_tokens") != target or case.get("question_count") != 3:
+                raise ValueError("Context corpus size or three-question trajectory differs")
+            if case.get("composer_document_limit") != 32:
+                raise ValueError("Context catalogue must declare the fixed 32-document selection policy")
+            for name in ("corpus_sha256", "updated_corpus_sha256", "case_hash"):
+                digest = case.get(name)
+                if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+                    raise ValueError("Context catalogue lacks a corpus fingerprint")
+            limit = positive_int(case.get("context_limit_tokens", 98304), "context_limit_tokens", 98304)
+            if limit < 8192:
+                raise ValueError("Context limit is below the supported host window")
+            lane_offset = (index + repetition - 1) % len(lanes)
+            for lane_index, lane in enumerate(lanes[lane_offset:] + lanes[:lane_offset]):
+                if lane["context_tokens_bound"] < limit:
+                    raise ValueError("Selected provider window cannot admit this comparison")
+                pair_id = f"{case['id']}.{lane['id']}.r{repetition}"
+                policies = ["full", "composer"]
+                # Use the lane's stable position, not its rotated execution
+                # position: rotating both would cancel the policy reversal.
+                if (index + lanes.index(lane) + repetition) % 2 == 0:
+                    policies.reverse()
+                for position, policy in enumerate(policies, 1):
+                    jobs.append({"id": f"{len(jobs) + 1:05d}", "lane_id": lane["id"],
+                        "case_id": case["id"], "architecture": "react", "composition_policy": policy,
+                        "pair_id": pair_id, "pair_position": position,
+                        "repetition": repetition, "round": repetition, "scenario_seed": 0,
+                        "composer_document_limit": 32,
+                        "context_limit_tokens": limit, "corpus_target_tokens": target,
+                        "corpus_sha256": case["corpus_sha256"],
+                        "updated_corpus_sha256": case["updated_corpus_sha256"],
+                        "eligible": True,
+                        "max_posts": positive_int(case.get("max_posts", 12), "max_posts", 128),
+                        "max_steps": positive_int(case.get("max_steps", 4), "max_steps", 128),
+                        "max_tool_calls": positive_int(case.get("max_tool_calls", 12), "max_tool_calls", 256)})
+    return jobs
+
+
 def freeze_inputs(*, sdk_sha, harness_sha, version, catalogue, lanes, repetitions,
                   budget_usd_micros, request_seconds, job_seconds, toolchain, binaries,
                   publication, campaign_id, provider_budgets):
     jobs = build_jobs(catalogue, lanes, repetitions)
     for lane in lanes:
         lane["max_posts"] = sum(job["max_posts"] for job in jobs if job["lane_id"] == lane["id"])
-    return {"protocol": PROTOCOL, "campaign_id": campaign_id, "version": version,
+    result = {"protocol": PROTOCOL, "campaign_id": campaign_id, "version": version,
             "sdk_sha": sdk_sha, "harness_sha": harness_sha,
             "catalogue_sha256": sha256(catalogue), "oracle_version": catalogue.get("oracle_version", "unknown"),
             "catalogue": catalogue, "lanes": lanes, "jobs": jobs,
@@ -176,3 +238,10 @@ def freeze_inputs(*, sdk_sha, harness_sha, version, catalogue, lanes, repetition
             "retry_policy": "none; an indeterminate physical request remains charged at its bound",
             "price_policy": "published standard text rates, full context reservation, no cache discount",
             "streaming": False}
+    if catalogue.get("experiment") == "context":
+        result["experiment"] = "context"
+        result["experiment_version"] = catalogue.get("experiment_version", "context-comparison/1")
+        result["experiment_axis"] = "selection-load"
+        result["quality_policy"] = "content, format, citations and completion; no token or price gate"
+        result["cache_policy"] = "observe initial/reuse/update counters; null means unreported; no guaranteed cold/warm state"
+    return result

@@ -4,6 +4,8 @@
 import std/[json, os, strutils, tempfiles]
 import ./[self_service_common, self_service_cases, self_service_phases]
 import ./self_service_process
+import ./self_service_context
+import ./self_service_context_fixture
 import nimagent/utils/digest
 
 proc caseCatalog*(): JsonNode =
@@ -50,6 +52,21 @@ proc catalog(): JsonNode =
     "architectures":Architectures, "cases":caseCatalog(),
     "network":"host-loopback-gateway-only", "stream":false, "retries":0,
     "research_evidence":"controlled-corpus", "resume_kind":"controlled-after-confirmed-effect"}
+
+proc contextCatalog(): JsonNode =
+  const implementation = staticRead("self_service_worker.nim") &
+    staticRead("self_service_common.nim") & staticRead("self_service_context.nim") &
+    staticRead("self_service_context_fixture.nim")
+  %*{"protocol": WorkerProtocol, "experiment": "context",
+    "experiment_version": ContextExperimentVersion,
+    "oracle_version": ContextOracleVersion,
+    "implementation_hash": sha256Hex(implementation),
+    "verifier_hash": sha256Hex(PinnedVerifier),
+    "architectures": ["react"], "composition_policies": ["full", "composer"],
+    "composer_document_limit": ComposerDocumentLimit,
+    "context_limit_tokens": 98304, "cases": contextCaseCatalog(),
+    "network": "host-loopback-gateway-only", "stream": false, "retries": 0,
+    "research_evidence": "controlled-corpus", "experiment_axis": "selection-load"}
 
 type NoNetworkProvider = ref object of LLMProvider
   calls: int
@@ -110,17 +127,21 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence): CaseOutcome =
   of "memory-processes": runMemoryCase(job, evidence)
   of "procedural-reuse": runProceduralCase(job, evidence)
   of "interrupted-resume": runResumeCase(job, evidence)
+  of "context-documents-16k", "context-documents-64k": runContextCase(job, evidence)
   else: raise newException(ValueError, "unknown case")
 
 proc main() =
   if paramCount() == 1 and paramStr(1) == "--catalog":
     echo $catalog()
     return
+  if paramCount() == 1 and paramStr(1) == "--catalog-context":
+    echo $contextCatalog()
+    return
   if paramCount() == 1 and paramStr(1) == "--self-test":
     echo $selfTest()
     return
   if paramCount() != 4 or paramStr(1) != "--job" or paramStr(3) != "--output":
-    quit("worker --catalog | --self-test | --job PRIVATE_JSON --output RECEIPT_JSON", 64)
+    quit("worker --catalog | --catalog-context | --self-test | --job PRIVATE_JSON --output RECEIPT_JSON", 64)
   let output = absolutePath(paramStr(4))
   if fileExists(output) or symlinkExists(output): quit("worker output already exists", 64)
   let job = parseJob(parseFile(paramStr(2)))

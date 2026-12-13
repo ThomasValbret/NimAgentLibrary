@@ -6,6 +6,11 @@ sanitized results. No arguments retain the offline-only command. The executable
 contract is described below; real-provider success still requires running it on
 the target host. [Acceptance specification](self_service_campaign_contract.md).
 
+For the opt-in paired composer experiment on 16k/64k source corpora, use the
+[context comparison guide](context_comparison.md). It fixes `react`, compares
+full admission with native selection limited to 32 candidate documents, separates
+quality from token savings, and continues an existing financial allowance.
+
 ## Prepared live comparison
 
 From a clean checkout, with Nim, Nimble, Python, Git and Docker available:
@@ -63,7 +68,7 @@ into `plan.json` before authorization.
 | Provider | Exact model | Profile |
 |---|---|---|
 | OpenAI | `gpt-4.1-mini-2025-04-14` | Nonreasoning instruction/tool model |
-| OpenAI | `gpt-5.4-mini-2026-03-17` | Reasoning model, fixed low effort |
+| OpenAI | `gpt-5.4-mini-2026-03-17` | Low effort without tools; explicit `none` for Chat requests with tools |
 | Ollama Cloud, native API | `gpt-oss:120b` | Open-weight reasoning family |
 | Ollama Cloud, native API | `deepseek-v4.1-flash:1017` | Different reasoning family and context scale |
 
@@ -130,7 +135,9 @@ emission, including a full-context input upper bound and the output cap. A valid
 reported usage settles that reservation; a timeout, lost response or invalid
 usage retains the entire bound. Requests use the fixed HTTPS endpoint directly,
 with no retries, redirects, proxy or streaming. A 401/403 blocks that provider's
-other models. No local model or another project's key is used as fallback.
+other models. A 400/404/422 blocks the rejected lane after one physical attempt;
+its unknown hold remains accounted and other lanes can continue. No local model
+or another project's key is used as fallback.
 
 ### Resume, evidence and publication
 
@@ -139,6 +146,8 @@ The default live directory is
 `XDG_STATE_HOME`). Repeat the exact command to resume safely. `--new` deliberately
 creates a different campaign and budget and requires a new plan authorization.
 It is not the way to retry a push or an uncertain model request.
+The `context` experiment additionally requires `--carry-budget-from` for live
+execution and cannot renew that predecessor's remaining allowance with `--new`.
 
 #### Resume an already qualified campaign with a shared project key file
 

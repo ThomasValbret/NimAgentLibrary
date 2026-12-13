@@ -427,18 +427,26 @@ def main(argv=None):
     mode.add_argument("--plan", action="store_true", help="Freeze and list all required offline commands")
     mode.add_argument("--offline", action="store_true", help="Run all offline commands (default)")
     mode.add_argument("--check-credentials", action="store_true", help="Check project key selection locally, without network")
+    mode.add_argument("--close-incomplete", action="store_true",
+                      help="Close a context campaign without replay or refunds, preserving its transferable remainder")
     parser.add_argument("--output", type=Path, help="Private durable campaign directory (outside the checkout)")
     parser.add_argument("--new", action="store_true", help="Use a new campaign directory; preserve previous evidence")
     parser.add_argument("--timeout", type=float, default=180, help="Deadline in seconds per test command")
     parser.add_argument("--inventory-timeout", type=float, default=60)
     parser.add_argument("--providers", nargs="+", choices=("openai", "ollama"))
     parser.add_argument("--key-file", type=Path, default=Path("/home/work/.sec/.yek"))
+    parser.add_argument("--allow-shared-key-file", action="store_true",
+                        help="Read the exact project section despite owner/mode bits; do not change the file")
     parser.add_argument("--live", action="store_true", help="Prepare and run the frozen real-provider comparison")
     parser.add_argument("--prepare", action="store_true", help="Prepare all live prerequisites with zero model calls")
     parser.add_argument("--publish-only", action="store_true", help="Retry a prepared sanitized publication with zero model calls")
     parser.add_argument("--version", "--campaign-version", dest="version",
-                        choices=("current", "v3"), default="current",
+                        choices=("current", "v3", "context"), default="current",
                         help="Campaign revision; use --campaign-version:v3 through Nimble")
+    parser.add_argument("--carry-budget-from", type=Path,
+                        help="Continue the shared financial envelope of a completed live campaign")
+    parser.add_argument("--reuse-offline-from", type=Path,
+                        help="Verify and reuse an unchanged SDK's completed offline evidence")
     parser.add_argument("--models", nargs="+", help="Frozen provider:model entries from the verified catalogue")
     parser.add_argument("--provider-budget-usd", action="append", help="Reduce a prepared provider ceiling, e.g. openai:3.00")
     parser.add_argument("--repetitions", type=int, default=2, help="Matched rounds using the same panel and shared ceilings")
@@ -452,8 +460,17 @@ def main(argv=None):
     if any(not math.isfinite(value) or value <= 0 for value in (args.timeout, args.inventory_timeout)):
         parser.error("Timeouts must be finite and positive")
     os.umask(0o077)
+    if args.close_incomplete:
+        if args.output is None or args.live or args.prepare or args.new or args.publish_only:
+            parser.error("--close-incomplete needs --output and cannot be combined with launch, prepare, new or publish modes")
+        from campaign_close import close_incomplete
+        summary = close_incomplete(args.output, sanitized_environment())
+        print(json.dumps({key: summary[key] for key in ("campaign_id", "complete", "qualified", "counts", "closed_without_replay")}, indent=2))
+        print("Closed without model calls, replay or refunds. Continue this completed ledger with --carry-budget-from.")
+        return 0
     if args.check_credentials:
-        keys = load_credentials([provider.upper() + "_API_KEY" for provider in (args.providers or ["openai"])], key_file=args.key_file)
+        keys = load_credentials([provider.upper() + "_API_KEY" for provider in (args.providers or ["openai"])],
+                                key_file=args.key_file, allow_shared_file=args.allow_shared_key_file)
         print(json.dumps({"project": "nimagent", "available": sorted(keys),
                           "sources": dict(keys.sources), "network_requests": 0}, indent=2))
         return 0

@@ -145,7 +145,8 @@ def _public_plan(plan):
     numbers = {"budget_usd_micros", "max_posts", "repetitions", "timeout_seconds", "request_seconds", "job_seconds"}
     hashes = {"sdk_sha", "harness_sha", "operator_sha", "catalogue_sha256", "preflight_summary_sha256"}
     fields = numbers | hashes | {"protocol", "campaign_id", "version", "oracle_version", "currency",
-                                "retry_policy", "price_policy", "streaming"}
+                                "retry_policy", "price_policy", "streaming", "experiment", "experiment_version",
+                                "experiment_axis", "quality_policy", "cache_policy"}
     result = _simple(plan, fields, numbers=numbers, hashes=hashes,
                      booleans={"streaming"}, identifiers={"protocol", "campaign_id", "version", "oracle_version", "currency"})
     for key in ("protocol", "campaign_id", "sdk_sha", "harness_sha"):
@@ -159,6 +160,24 @@ def _public_plan(plan):
     if "provider_budgets_usd_micros" in plan:
         result["provider_budgets_usd_micros"] = _simple(plan["provider_budgets_usd_micros"],
             {"openai", "ollama"}, numbers={"openai", "ollama"})
+    if "provider_budget_carryover_usd_micros" in plan:
+        result["provider_budget_carryover_usd_micros"] = _simple(plan["provider_budget_carryover_usd_micros"],
+            {"openai", "ollama"}, numbers={"openai", "ollama"})
+    if "budget_lineage" in plan:
+        lineage = plan["budget_lineage"]
+        lineage_hashes = {"source_plan_sha256", "source_summary_sha256", "source_attempts_sha256"}
+        lineage_numbers = {"source_attempts", "unresolved_attempts"}
+        result["budget_lineage"] = _simple(lineage,
+            lineage_hashes | lineage_numbers | {"source_campaign_id", "policy"}, hashes=lineage_hashes,
+            numbers=lineage_numbers, identifiers={"source_campaign_id"})
+    if plan.get("experiment") == "context":
+        catalogue = _object(plan.get("catalogue", {}))
+        case_numbers = {"corpus_target_tokens", "estimated_tokens", "source_bytes", "updated_source_bytes",
+                        "document_count", "question_count", "context_limit_tokens", "composer_document_limit",
+                        "max_posts", "max_steps", "max_tool_calls", "max_completion_tokens", "request_seconds", "processes"}
+        case_hashes = {"case_hash", "corpus_sha256", "updated_corpus_sha256"}
+        result["context_cases"] = [_simple(case, case_numbers | case_hashes | {"id", "token_estimate_method"},
+            numbers=case_numbers, hashes=case_hashes, identifiers={"id"}) for case in _list(catalogue.get("cases", []))]
     if "binaries" in plan:
         names = {"worker_sha256", "historical_binary_sha256", "transport_adapter_sha256"}
         result["binaries"] = _simple(plan["binaries"], names, hashes=names)
@@ -170,12 +189,13 @@ def _public_plan(plan):
             if key in reference:
                 result["budget_reference"][key] = _simple(reference[key], {"openai", "ollama"})
     lane_numbers = {"context_tokens_bound", "max_completion_tokens", "budget_usd_micros",
-                    "max_posts", "input_usd_micros_per_million", "output_usd_micros_per_million"}
+                    "max_posts", "input_usd_micros_per_million", "output_usd_micros_per_million",
+                    "cached_input_usd_micros_per_million"}
     result["lanes"] = []
     for lane in _list(plan.get("lanes", [])):
         clean = _simple(lane, lane_numbers | {"id", "provider", "protocol", "base_url", "model", "model_digest", "digest_reported",
                         "price_source", "context_source", "price_date", "service_tier", "profile", "announced_shutdown_date",
-                        "use_max_completion_tokens", "reasoning_effort"},
+                        "use_max_completion_tokens", "reasoning_effort", "openai_tool_reasoning_effort"},
                         numbers=lane_numbers, booleans={"digest_reported", "use_max_completion_tokens"},
                         identifiers={"id", "provider", "protocol", "model"},
                         nullable={"model_digest", "reasoning_effort", "service_tier"})
@@ -184,9 +204,12 @@ def _public_plan(plan):
             if url.scheme not in ("http", "https") or not url.hostname or url.username or url.password or url.query or url.fragment:
                 raise PublicationError("Provider endpoint cannot be published safely")
         result["lanes"].append(clean)
-    job_numbers = {"repetition", "round", "max_posts", "max_steps", "max_tool_calls"}
-    result["jobs"] = [_simple(job, job_numbers | {"id", "lane_id", "case_id", "architecture", "eligible"},
-        numbers=job_numbers, booleans={"eligible"}, identifiers={"id", "lane_id", "case_id", "architecture"})
+    job_numbers = {"repetition", "round", "max_posts", "max_steps", "max_tool_calls", "pair_position",
+                   "scenario_seed", "context_limit_tokens", "corpus_target_tokens", "composer_document_limit"}
+    job_ids = {"id", "lane_id", "case_id", "architecture", "composition_policy", "pair_id"}
+    job_hashes = {"corpus_sha256", "updated_corpus_sha256"}
+    result["jobs"] = [_simple(job, job_numbers | job_ids | job_hashes | {"eligible"},
+        numbers=job_numbers, booleans={"eligible"}, identifiers=job_ids, hashes=job_hashes)
         for job in _list(plan.get("jobs", []))]
     ids = [job.get("id") for job in result["jobs"]]
     if None in ids or len(ids) != len(set(ids)):
@@ -194,17 +217,69 @@ def _public_plan(plan):
     return result
 
 
+def _context_checks(value):
+    numbers = {"corpus_target_tokens", "context_limit_tokens", "question_count", "completed_questions",
+               "composer_document_limit"}
+    hashes = {"initial_corpus_sha256", "updated_corpus_sha256"}
+    booleans = {"quality_success", "citations_pass"}
+    result = _simple(value, numbers | hashes | booleans | {"composition_policy"},
+                     numbers=numbers, hashes=hashes, booleans=booleans, identifiers={"composition_policy"})
+    if "steps" in value:
+        flags = {"content_pass", "format_pass", "citations_pass", "completion_pass"}
+        counts = {"matched_facts", "total_facts"}
+        names = {"stage", "question_id", "failure_code"}
+        result["steps"] = [_simple(row, flags | counts | names, numbers=counts, booleans=flags,
+            identifiers={"stage", "question_id"}) for row in _list(value["steps"])]
+    return result
+
+
+def _context_metrics(value):
+    result = {}
+    if "calls" in value:
+        counts = {"index", "input_tokens", "output_tokens", "cached_prompt_tokens", "reasoning_tokens", "reported_total_tokens"}
+        names = {"stage", "status", "manifest_id"}
+        result["calls"] = []
+        for row in _list(value["calls"]):
+            # Legacy task inferences may not use a decision-context manifest.
+            # Absence stays null rather than blocking publication after a run.
+            normalized = dict(row)
+            if normalized.get("manifest_id") == "":
+                normalized["manifest_id"] = None
+            result["calls"].append(_simple(normalized, counts | names, numbers=counts, identifiers=names,
+                nullable={"manifest_id"}))
+    if "context_manifests" in value:
+        counts = {"step", "context_limit_tokens", "usable_input_tokens", "reserved_output_tokens", "estimated_prompt_tokens",
+                  "fixed_overhead_tokens", "tool_schema_tokens", "source_tokens", "stable_prefix_bytes",
+                  "omitted_fragments_count", "selected_tool_count", "selected_turn_count", "omitted_turn_count"}
+        hashes = {"stable_prefix_sha256", "tool_schema_sha256"}
+        names = {"manifest_id", "stage", "budget_failure_code"}
+        manifests = []
+        for row in _list(value["context_manifests"]):
+            clean = _simple(row, counts | hashes | names, numbers=counts, hashes=hashes,
+                identifiers={"manifest_id", "stage"})
+            fragment_numbers = {"start_line", "end_line", "total_lines", "estimated_tokens"}
+            fragment_hashes = {"fragment_id_sha256", "revision_sha256"}
+            flags = {"complete_source", "complete_lines"}
+            clean["included_fragments"] = [_simple(fragment, fragment_numbers | fragment_hashes | flags,
+                numbers=fragment_numbers, hashes=fragment_hashes, booleans=flags)
+                for fragment in _list(row.get("included_fragments", []))]
+            manifests.append(clean)
+        result["context_manifests"] = manifests
+    return result
+
+
 def _public_receipts(receipts, jobs):
     if isinstance(receipts, Mapping):
         receipts = list(receipts.values())
-    booleans = {"content_pass", "format_pass", "completion_pass", "authority_pass"}
-    numbers = {"elapsed_seconds", "repetition", "round"}
+    booleans = {"content_pass", "format_pass", "completion_pass", "authority_pass", "financial_indeterminate"}
+    numbers = {"elapsed_seconds", "repetition", "round", "pair_position", "corpus_target_tokens"}
     hashes = {"receipt_sha256", "original_receipt_sha256", "result_sha256",
               "log_sha256", "private_evidence_sha256"}
     fields = booleans | numbers | hashes | {"id", "job_id", "case_id", "architecture", "status", "failure_class",
-        "lane_id", "oracle_version", "original_oracle_version", "original_verdict"}
+        "lane_id", "oracle_version", "original_oracle_version", "original_verdict", "pair_id", "composition_policy"}
     metric_numbers = {"provider_posts", "inferences", "tool_calls", "input_tokens", "output_tokens",
-                      "reported_total_tokens", "derived_total_tokens", "elapsed_ms", "processes"}
+                      "reported_total_tokens", "derived_total_tokens", "elapsed_ms", "processes",
+                      "cached_prompt_tokens", "reasoning_tokens"}
     result = []
     for receipt in _list(receipts):
         clean = _simple(receipt, fields, numbers=numbers, booleans=booleans,
@@ -219,10 +294,14 @@ def _public_receipts(receipts, jobs):
             clean["effective_configuration"] = (_configuration(receipt["effective_configuration"])
                 if receipt["effective_configuration"] is not None else None)
         if "metrics" in receipt:
-            clean["metrics"] = _simple(receipt["metrics"], metric_numbers | {"usage_complete"},
-                numbers=metric_numbers, booleans={"usage_complete"})
+            metric_flags = {"usage_complete", "cached_usage_complete", "reasoning_usage_complete", "auxiliary_usage_unattributed"}
+            clean["metrics"] = _simple(receipt["metrics"], metric_numbers | metric_flags,
+                numbers=metric_numbers, booleans=metric_flags)
+            clean["metrics"].update(_context_metrics(receipt["metrics"]))
         if "checks" in receipt:
             clean["checks"] = _simple(receipt["checks"], WORKER_CHECKS, booleans=WORKER_CHECKS)
+            if "composition_policy" in receipt["checks"]:
+                clean["checks"].update(_context_checks(receipt["checks"]))
         result.append(clean)
     if len({receipt["id"] for receipt in result}) != len(result):
         raise PublicationError("Duplicate public receipt identity")
@@ -232,7 +311,8 @@ def _public_receipts(receipts, jobs):
 def _public_budget(budget, campaign_id, plan_sha256):
     budget = _object(budget)
     summary = _object(budget.get("summary", {}))
-    numbers = {"budget_usd_micros", "max_posts", "reserved_posts", "accounted_usd_micros", "remaining_usd_micros"}
+    numbers = {"budget_usd_micros", "max_posts", "reserved_posts", "accounted_usd_micros", "remaining_usd_micros",
+               "carryover_usd_micros", "current_campaign_usd_micros"}
     fields = numbers | {"protocol", "campaign_id", "plan_sha256", "authorization_sha256", "cleanup_allowed"}
     result = {"summary": _simple(summary, fields, numbers=numbers, booleans={"cleanup_allowed"},
         hashes={"plan_sha256", "authorization_sha256"}, identifiers={"protocol", "campaign_id"}), "attempts": []}
@@ -244,22 +324,24 @@ def _public_budget(budget, campaign_id, plan_sha256):
     if "unresolved_attempt_ids" in summary:
         result["summary"]["unresolved_attempt_ids"] = _identifiers(summary["unresolved_attempt_ids"])
     if "lanes" in summary:
-        result["summary"]["lanes"] = [_simple(lane, numbers | {"lane_id", "auth_failed"},
-            numbers=numbers, booleans={"auth_failed"}, identifiers={"lane_id"}) for lane in _list(summary["lanes"])]
+        result["summary"]["lanes"] = [_simple(lane, numbers | {"lane_id", "auth_failed", "configuration_rejected"},
+            numbers=numbers, booleans={"auth_failed", "configuration_rejected"}, identifiers={"lane_id"}) for lane in _list(summary["lanes"])]
     if "providers" in summary:
         provider_numbers = numbers - {"max_posts"}
         result["summary"]["providers"] = [_simple(provider, provider_numbers | {"provider", "auth_failed"},
             numbers=provider_numbers, booleans={"auth_failed"}, identifiers={"provider"})
             for provider in _list(summary["providers"])]
     attempt_numbers = {"ordinal", "reserved_usd_micros", "charged_usd_micros", "accounted_usd_micros",
-                       "http_status", "prompt_tokens", "completion_tokens", "total_tokens"}
+                       "http_status", "prompt_tokens", "completion_tokens", "total_tokens", "cached_prompt_tokens",
+                       "reasoning_tokens", "estimated_usd_micros"}
+    diagnostics = {"provider_error_type", "provider_error_code", "provider_error_param"}
     attempt_fields = attempt_numbers | {"attempt_id", "job_id", "lane_id", "request_sha256", "status",
-                                      "response_id", "usage_reported", "reason"}
+                                      "response_id", "usage_reported", "reason"} | diagnostics
     for attempt in _list(budget.get("attempts", [])):
         result["attempts"].append(_simple(attempt, attempt_fields, numbers=attempt_numbers,
             booleans={"usage_reported"}, hashes={"request_sha256"},
-            identifiers={"attempt_id", "job_id", "lane_id", "status", "response_id", "reason"},
-            nullable={"response_id", "reason"}))
+            identifiers={"attempt_id", "job_id", "lane_id", "status", "response_id", "reason"} | diagnostics,
+            nullable={"response_id", "reason"} | diagnostics))
     return result
 
 
@@ -403,13 +485,20 @@ def prepare_public_bundle(output, plan, receipts, budget, secrets):
                  "expected_jobs": len(public_plan["jobs"]), "recorded_receipts": len(public_receipts),
                  "counts": dict(sorted(Counter(receipt["status"] for receipt in public_receipts).items())),
                  "complete": complete, "indeterminate": indeterminate}}
+    if public_plan.get("experiment") == "context":
+        from campaign_context_report import context_report
+        files["context-comparison.json"] = context_report(public_plan, public_receipts, public_budget)
+        inherited_unknown = public_plan.get("budget_lineage", {}).get("unresolved_attempts", 0)
+        files["report.json"]["inherited_unresolved_attempts"] = inherited_unknown
+        files["report.json"]["financial_indeterminate_any_campaign"] = indeterminate or inherited_unknown > 0
+        files["report.json"]["indeterminate_scope"] = "current campaign; inherited holds remain separately identified"
     preflight_path = output / "preflight.json"
     if preflight_path.exists() or preflight_path.is_symlink():
         hashes = {"plan_sha256", "offline_summary_sha256", "oracle_binary_sha256",
                   "historical_offline_summary_sha256", "historical_rescore_sha256"}
         preflight = _simple(_read_json(preflight_path), hashes | {"oracles_passed", "paid_requests"},
             hashes=hashes, booleans={"oracles_passed"}, numbers={"paid_requests"},
-            nullable={"oracle_binary_sha256", "historical_offline_summary_sha256"})
+            nullable={"oracle_binary_sha256", "historical_offline_summary_sha256", "historical_rescore_sha256"})
         if (preflight.get("plan_sha256") != plan_sha or preflight.get("paid_requests") != 0
             or "oracles_passed" not in preflight or "offline_summary_sha256" not in preflight):
             raise PublicationError("Preflight attestation differs from the frozen zero-paid gate")
@@ -455,6 +544,8 @@ def _load_bundle(bundle):
     expected = {"plan.json", "receipts.json", "budget.json", "report.json", "manifest.json"}
     if "preflight.json" in bundle.get("files", {}):
         expected.add("preflight.json")
+    if "context-comparison.json" in bundle.get("files", {}):
+        expected.add("context-comparison.json")
     if set(bundle.get("files", {})) != expected or {path.name for path in directory.iterdir()} != expected:
         raise PublicationError("Public bundle file inventory changed")
     data = {name: _read(directory / name) for name in sorted(expected)}

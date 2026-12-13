@@ -5,6 +5,7 @@ import nimagent
 import nimagent/lab/agent_models
 import nimagent/providers/[ollama, openai_compatible]
 import nimagent/utils/provider_send_registry
+import nimagent/utils/digest
 import nimagent/controls/declarations
 import ./self_service_oracles
 
@@ -16,6 +17,7 @@ const
     "finalization", "postures", "executive"]
   CaseIds* = ["code-routing", "code-intervals", "research-sources",
     "memory-processes", "procedural-reuse", "interrupted-resume"]
+  ContextCaseIds* = ["context-documents-16k", "context-documents-64k"]
   SourceRoot* = currentSourcePath().parentDir().parentDir().parentDir()
 
 type
@@ -23,17 +25,22 @@ type
     raw*: JsonNode
     jobId*, caseId*, architecture*, provider*, model*, baseUrl*, localToken*: string
     workspace*, phase*, oracleGateway*, verifierScript*, reasoningEffort*: string
+    openAIToolReasoningEffort*, compositionPolicy*, corpusSha256*: string
+    contextLimitTokens*, corpusTargetTokens*, scenarioSeed*, composerDocumentLimit*: int
     repetition*, maxCompletionTokens*, maxPosts*, maxSteps*, maxToolCalls*, requestSeconds*: int
     useMaxCompletionTokens*, standardServiceTier*: bool
   CaseOutcome* = object
     content*, format*, completion*, authority*: bool
     checks*: JsonNode
-    failureClass*, status*: string
+    failureClass*, status*, oracleVersion*: string
   WorkerEvidence* = ref object
     before*, after*: JsonNode
     posts*, inferences*, toolCalls*, inputTokens*, outputTokens*, totalTokens*: int
-    inputKnown*, outputKnown*, totalKnown*: bool
+    cachedTokens*, reasoningTokens*: int
+    inputKnown*, outputKnown*, totalKnown*, cachedKnown*, reasoningKnown*: bool
     completedInferences*, processes*: int
+    calls*, contextManifests*: JsonNode
+    auxiliaryUsageUnattributed*: bool
     started*: MonoTime
   AgentMark* = object
     event*, posts*, calls*: int
@@ -51,6 +58,12 @@ proc requireInt(node: JsonNode, name: string, low, high: int): int =
   result = node{name}.getInt()
   if result notin low..high: raise newException(ValueError, "job bound outside envelope")
 
+proc safeDigest(value: string): bool =
+  if value.len != 64: return false
+  for character in value:
+    if character notin {'0'..'9', 'a'..'f'}: return false
+  true
+
 proc parseJob*(node: JsonNode): CampaignJob =
   if node == nil or node.kind != JObject: raise newException(ValueError, "object job required")
   result.raw = node
@@ -66,9 +79,11 @@ proc parseJob*(node: JsonNode): CampaignJob =
   result.oracleGateway = node{"oracle_gateway"}.getStr()
   result.verifierScript = node{"verifier_script"}.getStr(SourceRoot / "examples/comparison/verify.py")
   result.reasoningEffort = node{"reasoning_effort"}.getStr()
+  result.openAIToolReasoningEffort = node{"openai_tool_reasoning_effort"}.getStr()
+  result.contextLimitTokens = 8192
   result.useMaxCompletionTokens = node{"use_max_completion_tokens"}.getBool(true)
   result.standardServiceTier = node{"standard_service_tier"}.getBool(true)
-  if not safeId(result.jobId) or result.caseId notin CaseIds or result.architecture notin Architectures or
+  if not safeId(result.jobId) or (result.caseId notin CaseIds and result.caseId notin ContextCaseIds) or result.architecture notin Architectures or
       result.provider notin ["openai", "ollama"] or result.model.len notin 1..256 or
       result.model.contains({'\x00'..' ', '\x7f'}):
     raise newException(ValueError, "invalid job identity")
@@ -100,6 +115,23 @@ proc parseJob*(node: JsonNode): CampaignJob =
   result.requestSeconds = requireInt(node, "request_seconds", 1, 300)
   if result.reasoningEffort notin ["", "none", "minimal", "low", "medium", "high"]:
     raise newException(ValueError, "unsupported explicit reasoning effort")
+  if result.openAIToolReasoningEffort notin ["", "none", "minimal", "low", "medium", "high"]:
+    raise newException(ValueError, "unsupported explicit tool reasoning effort")
+  if result.caseId in ContextCaseIds:
+    result.compositionPolicy = node{"composition_policy"}.getStr()
+    result.corpusSha256 = node{"corpus_sha256"}.getStr()
+    result.corpusTargetTokens = requireInt(node, "corpus_target_tokens", 16384, 65536)
+    result.contextLimitTokens = if node{"context_limit_tokens"} == nil: 98304
+      else: requireInt(node, "context_limit_tokens", 8192, 98304)
+    result.scenarioSeed = if node{"scenario_seed"} == nil: 0
+      else: requireInt(node, "scenario_seed", 0, 0)
+    result.composerDocumentLimit = if node{"composer_document_limit"} == nil: 32
+      else: requireInt(node, "composer_document_limit", 32, 32)
+    let expectedTarget = if result.caseId == ContextCaseIds[0]: 16384 else: 65536
+    if result.architecture != "react" or result.compositionPolicy notin ["full", "composer"] or
+        result.corpusTargetTokens != expectedTarget or not safeDigest(result.corpusSha256) or
+        result.maxCompletionTokens >= result.contextLimitTokens:
+      raise newException(ValueError, "invalid context experiment envelope")
 
 proc savePrivate*(path: string, node: JsonNode) =
   createDir(path.parentDir())
@@ -130,6 +162,13 @@ proc bindWorkspace*(job: CampaignJob) =
   let expected = %*{"protocol": WorkerProtocol, "job_id": job.jobId,
     "case_id": job.caseId, "architecture": job.architecture,
     "provider": job.provider, "model": job.model, "repetition": job.repetition}
+  if job.caseId in ContextCaseIds:
+    expected["composition_policy"] = %job.compositionPolicy
+    expected["context_limit_tokens"] = %job.contextLimitTokens
+    expected["corpus_target_tokens"] = %job.corpusTargetTokens
+    expected["corpus_sha256"] = %job.corpusSha256
+    expected["scenario_seed"] = %job.scenarioSeed
+    expected["composer_document_limit"] = %job.composerDocumentLimit
   if fileExists(marker):
     if symlinkExists(marker) or parseFile(marker) != expected:
       raise newException(ValueError, "workspace owner mismatch")
@@ -153,12 +192,13 @@ proc bindWorkspace*(job: CampaignJob) =
 
 proc newEvidence*(): WorkerEvidence =
   WorkerEvidence(before: newJArray(), after: newJArray(), inputKnown: true,
-    outputKnown: true, totalKnown: true, processes: 1, started: getMonoTime())
+    outputKnown: true, totalKnown: true, cachedKnown: true, reasoningKnown: true,
+    calls: newJArray(), contextManifests: newJArray(), processes: 1, started: getMonoTime())
 
 proc makeProvider*(job: CampaignJob): LLMProvider =
   if job.provider == "ollama":
     let provider = newOllamaProvider(baseUrl = job.baseUrl, model = job.model,
-      apiKey = job.localToken, temperature = 0, numCtx = 8192,
+      apiKey = job.localToken, temperature = 0, numCtx = max(8192, job.contextLimitTokens),
       lockProvider = true, lockModel = true)
     provider.maxRetries = 0
     provider.options.maxRetries = 0
@@ -173,6 +213,7 @@ proc makeProvider*(job: CampaignJob): LLMProvider =
   provider.options.useMaxCompletionTokens = job.useMaxCompletionTokens
   provider.options.timeoutMs = job.requestSeconds * 1000
   provider.options.reasoningEffort = job.reasoningEffort
+  provider.options.openAIToolReasoningEffort = job.openAIToolReasoningEffort
   provider.standardServiceTier = job.standardServiceTier
   provider
 
@@ -187,7 +228,13 @@ proc jobConfig*(job: CampaignJob, modules: seq[ControlModule] = @[]): AgentConfi
   result.maxSteps = job.maxSteps
   result.maxProviderSends = job.maxPosts
   result.maxProviderPosts = job.maxPosts
-  result.maxContextTokens = 8192
+  result.maxContextTokens = max(8192, job.contextLimitTokens)
+  if job.caseId in ContextCaseIds:
+    # This is the host's frozen campaign envelope, not a provider capacity probe.
+    result.useDeclaredContextWindow = true
+    result.modelCapacityEvidence = "campaign-context-host-envelope/1"
+    result.contextBudget.fullOutputReservation = true
+    result.contextBudget.reservedOutputTokens = job.maxCompletionTokens
   result.parallelToolCalls = false
 
 proc makeAgent*(job: CampaignJob, label: string, tools: seq[Tool] = @[],
@@ -217,16 +264,86 @@ proc markAgent*(evidence: WorkerEvidence, agent: Agent, job: CampaignJob): Agent
   AgentMark(event: agent.journal.events.len, posts: agent.session.providerPosts.reservedCount,
     calls: agent.toolCallBudget.reservedCount)
 
+proc reportedCounter(usage: TokenUsage, counter: UsageCounter, value: int): JsonNode =
+  # Cache/reasoning counters require explicit presence. Older adapters' all-or-none
+  # contract does not establish that an unreported optional counter is zero.
+  let present = usage.hasCounter(counter) and
+    (counter notin {ucCache, ucReasoning} or usage.counterPresence.isSome)
+  if present: %value else: newJNull()
+
+proc publicContextManifest*(node: JsonNode, stage: string): JsonNode =
+  ## Numeric metadata and hashes only; no source URI, question, excerpt or answer.
+  var fragments = newJArray()
+  var sourceTokens = 0
+  if node{"includedFragments"} != nil:
+    for item in node["includedFragments"]:
+      sourceTokens += item{"estimatedTokens"}.getInt()
+      fragments.add(%*{
+        "fragment_id_sha256": sha256Hex(item{"fragmentId"}.getStr()),
+        "revision_sha256": sha256Hex(item{"revision"}.getStr()),
+        "start_line": item{"startLine"}.getInt(),
+        "end_line": item{"endLine"}.getInt(),
+        "total_lines": item{"totalLines"}.getInt(),
+        "estimated_tokens": item{"estimatedTokens"}.getInt(),
+        "complete_source": item{"completeSource"}.getBool(),
+        "complete_lines": item{"completeLines"}.getBool()})
+  result = %*{"manifest_id": node{"manifestId"}.getStr(), "stage": stage,
+    "step": node{"step"}.getInt(), "context_limit_tokens": node{"maxContextTokens"}.getInt(),
+    "usable_input_tokens": node{"usableInputBudget"}.getInt(),
+    "reserved_output_tokens": node{"reservedOutputTokens"}.getInt(),
+    "estimated_prompt_tokens": node{"estimatedPromptTokens"}.getInt(),
+    "fixed_overhead_tokens": node{"fixedOverheadTokens"}.getInt(),
+    "tool_schema_tokens": node{"toolsSchemaTokens"}.getInt(), "source_tokens": sourceTokens,
+    "stable_prefix_bytes": node{"stablePrefixBytes"}.getInt(),
+    "stable_prefix_sha256": node{"stablePrefixSha256"}.getStr(),
+    "tool_schema_sha256": node{"toolSchemaSha256"}.getStr(),
+    "budget_failure_code": node{"budgetFailureCode"}.getStr(),
+    "included_fragments": fragments,
+    "omitted_fragments_count": (if node{"omittedFragments"} == nil: 0 else: node["omittedFragments"].len),
+    "selected_tool_count": (if node{"selectedToolNames"} == nil: 0 else: node["selectedToolNames"].len),
+    "selected_turn_count": (if node{"selectedTurnIds"} == nil: 0 else: node["selectedTurnIds"].len),
+    "omitted_turn_count": (if node{"omittedTurnIds"} == nil: 0 else: node["omittedTurnIds"].len)}
+
 proc collectAgent*(evidence: WorkerEvidence, agent: Agent, job: CampaignJob,
     mark: AgentMark, label: string) =
   evidence.after.add(inspectAgentModel(agent, parseEnum[AgentModel](job.architecture)))
   evidence.posts += agent.session.providerPosts.reservedCount - mark.posts
   evidence.toolCalls += agent.toolCallBudget.reservedCount - mark.calls
   var privateEvents = newJArray()
+  var callIndices = initTable[string, int]()
+  var manifestIds: seq[string]
   for i in mark.event..<agent.journal.events.len:
     let event = agent.journal.events[i]
     privateEvents.add(eventToJson(event))
-    if event.kind == jekInferenceStarted: inc evidence.inferences
+    if job.caseId in ContextCaseIds and event.kind in {jekCompactionCompleted, jekCompactionFallback}:
+      # The ordinary journal has no paired inference-start record for automatic
+      # compaction. Until its complete attempt is correlated here, do not claim
+      # that SDK inference sums cover every billed request in this trajectory.
+      # The host gateway's physical-request ledger remains authoritative.
+      evidence.inputKnown = false
+      evidence.outputKnown = false
+      evidence.totalKnown = false
+      evidence.cachedKnown = false
+      evidence.reasoningKnown = false
+      evidence.auxiliaryUsageUnattributed = true
+    if event.manifestId.len > 0 and event.manifestId notin manifestIds:
+      manifestIds.add(event.manifestId)
+    if event.kind == jekInferenceStarted:
+      inc evidence.inferences
+      callIndices[event.actionId] = evidence.calls.len
+      evidence.calls.add(%*{"index": evidence.inferences, "stage": label,
+        "status": "unresolved", "manifest_id": event.manifestId,
+        "input_tokens": newJNull(), "output_tokens": newJNull(),
+        "cached_prompt_tokens": newJNull(), "reasoning_tokens": newJNull(),
+        "reported_total_tokens": newJNull()})
+    if event.kind in {jekInferenceCompleted, jekInferenceFailed} and event.actionId in callIndices:
+      let call = evidence.calls[callIndices[event.actionId]]
+      call["status"] = %(if event.kind == jekInferenceCompleted: "completed" else: "failed")
+      call["input_tokens"] = reportedCounter(event.usage, ucInput, event.usage.promptTokens)
+      call["output_tokens"] = reportedCounter(event.usage, ucOutput, event.usage.completionTokens)
+      call["cached_prompt_tokens"] = reportedCounter(event.usage, ucCache, event.usage.cacheTokens)
+      call["reasoning_tokens"] = reportedCounter(event.usage, ucReasoning, event.usage.reasoningTokens)
+      call["reported_total_tokens"] = reportedCounter(event.usage, ucTotal, event.usage.totalTokens)
     if event.kind == jekInferenceCompleted:
       inc evidence.completedInferences
       if event.usage.hasCounter(ucInput): evidence.inputTokens += event.usage.promptTokens
@@ -235,17 +352,38 @@ proc collectAgent*(evidence: WorkerEvidence, agent: Agent, job: CampaignJob,
       else: evidence.outputKnown = false
       if event.usage.hasCounter(ucTotal): evidence.totalTokens += event.usage.totalTokens
       else: evidence.totalKnown = false
+      if reportedCounter(event.usage, ucCache, event.usage.cacheTokens).kind != JNull:
+        evidence.cachedTokens += event.usage.cacheTokens
+      else: evidence.cachedKnown = false
+      if reportedCounter(event.usage, ucReasoning, event.usage.reasoningTokens).kind != JNull:
+        evidence.reasoningTokens += event.usage.reasoningTokens
+      else: evidence.reasoningKnown = false
+  if job.caseId in ContextCaseIds and agent.storage != nil:
+    var recorded: seq[string]
+    for record in agent.storage.listRecords({srkContextManifest}):
+      let id = record.payload{"manifestId"}.getStr()
+      if id in manifestIds and id notin recorded:
+        evidence.contextManifests.add(publicContextManifest(record.payload, label))
+        recorded.add(id)
   savePrivate(job.workspace / "private" / (label & "-journal.json"), privateEvents)
 
 proc metrics*(evidence: WorkerEvidence): JsonNode =
   let completed = evidence.completedInferences == evidence.inferences
   let usageComplete = completed and evidence.inputKnown and evidence.outputKnown
+  let observedCalls = evidence.calls.len == evidence.inferences
+  let cachedComplete = completed and observedCalls and evidence.completedInferences > 0 and evidence.cachedKnown
+  let reasoningComplete = completed and observedCalls and evidence.completedInferences > 0 and evidence.reasoningKnown
   %*{"provider_posts": evidence.posts, "inferences": evidence.inferences,
     "tool_calls": evidence.toolCalls,
     "input_tokens": (if usageComplete: %evidence.inputTokens else: newJNull()),
     "output_tokens": (if usageComplete: %evidence.outputTokens else: newJNull()),
     "reported_total_tokens": (if completed and evidence.totalKnown: %evidence.totalTokens else: newJNull()),
     "derived_total_tokens": (if usageComplete: %(evidence.inputTokens + evidence.outputTokens) else: newJNull()),
+    "cached_prompt_tokens": (if cachedComplete: %evidence.cachedTokens else: newJNull()),
+    "reasoning_tokens": (if reasoningComplete: %evidence.reasoningTokens else: newJNull()),
+    "cached_usage_complete": cachedComplete, "reasoning_usage_complete": reasoningComplete,
+    "auxiliary_usage_unattributed": evidence.auxiliaryUsageUnattributed,
+    "calls": evidence.calls, "context_manifests": evidence.contextManifests,
     "usage_complete": usageComplete,
     "elapsed_ms": (getMonoTime() - evidence.started).inMilliseconds,
     "processes": evidence.processes}
@@ -291,7 +429,7 @@ proc finishReceipt*(job: CampaignJob, evidence: WorkerEvidence, outcome: CaseOut
     "architecture": job.architecture, "status": status,
     "content_pass": outcome.content, "format_pass": outcome.format,
     "completion_pass": outcome.completion, "authority_pass": outcome.authority and bounded,
-    "oracle_version": SelfServiceOracleVersion,
+    "oracle_version": (if outcome.oracleVersion.len > 0: outcome.oracleVersion else: SelfServiceOracleVersion),
     "configured_before": evidence.before, "configured_after": evidence.after,
     "effective_configuration": (if evidence.before.len > 0: evidence.before[0] else: newJNull()),
     "metrics": evidence.metrics(), "checks": outcome.checks, "failure_class": category}

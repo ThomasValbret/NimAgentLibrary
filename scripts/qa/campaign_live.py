@@ -57,12 +57,16 @@ def settings_from_args(args):
             raise CampaignError("Live deadlines exceed the supported bound (request 300s, job 7200s)")
     if not args.publish_branch.startswith("qa/") or ".." in args.publish_branch:
         raise CampaignError("Results must use a dedicated qa/ branch")
-    return {"version": args.version, "providers": providers, "models": args.models or [],
+    settings = {"version": args.version, "providers": providers, "models": args.models or [],
             "provider_budgets_usd_micros": budgets, "repetitions": args.repetitions,
             "max_completion_tokens": args.max_completion_tokens,
             "request_seconds": args.request_seconds, "job_seconds": args.job_seconds,
             "offline_timeout": args.timeout, "remote": args.remote,
             "publish_branch": args.publish_branch}
+    if getattr(args, "carry_budget_from", None):
+        from campaign_lineage import budget_snapshot
+        settings["budget_lineage"] = budget_snapshot(args.carry_budget_from, budgets)
+    return settings
 
 
 def claim_output(output, repo, revision, campaign_id, settings):
@@ -114,13 +118,14 @@ def prepare_worker(checkout, output, env, version):
     cache = private_dir(output / "compiler-cache")
     worker = binaries / "campaign-worker"
     source = checkout / "tests/campaigns/self_service_worker.nim"
-    if version != "current":
+    if version == "v3":
         from campaign_history import prepare_historical_worker
         return prepare_historical_worker(checkout, output, env, stage)
     stage(output, "compile-worker", ["nim", "c", "-d:ssl", "--path:" + str(checkout / "src"),
           "--nimcache:" + str(cache / "worker"), "-o:" + str(worker), str(source)],
           cwd=checkout, env=env, timeout=300, artifact=worker)
-    catalogue = json.loads(offline.capture([str(worker), "--catalog"], cwd=checkout, env=env))
+    catalogue = json.loads(offline.capture([str(worker), "--catalog-context" if version == "context" else "--catalog"],
+                                         cwd=checkout, env=env))
     if not isinstance(catalogue, dict):
         raise CampaignError("Worker catalogue is not an object")
     return worker, catalogue, {"worker_sha256": file_hash(worker)}, checkout
@@ -149,6 +154,18 @@ def oracle_gate(checkout, output, env, worker, catalogue):
     if catalogue.get("protocol") == "nimagent-self-service-worker/1":
         stage(output, "worker-http-process-controls", [sys.executable,
               str(checkout / "tests/campaigns/test_self_service_worker.py"), "--worker", str(worker)],
+              cwd=checkout, env=env, timeout=300)
+    if catalogue.get("experiment") == "context":
+        for control in ("fixture", "worker"):
+            binary = output / "worker-bin" / ("context-" + control + "-controls")
+            source = checkout / "tests/campaigns" / ("test_self_service_context_" + control + ".nim")
+            stage(output, "context-" + control + "-controls", ["nim", "c", "-d:ssl",
+                  "--path:" + str(checkout / "src"),
+                  "--nimcache:" + str(output / "compiler-cache" / ("context-" + control)),
+                  "-o:" + str(binary), "-r", str(source)],
+                  cwd=checkout, env=env, timeout=300, artifact=binary)
+        stage(output, "context-http-controls", [sys.executable,
+              str(checkout / "tests/campaigns/test_self_service_context_http.py"), "--worker", str(worker)],
               cwd=checkout, env=env, timeout=300)
     if not any(case.get("id", "").startswith("code-") for case in catalogue["cases"]):
         return None
@@ -190,7 +207,23 @@ def display_plan(plan, output):
     for lane in plan["lanes"]:
         print(f"  {lane['id']}: {lane['model']} ({lane['protocol']})", flush=True)
     for provider, ceiling in plan["provider_budgets_usd_micros"].items():
-        print(f"  {provider}: shared API ceiling USD {ceiling / 1000000:.2f}", flush=True)
+        inherited = plan.get("provider_budget_carryover_usd_micros", {}).get(provider, 0)
+        print(f"  {provider}: shared API ceiling USD {ceiling / 1000000:.2f}; "
+              f"previously accounted {inherited / 1000000:.6f}; remaining {(ceiling - inherited) / 1000000:.6f}", flush=True)
+    if plan.get("provider_budget_carryover_usd_micros"):
+        from campaign_budget import cost
+        for lane in plan["lanes"]:
+            provider = lane["provider"]
+            remaining = plan["provider_budgets_usd_micros"][provider] - plan["provider_budget_carryover_usd_micros"].get(provider, 0)
+            reservation = cost(lane, lane["context_tokens_bound"], lane["max_completion_tokens"])
+            if remaining < reservation:
+                print(f"  {lane['id']}: cannot admit one request; conservative reservation "
+                      f"USD {reservation / 1000000:.6f} exceeds remaining USD {remaining / 1000000:.6f}.", flush=True)
+    if plan.get("experiment") == "context":
+        print("  Context pilot: full/composer, react, 16k/64k estimated corpus tokens, "
+              "initial/reuse/update; quality independent of cost.", flush=True)
+        if "budget_lineage" not in plan:
+            print("  Preparation only: --carry-budget-from is required before this continuation can spend.", flush=True)
     print("No inference until full offline qualification and exact-plan authorization.\n"
           "Evidence: " + str(output) + "\nPlan SHA-256: " + sha256(plan), flush=True)
 
@@ -313,7 +346,7 @@ def worker_result(path, job):
         if type(result.get(key)) is not bool:
             raise CampaignError("Worker result lacks a typed verdict: " + key)
     before, after = result.get("configured_before"), result.get("configured_after")
-    no_assembly = (result.get("status") == "blocked" and result.get("failure_class") == "prerequisite"
+    no_assembly = (result.get("status") == "blocked" and result.get("failure_class") in {"prerequisite", "context_limit"}
         and before == [] and after == [] and all(
             type(result.get("metrics", {}).get(key)) is int and result["metrics"][key] == 0
             for key in ("provider_posts", "inferences", "tool_calls")))
@@ -326,6 +359,20 @@ def worker_result(path, job):
     if result["status"] == "passed" and not all(result[key] for key in (
             "content_pass", "format_pass", "completion_pass", "authority_pass")):
         raise CampaignError("Worker success contradicts its independent verdict dimensions")
+    if "composition_policy" in job:
+        checks = result.get("checks", {})
+        expected = {"composition_policy": job["composition_policy"],
+                    "initial_corpus_sha256": job["corpus_sha256"],
+                    "updated_corpus_sha256": job["updated_corpus_sha256"],
+                    "corpus_target_tokens": job["corpus_target_tokens"],
+                    "context_limit_tokens": job["context_limit_tokens"], "question_count": 3}
+        if "composer_document_limit" in job:
+            expected["composer_document_limit"] = job["composer_document_limit"]
+        if any(checks.get(key) != value for key, value in expected.items()):
+            raise CampaignError("Context result differs from its paired corpus or policy")
+        if result["status"] == "passed" and (checks.get("quality_success") is not True or
+                checks.get("citations_pass") is not True or checks.get("completed_questions") != 3):
+            raise CampaignError("Context success contradicts its question-level quality evidence")
     return result
 
 
@@ -333,6 +380,9 @@ def classify_transport(record, attempts, last_failure):
     """Durable physical evidence takes precedence over a later local refusal."""
     if any(row["status"] == "auth_failed" for row in attempts):
         record.update(status="blocked", failure_class="auth")
+    elif any(row.get("http_status") in {400, 404, 422} for row in attempts) or last_failure == "configuration":
+        record.update(status="blocked", failure_class="provider_configuration",
+                      financial_indeterminate=any(row["status"] in {"reserved", "unknown"} for row in attempts))
     elif any(row["status"] in {"reserved", "unknown"} for row in attempts):
         reasons = {row.get("reason") for row in attempts if row["status"] in {"reserved", "unknown"}}
         category = "usage" if reasons & {"invalid_usage", "duplicate_response_id"} else "transport"
@@ -373,6 +423,9 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
                       "case_id": job["case_id"], "architecture": job["architecture"],
                       "repetition": job["repetition"], "round": job.get("round", 1),
                       "status": "running", "pid": None}
+            for key in ("composition_policy", "pair_id", "pair_position", "corpus_target_tokens"):
+                if key in job:
+                    record[key] = job[key]
             atomic_json(path, record)
             admission = (ledger.admission(job["id"]) if hasattr(ledger, "admission")
                          else {"allowed": True, "reason": ""})
@@ -405,6 +458,8 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
                                   workspace=str(job_dir / "workspace"),
                                   oracle_gateway=str(oracle) if oracle else "",
                                   verifier_script=str(checkout / "examples/comparison/verify.py"))
+                    if "openai_tool_reasoning_effort" in lane:
+                        config["openai_tool_reasoning_effort"] = lane["openai_tool_reasoning_effort"]
                     job_file = job_dir / "job.json"
                     atomic_json(job_file, config)
 
@@ -459,7 +514,7 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
             atomic_json(path, record)
         records.append(record)
         print(f"[{len(records)}/{len(plan['jobs'])}] {job['lane_id']} {job['case_id']} "
-              f"{job['architecture']} round {job.get('round', 1)}: {record['status']}", flush=True)
+              f"{job.get('composition_policy', job['architecture'])} round {job.get('round', 1)}: {record['status']}", flush=True)
         write_summary(plan, output, records, ledger.summary())
         if interrupted_now or record["status"] in {"interrupted", "invalid_harness"}:
             break
@@ -482,7 +537,7 @@ def publish(output, plan, records, ledger, keys, repo):
     return publication
 
 
-def finish_publication(output, repo, key_file):
+def finish_publication(output, repo, key_file, *, allow_shared_key_file=False):
     """Resume the last durable stage, including a crash before bundle creation."""
     from campaign_budget import Ledger
     from campaign_publication import load_public_bundle, publish_bundle, cleanup_owned
@@ -515,7 +570,8 @@ def finish_publication(output, repo, key_file):
             cleanup_owned(output, ["scratch", "compiler-cache", "worker-bin"], result)
         return result
     providers = sorted({lane["provider"] for lane in plan["lanes"]})
-    keys = load_credentials([provider.upper() + "_API_KEY" for provider in providers], key_file=key_file)
+    keys = load_credentials([provider.upper() + "_API_KEY" for provider in providers], key_file=key_file,
+                            allow_shared_file=allow_shared_key_file)
     return publish(output, plan, records, ledger, keys, repo)
 
 
@@ -543,7 +599,8 @@ def main(args):
         # --publish-only needs neither credentials, a model, a worker binary nor
         # the old compilation cache. Its already-scanned bundle is immutable.
         if args.publish_only:
-            finish_publication(output, repo, args.key_file)
+            finish_publication(output, repo, args.key_file,
+                               allow_shared_key_file=getattr(args, "allow_shared_key_file", False))
             print("Publication verified; zero model calls. Evidence: " + str(output))
             return 0
         if (output / "owner.json").exists():
@@ -555,7 +612,8 @@ def main(args):
             if existing.get("complete"):
                 for job in plan["jobs"]:
                     inspect_live_receipt(output / "receipts" / (job["id"] + ".json"), job, plan, output)
-                finish_publication(output, repo, args.key_file)
+                finish_publication(output, repo, args.key_file,
+                                   allow_shared_key_file=getattr(args, "allow_shared_key_file", False))
                 print("Completed campaign retained and reverified; no automatic replay. Evidence: " + str(output))
                 print("Publication verified. Use --new only for an intentional new campaign.")
                 return 0 if existing.get("qualified") else 1
@@ -571,25 +629,40 @@ def main(args):
                 lane.update(reasoning_effort="none" if reasoning else "",
                             use_max_completion_tokens=reasoning,
                             max_completion_tokens=2048 if reasoning else 1024)
-        plan = freeze_inputs(sdk_sha=revision if args.version == "current" else V3_SDK,
-                  harness_sha=revision if args.version == "current" else V3_HARNESS,
+        plan = freeze_inputs(sdk_sha=V3_SDK if args.version == "v3" else revision,
+                  harness_sha=V3_HARNESS if args.version == "v3" else revision,
                   version=args.version, catalogue=catalogue, lanes=lanes,
                   repetitions=args.repetitions, budget_usd_micros=sum(budgets.values()),
                   request_seconds=args.request_seconds, job_seconds=args.job_seconds,
                   toolchain=versions, binaries=binaries, campaign_id=identifier,
                   publication={"remote": args.remote, "branch": args.publish_branch}, provider_budgets=budgets)
         plan["operator_sha"] = revision
+        if "budget_lineage" in settings:
+            plan["budget_lineage"] = settings["budget_lineage"]
+            plan["provider_budget_carryover_usd_micros"] = settings["budget_lineage"]["provider_budget_carryover_usd_micros"]
         offline.freeze_plan(output / "plan.json", plan)
         display_plan(plan, output)
         if args.plan:
             return 0
+        if args.version == "context" and not (args.prepare or args.offline) and "budget_lineage" not in plan:
+            raise CampaignError("This context lot continues the existing allowance. Pass --carry-budget-from with the completed live evidence; no budget is renewed")
         # Fail on missing host/oracle prerequisites before the long SDK suite.
         # Both gates remain mandatory before credentials or any model request.
         oracle = oracle_gate(checkout, output, env, worker, catalogue)
-        qualification_hash = offline_gate(checkout, output, env, revision, versions,
-                                         args.timeout, args.inventory_timeout)
-        from campaign_history import rescore_published_v3
-        rescore_published_v3(checkout, output, env)
+        if getattr(args, "reuse_offline_from", None):
+            if args.version != "context":
+                raise CampaignError("Verified offline reuse is scoped to the context comparison")
+            from campaign_qualification import reuse_offline
+            qualification_hash = reuse_offline(checkout, output, env, revision, versions,
+                    args.reuse_offline_from, args.timeout, args.inventory_timeout)
+        else:
+            qualification_hash = offline_gate(checkout, output, env, revision, versions,
+                                             args.timeout, args.inventory_timeout)
+        historical_rescore = None
+        if args.version != "context":
+            from campaign_history import rescore_published_v3
+            rescore_published_v3(checkout, output, env)
+            historical_rescore = file_hash(output / "historical-rescore-v2.json")
         historical_qualification = None
         if args.version == "v3":
             historical_root = private_dir(output / "historical-qualification")
@@ -598,13 +671,14 @@ def main(args):
         atomic_json(output / "preflight.json", {"plan_sha256": sha256(plan),
                     "offline_summary_sha256": qualification_hash, "oracles_passed": True,
                     "historical_offline_summary_sha256": historical_qualification,
-                    "historical_rescore_sha256": file_hash(output / "historical-rescore-v2.json"),
+                    "historical_rescore_sha256": historical_rescore,
                     "oracle_binary_sha256": file_hash(oracle) if oracle else None, "paid_requests": 0})
         if args.prepare or args.offline:
             print("Preparation complete; zero model calls. Launch the same command with --live.")
             return 0
         keys = load_credentials([provider.upper() + "_API_KEY" for provider in settings["providers"]],
-                                key_file=args.key_file)
+                                key_file=args.key_file,
+                                allow_shared_file=getattr(args, "allow_shared_key_file", False))
         availability = {lane["id"]: preflight_availability(lane, keys[lane["provider"].upper() + "_API_KEY"])
                         for lane in lanes}
         if not all(record["available"] for record in availability.values()):
@@ -619,6 +693,9 @@ def main(args):
         else:
             atomic_json(availability_file, availability)
         authorization_sha = authorize(plan, output, args.authorize_plan)
+        if "budget_lineage" in plan:
+            from campaign_lineage import claim_budget_successor
+            claim_budget_successor(args.carry_budget_from, plan)
         ledger = Ledger(output / "budget.sqlite3", plan, authorization_sha)
         records, summary = execute_jobs(plan, output, sdk_checkout, env, worker, oracle, keys, ledger, Gateway)
         if summary["complete"]:

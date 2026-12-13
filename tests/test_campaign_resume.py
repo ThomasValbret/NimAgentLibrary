@@ -166,10 +166,13 @@ class QualifiedResume(unittest.TestCase):
 
     @contextlib.contextmanager
     def adapter_fixture(self):
-        # This synthetic repository uses the current gateway; production only
-        # accepts the pinned legacy file. Exercise that pin independently below.
+        # Both sides of this synthetic fixture use current code. Production
+        # pins remain unchanged: the historical metadata-only adapter must NOT
+        # accept the new paid transport just because this test moved forward.
         value = hashlib.sha256((self.repo / "scripts/qa/campaign_gateway.py").read_bytes()).hexdigest()
-        with patch.object(resume, "LEGACY_GATEWAY_SHA256", value):
+        companion = hashlib.sha256((QA / "campaign_gateway.py").read_bytes()).hexdigest()
+        with patch.object(resume, "LEGACY_GATEWAY_SHA256", value), \
+             patch.object(resume, "CLOUD_GATEWAY_SHA256", companion):
             yield
 
     def test_existing_evidence_ledger_and_sources_are_byte_identical(self):
@@ -419,7 +422,8 @@ class QualifiedResume(unittest.TestCase):
         self.assertEqual(invocation.adapter["plan_sha256"], self.api.plans.sha256(self.plan))
         self.assertEqual(invocation.adapter["original_operator_sha"], self.revision)
         self.assertEqual(invocation.adapter["inference_transport"], "original")
-        self.assertEqual(invocation.adapter["adapter_gateway_sha256"], resume.CLOUD_GATEWAY_SHA256)
+        self.assertEqual(invocation.adapter["adapter_gateway_sha256"],
+                         hashlib.sha256((QA / "campaign_gateway.py").read_bytes()).hexdigest())
         self.assertNotIn("secret", json.dumps(invocation.adapter))
         self.assertFalse((self.output / resume.CLOUD_ADAPTER_RECEIPT).exists())
 
@@ -520,7 +524,8 @@ class QualifiedResume(unittest.TestCase):
         source = Path(resume.__file__).read_text()
         fixture_hash = hashlib.sha256((self.repo / "scripts/qa/campaign_gateway.py").read_bytes()).hexdigest()
         # Pin the synthetic repository's gateway in this isolated test bundle.
-        helper.write_text(source.replace(resume.LEGACY_GATEWAY_SHA256, fixture_hash))
+        helper.write_text(source.replace(resume.LEGACY_GATEWAY_SHA256, fixture_hash)
+                                .replace(resume.CLOUD_GATEWAY_SHA256, fixture_hash))
         shutil.copyfile(QA / "campaign_gateway.py", bundle / "campaign_gateway.py")
         spec = importlib.util.spec_from_file_location("fixture_cloud_resume", helper)
         module = importlib.util.module_from_spec(spec)

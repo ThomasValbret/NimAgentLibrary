@@ -143,6 +143,8 @@ class GatewayTests(unittest.TestCase):
         with self.gateway(lane=1, job="ol-one") as gateway:
             self.assertEqual(self.request(gateway, body)[0], 200)
         self.assertEqual(self.ledger.attempts()[0]["charged_usd_micros"], 17)
+        self.assertIsNone(self.ledger.attempts()[0]["cached_prompt_tokens"])
+        self.assertIsNone(self.ledger.attempts()[0]["reasoning_tokens"])
         self.assertEqual(self.upstream.calls[0][1], "/api/chat")
         self.assertEqual(json.loads(self.upstream.calls[0][3])["options"]["num_ctx"], 1000)
 
@@ -164,6 +166,68 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(forwarded["max_tokens"], 100)
         self.assertEqual(forwarded["reasoning_effort"], "low")
         self.assertNotIn("max_completion_tokens", forwarded)
+
+    def test_explicit_tool_reasoning_override_applies_only_with_nonempty_tools(self):
+        plan = copy.deepcopy(self.plan)
+        plan["lanes"][0].update(reasoning_effort="low", openai_tool_reasoning_effort="none")
+        tool = {"type": "function", "function": {"name": "fixture_tool", "parameters": {"type": "object"}}}
+        with tempfile.TemporaryDirectory() as root:
+            ledger = Ledger(Path(root)/"budget", plan, "c"*64)
+            with Gateway(ledger, plan["lanes"][0], "oa-one", FAKE_KEY, _transport=self.upstream.transport) as gateway:
+                request = dict(self.body(), reasoning_effort="low")
+                self.assertEqual(self.request(gateway, request)[0], 200)
+                request["tools"] = [tool]
+                self.assertEqual(self.request(gateway, request)[0], 400)
+                request["reasoning_effort"] = "none"
+                self.upstream.reply[1]["id"] = "fixture-response-2"
+                self.assertEqual(self.request(gateway, request)[0], 200)
+                request["tools"] = []
+                self.assertEqual(self.request(gateway, request)[0], 400)
+                request["reasoning_effort"] = "low"
+                self.upstream.reply[1]["id"] = "fixture-response-3"
+                self.assertEqual(self.request(gateway, request)[0], 200)
+        self.assertEqual([json.loads(call[3])["reasoning_effort"] for call in self.upstream.calls],
+                         ["low", "none", "low"])
+
+    def test_legacy_reasoning_profile_with_tools_does_not_change_implicitly(self):
+        plan = copy.deepcopy(self.plan)
+        plan["lanes"][0]["reasoning_effort"] = "low"
+        tool = {"type": "function", "function": {"name": "fixture_tool", "parameters": {"type": "object"}}}
+        with tempfile.TemporaryDirectory() as root:
+            ledger = Ledger(Path(root)/"budget", plan, "c"*64)
+            with Gateway(ledger, plan["lanes"][0], "oa-one", FAKE_KEY, _transport=self.upstream.transport) as gateway:
+                request = dict(self.body(), reasoning_effort="none", tools=[tool])
+                self.assertEqual(self.request(gateway, request)[0], 400)
+                request["reasoning_effort"] = "low"
+                self.assertEqual(self.request(gateway, request)[0], 200)
+        self.assertEqual(json.loads(self.upstream.calls[0][3])["reasoning_effort"], "low")
+
+    def test_provider_cache_and_reasoning_are_retained_without_a_budget_discount(self):
+        plan = copy.deepcopy(self.plan)
+        plan["lanes"][0]["cached_input_usd_micros_per_million"] = 250000
+        self.upstream.reply[1]["usage"].update(prompt_tokens_details={"cached_tokens": 8},
+                                             completion_tokens_details={"reasoning_tokens": 3})
+        with tempfile.TemporaryDirectory() as root:
+            ledger = Ledger(Path(root)/"budget", plan, "c"*64)
+            with Gateway(ledger, plan["lanes"][0], "oa-one", FAKE_KEY, _transport=self.upstream.transport) as gateway:
+                status, body = self.request(gateway, self.body())
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(body)["usage"]["prompt_tokens_details"]["cached_tokens"], 8)
+            row = ledger.attempts()[0]
+            self.assertEqual(row["cached_prompt_tokens"], 8)
+            self.assertEqual(row["reasoning_tokens"], 3)
+            self.assertEqual(row["estimated_usd_micros"], 12)
+            self.assertEqual(row["accounted_usd_micros"], 18)
+
+    def test_invalid_cached_tokens_are_not_published_or_refunded(self):
+        self.upstream.reply[1]["usage"]["prompt_tokens_details"] = {"cached_tokens": 11}
+        with self.gateway() as gateway:
+            self.assertEqual(self.request(gateway, self.body())[0], 502)
+            self.assertEqual(gateway.last_failure, "usage")
+        row = self.ledger.attempts()[0]
+        self.assertEqual(row["status"], "unknown")
+        self.assertIsNone(row["cached_prompt_tokens"])
+        self.assertEqual(row["accounted_usd_micros"], 1200)
 
     def test_ollama_thinking_profile_is_explicit(self):
         plan = copy.deepcopy(self.plan)
@@ -202,6 +266,68 @@ class GatewayTests(unittest.TestCase):
             self.assertEqual(gateway.last_failure, "auth")
         self.assertEqual(self.ledger.attempts()[0]["status"], "auth_failed")
         self.assertFalse(self.ledger.admission("oa-two")["allowed"])
+
+    def test_bad_provider_parameter_stops_lane_and_other_lanes_still_run(self):
+        plan = copy.deepcopy(self.plan)
+        plan["lanes"].append(dict(plan["lanes"][0], id="oa-other", model="fixture-other"))
+        plan["jobs"].append(dict(plan["jobs"][0], id="oa-other-job", lane_id="oa-other"))
+        self.upstream.reply = (400, {"error": {"type": "invalid_request_error", "code": "unsupported_parameter",
+                                               "param": "reasoning_effort", "message": "Never forward a private prompt"}})
+        with tempfile.TemporaryDirectory() as root:
+            ledger = Ledger(Path(root)/"budget", plan, "c"*64)
+            with Gateway(ledger, plan["lanes"][0], "oa-one", FAKE_KEY, _transport=self.upstream.transport) as gateway:
+                status, body = self.request(gateway, self.body())
+                self.assertEqual(status, 400)
+                self.assertEqual(gateway.last_failure, "configuration")
+                error = json.loads(body)["error"]
+                self.assertEqual(error["code"], "provider_configuration_rejected")
+                self.assertEqual(error["provider_http_status"], 400)
+                self.assertEqual(error["provider_error"], {"type": "invalid_request_error",
+                                                         "code": "unsupported_parameter", "param": "reasoning_effort"})
+                self.assertNotIn(b"private prompt", body)
+                self.assertEqual(self.request(gateway, self.body())[0], 409)
+            with Gateway(ledger, plan["lanes"][0], "oa-two", FAKE_KEY, _transport=self.upstream.transport) as gateway:
+                self.assertEqual(self.request(gateway, self.body())[0], 409)
+                self.assertEqual(gateway.last_failure, "configuration")
+            self.assertEqual(len(self.upstream.calls), 1)
+            self.upstream.reply = (200, {"model": "fixture-other", "id": "fixture-other-response", "service_tier": "default",
+                                        "choices": [{"message": {"role": "assistant", "content": "fixture answer"}}],
+                                        "usage": {"prompt_tokens": 10, "completion_tokens": 4, "total_tokens": 14}})
+            with Gateway(ledger, plan["lanes"][2], "oa-other-job", FAKE_KEY, _transport=self.upstream.transport) as gateway:
+                self.assertEqual(self.request(gateway, dict(self.body(), model="fixture-other"))[0], 200)
+            self.upstream.reply = (200, {"model": "fixture:latest", "done": True,
+                                        "message": {"role": "assistant", "content": "fixture"},
+                                        "prompt_eval_count": 11, "eval_count": 3})
+            with Gateway(ledger, plan["lanes"][1], "ol-one", FAKE_KEY, _transport=self.upstream.transport) as gateway:
+                request = {"model": "fixture:latest", "messages": [{"role": "user", "content": "fixture"}],
+                           "options": {"num_predict": 100}, "stream": False}
+                self.assertEqual(self.request(gateway, request)[0], 200)
+            self.assertEqual(len(self.upstream.calls), 3)
+            self.assertEqual(ledger.attempts()[0]["accounted_usd_micros"], 1200)
+            self.assertEqual(ledger.summary()["accounted_usd_micros"], 1200 + 18 + 17)
+            self.assertFalse(ledger.summary()["cleanup_allowed"])
+
+    def test_malformed_or_secret_provider_errors_keep_status_without_body(self):
+        cases = [(404, b"not JSON: private error"),
+                 (422, {"error": {"type": "invalid_request_error", "code": "unsupported_value",
+                                  "param": "reasoning_effort", "message": FAKE_KEY}}),
+                 (400, {"error": {"type": "private error", "code": "https://private.invalid/?key=secret",
+                                  "param": ["reasoning_effort"]}})]
+        for status, response in cases:
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as root:
+                self.upstream.reply = (status, response)
+                ledger = Ledger(Path(root)/"budget", self.plan, "c"*64)
+                with Gateway(ledger, self.plan["lanes"][0], "oa-one", FAKE_KEY, _transport=self.upstream.transport) as gateway:
+                    result_status, body = self.request(gateway, self.body())
+                    self.assertEqual(result_status, status)
+                    self.assertEqual(gateway.last_failure, "configuration")
+                    error = json.loads(body)["error"]
+                    self.assertEqual(error["provider_error"], {"type": None, "code": None, "param": None})
+                    self.assertNotIn(FAKE_KEY.encode(), body)
+                    self.assertNotIn(b"private", body)
+                self.assertEqual(ledger.attempts()[0]["http_status"], status)
+                self.assertEqual(ledger.attempts()[0]["accounted_usd_micros"], 1200)
+                self.assertIsNone(ledger.attempts()[0]["provider_error_code"])
 
     def test_missing_usage_and_secret_in_success_are_never_published_to_worker(self):
         for secret in (False, True):
