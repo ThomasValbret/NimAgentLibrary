@@ -1,0 +1,9 @@
+{
+  "historical_offline_summary_sha256": null,
+  "historical_rescore_sha256": "cfeab9b3d4866619ec0f19e731da342f4d117d966525897b67c1660209415c10",
+  "offline_summary_sha256": "cee6405e72f3d624508ccacba95aefbbbfec3044b3b2505545b6cb359083fd4a",
+  "oracle_binary_sha256": "63b69f0a6eb560654a39a138f743e8d1f281f55584777e87811e671038b91421",
+  "oracles_passed": true,
+  "paid_requests": 0,
+  "plan_sha256": "e8d3838b575b943452ea39066cf112637ad0ad2a02c68811b67b9fb2556f0daf"
+}
