@@ -1,10 +1,12 @@
 """Durable budget controls; fake plans only, no transport or credentials."""
 import copy
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -12,7 +14,7 @@ import unittest
 
 QA = Path(__file__).resolve().parents[1] / "scripts/qa"
 sys.path.insert(0, str(QA))
-from campaign_budget import BudgetError, Ledger, cost
+from campaign_budget import BudgetError, Ledger, canonical, cost
 
 
 def sample_plan():
@@ -96,6 +98,76 @@ class BudgetTests(unittest.TestCase):
                 self.assertEqual(result["accounted_usd_micros"], 1200)
                 self.assertFalse(result["usage_reported"])
 
+    def test_cache_estimate_is_separate_from_conservative_accounting(self):
+        self.plan["lanes"][0]["cached_input_usd_micros_per_million"] = 250000
+        ledger = self.ledger()
+        reservation = ledger.reserve("oa-one", 1, "d" * 64)
+        usage = {"prompt_tokens": 10, "completion_tokens": 4, "total_tokens": 14,
+                 "prompt_tokens_details": {"cached_tokens": 8},
+                 "completion_tokens_details": {"reasoning_tokens": 3}}
+        outcome = dict(http_status=200, usage=usage, response_id="cache-fixture")
+        row = ledger.finish(reservation["attempt_id"], **outcome)
+        self.assertEqual(row["cached_prompt_tokens"], 8)
+        self.assertEqual(row["reasoning_tokens"], 3)
+        self.assertEqual(row["estimated_usd_micros"], 12)
+        self.assertEqual(row["charged_usd_micros"], 18)
+        self.assertEqual(row["accounted_usd_micros"], 18)
+        self.assertEqual(ledger.summary()["remaining_usd_micros"], 100000 - 18)
+        self.assertEqual(ledger.finish(reservation["attempt_id"], **outcome), row)
+
+    def test_optional_usage_absence_null_zero_and_missing_price_are_distinct(self):
+        cases = [({}, None), ({"prompt_tokens_details": None, "completion_tokens_details": None}, None),
+                 ({"prompt_tokens_details": {"cached_tokens": None},
+                   "completion_tokens_details": {"reasoning_tokens": None}}, None),
+                 ({"prompt_tokens_details": {"cached_tokens": 0},
+                   "completion_tokens_details": {"reasoning_tokens": 0}}, 0)]
+        for details, count in cases:
+            for priced in (False, True):
+                with self.subTest(details=details, priced=priced), tempfile.TemporaryDirectory() as root:
+                    plan = sample_plan()
+                    if priced:
+                        plan["lanes"][0]["cached_input_usd_micros_per_million"] = 250000
+                    ledger = Ledger(Path(root)/"budget", plan, self.authorization)
+                    reserved = ledger.reserve("oa-one", 1, "d" * 64)
+                    usage = dict(prompt_tokens=10, completion_tokens=4, total_tokens=14, **details)
+                    row = ledger.finish(reserved["attempt_id"], http_status=200, usage=usage)
+                    self.assertEqual(row["status"], "settled")
+                    self.assertEqual(row["cached_prompt_tokens"], count)
+                    self.assertEqual(row["reasoning_tokens"], count)
+                    self.assertEqual(row["estimated_usd_micros"], 18 if priced and count == 0 else None)
+
+    def test_invalid_optional_token_counters_keep_the_original_hold(self):
+        invalid_details = [
+            {"prompt_tokens_details": {"cached_tokens": value}} for value in (True, -1, 11, 0.5, "8")]
+        invalid_details += [{"completion_tokens_details": {"reasoning_tokens": value}}
+                            for value in (True, -1, 5, 0.5, "3")]
+        invalid_details += [{"prompt_tokens_details": []}, {"completion_tokens_details": "private"}]
+        for details in invalid_details:
+            with self.subTest(details=details), tempfile.TemporaryDirectory() as root:
+                ledger = Ledger(Path(root)/"budget", self.plan, self.authorization)
+                reserved = ledger.reserve("oa-one", 1, "d" * 64)
+                usage = dict(prompt_tokens=10, completion_tokens=4, total_tokens=14, **details)
+                row = ledger.finish(reserved["attempt_id"], http_status=200, usage=usage)
+                self.assertEqual(row["status"], "unknown")
+                self.assertEqual(row["accounted_usd_micros"], 1200)
+                self.assertIsNone(row["cached_prompt_tokens"])
+                self.assertIsNone(row["reasoning_tokens"])
+                self.assertIsNone(row["estimated_usd_micros"])
+
+    def test_cache_price_and_tool_reasoning_are_explicit_validated_profiles(self):
+        changes = [lambda lane: lane.update(cached_input_usd_micros_per_million=True),
+                   lambda lane: lane.update(cached_input_usd_micros_per_million=-1),
+                   lambda lane: lane.update(cached_input_usd_micros_per_million=1000001),
+                   lambda lane: lane.update(openai_tool_reasoning_effort="unexpected")]
+        for change in changes:
+            plan = sample_plan()
+            change(plan["lanes"][0])
+            with self.subTest(plan=plan), self.assertRaises(BudgetError):
+                self.ledger(plan)
+        self.plan["lanes"][1]["openai_tool_reasoning_effort"] = "none"
+        with self.assertRaisesRegex(BudgetError, "invalid_tool_reasoning_profile"):
+            self.ledger()
+
     def test_global_lane_job_and_request_caps_refuse_before_reservation(self):
         changes = [lambda p: p.update(budget_usd_micros=1199), lambda p: p.update(max_posts=0),
                    lambda p: p["lanes"][0].update(budget_usd_micros=1199),
@@ -137,6 +209,117 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(ledger.admission("oa-two")["reason"], "provider_credentials_rejected")
         self.assertTrue(ledger.admission("ol-one")["allowed"])
         self.assertFalse(ledger.summary()["cleanup_allowed"])
+
+    def test_configuration_rejection_stops_only_its_lane_and_never_refunds(self):
+        self.plan["lanes"].append(dict(self.plan["lanes"][0], id="oa-other", model="fixture-other"))
+        self.plan["jobs"].append(dict(self.plan["jobs"][0], id="oa-other-job", lane_id="oa-other"))
+        for status in (400, 404, 422):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as root:
+                ledger = Ledger(Path(root)/"budget", self.plan, self.authorization)
+                first = ledger.reserve("oa-one", 1, "d"*64)
+                row = ledger.finish(first["attempt_id"], http_status=status, reason="http_error",
+                                    provider_error={"type": "invalid_request_error", "code": "unsupported_parameter",
+                                                    "param": "reasoning_effort", "message": "private message"})
+                self.assertEqual(row["status"], "unknown")
+                self.assertEqual(row["accounted_usd_micros"], 1200)
+                self.assertEqual(row["provider_error_code"], "unsupported_parameter")
+                self.assertNotIn("private message", json.dumps(row))
+                self.assertEqual(ledger.admission("oa-two")["reason"], "lane_configuration_rejected")
+                with self.assertRaisesRegex(BudgetError, "lane_configuration_rejected"):
+                    ledger.reserve("oa-two", 1, "e"*64)
+                self.assertTrue(ledger.admission("oa-other-job")["allowed"])
+                self.assertTrue(ledger.admission("ol-one")["allowed"])
+                reopened = Ledger(Path(root)/"budget", self.plan, self.authorization)
+                self.assertEqual(reopened.admission("oa-two")["reason"], "lane_configuration_rejected")
+                self.assertEqual(reopened.summary()["accounted_usd_micros"], 1200)
+                self.assertTrue(reopened.summary()["lanes"][0]["configuration_rejected"])
+
+    def test_provider_diagnostic_only_retains_known_vocabulary(self):
+        ledger = self.ledger()
+        first = ledger.reserve("oa-one", 1, "d"*64)
+        row = ledger.finish(first["attempt_id"], http_status=400, reason="http_error",
+                            provider_error={"type": "secret-type", "code": ["unsupported_parameter"],
+                                            "param": "https://private.invalid/?key=secret", "message": "secret"})
+        for field in ("provider_error_type", "provider_error_code", "provider_error_param"):
+            self.assertIsNone(row[field])
+        self.assertNotIn("secret", json.dumps(row))
+
+    def test_carryover_is_debited_without_fabricating_new_attempts(self):
+        self.plan["provider_budget_carryover_usd_micros"] = {"openai": 98800, "ollama": 0}
+        ledger = self.ledger()
+        before = ledger.summary()
+        self.assertEqual(before["reserved_posts"], 0)
+        self.assertEqual(before["carryover_usd_micros"], 98800)
+        self.assertEqual(before["current_campaign_usd_micros"], 0)
+        self.assertEqual(before["accounted_usd_micros"], 98800)
+        first = ledger.reserve("oa-one", 1, "d"*64)
+        ledger.finish(first["attempt_id"], reason="transport_unknown")
+        self.assertEqual(ledger.admission("oa-two")["reason"], "cost_limit_exhausted")
+        with self.assertRaisesRegex(BudgetError, "cost_limit_exhausted"):
+            ledger.reserve("oa-two", 1, "e"*64)
+        after = ledger.summary()
+        self.assertEqual(after["accounted_usd_micros"], 100000)
+        self.assertEqual(after["reserved_posts"], 1)
+        provider = next(row for row in after["providers"] if row["provider"] == "openai")
+        self.assertEqual(provider["carryover_usd_micros"], 98800)
+        self.assertEqual(provider["current_campaign_usd_micros"], 1200)
+        self.assertEqual(provider["remaining_usd_micros"], 0)
+        reopened = self.ledger()
+        self.assertEqual(reopened.summary(), after)
+        changed = copy.deepcopy(self.plan)
+        changed["provider_budget_carryover_usd_micros"]["openai"] = 0
+        with self.assertRaisesRegex(BudgetError, "plan_or_authorization_changed"):
+            self.ledger(changed)
+
+    def test_carryover_provider_limit_does_not_consume_the_other_provider(self):
+        self.plan["budget_usd_micros"] = 200000
+        self.plan["provider_budget_carryover_usd_micros"] = {"openai": 99000}
+        ledger = self.ledger()
+        self.assertEqual(ledger.admission("oa-one")["reason"], "cost_limit_exhausted")
+        self.assertTrue(ledger.admission("ol-one")["allowed"])
+        ledger.reserve("ol-one", 1, "d" * 64)
+        providers = {row["provider"]: row for row in ledger.summary()["providers"]}
+        self.assertEqual(providers["openai"]["accounted_usd_micros"], 99000)
+        self.assertEqual(providers["ollama"]["accounted_usd_micros"], 1200)
+        self.assertEqual(providers["ollama"]["carryover_usd_micros"], 0)
+
+    def test_invalid_carryover_is_refused(self):
+        for value in (None, [], {"other": 10}, {"openai": True}, {"openai": -1}, {"openai": 1.5}):
+            plan = sample_plan()
+            plan["provider_budget_carryover_usd_micros"] = value
+            with self.subTest(value=value), self.assertRaises(BudgetError):
+                self.ledger(plan)
+
+    def test_legacy_rows_are_preserved_by_additive_migration(self):
+        identity = canonical({"protocol": "nimagent-campaign-budget/1", "campaign_id": self.plan["campaign_id"],
+                              "plan_sha256": hashlib.sha256(canonical(self.plan).encode()).hexdigest(),
+                              "authorization_sha256": self.authorization})
+        with sqlite3.connect(self.path) as db:
+            db.execute("CREATE TABLE metadata (singleton INTEGER PRIMARY KEY, identity TEXT NOT NULL)")
+            db.execute("INSERT INTO metadata VALUES(1,?)", (identity,))
+            db.execute("""CREATE TABLE attempts (
+                attempt_id TEXT PRIMARY KEY, job_id TEXT NOT NULL, lane_id TEXT NOT NULL,
+                ordinal INTEGER NOT NULL, request_sha256 TEXT NOT NULL, status TEXT NOT NULL,
+                reserved_usd_micros INTEGER NOT NULL, charged_usd_micros INTEGER, http_status INTEGER,
+                response_id TEXT UNIQUE, prompt_tokens INTEGER, completion_tokens INTEGER,
+                total_tokens INTEGER, usage_reported INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL,
+                UNIQUE(job_id,ordinal))""")
+            original = ("a"*64, "oa-one", "oa", 1, "d"*64, "unknown", 1200, None, 400,
+                        None, None, None, None, 0, "http_error")
+            db.execute("INSERT INTO attempts VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", original)
+            old_columns = [row[1] for row in db.execute("PRAGMA table_info(attempts)")]
+        self.path.chmod(0o600)
+        ledger = self.ledger()
+        with sqlite3.connect(self.path) as db:
+            self.assertEqual(db.execute("SELECT " + ",".join(old_columns) + " FROM attempts").fetchone(), original)
+            self.assertEqual(db.execute("SELECT identity FROM metadata").fetchone()[0], identity)
+        row = ledger.attempts()[0]
+        for field in ("cached_prompt_tokens", "reasoning_tokens", "estimated_usd_micros",
+                      "provider_error_type", "provider_error_code", "provider_error_param"):
+            self.assertIsNone(row[field])
+        self.assertEqual(ledger.summary()["carryover_usd_micros"], 0)
+        self.assertEqual(ledger.summary()["accounted_usd_micros"], 1200)
+        self.assertEqual(ledger.admission("oa-two")["reason"], "lane_configuration_rejected")
 
     def test_concurrent_reservations_cannot_overspend(self):
         self.plan["budget_usd_micros"] = 1200

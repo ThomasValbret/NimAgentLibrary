@@ -19,6 +19,8 @@ The file is read only when a requested value is missing from scoped environment
 variables. On POSIX it must be a regular, non-symlink file owned by the current
 user with no group/other permission bits. This module never writes credentials,
 prompts, performs network requests, or loads credentials on import.
+An explicit allow_shared_file option waives only owner/mode checks, retaining
+regular-file, no-symlink, size and exact-project-section checks. It never chmods.
 """
 
 from collections.abc import Iterable, Mapping
@@ -162,7 +164,7 @@ def _parse_project(text: str) -> tuple[dict[str, str], str]:
     return values, selected
 
 
-def _read_private_file(path: Path) -> str:
+def _read_private_file(path: Path, *, allow_shared_file: bool = False) -> str:
     flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
@@ -179,7 +181,7 @@ def _read_private_file(path: Path) -> str:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
             raise CredentialError("Credential file must be a regular file")
-        if os.name == "posix":
+        if os.name == "posix" and not allow_shared_file:
             if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:
                 raise CredentialError("Credential file must be owner-only (0600 or 0400)")
         if info.st_size > MAX_KEY_FILE_BYTES:
@@ -199,7 +201,8 @@ def _read_private_file(path: Path) -> str:
 
 
 def load_credentials(required: Iterable[str], *, environ: Mapping[str, str] | None = None,
-                     key_file: Path | str = DEFAULT_KEY_FILE) -> ProjectCredentials:
+                     key_file: Path | str = DEFAULT_KEY_FILE,
+                     allow_shared_file: bool = False) -> ProjectCredentials:
     """Resolve only requested provider names from the explicit project scope.
 
     An empty request performs no credential-file I/O. Conflicting project alias
@@ -227,7 +230,7 @@ def load_credentials(required: Iterable[str], *, environ: Mapping[str, str] | No
             sources[name] = "environment:" + "+".join(alias for alias, _ in found)
     missing = tuple(name for name in names if name not in values)
     if missing:
-        from_file, section = _parse_project(_read_private_file(Path(key_file)))
+        from_file, section = _parse_project(_read_private_file(Path(key_file), allow_shared_file=allow_shared_file))
         for name in missing:
             if name not in from_file:
                 raise CredentialError(f"Missing {name} in NimAgent project section")

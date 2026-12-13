@@ -18,7 +18,8 @@ import ssl
 import threading
 from urllib.parse import quote, urlsplit
 
-from campaign_budget import BudgetError, canonical, validate_lane
+from campaign_budget import (BudgetError, CONFIGURATION_HTTP_STATUSES, canonical,
+                             sanitized_provider_error, validate_lane)
 
 MAX_BODY_BYTES = 16 * 1024 * 1024
 _OPENAI_FIELDS = {"model", "messages", "tools", "tool_choice", "parallel_tool_calls",
@@ -219,6 +220,9 @@ def _validate_request(lane, data):
         if type(cap) is not int or not 0 < cap <= lane["max_completion_tokens"]:
             raise GatewayError("completion_limit_missing_or_exceeded")
         effort = lane.get("reasoning_effort")
+        tool_effort = lane.get("openai_tool_reasoning_effort")
+        if data.get("tools") and tool_effort not in (None, ""):
+            effort = tool_effort
         if (effort in (None, "") and "reasoning_effort" in data) or (effort not in (None, "") and data.get("reasoning_effort") != effort):
             raise GatewayError("reasoning_profile_mismatch")
         if data.get("service_tier", "default") != "default" or data.get("n", 1) != 1 or type(data.get("n", 1)) is not int or data.get("store", False) is not False:
@@ -256,6 +260,17 @@ def _usage(lane, response):
     if type(p) is not int or type(c) is not int:
         return None, None
     return {"prompt_tokens": p, "completion_tokens": c, "total_tokens": p + c}, None
+
+
+def _provider_error(response_bytes, api_key):
+    """Keep a few fixed diagnostics; never forward a provider's error body."""
+    try:
+        response = _decode(response_bytes)
+        if _contains(response, api_key):
+            return sanitized_provider_error(None)
+        return sanitized_provider_error(response.get("error"))
+    except Exception:
+        return sanitized_provider_error(None)
 
 
 class Gateway:
@@ -305,8 +320,12 @@ class Gateway:
                 self.send_header("Connection", "close")
                 self.end_headers()
                 self.wfile.write(data)
-            def _error(self, status, code):
-                self._reply(status, json.dumps({"error": {"code": code, "message": "Campaign request refused"}}).encode())
+            def _error(self, status, code, *, provider_error=None, provider_http_status=None):
+                error = {"code": code, "message": "Campaign request refused"}
+                if provider_http_status is not None:
+                    error["provider_http_status"] = provider_http_status
+                    error["provider_error"] = sanitized_provider_error(provider_error)
+                self._reply(status, json.dumps({"error": error}).encode())
             def do_GET(self):
                 self._error(405, "post_only")
             def do_POST(self):
@@ -336,9 +355,16 @@ class Gateway:
                     next_ordinal = owner._ordinal + 1
                     reservation = owner.ledger.reserve(owner.job_id, next_ordinal, hashlib.sha256(body).hexdigest())
                     owner._ordinal = next_ordinal
-                except BudgetError:
-                    owner.last_failure = "budget"
-                    self._error(429, "campaign_budget_refused")
+                except BudgetError as refusal:
+                    if str(refusal) == "lane_configuration_rejected":
+                        owner.last_failure = "configuration"
+                        self._error(409, "lane_configuration_rejected")
+                    elif str(refusal) == "provider_credentials_rejected":
+                        owner.last_failure = "auth"
+                        self._error(401, "provider_credentials_rejected")
+                    else:
+                        owner.last_failure = "budget"
+                        self._error(429, "campaign_budget_refused")
                     return
                 attempt_id = reservation["attempt_id"]
                 status = None
@@ -348,9 +374,14 @@ class Gateway:
                     status, response_bytes = _request("POST", owner.lane["base_url"] + suffix, body,
                         owner._api_key, owner._timeout_seconds, owner._transport)
                     if not 200 <= status < 300:
-                        owner.last_failure = "auth" if status in (401, 403) else "transport"
-                        owner.ledger.finish(attempt_id, http_status=status, reason="http_error")
-                        self._error(401 if status in (401, 403) else 502, "provider_request_rejected")
+                        reason = "http_error"
+                        diagnostic = _provider_error(response_bytes, owner._api_key)
+                        configuration = status in CONFIGURATION_HTTP_STATUSES
+                        owner.last_failure = "auth" if status in (401, 403) else "configuration" if configuration else "transport"
+                        owner.ledger.finish(attempt_id, http_status=status, reason=reason, provider_error=diagnostic)
+                        self._error(status if configuration or status in (401, 403) else 502,
+                                    "provider_configuration_rejected" if configuration else "provider_request_rejected",
+                                    provider_error=diagnostic, provider_http_status=status)
                         return
                     reason = "invalid_response"
                     response = _decode(response_bytes)

@@ -23,6 +23,9 @@ before it can make a real model request.
   a preapproved explicit ceiling policy before any paid request.
 - A single interactive confirmation of the frozen plan is permitted; a saved,
   explicit matching authorization permits noninteractive use. No coding agent.
+- `--campaign-version context` selects the opt-in [context comparison](context_comparison.md):
+  two substantial corpora, full/composer admission, fixed react, three successive
+  questions and two matched rounds. Quality verdicts are independent of cost.
 
 ## Credentials
 Read only OPENAI_API_KEY and OLLAMA_API_KEY, scoped to this project. Quentin's
@@ -43,6 +46,8 @@ checkout. Preflight checks availability without paid inference; actual credentia
 rejection halts the affected provider explicitly. Only the host gateway holds
 required real keys; SDK workers receive a synthetic loopback token. Offline and
 Git processes receive no model credentials.
+`--allow-shared-key-file` explicitly waives owner/mode checks without chmod or
+copying; regular-file selection, OS readability and exact project scoping remain.
 
 Ollama Cloud availability uses an exact, unique name match in its direct API
 catalogue. Preserve the reported 12-hex catalogue identifier as a short marker,
@@ -59,6 +64,11 @@ offline SDK test with per-process deadline and complete aggregate reporting,
 freeze the source/catalogue/model/budget plan, then test oracles with positive
 and negative controls and validate the effective SDK policy. No paid calls if
 any required gate fails.
+For the context comparison only, `--reuse-offline-from` may verify an unchanged
+SDK qualification instead of repeating its 147 native commands. All historical
+receipts, hashes, source identity and allowed changes are checked; current
+campaign Python and context worker controls still execute. Derived reuse evidence
+is separate from old execution receipts and does not qualify the code oracle.
 Run in fresh isolated workspaces, checkpoint atomically after each attempt,
 reserve durable request and cost ceilings before every provider POST, including
 retry. Preserve in-flight unknown reservations after crash; do not silently replay
@@ -68,6 +78,10 @@ effects remain explicit and require reconciliation or a recorded terminal
 indeterminate verdict. Validate receipt identities and all expected traces.
 Separate business correctness, format, completion, security, budget, transport
 and invalid-harness outcomes. No post-hoc changes to historical scores.
+Context live execution continues a completed predecessor using
+`--carry-budget-from`, including unresolved reservations. Only one successor may
+claim a predecessor's remainder. Invalid provider configurations stop their lane
+after one rejected physical POST; they are not model quality failures.
 
 ## Publication and cleanup
 Export allowlisted, sanitized receipts, aggregate report and provenance to a

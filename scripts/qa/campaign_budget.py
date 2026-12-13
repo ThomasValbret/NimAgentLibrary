@@ -13,6 +13,30 @@ import stat
 PROTOCOL = "nimagent-campaign-budget/1"
 MAX_INTEGER = (1 << 63) - 1
 UNRESOLVED = {"reserved", "unknown", "auth_failed"}
+CONFIGURATION_HTTP_STATUSES = frozenset({400, 404, 422})
+# Provider text is untrusted and may contain a prompt, credential, or URL. Only
+# known vocabulary is retained; in particular, an error message is never stored.
+PROVIDER_ERROR_VALUES = {
+    "type": frozenset({"invalid_request_error", "invalid_request", "validation_error",
+                       "not_found_error", "authentication_error", "permission_error",
+                       "rate_limit_error", "insufficient_quota", "server_error", "api_error"}),
+    "code": frozenset({"unsupported_parameter", "unsupported_value", "invalid_value",
+                       "invalid_type", "invalid_request", "invalid_request_error",
+                       "missing_required_parameter", "unknown_parameter", "model_not_found",
+                       "model_not_available", "invalid_api_key", "account_deactivated",
+                       "insufficient_quota", "rate_limit_exceeded", "context_length_exceeded",
+                       "invalid_model", "unauthorized", "forbidden"}),
+    "param": frozenset({"model", "messages", "tools", "tool_choice", "parallel_tool_calls",
+                        "reasoning_effort", "max_tokens", "max_completion_tokens",
+                        "temperature", "top_p", "presence_penalty", "frequency_penalty",
+                        "stop", "seed", "stream", "response_format", "service_tier",
+                        "verbosity", "n", "store", "options", "num_predict", "num_ctx", "think"}),
+}
+_DETAIL_COLUMNS = {
+    "cached_prompt_tokens": "INTEGER", "reasoning_tokens": "INTEGER",
+    "estimated_usd_micros": "INTEGER", "provider_error_type": "TEXT",
+    "provider_error_code": "TEXT", "provider_error_param": "TEXT",
+}
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}\Z")
 _HASH = re.compile(r"[0-9a-f]{64}\Z")
 _ENDPOINTS = {("openai", "openai_chat"): "https://api.openai.com/v1",
@@ -49,6 +73,42 @@ def cost(lane, prompt, completion):
     return _integer(value)
 
 
+def sanitized_provider_error(value):
+    """Fixed vocabulary only, including when called without the HTTP gateway."""
+    if not isinstance(value, dict):
+        value = {}
+    return {name: item if isinstance(item := value.get(name), str) and item in allowed else None
+            for name, allowed in PROVIDER_ERROR_VALUES.items()}
+
+
+def _detail_tokens(usage, group, name, maximum):
+    details = usage.get(group)
+    if details is None:
+        return None
+    if not isinstance(details, dict):
+        raise BudgetError("invalid_usage_details")
+    value = details.get(name)
+    if value is None:
+        return None
+    if type(value) is not int or not 0 <= value <= maximum:
+        raise BudgetError("invalid_usage_details")
+    return value
+
+
+def estimated_cost(lane, prompt, completion, cached):
+    """Usage/rate estimate, never an invoice or an admission-budget refund.
+
+    A cache-aware amount needs both a reported cache count and a price frozen in
+    the lane. An absent count or absent price must not silently mean zero.
+    """
+    cache_rate = lane.get("cached_input_usd_micros_per_million")
+    if cached is None or cache_rate is None:
+        return None
+    value = ((prompt - cached) * lane["input_usd_micros_per_million"] +
+             cached * cache_rate + completion * lane["output_usd_micros_per_million"] + 999999) // 1000000
+    return _integer(value)
+
+
 def validate_lane(lane):
     if not isinstance(lane, dict):
         raise BudgetError("invalid_lane")
@@ -61,13 +121,21 @@ def validate_lane(lane):
             raise BudgetError("missing_effective_provider_profile")
         if lane.get("reasoning_effort") not in (None, "", "none", "minimal", "low", "medium", "high", "xhigh"):
             raise BudgetError("invalid_reasoning_profile")
+        if lane.get("openai_tool_reasoning_effort") not in (None, "", "none", "minimal", "low", "medium", "high"):
+            raise BudgetError("invalid_tool_reasoning_profile")
     elif lane.get("reasoning_effort") not in (None, "", "none"):
         raise BudgetError("invalid_reasoning_profile")
+    elif lane.get("openai_tool_reasoning_effort") not in (None, ""):
+        raise BudgetError("invalid_tool_reasoning_profile")
     for key in ("context_tokens_bound", "max_completion_tokens",
                 "input_usd_micros_per_million", "output_usd_micros_per_million"):
         _integer(lane.get(key), positive=True)
     for key in ("max_posts", "budget_usd_micros"):
         _integer(lane.get(key))
+    if lane.get("cached_input_usd_micros_per_million") is not None:
+        cache_rate = _integer(lane["cached_input_usd_micros_per_million"])
+        if cache_rate > lane["input_usd_micros_per_million"]:
+            raise BudgetError("invalid_cached_input_rate")
     if lane["max_completion_tokens"] > lane["context_tokens_bound"]:
         raise BudgetError("inconsistent_token_bounds")
     cost(lane, lane["context_tokens_bound"], lane["max_completion_tokens"])
@@ -100,6 +168,12 @@ def validate_plan(plan):
         raise BudgetError("missing_provider_budget")
     for cap in provider_caps.values():
         _integer(cap)
+    carryover = frozen.get("provider_budget_carryover_usd_micros", {})
+    if not isinstance(carryover, dict) or set(carryover) - set(provider_caps):
+        raise BudgetError("invalid_provider_budget_carryover")
+    for debit in carryover.values():
+        _integer(debit)
+    _integer(sum(carryover.values()))
     if not isinstance(frozen.get("jobs"), list) or not frozen["jobs"]:
         raise BudgetError("missing_jobs")
     jobs = set()
@@ -132,6 +206,9 @@ class Ledger:
         self.authorization_sha256 = authorization_sha256
         self.lanes = {row["id"]: row for row in self.plan["lanes"]}
         self.jobs = {row["id"]: row for row in self.plan["jobs"]}
+        self._provider_carryover = {provider: self.plan.get("provider_budget_carryover_usd_micros", {}).get(provider, 0)
+                                   for provider in self.plan["provider_budgets_usd_micros"]}
+        self._carryover = sum(self._provider_carryover.values())
         self.path = Path(path)
         if self.path.parent.is_symlink():
             raise BudgetError("unsafe_ledger_directory")
@@ -170,6 +247,12 @@ class Ledger:
                 prompt_tokens INTEGER, completion_tokens INTEGER, total_tokens INTEGER,
                 usage_reported INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL,
                 UNIQUE(job_id,ordinal))""")
+            # Old plans keep their identity and all original row values. New
+            # nullable columns add evidence only for subsequently finished POSTs.
+            columns = {row[1] for row in db.execute("PRAGMA table_info(attempts)")}
+            for name, sql_type in _DETAIL_COLUMNS.items():
+                if name not in columns:
+                    db.execute(f"ALTER TABLE attempts ADD COLUMN {name} {sql_type}")
         directory = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:
             os.fsync(directory)
@@ -226,6 +309,8 @@ class Ledger:
                 raise BudgetError("attempt_already_reserved")
             if any(r["status"] == "auth_failed" for r in provider_rows):
                 raise BudgetError("provider_credentials_rejected")
+            if any(r["http_status"] in CONFIGURATION_HTTP_STATUSES for r in lane_rows):
+                raise BudgetError("lane_configuration_rejected")
             if any(r["status"] in UNRESOLVED for r in job_rows):
                 raise BudgetError("job_has_unknown_attempt")
             if ordinal != len(job_rows) + 1:
@@ -234,9 +319,9 @@ class Ledger:
                     or len(job_rows) >= job["max_posts"]):
                 raise BudgetError("post_limit_exhausted")
             spent = lambda rs: sum(r["charged_usd_micros"] if r["charged_usd_micros"] is not None else r["reserved_usd_micros"] for r in rs)
-            if (spent(rows) + hold > self.plan["budget_usd_micros"]
+            if (self._carryover + spent(rows) + hold > self.plan["budget_usd_micros"]
                     or spent(lane_rows) + hold > lane["budget_usd_micros"]
-                    or spent(provider_rows) + hold > self.plan["provider_budgets_usd_micros"][lane["provider"]]):
+                    or self._provider_carryover[lane["provider"]] + spent(provider_rows) + hold > self.plan["provider_budgets_usd_micros"][lane["provider"]]):
                 raise BudgetError("cost_limit_exhausted")
             db.execute("""INSERT INTO attempts
                 (attempt_id,job_id,lane_id,ordinal,request_sha256,status,reserved_usd_micros,reason)
@@ -257,13 +342,15 @@ class Ledger:
             provider_rows = [r for r in rows if self.lanes[r["lane_id"]]["provider"] == lane["provider"]]
             if any(row["status"] == "auth_failed" for row in provider_rows):
                 return {"allowed": False, "reason": "provider_credentials_rejected"}
+            if any(row["http_status"] in CONFIGURATION_HTTP_STATUSES for row in lane_rows):
+                return {"allowed": False, "reason": "lane_configuration_rejected"}
             if len(rows) >= self.plan["max_posts"] or len(lane_rows) >= lane["max_posts"] or job["max_posts"] == 0:
                 return {"allowed": False, "reason": "post_limit_exhausted"}
             hold = cost(lane, lane["context_tokens_bound"], lane["max_completion_tokens"])
             spent = lambda rs: sum(r["accounted_usd_micros"] for r in rs)
-            if (spent(rows) + hold > self.plan["budget_usd_micros"]
+            if (self._carryover + spent(rows) + hold > self.plan["budget_usd_micros"]
                     or spent(lane_rows) + hold > lane["budget_usd_micros"]
-                    or spent(provider_rows) + hold > self.plan["provider_budgets_usd_micros"][lane["provider"]]):
+                    or self._provider_carryover[lane["provider"]] + spent(provider_rows) + hold > self.plan["provider_budgets_usd_micros"][lane["provider"]]):
                 return {"allowed": False, "reason": "cost_limit_exhausted"}
             return {"allowed": True, "reason": "within_frozen_limits"}
         except BudgetError:
@@ -276,21 +363,29 @@ class Ledger:
             db.execute("UPDATE attempts SET status='unknown',reason='job_closed_without_outcome' WHERE job_id=? AND status='reserved'", (job_id,))
         return [row for row in self.attempts() if row["job_id"] == job_id]
 
-    def finish(self, attempt_id, *, http_status=None, usage=None, response_id=None, reason="response"):
+    def finish(self, attempt_id, *, http_status=None, usage=None, response_id=None, reason="response", provider_error=None):
         if http_status is not None and (type(http_status) is not int or not 100 <= http_status <= 599):
             raise BudgetError("invalid_http_status")
         if reason not in {"response", "transport_unknown", "http_error", "invalid_usage", "invalid_response", "secret_in_response"}:
             raise BudgetError("invalid_outcome_reason")
+        diagnostic = sanitized_provider_error(provider_error if http_status is not None and not 200 <= http_status < 300 else None)
         with self._transaction() as db:
             row = db.execute("SELECT * FROM attempts WHERE attempt_id=?", (attempt_id,)).fetchone()
             if row is None:
                 raise BudgetError("unknown_attempt")
             lane = self.lanes[row["lane_id"]]
             status, charged, p, c, total, reported = "unknown", None, None, None, None, 0
+            cached = reasoning = estimated = None
             valid_usage = isinstance(usage, dict) and all(type(usage.get(k)) is int for k in ("prompt_tokens", "completion_tokens", "total_tokens"))
             if valid_usage:
                 p, c, total = (usage[k] for k in ("prompt_tokens", "completion_tokens", "total_tokens"))
                 valid_usage = 0 <= p <= lane["context_tokens_bound"] and 0 <= c <= lane["max_completion_tokens"] and total == p + c
+                if valid_usage:
+                    try:
+                        cached = _detail_tokens(usage, "prompt_tokens_details", "cached_tokens", p)
+                        reasoning = _detail_tokens(usage, "completion_tokens_details", "reasoning_tokens", c)
+                    except BudgetError:
+                        valid_usage = False
             if response_id is not None and (not isinstance(response_id, str) or not _ID.fullmatch(response_id)):
                 response_id, valid_usage, reason = None, False, "invalid_response"
             if http_status in (401, 403):
@@ -299,23 +394,29 @@ class Ledger:
                 charged = cost(lane, p, c)
                 if charged > row["reserved_usd_micros"]:
                     raise BudgetError("usage_exceeds_reservation")
+                estimated = estimated_cost(lane, p, c, cached)
                 status, reported, reason = "settled", 1, "usage_reported"
             elif reason == "response":
                 reason = "invalid_usage"
             if not reported:
-                p = c = total = None
+                p = c = total = cached = reasoning = estimated = None
             if response_id is not None:
                 duplicate = db.execute("SELECT attempt_id FROM attempts WHERE response_id=?", (response_id,)).fetchone()
                 if duplicate is not None and duplicate[0] != attempt_id:
                     status, charged, p, c, total, reported, response_id, reason = "unknown", None, None, None, None, 0, None, "duplicate_response_id"
-            values = (status, charged, http_status, response_id, p, c, total, reported, reason)
-            columns = ("status", "charged_usd_micros", "http_status", "response_id", "prompt_tokens", "completion_tokens", "total_tokens", "usage_reported", "reason")
+                    cached = reasoning = estimated = None
+            values = (status, charged, http_status, response_id, p, c, total, reported, reason,
+                      cached, reasoning, estimated, diagnostic["type"], diagnostic["code"], diagnostic["param"])
+            columns = ("status", "charged_usd_micros", "http_status", "response_id", "prompt_tokens", "completion_tokens", "total_tokens", "usage_reported", "reason",
+                       "cached_prompt_tokens", "reasoning_tokens", "estimated_usd_micros", "provider_error_type", "provider_error_code", "provider_error_param")
             if row["status"] != "reserved":
                 if tuple(row[k] for k in columns) != values:
                     raise BudgetError("conflicting_attempt_outcome")
             else:
                 db.execute("""UPDATE attempts SET status=?,charged_usd_micros=?,http_status=?,response_id=?,
-                    prompt_tokens=?,completion_tokens=?,total_tokens=?,usage_reported=?,reason=? WHERE attempt_id=?""", (*values, attempt_id))
+                    prompt_tokens=?,completion_tokens=?,total_tokens=?,usage_reported=?,reason=?,
+                    cached_prompt_tokens=?,reasoning_tokens=?,estimated_usd_micros=?,
+                    provider_error_type=?,provider_error_code=?,provider_error_param=? WHERE attempt_id=?""", (*values, attempt_id))
         return next(r for r in self.attempts() if r["attempt_id"] == attempt_id)
 
     @staticmethod
@@ -332,14 +433,18 @@ class Ledger:
     def summary(self):
         rows = self.attempts()
         counts = {name: sum(row["status"] == name for row in rows) for name in ("reserved", "settled", "unknown", "auth_failed")}
-        accounted = sum(row["accounted_usd_micros"] for row in rows)
+        current_accounted = sum(row["accounted_usd_micros"] for row in rows)
+        accounted = self._carryover + current_accounted
         unresolved = [row["attempt_id"] for row in rows if row["status"] in UNRESOLVED]
         providers = []
         for provider, cap in self.plan["provider_budgets_usd_micros"].items():
             current = [row for row in rows if self.lanes[row["lane_id"]]["provider"] == provider]
-            spent = sum(row["accounted_usd_micros"] for row in current)
+            current_spent = sum(row["accounted_usd_micros"] for row in current)
+            carryover = self._provider_carryover[provider]
+            spent = carryover + current_spent
             providers.append({"provider": provider, "budget_usd_micros": cap,
                               "reserved_posts": len(current), "accounted_usd_micros": spent,
+                              "carryover_usd_micros": carryover, "current_campaign_usd_micros": current_spent,
                               "remaining_usd_micros": cap - spent,
                               "auth_failed": any(row["status"] == "auth_failed" for row in current)})
         lanes = []
@@ -349,11 +454,13 @@ class Ledger:
             lanes.append({"lane_id": lane["id"], "budget_usd_micros": lane["budget_usd_micros"],
                           "max_posts": lane["max_posts"], "reserved_posts": len(current),
                           "accounted_usd_micros": spent, "remaining_usd_micros": lane["budget_usd_micros"] - spent,
+                          "configuration_rejected": any(row["http_status"] in CONFIGURATION_HTTP_STATUSES for row in current),
                           "auth_failed": next(row["auth_failed"] for row in providers if row["provider"] == lane["provider"])})
         return {"protocol": PROTOCOL, "campaign_id": self.plan["campaign_id"],
                 "plan_sha256": self.plan_sha256, "authorization_sha256": self.authorization_sha256,
                 "budget_usd_micros": self.plan["budget_usd_micros"], "max_posts": self.plan["max_posts"],
                 "reserved_posts": len(rows), "accounted_usd_micros": accounted,
+                "carryover_usd_micros": self._carryover, "current_campaign_usd_micros": current_accounted,
                 "remaining_usd_micros": self.plan["budget_usd_micros"] - accounted,
                 "counts": counts, "unresolved_attempt_ids": unresolved,
                 "cleanup_allowed": not unresolved, "lanes": lanes, "providers": providers}
