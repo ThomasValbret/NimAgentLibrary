@@ -72,6 +72,32 @@ Do not duplicate these descriptions in the global system prompt.
 For research, OCR or coding, import and configure the required module/tool
 and assemble the same agent.
 
+### Optional budget-aware ReAct effort
+
+Set `cfg.budgetAwareEffort = true` on the ordinary configuration to use the
+effort controller without installing a cognition module. Its default is false.
+
+```nim
+var cfg = defaultConfig()
+cfg.maxSteps = 8
+cfg.maxProviderSends = 12
+cfg.maxProviderPosts = 12
+cfg.budgetAwareEffort = true
+let worker = newAgent(newOpenAIProvider(), config = cfg)
+```
+
+The existing session and provider registries remain authoritative. The
+controller uses their remaining counts and the step limit to reserve an
+answer-only report, limits optional compaction/embedding and retries near a
+finite ceiling, and refuses an oversized direct tool batch before dispatch.
+It detects repeated exact read-only observations, including alternating
+results, and offers a bounded change-of-strategy hint before reporting.
+Reports remain suspended unless the existing trusted readiness policy
+authorizes an answer. Ordinary completion before the limit is unchanged.
+There is no new LLM call just to decide the strategy. See the
+[runtime contract](../contracts/runtime.md#optional-budget-aware-react-effort)
+for bounds, precedence and shared-budget limitations.
+
 ### Optional cognition at construction
 
 ```nim
