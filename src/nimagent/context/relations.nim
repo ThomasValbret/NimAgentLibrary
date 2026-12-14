@@ -11,7 +11,7 @@
 ## discovered targets into ordinary candidate items, so budgets, permissions and revision rules
 ## are identical to variant B.
 
-import std/[json, sets, strutils, tables]
+import std/[algorithm, json, sets, strutils, tables]
 import ../storage/backend
 import ./evidence
 
@@ -89,22 +89,43 @@ proc deriveDependencyLinks*(reg: LinkRegistry, ledger: EvidenceLedger): int =
         )):
           inc result
 
+proc containsWholeReference(text, reference: string): bool =
+  if reference.len == 0: return false
+  let identifierChars = {'a'..'z', 'A'..'Z', '0'..'9', '_', '-'}
+  var start = 0
+  while start < text.len:
+    let pos = text.find(reference, start)
+    if pos < 0: return false
+    let finish = pos + reference.len
+    if (pos == 0 or text[pos - 1] notin identifierChars) and
+        (finish == text.len or text[finish] notin identifierChars):
+      return true
+    start = pos + 1
+
 proc extractReferenceLinks*(
   reg: LinkRegistry,
   fromFragmentId, fromRevision, text: string,
-  knownSources: Table[string, string]   # sourceUri -> fragmentId
+  knownSources: Table[string, string],  # sourceUri -> fragmentId
+  includeFragmentIds = false
 ): int =
   ## Records `cites_reference` links for every explicit mention of a known source URI in `text`
   ## (the mentioning line is kept as anchor). Pure text scan: no model, no guess.
   if reg == nil:
     return 0
+  var uris: seq[string]
+  for uri in knownSources.keys: uris.add(uri)
+  uris.sort()
   var lineNo = 0
   for ln in text.splitLines():
     inc lineNo
-    for uri, fragId in knownSources.pairs:
+    for uri in uris:
+      let fragId = knownSources[uri]
       if fragId == fromFragmentId:
         continue
-      if ln.contains(uri):
+      if (if includeFragmentIds: containsWholeReference(ln, uri) else: ln.contains(uri)) or
+          (includeFragmentIds and fragId.len >= 8 and
+           ('-' in fragId or ':' in fragId or '_' in fragId) and
+           containsWholeReference(ln, fragId)):
         if reg.addLink(ContextLink(
           fromFragmentId: fromFragmentId, fromRevision: fromRevision,
           toFragmentId: fragId, toSourceUri: uri, toRevision: "",

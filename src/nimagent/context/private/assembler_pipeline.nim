@@ -263,6 +263,8 @@ proc assembleDecisionContext*(
       var queries: seq[ContextSearchQuery]
       for facet in facets:
         queries.add(ContextSearchQuery(lexicalTerms:facet,
+          relevanceAware:req.searchQuery.relevanceAware,
+          referenceHops:req.searchQuery.referenceHops,
           includeHistoricalRevisions:req.searchQuery.includeHistoricalRevisions,
           limit:min(MaxContextFacetHits,totalLimit)))
       var original = req.searchQuery

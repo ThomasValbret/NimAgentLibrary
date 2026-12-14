@@ -16,6 +16,32 @@ The current source is read again when required by revision checks; a citation is
 
 Read [context selection](../context_selection.md), [targeted-context recipe](../targeted_context_recipe.md), [editable memory](../editable_memory.md), [memory candidate contract](../contracts/memory_candidates.md), [citable snapshots](../contracts/citable_snapshot.md), [document ingestion](../contracts/documentary_ingestion.md) and the [retrieval consumer](../../tests/consumers/retrieval/README.md).
 
+## Identifier-aware relevance and observed references
+
+The ordinary `useContext` / `replaceContext` binding enables `relevanceAware = true`
+and `referenceHops = 2` by default. The shared autonomous and SQLite candidate
+ranking gives exact compound identifiers (e.g. PROJECT-001) priority over generic
+overlap and weights lexical matches by their frequency among authorized hits.
+Explicit host signals remain distinct from lexical matches.
+
+The bounded reference pass starts with at most three strong current anchors,
+follows explicit mentions of known source URIs or sufficiently specific fragment
+IDs, and uses the existing link registry and traversal. It does not infer a
+relationship from similarity alone. At most two hops, six linked targets, a
+4 KiB/120-line read per visited source, and a bounded number of extra reads are
+allowed; the original query candidate limit still applies. Unknown, ambiguous,
+forbidden or stale sources must not become traversal intermediates. Links are
+navigation evidence, not truth or authority. References outside the bounded read
+may be missed; the policy does not guarantee complete recall.
+
+Low-level `ContextSearchQuery` and `store.contextRequest` keep their previous
+defaults. Set `request.searchQuery.relevanceAware = true` and
+`request.searchQuery.referenceHops = 2` to opt in manually. Set
+`relevanceAware = false, referenceHops = 0` on the agent binding to retain its
+historical ranking; set only `referenceHops = 0` to isolate the new ranking.
+This change does not add a vector engine, grant rights, perform LLM calls,
+or imply model-quality or cache improvements before an actual comparison.
+
 ## Independent recall axes (C03)
 
 Use `store.contextRequest(question, maxContextTokens, facets = @["first need", "second need"])`

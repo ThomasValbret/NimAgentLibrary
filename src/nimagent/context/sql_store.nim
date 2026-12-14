@@ -757,13 +757,7 @@ method searchCandidates*(
     if hitOpt.isSome:
       result.add(hitOpt.get())
 
-  result.sort(proc(a, b: ContextCandidateHit): int =
-    let sc = cmp(b.score, a.score)
-    if sc != 0: return sc
-    return cmp(a.meta.fragmentId, b.meta.fragmentId)
-  )
-  if query.limit > 0 and result.len > query.limit:
-    result.setLen(query.limit)
+  finishContextSearch(store, result, query, allowedScopes, forbiddenDataSubjects)
 
 method rebuildIndex*(store: SqliteContextStore) =
   ## Rebuilds SQLite metadata, source-revision pointers, and FTS5/lexical search rows

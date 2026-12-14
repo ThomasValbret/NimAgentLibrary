@@ -123,6 +123,11 @@ suite "Context campaign worker, offline actual request capture":
         check not ($receipt["metrics"]).contains("production archive")
         if policy == "composer":
           check evidence.contextManifests[i]["included_fragments"].len <= 32
+          var liveFixture = fixture
+          if i == 2: liveFixture.applyContextUpdate()
+          for document in liveFixture.documents:
+            if document.id in fixture.questions[i].requiredSources:
+              check joined(provider.requests[i]).contains(document.text)
       captures.add(provider)
       receipts.add(receipt)
     check captures[0].schemas == captures[1].schemas
@@ -164,8 +169,14 @@ suite "Context campaign worker, offline actual request capture":
         check joined(provider.requests[0]).len >= fixture.sourceBytes
         check joined(provider.requests[0]).len > 262144
       if policy == "composer":
-        for manifest in evidence.contextManifests:
+        for i in 0..<evidence.contextManifests.len:
+          let manifest = evidence.contextManifests[i]
           check manifest["included_fragments"].len <= 32
+          var liveFixture = fixture
+          if i == 2: liveFixture.applyContextUpdate()
+          for document in liveFixture.documents:
+            if document.id in fixture.questions[i].requiredSources:
+              check joined(provider.requests[i]).contains(document.text)
       check evidence.metrics()["cached_prompt_tokens"].kind == JNull
       check evidence.metrics()["reasoning_tokens"].kind == JNull
       check not evidence.metrics()["cached_usage_complete"].getBool
