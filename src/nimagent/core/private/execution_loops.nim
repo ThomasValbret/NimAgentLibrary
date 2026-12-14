@@ -431,14 +431,31 @@ proc runReActLoopResult*(
     var phase = if finalizeEnabled or effortEnabled:
         cognitiveFinalizationInstruction(finalization,finalizationActions.len>0)
       else: ""
+    if effortEnabled and finalTurn and finalization.mode == cfmReport:
+      case finalization.reason
+      of "tool_batch_limit":
+        phase.add("\nThe requested tool batch exceeded the remaining allowance and was not executed.")
+      of "tool_limit":
+        phase.add("\nThe shared tool-call allowance is exhausted.")
+      of "read_stagnation":
+        phase.add("\nRepeated read-only results made no new observable progress.")
+      else: discard
     if effortEnabled and not finalTurn:
       let hint = effortReadHint(effortReads)
       if hint.len > 0:
         if phase.len > 0: phase.add("\n")
         phase.add(hint)
-      if remainingTools >= 0 and toolsSchema != nil and toolsSchema.len > 0:
-        if phase.len > 0: phase.add("\n")
-        phase.add("At most " & $remainingTools & " shared tool calls remain. Request only necessary actions that fit; nested actions also consume this allowance.")
+      if toolsSchema != nil and toolsSchema.len > 0:
+        if remainingTools >= 0:
+          if phase.len > 0: phase.add("\n")
+          phase.add("At most " & $remainingTools & " shared tool calls remain. Request only necessary actions that fit; nested actions also consume this allowance.")
+        if agent.config.maxSteps > 0:
+          if phase.len > 0: phase.add("\n")
+          phase.add("At most " & $(agent.config.maxSteps - steps + 1) & " ReAct turns remain, including this turn. Leave room to answer.")
+        if remainingInferences >= 0 or remainingPosts >= 0:
+          if phase.len > 0: phase.add("\n")
+          phase.add("Remaining shared inference / POST slots (unlimited = -1): " &
+            $remainingInferences & " / " & $remainingPosts & ".")
     let (built, auxiliaryUsage, preparedToolsSchema) = await prepareBudgetedInferenceContext(
       agent, runId, step = steps, toolsSchema = toolsSchema,
       vectorQuery, skillPrompt, skillNames, phaseInstruction=phase,cognitiveTask=prompt, meta=meta,
