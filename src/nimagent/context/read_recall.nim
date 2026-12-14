@@ -6,7 +6,7 @@ import ../memory/session
 import ../runtime/journal
 import ../storage/backend
 import ../validation/strict_json
-import ./[store_contract, relations]
+import ./[store_contract, relations, evidence]
 
 const
   ContextReadRecallMax* = 8
@@ -60,7 +60,8 @@ proc effectiveReadArguments(session: Session, journal: ExecutionJournal,
 
 proc verifiedReceipt(session: Session, journal: ExecutionJournal,
     entry: SessionEntry, store: ContextFragmentStore,
-    scopes, subjects: seq[string]): Option[tuple[observation: ContextReadRecall, preview: string]] =
+    scopes, subjects: seq[string]): Option[tuple[observation: ContextReadRecall,
+        preview: string, currentMeta: EvidenceFragmentMeta]] =
   # A user/assistant quotation of a tool result, an unattested imported
   # message, a failed call, or a differently scoped reader cannot seed recall.
   if entry.message.role != Role.Tool or entry.message.toolName != ContextPaginationToolName or
@@ -156,11 +157,13 @@ proc verifiedReceipt(session: Session, journal: ExecutionJournal,
       recall.startLine = 0
       recall.endLine = 0
   some((observation: recall,
-    preview: (if observedRevision == current.meta.revision: observed.content else: current.content)))
+    preview: (if observedRevision == current.meta.revision: observed.content else: current.content),
+    currentMeta: current.meta))
 
 proc collectContextReads*(session: Session, journal: ExecutionJournal,
     store: ContextFragmentStore, query: string, currentTurn: int,
-    allowedScopes, forbiddenDataSubjects: seq[string]): seq[ContextReadRecall] =
+    allowedScopes, forbiddenDataSubjects: seq[string], ledger: EvidenceLedger = nil,
+    updateContinuity = false): seq[ContextReadRecall] =
   ## One recent verified page per source; within this turn it is directly
   ## relevant to the active task. Earlier turns need an exact source reference
   ## or a shared compound identifier, never mere generic word overlap.
@@ -194,4 +197,16 @@ proc collectContextReads*(session: Session, journal: ExecutionJournal,
             break
       if not related: continue
     if seen.containsOrIncl(read.sourceUri): continue
+    if updateContinuity:
+      # Preserve the ledger's authority and never regress it to a revision
+      # unrelated to the read. No conclusion is generated from a page.
+      if ledger != nil:
+        let known = ledger.latestRevisions.getOrDefault(read.sourceUri, "")
+        if known.len > 0 and known != read.observedRevision and known != read.revision:
+          ledger.markEvidenceUnavailable(read.sourceUri,
+            "Bound ledger and current read disagree; reverify source", session)
+          continue
+        ledger.markEvidenceAvailable(verified.get.currentMeta, session)
+      elif read.observedRevision != read.revision:
+        discard session.invalidateSummariesForSource(read.sourceUri, read.revision)
     result.add(read)
