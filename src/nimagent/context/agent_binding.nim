@@ -50,7 +50,7 @@ proc replaceContext*(
     result.searchQuery.referenceHops = referenceHops
     if recallReads:
       result.searchQuery.observedReads = collectContextReads(active.session, active.journal,
-        store, query, currentTurn, scopes, subjects)
+        store, query, currentTurn, scopes, subjects, ledger, updateContinuity = true)
 
 proc useContext*(agent: Agent, store: ContextFragmentStore, maxContextTokens: int,
                  reservedOutputTokens: int = 512, allowedScopes: seq[string] = @["context"],
