@@ -250,6 +250,7 @@ proc assembleDecisionContext*(
             startLine: max(1, hit.recommendedStartLine),
             maxLines: hit.recommendedLineCount,
             reason: "search:" & hit.matchReason,
+            requiredRange: hit.observedRange,
             isContradictionSide: false,
             allowHistorical: req.searchQuery.includeHistoricalRevisions
           ))
@@ -272,7 +273,7 @@ proc assembleDecisionContext*(
       queries.add(original)
       let originalIndex = queries.high
       var order: seq[int]
-      if original.citedFragmentIds.len > 0 or original.exactPaths.len > 0 or
+      if original.observedReads.len > 0 or original.citedFragmentIds.len > 0 or original.exactPaths.len > 0 or
           original.symbols.len > 0 or original.errorSignals.len > 0:
         order.add(originalIndex)
       for i in 0..<originalIndex: order.add(i)
@@ -320,6 +321,7 @@ proc assembleDecisionContext*(
               fragmentId:key[0],revision:key[1],
               startLine:max(1,hit.recommendedStartLine),maxLines:hit.recommendedLineCount,
               reason:"search_facet:" & $(axis+1) & ":" & hit.matchReason,
+              requiredRange:hit.observedRange,
               allowHistorical:req.searchQuery.includeHistoricalRevisions))
             break
         if not advanced: break
