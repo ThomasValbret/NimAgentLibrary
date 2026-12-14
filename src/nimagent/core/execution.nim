@@ -199,21 +199,53 @@ type
     fromModel, nativeOwner: bool
 
 
-proc readObservationSignature(agent: Agent, observations: seq[TurnObservation]): string =
-  ## Exact observation-set equality, not semantic equivalence. Ignore request
+proc readObservationKeys(agent: Agent, observations: seq[TurnObservation],
+    strict = false): seq[string] =
+  ## Exact read-only output digests, not semantic equivalence. Ignore request
   ## IDs, argument variation and duplicate observations within a turn.
-  ## Only explicitly classified, completed read-only actions participate.
-  if observations.len notin 1..128 or agent.tools == nil: return ""
-  var keys: seq[string]
+  if observations.len notin 1..128 or agent.tools == nil: return
   for item in observations:
     if item.state != asCompleted or not agent.tools.hasTool(item.call.name) or
         agent.tools.getTool(item.call.name).effectClass() != teReadOnly or
-        item.output.len > 1_048_576:
-      return ""
+        item.output.len > 1_048_576 or
+        (strict and (item.error != ekNone or item.followupFailed)):
+      return @[]
     let key = sha256Hex($item.call.name.len & ":" & item.call.name & item.output)
-    if key notin keys: keys.add(key)
-  keys.sort()
-  sha256Hex(keys.join(""))
+    if key notin result: result.add(key)
+  result.sort()
+
+proc readObservationSignature(agent: Agent, observations: seq[TurnObservation]): string =
+  let keys = readObservationKeys(agent, observations)
+  if keys.len > 0: result = sha256Hex(keys.join(""))
+
+type EffortReadState = object
+  seen: seq[string]
+  withoutProgress: int
+  saturated: bool
+
+proc observeEffortReads(state: var EffortReadState, keys: seq[string]) =
+  ## Bounded run-local progress tracker. A mixed/non-read/failed turn may
+  ## change the world: discard the old comparison. Saturation disables the
+  ## heuristic rather than evicting facts and manufacturing progress.
+  if keys.len == 0:
+    state = EffortReadState()
+    return
+  if state.saturated: return
+  var fresh = false
+  for key in keys:
+    if key notin state.seen:
+      if state.seen.len >= 512:
+        state = EffortReadState(saturated:true)
+        return
+      state.seen.add(key)
+      fresh = true
+  if fresh: state.withoutProgress = 0
+  else: state.withoutProgress = min(2, state.withoutProgress + 1)
+
+proc effortReadHint(state: EffortReadState): string =
+  if state.withoutProgress == 1 and not state.saturated:
+    "The latest read-only results contain no new observations. Change the information need or strategy; do not repeat the same reads without new grounds. Answer if sufficient, or identify the remaining gap."
+  else: ""
 
 proc metaObservation(agent: Agent, observations: seq[TurnObservation]): MetaObservation =
   ## Do not infer success, denial, or contradiction from prose tool output.
@@ -262,6 +294,35 @@ proc finalizationRemaining(reg: ProviderSendRegistry): int =
       let left = max(0,current.maxPosts-current.reservedCount())
       result = if result < 0: left else: min(result,left)
     current = current.parent
+
+proc remainingEffortPosts(agent: Agent): int =
+  result = finalizationRemaining(agent.session.providerPosts)
+  let providerPosts = if agent.provider == nil: -1 else: finalizationRemaining(agent.provider.sendRegistry)
+  if providerPosts >= 0:
+    result = if result < 0: providerPosts else: min(result, providerPosts)
+
+proc boundedEffortOptions(options: GenerationOptions, postsLeft, preserve: int): GenerationOptions =
+  ## Limit retry attempts so a known finite POST ceiling leaves the requested
+  ## number of slots. Still only an advisory snapshot; reservations are atomic
+  ## in the existing registry, and shared work may consume the remainder.
+  result = options
+  if postsLeft >= 0:
+    result.maxRetries = min(result.maxRetries, max(0, postsLeft - preserve - 1))
+
+proc effortFinalization(lastStep: bool, inferences, posts, tools: int,
+    stalled, batchRefused, hasWork: bool): CognitiveFinalizationDecision =
+  if not hasWork or inferences == 0 or posts == 0: return
+  if tools == 0 or batchRefused:
+    result.reason = if batchRefused: "tool_batch_limit" else: "tool_limit"
+  elif stalled:
+    result.reason = "read_stagnation"
+  elif lastStep:
+    result.reason = "step_limit"
+  elif inferences == 1:
+    result.reason = "inference_limit"
+  elif posts == 1:
+    result.reason = "post_limit"
+  if result.reason.len > 0: result.mode = cfmReport
 
 proc settledFinalizationActions(agent: Agent, observations: seq[TurnObservation]): seq[string] =
   if observations.len notin 1..128 or agent.journal == nil or
