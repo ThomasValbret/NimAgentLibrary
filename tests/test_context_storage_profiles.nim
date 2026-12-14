@@ -223,6 +223,37 @@ proc runIdenticalProfileContract(h: StoreProfileHarness) =
        (hit.meta.fragmentId == "doc:tls_policy" and hit.meta.revision == "v1"):
       staleOrForbiddenLeaked = true
 
+  # C01/C02: identical scoped ranking and two-hop reference behavior in all stores.
+  discard rebuiltStore.putContextSource("registry-ref", "Project Aster-001. Reference doc-policy-01. Reference doc-hidden-01. Reference doc-person-01.",
+    scope="public_docs", fragmentId="doc-registry-01")
+  discard rebuiltStore.putContextSource("policy-ref", "Reference doc-delegate-01.",
+    scope="public_docs", fragmentId="doc-policy-01")
+  discard rebuiltStore.putContextSource("delegate-ref", "Old witness.",
+    scope="public_docs", fragmentId="doc-delegate-01")
+  let currentDelegate = rebuiltStore.putContextSource("delegate-ref", "Current witness.",
+    scope="public_docs", fragmentId="doc-delegate-01")
+  discard rebuiltStore.putContextSource("hidden-ref", "Reference doc-transitive-01.",
+    scope="classified_vault", fragmentId="doc-hidden-01")
+  discard rebuiltStore.putContextSource("person-ref", "Private subject witness.",
+    scope="public_docs", dataSubject="eu_citizen_pii", fragmentId="doc-person-01")
+  discard rebuiltStore.putContextSource("transitive-ref", "Forbidden-origin transitive witness.",
+    scope="public_docs", fragmentId="doc-transitive-01")
+  for i in 0..<12:
+    discard rebuiltStore.putContextSource("decoy-ref-" & $i,
+      "Aster-0010 project archive reviewer retention approved", scope="public_docs")
+  let linked = rebuiltStore.searchCandidates(ContextSearchQuery(
+    lexicalTerms:"Aster-001 project archive reviewer retention approved",
+    relevanceAware:true, referenceHops:2, limit:3), @["public_docs"], @["eu_citizen_pii"])
+  var linkedIds = initHashSet[string]()
+  var freshDelegate = false
+  for hit in linked:
+    linkedIds.incl(hit.meta.fragmentId)
+    if hit.meta.fragmentId == "doc-delegate-01":
+      freshDelegate = hit.meta.revision == currentDelegate.revision
+  check(linked.len == 3 and "doc-registry-01" in linkedIds and
+    "doc-policy-01" in linkedIds and "doc-delegate-01" in linkedIds and freshDelegate,
+    "Scoped exact anchors and two-hop current references: " & h.name)
+
   # 6. `assembleDecisionContext` parity: (a) normal budgeted assembly excludes stale/forbidden, (b) overflow fails explicitly
   let assembledOk = assembleDecisionContext(
     req = DecisionContextRequest(
