@@ -727,6 +727,9 @@ method searchCandidates*(
     for r in allRows:
       candidateKeys.incl(r[0])
 
+  for observation in query.observedReads:
+    candidateKeys.incl(fragmentVersionKey(observation.fragmentId, observation.revision))
+
   let revRows = queryRows(
     store.dbHandle,
     "SELECT source_uri, latest_revision FROM " & revTbl & ";",
