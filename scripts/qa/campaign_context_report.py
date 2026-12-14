@@ -62,6 +62,9 @@ def context_report(plan, receipts, budget):
                 "reasoning_tokens": _known_sum(calls, "reasoning_tokens"),
                 "manifest_ids": [manifest["manifest_id"] for manifest in manifests],
                 "source_tokens_estimated": _known_sum(manifests, "source_tokens"),
+                "recalled_read_fragments": _known_sum(manifests, "recalled_read_fragments"),
+                "refreshed_read_fragments": _known_sum(manifests, "refreshed_read_fragments"),
+                "linked_reference_fragments": _known_sum(manifests, "linked_reference_fragments"),
                 "fixed_overhead_tokens_estimated": _known_sum(manifests, "fixed_overhead_tokens"),
                 "tool_schema_tokens_estimated": _known_sum(manifests, "tool_schema_tokens")})
         trajectories.append(row)
