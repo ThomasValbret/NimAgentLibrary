@@ -164,6 +164,8 @@ class ContextAnalysis(unittest.TestCase):
                        "cached_prompt_tokens": None, "reasoning_tokens": None, "prompt": "private-prompt"}],
             "context_manifests": [{"manifest_id": "context-1", "stage": "initial", "step": 0,
                 "stable_prefix_sha256": "a" * 64, "source_tokens": 99, "prompt": "private-prompt",
+                "recalled_read_fragments": 2, "refreshed_read_fragments": 1,
+                "linked_reference_fragments": 3, "selectionReason": "private-reason",
                 "included_fragments": [{"fragment_id_sha256": "b" * 64, "revision_sha256": "c" * 64,
                     "complete_source": False, "complete_lines": True, "path": "/private/source",
                     "text": "private-source-text", "start_line": 1, "end_line": 20}]}]})
@@ -172,6 +174,16 @@ class ContextAnalysis(unittest.TestCase):
         self.assertNotIn("private-", text)
         self.assertNotIn("/private/", text)
         self.assertIsNone(projected[0]["metrics"]["calls"][0]["cached_prompt_tokens"])
+        manifest = projected[0]["metrics"]["context_manifests"][0]
+        self.assertEqual(manifest["recalled_read_fragments"], 2)
+        self.assertEqual(manifest["refreshed_read_fragments"], 1)
+        self.assertEqual(manifest["linked_reference_fragments"], 3)
+        self.receipts[0]["metrics"] = projected[0]["metrics"]
+        stages = self.report()["trajectories"][0]["stages"]
+        self.assertEqual(stages[0]["recalled_read_fragments"], 2)
+        self.assertEqual(stages[0]["refreshed_read_fragments"], 1)
+        self.assertEqual(stages[0]["linked_reference_fragments"], 3)
+        self.assertIsNone(stages[1]["recalled_read_fragments"])
 
     def test_legacy_inference_without_manifest_can_still_be_published(self):
         record = dict(self.receipts[0], id=self.receipts[0]["job_id"],
