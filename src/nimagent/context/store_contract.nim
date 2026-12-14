@@ -947,11 +947,13 @@ proc finishContextSearch*(store: ContextFragmentStore,
     hits: var seq[ContextCandidateHit], query: ContextSearchQuery,
     allowedScopes, forbiddenDataSubjects: seq[string]) =
   ## Both storage profiles use the same reranking and bounded explicit-reference
-  ## expansion. Frequency statistics only see already authorized, current hits.
+  ## expansion. Frequency statistics only see already authorized hits under
+  ## the selected revision policy (current revisions by default).
   if query.relevanceAware and hits.len > 0:
-    var df = initCountTable[string]()
+    var df = initTable[string, int]()
     for hit in hits:
-      for term in hit.lexicalMatches: df.inc(term)
+      for term in hit.lexicalMatches:
+        df[term] = df.getOrDefault(term) + 1
     let n = float(hits.len)
     var weights = initTable[string, float]()
     var totalWeight = 0.0
@@ -1021,19 +1023,24 @@ proc finishContextSearch*(store: ContextFragmentStore,
       for uri in ambiguousUris: known.del(uri)
 
       var reads = initTable[string, FragmentReadResult]()
+      # Limit actual additional reads even when referenced targets are unavailable.
+      let readLimit = seeds.len + 2 * maxItems
       proc readCurrent(id: string): FragmentReadResult =
         if reads.hasKey(id): return reads[id]
-        if not byId.hasKey(id):
+        if reads.len >= readLimit or not byId.hasKey(id):
           return FragmentReadResult(status: frsNotFound)
         let meta = byId[id]
         let latest = store.latestRevision(meta.sourceUri)
         if latest.isSome and latest.get != meta.revision:
-          return FragmentReadResult(status: frsRevisionMismatch)
+          reads[id] = FragmentReadResult(status: frsRevisionMismatch)
+          return reads[id]
         result = store.getFragment(id, revision = meta.revision,
           allowedScopes = allowedScopes, forbiddenDataSubjects = forbiddenDataSubjects,
           maxLines = 120, maxBytes = 4096)
         if result.status == frsOk and (result.meta.sourceUri != meta.sourceUri or
-            result.meta.revision != meta.revision):
+            result.meta.revision != meta.revision or
+            not isScopeAllowed(result.meta.scope, allowedScopes) or
+            isDataSubjectForbidden(result.meta.dataSubject, forbiddenDataSubjects)):
           result = FragmentReadResult(status: frsRevisionMismatch)
         reads[id] = result
 
