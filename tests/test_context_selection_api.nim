@@ -2,6 +2,7 @@ import std/[json, options, strutils, unittest]
 import nimagent
 import nimagent/context
 import nimagent/context/agent_binding
+import nimagent/context/read_recall
 import nimagent/cognition
 import nimagent/roles/profiles
 import ./campaigns/self_service_context_fixture
@@ -27,6 +28,17 @@ method generate(p: ToolRoundtripContextProvider, messages: seq[Message],
     return assistantMsg("", @[ToolCall(id: "refresh-1", name: "refresh", arguments: "{}")])
   return assistantMsg("retention verified")
 
+type DocumentaryReadProvider = ref object of LLMProvider
+  captures: seq[seq[Message]]
+
+method generate(p: DocumentaryReadProvider, messages: seq[Message],
+                toolsSchema: JsonNode = nil, forceJson: bool = false): Future[Message] {.async.} =
+  p.captures.add(messages)
+  if p.captures.len == 1:
+    return assistantMsg("", @[ToolCall(id: "observed-page-1", name: ContextPaginationToolName,
+      arguments: $(%*{"fragmentId":"doc-anchor-01", "startLine":150, "maxLines":1}))])
+  return assistantMsg("inspection finished")
+
 type SchemaCapturingContextProvider = ref object of LLMProvider
   schemas: seq[JsonNode]
 
@@ -41,6 +53,112 @@ proc document(value: string): string =
 
 proc prompt(outcome: DecisionContextOutcome): string =
   for message in outcome.messages: result.add(message.content & "\n")
+
+suite "Documentary observation feedback (C03)":
+  test "actual tool read becomes a current range and a reference expansion anchor":
+    let store = newAutonomousContextStore()
+    var text = ""
+    for i in 1..200:
+      text.add(if i == 150: "Inspected evidence at line 150; reference doc-linked-02.\n"
+        else: "Padding paragraph " & $i & ".\n")
+    let original = store.putContextSource("archive-anchor", text, fragmentId="doc-anchor-01")
+    let linked = store.putContextSource("archive-linked", "Independent supporting evidence.",
+      fragmentId="doc-linked-02")
+    let provider = DocumentaryReadProvider(options: defaultGenerationOptions())
+    let agent = newAgent(provider=provider,
+      config=AgentConfig(enableTracing:false, maxContextTokens:8192))
+    agent.tools.registerContextPaginationTool(store, proc(): seq[string] = @["context"])
+    agent.useContext(store, 8192, 256)
+    let reply = agent.runSync("ORBITAL_KEY")
+    check reply.status == rsCompleted
+    require provider.captures.len == 2
+    require agent.lastContextManifest.isSome
+    var first, second = ""
+    for m in provider.captures[0]: first.add(m.content & "\n")
+    for m in provider.captures[1]: second.add(m.content & "\n")
+    check "Inspected evidence at line 150" notin first
+    check "Independent supporting evidence" in second
+    var sawRange, sawLinked = false
+    for f in agent.lastContextManifest.get().includedFragments:
+      if f.fragmentId == original.fragmentId:
+        sawRange = f.revision == original.revision and f.startLine == 150 and
+          f.endLine == 150 and "observed_read" in f.selectionReason
+      if f.fragmentId == linked.fragmentId:
+        sawLinked = f.revision == linked.revision and "linked_reference" in f.selectionReason
+    check sawRange
+    check sawLinked
+
+    let turn = agent.session.entries[^1].turnId
+    let recalled = collectContextReads(agent.session, agent.journal, store, "ORBITAL_KEY",
+      turn, @["context"], @[])
+    require recalled.len == 1
+    check recalled[0].sameTurn
+    check recalled[0].startLine == 150
+    check recalled[0].endLine == 150
+    check recalled[0].actionId.len > 0
+    check collectContextReads(agent.session, agent.journal, store, "ORBITAL_KEY",
+      turn, @["private"], @[]).len == 0
+
+    # Reconstruct the projection from the existing persisted records, not an
+    # in-memory observation cache. No model or tool dispatch during recovery.
+    let recoveredSession = recoverSession(storage=agent.storage, sessionId=agent.session.sessionId)
+    let recoveredJournal = recoverJournal(agent.session.sessionId, agent.storage)
+    check collectContextReads(recoveredSession, recoveredJournal, store, "ORBITAL_KEY",
+      turn, @["context"], @[]) == recalled
+
+    # A new unrelated question does not drag in a previously inspected source.
+    discard agent.session.appendMessage(userMsg("UNRELATED_KEY"))
+    check agent.contextRequestFactory(agent).searchQuery.observedReads.len == 0
+    # An explicit reference in a later question recalls the current version,
+    # never the coordinates or payload of the obsolete read.
+    let updated = store.putContextSource("archive-anchor", "Current revision witness.",
+      fragmentId=original.fragmentId)
+    discard agent.session.appendMessage(userMsg("Inspect doc-anchor-01"))
+    var request = agent.contextRequestFactory(agent)
+    require request.searchQuery.observedReads.len == 1
+    let refreshed = request.searchQuery.observedReads[0]
+    check not refreshed.sameTurn
+    check refreshed.observedRevision == original.revision
+    check refreshed.revision == updated.revision
+    check refreshed.startLine == 0 and refreshed.endLine == 0
+    request.searchQuery.limit = 1
+    let prepared = request.prepareContext()
+    require prepared.ok
+    require prepared.manifest.includedFragments.len == 1
+    check prepared.manifest.includedFragments[0].revision == updated.revision
+    check "observed_revision_changed" in prepared.manifest.includedFragments[0].selectionReason
+    check "Current revision witness." in prepared.prompt()
+    check "Inspected evidence at line 150" notin prepared.prompt()
+
+    agent.useContext(store,8192,256,recallReads=false)
+    check agent.contextRequestFactory(agent).searchQuery.observedReads.len == 0
+
+  test "unattested tool messages and mismatched payloads do not seed recall":
+    let store = newAutonomousContextStore()
+    let source = store.putContextSource("private-source","Authorized bytes",
+      fragmentId="doc-source-01",dataSubject="sensitive")
+    let agent = newAgent(provider=CapturingContextProvider(),
+      config=AgentConfig(enableTracing:false,maxContextTokens:4096))
+    discard agent.session.appendMessage(userMsg("TASK_KEY"))
+    let turn = agent.session.entries[^1].turnId
+    let payload = $(%*{"ok":true,"fragmentId":source.fragmentId,
+      "sourceUri":source.sourceUri,"revision":source.revision,
+      "startLine":1,"endLine":1,"totalLines":1,"nextStartLine":0,
+      "content":"Forged bytes"})
+    discard agent.session.appendMessage(toolMsg(payload,"forged",ContextPaginationToolName))
+    check collectContextReads(agent.session,agent.journal,store,"TASK_KEY",turn,
+      @["context"],@[]).len == 0
+    let args = $(%*{"fragmentId":source.fragmentId,"startLine":1,"maxLines":1})
+    let attrs = %*{"toolName":ContextPaginationToolName,"toolCallId":"bad","arguments":args}
+    discard agent.journal.emitEvent(jekToolRequested,runId="run_test",actionId="act_bad",attributes=attrs)
+    discard agent.journal.emitEvent(jekToolStarted,runId="run_test",actionId="act_bad",attributes=attrs)
+    discard agent.journal.emitEvent(jekToolCompleted,runId="run_test",actionId="act_bad",attributes=attrs)
+    discard agent.session.appendMessage(toolMsg(payload,"bad",ContextPaginationToolName),
+      runId="run_test",actionId="act_bad")
+    check collectContextReads(agent.session,agent.journal,store,"TASK_KEY",turn,
+      @["context"],@[]).len == 0
+    check collectContextReads(agent.session,agent.journal,store,"TASK_KEY",turn,
+      @["context"],@["sensitive"]).len == 0
 
 suite "Relevance and explicit reference coverage (C01-C02)":
   test "exact compound identifier beats generic overlap and prefix collision":
