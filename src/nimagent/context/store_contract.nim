@@ -869,7 +869,7 @@ proc scoreFragmentAgainstQuery*(
       score += (if observation.sameTurn: 90.0 else: 55.0)
       if observation.observedRevision == meta.revision:
         reasons.add("observed_read")
-        if observation.startLine > 0 and observation.endLine >= observation.startLine and
+        if observation.sameTurn and observation.startLine > 0 and observation.endLine >= observation.startLine and
             observation.endLine <= meta.range.totalLines and
             observation.endLine - observation.startLine < 120:
           recStart = observation.startLine
