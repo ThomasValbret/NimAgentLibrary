@@ -14,12 +14,49 @@ const
   ContextReadRecallTurns* = 2
   ContextReadRecallChecks* = 16
   ContextReadRecallBytes = 32768
+  ContextReadRecallEvents = 512
 
 proc stringField(node: JsonNode, key: string): bool =
   node{key} != nil and node[key].kind == JString
 
 proc intField(node: JsonNode, key: string): bool =
   node{key} != nil and node[key].kind == JInt
+
+proc effectiveReadArguments(session: Session, journal: ExecutionJournal,
+    entry: SessionEntry, action: ActionRecord): string =
+  if action.arguments.len > 0: return action.arguments
+  # The normalizer deliberately keeps arguments out of journal diagnostics.
+  # Recover the *effective* persisted call only via its recorded message ID,
+  # call index and hash; never search arbitrary assistant prose for arguments.
+  let earliestEvent = max(0, journal.events.len - ContextReadRecallEvents)
+  if journal.events.len == 0: return
+  for i in countdown(journal.events.high, earliestEvent):
+    let event = journal.events[i]
+    if event.kind != jekToolRequested or event.actionId != entry.actionId or
+        event.sessionId != session.sessionId or event.runId != entry.runId:
+      continue
+    let attrs = event.attributes
+    if attrs == nil or attrs.kind != JObject or
+        not attrs.stringField("sessionMessageId") or
+        not attrs.intField("callIndex") or not attrs.stringField("argumentsSha256"):
+      return
+    let messageId = attrs["sessionMessageId"].getStr
+    let index = attrs["callIndex"].getInt
+    if messageId.len == 0 or index < 0: return
+    let earliest = max(0, session.entries.len - ContextReadRecallEntries)
+    for j in countdown(session.entries.high, earliest):
+      let previous = session.entries[j]
+      if previous.messageId != messageId: continue
+      if previous.turnId != entry.turnId or previous.message.role != Role.Assistant or
+          index >= previous.message.toolCalls.len:
+        return
+      let call = previous.message.toolCalls[index]
+      if call.name != ContextPaginationToolName or call.id != entry.message.toolCallId or
+          call.arguments.len > 8192 or
+          computeContentSha256(call.arguments) != attrs["argumentsSha256"].getStr:
+        return
+      return call.arguments
+    return
 
 proc verifiedReceipt(session: Session, journal: ExecutionJournal,
     entry: SessionEntry, store: ContextFragmentStore,
@@ -37,7 +74,8 @@ proc verifiedReceipt(session: Session, journal: ExecutionJournal,
     return
   if entry.hasProjection and "after_hook_failed" in entry.projectedContent:
     return
-  if action.arguments.len == 0 or action.arguments.len > 8192: return
+  let effectiveArgs = effectiveReadArguments(session, journal, entry, action)
+  if effectiveArgs.len == 0 or effectiveArgs.len > 8192: return
   if entry.artifactId.len > 0:
     if session.storage == nil or not session.storage.hasArtifact(entry.artifactId): return
     let meta = session.storage.getArtifactMeta(entry.artifactId)
@@ -57,7 +95,7 @@ proc verifiedReceipt(session: Session, journal: ExecutionJournal,
   if raw.len == 0 or raw.len > ContextReadRecallBytes: return
   var args, answer: JsonNode
   try:
-    args = parseStrictObject(action.arguments)
+    args = parseStrictObject(effectiveArgs)
     answer = parseStrictObject(raw)
   except CatchableError:
     return
