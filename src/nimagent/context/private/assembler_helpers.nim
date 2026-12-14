@@ -38,6 +38,8 @@ proc formatUntrustedDataBlock*(
     headerAttrs.add(" artifact=\"" & meta.artifactId & "\"")
 
   var footer = ""
+  if "observed_revision_changed" in selectionReason:
+    footer.add("\n[CURRENT_REVISION: a previous documentary read was superseded; use the current source shown here, not its historical tool result.]")
   if missingRequiredNotice.len > 0:
     footer.add("\n" & missingRequiredNotice)
   if nextStartLine > 0:
