@@ -254,6 +254,22 @@ proc runIdenticalProfileContract(h: StoreProfileHarness) =
     "doc-policy-01" in linkedIds and "doc-delegate-01" in linkedIds and freshDelegate,
     "Scoped exact anchors and two-hop current references: " & h.name)
 
+  # C03: observed candidates are retrieved even if ordinary lexical preselection
+  # finds unrelated hits, but the revision and the source identity must match.
+  let observed = ContextReadRecall(fragmentId:currentDelegate.fragmentId,
+    sourceUri:currentDelegate.sourceUri,revision:currentDelegate.revision,
+    observedRevision:currentDelegate.revision,actionId:"act_fixture",
+    startLine:1,endLine:1,sameTurn:true)
+  let recallQuery = ContextSearchQuery(lexicalTerms:"Aster-0010",
+    relevanceAware:true,observedReads: @[observed],limit:1)
+  let recalled = rebuiltStore.searchCandidates(recallQuery,@["public_docs"])
+  check(recalled.len == 1 and recalled[0].meta.fragmentId == currentDelegate.fragmentId and
+    recalled[0].observedRange and "observed_read" in recalled[0].matchReason,
+    "Verified read participates in scoped ranking: " & h.name)
+  let deniedRecall = rebuiltStore.searchCandidates(recallQuery,@["classified_vault"])
+  check(deniedRecall.len == 0 or deniedRecall[0].meta.fragmentId != currentDelegate.fragmentId,
+    "Read feedback cannot widen scope: " & h.name)
+
   # 6. `assembleDecisionContext` parity: (a) normal budgeted assembly excludes stale/forbidden, (b) overflow fails explicitly
   let assembledOk = assembleDecisionContext(
     req = DecisionContextRequest(
