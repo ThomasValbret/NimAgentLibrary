@@ -64,11 +64,12 @@ suite "Documentary observation feedback (C03)":
     let original = store.putContextSource("archive-anchor", text, fragmentId="doc-anchor-01")
     let linked = store.putContextSource("archive-linked", "Independent supporting evidence.",
       fragmentId="doc-linked-02")
+    let ledger = newEvidenceLedger()
     let provider = DocumentaryReadProvider(options: defaultGenerationOptions())
     let agent = newAgent(provider=provider,
       config=AgentConfig(enableTracing:false, maxContextTokens:8192))
     agent.tools.registerContextPaginationTool(store, proc(): seq[string] = @["context"])
-    agent.useContext(store, 8192, 256)
+    agent.useContext(store, 8192, 256, ledger=ledger)
     let reply = agent.runSync("ORBITAL_KEY")
     check reply.status == rsCompleted
     require provider.captures.len == 2
@@ -96,6 +97,21 @@ suite "Documentary observation feedback (C03)":
     check recalled[0].startLine == 150
     check recalled[0].endLine == 150
     check recalled[0].actionId.len > 0
+    let conclusion = ledger.recordConclusion(EvidenceConclusion(conclusionId:"observed-fact",
+      statement:"Previously inspected witness",status:csSupported,
+      dependencies: @[EvidenceDependency(fragmentId:original.fragmentId,
+        sourceUri:original.sourceUri,requiredRevision:original.revision)]))
+    check conclusion.status == csSupported
+    discard ledger.observeSourceRevision(linked)
+    let unrelated = ledger.recordConclusion(EvidenceConclusion(conclusionId:"independent-fact",
+      statement:"Independent witness",status:csSupported,
+      dependencies: @[EvidenceDependency(fragmentId:linked.fragmentId,
+        sourceUri:linked.sourceUri,requiredRevision:linked.revision)]))
+    check unrelated.status == csSupported
+    discard agent.session.recordSummary("Previous witness",
+      @[agent.session.entries[^1].messageId],@[turn],
+      sourceRefs = @[SummarySourceRef(sourceUri:original.sourceUri,
+        revision:original.revision,fragmentId:original.fragmentId)])
     check collectContextReads(agent.session, agent.journal, store, "ORBITAL_KEY",
       turn, @["private"], @[]).len == 0
 
@@ -121,6 +137,13 @@ suite "Documentary observation feedback (C03)":
     check refreshed.observedRevision == original.revision
     check refreshed.revision == updated.revision
     check refreshed.startLine == 0 and refreshed.endLine == 0
+    check agent.session.summaries[^1].stale
+    var staleIds: seq[string]
+    for c in ledger.staleOrContradictedConclusions(): staleIds.add(c.conclusionId)
+    check staleIds == @["observed-fact"]
+    # Do not inject a historical conclusion into the standalone prompt check:
+    # its invalidation is tested independently above.
+    request.ledger = nil
     request.searchQuery.limit = 1
     let prepared = request.prepareContext()
     require prepared.ok
