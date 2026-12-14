@@ -18,12 +18,13 @@
 {.warning[LockLevel]: off.}
 
 import ../utils/digest
-import std/[algorithm, json, options, sets, strutils, tables]
+import std/[algorithm, json, math, options, sequtils, sets, strutils, tables]
 import ../storage/backend
 import ../memory/session
 import ../tools/permissions
 import ../tools/registry
 import ./evidence
+import ./relations
 
 const
   ContextCatalogArtifactId* = "ctx_fragment_catalog_v1"
@@ -52,6 +53,8 @@ type
     symbols*: seq[string]
     errorSignals*: seq[string]
     lexicalTerms*: string
+    relevanceAware*: bool ## Opt-in: scoped rarity weighting and exact compound identifiers.
+    referenceHops*: int ## Opt-in: bounded traversal of explicitly referenced, current sources.
     includeHistoricalRevisions*: bool
     limit*: int
 
@@ -60,6 +63,8 @@ type
     score*: float
     matchReason*: string
     matchedTerms*: seq[string]
+    lexicalMatches*: seq[string] ## Internal ranking evidence, not additional authority.
+    exactIdentifiers*: seq[string]
     isCurrentRevision*: bool
     recommendedStartLine*: int
     recommendedLineCount*: int
@@ -116,6 +121,25 @@ proc tokenizeLexical*(text: string): seq[string] =
   if cur.len >= 2 and cur notin seen:
     seen.incl(cur)
     result.add(cur)
+
+proc compoundIdentifiers*(text: string): seq[string] =
+  ## Preserve identifiers such as PROJECT-001 rather than conflating their
+  ## parts. Require letters, digits and a separator: dates alone are not anchors.
+  var seen = initHashSet[string]()
+  var cur = ""
+  template flushIdentifier() =
+    if cur.len >= 4 and cur.len <= 128 and
+        cur.anyIt(it in {'a'..'z'}) and cur.anyIt(it in {'0'..'9'}) and
+        cur.anyIt(it in {'-', '_'}) and cur notin seen:
+      seen.incl(cur)
+      result.add(cur)
+    cur.setLen(0)
+  for ch in text:
+    if ch in {'a'..'z', 'A'..'Z', '0'..'9', '-', '_'}:
+      cur.add(ch.toLowerAscii())
+    else:
+      flushIdentifier()
+  flushIdentifier()
 
 proc isScopeAllowed*(
   fragmentScope: string,
@@ -821,6 +845,8 @@ proc scoreFragmentAgainstQuery*(
   var score = 0.0
   var reasons: seq[string] = @[]
   var matchedTerms: seq[string] = @[]
+  var lexicalMatches: seq[string] = @[]
+  var exactIdentifiers: seq[string] = @[]
   var recStart = 1
   var recLines = 0
 
@@ -874,11 +900,23 @@ proc scoreFragmentAgainstQuery*(
       if qt in docSet:
         inc lexHits
         matchedTerms.add(qt)
+        lexicalMatches.add(qt)
     if lexHits > 0:
       score += float(lexHits) * 15.0
       reasons.add("lexical_tokens")
 
-  if score <= 0.0:
+  if query.relevanceAware:
+    let ids = compoundIdentifiers(query.lexicalTerms)
+    if ids.len > 0:
+      let docIds = compoundIdentifiers(meta.fragmentId & " " & meta.sourceUri &
+        " " & meta.symbols.join(" ") & "\n" & rawContent)
+      for id in ids:
+        if id in docIds:
+          exactIdentifiers.add(id)
+          matchedTerms.add(id)
+      if exactIdentifiers.len > 0:
+        reasons.add("exact_identifier")
+  if score <= 0.0 and exactIdentifiers.len == 0:
     return none(ContextCandidateHit)
 
   if isCurrentRev:
@@ -898,10 +936,164 @@ proc scoreFragmentAgainstQuery*(
     score: score,
     matchReason: reasons.join("+"),
     matchedTerms: matchedTerms,
+    lexicalMatches: lexicalMatches,
+    exactIdentifiers: exactIdentifiers,
     isCurrentRevision: isCurrentRev,
     recommendedStartLine: recStart,
     recommendedLineCount: recLines
   ))
+
+proc finishContextSearch*(store: ContextFragmentStore,
+    hits: var seq[ContextCandidateHit], query: ContextSearchQuery,
+    allowedScopes, forbiddenDataSubjects: seq[string]) =
+  ## Both storage profiles use the same reranking and bounded explicit-reference
+  ## expansion. Frequency statistics only see already authorized, current hits.
+  if query.relevanceAware and hits.len > 0:
+    var df = initCountTable[string]()
+    for hit in hits:
+      for term in hit.lexicalMatches: df.inc(term)
+    let n = float(hits.len)
+    var weights = initTable[string, float]()
+    var totalWeight = 0.0
+    for term in tokenizeLexical(query.lexicalTerms):
+      let weight = 1.0 + ln((n + 1.0) / (float(df.getOrDefault(term)) + 1.0))
+      weights[term] = weight
+      totalWeight += weight
+    for hit in hits.mitems:
+      var lexicalWeight = 0.0
+      for term in hit.lexicalMatches:
+        lexicalWeight += weights.getOrDefault(term)
+      let freshness = if hit.isCurrentRevision: 10.0 else: 0.0
+      let explicitScore = max(0.0, hit.score - freshness -
+        15.0 * float(hit.lexicalMatches.len))
+      # Keep explicit host references above ordinary matches; bound lexical
+      # scores so many generic words cannot outrank an exact identifier.
+      hit.score = freshness + 2.0 * explicitScore +
+        40.0 * lexicalWeight / max(1.0, totalWeight)
+      if hit.exactIdentifiers.len > 0:
+        hit.score += 80.0
+  template sortHits() =
+    hits.sort(proc(a, b: ContextCandidateHit): int =
+      let sc = cmp(b.score, a.score)
+      if sc != 0: return sc
+      let id = cmp(a.meta.fragmentId, b.meta.fragmentId)
+      if id != 0 or not query.relevanceAware: return id
+      return cmp(a.meta.revision, b.meta.revision))
+  sortHits()
+
+  let hops = min(MaxLinkHops, query.referenceHops)
+  if query.relevanceAware and hops > 0 and hits.len > 0:
+    # Select only strong, current anchors; never traverse arbitrary lexical hits.
+    let seedLimit = if query.limit > 0: min(3, query.limit) else: 3
+    var seeds: seq[tuple[fragmentId, revision: string]]
+    for hit in hits:
+      if seeds.len >= seedLimit: break
+      if hit.isCurrentRevision and (hit.exactIdentifiers.len > 0 or
+          "cited_ref" in hit.matchReason or "exact_path" in hit.matchReason):
+        seeds.add((hit.meta.fragmentId, hit.meta.revision))
+    let maxItems = if query.limit > 0:
+      min(DefaultMaxLinkedItems, max(0, query.limit - seeds.len))
+    else: DefaultMaxLinkedItems
+    if seeds.len > 0 and maxItems > 0:
+      var byId = initTable[string, EvidenceFragmentMeta]()
+      var ambiguous = initHashSet[string]()
+      var known = initTable[string, string]()
+      for meta in store.listAllFragments():
+        if not isScopeAllowed(meta.scope, allowedScopes) or
+            isDataSubjectForbidden(meta.dataSubject, forbiddenDataSubjects):
+          continue
+        let latest = store.latestRevision(meta.sourceUri)
+        if latest.isSome and latest.get != meta.revision: continue
+        if byId.hasKey(meta.fragmentId) and
+            (byId[meta.fragmentId].sourceUri != meta.sourceUri or
+             byId[meta.fragmentId].revision != meta.revision):
+          ambiguous.incl(meta.fragmentId)
+        else:
+          byId[meta.fragmentId] = meta
+      for id in ambiguous: byId.del(id)
+      # A URI mapping is used only when it is unambiguous in the admitted store.
+      var ambiguousUris = initHashSet[string]()
+      for id, meta in byId.pairs:
+        if known.hasKey(meta.sourceUri) and known[meta.sourceUri] != id:
+          ambiguousUris.incl(meta.sourceUri)
+        else:
+          known[meta.sourceUri] = id
+      for uri in ambiguousUris: known.del(uri)
+
+      var reads = initTable[string, FragmentReadResult]()
+      proc readCurrent(id: string): FragmentReadResult =
+        if reads.hasKey(id): return reads[id]
+        if not byId.hasKey(id):
+          return FragmentReadResult(status: frsNotFound)
+        let meta = byId[id]
+        let latest = store.latestRevision(meta.sourceUri)
+        if latest.isSome and latest.get != meta.revision:
+          return FragmentReadResult(status: frsRevisionMismatch)
+        result = store.getFragment(id, revision = meta.revision,
+          allowedScopes = allowedScopes, forbiddenDataSubjects = forbiddenDataSubjects,
+          maxLines = 120, maxBytes = 4096)
+        if result.status == frsOk and (result.meta.sourceUri != meta.sourceUri or
+            result.meta.revision != meta.revision):
+          result = FragmentReadResult(status: frsRevisionMismatch)
+        reads[id] = result
+
+      let graph = newLinkRegistry()
+      var collected = initHashSet[string]()
+      proc collect(id, revision: string) =
+        if id in collected: return
+        collected.incl(id)
+        let read = readCurrent(id)
+        if read.status == frsOk and read.meta.revision == revision:
+          discard graph.extractReferenceLinks(id, revision, read.content, known,
+            includeFragmentIds = true)
+      var validSeeds: seq[tuple[fragmentId, revision: string]]
+      for seed in seeds:
+        let read = readCurrent(seed.fragmentId)
+        if read.status == frsOk and read.meta.revision == seed.revision:
+          validSeeds.add(seed)
+          collect(seed.fragmentId, seed.revision)
+      let admissible: LinkTargetAdmissibilityProc = proc(
+          fromId, fromRev: string, link: ContextLink, depth: int):
+          tuple[admissible: bool, resolvedRevision: string] =
+        let origin = readCurrent(fromId)
+        let target = readCurrent(link.toFragmentId)
+        if origin.status != frsOk or origin.meta.revision != fromRev or
+            target.status != frsOk or target.meta.sourceUri != link.toSourceUri:
+          return (false, "")
+        if link.toRevision.len > 0 and link.toRevision != target.meta.revision:
+          return (false, "")
+        (true, target.meta.revision)
+      # Build only the bounded reachable graph; reuse the SDK BFS and its
+      # admissibility hook instead of a separate relation traversal.
+      for depth in 1..<hops:
+        let frontier = expandLinks(graph, validSeeds, depth, maxItems,
+          checkTarget = admissible)
+        for hop in frontier:
+          let target = readCurrent(hop.link.toFragmentId)
+          if target.status == frsOk:
+            collect(target.meta.fragmentId, target.meta.revision)
+      for hop in expandLinks(graph, validSeeds, hops, maxItems,
+          checkTarget = admissible):
+        let target = readCurrent(hop.link.toFragmentId)
+        if target.status != frsOk: continue
+        let score = 70.0 - float(hop.hop)
+        var found = false
+        for hit in hits.mitems:
+          if hit.meta.fragmentId == target.meta.fragmentId and
+              hit.meta.revision == target.meta.revision:
+            hit.score = max(hit.score, score)
+            hit.matchReason.add("+linked_reference:hop" & $hop.hop)
+            hit.recommendedStartLine = 1
+            hit.recommendedLineCount = 0
+            found = true
+            break
+        if not found:
+          hits.add(ContextCandidateHit(meta: target.meta, score: score,
+            matchReason: "linked_reference:hop" & $hop.hop,
+            isCurrentRevision: true, recommendedStartLine: 1))
+      sortHits()
+  if query.limit > 0 and hits.len > query.limit:
+    hits.setLen(query.limit)
 
 method searchCandidates*(
   store: AutonomousContextStore,
@@ -945,13 +1137,7 @@ method searchCandidates*(
     if hitOpt.isSome:
       result.add(hitOpt.get())
 
-  result.sort(proc(a, b: ContextCandidateHit): int =
-    let sc = cmp(b.score, a.score)
-    if sc != 0: return sc
-    return cmp(a.meta.fragmentId, b.meta.fragmentId)
-  )
-  if query.limit > 0 and result.len > query.limit:
-    result.setLen(query.limit)
+  finishContextSearch(store, result, query, allowedScopes, forbiddenDataSubjects)
 
 method rebuildIndex*(store: AutonomousContextStore) =
   ## Reconstructs metadata tables and the in-memory lexical inverted index from
