@@ -160,6 +160,47 @@ suite "Documentary observation feedback (C03)":
     check collectContextReads(agent.session,agent.journal,store,"TASK_KEY",turn,
       @["context"],@["sensitive"]).len == 0
 
+  test "normalized calls can recover verified effective arguments without journal preimages":
+    let store = newAutonomousContextStore()
+    let source = store.putContextSource("archive-doc","Approved current witness",
+      fragmentId="doc-recall-01", dataSubject="restricted")
+    let agent = newAgent(provider=CapturingContextProvider(),
+      config=AgentConfig(enableTracing:false,maxContextTokens:4096))
+    discard agent.session.appendMessage(userMsg("TASK_KEY"))
+    let turn = agent.session.entries[^1].turnId
+    let args = $(%*{"fragmentId":source.fragmentId,"startLine":1,"maxLines":1})
+    let call = ToolCall(id:"normalized-1",name:ContextPaginationToolName,arguments:args)
+    let request = agent.session.appendMessage(assistantMsg("",@[call]))
+    let receipt = $(%*{"ok":true,"fragmentId":source.fragmentId,
+      "sourceUri":source.sourceUri,"revision":source.revision,
+      "startLine":1,"endLine":1,"totalLines":1,"nextStartLine":0,
+      "content":"Approved current witness"})
+    let attrs = %*{"toolName":ContextPaginationToolName,"toolCallId":call.id,
+      "sessionMessageId":request.messageId,"callIndex":0,
+      "argumentsSha256":computeContentSha256(args)}
+    discard agent.journal.emitEvent(jekToolRequested,runId="run_normalized",actionId="act_normalized",attributes=attrs)
+    discard agent.journal.emitEvent(jekToolStarted,runId="run_normalized",actionId="act_normalized",attributes=attrs)
+    discard agent.journal.emitEvent(jekToolCompleted,runId="run_normalized",actionId="act_normalized",attributes=attrs)
+    discard agent.session.appendMessage(toolMsg(receipt,call.id,ContextPaginationToolName),
+      runId="run_normalized",actionId="act_normalized")
+    let recalled = collectContextReads(agent.session,agent.journal,store,"TASK_KEY",turn,
+      @["context"],@[])
+    require recalled.len == 1
+    check recalled[0].actionId == "act_normalized"
+    check collectContextReads(agent.session,agent.journal,store,"TASK_KEY",turn,
+      @["context"],@["restricted"]).len == 0
+    # Corrupted hash must not recover arguments from the assistant entry.
+    let badAttrs = attrs.copy()
+    badAttrs["argumentsSha256"] = %"wrong"
+    discard agent.journal.emitEvent(jekToolRequested,runId="run_normalized",actionId="act_bad_hash",attributes=badAttrs)
+    discard agent.journal.emitEvent(jekToolStarted,runId="run_normalized",actionId="act_bad_hash",attributes=badAttrs)
+    discard agent.journal.emitEvent(jekToolCompleted,runId="run_normalized",actionId="act_bad_hash",attributes=badAttrs)
+    discard agent.session.appendMessage(toolMsg(receipt,call.id,ContextPaginationToolName),
+      runId="run_normalized",actionId="act_bad_hash")
+    let after = collectContextReads(agent.session,agent.journal,store,"TASK_KEY",turn,
+      @["context"],@[])
+    check after == recalled
+
 suite "Relevance and explicit reference coverage (C01-C02)":
   test "exact compound identifier beats generic overlap and prefix collision":
     let store = newAutonomousContextStore()
