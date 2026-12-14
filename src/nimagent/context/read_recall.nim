@@ -39,7 +39,7 @@ proc verifiedReceipt(session: Session, journal: ExecutionJournal,
     return
   if action.arguments.len == 0 or action.arguments.len > 8192: return
   if entry.artifactId.len > 0:
-    if session.storage == nil: return
+    if session.storage == nil or not session.storage.hasArtifact(entry.artifactId): return
     let meta = session.storage.getArtifactMeta(entry.artifactId)
     if meta.isNone or meta.get.sessionId != session.sessionId or
         meta.get.runId != entry.runId or meta.get.actionId != entry.actionId or
@@ -49,7 +49,11 @@ proc verifiedReceipt(session: Session, journal: ExecutionJournal,
   elif entry.hasProjection:
     # Without a backing artifact, refuse a transformed observation.
     return
-  let raw = session.getFullEntryContent(entry)
+  var raw = ""
+  try:
+    raw = session.getFullEntryContent(entry)
+  except CatchableError:
+    return
   if raw.len == 0 or raw.len > ContextReadRecallBytes: return
   var args, answer: JsonNode
   try:
