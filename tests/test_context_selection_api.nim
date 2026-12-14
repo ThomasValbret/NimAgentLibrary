@@ -4,6 +4,7 @@ import nimagent/context
 import nimagent/context/agent_binding
 import nimagent/cognition
 import nimagent/roles/profiles
+import ./campaigns/self_service_context_fixture
 
 type CapturingContextProvider = ref object of LLMProvider
   captured: seq[Message]
@@ -40,6 +41,49 @@ proc document(value: string): string =
 
 proc prompt(outcome: DecisionContextOutcome): string =
   for message in outcome.messages: result.add(message.content & "\n")
+
+suite "Relevance and explicit reference coverage (C01-C02)":
+  test "exact compound identifier beats generic overlap and prefix collision":
+    let store = newAutonomousContextStore()
+    discard store.putContextSource("registry", "Project Aster-001 registry", fragmentId="doc-anchor")
+    for i in 0..<40:
+      discard store.putContextSource("other-" & $i,
+        "Aster-0010 project retention reviewer archive approved policy", fragmentId="doc-other-" & $i)
+    let query = ContextSearchQuery(lexicalTerms:"Aster-001 project retention reviewer archive approved policy",
+      relevanceAware:true, limit:1)
+    let hits = store.searchCandidates(query, @["context"])
+    require hits.len == 1
+    check hits[0].meta.fragmentId == "doc-anchor"
+    check hits[0].exactIdentifiers == @["aster-001"]
+
+  test "five required current sources at both corpus sizes without oracle input":
+    for target in [16384, 65536]:
+      for seed in [0, 17]:
+        var fixture = buildContextFixture(target, seed)
+        let store = newAutonomousContextStore()
+        for doc in fixture.documents:
+          discard store.putContextSource("campaign-context://" & doc.id,
+            renderContextDocuments([doc]), fragmentId=doc.id)
+        for i in 0..<fixture.questions.len:
+          if i == 2:
+            fixture.applyContextUpdate()
+            discard store.putContextSource("campaign-context://" & fixture.update.id,
+              renderContextDocuments([fixture.update]), fragmentId=fixture.update.id)
+          let question = fixture.questions[i]
+          var req = store.contextRequest(question.prompt, 98304, 2048)
+          req.searchQuery.relevanceAware = true
+          req.searchQuery.referenceHops = 2
+          req.searchQuery.limit = 32
+          let outcome = req.prepareContext()
+          checkpoint question.id & " tier=" & $target & " seed=" & $seed
+          require outcome.ok
+          var ids: seq[string]
+          for frag in outcome.manifest.includedFragments:
+            ids.add(frag.fragmentId)
+          for id in question.requiredSources: check id in ids
+          check ids.len <= 32
+          if i == 2:
+            check fixture.update.text in outcome.prompt()
 
 suite "Public relevant context API":
   test "independent axes receive a fair chance within the same retrieval limit":
