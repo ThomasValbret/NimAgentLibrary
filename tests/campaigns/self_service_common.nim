@@ -275,9 +275,14 @@ proc publicContextManifest*(node: JsonNode, stage: string): JsonNode =
   ## Numeric metadata and hashes only; no source URI, question, excerpt or answer.
   var fragments = newJArray()
   var sourceTokens = 0
+  var recalledFragments, refreshedFragments, linkedFragments = 0
   if node{"includedFragments"} != nil:
     for item in node["includedFragments"]:
       sourceTokens += item{"estimatedTokens"}.getInt()
+      let reason = item{"selectionReason"}.getStr
+      if "observed_read" in reason: inc recalledFragments
+      if "observed_revision_changed" in reason: inc refreshedFragments
+      if "linked_reference" in reason: inc linkedFragments
       fragments.add(%*{
         "fragment_id_sha256": sha256Hex(item{"fragmentId"}.getStr()),
         "revision_sha256": sha256Hex(item{"revision"}.getStr()),
@@ -299,6 +304,9 @@ proc publicContextManifest*(node: JsonNode, stage: string): JsonNode =
     "tool_schema_sha256": node{"toolSchemaSha256"}.getStr(),
     "budget_failure_code": node{"budgetFailureCode"}.getStr(),
     "included_fragments": fragments,
+    "recalled_read_fragments": recalledFragments,
+    "refreshed_read_fragments": refreshedFragments,
+    "linked_reference_fragments": linkedFragments,
     "omitted_fragments_count": (if node{"omittedFragments"} == nil: 0 else: node["omittedFragments"].len),
     "selected_tool_count": (if node{"selectedToolNames"} == nil: 0 else: node["selectedToolNames"].len),
     "selected_turn_count": (if node{"selectedTurnIds"} == nil: 0 else: node["selectedTurnIds"].len),
