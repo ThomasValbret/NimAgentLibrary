@@ -92,6 +92,7 @@ type
     providerName*: string ## Initial named selection; empty means infer a sole named selection.
     maxSteps*: int = 10
     maxRepeatedReadTurns*: int ## Opt-in: identical read-only observation sets in consecutive turns; 0 disables.
+    budgetAwareEffort*: bool ## Opt-in ReAct effort control: protect a last report and detect non-progressing reads.
     maxContextTokens*: int          ## 0 = auto-query provider
     useDeclaredContextWindow*: bool ## Host-attested joint window for a locked endpoint/model.
     modelCapacityEvidence*: string  ## Public source/reference supporting the declared window.
