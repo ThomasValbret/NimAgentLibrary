@@ -698,7 +698,8 @@ proc executeSingleToolCall*(
 
 proc gatherAuxiliaryContexts(
   agent: Agent,
-  prompt, runId: string
+  prompt, runId: string,
+  preserveEffortResponse = false
 ): Future[tuple[vectorQuery: Option[seq[float]], skills: string, skillNames: seq[string]]] {.async.} =
   var skillPrompt = ""
   var sNames: seq[string] = @[]
@@ -716,11 +717,16 @@ proc gatherAuxiliaryContexts(
 
   var vectorQuery = none(seq[float])
   when NimAgentWithRag:
-    if agent.vectorMemory != nil and agent.config.ragTopK > 0:
+    let postsLeft = if preserveEffortResponse: remainingEffortPosts(agent) else: -1
+    let sendsLeft = if preserveEffortResponse: finalizationRemaining(agent.session.providerSends) else: -1
+    if agent.vectorMemory != nil and agent.config.ragTopK > 0 and
+        (not preserveEffortResponse or ((postsLeft < 0 or postsLeft > 2) and
+         (sendsLeft < 0 or sendsLeft > 2))):
       var embedding: seq[float]
       if agent.vectorMemory.documents.len > 0:
+        let opts = boundedEffortOptions(agent.sessionRequestOptions(), postsLeft, 2)
         embedding = await agent.provider.safeGetEmbedding(prompt, agent.observedOptions(
-          agent.sessionRequestOptions(), runId, agent.receiptActionId("embedding"), "embedding", agent.provider))
+          opts, runId, agent.receiptActionId("embedding"), "embedding", agent.provider))
       vectorQuery = some(embedding)
   return (vectorQuery, skillPrompt, sNames)
 
@@ -742,7 +748,8 @@ proc prepareBudgetedInferenceContext(
   phaseInstruction = "", cognitiveTask = "", meta = MetaDecision(),
   computeAttempts = -1, skipCompaction = false,
   finalization = CognitiveFinalizationDecision(),
-  postureState: CognitivePostureState = nil, postureActions: seq[string] = @[]
+  postureState: CognitivePostureState = nil, postureActions: seq[string] = @[],
+  preserveEffortResponse = false
 ): Future[tuple[context: BuiltContext, usage: TokenUsage, toolsSchema: JsonNode]] {.async.} =
   var fullToolsSchema = if toolsSchema != nil: copy(toolsSchema) else: nil
   var selectedToolsSchema = fullToolsSchema
@@ -813,7 +820,10 @@ proc prepareBudgetedInferenceContext(
   # Budget-driven pre-inference compaction check (80% trigger -> 60% target)
   let compId = agent.receiptActionId("compact")
   var compOutcome: CompactionOutcome
-  if not skipCompaction:
+  let compPosts = if preserveEffortResponse: remainingEffortPosts(agent) else: -1
+  let compSends = if preserveEffortResponse: finalizationRemaining(agent.session.providerSends) else: -1
+  if not skipCompaction and (not preserveEffortResponse or
+      ((compPosts < 0 or compPosts > 2) and (compSends < 0 or compSends > 2))):
     try:
       compOutcome = await maybeCompactSession(
         session = agent.session,
@@ -822,7 +832,9 @@ proc prepareBudgetedInferenceContext(
         fixedOverheadTokens = fixedOverhead,
         cfg = contextCfg,
         force = false,
-        requestOptions = agent.observedOptions(agent.sessionRequestOptions(), runId, compId, "compaction", agent.provider),
+        requestOptions = agent.observedOptions(
+          boundedEffortOptions(agent.sessionRequestOptions(), compPosts, 2),
+          runId, compId, "compaction", agent.provider),
         beforeSend = proc() = agent.reserveInference(runId, compId, "compaction")
       )
     except ProviderSendExhaustedError as e:
