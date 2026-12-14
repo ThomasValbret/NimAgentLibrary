@@ -47,8 +47,17 @@ type
     nextStartLine*: int
     denialReason*: string
 
+  ContextReadRecall* = object
+    ## A host-verified read, projected into the current query, not a new
+    ## permission or a model claim. Revision may be refreshed after a change.
+    fragmentId*, sourceUri*, revision*, observedRevision*: string
+    actionId*: string
+    startLine*, endLine*: int ## Zero on refresh: old coordinates are not reused.
+    sameTurn*: bool
+
   ContextSearchQuery* = object
     citedFragmentIds*: seq[string]
+    observedReads*: seq[ContextReadRecall]
     exactPaths*: seq[string]
     symbols*: seq[string]
     errorSignals*: seq[string]
@@ -68,6 +77,7 @@ type
     isCurrentRevision*: bool
     recommendedStartLine*: int
     recommendedLineCount*: int
+    observedRange*: bool ## Retain the verified current read range rather than re-windowing it.
 
   LogErrorWindow* = object
     excerpt*: string
@@ -849,6 +859,25 @@ proc scoreFragmentAgainstQuery*(
   var exactIdentifiers: seq[string] = @[]
   var recStart = 1
   var recLines = 0
+  var observedRange = false
+
+  if isCurrentRev:
+    for observation in query.observedReads:
+      if observation.fragmentId != meta.fragmentId or
+          observation.sourceUri != meta.sourceUri or observation.revision != meta.revision:
+        continue
+      score += (if observation.sameTurn: 90.0 else: 55.0)
+      if observation.observedRevision == meta.revision:
+        reasons.add("observed_read")
+        if observation.startLine > 0 and observation.endLine >= observation.startLine and
+            observation.endLine <= meta.range.totalLines and
+            observation.endLine - observation.startLine < 120:
+          recStart = observation.startLine
+          recLines = observation.endLine - observation.startLine + 1
+          observedRange = true
+      else:
+        reasons.add("observed_revision_changed")
+      break
 
   if meta.fragmentId in query.citedFragmentIds:
     score += 100.0
@@ -885,7 +914,7 @@ proc scoreFragmentAgainstQuery*(
         reasons.add("error_signal")
       matchedTerms.add(cleanSig)
       let win = extractLogErrorWindow(rawContent, [cleanSig])
-      if win.matchedErrorLine > 0:
+      if win.matchedErrorLine > 0 and not observedRange:
         recStart = win.startLine
         recLines = win.endLine - win.startLine + 1
 
@@ -922,7 +951,7 @@ proc scoreFragmentAgainstQuery*(
   if isCurrentRev:
     score += 10.0
 
-  if recStart == 1 and matchedTerms.len > 0 and meta.range.totalLines > 40:
+  if not observedRange and recStart == 1 and matchedTerms.len > 0 and meta.range.totalLines > 40:
     let lines = splitNormalizedLines(rawContent)
     let needle = matchedTerms[0].toLowerAscii()
     for idx, ln in lines:
@@ -940,7 +969,8 @@ proc scoreFragmentAgainstQuery*(
     exactIdentifiers: exactIdentifiers,
     isCurrentRevision: isCurrentRev,
     recommendedStartLine: recStart,
-    recommendedLineCount: recLines
+    recommendedLineCount: recLines,
+    observedRange: observedRange
   ))
 
 proc finishContextSearch*(store: ContextFragmentStore,
@@ -991,7 +1021,8 @@ proc finishContextSearch*(store: ContextFragmentStore,
     for hit in hits:
       if seeds.len >= seedLimit: break
       if hit.isCurrentRevision and (hit.exactIdentifiers.len > 0 or
-          "cited_ref" in hit.matchReason or "exact_path" in hit.matchReason):
+          "cited_ref" in hit.matchReason or "exact_path" in hit.matchReason or
+          "observed_read" in hit.matchReason or "observed_revision_changed" in hit.matchReason):
         seeds.add((hit.meta.fragmentId, hit.meta.revision))
     let maxItems = if query.limit > 0:
       min(DefaultMaxLinkedItems, max(0, query.limit - seeds.len))
@@ -1034,9 +1065,22 @@ proc finishContextSearch*(store: ContextFragmentStore,
         if latest.isSome and latest.get != meta.revision:
           reads[id] = FragmentReadResult(status: frsRevisionMismatch)
           return reads[id]
+        var startLine = 1
+        var lineCount = 120
+        # Discover links from a page that was actually read, even when it lies
+        # beyond the first page. Never reuse coordinates of an older revision.
+        for observation in query.observedReads:
+          if observation.fragmentId == id and observation.sourceUri == meta.sourceUri and
+              observation.revision == meta.revision and observation.observedRevision == meta.revision and
+              observation.startLine > 0 and observation.endLine >= observation.startLine and
+              observation.endLine <= meta.range.totalLines and
+              observation.endLine - observation.startLine < 120:
+            startLine = observation.startLine
+            lineCount = observation.endLine - observation.startLine + 1
+            break
         result = store.getFragment(id, revision = meta.revision,
           allowedScopes = allowedScopes, forbiddenDataSubjects = forbiddenDataSubjects,
-          maxLines = 120, maxBytes = 4096)
+          startLine = startLine, maxLines = lineCount, maxBytes = 4096)
         if result.status == frsOk and (result.meta.sourceUri != meta.sourceUri or
             result.meta.revision != meta.revision or
             not isScopeAllowed(result.meta.scope, allowedScopes) or
@@ -1052,7 +1096,7 @@ proc finishContextSearch*(store: ContextFragmentStore,
         let read = readCurrent(id)
         if read.status == frsOk and read.meta.revision == revision:
           discard graph.extractReferenceLinks(id, revision, read.content, known,
-            includeFragmentIds = true)
+            includeFragmentIds = true, startLine = read.returnedRange.startLine)
       var validSeeds: seq[tuple[fragmentId, revision: string]]
       for seed in seeds:
         let read = readCurrent(seed.fragmentId)
@@ -1090,8 +1134,9 @@ proc finishContextSearch*(store: ContextFragmentStore,
               hit.meta.revision == target.meta.revision:
             hit.score = max(hit.score, score)
             hit.matchReason.add("+linked_reference:hop" & $hop.hop)
-            hit.recommendedStartLine = 1
-            hit.recommendedLineCount = 0
+            if not hit.observedRange:
+              hit.recommendedStartLine = 1
+              hit.recommendedLineCount = 0
             found = true
             break
         if not found:
@@ -1125,6 +1170,9 @@ method searchCandidates*(
      query.symbols.len > 0 or query.errorSignals.len > 0 or candidateKeys.len == 0:
     for k in store.fragmentsByKey.keys:
       candidateKeys.incl(k)
+
+  for observation in query.observedReads:
+    candidateKeys.incl(fragmentVersionKey(observation.fragmentId, observation.revision))
 
   for k, meta in store.fragmentsByKey.pairs:
     if k notin candidateKeys:
