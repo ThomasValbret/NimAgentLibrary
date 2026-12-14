@@ -37,10 +37,51 @@ may be missed; the policy does not guarantee complete recall.
 Low-level `ContextSearchQuery` and `store.contextRequest` keep their previous
 defaults. Set `request.searchQuery.relevanceAware = true` and
 `request.searchQuery.referenceHops = 2` to opt in manually. Set
-`relevanceAware = false, referenceHops = 0` on the agent binding to retain its
-historical ranking; set only `referenceHops = 0` to isolate the new ranking.
+`relevanceAware = false, referenceHops = 0, recallReads = false` on the agent
+binding to retain its historical behavior; set only `referenceHops = 0` to isolate the new ranking.
 This change does not add a vector engine, grant rights, perform LLM calls,
 or imply model-quality or cache improvements before an actual comparison.
+
+## Documentary read feedback
+
+The agent binding also enables `recallReads = true`. A successful
+`read_context_fragment` result is not merely conversation text: the next
+composition can recover the verified source identity, current revision and
+observed range from the existing session and operational journal. There is no
+second persisted memory, no model preparation and no redispatch of the tool.
+
+The projection examines at most 96 recent session entries, 16 read receipts and
+eight distinct sources, from the current and two preceding turns. It validates
+the settled journal action, tool identity, session/run/call IDs, stored artifact
+metadata when externalized, effective arguments and exact returned content/range
+against the store. Normalized calls with omitted journal arguments may recover
+the effective assistant call via its recorded message ID, index and hash within
+512 recent journal events. Missing or mismatched evidence is ignored.
+
+Same-turn reads retain the verified current page and can seed the existing
+reference expansion, including references on a page beyond the first one.
+An earlier turn must match an explicit source identifier or compound identifier
+in the current query; it boosts the source rather than pinning an old page.
+A revised source is revalidated and ranked as current without reusing its old
+coordinates, with an explicit revision notice when admitted. Scope and subject
+checks apply to both historical receipt verification and the current source.
+The original search candidate and context limits remain authoritative.
+
+If the host supplies an evidence ledger, the binding registers a verified
+current source and reuses the ledger's dependency invalidation. An unrelated
+conflicting ledger revision is not overwritten. Versioned session summaries
+depending on superseded evidence are invalidated. The mechanism does not create
+conclusions or infer contradictions from model prose. The existing immutable
+conversation and tool messages are not erased or rewritten; deduplicating
+historical payloads safely across inference messages and generalized feedback
+from other tool types remain separate work.
+
+Set `recallReads = false` to disable this behavior. To recover the pre-C01
+agent binding, disable both relevance/links and read recall. The low-level
+search can also take typed `ContextReadRecall` entries from a trusted host.
+Public campaign reports expose counts of admitted recalled, refreshed and
+linked fragments; these counts do not represent unique documents across calls,
+and older reports without the counters remain unknown.
 
 ## Independent recall axes (C03)
 
