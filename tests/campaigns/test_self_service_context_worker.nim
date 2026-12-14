@@ -169,7 +169,8 @@ suite "Context campaign worker, offline actual request capture":
         check joined(provider.requests[0]).len >= fixture.sourceBytes
         check joined(provider.requests[0]).len > 262144
       if policy == "composer":
-        for i, manifest in evidence.contextManifests:
+        for i in 0..<evidence.contextManifests.len:
+          let manifest = evidence.contextManifests[i]
           check manifest["included_fragments"].len <= 32
           var liveFixture = fixture
           if i == 2: liveFixture.applyContextUpdate()
