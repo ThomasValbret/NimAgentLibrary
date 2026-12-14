@@ -4,6 +4,7 @@ import std/[asyncdispatch, json, options, strutils, unittest]
 import ../src/nimagent
 import nimagent/tools/registry
 import nimagent/tools/permissions
+import nimagent/utils/provider_send_registry
 
 type
   ScriptedProvider = ref object of LLMProvider
@@ -11,6 +12,10 @@ type
     callIndex*: int
     maxCtx*: int
     lastMessages*: seq[Message]
+    schemas*: seq[JsonNode]
+    contexts*: seq[string]
+    retryCaps*: seq[int]
+    countPhysicalPosts*: bool
 
   FailingProvider = ref object of LLMProvider
     maxCtx*: int
@@ -28,6 +33,10 @@ method generate*(
   forceJson: bool = false
 ): Future[Message] {.async.} =
   p.lastMessages = messages
+  p.schemas.add(if toolsSchema == nil: newJNull() else: toolsSchema.copy())
+  var context = ""
+  for message in messages: context.add(message.content & "\n")
+  p.contexts.add(context)
   let idx = p.callIndex
   p.callIndex += 1
   if idx < p.replies.len:
@@ -45,7 +54,9 @@ method generate*(
   forceJson: bool,
   requestOptions: GenerationOptions
 ): Future[Message] {.async.} =
-  discard requestOptions
+  p.retryCaps.add(requestOptions.maxRetries)
+  if p.countPhysicalPosts:
+    requestOptions.sendRegistry.raiseIfNotReservable(newProviderSendId("effort-fixture"))
   return await p.generate(messages, toolsSchema, forceJson)
 
 method generateStream*(
@@ -511,3 +522,185 @@ suite "Opt-in read observation stagnation":
     var cfg=silentConfig()
     cfg.maxRepeatedReadTurns=1
     expect ValueError: discard newAgent(offline=true,config=cfg)
+
+proc effortReadCall(id, key: string): Message =
+  assistantMsg("", @[ToolCall(id:id,name:"effortRead",arguments: $(%*{"key":key}))])
+
+proc registerEffortRead(agent: Agent, executed: ref int) =
+  agent.tools.register(Tool(name:"effortRead", description:"Read the requested fixture",
+    schema: %*{"type":"object","properties":{"key":{"type":"string"}},"required":["key"]},
+    permissions:defaultSafePermissions(),
+    action:proc(args:JsonNode):Future[string] {.async.} =
+      inc executed[]
+      return "evidence:" & args["key"].getStr()))
+
+suite "Opt-in budget-aware effort (C04)":
+  test "last step is an answer-only report without a cognition module":
+    var cfg = silentConfig()
+    cfg.budgetAwareEffort = true
+    cfg.maxSteps = 2
+    let p = ScriptedProvider(replies: @[effortReadCall("a","A"),assistantMsg("Partial evidence A")],
+      options:defaultGenerationOptions())
+    let a = newAgent("effort-step",p,config=cfg)
+    var executed: ref int
+    new(executed)
+    a.registerEffortRead(executed)
+    let r = waitFor a.runResult("Read the fixture")
+    check r.status == rsSuspended
+    check r.code == RunCodeMaxSteps
+    check r.text == "Partial evidence A"
+    check executed[] == 1
+    require p.schemas.len == 2
+    check p.schemas[0].kind == JArray
+    check p.schemas[1].kind == JNull
+    check "Final budgeted response phase" in p.contexts[1]
+    check "evidence:A" in p.contexts[1]
+
+  test "shared last inference and POST are not spent on another tool or retry":
+    var cfg = silentConfig()
+    cfg.budgetAwareEffort = true
+    cfg.maxSteps = 8
+    cfg.maxProviderSends = 2
+    cfg.maxProviderPosts = 2
+    let p = ScriptedProvider(replies: @[effortReadCall("a","A"),assistantMsg("Partial result")],
+      options:defaultGenerationOptions(),countPhysicalPosts:true)
+    let a = newAgent("effort-posts",p,config=cfg)
+    var executed: ref int
+    new(executed)
+    a.registerEffortRead(executed)
+    let r = waitFor a.runResult("Read the fixture")
+    check r.status == rsSuspended
+    check r.code == RunCodeProviderSendExhausted
+    check executed[] == 1
+    check p.callIndex == 2
+    check p.retryCaps == @[0,0]
+    check a.session.providerPosts.reservedCount() == 2
+    check a.session.providerSends.reservedCount() == 2
+    check p.schemas[1].kind == JNull
+    # Reentering the same session cannot create a new allowance.
+    let stopped = waitFor a.runResult("Continue")
+    check stopped.status == rsSuspended
+    check stopped.code == RunCodeProviderSendExhausted
+    check p.callIndex == 2
+
+  test "tool quota exhausted by a settled read still permits a budgeted report":
+    var cfg = silentConfig()
+    cfg.budgetAwareEffort = true
+    cfg.maxSteps = 8
+    let p = ScriptedProvider(replies: @[effortReadCall("a","A"),assistantMsg("Evidence A only")],
+      options:defaultGenerationOptions())
+    let storage = newMemoryStorageBackend()
+    storage.toolCallBudget = newProviderSendRegistry(1)
+    let a = newAgent("effort-tools",p,config=cfg,storage=storage)
+    var executed: ref int
+    new(executed)
+    a.registerEffortRead(executed)
+    let r = waitFor a.runResult("Read evidence")
+    check r.status == rsSuspended
+    check r.code == "tool_call_budget_exhausted"
+    check r.text == "Evidence A only"
+    check executed[] == 1
+    check storage.toolCallBudget.reservedCount() == 1
+    require p.schemas.len == 2
+    check p.schemas[1].kind == JNull
+    check "shared tool-call allowance is exhausted" in p.contexts[1]
+
+  test "oversized batch is withheld entirely before tool dispatch":
+    var cfg = silentConfig()
+    cfg.budgetAwareEffort = true
+    cfg.maxSteps = 8
+    let batch = assistantMsg("", @[ToolCall(id:"a",name:"effortRead",arguments:"{\"key\":\"A\"}"),
+      ToolCall(id:"b",name:"effortRead",arguments:"{\"key\":\"B\"}")])
+    let p = ScriptedProvider(replies: @[batch,assistantMsg("Not inspected")],
+      options:defaultGenerationOptions())
+    let storage = newMemoryStorageBackend()
+    storage.toolCallBudget = newProviderSendRegistry(1)
+    let a = newAgent("effort-batch",p,config=cfg,storage=storage)
+    var executed: ref int
+    new(executed)
+    a.registerEffortRead(executed)
+    let r = waitFor a.runResult("Read both")
+    check r.status == rsSuspended
+    check r.code == "tool_call_budget_exhausted"
+    check executed[] == 0
+    check storage.toolCallBudget.reservedCount() == 0
+    require p.schemas.len == 2
+    check p.schemas[1].kind == JNull
+    check "was not executed" in p.contexts[1]
+    for entry in a.session.entries:
+      check entry.message.toolCalls.len == 0
+      check entry.message.role != Role.Tool
+
+  test "alternating read results trigger one strategy hint then a final report":
+    var cfg = silentConfig()
+    cfg.budgetAwareEffort = true
+    cfg.maxSteps = 10
+    let p = ScriptedProvider(replies: @[effortReadCall("a1","A"),effortReadCall("b1","B"),
+      effortReadCall("a2","A"),effortReadCall("b2","B"),assistantMsg("No new evidence")],
+      options:defaultGenerationOptions())
+    let a = newAgent("effort-stall",p,config=cfg)
+    var executed: ref int
+    new(executed)
+    a.registerEffortRead(executed)
+    let r = waitFor a.runResult("Investigate")
+    check r.status == rsSuspended
+    check r.code == RunCodeReadStagnation
+    check p.callIndex == 5
+    check executed[] == 4
+    require p.schemas.len == 5
+    check p.schemas[3].kind == JArray
+    check "Change the information need or strategy" in p.contexts[3]
+    check p.schemas[4].kind == JNull
+    check "no new observable progress" in p.contexts[4]
+
+  test "genuinely new read after a repeated one resets the progress counter":
+    var cfg = silentConfig()
+    cfg.budgetAwareEffort = true
+    cfg.maxSteps = 10
+    let p = ScriptedProvider(replies: @[effortReadCall("a1","A"),effortReadCall("a2","A"),
+      effortReadCall("b1","B"),effortReadCall("a3","A"),assistantMsg("Completed naturally")],
+      options:defaultGenerationOptions())
+    let a = newAgent("effort-progress",p,config=cfg)
+    var executed: ref int
+    new(executed)
+    a.registerEffortRead(executed)
+    let r = waitFor a.runResult("Investigate")
+    check r.status == rsCompleted
+    check r.text == "Completed naturally"
+    check p.callIndex == 5
+    check executed[] == 4
+    check p.schemas[4].kind == JArray
+
+  test "unsolicited tool in the final report never executes":
+    var cfg = silentConfig()
+    cfg.budgetAwareEffort = true
+    cfg.maxSteps = 2
+    let p = ScriptedProvider(replies: @[effortReadCall("a","A"),effortReadCall("b","B")],
+      options:defaultGenerationOptions())
+    let a = newAgent("effort-withheld",p,config=cfg)
+    var executed: ref int
+    new(executed)
+    a.registerEffortRead(executed)
+    let r = waitFor a.runResult("Read evidence")
+    check r.status == rsSuspended
+    check r.code == RunCodeFinalizationToolCall
+    check executed[] == 1
+    check p.schemas[1].kind == JNull
+    check a.session.entries[^1].message.toolCalls.len == 0
+
+  test "a normal answer before the limit and disabled mode retain completion":
+    for enabled in [false,true]:
+      var cfg = silentConfig()
+      cfg.budgetAwareEffort = enabled
+      cfg.maxSteps = if enabled: 3 else: 2
+      let p = ScriptedProvider(replies: @[effortReadCall("a","A"),assistantMsg("Complete")],
+        options:defaultGenerationOptions())
+      let a = newAgent("effort-compat",p,config=cfg)
+      var executed: ref int
+      new(executed)
+      a.registerEffortRead(executed)
+      let r = waitFor a.runResult("Read evidence")
+      check r.status == rsCompleted
+      check r.text == "Complete"
+      check executed[] == 1
+      check p.schemas[1].kind == JArray
