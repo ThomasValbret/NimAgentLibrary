@@ -89,7 +89,7 @@ proc deriveDependencyLinks*(reg: LinkRegistry, ledger: EvidenceLedger): int =
         )):
           inc result
 
-proc containsWholeReference(text, reference: string): bool =
+proc containsWholeReference*(text, reference: string): bool =
   if reference.len == 0: return false
   let identifierChars = {'a'..'z', 'A'..'Z', '0'..'9', '_', '-'}
   var start = 0
@@ -106,7 +106,8 @@ proc extractReferenceLinks*(
   reg: LinkRegistry,
   fromFragmentId, fromRevision, text: string,
   knownSources: Table[string, string],  # sourceUri -> fragmentId
-  includeFragmentIds = false
+  includeFragmentIds = false,
+  startLine = 1
 ): int =
   ## Records `cites_reference` links for every explicit mention of a known source URI in `text`
   ## (the mentioning line is kept as anchor). Pure text scan: no model, no guess.
@@ -115,7 +116,7 @@ proc extractReferenceLinks*(
   var uris: seq[string]
   for uri in knownSources.keys: uris.add(uri)
   uris.sort()
-  var lineNo = 0
+  var lineNo = max(1, startLine) - 1
   for ln in text.splitLines():
     inc lineNo
     for uri in uris:

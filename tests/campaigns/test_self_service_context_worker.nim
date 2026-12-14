@@ -205,6 +205,12 @@ suite "Context campaign worker, offline actual request capture":
               check observation["content"].getStr.contains(fixture.update.text)
               sawUpdatedRead = true
       check sawUpdatedRead
+      if policy == "composer":
+        require evidence.contextManifests.len == 4
+        check evidence.contextManifests[3]["recalled_read_fragments"].getInt > 0
+      else:
+        for manifest in evidence.contextManifests:
+          check manifest["recalled_read_fragments"].getInt == 0
 
   test "a window smaller than full corpus blocks before the first inference":
     let root = createTempDir("context-worker-small-window-", "")

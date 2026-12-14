@@ -4,7 +4,7 @@
 import ../core/runtime
 import ../memory/session
 import ../messages
-import ./[selection, evidence, store_contract, task_assembler]
+import ./[selection, evidence, store_contract, task_assembler, read_recall]
 
 proc replaceContext*(
   agent: Agent,
@@ -16,7 +16,8 @@ proc replaceContext*(
   ledger: EvidenceLedger = nil,
   decomposeQuestions = true,
   relevanceAware = true,
-  referenceHops = 2
+  referenceHops = 2,
+  recallReads = true
 ) =
   ## Replace the primary source factory, preserving all explicitly attached contributors.
   ## Bind live selection to the ordinary runResult/runSync inference boundary.
@@ -34,25 +35,31 @@ proc replaceContext*(
   for subject in forbiddenDataSubjects: subjects.add(subject)
   agent.contextRequestFactory = proc(active: Agent): DecisionContextRequest =
     var query = ""
+    var currentTurn = 0
     if active.session != nil:
       for i in countdown(active.session.entries.high, 0):
         let message = active.session.entries[i].projectedMessage()
         if message.role == Role.User:
           query = active.session.getFullEntryContent(i)
+          currentTurn = active.session.entries[i].turnId
           break
     result = contextRequest(store, query, maxContextTokens, reservedOutputTokens,
       scopes, subjects, ledger,
       facets = (if decomposeQuestions: questionFacets(query) else: @[]))
     result.searchQuery.relevanceAware = relevanceAware
     result.searchQuery.referenceHops = referenceHops
+    if recallReads:
+      result.searchQuery.observedReads = collectContextReads(active.session, active.journal,
+        store, query, currentTurn, scopes, subjects, ledger, updateContinuity = true)
 
 proc useContext*(agent: Agent, store: ContextFragmentStore, maxContextTokens: int,
                  reservedOutputTokens: int = 512, allowedScopes: seq[string] = @["context"],
                  forbiddenDataSubjects: seq[string] = @[], ledger: EvidenceLedger = nil,
-                 decomposeQuestions = true, relevanceAware = true, referenceHops = 2) =
+                 decomposeQuestions = true, relevanceAware = true, referenceHops = 2,
+                 recallReads = true) =
   ## Compatibility name for replacing the primary context selection.
   agent.replaceContext(store, maxContextTokens, reservedOutputTokens, allowedScopes,
-    forbiddenDataSubjects, ledger, decomposeQuestions, relevanceAware, referenceHops)
+    forbiddenDataSubjects, ledger, decomposeQuestions, relevanceAware, referenceHops, recallReads)
 
 proc addContextSource*(agent: Agent, id: string, store: ContextFragmentStore,
                        pin: PinnedFragmentRequest, required = false,

@@ -257,7 +257,8 @@ def _context_metrics(value):
     if "context_manifests" in value:
         counts = {"step", "context_limit_tokens", "usable_input_tokens", "reserved_output_tokens", "estimated_prompt_tokens",
                   "fixed_overhead_tokens", "tool_schema_tokens", "source_tokens", "stable_prefix_bytes",
-                  "omitted_fragments_count", "selected_tool_count", "selected_turn_count", "omitted_turn_count"}
+                  "omitted_fragments_count", "selected_tool_count", "selected_turn_count", "omitted_turn_count",
+                  "recalled_read_fragments", "refreshed_read_fragments", "linked_reference_fragments"}
         hashes = {"stable_prefix_sha256", "tool_schema_sha256"}
         names = {"manifest_id", "stage", "budget_failure_code"}
         manifests = []
