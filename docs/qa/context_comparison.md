@@ -92,6 +92,21 @@ stable-prefix hash does not establish a cache hit. In the current SDK layout,
 question/history changes can occur before the corpus, so a change in cached
 tokens cannot be attributed solely to the document revision.
 
+C05 adds a first diagnostic to each stage of the public report:
+`context_stability` counts transitions between adjacent recorded SDK inferences
+in the same trajectory, attributed to the later question. It compares the
+manifest's system-prefix and tool-schema SHA-256 digests separately and jointly.
+Each comparison is classified as `same`, `changed` or `unknown`; no transition
+is inferred before the first observed call. Missing/ambiguous manifests,
+invalid hashes, failed or unresolved calls, and discontinuous call indices
+remain unknown. No source text or new prompt hash is published.
+
+This is a stability diagnostic, not a measured wire-prefix length, cache hit
+rate, or cost saving. Provider-reported cache counters and all physical
+attempts remain authoritative for observed usage and accounting. Auxiliary
+requests and retries may be absent from the SDK journal sequence. This first
+C05 increment changes no production prompt, admission rule or budget.
+
 Whole trajectory order is counterbalanced; question order stays intact.
 Shared caches can still affect later policies or rounds. The report does not
 claim isolated cache causality or extrapolate two observations to production.
