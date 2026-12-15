@@ -113,6 +113,26 @@ proc fixture() =
   doAssert report.markdown.startsWith("# Architecture report")
   doAssert "a.nim" in report.markdown or report.fileCount >= 0
   doAssert report.markdown.len <= 800
+  # C05b: an addressable catalogue uses live source identity and complete rows.
+  let current = restored.search(symbol, "a.edited").hits[0]
+  let catalogueOptions = ArchitectureReportOptions(maxChars: 2000, addressable: true)
+  let catalogue = generateArchitectureReport(restored, catalogueOptions)
+  doAssert catalogue.markdown.len <= catalogueOptions.maxChars
+  doAssert "ref=" & $(%current.meta.fragmentId) in catalogue.markdown
+  doAssert "rev=" & $(%current.meta.revision) in catalogue.markdown
+  doAssert "- \"proc\" \"edited\" L6-7" in catalogue.markdown
+  doAssert target.meta.revision notin catalogue.markdown
+  doAssert "body stays out" notin catalogue.markdown
+  doAssert generateArchitectureReport(restored, catalogueOptions).markdown == catalogue.markdown
+  let tiny = generateArchitectureReport(restored,
+    ArchitectureReportOptions(maxChars: 64, addressable: true))
+  doAssert tiny.markdown.len <= 64 and tiny.truncated
+  doAssert tiny.symbolCount == 0 and tiny.fileCount == 0
+  doAssert "ref=" notin tiny.markdown and "[Partial inventory]" in tiny.markdown
+  readable = false
+  let revoked = generateArchitectureReport(restored, catalogueOptions)
+  doAssert "edited" notin revoked.markdown and current.meta.revision notin revoked.markdown
+  readable = true
   let seeded = architectureGuidanceSource(report)
   doAssert seeded.path == "architecture-report.md" and seeded.content == report.markdown
   echo "PASS scoped dispatch, partial coverage, exact context pin, revocation, freshness and durable reuse"

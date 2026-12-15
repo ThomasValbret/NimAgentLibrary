@@ -41,10 +41,9 @@ proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
   active.attachContributor(ContextContributor(id: "recipe-architecture",
     collect: proc(a: Agent): FragmentContribution =
       # authorizedPassages refreshes incrementally before producing the report.
-      let report = generateArchitectureReport(index)
-      let coverage = if report.truncated: "\n\nPartial inventory." else: ""
+      let report = generateArchitectureReport(index, ArchitectureReportOptions(addressable: true))
       cache.prepareSources("workspace-architecture",
-        @[PreparedSource(uri: "workspace-architecture.md", text: report.markdown & coverage)])))
+        @[PreparedSource(uri: "workspace-architecture.md", text: report.markdown)])))
 
 proc workspaceModule*(root: string, limits = PreparationLimits(),
     admit: proc(root, relative: string, operation: FileOperation): bool {.closure.} = nil): ControlModule =

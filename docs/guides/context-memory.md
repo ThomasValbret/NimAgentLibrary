@@ -16,6 +16,38 @@ The current source is read again when required by revision checks; a citation is
 
 Read [context selection](../context_selection.md), [targeted-context recipe](../targeted_context_recipe.md), [editable memory](../editable_memory.md), [memory candidate contract](../contracts/memory_candidates.md), [citable snapshots](../contracts/citable_snapshot.md), [document ingestion](../contracts/documentary_ingestion.md) and the [retrieval consumer](../../tests/consumers/retrieval/README.md).
 
+## Addressable workspace catalogue (C05b)
+
+With the optional `workspaceModule`, the existing discovery index now renders
+a bounded versioned architecture catalogue as a prepared source before each
+inference. It groups references by file: one full fragment identity and revision
+per file, then symbol kind, local name and inclusive line interval. No bodies
+or repeated full hashes per symbol. The source reference is the discovery
+index's existing `source:<absolute path>` identifier, not a pointer into process
+memory or a new storage system. The report is passive untrusted data; use the
+governed discovery/retrieval and reading tools to obtain an exact live passage.
+A locator neither authorizes a read nor proves a statement about its contents.
+
+The existing `generateArchitectureReport` keeps its compact names-only default
+for standalone callers; select `ArchitectureReportOptions(addressable: true)`
+for the new view. Output is deterministic given identical verified coverage,
+bounded in UTF-8 bytes, and never cuts a row. It reports partial coverage rather
+than claiming that omitted symbols do not exist. Source revisions and access
+are rechecked through discovery; a denied or stale entry is not advertised as
+current. This is not a complete language parser: the Nim adapter covers
+explicit top-level routines, and the other language adapters remain bounded
+line filters.
+
+This increment does not change the message layout or claim a cache hit. The
+current assembler puts stable system instructions first, retained conversation
+next and decision evidence (including the architecture contribution) last.
+A separate stable catalogue tier before mutable history, short scoped handles
+resolved by the host, and a document catalogue with deterministic lexical tags
+and optional embeddings are subsequent C05 work. Compare placement and size
+under matched quality, actual provider-reported cached tokens, and total
+inference/tool/preparation cost. Embedding coordinates are not keywords and
+are not useful as model-visible text; keep the vectors in retrieval storage.
+
 ## Identifier-aware relevance and observed references
 
 The ordinary `useContext` / `replaceContext` binding enables `relevanceAware = true`
