@@ -359,7 +359,10 @@ proc runReActLoopResult*(
       }
     )
 
-  let (vectorQuery, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt, runId)
+  # Explicit adaptation retains ownership of its existing completion contract.
+  let effortEnabled = agent.config.budgetAwareEffort and agent.behavior == nil
+  let (vectorQuery, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt, runId,
+    preserveEffortResponse=effortEnabled)
   discard agent.session.appendMessage(userMsg(prompt, images))
 
   var isDone = false
@@ -371,6 +374,9 @@ proc runReActLoopResult*(
   let repeatLimit = agent.config.maxRepeatedReadTurns
   var previousReadSignature = ""
   var repeatedReadTurns = 0
+  var effortReads: EffortReadState
+  var effortBatchRefused = false
+  var effortHadTools = false
   let metaEnabled = agent.hasMetacognition
   var metaState: MetaState
   var meta: MetaDecision
@@ -389,29 +395,73 @@ proc runReActLoopResult*(
 
     var finalization: CognitiveFinalizationDecision
     var reserveLastResponse = false
-    if finalizeEnabled:
-      let remainingInferences = finalizationRemaining(agent.session.providerSends)
-      var remainingPosts = finalizationRemaining(agent.session.providerPosts)
-      let providerPosts = finalizationRemaining(agent.provider.sendRegistry)
-      if providerPosts >= 0:
-        remainingPosts = if remainingPosts < 0: providerPosts else: min(remainingPosts,providerPosts)
-      # No provider compaction may consume a known last response reservation.
+    var remainingInferences = -1
+    var remainingPosts = -1
+    var remainingTools = -1
+    let lastStep = agent.config.maxSteps > 0 and steps >= agent.config.maxSteps
+    if finalizeEnabled or effortEnabled:
+      remainingInferences = finalizationRemaining(agent.session.providerSends)
+      remainingPosts = remainingEffortPosts(agent)
       reserveLastResponse = remainingInferences == 1 or remainingPosts == 1
-      if agent.journal.indeterminateActions.len == 0:
+      if effortEnabled:
+        agent.runCancellation.raiseIfCancelled()
+        remainingTools = finalizationRemaining(agent.toolCallBudget)
+        if agent.journal.indeterminateActions.len > 0:
+          var stopped = suspendedRun("tool_outcome_unknown",
+            "Reconcile the uncertain action before resuming.",runId,finalResponse,lastManifestId,runUsage)
+          return finalizeRunResult(agent,stopped,runStartMs,steps-1,emitTerminal=emitTerminalEvent)
+        if remainingInferences == 0 or remainingPosts == 0:
+          var stopped = suspendedRun(RunCodeProviderSendExhausted,
+            "No remaining inference or POST allowance; no final report can be sent.",
+            runId,finalResponse,lastManifestId,runUsage)
+          return finalizeRunResult(agent,stopped,runStartMs,steps-1,emitTerminal=emitTerminalEvent)
+        reserveLastResponse = reserveLastResponse or lastStep or
+          remainingInferences == 2 or remainingPosts == 2
+      if finalizeEnabled and agent.journal.indeterminateActions.len == 0:
         finalization = decideCognitiveFinalization(cognitivePolicy.get(),
           CognitiveFinalizationInput(task:prompt,runId:runId,actionIds:finalizationActions),
-          agent.config.maxSteps > 0 and steps >= agent.config.maxSteps,
-          remainingInferences,remainingPosts)
+          lastStep,remainingInferences,remainingPosts)
+    var toolsSchema = if finalization.mode != cfmNone: nil else: getEffectiveToolsSchema(agent)
+    if effortEnabled and finalization.mode == cfmNone:
+      finalization = effortFinalization(lastStep,remainingInferences,remainingPosts,
+        remainingTools,effortReads.withoutProgress >= 2,effortBatchRefused,
+        effortHadTools or (toolsSchema != nil and toolsSchema.len > 0))
     let finalTurn = finalization.mode != cfmNone
-    var toolsSchema = if finalTurn: nil else: getEffectiveToolsSchema(agent)
-    let phase = if finalizeEnabled:
+    if finalTurn: toolsSchema = nil
+    var phase = if finalizeEnabled or effortEnabled:
         cognitiveFinalizationInstruction(finalization,finalizationActions.len>0)
       else: ""
+    if effortEnabled and finalTurn and finalization.mode == cfmReport:
+      case finalization.reason
+      of "tool_batch_limit":
+        phase.add("\nThe requested tool batch exceeded the remaining allowance and was not executed.")
+      of "tool_limit":
+        phase.add("\nThe shared tool-call allowance is exhausted.")
+      of "read_stagnation":
+        phase.add("\nRepeated read-only results made no new observable progress.")
+      else: discard
+    if effortEnabled and not finalTurn:
+      let hint = effortReadHint(effortReads)
+      if hint.len > 0:
+        if phase.len > 0: phase.add("\n")
+        phase.add(hint)
+      if toolsSchema != nil and toolsSchema.len > 0:
+        if remainingTools >= 0:
+          if phase.len > 0: phase.add("\n")
+          phase.add("At most " & $remainingTools & " shared tool calls remain. Request only necessary actions that fit; nested actions also consume this allowance.")
+        if agent.config.maxSteps > 0:
+          if phase.len > 0: phase.add("\n")
+          phase.add("At most " & $(agent.config.maxSteps - steps + 1) & " ReAct turns remain, including this turn. Leave room to answer.")
+        if remainingInferences >= 0 or remainingPosts >= 0:
+          if phase.len > 0: phase.add("\n")
+          phase.add("Remaining shared inference / POST slots (unlimited = -1): " &
+            $remainingInferences & " / " & $remainingPosts & ".")
     let (built, auxiliaryUsage, preparedToolsSchema) = await prepareBudgetedInferenceContext(
       agent, runId, step = steps, toolsSchema = toolsSchema,
       vectorQuery, skillPrompt, skillNames, phaseInstruction=phase,cognitiveTask=prompt, meta=meta,
       computeAttempts=computeAttempts,skipCompaction=finalTurn or reserveLastResponse,
-      finalization=finalization,postureState=postureState,postureActions=postureActions
+      finalization=finalization,postureState=postureState,postureActions=postureActions,
+      preserveEffortResponse=effortEnabled
     )
     toolsSchema = preparedToolsSchema
     runUsage += auxiliaryUsage
@@ -466,6 +516,10 @@ proc runReActLoopResult*(
       )
 
     var response: Message
+    let turnOpts = if effortEnabled:
+        boundedEffortOptions(reqOpts,remainingEffortPosts(agent),
+          (if finalTurn or toolsSchema == nil or toolsSchema.len == 0: 0 else: 1))
+      else: reqOpts
     try:
       agent.reserveInference(runId, infActId)
       if streaming:
@@ -474,14 +528,14 @@ proc runReActLoopResult*(
           onChunk = onChunk,
           toolsSchema = toolsSchema,
           forceJson = forceJson,
-          requestOptions = agent.observedOptions(reqOpts, runId, infActId, "inference", agent.provider)
+          requestOptions = agent.observedOptions(turnOpts, runId, infActId, "inference", agent.provider)
         )
       else:
         response = await agent.provider.generate(
           built.messages,
           toolsSchema = toolsSchema,
           forceJson = forceJson,
-          requestOptions = agent.observedOptions(reqOpts, runId, infActId, "inference", agent.provider)
+          requestOptions = agent.observedOptions(turnOpts, runId, infActId, "inference", agent.provider)
         )
       agent.totalUsage += response.usage
       runUsage += response.usage
@@ -626,8 +680,11 @@ proc runReActLoopResult*(
           finalResponse,lastManifestId,runUsage)
         return finalizeRunResult(agent,stopped,runStartMs,steps,emitTerminal=emitTerminalEvent)
       if finalization.mode == cfmReport:
-        let code = if finalization.reason == "step_limit": RunCodeMaxSteps
-                   else: RunCodeProviderSendExhausted
+        let code = case finalization.reason
+          of "step_limit": RunCodeMaxSteps
+          of "tool_limit","tool_batch_limit": "tool_call_budget_exhausted"
+          of "read_stagnation": RunCodeReadStagnation
+          else: RunCodeProviderSendExhausted
         var stopped = suspendedRun(code,
           "Final budgeted report; the mandate remains suspended. " & finalResponse,
           runId,finalResponse,lastManifestId,runUsage)
@@ -635,6 +692,22 @@ proc runReActLoopResult*(
       # A trusted host readiness check authorized answering, not verified success.
       var answered = completedRun(finalResponse,runId,lastManifestId,runUsage)
       return finalizeRunResult(agent,answered,runStartMs,steps,emitTerminal=emitTerminalEvent)
+    if effortEnabled and response.toolCalls.len > 0:
+      effortHadTools = true
+      let available = finalizationRemaining(agent.toolCallBudget)
+      if available >= 0 and response.toolCalls.len > available:
+        # Refuse the whole oversized direct batch before any intent or effect;
+        # never manufacture replies or arbitrarily execute a subset.
+        effortBatchRefused = true
+        discard agent.session.appendMessage(truncatedContent(response,Role.Assistant))
+        discard agent.journal.emitEvent(jekPolicyDecision,runId=runId,manifestId=lastManifestId,
+          attributes= %*{"policy":"nimagent/effort/1","reason":"tool_batch_limit",
+            "requestedCalls":response.toolCalls.len,"remainingTools":available,"step":steps})
+        discard saveEndCheckpoint(agent,runId,steps)
+        if agent.hooks.onCycleEnd != nil:
+          await agent.hooks.onCycleEnd(agent,steps,response.content)
+        agent.runCancellation.raiseIfCancelled()
+        continue
     var originals: seq[OriginalToolArguments]
     var adjustments: seq[CallAdjustment]
     template preparedAt(i: int): CallAdjustment =
@@ -705,7 +778,7 @@ proc runReActLoopResult*(
         for fut in pendingFutures:
           try:
             let item = await fut
-            if repeatLimit > 0 or metaEnabled or finalizeEnabled or postureState != nil: observations.add(item.observation)
+            if repeatLimit > 0 or metaEnabled or finalizeEnabled or effortEnabled or postureState != nil: observations.add(item.observation)
             discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId,
               runId=runId, actionId=item.observation.actionId)
           except CatchableError as err:
@@ -714,7 +787,7 @@ proc runReActLoopResult*(
       else:
         for i, tc in response.toolCalls:
           let item = await executeSingleToolCallInternal(agent, tc, prompt, runId, parentActionId = infActId, adjustment=preparedAt(i))
-          if agent.behavior != nil or repeatLimit > 0 or metaEnabled or finalizeEnabled or postureState != nil: observations.add(item.observation)
+          if agent.behavior != nil or repeatLimit > 0 or metaEnabled or finalizeEnabled or effortEnabled or postureState != nil: observations.add(item.observation)
           discard agent.session.appendMessage(item.rawMsg, item.projectedContent, item.artifactId,
             runId=runId, actionId=item.observation.actionId)
       # Auxiliary inferences inside a governed tool composition share session
@@ -788,7 +861,21 @@ proc runReActLoopResult*(
         return finalizeRunResult(agent,stopped,runStartMs,steps,emitTerminal=emitTerminalEvent)
 
     # Reached only after all dispatches, hooks and explicit stop rules settled.
-    if finalizeEnabled:
+    if effortEnabled and observations.len > 0:
+      let signal = metaObservation(agent,observations)
+      if signal.trigger in {mtAuthorityDenied, mtUnresolved}:
+        let code = if signal.trigger == mtUnresolved: "tool_outcome_unknown" else: "cognitive_authority_denied"
+        var stopped = suspendedRun(code,
+          "An unresolved or refused action requires reconciliation or explicit authorization.",
+          runId,finalResponse,lastManifestId,runUsage)
+        return finalizeRunResult(agent,stopped,runStartMs,steps,emitTerminal=emitTerminalEvent)
+      observeEffortReads(effortReads, readObservationKeys(agent,observations,strict=true))
+      if effortReads.withoutProgress > 0:
+        discard agent.journal.emitEvent(jekPolicyDecision,runId=runId,manifestId=lastManifestId,
+          attributes= %*{"policy":"nimagent/effort/1","reason":"read_no_progress",
+            "consecutiveTurns":effortReads.withoutProgress,"step":steps,
+            "reportNext":effortReads.withoutProgress >= 2})
+    if finalizeEnabled or effortEnabled:
       finalizationActions = settledFinalizationActions(agent,observations)
     if postureState != nil:
       postureActions = settledFinalizationActions(agent,observations)

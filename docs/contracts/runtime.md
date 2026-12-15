@@ -105,6 +105,52 @@ IDs. Counters are run-local; durable cross-run progress and dynamic structured
 procedure execution remain separate contracts.
 
 
+### Optional budget-aware ReAct effort
+
+`AgentConfig.budgetAwareEffort` is false by default. It affects ordinary
+ReAct (including the existing plan-to-ReAct continuation), not direct
+inference or the procedure engine. Explicit adaptation owns its completion
+contract; the new controller is inactive when it is attached. The existing
+cognitive readiness decision, explicit consecutive-read stop, metacognitive
+stops, hooks, cancellation and reconciliation still take precedence.
+
+Before each ReAct decision, finite step, session inference, session/provider
+POST (including ancestors), and tool-call limits are observed. A tool-bearing
+run with one remaining response turn, exhausted tool allowance, oversized
+batch or sustained read stagnation can use the existing answer-only phase.
+No known remaining inference or POST means suspension without a provider
+call. A forced report remains `rsSuspended`, with the existing step,
+provider, tool-budget or read-stagnation code, not a goal success. A normal
+answer before the limit remains `rsCompleted`. A tool call returned during
+the answer-only phase is withheld. A direct tool batch that exceeds the
+known remaining quota is withheld in its entirety before dispatch: no
+partial batch, intent, fabricated tool result or replay. It yields to the
+next answer-only report if one is still possible.
+
+Read progress uses exact digests of completed, read-only outputs, not
+semantic similarity or model assertions. The run-local set contains at
+most 512 distinct observations, at most 128 actions per turn and 1 MiB per
+output. A new observation resets the no-progress streak; mixed, failed or
+unclassified turns reset the comparison. Two successive all-known sets
+cause a report, with one strategy hint after the first. Saturation disables
+the heuristic rather than evicting history and claiming progress. The
+existing explicitly configured consecutive-read stop is independent.
+No persisted progress counter, additional model call or new authority.
+
+Optional compaction and embedding are skipped near finite limits (two
+or fewer slots); otherwise retry caps preserve two known POST slots.
+Primary tool-bearing decisions cap retries to preserve one known POST
+slot for the report. These are conservative snapshots, not reservations
+of future work: the existing atomic registries still govern every actual
+dispatch and request. Concurrent consumers, nested tools, host callbacks,
+provider behavior or a context failure may prevent the last report.
+The direct batch size check is not an atomic preallocation for nested
+actions. No future user-turn quota is inferred, and no existing ceiling
+is raised or reset. Journal policy events describe withheld batches,
+read stagnation and finalization without exposing raw observations.
+Qualification is deterministic and does not establish improved real-model
+quality, cost or cache reuse.
+
 ### Model-callable structured cognition
 
 `cognitiveCompute` is an optional agent-local native read-only/no-network

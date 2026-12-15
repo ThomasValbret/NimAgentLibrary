@@ -76,6 +76,32 @@ les slots existants. Une description ne doit pas être recopiée dans le
 prompt global. Pour un module de recherche, OCR ou code, importer le
 module, construire sa configuration/outil, et assembler le même agent.
 
+### Contrôleur d'effort ReAct facultatif
+
+Activer `cfg.budgetAwareEffort = true` dans la configuration ordinaire,
+sans installer de module cognitif. Cette option vaut false par défaut.
+
+```nim
+var cfg = defaultConfig()
+cfg.maxSteps = 8
+cfg.maxProviderSends = 12
+cfg.maxProviderPosts = 12
+cfg.budgetAwareEffort = true
+let worker = newAgent(newOpenAIProvider(), config = cfg)
+```
+
+Les registres de session et de fournisseur restent les autorités de quota.
+Le contrôleur utilise leurs reliquats et le nombre d'étapes restantes pour
+préserver une synthèse sans outils, limite les compactions, embeddings et
+retries facultatifs près du plafond, et refuse un lot direct trop grand
+avant dispatch. Il détecte les observations en lecture seule répétées, y
+compris en alternance, et propose une correction de stratégie bornée.
+Le rapport de limite reste suspendu, sauf autorisation de réponse par
+le contrôle de préparation hôte existant. Une réponse naturelle avant
+le plafond conserve son statut. Aucun appel LLM ajouté pour décider de
+la stratégie. Voir le [contrat runtime](../contracts/runtime.md#optional-budget-aware-react-effort)
+pour les limites et la priorité des politiques.
+
 ### Cognition facultative à la construction
 
 ```nim
