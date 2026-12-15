@@ -16,6 +16,55 @@ def _known_sum(rows, key):
     return sum(values)
 
 
+def _context_stability(calls, manifests):
+    """Compare adjacent completed SDK calls, not physical cache hits.
+
+    A manifest is attributable only by its unique (stage, ID) pair.
+    Never bridge missing/failed calls or infer a match from absent hashes.
+    """
+    lookup = defaultdict(list)
+    for manifest in manifests:
+        mid = manifest.get("manifest_id")
+        if isinstance(mid, str) and mid:
+            lookup[(manifest.get("stage"), mid)].append(manifest)
+
+    def digest(call, key):
+        mid = call.get("manifest_id")
+        if call.get("status") != "completed" or not isinstance(mid, str) or not mid:
+            return None
+        rows = lookup.get((call.get("stage"), mid), [])
+        if len(rows) != 1 or rows[0].get("budget_failure_code"):
+            return None
+        value = rows[0].get(key)
+        if not isinstance(value, str) or len(value) != 64:
+            return None
+        value = value.lower()
+        return value if all(c in "0123456789abcdef" for c in value) else None
+
+    def comparison(left, right, key):
+        a, b = digest(left, key), digest(right, key)
+        return "unknown" if a is None or b is None else ("same" if a == b else "changed")
+
+    def empty():
+        return {"recorded_transitions": 0,
+                **{name: {"same": 0, "changed": 0, "unknown": 0}
+                   for name in ("system_prefix", "tool_schema", "both")}}
+
+    stages = defaultdict(empty)
+    for left, right in zip(calls, calls[1:]):
+        row = stages[right.get("stage")]
+        row["recorded_transitions"] += 1
+        a, b = left.get("index"), right.get("index")
+        contiguous = type(a) is int and type(b) is int and a > 0 and b == a + 1
+        prefix = comparison(left, right, "stable_prefix_sha256") if contiguous else "unknown"
+        schema = comparison(left, right, "tool_schema_sha256") if contiguous else "unknown"
+        joint = ("unknown" if "unknown" in (prefix, schema) else
+                 "same" if prefix == schema == "same" else "changed")
+        for name, result in (("system_prefix", prefix), ("tool_schema", schema), ("both", joint)):
+            row[name][result] += 1
+    return stages
+
+
 def context_report(plan, receipts, budget):
     by_id = {row["job_id"]: row for row in receipts}
     attempts = defaultdict(list)
@@ -49,6 +98,7 @@ def context_report(plan, receipts, budget):
                    stage_usage_complete=(not metrics.get("auxiliary_usage_unattributed", False) and
                        len(metrics.get("calls", [])) == len(physical) and bool(physical)))
         row["quality"]["citations_pass"] = checks.get("citations_pass")
+        stability = _context_stability(metrics.get("calls", []), metrics.get("context_manifests", []))
         for stage in ("initial", "reuse", "update"):
             calls = [call for call in metrics.get("calls", []) if call.get("stage") == stage]
             manifests = [manifest for manifest in metrics.get("context_manifests", []) if manifest.get("stage") == stage]
@@ -56,7 +106,8 @@ def context_report(plan, receipts, budget):
             row["stages"].append({"stage": stage, "quality": verdict,
                 "scope": "SDK inference journal; all physical attempts are accounted at trajectory level",
                 "usage_attribution_complete": row["stage_usage_complete"],
-                "recorded_calls": len(calls), "input_tokens": _known_sum(calls, "input_tokens"),
+                "recorded_calls": len(calls), "context_stability": stability[stage],
+                "input_tokens": _known_sum(calls, "input_tokens"),
                 "output_tokens": _known_sum(calls, "output_tokens"),
                 "cached_prompt_tokens": _known_sum(calls, "cached_prompt_tokens"),
                 "reasoning_tokens": _known_sum(calls, "reasoning_tokens"),
@@ -99,6 +150,7 @@ def context_report(plan, receipts, budget):
                 "input_saving": "full minus composer over every physical inference, only for two successful trajectories",
                 "context_sizes": "nominal source estimates, distinct from provider-reported input tokens",
                 "cache": "reported counters only; a matching prefix does not prove a cache hit; absent is null",
+                "context_stability": "adjacent recorded SDK calls within a trajectory; attributed to the later stage; missing, ambiguous or non-completed observations are unknown; not wire-prefix length or cache hits",
                 "cost": "accounted amounts retain unknown holds; cache-based estimates are not provider invoices",
                 "inference": "matched pilot observations, not statistical equivalence or a general model ranking",
                 "scope": "increasing competing documents at fixed required facts; dense evidence is a separate future axis"}}
