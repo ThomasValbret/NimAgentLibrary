@@ -185,6 +185,61 @@ class ContextAnalysis(unittest.TestCase):
         self.assertEqual(stages[0]["linked_reference_fragments"], 3)
         self.assertIsNone(stages[1]["recalled_read_fragments"])
 
+    def test_context_stability_is_separate_from_reported_cache(self):
+        metrics = {"calls": [], "context_manifests": []}
+        for index, (stage, prefix, schema, cache) in enumerate((
+                ("initial", "a", "b", 0), ("initial", "a", "b", None),
+                ("reuse", "a", "c", 30), ("update", "d", "c", 0)), 1):
+            mid = f"manifest-{index}"
+            metrics["calls"].append({"index": index, "stage": stage, "status": "completed",
+                                     "manifest_id": mid, "cached_prompt_tokens": cache})
+            metrics["context_manifests"].append({"manifest_id": mid, "stage": stage,
+                "stable_prefix_sha256": prefix * 64, "tool_schema_sha256": schema * 64})
+        self.receipts[0]["metrics"] = metrics
+        first, second = self.report()["trajectories"]
+        initial, reuse, update = first["stages"]
+        self.assertEqual(initial["context_stability"]["both"], {"same": 1, "changed": 0, "unknown": 0})
+        self.assertIsNone(initial["cached_prompt_tokens"])
+        self.assertEqual(reuse["context_stability"]["system_prefix"]["same"], 1)
+        self.assertEqual(reuse["context_stability"]["tool_schema"]["changed"], 1)
+        self.assertEqual(reuse["cached_prompt_tokens"], 30)
+        self.assertEqual(update["context_stability"]["system_prefix"]["changed"], 1)
+        self.assertEqual(update["context_stability"]["tool_schema"]["same"], 1)
+        self.assertEqual(update["cached_prompt_tokens"], 0)
+        self.assertEqual(second["stages"][0]["context_stability"]["recorded_transitions"], 0)
+
+    def test_context_stability_does_not_bridge_unverified_observations(self):
+        metrics = {"calls": [], "context_manifests": []}
+        for index, status, mid in ((1, "completed", "a"), (2, "failed", "b"),
+                                   (3, "completed", "c"), (5, "completed", "d"),
+                                   (6, "completed", "e"), (7, "completed", None),
+                                   (8, "completed", "f")):
+            metrics["calls"].append({"index": index, "stage": "reuse", "status": status, "manifest_id": mid})
+            if mid is not None:
+                metrics["context_manifests"].append({"manifest_id": mid, "stage": "reuse",
+                    "stable_prefix_sha256": "a" * 64, "tool_schema_sha256": "b" * 64})
+        # Ambiguous manifest identity is not evidence, even if its digests agree.
+        metrics["context_manifests"].append(dict(metrics["context_manifests"][4]))
+        self.receipts[0]["metrics"] = metrics
+        stability = self.report()["trajectories"][0]["stages"][1]["context_stability"]
+        self.assertEqual(stability["recorded_transitions"], 6)
+        for key in ("system_prefix", "tool_schema", "both"):
+            self.assertEqual(stability[key], {"same": 0, "changed": 0, "unknown": 6})
+
+    def test_context_stability_keeps_unknown_hashes_independent(self):
+        self.receipts[0]["metrics"] = {"calls": [
+            {"index": 1, "stage": "initial", "status": "completed", "manifest_id": "a"},
+            {"index": 2, "stage": "reuse", "status": "completed", "manifest_id": "b"}],
+            "context_manifests": [
+                {"manifest_id": "a", "stage": "initial", "stable_prefix_sha256": "a" * 64,
+                 "tool_schema_sha256": "b" * 64},
+                {"manifest_id": "b", "stage": "reuse", "stable_prefix_sha256": "",
+                 "tool_schema_sha256": "B" * 64}]}
+        stability = self.report()["trajectories"][0]["stages"][1]["context_stability"]
+        self.assertEqual(stability["system_prefix"]["unknown"], 1)
+        self.assertEqual(stability["tool_schema"]["same"], 1)
+        self.assertEqual(stability["both"]["unknown"], 1)
+
     def test_legacy_inference_without_manifest_can_still_be_published(self):
         record = dict(self.receipts[0], id=self.receipts[0]["job_id"],
                       metrics={"calls": [{"index": 1, "stage": "legacy", "status": "completed", "manifest_id": ""}]})
