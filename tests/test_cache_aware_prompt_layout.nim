@@ -192,28 +192,28 @@ suite "C05f dedicated catalogue layout":
 
     # Real wire-body serialization, including the tool-pair adjacency and roles.
     when NimAgentWithOpenAI:
-      let wire = buildOpenAIMessages(out1.messages)
-      check wire.len == out1.messages.len and wire[1]["role"].getStr == "user"
-      check wire[1]["content"].getStr == out1.messages[1].content
-      check wire[2]["tool_calls"][0]["id"].getStr == call.id
-      check wire[3]["tool_call_id"].getStr == call.id
+      let wireOpenAI = buildOpenAIMessages(out1.messages)
+      check wireOpenAI.len == out1.messages.len and wireOpenAI[1]["role"].getStr == "user"
+      check wireOpenAI[1]["content"].getStr == out1.messages[1].content
+      check wireOpenAI[2]["tool_calls"][0]["id"].getStr == call.id
+      check wireOpenAI[3]["tool_call_id"].getStr == call.id
     when NimAgentWithAnthropic:
-      let wire = buildAnthropicRequestBody("fixture", out1.messages)
-      check wire["system"].getStr == out1.messages[0].content
-      check wire["messages"][0]["content"].getStr == out1.messages[1].content
-      check wire["messages"][1]["content"][0]["id"].getStr == call.id
-      check wire["messages"][2]["content"][0]["tool_use_id"].getStr == call.id
+      let wireAnthropic = buildAnthropicRequestBody("fixture", out1.messages)
+      check wireAnthropic["system"].getStr == out1.messages[0].content
+      check wireAnthropic["messages"][0]["content"].getStr == out1.messages[1].content
+      check wireAnthropic["messages"][1]["content"][0]["id"].getStr == call.id
+      check wireAnthropic["messages"][2]["content"][0]["tool_use_id"].getStr == call.id
     when NimAgentWithGemini:
-      let wire = buildGeminiRequestBody(out1.messages)
-      check wire["systemInstruction"]["parts"][0]["text"].getStr == out1.messages[0].content
-      check wire["contents"][0]["parts"][0]["text"].getStr == out1.messages[1].content
-      check wire["contents"][1]["parts"][0]["functionCall"]["name"].getStr == call.name
-      check wire["contents"][2]["parts"][0]["functionResponse"]["name"].getStr == call.name
+      let wireGemini = buildGeminiRequestBody(out1.messages)
+      check wireGemini["systemInstruction"]["parts"][0]["text"].getStr == out1.messages[0].content
+      check wireGemini["contents"][0]["parts"][0]["text"].getStr == out1.messages[1].content
+      check wireGemini["contents"][1]["parts"][0]["functionCall"]["name"].getStr == call.name
+      check wireGemini["contents"][2]["parts"][0]["functionResponse"]["name"].getStr == call.name
     when NimAgentWithOllama:
-      let wire = buildOllamaMessages(out1.messages)
-      check wire[1]["content"].getStr == out1.messages[1].content
-      check wire[2]["tool_calls"][0]["id"].getStr == call.id
-      check wire[3]["tool_call_id"].getStr == call.id
+      let wireOllama = buildOllamaMessages(out1.messages)
+      check wireOllama[1]["content"].getStr == out1.messages[1].content
+      check wireOllama[2]["tool_calls"][0]["id"].getStr == call.id
+      check wireOllama[3]["tool_call_id"].getStr == call.id
 
   test "non-plain user and no history fall back without changing any message fields":
     var cache: PreparedSources
