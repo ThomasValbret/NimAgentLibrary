@@ -35,13 +35,15 @@ proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
   discard index.prepare("recipe-initial", limits)
   active.installRetrieval(newPassageRetriever(active, index), admitPassages = true,
     maxAdmissionTokens = 4096)
+  let catalogue = newDiscoveryCatalogue(index)
+  active.installDiscoveryCatalogue(catalogue)
   # Reuse prepared source admission: report is untrusted data, not instructions.
   # Recompute from live authorized discovery references.
   var cache: PreparedSources
   active.attachContributor(ContextContributor(id: "recipe-architecture",
     collect: proc(a: Agent): FragmentContribution =
       # authorizedPassages refreshes incrementally before producing the report.
-      let report = generateArchitectureReport(index, ArchitectureReportOptions(addressable: true))
+      let report = generateArchitectureReport(index, ArchitectureReportOptions(addressable: true), catalogue)
       cache.prepareSources("workspace-architecture",
         @[PreparedSource(uri: "workspace-architecture.md", text: report.markdown)])))
 

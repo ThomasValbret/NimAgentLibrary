@@ -75,9 +75,34 @@ suite "Generic assistants and role composition":
           "inspect", a.journal.newRunId())
         parseJson(reply.rawOutput)
       check lookup("hello")["hits"].len == 1
+      proc catalogueHandle(): string =
+        var request = contextRequest(newAutonomousContextStore(), "project", 8192)
+        a.collectContributions(request)
+        for c in request.contributions:
+          if c.id != "recipe-architecture": continue
+          let sourced = c.fragments
+          doAssert sourced.pins.len == 1
+          let pin = sourced.pins[0]
+          let report = sourced.store.getFragment(pin.fragmentId, pin.revision, sourced.allowedScopes)
+          doAssert report.status == frsOk
+          for line in report.content.splitLines:
+            if line.startsWith("ref="): return parseJson(line[4 .. ^1]).getStr
+      proc readHandle(handle: string): JsonNode =
+        let reply = waitFor a.dispatchToolCall(ToolCall(id: a.journal.newRunId(),
+          name: "read_context_fragment", arguments: $(%*{"fragmentId": handle,
+          "startLine": 1, "maxLines": 1})), "inspect", a.journal.newRunId())
+        parseJson(reply.rawOutput)
+      let oldHandle = catalogueHandle()
+      check oldHandle.startsWith(CatalogueReferencePrefix)
+      check catalogueHandle() == oldHandle
+      check "proc hello" in readHandle(oldHandle)["content"].getStr
       writeFile(root / "module.nim", "proc world*() = discard\n")
       check lookup("world")["hits"].len == 1
       check lookup("hello")["hits"].len == 0
+      let newHandle = catalogueHandle()
+      check newHandle != oldHandle and newHandle.startsWith(CatalogueReferencePrefix)
+      check not readHandle(oldHandle)["ok"].getBool
+      check "proc world" in readHandle(newHandle)["content"].getStr
       writeFile(root / "new.nim", "proc additional*() = discard\n")
       check lookup("additional")["hits"].len == 1
       removeFile(root / "new.nim")

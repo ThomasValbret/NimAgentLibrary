@@ -17,6 +17,26 @@ Source: [registry](../../src/nimagent/tools/registry.nim), [execution](../../src
 
 The host supplies truthful oracles, trusted executables and policies. Neither a model assertion nor a returned zero exit code proves the business effect. The SDK cannot protect against a hostile host process or a malicious provider beyond the explicit contract boundary.
 
+### Optional compact context references
+
+The attachment-local [reference map](../../src/nimagent/context/catalogue_refs.nim)
+does not grant authority or store content. A handle is reserved once for its
+canonical fragment identity, URI, scope, data subject, revision and digest;
+a bounded map never reassigns or evicts issued handles. New attachments use a
+fresh random namespace. A handle from a different attachment is not a valid
+locator in the current one. The host must reserve the `cat:` namespace for these
+references and serialize access to each reference map.
+
+Only trusted host preparation issues references from verified metadata. Resolution
+requires the allowed scope and permitted subject, fixes the exact stored revision,
+and calls the bound live-reader contract with the existing line/byte bounds.
+The source reader must check current authority and revision, not merely offer
+historical retrieval. Successful receipt metadata is checked against the bound
+identity, scope, subject, revision and digest; errors return no content. The
+workspace composition extends the ordinary context pager and keeps the existing
+dispatch, host reader and explicit-denial precedence. Omission, saturation and stale
+handles are not evidence of source absence and cannot confer a read grant.
+
 ### Optional advisory cognition at construction
 
 `nimagent/cognition.cognitionModule` uses the ordinary module assembly contract.
