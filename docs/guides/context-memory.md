@@ -16,21 +16,22 @@ The current source is read again when required by revision checks; a citation is
 
 Read [context selection](../context_selection.md), [targeted-context recipe](../targeted_context_recipe.md), [editable memory](../editable_memory.md), [memory candidate contract](../contracts/memory_candidates.md), [citable snapshots](../contracts/citable_snapshot.md), [document ingestion](../contracts/documentary_ingestion.md) and the [retrieval consumer](../../tests/consumers/retrieval/README.md).
 
-## Addressable workspace catalogue (C05b–C05c)
+## Addressable workspace catalogue (C05b–C05d)
 
 With the optional `workspaceModule`, the existing discovery index now renders
 a bounded versioned architecture catalogue as a prepared source before each
-inference. It groups references by file: one full fragment identity and revision
-per file, then symbol kind, local name and inclusive line interval. No bodies
-or repeated full hashes per symbol. The source reference is the discovery
-index's existing `source:<absolute path>` identifier, not a pointer into process
-memory or a new storage system. The report is passive untrusted data; use the
-governed discovery/retrieval and reading tools to obtain an exact live passage.
-A locator neither authorizes a read nor proves a statement about its contents.
+inference. It groups references by file: one compact reference per file edition,
+then symbol kind, local name and inclusive absolute line interval. No bodies,
+absolute paths or repeated SHA-256 values in the compact projection. The full
+`source:<absolute path>` identity, revision and scope remain in a bounded host map.
+The report is passive untrusted data; a locator neither authorizes a read nor
+proves a statement about its contents.
 
 The existing `generateArchitectureReport` keeps its compact names-only default
 for standalone callers; select `ArchitectureReportOptions(addressable: true)`
-for the new view. Output is deterministic given identical verified coverage,
+for the full-reference C05b view. Pass a bound `DiscoveryCatalogue` as a third
+argument for compact references. Output is stable given identical verified coverage
+and the same catalogue attachment,
 bounded in UTF-8 bytes, and never cuts a row at report generation (the final
 assembler may independently trim that contribution). It reports partial coverage rather
 than claiming that omitted symbols do not exist. Source revisions and access
@@ -49,12 +50,45 @@ These are still line filters, not parsers: class bodies, scope resolution and
 multiline TS signatures are not guaranteed. The heterogeneous registry reports
 `language-registry-v2`; other adapters are unchanged.
 
+### Compact references (C05d)
+
+The explicit workspace module sets up the compact renderer and registers its
+read-through adapter with the **existing** `read_context_fragment` tool. For
+manual composition, after binding and preparing an index:
+
+```nim
+let catalogue = newDiscoveryCatalogue(index)
+agent.installDiscoveryCatalogue(catalogue)
+let report = generateArchitectureReport(index,
+  ArchitectureReportOptions(addressable: true), catalogue)
+```
+
+A catalogue row such as `ref="cat:…:1"` followed by `L12-18` is read by passing
+the reference as `fragmentId`, `startLine=12` and `maxLines=7`. The handle is
+bound to the entire file edition; the line range is a locator, not a new
+restriction on an already authorized file. The tool retains its existing read
+ceilings. Its successful receipt returns the canonical identity, full revision,
+range and content. A supplied revision must match; omitting it never selects the
+latest edition instead. Revocation, removal, scope change and stale revisions
+are rejected by the current discovery reader; unknown handles fail closed.
+
+The generic opt-in [reference map](../../src/nimagent/context/catalogue_refs.nim)
+holds only identities and full digests, not payloads. Tokens use an attachment-local
+96-bit random namespace and a monotonic ordinal. Unchanged editions retain their
+handle; different paths with equal content never share one. Only emitted file rows
+consume IDs. The cap defaults to 8192 editions, is configurable at construction
+(1–65536), and never evicts or reassigns an ID. Saturation marks the report partial;
+use ordinary discovery/search for the omitted files. Handles are session/attachment
+local, not persisted; after restart, use fresh catalogue references. The `cat:`
+prefix is reserved for catalogue aliases, not application fragment IDs. The generic
+map requires a live, scope-checking source store; a historical store alone does not
+provide freshness. [Runtime contract](../contracts/runtime.md).
+
 This increment does not change the message layout or claim a cache hit. The
 current assembler puts stable system instructions first, retained conversation
 next and decision evidence (including the architecture contribution) last.
-A separate stable catalogue tier before mutable history, short scoped handles
-resolved by the host, and a document catalogue with deterministic lexical tags
-and optional embeddings are subsequent C05 work. Compare placement and size
+A separate stable catalogue tier before mutable history and a document catalogue
+with deterministic lexical tags and optional embeddings are subsequent C05 work. Compare placement and size
 under matched quality, actual provider-reported cached tokens, and total
 inference/tool/preparation cost. Embedding coordinates are not keywords and
 are not useful as model-visible text; keep the vectors in retrieval storage.

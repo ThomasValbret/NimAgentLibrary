@@ -6,6 +6,7 @@ from ./discovery/content import valid
 import ./core/[runtime, task_runtime]
 import ./tools/registry
 import ./runtime/hooks
+import ./context/store_contract
 export index, symbols, language_adapters, arch_report
 
 const DiscoveryToolName* = "searchDiscovery"
@@ -60,3 +61,15 @@ proc installDiscovery*(agent: Agent, idx: DiscoveryIndex, limits = PreparationLi
       return some(SuspensionInfo(code: "discovery_required_symbol_unverified",
         reason: "Could not verify the required declaration in the current scope."))
     none(SuspensionInfo)
+
+proc installDiscoveryCatalogue*(agent: Agent, catalogue: DiscoveryCatalogue) =
+  ## Extend the existing scoped pager; never add a second read tool or replace
+  ## the host's dispatch policy. The map is owned by this discovery attachment.
+  if agent == nil or not catalogue.boundTo(agent.session):
+    raise newException(ValueError, "Catalogue requires the discovery index's bound session")
+  let refs = catalogue.catalogueReferences()
+  proc liveScopes(): seq[string] =
+    if catalogue.boundTo(agent.session): return refs.catalogueScopes()
+  proc handles(id: string): bool = refs.handlesCatalogueReference(id)
+  agent.tools.registerContextPaginationTool(refs.catalogueReader(), liveScopes,
+    handlesFragment = handles)

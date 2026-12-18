@@ -3,6 +3,7 @@ import std/[json, options, os, sequtils, strutils, tempfiles]
 import nimagent
 import nimagent/discovery
 import nimagent/discovery/commands
+import nimagent/retrieval
 import nimagent/context/project_guidance
 import nimagent/controls/declarations
 import nimagent/runtime/hooks
@@ -190,6 +191,100 @@ proc typeCatalogue() =
   doAssert hit.meta.revision notin updated.markdown
   echo "PASS type catalogue, versioned cache, exact range, revocation and revision refresh"
 
+proc compactCatalogue() =
+  let root = createTempDir("discovery-compact-", "")
+  defer: removeDir(root)
+  let original = "proc alpha*() = discard\nproc beta*() = discard\n"
+  writeFile(root / "a.nim", original)
+  writeFile(root / "b.nim", original)
+  var readable = true
+  let authority = newWorkspaceScopes(ScopePolicy(mode: singleRoot,
+    roots: @[FileGrant(root: root, operations: {discover, FileOperation.readFile})],
+    admit: proc(r, rel: string, op: FileOperation): bool =
+      op != FileOperation.readFile or rel != "a.nim" or readable))
+  let a = newAgent(offline = true, config = AgentConfig(enableTracing: false))
+  authority.bindSession(a.session)
+  let idx = newDiscoveryIndex(authority, root)
+  discard idx.prepare("catalogue")
+  let opts = ArchitectureReportOptions(addressable: true, maxChars: 2000)
+  let catalogue = newDiscoveryCatalogue(idx)
+  let refs = catalogue.catalogueReferences()
+  let reader = refs.catalogueReader()
+  let hit = idx.search(symbol, "a.alpha").hits[0]
+  let preview = refs.previewReference(hit.meta)
+  doAssert preview.startsWith(CatalogueReferencePrefix)
+  doAssert reader.getFragment(preview, "", @[root]).status == frsNotFound
+  let tiny = generateArchitectureReport(idx,
+    ArchitectureReportOptions(addressable: true, maxChars: 64), catalogue)
+  doAssert tiny.truncated and tiny.fileCount == 0
+  doAssert reader.getFragment(preview, "", @[root]).status == frsNotFound
+  let compact = generateArchitectureReport(idx, opts, catalogue)
+  proc handles(report: ArchitectureReport): seq[string] =
+    for row in report.markdown.splitLines:
+      if row.startsWith("ref="): result.add(parseJson(row[4 .. ^1]).getStr)
+  let ids = compact.handles
+  doAssert ids.len == 2 and ids[0] == preview and ids[0] != ids[1]
+  doAssert compact.symbolCount == 4 and compact.fileCount == 2
+  doAssert hit.meta.revision notin compact.markdown and hit.meta.fragmentId notin compact.markdown
+  doAssert compact.markdown.len < generateArchitectureReport(idx, opts).markdown.len
+  doAssert generateArchitectureReport(idx, opts, catalogue).markdown == compact.markdown
+  doAssert refs.issueReference(idx.search(symbol, "a.beta").hits[0].meta) == ids[0]
+  let read = reader.getFragment(ids[0], "", @[root], startLine = 2, maxLines = 1)
+  doAssert read.status == frsOk and read.meta.fragmentId == hit.meta.fragmentId
+  doAssert read.meta.revision == hit.meta.revision and "proc beta" in read.content
+  doAssert "alpha" notin read.content and read.returnedRange.startLine == 2
+  doAssert reader.getFragment(ids[0], "", @["other"]).status == frsForbiddenScope
+  doAssert reader.getFragment(ids[0], "wrong", @[root]).status == frsRevisionMismatch
+  doAssert reader.getFragment(ids[0] & "999", "", @[root]).status == frsNotFound
+  let second = newDiscoveryCatalogue(idx, maxReferences = 1)
+  let limited = generateArchitectureReport(idx, opts, second)
+  doAssert limited.truncated and limited.fileCount == 1 and limited.handles[0] != ids[0]
+  let secondReader = second.catalogueReferences().catalogueReader()
+  doAssert secondReader.getFragment(ids[0], "", @[root]).status == frsNotFound
+  # The existing retrieval pager remains usable alongside the catalogue.
+  a.installRetrieval(newPassageRetriever(a, idx), admitPassages = true)
+  a.installDiscoveryCatalogue(catalogue)
+  let unrelated = newAgent(offline = true)
+  try:
+    unrelated.installDiscoveryCatalogue(catalogue)
+    raise newException(AssertionDefect, "foreign session accepted the catalogue")
+  except ValueError: discard
+  var callCount = 0
+  proc dispatch(name: string, args: JsonNode): JsonNode =
+    inc callCount
+    let call = ToolCall(id: "catalogue-check-" & $callCount, name: name, arguments: $args)
+    let reply = waitFor a.dispatchToolCall(call, "catalogue", a.journal.newRunId())
+    doAssert reply.state == asCompleted, reply.rawOutput
+    parseJson(reply.rawOutput)
+  proc page(id: string): JsonNode =
+    dispatch("read_context_fragment", %*{"fragmentId": id, "startLine": 1, "maxLines": 1})
+  let fromHandle = page(ids[0])
+  doAssert fromHandle["ok"].getBool and fromHandle["revision"].getStr == hit.meta.revision
+  doAssert fromHandle["fragmentId"].getStr == hit.meta.fragmentId
+  let ranked = dispatch("searchRelevantPassages", %*{"query": "a.alpha", "mode": "lexical"})
+  doAssert ranked["hits"].len > 0
+  doAssert page(ranked["hits"][0]["fragmentId"].getStr)["ok"].getBool
+  doAssert not page(ids[0] & "999")["ok"].getBool
+  readable = false
+  let denied = generateArchitectureReport(idx, opts, catalogue)
+  doAssert ids[0] notin denied.markdown and not page(ids[0])["ok"].getBool
+  doAssert page(ids[1])["ok"].getBool
+  readable = true
+  writeFile(root / "a.nim", original.replace("alpha", "gamma"))
+  discard idx.prepare("catalogue-edit")
+  let edited = generateArchitectureReport(idx, opts, catalogue)
+  let revised = edited.handles
+  doAssert revised.len == 2 and revised[0] != ids[0] and revised[1] == ids[1]
+  doAssert not page(ids[0])["ok"].getBool and page(revised[0])["ok"].getBool
+  doAssert "gamma" in page(revised[0])["content"].getStr
+  # Capacity is not freed even when an old handle becomes stale; no retargeting.
+  let saturated = generateArchitectureReport(idx, opts, second)
+  doAssert saturated.truncated and saturated.fileCount == 0
+  doAssert secondReader.getFragment(limited.handles[0], "", @[root]).status != frsOk
+  removeFile(root / "a.nim")
+  doAssert not page(revised[0])["ok"].getBool
+  echo "PASS compact catalogue: scoped revision handles, shared pager, capacity and no retargeting"
+
 proc limitsAndPaths() =
   let root = createTempDir("discovery-bounds-", "")
   let outside = createTempDir("discovery-outside-", "")
@@ -376,6 +471,7 @@ proc addedDirectories() =
 
 fixture()
 typeCatalogue()
+compactCatalogue()
 addedDirectories()
 limitsAndPaths()
 dogfood(expandFilename(if paramCount() > 0: paramStr(1) else: "."))
