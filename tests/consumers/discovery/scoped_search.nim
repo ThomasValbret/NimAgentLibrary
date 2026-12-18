@@ -138,6 +138,58 @@ proc fixture() =
   echo "PASS scoped dispatch, partial coverage, exact context pin, revocation, freshness and durable reuse"
   echo "PASS architecture report from discovery index with guidance seed"
 
+proc typeCatalogue() =
+  let root = createTempDir("discovery-types-", "")
+  let cacheDir = createTempDir("discovery-types-cache-", "")
+  defer:
+    removeDir(root)
+    removeDir(cacheDir)
+  let file = root / "model.nim"
+  let source = "type\n  Record* = ref object\n    payload: int\nproc readRecord() = discard\n"
+  writeFile(file, source)
+  var readable = true
+  let auth = newWorkspaceScopes(ScopePolicy(mode: singleRoot,
+    roots: @[FileGrant(root: root, operations: {discover, FileOperation.readFile})],
+    admit: proc(r, rel: string, op: FileOperation): bool =
+      op != FileOperation.readFile or readable))
+  let a = newAgent(offline = true, config = AgentConfig(enableTracing: false))
+  auth.bindSession(a.session)
+  let cache = newFileStorageBackend(cacheDir, "types")
+  defer: cache.close()
+  # A persisted v2 entry with the very same source revision must not mask v3 types.
+  let legacy = newDiscoveryIndex(auth, root, nimSymbolAdapter(false), cache)
+  doAssert legacy.prepare("legacy").extracted == 1
+  doAssert legacy.search(symbol, "model.Record").hits.len == 0
+  let idx = newDiscoveryIndex(auth, root, cache = cache)
+  doAssert idx.prepare("types").extracted == 1
+  doAssert idx.prepare("warm").reused == 1
+  let hit = idx.search(symbol, "model.Record").hits[0]
+  doAssert hit.kind == "ref object" and hit.meta.range.startLine == 2 and hit.meta.range.endLine == 3
+  doAssert hit.meta.revision == computeContentSha256(source)
+  let options = ArchitectureReportOptions(addressable: true, maxChars: 2000)
+  let report = generateArchitectureReport(idx, options)
+  doAssert "- \"ref object\" \"Record\" L2-3" in report.markdown
+  doAssert "payload: int" notin report.markdown
+  let pin = hit.exactPin()
+  let view = idx.passageStore()
+  let exact = view.getFragment(pin.fragmentId, pin.revision, @[root],
+    startLine = pin.startLine, maxLines = pin.maxLines)
+  doAssert exact.status == frsOk and "payload: int" in exact.content
+  doAssert "readRecord" notin exact.content
+  readable = false
+  doAssert "Record" notin generateArchitectureReport(idx, options).markdown
+  doAssert view.getFragment(pin.fragmentId, pin.revision, @[root]).status != frsOk
+  readable = true
+  let edited = source.replace("Record*", "Entry*")
+  writeFile(file, edited)
+  doAssert idx.search(symbol, "model.Record").hits.len == 0
+  doAssert view.getFragment(pin.fragmentId, pin.revision, @[root]).status == frsRevisionMismatch
+  discard idx.prepare("edited")
+  let updated = generateArchitectureReport(idx, options)
+  doAssert "- \"ref object\" \"Entry\" L2-3" in updated.markdown
+  doAssert hit.meta.revision notin updated.markdown
+  echo "PASS type catalogue, versioned cache, exact range, revocation and revision refresh"
+
 proc limitsAndPaths() =
   let root = createTempDir("discovery-bounds-", "")
   let outside = createTempDir("discovery-outside-", "")
@@ -323,6 +375,7 @@ proc addedDirectories() =
   echo "PASS shared root budgets, primary subtree and live per-file read permission"
 
 fixture()
+typeCatalogue()
 addedDirectories()
 limitsAndPaths()
 dogfood(expandFilename(if paramCount() > 0: paramStr(1) else: "."))

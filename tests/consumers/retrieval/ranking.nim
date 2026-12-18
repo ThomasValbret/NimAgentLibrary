@@ -43,7 +43,7 @@ proc second() = discard # normal comment
 proc third() = ## inline documentation
   discard
 """)
-  doAssert adapter.id == "nim-routine-docs-v2" and rows.len == 3
+  doAssert adapter.id == "nim-declarations-v3" and rows.len == 3
   doAssert rows[0].range.endLine == 2 and rows[0].docEndLine == 4
   doAssert "ends here" in rows[0].docText and "module header" notin rows[0].docText
   doAssert rows[1].docText.len == 0 and rows[2].docEndLine == 7
@@ -76,7 +76,9 @@ proc qualify(repo, split: string) =
         return readable
       true))
   authority.bindSession(agent.session)
-  let idx = newDiscoveryIndex(authority, root)
+  # The committed encoder outputs were generated for the routine-only projection.
+  # Keep the frozen comparison population; new types need a separate benchmark.
+  let idx = newDiscoveryIndex(authority, root, nimSymbolAdapter(false))
   let prep = idx.prepare("retrieval-benchmark")
   doAssert prep.state == ready
   let inventory = idx.authorizedPassages()

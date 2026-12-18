@@ -16,7 +16,7 @@ The current source is read again when required by revision checks; a citation is
 
 Read [context selection](../context_selection.md), [targeted-context recipe](../targeted_context_recipe.md), [editable memory](../editable_memory.md), [memory candidate contract](../contracts/memory_candidates.md), [citable snapshots](../contracts/citable_snapshot.md), [document ingestion](../contracts/documentary_ingestion.md) and the [retrieval consumer](../../tests/consumers/retrieval/README.md).
 
-## Addressable workspace catalogue (C05b)
+## Addressable workspace catalogue (C05b–C05c)
 
 With the optional `workspaceModule`, the existing discovery index now renders
 a bounded versioned architecture catalogue as a prepared source before each
@@ -31,12 +31,23 @@ A locator neither authorizes a read nor proves a statement about its contents.
 The existing `generateArchitectureReport` keeps its compact names-only default
 for standalone callers; select `ArchitectureReportOptions(addressable: true)`
 for the new view. Output is deterministic given identical verified coverage,
-bounded in UTF-8 bytes, and never cuts a row. It reports partial coverage rather
+bounded in UTF-8 bytes, and never cuts a row at report generation (the final
+assembler may independently trim that contribution). It reports partial coverage rather
 than claiming that omitted symbols do not exist. Source revisions and access
 are rechecked through discovery; a denied or stale entry is not advertised as
 current. This is not a complete language parser: the Nim adapter covers
-explicit top-level routines, and the other language adapters remain bounded
-line filters.
+explicit top-level routines and type sections. The latter include `object`,
+`ref object`, `ptr object`, `enum`, `tuple`, `distinct`, `concept` and ordinary
+aliases or other type declarations. Type ranges cover their explicit declaration;
+routine ranges still cover signatures. Nested/conditional types, semicolon groups,
+backtick type names and macro-generated declarations are not covered. The new
+`nim-declarations-v3` adapter has a different persistent cache namespace;
+`nimSymbolAdapter(false)` explicitly reproduces the v2 routine-only projection
+for frozen comparisons. TypeScript also recognizes explicit `type`, `interface`,
+`enum` and abstract/declared classes at declaration lines (`typescript-line-filter-v2`).
+These are still line filters, not parsers: class bodies, scope resolution and
+multiline TS signatures are not guaranteed. The heterogeneous registry reports
+`language-registry-v2`; other adapters are unchanged.
 
 This increment does not change the message layout or claim a cache hit. The
 current assembler puts stable system instructions first, retained conversation

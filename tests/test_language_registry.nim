@@ -42,9 +42,81 @@ proc testExtractors() =
   doAssert rs.anyIt(it.kind == "call" and it.qualifiedName == "sample.hello")
 
   let nim = nimSymbolAdapter().extract("sample.nim", readFile(root / "sample.nim"))
-  doAssert nimSymbolAdapter().id == "nim-routine-docs-v2"
+  doAssert nimSymbolAdapter().id == "nim-declarations-v3"
   doAssert "sample.greet" in nim.names and "sample.run" in nim.names
   doAssert kinds(nim, "sample.greet") == @["proc"]
+
+proc testTypeDeclarations() =
+  let source = [
+    "# type CommentGhost = object",
+    "const text = \"\"\"",
+    "type StringGhost = object",
+    "\"\"\"",
+    "type Inline* = object",
+    "  field*: int",
+    "type",
+    "  RefNode*[T] = ref object of RootObj",
+    "    child: T",
+    "  PtrNode = ptr object",
+    "    data: int",
+    "  Mode* = enum",
+    "    idle, running",
+    "  Pair = tuple[left, right: int]",
+    "  Id = distinct int",
+    "  Alias = seq[",
+    "    string]",
+    "when defined(debug):",
+    "  type ConditionalGhost = object",
+    "proc demo*(): int =",
+    "  type LocalGhost = object",
+    "  42",
+    "type Last = int"
+  ].join("\r\n")
+  let adapter = nimSymbolAdapter()
+  let rows = adapter.extract("unit.nim", source)
+  let expected = [
+    ("Inline", "object", 5, 6), ("RefNode", "ref object", 8, 9),
+    ("PtrNode", "ptr object", 10, 11), ("Mode", "enum", 12, 13),
+    ("Pair", "tuple", 14, 14), ("Id", "distinct", 15, 15),
+    ("Alias", "type", 16, 17), ("demo", "proc", 20, 20),
+    ("Last", "type", 23, 23)]
+  doAssert rows.len == expected.len, $rows
+  for i, item in expected:
+    let (name, kind, first, last) = item
+    let row = rows[i]
+    doAssert row.qualifiedName == "unit." & name and row.kind == kind, $row
+    doAssert row.range.startLine == first and row.range.endLine == last, $row
+    doAssert row.range.totalLines == 23 and row.signatureFingerprint.len == 64
+  doAssert "child: T" in rows[1].signatureText and "PtrNode" notin rows[1].signatureText
+  let legacy = nimSymbolAdapter(false)
+  let old = legacy.extract("unit.nim", source)
+  doAssert legacy.id == "nim-routine-docs-v2" and old.len == 1
+  doAssert old[0].qualifiedName == rows[7].qualifiedName
+  doAssert old[0].signatureFingerprint == rows[7].signatureFingerprint
+  doAssert nimSymbolAdapter().extract("unit.nim", source.replace("\r\n", "\n")) == rows
+
+  let tsSource = [
+    "// interface CommentGhost {}",
+    "export interface Reader<T> {",
+    "  read(): T",
+    "}",
+    "export type Name = string",
+    "enum Mode { Idle, Ready }",
+    "export abstract class Base {}",
+    "declare class External {}",
+    "export type { Alias } from './types'"
+  ].join("\n")
+  let ts = typeScriptSymbolAdapter().extract("unit.ts", tsSource)
+  doAssert kinds(ts, "unit.Reader") == @["interface"]
+  doAssert kinds(ts, "unit.Name") == @["type"]
+  doAssert kinds(ts, "unit.Mode") == @["enum"]
+  doAssert kinds(ts, "unit.Base") == @["class"]
+  doAssert kinds(ts, "unit.External") == @["class"]
+  doAssert "unit.CommentGhost" notin ts.names and "unit.Alias" notin ts.names
+  doAssert ts.filterIt(it.qualifiedName == "unit.Reader")[0].range.startLine == 2
+  doAssert ts.filterIt(it.qualifiedName == "unit.Reader")[0].range.endLine == 2
+  let js = javaScriptSymbolAdapter().extract("unit.js", "interface Ghost {}\nclass Real {}")
+  doAssert "unit.Ghost" notin js.names and "unit.Real" in js.names
 
 proc testMixedRepoIndex() =
   let src = fixtureDir()
@@ -76,20 +148,21 @@ proc testMixedRepoIndex() =
   for hit in passages.hits:
     doAssert hit.qualifiedName.len > 0
     doAssert hit.kind.len > 0
-  doAssert hits.coverage.adapter == "language-registry-v1"
+  doAssert hits.coverage.adapter == "language-registry-v2"
 
 proc testRegistrySelection() =
   let reg = defaultLanguageRegistry()
-  doAssert reg.coverageId == "language-registry-v1"
+  doAssert reg.coverageId == "language-registry-v2"
   doAssert get(reg.adapterFor("a.py")).id == "python-line-filter-v1"
-  doAssert get(reg.adapterFor("a.tsx")).id == "typescript-line-filter-v1"
+  doAssert get(reg.adapterFor("a.tsx")).id == "typescript-line-filter-v2"
   doAssert get(reg.adapterFor("a.mjs")).id == "javascript-line-filter-v1"
-  doAssert get(reg.adapterFor("a.nim")).id == "nim-routine-docs-v2"
+  doAssert get(reg.adapterFor("a.nim")).id == "nim-declarations-v3"
   let alone = registryFromAdapter(nimSymbolAdapter())
-  doAssert alone.coverageId == "nim-routine-docs-v2"
+  doAssert alone.coverageId == "nim-declarations-v3"
 
 when isMainModule:
   testExtractors()
+  testTypeDeclarations()
   testRegistrySelection()
   when defined(linux):
     testMixedRepoIndex()

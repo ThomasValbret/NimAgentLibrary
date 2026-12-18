@@ -1,5 +1,5 @@
 ## Bounded line-filter symbol adapters for non-Nim languages.
-## No full parsers, no third-party deps, no AST — defs / imports / local calls only.
+## No full parsers, no third-party deps, no AST — explicit declarations / imports / local calls.
 import std/[os, strutils, sets]
 import ../utils/digest
 import ../context/evidence
@@ -150,6 +150,7 @@ proc extractTypeScript(relativePath, content: string): seq[DiscoveredSymbol] =
   let source = normalizeSource(content)
   let total = totalLines(source)
   let module = moduleName(relativePath)
+  let isTypeScript = relativePath.splitFile.ext in [".ts", ".tsx"]
   var localDefs = initHashSet[string]()
   var lineNo = 0
   for raw in source.splitLines():
@@ -170,6 +171,22 @@ proc extractTypeScript(relativePath, content: string): seq[DiscoveredSymbol] =
         localDefs.incl(name)
         result.add makeSymbol(module & "." & name, "function", line, lineNo, lineNo, total)
       continue
+    # TS-only explicit declarations. Keep the existing JS projection unchanged.
+    if isTypeScript:
+      if body.startsWith("declare "):
+        body = body["declare ".len .. ^1].strip()
+      if body.startsWith("abstract "):
+        body = body["abstract ".len .. ^1].strip()
+      var typeDecl = false
+      for kind in ["type", "interface", "enum"]:
+        let at = afterKeyword(body, kind & " ")
+        if at < 0: continue
+        let (name, _) = readIdent(body, at)
+        if name.len > 0:
+          result.add makeSymbol(module & "." & name, kind, line, lineNo, lineNo, total)
+          typeDecl = true
+        break
+      if typeDecl: continue
     let classAt = afterKeyword(body, "class ")
     if classAt >= 0:
       let (name, _) = readIdent(body, classAt)
@@ -195,7 +212,7 @@ proc extractTypeScript(relativePath, content: string): seq[DiscoveredSymbol] =
   addLocalCalls(relativePath, source, localDefs, ["//"], result)
 
 proc typeScriptSymbolAdapter*(): SymbolAdapter =
-  SymbolAdapter(id: "typescript-line-filter-v1", extension: ".ts", extract: extractTypeScript)
+  SymbolAdapter(id: "typescript-line-filter-v2", extension: ".ts", extract: extractTypeScript)
 
 proc javaScriptSymbolAdapter*(): SymbolAdapter =
   ## Same extractor as TypeScript; distinct id so cache namespaces stay per entry.
@@ -308,8 +325,8 @@ proc rustSymbolAdapter*(): SymbolAdapter =
 # --- Default registry -------------------------------------------------------
 
 proc defaultLanguageRegistry*(): SymbolAdapterRegistry =
-  ## Nim keeps `nim-routine-docs-v2` unchanged. Other languages are line-filter adapters.
-  result = initSymbolAdapterRegistry("language-registry-v1")
+  ## Nim tokenized declarations; other languages remain bounded line filters.
+  result = initSymbolAdapterRegistry("language-registry-v2")
   result.register(nimSymbolAdapter())
   result.register(pythonSymbolAdapter())
   result.register(typeScriptSymbolAdapter(), [".ts", ".tsx"])

@@ -31,7 +31,7 @@ proc installDiscovery*(agent: Agent, idx: DiscoveryIndex, limits = PreparationLi
       pathGlob = args{"pathGlob"}.getStr(""), contentLimits = contentLimits))
   agent.tools.register(Tool(name: DiscoveryToolName, owner: "discovery", permissions: {tpReadOnly},
     securityLevel: secStandard, authorizeArgs: authorize, action: action,
-    description: "Search the configured root by exact relative path, POSIX glob, extended regex, or qualified Nim routine substring. " &
+    description: "Search the configured root by exact relative path, POSIX glob, extended regex, or qualified declaration substring. " &
       "contentLiteral and contentRegex search UTF-8 lines (case-sensitive, POSIX ERE). Optional pathGlob filters their relative paths. " &
       "Line previews may be clipped. Use the exact range to read the full line. " &
       "Coverage is limited to the visible inventory or supported declarations. Empty hits never prove absence outside examined coverage. " &
