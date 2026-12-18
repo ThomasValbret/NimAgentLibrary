@@ -84,12 +84,9 @@ prefix is reserved for catalogue aliases, not application fragment IDs. The gene
 map requires a live, scope-checking source store; a historical store alone does not
 provide freshness. [Runtime contract](../contracts/runtime.md).
 
-This increment does not change the message layout or claim a cache hit. The
-current assembler puts stable system instructions first, retained conversation
-next and decision evidence (including the architecture contribution) last.
-A separate stable catalogue tier before mutable history is subsequent C05
-work. Compare placement and size under matched quality, actual provider-reported
-cached tokens, and total inference/tool/preparation cost.
+C05d introduced the locator but not a message-layout change. C05f below
+introduces a separate optional catalogue projection; neither increment
+guarantees a provider cache hit.
 
 ### Documentary catalogue (C05e)
 
@@ -121,8 +118,65 @@ DocumentaryCatalogueOptions(...)` to tune bounds. A partial marker signals
 incomplete inventory; tags are navigation aids, not exhaustive keywords.
 See the [documentary contract](../contracts/documentary_ingestion.md).
 Embedding coordinates are not keywords and are not useful as model-visible
-text; keep dense vectors in retrieval storage. The next lot isolates catalogue
-placement from mutable evidence and measures the cache-aware layout.
+text; keep dense vectors in retrieval storage.
+
+### Dedicated catalogue placement (C05f)
+
+The SDK now distinguishes a host-declared navigation catalogue from decision
+evidence. The workspace recipe and optional documentary catalogue prepare their
+current reports lazily at the actual assembler boundary, after any asynchronous
+compaction. They reuse unchanged report snapshots and existing source readers;
+no catalogue text is added to session history, summaries, role instructions or
+the system message.
+
+Use the existing host context budget configuration to choose the layout:
+
+```nim
+var config = defaultConfig()
+config.contextBudget.cataloguePlacement = catBeforeHistory
+config.contextBudget.maxCatalogueTokens = 2048
+# Pass config to the ordinary agent constructor / module composition.
+```
+
+| Placement | Actual SDK projection |
+|---|---|
+| `catBeforeHistory` (default) | System and tool schema; catalogue at the start of the first retained plain user message; retained dialogue; immediate decision/evidence. |
+| `catBeforeLatestUser` | Catalogue immediately before the newest retained plain user message; rest of the dialogue and final decision unchanged. |
+| `catBeforeDecision` | Catalogue at the start of the final decision-user envelope. |
+| `catDecisionTail` | Same catalogue after the existing decision/evidence envelope, for placement ablation. |
+| `catOmit` | No catalogue preparation or admission. |
+
+If the target message is missing or structured/multimodal, use the final
+decision-user envelope instead. The SDK never creates a synthetic conversation
+turn, changes message count/role, reorders tool results, or alters ordered
+message parts. It copies only the projection's plain user text. The catalogue
+is escaped passive untrusted navigation, not a user request or authority.
+Catalogue rows retain their source line coordinates; report-line numbers
+would add noise and are not injected.
+
+The catalogue token ceiling defaults to 2048, additionally capped to one
+quarter of usable input, and is shared by all catalogue contributors. Ordinary
+indispensables, required ranges, selected evidence and existing pointer
+sections have precedence. Each complete report either fits the residual slot
+or is omitted (including an oversized individual report); no partial alias is
+sent. Optional additional ranked by-reference pointers can then use what
+remains. A catalogue-only omission never obliges the ReAct runtime to evict a
+whole older turn. Use a smaller report size or larger eligible input window
+if a catalogue consistently does not fit. Set the ceiling to zero to disable
+admission; no implicit reservation displaces decisive evidence.
+
+For standalone SDK hosts use `prepareCatalogueSource` or an explicit
+`FragmentContribution(catalogue: true, prepareCatalogue: ...)` bound to a
+trusted current report producer. `prepareContext(..., budgetCfg = ...)` uses
+the same policy. The manifest's `catalogueLayout` records requested/effective
+placement, fallback, exact section byte count, token estimates, admitted
+report count, section digest and SDK prefix digest through the catalogue.
+The ordinary system and tool-schema digests keep their original meaning. The
+prefix digest is a local comparison signal, **not** a provider cache counter.
+Working memory, summaries, omitted-turn notices and other pre-existing system
+content can still change; provider chat templates and cache behavior may also
+differ. C05g must compare real reported cache tokens, task quality, tool reads,
+preparation and cost rather than assuming savings from this order.
 
 ## Identifier-aware relevance and observed references
 

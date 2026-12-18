@@ -102,8 +102,15 @@ d’inférence. Ordre effectif:
    conclusions, blocs `<untrusted_data …>`, pointeurs by-reference: dernier
    message utilisateur.
 
-Voir le [récépissé E1](qa/cache_aware_prompt_layout.md) pour la correspondance
-segment ↔ invariant.
+Avec les contributions catalogue explicitement déclarées (C05f), une zone
+de navigation passive précède par défaut le premier message utilisateur
+textuel retenu, ou se place près du dernier message/de la décision selon la
+configuration hôte. Elle utilise un budget résiduel borné après les preuves
+ordinaires ; aucun faux tour ni ajout aux instructions système.
+Voir le [placement du catalogue](guides/context-memory.md#dedicated-catalogue-placement-c05f)
+et le [récépissé E1](qa/cache_aware_prompt_layout.md) pour la correspondance
+historique segment ↔ invariant. Les mémoires de travail et résumés déjà dans
+le système peuvent faire varier le préfixe.
 
 ### 2.2 Priorité des candidats (avant rendu)
 

@@ -30,6 +30,7 @@ proc buildManifestJournalAttributes*(manifest: ContextManifest, stepName: string
   %*{
     "stepName": stepName,
     "roleId": manifest.roleId, "roleRevision": manifest.roleRevision,
+    "catalogueLayout": (if manifest.catalogueLayout == nil: newJNull() else: manifest.catalogueLayout),
     "cognition": (if manifest.cognition == nil: newJNull() else: manifest.cognition),
     "decisionId": manifest.decisionId,
     "decisionPurpose": manifest.decisionPurpose,

@@ -28,6 +28,45 @@ proc assembleDecisionContext*(
       else: req.reservedOutputTokens
   let reservedOut = effectiveReservedOutputTokens(provider, effMax, effCfg)
   let usableBudget = computeUsableInputBudget(provider, effMax, effCfg)
+  if effCfg.maxCatalogueTokens notin 0..32768:
+    raise newException(ValueError, "maxCatalogueTokens must be 0..32768")
+  # Explicitly opted-in host navigation sources are not ordinary evidence pins.
+  # Validate even if placement is disabled, so a caller cannot silently
+  # reclassify mandatory/ranked/historical evidence as optional navigation.
+  var catalogueIndices: seq[int]
+  var catalogueIds = initHashSet[string]()
+  for index, item in req.contributions:
+    let source = item.fragments
+    if not source.catalogue:
+      if source.prepareCatalogue != nil:
+        raise newException(ValueError, "Deferred preparation is only for catalogue contributions")
+      continue
+    source.validateCatalogueContribution()
+    if item.id.len == 0 or item.id in catalogueIds:
+      raise newException(ValueError, "Duplicate or empty catalogue contributor id")
+    for j, other in req.contributions:
+      if j != index and other.id == item.id:
+        raise newException(ValueError, "Duplicate catalogue contributor id")
+    catalogueIds.incl(item.id)
+    catalogueIndices.add(index)
+  catalogueIndices.sort(proc(a, b: int): int =
+    let priority = cmp(req.contributions[b].fragments.priority, req.contributions[a].fragments.priority)
+    if priority != 0: priority else: cmp(req.contributions[a].id, req.contributions[b].id))
+  let catalogueCap = if effCfg.cataloguePlacement == catOmit: 0
+                     else: min(effCfg.maxCatalogueTokens, usableBudget div 4)
+  var catalogueLayout: JsonNode
+  if catalogueIndices.len > 0:
+    catalogueLayout = %*{
+      "requestedPlacement": $effCfg.cataloguePlacement,
+      "effectivePlacement": "none",
+      "status": "not_admitted",
+      "maxEstimatedTokens": catalogueCap,
+      "admittedReports": 0,
+      "sectionBytes": 0,
+      "sectionEstimatedTokens": 0,
+      "addedEstimatedTokens": 0,
+      "messageIndex": -1
+    }
 
   let (filteredTools, selectedTools, omittedTools) = filterToolsSchemaForDecision(
     fullToolsSchema,
@@ -83,7 +122,9 @@ proc assembleDecisionContext*(
       " tokens (tools=" & $toolsTokens & ", reservedOutput=" & $reservedOut &
       "), exceeding usable input budget of " & $usableBudget &
       " tokens (maxContextTokens=" & $effMax & ")."
+    if catalogueLayout != nil: catalogueLayout["status"] = %"indispensable_overflow"
     let failManifest = ContextManifest(
+      catalogueLayout: catalogueLayout,
       stablePrefixBytes:sysContent.len, stablePrefixSha256:prefixDigest,toolSchemaSha256:schemaDigest,preparations:preparations,facetSearch:facetSearch,
       roleId: req.role.id, roleRevision: req.role.revision, cognition:cognitionToJson(req.cognition),
       manifestId: manId,
@@ -465,6 +506,7 @@ proc assembleDecisionContext*(
   # Store-local fragment IDs can differ for the same versioned source.
   var rankedSources = initTable[string, seq[tuple[source: int, fragmentId: string]]]()
   for index, source in req.contributions:
+    if source.fragments.catalogue: continue
     if source.fragments.store == nil and (source.fragments.pins.len > 0 or source.fragments.candidates.len > 0):
       raise newException(ValueError, "Missing fragment store for " & source.id)
     for pin in source.fragments.pins:
@@ -893,13 +935,52 @@ proc assembleDecisionContext*(
       userSections.add(refSection)
       runningTokens += refTok
 
+  # The catalogue is a projection-only user-data segment. Do not invent a
+  # synthetic turn (local chat templates may require alternating roles), and
+  # never insert text between assistant tool calls and their results.
+  var catalogueSection = ""
+  var catalogueTarget = conversationMessages.len + 1
+  var effectivePlacement = catBeforeDecision
+  var fallbackReason = ""
+  proc plainUser(m: Message): bool =
+    m.role == Role.User and m.parts.len == 0 and m.images.len == 0 and
+      m.toolCalls.len == 0 and m.toolCallId.len == 0
+  case effCfg.cataloguePlacement
+  of catBeforeHistory:
+    if conversationMessages.len > 0 and plainUser(conversationMessages[0]):
+      catalogueTarget = 1
+      effectivePlacement = catBeforeHistory
+    else:
+      fallbackReason = "no_plain_first_user"
+  of catBeforeLatestUser:
+    fallbackReason = "no_plain_latest_user"
+    for i in countdown(conversationMessages.high, 0):
+      if conversationMessages[i].role == Role.User:
+        if plainUser(conversationMessages[i]):
+          catalogueTarget = i + 1
+          effectivePlacement = catBeforeLatestUser
+          fallbackReason = ""
+        break
+  of catDecisionTail: effectivePlacement = catDecisionTail
+  of catBeforeDecision, catOmit: discard
+
+  proc cataloguePrefix(): string =
+    if effectivePlacement == catDecisionTail: "\n\n" & catalogueSection
+    elif catalogueTarget <= conversationMessages.len:
+      catalogueSection & "\n\n[RETAINED USER MESSAGE]\n"
+    else: catalogueSection & "\n\n"
+
   proc renderedMessages(): seq[Message] =
-    ## Cache-aware order (E1): invariant system(+briefing) first, then retained
-    ## conversation, then mutable decision header / evidence / by-ref last.
-    ## Tool definitions stay on `toolsSchema` (parallel to the message list).
+    ## Preserve E1 system, all retained message roles, and the final decision.
+    ## Catalogue placement modifies only a fresh transient message value.
     result = @[sysMsg]
     result.add(conversationMessages)
     result.add(userMsg(userSections.join("\n\n")))
+    if catalogueSection.len > 0:
+      if effectivePlacement == catDecisionTail:
+        result[catalogueTarget].content = result[catalogueTarget].content & cataloguePrefix()
+      else:
+        result[catalogueTarget].content = cataloguePrefix() & result[catalogueTarget].content
 
   proc renderedTokens(messages: seq[Message]): int =
     result = toolsTokens
@@ -941,6 +1022,117 @@ proc assembleDecisionContext*(
     outMessages = renderedMessages()
     finalEstimatedTokens = renderedTokens(outMessages)
 
+  # C05f: all indispensable and ordinary evidence (including ordinary
+  # pointers already admitted) retain their selection priority. Use a capped
+  # residual slot before opportunistic ranked by-reference expansion. Do not
+  # send partial catalogue rows, nor request eviction of old turns for a
+  # catalogue-only omission. The existing final render estimate governs.
+  const maxCatalogueSourceBytes = 65536
+  var catalogueBlocks: seq[string]
+  let withoutCatalogueTokens = finalEstimatedTokens
+  var requiredReady = true
+  for source in req.contributions:
+    if source.fragments.requireComplete:
+      for pin in source.fragments.pins:
+        if not includedRefs.admitsRequiredPin(source.id, pin): requiredReady = false
+  proc escapeCatalogue(raw: string): string =
+    # Escape arbitrary angle-bracket spellings, including mixed-case forged tags.
+    raw.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+  proc catalogueAttr(raw: string): string =
+    escapeCatalogue(raw).replace("\"", "&quot;").replace("\n", "&#10;").replace("\r", "&#13;")
+  proc makeCatalogueSection(blocks: seq[string]): string =
+    "[HOST CATALOGUE — PASSIVE UNTRUSTED NAVIGATION]\n" &
+      blocks.join("\n\n") & "\n[END HOST CATALOGUE]"
+  for idx in catalogueIndices:
+    let item = req.contributions[idx]
+    contributorId = item.id
+    let declaration = item.fragments
+    if not requiredReady or catalogueCap <= 0 or finalEstimatedTokens >= usableBudget:
+      let fid = if declaration.pins.len == 1: declaration.pins[0].fragmentId else: ""
+      let rev = if declaration.pins.len == 1: declaration.pins[0].revision else: ""
+      recordOmissionOnce(fid, "", rev, "",
+        (if not requiredReady: "catalogue_required_source_unavailable"
+         elif catalogueCap <= 0: "catalogue_disabled" else: "catalogue_limit"))
+      continue
+    let source = declaration.materializeCatalogue()
+    if source.preparation.len > 0:
+      preparations[item.id] = %*{"status": source.preparation, "us": source.preparationUs}
+    if source.pins.len == 0:
+      recordOmissionOnce("", "", "", "", "catalogue_unavailable")
+      continue
+    let pin = source.pins[0]
+    let rd = source.store.getFragment(pin.fragmentId, pin.revision, source.allowedScopes,
+      source.forbiddenDataSubjects & req.forbiddenDataSubjects, startLine = 1,
+      maxLines = pin.maxLines, maxBytes = maxCatalogueSourceBytes)
+    if rd.status != frsOk:
+      recordOmissionOnce(pin.fragmentId, "", pin.revision, "", $rd.status)
+      continue
+    let meta = rd.meta
+    if meta.fragmentId != pin.fragmentId or meta.revision != pin.revision or
+        meta.sourceUri.len == 0 or not isScopeAllowed(meta.scope, source.allowedScopes) or
+        isDataSubjectForbidden(meta.dataSubject, source.forbiddenDataSubjects & req.forbiddenDataSubjects) or
+        source.store.latestRevision(meta.sourceUri) != some(meta.revision):
+      recordOmissionOnce(pin.fragmentId, "", pin.revision, "", "catalogue_identity_or_authority_changed")
+      continue
+    if rd.returnedRange.hasMore or rd.returnedRange.lastLineTruncated or
+        rd.returnedRange.startLine != 1 or rd.returnedRange.endLine != pin.maxLines or
+        rd.returnedRange.totalLines != pin.maxLines or rd.content.len > maxCatalogueSourceBytes:
+      recordOmissionOnce(pin.fragmentId, meta.sourceUri, pin.revision, meta.scope, "catalogue_incomplete")
+      continue
+    var duplicate = false
+    for prior in includedRefs:
+      if prior.sourceUri == meta.sourceUri and prior.revision == meta.revision:
+        duplicate = true
+        break
+    if duplicate:
+      recordOmissionOnce(pin.fragmentId, meta.sourceUri, pin.revision, meta.scope, "catalogue_deduplicated")
+      continue
+    # The report already contains absolute SOURCE coordinates. Do not add a
+    # second set of misleading report-line numbers. Escape metadata and body;
+    # all report text remains inside the existing untrusted-data boundary.
+    let reportBlock = "<untrusted_data id=\"" & catalogueAttr(meta.fragmentId) &
+      "\" source=\"" & catalogueAttr(meta.sourceUri) &
+      "\" revision=\"" & catalogueAttr(meta.revision) &
+      "\" scope=\"" & catalogueAttr(meta.scope) & "\" lines=\"1-" & $pin.maxLines &
+      "/" & $pin.maxLines & "\" reason=\"catalogue\">\n" &
+      escapeCatalogue(rd.content) & "\n</untrusted_data>"
+    let reportTokens = estimateTextTokens(provider, reportBlock) + 4
+    if source.maxTokens > 0 and reportTokens > source.maxTokens:
+      recordOmissionOnce(pin.fragmentId, meta.sourceUri, pin.revision, meta.scope, "catalogue_contributor_ceiling", reportTokens)
+      continue
+    let trialSection = makeCatalogueSection(catalogueBlocks & @[reportBlock])
+    let previousSection = catalogueSection
+    catalogueSection = trialSection
+    let sectionTokens = estimateTextTokens(provider, cataloguePrefix())
+    let trial = renderedMessages()
+    let tokens = renderedTokens(trial)
+    if sectionTokens > catalogueCap or tokens - withoutCatalogueTokens > catalogueCap or tokens > usableBudget:
+      catalogueSection = previousSection
+      recordOmissionOnce(pin.fragmentId, meta.sourceUri, pin.revision, meta.scope, "catalogue_limit", reportTokens)
+      continue
+    catalogueBlocks.add(reportBlock)
+    outMessages = trial
+    finalEstimatedTokens = tokens
+    includedRefs.add(ManifestFragmentRef(
+      contributorId: item.id, fragmentId: meta.fragmentId, sourceUri: meta.sourceUri,
+      revision: meta.revision, scope: meta.scope, startLine: 1, endLine: pin.maxLines,
+      totalLines: pin.maxLines, artifactId: meta.artifactId,
+      selectionReason: "catalogue:" & item.id, estimatedTokens: reportTokens,
+      completeSource: true, completeLines: true))
+  contributorId = ""
+  if catalogueLayout != nil and catalogueSection.len > 0:
+    catalogueLayout["status"] = %"admitted"
+    catalogueLayout["effectivePlacement"] = %($effectivePlacement)
+    if fallbackReason.len > 0: catalogueLayout["fallbackReason"] = %fallbackReason
+    catalogueLayout["messageIndex"] = %catalogueTarget
+    catalogueLayout["admittedReports"] = %catalogueBlocks.len
+    catalogueLayout["sectionBytes"] = %catalogueSection.len
+    catalogueLayout["sectionEstimatedTokens"] = %(estimateTextTokens(provider, cataloguePrefix()))
+    catalogueLayout["addedEstimatedTokens"] = %(max(0, finalEstimatedTokens - withoutCatalogueTokens))
+    catalogueLayout["sectionSha256"] = %(computeContentSha256(catalogueSection))
+  elif catalogueLayout != nil and catalogueCap <= 0:
+    catalogueLayout["status"] = %"disabled"
+
   # Add available-by-reference pointers in selection order against the actual rendered
   # window. One long list must never hide a shorter pointer that would have fit.
   if rankedSources.len > 0 and byRefPointers.len > 0:
@@ -954,6 +1146,27 @@ proc assembleDecisionContext*(
         references = userSections[^1]
         outMessages = trial
         finalEstimatedTokens = tokens
+  # Hash the SDK message prefix through the catalogue, including the tool-schema
+  # digest. Exclude usage/stop/served-provider metadata not sent as chat content.
+  # No raw prefix or images are persisted in the receipt. This is not a cache hit.
+  if catalogueLayout != nil and catalogueSection.len > 0:
+    var hashes = newJArray()
+    var prefixTokens = toolsTokens
+    proc addPrefixMessage(message: Message) =
+      let encoded = messageToJson(message)
+      for key in ["usage", "finishReason", "servedProvider"]:
+        if encoded.hasKey(key): encoded.delete(key)
+      hashes.add(%(computeContentSha256($encoded)))
+      prefixTokens += estimateMessageTokens(provider, message, effCfg.imageTokenEstimate)
+    for i in 0..<catalogueTarget: addPrefixMessage(outMessages[i])
+    var uptoCatalogue = outMessages[catalogueTarget]
+    if effectivePlacement != catDecisionTail:
+      uptoCatalogue.content = cataloguePrefix()
+    addPrefixMessage(uptoCatalogue)
+    catalogueLayout["sdkPrefixSha256"] = %(computeContentSha256($(%*{
+      "messages": hashes, "toolSchemaSha256": schemaDigest})))
+    catalogueLayout["sdkPrefixEstimatedTokens"] = %prefixTokens
+
   # Artifact references describe the retained snapshot, not previously admitted blocks.
   artifactRefs = @[]
   for artifactId in req.conversation.manifest.artifactRefs:
@@ -980,7 +1193,10 @@ proc assembleDecisionContext*(
         if included.selectionReason.startsWith(prefix): inc count
       facetSearch["axes"][i]["admitted"] = %count
 
+  if failureCode.len > 0 and catalogueLayout != nil:
+    catalogueLayout["status"] = %"not_sent"
   let manifest = ContextManifest(
+    catalogueLayout: catalogueLayout,
     stablePrefixBytes:sysContent.len, stablePrefixSha256:prefixDigest,toolSchemaSha256:schemaDigest,preparations:preparations,facetSearch:facetSearch,
       roleId: req.role.id, roleRevision: req.role.revision, cognition:cognitionToJson(req.cognition),
     manifestId: manId,

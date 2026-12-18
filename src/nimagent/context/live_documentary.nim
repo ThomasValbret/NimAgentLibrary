@@ -51,14 +51,15 @@ proc attachLiveDocumentary*(agent: Agent, view: LiveDocumentaryStore,
         catalogueId in a.contributorIds()
     agent.attachContributor(ContextContributor(id: catalogueId, permanent: true,
       collect: proc(a: Agent): FragmentContribution =
-        if not active(a): return
-        # Documentary ingestion currently creates scope-only sources. Refuse any
-        # subject-labelled additions rather than aggregating their names/tags
-        # into a subject-free prepared report.
-        let report = navigation.generateDocumentaryCatalogue(@[view.corpusScope()],
-          @["*"], catalogueOptions)
-        result = cache.prepareSources(view.corpusScope(),
-          @[PreparedSource(uri: "document-catalogue:" & id, text: report.markdown)])
+        FragmentContribution(catalogue: true, prepareCatalogue: proc(): FragmentContribution =
+          if not active(a): return FragmentContribution(catalogue: true)
+          # Check current authorized source bytes again at projection, not
+          # before a possible asynchronous compaction. Scope-only ingestion
+          # refuses any subject-labelled additions to this aggregate.
+          let report = navigation.generateDocumentaryCatalogue(@[view.corpusScope()],
+            @["*"], catalogueOptions)
+          cache.prepareCatalogueSource(view.corpusScope(),
+            PreparedSource(uri: "document-catalogue:" & id, text: report.markdown)))
     ))
     proc liveScopes(): seq[string] =
       if active(agent): return refs.catalogueScopes()

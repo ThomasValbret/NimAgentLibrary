@@ -23,7 +23,16 @@ import ../storage/artifacts
 export token_estimator
 
 type
+  CataloguePlacement* = enum
+    catBeforeHistory = "before_history"
+    catBeforeLatestUser = "before_latest_user"
+    catBeforeDecision = "before_decision"
+    catDecisionTail = "decision_tail"
+    catOmit = "omit"
+
   ContextBudgetConfig* = object
+    cataloguePlacement*: CataloguePlacement = catBeforeHistory
+    maxCatalogueTokens*: int = 2048 ## Optional residual ceiling; 0 disables catalogue admission.
     preferredRecentTurns*: int = 8 ## Preference for recent complete turns (default: 8; capped by token budget)
     reservedOutputTokens*: int = 2048 ## Output token reserve fallback when provider maxTokens unset (default: 2048)
     fullOutputReservation*: bool ## Opt-in: reserve the whole configured/requested output allowance.
@@ -43,6 +52,8 @@ type
 
 proc defaultContextBudgetConfig*(): ContextBudgetConfig =
   ContextBudgetConfig(
+    cataloguePlacement: catBeforeHistory,
+    maxCatalogueTokens: 2048,
     preferredRecentTurns: 8,
     reservedOutputTokens: 2048,
     compactionTriggerRatio: 0.80,

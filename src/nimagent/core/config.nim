@@ -234,6 +234,8 @@ proc normalizeConfigDefaults*(cfg: AgentConfig): AgentConfig =
   if cfg.maxRepeatedReadTurns != 0 and cfg.maxRepeatedReadTurns notin 2..32:
     raise newException(ValueError,"maxRepeatedReadTurns must be 0 or 2..32")
   let b = cfg.contextBudget
+  if b.maxCatalogueTokens notin 0..32768:
+    raise newException(ValueError, "contextBudget.maxCatalogueTokens must be 0..32768.")
   if cfg.useDeclaredContextWindow and (cfg.maxContextTokens <= 0 or
       not b.fullOutputReservation or cfg.modelCapacityEvidence.strip().len == 0):
     raise newException(ValueError, "Declared context window requires an explicit capacity, full output reserve and evidence")

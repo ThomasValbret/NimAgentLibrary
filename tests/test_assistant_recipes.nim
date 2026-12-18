@@ -78,15 +78,12 @@ suite "Generic assistants and role composition":
       proc catalogueHandle(): string =
         var request = contextRequest(newAutonomousContextStore(), "project", 8192)
         a.collectContributions(request)
-        for c in request.contributions:
-          if c.id != "recipe-architecture": continue
-          let sourced = c.fragments
-          doAssert sourced.pins.len == 1
-          let pin = sourced.pins[0]
-          let report = sourced.store.getFragment(pin.fragmentId, pin.revision, sourced.allowedScopes)
-          doAssert report.status == frsOk
-          for line in report.content.splitLines:
-            if line.startsWith("ref="): return parseJson(line[4 .. ^1]).getStr
+        request.conversation = BuiltContext(messages: @[userMsg("Inspect project")])
+        let projected = prepareContext(request, session = a.session)
+        doAssert projected.ok and projected.manifest.catalogueLayout["admittedReports"].getInt == 1
+        doAssert projected.manifest.catalogueLayout["effectivePlacement"].getStr == "before_history"
+        for line in projected.messages[1].content.splitLines:
+          if line.startsWith("ref="): return parseJson(line[4 .. ^1]).getStr
       proc readHandle(handle: string): JsonNode =
         let reply = waitFor a.dispatchToolCall(ToolCall(id: a.journal.newRunId(),
           name: "read_context_fragment", arguments: $(%*{"fragmentId": handle,

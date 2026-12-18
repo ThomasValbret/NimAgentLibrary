@@ -49,6 +49,7 @@ type
     stablePrefixBytes*:int
     stablePrefixSha256*, toolSchemaSha256*:string
     preparations*:JsonNode
+    catalogueLayout*:JsonNode ## Metadata-only placement/admission receipt, nil for ordinary context.
     cognition*:JsonNode ## Metadata only: selected method, reason and complementary review.
     facetSearch*:JsonNode ## Bounded recall counts; no raw axis text.
     roleId*, roleRevision*: string
@@ -137,6 +138,7 @@ proc manifestToJson*(m: ContextManifest): JsonNode =
     "model": m.model,
     "stablePrefixBytes":m.stablePrefixBytes,"stablePrefixSha256":m.stablePrefixSha256,
     "toolSchemaSha256":m.toolSchemaSha256,"preparations":(if m.preparations == nil: newJNull() else: m.preparations),
+    "catalogueLayout": (if m.catalogueLayout == nil: newJNull() else: m.catalogueLayout),
     "cognition": (if m.cognition == nil: newJNull() else: m.cognition),
     "facetSearch": (if m.facetSearch == nil: newJNull() else: m.facetSearch),
     "roleId": m.roleId, "roleRevision": m.roleRevision,
@@ -239,6 +241,7 @@ proc manifestFromJson*(node: JsonNode): ContextManifest =
     model: node{"model"}.getStr(""),
     stablePrefixBytes:node{"stablePrefixBytes"}.getInt,stablePrefixSha256:node{"stablePrefixSha256"}.getStr,
     toolSchemaSha256:node{"toolSchemaSha256"}.getStr,preparations:node{"preparations"},
+    catalogueLayout: (if node{"catalogueLayout"} != nil and node["catalogueLayout"].kind == JObject: node["catalogueLayout"] else: nil),
     cognition:node{"cognition"},
     facetSearch:node{"facetSearch"},
     roleId: node{"roleId"}.getStr(), roleRevision: node{"roleRevision"}.getStr(),

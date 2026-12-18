@@ -951,6 +951,7 @@ proc prepareBudgetedInferenceContext(
         "roleId": built.manifest.roleId,
         "roleRevision": built.manifest.roleRevision,
         "cognition": (if built.manifest.cognition == nil: newJNull() else: built.manifest.cognition),
+        "catalogueLayout": (if built.manifest.catalogueLayout == nil: newJNull() else: built.manifest.catalogueLayout),
         "selectedTurns": built.manifest.selectedTurnIds,
         "omittedTurns": built.manifest.omittedTurnIds,
         "summaryVersion": built.manifest.summaryVersion,

@@ -103,8 +103,13 @@ Effective order:
    conclusions, `<untrusted_data …>` blocks, by-reference pointers: last user
    message.
 
-See the [E1 receipt](qa/cache_aware_prompt_layout.md) for the segment ↔
-invariant mapping.
+With explicitly declared C05f catalogue contributions, an optional escaped
+navigation segment precedes the first retained plain user message by default,
+or is placed near the last user/decision according to host configuration.
+It uses only a bounded residual budget after ordinary evidence; no synthetic
+turn or system instruction is added. See [catalogue placement](guides/context-memory.md#dedicated-catalogue-placement-c05f)
+and the [E1 receipt](qa/cache_aware_prompt_layout.md) for the legacy segment ↔
+invariant mapping. System text containing working memory or summaries may change.
 
 ### 2.2 Candidate priority (before render)
 

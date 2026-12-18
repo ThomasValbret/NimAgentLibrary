@@ -378,7 +378,8 @@ suite "Compact documentary catalogue":
       a.collectContributions(req)
       for c in req.contributions:
         if c.id != "live-documentary-catalogue": continue
-        let batch = c.fragments
+        doAssert c.fragments.catalogue and c.fragments.prepareCatalogue != nil
+        let batch = c.fragments.materializeCatalogue()
         if batch.pins.len == 0: return ""
         let pin = batch.pins[0]
         let rd = batch.store.getFragment(pin.fragmentId, pin.revision, batch.allowedScopes)
@@ -387,6 +388,8 @@ suite "Compact documentary catalogue":
       let outcome = prepareContext(req, session = a.session)
       doAssert outcome.ok
       if result.len > 0:
+        doAssert outcome.manifest.catalogueLayout["effectivePlacement"].getStr == "before_decision"
+        doAssert outcome.manifest.catalogueLayout["admittedReports"].getInt == 1
         var included = false
         for msg in outcome.messages:
           if "Document catalogue" in msg.content and "untrusted_data" in msg.content:
@@ -406,7 +409,15 @@ suite "Compact documentary catalogue":
     check page(hostMeta.fragmentId)["ok"].getBool
     expect ValueError: a.removeContributor("live-documentary")
     expect ValueError: a.removeContributor("live-documentary-catalogue")
+    # The descriptor was collected before a possible asynchronous compaction.
+    # Removal before final projection must not disclose the old name or tags.
+    var pending = contextRequest(host, "host", 8192, allowedScopes = @["host"])
+    a.collectContributions(pending)
     removeFile(corpus / "guide.txt")
+    let fresh = prepareContext(pending, session = a.session)
+    check fresh.ok
+    for message in fresh.messages:
+      check "guide.txt" notin message.content and "calendrier" notin message.content
     check not page(ids[0])["ok"].getBool
     check "guide.txt" notin collectReport()
     check page(hostMeta.fragmentId)["ok"].getBool

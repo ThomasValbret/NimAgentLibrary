@@ -25,3 +25,10 @@ proc prepareSources*(cache: var PreparedSources, scope: string, sources: seq[Pre
   result = cache.batch
   result.preparation = if hit: "reused" else: "prepared"
   result.preparationUs = (getMonoTime()-start).inMicroseconds
+
+proc prepareCatalogueSource*(cache: var PreparedSources, scope: string,
+    source: PreparedSource): FragmentContribution =
+  ## Same live preparation snapshot, but explicit optional navigation semantics.
+  ## The assembler admits a complete report or omits it; never promotes it to system.
+  result = cache.prepareSources(scope, @[source])
+  result.catalogue = true
