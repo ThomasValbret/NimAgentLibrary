@@ -8,7 +8,8 @@ let benchmark = parseFile(root / "tests/consumers/retrieval/questions.json")
 var rows = newJArray()
 for module in benchmark["corpus"]:
   let path = module.getStr
-  let adapter = nimSymbolAdapter()
+  # Match the frozen comparison population in ranking.nim.
+  let adapter = nimSymbolAdapter(false)
   for item in adapter.extract(path, readFile(root / path)):
     let text = item.signatureText & (if item.docText.len > 0: "\n" & item.docText else: "")
     rows.add(%*{"file": path, "symbol": item.qualifiedName, "start": item.range.startLine,

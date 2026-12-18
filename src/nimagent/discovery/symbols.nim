@@ -1,6 +1,7 @@
-## Indexes explicit, column-one Nim routine declarations. Ranges cover the
-## declaration signature (inclusive, one-based), including multiline parameters.
-## Local/conditional declarations, types and macro-generated names are outside this adapter. Adjacent Nim documentation after the signature is optional.
+## Indexes explicit top-level Nim routines and type sections. Routine ranges
+## cover signatures; type ranges cover declarations (inclusive, one-based).
+## Local/conditional declarations and macro-generated names remain outside this
+## lexical adapter. Adjacent Nim documentation after routine signatures is optional.
 ##
 ## `SymbolAdapter` extracts definitions (and, for line-filter languages, imports /
 ## local calls) from a single file. Project scope is the discovery index walk —
@@ -91,7 +92,55 @@ proc sourceTokens(source: string, docs: var Table[int, Token]): seq[Token] =
       if source.continuesWith("##", token.start): docs[token.line] = token
     elif token.kind != gtWhitespace: result.add(token)
 
-proc extractNim(relativePath, content: string): seq[DiscoveredSymbol] =
+proc extractTypeSection(source: string, tokens: seq[Token], first, total: int,
+                        moduleName: string, into: var seq[DiscoveredSymbol]) =
+  ## A column-one `type` introduces either an inline declaration or an indented
+  ## group. Scan each declaration once, respecting bracket/pragma nesting and
+  ## the indentation boundary. Comments and strings cannot introduce sections.
+  template lex(i: int): string = source[tokens[i].start ..< tokens[i].stop]
+  var at = first + 1
+  if at >= tokens.len: return
+  let inlineDecl = tokens[at].line == tokens[first].line
+  let indent = if inlineDecl: 0 else: tokens[at].column
+  if not inlineDecl and indent == 0: return
+  while at < tokens.len:
+    let nameAt = at
+    if not inlineDecl and tokens[at].column != indent: break
+    if tokens[at].kind != gtIdentifier: break
+    let name = lex(at)
+    var depth = 0
+    var eq = -1
+    var split = false
+    inc at
+    while at < tokens.len:
+      let part = lex(at)
+      let newLine = tokens[at].line > tokens[at-1].endLine
+      if newLine and tokens[at].column <= indent and depth == 0: break
+      # Never consume a new top-level statement after an unclosed construct.
+      if newLine and tokens[at].column == 0 and tokens[at].kind == gtKeyword: break
+      if depth == 0 and part == ";": split = true
+      if depth == 0 and part == "=" and eq < 0: eq = at
+      if part in ["(", "[", "{", "{."]: inc depth
+      elif part in [")", "]", "}", ".}"]: dec depth
+      inc at
+    # Deliberately omit unsupported semicolon groups and malformed declarations.
+    if not split and depth == 0 and eq >= 0 and eq + 1 < at:
+      let rhs = lex(eq + 1)
+      var kind = "type"
+      if rhs in ["object", "enum", "tuple", "distinct", "concept"]:
+        kind = rhs
+      elif rhs in ["ref", "ptr"] and eq + 2 < at and lex(eq + 2) == "object":
+        kind = rhs & " object"
+      let begin = if inlineDecl: first else: nameAt
+      let last = at - 1
+      let declaration = source[tokens[begin].start ..< tokens[last].stop]
+      into.add DiscoveredSymbol(qualifiedName: moduleName & "." & name, kind: kind,
+        signatureText: declaration, signatureFingerprint: sha256Hex(declaration),
+        range: FragmentRange(startLine: tokens[begin].line, endLine: tokens[last].endLine,
+          totalLines: total))
+    if inlineDecl or at >= tokens.len or tokens[at].column == 0: break
+
+proc extractNim(relativePath, content: string, includeTypes: bool): seq[DiscoveredSymbol] =
   let source = content.replace("\r\n", "\n").replace("\r", "\n")
   var docs: Table[int, Token]
   let tokens = sourceTokens(source, docs)
@@ -101,6 +150,9 @@ proc extractNim(relativePath, content: string): seq[DiscoveredSymbol] =
   for first, token in tokens:
     if token.kind != gtKeyword or token.column != 0: continue
     let kind = lex(first)
+    if kind == "type" and includeTypes:
+      extractTypeSection(source, tokens, first, total, moduleName, result)
+      continue
     if kind notin ["proc", "func", "method", "iterator", "template", "macro", "converter"]: continue
     var i = first + 1
     if i >= tokens.len or tokens[i].line != token.line: continue
@@ -150,5 +202,12 @@ proc extractNim(relativePath, content: string): seq[DiscoveredSymbol] =
       docText: docText, docEndLine: docEnd,
       range: FragmentRange(startLine: token.line, endLine: tokens[last].endLine, totalLines: total))
 
-proc nimSymbolAdapter*(): SymbolAdapter =
-  SymbolAdapter(id: "nim-routine-docs-v2", extension: ".nim", extract: extractNim)
+proc nimSymbolAdapter*(includeTypes: bool): SymbolAdapter =
+  ## The legacy projection remains selectable for frozen routine-only corpora.
+  ## Separate cache namespaces ensure old entries cannot hide new declarations.
+  let id = if includeTypes: "nim-declarations-v3" else: "nim-routine-docs-v2"
+  SymbolAdapter(id: id, extension: ".nim",
+    extract: proc(relativePath, content: string): seq[DiscoveredSymbol] =
+      extractNim(relativePath, content, includeTypes))
+
+proc nimSymbolAdapter*(): SymbolAdapter = nimSymbolAdapter(true)
