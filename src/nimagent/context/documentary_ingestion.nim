@@ -3,7 +3,7 @@
 ## Extract at admission into a catalogue artifact; reading views never re-walk
 ## the corpus. Tracking reuses editable-memory observe / withdraw / revalidate.
 ## An explicit decoder may convert bounded binary sources before extraction.
-import std/[json, os, sequtils, strutils, tables, options]
+import std/[algorithm, json, os, sequtils, strutils, tables, options]
 import ./evidence
 import ../memory/session
 import ../workspace/change_watch
@@ -656,3 +656,44 @@ method searchCandidates(view: LiveDocumentaryStore, query: ContextSearchQuery,
       if query.limit > 0 and result.len >= query.limit: break
 
 proc corpusScope*(view: LiveDocumentaryStore): string = memoryScopeName(view.ingestion.scope)
+
+type
+  DocumentaryCatalogueSource* = object
+    ## A current admission paired with the canonical memory-fragment metadata.
+    document*: AdmittedDocument
+    meta*: EvidenceFragmentMeta
+
+proc liveCatalogueSources*(view: LiveDocumentaryStore, allowedScopes: seq[string],
+    forbiddenDataSubjects: seq[string] = @[], maxDocuments = 64):
+    tuple[sources: seq[DocumentaryCatalogueSource], partial: bool] =
+  ## No enumeration, extraction or provider here. Use the existing preparation
+  ## snapshot, check its current memory metadata in one batch, then recheck the
+  ## actual authorized source bytes before disclosing a name or lexical signal.
+  if view == nil or maxDocuments notin 1..256:
+    raise newException(ValueError, "Expected live corpus and bounded catalogue")
+  let scope = view.corpusScope()
+  if not isScopeAllowed(scope, allowedScopes): return
+  result.partial = not view.complete
+  var current: Table[string, EvidenceFragmentMeta]
+  for meta in view.inner.listAllFragments():
+    if meta.scope == scope:
+      current[meta.fragmentId] = meta
+  var docs = view.catalogue
+  docs.sort(proc(a, b: AdmittedDocument): int = cmp(a.relativePath, b.relativePath))
+  for doc in docs:
+    if not current.hasKey(doc.fragmentId):
+      result.partial = true
+      continue
+    let meta = current[doc.fragmentId]
+    if isDataSubjectForbidden(meta.dataSubject, forbiddenDataSubjects): continue
+    if meta.sourceUri != doc.sourceUri or meta.revision != doc.revision or
+        meta.contentSha256 != doc.contentSha256:
+      result.partial = true
+      continue
+    if result.sources.len >= maxDocuments:
+      result.partial = true
+      break
+    if not view.liveMatch(doc):
+      result.partial = true
+      continue
+    result.sources.add(DocumentaryCatalogueSource(document: doc, meta: meta))

@@ -27,6 +27,38 @@ passages are stored in artifact `documentary_catalogue_v1` on the existing
 `listAdmittedPassages`) load that catalogue only — they do not re-walk the
 corpus or re-extract.
 
+## Compact live projection (C05e, development main)
+
+After `LiveDocumentaryStore.refresh`, `newDocumentaryCatalogue(view)` and
+`generateDocumentaryCatalogue(catalogue, allowedScopes, forbiddenDataSubjects)`
+produce a bounded navigation report from the current admitted catalogue. A
+row holds the relative path, one attachment-local edition handle, total
+absolute lines and at most six lexical tags by default. Scope and subject
+checks precede tags; the existing authorized corpus reader rechecks input
+bytes and the current memory source identity before publishing any row.
+An inaccessible, changed or withdrawn edition supplies no row or payload.
+
+Tags are local, deterministic sparse TF-IDF signals from admitted passages,
+not evidence, extracted facts, summaries or semantic embeddings. Default
+bounds: 64 documents, 4000 UTF-8 bytes, 64 KiB sampled per document; at most
+128 vocabulary entries per document, Unicode alphabetic words of 3 or more
+runes and at most 48 UTF-8 bytes, common French/English stopwords excluded.
+The cache retains only the selected authorized edition vectors and recomputes
+rarity within that sample. No provider, external embedding or new durable
+payload store is used. Coverage or handle/report limits mark the inventory
+partial; tags are always a sample and may include sensitive vocabulary.
+
+`attachLiveDocumentary(view, catalogue = true)` automatically contributes the
+report as ordinary untrusted prepared evidence at inference boundaries and
+composes the existing `read_context_fragment` tool. The scope-only ingestion
+attachment excludes subject-labelled sources from the aggregate report and
+its alias reader. Linked contributors cannot be detached independently of
+their pager guard; handles are bound to the attachment and agent session.
+The normal pager checks current scope, exact revision and identity, and
+existing host reader denials remain authoritative. No raw pointer is
+exposed; a former alias never retargets. This does not grant filesystem access
+outside the host-selected corpus or replace normal ranked passage admission.
+
 ## Tracking and dependents
 
 `syncDocumentaryCorpus` detects fingerprint/revision changes and deletions.

@@ -1,17 +1,28 @@
 ## Opt-in attachment; no ambient ingestion or new role constructor.
 import ../core/runtime
 import ../messages
-import ./[documentary_ingestion, evidence, store_contract, task_assembler]
+import ../providers/base
+import ./[documentary_ingestion, documentary_catalogue, evidence, store_contract,
+  task_assembler, prepared_sources]
 
-export documentary_ingestion
+export documentary_ingestion, documentary_catalogue
 
 proc attachLiveDocumentary*(agent: Agent, view: LiveDocumentaryStore,
     id = "live-documentary", maxCandidates = 8, maxAdmissionTokens = 4096,
-    ledger: EvidenceLedger = nil) =
+    ledger: EvidenceLedger = nil, catalogue = false,
+    catalogueOptions = DocumentaryCatalogueOptions()) =
   agent.requireModuleIdle()
   if view == nil or maxCandidates <= 0 or maxAdmissionTokens <= 0:
     raise newException(ValueError, "Live corpus requires positive admission bounds")
-  agent.attachContributor(ContextContributor(id: id,
+  let catalogueId = id & "-catalogue"
+  if catalogue:
+    catalogueOptions.validate()
+    if catalogueId in agent.contributorIds():
+      raise newException(ValueError, "Duplicate catalogue contributor")
+    if agent.provider != nil and not agent.provider.supportsTools():
+      raise newException(ValueError, "Document catalogue requires a tool-capable provider")
+  let navigation = if catalogue: newDocumentaryCatalogue(view) else: nil
+  agent.attachContributor(ContextContributor(id: id, permanent: catalogue,
     refreshEvidence: proc(a: Agent, activeLedger: EvidenceLedger) =
       view.refresh(if activeLedger != nil: activeLedger else: ledger, a.session),
     collect: proc(a: Agent): FragmentContribution =
@@ -30,3 +41,28 @@ proc attachLiveDocumentary*(agent: Agent, view: LiveDocumentaryStore,
           pin: PinnedFragmentRequest(fragmentId: hit.meta.fragmentId, revision: hit.meta.revision,
             startLine: max(1, hit.recommendedStartLine), maxLines: hit.recommendedLineCount,
             reason: "live-documentary")))))
+
+  if catalogue:
+    let refs = navigation.catalogueReferences()
+    let owner = agent.session
+    var cache: PreparedSources
+    proc active(a: Agent): bool =
+      a == agent and a.session == owner and id in a.contributorIds() and
+        catalogueId in a.contributorIds()
+    agent.attachContributor(ContextContributor(id: catalogueId, permanent: true,
+      collect: proc(a: Agent): FragmentContribution =
+        if not active(a): return
+        # Documentary ingestion currently creates scope-only sources. Refuse any
+        # subject-labelled additions rather than aggregating their names/tags
+        # into a subject-free prepared report.
+        let report = navigation.generateDocumentaryCatalogue(@[view.corpusScope()],
+          @["*"], catalogueOptions)
+        result = cache.prepareSources(view.corpusScope(),
+          @[PreparedSource(uri: "document-catalogue:" & id, text: report.markdown)])
+    ))
+    proc liveScopes(): seq[string] =
+      if active(agent): return refs.catalogueScopes()
+    proc forbiddenSubjects(): seq[string] = @["*"]
+    proc handles(id: string): bool = refs.handlesCatalogueReference(id)
+    agent.tools.registerContextPaginationTool(refs.catalogueReader(), liveScopes,
+      forbiddenSubjects, handlesFragment = handles)
