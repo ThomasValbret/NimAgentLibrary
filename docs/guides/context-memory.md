@@ -87,11 +87,42 @@ provide freshness. [Runtime contract](../contracts/runtime.md).
 This increment does not change the message layout or claim a cache hit. The
 current assembler puts stable system instructions first, retained conversation
 next and decision evidence (including the architecture contribution) last.
-A separate stable catalogue tier before mutable history and a document catalogue
-with deterministic lexical tags and optional embeddings are subsequent C05 work. Compare placement and size
-under matched quality, actual provider-reported cached tokens, and total
-inference/tool/preparation cost. Embedding coordinates are not keywords and
-are not useful as model-visible text; keep the vectors in retrieval storage.
+A separate stable catalogue tier before mutable history is subsequent C05
+work. Compare placement and size under matched quality, actual provider-reported
+cached tokens, and total inference/tool/preparation cost.
+
+### Documentary catalogue (C05e)
+
+For an explicitly authorized corpus, the existing live documentary attachment
+can maintain compact navigation alongside ranked passage admission:
+
+```nim
+import nimagent/context/live_documentary
+# ingestion is the host's DocumentaryIngestion with a positive maxSourceBytes.
+let live = newLiveDocumentaryStore(ingestion)
+agent.attachLiveDocumentary(live, catalogue = true)
+```
+
+The report contains one row per current document, e.g.
+`"policy.md" ref="cat:…:1" lines=42 tags=["evaluation","protocoles"]`.
+Tags use bounded sparse lexical vectors with TF-IDF ranking, including accented
+French words, and are computed locally from previously extracted passages.
+Unchanged editions reuse their term vector and handle. The existing live store
+validates each visible source; source modifications and removals invalidate the
+previous handle before serving content. The same pager accepts the handle with
+absolute line coordinates. No additional inference, OCR or embedding call is
+made by the catalogue (a separately configured upstream decoder may already
+have been used at admission).
+
+The option defaults to false for compatibility and because tags can disclose
+words from the authorized corpus. Defaults are 64 documents, 6 tags, 4000
+report bytes and 64 KiB sampled per document. Pass `catalogueOptions =
+DocumentaryCatalogueOptions(...)` to tune bounds. A partial marker signals
+incomplete inventory; tags are navigation aids, not exhaustive keywords.
+See the [documentary contract](../contracts/documentary_ingestion.md).
+Embedding coordinates are not keywords and are not useful as model-visible
+text; keep dense vectors in retrieval storage. The next lot isolates catalogue
+placement from mutable evidence and measures the cache-aware layout.
 
 ## Identifier-aware relevance and observed references
 

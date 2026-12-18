@@ -273,3 +273,140 @@ suite "Live documentary refresh":
     view.refresh()
     check view.listAllFragments()[0].revision != first.revision
     check reopened.searchMemory().len == 0
+
+proc documentHandles(report: string): seq[string] =
+  for row in report.splitLines:
+    let start = row.find(" ref=")
+    let stop = row.find(" lines=")
+    if row.startsWith("- ") and start >= 0 and stop > start + 5:
+      result.add(parseJson(row[start + 5 ..< stop]).getStr)
+
+suite "Compact documentary catalogue":
+  test "bounded local lexical vector, stable handle, authority and current edition":
+    let corpus = createTempDir("nimagent-doc-catalogue-", "")
+    let store = createTempDir("nimagent-doc-cat-store-", "")
+    defer: removeDir(corpus); removeDir(store)
+    let scope = projectMemoryScope("doc-catalogue")
+    let memory = openMemory(store, @[scope])
+    var clockMs = 1700000000000'i64
+    proc clock(): int64 = clockMs
+    writeCorpusFile(corpus, "a.txt",
+      "Les protocoles communs.\nÉvaluation évaluation évaluation clinique 123456.\n")
+    writeCorpusFile(corpus, "b.txt", "Les protocoles communs.\nFacturation fiscale.\n")
+    let ing = openDocumentaryIngestion(corpus, store, memory, scope, clock,
+      maxSourceBytes = 1024)
+    let view = newLiveDocumentaryStore(ing)
+    defer: view.close()
+    view.refresh()
+    let scopes = @[view.corpusScope()]
+    let catalogue = newDocumentaryCatalogue(view)
+    let refs = catalogue.catalogueReferences()
+    let reader = refs.catalogueReader()
+    let preview = refs.previewReference(view.liveCatalogueSources(scopes).sources[0].meta)
+    let tiny = catalogue.generateDocumentaryCatalogue(scopes,
+      opts = DocumentaryCatalogueOptions(maxBytes: 128))
+    check tiny.truncated and tiny.documentCount == 0 and tiny.markdown.len <= 128
+    check reader.getFragment(preview, "", scopes).status == frsNotFound
+    let report = catalogue.generateDocumentaryCatalogue(scopes)
+    let ids = documentHandles(report.markdown)
+    check report.documentCount == 2 and ids.len == 2
+    require ids.len == 2
+    check ids[0] == preview and ids[0] != ids[1]
+    check "évaluation" in report.markdown and "facturation" in report.markdown
+    check "123456" notin report.markdown and "Les protocoles communs." notin report.markdown
+    check catalogue.generateDocumentaryCatalogue(scopes).markdown == report.markdown
+    let ranked = catalogue.generateDocumentaryCatalogue(scopes,
+      opts = DocumentaryCatalogueOptions(maxKeywords: 1))
+    check "tags=[\"facturation\"]" in ranked.markdown
+    let denied = catalogue.generateDocumentaryCatalogue(@["denied"])
+    check denied.documentCount == 0 and "a.txt" notin denied.markdown
+    check "évaluation" notin denied.markdown and ids[0] notin denied.markdown
+    let exact = reader.getFragment(ids[0], "", scopes, startLine = 2, maxLines = 1)
+    check exact.status == frsOk and exact.returnedRange.startLine == 2
+    check "Évaluation" in exact.content and "protocoles" notin exact.content
+    check reader.getFragment(ids[0], "", @[]).status == frsForbiddenScope
+    check reader.getFragment(ids[0], "wrong", scopes).status == frsRevisionMismatch
+    check reader.getFragment(ids[0] & "999", "", scopes).status == frsNotFound
+    let limited = newDocumentaryCatalogue(view, maxReferences = 1)
+    let partial = limited.generateDocumentaryCatalogue(scopes)
+    check partial.truncated and partial.documentCount == 1
+    let capIds = documentHandles(partial.markdown)
+    require capIds.len == 1
+    check capIds[0] != ids[0]
+    check limited.catalogueReferences().catalogueReader().getFragment(ids[0], "", scopes).status == frsNotFound
+    let oneDoc = catalogue.generateDocumentaryCatalogue(scopes,
+      opts = DocumentaryCatalogueOptions(maxDocuments: 1))
+    check oneDoc.truncated and oneDoc.documentCount == 1
+    writeCorpusFile(corpus, "a.txt", "Nouveau dosage.\n")
+    check reader.getFragment(ids[0], "", scopes).status != frsOk
+    let between = catalogue.generateDocumentaryCatalogue(scopes)
+    check between.truncated and "a.txt" notin between.markdown and "évaluation" notin between.markdown
+    inc clockMs
+    discard ing.syncDocumentaryCorpus()
+    view.refresh()
+    let updated = catalogue.generateDocumentaryCatalogue(scopes)
+    let newIds = documentHandles(updated.markdown)
+    require newIds.len == 2
+    check newIds[0] != ids[0] and newIds[1] == ids[1]
+    check "dosage" in updated.markdown
+    check reader.getFragment(ids[0], "", scopes).status != frsOk
+    check reader.getFragment(newIds[0], "", scopes).content == "Nouveau dosage."
+    check limited.generateDocumentaryCatalogue(scopes).documentCount == 0
+    removeFile(corpus / "a.txt")
+    check reader.getFragment(newIds[0], "", scopes).status != frsOk
+    check "a.txt" notin catalogue.generateDocumentaryCatalogue(scopes).markdown
+
+  test "automatic attachment contributes data, composes pager, prevents detached guards":
+    let corpus = createTempDir("nimagent-doc-cat-agent-", "")
+    let store = createTempDir("nimagent-doc-cat-agent-store-", "")
+    defer: removeDir(corpus); removeDir(store)
+    let scope = projectMemoryScope("doc-cat-agent")
+    let memory = openMemory(store, @[scope])
+    proc clock(): int64 = 1700000000000'i64
+    writeCorpusFile(corpus, "guide.txt", "Calendrier médical.\nAutorisation validée.")
+    let ing = openDocumentaryIngestion(corpus, store, memory, scope, clock,
+      maxSourceBytes = 1024)
+    let view = newLiveDocumentaryStore(ing)
+    defer: view.close()
+    let a = newAgent(offline = true, config = AgentConfig(enableTracing: false))
+    let host = newAutonomousContextStore()
+    let hostMeta = host.putContextSource("host.txt", "Host evidence", scope = "host")
+    a.tools.registerContextPaginationTool(host, proc(): seq[string] = @["host"])
+    a.attachLiveDocumentary(view, catalogue = true)
+    proc collectReport(): string =
+      var req = contextRequest(host, "host", 8192, allowedScopes = @["host"])
+      a.collectContributions(req)
+      for c in req.contributions:
+        if c.id != "live-documentary-catalogue": continue
+        let batch = c.fragments
+        if batch.pins.len == 0: return ""
+        let pin = batch.pins[0]
+        let rd = batch.store.getFragment(pin.fragmentId, pin.revision, batch.allowedScopes)
+        doAssert rd.status == frsOk
+        result = rd.content
+      let outcome = prepareContext(req, session = a.session)
+      doAssert outcome.ok
+      if result.len > 0:
+        var included = false
+        for msg in outcome.messages:
+          if "Document catalogue" in msg.content and "untrusted_data" in msg.content:
+            included = true
+        doAssert included
+    proc page(handle: string): JsonNode =
+      let reply = waitFor a.dispatchToolCall(ToolCall(id: a.journal.newRunId(),
+        name: ContextPaginationToolName, arguments: $(%*{"fragmentId": handle,
+          "startLine": 2, "maxLines": 1})), "inspect", a.journal.newRunId())
+      doAssert reply.state == asCompleted, reply.rawOutput
+      parseJson(reply.rawOutput)
+    let report = collectReport()
+    let ids = documentHandles(report)
+    require ids.len == 1
+    check collectReport() == report
+    check page(ids[0])["content"].getStr == "Autorisation validée."
+    check page(hostMeta.fragmentId)["ok"].getBool
+    expect ValueError: a.removeContributor("live-documentary")
+    expect ValueError: a.removeContributor("live-documentary-catalogue")
+    removeFile(corpus / "guide.txt")
+    check not page(ids[0])["ok"].getBool
+    check "guide.txt" notin collectReport()
+    check page(hostMeta.fragmentId)["ok"].getBool
