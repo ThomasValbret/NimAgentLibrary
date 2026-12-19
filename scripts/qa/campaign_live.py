@@ -423,6 +423,36 @@ def worker_result(path, job):
         if result["status"] == "passed" and (checks.get("quality_success") is not True or
                 checks.get("citations_pass") is not True or checks.get("completed_questions") != 3):
             raise CampaignError("Context success contradicts its question-level quality evidence")
+    if "placement" in job:
+        checks = result.get("checks", {})
+        expected = {key: job[key] for key in ("placement", "catalogue_token_cap",
+                    "context_limit_tokens", "initial_corpus_sha256", "updated_corpus_sha256")}
+        expected["question_count"] = 3
+        if any(checks.get(key) != value for key, value in expected.items()):
+            raise CampaignError("Catalogue result differs from the frozen arm or corpus")
+        steps = checks.get("steps")
+        if not isinstance(steps, list) or not 1 <= len(steps) <= 3:
+            raise CampaignError("Catalogue result lacks question-level evidence")
+        for stage, row in zip(("initial", "reuse", "update"), steps):
+            if (not isinstance(row, dict) or row.get("stage") != stage or
+                any(type(row.get(key)) is not bool for key in
+                    ("content_pass", "format_pass", "citations_pass", "completion_pass"))):
+                raise CampaignError("Invalid catalogue question receipt")
+        manifests = result.get("metrics", {}).get("context_manifests", [])
+        if result["status"] == "passed" and (not manifests or
+                not {"initial", "reuse", "update"} <= {row.get("stage") for row in manifests}):
+            raise CampaignError("Catalogue success lacks actual per-stage manifests")
+        for manifest in manifests:
+            layout = manifest.get("catalogue_layout")
+            if not isinstance(layout, dict) or layout.get("requestedPlacement") != job["placement"]:
+                raise CampaignError("Actual SDK catalogue placement differs from the frozen arm")
+            if job["placement"] == "omit" and layout.get("admittedReports") != 0:
+                raise CampaignError("Disabled arm unexpectedly admitted a catalogue")
+        if result["status"] == "passed" and (checks.get("quality_success") is not True or
+                checks.get("citations_pass") is not True or checks.get("completed_questions") != 3 or
+                len(steps) != 3 or not all(all(row[k] for k in (
+                    "content_pass", "format_pass", "citations_pass", "completion_pass")) for row in steps)):
+            raise CampaignError("Catalogue success contradicts its oracle")
     return result
 
 

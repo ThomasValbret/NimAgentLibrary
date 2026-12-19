@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""C05g controlled Ollama Cloud catalogue placement campaign; no local model server.
+
+Reuse the native campaign's durable gateway/ledger and worker receipts. This
+separate operator entry point cannot consume or extend an older allowance.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+
+sys.dont_write_bytecode = True
+
+import campaign as offline
+import campaign_live as live
+from campaign_budget import Ledger, validate_plan
+from campaign_credentials import load_credentials, sanitized_environment
+from campaign_gateway import Gateway, preflight_availability
+from campaign_plan import PROTOCOL, MODEL_POLICIES, dollars, sha256
+
+VERSION = "catalogue-c05g"
+ORACLE = "catalogue-navigation/1"
+CASES = ("catalogue-code", "catalogue-documents")
+PLACEMENTS = ("omit", "before_history", "before_latest_user", "before_decision", "decision_tail")
+# Direct Cloud API identifiers, not CLI download/pull names. Full model windows
+# are kept for conservative reservation even though the SDK uses 32768 tokens.
+MODELS = {
+    "gpt-oss:120b": dict(MODEL_POLICIES["ollama", "gpt-oss:120b"]),
+    "deepseek-v4.1-flash:1017": dict(MODEL_POLICIES["ollama", "deepseek-v4.1-flash:1017"]),
+    "gemma4:31b": dict(protocol="ollama_chat", base_url="https://ollama.com/api",
+        context_tokens_bound=262144, input_usd_micros_per_million=140000,
+        output_usd_micros_per_million=400000, service_tier="standard",
+        price_source="https://ollama.com/pricing",
+        context_source="https://ollama.com/library/gemma4%3A31b-cloud",
+        profile="open-weight 31B tools/reasoning", use_max_completion_tokens=False,
+        reasoning_effort=""),
+}
+CONTEXT = 32768
+OUTPUT = 2048
+POSTS = 12
+REQUEST_SECONDS = 120
+JOB_SECONDS = 1800
+SUBJECTS = ("amber", "birch", "cobalt", "dune", "elm", "frost",
+            "garnet", "harbor", "iris", "juniper", "kite", "linden")
+
+
+def corpus_digest(case, repetition, updated=False):
+    """Match the worker's independent actual synthetic source generation."""
+    rows = []
+    code = case == "catalogue-code"
+    for index, subject in enumerate(SUBJECTS):
+        edition = 2 if updated and index == 7 else 1
+        value = ("field" if code and index == 2 else "V-") + hashlib.sha256(
+            f"{ORACLE}:{case}:{index}:{edition}:{repetition}".encode()).hexdigest()[:12]
+        name = f"unit_{index:02d}" + (".nim" if code else ".txt")
+        body = (f"type {subject.capitalize()}Dispatch* = object\n  {value}*: string\n" if code and index == 2 else
+                f'proc {subject}Dispatch*(): string =\n  result = "{value}"\n' if code else
+                f"Dispatch register for {subject} clearance.\nApproved value: {value}\n"
+                "The register applies to ordinary dispatch only.\n")
+        rows.append(name + "\n" + body)
+    return hashlib.sha256("".join(rows).encode()).hexdigest()
+
+
+def build_plan(revision, settings, toolchain, worker_sha):
+    selected = settings["models"]
+    rounds = settings["repetitions"]
+    cap = settings["catalogue_token_cap"]
+    budget = settings["budget_usd_micros"]
+    if (not selected or len(selected) != len(set(selected)) or not set(selected) <= MODELS.keys()
+            or type(rounds) is not int or rounds not in range(1, 6)
+            or cap not in (512, 1024, 2048, 4096) or type(budget) is not int or budget <= 0):
+        raise ValueError("Invalid catalogue campaign settings")
+    lanes, jobs = [], []
+    for model_index, model in enumerate(selected):
+        lane_id = f"ollama-{model_index+1}"
+        lane = dict(MODELS[model], id=lane_id, provider="ollama", model=model,
+                    max_completion_tokens=OUTPUT, budget_usd_micros=budget,
+                    price_date="2026-12-19", price_source="https://ollama.com/pricing")
+        lanes.append(lane)
+    # Interleave lanes within each round/case; rotate arm order per block. Five
+    # rounds fully rotate each block; a pilot is not perfectly counterbalanced.
+    for repetition in range(1, rounds + 1):
+        for case_index, case in enumerate(CASES):
+            for model_index, lane in enumerate(lanes):
+                offset = (repetition - 1 + model_index + case_index) % len(PLACEMENTS)
+                order = PLACEMENTS[offset:] + PLACEMENTS[:offset]
+                for position, arm in enumerate(order):
+                    block = f"{lane['id']}-{case}-r{repetition}"
+                    jobs.append(dict(id=f"{block}-{arm}", lane_id=lane["id"],
+                        case_id=case, architecture="react", round=repetition, repetition=repetition,
+                        placement=arm, block_id=block, position=position+1,
+                        catalogue_token_cap=cap, context_limit_tokens=CONTEXT,
+                        initial_corpus_sha256=corpus_digest(case, repetition),
+                        updated_corpus_sha256=corpus_digest(case, repetition, True),
+                        max_posts=POSTS, max_steps=4, max_tool_calls=12))
+    for lane in lanes:
+        lane["max_posts"] = sum(job["max_posts"] for job in jobs if job["lane_id"] == lane["id"])
+    plan = dict(protocol=PROTOCOL, version=VERSION, experiment=VERSION,
+                campaign_id=VERSION + "-" + revision[:12] + "-" + sha256(settings)[:12],
+                sdk_sha=revision, operator_sha=revision, harness_sha=revision,
+                oracle_version=ORACLE, settings=settings, toolchain=toolchain,
+                binaries={"worker_sha256": worker_sha}, lanes=lanes, jobs=jobs,
+                repetitions=rounds, budget_usd_micros=budget,
+                provider_budgets_usd_micros={"ollama": budget},
+                max_posts=sum(job["max_posts"] for job in jobs),
+                request_seconds=REQUEST_SECONDS, job_seconds=JOB_SECONDS,
+                publication={"enabled": False}, currency="USD",
+                retry_policy="no retries, no replay of reserved jobs",
+                price_policy="conservative peak text rates; cost is estimated, not account invoice",
+                cache_policy="no guaranteed cold cache; unreported cache counters remain null")
+    return validate_plan(plan)
+
+
+def total_or_unknown(rows, key):
+    return sum(row[key] for row in rows) if rows and all(
+        type(row.get(key)) is int and row[key] >= 0 for row in rows) else None
+
+
+def comparison(plan, records, attempts):
+    """Public-safe aggregates only. Do not compare unequal quality or missing usage."""
+    indexed = {row["job_id"]: row for row in records}
+    by_job = {}
+    for attempt in attempts:
+        by_job.setdefault(attempt["job_id"], []).append(attempt)
+    cells = []
+    for job in plan["jobs"]:
+        record = indexed.get(job["id"], {})
+        checks = record.get("checks", {})
+        metrics = record.get("metrics", {})
+        physical = by_job.get(job["id"], [])
+        manifests = metrics.get("context_manifests", [])
+        layouts = [row.get("catalogue_layout") for row in manifests]
+        layouts = [x for x in layouts if isinstance(x, dict)]
+        cell = {key: job[key] for key in ("id", "block_id", "lane_id", "case_id", "repetition", "placement", "position")}
+        quality = (record.get("status") == "passed" and checks.get("quality_success") is True
+                   and record.get("authority_pass") is True)
+        cell.update(status=record.get("status", "not_run"), quality_pass=quality,
+                    question_count=3, completed_questions=checks.get("completed_questions"),
+                    physical_posts=len(physical), prompt_tokens=total_or_unknown(physical, "prompt_tokens"),
+                    completion_tokens=total_or_unknown(physical, "completion_tokens"),
+                    cached_prompt_tokens=total_or_unknown(physical, "cached_prompt_tokens"),
+                    accounted_usd_micros=sum(x["accounted_usd_micros"] for x in physical),
+                    usage_complete=bool(physical) and all(x["status"] == "settled" for x in physical),
+                    sdk_inferences=metrics.get("inferences"), tool_calls=metrics.get("tool_calls"),
+                    source_reads=checks.get("source_reads"), search_calls=checks.get("search_calls"),
+                    elapsed_ms=metrics.get("elapsed_ms"), catalogue_preparation_us=total_or_unknown(manifests, "catalogue_preparation_us"),
+                    estimated_prompt_tokens=total_or_unknown(manifests, "estimated_prompt_tokens"),
+                    catalogue_tokens=total_or_unknown(layouts, "sectionEstimatedTokens"),
+                    manifest_count=len(manifests), layout_count=len(layouts),
+                    admitted_layouts=sum(x.get("status") == "admitted" for x in layouts),
+                    layout_statuses=dict(Counter(x.get("status", "unknown") for x in layouts)),
+                    effective_placements=dict(Counter(x.get("effectivePlacement", "none") for x in layouts)),
+                    # Compare SDK prefix stability strictly within a trajectory, not
+                    # across fresh sessions whose source handles/absolute paths differ.
+                    prefix_hashes=[x["sdkPrefixSha256"] for x in layouts if x.get("sdkPrefixSha256")],
+                    section_hashes=[x["sectionSha256"] for x in layouts if x.get("sectionSha256")],
+                    layout_by_stage=[{"stage": row["stage"], "layout": row["catalogue_layout"],
+                        "preparation_us": row.get("catalogue_preparation_us"),
+                        "estimated_prompt_tokens": row.get("estimated_prompt_tokens")}
+                        for row in manifests if isinstance(row.get("catalogue_layout"), dict)],
+                    sdk_inference_usage=metrics.get("calls", []))
+        cells.append(cell)
+    baselines = {x["block_id"]: x for x in cells if x["placement"] == "omit"}
+    matched = []
+    measures = ("prompt_tokens", "completion_tokens", "cached_prompt_tokens",
+                "accounted_usd_micros", "physical_posts", "tool_calls", "source_reads",
+                "elapsed_ms", "catalogue_preparation_us")
+    for cell in cells:
+        if cell["placement"] == "omit":
+            continue
+        baseline = baselines[cell["block_id"]]
+        quality_matched = all(x["quality_pass"] for x in (cell, baseline))
+        comparable = quality_matched and all(x["usage_complete"] for x in (cell, baseline))
+        deltas = {key: (cell[key] - baseline[key] if comparable and
+                        type(cell[key]) is int and type(baseline[key]) is int else None) for key in measures}
+        matched.append({"block_id": cell["block_id"], "lane_id": cell["lane_id"],
+            "case_id": cell["case_id"], "repetition": cell["repetition"],
+            "placement": cell["placement"], "quality_matched": quality_matched,
+            "usage_matched": comparable, "all_catalogues_effectively_placed": (
+                cell["layout_count"] > 0 and cell["admitted_layouts"] == cell["layout_count"] and
+                cell["effective_placements"] == {cell["placement"]: cell["layout_count"]}),
+            "delta_vs_omit": deltas})
+    return {"protocol": "nimagent-catalogue-comparison/1", "plan_sha256": sha256(plan),
+            "sdk_sha": plan["sdk_sha"], "campaign_id": plan["campaign_id"],
+            "cells": cells, "matched_comparisons": matched,
+            "quality_by_placement": {arm: {"passed": sum(x["quality_pass"] for x in cells if x["placement"] == arm),
+                "planned": sum(x["placement"] == arm for x in cells)} for arm in PLACEMENTS},
+            "cache_counter_note": "Ollama native chat currently exposes no explicit cached-token counter to this adapter; null is unknown, not zero.",
+            "scope": "synthetic navigation tasks; no universal optimum, no invoice claim"}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--prepare", action="store_true", help="Compile, run scripted controls and freeze plan; zero cloud requests")
+    mode.add_argument("--live", action="store_true", help="Run/resume a previously prepared exact plan")
+    parser.add_argument("--output", required=True, type=Path, help="Private stable absolute path outside source")
+    parser.add_argument("--budget-usd", required=True, help="New explicit maximum, not inherited allowance")
+    parser.add_argument("--models", nargs="+", choices=tuple(MODELS), default=list(MODELS))
+    parser.add_argument("--repetitions", type=int, choices=range(1, 6), default=1)
+    parser.add_argument("--catalogue-tokens", type=int, choices=(512, 1024, 2048, 4096), default=2048)
+    parser.add_argument("--key-file", type=Path, default=Path("/home/work/.sec/.yek"))
+    parser.add_argument("--authorize-plan", help="Exact printed SHA256; required on first live launch")
+    args = parser.parse_args(argv)
+    os.umask(0o077)
+    env = sanitized_environment()
+    repo = offline.ROOT.resolve()
+    revision = offline.clean_revision(repo, env)
+    output = args.output
+    if not output.is_absolute() or output.is_symlink() or output.resolve() != output or output == repo or repo in output.parents:
+        raise offline.CampaignError("Use a canonical private absolute evidence path outside the source checkout")
+    settings = {"version": VERSION, "models": args.models, "repetitions": args.repetitions,
+                "catalogue_token_cap": args.catalogue_tokens, "budget_usd_micros": dollars(args.budget_usd)}
+    # Refuse duplicate panels before any durable state or compilation.
+    if len(args.models) != len(set(args.models)):
+        raise ValueError("Duplicate model")
+    if args.live and not (output / "plan.json").is_file():
+        raise offline.CampaignError("Prepare this exact campaign first; zero model calls")
+    with offline.campaign_lock(output):
+        offline.own_output(output, repo, revision)
+        offline.freeze_plan(output / "settings.json", settings)
+        checkout = offline.prepare_checkout(repo, revision, output, env)
+        toolchain = {name: offline.capture([name, "--version"], cwd=checkout, env=env).strip()
+                     for name in ("nim", "nimble")}
+        binary = offline.private_subdirectory(output / "worker-bin") / "catalogue-worker"
+        cache = offline.private_subdirectory(output / "compiler-cache")
+        live.stage(output, "compile-catalogue-worker",
+            ["nim", "c", "-d:ssl", "--path:" + str(checkout / "src"),
+             "--nimcache:" + str(cache / "worker"), "-o:" + str(binary),
+             str(checkout / "tests/campaigns/catalogue_worker.nim")],
+            cwd=checkout, env=env, timeout=300, artifact=binary)
+        live.stage(output, "catalogue-scripted-controls", [str(binary), "--self-test"],
+                   cwd=checkout, env=env, timeout=300)
+        observed = json.loads(offline.capture([str(binary), "--corpus-digests"], cwd=checkout, env=env))
+        expected = [dict(case_id=case, repetition=rep, initial_corpus_sha256=corpus_digest(case, rep),
+                         updated_corpus_sha256=corpus_digest(case, rep, True))
+                    for case in CASES for rep in range(1, 6)]
+        if observed != expected:
+            raise offline.CampaignError("Worker source identities differ from the host plan; zero cloud requests")
+        plan = build_plan(revision, settings, toolchain, offline.file_hash(binary))
+        offline.freeze_plan(output / "plan.json", plan)
+        digest = sha256(plan)
+        print(f"C05g {digest}: {len(plan['jobs'])} trials, max {plan['max_posts']} physical POSTs, "
+              f"USD micros ceiling {plan['budget_usd_micros']}", flush=True)
+        if args.prepare:
+            print("Prepared with zero cloud requests. Save the exact digest for --authorize-plan.")
+            return 0
+        # Authorization precedes key loading and even provider availability GET.
+        if args.authorize_plan != digest:
+            raise offline.CampaignError("--live requires the exact prepared --authorize-plan SHA256")
+        authorization = live.authorize(plan, output, digest)
+        db = output / "budget.sqlite3"
+        marker = output / "ledger-started.json"
+        if marker.exists():
+            if offline.read_json(marker) != {"plan_sha256": digest} or not db.is_file():
+                raise offline.CampaignError("Missing or inconsistent prior ledger; no replacement")
+        else:
+            if db.exists() or (output / "receipts").exists():
+                raise offline.CampaignError("Unowned existing accounting evidence")
+            offline.atomic_json(marker, {"plan_sha256": digest})
+        ledger = Ledger(db, plan, authorization)
+        # Re-read and verify existing terminal receipts without accessing keys.
+        if (output / "summary.json").is_file() and offline.read_json(output / "summary.json").get("complete"):
+            records = [live.inspect_live_receipt(output / "receipts" / (job["id"] + ".json"),
+                       job, plan, output) for job in plan["jobs"]]
+            summary = live.write_summary(plan, output, records, ledger.summary())
+        else:
+            keys = load_credentials(["OLLAMA_API_KEY"], key_file=args.key_file)
+            availability = {lane["id"]: preflight_availability(lane, keys["OLLAMA_API_KEY"])
+                            for lane in plan["lanes"]}
+            if not all(row["available"] for row in availability.values()):
+                offline.atomic_json(output / "availability-rejected.json", availability)
+                raise offline.CampaignError("Selected cloud model unavailable; zero new inference; no substitution")
+            availability_path = output / "availability.json"
+            if availability_path.exists():
+                previous = offline.read_json(availability_path)
+                if any(previous[key].get("model_digest") != row.get("model_digest") for key, row in availability.items()):
+                    raise offline.CampaignError("Cloud model identity changed; no substitution")
+            else:
+                offline.atomic_json(availability_path, availability)
+            records, summary = live.execute_jobs(plan, output, checkout, env, binary, None, keys, ledger, Gateway)
+        report = comparison(plan, records, ledger.attempts())
+        offline.atomic_json(output / "catalogue-comparison.json", report)
+        # Only typed, public-safe aggregate fields are printed. Omnitest can
+        # publish this comparison without copying raw prompts, responses or the ledger.
+        print(json.dumps(report, sort_keys=True))
+        print(json.dumps({"campaign_id": plan["campaign_id"], "plan_sha256": digest,
+                          "complete": summary["complete"], "qualified": summary["qualified"],
+                          "quality_by_placement": report["quality_by_placement"],
+                          "physical_posts": ledger.summary()["reserved_posts"],
+                          "accounted_usd_micros": ledger.summary()["accounted_usd_micros"],
+                          "report": "catalogue-comparison.json"}, sort_keys=True))
+        return 0 if summary["qualified"] else 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (offline.CampaignError, ValueError, OSError):
+        # Exceptions can include private paths or provider diagnostics. Keep the
+        # operator-facing log generic; the underlying stage/receipt stays private.
+        print("C05g refused or blocked; inspect the private plan, stages and receipts.", file=sys.stderr)
+        sys.exit(2)
+    except KeyboardInterrupt:
+        print("C05g interrupted; same authorized plan retains its accounting.", file=sys.stderr)
+        sys.exit(130)

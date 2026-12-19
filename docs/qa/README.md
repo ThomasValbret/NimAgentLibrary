@@ -23,6 +23,10 @@ verified resumption, use [`nimble campaign --offline`](self_service_campaign.md)
 This operator stage performs zero model calls; the live lifecycle remains a
 separate [acceptance contract](self_service_campaign_contract.md).
 
+For the catalogue placement/quality comparison on real Ollama Cloud models, see
+[C05g and the Omnitest card](catalogue_comparison.md). Preparation performs no
+model inference; live execution requires an exact frozen plan authorization.
+
 The full strict campaign requires a provisioned Linux or Windows host. It checks expected case observations, compile/run logs, hashes and revision. Skips and NOT QUALIFIED are not passes. See [Linux namespace/cgroup](disposable_shell.md), [Windows AppContainer/LPAC/remote](windows_sandbox.md), [common confinement](../confinement.md). Ordinary CI does not fully provision these hosts.
 
 ## Retained technical evidence
