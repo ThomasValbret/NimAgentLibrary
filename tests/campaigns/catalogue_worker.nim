@@ -175,6 +175,7 @@ type ScriptedProvider = ref object of LLMProvider
   calls: int
 
 method resolvedModel(p: ScriptedProvider): string = "catalogue-scripted-fixture"
+method modelSelectionId(p: ScriptedProvider): string = "fixture:catalogue-scripted-fixture"
 method knownContextTokens(p: ScriptedProvider): int = 32768
 method generate(p: ScriptedProvider, messages: seq[Message], toolsSchema: JsonNode,
     forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
@@ -201,7 +202,9 @@ proc selfTest() =
         "max_tool_calls":12, "request_seconds":120}
       let job = parseJob(node)
       job.bindWorkspace()
-      let provider = ScriptedProvider(caseId: caseId, options: defaultGenerationOptions())
+      let provider = ScriptedProvider(caseId: caseId, options: defaultGenerationOptions(),
+        lockProvider: true, lockModel: true)
+      provider.options.maxTokens = some(job.maxCompletionTokens)
       let evidence = newEvidence()
       let outcome = execute(job, evidence, provider)
       doAssert outcome.checks["quality_success"].getBool and provider.calls == 3
