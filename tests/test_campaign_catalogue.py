@@ -1,5 +1,6 @@
 """C05g plan/accounting controls; no provider credentials or network."""
 import copy
+from collections import Counter
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import os
@@ -47,6 +48,41 @@ class CatalogueCampaignTests(unittest.TestCase):
         self.assertEqual(p, plan(2))
         self.assertNotEqual(c.corpus_digest(c.CASES[0], 1), c.corpus_digest(c.CASES[0], 2))
 
+    def test_replicated_matrix_and_rotation(self):
+        p = plan(30)
+        jobs = p["jobs"]
+        self.assertEqual(len(jobs), 900)
+        self.assertEqual(len({j["id"] for j in jobs}), 900)
+        self.assertEqual(p["max_posts"], 10800)
+        self.assertLess(len(json.dumps(p).encode()), 8 * 1024 * 1024)
+        counts = Counter((j["lane_id"], j["case_id"], j["placement"]) for j in jobs)
+        self.assertEqual(len(counts), 30)
+        self.assertEqual(set(counts.values()), {30})
+        positions = Counter((j["lane_id"], j["case_id"], j["placement"], j["position"]) for j in jobs)
+        self.assertEqual(len(positions), 150)
+        self.assertEqual(set(positions.values()), {6})
+        groups = {}
+        for j in jobs:
+            groups.setdefault(j["block_id"], []).append(j)
+        self.assertEqual(len(groups), 180)
+        for group in groups.values():
+            self.assertEqual(len(group), 5)
+            self.assertEqual(len({j["initial_corpus_sha256"] for j in group}), 1)
+            self.assertEqual(len({j["updated_corpus_sha256"] for j in group}), 1)
+        for case in c.CASES:
+            self.assertEqual(len({j["initial_corpus_sha256"] for j in jobs if j["case_id"] == case}), 30)
+        report = c.comparison(p, [], [])
+        self.assertEqual(len(report["configurations"]), 30)
+        for row in report["configurations"]:
+            self.assertEqual(row["planned"], 30)
+            self.assertEqual(row["statuses"], {"not_run": 30})
+            self.assertIsNone(row["totals"]["prompt_tokens"])
+            if row["placement"] != "omit":
+                self.assertEqual(row["paired_deltas"]["prompt_tokens"], {"n": 0, "sum": None})
+        for invalid in (0, 31, True):
+            with self.assertRaises(ValueError):
+                plan(invalid)
+
     def test_reject_duplicate_and_unverified_models(self):
         for bad in (["gpt-oss:120b", "gpt-oss:120b"], ["llama3.2"], []):
             settings = dict(plan()["settings"], models=bad)
@@ -88,6 +124,10 @@ class CatalogueCampaignTests(unittest.TestCase):
                      and x["placement"] == other["placement"])
         self.assertTrue(match["quality_matched"])
         self.assertEqual(match["delta_vs_omit"]["prompt_tokens"], -20)
+        group = next(x for x in report["configurations"] if x["model"] == p["lanes"][0]["model"]
+                     and x["case_id"] == first["case_id"] and x["placement"] == other["placement"])
+        self.assertEqual(group["paired_deltas"]["prompt_tokens"], {"n": 1, "sum": -20})
+        self.assertEqual(group["paired_deltas"]["cached_prompt_tokens"], {"n": 0, "sum": None})
         self.assertIsNone(match["delta_vs_omit"]["cached_prompt_tokens"])
         report = c.comparison(p, [receipt(first), receipt(other, False)], attempts)
         match = next(x for x in report["matched_comparisons"] if x["block_id"] == first["block_id"]
@@ -129,7 +169,7 @@ class CatalogueCampaignTests(unittest.TestCase):
             bin_dir.mkdir()
             worker = bin_dir / "catalogue-worker"
             worker.write_bytes(b"fixture")
-            p = c.build_plan("a"*40, plan()["settings"], {}, c.offline.file_hash(worker))
+            p = c.build_plan("a"*40, dict(plan(30)["settings"], budget_usd_micros=6_000_000), {}, c.offline.file_hash(worker))
             (out / "plan.json").write_text(json.dumps(p))
             with self.assertRaises(ValueError):
                 make_card(out, 501, "0"*64, "/private/keys")
@@ -141,6 +181,10 @@ class CatalogueCampaignTests(unittest.TestCase):
             self.assertIn("--live", card["commands"][0])
             self.assertIn(sha256(p), card["commands"][0])
             self.assertNotIn("api_key", card)
+            argv = card["commands"][0]
+            self.assertEqual(argv[argv.index("--repetitions") + 1], "30")
+            self.assertEqual(argv[argv.index("--budget-usd") + 1], "6")
+            self.assertEqual(card["timeout_seconds"], 604800)
 
     def test_blocked_cli_reports_phase_not_exception_text(self):
         for phase in ("source", "plan", "authorization", "accounting", "availability"):
@@ -176,7 +220,7 @@ class CatalogueCampaignTests(unittest.TestCase):
                             "-c", "user.email=fixture@example.invalid", "commit", "-qm", "fixture"], check=True)
             corpus = [dict(case_id=case, repetition=rep, initial_corpus_sha256=c.corpus_digest(case, rep),
                            updated_corpus_sha256=c.corpus_digest(case, rep, True))
-                      for case in c.CASES for rep in range(1, 6)]
+                      for case in c.CASES for rep in range(1, c.MAX_REPETITIONS + 1)]
             worker_text = "#!/usr/bin/env python3\nimport sys\nif sys.argv[1] == '--corpus-digests': print(" + repr(json.dumps(corpus)) + ")\n"
             nim = tools / "nim"
             nim.write_text("#!/usr/bin/env python3\nimport os,sys,pathlib\n"

@@ -17,7 +17,10 @@ session and workspace are used per trial; the three queries in each trial
 share their own history. Absolute paths, handles and provider cache state
 may differ between isolated trials. Rotation interleaves arm orders between
 blocks; one repetition is a pilot, not statistical proof. Five repetitions
-rotate all five positions for each model/task.
+rotate all five positions for each model/task. The replicated qualification
+uses 30 repetitions per model/task/placement (six complete rotations).
+Repetition changes synthetic values and corpus hashes, not the underlying
+two task templates; this is not a sample of 30 real-world projects.
 
 - Code: 12 small Nim source files, locate an exported routine and a field of an
   exported object type, then reread the first routine after its value changes.
@@ -62,7 +65,11 @@ durable reservations before POST and scoped NimAgent key selection are reused.
 
 The one fully crossed repetition is 30 trials, 90 questions, at most 360
 physical POSTs (not an estimate of actual spend). Two repetitions: 60 trials,
-180 questions, at most 720 POSTs. A trial allows four ReAct steps per question
+180 questions, at most 720 POSTs. Thirty repetitions (supported maximum):
+900 trials, 2700 questions, at most 10800 physical POSTs, with 30 trials
+in every configuration. Card 502's pilot cost estimate of $0.124481 for
+30 trials would scale to about $3.73; a proposed $6 ceiling for 900 trials
+is a bound, not a guarantee of completion or an invoice. A trial allows four ReAct steps per question
 and at most 12 physical posts and 12 tool calls cumulatively. USD budget is
 mandatory and independently caps all lanes; full published model windows
 bound reservations conservatively. A low budget can block a trial, in which
@@ -152,7 +159,11 @@ are supported. Generic provider keys are not silently selected.
 Read catalogue-comparison.json in the private output directory, summary.json,
 and the existing typed physical ledger; Omnitest receives only sanitized
 aggregate JSON/progress on stdout, and can publish its ordinary reports on its
-configured results branch. No raw answers, source excerpts, request bodies,
+configured results branch. All repetitions retain the detailed local report;
+above five repetitions stdout emits a compact configuration summary instead
+of the full per-trial JSON. It includes planned/passed/status counts, usage
+coverage, costs, and sums and sample counts for quality-matched paired
+deltas (null when no comparable observation). No raw answers, source excerpts, request bodies,
 keys or private evidence archives are copied by this campaign to Git. The
 runner returns 0 only for a qualified completed execution (models may have
 failed the independent oracle; see quality counts), 1 for incomplete or
