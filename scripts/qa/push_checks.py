@@ -87,6 +87,10 @@ def commands(paths):
 
     for name in sorted(units):
         yield nim("tests/test_" + name + ".nim", name, ["-d:ssl"])
+    if any(p.name in {"catalogue_worker.nim", "self_service_common.nim",
+                      "campaign_catalogue.py", "test_campaign_catalogue.py"} for p in paths):
+        yield nim("tests/campaigns/catalogue_worker.nim", "catalogue-worker", ["-d:ssl"], run=False)
+        yield ["build/push/catalogue-worker", "--self-test"]
     if any(p.as_posix().startswith("examples/comparison/") or
            p.as_posix() in ("src/nimagent/lab/agent_models.nim","src/nimagent/lab/comparison.nim")
            for p in paths):

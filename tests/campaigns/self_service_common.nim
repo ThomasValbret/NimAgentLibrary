@@ -18,6 +18,7 @@ const
   CaseIds* = ["code-routing", "code-intervals", "research-sources",
     "memory-processes", "procedural-reuse", "interrupted-resume"]
   ContextCaseIds* = ["context-documents-16k", "context-documents-64k"]
+  CatalogueCaseIds* = ["catalogue-code", "catalogue-documents"]
   SourceRoot* = currentSourcePath().parentDir().parentDir().parentDir()
 
 type
@@ -27,6 +28,8 @@ type
     workspace*, phase*, oracleGateway*, verifierScript*, reasoningEffort*: string
     openAIToolReasoningEffort*, compositionPolicy*, corpusSha256*: string
     contextLimitTokens*, corpusTargetTokens*, scenarioSeed*, composerDocumentLimit*: int
+    cataloguePlacement*: CataloguePlacement
+    catalogueTokenCap*: int
     repetition*, maxCompletionTokens*, maxPosts*, maxSteps*, maxToolCalls*, requestSeconds*: int
     useMaxCompletionTokens*, standardServiceTier*: bool
   CaseOutcome* = object
@@ -83,7 +86,7 @@ proc parseJob*(node: JsonNode): CampaignJob =
   result.contextLimitTokens = 8192
   result.useMaxCompletionTokens = node{"use_max_completion_tokens"}.getBool(true)
   result.standardServiceTier = node{"standard_service_tier"}.getBool(true)
-  if not safeId(result.jobId) or (result.caseId notin CaseIds and result.caseId notin ContextCaseIds) or result.architecture notin Architectures or
+  if not safeId(result.jobId) or (result.caseId notin CaseIds and result.caseId notin ContextCaseIds and result.caseId notin CatalogueCaseIds) or result.architecture notin Architectures or
       result.provider notin ["openai", "ollama"] or result.model.len notin 1..256 or
       result.model.contains({'\x00'..' ', '\x7f'}):
     raise newException(ValueError, "invalid job identity")
@@ -133,6 +136,14 @@ proc parseJob*(node: JsonNode): CampaignJob =
         result.maxCompletionTokens >= result.contextLimitTokens:
       raise newException(ValueError, "invalid context experiment envelope")
 
+  if result.caseId in CatalogueCaseIds:
+    result.cataloguePlacement = parseEnum[CataloguePlacement](node{"placement"}.getStr())
+    result.catalogueTokenCap = requireInt(node, "catalogue_token_cap", 512, 4096)
+    result.contextLimitTokens = requireInt(node, "context_limit_tokens", 8192, 32768)
+    if result.architecture != "react" or result.provider != "ollama" or
+        result.phase.len > 0 or result.maxCompletionTokens >= result.contextLimitTokens:
+      raise newException(ValueError, "invalid catalogue experiment envelope")
+
 proc savePrivate*(path: string, node: JsonNode) =
   createDir(path.parentDir())
   setFilePermissions(path.parentDir(), {fpUserRead, fpUserWrite, fpUserExec})
@@ -169,6 +180,10 @@ proc bindWorkspace*(job: CampaignJob) =
     expected["corpus_sha256"] = %job.corpusSha256
     expected["scenario_seed"] = %job.scenarioSeed
     expected["composer_document_limit"] = %job.composerDocumentLimit
+  if job.caseId in CatalogueCaseIds:
+    expected["placement"] = %($job.cataloguePlacement)
+    expected["catalogue_token_cap"] = %job.catalogueTokenCap
+    expected["context_limit_tokens"] = %job.contextLimitTokens
   if fileExists(marker):
     if symlinkExists(marker) or parseFile(marker) != expected:
       raise newException(ValueError, "workspace owner mismatch")
@@ -229,12 +244,15 @@ proc jobConfig*(job: CampaignJob, modules: seq[ControlModule] = @[]): AgentConfi
   result.maxProviderSends = job.maxPosts
   result.maxProviderPosts = job.maxPosts
   result.maxContextTokens = max(8192, job.contextLimitTokens)
-  if job.caseId in ContextCaseIds:
+  if job.caseId in ContextCaseIds or job.caseId in CatalogueCaseIds:
     # This is the host's frozen campaign envelope, not a provider capacity probe.
     result.useDeclaredContextWindow = true
     result.modelCapacityEvidence = "campaign-context-host-envelope/1"
     result.contextBudget.fullOutputReservation = true
     result.contextBudget.reservedOutputTokens = job.maxCompletionTokens
+  if job.caseId in CatalogueCaseIds:
+    result.contextBudget.cataloguePlacement = job.cataloguePlacement
+    result.contextBudget.maxCatalogueTokens = job.catalogueTokenCap
   result.parallelToolCalls = false
 
 proc makeAgent*(job: CampaignJob, label: string, tools: seq[Tool] = @[],
@@ -323,7 +341,7 @@ proc collectAgent*(evidence: WorkerEvidence, agent: Agent, job: CampaignJob,
   for i in mark.event..<agent.journal.events.len:
     let event = agent.journal.events[i]
     privateEvents.add(eventToJson(event))
-    if job.caseId in ContextCaseIds and event.kind in {jekCompactionCompleted, jekCompactionFallback}:
+    if (job.caseId in ContextCaseIds or job.caseId in CatalogueCaseIds) and event.kind in {jekCompactionCompleted, jekCompactionFallback}:
       # The ordinary journal has no paired inference-start record for automatic
       # compaction. Until its complete attempt is correlated here, do not claim
       # that SDK inference sums cover every billed request in this trajectory.
@@ -366,12 +384,23 @@ proc collectAgent*(evidence: WorkerEvidence, agent: Agent, job: CampaignJob,
       if reportedCounter(event.usage, ucReasoning, event.usage.reasoningTokens).kind != JNull:
         evidence.reasoningTokens += event.usage.reasoningTokens
       else: evidence.reasoningKnown = false
-  if job.caseId in ContextCaseIds and agent.storage != nil:
+  if (job.caseId in ContextCaseIds or job.caseId in CatalogueCaseIds) and agent.storage != nil:
     var recorded: seq[string]
     for record in agent.storage.listRecords({srkContextManifest}):
       let id = record.payload{"manifestId"}.getStr()
       if id in manifestIds and id notin recorded:
-        evidence.contextManifests.add(publicContextManifest(record.payload, label))
+        let projected = publicContextManifest(record.payload, label)
+        if job.caseId in CatalogueCaseIds:
+          # C05f produces only typed counters, statuses and hashes; no source text.
+          projected["catalogue_layout"] = (if record.payload{"catalogueLayout"} != nil:
+            record.payload["catalogueLayout"] else: newJNull())
+          var preparationUs = 0
+          if record.payload{"preparations"} != nil:
+            for contributor, row in record.payload["preparations"]:
+              if contributor in ["recipe-architecture", "live-documentary-catalogue"]:
+                preparationUs += row{"us"}.getInt()
+          projected["catalogue_preparation_us"] = %preparationUs
+        evidence.contextManifests.add(projected)
         recorded.add(id)
   savePrivate(job.workspace / "private" / (label & "-journal.json"), privateEvents)
 
