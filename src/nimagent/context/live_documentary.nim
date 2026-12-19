@@ -36,10 +36,18 @@ proc attachLiveDocumentary*(agent: Agent, view: LiveDocumentaryStore,
           break
       for hit in view.searchCandidates(ContextSearchQuery(lexicalTerms: query,
           limit: maxCandidates), result.allowedScopes):
+        # Search uses zero recommended lines to mean the whole fragment.
+        # Ranked assembler candidates require a concrete positive range.
+        let start = max(1, hit.recommendedStartLine)
+        let available = hit.meta.range.totalLines - start + 1
+        if available <= 0: continue
+        let count = if hit.recommendedLineCount > 0:
+          min(available, hit.recommendedLineCount)
+        else: available
         result.candidates.add(RankedFragmentCandidate(sourceUri: hit.meta.sourceUri,
           rank: result.candidates.len + 1,
           pin: PinnedFragmentRequest(fragmentId: hit.meta.fragmentId, revision: hit.meta.revision,
-            startLine: max(1, hit.recommendedStartLine), maxLines: hit.recommendedLineCount,
+            startLine: start, maxLines: count,
             reason: "live-documentary")))))
 
   if catalogue:
