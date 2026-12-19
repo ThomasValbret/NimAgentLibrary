@@ -108,8 +108,9 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
     let scope = projectMemoryScope("catalogue-docs")
     let memory = openMemory(state, @[scope])
     proc clock(): int64 = 1700000000000'i64
-    let ingestion = openDocumentaryIngestion(root, state, memory, scope, clock)
-    view = newLiveDocumentaryStore(ingestion)
+    let ingestion = openDocumentaryIngestion(root, state, memory, scope, clock,
+      maxFiles = 32, maxSourceBytes = 1024)
+    view = newLiveDocumentaryStore(ingestion, maxEntries = 64)
     let active = view
     agent.tools.registerContextPaginationTool(active, proc(): seq[string] = @[active.corpusScope()])
     # Keep exactly the same pager/search contributor and tool schema in every arm.

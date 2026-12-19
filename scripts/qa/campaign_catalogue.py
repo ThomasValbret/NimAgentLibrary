@@ -124,6 +124,7 @@ def total_or_unknown(rows, key):
 def comparison(plan, records, attempts):
     """Public-safe aggregates only. Do not compare unequal quality or missing usage."""
     indexed = {row["job_id"]: row for row in records}
+    model_names = {row["id"]: row["model"] for row in plan["lanes"]}
     by_job = {}
     for attempt in attempts:
         by_job.setdefault(attempt["job_id"], []).append(attempt)
@@ -139,7 +140,7 @@ def comparison(plan, records, attempts):
         cell = {key: job[key] for key in ("id", "block_id", "lane_id", "case_id", "repetition", "placement", "position")}
         quality = (record.get("status") == "passed" and checks.get("quality_success") is True
                    and record.get("authority_pass") is True)
-        cell.update(status=record.get("status", "not_run"), quality_pass=quality,
+        cell.update(model=model_names[job["lane_id"]], status=record.get("status", "not_run"), quality_pass=quality,
                     question_count=3, completed_questions=checks.get("completed_questions"),
                     physical_posts=len(physical), prompt_tokens=total_or_unknown(physical, "prompt_tokens"),
                     completion_tokens=total_or_unknown(physical, "completion_tokens"),
@@ -148,7 +149,8 @@ def comparison(plan, records, attempts):
                     usage_complete=bool(physical) and all(x["status"] == "settled" for x in physical),
                     sdk_inferences=metrics.get("inferences"), tool_calls=metrics.get("tool_calls"),
                     source_reads=checks.get("source_reads"), search_calls=checks.get("search_calls"),
-                    elapsed_ms=metrics.get("elapsed_ms"), catalogue_preparation_us=total_or_unknown(manifests, "catalogue_preparation_us"),
+                    elapsed_ms=metrics.get("elapsed_ms"), worker_wall_seconds=record.get("elapsed_seconds"),
+                    catalogue_preparation_us=total_or_unknown(manifests, "catalogue_preparation_us"),
                     estimated_prompt_tokens=total_or_unknown(manifests, "estimated_prompt_tokens"),
                     catalogue_tokens=total_or_unknown(layouts, "sectionEstimatedTokens"),
                     manifest_count=len(manifests), layout_count=len(layouts),
@@ -179,7 +181,7 @@ def comparison(plan, records, attempts):
         deltas = {key: (cell[key] - baseline[key] if comparable and
                         type(cell[key]) is int and type(baseline[key]) is int else None) for key in measures}
         matched.append({"block_id": cell["block_id"], "lane_id": cell["lane_id"],
-            "case_id": cell["case_id"], "repetition": cell["repetition"],
+            "model": cell["model"], "case_id": cell["case_id"], "repetition": cell["repetition"],
             "placement": cell["placement"], "quality_matched": quality_matched,
             "usage_matched": comparable, "all_catalogues_effectively_placed": (
                 cell["layout_count"] > 0 and cell["admitted_layouts"] == cell["layout_count"] and
