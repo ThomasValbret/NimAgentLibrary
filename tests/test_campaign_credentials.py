@@ -74,6 +74,32 @@ class ProjectCredentialContract(unittest.TestCase):
                 with self.assertRaises(credentials.CredentialError):
                     self.load(env={"OPENAI_API_KEY": "global-environment"})
 
+    def test_omnitest_explicit_markdown_layout(self):
+        for heading in ("## NimAgentLibrary :", "nimagent :", "NimAgentLibrary=", "[NimAgent]"):
+            with self.subTest(heading=heading):
+                self.write("## unrelated :\nollama_key wrong-before\n"
+                           f"{heading}\n"
+                           "ollama_key project-ollama\nopenai_api_key: project-openai\n"
+                           "OtherProject=\nOLLAMA_API_KEY=wrong-after\n")
+                self.assertEqual(dict(self.load(("OPENAI_API_KEY", "OLLAMA_API_KEY"))),
+                                 {"OPENAI_API_KEY": "project-openai",
+                                  "OLLAMA_API_KEY": "project-ollama"})
+
+    def test_empty_unknown_assignment_is_a_scope_boundary(self):
+        for boundary in ("OtherProject=", "OTHER_VAR =", "## OtherProject :", "# Some other project"):
+            self.write("nimagent\nOPENAI_API_KEY=project-openai\n" + boundary +
+                       "\nollama_key foreign-key\n")
+            with self.assertRaises(credentials.CredentialError) as failure:
+                self.load(("OLLAMA_API_KEY",))
+            self.assertNotIn("foreign-key", str(failure.exception))
+
+    def test_alias_duplicates_and_empty_values_never_fall_back(self):
+        for value in ("ollama_key project-one\nOLLAMA_API_KEY=project-two",
+                      "ollama_key: ", "OLLAMA_API_KEY="):
+            self.write("## nimagent :\n" + value + "\nOtherProject=\nOLLAMA_API_KEY=foreign")
+            with self.assertRaises(credentials.CredentialError):
+                self.load(("OLLAMA_API_KEY",), {"OLLAMA_API_KEY": "unscoped"})
+
     def test_generic_environment_cannot_override_project_file(self):
         self.write("nimagent\nOPENAI_API_KEY=project\n")
         loaded = self.load(env={"OPENAI_API_KEY": "foreign-budget",
@@ -231,3 +257,4 @@ class ProjectCredentialContract(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

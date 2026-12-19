@@ -19,7 +19,7 @@ sys.dont_write_bytecode = True
 import campaign as offline
 import campaign_live as live
 from campaign_budget import Ledger, validate_plan
-from campaign_credentials import load_credentials, sanitized_environment
+from campaign_credentials import CredentialError, load_credentials, sanitized_environment
 from campaign_gateway import Gateway, preflight_availability
 from campaign_plan import PROTOCOL, MODEL_POLICIES, dollars, sha256
 
@@ -196,7 +196,27 @@ def comparison(plan, records, attempts):
             "scope": "synthetic navigation tasks; no universal optimum, no invoice claim"}
 
 
-def main(argv=None):
+def credential_reason(error):
+    # CredentialError messages are controlled here, but do not publish them:
+    # map to stable nonsecret codes, independent of paths or key values.
+    message = str(error)
+    for prefix, code in (
+        ("Credential file must be owner-only", "credential_file_permissions"),
+        ("Credential file is missing", "credential_file_unreadable"),
+        ("Credential file must not be a symlink", "credential_file_unreadable"),
+        ("No exact nimagent", "credential_section_missing"),
+        ("Missing OLLAMA_API_KEY", "credential_key_missing"),
+        ("Conflicting project environment", "credential_environment_conflict"),
+    ):
+        if message.startswith(prefix):
+            return code
+    return "credential_configuration"
+
+
+def main(argv=None, *, diagnostics=None):
+    if diagnostics is None:
+        diagnostics = {}
+    diagnostics["phase"] = "configuration"
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--prepare", action="store_true", help="Compile, run scripted controls and freeze plan; zero cloud requests")
@@ -212,7 +232,9 @@ def main(argv=None):
     os.umask(0o077)
     env = sanitized_environment()
     repo = offline.ROOT.resolve()
+    diagnostics["phase"] = "source"
     revision = offline.clean_revision(repo, env)
+    diagnostics["phase"] = "plan"
     output = args.output
     if not output.is_absolute() or output.is_symlink() or output.resolve() != output or output == repo or repo in output.parents:
         raise offline.CampaignError("Use a canonical private absolute evidence path outside the source checkout")
@@ -226,6 +248,7 @@ def main(argv=None):
     with offline.campaign_lock(output):
         offline.own_output(output, repo, revision)
         offline.freeze_plan(output / "settings.json", settings)
+        diagnostics["phase"] = "preparation"
         checkout = offline.prepare_checkout(repo, revision, output, env)
         toolchain = {name: offline.capture([name, "--version"], cwd=checkout, env=env).strip()
                      for name in ("nim", "nimble")}
@@ -244,6 +267,7 @@ def main(argv=None):
                     for case in CASES for rep in range(1, 6)]
         if observed != expected:
             raise offline.CampaignError("Worker source identities differ from the host plan; zero cloud requests")
+        diagnostics["phase"] = "plan"
         plan = build_plan(revision, settings, toolchain, offline.file_hash(binary))
         offline.freeze_plan(output / "plan.json", plan)
         digest = sha256(plan)
@@ -253,9 +277,11 @@ def main(argv=None):
             print("Prepared with zero cloud requests. Save the exact digest for --authorize-plan.")
             return 0
         # Authorization precedes key loading and even provider availability GET.
+        diagnostics["phase"] = "authorization"
         if args.authorize_plan != digest:
             raise offline.CampaignError("--live requires the exact prepared --authorize-plan SHA256")
         authorization = live.authorize(plan, output, digest)
+        diagnostics["phase"] = "accounting"
         db = output / "budget.sqlite3"
         marker = output / "ledger-started.json"
         if marker.exists():
@@ -268,14 +294,30 @@ def main(argv=None):
         ledger = Ledger(db, plan, authorization)
         # Re-read and verify existing terminal receipts without accessing keys.
         if (output / "summary.json").is_file() and offline.read_json(output / "summary.json").get("complete"):
+            diagnostics["phase"] = "evidence"
             records = [live.inspect_live_receipt(output / "receipts" / (job["id"] + ".json"),
                        job, plan, output) for job in plan["jobs"]]
             summary = live.write_summary(plan, output, records, ledger.summary())
         else:
+            diagnostics["phase"] = "credentials"
             keys = load_credentials(["OLLAMA_API_KEY"], key_file=args.key_file)
+            diagnostics["phase"] = "availability"
             availability = {lane["id"]: preflight_availability(lane, keys["OLLAMA_API_KEY"])
                             for lane in plan["lanes"]}
             if not all(row["available"] for row in availability.values()):
+                reasons = {row.get("reason") for row in availability.values() if not row["available"]}
+                # A fixed reason can be published; mixed or unfamiliar failures
+                # remain a general availability refusal, with local details.
+                for reason, code in (
+                    ("credentials_rejected", "availability_credentials_rejected"),
+                    ("model_not_found", "availability_model_not_found"),
+                    ("availability_http_error", "availability_http_error"),
+                    ("availability_unverified", "availability_unverified"),
+                    ("invalid_model_digest", "availability_metadata_invalid"),
+                    ("ambiguous_model_metadata", "availability_metadata_invalid"),
+                ):
+                    if reasons == {reason}:
+                        diagnostics["code"] = code
                 offline.atomic_json(output / "availability-rejected.json", availability)
                 raise offline.CampaignError("Selected cloud model unavailable; zero new inference; no substitution")
             availability_path = output / "availability.json"
@@ -285,7 +327,9 @@ def main(argv=None):
                     raise offline.CampaignError("Cloud model identity changed; no substitution")
             else:
                 offline.atomic_json(availability_path, availability)
+            diagnostics["phase"] = "execution"
             records, summary = live.execute_jobs(plan, output, checkout, env, binary, None, keys, ledger, Gateway)
+        diagnostics["phase"] = "reporting"
         report = comparison(plan, records, ledger.attempts())
         offline.atomic_json(output / "catalogue-comparison.json", report)
         # Only typed, public-safe aggregate fields are printed. Omnitest can
@@ -300,14 +344,24 @@ def main(argv=None):
         return 0 if summary["qualified"] else 1
 
 
-if __name__ == "__main__":
+def cli(argv=None):
+    diagnostics = {}
     try:
-        sys.exit(main())
-    except (offline.CampaignError, ValueError, OSError):
-        # Exceptions can include private paths or provider diagnostics. Keep the
-        # operator-facing log generic; the underlying stage/receipt stays private.
-        print("C05g refused or blocked; inspect the private plan, stages and receipts.", file=sys.stderr)
-        sys.exit(2)
+        return main(argv, diagnostics=diagnostics)
+    except (offline.CampaignError, ValueError, OSError) as error:
+        # Never publish exception text, paths, provider bodies, or raw output.
+        phase = diagnostics.get("phase", "configuration")
+        code = credential_reason(error) if isinstance(error, CredentialError) else diagnostics.get("code", phase)
+        print("C05g blocked: " + code + ". Inspect the private plan and receipts.", file=sys.stderr)
+        # A controlled vocabulary, not a way to copy log text into results.
+        # Older Omnitest versions simply retain this line in their local log.
+        print("OMNITEST_DIAGNOSTIC_V1=" + code, file=sys.stderr, flush=True)
+        return 2
     except KeyboardInterrupt:
         print("C05g interrupted; same authorized plan retains its accounting.", file=sys.stderr)
-        sys.exit(130)
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(cli())
+

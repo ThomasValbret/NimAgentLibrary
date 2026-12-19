@@ -163,3 +163,47 @@ missing cache counters, exact authorization, Omnitest card generation, and
 the real SDK worker with scripted responses for all five placements and both
 source families. These controls are not paid inference and do not establish
 cloud-model quality. Do not report performance gains before a real run.
+
+
+## Diagnose a blocked Omnitest plan without replay
+
+A rejected live invocation returns exit 2. It now emits a fixed diagnostic
+code; Omnitest versions supporting the bounded runner diagnostic protocol may
+publish only that code, not exception messages or logs. Earlier versions may
+publish only `test_failed` and the exit code.
+
+For an existing run, use `omnitest config nimagent` to locate the exact
+prepared plan's private `output` directory. From a reviewed checkout containing
+this diagnostic (not by editing the frozen test checkout), run:
+
+```bash
+python3 scripts/qa/catalogue_status.py --output "$OUT"
+```
+
+This checks the frozen plan, authorization, stage statuses, saved availability
+metadata and existing ledger identity in read-only mode; the number of
+reserved physical POSTs is reported only if the ledger is verified.
+Missing evidence is not reported as zero. It refuses to attach to an active
+campaign and never loads credentials, compiles, creates a ledger or contacts
+Ollama. Add `--check-key-file /absolute/private/project-key-file` for an
+explicit local validation of that file under the **current** reader grammar
+and permissions, without using environment aliases or making network requests.
+A successful present-day check is not proof of what credentials existed at
+the time of an earlier run.
+
+The recipe permits exact NimAgent sections in the documented Omnitest Markdown
+key syntax, e.g. `## NimAgentLibrary :` with `ollama_key ...`, in addition to
+`[nimagent]` and `OLLAMA_API_KEY=...`. Other project headers, including
+`OtherProject=`, end the scope. Cross-project fallback, alias duplicates,
+symlinks and non-private files remain refused. If the shared key file is not
+private, use a dedicated operator-owned file for the exact NimAgent section;
+configure its path with `omnitest config nimagent key_file PATH`, not its
+contents. Do not chmod a multi-project file as an implicit remediation.
+
+Preserve original receipts and any accounting reservations. An already
+submitted blocked plan must not be deleted or silently recreated to evade its
+budget. If the verified ledger has zero reservations, fix the configuration
+and deliberately review a new numbered plan on the corrected source revision.
+If prior reservations exist or the evidence is missing, reconcile the original
+accounting before authorizing any additional budget. A new source revision
+cannot resume an old frozen plan.

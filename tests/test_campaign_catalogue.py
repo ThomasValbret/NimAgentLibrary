@@ -1,5 +1,9 @@
 """C05g plan/accounting controls; no provider credentials or network."""
 import copy
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+import os
+import subprocess
 import json
 from pathlib import Path
 import tempfile
@@ -13,6 +17,8 @@ from campaign_budget import Ledger, BudgetError
 from campaign_plan import sha256
 from catalogue_omnicard import make_card
 import campaign_live as live
+import catalogue_status as status
+from campaign_credentials import CredentialError
 
 
 def plan(repetitions=1):
@@ -136,6 +142,118 @@ class CatalogueCampaignTests(unittest.TestCase):
             self.assertIn(sha256(p), card["commands"][0])
             self.assertNotIn("api_key", card)
 
+    def test_blocked_cli_reports_phase_not_exception_text(self):
+        for phase in ("source", "plan", "authorization", "accounting", "availability"):
+            def fail(argv, *, diagnostics):
+                diagnostics["phase"] = phase
+                raise c.offline.CampaignError("private path or key: NEVER-PUBLISH")
+            err = StringIO()
+            with patch.object(c, "main", side_effect=fail), redirect_stderr(err):
+                self.assertEqual(c.cli([]), 2)
+            self.assertIn("OMNITEST_DIAGNOSTIC_V1=" + phase, err.getvalue())
+            self.assertNotIn("NEVER-PUBLISH", err.getvalue())
+        def credential_fail(argv, *, diagnostics):
+            diagnostics["phase"] = "credentials"
+            raise CredentialError("Credential file must be owner-only (0600 or 0400)")
+        err = StringIO()
+        with patch.object(c, "main", side_effect=credential_fail), redirect_stderr(err):
+            self.assertEqual(c.cli([]), 2)
+        self.assertIn("credential_file_permissions", err.getvalue())
+        self.assertIn("OMNITEST_DIAGNOSTIC_V1=credential_file_permissions", err.getvalue())
+
+    def test_generated_command_reaches_credentials_and_metadata_without_post(self):
+        # Real git/worktree, prepare/frozen plan/generator/ledger/resume path.
+        # Only the compiler and provider GET are fixtures; no model is called.
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            repo, output, tools = root / "repo", root / "output", root / "tools"
+            repo.mkdir()
+            tools.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            (repo / "fixture").write_text("source")
+            subprocess.run(["git", "-C", str(repo), "add", "fixture"], check=True)
+            subprocess.run(["git", "-C", str(repo), "-c", "user.name=fixture",
+                            "-c", "user.email=fixture@example.invalid", "commit", "-qm", "fixture"], check=True)
+            corpus = [dict(case_id=case, repetition=rep, initial_corpus_sha256=c.corpus_digest(case, rep),
+                           updated_corpus_sha256=c.corpus_digest(case, rep, True))
+                      for case in c.CASES for rep in range(1, 6)]
+            worker_text = "#!/usr/bin/env python3\nimport sys\nif sys.argv[1] == '--corpus-digests': print(" + repr(json.dumps(corpus)) + ")\n"
+            nim = tools / "nim"
+            nim.write_text("#!/usr/bin/env python3\nimport os,sys,pathlib\n"
+                           "if sys.argv[1] == '--version': print('fixture Nim')\n"
+                           "else:\n p=pathlib.Path(next(x[3:] for x in sys.argv if x.startswith('-o:')))\n"
+                           " p.write_text(" + repr(worker_text) + ")\n p.chmod(0o700)\n")
+            nim.chmod(0o700)
+            nimble = tools / "nimble"
+            nimble.write_text("#!/bin/sh\necho fixture Nimble\n")
+            nimble.chmod(0o700)
+            key = root / "keys"
+            key.write_text("## NimAgentLibrary :\nollama_key fixture-only\nOtherProject=\nOLLAMA_API_KEY=foreign-fixture\n")
+            key.chmod(0o600)
+            baseline = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"])
+            for name in ("NIMAGENT_OLLAMA_API_KEY", "NIMAGENTLIBRARY_OLLAMA_API_KEY"):
+                baseline.pop(name, None)
+            old_umask = os.umask(0o077)
+            self.addCleanup(os.umask, old_umask)
+            with patch.dict(os.environ, baseline, clear=True), patch.object(c.offline, "ROOT", repo), \
+                    redirect_stdout(StringIO()):
+                self.assertEqual(c.main(["--prepare", "--output", str(output), "--budget-usd", "3"]), 0)
+                frozen = c.offline.read_json(output / "plan.json")
+                command = make_card(output, 501, sha256(frozen), key)["commands"][0][2:]
+                # Genuine private key-file refusal after approval (not a cloud call).
+                key.chmod(0o644)
+                err = StringIO()
+                with patch.object(c, "preflight_availability") as get, redirect_stderr(err):
+                    self.assertEqual(c.cli(command), 2)
+                    get.assert_not_called()
+                self.assertIn("credential_file_permissions", err.getvalue())
+                self.assertEqual(status.inspect(output)["reserved_posts"], 0)
+                # Same plan/ledger: now a metadata-only provider refusal.
+                key.chmod(0o600)
+                err = StringIO()
+                with patch.object(c, "preflight_availability", return_value={
+                    "available": False, "reason": "credentials_rejected", "http_status": 401
+                }) as get, patch.object(c.live, "execute_jobs") as posts, redirect_stderr(err):
+                    self.assertEqual(c.cli(command), 2)
+                    self.assertEqual(get.call_count, len(frozen["lanes"]))
+                    posts.assert_not_called()
+                self.assertIn("OMNITEST_DIAGNOSTIC_V1=availability_credentials_rejected", err.getvalue())
+                diagnostic = status.inspect(output)
+                self.assertEqual(diagnostic["reserved_posts"], 0)
+                self.assertEqual(diagnostic["availability"]["availability-rejected.json"][0]["http_status"], 401)
+
+    def test_old_output_status_is_read_only_without_inference(self):
+        p = plan()
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td).resolve()
+            with c.offline.campaign_lock(out):
+                c.offline.atomic_json(out / "plan.json", p)
+                auth = live.authorize(p, out, sha256(p))
+                c.offline.atomic_json(out / "ledger-started.json", {"plan_sha256": sha256(p)})
+                ledger = Ledger(out / "budget.sqlite3", p, auth)
+                c.offline.atomic_json(out / "availability-rejected.json", {
+                    row["id"]: {"available": False, "reason": "credentials_rejected",
+                                "http_status": 401, "body": "NEVER-PUBLISH"}
+                    for row in p["lanes"]})
+                with self.assertRaises(BlockingIOError):
+                    status.inspect(out)
+            # Identical private bytes before/after; status does not open a
+            # write-capable ledger, replay a job, or touch the key by default.
+            before = {f.name: f.read_bytes() for f in out.iterdir() if f.is_file()}
+            with patch.object(status, "load_credentials") as keys:
+                observed = status.inspect(out)
+            keys.assert_not_called()
+            self.assertEqual(observed["ledger"], "verified")
+            self.assertEqual(observed["reserved_posts"], 0)
+            self.assertEqual(observed["authorization"], "matches")
+            self.assertEqual(observed["availability"]["availability-rejected.json"][0]["http_status"], 401)
+            self.assertNotIn("NEVER-PUBLISH", json.dumps(observed))
+            self.assertEqual(before, {f.name: f.read_bytes() for f in out.iterdir() if f.is_file()})
+            (out / "budget.sqlite3").unlink()
+            self.assertEqual(status.inspect(out)["ledger"], "missing_or_unverified")
+            self.assertIsNone(status.inspect(out)["reserved_posts"])
+            self.assertFalse((out / "budget.sqlite3").exists())
+
     def test_live_without_preparation_never_loads_credentials(self):
         with tempfile.TemporaryDirectory() as td, patch.object(c.offline, "clean_revision", return_value="a"*40), \
                 patch.object(c, "load_credentials") as keys, patch.object(c, "preflight_availability") as get:
@@ -147,3 +265,4 @@ class CatalogueCampaignTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

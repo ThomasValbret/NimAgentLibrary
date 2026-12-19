@@ -423,6 +423,12 @@ OLLAMA_API_KEY='project-specific-value'
 ```
 
 A bare `nimagentlibrary` line or `# nimagentlibrary` header is also supported.
+The explicit Omnitest Markdown spelling `## NimAgentLibrary :` and empty
+`NimAgentLibrary=` heading are accepted, as are the exact provider labels
+`openai_key` and `ollama_key` with equals, colon or whitespace separators.
+Case and spelling aliases are normalized before duplicate checks; an empty
+unknown assignment (e.g. `OtherProject=`) terminates the previous section
+rather than allowing a following provider value to cross its boundary.
 Blank lines between the header, assignments and next project are accepted.
 The next project header ends the selection. Ambiguous comments end its scope;
 multiple target sections or duplicate assignments are refused. Values are parsed
