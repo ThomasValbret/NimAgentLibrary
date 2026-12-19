@@ -17,7 +17,7 @@
 
 {.warning[LockLevel]: off.}
 
-import std/[algorithm, json, options, sets, strutils, tables]
+import std/[algorithm, json, monotimes, options, sets, strutils, tables, times]
 import ../messages
 import ../core/config
 import ../providers/base
@@ -60,6 +60,10 @@ type
     rank*: int  ## One-based ordinal returned by an explicit search.
 
   FragmentContribution* = object
+    catalogue*: bool ## Host-declared optional navigation report, one exact current whole-source pin.
+    prepareCatalogue*: proc(): FragmentContribution {.closure.}
+      ## Optional late preparation of this report, after ordinary evidence admission.
+      ## Host only: bounded synchronous preparation, never a provider/tool call.
     preparation*:string
     preparationUs*:int64
     store*: ContextFragmentStore
@@ -168,6 +172,35 @@ proc questionFacets*(question: string): seq[string] =
     axes.add(axis)
   result = validateQueryFacets(axes)
   if result.len < 2: result = @[]
+
+proc validateCatalogueContribution*(source: FragmentContribution, allowDeferred = true) =
+  if not source.catalogue or source.requireComplete or source.candidates.len > 0 or
+      source.pins.len > 1 or source.maxTokens < 0:
+    raise newException(ValueError, "Invalid optional catalogue contributor")
+  if source.prepareCatalogue != nil:
+    if not allowDeferred or source.pins.len > 0 or source.store != nil:
+      raise newException(ValueError, "Catalogue preparation must return one materialized report")
+  elif source.pins.len == 1:
+    let pin = source.pins[0]
+    if source.store == nil or pin.fragmentId.len == 0 or pin.revision.len == 0 or
+        pin.allowHistorical or not pin.exactRange or pin.startLine != 1 or pin.maxLines <= 0:
+      raise newException(ValueError, "Catalogue needs one exact current whole-source pin")
+
+proc materializeCatalogue*(source: FragmentContribution): FragmentContribution =
+  ## Trusted SDK hosts can inspect a deferred report without an inference.
+  ## The runtime calls it once per actual projection, not before a compaction
+  ## inference or while estimating the budget. The returned scope is explicit.
+  source.validateCatalogueContribution()
+  if source.prepareCatalogue == nil: return source
+  let started = getMonoTime()
+  result = source.prepareCatalogue()
+  result.validateCatalogueContribution(allowDeferred = false)
+  result.preparationUs = (getMonoTime() - started).inMicroseconds
+  if result.preparation.len == 0:
+    result.preparation = if result.pins.len > 0: "prepared" else: "unavailable"
+  if source.maxTokens > 0:
+    result.maxTokens = if result.maxTokens > 0: min(source.maxTokens, result.maxTokens)
+                       else: source.maxTokens
 
 include ./private/assembler_helpers
 include ./private/assembler_pipeline

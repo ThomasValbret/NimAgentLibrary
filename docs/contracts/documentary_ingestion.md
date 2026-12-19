@@ -49,7 +49,10 @@ payload store is used. Coverage or handle/report limits mark the inventory
 partial; tags are always a sample and may include sensitive vocabulary.
 
 `attachLiveDocumentary(view, catalogue = true)` automatically contributes the
-report as ordinary untrusted prepared evidence at inference boundaries and
+report as an optional untrusted navigation catalogue at inference boundaries.
+Since C05f, materialization rechecks the live view during final projection
+rather than before asynchronous compaction; the host placement and residual
+budget follow the [runtime catalogue contract](runtime.md). It
 composes the existing `read_context_fragment` tool. The scope-only ingestion
 attachment excludes subject-labelled sources from the aggregate report and
 its alias reader. Linked contributors cannot be detached independently of

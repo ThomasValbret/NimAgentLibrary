@@ -37,6 +37,51 @@ workspace composition extends the ordinary context pager and keeps the existing
 dispatch, host reader and explicit-denial precedence. Omission, saturation and stale
 handles are not evidence of source absence and cannot confer a read grant.
 
+### Optional catalogue projection (C05f)
+
+Only a host-declared `FragmentContribution.catalogue` is eligible. It must
+describe one exact whole-source current versioned pin (no historical,
+required-complete or ranked candidates), or a synchronous host preparation
+callback returning that materialized contribution. The callback never defines
+mandate or authority; it must not invoke inference, network tools or mutate
+session history. Invalid combinations, nested callbacks and duplicate catalogue
+ids are rejected. Direct materialized snapshots require host freshness; the
+built-in workspace/documentary attachments defer live report preparation until
+the final assembler, after any compaction. With disabled admission no deferred
+report is generated. Source authority/revision and whole-range checks precede
+projection; report reads are capped at 65536 bytes. Duplicate editions already
+admitted are omitted. Only whole report blocks, with escaped metadata/body,
+enter an untrusted catalogue section, never the system or durable dialogue.
+
+`ContextBudgetConfig.cataloguePlacement` defaults to `catBeforeHistory`;
+`catBeforeLatestUser`, `catBeforeDecision`, `catDecisionTail` and `catOmit`
+are host-selectable. Prefix only an existing plain user message (no image,
+structured parts or tool call fields); unavailable targets fall back to the
+final decision user message. The number and roles of messages, original
+ordered parts and tool-call/result adjacency remain unchanged. No catalogue
+means the legacy message layout is retained.
+
+`maxCatalogueTokens` is 0..32768 (2048 default, 0 disables) with an additional
+one-quarter usable-input ceiling. Ordinary evidence admission and final
+render trimming precede catalogue admission, which consumes only residual
+space before opportunistic ranked reference expansion. A report that does
+not fit is omitted in full with a catalogue-specific reason, not the normal
+budget-exceeded reason that triggers old-history eviction. The actual
+rendered request must fit the existing estimator's input budget at every
+accepted addition. Ordinary required source/mandate failure stays fatal.
+
+The additive metadata-only `ContextManifest.catalogueLayout` receipt
+records requested and effective placement, fallback, section bytes, bounded
+estimates, admitted reports, and section/prefix digests when admitted.
+The prefix digest covers ordered SDK message digests up to the injected
+section plus tool-schema digest, excluding usage and response-only metadata;
+it is not a wire-token or cache-residency guarantee. The meaning of the
+existing system/schema digests and historical manifests is unchanged.
+The receipt marks failed projections not sent. Preparation duration includes
+late catalogue generation/live checking. Provider serializers, actual
+reported cache tokens, model quality and total inference/tool/preparation
+cost remain separate qualifications.
+
 ### Optional advisory cognition at construction
 
 `nimagent/cognition.cognitionModule` uses the ordinary module assembly contract.

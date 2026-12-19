@@ -42,10 +42,12 @@ proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
   var cache: PreparedSources
   active.attachContributor(ContextContributor(id: "recipe-architecture",
     collect: proc(a: Agent): FragmentContribution =
-      # authorizedPassages refreshes incrementally before producing the report.
-      let report = generateArchitectureReport(index, ArchitectureReportOptions(addressable: true), catalogue)
-      cache.prepareSources("workspace-architecture",
-        @[PreparedSource(uri: "workspace-architecture.md", text: report.markdown)])))
+      FragmentContribution(catalogue: true, prepareCatalogue: proc(): FragmentContribution =
+        if not catalogue.boundTo(a.session): return FragmentContribution(catalogue: true)
+        # Recheck source authority at the final projection, after any compaction.
+        let report = generateArchitectureReport(index, ArchitectureReportOptions(addressable: true), catalogue)
+        cache.prepareCatalogueSource("workspace-architecture",
+          PreparedSource(uri: "workspace-architecture.md", text: report.markdown)))))
 
 proc workspaceModule*(root: string, limits = PreparationLimits(),
     admit: proc(root, relative: string, operation: FileOperation): bool {.closure.} = nil): ControlModule =

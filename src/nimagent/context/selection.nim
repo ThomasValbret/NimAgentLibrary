@@ -4,7 +4,7 @@
 import std/[json, strutils]
 import ../providers/base
 import ../memory/session
-import ./[evidence, store_contract, task_assembler]
+import ./[compaction, evidence, store_contract, task_assembler]
 
 type
   LocalCalibratedExcerpt* = object
@@ -78,7 +78,8 @@ proc prepareContext*(
   step: int = 1,
   policyId: string = "",
   inferenceActionId: string = "",
-  modelName: string = ""
+  modelName: string = "",
+  budgetCfg: ContextBudgetConfig = defaultContextBudgetConfig()
 ): DecisionContextOutcome =
   ## Prepare one snapshot with the shared assembler and persist its ordinary manifest.
   ## A later source update affects the next preparation, never a previous snapshot.
@@ -86,7 +87,7 @@ proc prepareContext*(
   ## already prepared request. The assembler creates fresh messages/manifest refs.
   result = assembleDecisionContext(
     req = request, session = session, provider = provider,
-    fullToolsSchema = toolsSchema, runId = runId, step = step,
+    fullToolsSchema = toolsSchema, budgetCfg = budgetCfg, runId = runId, step = step,
     policyId = policyId, inferenceActionId = inferenceActionId, modelName = modelName
   )
   if result.toolsSchema != nil:
