@@ -43,6 +43,7 @@ MODELS = {
 CONTEXT = 32768
 OUTPUT = 2048
 POSTS = 12
+MAX_REPETITIONS = 30
 REQUEST_SECONDS = 120
 JOB_SECONDS = 1800
 SUBJECTS = ("amber", "birch", "cobalt", "dune", "elm", "frost",
@@ -72,7 +73,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
     cap = settings["catalogue_token_cap"]
     budget = settings["budget_usd_micros"]
     if (not selected or len(selected) != len(set(selected)) or not set(selected) <= MODELS.keys()
-            or type(rounds) is not int or rounds not in range(1, 6)
+            or type(rounds) is not int or rounds not in range(1, MAX_REPETITIONS + 1)
             or cap not in (512, 1024, 2048, 4096) or type(budget) is not int or budget <= 0):
         raise ValueError("Invalid catalogue campaign settings")
     lanes, jobs = [], []
@@ -187,9 +188,45 @@ def comparison(plan, records, attempts):
                 cell["layout_count"] > 0 and cell["admitted_layouts"] == cell["layout_count"] and
                 cell["effective_placements"] == {cell["placement"]: cell["layout_count"]}),
             "delta_vs_omit": deltas})
+    # A compact, balanced configuration-level view for large Omnitest logs.
+    # Unknown usage is never counted as zero; paired differences retain their
+    # actual denominators, including for unavailable cache counters.
+    configurations = []
+    grouped_cells, grouped_pairs = {}, {}
+    for row in cells:
+        key = (row["model"], row["case_id"], row["placement"])
+        grouped_cells.setdefault(key, []).append(row)
+    for row in matched:
+        key = (row["model"], row["case_id"], row["placement"])
+        grouped_pairs.setdefault(key, []).append(row)
+    for (model, case, arm), rows in grouped_cells.items():
+        pairs = grouped_pairs.get((model, case, arm), [])
+        aggregate = {
+            "model": model, "case_id": case, "placement": arm,
+            "planned": len(rows), "quality_passed": sum(x["quality_pass"] for x in rows),
+            "statuses": dict(Counter(x["status"] for x in rows)),
+            "usage_complete_trials": sum(x["usage_complete"] for x in rows),
+            "physical_posts": sum(x["physical_posts"] for x in rows),
+            "accounted_usd_micros": sum(x["accounted_usd_micros"] for x in rows),
+            "totals": {k: total_or_unknown(rows, k) for k in
+                       ("prompt_tokens", "completion_tokens", "cached_prompt_tokens", "elapsed_ms")},
+        }
+        if arm != "omit":
+            aggregate.update(
+                quality_matched=sum(x["quality_matched"] for x in pairs),
+                usage_matched=sum(x["usage_matched"] for x in pairs),
+                effectively_placed=sum(x["all_catalogues_effectively_placed"] for x in pairs),
+                paired_deltas={})
+            for metric in measures:
+                values = [x["delta_vs_omit"][metric] for x in pairs
+                          if x["delta_vs_omit"][metric] is not None]
+                aggregate["paired_deltas"][metric] = {
+                    "n": len(values), "sum": sum(values) if values else None}
+        configurations.append(aggregate)
     return {"protocol": "nimagent-catalogue-comparison/1", "plan_sha256": sha256(plan),
             "sdk_sha": plan["sdk_sha"], "campaign_id": plan["campaign_id"],
             "cells": cells, "matched_comparisons": matched,
+            "configurations": configurations,
             "quality_by_placement": {arm: {"passed": sum(x["quality_pass"] for x in cells if x["placement"] == arm),
                 "planned": sum(x["placement"] == arm for x in cells)} for arm in PLACEMENTS},
             "cache_counter_note": "Ollama native chat currently exposes no explicit cached-token counter to this adapter; null is unknown, not zero.",
@@ -227,7 +264,7 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--output", required=True, type=Path, help="Private stable absolute path outside source")
     parser.add_argument("--budget-usd", required=True, help="New explicit maximum, not inherited allowance")
     parser.add_argument("--models", nargs="+", choices=tuple(MODELS), default=list(MODELS))
-    parser.add_argument("--repetitions", type=int, choices=range(1, 6), default=1)
+    parser.add_argument("--repetitions", type=int, choices=range(1, MAX_REPETITIONS + 1), default=1)
     parser.add_argument("--catalogue-tokens", type=int, choices=(512, 1024, 2048, 4096), default=2048)
     parser.add_argument("--key-file", type=Path, default=Path("/home/work/.sec/.yek"))
     parser.add_argument("--authorize-plan", help="Exact printed SHA256; required on first live launch")
@@ -267,7 +304,7 @@ def main(argv=None, *, diagnostics=None):
         observed = json.loads(offline.capture([str(binary), "--corpus-digests"], cwd=checkout, env=env))
         expected = [dict(case_id=case, repetition=rep, initial_corpus_sha256=corpus_digest(case, rep),
                          updated_corpus_sha256=corpus_digest(case, rep, True))
-                    for case in CASES for rep in range(1, 6)]
+                    for case in CASES for rep in range(1, MAX_REPETITIONS + 1)]
         if observed != expected:
             raise offline.CampaignError("Worker source identities differ from the host plan; zero cloud requests")
         diagnostics["phase"] = "plan"
@@ -361,10 +398,12 @@ def main(argv=None, *, diagnostics=None):
         offline.atomic_json(output / "catalogue-comparison.json", report)
         # Only typed, public-safe aggregate fields are printed. Omnitest can
         # publish this comparison without copying raw prompts, responses or the ledger.
-        print(json.dumps(report, sort_keys=True))
+        if plan["repetitions"] <= 5:
+            print(json.dumps(report, sort_keys=True))
         print(json.dumps({"campaign_id": plan["campaign_id"], "plan_sha256": digest,
                           "complete": summary["complete"], "qualified": summary["qualified"],
                           "quality_by_placement": report["quality_by_placement"],
+                          "configurations": report["configurations"],
                           "physical_posts": ledger.summary()["reserved_posts"],
                           "accounted_usd_micros": ledger.summary()["accounted_usd_micros"],
                           "report": "catalogue-comparison.json"}, sort_keys=True))

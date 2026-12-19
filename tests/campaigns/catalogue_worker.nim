@@ -10,6 +10,7 @@ import nimagent/utils/digest
 
 const
   OracleVersion = "catalogue-navigation/1"
+  MaxRepetitions = 30
   Stages = ["initial", "reuse", "update"]
   Subjects = ["amber", "birch", "cobalt", "dune", "elm", "frost",
     "garnet", "harbor", "iris", "juniper", "kite", "linden"]
@@ -86,7 +87,7 @@ proc observedDigest(root, caseId: string): string =
 proc corpusDigests(): JsonNode =
   result = newJArray()
   for caseId in CatalogueCaseIds:
-    for repetition in 1..5:
+    for repetition in 1..MaxRepetitions:
       result.add(%*{"case_id": caseId, "repetition": repetition,
         "initial_corpus_sha256": fixtureDigest(caseId, repetition),
         "updated_corpus_sha256": fixtureDigest(caseId, repetition, true)})
@@ -240,6 +241,7 @@ proc main() =
   if fileExists(output) or symlinkExists(output): quit("worker output already exists", 64)
   let job = parseJob(parseFile(paramStr(2)))
   if job.caseId notin CatalogueCaseIds: quit("invalid catalogue case", 64)
+  if job.repetition notin 1..MaxRepetitions: quit("invalid catalogue repetition", 64)
   job.bindWorkspace()
   let evidence = newEvidence()
   var outcome: CaseOutcome
