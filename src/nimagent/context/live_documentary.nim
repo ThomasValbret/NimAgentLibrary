@@ -10,7 +10,8 @@ export documentary_ingestion, documentary_catalogue
 proc attachLiveDocumentary*(agent: Agent, view: LiveDocumentaryStore,
     id = "live-documentary", maxCandidates = 8, maxAdmissionTokens = 4096,
     ledger: EvidenceLedger = nil, catalogue = false,
-    catalogueOptions = DocumentaryCatalogueOptions()) =
+    catalogueOptions = DocumentaryCatalogueOptions(),
+    forecast: proc(active: Agent): seq[ReferenceForecastHint] {.closure.} = nil) =
   agent.requireModuleIdle()
   if view == nil or maxCandidates <= 0 or maxAdmissionTokens <= 0:
     raise newException(ValueError, "Live corpus requires positive admission bounds")
@@ -48,7 +49,8 @@ proc attachLiveDocumentary*(agent: Agent, view: LiveDocumentaryStore,
           rank: result.candidates.len + 1,
           pin: PinnedFragmentRequest(fragmentId: hit.meta.fragmentId, revision: hit.meta.revision,
             startLine: start, maxLines: count,
-            reason: "live-documentary")))))
+            reason: "live-documentary")))
+      if forecast != nil: result.candidates.applyReferenceForecast(forecast(a))))
 
   if catalogue:
     let refs = navigation.catalogueReferences()

@@ -221,3 +221,79 @@ and deliberately review a new numbered plan on the corrected source revision.
 If prior reservations exist or the evidence is missing, reconcile the original
 accounting before authorizing any additional budget. A new source revision
 cannot resume an old frozen plan.
+
+## C05g — architecture, normalization and evidence depth (next lot)
+
+The frozen plan can cross all eight SDK harness configurations with the same
+five placement arms and both synthetic task families. Default remains
+`react` at 32768 context tokens for backward compatibility. Explicitly select
+`--architectures react review methods metacognition compute finalization postures executive`
+and a separate `--context-limit 65536` (8192, 16384, 32768, 65536, 131072 are
+accepted within the recorded lane capacity). The window is a host envelope,
+not a new provider-capacity measurement. Each architecture has its own paired
+omit baseline. A 3-model × 2-case × 3-architecture × 5-placement × 10-repetition
+panel has 900 trials and at most 10800 physical POSTs; the independently
+authorized ledger ceiling can stop it earlier. Prepare/authorize a new plan;
+do not reuse 503's allowance. No automatic offline Ollama fallback.
+
+Strict oracle verdicts are unchanged. `recoverable_quality_success` is separate:
+only a completed run with valid, exact JSON content and citation after bounded
+presentation-only normalization can qualify, with runtime authority preserved.
+The original answer stays unchanged. No malformed value, missing field,
+duplicate key, ambiguity, extra prose or incorrect source is repaired.
+
+Omnitest's generic proof depth:
+- 1 (default): existing compact summary and structured error diagnostic.
+- 2: explicitly publishable comparison and diagnostic JSON.
+- 3: level 2 plus `catalogue-trajectories.jsonl.gz` (schema
+  `nimagent.trace-observation/2`): terminal receipt and ordered journal event
+  projection, policy symbols, per-inference manifests, trial-local versioned
+  fragment aliases and current verified documentary read outcomes when observed.
+  No raw prompts, source paths, answers, credentials, private archives, or
+  arbitrary policy strings are copied. Unavailable traces are not invented.
+
+Enable the depth in Omnitest, e.g. `omnitest config nimagent proof_depth 3`.
+The exporter runs under the campaign lock on verified receipts and uses only
+`OMNITEST_PROOF_DIR/<level>/`; without opt-in it does not write these artifacts.
+A failed or interrupted run may have incomplete proof, with that absence
+represented by receipt status/availability instead of fabricating observations.
+
+Offline training:
+```bash
+python3 scripts/qa/context_policy_learning.py catalogue-trajectories.jsonl.gz
+```
+Legacy schema 1 needs explicit verified `--legacy-harness-sha` and
+`--legacy-architecture`. The learner conditions on provider, model, case,
+architecture, harness revision and effective configuration; validates by
+repetition fold, not randomly split individual events. It reports placement
+rankings and next-action prediction, and learns comparative reference features
+when an actual verified current read can be matched to the preceding inference's
+candidate set. Missing or unmatched reads are *not* fabricated as negatives.
+This is experimental shadow output, not a deployed policy or universal optimum.
+The old 503 projection has no per-fragment labels and only one architecture.
+
+The SDK's optional `ReferenceForecastHint` input on `DecisionContextRequest`
+(and `useContext(..., forecast=...)` or `attachLiveDocumentary(..., forecast=...)`) permits a trusted host to prepare a
+bounded recommendation in advance or refresh it before each ReAct inference.
+Hints match an exact fragment and revision, with at least five observations and
+a probability over 50%; only already-discovered ordinary primary candidates or the live documentary
+contributor’s own list are reordered. Pins, mandatory context, other contributor ranking, facet
+fairness, scope, revision validity and budget remain authoritative. No new read,
+effect, provider request or permission follows from a recommendation alone.
+Catalogue-entry-level and code-read attribution need further evidence; this
+lot does not infer a trained per-reference policy from campaign 503.
+
+### Historical 503 shadow result (2026-12-19)
+
+On the locally supplied expurgated schema-1 observation set (900 trials,
+SHA-256 `fd974d4947f53997c5cc2e407370361b94150d95d82e06a42ff418d0498a6c63`,
+tested ReAct revision `8f0f46f9c3dfa799edf0198e8f587e76809337a2`):
+five grouped repetition folds, 180 held-out paired blocks. Placement chosen
+using only the other four folds achieved 116/180 strict exact successes
+(omit: 98/180) and 176/180 historical recoverable successes (omit: 130/180).
+The latter uses the historical extractor’s representation-only labels, not
+a fresh replay through the new Nim normalizer. Next-action prediction covered
+4586/4807 labelled inference decisions, 3942/4586 correct vs 1997/4586 with
+the training fold's global majority class. No reference-level fit was possible
+from schema 1. This is retrospective evidence on repeated synthetic tasks,
+not independent corpus validation. The learned policy is not the default.

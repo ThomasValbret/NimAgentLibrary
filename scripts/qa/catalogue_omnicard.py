@@ -44,6 +44,10 @@ def make_card(output, number, authorization, key_file):
                "--models", *settings["models"], "--repetitions", str(settings["repetitions"]),
                "--catalogue-tokens", str(settings["catalogue_token_cap"]),
                "--key-file", str(key_file), "--authorize-plan", authorization]
+    if "context_limit_tokens" in settings:
+        command.extend(["--context-limit", str(settings["context_limit_tokens"])])
+    if "architectures" in settings:
+        command.extend(["--architectures", *settings["architectures"]])
     return {"number": number, "version": plan["sdk_sha"], "test_dir": True,
             "environment": "system", "providers": ["ollama"], "commands": [command],
             "timeout_seconds": min(604800, 3600 + len(plan["jobs"]) * plan["job_seconds"]),

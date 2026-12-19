@@ -139,8 +139,8 @@ proc parseJob*(node: JsonNode): CampaignJob =
   if result.caseId in CatalogueCaseIds:
     result.cataloguePlacement = parseEnum[CataloguePlacement](node{"placement"}.getStr())
     result.catalogueTokenCap = requireInt(node, "catalogue_token_cap", 512, 4096)
-    result.contextLimitTokens = requireInt(node, "context_limit_tokens", 8192, 32768)
-    if result.architecture != "react" or result.provider != "ollama" or
+    result.contextLimitTokens = requireInt(node, "context_limit_tokens", 8192, 131072)
+    if result.provider != "ollama" or
         result.phase.len > 0 or result.maxCompletionTokens >= result.contextLimitTokens:
       raise newException(ValueError, "invalid catalogue experiment envelope")
 
@@ -308,6 +308,10 @@ proc publicContextManifest*(node: JsonNode, stage: string): JsonNode =
         "end_line": item{"endLine"}.getInt(),
         "total_lines": item{"totalLines"}.getInt(),
         "estimated_tokens": item{"estimatedTokens"}.getInt(),
+        "signal": (if "observed_revision_changed" in reason: "refreshed_read"
+          elif "observed_read" in reason: "observed_read"
+          elif "linked_reference" in reason: "linked_reference" else: "other"),
+        "forecast": "reference_forecast" in reason,
         "complete_source": item{"completeSource"}.getBool(),
         "complete_lines": item{"completeLines"}.getBool()})
   result = %*{"manifest_id": node{"manifestId"}.getStr(), "stage": stage,

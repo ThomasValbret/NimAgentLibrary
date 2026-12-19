@@ -527,7 +527,23 @@ proc assembleDecisionContext*(
         rankedSources.mgetOrPut(key, @[]).add(authority)
       workItems.add(CandidateWorkItem(contribution: index + 1, priorityTier: 2, rank: candidate.rank,
         score: float(source.fragments.priority), sourceUri: candidate.sourceUri, fragmentId: pin.fragmentId,
-        revision: pin.revision, startLine: pin.startLine, maxLines: pin.maxLines, reason: "retrieval:" & source.id))
+        revision: pin.revision, startLine: pin.startLine, maxLines: pin.maxLines, reason: "retrieval:" & source.id & (if candidate.forecasted: ":reference_forecast" else: "")))
+
+  # Forecasts can only reorder ordinary unpinned primary search hits. They do
+  # not add candidates, bypass freshness/scope, cross a tier, or defeat facet fairness.
+  # Invalid/unknown/old hints are ignored (shadow-advisory, fail closed).
+  if req.referenceForecast.len in 1..64 and facets.len == 0:
+    var forecasts = initTable[tuple[id, revision: string], int]()
+    for hint in req.referenceForecast:
+      if hint.fragmentId.len in 1..512 and hint.revision.len in 1..512 and
+          hint.probabilityBp in 5001..10000 and hint.observations >= 5:
+        let key = (hint.fragmentId, hint.revision)
+        forecasts[key] = max(forecasts.getOrDefault(key), hint.probabilityBp)
+    for item in workItems.mitems:
+      if item.priorityTier == 3 and item.contribution == 0 and item.rank == 0 and
+          not item.allowHistorical and item.revision.len > 0:
+        item.forecastBp = forecasts.getOrDefault((item.fragmentId, item.revision))
+        if item.forecastBp > 0: item.reason.add(":reference_forecast")
 
   workItems.sort(proc(a, b: CandidateWorkItem): int =
     let t = cmp(a.priorityTier, b.priorityTier)
@@ -537,6 +553,8 @@ proc assembleDecisionContext*(
     if facets.len > 0 and a.priorityTier == 3:
       let fair = cmp(a.searchOrdinal, b.searchOrdinal)
       if fair != 0: return fair
+    let forecast = cmp(b.forecastBp, a.forecastBp)
+    if forecast != 0: return forecast
     let score = cmp(b.score, a.score)
     if score != 0 or a.rank == 0: return score
     return cmp((a.sourceUri, a.startLine, a.maxLines, a.revision, a.fragmentId, a.contribution),

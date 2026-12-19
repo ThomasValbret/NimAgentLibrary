@@ -18,6 +18,7 @@ sys.dont_write_bytecode = True
 
 import campaign as offline
 import campaign_live as live
+import campaign_trace_evidence as proof
 from campaign_budget import Ledger, validate_plan
 from campaign_credentials import CredentialError, load_credentials, sanitized_environment
 from campaign_gateway import Gateway, preflight_availability
@@ -26,6 +27,7 @@ from campaign_plan import PROTOCOL, MODEL_POLICIES, dollars, sha256
 VERSION = "catalogue-c05g"
 ORACLE = "catalogue-navigation/1"
 CASES = ("catalogue-code", "catalogue-documents")
+ARCHITECTURES = ("react", "review", "methods", "metacognition", "compute", "finalization", "postures", "executive")
 PLACEMENTS = ("omit", "before_history", "before_latest_user", "before_decision", "decision_tail")
 # Direct Cloud API identifiers, not CLI download/pull names. Full model windows
 # are kept for conservative reservation even though the SDK uses 32768 tokens.
@@ -69,11 +71,16 @@ def corpus_digest(case, repetition, updated=False):
 
 def build_plan(revision, settings, toolchain, worker_sha):
     selected = settings["models"]
+    architectures = settings.get("architectures", ["react"])
     rounds = settings["repetitions"]
     cap = settings["catalogue_token_cap"]
+    context_limit = settings.get("context_limit_tokens", CONTEXT)
     budget = settings["budget_usd_micros"]
     if (not selected or len(selected) != len(set(selected)) or not set(selected) <= MODELS.keys()
+            or not architectures or len(architectures) != len(set(architectures)) or not set(architectures) <= set(ARCHITECTURES)
             or type(rounds) is not int or rounds not in range(1, MAX_REPETITIONS + 1)
+            or context_limit not in (8192, 16384, 32768, 65536, 131072)
+            or any(context_limit > MODELS[m]["context_tokens_bound"] for m in selected)
             or cap not in (512, 1024, 2048, 4096) or type(budget) is not int or budget <= 0):
         raise ValueError("Invalid catalogue campaign settings")
     lanes, jobs = [], []
@@ -88,17 +95,20 @@ def build_plan(revision, settings, toolchain, worker_sha):
     for repetition in range(1, rounds + 1):
         for case_index, case in enumerate(CASES):
             for model_index, lane in enumerate(lanes):
-                offset = (repetition - 1 + model_index + case_index) % len(PLACEMENTS)
-                order = PLACEMENTS[offset:] + PLACEMENTS[:offset]
-                for position, arm in enumerate(order):
-                    block = f"{lane['id']}-{case}-r{repetition}"
-                    jobs.append(dict(id=f"{block}-{arm}", lane_id=lane["id"],
-                        case_id=case, architecture="react", round=repetition, repetition=repetition,
-                        placement=arm, block_id=block, position=position+1,
-                        catalogue_token_cap=cap, context_limit_tokens=CONTEXT,
-                        initial_corpus_sha256=corpus_digest(case, repetition),
-                        updated_corpus_sha256=corpus_digest(case, repetition, True),
-                        max_posts=POSTS, max_steps=4, max_tool_calls=12))
+                arch_offset = (repetition - 1 + model_index + case_index) % len(architectures)
+                arch_order = architectures[arch_offset:] + architectures[:arch_offset]
+                for arch_index, architecture in enumerate(arch_order):
+                    offset = (repetition - 1 + model_index + case_index + arch_index) % len(PLACEMENTS)
+                    order = PLACEMENTS[offset:] + PLACEMENTS[:offset]
+                    for position, arm in enumerate(order):
+                        block = f"{lane['id']}-{case}-r{repetition}" + (f"-{architecture}" if len(architectures) > 1 or architecture != "react" else "")
+                        jobs.append(dict(id=f"{block}-{arm}", lane_id=lane["id"],
+                            case_id=case, architecture=architecture, round=repetition, repetition=repetition,
+                            placement=arm, block_id=block, position=position+1,
+                            catalogue_token_cap=cap, context_limit_tokens=context_limit,
+                            initial_corpus_sha256=corpus_digest(case, repetition),
+                            updated_corpus_sha256=corpus_digest(case, repetition, True),
+                            max_posts=POSTS, max_steps=4, max_tool_calls=12))
     for lane in lanes:
         lane["max_posts"] = sum(job["max_posts"] for job in jobs if job["lane_id"] == lane["id"])
     plan = dict(protocol=PROTOCOL, version=VERSION, experiment=VERSION,
@@ -138,10 +148,11 @@ def comparison(plan, records, attempts):
         manifests = metrics.get("context_manifests", [])
         layouts = [row.get("catalogue_layout") for row in manifests]
         layouts = [x for x in layouts if isinstance(x, dict)]
-        cell = {key: job[key] for key in ("id", "block_id", "lane_id", "case_id", "repetition", "placement", "position")}
+        cell = {key: job[key] for key in ("id", "block_id", "lane_id", "case_id", "architecture", "context_limit_tokens", "catalogue_token_cap", "repetition", "placement", "position")}
         quality = (record.get("status") == "passed" and checks.get("quality_success") is True
                    and record.get("authority_pass") is True)
         cell.update(model=model_names[job["lane_id"]], status=record.get("status", "not_run"), quality_pass=quality,
+                    recoverable_quality_pass=(record.get("authority_pass") is True and checks.get("recoverable_quality_success") is True),
                     question_count=3, completed_questions=checks.get("completed_questions"),
                     physical_posts=len(physical), prompt_tokens=total_or_unknown(physical, "prompt_tokens"),
                     completion_tokens=total_or_unknown(physical, "completion_tokens"),
@@ -182,7 +193,7 @@ def comparison(plan, records, attempts):
         deltas = {key: (cell[key] - baseline[key] if comparable and
                         type(cell[key]) is int and type(baseline[key]) is int else None) for key in measures}
         matched.append({"block_id": cell["block_id"], "lane_id": cell["lane_id"],
-            "model": cell["model"], "case_id": cell["case_id"], "repetition": cell["repetition"],
+            "model": cell["model"], "case_id": cell["case_id"], "architecture": cell["architecture"], "repetition": cell["repetition"],
             "placement": cell["placement"], "quality_matched": quality_matched,
             "usage_matched": comparable, "all_catalogues_effectively_placed": (
                 cell["layout_count"] > 0 and cell["admitted_layouts"] == cell["layout_count"] and
@@ -194,15 +205,17 @@ def comparison(plan, records, attempts):
     configurations = []
     grouped_cells, grouped_pairs = {}, {}
     for row in cells:
-        key = (row["model"], row["case_id"], row["placement"])
+        key = (row["model"], row["case_id"], row["architecture"], row["placement"])
         grouped_cells.setdefault(key, []).append(row)
     for row in matched:
-        key = (row["model"], row["case_id"], row["placement"])
+        key = (row["model"], row["case_id"], row["architecture"], row["placement"])
         grouped_pairs.setdefault(key, []).append(row)
-    for (model, case, arm), rows in grouped_cells.items():
-        pairs = grouped_pairs.get((model, case, arm), [])
+    for (model, case, architecture, arm), rows in grouped_cells.items():
+        pairs = grouped_pairs.get((model, case, architecture, arm), [])
         aggregate = {
-            "model": model, "case_id": case, "placement": arm,
+            "model": model, "case_id": case, "architecture": architecture, "placement": arm,
+            "context_limit_tokens": rows[0]["context_limit_tokens"], "catalogue_token_cap": rows[0]["catalogue_token_cap"],
+            "recoverable_quality_passed": sum(x["recoverable_quality_pass"] for x in rows),
             "planned": len(rows), "quality_passed": sum(x["quality_pass"] for x in rows),
             "statuses": dict(Counter(x["status"] for x in rows)),
             "usage_complete_trials": sum(x["usage_complete"] for x in rows),
@@ -264,7 +277,9 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--output", required=True, type=Path, help="Private stable absolute path outside source")
     parser.add_argument("--budget-usd", required=True, help="New explicit maximum, not inherited allowance")
     parser.add_argument("--models", nargs="+", choices=tuple(MODELS), default=list(MODELS))
+    parser.add_argument("--architectures", nargs="+", choices=ARCHITECTURES, default=["react"])
     parser.add_argument("--repetitions", type=int, choices=range(1, MAX_REPETITIONS + 1), default=1)
+    parser.add_argument("--context-limit", type=int, choices=(8192, 16384, 32768, 65536, 131072), default=CONTEXT)
     parser.add_argument("--catalogue-tokens", type=int, choices=(512, 1024, 2048, 4096), default=2048)
     parser.add_argument("--key-file", type=Path, default=Path("/home/work/.sec/.yek"))
     parser.add_argument("--authorize-plan", help="Exact printed SHA256; required on first live launch")
@@ -280,6 +295,10 @@ def main(argv=None, *, diagnostics=None):
         raise offline.CampaignError("Use a canonical private absolute evidence path outside the source checkout")
     settings = {"version": VERSION, "models": args.models, "repetitions": args.repetitions,
                 "catalogue_token_cap": args.catalogue_tokens, "budget_usd_micros": dollars(args.budget_usd)}
+    if args.context_limit != CONTEXT:
+        settings["context_limit_tokens"] = args.context_limit
+    if args.architectures != ["react"]:
+        settings["architectures"] = args.architectures
     # Refuse duplicate panels before any durable state or compilation.
     if len(args.models) != len(set(args.models)):
         raise ValueError("Duplicate model")
@@ -386,6 +405,31 @@ def main(argv=None, *, diagnostics=None):
             diagnostics["ledger"] = "unverified"
             try:
                 records, summary = live.execute_jobs(plan, output, checkout, env, binary, None, keys, ledger, Gateway)
+            except BaseException:
+                # Best-effort terminal proof even after launcher interruption.
+                # Never inspect/mutate a running receipt or repeat a model call.
+                try:
+                    if proof.destination(2) is not None:
+                        verified = []
+                        unavailable = 0
+                        for job in plan["jobs"]:
+                            path = output / "receipts" / (job["id"] + ".json")
+                            if not path.is_file():
+                                continue
+                            try:
+                                if offline.read_json(path).get("status") not in live.TERMINAL:
+                                    unavailable += 1
+                                    continue
+                                verified.append(live.inspect_live_receipt(path, job, plan, output))
+                            except (OSError, ValueError, offline.CampaignError):
+                                unavailable += 1
+                        diagnostics.update(proof_receipts_verified=len(verified),
+                                           proof_receipts_unavailable=unavailable)
+                        proof.publish(plan, verified, output, comparison(plan, verified, ledger.attempts()))
+                        diagnostics["proof_export"] = "partial"
+                except Exception:
+                    diagnostics["proof_export"] = "failed"
+                raise
             finally:
                 # Still under the campaign lock. If the ledger cannot be read,
                 # leave the count unknown rather than reporting a stale zero.
@@ -396,6 +440,9 @@ def main(argv=None, *, diagnostics=None):
         diagnostics["phase"] = "reporting"
         report = comparison(plan, records, ledger.attempts())
         offline.atomic_json(output / "catalogue-comparison.json", report)
+        diagnostics["phase"] = "proof_export"
+        proof.publish(plan, records, output, report)
+        diagnostics["phase"] = "reporting"
         # Only typed, public-safe aggregate fields are printed. Omnitest can
         # publish this comparison without copying raw prompts, responses or the ledger.
         if plan["repetitions"] <= 5:
@@ -413,11 +460,15 @@ def main(argv=None, *, diagnostics=None):
 def emit_diagnostic(diagnostics, code):
     # Fixed scalar fields only; never export paths, secrets or exception strings.
     fields = ("phase", "authorization", "ledger", "credentials", "availability",
-              "reserved_posts", "http_status")
+              "reserved_posts", "http_status", "proof_export", "proof_receipts_verified", "proof_receipts_unavailable")
     report = {key: diagnostics[key] for key in fields if key in diagnostics}
     report["code"] = code
     print("OMNITEST_DIAGNOSTIC_V2=" + json.dumps(report, sort_keys=True, separators=(",", ":")),
           file=sys.stderr, flush=True)
+    try:
+        proof.publish_diagnostic(report)
+    except (OSError, ValueError):
+        print("OMNITEST_PROOF_EXPORT_FAILED", file=sys.stderr, flush=True)
     # Keep the final V1 line compatible with earlier collectors.
     print("OMNITEST_DIAGNOSTIC_V1=" + code, file=sys.stderr, flush=True)
 

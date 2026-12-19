@@ -17,7 +17,8 @@ proc replaceContext*(
   decomposeQuestions = true,
   relevanceAware = true,
   referenceHops = 2,
-  recallReads = true
+  recallReads = true,
+  forecast: proc(active: Agent): seq[ReferenceForecastHint] {.closure.} = nil
 ) =
   ## Replace the primary source factory, preserving all explicitly attached contributors.
   ## Bind live selection to the ordinary runResult/runSync inference boundary.
@@ -48,6 +49,7 @@ proc replaceContext*(
       facets = (if decomposeQuestions: questionFacets(query) else: @[]))
     result.searchQuery.relevanceAware = relevanceAware
     result.searchQuery.referenceHops = referenceHops
+    if forecast != nil: result.referenceForecast = forecast(active)
     if recallReads:
       result.searchQuery.observedReads = collectContextReads(active.session, active.journal,
         store, query, currentTurn, scopes, subjects, ledger, updateContinuity = true)
@@ -56,10 +58,11 @@ proc useContext*(agent: Agent, store: ContextFragmentStore, maxContextTokens: in
                  reservedOutputTokens: int = 512, allowedScopes: seq[string] = @["context"],
                  forbiddenDataSubjects: seq[string] = @[], ledger: EvidenceLedger = nil,
                  decomposeQuestions = true, relevanceAware = true, referenceHops = 2,
-                 recallReads = true) =
+                 recallReads = true,
+                 forecast: proc(active: Agent): seq[ReferenceForecastHint] {.closure.} = nil) =
   ## Compatibility name for replacing the primary context selection.
   agent.replaceContext(store, maxContextTokens, reservedOutputTokens, allowedScopes,
-    forbiddenDataSubjects, ledger, decomposeQuestions, relevanceAware, referenceHops, recallReads)
+    forbiddenDataSubjects, ledger, decomposeQuestions, relevanceAware, referenceHops, recallReads, forecast)
 
 proc addContextSource*(agent: Agent, id: string, store: ContextFragmentStore,
                        pin: PinnedFragmentRequest, required = false,

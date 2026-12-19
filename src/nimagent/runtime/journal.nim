@@ -261,6 +261,14 @@ proc projectDiagnosticAttributes*(attrs: JsonNode): JsonNode =
     let v = attrs[key]
     if v.kind in {JString, JInt, JFloat, JBool, JNull}:
       result[key] = copy(v)
+  if attrs.hasKey("diagnosticCode"):
+    let code = attrs["diagnosticCode"].getStr()
+    result["diagnosticCode"] = %(if code in ["tool_forbidden", "wrong_tool",
+      "cognitive_input_limit", "invalid_json", "invalid_argument_type", "invalid_arguments",
+      "cognitive_method_denied", "cognitive_not_admitted", "tool_call_budget_exhausted",
+      "missing_argument", "approval_mismatch", "sudo_auth_required", "mandate_denied",
+      "permission_denied", "normalization_size_limit", "invalid_envelope",
+      "duplicate_argument"]: code else: "other")
   if attrs.hasKey("denial") and attrs["denial"].kind == JObject:
     let d = attrs["denial"]
     var safeDenial = newJObject()
