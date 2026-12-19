@@ -1047,6 +1047,7 @@ proc assembleDecisionContext*(
   # catalogue-only omission. The existing final render estimate governs.
   const maxCatalogueSourceBytes = 65536
   var catalogueBlocks: seq[string]
+  var admittedCatalogueRows = newJArray()
   let withoutCatalogueTokens = finalEstimatedTokens
   var requiredReady = true
   for source in req.contributions:
@@ -1129,6 +1130,11 @@ proc assembleDecisionContext*(
       recordOmissionOnce(pin.fragmentId, meta.sourceUri, pin.revision, meta.scope, "catalogue_limit", reportTokens)
       continue
     catalogueBlocks.add(reportBlock)
+    for ordinal, row in source.catalogueRows:
+      if row.startLine > 0 and row.endLine >= row.startLine and
+          row.byteOffset >= 0 and row.byteOffset < rd.content.len and
+          admittedCatalogueRows.len < 8192:
+        admittedCatalogueRows.add(row.rowJson(catalogueBlocks.len, ordinal + 1))
     outMessages = trial
     finalEstimatedTokens = tokens
     includedRefs.add(ManifestFragmentRef(
@@ -1214,6 +1220,7 @@ proc assembleDecisionContext*(
   if failureCode.len > 0 and catalogueLayout != nil:
     catalogueLayout["status"] = %"not_sent"
   let manifest = ContextManifest(
+    catalogueRows: (if catalogueLayout == nil: nil elif failureCode.len == 0: admittedCatalogueRows else: newJArray()),
     catalogueLayout: catalogueLayout,
     stablePrefixBytes:sysContent.len, stablePrefixSha256:prefixDigest,toolSchemaSha256:schemaDigest,preparations:preparations,facetSearch:facetSearch,
       roleId: req.role.id, roleRevision: req.role.revision, cognition:cognitionToJson(req.cognition),

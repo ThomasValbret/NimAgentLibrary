@@ -28,6 +28,8 @@ import ./compaction
 import ./evidence
 import ./store_contract
 import ./builder
+import ./catalogue_observations
+export catalogue_observations
 import ./passages
 import ./relations
 import ../cognition/catalog
@@ -61,6 +63,7 @@ type
     forecasted*: bool ## Host marked a bounded advisory reorder before admission.
 
   FragmentContribution* = object
+    catalogueRows*: seq[CatalogueNavigationRow] ## Trusted host metadata; never rendered.
     catalogue*: bool ## Host-declared optional navigation report, one exact current whole-source pin.
     prepareCatalogue*: proc(): FragmentContribution {.closure.}
       ## Optional late preparation of this report, after ordinary evidence admission.
@@ -215,10 +218,10 @@ proc questionFacets*(question: string): seq[string] =
 
 proc validateCatalogueContribution*(source: FragmentContribution, allowDeferred = true) =
   if not source.catalogue or source.requireComplete or source.candidates.len > 0 or
-      source.pins.len > 1 or source.maxTokens < 0:
+      source.pins.len > 1 or source.maxTokens < 0 or source.catalogueRows.len > 8192:
     raise newException(ValueError, "Invalid optional catalogue contributor")
   if source.prepareCatalogue != nil:
-    if not allowDeferred or source.pins.len > 0 or source.store != nil:
+    if not allowDeferred or source.pins.len > 0 or source.store != nil or source.catalogueRows.len > 0:
       raise newException(ValueError, "Catalogue preparation must return one materialized report")
   elif source.pins.len == 1:
     let pin = source.pins[0]

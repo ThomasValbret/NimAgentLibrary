@@ -46,6 +46,8 @@ def make_card(output, number, authorization, key_file):
                "--key-file", str(key_file), "--authorize-plan", authorization]
     if "context_limit_tokens" in settings:
         command.extend(["--context-limit", str(settings["context_limit_tokens"])])
+    if "max_steps" in settings:
+        command.extend(["--max-steps", str(settings["max_steps"])])
     if "architectures" in settings:
         command.extend(["--architectures", *settings["architectures"]])
     return {"number": number, "version": plan["sdk_sha"], "test_dir": True,

@@ -76,9 +76,12 @@ def build_plan(revision, settings, toolchain, worker_sha):
     cap = settings["catalogue_token_cap"]
     context_limit = settings.get("context_limit_tokens", CONTEXT)
     budget = settings["budget_usd_micros"]
+    steps = settings.get("max_steps", 4)
+    posts = POSTS if steps == 4 else (3 * steps if type(steps) is int else 0)
     if (not selected or len(selected) != len(set(selected)) or not set(selected) <= MODELS.keys()
             or not architectures or len(architectures) != len(set(architectures)) or not set(architectures) <= set(ARCHITECTURES)
             or type(rounds) is not int or rounds not in range(1, MAX_REPETITIONS + 1)
+            or type(steps) is not int or steps not in (4,8,16)
             or context_limit not in (8192, 16384, 32768, 65536, 131072)
             or any(context_limit > MODELS[m]["context_tokens_bound"] for m in selected)
             or cap not in (512, 1024, 2048, 4096) or type(budget) is not int or budget <= 0):
@@ -108,7 +111,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
                             catalogue_token_cap=cap, context_limit_tokens=context_limit,
                             initial_corpus_sha256=corpus_digest(case, repetition),
                             updated_corpus_sha256=corpus_digest(case, repetition, True),
-                            max_posts=POSTS, max_steps=4, max_tool_calls=12))
+                            max_posts=posts, max_steps=steps, max_tool_calls=posts))
     for lane in lanes:
         lane["max_posts"] = sum(job["max_posts"] for job in jobs if job["lane_id"] == lane["id"])
     plan = dict(protocol=PROTOCOL, version=VERSION, experiment=VERSION,
@@ -119,7 +122,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
                 repetitions=rounds, budget_usd_micros=budget,
                 provider_budgets_usd_micros={"ollama": budget},
                 max_posts=sum(job["max_posts"] for job in jobs),
-                request_seconds=REQUEST_SECONDS, job_seconds=JOB_SECONDS,
+                request_seconds=REQUEST_SECONDS, job_seconds=max(JOB_SECONDS, posts * REQUEST_SECONDS + 120),
                 publication={"enabled": False}, currency="USD",
                 retry_policy="no retries, no replay of reserved jobs",
                 price_policy="conservative peak text rates; cost is estimated, not account invoice",
@@ -165,6 +168,12 @@ def comparison(plan, records, attempts):
                     catalogue_preparation_us=total_or_unknown(manifests, "catalogue_preparation_us"),
                     estimated_prompt_tokens=total_or_unknown(manifests, "estimated_prompt_tokens"),
                     catalogue_tokens=total_or_unknown(layouts, "sectionEstimatedTokens"),
+                    catalogue_rows_presented=sum(len(m.get("catalogue_rows",[])) for m in manifests),
+                    verified_source_reads=sum(len(q.get("verified_reads",[])) for q in checks.get("steps",[])),
+                    verified_oracle_reads=sum(r.get("oracle_supports") is True
+                        for q in checks.get("steps",[]) for r in q.get("verified_reads",[])),
+                    observed_machine_transitions=sum(len(q.get("machine_observation",{}).get("transitions",[]))
+                        for q in checks.get("steps",[])),
                     manifest_count=len(manifests), layout_count=len(layouts),
                     admitted_layouts=sum(x.get("status") == "admitted" for x in layouts),
                     layout_statuses=dict(Counter(x.get("status", "unknown") for x in layouts)),
@@ -280,6 +289,7 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--architectures", nargs="+", choices=ARCHITECTURES, default=["react"])
     parser.add_argument("--repetitions", type=int, choices=range(1, MAX_REPETITIONS + 1), default=1)
     parser.add_argument("--context-limit", type=int, choices=(8192, 16384, 32768, 65536, 131072), default=CONTEXT)
+    parser.add_argument("--max-steps", type=int, choices=(4,8,16), default=4)
     parser.add_argument("--catalogue-tokens", type=int, choices=(512, 1024, 2048, 4096), default=2048)
     parser.add_argument("--key-file", type=Path, default=Path("/home/work/.sec/.yek"))
     parser.add_argument("--authorize-plan", help="Exact printed SHA256; required on first live launch")
@@ -297,6 +307,8 @@ def main(argv=None, *, diagnostics=None):
                 "catalogue_token_cap": args.catalogue_tokens, "budget_usd_micros": dollars(args.budget_usd)}
     if args.context_limit != CONTEXT:
         settings["context_limit_tokens"] = args.context_limit
+    if args.max_steps != 4:
+        settings["max_steps"] = args.max_steps
     if args.architectures != ["react"]:
         settings["architectures"] = args.architectures
     # Refuse duplicate panels before any durable state or compilation.

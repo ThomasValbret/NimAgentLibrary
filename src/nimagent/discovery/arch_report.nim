@@ -2,7 +2,7 @@
 ## No independent inventory or source reads beyond authorizedPassages.
 import std/[algorithm, json, os, strutils, tables]
 import ./index
-import ../context/catalogue_refs
+import ../context/[catalogue_refs, catalogue_observations]
 import ../memory/session
 export catalogue_refs
 
@@ -15,6 +15,7 @@ type
 
   ArchitectureReport* = object
     markdown*: string
+    rows*: seq[CatalogueNavigationRow]
     fileCount*: int
     symbolCount*: int
     truncated*: bool
@@ -120,6 +121,10 @@ proc generateArchitectureReport*(
         if catalogue.refs.issueReference(first.meta) != handle:
           result.truncated = true
           break
+      if catalogue != nil:
+        result.rows.add(navigationRow("code", first.meta.fragmentId, first.meta.revision,
+          handle, path, sym.meta.range.startLine, sym.meta.range.endLine,
+          result.markdown.len + (if shown == 0: header.len else: 0)))
       result.markdown.add(extra)
       if shown == 0: inc result.fileCount
       inc shown

@@ -280,7 +280,7 @@ a probability over 50%; only already-discovered ordinary primary candidates or t
 contributor’s own list are reordered. Pins, mandatory context, other contributor ranking, facet
 fairness, scope, revision validity and budget remain authoritative. No new read,
 effect, provider request or permission follows from a recommendation alone.
-Catalogue-entry-level and code-read attribution need further evidence; this
+Catalogue-entry-level and code-read attribution needed further evidence in the preceding lot; that
 lot does not infer a trained per-reference policy from campaign 503.
 
 ### Historical 503 shadow result (2026-12-19)
@@ -297,3 +297,73 @@ a fresh replay through the new Nim normalizer. Next-action prediction covered
 the training fold's global majority class. No reference-level fit was possible
 from schema 1. This is retrospective evidence on repeated synthetic tasks,
 not independent corpus validation. The learned policy is not the default.
+## C05h / proposed Omnitest card 504 — verified catalogue navigation
+
+This lot adds host-only per-row admission metadata (kind, hashed source and
+edition, hashed locator, absolute source line interval, report-relative byte
+offset and ordinal). No row is recorded for an omitted report or failed
+projection; the generated prompt and token admission rules are unchanged.
+The metadata is stored in the manifest, not in the provider request. On
+publication at depth 3 the source, path, revision and handle digests become
+trial-local aliases. Neither the digests nor raw locators are learning features.
+
+A successful tool dispatch is not enough to label a read. The campaign checks
+the actual action and session receipt, arguments, current corpus edition,
+returned page bytes and complete line range. Code includes `scopeReadFile`;
+document and code include `read_context_fragment` with compact references.
+A compact read must match the handle actually presented by the parent
+inference to count as a catalogue choice. Page overlap with several symbols
+is ambiguous and excluded from single-choice training. A separate source-level
+policy learns file/document selection even when the actual page lies outside a
+displayed declaration range; this never labels a symbol. A verified navigation
+choice is not proof of causal usefulness: oracle support is separately
+measured and never a ranking feature. A document revision is an edition
+identifier, not necessarily its content digest.
+
+Fixed a composition defect: an authorized live documentary store returned
+content_unavailable even for a completely unknown ID, preventing the existing
+composite pager from delegating a catalogue handle. It now distinguishes
+not-found from known stale bytes, while preserving scope denials and stale
+revision refusals. Older 503 document failures may therefore include a
+navigation defect; the old aggregate evidence does not establish how many.
+
+The worker additionally executes the existing SDK state machine engine as a
+read-only journal replay. It records exact selected transition IDs,
+from/to leaves, event index, machine-definition digest, revision and
+unhandled events. It does not control the agent, execute intentions or
+claim that every experimental harness has the same installed runtime
+automaton. The learner consumes these observations as a separate shadow
+distribution, alongside held-out reference choices. No autonomous deployment
+or policy promotion is part of this lot.
+
+Recommended first 504 panel (exploratory, not a population-wide qualification):
+three existing cloud models, two task families, three harness architectures
+(react, review, metacognition), all five placements, ten repetitions per cell,
+a 65536-token SDK window, eight steps per question. That is 900 trials,
+2700 questions, at most 21600 cumulatively reserved physical POSTs and 24
+tool calls per trial. The actual corpus is small: a larger window alone does
+not measure long-document retrieval under context pressure. Follow with
+separate matched 4/16-step or larger-corpus panels if budget and results merit
+it. Ten repetitions allow whole-repetition held-out folds, but insufficient
+evidence still produces no recommendation.
+
+After this PR has passed CI and been merged, prepare an exact clean-source
+plan with the following options (set an explicit **new** ceiling, not the
+historical allowance):
+
+```bash
+OUT="$HOME/.local/state/nimagent/c05h-$(git rev-parse --short HEAD)-504"
+python3 scripts/qa/campaign_catalogue.py --prepare --output "$OUT" \
+  --budget-usd "$APPROVED_BUDGET_USD" --repetitions 10 \
+  --architectures react review metacognition --context-limit 65536 \
+  --max-steps 8 --catalogue-tokens 2048
+```
+
+Preparation is zero-cloud. Review plan identity, model availability and
+budget before generating the numbered card using the exact plan hash as
+above; set Omnitest proof depth 3. Do not start a live campaign from the PR
+or reuse 503's allowance. The eight-step setting increases the private
+worker timeout and cumulative POST/tool ceilings; the explicit USD ceiling
+remains independent. The existing card generator carries this setting
+through, without any Omnitest-specific changes. Long campaigns may require
+an operator-supervised resume within the preserved ledger.

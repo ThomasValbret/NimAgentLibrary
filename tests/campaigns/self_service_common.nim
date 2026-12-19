@@ -398,6 +398,8 @@ proc collectAgent*(evidence: WorkerEvidence, agent: Agent, job: CampaignJob,
           # C05f produces only typed counters, statuses and hashes; no source text.
           projected["catalogue_layout"] = (if record.payload{"catalogueLayout"} != nil:
             record.payload["catalogueLayout"] else: newJNull())
+          projected["catalogue_rows"] = (if record.payload{"catalogueRows"} != nil and
+            record.payload["catalogueRows"].kind == JArray: record.payload["catalogueRows"] else: newJArray())
           var preparationUs = 0
           if record.payload{"preparations"} != nil:
             for contributor, row in record.payload["preparations"]:

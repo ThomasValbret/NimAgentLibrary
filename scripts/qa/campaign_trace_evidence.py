@@ -37,7 +37,7 @@ TOOL_EVENTS = {"jekToolRequested", "jekToolStarted", "jekToolCompleted", "jekToo
                "jekToolFailed", "jekToolEffectRecorded", "jekToolEffectConfirmed",
                "jekToolEffectProbed"}
 PLACEMENTS = {"omit","before_history","before_latest_user","before_decision","decision_tail"}
-LAYOUT_STATUSES = {"admitted","disabled","omitted","not_admitted","budget_exceeded","empty","unavailable"}
+LAYOUT_STATUSES = {"admitted","disabled","omitted","not_admitted","budget_exceeded","empty","unavailable","not_sent","indispensable_overflow"}
 ERROR_KINDS = {"ekNone","ekSecurity","ekValidation","ekConfig","ekTool","ekProvider","ekTimeout"}
 METRICS = ("provider_posts","inferences","tool_calls","input_tokens","output_tokens",
            "cached_prompt_tokens","reasoning_tokens","elapsed_ms","accounted_usd_micros")
@@ -54,6 +54,42 @@ def alias(mapping, value):
     if value not in mapping:
         mapping[value] = len(mapping) + 1
     return mapping[value]
+
+def digest_alias(mapping, value):
+    return alias(mapping, value) if isinstance(value, str) and re.fullmatch(r"[a-f0-9]{64}",value) else None
+
+MACHINE_PHASES = {"idle","active","context","inference","tools","terminal"}
+
+def machine_projection(machine, events):
+    # Only the versioned shadow monitor vocabulary and positions in the actual
+    # journal are publishable; never copy arbitrary state/transition strings.
+    if not isinstance(machine, dict) or machine.get("mode") != "shadow_journal_replay":
+        return None
+    digest = machine.get("definition_sha256")
+    if not isinstance(digest,str) or not re.fullmatch(r"[a-f0-9]{64}",digest):
+        return None
+    count = integer(machine.get("events"))
+    if count is None or count > min(2048,len(events)):
+        return None
+    rows = []
+    previous = -1
+    phase = "idle"
+    for r in machine.get("transitions",[]):
+        i = integer(r.get("i"))
+        before, after = r.get("from"), r.get("to")
+        if (i is None or not previous < i < count or before != phase or
+                after not in MACHINE_PHASES or r.get("region") != "cycle" or
+                r.get("event") != events[i]["kind"] or r.get("revision") != i+1 or
+                r.get("transition") != f"{before}.{events[i]['kind']}.{after}"):
+            return None
+        rows.append({"i":i,"event":events[i]["kind"],"from":before,"to":after,
+                     "transition":r["transition"],"revision":i+1})
+        previous, phase = i, after
+    if machine.get("final") != phase or machine.get("unhandled") != count-len(rows):
+        return None
+    return {"mode":"shadow_journal_replay","definition_sha256":digest,
+            "complete":machine.get("complete") is True and count == len(events),
+            "events":count,"unhandled":count-len(rows),"transitions":rows,"final":phase}
 
 def safe_event(ev, i, start, actions, manifests):
     kind = allowed(ev.get("kind"), EVENTS, "jekOther")
@@ -170,7 +206,7 @@ def trace_row(plan, job, record, output):
     metrics = result.get("metrics", {})
     checks = result.get("checks", {})
     steps = {q["stage"]: q for q in checks.get("steps", [])}
-    actions, manifests, references, revisions = {}, {}, {}, {}
+    actions, manifests, references, revisions, handles, paths = {}, {}, {}, {}, {}, {}
     stage_rows = []
     archive_hash = record.get("private_evidence_sha256")
     archive_path = output / "private-evidence" / (job["id"] + ".zip")
@@ -212,9 +248,14 @@ def trace_row(plan, job, record, output):
         row["verified_reads"] = [
             {"ref":alias(references,r.get("fragment_id_sha256")),
              "revision":alias(revisions,r.get("revision_sha256")),
+             "handle":digest_alias(handles,r.get("handle_sha256")),
+             "path":digest_alias(paths,r.get("path_sha256")),
+             "tool":allowed(r.get("tool"), {"scopeReadFile","read_context_fragment"}),
+             "oracle_supports":r.get("oracle_supports") if type(r.get("oracle_supports")) is bool else None,
              "action":alias(actions,r.get("action_id")),
              "start_line":integer(r.get("start_line")), "end_line":integer(r.get("end_line"))}
             for r in (q or {}).get("verified_reads", [])]
+        row["machine"] = machine_projection((q or {}).get("machine_observation"),row.get("events",[]))
         row["trace_available"] = "events" in row
         stage_rows.append(row)
     projected = []
@@ -229,6 +270,18 @@ def trace_row(plan, job, record, output):
              "start_line":integer(f.get("start_line")), "end_line":integer(f.get("end_line")),
              "estimated_tokens":integer(f.get("estimated_tokens"))}
             for f in m.get("included_fragments", [])]
+        layout["catalogue_rows"] = [
+            {"ref":digest_alias(references,r.get("fragment_id_sha256")),
+             "revision":digest_alias(revisions,r.get("revision_sha256")),
+             "handle":digest_alias(handles,r.get("handle_sha256")),
+             "path":digest_alias(paths,r.get("path_sha256")),
+             "kind":allowed(r.get("kind"), {"code","document"}),
+             "start_line":integer(r.get("start_line")),
+             "end_line":integer(r.get("end_line")),
+             "byte_offset":integer(r.get("byte_offset")),
+             "report_index":integer(r.get("report_index")),
+             "ordinal":integer(r.get("ordinal"))}
+            for r in m.get("catalogue_rows", [])] if layout.get("layout_status") == "admitted" else []
         projected.append(layout)
     lane = next(x for x in plan["lanes"] if x["id"] == job["lane_id"])
     authority = record.get("authority_pass") is True

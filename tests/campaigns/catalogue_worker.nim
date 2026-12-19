@@ -1,10 +1,11 @@
 ## C05g: paired real SDK navigation trials; only the host gateway holds credentials.
 import std/[json, options, os, strutils, tempfiles]
 import ./self_service_common
+import ./catalogue_observation
 import nimagent/recipes
 import nimagent/controls/declarations
 import nimagent/memory
-import nimagent/context/[documentary_ingestion, live_documentary, read_recall]
+import nimagent/context/[documentary_ingestion, live_documentary]
 import nimagent/validation/strict_json
 import nimagent/normalization/normalizer
 import nimagent/utils/digest
@@ -163,16 +164,11 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
     allContent = allContent and quality.content
     allFormat = allFormat and quality.format
     allCitations = allCitations and quality.citation
-    var verifiedReads = newJArray()
-    if view != nil and agent.session.entries.len > 0:
-      let turn = agent.session.entries[^1].turnId
-      for observation in collectContextReads(agent.session, agent.journal, view,
-          question(job.caseId, i), turn, @[view.corpusScope()], @[]):
-        if observation.sameTurn and observation.revision == observation.observedRevision:
-          verifiedReads.add(%*{"fragment_id_sha256":sha256Hex(observation.fragmentId),
-            "revision_sha256":sha256Hex(observation.revision), "action_id":observation.actionId,
-            "start_line":observation.startLine, "end_line":observation.endLine})
-    result.checks["steps"].add(%*{"stage": stage, "verified_reads":verifiedReads, "content_pass": quality.content,
+    var filenames: seq[string]
+    for j in 0..<Subjects.len: filenames.add(filename(job.caseId, j))
+    let verifiedReads = verifiedNavigationReads(agent, mark, root, filenames, view,
+      filename(job.caseId, Targets[i]), 2)
+    result.checks["steps"].add(%*{"stage": stage, "verified_reads":verifiedReads, "machine_observation":observeMachine(agent, mark), "content_pass": quality.content,
       "format_pass": quality.format, "citations_pass": quality.citation,
       "completion_pass": done, "recoverable_exact": recoverable,
       "normalized_format_pass": recovered.format, "normalized_content_pass": recovered.content,
@@ -216,6 +212,37 @@ method generate(p: ScriptedProvider, messages: seq[Message], toolsSchema: JsonNo
   inc p.calls
   return assistantMsg($answer)
 
+type ReadingProvider = ref object of LLMProvider
+  caseId, root: string
+  calls: int
+
+method resolvedModel(p: ReadingProvider): string = "catalogue-scripted-reader"
+method modelSelectionId(p: ReadingProvider): string = "fixture:catalogue-scripted-reader"
+method knownContextTokens(p: ReadingProvider): int = 32768
+method generate(p: ReadingProvider, messages: seq[Message], toolsSchema: JsonNode,
+    forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
+  let stage = p.calls div 2
+  if stage >= 3: raise newException(ValueError, "unexpected fixture inference")
+  inc p.calls
+  if p.calls mod 2 == 0:
+    return assistantMsg($oracle(p.caseId, stage, 1))
+  let name = filename(p.caseId, Targets[stage])
+  let callId = "fixture-read-" & $stage
+  if p.caseId == "catalogue-code" and stage == 1:
+    return assistantMsg("", @[ToolCall(id:callId, name:"scopeReadFile",
+      arguments: $(%*{"path":p.root / name}))])
+  for i in countdown(messages.high, 0):
+    let body = messages[i].content
+    let at = body.rfind(name)
+    let marker = if at >= 0: body.find("ref=\"cat:", at) else: -1
+    if marker >= 0:
+      let start = marker + 5
+      let stop = body.find('"',start)
+      if stop > start:
+        return assistantMsg("", @[ToolCall(id:callId, name:"read_context_fragment",
+          arguments: $(%*{"fragmentId":body[start..<stop],"startLine":2,"maxLines":1}))])
+  raise newException(ValueError, "catalogue handle missing in actual prompt")
+
 proc selfTest() =
   let tmp = createTempDir("nimagent-c05g-", "")
   defer: removeDir(tmp)
@@ -252,14 +279,39 @@ proc selfTest() =
           if placement == catOmit:
             doAssert layout["status"].getStr == "disabled"
             doAssert layout["admittedReports"].getInt == 0
+            doAssert manifest["catalogue_rows"].len == 0
           else:
             doAssert layout["admittedReports"].getInt == 1
+            doAssert manifest["catalogue_rows"].len >= Subjects.len
         if placement != catOmit:
           let first = evidence.contextManifests[0]["catalogue_layout"]
           let repeated = evidence.contextManifests[1]["catalogue_layout"]
           let changed = evidence.contextManifests[2]["catalogue_layout"]
           doAssert first["sectionSha256"] == repeated["sectionSha256"]
           doAssert first["sectionSha256"] != changed["sectionSha256"]
+  # Exercise real dispatch and session/journal verification, not just answers.
+  for caseId in CatalogueCaseIds:
+    let id = "verified-reader-" & caseId
+    let node = %*{"job_id":id, "case_id":caseId, "architecture":"react", "provider":"ollama",
+      "model":"offline-scripted-fixture", "base_url":"http://127.0.0.1:9/api",
+      "api_key":"nimagent-local-scripted-test", "workspace":tmp / id,
+      "placement":"before_latest_user", "catalogue_token_cap":2048, "context_limit_tokens":32768,
+      "repetition":1, "max_completion_tokens":2048, "max_posts":12, "max_steps":4,
+      "max_tool_calls":12, "request_seconds":120}
+    let job = parseJob(node)
+    job.bindWorkspace()
+    let provider = ReadingProvider(caseId:caseId, root:job.workspace / "corpus",
+      options:defaultGenerationOptions(), lockProvider:true, lockModel:true)
+    provider.options.maxTokens = some(job.maxCompletionTokens)
+    let evidence = newEvidence()
+    let outcome = execute(job, evidence, provider)
+    doAssert outcome.checks["quality_success"].getBool, $outcome.checks
+    for step in outcome.checks["steps"]:
+      doAssert step["verified_reads"].len == 1, $step
+      doAssert step["verified_reads"][0]["oracle_supports"].getBool
+      doAssert step["machine_observation"]["complete"].getBool
+      doAssert step["machine_observation"]["final"].getStr == "terminal"
+      doAssert step["machine_observation"]["transitions"].len > 4
   echo "C05g controls passed: real SDK assembly, scripted provider, zero cloud requests."
 
 proc main() =
