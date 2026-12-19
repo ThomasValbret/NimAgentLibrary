@@ -131,7 +131,7 @@ def existing_lock(output):
 
 
 def shared_file_text(path, credentials):
-    """Explicit override of uid/mode checks only; keep all read safety checks."""
+    """Read an OS-accessible key file without changing it, even for an older pinned SDK."""
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
     try:
         fd = os.open(path, flags)
@@ -155,9 +155,8 @@ def shared_file_text(path, credentials):
 def selected_credentials(credentials, providers, key_file, allow_shared):
     names = [provider.upper() + "_API_KEY" for provider in providers]
     try:
-        if not allow_shared:
-            # The supplied file, not any inherited aliases, is the chosen source.
-            return credentials.load_credentials(names, environ={}, key_file=key_file)
+        # Use the supplied file and original parser, not inherited aliases or
+        # the historical reader's UID/mode gate. The legacy option is a no-op.
         values, section = credentials._parse_project(shared_file_text(key_file, credentials))
         require(all(name in values for name in names),
                 "A required provider key is missing from the exact NimAgent section.")
@@ -165,9 +164,7 @@ def selected_credentials(credentials, providers, key_file, allow_shared):
             {name: credentials._validate_value(values[name], name, "NimAgent section") for name in names},
             {name: "file:" + section for name in names})
     except credentials.CredentialError as error:
-        hint = " Use --allow-shared-key-file for the explicitly authorized shared source." if (
-            not allow_shared and str(error) == "Credential file must be owner-only (0600 or 0400)") else ""
-        raise ResumeError("Project credential selection failed: " + str(error) + hint) from None
+        raise ResumeError("Project credential selection failed: " + str(error)) from None
 
 
 def settings_arguments(settings, api):
@@ -647,7 +644,7 @@ def main(argv=None):
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--key-file", required=True, type=Path)
     parser.add_argument("--allow-shared-key-file", action="store_true",
-                        help="Explicitly ignore only key-file uid/mode metadata; never change the file")
+                        help="Compatibility option; readable key files are accepted without changing them")
     parser.add_argument("--python", type=Path, help="Original Python executable/alias, if known")
     parser.add_argument("--ollama-cloud-digests", action="store_true",
                         help="Apply the reviewed cloud metadata correction from the companion gateway")

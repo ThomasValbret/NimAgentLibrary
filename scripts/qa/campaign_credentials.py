@@ -19,11 +19,11 @@ is allowed. Duplicate target sections/assignments and malformed target values
 are errors. These are supported formats, not a claim about a particular VPS.
 
 The file is read only when a requested value is missing from scoped environment
-variables. On POSIX it must be a regular, non-symlink file owned by the current
-user with no group/other permission bits. This module never writes credentials,
-prompts, performs network requests, or loads credentials on import.
-An explicit allow_shared_file option waives only owner/mode checks, retaining
-regular-file, no-symlink, size and exact-project-section checks. It never chmods.
+variables. The operating system decides read access; UID and mode bits are not
+application policy. A bounded regular, non-symlink UTF-8 file is required.
+This module never changes file metadata or writes credentials, prompts, performs
+network requests, or loads credentials on import. The legacy allow_shared_file
+argument is accepted for callers but is no longer needed.
 """
 
 from collections.abc import Iterable, Mapping
@@ -182,7 +182,7 @@ def _parse_project(text: str) -> tuple[dict[str, str], str]:
     return values, selected
 
 
-def _read_private_file(path: Path, *, allow_shared_file: bool = False) -> str:
+def _read_private_file(path: Path) -> str:
     flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
@@ -199,9 +199,6 @@ def _read_private_file(path: Path, *, allow_shared_file: bool = False) -> str:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
             raise CredentialError("Credential file must be a regular file")
-        if os.name == "posix" and not allow_shared_file:
-            if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:
-                raise CredentialError("Credential file must be owner-only (0600 or 0400)")
         if info.st_size > MAX_KEY_FILE_BYTES:
             raise CredentialError("Credential file exceeds size limit")
         with os.fdopen(fd, "rb", closefd=False) as stream:
@@ -248,7 +245,7 @@ def load_credentials(required: Iterable[str], *, environ: Mapping[str, str] | No
             sources[name] = "environment:" + "+".join(alias for alias, _ in found)
     missing = tuple(name for name in names if name not in values)
     if missing:
-        from_file, section = _parse_project(_read_private_file(Path(key_file), allow_shared_file=allow_shared_file))
+        from_file, section = _parse_project(_read_private_file(Path(key_file)))
         for name in missing:
             if name not in from_file:
                 raise CredentialError(f"Missing {name} in NimAgent project section")

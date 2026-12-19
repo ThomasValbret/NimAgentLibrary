@@ -154,12 +154,12 @@ class CatalogueCampaignTests(unittest.TestCase):
             self.assertNotIn("NEVER-PUBLISH", err.getvalue())
         def credential_fail(argv, *, diagnostics):
             diagnostics["phase"] = "credentials"
-            raise CredentialError("Credential file must be owner-only (0600 or 0400)")
+            raise CredentialError("Credential file is missing or cannot be opened safely")
         err = StringIO()
         with patch.object(c, "main", side_effect=credential_fail), redirect_stderr(err):
             self.assertEqual(c.cli([]), 2)
-        self.assertIn("credential_file_permissions", err.getvalue())
-        self.assertIn("OMNITEST_DIAGNOSTIC_V1=credential_file_permissions", err.getvalue())
+        self.assertIn("credential_file_unreadable", err.getvalue())
+        self.assertIn("OMNITEST_DIAGNOSTIC_V1=credential_file_unreadable", err.getvalue())
 
     def test_generated_command_reaches_credentials_and_metadata_without_post(self):
         # Real git/worktree, prepare/frozen plan/generator/ledger/resume path.
@@ -200,16 +200,23 @@ class CatalogueCampaignTests(unittest.TestCase):
                 self.assertEqual(c.main(["--prepare", "--output", str(output), "--budget-usd", "3"]), 0)
                 frozen = c.offline.read_json(output / "plan.json")
                 command = make_card(output, 501, sha256(frozen), key)["commands"][0][2:]
-                # Genuine private key-file refusal after approval (not a cloud call).
+                # Genuine missing-key-file refusal after approval (no cloud call).
                 key.chmod(0o644)
+                backup = key.with_suffix(".backup")
+                key.rename(backup)
                 err = StringIO()
                 with patch.object(c, "preflight_availability") as get, redirect_stderr(err):
                     self.assertEqual(c.cli(command), 2)
                     get.assert_not_called()
-                self.assertIn("credential_file_permissions", err.getvalue())
+                self.assertIn("credential_file_unreadable", err.getvalue())
+                state = json.loads(next(line.split("=", 1)[1] for line in err.getvalue().splitlines()
+                                       if line.startswith("OMNITEST_DIAGNOSTIC_V2=")))
+                self.assertEqual(state, {"code": "credential_file_unreadable", "phase": "credentials",
+                    "authorization": "verified", "ledger": "verified", "reserved_posts": 0,
+                    "credentials": "rejected", "availability": "not_checked"})
                 self.assertEqual(status.inspect(output)["reserved_posts"], 0)
-                # Same plan/ledger: now a metadata-only provider refusal.
-                key.chmod(0o600)
+                # Same plan/ledger, readable mode 0644: reach cloud metadata.
+                backup.rename(key)
                 err = StringIO()
                 with patch.object(c, "preflight_availability", return_value={
                     "available": False, "reason": "credentials_rejected", "http_status": 401
@@ -218,9 +225,31 @@ class CatalogueCampaignTests(unittest.TestCase):
                     self.assertEqual(get.call_count, len(frozen["lanes"]))
                     posts.assert_not_called()
                 self.assertIn("OMNITEST_DIAGNOSTIC_V1=availability_credentials_rejected", err.getvalue())
+                state = json.loads(next(line.split("=", 1)[1] for line in err.getvalue().splitlines()
+                                       if line.startswith("OMNITEST_DIAGNOSTIC_V2=")))
+                self.assertEqual(state, {"code": "availability_credentials_rejected", "phase": "availability",
+                    "authorization": "verified", "ledger": "verified", "reserved_posts": 0,
+                    "credentials": "configured", "availability": "rejected", "http_status": 401})
+                self.assertEqual(key.stat().st_mode & 0o777, 0o644)
+                self.assertNotIn("fixture-only", err.getvalue())
                 diagnostic = status.inspect(output)
                 self.assertEqual(diagnostic["reserved_posts"], 0)
                 self.assertEqual(diagnostic["availability"]["availability-rejected.json"][0]["http_status"], 401)
+                # If execution is interrupted after admission, the report must
+                # refresh its ledger count instead of publishing the earlier 0.
+                def fail_after_reservation(plan, output, checkout, env, binary, oracle, keys, ledger, gateway):
+                    ledger.reserve(plan["jobs"][0]["id"], 1, "d" * 64)
+                    raise c.offline.CampaignError("private fixture response")
+                err = StringIO()
+                with patch.object(c, "preflight_availability", return_value={
+                    "available": True, "model_digest": "a" * 64,
+                }), patch.object(c.live, "execute_jobs", side_effect=fail_after_reservation), redirect_stderr(err):
+                    self.assertEqual(c.cli(command), 2)
+                state = json.loads(next(line.split("=", 1)[1] for line in err.getvalue().splitlines()
+                                       if line.startswith("OMNITEST_DIAGNOSTIC_V2=")))
+                self.assertEqual(state["phase"], "execution")
+                self.assertEqual(state["reserved_posts"], 1)
+                self.assertNotIn("private fixture response", err.getvalue())
 
     def test_old_output_status_is_read_only_without_inference(self):
         p = plan()

@@ -201,8 +201,9 @@ def credential_reason(error):
     # map to stable nonsecret codes, independent of paths or key values.
     message = str(error)
     for prefix, code in (
-        ("Credential file must be owner-only", "credential_file_permissions"),
         ("Credential file is missing", "credential_file_unreadable"),
+        ("Credential file could not be read", "credential_file_unreadable"),
+        ("Credential file must be a regular", "credential_file_unreadable"),
         ("Credential file must not be a symlink", "credential_file_unreadable"),
         ("No exact nimagent", "credential_section_missing"),
         ("Missing OLLAMA_API_KEY", "credential_key_missing"),
@@ -216,7 +217,9 @@ def credential_reason(error):
 def main(argv=None, *, diagnostics=None):
     if diagnostics is None:
         diagnostics = {}
-    diagnostics["phase"] = "configuration"
+    diagnostics.update(phase="configuration", authorization="not_checked",
+                       ledger="not_checked", credentials="not_checked",
+                       availability="not_checked")
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--prepare", action="store_true", help="Compile, run scripted controls and freeze plan; zero cloud requests")
@@ -279,9 +282,10 @@ def main(argv=None, *, diagnostics=None):
         # Authorization precedes key loading and even provider availability GET.
         diagnostics["phase"] = "authorization"
         if args.authorize_plan != digest:
+            diagnostics["authorization"] = "rejected"
             raise offline.CampaignError("--live requires the exact prepared --authorize-plan SHA256")
         authorization = live.authorize(plan, output, digest)
-        diagnostics["phase"] = "accounting"
+        diagnostics.update(authorization="verified", phase="accounting", ledger="unverified")
         db = output / "budget.sqlite3"
         marker = output / "ledger-started.json"
         if marker.exists():
@@ -292,6 +296,8 @@ def main(argv=None, *, diagnostics=None):
                 raise offline.CampaignError("Unowned existing accounting evidence")
             offline.atomic_json(marker, {"plan_sha256": digest})
         ledger = Ledger(db, plan, authorization)
+        # Count only after ledger identity and contents have been validated.
+        diagnostics.update(ledger="verified", reserved_posts=ledger.summary()["reserved_posts"])
         # Re-read and verify existing terminal receipts without accessing keys.
         if (output / "summary.json").is_file() and offline.read_json(output / "summary.json").get("complete"):
             diagnostics["phase"] = "evidence"
@@ -300,12 +306,22 @@ def main(argv=None, *, diagnostics=None):
             summary = live.write_summary(plan, output, records, ledger.summary())
         else:
             diagnostics["phase"] = "credentials"
-            keys = load_credentials(["OLLAMA_API_KEY"], key_file=args.key_file)
-            diagnostics["phase"] = "availability"
+            try:
+                keys = load_credentials(["OLLAMA_API_KEY"], key_file=args.key_file)
+            except CredentialError:
+                diagnostics["credentials"] = "rejected"
+                raise
+            diagnostics.update(credentials="configured", phase="availability", availability="unverified")
             availability = {lane["id"]: preflight_availability(lane, keys["OLLAMA_API_KEY"])
                             for lane in plan["lanes"]}
             if not all(row["available"] for row in availability.values()):
+                diagnostics["availability"] = "rejected"
                 reasons = {row.get("reason") for row in availability.values() if not row["available"]}
+                statuses = {row.get("http_status") for row in availability.values() if not row["available"]}
+                if len(statuses) == 1:
+                    status = next(iter(statuses))
+                    if type(status) is int and 100 <= status <= 599:
+                        diagnostics["http_status"] = status
                 # A fixed reason can be published; mixed or unfamiliar failures
                 # remain a general availability refusal, with local details.
                 for reason, code in (
@@ -327,8 +343,19 @@ def main(argv=None, *, diagnostics=None):
                     raise offline.CampaignError("Cloud model identity changed; no substitution")
             else:
                 offline.atomic_json(availability_path, availability)
-            diagnostics["phase"] = "execution"
-            records, summary = live.execute_jobs(plan, output, checkout, env, binary, None, keys, ledger, Gateway)
+            diagnostics.update(availability="verified", phase="execution")
+            # A pre-execution count becomes stale as soon as the runner can POST.
+            diagnostics.pop("reserved_posts", None)
+            diagnostics["ledger"] = "unverified"
+            try:
+                records, summary = live.execute_jobs(plan, output, checkout, env, binary, None, keys, ledger, Gateway)
+            finally:
+                # Still under the campaign lock. If the ledger cannot be read,
+                # leave the count unknown rather than reporting a stale zero.
+                try:
+                    diagnostics.update(ledger="verified", reserved_posts=ledger.summary()["reserved_posts"])
+                except Exception:
+                    pass
         diagnostics["phase"] = "reporting"
         report = comparison(plan, records, ledger.attempts())
         offline.atomic_json(output / "catalogue-comparison.json", report)
@@ -344,22 +371,46 @@ def main(argv=None, *, diagnostics=None):
         return 0 if summary["qualified"] else 1
 
 
+def emit_diagnostic(diagnostics, code):
+    # Fixed scalar fields only; never export paths, secrets or exception strings.
+    fields = ("phase", "authorization", "ledger", "credentials", "availability",
+              "reserved_posts", "http_status")
+    report = {key: diagnostics[key] for key in fields if key in diagnostics}
+    report["code"] = code
+    print("OMNITEST_DIAGNOSTIC_V2=" + json.dumps(report, sort_keys=True, separators=(",", ":")),
+          file=sys.stderr, flush=True)
+    # Keep the final V1 line compatible with earlier collectors.
+    print("OMNITEST_DIAGNOSTIC_V1=" + code, file=sys.stderr, flush=True)
+
+
 def cli(argv=None):
     diagnostics = {}
     try:
-        return main(argv, diagnostics=diagnostics)
+        result = main(argv, diagnostics=diagnostics)
+        if result != 0:
+            emit_diagnostic(diagnostics, "execution_unqualified")
+        return result
     except (offline.CampaignError, ValueError, OSError) as error:
-        # Never publish exception text, paths, provider bodies, or raw output.
         phase = diagnostics.get("phase", "configuration")
         code = credential_reason(error) if isinstance(error, CredentialError) else diagnostics.get("code", phase)
         print("C05g blocked: " + code + ". Inspect the private plan and receipts.", file=sys.stderr)
-        # A controlled vocabulary, not a way to copy log text into results.
-        # Older Omnitest versions simply retain this line in their local log.
-        print("OMNITEST_DIAGNOSTIC_V1=" + code, file=sys.stderr, flush=True)
+        emit_diagnostic(diagnostics, code)
         return 2
+    except SystemExit as error:
+        # argparse errors occur before plan preparation; do not claim a ledger.
+        if error.code == 2:
+            emit_diagnostic(diagnostics, "configuration")
+        raise
     except KeyboardInterrupt:
         print("C05g interrupted; same authorized plan retains its accounting.", file=sys.stderr)
+        emit_diagnostic(diagnostics, "interrupted")
         return 130
+    except Exception:
+        # A dependency may raise an unexpected exception containing input data.
+        # Report a controlled phase and code rather than an unsafe traceback.
+        print("C05g blocked: internal error. Inspect the private plan and receipts.", file=sys.stderr)
+        emit_diagnostic(diagnostics, "internal")
+        return 2
 
 
 if __name__ == "__main__":
