@@ -182,15 +182,14 @@ python3 /tmp/campaign_resume.py \
   --allow-shared-key-file
 ```
 
-The explicit `--allow-shared-key-file` option permits a shared source file whose
-POSIX owner or mode differs from the direct loader's private-file requirement.
-Operating-system read access, a regular non-symlink file, bounded input, exact
-project-section selection, and key validation still apply. The helper leaves
-the source file's contents, owner and mode unchanged. It transfers only the
-selected project/provider keys through the scoped environment variables already
-supported by the controller; it prints no values and creates no copy containing
-other projects' keys. Without this option, the normal private-file requirement
-remains in force.
+Operating-system read access determines whether a source key file can be
+opened; its UID and mode are administrator policy, not a campaign gate.
+The legacy `--allow-shared-key-file` option is still accepted but is no longer
+required. A regular non-symlink file, bounded input, exact project-section
+selection and key validation still apply. The helper leaves the source file
+unchanged and transfers only selected project/provider keys through scoped
+environment variables supported by the original controller; it prints no values
+and creates no copy containing other projects' keys.
 
 The helper also locates the original Python interpreter by matching the saved
 HTTP-control command hash. A different executable path can change that hash even
@@ -423,14 +422,20 @@ OLLAMA_API_KEY='project-specific-value'
 ```
 
 A bare `nimagentlibrary` line or `# nimagentlibrary` header is also supported.
+The explicit Omnitest Markdown spelling `## NimAgentLibrary :` and empty
+`NimAgentLibrary=` heading are accepted, as are the exact provider labels
+`openai_key` and `ollama_key` with equals, colon or whitespace separators.
+Case and spelling aliases are normalized before duplicate checks; an empty
+unknown assignment (e.g. `OtherProject=`) terminates the previous section
+rather than allowing a following provider value to cross its boundary.
 Blank lines between the header, assignments and next project are accepted.
 The next project header ends the selection. Ambiguous comments end its scope;
 multiple target sections or duplicate assignments are refused. Values are parsed
 as literal data, with optional quotes and `export`, never executed as shell code.
-The direct loader requires a regular file owned by the operator and private
-(0600 or 0400); a symlink, FIFO or public file is rejected. An explicitly
-authorized shared file can instead be selected by the separate qualified-resume
-helper described above. Unsupported project-section syntax still fails explicitly.
+The direct loader accepts any OS-readable regular key file, without imposing
+owner or mode bits. A symlink or FIFO is rejected for read safety. Neither the
+loader nor the qualified-resume helper changes source credentials. Unsupported
+project-section syntax still fails explicitly.
 
 Explicit variables such as `NIMAGENT_OPENAI_API_KEY` or
 `NIMAGENTLIBRARY_OLLAMA_API_KEY` can override the corresponding project-file key.

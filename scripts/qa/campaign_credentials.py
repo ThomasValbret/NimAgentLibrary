@@ -5,22 +5,25 @@ NIMAGENT_<name> / NIMAGENTLIBRARY_<name> variables take precedence; unscoped
 environment variables are deliberately ignored. Missing values come from one
 exact, case-insensitive ``nimagent`` or ``nimagentlibrary`` section in .yek.
 
-Supported section headers are a bare name, [name], or # name (a final colon is
-allowed on bare/comment names). The next header always ends the section, even
+Supported section headers are a bare name, [name], or # name (a final colon,
+including a space before it, is allowed on bare/comment names). Empty unknown
+NAME= declarations are section boundaries, as in Omnitest Markdown keys. The next header always ends the section, even
 when it names another project. A nonempty comment that is not a simple header
 also ends selection: guessing whether it names another project is unsafe.
 Blank lines and punctuation-only comment separators do not end selection.
-Assignments may start with ``export``; quoted values are literal, with no
+Within an exact section, the explicit case-insensitive OPENAI_API_KEY,
+OLLAMA_API_KEY, openai_key and ollama_key labels accept =, : or whitespace as
+separator. Assignments may start with ``export``; quoted values are literal, with no
 interpolation or escape processing. A trailing whitespace-separated # comment
 is allowed. Duplicate target sections/assignments and malformed target values
 are errors. These are supported formats, not a claim about a particular VPS.
 
 The file is read only when a requested value is missing from scoped environment
-variables. On POSIX it must be a regular, non-symlink file owned by the current
-user with no group/other permission bits. This module never writes credentials,
-prompts, performs network requests, or loads credentials on import.
-An explicit allow_shared_file option waives only owner/mode checks, retaining
-regular-file, no-symlink, size and exact-project-section checks. It never chmods.
+variables. The operating system decides read access; UID and mode bits are not
+application policy. A bounded regular, non-symlink UTF-8 file is required.
+This module never changes file metadata or writes credentials, prompts, performs
+network requests, or loads credentials on import. The legacy allow_shared_file
+argument is accepted for callers but is no longer needed.
 """
 
 from collections.abc import Iterable, Mapping
@@ -35,7 +38,11 @@ DEFAULT_KEY_FILE = Path("/home/work/.sec/.yek")
 ALLOWED_KEYS = frozenset(("OPENAI_API_KEY", "OLLAMA_API_KEY"))
 PROJECT_NAMES = frozenset(("nimagent", "nimagentlibrary"))
 MAX_KEY_FILE_BYTES = 1024 * 1024
-_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.-]*:?")
+_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.-]*")
+_KEY_LABELS = {"openai_api_key": "OPENAI_API_KEY", "openai_key": "OPENAI_API_KEY",
+               "ollama_api_key": "OLLAMA_API_KEY", "ollama_key": "OLLAMA_API_KEY"}
+_KEY_LINE = re.compile(r"(?:export[ \t]+)?(openai_api_key|ollama_api_key|openai_key|ollama_key)"
+                       r"(?:[ \t]*[=:][ \t]*|[ \t]+)(.*)", re.IGNORECASE)
 _ASSIGNMENT = re.compile(r"(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*=(.*)")
 _SEPARATOR = frozenset("#-=_* ")
 
@@ -127,33 +134,44 @@ def _parse_project(text: str) -> tuple[dict[str, str], str]:
         line = line.strip()
         if not line:
             continue
-        assignment = _ASSIGNMENT.fullmatch(line)
-        if assignment:
-            name, raw = assignment.groups()
-            if active and name in ALLOWED_KEYS:
+        key_line = _KEY_LINE.fullmatch(line)
+        if key_line:
+            label, raw = key_line.groups()
+            name = _KEY_LABELS[label.lower()]
+            if active:
                 if name in values:
                     raise CredentialError(f"Duplicate {name} in project section at line {number}")
                 values[name] = _literal_value(raw, name, number)
             continue
 
-        header = line
+        assignment = _ASSIGNMENT.fullmatch(line)
+        if assignment:
+            name, raw = assignment.groups()
+            if raw.strip():
+                continue
+            # Omnitest accepts NAME= as a heading. An empty unknown
+            # assignment is ambiguous, so end the old section, never
+            # attribute following provider values to the previous project.
+            header = name
+        else:
+            header = line
         if line.startswith("#"):
             header = line.lstrip("#").strip()
             if not header or set(header) <= _SEPARATOR:
                 continue
             # Unrecognized comments may be multi-word project headings. Never
             # attribute a following assignment to the preceding project.
-            if not _NAME.fullmatch(header):
+            if not _NAME.fullmatch(header.removesuffix(":").rstrip()):
                 active = False
                 continue
         elif line.startswith("[") and line.endswith("]"):
             header = line[1:-1].strip()
-        elif not _NAME.fullmatch(line):
+        elif not _NAME.fullmatch(header.removesuffix(":").rstrip()):
             if active:
                 raise CredentialError(f"Unsupported project-section syntax at line {number}")
             continue
 
-        normalized = header.removesuffix(":").lower()
+        normalized = header.removesuffix(":").rstrip().lower()
         active = normalized in PROJECT_NAMES
         if active:
             if selected:
@@ -164,7 +182,7 @@ def _parse_project(text: str) -> tuple[dict[str, str], str]:
     return values, selected
 
 
-def _read_private_file(path: Path, *, allow_shared_file: bool = False) -> str:
+def _read_private_file(path: Path) -> str:
     flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
@@ -181,9 +199,6 @@ def _read_private_file(path: Path, *, allow_shared_file: bool = False) -> str:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
             raise CredentialError("Credential file must be a regular file")
-        if os.name == "posix" and not allow_shared_file:
-            if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:
-                raise CredentialError("Credential file must be owner-only (0600 or 0400)")
         if info.st_size > MAX_KEY_FILE_BYTES:
             raise CredentialError("Credential file exceeds size limit")
         with os.fdopen(fd, "rb", closefd=False) as stream:
@@ -230,10 +245,11 @@ def load_credentials(required: Iterable[str], *, environ: Mapping[str, str] | No
             sources[name] = "environment:" + "+".join(alias for alias, _ in found)
     missing = tuple(name for name in names if name not in values)
     if missing:
-        from_file, section = _parse_project(_read_private_file(Path(key_file), allow_shared_file=allow_shared_file))
+        from_file, section = _parse_project(_read_private_file(Path(key_file)))
         for name in missing:
             if name not in from_file:
                 raise CredentialError(f"Missing {name} in NimAgent project section")
             values[name] = from_file[name]
             sources[name] = f"file:{section}"
     return ProjectCredentials({name: values[name] for name in names}, sources)
+

@@ -143,7 +143,7 @@ python3 scripts/qa/campaign_catalogue.py --live \
 ```
 
 Do not put key values on the command line. The scoped key file must have the
-exact NimAgent section and owner-only permissions; alternatively the existing
+exact NimAgent section and be readable by the operating system; alternatively the existing
 NIMAGENT_OLLAMA_API_KEY or NIMAGENTLIBRARY_OLLAMA_API_KEY environment aliases
 are supported. Generic provider keys are not silently selected.
 
@@ -163,3 +163,50 @@ missing cache counters, exact authorization, Omnitest card generation, and
 the real SDK worker with scripted responses for all five placements and both
 source families. These controls are not paid inference and do not establish
 cloud-model quality. Do not report performance gains before a real run.
+
+
+## Diagnose a blocked Omnitest plan without replay
+
+A rejected live invocation returns exit 2. It now emits a fixed diagnostic
+code and typed diagnostic state: phase, authorization, ledger, credentials,
+availability, reserved physical POST count if verified, and HTTP status if
+unambiguous. Omnitest supporting V2 includes these fields in error reports;
+V1 collectors retain the code only. Unknown evidence is not zero. Neither
+protocol publishes paths, key values, raw logs or exception messages.
+
+For an existing run, use `omnitest config nimagent` to locate the exact
+prepared plan's private `output` directory. From a reviewed checkout containing
+this diagnostic (not by editing the frozen test checkout), run:
+
+```bash
+python3 scripts/qa/catalogue_status.py --output "$OUT"
+```
+
+This checks the frozen plan, authorization, stage statuses, saved availability
+metadata and existing ledger identity in read-only mode; the number of
+reserved physical POSTs is reported only if the ledger is verified.
+Missing evidence is not reported as zero. It refuses to attach to an active
+campaign and never loads credentials, compiles, creates a ledger or contacts
+Ollama. Add `--check-key-file /absolute/private/project-key-file` for an
+explicit local validation of that file under the **current** reader grammar
+and OS read access, without using environment aliases or making network requests.
+A successful present-day check is not proof of what credentials existed at
+the time of an earlier run.
+
+The recipe permits exact NimAgent sections in the documented Omnitest Markdown
+key syntax, e.g. `## NimAgentLibrary :` with `ollama_key ...`, in addition to
+`[nimagent]` and `OLLAMA_API_KEY=...`. Other project headers, including
+`OtherProject=`, end the scope. Cross-project fallback, alias duplicates,
+symlinks and non-regular files remain refused. A readable regular key file,
+including a mode-0644 or group-readable file, is accepted without UID/mode
+restrictions. The administrator owns that policy; neither runner modifies the
+source file. Configure its path with `omnitest config nimagent key_file PATH`,
+not its contents. Private campaign-owned evidence remains protected.
+
+Preserve original receipts and any accounting reservations. An already
+submitted blocked plan must not be deleted or silently recreated to evade its
+budget. If the verified ledger has zero reservations, fix the configuration
+and deliberately review a new numbered plan on the corrected source revision.
+If prior reservations exist or the evidence is missing, reconcile the original
+accounting before authorizing any additional budget. A new source revision
+cannot resume an old frozen plan.

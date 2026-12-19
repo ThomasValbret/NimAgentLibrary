@@ -74,6 +74,32 @@ class ProjectCredentialContract(unittest.TestCase):
                 with self.assertRaises(credentials.CredentialError):
                     self.load(env={"OPENAI_API_KEY": "global-environment"})
 
+    def test_omnitest_explicit_markdown_layout(self):
+        for heading in ("## NimAgentLibrary :", "nimagent :", "NimAgentLibrary=", "[NimAgent]"):
+            with self.subTest(heading=heading):
+                self.write("## unrelated :\nollama_key wrong-before\n"
+                           f"{heading}\n"
+                           "ollama_key project-ollama\nopenai_api_key: project-openai\n"
+                           "OtherProject=\nOLLAMA_API_KEY=wrong-after\n")
+                self.assertEqual(dict(self.load(("OPENAI_API_KEY", "OLLAMA_API_KEY"))),
+                                 {"OPENAI_API_KEY": "project-openai",
+                                  "OLLAMA_API_KEY": "project-ollama"})
+
+    def test_empty_unknown_assignment_is_a_scope_boundary(self):
+        for boundary in ("OtherProject=", "OTHER_VAR =", "## OtherProject :", "# Some other project"):
+            self.write("nimagent\nOPENAI_API_KEY=project-openai\n" + boundary +
+                       "\nollama_key foreign-key\n")
+            with self.assertRaises(credentials.CredentialError) as failure:
+                self.load(("OLLAMA_API_KEY",))
+            self.assertNotIn("foreign-key", str(failure.exception))
+
+    def test_alias_duplicates_and_empty_values_never_fall_back(self):
+        for value in ("ollama_key project-one\nOLLAMA_API_KEY=project-two",
+                      "ollama_key: ", "OLLAMA_API_KEY="):
+            self.write("## nimagent :\n" + value + "\nOtherProject=\nOLLAMA_API_KEY=foreign")
+            with self.assertRaises(credentials.CredentialError):
+                self.load(("OLLAMA_API_KEY",), {"OLLAMA_API_KEY": "unscoped"})
+
     def test_generic_environment_cannot_override_project_file(self):
         self.write("nimagent\nOPENAI_API_KEY=project\n")
         loaded = self.load(env={"OPENAI_API_KEY": "foreign-budget",
@@ -184,13 +210,27 @@ class ProjectCredentialContract(unittest.TestCase):
             self.load()
         self.assertNotIn("PRIVATE", str(failure.exception))
 
-    @unittest.skipUnless(os.name == "posix", "POSIX private-file contract")
-    def test_public_file_symlink_directory_and_fifo_are_rejected(self):
+    @unittest.skipUnless(os.name == "posix", "POSIX read-access contract")
+    def test_readable_file_mode_and_owner_are_operator_policy(self):
         self.write("nimagent\nOPENAI_API_KEY=fake\n")
-        self.key_file.chmod(0o644)
-        with self.assertRaises(credentials.CredentialError):
-            self.load()
-        self.key_file.chmod(0o600)
+        if os.geteuid() == 0:
+            os.chown(self.key_file, 65534, 65534)
+        for mode in (0o400, 0o600, 0o640, 0o644, 0o664):
+            with self.subTest(mode=mode):
+                self.key_file.chmod(mode)
+                before = self.key_file.stat()
+                for shared in (False, True):
+                    loaded = credentials.load_credentials(("OPENAI_API_KEY",), environ={},
+                        key_file=self.key_file, allow_shared_file=shared)
+                    self.assertEqual(loaded["OPENAI_API_KEY"], "fake")
+                after = self.key_file.stat()
+                self.assertEqual((before.st_uid, before.st_gid, before.st_mode),
+                                 (after.st_uid, after.st_gid, after.st_mode))
+        self.assertEqual(self.key_file.read_text(), "nimagent\nOPENAI_API_KEY=fake\n")
+
+    @unittest.skipUnless(os.name == "posix", "POSIX read-safety contract")
+    def test_symlink_directory_and_fifo_are_rejected(self):
+        self.write("nimagent\nOPENAI_API_KEY=fake\n")
         link = self.root / "link"
         link.symlink_to(self.key_file)
         for path in (link, self.root):
@@ -231,3 +271,4 @@ class ProjectCredentialContract(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

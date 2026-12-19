@@ -207,8 +207,9 @@ receive `blocked/operator_closed` and attempts lacking an outcome remain
 indeterminate. A corrected campaign can then continue this completed ledger.
 Closing does not convert an execution failure into a successful benchmark.
 
-`--allow-shared-key-file` honors the requested shared `.yek` layout without
-changing permissions. Only owner/mode checks are waived. Exact project selection,
+Readable shared `.yek` files are accepted without changing permissions or
+ownership. The historical `--allow-shared-key-file` option remains compatible
+but is no longer required. Exact project selection,
 blank lines, literal parsing, ordinary OS readability and regular-file/no-symlink
 checks remain. No key is printed, copied to Git or sent to the worker.
 

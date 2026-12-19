@@ -333,21 +333,23 @@ class FinancialContinuation(unittest.TestCase):
 
 
 class SharedKeyFile(unittest.TestCase):
-    def test_explicit_permission_override_keeps_project_selection_and_file_unchanged(self):
+    def test_readable_shared_key_keeps_project_selection_and_file_unchanged(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "keys"
             path.write_text("Other\nOPENAI_API_KEY=foreign\n\nnimagent\nOPENAI_API_KEY=selected\n\nOLLAMA_API_KEY=second\n")
             path.chmod(0o644)
             before = path.read_bytes(), path.stat().st_mode
-            with self.assertRaises(CredentialError):
-                load_credentials(["OPENAI_API_KEY"], environ={}, key_file=path)
-            selected = load_credentials(["OPENAI_API_KEY"], environ={}, key_file=path, allow_shared_file=True)
-            self.assertEqual(selected["OPENAI_API_KEY"], "selected")
+            for legacy_flag in (False, True):
+                selected = load_credentials(["OPENAI_API_KEY"], environ={}, key_file=path,
+                                            allow_shared_file=legacy_flag)
+                self.assertEqual(dict(selected), {"OPENAI_API_KEY": "selected"})
             self.assertEqual((path.read_bytes(), path.stat().st_mode), before)
             link = path.with_name("link")
             link.symlink_to(path)
-            with self.assertRaises(CredentialError):
-                load_credentials(["OPENAI_API_KEY"], environ={}, key_file=link, allow_shared_file=True)
+            for legacy_flag in (False, True):
+                with self.assertRaises(CredentialError):
+                    load_credentials(["OPENAI_API_KEY"], environ={}, key_file=link,
+                                     allow_shared_file=legacy_flag)
 
 
 if __name__ == "__main__":

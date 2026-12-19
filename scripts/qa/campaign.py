@@ -444,7 +444,7 @@ def main(argv=None):
     parser.add_argument("--providers", nargs="+", choices=("openai", "ollama"))
     parser.add_argument("--key-file", type=Path, default=Path("/home/work/.sec/.yek"))
     parser.add_argument("--allow-shared-key-file", action="store_true",
-                        help="Read the exact project section despite owner/mode bits; do not change the file")
+                        help="Compatibility option; readable key files are accepted without changing their metadata")
     parser.add_argument("--live", action="store_true", help="Prepare and run the frozen real-provider comparison")
     parser.add_argument("--prepare", action="store_true", help="Prepare all live prerequisites with zero model calls")
     parser.add_argument("--publish-only", action="store_true", help="Retry a prepared sanitized publication with zero model calls")
@@ -538,3 +538,4 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         print("Campaign interrupted; retained evidence will be inspected on resume", file=sys.stderr)
         sys.exit(130)
+

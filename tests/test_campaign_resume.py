@@ -237,9 +237,10 @@ class QualifiedResume(unittest.TestCase):
             os.chown(self.key_file, 65534, 65534)
         before = self.key_file.stat()
         content = self.key_file.read_bytes()
-        with self.assertRaisesRegex(resume.ResumeError, "owner-only"):
-            self.prepare()
-        invocation = self.prepare(allow_shared=True)
+        invocation = self.prepare()
+        compatible = self.prepare(allow_shared=True)
+        self.assertEqual(invocation.environment, compatible.environment)
+        self.assertEqual(invocation.argv, compatible.argv)
         after = self.key_file.stat()
         self.assertEqual((before.st_uid, before.st_gid, before.st_mode), (after.st_uid, after.st_gid, after.st_mode))
         self.assertEqual(self.key_file.read_bytes(), content)

@@ -46,8 +46,9 @@ checkout. Preflight checks availability without paid inference; actual credentia
 rejection halts the affected provider explicitly. Only the host gateway holds
 required real keys; SDK workers receive a synthetic loopback token. Offline and
 Git processes receive no model credentials.
-`--allow-shared-key-file` explicitly waives owner/mode checks without chmod or
-copying; regular-file selection, OS readability and exact project scoping remain.
+The OS decides key-file access; no UID/mode gate, chmod or copying is imposed.
+The legacy `--allow-shared-key-file` option is accepted without changing policy;
+regular-file selection, OS readability and exact project scoping remain.
 
 Ollama Cloud availability uses an exact, unique name match in its direct API
 catalogue. Preserve the reported 12-hex catalogue identifier as a short marker,
