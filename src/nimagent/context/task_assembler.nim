@@ -58,6 +58,7 @@ type
     sourceUri*: string
     pin*: PinnedFragmentRequest
     rank*: int  ## One-based ordinal returned by an explicit search.
+    forecasted*: bool ## Host marked a bounded advisory reorder before admission.
 
   FragmentContribution* = object
     catalogue*: bool ## Host-declared optional navigation report, one exact current whole-source pin.
@@ -76,6 +77,12 @@ type
 
   RoleInstructions* = object
     id*, revision*, fixed*, preference*: string
+
+  ReferenceForecastHint* = object
+    ## Trusted host advisory signal, possibly prepared during the preceding cycle.
+    ## Exact fragment revision only; never a request to read or pin new content.
+    fragmentId*, revision*: string
+    probabilityBp*, observations*: int
 
   DecisionContextRequest* = object
     contributions*: seq[tuple[id: string, fragments: FragmentContribution]]
@@ -100,6 +107,7 @@ type
     relevantToolNames*: seq[string]
     pinnedFragments*: seq[PinnedFragmentRequest]
     searchQuery*: ContextSearchQuery
+    referenceForecast*: seq[ReferenceForecastHint] ## Optional bounded rerank of ordinary primary search hits.
     queryFacets*: seq[string] ## Optional bounded independent lexical recall axes; never instructions.
     maxContextTokens*: int
     reservedOutputTokens*: int
@@ -124,6 +132,7 @@ type
     priorityTier: int
     rank: int
     facetIndex: int ## One-based recall axis, zero for legacy search and links.
+    forecastBp: int ## Nonzero only for eligible ordinary exact revision hits.
     searchOrdinal: int ## Round-robin order, independent of ranked external authority.
     sourceUri: string
     score: float
@@ -144,6 +153,37 @@ const
   MaxContextFacetBytes* = 2048
   MaxContextFacetHits = 8
   MaxContextFacetCandidates = 32
+
+proc forecastProbability*(hints: openArray[ReferenceForecastHint],
+    fragmentId, revision: string): int =
+  ## Exact edition matching, bounded support and no cross-source expansion.
+  if hints.len notin 1..64 or fragmentId.len notin 1..512 or revision.len notin 1..512:
+    return 0
+  for hint in hints:
+    if hint.fragmentId == fragmentId and hint.revision == revision and
+        hint.probabilityBp in 5001..10000 and hint.observations >= 5:
+      result = max(result, hint.probabilityBp)
+
+proc applyReferenceForecast*(candidates: var seq[RankedFragmentCandidate],
+    hints: openArray[ReferenceForecastHint]) =
+  ## One trusted contributor's existing candidate list only. Preserve the
+  ## baseline order when there is no supported signal, and renumber ranks.
+  if hints.len notin 1..64: return
+  var ranked: seq[tuple[candidate:RankedFragmentCandidate, bp, original:int]]
+  var anyHint = false
+  for i, candidate in candidates:
+    let pin = candidate.pin
+    let bp = if pin.allowHistorical: 0 else: forecastProbability(hints,pin.fragmentId,pin.revision)
+    anyHint = anyHint or bp > 0
+    ranked.add((candidate,bp,i))
+  if not anyHint: return
+  ranked.sort(proc(a,b:tuple[candidate:RankedFragmentCandidate,bp,original:int]):int =
+    let score = cmp(b.bp,a.bp)
+    if score != 0: score else: cmp(a.original,b.original))
+  for i, item in ranked:
+    candidates[i] = item.candidate
+    candidates[i].rank = i + 1
+    candidates[i].forecasted = item.bp > 0
 
 proc validateQueryFacets*(facets: openArray[string]): seq[string] =
   if facets.len > MaxContextQueryFacets:

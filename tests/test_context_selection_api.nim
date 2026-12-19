@@ -54,6 +54,41 @@ proc document(value: string): string =
 proc prompt(outcome: DecisionContextOutcome): string =
   for message in outcome.messages: result.add(message.content & "\n")
 
+suite "Advisory context reference forecast":
+  test "contributor reorder preserves only the existing current ranks":
+    var candidates = @[RankedFragmentCandidate(rank:1,pin:PinnedFragmentRequest(fragmentId:"a",revision:"r1")),
+      RankedFragmentCandidate(rank:2,pin:PinnedFragmentRequest(fragmentId:"b",revision:"r2"))]
+    candidates.applyReferenceForecast(@[ReferenceForecastHint(fragmentId:"b",revision:"r2",probabilityBp:8000,observations:8),
+      ReferenceForecastHint(fragmentId:"unknown",revision:"r3",probabilityBp:10000,observations:20)])
+    check candidates.len == 2 and candidates[0].pin.fragmentId == "b"
+    check candidates[0].rank == 1 and candidates[0].forecasted
+    check candidates[1].rank == 2 and not candidates[1].forecasted
+
+  test "exact revision hint reorders ordinary hits but cannot introduce content":
+    let store = newAutonomousContextStore()
+    let a = store.putContextSource("archive-a", "orbit shared evidence", fragmentId="a")
+    let b = store.putContextSource("archive-b", "orbit shared evidence", fragmentId="b")
+    discard store.putContextSource("archive-private", "orbit shared secret", scope="private", fragmentId="private")
+    var req = contextRequest(store, "orbit", 8192, 256)
+    let baseline = prepareContext(req)
+    require baseline.ok and baseline.manifest.includedFragments.len == 2
+    let first = baseline.manifest.includedFragments[0].fragmentId
+    let desired = if first == a.fragmentId: b else: a
+    req.referenceForecast = @[ReferenceForecastHint(fragmentId:desired.fragmentId,
+      revision:desired.revision, probabilityBp:9000, observations:5),
+      ReferenceForecastHint(fragmentId:"private",revision:desired.revision,probabilityBp:10000,observations:10)]
+    let ranked = prepareContext(req)
+    require ranked.ok and ranked.manifest.includedFragments.len == 2
+    check ranked.manifest.includedFragments[0].fragmentId == desired.fragmentId
+    check "reference_forecast" in ranked.manifest.includedFragments[0].selectionReason
+    check "secret" notin prompt(ranked)
+    req.referenceForecast[0].revision = "old"
+    let stale = prepareContext(req)
+    check stale.manifest.includedFragments[0].fragmentId == first
+    req.referenceForecast[0].revision = desired.revision
+    req.referenceForecast[0].observations = 4
+    check prepareContext(req).manifest.includedFragments[0].fragmentId == first
+
 suite "Documentary observation feedback (C03)":
   test "actual tool read becomes a current range and a reference expansion anchor":
     let store = newAutonomousContextStore()

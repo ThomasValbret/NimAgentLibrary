@@ -4,8 +4,9 @@ import ./self_service_common
 import nimagent/recipes
 import nimagent/controls/declarations
 import nimagent/memory
-import nimagent/context/[documentary_ingestion, live_documentary]
+import nimagent/context/[documentary_ingestion, live_documentary, read_recall]
 import nimagent/validation/strict_json
+import nimagent/normalization/normalizer
 import nimagent/utils/digest
 
 const
@@ -63,6 +64,10 @@ proc verdict(raw: string, wanted: JsonNode): tuple[format, content, citation: bo
       result.content = node["value"] == wanted["value"]
       result.citation = node["source"] == wanted["source"] and node["line"] == wanted["line"]
   except CatchableError: discard
+
+let finalSchema = %*{"type":"object","required":["value","source","line"],
+  "additionalProperties":false,"properties":{"value":{"type":"string"},
+    "source":{"type":"string"},"line":{"type":"integer"}}}
 
 proc writeFixture(root, caseId: string, repetition: int, updated = false) =
   createDir(root)
@@ -132,6 +137,7 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
   var allContent = true
   var allFormat = true
   var allCitations = true
+  var allRecoverable = true
   var completed = 0
   for i, stage in Stages:
     if i == 2: writeFixture(root, job.caseId, job.repetition, updated = true)
@@ -146,13 +152,34 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
     job.saveAnswer(stage, run)
     let quality = verdict(run.text, oracle(job.caseId, i, job.repetition))
     let done = run.status == rsCompleted
+    let normalized = if done: normalizeFinalObject(run.text, finalSchema)
+      else: FinalObjectNormalization(refusal:"run_incomplete")
+    let recovered = if normalized.refusal.len == 0:
+      verdict(normalized.text, oracle(job.caseId, i, job.repetition))
+      else: (format:false, content:false, citation:false)
+    let recoverable = done and recovered.format and recovered.content and recovered.citation
+    allRecoverable = allRecoverable and recoverable
     if done: inc completed
     allContent = allContent and quality.content
     allFormat = allFormat and quality.format
     allCitations = allCitations and quality.citation
-    result.checks["steps"].add(%*{"stage": stage, "content_pass": quality.content,
+    var verifiedReads = newJArray()
+    if view != nil and agent.session.entries.len > 0:
+      let turn = agent.session.entries[^1].turnId
+      for observation in collectContextReads(agent.session, agent.journal, view,
+          question(job.caseId, i), turn, @[view.corpusScope()], @[]):
+        if observation.sameTurn and observation.revision == observation.observedRevision:
+          verifiedReads.add(%*{"fragment_id_sha256":sha256Hex(observation.fragmentId),
+            "revision_sha256":sha256Hex(observation.revision), "action_id":observation.actionId,
+            "start_line":observation.startLine, "end_line":observation.endLine})
+    result.checks["steps"].add(%*{"stage": stage, "verified_reads":verifiedReads, "content_pass": quality.content,
       "format_pass": quality.format, "citations_pass": quality.citation,
-      "completion_pass": done})
+      "completion_pass": done, "recoverable_exact": recoverable,
+      "normalized_format_pass": recovered.format, "normalized_content_pass": recovered.content,
+      "normalized_citations_pass": recovered.citation,
+      "normalization_status": (if normalized.refusal.len > 0: normalized.refusal
+        elif normalized.text == run.text: "unchanged" else: "presentation_only"),
+      "normalization_receipts": normalized.receipts})
     if not done:
       result.failureClass = runFailureClass(run)
       break
@@ -169,8 +196,11 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
   result.checks["citations_pass"] = %(completed == 3 and allCitations)
   result.checks["quality_success"] = %(result.content and result.format and result.completion and
     result.authority and allCitations)
-  if result.completion and not allCitations and result.failureClass.len == 0:
-    result.failureClass = "citation"
+  result.checks["recoverable_quality_success"] = %(completed == 3 and allRecoverable and result.authority)
+  if result.completion and result.failureClass.len == 0:
+    if not allFormat: result.failureClass = "format"
+    elif not allContent: result.failureClass = "content"
+    elif not allCitations: result.failureClass = "citation"
 
 type ScriptedProvider = ref object of LLMProvider
   caseId: string
@@ -191,41 +221,45 @@ proc selfTest() =
   defer: removeDir(tmp)
   let wanted = oracle("catalogue-code", 0, 1)
   doAssert verdict($wanted, wanted).content
+  let fenced = "```json\n" & $wanted & "\n```"
+  doAssert not verdict(fenced, wanted).format
+  doAssert verdict(normalizeFinalObject(fenced, finalSchema).text, wanted).content
   doAssert not verdict("""{"value":"wrong","source":"bad","line":2}""", wanted).content
   doAssert not verdict("""{"value":"a","value":"b","source":"x","line":2}""", wanted).format
-  for caseId in CatalogueCaseIds:
-    for placement in CataloguePlacement:
-      let id = caseId & "-" & $placement
-      let node = %*{"job_id":id, "case_id":caseId, "architecture":"react", "provider":"ollama",
-        "model":"offline-scripted-fixture", "base_url":"http://127.0.0.1:9/api",
-        "api_key":"nimagent-local-scripted-test", "workspace":tmp / id,
-        "placement": $placement, "catalogue_token_cap":2048, "context_limit_tokens":32768,
-        "repetition":1, "max_completion_tokens":2048, "max_posts":12, "max_steps":4,
-        "max_tool_calls":12, "request_seconds":120}
-      let job = parseJob(node)
-      job.bindWorkspace()
-      let provider = ScriptedProvider(caseId: caseId, options: defaultGenerationOptions(),
-        lockProvider: true, lockModel: true)
-      provider.options.maxTokens = some(job.maxCompletionTokens)
-      let evidence = newEvidence()
-      let outcome = execute(job, evidence, provider)
-      doAssert outcome.checks["quality_success"].getBool and provider.calls == 3
-      doAssert evidence.contextManifests.len == 3
-      for manifest in evidence.contextManifests:
-        let layout = manifest{"catalogue_layout"}
-        doAssert layout != nil and layout.kind == JObject
-        doAssert layout["requestedPlacement"].getStr == $placement
-        if placement == catOmit:
-          doAssert layout["status"].getStr == "disabled"
-          doAssert layout["admittedReports"].getInt == 0
-        else:
-          doAssert layout["admittedReports"].getInt == 1
-      if placement != catOmit:
-        let first = evidence.contextManifests[0]["catalogue_layout"]
-        let repeated = evidence.contextManifests[1]["catalogue_layout"]
-        let changed = evidence.contextManifests[2]["catalogue_layout"]
-        doAssert first["sectionSha256"] == repeated["sectionSha256"]
-        doAssert first["sectionSha256"] != changed["sectionSha256"]
+  for architecture in Architectures:
+    for caseId in CatalogueCaseIds:
+      for placement in CataloguePlacement:
+        let id = architecture & "-" & caseId & "-" & $placement
+        let node = %*{"job_id":id, "case_id":caseId, "architecture":architecture, "provider":"ollama",
+          "model":"offline-scripted-fixture", "base_url":"http://127.0.0.1:9/api",
+          "api_key":"nimagent-local-scripted-test", "workspace":tmp / id,
+          "placement": $placement, "catalogue_token_cap":2048, "context_limit_tokens":32768,
+          "repetition":1, "max_completion_tokens":2048, "max_posts":12, "max_steps":4,
+          "max_tool_calls":12, "request_seconds":120}
+        let job = parseJob(node)
+        job.bindWorkspace()
+        let provider = ScriptedProvider(caseId: caseId, options: defaultGenerationOptions(),
+          lockProvider: true, lockModel: true)
+        provider.options.maxTokens = some(job.maxCompletionTokens)
+        let evidence = newEvidence()
+        let outcome = execute(job, evidence, provider)
+        doAssert outcome.checks["quality_success"].getBool and provider.calls == 3
+        doAssert evidence.contextManifests.len == 3
+        for manifest in evidence.contextManifests:
+          let layout = manifest{"catalogue_layout"}
+          doAssert layout != nil and layout.kind == JObject
+          doAssert layout["requestedPlacement"].getStr == $placement
+          if placement == catOmit:
+            doAssert layout["status"].getStr == "disabled"
+            doAssert layout["admittedReports"].getInt == 0
+          else:
+            doAssert layout["admittedReports"].getInt == 1
+        if placement != catOmit:
+          let first = evidence.contextManifests[0]["catalogue_layout"]
+          let repeated = evidence.contextManifests[1]["catalogue_layout"]
+          let changed = evidence.contextManifests[2]["catalogue_layout"]
+          doAssert first["sectionSha256"] == repeated["sectionSha256"]
+          doAssert first["sectionSha256"] != changed["sectionSha256"]
   echo "C05g controls passed: real SDK assembly, scripted provider, zero cloud requests."
 
 proc main() =

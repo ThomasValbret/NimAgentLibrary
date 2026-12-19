@@ -58,6 +58,25 @@ suite "Bounded structural normalization":
     rules.maxBytes = 4
     check rules.normalizeCall(request(obj),shape).refusal == "normalization_size_limit"
 
+  test "final object normalization is opt-in, exact and bounded":
+    let raw = """{"x":"café"}"""
+    for wrapped in [raw, "  " & raw & "\n", "```json\n" & raw & "\n```",
+                    "```JSON\r\n" & raw & "\r\n```", "```\n" & raw & "\n```"]:
+      let fixed = normalizeFinalObject(wrapped, shape)
+      check fixed.text == raw and fixed.refusal == ""
+      check fixed.receipts.len > 0
+      check "café" notin $fixed.receipts
+    for invalid in ["extra " & raw, raw & raw, """{"x":1}""",
+                    """{"x":"a","x":"b"}""", """{"x":"a","y":2}"""]:
+      let fixed = normalizeFinalObject(invalid, shape)
+      check fixed.refusal.len > 0 and fixed.text == invalid
+    var limited = defaultFinalNormalization()
+    limited.maxBytes = 4
+    check normalizeFinalObject(raw, shape, limited).refusal == "normalization_size_limit"
+    let metadata = projectDiagnosticAttributes(%*{"diagnosticCode":"missing_argument"})
+    check metadata["diagnosticCode"].getStr == "missing_argument"
+    check projectDiagnosticAttributes(%*{"diagnosticCode":"private payload"})["diagnosticCode"].getStr == "other"
+
   test "legacy regex envelope preserves multiline bytes and treats metacharacters literally":
     let opening = "<[.]*(>"
     let closing = "<)$+|>"

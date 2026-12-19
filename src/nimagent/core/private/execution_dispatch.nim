@@ -63,6 +63,8 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
 
     var denyAttrs = reqAttrs.copy()
     denyAttrs["errorKind"] = %($kind)
+    let denialCode = if diagnosticCode.len > 0: diagnosticCode elif denial.denied: "mandate_denied" else: "permission_denied"
+    denyAttrs["diagnosticCode"] = %denialCode
     if effDenial.denied:
       denyAttrs["denial"] = denialInfoToJson(effDenial)
 
@@ -83,7 +85,7 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
       state: asDenied,
       errorKind: kind,
       denial: effDenial,
-      diagnosticCode: (if diagnosticCode.len > 0: diagnosticCode elif denial.denied: "mandate_denied" else: "permission_denied"),
+      diagnosticCode: denialCode,
       rawOutput: errMsg,
       projectedOutput: "",
       artifactId: "",

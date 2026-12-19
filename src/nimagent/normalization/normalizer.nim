@@ -1,4 +1,4 @@
-## Optional normalization for decoded structured tool calls. No workspace or provider dependency.
+## Optional normalization for decoded tool calls and explicitly requested final JSON objects.
 import std/[json, strutils]
 import ../validation/strict_json
 import ../messages
@@ -17,6 +17,9 @@ type
   NormalizationRules* = object
     ordered: seq[NormalizationRule]
     maxBytes*: int = 64 * 1024
+  FinalObjectNormalization* = object
+    text*, refusal*: string
+    receipts*: seq[JsonNode]
 
 proc envelopeRule*(id, version, opening, closing: string, tool = "",
                    capture: EnvelopeCapture = nil): NormalizationRule =
@@ -32,6 +35,15 @@ proc defaultNormalization*(): NormalizationRules =
   result = NormalizationRules()
   result.ordered = @[envelopeRule("json.fence","1","```json\n","\n```"),
     NormalizationRule(id:"git.terminal-lf",version:"1",tool:"workEdit",kind:patchTerminator)]
+
+proc defaultFinalNormalization*(): NormalizationRules =
+  ## Exact presentation envelopes only; no tool-specific patch rules.
+  result = NormalizationRules()
+  for tag in ["json", "JSON", ""]:
+    for eol in ["\n", "\r\n"]:
+      let id = "final.fence." & (if tag.len == 0: "plain" else: tag) &
+        (if eol == "\n": ".lf" else: ".crlf")
+      result.ordered.add(envelopeRule(id, "1", "```" & tag & eol, eol & "```"))
 
 proc removeRule*(rules: var NormalizationRules, id: string) =
   for i, rule in rules.ordered:
@@ -54,25 +66,33 @@ proc putRule*(rules: var NormalizationRules, rule: NormalizationRule, position =
   updated.insert(rule,index)
   rules.ordered = updated
 
-proc normalizeCall*(rules: NormalizationRules, call: ToolCall, schema: JsonNode,
-                    supportsGuardedPatch = false): CallAdjustment =
+proc normalizeRepresentation(rules: NormalizationRules, call: ToolCall, schema: JsonNode,
+                    supportsGuardedPatch, finalObject: bool): CallAdjustment =
   result.arguments = call.arguments
   let limit = rules.maxBytes
   if limit notin 1..1048576: raise newException(ValueError,"Invalid normalization byte limit")
   proc receipt(id, version, format, before, after, status, validator: string): JsonNode =
     %*{"stage":"normalization","rule":id,"version":version,"sourceFormat":format,
-       "targetFormat":"structured_arguments","callId":call.id,"tool":call.name,
+       "targetFormat":(if finalObject: "structured_final_object" else: "structured_arguments"),
+       "callId":call.id,"tool":call.name,
        "inputSha256":(if before.len > limit: newJNull() else: %sha256Hex(before)),
        "outputSha256":(if after.len > limit: newJNull() else: %sha256Hex(after)),
        "inputBytes":before.len,"outputBytes":after.len,"status":status,"validator":validator}
   if call.arguments.len > limit:
     result.refusal = "normalization_size_limit"
   else:
+    if finalObject:
+      let trimmed = result.arguments.strip(chars = {' ', '\t', '\r', '\n'})
+      if trimmed != result.arguments:
+        result.receipts.add(receipt("final.outer_whitespace","1","whitespace",result.arguments,
+          trimmed,"presentation_only","outer_whitespace"))
+        result.arguments = trimmed
     # Representation layers have a fixed order. Host ordering applies within a layer.
     for layer in [envelope, patchTerminator]:
       if result.refusal.len > 0: break
       for rule in rules.ordered:
         if rule.kind != layer: continue
+        if finalObject and (rule.kind != envelope or rule.tool.len != 0): continue
         if rule.tool.len > 0 and rule.tool != call.name: continue
         let before = result.arguments
         var next = before
@@ -119,6 +139,18 @@ proc normalizeCall*(rules: NormalizationRules, call: ToolCall, schema: JsonNode,
     result.arguments = call.arguments
     result.guardedPatch = false
     result.receipts.add(receipt("json.validate","1","json",call.arguments,call.arguments,"refused","json_schema"))
+
+proc normalizeCall*(rules: NormalizationRules, call: ToolCall, schema: JsonNode,
+                    supportsGuardedPatch = false): CallAdjustment =
+  normalizeRepresentation(rules,call,schema,supportsGuardedPatch,false)
+
+proc normalizeFinalObject*(raw: string, schema: JsonNode,
+                           rules = defaultFinalNormalization()): FinalObjectNormalization =
+  ## Host opt-in boundary after a completed run. Pure: never dispatches, mutates
+  ## run.text, executes tools, or manufactures missing/incorrect values.
+  let adjusted = normalizeRepresentation(rules,ToolCall(arguments:raw),schema,false,true)
+  FinalObjectNormalization(text:adjusted.arguments,refusal:adjusted.refusal,
+    receipts:adjusted.receipts)
 
 proc enableNormalization*(agent: Agent, rules = defaultNormalization()) =
   agent.requireModuleIdle()
