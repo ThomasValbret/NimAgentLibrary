@@ -101,7 +101,7 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
   if adjustment.refusal == "tool_not_presented":
     return denyTool("Tool absent from the current schema", ekSecurity, diagnosticCode="tool_forbidden")
   if adjustment.refusal.len > 0 and adjustment.refusal != "cognitive_not_admitted":
-    return denyTool("Invalid structured arguments: " & adjustment.refusal, ekValidation, diagnosticCode=adjustment.refusal)
+    return denyTool("Error: Invalid structured arguments: " & adjustment.refusal, ekValidation, diagnosticCode=adjustment.refusal)
 
   if agent.behavior != nil and path.fromModel and
       tc.name notin agent.behavior.presentedTools:
