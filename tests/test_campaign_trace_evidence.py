@@ -253,22 +253,18 @@ class ProofTests(unittest.TestCase):
         r["transitions"][1]["transition"]="PRIVATE_PAYLOAD"
         self.assertIsNone(proof.machine_projection(r,events))
 
-    def test_learning_never_crosses_architecture(self):
-        rows=[]
-        for repetition in range(1,11):
-            for arch in ("react","review"):
-                for arm in learn.ARMS:
-                    rows.append(dict(provider="ollama",model="model",case="code",architecture=arch,
-                        harness_sha="a"*40,harness_fingerprint="fixture",placement=arm,
-                        repetition=repetition,repetition_fold=(repetition-1)%5,plan_sha256="plan",
-                        labels=dict(strict_exact=arm==("omit" if arch=="react" else "decision_tail"),
-                                    recoverable_exact=arm==("omit" if arch=="react" else "decision_tail")),
-                        stages=[{"attempted":True}],context_manifests=[]))
-        result=learn.train(rows)
-        self.assertEqual(result["evaluation"]["strict_exact"]["ranked_successes"],20)
-        self.assertEqual(result["reference_training"],"not_identifiable")
-        self.assertEqual({x["profile"][3]:x["recommendations"][0]["placement"] for x in result["policy"]},
-                         {"react":"omit","review":"decision_tail"})
+    def test_learning_without_comparison_abstains_from_placement(self):
+        rows = [dict(provider="ollama", model="model", case="code",
+            architecture="react", harness_sha="a"*40, harness_fingerprint="fixture",
+            placement=arm, repetition=rep, repetition_fold=(rep-1)%5,
+            plan_sha256="plan", labels=dict(strict_exact=True,recoverable_exact=True),
+            stages=[{"attempted":True}], context_manifests=[])
+            for rep in range(1,11) for arm in learn.ARMS]
+        result = learn.train(rows)
+        self.assertEqual(result["placement_training"], "comparison_required")
+        self.assertEqual(result["policy"], [])
+        self.assertEqual(result["reference_training"], "not_identifiable")
+        self.assertNotIn("paired_blocks", result["evaluation"]["strict_exact"])
 
 if __name__=="__main__":
     unittest.main()

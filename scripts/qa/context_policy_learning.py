@@ -11,8 +11,7 @@ import json
 import re
 from pathlib import Path
 from catalogue_fixtures import repetition_family, VARIED_CASES
-
-ARMS = ("omit", "before_history", "before_latest_user", "before_decision", "decision_tail")
+from context_policy_placement import ARMS, planned_blocks, evaluate_placement
 READ = {"scopeReadFile", "read_context_fragment"}
 SEARCH = {"scopeDiscover", "searchDiscovery", "searchRelevantPassages"}
 
@@ -46,29 +45,6 @@ def profile(row):
     return (*tuple(row.get(k) for k in ("provider","model","case","architecture",
                                      "harness_sha","harness_fingerprint")),
             row.get("model_digest") or row.get("plan_sha256"))
-
-def fit(rows, label):
-    counts = defaultdict(Counter)
-    for row in rows:
-        if row.get("harness_fingerprint") is None or type(row["labels"].get(label)) is not bool:
-            continue
-        if not any(s.get("attempted") for s in row["stages"]):
-            continue
-        counts[profile(row)][row["placement"], bool(row["labels"][label])] += 1
-    return counts
-
-def recommend(counts, key):
-    observations = counts.get(key, {})
-    # Beta(1,1) smoothing; require 5 actual observations of every competing arm.
-    arms = []
-    for arm in ARMS:
-        successes, failures = observations.get((arm,True),0), observations.get((arm,False),0)
-        n = successes + failures
-        if n >= 5:
-            arms.append((arm,(successes+1)/(n+2),n,successes))
-    if len(arms) != len(ARMS):
-        return []
-    return sorted(arms,key=lambda x:(-x[1], ARMS.index(x[0])))
 
 def transitions(rows):
     for row in rows:
@@ -109,26 +85,11 @@ def fit_transitions(rows):
         counts[key][label] += 1
     return counts
 
-def evaluate(rows,label):
+def evaluate_next_action(rows):
     totals = Counter()
     for fold in sorted({r["repetition_fold"] for r in rows}):
         train = [r for r in rows if r["repetition_fold"] != fold]
         test = [r for r in rows if r["repetition_fold"] == fold]
-        policy = fit(train,label)
-        blocks = defaultdict(dict)
-        for row in test:
-            if (row.get("harness_fingerprint") is not None and type(row["labels"].get(label)) is bool
-                    and any(s.get("attempted") for s in row["stages"])):
-                block = (row["plan_sha256"],profile(row),row["repetition"])
-                blocks[block][row["placement"]] = row
-        for (_,key,_),arms in blocks.items():
-            ranked = recommend(policy,key)
-            if not ranked or any(arm not in arms for arm in ARMS):
-                continue
-            totals["paired_blocks"] += 1
-            totals["ranked_successes"] += arms[ranked[0][0]]["labels"][label] is True
-            totals["omit_successes"] += arms["omit"]["labels"][label] is True
-            totals["all_arm_successes"] += sum(a["labels"][label] is True for a in arms.values())
         transitions_train = fit_transitions(train)
         global_prior = Counter(label for _,label in transitions(train))
         default_action = min(global_prior,key=lambda x:(-global_prior[x],x)) if global_prior else None
@@ -335,20 +296,23 @@ def evaluate_references(rows, choices_fn=reference_choices):
             report["baseline_first_correct"] += choices[0][1]
     return dict(report)
 
-def train(rows):
-    counts = fit(rows,"recoverable_exact")
-    configs = [{"profile":list(key),"recommendations":[
-        {"placement":a,"estimated_success":p,"n":n,"successes":s} for a,p,n,s in recommend(counts,key)]}
-        for key in sorted(counts, key=str)]
+def train(rows, comparison=None):
+    labels = ("strict_exact", "recoverable_exact")
+    blocks = planned_blocks(rows, comparison) if comparison is not None else None
+    placement = {label: evaluate_placement(blocks, label) for label in labels} if blocks is not None else {}
+    configs = placement.get("recoverable_exact", {}).get("profiles", [])
+    next_action = evaluate_next_action(rows)
     refs = sum(len(m.get("references",[])) for row in rows for m in row["context_manifests"])
     reference_counts = fit_references(rows)
     catalogue_counts = fit_references(rows,catalogue_choices)
     catalogue_sources = fit_references(rows,catalogue_source_choices)
     machine_counts = machine_transitions(rows)
     next_counts = fit_transitions(rows)
-    return {"schema":"nimagent.context-shadow-policy/1","trials":len(rows),
+    return {"schema":"nimagent.context-shadow-policy/2","trials":len(rows),
             "architectures":sorted({r["architecture"] for r in rows}),
-            "evaluation":{label:evaluate(rows,label) for label in ("strict_exact","recoverable_exact")},
+            "placement_training":"paired_report" if blocks is not None else "comparison_required",
+            "placement_plan_sha256":comparison["plan_sha256"] if blocks is not None else None,
+            "evaluation":{label:{**next_action, **placement.get(label, {})} for label in labels},
             "reference_observations":refs,
             "reference_training":"trained_shadow" if reference_counts else "not_identifiable",
             "reference_evaluation":evaluate_references(rows),
@@ -375,6 +339,7 @@ def train(rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("observations",type=Path)
+    parser.add_argument("--comparison",type=Path,help="Depth-2 comparison from the same verified evidence manifest; required for paired placement/ranking evaluation")
     parser.add_argument("--legacy-harness-sha")
     parser.add_argument("--legacy-architecture")
     parser.add_argument("--forecast-profile",help="Emit one explicitly selected exact profile, not a deployed policy")
@@ -386,7 +351,11 @@ def main():
             parser.error("Unknown or unqualified exact forecast profile")
         result=matched[0]
     else:
-        result=train(rows)
+        comparison = json.loads(args.comparison.read_text()) if args.comparison else None
+        try:
+            result=train(rows, comparison)
+        except ValueError as exc:
+            parser.error(str(exc))
     print(json.dumps(result,indent=2,sort_keys=True))
 
 if __name__ == "__main__":
