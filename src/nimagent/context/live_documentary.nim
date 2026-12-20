@@ -3,7 +3,7 @@ import ../core/runtime
 import ../messages
 import ../providers/base
 import ./[documentary_ingestion, documentary_catalogue, evidence, store_contract,
-  task_assembler, prepared_sources]
+  task_assembler, prepared_sources, catalogue_forecast_binding, catalogue_forecast]
 
 export documentary_ingestion, documentary_catalogue
 
@@ -11,7 +11,8 @@ proc attachLiveDocumentary*(agent: Agent, view: LiveDocumentaryStore,
     id = "live-documentary", maxCandidates = 8, maxAdmissionTokens = 4096,
     ledger: EvidenceLedger = nil, catalogue = false,
     catalogueOptions = DocumentaryCatalogueOptions(),
-    forecast: proc(active: Agent): seq[ReferenceForecastHint] {.closure.} = nil) =
+    forecast: proc(active: Agent): seq[ReferenceForecastHint] {.closure.} = nil,
+    catalogueRanking = CatalogueRanking()) =
   agent.requireModuleIdle()
   if view == nil or maxCandidates <= 0 or maxAdmissionTokens <= 0:
     raise newException(ValueError, "Live corpus requires positive admission bounds")
@@ -67,7 +68,8 @@ proc attachLiveDocumentary*(agent: Agent, view: LiveDocumentaryStore,
           # before a possible asynchronous compaction. Scope-only ingestion
           # refuses any subject-labelled additions to this aggregate.
           let report = navigation.generateDocumentaryCatalogue(@[view.corpusScope()],
-            @["*"], catalogueOptions)
+            @["*"], catalogueOptions, currentCatalogueQuery(a), catalogueRanking,
+            (if a.provider != nil: a.provider.resolvedModel() else: ""))
           cache.prepareCatalogueSource(view.corpusScope(),
             PreparedSource(uri: "document-catalogue:" & id, text: report.markdown), report.rows))
     ))

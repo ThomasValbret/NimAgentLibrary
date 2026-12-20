@@ -18,7 +18,8 @@ const
   CaseIds* = ["code-routing", "code-intervals", "research-sources",
     "memory-processes", "procedural-reuse", "interrupted-resume"]
   ContextCaseIds* = ["context-documents-16k", "context-documents-64k"]
-  CatalogueCaseIds* = ["catalogue-code", "catalogue-documents"]
+  CatalogueCaseIds* = ["catalogue-code", "catalogue-documents",
+    "catalogue-code-pressure", "catalogue-documents-pressure"]
   SourceRoot* = currentSourcePath().parentDir().parentDir().parentDir()
 
 type
@@ -30,6 +31,7 @@ type
     contextLimitTokens*, corpusTargetTokens*, scenarioSeed*, composerDocumentLimit*: int
     cataloguePlacement*: CataloguePlacement
     catalogueTokenCap*: int
+    catalogueRanking*: string
     repetition*, maxCompletionTokens*, maxPosts*, maxSteps*, maxToolCalls*, requestSeconds*: int
     useMaxCompletionTokens*, standardServiceTier*: bool
   CaseOutcome* = object
@@ -137,6 +139,8 @@ proc parseJob*(node: JsonNode): CampaignJob =
       raise newException(ValueError, "invalid context experiment envelope")
 
   if result.caseId in CatalogueCaseIds:
+    result.catalogueRanking = node{"catalogue_ranking"}.getStr("stable")
+    if result.catalogueRanking notin ["stable","lexical"]: raise newException(ValueError,"invalid catalogue ranking")
     result.cataloguePlacement = parseEnum[CataloguePlacement](node{"placement"}.getStr())
     result.catalogueTokenCap = requireInt(node, "catalogue_token_cap", 512, 4096)
     result.contextLimitTokens = requireInt(node, "context_limit_tokens", 8192, 131072)
@@ -182,6 +186,7 @@ proc bindWorkspace*(job: CampaignJob) =
     expected["composer_document_limit"] = %job.composerDocumentLimit
   if job.caseId in CatalogueCaseIds:
     expected["placement"] = %($job.cataloguePlacement)
+    if job.catalogueRanking != "stable": expected["catalogue_ranking"] = %job.catalogueRanking
     expected["catalogue_token_cap"] = %job.catalogueTokenCap
     expected["context_limit_tokens"] = %job.contextLimitTokens
   if fileExists(marker):

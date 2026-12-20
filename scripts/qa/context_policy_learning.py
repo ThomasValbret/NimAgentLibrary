@@ -6,6 +6,7 @@ Legacy v1 data is accepted only with explicit verified harness identity.
 import argparse
 from collections import Counter, defaultdict
 import gzip
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -163,7 +164,7 @@ def reference_choices(rows):
                 if len(choices)>1:
                     yield choices
 
-def catalogue_choices(rows, source_level=False):
+def catalogue_choices(rows, source_level=False, forecast=False):
     """Single identifiable navigation choice among rows actually shown.
     Multi-symbol reads, stale editions, unlinked actions and unshown handles
     are not single-choice labels. Alternatives are not relevance negatives.
@@ -190,6 +191,7 @@ def catalogue_choices(rows, source_level=False):
                     continue
                 choices = []
                 seen = set()
+                eligible = True
                 for r in candidates:
                     start,end = r.get("start_line"),r.get("end_line")
                     identity = (r.get("ref"),r.get("revision")) if source_level else (r.get("ref"),r.get("revision"),start,end,r.get("kind"))
@@ -206,14 +208,86 @@ def catalogue_choices(rows, source_level=False):
                     key = (*profile(row),"catalogue_source" if source_level else "catalogue_row",row["placement"],stage["stage"],
                            min(manifest.get("step") or 0,3),min(len(choices),12),r.get("kind"),
                            0 if source_level else min(end-start+1,16))
+                    if forecast:
+                        f = r.get("forecast_features")
+                        # Never silently remove an unknown candidate, or use labels
+                        # created after a prior policy changed the displayed order.
+                        if (not isinstance(f,dict) or f.get("mode") != "stable" or
+                                f.get("kind") != r.get("kind") or f.get("kind") not in {"code","document"} or
+                                f.get("phase") not in {"initial","after_search","after_read","after_read_search"} or
+                                type(f.get("overlap")) is not int or not 0<=f["overlap"]<=4 or
+                                type(f.get("baseline_rank")) is not int or not 1<=f["baseline_rank"]<=8192):
+                            eligible = False
+                            break
+                        key = (*profile(row),row["placement"],f["kind"],f["phase"],
+                               f["overlap"],min(12,f["baseline_rank"]-1))
                     choices.append((key,selected))
-                if len(choices)>1 and sum(selected for _,selected in choices)==1:
+                if eligible and len(choices)>1 and sum(selected for _,selected in choices)==1:
                     yield choices
 
 def catalogue_source_choices(rows):
     # A file read can be attributable to a shown file even if it reads outside
     # a displayed declaration range. Never mislabel that as a symbol choice.
     return catalogue_choices(rows,source_level=True)
+
+def forecast_choices(rows):
+    return catalogue_choices(rows,source_level=True,forecast=True)
+
+def forecast_gate(report):
+    n=report.get("predicted_choices",0)
+    return (n>=10 and n*5>=report.get("observed_choices",0)*4 and
+            report.get("folds_with_predictions",0)>=3 and
+            report.get("learned_top1_correct",0)>report.get("lexical_top1_correct",0) and
+            report.get("learned_top1_correct",0)>report.get("stable_top1_correct",0))
+
+def forecast_profiles(rows):
+    """Export exact profile-scoped, bounded source ranking rules (shadow only).
+    Labels describe observed selection among shown candidates, not usefulness.
+    """
+    groups = defaultdict(list)
+    for key,counts in fit_references(rows,forecast_choices).items():
+        if sum(counts.values()) < 5: continue
+        profile_key,kind,phase,overlap,bucket=key[:-4],*key[-4:]
+        groups[profile_key].append({"kind":kind,"phase":phase,"overlap":overlap,
+            "rank_bucket":bucket,"observations":sum(counts.values()),
+            "probability_bp":round(10000*(counts[True]+1)/(sum(counts.values())+2))})
+    qualifications=evaluate_forecast(rows, by_profile=True)
+    rows_out=[]
+    for p,rules in sorted(groups.items(),key=lambda x:str(x[0])):
+        identity=hashlib.sha256(json.dumps(p,separators=(",",":"),ensure_ascii=True).encode()).hexdigest()
+        qualification=qualifications.get(p,{})
+        rows_out.append({"schema":"nimagent.catalogue-forecast/1","profile_id":identity,
+            "qualification":qualification,"eligible_for_review":forecast_gate(qualification),
+            "profile":list(p),"model":p[1],"rules":sorted(rules,key=lambda r:(r["kind"],r["phase"],r["overlap"],r["rank_bucket"]))})
+    return rows_out
+
+def evaluate_forecast(rows, by_profile=False):
+    """Whole-repetition held-out comparisons on identical choice sets.
+    Learned ranking abstains unless ALL candidates have at least five training
+    observations. Lexical baseline uses only the same prefix features.
+    """
+    reports=defaultdict(Counter)
+    folds=defaultdict(set)
+    for fold in sorted({r["repetition_fold"] for r in rows}):
+        counts=fit_references([r for r in rows if r["repetition_fold"] != fold],forecast_choices)
+        for choices in forecast_choices(r for r in rows if r["repetition_fold"]==fold):
+            key=choices[0][0][:-4] if by_profile else ()
+            report=reports[key]
+            report["observed_choices"]+=1
+            if any(sum(counts.get(k,{}).values())<5 for k,_ in choices):
+                report["abstained"]+=1
+                continue
+            def score(choice):
+                c=counts[choice[0]]
+                return round(10000*(c[True]+1)/(sum(c.values())+2))
+            folds[key].add(fold)
+            report["predicted_choices"]+=1
+            report["learned_top1_correct"]+=max(choices,key=score)[1]
+            report["lexical_top1_correct"]+=max(choices,key=lambda c:c[0][-2])[1]
+            report["stable_top1_correct"]+=choices[0][1]
+    for key,report in reports.items():
+        report["folds_with_predictions"]=len(folds[key])
+    return {k:dict(v) for k,v in reports.items()} if by_profile else dict(reports[()])
 
 def machine_transitions(rows):
     counts = defaultdict(Counter)
@@ -282,6 +356,8 @@ def train(rows):
             "catalogue_source_policy":[{"features":list(key),"observations":sum(c.values()),
                 "probability_bp":round(10000*(c[True]+1)/(sum(c.values())+2))}
                 for key,c in sorted(catalogue_sources.items(),key=lambda x:str(x[0])) if sum(c.values())>=5],
+            "catalogue_forecast_evaluation":evaluate_forecast(rows),
+            "catalogue_forecast_profiles":forecast_profiles(rows),
             "machine_observation_policy":[{"features":list(key),"counts":dict(c)}
                 for key,c in sorted(machine_counts.items(),key=lambda x:str(x[0])) if sum(c.values())>=5],
             "next_action_policy":[{"features":list(key),"observations":sum(c.values()),"counts":dict(c)}
@@ -293,9 +369,17 @@ def main():
     parser.add_argument("observations",type=Path)
     parser.add_argument("--legacy-harness-sha")
     parser.add_argument("--legacy-architecture")
+    parser.add_argument("--forecast-profile",help="Emit one explicitly selected exact profile, not a deployed policy")
     args = parser.parse_args()
-    print(json.dumps(train(list(read_rows(args.observations,args.legacy_harness_sha,args.legacy_architecture))),
-                     indent=2,sort_keys=True))
+    rows=list(read_rows(args.observations,args.legacy_harness_sha,args.legacy_architecture))
+    if args.forecast_profile:
+        matched=[p for p in forecast_profiles(rows) if p["profile_id"]==args.forecast_profile]
+        if len(matched)!=1 or not matched[0]["eligible_for_review"]:
+            parser.error("Unknown or unqualified exact forecast profile")
+        result=matched[0]
+    else:
+        result=train(rows)
+    print(json.dumps(result,indent=2,sort_keys=True))
 
 if __name__ == "__main__":
     main()

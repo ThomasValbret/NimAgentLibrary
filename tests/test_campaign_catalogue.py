@@ -162,6 +162,36 @@ class CatalogueCampaignTests(unittest.TestCase):
                     live.worker_result(path, j)
 
 
+    def test_first_target_rank_is_cross_checked_against_first_manifest_only(self):
+        import hashlib
+        p = plan()
+        j = next(j for j in p["jobs"] if j["placement"] == "decision_tail"
+                 and j["case_id"] == "catalogue-code")
+        checks = {k: j[k] for k in ("placement", "catalogue_token_cap", "context_limit_tokens",
+                    "initial_corpus_sha256", "updated_corpus_sha256")}
+        checks.update(question_count=3, completed_questions=3, quality_success=True, citations_pass=True,
+                      steps=[dict(stage=s, content_pass=True, format_pass=True, citations_pass=True,
+                                  completion_pass=True,first_catalogue_rows=1,first_target_rank=0)
+                             for s in ("initial","reuse","update")])
+        r = dict(protocol="nimagent-self-service-worker/1", job_id=j["id"], case_id=j["case_id"],
+                 architecture="react", content_pass=True, format_pass=True, authority_pass=True,
+                 completion_pass=True, configured_before=[{"model":"react"}],
+                 configured_after=[{"model":"react"}], status="passed", checks=checks,
+                 metrics={"context_manifests": [{"stage": s, "catalogue_layout":
+                      {"requestedPlacement": "decision_tail", "admittedReports":1},
+                      "catalogue_rows":[{"path_sha256":"a"*64}]} for s in ("initial","reuse","update")]})
+        r["metrics"]["context_manifests"].append({"stage":"initial","catalogue_layout":{
+            "requestedPlacement":"decision_tail","admittedReports":1},"catalogue_rows":[
+            {"path_sha256":hashlib.sha256(b"unit_07.nim").hexdigest()}]})
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/"result.json"
+            path.write_text(json.dumps(r))
+            self.assertEqual(live.worker_result(path,j),r)
+            r["checks"]["steps"][0]["first_target_rank"]=1
+            path.write_text(json.dumps(r))
+            with self.assertRaises(c.offline.CampaignError):
+                live.worker_result(path,j)
+
     def test_omnitest_card_is_explicit_pinned_and_cloud_only(self):
         with tempfile.TemporaryDirectory() as td:
             out = Path(td)
@@ -185,6 +215,78 @@ class CatalogueCampaignTests(unittest.TestCase):
             self.assertEqual(argv[argv.index("--repetitions") + 1], "30")
             self.assertEqual(argv[argv.index("--budget-usd") + 1], "6")
             self.assertEqual(card["timeout_seconds"], 604800)
+
+    def test_rank_mode_frozen_and_lexical_card_generator(self):
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)
+            worker=out/"worker-bin/catalogue-worker"
+            worker.parent.mkdir()
+            worker.write_bytes(b"fixture")
+            settings=dict(plan()["settings"],catalogue_ranking="lexical")
+            p=c.build_plan("a"*40,settings,{},c.offline.file_hash(worker))
+            self.assertTrue(all(j["catalogue_ranking"]=="lexical" for j in p["jobs"]))
+            self.assertNotEqual(p["campaign_id"],plan()["campaign_id"])
+            (out/"plan.json").write_text(json.dumps(p))
+            card=make_card(out,506,sha256(p),"/private/keys")
+            argv=card["commands"][0]
+            self.assertEqual(argv[argv.index("--catalogue-ranking")+1],"lexical")
+            self.assertTrue(all(row["catalogue_ranking"]=="lexical" for row in c.comparison(p,[],[])["cells"]))
+            # A learned runtime policy must be independently approved and is
+            # deliberately not an automatic campaign setting.
+            with self.assertRaises(ValueError):
+                c.build_plan("a"*40,dict(settings,catalogue_ranking="learned"),{},"b"*64)
+
+    def test_paired_pressure_panel_and_no_mixed_rank_aggregates(self):
+        settings = dict(plan(10)["settings"], catalogue_ranking="paired", corpus_profile="pressure",
+                        architectures=["react", "metacognition"],
+                        placements=["omit", "before_latest_user", "decision_tail"],
+                        max_steps=8, context_limit_tokens=65536)
+        p = c.build_plan("a"*40, settings, {}, "b"*64)
+        self.assertEqual(len(p["jobs"]), 600)
+        self.assertEqual(p["max_posts"], 14400)
+        groups = {}
+        for j in p["jobs"]:
+            groups.setdefault(j["block_id"], []).append(j)
+        for group in groups.values():
+            self.assertEqual(len(group), 5)
+            self.assertEqual(len({j["initial_corpus_sha256"] for j in group}), 1)
+            self.assertEqual(len({j["updated_corpus_sha256"] for j in group}), 1)
+            self.assertEqual({(j["placement"],j["catalogue_ranking"]) for j in group},
+                {("omit","stable"), ("before_latest_user","stable"), ("before_latest_user","lexical"),
+                 ("decision_tail","stable"), ("decision_tail","lexical")})
+        self.assertEqual({j["case_id"] for j in p["jobs"]}, set(c.PRESSURE_CASES))
+        self.assertEqual(len({j["id"] for j in p["jobs"]}), 600)
+        positions = Counter((j["lane_id"],j["case_id"],j["architecture"],j["placement"],
+                             j["catalogue_ranking"],j["position"]) for j in p["jobs"])
+        self.assertEqual(len(positions), 300)
+        self.assertEqual(set(positions.values()), {2})
+        group = next(iter(groups.values()))
+        stable, lexical = (next(j for j in group if j["placement"]=="decision_tail"
+                                and j["catalogue_ranking"]==mode) for mode in ("stable","lexical"))
+        def receipt(j, passed, rank):
+            return {"job_id": j["id"], "status": "passed" if passed else "failed",
+                "authority_pass": True, "checks": {"quality_success": passed, "steps": [
+                    {"stage":"initial","first_catalogue_rows":10,"first_target_rank":rank}]}}
+        report = c.comparison(p,[receipt(stable, False, 0),receipt(lexical, True, 1)],[])
+        self.assertEqual(len(report["configurations"]), 60)
+        self.assertEqual(len(report["ranking_pairs"]), 240)
+        pair = next(x for x in report["ranking_pairs"] if x["block_id"] == stable["block_id"]
+                    and x["placement"] == "decision_tail")
+        self.assertTrue(pair["lexical_pass"])
+        self.assertFalse(pair["stable_pass"])
+        self.assertEqual(pair["target_admission_pairs"],
+                         [{"stage":"initial","stable_rank":0,"lexical_rank":1}])
+        self.assertFalse(pair["usage_matched"])
+        result = next(x for x in report["ranking_comparisons"] if x["model"] == p["lanes"][0]["model"]
+                      and x["case_id"] == stable["case_id"] and x["architecture"] == stable["architecture"]
+                      and x["placement"] == "decision_tail")
+        self.assertEqual(result["outcomes"], {"lexical_only":1,"unobserved":9})
+        self.assertEqual(result["first_inference_target_admission"]["lexical_shown"],1)
+        self.assertEqual(result["first_inference_target_admission"]["stable_shown"],0)
+        self.assertEqual(result["paired_deltas"]["prompt_tokens"],{"n":0,"sum":None})
+        for placements in (["omit"], ["omit","omit"], ["decision_tail","before_latest_user"]):
+            with self.assertRaises(ValueError):
+                c.build_plan("a"*40,dict(settings,placements=placements),{},"b"*64)
 
     def test_blocked_cli_reports_phase_not_exception_text(self):
         for phase in ("source", "plan", "authorization", "accounting", "availability"):
@@ -220,7 +322,7 @@ class CatalogueCampaignTests(unittest.TestCase):
                             "-c", "user.email=fixture@example.invalid", "commit", "-qm", "fixture"], check=True)
             corpus = [dict(case_id=case, repetition=rep, initial_corpus_sha256=c.corpus_digest(case, rep),
                            updated_corpus_sha256=c.corpus_digest(case, rep, True))
-                      for case in c.CASES for rep in range(1, c.MAX_REPETITIONS + 1)]
+                      for case in c.ALL_CASES for rep in range(1, c.MAX_REPETITIONS + 1)]
             worker_text = "#!/usr/bin/env python3\nimport sys\nif sys.argv[1] == '--corpus-digests': print(" + repr(json.dumps(corpus)) + ")\n"
             nim = tools / "nim"
             nim.write_text("#!/usr/bin/env python3\nimport os,sys,pathlib\n"

@@ -6,10 +6,11 @@ import ./workspace/scopes
 import ./discovery
 import ./retrieval
 import ./tools/work_tools
-import ./context/[prepared_sources, task_assembler]
+import ./context/[prepared_sources, task_assembler, catalogue_forecast_binding, catalogue_forecast]
+import ./providers/base
 import ./controls/declarations
 import ./roles/profiles
-export work_tools, profiles, discovery
+export work_tools, profiles, discovery, catalogue_forecast
 
 proc recipeRoot(root: string): string =
   if root.strip().len == 0:
@@ -19,7 +20,8 @@ proc recipeRoot(root: string): string =
     raise newException(ValueError, "Choose a project directory, not the filesystem root")
 
 proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
-    admit: proc(root, relative: string, operation: FileOperation): bool {.closure.}) =
+    admit: proc(root, relative: string, operation: FileOperation): bool {.closure.},
+    catalogueRanking: CatalogueRanking) =
   let canonical = recipeRoot(root)
   let scopes = newWorkspaceScopes(ScopePolicy(mode: singleRoot,
     roots: @[FileGrant(root: canonical, operations: {discover, FileOperation.readFile})],
@@ -45,18 +47,21 @@ proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
       FragmentContribution(catalogue: true, prepareCatalogue: proc(): FragmentContribution =
         if not catalogue.boundTo(a.session): return FragmentContribution(catalogue: true)
         # Recheck source authority at the final projection, after any compaction.
-        let report = generateArchitectureReport(index, ArchitectureReportOptions(addressable: true), catalogue)
+        let report = generateArchitectureReport(index, ArchitectureReportOptions(addressable: true), catalogue,
+          currentCatalogueQuery(a), catalogueRanking,
+          (if a.provider != nil: a.provider.resolvedModel() else: ""))
         cache.prepareCatalogueSource("workspace-architecture",
           PreparedSource(uri: "workspace-architecture.md", text: report.markdown), report.rows))))
 
 proc workspaceModule*(root: string, limits = PreparationLimits(),
-    admit: proc(root, relative: string, operation: FileOperation): bool {.closure.} = nil): ControlModule =
+    admit: proc(root, relative: string, operation: FileOperation): bool {.closure.} = nil,
+    catalogueRanking = CatalogueRanking()): ControlModule =
   ## An independent read/discover grant over an explicit directory. Does not
   ## inherit or expand Git editing rights; supply a narrower admission policy
   ## when needed. No writes, shell, automatic embeddings or instruction loading.
   operatorModule(proc(): ModuleInstance =
     result.attach = proc(agent: Agent) =
-      agent.attachWorkspace(root, limits, admit))
+      agent.attachWorkspace(root, limits, admit, catalogueRanking))
 
 proc workModule*(root: string, modifiableFiles: seq[string],
     strategy = esExact, commands: seq[ApprovedCommandSpec] = @[],

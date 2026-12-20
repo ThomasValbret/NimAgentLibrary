@@ -91,6 +91,19 @@ def machine_projection(machine, events):
             "complete":machine.get("complete") is True and count == len(events),
             "events":count,"unhandled":count-len(rows),"transitions":rows,"final":phase}
 
+def forecast_features(value, expected_kind):
+    """Only numeric, pre-inference features. No query terms or identifiers."""
+    if not isinstance(value,dict) or expected_kind not in {"code","document"} or value.get("kind") != expected_kind:
+        return None
+    phase=allowed(value.get("phase"),{"initial","after_search","after_read","after_read_search"},None)
+    mode=allowed(value.get("mode"),{"stable","lexical","learned"},None)
+    overlap,terms,rank=(integer(value.get(k)) for k in ("overlap","query_terms","baseline_rank"))
+    if (phase is None or mode is None or overlap is None or not 0<=overlap<=4 or
+            terms is None or not 1<=terms<=64 or overlap>terms or rank is None or not 1<=rank<=8192):
+        return None
+    return {"kind":expected_kind,"phase":phase,"mode":mode,"overlap":overlap,
+            "query_terms":terms,"baseline_rank":rank}
+
 def safe_event(ev, i, start, actions, manifests):
     kind = allowed(ev.get("kind"), EVENTS, "jekOther")
     attrs = ev.get("attributes") or {}
@@ -189,7 +202,8 @@ def effective_config(result, job, plan):
                   "methods_sha256": method_hash, "harness_sha": plan["harness_sha"],
                   "max_steps": job["max_steps"], "max_tool_calls": job["max_tool_calls"],
                   "context_limit_tokens": job["context_limit_tokens"],
-                  "catalogue_token_cap": job["catalogue_token_cap"]}
+                  "catalogue_token_cap": job["catalogue_token_cap"],
+                  "catalogue_ranking":job.get("catalogue_ranking","stable")}
     return descriptor, sha256(descriptor) if config else None
 
 def trace_row(plan, job, record, output):
@@ -255,6 +269,8 @@ def trace_row(plan, job, record, output):
              "action":alias(actions,r.get("action_id")),
              "start_line":integer(r.get("start_line")), "end_line":integer(r.get("end_line"))}
             for r in (q or {}).get("verified_reads", [])]
+        row["first_catalogue_rows"] = integer((q or {}).get("first_catalogue_rows"))
+        row["first_target_rank"] = integer((q or {}).get("first_target_rank"))
         row["machine"] = machine_projection((q or {}).get("machine_observation"),row.get("events",[]))
         row["trace_available"] = "events" in row
         stage_rows.append(row)
@@ -280,7 +296,8 @@ def trace_row(plan, job, record, output):
              "end_line":integer(r.get("end_line")),
              "byte_offset":integer(r.get("byte_offset")),
              "report_index":integer(r.get("report_index")),
-             "ordinal":integer(r.get("ordinal"))}
+             "ordinal":integer(r.get("ordinal")),
+             "forecast_features":forecast_features(r.get("forecast_features"),r.get("kind"))}
             for r in m.get("catalogue_rows", [])] if layout.get("layout_status") == "admitted" else []
         projected.append(layout)
     lane = next(x for x in plan["lanes"] if x["id"] == job["lane_id"])
