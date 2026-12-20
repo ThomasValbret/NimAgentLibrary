@@ -258,15 +258,19 @@ The exporter runs under the campaign lock on verified receipts and uses only
 A failed or interrupted run may have incomplete proof, with that absence
 represented by receipt status/availability instead of fabricating observations.
 
-Offline training:
+Offline training (verify both files against the hashes and sizes in the
+Omnitest evidence manifest first):
 ```bash
-python3 scripts/qa/context_policy_learning.py catalogue-trajectories.jsonl.gz
+python3 scripts/qa/context_policy_learning.py catalogue-trajectories.jsonl.gz \
+  --comparison catalogue-comparison.json
 ```
 Legacy schema 1 needs explicit verified `--legacy-harness-sha` and
 `--legacy-architecture`. The learner conditions on provider, model, case,
 architecture, harness revision and effective configuration; validates by
-repetition fold, not randomly split individual events. It reports placement
-rankings and next-action prediction, and learns comparative reference features
+repetition fold, not randomly split individual events. For placement and
+ranking, the depth-2 comparison is required: the full planned matrix includes
+cells that never ran. Without it, the tool abstains from placement learning
+while still reporting next-action and reference prediction. It learns comparative reference features
 when an actual verified current read can be matched to the preceding inference's
 candidate set. Missing or unmatched reads are *not* fabricated as negatives.
 This is experimental shadow output, not a deployed policy or universal optimum.
@@ -541,3 +545,55 @@ physical POSTs, 65536 SDK context tokens, 2048 catalogue tokens, 8 steps).
 Six USD is a proposed ceiling, not a completion guarantee. Request proof
 depth 3 and review completed 506 evidence before authorizing 507. No
 automatic activation of learned weights is justified by these controls.
+
+
+### C05l: plan-backed paired offline formateur (506 replay)
+
+No worker, campaign recipe, proof publisher, or running campaign changes. The
+depth-2 comparison (all scheduled cells) defines the competing
+`(placement, catalogue_ranking)` arms, including the unique omit arm. It is
+joined to depth-3 observations by plan digest, SDK revision and the hash of
+the planned job identifier. The caller must verify both artifacts against
+the evidence manifest; digest/identity checks inside the learner do not
+authenticate an untrusted replacement of both artifacts.
+
+The original effective harness fingerprint is checked against its descriptor.
+For this experiment only, a separate pairing identity removes the ranker
+field, leaving all other descriptor features, model edition (or frozen plan
+when unknown), plan, lane, architecture, tool/step limits and context budgets
+unchanged. The reference/next-action/forecast learning profiles keep their
+original identity. An unresolved, absent or unmeasured arm excludes its
+whole block from training and scoring. Reject conflicting identities,
+duplicate cells/trials and inconsistent planned matrices. The learner never
+reinterprets a missing arm as an intentionally smaller experiment.
+
+Each held-out fold selects an arm using at least five **complete training
+blocks**, disjoint from that fold (including the repeated subject families
+in varied corpora). Compare the selected arm with omit and every fixed arm
+on the same complete, predicted held-out blocks. Report strict and
+presentation-recoverable exactness separately, with incomplete/abstained
+counts and discordant outcomes. The arm is the assigned configuration; a
+failure to actually admit the catalogue is part of that outcome, not proof
+that the requested placement was delivered. Also report selected-minus-omit usage
+deltas for quality-matched, settled pairs only, keeping missing counters
+null. A recoverable label is a counterfactual, not observed normalization
+in the real harnais. The full-fit recommendations are descriptive,
+not a promotion receipt; the separate forecast gate is unchanged.
+
+Reproduce with the [published 506 proof](https://github.com/ThomasValbret/Omnitest/tree/7ae3abb4913bbfcccbdd0c9e8be8eed0ce6ace06/runs/run-20261220T031440-029a24a12fc4275b)
+and the command above. Source `c3891cdc6851614332ad67fb6266afcee9918ea5`,
+plan `ac754fc4e319d2ab5ccdef4c6cca5eeec115eb817f1369725293808cf0d64b4d`.
+The 120 planned blocks contain five arms each (three placements with
+stable/lexical on the two non-omit positions). One indeterminate cell
+excludes its entire block. All 119 remaining blocks have a held-out
+prediction; strict: selected 70/119 vs omit 61/119; recoverable:
+selected 111/119 vs omit 89/119, compared with best fixed arm 104/119. On the 87 settled, recoverable
+quality-matched comparisons the selected arm added 407593 prompt tokens,
+used 20 fewer physical POSTs and added 81025 accounted USD micros vs omit
+(cache unknown); this estimates no general economy.
+These are within-campaign held-out repetition results on fixed synthetic
+pressure tasks, not transfer to unseen repositories, nor a causal
+qualification of an active ranking policy. The report schema is now
+`nimagent.context-shadow-policy/2` (arm-specific placement recommendations
+and matched denominators); forecast candidate schema/gate is unchanged.
+The 507 plan remains frozen at its previously authorized revision.
