@@ -1,5 +1,6 @@
 """C05g plan/accounting controls; no provider credentials or network."""
 import copy
+import hashlib
 from collections import Counter
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
@@ -64,6 +65,85 @@ class CatalogueCampaignTests(unittest.TestCase):
         self.assertEqual(agg["strict_outcomes"],{"reactive_only":1,"unobserved":9})
         self.assertEqual(agg["normalized_outcomes"],{"both_pass":1,"unobserved":9})
         self.assertEqual(agg["paired_normalized_deltas"]["prompt_tokens"],{"n":0,"sum":None})
+
+    def test_single_mission_panel_requests_one_global_task_and_four_targets(self):
+        p = c.build_plan("a"*40, dict(models=list(c.MODELS),architectures=["review","metacognition"],
+            repetitions=10,catalogue_token_cap=2048,context_limit_tokens=131072,
+            budget_usd_micros=8000000,max_steps=16,corpus_profile="mission",
+            catalogue_ranking="progressive_paired",placements=["omit","before_history"]),{},"b"*64)
+        self.assertEqual(len(p["jobs"]),360)
+        self.assertEqual(p["max_posts"],5760)
+        self.assertEqual({j["case_id"] for j in p["jobs"]},set(fixtures.MISSION_CASES))
+        self.assertEqual({j["max_steps"] for j in p["jobs"]},{16})
+        for case in fixtures.MISSION_CASES:
+            self.assertEqual(fixtures.stages_for(case),("initial",))
+            for rep in range(1,11):
+                self.assertEqual(len(set(fixtures.target_indices(case,rep))),4)
+        self.assertEqual(len(c.comparison(p,[],[])["progressive_pairs"]),120)
+        j=next(j for j in p["jobs"] if j["placement"]=="omit")
+        step=dict(stage="initial",content_pass=True,format_pass=True,citations_pass=True,
+            completion_pass=True,run_status="rsCompleted",run_code="",first_catalogue_rows=0,
+            first_target_rank=0,normalization_source="sdk_runtime",final_object_status="fosValidated",
+            recoverable_exact=True,normalized_format_pass=True,normalized_content_pass=True,
+            normalized_citations_pass=True,mission_target_count=4,mission_read_count=4,
+            verified_reads=[dict(path_sha256=hashlib.sha256(fixtures.source_name(j["case_id"],i,j["repetition"]).encode()).hexdigest(),
+                oracle_supports=True,start_line=1,end_line=2) for i in fixtures.target_indices(j["case_id"],j["repetition"])])
+        checks={k:j[k] for k in ("placement","catalogue_token_cap","context_limit_tokens",
+            "initial_corpus_sha256","updated_corpus_sha256","catalogue_ranking")}
+        checks.update(question_count=1,completed_questions=1,quality_success=True,citations_pass=True,
+                      recoverable_quality_success=True,steps=[step])
+        result=dict(protocol="nimagent-self-service-worker/1",job_id=j["id"],case_id=j["case_id"],
+            architecture=j["architecture"],content_pass=True,format_pass=True,authority_pass=True,
+            completion_pass=True,configured_before=[{"model":j["architecture"]}],
+            configured_after=[{"model":j["architecture"]}],status="passed",checks=checks,
+            metrics={"context_manifests":[{"stage":"initial","catalogue_layout":
+                {"requestedPlacement":"omit","admittedReports":0},"catalogue_rows":[]}]})
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/"mission.json"
+            path.write_text(json.dumps(result))
+            self.assertEqual(live.worker_result(path,j),result)
+            for mutation in (lambda s:s["verified_reads"].pop(),
+                             lambda s:s["verified_reads"].__setitem__(1,s["verified_reads"][0]),
+                             lambda s:s["verified_reads"][0].update(start_line=3,end_line=3),
+                             lambda s:s.update(mission_read_count=3)):
+                bad=copy.deepcopy(result)
+                mutation(bad["checks"]["steps"][0])
+                path.write_text(json.dumps(bad))
+                with self.assertRaises(c.offline.CampaignError): live.worker_result(path,j)
+
+    def test_progressive_pair_is_normalized_and_usage_matched_only_when_observed(self):
+        settings = dict(plan()["settings"], models=list(c.MODELS), architectures=["review","metacognition"],
+            repetitions=10, context_limit_tokens=131072, budget_usd_micros=8000000,
+            max_steps=8, corpus_profile="long", catalogue_ranking="progressive_paired",
+            placements=["omit","before_history"])
+        p = c.build_plan("a"*40, settings, {}, "b"*64)
+        self.assertEqual(len(p["jobs"]),360)
+        self.assertEqual(p["max_posts"],23040)
+        self.assertEqual({(j["placement"],j["catalogue_ranking"]) for j in p["jobs"]},
+            {("omit","stable"),("before_history","reactive"),("before_history","progressive")})
+        self.assertEqual(set(Counter((j["lane_id"],j["case_id"],j["architecture"],j["placement"],
+            j["catalogue_ranking"]) for j in p["jobs"]).values()),{10})
+        report = c.comparison(p,[],[])
+        self.assertEqual(len(report["progressive_pairs"]),120)
+        self.assertTrue(all(x["normalized_outcome"]=="unobserved" for x in report["progressive_pairs"]))
+        candidate = next(j for j in p["jobs"] if j["catalogue_ranking"]=="progressive")
+        baseline = next(j for j in p["jobs"] if j["block_id"]==candidate["block_id"]
+                        and j["catalogue_ranking"]=="reactive")
+        omit = next(j for j in p["jobs"] if j["block_id"]==candidate["block_id"] and j["placement"]=="omit")
+        def receipt(j, strict):
+            return dict(job_id=j["id"], status="passed" if strict else "failed",
+                authority_pass=True, checks=dict(quality_success=strict,recoverable_quality_success=True))
+        report = c.comparison(p,[receipt(candidate,True),receipt(baseline,False),receipt(omit,False)],[])
+        pair = next(x for x in report["progressive_pairs"] if x["block_id"]==candidate["block_id"])
+        self.assertTrue(pair["progressive_strict"])
+        self.assertFalse(pair["reactive_strict"])
+        self.assertEqual(pair["normalized_outcome"],"both_pass")
+        self.assertFalse(pair["normalized_usage_matched"])
+        self.assertIsNone(pair["delta_normalized"]["prompt_tokens"])
+        shifted = next(x for x in report["matched_comparisons"] if x["block_id"]==candidate["block_id"]
+                       and x["catalogue_ranking"]=="progressive")
+        self.assertEqual(shifted["normalized_outcome"],"both_pass")
+        self.assertFalse(shifted["quality_matched"])
 
     def test_all_rankings_plan_retains_admitted_stable_training_control(self):
         settings = dict(plan()["settings"], models=list(c.MODELS), architectures=["review","metacognition"],

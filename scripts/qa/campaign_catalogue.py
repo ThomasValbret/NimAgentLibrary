@@ -26,7 +26,7 @@ from campaign_plan import PROTOCOL, MODEL_POLICIES, dollars, sha256
 
 VERSION = "catalogue-c05g"
 from catalogue_fixtures import (ORACLE, CASES, PRESSURE_CASES, VARIED_CASES,
-                                ALL_CASES, LONG_CASES, FAMILY_CASES, corpus_digest, repetition_family, stages_for)
+                                ALL_CASES, LONG_CASES, MISSION_CASES, FAMILY_CASES, corpus_digest, repetition_family, stages_for)
 ARCHITECTURES = ("react", "review", "methods", "metacognition", "compute", "finalization", "postures", "executive")
 PLACEMENTS = ("omit", "before_history", "before_latest_user", "before_decision", "decision_tail")
 # Direct Cloud API identifiers, not CLI download/pull names. Full model windows
@@ -58,14 +58,14 @@ def build_plan(revision, settings, toolchain, worker_sha):
     ranking = settings.get("catalogue_ranking", "stable")
     selected_placements = settings.get("placements", list(PLACEMENTS))
     corpus_profile = settings.get("corpus_profile", "standard")
-    cases = {"standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES, "long": LONG_CASES}.get(corpus_profile)
+    cases = {"standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES, "long": LONG_CASES, "mission": MISSION_CASES}.get(corpus_profile)
     steps = settings.get("max_steps", 4)
     questions = len(stages_for(cases[0])) if cases else 0
     posts = questions * steps if type(steps) is int else 0
     if (not selected or len(selected) != len(set(selected)) or not set(selected) <= MODELS.keys()
             or not architectures or len(architectures) != len(set(architectures)) or not set(architectures) <= set(ARCHITECTURES)
             or type(rounds) is not int or rounds not in range(1, MAX_REPETITIONS + 1)
-            or ranking not in ("stable","lexical","paired","reactive_paired","all_rankings")
+            or ranking not in ("stable","lexical","paired","reactive_paired","all_rankings","progressive_paired")
             or cases is None
             or not isinstance(selected_placements, list) or len(selected_placements) < 2
             or len(selected_placements) != len(set(selected_placements))
@@ -86,7 +86,8 @@ def build_plan(revision, settings, toolchain, worker_sha):
     # non-omit placement. Rotate the entire arm list within each frozen block.
     paired_modes = {"paired": ("stable", "lexical"),
                     "reactive_paired": ("lexical", "reactive"),
-                    "all_rankings": ("stable", "lexical", "reactive")}
+                    "all_rankings": ("stable", "lexical", "reactive"),
+                    "progressive_paired": ("reactive", "progressive")}
     arms = [(placement, mode) for placement in selected_placements
             for mode in (paired_modes[ranking] if ranking in paired_modes and placement != "omit"
                          else (("stable",) if ranking in paired_modes else (ranking,)))]
@@ -199,6 +200,24 @@ def comparison(plan, records, attempts):
     measures = ("prompt_tokens", "completion_tokens", "cached_prompt_tokens",
                 "accounted_usd_micros", "physical_posts", "tool_calls", "source_reads",
                 "elapsed_ms", "catalogue_preparation_us")
+    def normalized_pair(candidate, baseline):
+        observed = all(x["status"] in ("passed","failed") for x in (candidate,baseline))
+        a,b = (x["recoverable_quality_pass"] if observed else None for x in (candidate,baseline))
+        comparable = observed and a is True and b is True and all(
+            x["usage_complete"] for x in (candidate,baseline))
+        outcome = ("unobserved" if not observed else "both_pass" if a and b else
+                   "candidate_only" if a else "baseline_only" if b else "neither_pass")
+        return {"normalized_outcome":outcome,"candidate_normalized":a,"baseline_normalized":b,
+                "normalized_usage_matched":comparable,
+                "delta_normalized":{key:candidate[key]-baseline[key] if comparable and
+                    type(candidate[key]) is int and type(baseline[key]) is int else None for key in measures}}
+
+    def normalized_aggregate(pairs):
+        return {"normalized_outcomes":dict(Counter(p["normalized_outcome"] for p in pairs)),
+                "paired_normalized_deltas":{key:{"n":len(values),"sum":sum(values) if values else None}
+                    for key in measures for values in [[p["delta_normalized"][key] for p in pairs
+                                                       if p["delta_normalized"][key] is not None]]}}
+
     for cell in cells:
         if cell["placement"] == "omit":
             continue
@@ -213,7 +232,7 @@ def comparison(plan, records, attempts):
             "usage_matched": comparable, "all_catalogues_effectively_placed": (
                 cell["layout_count"] > 0 and cell["admitted_layouts"] == cell["layout_count"] and
                 cell["effective_placements"] == {cell["placement"]: cell["layout_count"]}),
-            "delta_vs_omit": deltas})
+            "delta_vs_omit": deltas} | normalized_pair(cell,baseline))
     # A compact, balanced configuration-level view for large Omnitest logs.
     # Unknown usage is never counted as zero; paired differences retain their
     # actual denominators, including for unavailable cache counters.
@@ -254,6 +273,7 @@ def comparison(plan, records, attempts):
                 usage_matched=sum(x["usage_matched"] for x in pairs),
                 effectively_placed=sum(x["all_catalogues_effectively_placed"] for x in pairs),
                 paired_deltas={})
+            aggregate.update(normalized_aggregate(pairs))
             for metric in measures:
                 values = [x["delta_vs_omit"][metric] for x in pairs
                           if x["delta_vs_omit"][metric] is not None]
@@ -285,7 +305,8 @@ def comparison(plan, records, attempts):
             "quality_matched": matched_quality, "usage_matched": comparable,
             "target_admission_pairs": target_pairs,
             "delta_lexical_vs_stable": {key: lexical[key] - stable[key] if comparable
-                and type(lexical[key]) is int and type(stable[key]) is int else None for key in measures}})
+                and type(lexical[key]) is int and type(stable[key]) is int else None for key in measures}}
+            | normalized_pair(lexical,stable))
     ranking_groups = {}
     for pair in rank_pairs:
         key = tuple(pair[k] for k in ("model","case_id","architecture","placement"))
@@ -308,6 +329,7 @@ def comparison(plan, records, attempts):
             values = [p["delta_lexical_vs_stable"][metric] for p in pairs
                       if p["delta_lexical_vs_stable"][metric] is not None]
             comparison["paired_deltas"][metric] = {"n": len(values), "sum": sum(values) if values else None}
+        comparison.update(normalized_aggregate(pairs))
         ranking_comparisons.append(comparison)
     reactive_pairs = []
     for candidate in cells:
@@ -349,12 +371,38 @@ def comparison(plan, records, attempts):
             aggregate["paired_normalized_deltas"][metric] = {
                 "n":len(values),"sum":sum(values) if values else None}
         reactive_comparisons.append(aggregate)
+    progressive_pairs = []
+    progressive_groups = {}
+    for candidate in cells:
+        if candidate["placement"] == "omit" or candidate["catalogue_ranking"] != "progressive":
+            continue
+        baseline = rank_index.get((candidate["block_id"],candidate["placement"],"reactive"))
+        if baseline is None:
+            continue
+        observed = all(x["status"] in ("passed","failed") for x in (candidate,baseline))
+        pair = {key:candidate[key] for key in ("block_id","model","case_id","architecture","placement","repetition")}
+        pair.update(observed=observed, progressive_strict=candidate["quality_pass"] if observed else None,
+                    reactive_strict=baseline["quality_pass"] if observed else None)
+        pair.update(normalized_pair(candidate,baseline))
+        progressive_pairs.append(pair)
+        progressive_groups.setdefault(tuple(pair[k] for k in ("model","case_id","architecture","placement")),[]).append(pair)
+    progressive_comparisons = []
+    for key,pairs in progressive_groups.items():
+        aggregate = dict(zip(("model","case_id","architecture","placement"),key),
+                         planned_pairs=len(pairs),observed_pairs=sum(p["observed"] for p in pairs))
+        aggregate["strict_outcomes"] = dict(Counter(
+            "unobserved" if not p["observed"] else "both_pass" if p["progressive_strict"] and p["reactive_strict"] else
+            "candidate_only" if p["progressive_strict"] else "baseline_only" if p["reactive_strict"] else "neither_pass"
+            for p in pairs))
+        aggregate.update(normalized_aggregate(pairs))
+        progressive_comparisons.append(aggregate)
     return {"protocol": "nimagent-catalogue-comparison/1", "plan_sha256": sha256(plan),
             "sdk_sha": plan["sdk_sha"], "campaign_id": plan["campaign_id"],
             "cells": cells, "matched_comparisons": matched,
             "configurations": configurations,
             "ranking_pairs": rank_pairs, "ranking_comparisons": ranking_comparisons,
             "reactive_pairs": reactive_pairs, "reactive_comparisons": reactive_comparisons,
+            "progressive_pairs": progressive_pairs, "progressive_comparisons": progressive_comparisons,
             "quality_by_rank_and_placement": [
                 {"placement": arm, "catalogue_ranking": mode,
                  "passed": sum(x["quality_pass"] for x in cells if x["placement"] == arm and x["catalogue_ranking"] == mode),
@@ -400,9 +448,9 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--architectures", nargs="+", choices=ARCHITECTURES, default=["react"])
     parser.add_argument("--repetitions", type=int, choices=range(1, MAX_REPETITIONS + 1), default=1)
     parser.add_argument("--context-limit", type=int, choices=(8192, 16384, 32768, 65536, 131072), default=CONTEXT)
-    parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired","reactive_paired","all_rankings"), default="stable")
+    parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired","reactive_paired","all_rankings","progressive_paired"), default="stable")
     parser.add_argument("--placements", nargs="+", choices=PLACEMENTS, default=list(PLACEMENTS))
-    parser.add_argument("--corpus-profile", choices=("standard", "pressure", "varied", "long"), default="standard")
+    parser.add_argument("--corpus-profile", choices=("standard", "pressure", "varied", "long", "mission"), default="standard")
     parser.add_argument("--max-steps", type=int, choices=(4,8,16), default=4)
     parser.add_argument("--catalogue-tokens", type=int, choices=(512, 1024, 2048, 4096), default=2048)
     parser.add_argument("--key-file", type=Path, default=Path("/home/work/.sec/.yek"))
@@ -586,6 +634,7 @@ def main(argv=None, *, diagnostics=None):
                           "configurations": report["configurations"],
                           "ranking_comparisons": report["ranking_comparisons"],
                           "reactive_comparisons": report["reactive_comparisons"],
+                          "progressive_comparisons": report["progressive_comparisons"],
                           "physical_posts": ledger.summary()["reserved_posts"],
                           "accounted_usd_micros": ledger.summary()["accounted_usd_micros"],
                           "report": "catalogue-comparison.json"}, sort_keys=True))

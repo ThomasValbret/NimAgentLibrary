@@ -138,7 +138,7 @@ proc generateDocumentaryCatalogue*(catalogue: DocumentaryCatalogue,
     for i in 0 ..< min(opts.maxKeywords, ranked.len): keywords.add(ranked[i].term)
     allKeywords.add(keywords)
     features.add(sourceFeatures(query,"document",source.document.relativePath & " " &
-      keywords.join(" "),index+1, meta.fragmentId, meta.revision, meta.sourceUri))
+      keywords.join(" "),index+1, meta.fragmentId, meta.revision, meta.sourceUri, meta.range.totalLines))
   let order = rankCatalogueSources(features,ranking,activeModel)
   for index in order.indices:
     let source = live.sources[index]
@@ -160,6 +160,7 @@ proc generateDocumentaryCatalogue*(catalogue: DocumentaryCatalogue,
       handle, source.document.relativePath, 1, meta.range.totalLines, result.markdown.len)
     observed.features = features[index]
     observed.rankingMode = order.mode
+    observed.rangeRead = features[index].fullyRead
     result.rows.add(observed)
     result.markdown.add(row)
     inc result.documentCount

@@ -213,3 +213,12 @@ ordinary lexical and learned policies keep their original scoring
 features. All modes can expose new bounded numeric observations to the
 host diagnostic collector; learned-policy training remains versioned and
 does not implicitly consume them.
+
+For a single multi-step mission, opt in to the experimental progressive
+ranking with the same constructor and
+`catalogueRanking = CatalogueRanking(mode: crmProgressive)`.
+It retains verified exact-edition pager coverage within the current run and
+favours relevant unread sources or declarations over already fully covered
+ones, without removing their references. See
+[code_progressive.nim](../examples/harnesses/code_progressive.nim) for a
+standalone CLI/TUI harness. This is not a new default or a learned policy.

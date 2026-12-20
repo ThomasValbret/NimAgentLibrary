@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 import threading
 
-NAMES = ("basic", "code_review", "document_meta", "terminal", "code_reactive")
+NAMES = ("basic", "code_review", "document_meta", "terminal", "code_reactive", "code_progressive")
 STRUCTURED = ("structured", "structured_tui_only")
 EXPECTED_CHECKS = 13
 
@@ -132,7 +132,7 @@ def exercise(binaries, evidence):
                 tools = {t["function"]["name"] for _, req in calls for t in req.get("tools", [])}
                 context = "\n".join(m["content"] for _, req in calls for m in req["messages"]
                                     if isinstance(m.get("content"), str))
-                if name in ("code_review", "code_reactive"):
+                if name in ("code_review", "code_reactive", "code_progressive"):
                     assert "scopeReadFile" in tools and "workspaceWrite" not in tools
                     assert "dispatch.nim" in context
                 if name == "document_meta":

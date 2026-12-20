@@ -9,6 +9,7 @@ const
   MaxForecastSources* = 8192
   MaxQueryBytes = 4096
   MaxTerms = 64
+  MaxReadPages* = 16
 
 type
   CataloguePhase* = enum
@@ -16,12 +17,14 @@ type
     cpAfterRead = "after_read", cpAfterBoth = "after_read_search"
   CatalogueRankingMode* = enum
     crmStable = "stable", crmLexical = "lexical", crmLearned = "learned",
-    crmReactive = "reactive"
+    crmReactive = "reactive", crmProgressive = "progressive"
   CatalogueEdition = tuple[fragmentId, revision, sourceUri: string]
+  ReadPage = tuple[edition: CatalogueEdition, first,last,total: int]
   CatalogueQuery* = object
     terms, missionTerms: HashSet[string]
     searchHits: Table[CatalogueEdition, int]
     readEdition: CatalogueEdition
+    readPages: seq[ReadPage]
     phase*: CataloguePhase
     available*: bool
   CatalogueSourceFeatures* = object
@@ -29,7 +32,7 @@ type
     phase*: CataloguePhase
     overlap*, queryTerms*, baselineRank*: int
     missionOverlap*, missionTermCount*, searchRank*: int
-    recentlyRead*: bool
+    recentlyRead*, fullyRead*: bool
     available*: bool
   ForecastKey = tuple[kind: string, phase: CataloguePhase, overlap, rankBucket: int]
   ForecastRule = tuple[observations, probabilityBp: int]
@@ -95,8 +98,38 @@ proc noteCatalogueRead*(query: var CatalogueQuery, fragmentId, revision, sourceU
   let key = (fragmentId, revision, sourceUri)
   if validEdition(key): query.readEdition = key
 
+proc noteCataloguePage*(query: var CatalogueQuery, fragmentId, revision,
+    sourceUri: string, first,last,total: int) =
+  ## Only the caller's validated completed pager receipts are candidates.
+  ## Bounded to the newest pages of the open run; never assume coverage across
+  ## editions, different locations, gaps, or inconsistent line counts.
+  let edition = (fragmentId,revision,sourceUri)
+  if validEdition(edition) and 1 <= first and first <= last and last <= total and
+      total <= 1_000_000_000 and query.readPages.len < MaxReadPages:
+    let page = (edition,first,last,total)
+    if page notin query.readPages: query.readPages.add(page)
+
+proc rangeCovered*(query: CatalogueQuery, fragmentId,revision,sourceUri: string,
+    first,last,total: int): bool =
+  let edition = (fragmentId,revision,sourceUri)
+  if not validEdition(edition) or first < 1 or first > last or last > total or
+      total > 1_000_000_000: return false
+  var cursor = first
+  # Each pass extends an overlapping or contiguous prefix. No line-by-line
+  # allocation or loops proportional to document size.
+  for _ in 0..<query.readPages.len:
+    var reached = cursor - 1
+    for page in query.readPages:
+      if page.edition == edition and page.total == total and
+          page.first <= cursor and page.last >= cursor:
+        reached = max(reached,page.last)
+    if reached >= last: return true
+    if reached < cursor: return false
+    cursor = reached+1
+
 proc sourceFeatures*(query: CatalogueQuery, kind, visibleTerms: string,
-    baselineRank: int, fragmentId = "", revision = "", sourceUri = ""): CatalogueSourceFeatures =
+    baselineRank: int, fragmentId = "", revision = "", sourceUri = "",
+    totalLines = 0): CatalogueSourceFeatures =
   ## Baseline overlap stays independent of reactive feedback and policy order.
   result = CatalogueSourceFeatures(kind:kind, phase:query.phase,
     queryTerms:query.terms.len, baselineRank:baselineRank, available:query.available,
@@ -111,6 +144,7 @@ proc sourceFeatures*(query: CatalogueQuery, kind, visibleTerms: string,
   if validEdition(key):
     result.searchRank = query.searchHits.getOrDefault(key)
     result.recentlyRead = key == query.readEdition
+    result.fullyRead = query.rangeCovered(fragmentId,revision,sourceUri,1,totalLines,totalLines)
 
 proc rankBucket*(baselineRank: int): int =
   min(12,max(0,baselineRank-1))
@@ -123,7 +157,7 @@ proc featureJson*(f: CatalogueSourceFeatures, mode: CatalogueRankingMode): JsonN
   %*{"kind":f.kind,"phase": $f.phase,"overlap":f.overlap,
     "query_terms":f.queryTerms,"baseline_rank":f.baselineRank,"mode": $mode,
     "mission_overlap":f.missionOverlap,"mission_terms":f.missionTermCount,
-    "search_rank":f.searchRank,"recently_read":f.recentlyRead}
+    "search_rank":f.searchRank,"recently_read":f.recentlyRead,"fully_read":f.fullyRead}
 
 proc loadCatalogueForecast*(raw, expectedProfile, expectedModel: string): CatalogueForecastPolicy =
   ## The host explicitly selects the verified training profile (including its
@@ -187,21 +221,26 @@ proc rankCatalogueSources*(features: openArray[CatalogueSourceFeatures],
   # Reactive also controls symbol order within a single source. Validate
   # its features even when there is no inter-file ordering decision.
   if ranking.mode == crmStable or features.len == 0 or
-      (features.len == 1 and ranking.mode != crmReactive): return
+      (features.len == 1 and ranking.mode notin {crmReactive,crmProgressive}): return
   var scores: seq[int]
   for f in features:
     if not f.available or f.kind notin ["code","document"] or
         f.baselineRank < 1 or f.overlap notin 0..4: return
     if ranking.mode == crmLexical:
       scores.add(f.overlap)
-    elif ranking.mode == crmReactive:
+    elif ranking.mode in {crmReactive,crmProgressive}:
       if f.missionOverlap notin 0..4 or f.missionTermCount notin 0..64 or
           f.missionOverlap > f.missionTermCount or f.searchRank notin 0..8: return
       # Exact current-edition search hits can outrank a lexical guess. A read
       # only breaks near-ties; it is not evidence that the source is useful.
       let hit = if f.searchRank > 0: 12 + 9 - f.searchRank else: 0
       let relevance = if f.missionTermCount > 0: f.missionOverlap else: f.overlap
-      scores.add(4 * relevance + hit + ord(f.recentlyRead))
+      # Progressive discounts only confirmed full-edition coverage. A
+      # relevant, already read source can still outrank unrelated material.
+      # Do not reward recency in this arm; it may encourage redundant reads.
+      let coverage = if ranking.mode == crmProgressive: -4*ord(f.fullyRead)
+                     else: ord(f.recentlyRead)
+      scores.add(4 * relevance + hit + coverage)
     else:
       if ranking.policy == nil or activeModel != ranking.policy.model or
           not ranking.policy.rules.hasKey(f.featureKey): return

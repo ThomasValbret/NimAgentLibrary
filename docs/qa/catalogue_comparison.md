@@ -786,3 +786,56 @@ incomplete arm pairs must stay unobserved, not negative labels. The crowded
 single-file symbol regression is deterministic/local; the long cloud corpus
 still tests the existing multi-file/document trajectories rather than a new
 crowded-file oracle. No paid calls in this change.
+
+### C05s — progressive catalogue and autonomous mission (card 514)
+
+The published 511 run `run-20261220T184109-443a092a2a72b344` supplied 360
+scheduled trials, 153 strict passes and 275 normalized passes. Gemma had
+0 strict and 118 normalized passes out of 120 scheduled; gpt-oss had 77
+on both measures; DeepSeek had 76 strict and 80 normalized passes, with
+six blocked trials. Across admitted stable, lexical and omit arms, strict
+counts were 42, 61 and 50; normalized counts were 82, 102 and 91. These
+are observed counts, not a causal ranking. The run accounted for 7,806,462
+micro-USD and 5,520 physical POSTs; measured cache benefit was unavailable.
+Its compressed trajectories were retrieved from the Omnitest results
+publication and verified against SHA-256
+`2bb00a7337e12a183b50707d9007a7d98c7fe9369b1249db6ae766000bc83002`.
+Offline replay of the v1 source-choice evidence scored only 33 of 342
+choices: learned 25/33 versus lexical 26/33; 309 abstentions. No profile
+qualified for promotion. The new v2 prefix features were absent, so this
+run cannot train or validate the enriched model. No claim of neural gain.
+
+The new opt-in progressive arm keeps exact edition-bound coverage from up
+to 16 recent committed inline pager completions within the current run.
+It demotes fully read sources and fully covered symbols, rather than
+rewarding recent reads; gaps, truncated final lines, wrong revisions and
+stale or uncommitted results do not count as coverage. Unread candidates
+are not hard-pinned, and read references are not forbidden. The reactive
+comparator and default ranking remain intact. This is a bounded heuristic,
+not a trained model or proof of comprehension.
+
+Existing long tasks are eight externally supplied stages with a shared
+trajectory: useful for continuity, not sufficient to test autonomous
+decomposition. The new mission profile issues one goal and a single
+structured deliverable requiring four distinct source-grounded findings
+among 60 files or documents. The agent must choose its actions itself
+within 16 inference steps, using only the ordinary SDK harness and tools;
+the host never supplies the intermediary goals or source locations.
+Strict and SDK-normalized verdicts both require four distinct verified
+read receipts covering the expected evidence lines. Correct-looking
+answers without these reads fail. The observer remains outside the agent.
+This tests autonomous multi-step read-only investigation, not autonomous
+editing, build/test or other side effects. Existing frozen long fixtures
+and their contracts are kept separate.
+
+Card 514 pairs omit, reactive and progressive at before_history across
+three cloud models, two architectures, two mission families and ten
+repetitions per exact configuration. 360 trials, 360 user objectives,
+1,440 expected findings and at most 5,760 physical POSTs, bounded by the
+8 USD ledger ceiling (context 131072, catalogue cap 2048). Independently
+count matched strict and normalized outcomes and their usage; incomplete
+pairs remain unobserved. Depth two now includes a compact per-model/arm
+summary, including normalized outcomes and coverage observations in the
+trace projection. Full raw/normalized evidence remains available at
+maximum depth; no new Omnitest-specific runtime code. No paid calls in
+this change.

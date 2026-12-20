@@ -45,6 +45,8 @@ def question_diagnostics(q):
             "run_code":allowed(q.get("run_code"), RUN_CODES | {""}, None),
             "normalization_status":allowed(q.get("normalization_status"), NORMALIZATION_STATUSES, None),
             "normalization_source":allowed(q.get("normalization_source"), {"sdk_runtime"}, None),
+            "mission_target_count":q.get("mission_target_count") if q.get("mission_target_count") == 4 and type(q.get("mission_target_count")) is int else None,
+            "mission_read_count":q.get("mission_read_count") if type(q.get("mission_read_count")) is int and 0<=q["mission_read_count"]<=4 else None,
             "final_object_status":allowed(q.get("final_object_status"),
                 {"fosNotRequested","fosValidated","fosNormalized","fosRefused"}, None)}
 
@@ -123,7 +125,7 @@ def forecast_features(value, expected_kind):
     if not isinstance(value,dict) or expected_kind not in {"code","document"} or value.get("kind") != expected_kind:
         return None
     phase=allowed(value.get("phase"),{"initial","after_search","after_read","after_read_search"},None)
-    mode=allowed(value.get("mode"),{"stable","lexical","learned","reactive"},None)
+    mode=allowed(value.get("mode"),{"stable","lexical","learned","reactive","progressive"},None)
     overlap,terms,rank=(integer(value.get(k)) for k in ("overlap","query_terms","baseline_rank"))
     if (phase is None or mode is None or overlap is None or not 0<=overlap<=4 or
             terms is None or not 1<=terms<=64 or overlap>terms or rank is None or not 1<=rank<=8192):
@@ -138,6 +140,8 @@ def forecast_features(value, expected_kind):
             search_rank is not None and 0<=search_rank<=8 and type(recent) is bool):
         result.update(mission_overlap=mission_overlap,mission_terms=mission_terms,
                       search_rank=search_rank,recently_read=recent)
+    if type(value.get("fully_read")) is bool:
+        result["fully_read"] = value["fully_read"]
     return result
 
 def safe_event(ev, i, start, actions, manifests):
@@ -340,6 +344,7 @@ def trace_row(plan, job, record, output):
              "byte_offset":integer(r.get("byte_offset")),
              "report_index":integer(r.get("report_index")),
              "ordinal":integer(r.get("ordinal")),
+             "range_read":r.get("range_read") if type(r.get("range_read")) is bool else None,
              "forecast_features":forecast_features(r.get("forecast_features"),r.get("kind"))}
             for r in m.get("catalogue_rows", [])] if layout.get("layout_status") == "admitted" else []
         projected.append(layout)
@@ -371,11 +376,44 @@ def trace_row(plan, job, record, output):
                       "recoverable_exact":None if "recoverable_quality_success" not in checks else authority and checks.get("recoverable_quality_success") is True},
             "stages": stage_rows}
 
+def compact_comparison(report):
+    """Small depth-2 index of the actual qualification, without per-step payloads.
+    Manifest/evidence remains the detailed source of truth; labels do not change.
+    """
+    from collections import Counter, defaultdict
+    groups = defaultdict(list)
+    cells = report.get("cells",[])
+    for cell in cells:
+        groups[(cell["model"],cell["placement"],cell["catalogue_ranking"])].append(cell)
+    def summarize(items):
+        codes, final, normalization = Counter(), Counter(), Counter()
+        for cell in items:
+            for q in cell.get("question_diagnostics",{}).values():
+                d = question_diagnostics(q)
+                codes[d["run_code"] or ("none" if d["run_code"] == "" else "unobserved")] += 1
+                final[d["final_object_status"] or "unobserved"] += 1
+                normalization[d["normalization_status"] or "unobserved"] += 1
+        return dict(planned=len(items), statuses=dict(Counter(x["status"] for x in items)),
+            strict_pass=sum(x.get("quality_pass") is True for x in items),
+            recoverable_pass=sum(x.get("recoverable_quality_pass") is True for x in items),
+            usage_complete=sum(x.get("usage_complete") is True for x in items),
+            accounted_usd_micros=sum(x["accounted_usd_micros"] for x in items
+                                     if type(x.get("accounted_usd_micros")) is int),
+            physical_posts=sum(x["physical_posts"] for x in items if type(x.get("physical_posts")) is int),
+            run_codes=dict(codes),final_object_statuses=dict(final),normalization_statuses=dict(normalization))
+    return {"schema":"nimagent.catalogue-compact-summary/1",
+            "plan_sha256":report.get("plan_sha256"),"sdk_sha":report.get("sdk_sha"),
+            "total":summarize(cells),
+            "by_model_arm":[dict(model=k[0],placement=k[1],catalogue_ranking=k[2],**summarize(v))
+                            for k,v in sorted(groups.items())]}
+
+
 def publish(plan, records, output, report):
     detail = destination(2)
     if detail is None:
         return
     atomic_write(detail / "catalogue-comparison.json", json_bytes(report))
+    atomic_write(detail / "catalogue-summary.json", json_bytes(compact_comparison(report)))
     full = destination(3)
     if full is None:
         return

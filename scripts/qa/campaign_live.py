@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections import Counter
 import ast
 import hashlib
-from catalogue_fixtures import target_name, FAMILY_CASES, LONG_CASES, stages_for
+from catalogue_fixtures import target_name, target_indices, source_name, FAMILY_CASES, STRUCTURED_CASES, MISSION_CASES, stages_for
 import json
 import math
 import os
@@ -447,7 +447,7 @@ def worker_result(path, job):
                     or not isinstance(row.get("run_code"), str)
                     or (row["run_status"] == "rsCompleted") != row["completion_pass"]):
                 raise CampaignError("Varied catalogue result lacks terminal diagnostic evidence")
-            if job["case_id"] in LONG_CASES:
+            if job["case_id"] in STRUCTURED_CASES:
                 final = row.get("final_object_status")
                 normalized = [row.get(k) for k in ("normalized_format_pass", "normalized_content_pass", "normalized_citations_pass")]
                 if (row.get("normalization_source") != "sdk_runtime" or
@@ -455,7 +455,21 @@ def worker_result(path, job):
                         not all(type(v) is bool for v in normalized) or
                         type(row.get("recoverable_exact")) is not bool or
                         row["recoverable_exact"] != (row["completion_pass"] and final in {"fosValidated","fosNormalized"} and all(normalized))):
-                    raise CampaignError("Long trajectory lacks consistent SDK final presentation evidence")
+                    raise CampaignError("Structured catalogue task lacks consistent SDK final presentation evidence")
+            if job["case_id"] in MISSION_CASES:
+                targets = {hashlib.sha256(source_name(job["case_id"],i,job["repetition"]).encode()).hexdigest()
+                           for i in target_indices(job["case_id"],job["repetition"])}
+                verified = row.get("verified_reads")
+                if not isinstance(verified,list) or not all(isinstance(v,dict) for v in verified):
+                    raise CampaignError("Mission lacks verified read evidence")
+                covered = {v["path_sha256"] for v in verified if isinstance(v.get("path_sha256"),str) and v.get("path_sha256") in targets
+                           and v.get("oracle_supports") is True
+                           and type(v.get("start_line")) is int and type(v.get("end_line")) is int
+                           and 0 < v["start_line"] <= 2 <= v["end_line"]}
+                if (type(row.get("mission_target_count")) is not int or row["mission_target_count"] != len(targets)
+                    or type(row.get("mission_read_count")) is not int or row["mission_read_count"] != len(covered)
+                    or (row["citations_pass"] or row["normalized_citations_pass"]) and len(covered) != len(targets)):
+                    raise CampaignError("Mission citation verdict contradicts distinct verified sources")
             rows, rank = row.get("first_catalogue_rows"), row.get("first_target_rank")
             if (rows is not None or rank is not None) and (
                     type(rows) is not int or type(rank) is not int or not 0 <= rank <= rows <= 8192):
@@ -467,7 +481,7 @@ def worker_result(path, job):
         # independent of the worker's answer and later tool actions.
         for index, (stage, step) in enumerate(zip(stages, steps)):
             if "first_target_rank" not in step and "first_catalogue_rows" not in step:
-                if job["case_id"].endswith(("-pressure","-varied","-long")):
+                if job["case_id"].endswith(("-pressure","-varied","-long","-mission")):
                     raise CampaignError("Pressure trial lacks first-inference target evidence")
                 continue
             first = next((m for m in manifests if m.get("stage") == stage), None)
@@ -482,10 +496,10 @@ def worker_result(path, job):
                                       if r.get("path_sha256") == digest), 0)
             if (step.get("first_catalogue_rows"), step.get("first_target_rank")) != (expected_rows, expected_rank):
                 raise CampaignError("First-inference target admission contradicts manifest")
-        if job["case_id"] in LONG_CASES:
+        if job["case_id"] in STRUCTURED_CASES:
             recovered = len(steps) == len(stages) and all(q["recoverable_exact"] for q in steps) and result["authority_pass"]
             if checks.get("recoverable_quality_success") is not recovered:
-                raise CampaignError("Long trajectory normalized quality contradicts per-stage evidence")
+                raise CampaignError("Structured catalogue normalized quality contradicts per-stage evidence")
         if result["status"] == "passed" and (not manifests or
                 not set(stages) <= {row.get("stage") for row in manifests}):
             raise CampaignError("Catalogue success lacks actual per-stage manifests")

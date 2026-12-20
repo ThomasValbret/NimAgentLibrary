@@ -11,16 +11,20 @@ CASES = ("catalogue-code", "catalogue-documents")
 PRESSURE_CASES = tuple(case + "-pressure" for case in CASES)
 VARIED_CASES = tuple(case + "-varied" for case in CASES)
 LONG_CASES = tuple(case + "-long" for case in CASES)
-FAMILY_CASES = VARIED_CASES + LONG_CASES
+MISSION_CASES = tuple(case + "-mission" for case in CASES)
+STRUCTURED_CASES = LONG_CASES + MISSION_CASES
+FAMILY_CASES = VARIED_CASES + STRUCTURED_CASES
 ALL_CASES = CASES + PRESSURE_CASES + FAMILY_CASES
 STAGES = ("initial", "reuse", "update")
 LONG_STAGES = ("initial", "reuse", "explore_2", "explore_3", "update", "revisit_1", "revisit_2", "revisit_updated")
 
 def stages_for(case):
-    return LONG_STAGES if case in LONG_CASES else STAGES
+    return ("initial",) if case in MISSION_CASES else LONG_STAGES if case in LONG_CASES else STAGES
 
 def update_index(case):
-    return stages_for(case).index("update")
+    # Mission runs have no orchestrated update. Keep an unused alternate
+    # edition digest for the existing immutable two-edition plan contract.
+    return 1 if case in MISSION_CASES else stages_for(case).index("update")
 PRESSURE_DECOYS = 48
 SUBJECTS = ("amber", "birch", "cobalt", "dune", "elm", "frost",
             "garnet", "harbor", "iris", "juniper", "kite", "linden")
@@ -33,7 +37,7 @@ def repetition_family(case, repetition):
 
 def target_indices(case, repetition):
     shift = 5 * repetition_family(case, repetition) if case in FAMILY_CASES else 0
-    sequence = (7, 2, 5, 9, 7, 2, 5, 7) if case in LONG_CASES else (7, 2, 7)
+    sequence = (7, 2, 5, 9) if case in MISSION_CASES else (7, 2, 5, 9, 7, 2, 5, 7) if case in LONG_CASES else (7, 2, 7)
     return tuple((i + shift) % len(SUBJECTS) for i in sequence)
 
 
