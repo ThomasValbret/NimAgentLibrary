@@ -40,9 +40,32 @@ proc decodeLlmDecisionPayload*(
   view: TaskStateView,
   resp: Message,
   defaultStepName: string,
-  policyId: string
+  policyId: string,
+  normalization = defaultConfig().normalizationSettings
 ): LlmDecisionDecodeResult =
-  let isTruncatedByLength = resp.finishReason.toLowerAscii() == "length"
+  let isTruncatedByLength = isTruncatedFinishReason(resp.finishReason)
+  let recoverEnvelopes = normalization.enabled and normalization.level == nlEnvelope
+  if isTruncatedByLength:
+    let sr = "Provider truncated the structured decision; effects withheld"
+    return LlmDecisionDecodeResult(kind: lddkTruncatedOutput, recoverableFormatError: true,
+      shortReason: sr, decision: makeBoundedFormatSuspend(lddkTruncatedOutput, sr,
+        resp,defaultStepName,policyId))
+  if resp.content.len > normalization.maxBytes or
+      (resp.toolCalls.len == 1 and resp.toolCalls[0].arguments.len > normalization.maxBytes):
+    let sr = "Structured decision exceeds the configured byte ceiling"
+    return LlmDecisionDecodeResult(kind: lddkInvalidJson, recoverableFormatError: true,
+      shortReason: sr, decision: makeBoundedFormatSuspend(lddkInvalidJson, sr,
+        resp,defaultStepName,policyId))
+
+  proc parseDecisionArguments(raw: string): JsonNode =
+    # The decoder knows only the object representation. Dispatch still checks the
+    # actual selected tool schema, authority and guards before an effect.
+    var rules = defaultFinalNormalization(normalization.level)
+    rules.maxBytes = normalization.maxBytes
+    let normalized = normalizeFinalObject(raw, %*{"type":"object"}, rules)
+    if normalized.refusal.len > 0:
+      raise newException(ValueError, normalized.refusal)
+    parseStrictObject(normalized.text)
 
   # 1. Native tool-calling response from provider
   if resp.toolCalls.len > 0:
@@ -72,7 +95,7 @@ proc decodeLlmDecisionPayload*(
     var argsNode = newJObject()
     if tc.arguments.strip().len > 0:
       try:
-        argsNode = parseJson(tc.arguments)
+        argsNode = parseDecisionArguments(tc.arguments)
       except CatchableError as e:
         if isTruncatedByLength:
           let sr = "Native tool call arguments truncated at output token limit (finish_reason=length)"
@@ -135,7 +158,7 @@ proc decodeLlmDecisionPayload*(
       decision: makeBoundedFormatSuspend(fk, sr, resp, defaultStepName, policyId)
     )
 
-  let tagOpen = rawTrimmed.find("<tool_call>")
+  let tagOpen = if recoverEnvelopes: rawTrimmed.find("<tool_call>") else: -1
   let tagClose = if tagOpen >= 0: rawTrimmed.find("</tool_call>", tagOpen + 11) else: -1
   if tagOpen >= 0 and tagClose < 0:
     let fk = if isTruncatedByLength: lddkTruncatedOutput else: lddkInvalidJson
@@ -160,10 +183,10 @@ proc decodeLlmDecisionPayload*(
   var candidatePayloads: seq[string] = @[]
   if tagOpen >= 0 and tagClose > tagOpen:
     candidatePayloads.add(stripJsonCodeFence(rawTrimmed[tagOpen + 11 ..< tagClose]))
-  let cleaned = stripJsonCodeFence(rawTrimmed)
-  if cleaned.startsWith("["):
+  let cleaned = if recoverEnvelopes: stripJsonCodeFence(rawTrimmed) else: rawTrimmed
+  if recoverEnvelopes and cleaned.startsWith("["):
     try:
-      let arrNode = parseJson(cleaned)
+      let arrNode = parseStrictValue(cleaned)
       if arrNode.kind == JArray:
         if arrNode.len > 1:
           let sr = "Multiple actions (" & $arrNode.len & ") in JSON array for a single-action decision"
@@ -197,7 +220,7 @@ proc decodeLlmDecisionPayload*(
 
   if cleaned.len > 0:
     candidatePayloads.add(cleaned)
-  if not cleaned.startsWith("{") and not looksLikeBareDiffOrCodeBlock(rawTrimmed):
+  if recoverEnvelopes and not cleaned.startsWith("{") and not looksLikeBareDiffOrCodeBlock(rawTrimmed):
     let firstBrace = rawTrimmed.find('{')
     let lastBrace = rawTrimmed.rfind('}')
     if firstBrace >= 0 and lastBrace > firstBrace:
@@ -217,7 +240,7 @@ proc decodeLlmDecisionPayload*(
       if s.len == 0:
         return (true, newJObject(), "")
       try:
-        let p = parseJson(s)
+        let p = parseDecisionArguments(s)
         if p != nil and p.kind == JObject:
           return (true, p, "")
         return (false, nil, "Field 'arguments' for tool '" & tName & "' must decode to a JSON object")
@@ -231,7 +254,7 @@ proc decodeLlmDecisionPayload*(
       continue
     sawJsonCandidate = true
     try:
-      let node = parseJson(cand)
+      let node = parseStrictValue(cand)
       if node.kind != JObject:
         continue
 

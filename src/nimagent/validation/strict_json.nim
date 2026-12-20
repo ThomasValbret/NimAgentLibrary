@@ -62,7 +62,7 @@ proc strictLexemes(raw: string) =
     of '{','}',':',',','[',']','a'..'z': inc pos
     else: reject()
 
-proc parseStrictObject*(raw: string, preserveDecimals = false): JsonNode =
+proc parseStrictValue*(raw: string, preserveDecimals = false): JsonNode =
   ## Check duplicate keys and nesting before building the DOM. parseJson supplies the grammar.
   strictLexemes(raw)
   var p: JsonParser
@@ -86,7 +86,11 @@ proc parseStrictObject*(raw: string, preserveDecimals = false): JsonNode =
     else: raise newException(ValueError,"invalid_json")
     p.next()
   p.next()
-  if p.kind != jsonObjectStart: raise newException(ValueError,"invalid_arguments")
   value(0)
   if p.kind != jsonEof: raise newException(ValueError,"invalid_json")
   result = parseJson(raw, rawFloats = preserveDecimals)
+
+
+proc parseStrictObject*(raw: string, preserveDecimals = false): JsonNode =
+  result = parseStrictValue(raw, preserveDecimals)
+  if result.kind != JObject: raise newException(ValueError, "invalid_arguments")

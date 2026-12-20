@@ -16,6 +16,7 @@ proc handleRequestInference*(
   providerResolver: ProviderResolver,
   effectiveFallback: TaskPolicy
 ): Future[Option[TaskRunResult]] {.async.} =
+  let normalizationPolicy = agent.config.normalizationSettings
 
   # A durable reformulation reservation WITHOUT a recorded response consumes the single
   # reformulation right of this decision: the provider may already have received the request,
@@ -607,7 +608,7 @@ proc handleRequestInference*(
       view = activeState.toView(),
       resp = resp,
       defaultStepName = decision.stepName,
-      policyId = decision.policyId
+      policyId = decision.policyId, normalization = normalizationPolicy
     )
 
     let currentDecisionKey = formatRetryDecisionKey(decision.stepName, activeState.budget.toolCallsUsed)

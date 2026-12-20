@@ -106,8 +106,7 @@ when NimAgentWithSkills:
 when not defined(nimagentMinimal) and NimAgentProfile in ["standard", "cli"]:
   import nimagent/cognition
   import nimagent/roles/profiles
-  import nimagent/normalization/final_module
-  export cognition, profiles, final_module
+  export cognition, profiles
   when NimAgentWithWorkspace:
     import nimagent/recipes
     import nimagent/context/documentary_module

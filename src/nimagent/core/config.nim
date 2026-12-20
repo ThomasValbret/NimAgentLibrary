@@ -87,10 +87,24 @@ type
     ## a validated field and its JSON value, for example an allowed workspace.
     acceptsValue*: proc(field: string, value: JsonNode): bool {.closure.}
 
+  NormalizationLevel* = enum
+    nlValidate ## Validate JSON without changing its representation.
+    nlWhitespace ## Also trim outer JSON whitespace.
+    nlEnvelope ## Also unwrap exact JSON fences and permit guarded patch terminators.
+
+  NormalizationSettings* = object
+    enabled*: bool
+    level*: NormalizationLevel
+    maxBytes*: int
+
   AgentConfig* = object
     workspaceTools*: bool ## Assemble default workspace tools when no explicit tool registry is supplied.
     control*: Option[ControlPolicy]
     providerName*: string ## Initial named selection; empty means infer a sole named selection.
+    normalize*: bool = true ## Deterministic representation normalization, never semantic repair.
+    normalizationLevel*: NormalizationLevel = nlEnvelope
+    normalizationMaxBytes*: int = 64 * 1024
+    responseSchema*: JsonNode ## Optional ordinary-run result contract. Otherwise use request/provider schema.
     maxSteps*: int = 10
     maxRepeatedReadTurns*: int ## Opt-in: identical read-only observation sets in consecutive turns; 0 disables.
     budgetAwareEffort*: bool ## Opt-in ReAct effort control: protect a last report and detect non-progressing reads.
@@ -124,8 +138,18 @@ type
     enableVision*: Option[bool]
     workspace*: string
 
+proc normalizationSettings*(cfg: AgentConfig): NormalizationSettings =
+  ## Disabling normalization disables transformations, never structured validation.
+  if cfg.normalizationMaxBytes notin 1..1048576:
+    raise newException(ValueError, "Invalid normalization byte limit")
+  NormalizationSettings(enabled: cfg.normalize, level: (if cfg.normalize: cfg.normalizationLevel else: nlValidate),
+    maxBytes: cfg.normalizationMaxBytes)
+
 proc defaultConfig*(): AgentConfig =
   AgentConfig(
+    normalize: true,
+    normalizationLevel: nlEnvelope,
+    normalizationMaxBytes: 64 * 1024,
     maxSteps: 10,
     maxContextTokens: 0,
     maxProviderSends: 0,
@@ -150,10 +174,13 @@ const GeneralistAgentPrompt* = "You are a general-purpose assistant and coding a
 proc buildConfig*(interfaceEnabled = true, interactive = false,
     workspaceTools = true, modules: openArray[ControlModule] = [],
     providers: openArray[NamedProvider] = [], providerName = "",
-    argumentsEnabled = true, allowProviderChange = true, allowModelChange = true): AgentConfig =
+    argumentsEnabled = true, allowProviderChange = true, allowModelChange = true,
+    normalize = true, normalizationLevel = nlEnvelope): AgentConfig =
   ## Ordinary application profile. A profile is configuration, never a new Agent type.
   ## Interface authority is fixed at assembly; this does not launch a UI.
   result = defaultConfig()
+  result.normalize = normalize
+  result.normalizationLevel = normalizationLevel
   result.workspaceTools = workspaceTools
   result.systemPrompt = GeneralistAgentPrompt
   result.enableTracing = false # The execution journal still records lifecycle and receipts.

@@ -1,9 +1,7 @@
 ## Optional suggestions driven by task and tested protocol facts, independent of vendor.
 import std/options
 import ./behavior
-import ../normalization/normalizer
 import ../core/runtime
-import ../memory/session
 export behavior
 
 type
@@ -34,6 +32,3 @@ proc configurePreset*(agent: Agent, task: TaskProfile, model: ModelProfile,
   if agent.behavior != nil:
     raise newException(ValueError,"Use presetPolicy with the existing domain binding or explicitly detach it")
   agent.configureBehavior(result.presetPolicy(policy),task,model)
-  if result.preset == bpGuided and agent.normalizeArguments == nil and
-      agent.session.getFact("_nimagent.normalization") == "":
-    agent.enableNormalization()

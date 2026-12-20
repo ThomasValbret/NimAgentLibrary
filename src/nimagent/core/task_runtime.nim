@@ -22,6 +22,8 @@ import ../memory/session
 import ../context/builder
 import ../context/task_assembler
 import ../runtime/errors
+import ../validation/strict_json
+import ../normalization/normalizer
 import ../runtime/[journal, preparation]
 import ./config
 import ./runtime
