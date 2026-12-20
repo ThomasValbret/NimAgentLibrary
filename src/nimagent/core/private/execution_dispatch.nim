@@ -1024,6 +1024,17 @@ proc emitTerminalRunEvent(
     "code": run.code,
     "status": outcomeAttribute(run.status)
   }
+  if run.finalObject.status != fosNotRequested:
+    attrs["finalObjectStatus"] = %($run.finalObject.status)
+    attrs["finalObjectLevel"] = %run.finalObject.level
+    attrs["finalObjectContract"] = %run.finalObject.contract
+    attrs["finalObjectReceiptCount"] = %run.finalObject.receipts.len
+    attrs["finalObjectReceipts"] = %run.finalObject.receipts
+    # Only the canonical journal and explicitly full exports contain payloads.
+    attrs["finalObjectBefore"] = %run.text
+    attrs["finalObjectAfter"] = (if run.finalObjectRefused: newJNull() else: %run.finalObject.text)
+    if run.finalObject.code.len > 0:
+      attrs["diagnosticCode"] = %run.finalObject.code
   if run.checkpointId.len > 0:
     attrs["checkpointId"] = %run.checkpointId
   let dur = max(0'i64, nowUnixMs() - runStartMs)
@@ -1073,6 +1084,8 @@ proc finalizeRunResult(
   if agent.config.autoSaveMemory:
     agent.memory.saveToDisk(agent.config.autoSavePath)
   if emitTerminal:
+    if run.status == rsCompleted and agent.normalizeFinalReply != nil:
+      run.finalObject = agent.normalizeFinalReply()(run.text)
     emitTerminalRunEvent(agent, run, runStartMs)
   return run
 
@@ -1121,6 +1134,10 @@ proc behaviorGate(
   let expected = agent.session.getFact("_nimagent.presentation")
   if expected.len > 0 and (agent.presentation == nil or agent.presentation.digest != expected):
     return some(suspendedRun("presentation_reattach_required", "Reattach the host presentation", runId))
+  let finalContract = agent.session.getFact(FinalObjectFact)
+  if finalContract notin ["", "off"] and
+      (agent.normalizeFinalReply == nil or agent.finalObjectDigest != finalContract):
+    return some(suspendedRun("final_object_reattach_required", "Reattach the host final object contract", runId))
   if agent.normalizeArguments == nil and agent.session.getFact("_nimagent.normalization") notin ["","off"]:
     return some(suspendedRun("normalization_reattach_required", "Reattach the host normalization registry", runId))
   if agent.presentation != nil and not presentationAllowed(org):

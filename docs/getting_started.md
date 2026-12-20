@@ -206,6 +206,29 @@ Use `runSync` or `await runResult` and inspect the structured status. `nimagent/
 
 Read the [limits and execution contract](explicit_execution.md) for ceilings, observation, cancellation and recovery. Procedures, bounded delegation, editable memory, adaptation and mandates each have their own opt-in contracts in the [capability map](sdk_capabilities.md).
 
+### Optional structured final presentation
+
+Declare the result type in the harness, not a particular mission:
+
+```nim
+import nimagent
+
+type Answer = object
+  answer: string
+
+let agent = newAgent(config = buildConfig(interactive = true,
+  modules = [finalObjectModule(schemaForType[Answer]())]))
+quit(waitFor agent.runCliMain(tui = TuiOptions(enabled: true)))
+```
+
+Compile with `-d:withCli` and supply the task through arguments or the
+terminal. The default `fnEnvelope` level accepts only exact JSON envelopes
+and outer whitespace; `fnWhitespace` and `fnValidate` are tighter choices.
+The original reply is always in `RunResult.text`; the validated representation
+and refusal are in `RunResult.finalObject`. These levels do not repair semantic
+errors or incomplete runs. See the [normalization boundary and external
+tests](qa/declarative_harnesses.md#normalization-boundaries).
+
 ## Pinned installation and compatibility-constructor exercise
 
 The following installation exercise targets the current development package and its compatibility constructor. Use the explicit path above for new agents. Earlier qualification reports retain their original source revisions.
@@ -424,12 +447,13 @@ prompt to stderr. A completed run can still contain failed or denied tools.
 
 | Run / CLI outcome | Process exit code |
 | --- | ---: |
-| `rsCompleted` | 0 |
+| `rsCompleted` (unless final object contract refused) | 0 |
 | `rsFailed` or CLI I/O error | 1 |
 | `rsPartial` (truncated output) | 2 |
 | `rsBlocked` | 3 |
 | `rsSuspended` (including exhausted session allowance) | 4 |
 | Invalid CLI configuration | 64 |
+| Completed response refused by the optional final object contract | 65 |
 
 Help and a normally closed interactive session return 0. Interactive turns show
 their own run/tool statuses. The legacy `runCli(): Future[string]` remains

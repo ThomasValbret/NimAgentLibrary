@@ -708,7 +708,11 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
     try:
       let reply = await inbox.withInbox(agent, proc(): Future[RunResult] = agent.cliRun(input, stream, automatic),
         allowIntervention=tui.enabled and canInterrupt())
-      display("\n" & agent.name & ": " & reply.text)
+      display("\n" & agent.name & ": " & reply.presentedText)
+      if reply.finalObjectRefused:
+        echo "Final object refused: " & reply.finalObject.code & " (raw reply above, not validated)"
+      elif reply.finalObject.status != fosNotRequested:
+        echo "Final object: " & $reply.finalObject.status
       echo "Status: " & $reply.status & " " & reply.code
       if reply.message.len > 0 and reply.message != reply.text:
         writeCommandOutput(stdout,reply.message)
@@ -781,7 +785,12 @@ proc executeCli(agent: Agent, args: seq[string], respectLocks: bool,
     if openedHere: discard await agent.endSession()
   let reply = await agent.cliRun(opts.prompt, opts.stream, opts.autoRun)
   if typedOutput:
-    if reply.text.len > 0: stdout.writeLine(reply.text)
+    if reply.finalObjectRefused:
+      stderr.writeLine("Final object refused: " & reply.finalObject.code)
+    elif reply.presentedText.len > 0:
+      stdout.writeLine(reply.presentedText)
+    if reply.finalObject.status != fosNotRequested:
+      stderr.writeLine("Final object: " & $reply.finalObject.status)
     stderr.writeLine($reply.status & " " & reply.code & " [run=" & reply.runId & "]")
     if reply.message.len > 0 and reply.message != reply.text: stderr.writeLine(reply.message)
     for action in agent.toolActions(reply):
@@ -797,6 +806,10 @@ proc cliExitCode*(status: RunStatus): int =
   of rsPartial: 2
   of rsBlocked: 3
   of rsSuspended: 4
+
+proc cliExitCode*(reply: RunResult): int =
+  ## 65: protocol completed, but host-declared output contract refused.
+  if reply.finalObjectRefused: 65 else: cliExitCode(reply.status)
 
 proc runCliMain*(
   agent: Agent,
@@ -825,7 +838,7 @@ proc runCliMain*(
       finally:
         agent.setCliConsoleTracing(tracing)
     let reply = await executeCli(agent, args, respectLocks, typedOutput = true, tui = tui)
-    return cliExitCode(reply.status)
+    return cliExitCode(reply)
   except ValueError as error:
     stderr.writeLine("CLI configuration: " & error.msg)
     return 64
@@ -939,7 +952,7 @@ proc runCliMain*(name: string, provider: LLMProvider, config: AgentConfig,
         raise
     while true:
       let reply = await executeCli(current, rest, true, typedOutput=true, selectSession=(if host.allowResumeInTerminal: selectSession else: nil),tui=tui)
-      if selected == nil: return cliExitCode(reply.status)
+      if selected == nil: return cliExitCode(reply)
       if current.storage == storage: initialOpen = false
       current.storage.close()
       current = selected

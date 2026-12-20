@@ -8,7 +8,7 @@
 ## supplied usage counters (including explicit zeros). Providers that omit usage
 ## leave `isReported = false`; do not treat absent usage as a reported zero.
 
-import std/strutils
+import std/[strutils, json]
 import ../messages
 
 const
@@ -34,6 +34,15 @@ type
     rsSuspended  ## Recoverable stop: step limit, budget, send registry
     rsFailed     ## Provider missing/unavailable/error (StorageError still propagates)
 
+  FinalObjectStatus* = enum
+    fosNotRequested, fosValidated, fosNormalized, fosRefused
+  FinalObjectPresentation* = object
+    status*: FinalObjectStatus
+    text*: string ## Only populated on successful validation.
+    code*: string ## Stable refusal code, never the input text.
+    level*, contract*: string
+    receipts*: seq[JsonNode]
+
   RunResult* = object
     status*: RunStatus
     text*: string            ## Model text when any was received
@@ -43,6 +52,7 @@ type
     manifestId*: string      ## Manifest of the phase that explains the outcome
     usage*: TokenUsage       ## Per-execution usage; `isReported` distinguishes absent vs zero
     checkpointId*: string    ## Set only when a checkpoint for this runId exists
+    finalObject*: FinalObjectPresentation ## Independent from protocol run status.
 
 proc completedRun*(
   text: string,
@@ -170,11 +180,23 @@ proc isIncompleteProgressiveTurn*(response: Message, streaming: bool): bool =
 const RunCodeIncompleteStream* = "incomplete_stream"
 const RunCodeStreamUnsupported* = "stream_unsupported"
 
+proc presentedText*(r: RunResult): string =
+  ## The historical model reply remains in r.text and session history.
+  if r.status == rsCompleted and r.finalObject.status in {fosValidated, fosNormalized}:
+    return r.finalObject.text
+  r.text
+
+proc finalObjectRefused*(r: RunResult): bool =
+  r.status == rsCompleted and r.finalObject.status == fosRefused
+
 proc runResultToLegacyString*(r: RunResult): string =
   ## Historical string adapters: success/partial text, empty blocked, Error:/limit prefixes.
   case r.status
   of rsCompleted:
-    result = r.text
+    if r.finalObjectRefused:
+      result = "Error: final object refused (" & r.finalObject.code & ")"
+    else:
+      result = r.presentedText
   of rsPartial:
     result = r.text
   of rsBlocked:

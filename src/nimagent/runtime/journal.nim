@@ -246,7 +246,8 @@ const DiagnosticSafeAttrKeys* = [
   "status", "businessStatus", "suspensionCode", "policy", "source",
   "reservedActionId", "reservedInferenceAttempt", "decisionKey",
   "stepName", "legacyState", "providerInvoked",
-  "phase", "transmission", "form", "expectsTools", "organization"
+  "phase", "transmission", "form", "expectsTools", "organization",
+  "finalObjectStatus", "finalObjectLevel", "finalObjectContract", "finalObjectReceiptCount"
 ]
 
 proc projectDiagnosticAttributes*(attrs: JsonNode): JsonNode =
