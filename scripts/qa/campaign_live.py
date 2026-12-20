@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections import Counter
 import ast
 import hashlib
+from catalogue_fixtures import target_name, VARIED_CASES
 import json
 import math
 import os
@@ -440,6 +441,11 @@ def worker_result(path, job):
                 any(type(row.get(key)) is not bool for key in
                     ("content_pass", "format_pass", "citations_pass", "completion_pass"))):
                 raise CampaignError("Invalid catalogue question receipt")
+            if job["case_id"] in VARIED_CASES and (
+                    row.get("run_status") not in ("rsCompleted","rsPartial","rsBlocked","rsSuspended","rsFailed")
+                    or not isinstance(row.get("run_code"), str)
+                    or (row["run_status"] == "rsCompleted") != row["completion_pass"]):
+                raise CampaignError("Varied catalogue result lacks terminal diagnostic evidence")
             rows, rank = row.get("first_catalogue_rows"), row.get("first_target_rank")
             if (rows is not None or rank is not None) and (
                     type(rows) is not int or type(rank) is not int or not 0 <= rank <= rows <= 8192):
@@ -449,9 +455,9 @@ def worker_result(path, job):
         manifests = result.get("metrics", {}).get("context_manifests", [])
         # Cross-check target visibility against the first actual manifest,
         # independent of the worker's answer and later tool actions.
-        for stage, index, step in zip(("initial", "reuse", "update"), (7, 2, 7), steps):
+        for index, (stage, step) in enumerate(zip(("initial", "reuse", "update"), steps)):
             if "first_target_rank" not in step and "first_catalogue_rows" not in step:
-                if job["case_id"].endswith("-pressure"):
+                if job["case_id"].endswith(("-pressure","-varied")):
                     raise CampaignError("Pressure trial lacks first-inference target evidence")
                 continue
             first = next((m for m in manifests if m.get("stage") == stage), None)
@@ -460,8 +466,7 @@ def worker_result(path, job):
                 rows = first.get("catalogue_rows", [])
                 if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
                     raise CampaignError("Invalid catalogue navigation rows")
-                extension = ".nim" if job["case_id"].startswith("catalogue-code") else ".txt"
-                digest = hashlib.sha256(f"unit_{index:02d}{extension}".encode()).hexdigest()
+                digest = hashlib.sha256(target_name(job["case_id"], job["repetition"], index).encode()).hexdigest()
                 expected_rows = len(rows)
                 expected_rank = next((i + 1 for i, r in enumerate(rows)
                                       if r.get("path_sha256") == digest), 0)

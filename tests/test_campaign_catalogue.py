@@ -14,6 +14,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts/qa"))
 import campaign_catalogue as c
+import catalogue_fixtures as fixtures
 from campaign_budget import Ledger, BudgetError
 from campaign_plan import sha256
 from catalogue_omnicard import make_card
@@ -29,6 +30,28 @@ def plan(repetitions=1):
 
 
 class CatalogueCampaignTests(unittest.TestCase):
+    def test_varied_balanced_families_and_sources(self):
+        p = c.build_plan("a"*40, dict(models=list(c.MODELS), architectures=["review","metacognition"],
+            repetitions=12, catalogue_token_cap=2048, context_limit_tokens=65536,
+            budget_usd_micros=6_000_000, max_steps=8, corpus_profile="varied",
+            catalogue_ranking="paired", placements=["omit","before_latest_user","decision_tail"]), {}, "b"*64)
+        self.assertEqual(len(p["jobs"]), 720)
+        self.assertEqual(p["max_posts"], 17280)
+        self.assertEqual(set(Counter((j["lane_id"],j["case_id"],j["architecture"],j["placement"],
+            j["catalogue_ranking"]) for j in p["jobs"]).values()), {12})
+        for case in fixtures.VARIED_CASES:
+            for stage in range(3):
+                self.assertEqual(len({fixtures.target_indices(case,r)[stage] for r in range(1,13)}),12)
+                self.assertGreater(len({fixtures.target_name(case,r,stage) for r in range(1,13)}),5)
+            for r in range(1,31):
+                names = {fixtures.source_name(case,i,r) for i in range(12)} | {
+                    fixtures.source_name(case,i,r,noise=True) for i in range(48)}
+                self.assertEqual(len(names),60)
+                self.assertNotEqual(fixtures.corpus_digest(case,r),fixtures.corpus_digest(case,r,True))
+            self.assertEqual(fixtures.repetition_family(case,1),fixtures.repetition_family(case,13))
+        for j in p["jobs"]:
+            self.assertEqual(j["repetition_family"], fixtures.repetition_family(j["case_id"],j["repetition"]))
+
     def test_matched_matrix_and_cloud_only(self):
         p = plan(2)
         self.assertEqual(len(p["jobs"]), 60)

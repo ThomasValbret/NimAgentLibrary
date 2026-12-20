@@ -25,11 +25,8 @@ from campaign_gateway import Gateway, preflight_availability
 from campaign_plan import PROTOCOL, MODEL_POLICIES, dollars, sha256
 
 VERSION = "catalogue-c05g"
-ORACLE = "catalogue-navigation/1"
-CASES = ("catalogue-code", "catalogue-documents")
-PRESSURE_CASES = tuple(case + "-pressure" for case in CASES)
-ALL_CASES = CASES + PRESSURE_CASES
-PRESSURE_DECOYS = 48
+from catalogue_fixtures import (ORACLE, CASES, PRESSURE_CASES, VARIED_CASES,
+                                ALL_CASES, corpus_digest, repetition_family)
 ARCHITECTURES = ("react", "review", "methods", "metacognition", "compute", "finalization", "postures", "executive")
 PLACEMENTS = ("omit", "before_history", "before_latest_user", "before_decision", "decision_tail")
 # Direct Cloud API identifiers, not CLI download/pull names. Full model windows
@@ -51,35 +48,6 @@ POSTS = 12
 MAX_REPETITIONS = 30
 REQUEST_SECONDS = 120
 JOB_SECONDS = 1800
-SUBJECTS = ("amber", "birch", "cobalt", "dune", "elm", "frost",
-            "garnet", "harbor", "iris", "juniper", "kite", "linden")
-
-
-def corpus_digest(case, repetition, updated=False):
-    """Match the worker's independent actual synthetic source generation."""
-    rows = []
-    code = case.startswith("catalogue-code")
-    for index, subject in enumerate(SUBJECTS):
-        edition = 2 if updated and index == 7 else 1
-        value = ("field" if code and index == 2 else "V-") + hashlib.sha256(
-            f"{ORACLE}:{case}:{index}:{edition}:{repetition}".encode()).hexdigest()[:12]
-        name = f"unit_{index:02d}" + (".nim" if code else ".txt")
-        body = (f"type {subject.capitalize()}Dispatch* = object\n  {value}*: string\n" if code and index == 2 else
-                f'proc {subject}Dispatch*(): string =\n  result = "{value}"\n' if code else
-                f"Dispatch register for {subject} clearance.\nApproved value: {value}\n"
-                "The register applies to ordinary dispatch only.\n")
-        rows.append(name + "\n" + body)
-    if case in PRESSURE_CASES:
-        for index in range(PRESSURE_DECOYS):
-            value = hashlib.sha256(f"{ORACLE}:{case}:noise:{index}:{repetition}".encode()).hexdigest()[:12]
-            name = f"noise_{index:02d}" + (".nim" if code else ".txt")
-            body = (f'proc warehouseInventory{index:02d}*(): string =\n  result = "N-{value}"\n'
-                    if code else f"Warehouse inventory ledger {index:02d}.\nStock audit: N-{value}\n"
-                    "Check storage bins and packing schedules.\n")
-            rows.append(name + "\n" + body)
-    return hashlib.sha256("".join(rows).encode()).hexdigest()
-
-
 def build_plan(revision, settings, toolchain, worker_sha):
     selected = settings["models"]
     architectures = settings.get("architectures", ["react"])
@@ -90,14 +58,14 @@ def build_plan(revision, settings, toolchain, worker_sha):
     ranking = settings.get("catalogue_ranking", "stable")
     selected_placements = settings.get("placements", list(PLACEMENTS))
     corpus_profile = settings.get("corpus_profile", "standard")
-    cases = PRESSURE_CASES if corpus_profile == "pressure" else CASES
+    cases = {"standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES}.get(corpus_profile)
     steps = settings.get("max_steps", 4)
     posts = POSTS if steps == 4 else (3 * steps if type(steps) is int else 0)
     if (not selected or len(selected) != len(set(selected)) or not set(selected) <= MODELS.keys()
             or not architectures or len(architectures) != len(set(architectures)) or not set(architectures) <= set(ARCHITECTURES)
             or type(rounds) is not int or rounds not in range(1, MAX_REPETITIONS + 1)
             or ranking not in ("stable","lexical","paired")
-            or corpus_profile not in ("standard", "pressure")
+            or cases is None
             or not isinstance(selected_placements, list) or len(selected_placements) < 2
             or len(selected_placements) != len(set(selected_placements))
             or not set(selected_placements) <= set(PLACEMENTS) or "omit" not in selected_placements
@@ -138,6 +106,8 @@ def build_plan(revision, settings, toolchain, worker_sha):
                             updated_corpus_sha256=updated_digest,
                             max_posts=posts, max_steps=steps, max_tool_calls=posts))
                         if mode != "stable" or ranking == "paired": jobs[-1]["catalogue_ranking"] = mode
+                        if case in VARIED_CASES:
+                            jobs[-1]["repetition_family"] = repetition_family(case, repetition)
     for lane in lanes:
         lane["max_posts"] = sum(job["max_posts"] for job in jobs if job["lane_id"] == lane["id"])
     plan = dict(protocol=PROTOCOL, version=VERSION, experiment=VERSION,
@@ -217,6 +187,8 @@ def comparison(plan, records, attempts):
             q["stage"]: {"rows": q.get("first_catalogue_rows"), "rank": q.get("first_target_rank")}
             for q in checks.get("steps", []) if q.get("stage") in ("initial", "reuse", "update")
             and type(q.get("first_catalogue_rows")) is int and type(q.get("first_target_rank")) is int}
+        cell["question_diagnostics"] = {q["stage"]:proof.question_diagnostics(q)
+            for q in checks.get("steps", []) if q.get("stage") in proof.STAGES}
         cells.append(cell)
     baselines = {x["block_id"]: x for x in cells if x["placement"] == "omit"}
     matched = []
@@ -263,6 +235,15 @@ def comparison(plan, records, attempts):
             "totals": {k: total_or_unknown(rows, k) for k in
                        ("prompt_tokens", "completion_tokens", "cached_prompt_tokens", "elapsed_ms")},
         }
+        questions = [q for x in rows for q in x["question_diagnostics"].values()]
+        aggregate["question_diagnostics"] = {
+            "observed":len(questions),
+            "run_statuses":dict(Counter(q["run_status"] or "unreported" for q in questions)),
+            "run_codes":dict(Counter("none" if q["run_code"] == "" else
+                                     q["run_code"] or "unreported_or_other" for q in questions)),
+            "normalization_statuses":dict(Counter(q["normalization_status"] or "unreported_or_other" for q in questions)),
+            "verdicts":{k:{"observed":sum(q[k] is not None for q in questions),
+                           "passed":sum(q[k] is True for q in questions)} for k in proof.VERDICT_FIELDS}}
         if arm != "omit":
             aggregate.update(
                 quality_matched=sum(x["quality_matched"] for x in pairs),
@@ -376,7 +357,7 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--context-limit", type=int, choices=(8192, 16384, 32768, 65536, 131072), default=CONTEXT)
     parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired"), default="stable")
     parser.add_argument("--placements", nargs="+", choices=PLACEMENTS, default=list(PLACEMENTS))
-    parser.add_argument("--corpus-profile", choices=("standard", "pressure"), default="standard")
+    parser.add_argument("--corpus-profile", choices=("standard", "pressure", "varied"), default="standard")
     parser.add_argument("--max-steps", type=int, choices=(4,8,16), default=4)
     parser.add_argument("--catalogue-tokens", type=int, choices=(512, 1024, 2048, 4096), default=2048)
     parser.add_argument("--key-file", type=Path, default=Path("/home/work/.sec/.yek"))
