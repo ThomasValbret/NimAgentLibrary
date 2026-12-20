@@ -427,3 +427,37 @@ suite "Compact documentary catalogue":
     check not page(ids[0])["ok"].getBool
     check "guide.txt" notin collectReport()
     check page(hostMeta.fragmentId)["ok"].getBool
+
+suite "Query-conditioned catalogue under inventory pressure":
+  test "bounded local lexical ranking prioritizes a late authorized document":
+    let corpus = createTempDir("nimagent-doc-forecast-", "")
+    let store = createTempDir("nimagent-doc-forecast-store-", "")
+    defer: removeDir(corpus); removeDir(store)
+    for i in 0..<63:
+      writeCorpusFile(corpus,"a" & align($i,2,'0') & ".txt", repeat("ordinary dispatch register. ",12))
+    writeCorpusFile(corpus,"zz_priority.txt","Contrôle critique de la turbine. " & repeat("turbine ",12))
+    let scope = projectMemoryScope("doc-forecast")
+    let memory = openMemory(store,@[scope])
+    proc clock():int64 = 1700000000000'i64
+    let ing = openDocumentaryIngestion(corpus,store,memory,scope,clock,
+      maxFiles=64,maxSourceBytes=1024)
+    let view = newLiveDocumentaryStore(ing,maxEntries=128)
+    defer: view.close()
+    view.refresh()
+    check view.liveCatalogueSources(@[view.corpusScope()],maxDocuments=64).sources.len == 64
+    let nav = newDocumentaryCatalogue(view)
+    let query = catalogueQuery("contrôle turbine")
+    let opts = DocumentaryCatalogueOptions(maxBytes:320,maxDocuments:64,maxKeywords:3)
+    let stable = nav.generateDocumentaryCatalogue(@[view.corpusScope()],opts=opts,query=query)
+    let lexical = nav.generateDocumentaryCatalogue(@[view.corpusScope()],opts=opts,query=query,
+      ranking=CatalogueRanking(mode:crmLexical))
+    check stable.truncated and lexical.truncated
+    check stable.markdown.len <= 320 and lexical.markdown.len <= 320
+    check "zz_priority.txt" notin stable.markdown
+    check "zz_priority.txt" in lexical.markdown
+    check lexical.rows[0].features.baselineRank == 64
+    check lexical.rows[0].features.overlap > 0
+    check lexical.rows[0].rankingMode == crmLexical
+    let denied = nav.generateDocumentaryCatalogue(@["denied"],opts=opts,query=query,
+      ranking=CatalogueRanking(mode:crmLexical))
+    check denied.documentCount == 0 and denied.rows.len == 0

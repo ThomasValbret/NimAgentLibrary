@@ -155,6 +155,49 @@ class ProofTests(unittest.TestCase):
         direct["stages"][0]["verified_reads"][0].update(start_line=4,end_line=5)
         self.assertEqual(len(list(learn.catalogue_choices([direct]))),1)
 
+    def test_anticipatory_policy_matched_holdout_and_strict_promotion(self):
+        def row(rep, arch="react"):
+            def candidate(ref,overlap,rank):
+                return dict(ref=ref, revision=ref, handle=ref, path=ref,
+                    start_line=1,end_line=2,kind="code",forecast_features=dict(
+                        kind="code",phase="after_search",mode="stable",overlap=overlap,
+                        query_terms=3,baseline_rank=rank))
+            return dict(provider="ollama",model="model",case="code",architecture=arch,
+                harness_sha="a"*40,harness_fingerprint="fixture",placement="before_decision",
+                repetition_fold=(rep-1)%5, labels={"authority":True},
+                context_manifests=[dict(manifest=1,step=1,catalogue_rows=[
+                    candidate(1,3,1),candidate(2,1,2)])],
+                stages=[dict(stage="initial",events=[
+                    dict(kind="jekInferenceStarted",action=1,manifest=1),
+                    dict(kind="jekToolRequested",action=2,parent=1,tool="read_context_fragment"),
+                    dict(kind="jekToolCompleted",action=2)],
+                    verified_reads=[dict(ref=2,revision=2,handle=2,path=2,action=2,
+                        tool="read_context_fragment",start_line=1,end_line=1,oracle_supports=False)])])
+        rows=[row(i) for i in range(1,11)]
+        report=learn.evaluate_forecast(rows)
+        self.assertEqual(report["predicted_choices"],10)
+        self.assertEqual(report["learned_top1_correct"],10)
+        self.assertEqual(report["lexical_top1_correct"],0)
+        self.assertEqual(report["stable_top1_correct"],0)
+        policies=learn.forecast_profiles(rows)
+        self.assertEqual(len(policies),1)
+        self.assertTrue(policies[0]["eligible_for_review"])
+        self.assertEqual(policies[0]["qualification"]["folds_with_predictions"],5)
+        self.assertEqual(len(policies[0]["profile_id"]),64)
+        self.assertFalse(any(p["eligible_for_review"] for p in learn.forecast_profiles(rows[:5])))
+        mixed=learn.forecast_profiles(rows+[row(i,"review") for i in range(1,6)])
+        self.assertEqual(sum(p["eligible_for_review"] for p in mixed),1)
+        bad=row(1)
+        bad["context_manifests"][0]["catalogue_rows"][0]["forecast_features"]["mode"]="learned"
+        self.assertEqual(list(learn.forecast_choices([bad])),[])
+        bad=row(1)
+        bad["context_manifests"][0]["catalogue_rows"][0]["forecast_features"]=None
+        self.assertEqual(list(learn.forecast_choices([bad])),[])
+        sanitized=proof.forecast_features(dict(kind="code",phase="initial",mode="stable",
+            overlap=1,query_terms=2,baseline_rank=1,query="PRIVATE_QUERY"),"code")
+        self.assertNotIn("PRIVATE_QUERY",json.dumps(sanitized))
+        self.assertIsNone(proof.forecast_features(dict(sanitized,overlap=6),"code"))
+
     def test_machine_projection_validates_order_and_vocabulary(self):
         events=[{"kind":"jekRunStarted"},{"kind":"jekContextBuilt"}]
         r={"mode":"shadow_journal_replay","definition_sha256":"a"*64,"complete":True,

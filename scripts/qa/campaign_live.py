@@ -428,6 +428,7 @@ def worker_result(path, job):
         expected = {key: job[key] for key in ("placement", "catalogue_token_cap",
                     "context_limit_tokens", "initial_corpus_sha256", "updated_corpus_sha256")}
         expected["question_count"] = 3
+        if "catalogue_ranking" in job: expected["catalogue_ranking"] = job["catalogue_ranking"]
         if any(checks.get(key) != value for key, value in expected.items()):
             raise CampaignError("Catalogue result differs from the frozen arm or corpus")
         steps = checks.get("steps")

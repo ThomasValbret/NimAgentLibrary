@@ -358,3 +358,41 @@ suite "C05f ordinary ReAct projection":
     check a.lastContextManifest.get().catalogueLayout["effectivePlacement"].getStr == "before_history"
     for entry in a.session.entries:
       check "Catalogue witness" notin entry.message.content
+
+import nimagent/context/catalogue_forecast
+
+suite "Anticipatory catalogue source ranking":
+  test "stable default, lexical baseline and exact qualified learned profile":
+    let query = catalogueQuery("inspect auditTrail and contrôle", cpAfterSearch)
+    let features = @[sourceFeatures(query,"code","misc.nim",1),
+      sourceFeatures(query,"code","auditTrail.nim contrôle",2)]
+    check features[0].overlap == 0
+    check features[1].overlap == 3
+    check rankCatalogueSources(features).indices == @[0,1]
+    check rankCatalogueSources(features,CatalogueRanking(mode:crmLexical)).indices == @[1,0]
+    let id = repeat("a",64)
+    let policy = %*{"schema":"nimagent.catalogue-forecast/1","profile_id":id,"model":"fixture",
+      "qualification":{"observed_choices":10,"predicted_choices":10,"learned_top1_correct":10,
+        "stable_top1_correct":0,"lexical_top1_correct":0,"folds_with_predictions":5},
+      "rules":[
+        {"kind":"code","phase":"after_search","overlap":0,"rank_bucket":0,
+         "observations":10,"probability_bp":1000},
+        {"kind":"code","phase":"after_search","overlap":3,"rank_bucket":1,
+         "observations":10,"probability_bp":9000}]}
+    let learned = CatalogueRanking(mode:crmLearned,policy:loadCatalogueForecast($policy,id,"fixture"))
+    let predicted = rankCatalogueSources(features,learned,"fixture")
+    check predicted.mode == crmLearned
+    check predicted.indices == @[1,0]
+    check rankCatalogueSources(features,learned,"different-model").mode == crmStable
+    let uncovered = @[features[0],sourceFeatures(query,"code","another.nim",3)]
+    check rankCatalogueSources(uncovered,learned,"fixture").indices == @[0,1]
+    check rankCatalogueSources(uncovered,learned,"fixture").mode == crmStable
+    expect ValueError: discard loadCatalogueForecast($policy,repeat("b",64),"fixture")
+    policy["qualification"]["lexical_top1_correct"] = %10
+    expect ValueError: discard loadCatalogueForecast($policy,id,"fixture")
+    policy["qualification"]["lexical_top1_correct"] = %0
+    policy["rules"].add(policy["rules"][0].copy)
+    expect ValueError: discard loadCatalogueForecast($policy,id,"fixture")
+    let feature = featureJson(features[1],crmLearned)
+    check feature["overlap"].getInt == 3
+    check "auditTrail" notin $feature and "contrôle" notin $feature
