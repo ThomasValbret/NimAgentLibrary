@@ -58,6 +58,24 @@ class ProofTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 list(learn.read_rows(path))
 
+    def test_long_trace_keeps_all_planned_stages_without_inventing_labels(self):
+        p = c.build_plan("a"*40, dict(models=["gemma4:31b"], repetitions=1,
+            corpus_profile="long", catalogue_token_cap=2048, budget_usd_micros=8_000_000,
+            max_steps=8), {}, "b"*64)
+        j = p["jobs"][0]
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            row = proof.trace_row(p,j,{"job_id":j["id"],"plan_sha256":sha256(p),"status":"blocked"},out)
+            self.assertEqual([x["stage"] for x in row["stages"]],list(proof.LONG_STAGES))
+            self.assertTrue(all(x == {"stage":x["stage"],"attempted":False} for x in row["stages"]))
+            self.assertEqual(row["repetition_family"],0)
+            self.assertIsNone(row["labels"]["strict_exact"])
+            self.assertIsNone(row["labels"]["recoverable_exact"])
+            self.assertEqual(proof.layout_row({"stage":"revisit_updated"},{})["stage"],"revisit_updated")
+            path = out/"long.jsonl"
+            path.write_text(json.dumps(row)+"\n")
+            self.assertEqual(list(learn.read_rows(path)),[row])
+
     def test_architecture_matrix(self):
         plan = c.build_plan("a"*40,dict(models=["gemma4:31b"],architectures=["react","review"],
             repetitions=5,catalogue_token_cap=2048,context_limit_tokens=65536,budget_usd_micros=1000000),{},"b"*64)

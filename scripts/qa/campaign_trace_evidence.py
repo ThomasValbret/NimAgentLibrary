@@ -12,9 +12,9 @@ import zipfile
 
 from campaign_plan import sha256
 from campaign import file_hash
-from catalogue_fixtures import repetition_family
+from catalogue_fixtures import repetition_family, STAGES, LONG_STAGES, stages_for
 
-STAGES = ("initial", "reuse", "update")
+ALL_STAGES = set(STAGES) | set(LONG_STAGES)
 TOOLS = {"scopeReadFile", "scopeDiscover", "searchDiscovery",
          "searchRelevantPassages", "read_context_fragment", "cognitiveCompute"}
 DENIAL_CODES = set("""tool_forbidden wrong_tool cognitive_input_limit invalid_json
@@ -32,7 +32,8 @@ META_REASONS = {"none","repeated_read","contract_failure","known_failure","autho
 META_CODES = {"tool_outcome_unknown","cognitive_authority_denied","tool_call_budget_exhausted",
               "cognitive_stagnation"}
 NORMALIZATION_STATUSES = {"unchanged","presentation_only","run_incomplete","normalization_size_limit",
-                          "invalid_envelope","invalid_arguments","duplicate_argument","invalid_json"}
+                          "invalid_envelope","invalid_arguments","duplicate_argument","invalid_json",
+                          "unsupported_final_schema","final_contract_missing"}
 VERDICT_FIELDS = ("completion_pass","format_pass","content_pass","citations_pass",
                   "normalized_format_pass","normalized_content_pass","normalized_citations_pass")
 
@@ -42,7 +43,10 @@ def question_diagnostics(q):
     return {**{k:q.get(k) if type(q.get(k)) is bool else None for k in VERDICT_FIELDS},
             "run_status":allowed(q.get("run_status"), RUN_STATUSES, None),
             "run_code":allowed(q.get("run_code"), RUN_CODES | {""}, None),
-            "normalization_status":allowed(q.get("normalization_status"), NORMALIZATION_STATUSES, None)}
+            "normalization_status":allowed(q.get("normalization_status"), NORMALIZATION_STATUSES, None),
+            "normalization_source":allowed(q.get("normalization_source"), {"sdk_runtime"}, None),
+            "final_object_status":allowed(q.get("final_object_status"),
+                {"fosNotRequested","fosValidated","fosNormalized","fosRefused"}, None)}
 
 ARCHITECTURES = {"react", "review", "methods", "metacognition", "compute",
                  "finalization", "postures", "executive"}
@@ -169,7 +173,7 @@ def safe_event(ev, i, start, actions, manifests):
 def layout_row(row, manifests):
     layout = row.get("catalogue_layout") or {}
     return {"manifest":alias(manifests,row.get("manifest_id")),
-            "stage":allowed(row.get("stage"),STAGES),
+            "stage":allowed(row.get("stage"),ALL_STAGES),
             "placement":allowed(layout.get("effectivePlacement"),PLACEMENTS|{"none"}),
             "layout_status":allowed(layout.get("status"),LAYOUT_STATUSES),
             "catalogue_tokens":integer(layout.get("sectionEstimatedTokens")),
@@ -252,7 +256,7 @@ def trace_row(plan, job, record, output):
     archive_path = output / "private-evidence" / (job["id"] + ".zip")
     if archive_hash and file_hash(archive_path) != archive_hash:
         raise ValueError("Unverified private proof")
-    for stage in STAGES:
+    for stage in stages_for(job["case_id"]):
         q = steps.get(stage)
         if q is None:
             # A worker can leave a verified archive without a valid result.

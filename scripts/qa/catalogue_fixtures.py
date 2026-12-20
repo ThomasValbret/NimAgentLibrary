@@ -10,7 +10,17 @@ ORACLE = "catalogue-navigation/1"
 CASES = ("catalogue-code", "catalogue-documents")
 PRESSURE_CASES = tuple(case + "-pressure" for case in CASES)
 VARIED_CASES = tuple(case + "-varied" for case in CASES)
-ALL_CASES = CASES + PRESSURE_CASES + VARIED_CASES
+LONG_CASES = tuple(case + "-long" for case in CASES)
+FAMILY_CASES = VARIED_CASES + LONG_CASES
+ALL_CASES = CASES + PRESSURE_CASES + FAMILY_CASES
+STAGES = ("initial", "reuse", "update")
+LONG_STAGES = ("initial", "reuse", "explore_2", "explore_3", "update", "revisit_1", "revisit_2", "revisit_updated")
+
+def stages_for(case):
+    return LONG_STAGES if case in LONG_CASES else STAGES
+
+def update_index(case):
+    return stages_for(case).index("update")
 PRESSURE_DECOYS = 48
 SUBJECTS = ("amber", "birch", "cobalt", "dune", "elm", "frost",
             "garnet", "harbor", "iris", "juniper", "kite", "linden")
@@ -18,17 +28,18 @@ SUBJECTS = ("amber", "birch", "cobalt", "dune", "elm", "frost",
 
 def repetition_family(case, repetition):
     """Same target subjects / type layout stay together in validation."""
-    return (repetition - 1) % len(SUBJECTS) if case in VARIED_CASES else None
+    return (repetition - 1) % len(SUBJECTS) if case in FAMILY_CASES else None
 
 
 def target_indices(case, repetition):
-    shift = 5 * repetition_family(case, repetition) if case in VARIED_CASES else 0
-    return tuple((i + shift) % len(SUBJECTS) for i in (7, 2, 7))
+    shift = 5 * repetition_family(case, repetition) if case in FAMILY_CASES else 0
+    sequence = (7, 2, 5, 9, 7, 2, 5, 7) if case in LONG_CASES else (7, 2, 7)
+    return tuple((i + shift) % len(SUBJECTS) for i in sequence)
 
 
 def source_name(case, index, repetition, *, noise=False):
     extension = ".nim" if case.startswith("catalogue-code") else ".txt"
-    if case in VARIED_CASES:
+    if case in FAMILY_CASES:
         # A bijection of all 60 slots; vary placement independently of subject.
         # Multipliers 7 and 13 are coprime to 60.
         slot = index + len(SUBJECTS) if noise else index
@@ -48,7 +59,7 @@ def corpus_digest(case, repetition, updated=False):
     code = case.startswith("catalogue-code")
     targets = target_indices(case, repetition)
     for index, subject in enumerate(SUBJECTS):
-        edition = 2 if updated and index == targets[2] else 1
+        edition = 2 if updated and index == targets[update_index(case)] else 1
         value = ("field" if code and index == targets[1] else "V-") + hashlib.sha256(
             f"{ORACLE}:{case}:{index}:{edition}:{repetition}".encode()).hexdigest()[:12]
         body = (f"type {subject.capitalize()}Dispatch* = object\n  {value}*: string\n"
@@ -57,7 +68,7 @@ def corpus_digest(case, repetition, updated=False):
                 f"Dispatch register for {subject} clearance.\nApproved value: {value}\n"
                 "The register applies to ordinary dispatch only.\n")
         rows.append(source_name(case, index, repetition) + "\n" + body)
-    if case in PRESSURE_CASES + VARIED_CASES:
+    if case in PRESSURE_CASES + FAMILY_CASES:
         for index in range(PRESSURE_DECOYS):
             value = hashlib.sha256(f"{ORACLE}:{case}:noise:{index}:{repetition}".encode()).hexdigest()[:12]
             body = (f'proc warehouseInventory{index:02d}*(): string =\n  result = "N-{value}"\n'
