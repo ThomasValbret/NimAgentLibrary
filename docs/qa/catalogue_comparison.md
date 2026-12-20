@@ -626,3 +626,65 @@ qualification of an active ranking policy. The report schema is now
 `nimagent.context-shadow-policy/2` (arm-specific placement recommendations
 and matched denominators); forecast candidate schema/gate is unchanged.
 The 507 plan remains frozen at its previously authorized revision.
+
+### C05p — campaign 510 replay and discovery-to-read navigation (card 511)
+
+Source: [Omnitest run 510](https://github.com/ThomasValbret/Omnitest/tree/b35a2710faa7894e3d8b0b794ba53ed85f2c18f3/runs/run-20261220T080646-cff76c0add146e5d),
+source revision `b4a618c5d55fa481d0d9f7fbf024cb052ffbb272`. Verified depth-2
+comparison SHA-256 `19130808ed7c3a3a2859cc1af3646d39882adf26ade975e5869c612fe48c6a4a`
+and depth-3 trajectory SHA-256 `f9ffed08774d175750692be3423336ea95044474fc27aca0f4f8d92f01060ae5`
+against the published manifest. All 360 jobs returned a receipt; executor
+status is not a quality label. Strict whole-trial success 121/360, recoverable
+exact 225/360. 2073/2880 planned questions completed, 117 suspended/incomplete
+attempts, 690 never attempted. 865 question-level presentation-only repairs.
+4579 physical POSTs, 28,147,547 input tokens, 656,499 output tokens; 6,583,891
+accounted USD micros (not provider invoice); cache counts unavailable.
+
+| Model | Strict | Normalized exact |
+| --- | ---: | ---: |
+| gpt-oss:120b | 34/120 | 34/120 |
+| deepseek-v4.1-flash:1017 | 87/120 | 90/120 |
+| gemma4:31b | 0/120 | 101/120 |
+
+| Arm | Strict | Normalized exact |
+| --- | ---: | ---: |
+| omit/stable | 20/72 | 38/72 |
+| before_history/stable | 28/72 | 47/72 |
+| before_history/lexical | 32/72 | 54/72 |
+| before_latest_user/stable | 16/72 | 37/72 |
+| before_latest_user/lexical | 25/72 | 49/72 |
+
+Code: 33/180 strict, 77/180 normalized; documentation: 88/180 strict,
+148/180 normalized. Review: 71/180 and 132/180; metacognition: 50/180 and
+93/180. There were 60 terminal authority-denial suspensions (all metacognition
+code), 37 step limits, 17 stagnation, 3 truncations. The old diagnostic codes
+cannot discriminate generic path validation from host authorization or
+presentation. Do not infer the exact forbidden path from redacted evidence.
+
+An offline replay of the existing placement formateur gives 48 held-out
+selections (24 abstentions): 18 strict/34 normalized, versus 14/25 omit and
+20/34 best fixed respectively. On 25 selected/omit quality-matched normalized
+pairs: -329354 input tokens, -48 POSTs, -47933 accounted micros. The observed
+next-action classifier gets 1663/2153 versus 911/2153 majority; it does not
+cover all decisions. The native NimML shadow tool, built against its pinned
+dependency, extracted 290 attributable reference choices over 17 exact
+profiles; 6 scored decisions, 284 abstentions; neural 5/6, frequency 5/6,
+lexical 6/6, stable 0/6. No eligible profile, no learned promotion. These are
+observational results, not causal estimates of a new runtime policy.
+
+C05p closes the search-to-read gap: the workspace recipe shares its existing
+edition-bound reference map with searchDiscovery. A verified symbol or literal
+content hit may carry a readRef, resolvable even with the catalogue omitted.
+Path-only hits do not mint aliases; the live scope/revision/hash check still
+applies at read time. Tool descriptions distinguish absolute paths from
+relative names and declarations from bodies. Denial stage is recorded where
+known, propagated through metadata and depth-3 projection with a finite
+allowlist; old or unknown stages remain absent/null. No permission is relaxed.
+
+Proposed 511: same three cloud models, two architectures, long corpus,
+131072 SDK context, 2048 catalogue cap, 8 steps, 8 USD hard ceiling. Focus
+on omit plus both before_history ranking modes (10 repetitions per exact
+configuration, 360 planned trials); later compare paired quality/cost before
+expanding placement or promoting a learned policy. Better completion may
+increase cost: the budget ledger remains authoritative and incomplete blocks
+must remain labeled as such. No paid operation is part of this source change.

@@ -46,7 +46,7 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
     errMsg: string,
     kind: ErrorKind,
     usage: TokenUsage = TokenUsage(),
-    denial: ToolDenialInfo = ToolDenialInfo(), diagnosticCode = ""
+    denial: ToolDenialInfo = ToolDenialInfo(), diagnosticCode = "", denialStage = ""
   ): ToolDispatchResult =
     let effDenial =
       if denial.denied: denial
@@ -66,6 +66,7 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
     denyAttrs["errorKind"] = %($kind)
     let denialCode = if diagnosticCode.len > 0: diagnosticCode elif denial.denied: "mandate_denied" else: "permission_denied"
     denyAttrs["diagnosticCode"] = %denialCode
+    if denialStage.len > 0: denyAttrs["denialStage"] = %denialStage
     if effDenial.denied:
       denyAttrs["denial"] = denialInfoToJson(effDenial)
 
@@ -97,17 +98,17 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
   if agent.presentation != nil and path.fromModel:
     let owner = agent.presentationOwner(tc.name)
     if not agent.presentation.allows(owner,tc.name):
-      return denyTool("Tool outside the presented interface", ekSecurity, diagnosticCode="tool_forbidden")
+      return denyTool("Tool outside the presented interface", ekSecurity, diagnosticCode="tool_forbidden", denialStage="presentation")
   if adjustment.refusal == "tool_not_presented":
-    return denyTool("Tool absent from the current schema", ekSecurity, diagnosticCode="tool_forbidden")
+    return denyTool("Tool absent from the current schema", ekSecurity, diagnosticCode="tool_forbidden", denialStage="presentation")
   if adjustment.refusal.len > 0 and adjustment.refusal != "cognitive_not_admitted":
-    return denyTool("Error: Invalid structured arguments: " & adjustment.refusal, ekValidation, diagnosticCode=adjustment.refusal)
+    return denyTool("Error: Invalid structured arguments: " & adjustment.refusal, ekValidation, diagnosticCode=adjustment.refusal, denialStage="argument_contract")
 
   if agent.behavior != nil and path.fromModel and
       tc.name notin agent.behavior.presentedTools:
     if agent.tools == nil or not agent.tools.hasTool(tc.name):
       return denyTool("Unknown tool in active context", ekValidation, diagnosticCode="wrong_tool")
-    return denyTool("Tool outside the active decision context", ekSecurity, diagnosticCode="tool_forbidden")
+    return denyTool("Tool outside the active decision context", ekSecurity, diagnosticCode="tool_forbidden", denialStage="presentation")
 
   if tc.name == CognitiveComputeToolName and tc.arguments.len > MaxCognitiveCallBytes:
     return denyTool("Cognitive input exceeds byte ceiling",ekValidation,
@@ -117,10 +118,10 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
     try:
       argsNode = parseJson(tc.arguments)
     except CatchableError as e:
-      return denyTool("Error: Invalid JSON arguments: " & e.msg, ekValidation, diagnosticCode="invalid_json")
+      return denyTool("Error: Invalid JSON arguments: " & e.msg, ekValidation, diagnosticCode="invalid_json", denialStage="argument_contract")
 
   if argsNode.kind != JObject:
-    return denyTool("Error validating tool '" & tc.name & "': arguments must be a JSON object.", ekValidation, diagnosticCode="invalid_argument_type")
+    return denyTool("Error validating tool '" & tc.name & "': arguments must be a JSON object.", ekValidation, diagnosticCode="invalid_argument_type", denialStage="argument_contract")
 
   let autoRead = (tc.name == ArtifactReadToolName) and isAutoArtifactReadActive(agent)
   let toolExists = agent.tools != nil and agent.tools.hasTool(tc.name)
@@ -270,14 +271,14 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
     if validationErrors.len > 0:
       return denyTool(
         "Error validating arguments for tool '" & tc.name & "': " & validationErrors.join("; "),
-        ekValidation, diagnosticCode=(if "Missing required field" in validationErrors.join(" "): "missing_argument" else: "invalid_arguments")
+        ekValidation, diagnosticCode=(if "Missing required field" in validationErrors.join(" "): "missing_argument" else: "invalid_arguments"), denialStage="argument_contract"
       )
 
   if toolExists:
     let check = agent.tools.getTool(tc.name).authorizeArgs
     if check != nil:
       let refusal = check(argsNode)
-      if refusal.len > 0: return denyTool(refusal, ekSecurity, diagnosticCode="tool_forbidden")
+      if refusal.len > 0: return denyTool(refusal, ekSecurity, diagnosticCode="tool_forbidden", denialStage="argument_authorizer")
 
   if toolExists and agent.tools.getToolSecurity(tc.name) == secSudo and not agent.security:
     return denyTool("Enable security or explicitly change the tool's sudo level.", ekSecurity)
@@ -297,7 +298,7 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
       if effLevel in {secStandard, secCognitif, secSudo}:
         let techRes = agent.validator.validateToolCall(tc.name, toolPerms, argsNode)
         if not techRes.isValid:
-          return denyTool("[Security blocked] " & techRes.reason, ekSecurity)
+          return denyTool("[Security blocked] " & techRes.reason, ekSecurity, denialStage="technical_validator")
 
       # 2. Cognitive supervisor LLM reflection (`secCognitif`)
       if effLevel == secCognitif:
@@ -305,7 +306,7 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
           requestOptions = agent.observedOptions(agent.sessionRequestOptions(), runId, actId, "supervision", agent.provider), beforeSend = proc() = agent.reserveInference(runId, actId, "supervision"))
         agent.totalUsage += cogRes.usage
         if not cogRes.isValid:
-          return denyTool("[Cognitive security supervisor blocked] " & cogRes.reason, ekSecurity, cogRes.usage)
+          return denyTool("[Cognitive security supervisor blocked] " & cogRes.reason, ekSecurity, cogRes.usage, denialStage="cognitive_supervisor")
 
       # 3. Human-in-the-loop confirmation
       if agent.tools.getTool(tc.name).mandatoryConfirmation or requiresHumanConfirmation(effLevel, tc.name, toolPerms):
@@ -349,7 +350,7 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
   if agent.hooks.beforeToolCall != nil:
     let shouldCall = await agent.hooks.beforeToolCall(agent, tc.name, argsNode)
     if not shouldCall:
-      return denyTool("[Blocked by beforeToolCall hook] Tool '" & tc.name & "' execution skipped.", ekSecurity)
+      return denyTool("[Blocked by beforeToolCall hook] Tool '" & tc.name & "' execution skipped.", ekSecurity, denialStage="hook")
 
   # 5b. Call-time mandate & permission enforcement (`agent.mandateCheck`, evaluated right before execution!)
   proc mandateDenial(): Option[ToolDispatchResult] =
@@ -369,7 +370,7 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
         reason: reason,
         evaluatedAtMs: nowUnixMs()
       )
-      return some(denyTool("[Mandate denied: mandate_enforcement_disabled] " & reason, ekSecurity, denial = dInfo))
+      return some(denyTool("[Mandate denied: mandate_enforcement_disabled] " & reason, ekSecurity, denial = dInfo, denialStage="mandate"))
 
     if agent.security and agent.mandateCheck != nil:
       let mRes = agent.mandateCheck(agent, tc.name, argsNode)
@@ -378,7 +379,7 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
         let prefix =
           if dInfo.code.len > 0: "[Mandate denied: " & dInfo.code & "] "
           else: "[Mandate denied] "
-        return some(denyTool(prefix & dInfo.reason, ekSecurity, denial = dInfo))
+        return some(denyTool(prefix & dInfo.reason, ekSecurity, denial = dInfo, denialStage="mandate"))
     none(ToolDispatchResult)
 
   let refusal = mandateDenial()

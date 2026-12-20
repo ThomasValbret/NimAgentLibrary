@@ -270,6 +270,11 @@ proc projectDiagnosticAttributes*(attrs: JsonNode): JsonNode =
       "missing_argument", "approval_mismatch", "sudo_auth_required", "mandate_denied",
       "permission_denied", "normalization_size_limit", "invalid_envelope",
       "duplicate_argument", "unsupported_final_schema"]: code else: "other")
+  if attrs.hasKey("denialStage"):
+    let stage = attrs["denialStage"].getStr()
+    if stage in ["presentation", "argument_contract", "argument_authorizer",
+        "technical_validator", "cognitive_supervisor", "mandate", "hook"]:
+      result["denialStage"] = %stage
   if attrs.hasKey("denial") and attrs["denial"].kind == JObject:
     let d = attrs["denial"]
     var safeDenial = newJObject()

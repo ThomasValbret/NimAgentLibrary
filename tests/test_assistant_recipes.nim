@@ -74,7 +74,10 @@ suite "Generic assistants and role composition":
           name: "searchDiscovery", arguments: $(%*{"mode": "symbol", "query": query})),
           "inspect", a.journal.newRunId())
         parseJson(reply.rawOutput)
-      check lookup("hello")["hits"].len == 1
+      let found = lookup("hello")["hits"]
+      check found.len == 1
+      let searchHandle = found[0]["readRef"].getStr
+      check searchHandle.startsWith(CatalogueReferencePrefix)
       proc catalogueHandle(): string =
         var request = contextRequest(newAutonomousContextStore(), "project", 8192)
         a.collectContributions(request)
@@ -89,15 +92,47 @@ suite "Generic assistants and role composition":
           name: "read_context_fragment", arguments: $(%*{"fragmentId": handle,
           "startLine": 1, "maxLines": 1})), "inspect", a.journal.newRunId())
         parseJson(reply.rawOutput)
+      # Discovery-only navigation works before a catalogue is ever admitted.
+      check "proc hello" in readHandle(searchHandle)["content"].getStr
+      let relative = waitFor a.dispatchToolCall(ToolCall(id: "relative",
+        name: "scopeReadFile", arguments: $(%*{"path":"module.nim"})),
+        "inspect", a.journal.newRunId())
+      check relative.state == asDenied
+      check a.journal.events[^1].attributes["denialStage"].getStr == "argument_authorizer"
+      check projectDiagnosticAttributes(a.journal.events[^1].attributes)["denialStage"].getStr == "argument_authorizer"
+      check not projectDiagnosticAttributes(%*{"denialStage": "private text"}).hasKey("denialStage")
+      let pathHit = waitFor a.dispatchToolCall(ToolCall(id: "path-only",
+        name: "searchDiscovery", arguments: $(%*{"mode":"path","query":"module.nim"})),
+        "inspect", a.journal.newRunId())
+      let pathHits = parseJson(pathHit.rawOutput)["hits"]
+      check pathHits.len == 1
+      check not pathHits[0].hasKey("readRef")
+      let literal = waitFor a.dispatchToolCall(ToolCall(id: "literal",
+        name: "searchDiscovery", arguments: $(%*{"mode":"contentLiteral","query":"discard"})),
+        "inspect", a.journal.newRunId())
+      check parseJson(literal.rawOutput)["hits"][0]["readRef"].getStr == searchHandle
+      when NimAgentWithSecurity:
+        let originalPaths = a.validator.forbiddenPaths
+        a.validator.forbiddenPaths = originalPaths & @[root]
+        let blocked = waitFor a.dispatchToolCall(ToolCall(id: "blocked",
+          name: "scopeReadFile", arguments: $(%*{"path":root / "module.nim"})),
+          "inspect", a.journal.newRunId())
+        check blocked.state == asDenied
+        check a.journal.events[^1].attributes["denialStage"].getStr == "technical_validator"
+        a.validator.forbiddenPaths = originalPaths
       let oldHandle = catalogueHandle()
+      check oldHandle == searchHandle
       check oldHandle.startsWith(CatalogueReferencePrefix)
       check catalogueHandle() == oldHandle
       check "proc hello" in readHandle(oldHandle)["content"].getStr
       writeFile(root / "module.nim", "proc world*() = discard\n")
-      check lookup("world")["hits"].len == 1
+      let changed = lookup("world")["hits"]
+      check changed.len == 1
+      let changedHandle = changed[0]["readRef"].getStr
       check lookup("hello")["hits"].len == 0
       let newHandle = catalogueHandle()
       check newHandle != oldHandle and newHandle.startsWith(CatalogueReferencePrefix)
+      check newHandle == changedHandle
       check not readHandle(oldHandle)["ok"].getBool
       check "proc world" in readHandle(newHandle)["content"].getStr
       writeFile(root / "new.nim", "proc additional*() = discard\n")
