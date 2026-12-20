@@ -33,6 +33,8 @@ proc currentCatalogueQuery*(agent: Agent): CatalogueQuery =
   if agent == nil or agent.session == nil: return
   var read, search: bool
   var latestSearch, latestRead: JsonNode
+  var pages: seq[JsonNode]
+  var pageAttempts = 0
   var mission = ""
   if agent.journal != nil:
     let first = max(0,agent.journal.events.len-512)
@@ -66,10 +68,16 @@ proc currentCatalogueQuery*(agent: Agent): CatalogueQuery =
         if not seenSearch and tool in ["searchDiscovery","searchRelevantPassages"]:
           seenSearch = true
           if event.kind == jekToolCompleted: latestSearch = agent.completedInlineResult(event)
-        if not seenRead and tool == "read_context_fragment":
-          seenRead = true
-          if event.kind == jekToolCompleted: latestRead = agent.completedInlineResult(event)
-        if seenSearch and seenRead and read and search: break
+        if tool == "read_context_fragment":
+          var page: JsonNode
+          if event.kind == jekToolCompleted and pageAttempts < MaxReadPages:
+            inc pageAttempts
+            page = agent.completedInlineResult(event)
+            if page != nil: pages.add(page)
+          if not seenRead:
+            seenRead = true
+            if event.kind == jekToolCompleted: latestRead = page
+        if seenSearch and seenRead and read and search and pageAttempts >= MaxReadPages: break
   let phase = if read and search: cpAfterBoth elif read: cpAfterRead
               elif search: cpAfterSearch else: cpInitial
   for i in countdown(agent.session.entries.high,0):
@@ -92,3 +100,17 @@ proc currentCatalogueQuery*(agent: Agent): CatalogueQuery =
       latestRead{"startLine"}.getInt > 0 and latestRead{"endLine"}.getInt >= latestRead{"startLine"}.getInt:
     result.noteCatalogueRead(latestRead{"fragmentId"}.getStr, latestRead{"revision"}.getStr,
       latestRead{"sourceUri"}.getStr)
+
+  for page in pages:
+    if page{"ok"}.getBool and page{"content"} != nil and page{"content"}.kind == JString and
+        page{"startLine"} != nil and page{"startLine"}.kind == JInt and
+        page{"endLine"} != nil and page{"endLine"}.kind == JInt and
+        page{"totalLines"} != nil and page{"totalLines"}.kind == JInt and
+        page{"lastLineTruncated"} != nil and page{"lastLineTruncated"}.kind == JBool:
+      # Reject excessively large integers before any narrowing conversion.
+      let first = page["startLine"].getBiggestInt
+      let last = page["endLine"].getBiggestInt
+      let total = page["totalLines"].getBiggestInt
+      if 1 <= first and first <= last and last <= total and total <= 1_000_000_000:
+        result.noteCataloguePage(page{"fragmentId"}.getStr,page{"revision"}.getStr,
+          page{"sourceUri"}.getStr,int(first),int(last)-ord(page["lastLineTruncated"].getBool),int(total))

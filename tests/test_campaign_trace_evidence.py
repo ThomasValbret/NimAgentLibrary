@@ -64,6 +64,27 @@ class ProofTests(unittest.TestCase):
         raw["search_rank"] = "PRIVATE_SENTINEL"
         self.assertNotIn("PRIVATE_SENTINEL", json.dumps(proof.forecast_features(raw,"code")))
 
+    def test_compact_summary_preserves_strict_recoverable_and_unobserved(self):
+        cell=dict(model="gemma4:31b",placement="before_history",catalogue_ranking="progressive",
+            status="failed",quality_pass=False,recoverable_quality_pass=True,usage_complete=True,
+            accounted_usd_micros=30,physical_posts=4,question_diagnostics={"initial":
+                {"run_code":"","final_object_status":"fosNormalized","normalization_status":"presentation_only",
+                 "payload":"PRIVATE_SENTINEL"}})
+        blocked=dict(cell,status="blocked",recoverable_quality_pass=False,usage_complete=False,
+            accounted_usd_micros=0,physical_posts=0,question_diagnostics={})
+        report=proof.compact_comparison({"cells":[cell,blocked]})
+        self.assertEqual(report["total"]["strict_pass"],0)
+        self.assertEqual(report["total"]["recoverable_pass"],1)
+        self.assertEqual(report["total"]["statuses"],{"failed":1,"blocked":1})
+        self.assertEqual(report["total"]["final_object_statuses"],{"fosNormalized":1})
+        self.assertEqual(report["total"]["accounted_usd_micros"],30)
+        self.assertNotIn("PRIVATE_SENTINEL",json.dumps(report))
+        raw=dict(kind="code",phase="after_read",mode="progressive",overlap=1,
+            query_terms=2,baseline_rank=1,fully_read=True)
+        self.assertTrue(proof.forecast_features(raw,"code")["fully_read"])
+        raw["fully_read"]="PRIVATE_SENTINEL"
+        self.assertNotIn("fully_read",proof.forecast_features(raw,"code"))
+
     def test_family_fold_cannot_leak(self):
         p = c.build_plan("a"*40, dict(models=["gemma4:31b"],repetitions=13,corpus_profile="varied",
             catalogue_token_cap=2048,budget_usd_micros=1_000_000), {}, "b"*64)
@@ -161,6 +182,7 @@ class ProofTests(unittest.TestCase):
                     proof.publish(plan,[receipt],out,{"cells":[]})
                     proof.publish_diagnostic({"code":"format"})
                 self.assertEqual((staging/"2/catalogue-comparison.json").exists(),depth!="1")
+                self.assertEqual((staging/"2/catalogue-summary.json").exists(),depth!="1")
                 self.assertEqual((staging/"3/catalogue-trajectories.jsonl.gz").exists(),depth=="3")
             with gzip.open(staging/"3/catalogue-trajectories.jsonl.gz","rt") as stream:
                 text = stream.read()

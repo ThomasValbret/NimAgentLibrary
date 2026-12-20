@@ -11,7 +11,7 @@ from campaign_plan import sha256
 from catalogue_fixtures import repetition_family
 
 ARMS = ("omit", "before_history", "before_latest_user", "before_decision", "decision_tail")
-RANKS = ("stable", "lexical", "reactive")
+RANKS = ("stable", "lexical", "reactive", "progressive")
 RESOLVED = {"passed", "failed"}
 LABEL_FIELDS = {"strict_exact": "quality_pass", "recoverable_exact": "recoverable_quality_pass"}
 USAGE_FIELDS = ("prompt_tokens", "completion_tokens", "cached_prompt_tokens",

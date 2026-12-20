@@ -419,3 +419,25 @@ suite "Anticipatory catalogue source ranking":
       rankCatalogueSources(features,CatalogueRanking(mode:crmReactive)).indices.find(4)
     check featureJson(features[1],crmReactive)["search_rank"].getInt == 1
     check "uri" notin $featureJson(features[1],crmReactive)
+  test "progressive coverage joins adjacent pages but never fills gaps or changes editions":
+    var q = catalogueQuery("turbine calibration",cpAfterRead)
+    q.noteCataloguePage("a","rev","uri",4,6,6)
+    q.noteCataloguePage("a","rev","uri",1,2,6)
+    check q.rangeCovered("a","rev","uri",1,2,6)
+    check not q.rangeCovered("a","rev","uri",1,6,6)
+    q.noteCataloguePage("a","rev","uri",3,3,6)
+    check q.rangeCovered("a","rev","uri",1,6,6)
+    check not q.rangeCovered("a","new","uri",1,6,6)
+    check not q.rangeCovered("a","rev","other",1,6,6)
+    check not q.rangeCovered("a","rev","uri",1,6,7)
+    q.noteCataloguePage("b","rev","uri",1,8,6)
+    check not q.rangeCovered("b","rev","uri",1,6,6)
+    q.noteCatalogueRead("a","rev","uri")
+    let features = @[sourceFeatures(q,"code","turbine calibration",1,"a","rev","uri",6),
+      sourceFeatures(q,"code","turbine calibration",2,"b","rev","uri",6),
+      sourceFeatures(q,"code","noise",3,"c","rev","uri",6)]
+    check features[0].fullyRead and not features[1].fullyRead
+    check rankCatalogueSources(features,CatalogueRanking(mode:crmReactive)).indices == @[0,1,2]
+    check rankCatalogueSources(features,CatalogueRanking(mode:crmProgressive)).indices == @[1,0,2]
+    check rankCatalogueSources(features,CatalogueRanking(mode:crmLexical)).indices == @[0,1,2]
+    check featureJson(features[0],crmProgressive)["fully_read"].getBool

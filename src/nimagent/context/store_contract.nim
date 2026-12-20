@@ -1291,6 +1291,7 @@ proc registerContextPaginationTool*(
         "startLine": res.returnedRange.startLine,
         "endLine": res.returnedRange.endLine,
         "totalLines": res.returnedRange.totalLines,
+        "lastLineTruncated": res.returnedRange.lastLineTruncated,
         "nextStartLine": res.nextStartLine,
         "content": res.content
       })

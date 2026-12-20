@@ -110,6 +110,22 @@ alter prefix/cache behavior. Public trajectory features are numeric
 mission overlap/count, search rank and read boolean only. Legacy learned
 feature and qualification contracts do not change.
 
+### Optional progressive catalogue ranking (C05s)
+
+Explicit `crmProgressive` keeps the same mission and search-hit signals,
+but replaces the reactive recency bonus with a penalty for fully covered
+sources. It also demotes fully covered code declarations inside a report.
+Only the newest 16 completed pager actions in the open run are considered,
+with the same event, session, raw inline reply and byte bounds as above.
+The source URI, fragment ID, revision and total line count must agree; the
+union of contiguous or overlapping verified pages must cover the entire
+source or declaration range. A partially returned final line does not count
+as read. Earlier verified coverage may survive a subsequent refusal;
+recency does not. Coverage expires at run boundaries or edition changes.
+No extra IO, pins, authority or hard exclusions. `fully_read` and
+`range_read` are bounded diagnostic booleans, not evidence of comprehension.
+The default and learned-policy feature contracts are unchanged.
+
 ### Optional advisory cognition at construction
 
 `nimagent/cognition.cognitionModule` uses the ordinary module assembly contract.

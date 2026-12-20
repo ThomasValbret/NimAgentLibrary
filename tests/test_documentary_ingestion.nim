@@ -420,9 +420,9 @@ suite "Compact documentary catalogue":
     discard a.journal.emitEvent(jekRunStarted, runId=runId, message="Calendrier médical",
       attributes= %*{"mode":"emReAct"})
     discard a.session.appendMessage(userMsg("Calendrier médical"))
-    proc observedRead(refId: string, callId: string, save = true): JsonNode =
+    proc observedRead(refId: string, callId: string, save = true, line = 1): JsonNode =
       let reply = waitFor a.dispatchToolCall(ToolCall(id:callId,name:ContextPaginationToolName,
-        arguments: $(%*{"fragmentId":refId,"startLine":1,"maxLines":1})), "inspect", runId)
+        arguments: $(%*{"fragmentId":refId,"startLine":line,"maxLines":1})), "inspect", runId)
       if save:
         discard a.session.appendMessage(toolMsg(reply.rawOutput,callId,ContextPaginationToolName),
           reply.projectedOutput,reply.artifactId,runId=runId,actionId=reply.actionId)
@@ -446,8 +446,24 @@ suite "Compact documentary catalogue":
     check not recency().recentlyRead
     check observedRead(ids[0],"confirmed-again")["ok"].getBool
     check recency().recentlyRead
+    let total = observed["totalLines"].getInt
+    check total >= 2
+    proc coverage(): bool =
+      currentCatalogueQuery(a).rangeCovered(observed["fragmentId"].getStr,
+        observed["revision"].getStr,observed["sourceUri"].getStr,1,total,total)
+    check not coverage()
+    # Actual pager callbacks + committed tool messages, even if not the latest.
+    for i in 2..total:
+      check observedRead(ids[0],"verified-page-" & $i,line=i)["ok"].getBool
+    check coverage()
+    # A refused attempt clears only recent feedback, not verified historical
+    # coverage of the exact current edition in this open run.
+    check not observedRead(ids[0] & "999","refusal-after-coverage")["ok"].getBool
+    check coverage()
+    check not recency().recentlyRead
     discard a.journal.emitEvent(jekRunCompleted,runId=runId)
     check not recency().recentlyRead
+    check not coverage()
     expect ValueError: a.removeContributor("live-documentary")
     expect ValueError: a.removeContributor("live-documentary-catalogue")
     # The descriptor was collected before a possible asynchronous compaction.

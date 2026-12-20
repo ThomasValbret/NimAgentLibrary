@@ -21,7 +21,8 @@ const
   CatalogueCaseIds* = ["catalogue-code", "catalogue-documents",
     "catalogue-code-pressure", "catalogue-documents-pressure",
     "catalogue-code-varied", "catalogue-documents-varied",
-    "catalogue-code-long", "catalogue-documents-long"]
+    "catalogue-code-long", "catalogue-documents-long",
+    "catalogue-code-mission", "catalogue-documents-mission"]
   SourceRoot* = currentSourcePath().parentDir().parentDir().parentDir()
 
 type
@@ -142,7 +143,7 @@ proc parseJob*(node: JsonNode): CampaignJob =
 
   if result.caseId in CatalogueCaseIds:
     result.catalogueRanking = node{"catalogue_ranking"}.getStr("stable")
-    if result.catalogueRanking notin ["stable","lexical","reactive"]: raise newException(ValueError,"invalid catalogue ranking")
+    if result.catalogueRanking notin ["stable","lexical","reactive","progressive"]: raise newException(ValueError,"invalid catalogue ranking")
     result.cataloguePlacement = parseEnum[CataloguePlacement](node{"placement"}.getStr())
     result.catalogueTokenCap = requireInt(node, "catalogue_token_cap", 512, 4096)
     result.contextLimitTokens = requireInt(node, "context_limit_tokens", 8192, 131072)

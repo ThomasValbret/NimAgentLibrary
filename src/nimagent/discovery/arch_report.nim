@@ -92,7 +92,7 @@ proc generateArchitectureReport*(
       if terms.len >= 4096: break
       terms.add(" " & sym.qualifiedName)
     let meta = byFile[path][0].meta
-    features.add(sourceFeatures(query,"code",terms,i+1, meta.fragmentId, meta.revision, meta.sourceUri))
+    features.add(sourceFeatures(query,"code",terms,i+1, meta.fragmentId, meta.revision, meta.sourceUri, meta.range.totalLines))
   let order = rankCatalogueSources(features,ranking,activeModel)
   const partialMarker = "\n\n[Partial inventory]"
   let bodyBudget = opts.maxChars - partialMarker.len
@@ -113,10 +113,10 @@ proc generateArchitectureReport*(
     let first = syms[0] # retain the canonical file edition before reordering
     # In a busy file the per-file symbol ceiling used to hide a relevant
     # declaration even after the file itself ranked first. In the explicit
-    # reactive arm only, prioritize whole declarations by mission overlap.
+    # reactive and progressive arms, prioritize whole declarations by mission overlap.
     # Preserve stable ordering for ties and use the same authorized inventory.
-    # File-level search/read feedback cannot establish a particular symbol.
-    if order.mode == crmReactive:
+    # Only exact range coverage can discount a previously read declaration.
+    if order.mode in {crmReactive,crmProgressive}:
       var ranked: seq[tuple[index,score:int]]
       for i,sym in syms:
         let prefix = path.changeFileExt("") & "."
@@ -124,7 +124,9 @@ proc generateArchitectureReport*(
                    else: sym.qualifiedName
         let f = sourceFeatures(query,"code",name,1)
         let score = if f.missionTermCount > 0: f.missionOverlap else: f.overlap
-        ranked.add((i,score))
+        let covered = query.rangeCovered(sym.meta.fragmentId,sym.meta.revision,
+          sym.meta.sourceUri,sym.meta.range.startLine,sym.meta.range.endLine,sym.meta.range.totalLines)
+        ranked.add((i,4*score - (if order.mode == crmProgressive: 2*ord(covered) else: 0)))
       ranked.sort(proc(a,b:tuple[index,score:int]):int =
         let order = cmp(b.score,a.score)
         if order != 0: order else: cmp(a.index,b.index))
@@ -183,6 +185,8 @@ proc generateArchitectureReport*(
           result.markdown.len + (if shown == 0: header.len else: 0))
         row.features = features[index]
         row.rankingMode = order.mode
+        row.rangeRead = query.rangeCovered(sym.meta.fragmentId,sym.meta.revision,
+          sym.meta.sourceUri,sym.meta.range.startLine,sym.meta.range.endLine,sym.meta.range.totalLines)
         result.rows.add(row)
       result.markdown.add(extra)
       if shown == 0: inc result.fileCount

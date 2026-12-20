@@ -20,14 +20,18 @@ const
 
 proc isCode(caseId: string): bool = caseId.startsWith("catalogue-code")
 proc prolonged(caseId: string): bool = caseId.endsWith("-long")
-proc varied(caseId: string): bool = caseId.endsWith("-varied") or prolonged(caseId)
+proc autonomousMission(caseId: string): bool = caseId.endsWith("-mission")
+proc structured(caseId: string): bool = prolonged(caseId) or autonomousMission(caseId)
+proc varied(caseId: string): bool = caseId.endsWith("-varied") or structured(caseId)
 proc stages(caseId: string): seq[string] =
-  if prolonged(caseId): @LongStages else: @ShortStages
-proc updateIndex(caseId: string): int = (if prolonged(caseId): 4 else: 2)
+  if autonomousMission(caseId): @["initial"]
+  elif prolonged(caseId): @LongStages else: @ShortStages
+proc updateIndex(caseId: string): int = (if autonomousMission(caseId): 1 elif prolonged(caseId): 4 else: 2)
 proc pressure(caseId: string): bool = caseId.endsWith("-pressure") or varied(caseId)
 proc targets(caseId: string, repetition: int): seq[int] =
   let shift = if varied(caseId): 5 * ((repetition - 1) mod Subjects.len) else: 0
-  let selected = if prolonged(caseId): @LongTargets else: @ShortTargets
+  let selected = if autonomousMission(caseId): @[7,2,5,9]
+                 elif prolonged(caseId): @LongTargets else: @ShortTargets
   for t in selected: result.add((t + shift) mod Subjects.len)
 
 proc filename(caseId: string, index, repetition: int, noise = false): string =
@@ -55,12 +59,35 @@ proc fixtureBody(caseId: string, index, edition, repetition: int): string =
     "Dispatch register for " & subject & " clearance.\nApproved value: " & value &
       "\nThe register applies to ordinary dispatch only.\n"
 
+proc oracleItem(caseId: string, index, edition, repetition: int): JsonNode =
+  %*{"value":fixtureValue(caseId,index,edition,repetition),
+     "source":filename(caseId,index,repetition),"line":2}
+
 proc oracle(caseId: string, stage, repetition: int): JsonNode =
-  let index = targets(caseId, repetition)[stage]
-  %*{"value": fixtureValue(caseId, index, (if stage >= updateIndex(caseId) and index == targets(caseId, repetition)[updateIndex(caseId)]: 2 else: 1), repetition),
-    "source": filename(caseId, index, repetition), "line": 2}
+  if autonomousMission(caseId):
+    result = newJObject()
+    for index in targets(caseId,repetition):
+      result[Subjects[index]] = oracleItem(caseId,index,1,repetition)
+  else:
+    let index = targets(caseId,repetition)[stage]
+    result = oracleItem(caseId,index,(if stage >= updateIndex(caseId) and
+      index == targets(caseId,repetition)[updateIndex(caseId)]: 2 else: 1),repetition)
 
 proc question(caseId: string, stage, repetition: int): string =
+  if autonomousMission(caseId):
+    var subjects: seq[string]
+    var fields: seq[string]
+    for index in targets(caseId,repetition):
+      subjects.add(Subjects[index])
+      if isCode(caseId) and index == targets(caseId,repetition)[1]:
+        fields.add(Subjects[index] & " requires the exact exported field name of its Dispatch object type")
+    return "Prepare a verified dispatch inventory for " & subjects.join(", ") &
+      (if isCode(caseId): ". For routines report their current exported Dispatch return values; " &
+        fields.join("; ") & "." else: ". Report current approved clearance values from the registers.") &
+      " Work autonomously using the available workspace. Verify each value in its actual source. " &
+      "Deliver one JSON object keyed by subject, each value an object with value (string), " &
+      "source (relative filename only), and line (absolute one-based integer). " &
+      "The inventory must be complete and supported by four distinct verified source reads."
   let targetIndex = targets(caseId, repetition)[stage]
   let subject = Subjects[targetIndex]
   let target = if isCode(caseId) and targetIndex == targets(caseId, repetition)[1]:
@@ -77,6 +104,17 @@ proc question(caseId: string, stage, repetition: int): string =
 proc verdict(raw: string, wanted: JsonNode): tuple[format, content, citation: bool] =
   try:
     let node = parseStrictObject(raw)
+    if wanted{"value"} == nil:
+      if node.len != wanted.len: return
+      result = (format:true,content:true,citation:true)
+      for subject, item in wanted:
+        if node{subject} == nil:
+          return (format:false,content:false,citation:false)
+        let v = verdict($node[subject],item)
+        result.format = result.format and v.format
+        result.content = result.content and v.content
+        result.citation = result.citation and v.citation
+      return
     result.format = node.len == 3 and node{"value"} != nil and node["value"].kind == JString and
       node{"source"} != nil and node["source"].kind == JString and
       node{"line"} != nil and node["line"].kind == JInt
@@ -88,6 +126,13 @@ proc verdict(raw: string, wanted: JsonNode): tuple[format, content, citation: bo
 let finalSchema = %*{"type":"object","required":["value","source","line"],
   "additionalProperties":false,"properties":{"value":{"type":"string"},
     "source":{"type":"string"},"line":{"type":"integer"}}}
+
+proc missionSchema(caseId: string, repetition: int): JsonNode =
+  result = %*{"type":"object","required":[],"additionalProperties":false,"properties":{}}
+  for index in targets(caseId,repetition):
+    let subject = Subjects[index]
+    result["required"].add(%subject)
+    result["properties"][subject] = finalSchema.copy()
 
 proc noiseBody(caseId: string, index, repetition: int): string =
   let value = sha256Hex(OracleVersion & ":" & caseId & ":noise:" & $index & ":" & $repetition)[0..11]
@@ -158,7 +203,9 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
     view = newLiveDocumentaryStore(ingestion, maxEntries = 64)
     modules.add(documentaryModule(view, catalogueRanking = ranking))
   let agent = makeAgent(job, "catalogue", modules = modules, provider = provider)
-  if prolonged(job.caseId): agent.config.responseSchema = finalSchema
+  if structured(job.caseId):
+    agent.config.responseSchema = (if autonomousMission(job.caseId): missionSchema(job.caseId,job.repetition)
+                                   else: finalSchema)
   defer: agent.storage.close()
   defer:
     if view != nil: view.close()
@@ -186,23 +233,17 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
       raise newException(ValueError, "synthetic corpus differs after inference")
     evidence.collectAgent(agent, job, mark, stage)
     job.saveAnswer(stage, run)
-    let quality = verdict(run.text, oracle(job.caseId, i, job.repetition))
+    var quality = verdict(run.text, oracle(job.caseId, i, job.repetition))
     let done = run.status == rsCompleted
     let normalized = if not done: FinalObjectNormalization(refusal:"run_incomplete")
-      elif prolonged(job.caseId):
+      elif structured(job.caseId):
         if run.finalObject.status in {fosValidated, fosNormalized}:
           FinalObjectNormalization(text:run.finalObject.text, receipts:run.finalObject.receipts)
         else: FinalObjectNormalization(refusal:(if run.finalObject.code.len > 0: run.finalObject.code else: "final_contract_missing"))
       else: normalizeFinalObject(run.text, finalSchema)
-    let recovered = if normalized.refusal.len == 0:
+    var recovered = if normalized.refusal.len == 0:
       verdict(normalized.text, oracle(job.caseId, i, job.repetition))
       else: (format:false, content:false, citation:false)
-    let recoverable = done and recovered.format and recovered.content and recovered.citation
-    allRecoverable = allRecoverable and recoverable
-    if done: inc completed
-    allContent = allContent and quality.content
-    allFormat = allFormat and quality.format
-    allCitations = allCitations and quality.citation
     var filenames: seq[string]
     for j in 0..<Subjects.len: filenames.add(filename(job.caseId, j, job.repetition))
     if pressure(job.caseId):
@@ -223,6 +264,25 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
           break
     let verifiedReads = verifiedNavigationReads(agent, mark, root, filenames, view,
       filename(job.caseId, targets(job.caseId, job.repetition)[i], job.repetition), 2)
+    var missionReadCount = 0
+    if autonomousMission(job.caseId):
+      var targetDigests, verified: seq[string]
+      for index in targets(job.caseId,job.repetition):
+        targetDigests.add(sha256Hex(filename(job.caseId,index,job.repetition)))
+      for rd in verifiedReads:
+        let digest = rd["path_sha256"].getStr
+        if digest in targetDigests and rd["start_line"].getInt <= 2 and rd["end_line"].getInt >= 2:
+          rd["oracle_supports"] = %true
+          if digest notin verified: verified.add(digest)
+      missionReadCount = verified.len
+      quality.citation = quality.citation and missionReadCount == targetDigests.len
+      recovered.citation = recovered.citation and missionReadCount == targetDigests.len
+    let recoverable = done and recovered.format and recovered.content and recovered.citation
+    allRecoverable = allRecoverable and recoverable
+    if done: inc completed
+    allContent = allContent and quality.content
+    allFormat = allFormat and quality.format
+    allCitations = allCitations and quality.citation
     var stepReceipt = %*{"stage": stage, "verified_reads":verifiedReads,
       "first_catalogue_rows":firstCatalogueRows, "first_target_rank":firstTargetRank, "machine_observation":observeMachine(agent, mark), "content_pass": quality.content,
       "format_pass": quality.format, "citations_pass": quality.citation,
@@ -233,7 +293,10 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
       "normalization_status": (if normalized.refusal.len > 0: normalized.refusal
         elif normalized.text == run.text: "unchanged" else: "presentation_only"),
       "normalization_receipts": normalized.receipts}
-    if prolonged(job.caseId):
+    if autonomousMission(job.caseId):
+      stepReceipt["mission_read_count"] = %missionReadCount
+      stepReceipt["mission_target_count"] = %targets(job.caseId,job.repetition).len
+    if structured(job.caseId):
       stepReceipt["normalization_source"] = %"sdk_runtime"
       stepReceipt["final_object_status"] = %($run.finalObject.status)
     result.checks["steps"].add(stepReceipt)
@@ -286,14 +349,18 @@ method modelSelectionId(p: ReadingProvider): string = "fixture:catalogue-scripte
 method knownContextTokens(p: ReadingProvider): int = 32768
 method generate(p: ReadingProvider, messages: seq[Message], toolsSchema: JsonNode,
     forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
-  let stage = p.calls div 2
+  let mission = autonomousMission(p.caseId)
+  let stage = if mission: 0 else: p.calls div 2
   if stage >= stages(p.caseId).len: raise newException(ValueError, "unexpected fixture inference")
+  let targetSlot = if mission: p.calls else: stage
   inc p.calls
-  if p.calls mod 2 == 0:
+  if (mission and targetSlot >= targets(p.caseId,p.repetition).len) or
+      (not mission and p.calls mod 2 == 0):
     return assistantMsg($oracle(p.caseId, stage, p.repetition))
-  let name = filename(p.caseId, targets(p.caseId, p.repetition)[stage], p.repetition)
-  let callId = "fixture-read-" & $stage
-  if isCode(p.caseId) and targets(p.caseId, p.repetition)[stage] == targets(p.caseId, p.repetition)[1]:
+  let targetIndex = targets(p.caseId,p.repetition)[targetSlot]
+  let name = filename(p.caseId,targetIndex,p.repetition)
+  let callId = "fixture-read-" & $targetSlot
+  if isCode(p.caseId) and targetIndex == targets(p.caseId,p.repetition)[1]:
     return assistantMsg("", @[ToolCall(id:callId, name:"scopeReadFile",
       arguments: $(%*{"path":p.root / name}))])
   for i in countdown(messages.high, 0):
@@ -305,7 +372,8 @@ method generate(p: ReadingProvider, messages: seq[Message], toolsSchema: JsonNod
       let stop = body.find('"',start)
       if stop > start:
         return assistantMsg("", @[ToolCall(id:callId, name:"read_context_fragment",
-          arguments: $(%*{"fragmentId":body[start..<stop],"startLine":2,"maxLines":1}))])
+          arguments: $(%*{"fragmentId":body[start..<stop],"startLine":(if mission: 1 else: 2),
+                           "maxLines":(if mission: 20 else: 1)}))])
   raise newException(ValueError, "catalogue handle missing in actual prompt")
 
 proc selfTest() =
@@ -360,6 +428,7 @@ proc selfTest() =
           doAssert first["sectionSha256"] != changed["sectionSha256"]
   # Exercise real dispatch and session/journal verification, not just answers.
   for caseId in CatalogueCaseIds:
+    if autonomousMission(caseId): continue # separately checked below with four reads
     let id = "verified-reader-" & caseId
     let repetition = if varied(caseId): 4 else: 1
     let node = %*{"job_id":id, "case_id":caseId, "architecture":"react", "provider":"ollama",
@@ -445,6 +514,39 @@ proc selfTest() =
   let original = parseFile(longJob.workspace / "private" / "initial-answer.json")
   doAssert original["text"].getStr.startsWith("```json")
   doAssert original["final_object"]["text"].getStr == $oracle(longJob.caseId,0,1)
+  for caseId in ["catalogue-code-mission","catalogue-documents-mission"]:
+    for withReads in [true,false]:
+      let id = caseId & "-" & $withReads
+      let node = %*{"job_id":id,"case_id":caseId,"architecture":"review",
+        "provider":"ollama","model":"offline-scripted-fixture","base_url":"http://127.0.0.1:9/api",
+        "api_key":"nimagent-local-scripted-test","workspace":tmp / id,
+        "placement":"before_history","catalogue_ranking":"progressive","catalogue_token_cap":2048,
+        "context_limit_tokens":131072,"repetition":1,"max_completion_tokens":2048,
+        "max_posts":16,"max_steps":16,"max_tool_calls":16,"request_seconds":120}
+      let job = parseJob(node)
+      job.bindWorkspace()
+      var provider: LLMProvider
+      if withReads:
+        provider = ReadingProvider(caseId:caseId,root:job.workspace / "corpus",
+          options:defaultGenerationOptions(),lockProvider:true,lockModel:true)
+      else:
+        provider = ScriptedProvider(caseId:caseId,
+          options:defaultGenerationOptions(),lockProvider:true,lockModel:true)
+      let evidence = newEvidence()
+      let outcome = execute(job,evidence,provider)
+      echo "Mission fixture ",caseId," real reads=",withReads," observed=",outcome.checks["steps"][0]["mission_read_count"]," strict=",outcome.checks["quality_success"]
+      doAssert outcome.checks["question_count"].getInt == 1
+      doAssert outcome.checks["steps"][0]["mission_target_count"].getInt == 4
+      doAssert outcome.checks["steps"][0]["mission_read_count"].getInt == (if withReads: 4 else: 0)
+      doAssert outcome.checks["recoverable_quality_success"].getBool == withReads
+      doAssert outcome.checks["quality_success"].getBool == withReads
+      if withReads:
+        doAssert ReadingProvider(provider).calls == 5
+        var sawCoverage = false
+        for manifest in evidence.contextManifests:
+          for row in manifest["catalogue_rows"]:
+            if row{"range_read"}.getBool: sawCoverage = true
+        doAssert sawCoverage, "progressive coverage missing from actual subsequent context"
   echo "C05g controls passed: real SDK assembly, scripted provider, zero cloud requests."
 
 proc main() =
