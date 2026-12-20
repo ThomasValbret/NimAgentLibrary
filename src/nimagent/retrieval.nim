@@ -98,8 +98,8 @@ proc installRetrieval*(agent: Agent, retriever: PassageRetriever, admitPassages 
   agent.tools.register(Tool(name: RetrievalToolName, owner: "retrieval", securityLevel: secStandard,
     permissions: {tpReadOnly, (if retriever.mayUseNetwork: tpNetwork else: tpNoNetwork)},
     authorizeArgs: authorize, action: search,
-    description: "Find current authorized routine passages by question or symbol. Inspect effectiveMode, coverage, " &
+    description: "Find current authorized routine passages with JSON {\"query\":\"dispatch\"}; optional mode lexical, vector or hybrid. Inspect effectiveMode, coverage, " &
       "arm ranks and truncation. Empty results only describe examined coverage. Use the returned exact line range." &
-      (if admitPassages: " Text is selected at inference. Request an omitted range using read_context_fragment." else: ""),
+      (if admitPassages: " Text is selected at inference. Read an omitted range with read_context_fragment using the returned fragmentId, revision and startLine; increase maxLines for implementation beyond a signature." else: ""),
     schema: %*{"type":"object", "properties":{"query":{"type":"string","minLength":1,"maxLength":512},
       "mode":{"type":"string","enum":["lexical","vector","hybrid"]}}, "required":["query"], "additionalProperties":false}))

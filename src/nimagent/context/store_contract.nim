@@ -1247,9 +1247,9 @@ proc registerContextPaginationTool*(
   let schema = %*{
     "type": "object",
     "properties": {
-      "fragmentId": {"type": "string", "description": "Fragment identifier to read."},
-      "revision": {"type": "string", "description": "Optional exact revision (defaults to latest)."},
-      "startLine": {"type": "integer", "description": "1-based start line.", "minimum": 1},
+      "fragmentId": {"type": "string", "description": "Exact fragment identifier or published compact readRef/ref (not filename)."},
+      "revision": {"type": "string", "description": "Optional exact revision; compact references remain bound to their issued edition."},
+      "startLine": {"type": "integer", "description": "Absolute 1-based source start line.", "minimum": 1},
       "maxLines": {"type": "integer", "description": "Maximum lines to read (1..120).", "minimum": 1, "maximum": 120}
     },
     "required": ["fragmentId"],
@@ -1257,7 +1257,7 @@ proc registerContextPaginationTool*(
   }
   let pager = Tool(
     name: ContextPaginationToolName,
-    description: "Read a line-bounded slice of an authorized context fragment by fragmentId and optional revision.",
+    description: "Read an authorized fragment using exact fragmentId or issued ref as fragmentId. Request enough lines for needed evidence; page using nextStartLine.",
     schema: schema,
     securityLevel: secStandard,
     permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly},

@@ -39,6 +39,18 @@ class ProofTests(unittest.TestCase):
         self.assertIsNone(q["content_pass"])
         self.assertIsNone(proof.question_diagnostics({"run_code":"PRIVATE_SENTINEL"})["run_code"])
 
+    def test_denial_stage_is_typed_and_optional(self):
+        event = {"kind":"jekToolDenied","attributes":{"diagnosticCode":"permission_denied",
+            "denialStage":"technical_validator","errorKind":"ekSecurity","reason":"PRIVATE_SENTINEL"}}
+        safe = proof.safe_event(event,0,None,{}, {})
+        self.assertEqual(safe["denial_stage"],"technical_validator")
+        self.assertEqual(safe["reason"],"permission_denied")
+        self.assertNotIn("PRIVATE_SENTINEL",json.dumps(safe))
+        event["attributes"]["denialStage"] = "PRIVATE_SENTINEL"
+        self.assertIsNone(proof.safe_event(event,0,None,{}, {})["denial_stage"])
+        del event["attributes"]["denialStage"]
+        self.assertIsNone(proof.safe_event(event,0,None,{}, {})["denial_stage"])
+
     def test_family_fold_cannot_leak(self):
         p = c.build_plan("a"*40, dict(models=["gemma4:31b"],repetitions=13,corpus_profile="varied",
             catalogue_token_cap=2048,budget_usd_micros=1_000_000), {}, "b"*64)

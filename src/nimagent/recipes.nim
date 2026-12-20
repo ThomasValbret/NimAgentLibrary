@@ -33,12 +33,11 @@ proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
   scopes.bindSession(active.session)
   active.tools.registerAll(scopes.scopeTools())
   let index = newDiscoveryIndex(scopes, canonical)
-  discard active.installDiscovery(index, limits, liveRefresh = true, eventRefresh = true)
+  let catalogue = newDiscoveryCatalogue(index)
+  discard active.installDiscovery(index, limits, liveRefresh = true, eventRefresh = true, catalogue = catalogue)
   discard index.prepare("recipe-initial", limits)
   active.installRetrieval(newPassageRetriever(active, index), admitPassages = true,
     maxAdmissionTokens = 4096)
-  let catalogue = newDiscoveryCatalogue(index)
-  active.installDiscoveryCatalogue(catalogue)
   # Reuse prepared source admission: report is untrusted data, not instructions.
   # Recompute from live authorized discovery references.
   var cache: PreparedSources

@@ -166,3 +166,11 @@ source store; the callback is application configuration, not serialized state.
 The pure namespace does not import the runtime, SQL or a concrete provider. In
 standard builds legacy async compatibility still parses stdlib HTTP; the offline
 profile is the qualification without HTTP/OpenSSL.
+
+For workspace recipes, a verified `searchDiscovery` symbol or content hit can
+include `readRef`. Pass it directly as `fragmentId` to
+`read_context_fragment`, with the hit's absolute source line and a sufficient
+line count. This works even when catalogue insertion is disabled; the same
+host-owned map binds the reference to a particular edition and scoped reader.
+A relative path alone is not a read reference, and a declaration range may
+not cover its implementation.

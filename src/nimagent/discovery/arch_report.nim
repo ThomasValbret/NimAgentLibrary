@@ -38,6 +38,31 @@ proc catalogueReferences*(catalogue: DiscoveryCatalogue): ContextCatalogueRefere
 proc boundTo*(catalogue: DiscoveryCatalogue, session: Session): bool =
   catalogue != nil and catalogue.index.boundTo(session)
 
+proc boundToIndex*(catalogue: DiscoveryCatalogue, idx: DiscoveryIndex): bool =
+  catalogue != nil and idx != nil and catalogue.index == idx
+
+proc navigationSearchResult*(catalogue: DiscoveryCatalogue, idx: DiscoveryIndex,
+    report: SearchResult, maxBytes: int): JsonNode =
+  ## Only already verified content hits get an edition-bound readRef.
+  ## Unverified path hits preserve ordinary discovery metadata but have no
+  ## dereferenceable alias. Do not spend map entries on references that cannot fit.
+  if not catalogue.boundToIndex(idx) or maxBytes <= 0:
+    raise newException(ValueError, "Search navigation requires its bound index and byte ceiling")
+  result = toolResult(report)
+  var used = ($result).len
+  for i, hit in report.hits:
+    if hit.contentFreshness != "current" or hit.meta.contentSha256.len == 0 or
+        hit.meta.contentSha256 != hit.meta.revision or hit.meta.range.startLine < 1:
+      continue
+    let preview = catalogue.refs.previewReference(hit.meta)
+    if preview.len == 0: continue
+    # Appending a JSON member to the nonempty hit adds exactly this many bytes.
+    let extra = (",\"readRef\":" & $(%preview)).len
+    if extra > maxBytes - used: continue
+    if catalogue.refs.issueReference(hit.meta) != preview: continue
+    result["hits"].elems[i]["readRef"] = %preview
+    used += extra
+
 proc generateArchitectureReport*(
   idx: DiscoveryIndex,
   opts: ArchitectureReportOptions,
@@ -72,7 +97,7 @@ proc generateArchitectureReport*(
   let bodyBudget = opts.maxChars - partialMarker.len
   result.markdown = "# Architecture report"
   if catalogue != nil:
-    const hint = "\nread_context_fragment: fragmentId=ref; startLine=absolute line; maxLines=count."
+    const hint = "\nread_context_fragment: fragmentId=ref; startLine=L; maxLines=20. Page for bodies."
     if hint.len <= bodyBudget - result.markdown.len: result.markdown.add(hint)
   result.truncated = passages.resultsTruncated or passages.state != ready
   for index in order.indices:

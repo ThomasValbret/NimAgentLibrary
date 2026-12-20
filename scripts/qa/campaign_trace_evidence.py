@@ -63,6 +63,8 @@ TOOL_EVENTS = {"jekToolRequested", "jekToolStarted", "jekToolCompleted", "jekToo
                "jekToolEffectProbed"}
 PLACEMENTS = {"omit","before_history","before_latest_user","before_decision","decision_tail"}
 LAYOUT_STATUSES = {"admitted","disabled","omitted","not_admitted","budget_exceeded","empty","unavailable","not_sent","indispensable_overflow"}
+DENIAL_STAGES = {"presentation", "argument_contract", "argument_authorizer",
+                 "technical_validator", "cognitive_supervisor", "mandate", "hook"}
 ERROR_KINDS = {"ekNone","ekSecurity","ekValidation","ekConfig","ekTool","ekProvider","ekTimeout"}
 METRICS = ("provider_posts","inferences","tool_calls","input_tokens","output_tokens",
            "cached_prompt_tokens","reasoning_tokens","elapsed_ms","accounted_usd_micros")
@@ -166,6 +168,7 @@ def safe_event(ev, i, start, actions, manifests):
     if kind == "jekToolDenied":
         reason = allowed(attrs.get("diagnosticCode"), DENIAL_CODES, "unclassified")
         result["reason"] = reason
+        result["denial_stage"] = allowed(attrs.get("denialStage"), DENIAL_STAGES, None)
         result["error_kind"] = allowed(attrs.get("errorKind"), ERROR_KINDS)
         result["symbol"] += "." + reason
     return result

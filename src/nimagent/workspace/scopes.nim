@@ -407,7 +407,7 @@ proc scopeTools*(s: WorkspaceScopes): seq[Tool] =
         if post: return EffectProbeResult(state:epsPresent, evidence:"Authorized filesystem postcondition: " & $op)
       except CatchableError: discard
     result = Tool(name: "scope" & ($op).capitalizeAscii, owner: "workspace", securityLevel: secStandard,
-        description: "Authorized absolute path: " & $op,
+        description: "Authorized normalized absolute path (not a relative filename or catalogue ref): " & $op,
       pathInputs: ToolPathInputs(absolutePaths: true, beforeEffect: op notin {discover, readFile},
         fields: (case op
                  of discover: @[]
