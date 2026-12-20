@@ -77,6 +77,116 @@ suite "Bounded structural normalization":
     check metadata["diagnosticCode"].getStr == "missing_argument"
     check projectDiagnosticAttributes(%*{"diagnosticCode":"private payload"})["diagnosticCode"].getStr == "other"
 
+  test "ordinary run module levels, raw history and full versus metadata journal":
+    let raw = """{"x":"PRIVATE-FINAL"}"""
+    let framed = " \n```json\n" & raw & "\n```\n "
+    for level in FinalNormalizationLevel:
+      let p = Script(turns: @[assistantMsg(framed)])
+      let a = newAgent(p, config=buildConfig(workspaceTools=false,
+        modules=[finalObjectModule(shape, level=level)]))
+      let r = a.runSync("External task")
+      check r.status == rsCompleted
+      check r.text == framed
+      check r.finalObject.level == $level
+      check r.finalObject.receipts.len > 0
+      check "PRIVATE-FINAL" notin $r.finalObject.receipts
+      if level == fnEnvelope:
+        check r.finalObject.status == fosNormalized
+        check r.presentedText == raw
+        check runResultToLegacyString(r) == raw
+      else:
+        check r.finalObjectRefused
+        check r.finalObject.text == ""
+        check "Error:" in runResultToLegacyString(r)
+      check a.session.entries[^1].message.content == framed
+      var terminals = 0
+      for ev in a.journal.events:
+        if ev.kind == jekRunCompleted:
+          inc terminals
+          let full = eventToDiagnosticJson(ev, demFull)
+          let meta = eventToDiagnosticJson(ev, demMetadata)
+          check full["attributes"]["finalObjectBefore"].getStr == framed
+          if level == fnEnvelope:
+            check full["attributes"]["finalObjectAfter"].getStr == raw
+          else:
+            check full["attributes"]["finalObjectAfter"].kind == JNull
+          check meta["attributes"]["finalObjectStatus"].getStr == $r.finalObject.status
+          check "PRIVATE-FINAL" notin $meta
+      check terminals == 1
+      check p.seen.len == 1
+    let spaced = " \t" & raw & "\n"
+    check normalizeFinalObject(spaced,shape,defaultFinalNormalization(fnValidate)).text == spaced
+    check normalizeFinalObject(spaced,shape,defaultFinalNormalization(fnWhitespace)).text == raw
+    let a = newAgent(Script(turns: @[assistantMsg(framed)]))
+    let r = a.runSync("External task")
+    check r.finalObject.status == fosNotRequested
+    check r.presentedText == framed
+
+  test "final schema rejects unsupported constraints and final refusals are not accepted":
+    expect ValueError: discard finalObjectModule(%*{"type":"object","properties":{
+      "x":{"type":"string","pattern":"^a"}}})
+    expect ValueError: discard finalObjectModule(%*{"type":"object","properties":{"x":{}}})
+    for invalid in ["""{"x":1}""", """{"x":"a","x":"b"}""", """{"x":"a","y":2}""",
+                    """{"x":"ok"} trailing"""]:
+      let a = newAgent(Script(turns: @[assistantMsg(invalid)]),
+        config=buildConfig(workspaceTools=false,modules=[finalObjectModule(shape)]))
+      let r = a.runSync("External task")
+      check r.status == rsCompleted and r.finalObjectRefused
+      check r.text == invalid
+      check r.finalObject.text.len == 0
+    let a = newAgent(Script(turns: @[assistantMsg("""{"x":"ok"}""")]),
+      config=buildConfig(workspaceTools=false,modules=[finalObjectModule(shape,maxBytes=4)]))
+    check a.runSync("External task").finalObject.code == "normalization_size_limit"
+
+  test "final contracts do not promote partial runs or change work organization":
+    let raw = """{"x":"ok"}"""
+    var truncated = assistantMsg(raw)
+    truncated.finishReason = "length"
+    let a = newAgent(Script(turns: @[truncated]),
+      config=buildConfig(workspaceTools=false, modules=[finalObjectModule(shape)]))
+    let partial = a.runSync("External task")
+    check partial.status == rsPartial and partial.finalObject.status == fosNotRequested
+    for mode in [emDirect, emPlanAndExecute, emReAct]:
+      let fenced = "```json\n" & raw & "\n```"
+      let turns = if mode == emPlanAndExecute: @[assistantMsg("plan"),assistantMsg(fenced)]
+                  else: @[assistantMsg(fenced)]
+      let p = Script(turns: turns)
+      let b = newAgent(p, executionMode=mode,
+        config=buildConfig(workspaceTools=false,modules=[finalObjectModule(shape)]))
+      let r = b.runSync("External task")
+      check r.status == rsCompleted and r.finalObject.status == fosNormalized
+      check r.presentedText == raw
+      check r.text == fenced
+      check p.seen.len == turns.len
+      var terminals = 0
+      for ev in b.journal.events:
+        if ev.kind == jekRunCompleted: inc terminals
+      check terminals == 1
+
+  test "final object contract snapshots schema, detects restart mismatch and permits explicit opt-out":
+    let schema = shape.copy()
+    let contract = finalObjectModule(schema)
+    schema["required"] = %*["different"]
+    let root = createTempDir("final-object-restore-","")
+    defer: removeDir(root)
+    let first = newFileStorageBackend(root,"session")
+    let a = newAgent(Script(turns: @[assistantMsg("""{"x":"first"}""")]),storage=first,
+      config=buildConfig(workspaceTools=false,modules=[contract]))
+    check a.runSync("External task").finalObject.status == fosValidated
+    first.close()
+    let second = newFileStorageBackend(root,"session")
+    let p = Script(turns: @[assistantMsg("""{"x":"second"}""")])
+    let b = newAgent(p,storage=second)
+    check b.runSync("No contract").code == "final_object_reattach_required"
+    check p.seen.len == 0
+    second.close()
+    let third = newFileStorageBackend(root,"session")
+    defer: third.close()
+    let c = newAgent(p,storage=third,config=buildConfig(workspaceTools=false,modules=[contract]))
+    check c.runSync("Restored").finalObject.status == fosValidated
+    c.disableFinalObjectNormalization()
+    check c.session.getFact(FinalObjectFact) == "off"
+
   test "legacy regex envelope preserves multiline bytes and treats metacharacters literally":
     let opening = "<[.]*(>"
     let closing = "<)$+|>"

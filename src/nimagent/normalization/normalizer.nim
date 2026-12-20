@@ -17,6 +17,11 @@ type
   NormalizationRules* = object
     ordered: seq[NormalizationRule]
     maxBytes*: int = 64 * 1024
+    preserveOuterWhitespace: bool
+  FinalNormalizationLevel* = enum
+    fnValidate ## Strict validation, preserve the complete original bytes.
+    fnWhitespace ## Remove only outer JSON whitespace.
+    fnEnvelope ## Also accept the exact fenced JSON envelopes.
   FinalObjectNormalization* = object
     text*, refusal*: string
     receipts*: seq[JsonNode]
@@ -36,9 +41,11 @@ proc defaultNormalization*(): NormalizationRules =
   result.ordered = @[envelopeRule("json.fence","1","```json\n","\n```"),
     NormalizationRule(id:"git.terminal-lf",version:"1",tool:"workEdit",kind:patchTerminator)]
 
-proc defaultFinalNormalization*(): NormalizationRules =
+proc defaultFinalNormalization*(level = fnEnvelope): NormalizationRules =
   ## Exact presentation envelopes only; no tool-specific patch rules.
   result = NormalizationRules()
+  result.preserveOuterWhitespace = level == fnValidate
+  if level != fnEnvelope: return
   for tag in ["json", "JSON", ""]:
     for eol in ["\n", "\r\n"]:
       let id = "final.fence." & (if tag.len == 0: "plain" else: tag) &
@@ -81,7 +88,7 @@ proc normalizeRepresentation(rules: NormalizationRules, call: ToolCall, schema: 
   if call.arguments.len > limit:
     result.refusal = "normalization_size_limit"
   else:
-    if finalObject:
+    if finalObject and not rules.preserveOuterWhitespace:
       let trimmed = result.arguments.strip(chars = {' ', '\t', '\r', '\n'})
       if trimmed != result.arguments:
         result.receipts.add(receipt("final.outer_whitespace","1","whitespace",result.arguments,
