@@ -96,6 +96,10 @@ def commands(paths):
            for p in paths):
         yield nim("examples/comparison/pair.nim", "architecture-pair", ["-d:ssl","-d:nimagentProfile=openai"], run=False)
         yield ["python3","examples/comparison/test_prepare.py","build/push/architecture-pair"]
+    if any(p.as_posix().startswith("examples/harnesses/") or
+           p.name in {"harness_binary_acceptance.py", "test_declarative_harnesses.nim",
+                      "documentary_module.nim"} for p in paths):
+        yield ["python3", "tests/harness_binary_acceptance.py", "--compile", "build/harnesses"]
     # The helper is an independent executable, not just an imported library.
     if "workspace" in domains or any(p.name == "test_disposable_shell.nim" for p in paths):
         yield nim("src/nimagent/workspace/native_namespace.nim", "native-namespace",

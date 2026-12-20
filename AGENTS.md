@@ -62,6 +62,28 @@
   règle aux nouvelles capacités et lors de la revue des capacités existantes ;
   ne pas inventer de combinaisons sans usage récurrent.
 
+- **Harnais consommateurs et qualification.** Privilégier un fichier agent
+  court avec le seul `import nimagent`, les constructeurs génériques, les
+  modules déclaratifs choisis et les seuls écarts aux valeurs par défaut.
+  Les profils de compilation allégés restent possibles. Distinguer le
+  fichier agent, les sources/documentations à traiter, les missions et
+  oracles des testeurs, et le collecteur de preuves. Aucune mission de
+  recette ni instruction système spécifique au test dans l'agent. Tester
+  plusieurs compositions, dont un binaire TUI seul sans gestion d'arguments,
+  piloté par un PTY externe, et les entrées argument/CLI. Omnitest reste le
+  lanceur et collecteur de campagnes ; ne pas lui ajouter de logique
+  spécifique à Nimagent. Les mécanismes actifs pendant le run restent dans
+  leur domaine SDK ; les outils d'analyse réutilisables hors run appartiennent
+  à `nimagent/diagnostics` ou au domaine d'apprentissage correspondant.
+  Distinguer systématiquement la qualification simulée de la mesure cloud.
+  Par défaut, les canaux locaux ouverts permettent le choix du provider et du
+  modèle. Respecter les listes explicites, les verrous, le hors-ligne et les
+  contrôles désactivés ; aucun choix libre de connexion distante.
+  Exception NimML : uniquement pour des modules internes hors core, opt-in.
+  Le fichier .nim du harnais doit importer explicitement le module dépendant
+  de NimML et l’invoquer ; aucune dépendance NimML transitive de la façade
+  standard ni de son installation.
+
 - Maintenir les guides, contrats et preuves séparés ; les documents historiques
   sont indexés dans `docs/archive/README.md`. Ne pas réintroduire leurs bilans
   comme exigences courantes. Le wiki est une navigation dérivée de `docs/wiki/`.

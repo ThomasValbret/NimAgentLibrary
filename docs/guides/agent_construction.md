@@ -44,6 +44,17 @@ capabilities even with all terminal channels disabled. `defaultConfig()` retains
 low-level minimal configuration without automatic tools or explicit
 control policy; it is not the application profile.
 
+Provider and model selection are enabled by default on the local argument/CLI
+and interactive channels that the host enables. Without a declared provider
+list, choose an adapter compiled into the binary and a model identifier; this
+does not discover, download or validate remote models. Credentials and endpoints
+remain host attachments. Set `allowProviderChange = false` for model-only
+selection, or `allowModelChange = false` to fix both (a provider transition
+also changes model identity). An explicit provider list restricts choices to
+its configured adapters; adapter locks, restored session locks and offline
+construction still apply. The unrestricted local selection is not a remote
+control grant.
+
 ```nim
 let headless = newAgent(offline = true,
   config = buildConfig(interfaceEnabled = false, workspaceTools = false))
@@ -318,3 +329,71 @@ or a validated real-model long-document campaign.
 
 
 A permanent role selected by `roleConfig` can be combined with `cognitionModule()` without additional constructor arguments. The optional cognitive policy changes only bounded run-local working postures, not the role profile, provider, module set or authority. See [context and memory](context-memory.md).
+
+## Independent executable harnesses (standard application profile)
+
+The standard and CLI profiles now expose the high-level cognition, roles,
+workspace and documentary declarations through `import nimagent`. Importing
+does not activate them. Smaller offline/provider-only/minimal profiles keep
+their existing explicit imports. Compile a terminal application with
+`-d:withCli` (or the CLI profile); the runtime authority remains independent
+of the compiled interface.
+
+For a TUI-only application, with no predefined task and no argument channel:
+
+```nim
+import nimagent
+
+let agent = newAgent(config = buildConfig(interactive = true,
+  argumentsEnabled = false))
+waitFor agent.runTui()
+```
+
+Compile and run the [complete example](../../examples/harnesses/tui_only.nim):
+
+```sh
+nim c -d:ssl -d:withCli --path:src -o:myagent examples/harnesses/tui_only.nim
+./myagent
+```
+
+The operator supplies the task after the prompt. No CLI parser is called.
+Type `/model MODEL_ID` or `/provider KIND MODEL_ID` before a task to change
+the active selection; `/help` shows compiled adapter choices. For an
+argument-enabled binary use `--provider=KIND --model=MODEL_ID --prompt=TEXT`.
+The chosen service needs its own usable credentials, endpoint and model.
+The generic application system prompt remains unchanged. The control policy
+admits interactive/embedded controls, not arguments or remote controls.
+With `argumentsEnabled = true` (default), `runCliMain` also accepts one-shot
+task arguments; its optional `tui = TuiOptions(enabled: true)` selects TUI
+presentation when launched interactively.
+
+For a read-only code catalogue and review cognition:
+
+```nim
+import nimagent
+let agent = newAgent(config = buildConfig(interactive = true,
+  workspaceTools = false, modules = [
+    workspaceModule("./workspace"), cognitionModule(amReview)]))
+quit(waitFor agent.runCliMain(tui = TuiOptions(enabled: true)))
+```
+
+The [documentary example](../../examples/harnesses/document_meta.nim)
+uses `documentaryModule("./documents", "./document-state")` and
+`cognitionModule(amMeta)`. The source and state paths are explicit authority
+choices, must be disjoint, and the state parent must exist. The corpus is
+read-only and uses bounded text ingestion; no OCR or embedding service is
+implicitly selected. This single-corpus composition refuses a conflicting
+context pager instead of replacing its authority. Advanced hosts may supply
+an already opened live view. A cognition preset is configuration, not a
+second constructor or a model-provider selection: plain ReAct needs no
+cognition module, and the other seven profiles share the campaign presets.
+
+The developer-only `nimagent/diagnostics` module (also accessible through
+the façade with `-d:withDiagnostics`) contains bounded journal replay and
+typed metacognitive diagnostics. It remains optional and does not change
+the run. Active context ranking and metacognition remain in
+`nimagent/context` and `nimagent/cognition`, respectively. The offline Python
+campaign learner is still a qualification tool, not yet a public Nim
+training API.
+
+See [independent harness qualification](../qa/declarative_harnesses.md).

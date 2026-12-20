@@ -5,7 +5,7 @@ import nimagent/context/store_contract
 import nimagent/context/documentary_ingestion
 import nimagent/validation/strict_json
 import nimagent/utils/digest
-import nimagent/state_machine
+import nimagent/diagnostics/react_observer
 
 proc effectiveArgs(agent: Agent, entry: SessionEntry, action: ActionRecord,
     firstEvent: int): string =
@@ -115,40 +115,4 @@ proc verifiedNavigationReads*(agent: Agent, mark: AgentMark, root: string,
     except CatchableError: continue
 
 proc observeMachine*(agent: Agent, mark: AgentMark): JsonNode =
-  ## A real SDK state machine replaying the settled journal, not an installed
-  ## controlling machine. Unhandled events remain explicit and chronological.
-  const phases = ["idle","active","context","inference","tools","terminal"]
-  var spec = MachineDefinition(id:"catalogue-react-observer",version:"1",
-    regions: @[MachineRegion(id:"cycle",initial:"idle")])
-  for phase in phases: spec.states.add(MachineState(id:phase,region:"cycle"))
-  template rule(before, after: string, eventKind: JournalEventKind) =
-    spec.transitions.add(MachineTransition(id:before & "." & $eventKind & "." & after,
-      source:before,target:after,event: $eventKind))
-  rule("idle","active",jekRunStarted)
-  for phase in ["active","context","inference","tools"]:
-    rule(phase,"context",jekContextBuilt)
-    rule(phase,"inference",jekInferenceStarted)
-    rule(phase,"active",jekInferenceCompleted)
-    rule(phase,"active",jekInferenceFailed)
-    rule(phase,"tools",jekToolRequested)
-    rule(phase,"tools",jekToolStarted)
-    rule(phase,"tools",jekToolCompleted)
-    rule(phase,"tools",jekToolDenied)
-    rule(phase,"tools",jekToolFailed)
-    rule(phase,"terminal",jekRunCompleted)
-    rule(phase,"terminal",jekRunFailed)
-    rule(phase,"terminal",jekTaskSuspended)
-  let machine = compileStateMachine(spec)
-  var snapshot = machine.initialSnapshot("campaign-stage")
-  let length = agent.journal.events.len - mark.event
-  var transitions = newJArray()
-  for i in 0..<min(length,2048):
-    let event = agent.journal.events[mark.event+i]
-    let decision = machine.advanceMachine(snapshot, MachineEvent(id:"e" & $i,kind: $event.kind))
-    for selection in decision.selections:
-      transitions.add(%*{"i":i,"event": $event.kind,"region":selection.region,
-        "transition":selection.transitionId,"from":selection.fromLeaf,"to":selection.toLeaf,
-        "revision":snapshot.revision})
-  %*{"definition_sha256":machine.definitionDigest,"mode":"shadow_journal_replay",
-    "events":min(length,2048),"complete":length <= 2048,"transitions":transitions,
-    "unhandled":min(length,2048)-transitions.len,"final":snapshot.active[0].leaf}
+  observeReactJournal(agent.journal.events, mark.event)

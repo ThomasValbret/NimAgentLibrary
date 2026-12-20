@@ -23,6 +23,9 @@ verified resumption, use [`nimble campaign --offline`](self_service_campaign.md)
 This operator stage performs zero model calls; the live lifecycle remains a
 separate [acceptance contract](self_service_campaign_contract.md).
 
+For independent SDK-only CLI/TUI executables driven by an external observer, see
+[declarative harness qualification](declarative_harnesses.md).
+
 For the catalogue placement/quality comparison on real Ollama Cloud models, see
 [C05g and the Omnitest card](catalogue_comparison.md). Preparation performs no
 model inference; live execution requires an exact frozen plan authorization.

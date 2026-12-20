@@ -7,38 +7,18 @@ import ../cognition
 import ../tools/registry
 import ../providers/base
 
-type AgentModel* = enum
-  amReact = "react"
-  amReview = "review"
-  amMethods = "methods"
-  amMeta = "metacognition"
-  amCompute = "compute"
-  amFinal = "finalization"
-  amPostures = "postures"
-  amExecutive = "executive"
+# Retain the experiment's existing identifiers and serialization.
+export CognitiveProfile
+type AgentModel* = CognitiveProfile
 
 proc modelCognitivePolicy*(model:AgentModel):Option[CognitivePolicy] =
-  if model==amReact: return none(CognitivePolicy)
-  var p=defaultCognitivePolicy()
-  p.reviewAfterObservation=true
-  p.metacognition=model in {amMeta,amExecutive}
-  p.executableProcedures=model in {amCompute,amExecutive}
-  p.finalization=model in {amFinal,amExecutive}
-  p.polymorphism=model in {amPostures,amExecutive}
-  if model==amReview:
-    p.allowed={cgmDirect,cgmVerification}
-  some(p)
+  cognitiveProfilePolicy(model)
 
 proc modelControlPolicy*(model:AgentModel):ControlPolicy =
   ## Same embedded authority in every arm. Only cognition assembly varies.
   result=ControlPolicy(modes:{cmEmbedded},allowGoals:true)
-  let p=modelCognitivePolicy(model)
-  if p.isSome:
-    var classifier:CognitiveClassifier
-    if model==amReview:
-      # Explicit neutral classifier, just as in the v3 review-only ablation.
-      classifier=proc(input:CognitiveInput):CognitiveSignals = CognitiveSignals()
-    result.modules.add(cognitionModule(p.get(),classifier))
+  if model != amReact:
+    result.modules.add(cognitionModule(model))
 
 proc inspectAgentModel*(agent:Agent,model:AgentModel):JsonNode =
   ## Check real attached state, not just the requested configuration.

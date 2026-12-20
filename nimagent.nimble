@@ -109,6 +109,7 @@ task test, "Run all unit and integration tests":
     "test_run_result",
     "test_sdk_simple_api",
     "test_agent_construction_contract",
+    "test_declarative_harnesses",
     "test_candidate_goal_verifier",
     "test_sdk_convergence",
     "test_runtime_invariants",
@@ -261,6 +262,14 @@ task examples, "Compile all example binaries":
   ]:
     if i mod shard.count == shard.index:
       qaExec "nim c -d:release -d:ssl --path:src -o:build/examples/" & exFile & " examples/" & exFile & ".nim"
+
+  # Each user harness compiles as its own executable; tasks and oracles are external.
+  for i, harness in ["basic", "code_review", "document_meta", "terminal", "tui_only"]:
+    if i mod shard.count == shard.index:
+      qaExec "nim c -d:release -d:ssl -d:withCli --path:src -o:build/examples/harness_" & harness & " examples/harnesses/" & harness & ".nim"
+
+task harness_acceptance, "Build independent SDK harnesses and drive them through arguments and a real PTY":
+  exec "python3 tests/harness_binary_acceptance.py --compile build/harnesses"
 
 task sdk_capabilities_acceptance, "Installed shared context/memory and specialized imports, no model":
   exec "python3 tests/sdk_capabilities_acceptance.py"
