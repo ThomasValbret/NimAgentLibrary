@@ -79,6 +79,7 @@ type
     features*: set[ConfigFeature]
     selections*: seq[LLMProvider]
     selectionNames*: seq[string] ## Optional parallel aliases for host selections.
+    allowCompiledProviderSelection*: bool ## Local ordinary profile only; never overrides an explicit selection list.
     localConfirmation*: bool ## Permit the explicitly invoked local terminal to supply its approval callback.
     terminalInterrupt*: bool ## Opt in to cooperative foreground SIGINT handling.
     allowGoals*: bool
@@ -149,7 +150,7 @@ const GeneralistAgentPrompt* = "You are a general-purpose assistant and coding a
 proc buildConfig*(interfaceEnabled = true, interactive = false,
     workspaceTools = true, modules: openArray[ControlModule] = [],
     providers: openArray[NamedProvider] = [], providerName = "",
-    argumentsEnabled = true): AgentConfig =
+    argumentsEnabled = true, allowProviderChange = true, allowModelChange = true): AgentConfig =
   ## Ordinary application profile. A profile is configuration, never a new Agent type.
   ## Interface authority is fixed at assembly; this does not launch a UI.
   result = defaultConfig()
@@ -165,6 +166,9 @@ proc buildConfig*(interfaceEnabled = true, interactive = false,
     if argumentsEnabled: policy.modes.incl(cmArguments)
     if interactive: policy.modes.incl(cmInteractive)
     policy.features = {cfgExecution}
+    if allowModelChange: policy.features.incl(cfgModel)
+    if allowProviderChange and allowModelChange: policy.features.incl(cfgProvider)
+    policy.allowCompiledProviderSelection = providers.len == 0
     policy.allowGoals = true
     policy.localConfirmation = true
     policy.terminalInterrupt = interactive

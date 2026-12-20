@@ -225,7 +225,10 @@ proc cliHelpText*(agent: Agent): string =
   if agent.allowsGoalControl():
     result.add("\n      --goal                start | show | list | advance | cancel | inform ID TEXT")
   if agent.canConfigure(cfgWorkspace): result.add("\n  -w, --workspace=<dir>     Set the agent workspace")
-  if agent.canConfigure(cfgProvider): result.add("\n      --provider=<kind>     Select an authorized adapter")
+  if agent.canConfigure(cfgProvider):
+    result.add("\n      --provider=<kind>     Select an authorized adapter")
+    let kinds = agent.controlProviderKinds()
+    if kinds.len > 0: result.add("\n  Adapter choices: " & kinds.join(", "))
   result.add(agent.roleSelectionHelp())
   if agent.canConfigure(cfgModel): result.add("\n  -m, --model=<name>        Select an authorized model")
   if agent.canConfigureEndpoint(): result.add("\n      --base-url=<url>      Set an authorized provider endpoint")
@@ -318,6 +321,8 @@ proc interactiveHelp(agent: Agent, canResume = false): string =
     result.add("\n/model MODEL_ID  (use /model -- MODEL_ID for a literal provider prefix)")
   if agent.canConfigure(cfgProvider):
     result.add("\n/provider KIND [MODEL]")
+    let kinds = agent.controlProviderKinds()
+    if kinds.len > 0: result.add("\nAdapter choices: " & kinds.join(", "))
   if agent.canConfigure(cfgSecurity): result.add("\n/security [on | off | LEVEL | TOOL LEVEL]  Inspect or change security")
   if agent.allowsGoalControl(): result.add("\n/goal [list | start TEXT | show ID | advance ID | cancel ID | inform ID TEXT]")
   if agent.canConfigure(cfgExecution): result.add("\n/plan  Plan then execute subsequent requests\n/auto  Stream ReAct for subsequent requests")
@@ -668,7 +673,8 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
           if parts[0] == "/config" and parseJson(parts[1]).hasKey("executionMode"):
             automatic = agent.executionMode in {emReAct, emStream}
           echo agent.interactiveHelp(selectSession != nil)
-        except ValueError as e: echo "Configuration refused: " & e.msg
+        except ValueError, RequestOptionsUnsupportedError:
+          echo "Configuration refused: " & getCurrentExceptionMsg()
       else:
         try:
           let input = line[1..^1]

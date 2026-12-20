@@ -76,6 +76,13 @@
   leur domaine SDK ; les outils d'analyse réutilisables hors run appartiennent
   à `nimagent/diagnostics` ou au domaine d'apprentissage correspondant.
   Distinguer systématiquement la qualification simulée de la mesure cloud.
+  Par défaut, les canaux locaux ouverts permettent le choix du provider et du
+  modèle. Respecter les listes explicites, les verrous, le hors-ligne et les
+  contrôles désactivés ; aucun choix libre de connexion distante.
+  Exception NimML : uniquement pour des modules internes hors core, opt-in.
+  Le fichier .nim du harnais doit importer explicitement le module dépendant
+  de NimML et l’invoquer ; aucune dépendance NimML transitive de la façade
+  standard ni de son installation.
 
 - Maintenir les guides, contrats et preuves séparés ; les documents historiques
   sont indexés dans `docs/archive/README.md`. Ne pas réintroduire leurs bilans

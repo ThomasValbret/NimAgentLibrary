@@ -777,6 +777,10 @@ proc controlRole*(agent: Agent, verb: string, key = "", value = "", channel = cm
 proc allowsGoalControl*(agent: Agent): bool =
   not agent.hasControlPolicy or agent.control.get.allowGoals
 
+proc usesCompiledProviderSelection(agent: Agent): bool =
+  agent.hasControlPolicy and agent.control.get.allowCompiledProviderSelection and
+    agent.control.get.selections.len == 0
+
 proc canConfigure*(agent: Agent, feature: ConfigFeature): bool =
   if feature notin agent.allowedRuntimeConfigs: return false
   if agent.hasControlPolicy and feature notin agent.control.get.features: return false
@@ -792,6 +796,10 @@ proc canConfigure*(agent: Agent, feature: ConfigFeature): bool =
     when not NimAgentWithWorkspace: return false
   else: discard
   if feature in {cfgProvider, cfgModel} and agent.hasControlPolicy:
+    if agent.usesCompiledProviderSelection():
+      if agent.offline or agent.provider == nil: return false
+      if feature == cfgModel: return true
+      return availableProviders().len > 0 and agent.canConfigure(cfgModel)
     for candidate in agent.control.get.selections:
       let sameKind = agent.provider != nil and candidate.providerKind() == agent.provider.providerKind()
       if feature == cfgModel and sameKind and candidate.resolvedModel() != agent.provider.resolvedModel():
@@ -804,6 +812,15 @@ proc canConfigure*(agent: Agent, feature: ConfigFeature): bool =
 proc canConfigureEndpoint*(agent: Agent): bool =
   not agent.hasControlPolicy and agent.provider != nil and cfgProvider in agent.allowedRuntimeConfigs and
     not agent.modelLocked and (agent.provider == nil or not agent.provider.lockModel)
+
+proc controlProviderKinds*(agent: Agent): seq[string] =
+  ## These are compiled adapter families, not a claim of service availability.
+  if agent.canConfigure(cfgProvider):
+    if not agent.hasControlPolicy or agent.usesCompiledProviderSelection():
+      return availableProviders()
+    for candidate in agent.control.get.selections:
+      let kind = selectionKind(candidate.providerKind())
+      if kind notin result: result.add(kind)
 
 proc controlModels*(agent: Agent): seq[string] =
   if agent.hasControlPolicy:
@@ -923,7 +940,8 @@ proc modelChoice(agent: Agent, model: string): ProviderSelection =
     raise newException(ValueError, "No provider is active; call setProvider first.")
   if not agent.canConfigure(cfgModel):
     raise newException(ValueError, "model choice is locked (cfgModel/lockModel); retain the active model or change host configuration.")
-  let selected = if agent.hasControlPolicy: agent.admittedSelection(agent.provider.providerKind(), model) else: nil
+  let selected = if agent.hasControlPolicy and not agent.usesCompiledProviderSelection():
+                   agent.admittedSelection(agent.provider.providerKind(), model) else: nil
   let candidate = if model == agent.provider.resolvedModel(): agent.provider
                   else: agent.provider.copyWithModel(model)
   if selected != nil and candidate != selected and not candidate.sameModelSelection(selected):
@@ -936,7 +954,8 @@ proc providerChoice(agent: Agent, providerId, model, baseUrl, apiKey: string): P
     if baseUrl.len > 0 or apiKey.len > 0:
       raise newException(ValueError, "Provider credentials and endpoint are host attachments")
     if not agent.canConfigure(cfgProvider): raise newException(ValueError, "provider choice is locked")
-    return (agent.admittedSelection(providerId, model), false)
+    if not agent.usesCompiledProviderSelection():
+      return (agent.admittedSelection(providerId, model), false)
   if providerId.toLowerAscii() notin availableProviders():
     raise newException(ValueError, "provider '" & providerId & "' is unknown or its adapter is absent in this compilation; available: " & availableProviders().join(", "))
   var candidate: LLMProvider
@@ -979,7 +998,8 @@ proc setProvider*(agent: Agent, candidate: LLMProvider) =
   let owner = agent.acquireControl()
   defer: agent.session.releaseSessionRun(owner)
   if agent.hasControlPolicy:
-    if candidate == nil or candidate != agent.admittedSelection(candidate.providerKind(), candidate.resolvedModel()):
+    if candidate == nil or (not agent.usesCompiledProviderSelection() and
+        candidate != agent.admittedSelection(candidate.providerKind(), candidate.resolvedModel())):
       raise newException(ValueError, "Only the configured host adapter may be selected")
     if not agent.canConfigure(cfgProvider): raise newException(ValueError, "provider choice is locked")
   agent.updateProvider(candidate)
@@ -1078,6 +1098,10 @@ proc applyRuntimeConfig*(agent: Agent, config: JsonNode, channel = cmEmbedded) =
   defer: agent.session.releaseSessionRun(owner)
   if config == nil or config.kind != JObject:
     raise newException(ValueError, "runtime configuration expects a JSON object.")
+
+  if channel == cmRemote and agent.usesCompiledProviderSelection() and
+      (config.hasKey("model") or config.hasKey("provider")):
+    raise newException(ValueError, "Remote provider/model choice requires an explicit host selection list")
 
   if config.hasKey("securityLevel"):
     raise newException(ValueError, "configuration.securityLevel is not a global Agent setting; use toolSecurity with explicit per-tool levels and cfgSecurity.")

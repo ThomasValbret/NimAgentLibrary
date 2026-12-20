@@ -11,7 +11,7 @@ proc coreControlCatalog*(agent:Agent):seq[ControlDescriptor] =
   if agent.canConfigure(cfgModel):
     add("model","Select a host-authorized model","model",agent.controlModels())
   if agent.canConfigure(cfgProvider):
-    add("provider","Select a host-authorized adapter and model","provider",@[])
+    add("provider","Select a host-authorized adapter and model","provider",agent.controlProviderKinds())
   if agent.canConfigure(cfgSecurity):
     add("security","Inspect or change authorized tool security","setting",@["on","off","standard","always","sudo"])
   if agent.allowsGoalControl():

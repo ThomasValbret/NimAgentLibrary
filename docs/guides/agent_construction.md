@@ -44,6 +44,17 @@ capabilities even with all terminal channels disabled. `defaultConfig()` retains
 low-level minimal configuration without automatic tools or explicit
 control policy; it is not the application profile.
 
+Provider and model selection are enabled by default on the local argument/CLI
+and interactive channels that the host enables. Without a declared provider
+list, choose an adapter compiled into the binary and a model identifier; this
+does not discover, download or validate remote models. Credentials and endpoints
+remain host attachments. Set `allowProviderChange = false` for model-only
+selection, or `allowModelChange = false` to fix both (a provider transition
+also changes model identity). An explicit provider list restricts choices to
+its configured adapters; adapter locks, restored session locks and offline
+construction still apply. The unrestricted local selection is not a remote
+control grant.
+
 ```nim
 let headless = newAgent(offline = true,
   config = buildConfig(interfaceEnabled = false, workspaceTools = false))
@@ -346,6 +357,10 @@ nim c -d:ssl -d:withCli --path:src -o:myagent examples/harnesses/tui_only.nim
 ```
 
 The operator supplies the task after the prompt. No CLI parser is called.
+Type `/model MODEL_ID` or `/provider KIND MODEL_ID` before a task to change
+the active selection; `/help` shows compiled adapter choices. For an
+argument-enabled binary use `--provider=KIND --model=MODEL_ID --prompt=TEXT`.
+The chosen service needs its own usable credentials, endpoint and model.
 The generic application system prompt remains unchanged. The control policy
 admits interactive/embedded controls, not arguments or remote controls.
 With `argumentsEnabled = true` (default), `runCliMain` also accepts one-shot

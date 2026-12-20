@@ -31,6 +31,8 @@ class Observer(BaseHTTPRequestHandler):
             frames = [{"choices":[{"delta":{"content":"EXTERNAL-ANSWER"}}]},
                       {"choices":[{"delta":{},"finish_reason":"stop"}]}]
             data = ("".join("data: "+json.dumps(f)+"\n\n" for f in frames)+"data: [DONE]\n\n").encode()
+        elif self.path == "/v1/chat/completions":
+            data = json.dumps({"model":request["model"],"choices":[{"message":{"role":"assistant","content":"EXTERNAL-ANSWER"},"finish_reason":"stop"}],"usage":{"prompt_tokens":20,"completion_tokens":2,"total_tokens":22}}).encode()
         else:
             self.send_error(404)
             return
@@ -93,7 +95,8 @@ def exercise(binaries, evidence):
         original = (code.read_bytes(), doc.read_bytes())
         env = {k: v for k, v in os.environ.items()
                if not k.endswith("API_KEY") and not k.startswith("NIMAGENT_COSTS_")}
-        env.update(OLLAMA_HOST=f"http://127.0.0.1:{server.server_port}", NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
+        env.update(OLLAMA_HOST=f"http://127.0.0.1:{server.server_port}",
+                   LMSTUDIO_HOST=f"http://127.0.0.1:{server.server_port}/v1", NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
         threading.Thread(target=server.serve_forever, daemon=True).start()
 
         def run(binary, *args, stdin=None):
@@ -127,6 +130,16 @@ def exercise(binaries, evidence):
                                  "provider_fixture_requests":len(calls),
                                  "help_without_inference":True,"task_delivered":True})
                 print("PASS independent process", name)
+            for args, path, model in [
+                    (["--model=fixture-cli-model"], "/api/chat", "fixture-cli-model"),
+                    (["--provider=lmstudio", "--model=fixture-cli-provider"], "/v1/chat/completions", "fixture-cli-provider")]:
+                before = len(server.requests)
+                assert "EXTERNAL-ANSWER" in run(binaries / "harness_basic", *args, "--prompt", "External selection probe")
+                calls = server.requests[before:]
+                assert calls and all(p == path and request["model"] == model for p, request in calls)
+                evidence.append({"harness":"basic","input":"argument_selection","status":"passed",
+                                 "provider_fixture_requests":len(calls),"model_and_route_verified":True})
+                print("PASS argument selection", path, model)
             before = len(server.requests)
             text = tui_session(binaries / "harness_terminal", ["--interactive"], ["/quit"], root, env)
             assert "EXTERNAL-ANSWER" not in text and len(server.requests) == before
@@ -135,15 +148,22 @@ def exercise(binaries, evidence):
             # Deliberately pass no program arguments. Wait for the prompt, then
             # enter the external task in a real pseudo-terminal.
             task = "TUI-only external task, not built into the agent"
-            text = tui_session(binaries / "harness_tui_only", [], [task,"/quit"], root, env)
+            text = tui_session(binaries / "harness_tui_only", [],
+                               ["/provider lmstudio fixture-tui-provider",
+                                "/model fixture-tui-model", task,"/quit"], root, env)
+            assert "Active: lmstudio:fixture-tui-provider" in text, text
+            assert "Active: lmstudio:fixture-tui-model" in text, text
+            assert "Configuration refused" not in text, text
             assert "EXTERNAL-ANSWER" in text, text
             calls = server.requests[before:]
             assert calls and any(m["role"] == "user" and task in m["content"]
                                  for _, request in calls for m in request["messages"])
+            assert all(p == "/v1/chat/completions" and request["model"] == "fixture-tui-model"
+                       for p, request in calls)
             assert (code.read_bytes(), doc.read_bytes()) == original
             evidence.append({"harness":"tui_only","input":"pty_without_arguments","status":"passed",
                              "provider_fixture_requests":len(calls),"task_delivered":True,
-                             "source_unchanged":True})
+                             "source_unchanged":True,"model_and_route_verified":True})
             print("PASS real TUI-only process, terminal-entered task and quit; source fixtures unchanged")
         finally:
             server.shutdown()
@@ -176,7 +196,7 @@ if __name__ == "__main__":
             root = Path(target)
             (root/"2"/"harness-summary.json").write_text(json.dumps({
                 "status":status,"real_model_requests":0,"checks_observed":len(evidence),
-                "checks_expected":6},indent=2)+"\n")
+                "checks_expected":8},indent=2)+"\n")
             if depth == "3":
                 (root/"3"/"harness-observations.json").write_text(
                     json.dumps(evidence,indent=2)+"\n")
