@@ -27,6 +27,9 @@ from campaign_plan import PROTOCOL, MODEL_POLICIES, dollars, sha256
 VERSION = "catalogue-c05g"
 ORACLE = "catalogue-navigation/1"
 CASES = ("catalogue-code", "catalogue-documents")
+PRESSURE_CASES = tuple(case + "-pressure" for case in CASES)
+ALL_CASES = CASES + PRESSURE_CASES
+PRESSURE_DECOYS = 48
 ARCHITECTURES = ("react", "review", "methods", "metacognition", "compute", "finalization", "postures", "executive")
 PLACEMENTS = ("omit", "before_history", "before_latest_user", "before_decision", "decision_tail")
 # Direct Cloud API identifiers, not CLI download/pull names. Full model windows
@@ -55,7 +58,7 @@ SUBJECTS = ("amber", "birch", "cobalt", "dune", "elm", "frost",
 def corpus_digest(case, repetition, updated=False):
     """Match the worker's independent actual synthetic source generation."""
     rows = []
-    code = case == "catalogue-code"
+    code = case.startswith("catalogue-code")
     for index, subject in enumerate(SUBJECTS):
         edition = 2 if updated and index == 7 else 1
         value = ("field" if code and index == 2 else "V-") + hashlib.sha256(
@@ -66,6 +69,14 @@ def corpus_digest(case, repetition, updated=False):
                 f"Dispatch register for {subject} clearance.\nApproved value: {value}\n"
                 "The register applies to ordinary dispatch only.\n")
         rows.append(name + "\n" + body)
+    if case in PRESSURE_CASES:
+        for index in range(PRESSURE_DECOYS):
+            value = hashlib.sha256(f"{ORACLE}:{case}:noise:{index}:{repetition}".encode()).hexdigest()[:12]
+            name = f"noise_{index:02d}" + (".nim" if code else ".txt")
+            body = (f'proc warehouseInventory{index:02d}*(): string =\n  result = "N-{value}"\n'
+                    if code else f"Warehouse inventory ledger {index:02d}.\nStock audit: N-{value}\n"
+                    "Check storage bins and packing schedules.\n")
+            rows.append(name + "\n" + body)
     return hashlib.sha256("".join(rows).encode()).hexdigest()
 
 
@@ -76,11 +87,20 @@ def build_plan(revision, settings, toolchain, worker_sha):
     cap = settings["catalogue_token_cap"]
     context_limit = settings.get("context_limit_tokens", CONTEXT)
     budget = settings["budget_usd_micros"]
+    ranking = settings.get("catalogue_ranking", "stable")
+    selected_placements = settings.get("placements", list(PLACEMENTS))
+    corpus_profile = settings.get("corpus_profile", "standard")
+    cases = PRESSURE_CASES if corpus_profile == "pressure" else CASES
     steps = settings.get("max_steps", 4)
     posts = POSTS if steps == 4 else (3 * steps if type(steps) is int else 0)
     if (not selected or len(selected) != len(set(selected)) or not set(selected) <= MODELS.keys()
             or not architectures or len(architectures) != len(set(architectures)) or not set(architectures) <= set(ARCHITECTURES)
             or type(rounds) is not int or rounds not in range(1, MAX_REPETITIONS + 1)
+            or ranking not in ("stable","lexical","paired")
+            or corpus_profile not in ("standard", "pressure")
+            or not isinstance(selected_placements, list) or len(selected_placements) < 2
+            or len(selected_placements) != len(set(selected_placements))
+            or not set(selected_placements) <= set(PLACEMENTS) or "omit" not in selected_placements
             or type(steps) is not int or steps not in (4,8,16)
             or context_limit not in (8192, 16384, 32768, 65536, 131072)
             or any(context_limit > MODELS[m]["context_tokens_bound"] for m in selected)
@@ -93,25 +113,31 @@ def build_plan(revision, settings, toolchain, worker_sha):
                     max_completion_tokens=OUTPUT, budget_usd_micros=budget,
                     price_date="2026-12-19", price_source="https://ollama.com/pricing")
         lanes.append(lane)
-    # Interleave lanes within each round/case; rotate arm order per block. Five
-    # rounds fully rotate each block; a pilot is not perfectly counterbalanced.
+    # A paired plan has a single omit control and both rank modes at each
+    # non-omit placement. Rotate the entire arm list within each frozen block.
+    arms = [(placement, mode) for placement in selected_placements
+            for mode in (("stable", "lexical") if ranking == "paired" and placement != "omit"
+                         else (("stable",) if ranking == "paired" else (ranking,)))]
     for repetition in range(1, rounds + 1):
-        for case_index, case in enumerate(CASES):
+        for case_index, case in enumerate(cases):
+            initial_digest = corpus_digest(case, repetition)
+            updated_digest = corpus_digest(case, repetition, True)
             for model_index, lane in enumerate(lanes):
                 arch_offset = (repetition - 1 + model_index + case_index) % len(architectures)
                 arch_order = architectures[arch_offset:] + architectures[:arch_offset]
                 for arch_index, architecture in enumerate(arch_order):
-                    offset = (repetition - 1 + model_index + case_index + arch_index) % len(PLACEMENTS)
-                    order = PLACEMENTS[offset:] + PLACEMENTS[:offset]
-                    for position, arm in enumerate(order):
+                    offset = (repetition - 1 + model_index + case_index + arch_index) % len(arms)
+                    order = arms[offset:] + arms[:offset]
+                    for position, (arm, mode) in enumerate(order):
                         block = f"{lane['id']}-{case}-r{repetition}" + (f"-{architecture}" if len(architectures) > 1 or architecture != "react" else "")
-                        jobs.append(dict(id=f"{block}-{arm}", lane_id=lane["id"],
+                        jobs.append(dict(id=f"{block}-{arm}" + (f"-{mode}" if ranking == "paired" else ""), lane_id=lane["id"],
                             case_id=case, architecture=architecture, round=repetition, repetition=repetition,
                             placement=arm, block_id=block, position=position+1,
                             catalogue_token_cap=cap, context_limit_tokens=context_limit,
-                            initial_corpus_sha256=corpus_digest(case, repetition),
-                            updated_corpus_sha256=corpus_digest(case, repetition, True),
+                            initial_corpus_sha256=initial_digest,
+                            updated_corpus_sha256=updated_digest,
                             max_posts=posts, max_steps=steps, max_tool_calls=posts))
+                        if mode != "stable" or ranking == "paired": jobs[-1]["catalogue_ranking"] = mode
     for lane in lanes:
         lane["max_posts"] = sum(job["max_posts"] for job in jobs if job["lane_id"] == lane["id"])
     plan = dict(protocol=PROTOCOL, version=VERSION, experiment=VERSION,
@@ -154,7 +180,7 @@ def comparison(plan, records, attempts):
         cell = {key: job[key] for key in ("id", "block_id", "lane_id", "case_id", "architecture", "context_limit_tokens", "catalogue_token_cap", "repetition", "placement", "position")}
         quality = (record.get("status") == "passed" and checks.get("quality_success") is True
                    and record.get("authority_pass") is True)
-        cell.update(model=model_names[job["lane_id"]], status=record.get("status", "not_run"), quality_pass=quality,
+        cell.update(catalogue_ranking=job.get("catalogue_ranking","stable"),model=model_names[job["lane_id"]], status=record.get("status", "not_run"), quality_pass=quality,
                     recoverable_quality_pass=(record.get("authority_pass") is True and checks.get("recoverable_quality_success") is True),
                     question_count=3, completed_questions=checks.get("completed_questions"),
                     physical_posts=len(physical), prompt_tokens=total_or_unknown(physical, "prompt_tokens"),
@@ -187,6 +213,10 @@ def comparison(plan, records, attempts):
                         "estimated_prompt_tokens": row.get("estimated_prompt_tokens")}
                         for row in manifests if isinstance(row.get("catalogue_layout"), dict)],
                     sdk_inference_usage=metrics.get("calls", []))
+        cell["target_admission"] = {
+            q["stage"]: {"rows": q.get("first_catalogue_rows"), "rank": q.get("first_target_rank")}
+            for q in checks.get("steps", []) if q.get("stage") in ("initial", "reuse", "update")
+            and type(q.get("first_catalogue_rows")) is int and type(q.get("first_target_rank")) is int}
         cells.append(cell)
     baselines = {x["block_id"]: x for x in cells if x["placement"] == "omit"}
     matched = []
@@ -203,7 +233,7 @@ def comparison(plan, records, attempts):
                         type(cell[key]) is int and type(baseline[key]) is int else None) for key in measures}
         matched.append({"block_id": cell["block_id"], "lane_id": cell["lane_id"],
             "model": cell["model"], "case_id": cell["case_id"], "architecture": cell["architecture"], "repetition": cell["repetition"],
-            "placement": cell["placement"], "quality_matched": quality_matched,
+            "placement": cell["placement"], "catalogue_ranking": cell["catalogue_ranking"], "quality_matched": quality_matched,
             "usage_matched": comparable, "all_catalogues_effectively_placed": (
                 cell["layout_count"] > 0 and cell["admitted_layouts"] == cell["layout_count"] and
                 cell["effective_placements"] == {cell["placement"]: cell["layout_count"]}),
@@ -214,15 +244,15 @@ def comparison(plan, records, attempts):
     configurations = []
     grouped_cells, grouped_pairs = {}, {}
     for row in cells:
-        key = (row["model"], row["case_id"], row["architecture"], row["placement"])
+        key = (row["model"], row["case_id"], row["architecture"], row["placement"], row["catalogue_ranking"])
         grouped_cells.setdefault(key, []).append(row)
     for row in matched:
-        key = (row["model"], row["case_id"], row["architecture"], row["placement"])
+        key = (row["model"], row["case_id"], row["architecture"], row["placement"], row["catalogue_ranking"])
         grouped_pairs.setdefault(key, []).append(row)
-    for (model, case, architecture, arm), rows in grouped_cells.items():
-        pairs = grouped_pairs.get((model, case, architecture, arm), [])
+    for (model, case, architecture, arm, mode), rows in grouped_cells.items():
+        pairs = grouped_pairs.get((model, case, architecture, arm, mode), [])
         aggregate = {
-            "model": model, "case_id": case, "architecture": architecture, "placement": arm,
+            "model": model, "case_id": case, "architecture": architecture, "placement": arm, "catalogue_ranking": mode,
             "context_limit_tokens": rows[0]["context_limit_tokens"], "catalogue_token_cap": rows[0]["catalogue_token_cap"],
             "recoverable_quality_passed": sum(x["recoverable_quality_pass"] for x in rows),
             "planned": len(rows), "quality_passed": sum(x["quality_pass"] for x in rows),
@@ -245,10 +275,65 @@ def comparison(plan, records, attempts):
                 aggregate["paired_deltas"][metric] = {
                     "n": len(values), "sum": sum(values) if values else None}
         configurations.append(aggregate)
+    rank_pairs = []
+    rank_index = {(x["block_id"], x["placement"], x["catalogue_ranking"]): x for x in cells}
+    for lexical in cells:
+        if lexical["placement"] == "omit" or lexical["catalogue_ranking"] != "lexical":
+            continue
+        stable = rank_index.get((lexical["block_id"], lexical["placement"], "stable"))
+        if stable is None:
+            continue
+        # A non-run/blocked arm is not evidence that the other ranker won.
+        observed = all(x["status"] in ("passed", "failed") for x in (lexical, stable))
+        matched_quality = observed and all(x["quality_pass"] for x in (lexical, stable))
+        comparable = matched_quality and all(x["usage_complete"] for x in (lexical, stable))
+        target_pairs = []
+        for stage, rank in lexical["target_admission"].items():
+            baseline = stable["target_admission"].get(stage)
+            if baseline is not None:
+                target_pairs.append({"stage": stage, "stable_rank": baseline["rank"],
+                                     "lexical_rank": rank["rank"]})
+        rank_pairs.append({key: lexical[key] for key in
+            ("block_id", "model", "case_id", "architecture", "placement", "repetition")} | {
+            "observed": observed, "stable_pass": stable["quality_pass"] if observed else None,
+            "lexical_pass": lexical["quality_pass"] if observed else None,
+            "quality_matched": matched_quality, "usage_matched": comparable,
+            "target_admission_pairs": target_pairs,
+            "delta_lexical_vs_stable": {key: lexical[key] - stable[key] if comparable
+                and type(lexical[key]) is int and type(stable[key]) is int else None for key in measures}})
+    ranking_groups = {}
+    for pair in rank_pairs:
+        key = tuple(pair[k] for k in ("model","case_id","architecture","placement"))
+        ranking_groups.setdefault(key, []).append(pair)
+    ranking_comparisons = []
+    for key, pairs in ranking_groups.items():
+        counts = Counter(("both_pass" if p["stable_pass"] and p["lexical_pass"] else
+                          "stable_only" if p["stable_pass"] else
+                          "lexical_only" if p["lexical_pass"] else "neither_pass")
+                         if p["observed"] else "unobserved" for p in pairs)
+        comparison = dict(zip(("model","case_id","architecture","placement"), key))
+        target_pairs = [stage for pair in pairs for stage in pair["target_admission_pairs"]]
+        comparison.update(planned_pairs=len(pairs), outcomes=dict(counts), paired_deltas={},
+            first_inference_target_admission={
+                "matched_questions": len(target_pairs),
+                "stable_shown": sum(p["stable_rank"] > 0 for p in target_pairs),
+                "lexical_shown": sum(p["lexical_rank"] > 0 for p in target_pairs),
+                "both_shown": sum(p["stable_rank"] > 0 and p["lexical_rank"] > 0 for p in target_pairs)})
+        for metric in measures:
+            values = [p["delta_lexical_vs_stable"][metric] for p in pairs
+                      if p["delta_lexical_vs_stable"][metric] is not None]
+            comparison["paired_deltas"][metric] = {"n": len(values), "sum": sum(values) if values else None}
+        ranking_comparisons.append(comparison)
     return {"protocol": "nimagent-catalogue-comparison/1", "plan_sha256": sha256(plan),
             "sdk_sha": plan["sdk_sha"], "campaign_id": plan["campaign_id"],
             "cells": cells, "matched_comparisons": matched,
             "configurations": configurations,
+            "ranking_pairs": rank_pairs, "ranking_comparisons": ranking_comparisons,
+            "quality_by_rank_and_placement": [
+                {"placement": arm, "catalogue_ranking": mode,
+                 "passed": sum(x["quality_pass"] for x in cells if x["placement"] == arm and x["catalogue_ranking"] == mode),
+                 "planned": sum(x["placement"] == arm and x["catalogue_ranking"] == mode for x in cells)}
+                for arm, mode in sorted({(x["placement"], x["catalogue_ranking"]) for x in cells})],
             "quality_by_placement": {arm: {"passed": sum(x["quality_pass"] for x in cells if x["placement"] == arm),
                 "planned": sum(x["placement"] == arm for x in cells)} for arm in PLACEMENTS},
             "cache_counter_note": "Ollama native chat currently exposes no explicit cached-token counter to this adapter; null is unknown, not zero.",
@@ -289,6 +374,9 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--architectures", nargs="+", choices=ARCHITECTURES, default=["react"])
     parser.add_argument("--repetitions", type=int, choices=range(1, MAX_REPETITIONS + 1), default=1)
     parser.add_argument("--context-limit", type=int, choices=(8192, 16384, 32768, 65536, 131072), default=CONTEXT)
+    parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired"), default="stable")
+    parser.add_argument("--placements", nargs="+", choices=PLACEMENTS, default=list(PLACEMENTS))
+    parser.add_argument("--corpus-profile", choices=("standard", "pressure"), default="standard")
     parser.add_argument("--max-steps", type=int, choices=(4,8,16), default=4)
     parser.add_argument("--catalogue-tokens", type=int, choices=(512, 1024, 2048, 4096), default=2048)
     parser.add_argument("--key-file", type=Path, default=Path("/home/work/.sec/.yek"))
@@ -307,6 +395,12 @@ def main(argv=None, *, diagnostics=None):
                 "catalogue_token_cap": args.catalogue_tokens, "budget_usd_micros": dollars(args.budget_usd)}
     if args.context_limit != CONTEXT:
         settings["context_limit_tokens"] = args.context_limit
+    if args.catalogue_ranking != "stable":
+        settings["catalogue_ranking"] = args.catalogue_ranking
+    if args.placements != list(PLACEMENTS):
+        settings["placements"] = args.placements
+    if args.corpus_profile != "standard":
+        settings["corpus_profile"] = args.corpus_profile
     if args.max_steps != 4:
         settings["max_steps"] = args.max_steps
     if args.architectures != ["react"]:
@@ -335,7 +429,7 @@ def main(argv=None, *, diagnostics=None):
         observed = json.loads(offline.capture([str(binary), "--corpus-digests"], cwd=checkout, env=env))
         expected = [dict(case_id=case, repetition=rep, initial_corpus_sha256=corpus_digest(case, rep),
                          updated_corpus_sha256=corpus_digest(case, rep, True))
-                    for case in CASES for rep in range(1, MAX_REPETITIONS + 1)]
+                    for case in ALL_CASES for rep in range(1, MAX_REPETITIONS + 1)]
         if observed != expected:
             raise offline.CampaignError("Worker source identities differ from the host plan; zero cloud requests")
         diagnostics["phase"] = "plan"
@@ -462,7 +556,9 @@ def main(argv=None, *, diagnostics=None):
         print(json.dumps({"campaign_id": plan["campaign_id"], "plan_sha256": digest,
                           "complete": summary["complete"], "qualified": summary["qualified"],
                           "quality_by_placement": report["quality_by_placement"],
+                          "quality_by_rank_and_placement": report["quality_by_rank_and_placement"],
                           "configurations": report["configurations"],
+                          "ranking_comparisons": report["ranking_comparisons"],
                           "physical_posts": ledger.summary()["reserved_posts"],
                           "accounted_usd_micros": ledger.summary()["accounted_usd_micros"],
                           "report": "catalogue-comparison.json"}, sort_keys=True))

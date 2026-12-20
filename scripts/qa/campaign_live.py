@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import Counter
 import ast
+import hashlib
 import json
 import math
 import os
@@ -428,6 +429,7 @@ def worker_result(path, job):
         expected = {key: job[key] for key in ("placement", "catalogue_token_cap",
                     "context_limit_tokens", "initial_corpus_sha256", "updated_corpus_sha256")}
         expected["question_count"] = 3
+        if "catalogue_ranking" in job: expected["catalogue_ranking"] = job["catalogue_ranking"]
         if any(checks.get(key) != value for key, value in expected.items()):
             raise CampaignError("Catalogue result differs from the frozen arm or corpus")
         steps = checks.get("steps")
@@ -438,7 +440,33 @@ def worker_result(path, job):
                 any(type(row.get(key)) is not bool for key in
                     ("content_pass", "format_pass", "citations_pass", "completion_pass"))):
                 raise CampaignError("Invalid catalogue question receipt")
+            rows, rank = row.get("first_catalogue_rows"), row.get("first_target_rank")
+            if (rows is not None or rank is not None) and (
+                    type(rows) is not int or type(rank) is not int or not 0 <= rank <= rows <= 8192):
+                raise CampaignError("Invalid first-inference catalogue admission")
+            if job["placement"] == "omit" and rank not in (None, 0):
+                raise CampaignError("Omit arm unexpectedly showed an oracle target")
         manifests = result.get("metrics", {}).get("context_manifests", [])
+        # Cross-check target visibility against the first actual manifest,
+        # independent of the worker's answer and later tool actions.
+        for stage, index, step in zip(("initial", "reuse", "update"), (7, 2, 7), steps):
+            if "first_target_rank" not in step and "first_catalogue_rows" not in step:
+                if job["case_id"].endswith("-pressure"):
+                    raise CampaignError("Pressure trial lacks first-inference target evidence")
+                continue
+            first = next((m for m in manifests if m.get("stage") == stage), None)
+            expected_rows, expected_rank = None, None
+            if first is not None:
+                rows = first.get("catalogue_rows", [])
+                if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+                    raise CampaignError("Invalid catalogue navigation rows")
+                extension = ".nim" if job["case_id"].startswith("catalogue-code") else ".txt"
+                digest = hashlib.sha256(f"unit_{index:02d}{extension}".encode()).hexdigest()
+                expected_rows = len(rows)
+                expected_rank = next((i + 1 for i, r in enumerate(rows)
+                                      if r.get("path_sha256") == digest), 0)
+            if (step.get("first_catalogue_rows"), step.get("first_target_rank")) != (expected_rows, expected_rank):
+                raise CampaignError("First-inference target admission contradicts manifest")
         if result["status"] == "passed" and (not manifests or
                 not {"initial", "reuse", "update"} <= {row.get("stage") for row in manifests}):
             raise CampaignError("Catalogue success lacks actual per-stage manifests")

@@ -1,8 +1,8 @@
 ## Compact document catalogue, derived locally from already-admitted passages.
 ## It is a navigation aid, not a document summary or evidence of a claim.
-import std/[algorithm, json, math, tables, unicode]
-import ./[catalogue_refs, catalogue_observations, documentary_ingestion]
-export catalogue_refs
+import std/[algorithm, json, math, tables, unicode, strutils]
+import ./[catalogue_refs, catalogue_observations, documentary_ingestion, catalogue_forecast]
+export catalogue_refs, catalogue_forecast
 
 type
   DocumentaryCatalogueOptions* = object
@@ -92,7 +92,8 @@ proc sparseVector(doc: AdmittedDocument, byteLimit: int): seq[TermWeight] =
 
 proc generateDocumentaryCatalogue*(catalogue: DocumentaryCatalogue,
     allowedScopes: seq[string], forbiddenDataSubjects: seq[string] = @[],
-    opts = DocumentaryCatalogueOptions()): DocumentaryCatalogueReport =
+    opts = DocumentaryCatalogueOptions(), query = CatalogueQuery(),
+    ranking = CatalogueRanking(), activeModel = ""): DocumentaryCatalogueReport =
   ## The host must refresh the live corpus at preparation boundaries. Terms
   ## are cached only for today's authorized editions; corpus rarity is computed
   ## over that same bounded sample, never across denied documents.
@@ -119,7 +120,9 @@ proc generateDocumentaryCatalogue*(catalogue: DocumentaryCatalogue,
   const hint = "\nread_context_fragment: fragmentId=ref; startLine=absolute line; maxLines=count."
   if hint.len <= bodyBudget - result.markdown.len: result.markdown.add(hint)
   result.truncated = live.partial
-  for source in live.sources:
+  var allKeywords: seq[seq[string]]
+  var features: seq[CatalogueSourceFeatures]
+  for index, source in live.sources:
     let meta = source.meta
     let key = meta.fragmentId & ":" & meta.revision
     var ranked: seq[RankedTerm]
@@ -133,6 +136,14 @@ proc generateDocumentaryCatalogue*(catalogue: DocumentaryCatalogue,
       if a.score != b.score: cmp(b.score, a.score) else: cmp(a.term, b.term))
     var keywords: seq[string]
     for i in 0 ..< min(opts.maxKeywords, ranked.len): keywords.add(ranked[i].term)
+    allKeywords.add(keywords)
+    features.add(sourceFeatures(query,"document",source.document.relativePath & " " &
+      keywords.join(" "),index+1))
+  let order = rankCatalogueSources(features,ranking,activeModel)
+  for index in order.indices:
+    let source = live.sources[index]
+    let meta = source.meta
+    let keywords = allKeywords[index]
     let handle = catalogue.refs.previewReference(meta)
     if handle.len == 0:
       result.truncated = true
@@ -145,8 +156,11 @@ proc generateDocumentaryCatalogue*(catalogue: DocumentaryCatalogue,
     if catalogue.refs.issueReference(meta) != handle:
       result.truncated = true
       break
-    result.rows.add(navigationRow("document", meta.fragmentId, meta.revision,
-      handle, source.document.relativePath, 1, meta.range.totalLines, result.markdown.len))
+    var observed = navigationRow("document", meta.fragmentId, meta.revision,
+      handle, source.document.relativePath, 1, meta.range.totalLines, result.markdown.len)
+    observed.features = features[index]
+    observed.rankingMode = order.mode
+    result.rows.add(observed)
     result.markdown.add(row)
     inc result.documentCount
   if result.truncated: result.markdown.add(marker)

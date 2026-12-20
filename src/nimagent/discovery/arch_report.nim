@@ -2,9 +2,9 @@
 ## No independent inventory or source reads beyond authorizedPassages.
 import std/[algorithm, json, os, strutils, tables]
 import ./index
-import ../context/[catalogue_refs, catalogue_observations]
+import ../context/[catalogue_refs, catalogue_observations, catalogue_forecast]
 import ../memory/session
-export catalogue_refs
+export catalogue_refs, catalogue_forecast
 
 type
   ArchitectureReportOptions* = object
@@ -41,7 +41,8 @@ proc boundTo*(catalogue: DiscoveryCatalogue, session: Session): bool =
 proc generateArchitectureReport*(
   idx: DiscoveryIndex,
   opts: ArchitectureReportOptions,
-  catalogue: DiscoveryCatalogue
+  catalogue: DiscoveryCatalogue, query = CatalogueQuery(),
+  ranking = CatalogueRanking(), activeModel = ""
 ): ArchitectureReport =
   ## Stable file/name order, with ties broken by range and signature.
   ## The optional addressable view groups one versioned source reference per
@@ -59,6 +60,14 @@ proc generateArchitectureReport*(
   var paths: seq[string]
   for path in byFile.keys: paths.add(path)
   paths.sort()
+  var features: seq[CatalogueSourceFeatures]
+  for i,path in paths:
+    var terms = path
+    for sym in byFile[path]:
+      if terms.len >= 4096: break
+      terms.add(" " & sym.qualifiedName)
+    features.add(sourceFeatures(query,"code",terms,i+1))
+  let order = rankCatalogueSources(features,ranking,activeModel)
   const partialMarker = "\n\n[Partial inventory]"
   let bodyBudget = opts.maxChars - partialMarker.len
   result.markdown = "# Architecture report"
@@ -66,7 +75,8 @@ proc generateArchitectureReport*(
     const hint = "\nread_context_fragment: fragmentId=ref; startLine=absolute line; maxLines=count."
     if hint.len <= bodyBudget - result.markdown.len: result.markdown.add(hint)
   result.truncated = passages.resultsTruncated or passages.state != ready
-  for path in paths:
+  for index in order.indices:
+    let path = paths[index]
     if result.fileCount >= opts.maxFiles:
       result.truncated = true
       break
@@ -122,9 +132,12 @@ proc generateArchitectureReport*(
           result.truncated = true
           break
       if catalogue != nil:
-        result.rows.add(navigationRow("code", first.meta.fragmentId, first.meta.revision,
+        var row = navigationRow("code", first.meta.fragmentId, first.meta.revision,
           handle, path, sym.meta.range.startLine, sym.meta.range.endLine,
-          result.markdown.len + (if shown == 0: header.len else: 0)))
+          result.markdown.len + (if shown == 0: header.len else: 0))
+        row.features = features[index]
+        row.rankingMode = order.mode
+        result.rows.add(row)
       result.markdown.add(extra)
       if shown == 0: inc result.fileCount
       inc shown

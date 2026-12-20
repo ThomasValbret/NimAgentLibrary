@@ -367,3 +367,138 @@ worker timeout and cumulative POST/tool ceilings; the explicit USD ceiling
 remains independent. The existing card generator carries this setting
 through, without any Omnitest-specific changes. Long campaigns may require
 an operator-supervised resume within the preserved ledger.
+
+## C05i — anticipatory source ranking, qualification before activation
+
+Card 505 repeats the proposed 504 panel from the exact C05h candidate. It
+has a new positive number in the project's `omnicards` branch, with a
+proposed 6 USD ceiling and mandatory Omnitest approval. Existing numbered
+recipes are immutable; the Omnitest manual forbids automatic `redo` for
+a recipe. A 6 USD ceiling can stop a 900-trial panel before completion.
+
+The catalogue now computes bounded **pre-inference** source features from
+the latest user objective, already-authorized source display names / symbol
+identifiers / documentary TF-IDF tags, and completed read/search dispatches
+in the current run. Unicode words and camel-case identifiers are split into
+bounded local tokens. Only overlap (0–4), query term count, original source
+rank, source kind and pre-inference phase are added to the manifest. No query
+tokens, raw path, names or future tool outcomes are exported. The phase
+describes completed dispatch, not verified evidence. A truncated journal
+prefix produces no feature rather than borrowing a prior turn's result.
+
+- **Stable (default):** identical report ordering and text, no change to
+  the cache layout or existing admission precedence.
+- **Lexical:** reorder the bounded already-authorized source candidates by
+  lexical overlap, with stable ties. Code groups remain intact; symbols are
+  not redefined. This mode is explicit because a changing report can reduce
+  prefix-cache reuse and change which rows fit.
+- **Learned:** choose an exact previously evaluated policy profile, scoped by
+  training provider/model/edition, corpus family, effective harness and
+  placement. On each projection it scores only known candidates using
+  pre-inference features. Unknown model, missing query or insufficient
+  support for any candidate falls back to the original stable order.
+  No provider calls, reads, new authority, context-limit expansion or
+  automatic online policy promotion result from a recommendation.
+
+At publication depth 3 the new feature fields are allowlisted. The offline
+learner uses only verified, single-source choices linked to the inference
+which actually showed the source, only from the stable ranking arm.
+It trains within exact profiles, holding out whole repetition folds. On
+identical covered choice sets it reports learned, lexical and stable top-1
+accuracy. The gate requires at least ten held-out predictions across at
+least three folds, coverage >= 80%, and strict improvement over both
+baselines. This gate is exploratory, not statistical proof of causal
+task improvement. Historical proofs with missing features abstain.
+
+```bash
+python3 scripts/qa/context_policy_learning.py catalogue-trajectories.jsonl.gz
+# Only a profile meeting the gate can be emitted:
+python3 scripts/qa/context_policy_learning.py catalogue-trajectories.jsonl.gz \
+  --forecast-profile EXACT_PROFILE_SHA256 > candidate-forecast.json
+```
+
+The host verifies the source artifact and selects the exact profile
+for its current configuration; the loader refuses mismatched model/profile,
+malformed or unsupported rules, or an unqualified held-out receipt.
+A matching model **name alone is not evidence that the underlying model
+edition or harness remained identical**. The host must revalidate those
+identities before opting in. Example using the existing constructors:
+
+```nim
+import nimagent/recipes
+
+let policy = loadCatalogueForecast(readFile("candidate-forecast.json"),
+  expectedProfile = verifiedProfileSha, expectedModel = verifiedModelName)
+let module = workspaceModule(root,
+  catalogueRanking = CatalogueRanking(mode: crmLearned, policy: policy))
+# Or use catalogueRanking = CatalogueRanking(mode: crmLexical).
+# attachLiveDocumentary(..., catalogueRanking = ...) uses the same policy.
+```
+
+This changes only catalogue source ordering, not the existing ordinary
+reference-forecast hints, mandatory context or tool permissions. It is not
+speculative content prefetch, nor is the trained model yet installed by
+default. A later real paired experiment must compare task success, physical
+posts, cost, cache use and time, including candidates the capped report did
+not show. Replay top-1 on shown choices cannot establish those effects.
+
+To collect new training-compatible traces after this lot is merged, use
+the same plan settings with the default stable ranking (omit the flag).
+For a distinct matched lexical panel add `--catalogue-ranking lexical`.
+The setting is frozen into the plan, worker ownership and proof fingerprint,
+and is passed through the generic card generator. It needs a new numbered
+recipe and approval; no learned mode is exposed to automatic cloud testing
+before a qualified real policy exists. Tests exercise a late target among
+73 code files and 64 documents within the existing report limits, and
+actual scripted ReAct read/projection cycles. These are bounded inventory
+pressure controls, **not** a qualification of 64k-token corpora.
+
+## C05j — paired ranking intervention under catalogue pressure
+
+C05i's source ranking is now testable as an intervention, not just as a
+retrospective predictor. `--catalogue-ranking paired` creates one shared
+`omit` control and two independent trials (stable and lexical) per selected
+non-omit placement. All arms in a block share a model lane, architecture,
+repetition, initial/updated corpus digests, context window and catalogue cap.
+Job IDs bind the rank mode; order rotates across repetitions. The previous
+single-mode plan is still supported. `--placements omit before_latest_user
+decision_tail` selects a balanced subset without treating the omitted
+placements as observed.
+
+`--corpus-profile pressure` selects two new case IDs (code and documents)
+with 12 task sources and 48 unrelated, deterministic indexable distractors.
+The canonical corpus digest binds all 60 filenames and contents; the host
+checks it before and after each question, including the updated edition.
+Both families fit inside the catalogue's bounded 64-source inventory but
+exceed its default rendered-report byte budget. The lexical control reads
+the actual compact reference on the pressure corpus. This is **catalogue
+selection pressure**, not a 64k-token source corpus or a realistic general
+software/document benchmark. A configured 64k window is not proof of
+saturation.
+
+The first actual manifest of each question records the number of admitted
+catalogue rows and the one-based ordinal of the first matching oracle
+source (zero = absent, null = manifest unobserved). The coordinator
+independently cross-checks these measurements against the hashed path rows
+in the receipt; a later manifest/read cannot backfill a missing initial
+target. The publication carries only ranks/counts, not raw source paths.
+This measures source visibility, not that the model used the reference.
+
+The comparison report groups rank modes separately and publishes
+`ranking_pairs` plus `ranking_comparisons`. Failed and passed trial pairs
+are counted as both pass, stable only, lexical only or neither; blocked,
+invalid, indeterminate and not-run trials stay unobserved. Usage deltas
+require both arms to pass with complete settled physical usage. A separate
+matched-question denominator measures first-inference target admission
+even when strict answer quality fails. No automatic policy activation or
+claim of causal improvement without an adequate live experiment.
+
+Proposed Omnitest card 506: 3 existing Ollama Cloud models, react and
+metacognition architectures, both pressure cases, one omit and four
+ranking/placement arms, 10 repetitions (600 trials, 1800 questions,
+14400 maximum physical POSTs, SDK window 65536, 8 steps, 2048 catalogue
+tokens); 6 USD ceiling requires new explicit approval. The 505 campaign
+is independent and must not be interrupted or resumed with 506. Use
+proof depth 3; do not activate learned policies based on these synthetic
+results alone. A later plan can adapt placement or model coverage from
+completed 505 evidence. The ceiling may stop 506 well before completion.
