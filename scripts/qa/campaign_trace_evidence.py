@@ -12,6 +12,7 @@ import zipfile
 
 from campaign_plan import sha256
 from campaign import file_hash
+from catalogue_fixtures import repetition_family
 
 STAGES = ("initial", "reuse", "update")
 TOOLS = {"scopeReadFile", "scopeDiscover", "searchDiscovery",
@@ -22,7 +23,27 @@ tool_call_budget_exhausted missing_argument approval_mismatch sudo_auth_required
 mandate_denied permission_denied normalization_size_limit invalid_envelope duplicate_argument""".split())
 RUN_CODES = set("""max_steps_reached output_truncated provider_error provider_unavailable
 provider_send_registry_exhausted finalization_tool_call_refused repeated_read_observations
-indispensable_context_exceeds_budget""".split())
+indispensable_context_exceeds_budget cognitive_authority_denied cognitive_stagnation
+tool_outcome_unknown tool_call_budget_exhausted provider_missing tool_budget_exhausted
+provider_post_registry_exhausted""".split())
+RUN_STATUSES = {"rsCompleted","rsPartial","rsBlocked","rsSuspended","rsFailed"}
+META_REASONS = {"none","repeated_read","contract_failure","known_failure","authority_denied",
+                "budget_exhausted","unresolved_effect"}
+META_CODES = {"tool_outcome_unknown","cognitive_authority_denied","tool_call_budget_exhausted",
+              "cognitive_stagnation"}
+NORMALIZATION_STATUSES = {"unchanged","presentation_only","run_incomplete","normalization_size_limit",
+                          "invalid_envelope","invalid_arguments","duplicate_argument","invalid_json"}
+VERDICT_FIELDS = ("completion_pass","format_pass","content_pass","citations_pass",
+                  "normalized_format_pass","normalized_content_pass","normalized_citations_pass")
+
+def question_diagnostics(q):
+    """Fixed vocabulary only; missing evidence remains null, not failure."""
+    q = q or {}
+    return {**{k:q.get(k) if type(q.get(k)) is bool else None for k in VERDICT_FIELDS},
+            "run_status":allowed(q.get("run_status"), RUN_STATUSES, None),
+            "run_code":allowed(q.get("run_code"), RUN_CODES | {""}, None),
+            "normalization_status":allowed(q.get("normalization_status"), NORMALIZATION_STATUSES, None)}
+
 ARCHITECTURES = {"react", "review", "methods", "metacognition", "compute",
                  "finalization", "postures", "executive"}
 EVENTS = set("""jekRunStarted jekContextBuilt jekCompactionCompleted jekCompactionFallback
@@ -128,6 +149,11 @@ def safe_event(ev, i, start, actions, manifests):
             "decision_format_retry_planned","decision_format_retry_resolved"})
         result["policy"] = policy
         result["policy_event"] = event
+        if policy == "nimagent/metacognition/1":
+            result["policy_reason"] = allowed(attrs.get("reason"), META_REASONS, None)
+            result["policy_code"] = allowed(attrs.get("code"), META_CODES | {""}, None)
+            n = integer(attrs.get("consecutive"))
+            result["consecutive"] = n if n is not None and 0 <= n <= 3 else None
         result["step"] = integer(attrs.get("step"))
         result["symbol"] += "." + policy + "." + event
         for key in ("revise","suspend","changed","initial","toolsWithheld","checkFailed"):
@@ -239,7 +265,7 @@ def trace_row(plan, job, record, output):
                 stage_rows.append({"stage":stage,"attempted":False})
                 continue
         row = {"stage":stage, "attempted":True,
-               "labels":{"official_pass": None if q is None else all(q.get(k) is True for k in
+               "labels":{**question_diagnostics(q), "official_pass": None if q is None else all(q.get(k) is True for k in
                            ("completion_pass","format_pass","content_pass","citations_pass")),
                          "completed":None if q is None else q.get("completion_pass") is True,
                          "strict_exact": None if q is None else all(q.get(k) is True for k in
@@ -258,7 +284,8 @@ def trace_row(plan, job, record, output):
                 answer_name = f"private/{stage}-answer.json"
                 if answer_name in archive.namelist():
                     answer = bounded_json(archive, answer_name)
-                    row["labels"]["run_code"] = allowed(answer.get("code"), RUN_CODES, "missing_or_other")
+                    row["labels"]["run_code"] = allowed(answer.get("code"), RUN_CODES | {""}, "missing_or_other")
+                    row["labels"]["run_status"] = allowed(answer.get("status"), RUN_STATUSES, None)
         row["verified_reads"] = [
             {"ref":alias(references,r.get("fragment_id_sha256")),
              "revision":alias(revisions,r.get("revision_sha256")),
@@ -309,12 +336,16 @@ def trace_row(plan, job, record, output):
         candidate = checked.get("model_digest")
         if checked.get("available") is True and isinstance(candidate,str) and re.fullmatch(r"[a-f0-9]{64}",candidate):
             model_digest = candidate
+    family = repetition_family(job["case_id"], job["repetition"])
+    if family is not None and job.get("repetition_family") != family:
+        raise ValueError("Unverified repetition family")
     return {"schema":"nimagent.trace-observation/2", "plan_sha256":digest,
             "trial_id":sha256([digest,job["id"]])[:24], "model":lane["model"],
             "provider":lane["provider"], "model_digest":model_digest, "case":job["case_id"], "architecture":job["architecture"],
             "harness_sha":plan["harness_sha"], "sdk_sha":plan["sdk_sha"],
             "harness_descriptor":config, "harness_fingerprint":fingerprint,
-            "repetition":job["repetition"], "repetition_fold":(job["repetition"]-1)%5,
+            "repetition":job["repetition"], "repetition_family":family,
+            "repetition_fold":(family if family is not None else job["repetition"]-1)%5,
             "placement":job["placement"], "context_manifests":projected,
             "status":allowed(record.get("status"), {"passed","failed","blocked","invalid_harness","indeterminate","interrupted"}),
             "failure_class":allowed(record.get("failure_class"), {"none","format","content","citation","budget","authority","completion","transport","worker_exit","worker_deadline","prerequisite","context_limit","invalid_worker_receipt","private_evidence_unverified"}),

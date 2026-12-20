@@ -17,6 +17,47 @@ from campaign_plan import sha256
 from campaign import file_hash
 
 class ProofTests(unittest.TestCase):
+    def test_typed_diagnostics(self):
+        event = {"kind":"jekPolicyDecision","attributes":{"policy":"nimagent/metacognition/1",
+            "reason":"authority_denied","code":"cognitive_authority_denied","consecutive":1,
+            "suspend":True,"hint":"PRIVATE_SENTINEL"}}
+        safe = proof.safe_event(event,0,None,{}, {})
+        self.assertEqual(safe["policy_reason"],"authority_denied")
+        self.assertEqual(safe["policy_code"],"cognitive_authority_denied")
+        self.assertTrue(safe["suspend"])
+        self.assertEqual(safe["consecutive"],1)
+        event["attributes"].update(reason="PRIVATE_SENTINEL",code="PRIVATE_SENTINEL",consecutive=999)
+        safe = proof.safe_event(event,0,None,{}, {})
+        self.assertIsNone(safe["policy_reason"])
+        self.assertIsNone(safe["policy_code"])
+        self.assertIsNone(safe["consecutive"])
+        self.assertNotIn("PRIVATE_SENTINEL",json.dumps(safe))
+        q = proof.question_diagnostics({"run_status":"rsSuspended","run_code":"cognitive_authority_denied",
+            "normalization_status":"run_incomplete","format_pass":False,"normalized_format_pass":False})
+        self.assertEqual(q["run_status"],"rsSuspended")
+        self.assertFalse(q["format_pass"])
+        self.assertIsNone(q["content_pass"])
+        self.assertIsNone(proof.question_diagnostics({"run_code":"PRIVATE_SENTINEL"})["run_code"])
+
+    def test_family_fold_cannot_leak(self):
+        p = c.build_plan("a"*40, dict(models=["gemma4:31b"],repetitions=13,corpus_profile="varied",
+            catalogue_token_cap=2048,budget_usd_micros=1_000_000), {}, "b"*64)
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            rows = []
+            for rep in (1,13):
+                j = next(j for j in p["jobs"] if j["repetition"]==rep and j["case_id"]==c.VARIED_CASES[0])
+                record = {"job_id":j["id"],"plan_sha256":sha256(p),"status":"blocked"}
+                rows.append(proof.trace_row(p,j,record,out))
+            self.assertEqual(rows[0]["repetition_fold"],rows[1]["repetition_fold"])
+            path=out/"rows.jsonl"
+            path.write_text("\n".join(map(json.dumps,rows))+"\n")
+            self.assertEqual(len(list(learn.read_rows(path))),2)
+            rows[1]["repetition_fold"]=4
+            path.write_text("\n".join(map(json.dumps,rows))+"\n")
+            with self.assertRaises(ValueError):
+                list(learn.read_rows(path))
+
     def test_architecture_matrix(self):
         plan = c.build_plan("a"*40,dict(models=["gemma4:31b"],architectures=["react","review"],
             repetitions=5,catalogue_token_cap=2048,context_limit_tokens=65536,budget_usd_micros=1000000),{},"b"*64)

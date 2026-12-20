@@ -502,3 +502,42 @@ is independent and must not be interrupted or resumed with 506. Use
 proof depth 3; do not activate learned policies based on these synthetic
 results alone. A later plan can adapt placement or model coverage from
 completed 505 evidence. The ceiling may stop 506 well before completion.
+
+### C05k: variation and terminal diagnostics (proposed card 507)
+
+The 505 publication exposed an important confound: the original fixtures
+always queried the same subjects and absolute source positions. It also
+recorded metacognitive suspensions without their typed cause in the public
+trajectory. Do not infer that a refusal is a faulty stop merely because it
+reduces the strict success rate. Authorization and unknown-effect stops
+remain unchanged.
+
+The optional `varied` corpus profile has two cases (code and documents),
+each with 12 task sources and 48 unrelated distractors. Each repetition
+rotates the queried subjects, the code object's field location, and the
+permutation of filenames among all 60 sources. Values still change with
+repetition and edition. The host and the independently compiled Nim worker
+must agree on both edition digests for every supported case/repetition
+before the first cloud request. The earlier standard and pressure fixtures
+retain their original digests. Held-out folds group repetitions by target
+subject family, including repetitions 1 and 13, rather than letting the
+same family enter training and validation in different folds. These are
+synthetic variations, not unseen repositories or long-window saturation.
+
+Depth 2 now reports observed question counts, terminal statuses and
+allowlisted motive codes, normalization outcomes, and separate raw and
+normalized format/content/citation verdicts. Depth 3 includes those verdicts,
+terminal status from the verified private answer, and typed metacognitive
+reason, code and bounded recurrence count from the journal. Missing or
+unknown fields remain unknown; no raw prompts, responses or arbitrary
+provider diagnostics are added. Authority failure takes precedence in the
+worker's top-level failure class. Normalization remains a counterfactual
+quality measure, not a bypass of authorization or a semantic repair.
+
+Proposed 507: 3 Ollama Cloud models, review and metacognition, 2 varied
+cases, omit plus stable/lexical at before_latest_user and decision_tail,
+12 repetitions per configuration (720 trials, 2160 questions, 17280 maximum
+physical POSTs, 65536 SDK context tokens, 2048 catalogue tokens, 8 steps).
+Six USD is a proposed ceiling, not a completion guarantee. Request proof
+depth 3 and review completed 506 evidence before authorizing 507. No
+automatic activation of learned weights is justified by these controls.

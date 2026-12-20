@@ -19,7 +19,8 @@ const
     "memory-processes", "procedural-reuse", "interrupted-resume"]
   ContextCaseIds* = ["context-documents-16k", "context-documents-64k"]
   CatalogueCaseIds* = ["catalogue-code", "catalogue-documents",
-    "catalogue-code-pressure", "catalogue-documents-pressure"]
+    "catalogue-code-pressure", "catalogue-documents-pressure",
+    "catalogue-code-varied", "catalogue-documents-varied"]
   SourceRoot* = currentSourcePath().parentDir().parentDir().parentDir()
 
 type

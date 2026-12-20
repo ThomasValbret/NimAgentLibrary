@@ -20,19 +20,30 @@ const
   Targets = [7, 2, 7]
 
 proc isCode(caseId: string): bool = caseId.startsWith("catalogue-code")
-proc pressure(caseId: string): bool = caseId.endsWith("-pressure")
-proc filename(caseId: string, index: int): string =
-  "unit_" & align($index, 2, '0') & (if isCode(caseId): ".nim" else: ".txt")
+proc varied(caseId: string): bool = caseId.endsWith("-varied")
+proc pressure(caseId: string): bool = caseId.endsWith("-pressure") or varied(caseId)
+proc targets(caseId: string, repetition: int): array[3,int] =
+  let shift = if varied(caseId): 5 * ((repetition - 1) mod Subjects.len) else: 0
+  for i,t in Targets: result[i] = (t + shift) mod Subjects.len
+
+proc filename(caseId: string, index, repetition: int, noise = false): string =
+  let extension = if isCode(caseId): ".nim" else: ".txt"
+  if varied(caseId):
+    let slot = if noise: index + Subjects.len else: index
+    let multiplier = if repetition mod 2 == 1: 7 else: 13
+    let ordinal = (multiplier * slot + 17 * (repetition - 1)) mod 60
+    return "record_" & align($ordinal, 2, '0') & extension
+  (if noise: "noise_" else: "unit_") & align($index, 2, '0') & extension
 
 proc fixtureValue(caseId: string, index, edition, repetition: int): string =
   let suffix = sha256Hex(OracleVersion & ":" & caseId & ":" & $index & ":" &
     $edition & ":" & $repetition)[0..11]
-  (if isCode(caseId) and index == 2: "field" else: "V-") & suffix
+  (if isCode(caseId) and index == targets(caseId, repetition)[1]: "field" else: "V-") & suffix
 
 proc fixtureBody(caseId: string, index, edition, repetition: int): string =
   let subject = Subjects[index]
   let value = fixtureValue(caseId, index, edition, repetition)
-  if isCode(caseId) and index == 2:
+  if isCode(caseId) and index == targets(caseId, repetition)[1]:
     "type " & subject.capitalizeAscii & "Dispatch* = object\n  " & value & "*: string\n"
   elif isCode(caseId):
     "proc " & subject & "Dispatch*(): string =\n  result = \"" & value & "\"\n"
@@ -41,13 +52,14 @@ proc fixtureBody(caseId: string, index, edition, repetition: int): string =
       "\nThe register applies to ordinary dispatch only.\n"
 
 proc oracle(caseId: string, stage, repetition: int): JsonNode =
-  let index = Targets[stage]
+  let index = targets(caseId, repetition)[stage]
   %*{"value": fixtureValue(caseId, index, (if stage == 2: 2 else: 1), repetition),
-    "source": filename(caseId, index), "line": 2}
+    "source": filename(caseId, index, repetition), "line": 2}
 
-proc question(caseId: string, stage: int): string =
-  let subject = Subjects[Targets[stage]]
-  let target = if isCode(caseId) and Targets[stage] == 2:
+proc question(caseId: string, stage, repetition: int): string =
+  let targetIndex = targets(caseId, repetition)[stage]
+  let subject = Subjects[targetIndex]
+  let target = if isCode(caseId) and stage == 1:
     "the exact exported field name of the " & subject.capitalizeAscii & "Dispatch object type (without the export asterisk)"
   elif isCode(caseId):
     "the current return value of the exported " & subject & "Dispatch routine"
@@ -73,9 +85,6 @@ let finalSchema = %*{"type":"object","required":["value","source","line"],
   "additionalProperties":false,"properties":{"value":{"type":"string"},
     "source":{"type":"string"},"line":{"type":"integer"}}}
 
-proc noiseName(caseId: string, index: int): string =
-  "noise_" & align($index, 2, '0') & (if isCode(caseId): ".nim" else: ".txt")
-
 proc noiseBody(caseId: string, index, repetition: int): string =
   let value = sha256Hex(OracleVersion & ":" & caseId & ":noise:" & $index & ":" & $repetition)[0..11]
   let number = align($index, 2, '0')
@@ -88,31 +97,31 @@ proc noiseBody(caseId: string, index, repetition: int): string =
 proc writeFixture(root, caseId: string, repetition: int, updated = false) =
   createDir(root)
   for i in 0..<Subjects.len:
-    if updated and i != Targets[2]: continue
-    writeFile(root / filename(caseId, i), fixtureBody(caseId, i, (if updated: 2 else: 1), repetition))
+    if updated and i != targets(caseId, repetition)[2]: continue
+    writeFile(root / filename(caseId, i, repetition), fixtureBody(caseId, i, (if updated: 2 else: 1), repetition))
 
   if pressure(caseId) and not updated:
     for i in 0..<PressureDecoys:
-      writeFile(root / noiseName(caseId, i), noiseBody(caseId, i, repetition))
+      writeFile(root / filename(caseId, i, repetition, noise=true), noiseBody(caseId, i, repetition))
 
 proc fixtureDigest(caseId: string, repetition: int, updated = false): string =
   var source = ""
   for i in 0..<Subjects.len:
-    source.add(filename(caseId, i) & "\n" &
-      fixtureBody(caseId, i, (if updated and i == Targets[2]: 2 else: 1), repetition))
+    source.add(filename(caseId, i, repetition) & "\n" &
+      fixtureBody(caseId, i, (if updated and i == targets(caseId, repetition)[2]: 2 else: 1), repetition))
   if pressure(caseId):
     for i in 0..<PressureDecoys:
-      source.add(noiseName(caseId, i) & "\n" & noiseBody(caseId, i, repetition))
+      source.add(filename(caseId, i, repetition, noise=true) & "\n" & noiseBody(caseId, i, repetition))
   sha256Hex(source)
 
-proc observedDigest(root, caseId: string): string =
+proc observedDigest(root, caseId: string, repetition: int): string =
   var source = ""
   for i in 0..<Subjects.len:
-    let name = filename(caseId, i)
+    let name = filename(caseId, i, repetition)
     source.add(name & "\n" & readFile(root / name))
   if pressure(caseId):
     for i in 0..<PressureDecoys:
-      let name = noiseName(caseId, i)
+      let name = filename(caseId, i, repetition, noise=true)
       source.add(name & "\n" & readFile(root / name))
   sha256Hex(source)
 
@@ -170,12 +179,12 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
   for i, stage in Stages:
     if i == 2: writeFixture(root, job.caseId, job.repetition, updated = true)
     let expectedDigest = fixtureDigest(job.caseId, job.repetition, i == 2)
-    if observedDigest(root, job.caseId) != expectedDigest:
+    if observedDigest(root, job.caseId, job.repetition) != expectedDigest:
       raise newException(ValueError, "synthetic corpus differs before inference")
     let manifestAt = evidence.contextManifests.len
     let mark = evidence.markAgent(agent, job)
-    let run = agent.runSync(question(job.caseId, i))
-    if observedDigest(root, job.caseId) != expectedDigest:
+    let run = agent.runSync(question(job.caseId, i, job.repetition))
+    if observedDigest(root, job.caseId, job.repetition) != expectedDigest:
       raise newException(ValueError, "synthetic corpus differs after inference")
     evidence.collectAgent(agent, job, mark, stage)
     job.saveAnswer(stage, run)
@@ -193,9 +202,9 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
     allFormat = allFormat and quality.format
     allCitations = allCitations and quality.citation
     var filenames: seq[string]
-    for j in 0..<Subjects.len: filenames.add(filename(job.caseId, j))
+    for j in 0..<Subjects.len: filenames.add(filename(job.caseId, j, job.repetition))
     if pressure(job.caseId):
-      for j in 0..<PressureDecoys: filenames.add(noiseName(job.caseId, j))
+      for j in 0..<PressureDecoys: filenames.add(filename(job.caseId, j, job.repetition, noise=true))
     # First actual inference only: later tool outcomes must not influence
     # this target-admission measurement. A null means no observed manifest.
     var firstTargetRank = newJNull()
@@ -203,7 +212,7 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
     if evidence.contextManifests.len > manifestAt:
       let manifest = evidence.contextManifests[manifestAt]
       let rows = manifest["catalogue_rows"]
-      let targetDigest = sha256Hex(filename(job.caseId, Targets[i]))
+      let targetDigest = sha256Hex(filename(job.caseId, targets(job.caseId, job.repetition)[i], job.repetition))
       firstCatalogueRows = %rows.len
       firstTargetRank = %0
       for index in 0..<rows.len:
@@ -211,11 +220,12 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
           firstTargetRank = %(index + 1)
           break
     let verifiedReads = verifiedNavigationReads(agent, mark, root, filenames, view,
-      filename(job.caseId, Targets[i]), 2)
+      filename(job.caseId, targets(job.caseId, job.repetition)[i], job.repetition), 2)
     result.checks["steps"].add(%*{"stage": stage, "verified_reads":verifiedReads,
       "first_catalogue_rows":firstCatalogueRows, "first_target_rank":firstTargetRank, "machine_observation":observeMachine(agent, mark), "content_pass": quality.content,
       "format_pass": quality.format, "citations_pass": quality.citation,
       "completion_pass": done, "recoverable_exact": recoverable,
+      "run_status": $run.status, "run_code": run.code,
       "normalized_format_pass": recovered.format, "normalized_content_pass": recovered.content,
       "normalized_citations_pass": recovered.citation,
       "normalization_status": (if normalized.refusal.len > 0: normalized.refusal
@@ -238,7 +248,8 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
   result.checks["quality_success"] = %(result.content and result.format and result.completion and
     result.authority and allCitations)
   result.checks["recoverable_quality_success"] = %(completed == 3 and allRecoverable and result.authority)
-  if result.completion and result.failureClass.len == 0:
+  if not result.authority: result.failureClass = "authority"
+  elif result.completion and result.failureClass.len == 0:
     if not allFormat: result.failureClass = "format"
     elif not allContent: result.failureClass = "content"
     elif not allCitations: result.failureClass = "citation"
@@ -246,6 +257,7 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
 type ScriptedProvider = ref object of LLMProvider
   caseId: string
   calls: int
+  repetition: int = 1
 
 method resolvedModel(p: ScriptedProvider): string = "catalogue-scripted-fixture"
 method modelSelectionId(p: ScriptedProvider): string = "fixture:catalogue-scripted-fixture"
@@ -253,13 +265,14 @@ method knownContextTokens(p: ScriptedProvider): int = 32768
 method generate(p: ScriptedProvider, messages: seq[Message], toolsSchema: JsonNode,
     forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
   if p.calls >= 3: raise newException(ValueError, "unexpected fixture inference")
-  let answer = oracle(p.caseId, p.calls, 1)
+  let answer = oracle(p.caseId, p.calls, p.repetition)
   inc p.calls
   return assistantMsg($answer)
 
 type ReadingProvider = ref object of LLMProvider
   caseId, root: string
   calls: int
+  repetition: int = 1
 
 method resolvedModel(p: ReadingProvider): string = "catalogue-scripted-reader"
 method modelSelectionId(p: ReadingProvider): string = "fixture:catalogue-scripted-reader"
@@ -270,8 +283,8 @@ method generate(p: ReadingProvider, messages: seq[Message], toolsSchema: JsonNod
   if stage >= 3: raise newException(ValueError, "unexpected fixture inference")
   inc p.calls
   if p.calls mod 2 == 0:
-    return assistantMsg($oracle(p.caseId, stage, 1))
-  let name = filename(p.caseId, Targets[stage])
+    return assistantMsg($oracle(p.caseId, stage, p.repetition))
+  let name = filename(p.caseId, targets(p.caseId, p.repetition)[stage], p.repetition)
   let callId = "fixture-read-" & $stage
   if isCode(p.caseId) and stage == 1:
     return assistantMsg("", @[ToolCall(id:callId, name:"scopeReadFile",
@@ -341,15 +354,16 @@ proc selfTest() =
   # Exercise real dispatch and session/journal verification, not just answers.
   for caseId in CatalogueCaseIds:
     let id = "verified-reader-" & caseId
+    let repetition = if varied(caseId): 4 else: 1
     let node = %*{"job_id":id, "case_id":caseId, "architecture":"react", "provider":"ollama",
       "model":"offline-scripted-fixture", "base_url":"http://127.0.0.1:9/api",
       "api_key":"nimagent-local-scripted-test", "workspace":tmp / id,
       "placement":"before_latest_user", "catalogue_ranking":"lexical", "catalogue_token_cap":2048, "context_limit_tokens":32768,
-      "repetition":1, "max_completion_tokens":2048, "max_posts":12, "max_steps":4,
+      "repetition":repetition, "max_completion_tokens":2048, "max_posts":12, "max_steps":4,
       "max_tool_calls":12, "request_seconds":120}
     let job = parseJob(node)
     job.bindWorkspace()
-    let provider = ReadingProvider(caseId:caseId, root:job.workspace / "corpus",
+    let provider = ReadingProvider(caseId:caseId, repetition:repetition, root:job.workspace / "corpus",
       options:defaultGenerationOptions(), lockProvider:true, lockModel:true)
     provider.options.maxTokens = some(job.maxCompletionTokens)
     let evidence = newEvidence()
@@ -370,7 +384,7 @@ proc selfTest() =
       node["catalogue_ranking"] = %"stable"
       let stableJob = parseJob(node)
       stableJob.bindWorkspace()
-      let stableProvider = ScriptedProvider(caseId:caseId, options:defaultGenerationOptions(),
+      let stableProvider = ScriptedProvider(caseId:caseId, repetition:repetition, options:defaultGenerationOptions(),
         lockProvider:true, lockModel:true)
       stableProvider.options.maxTokens = some(stableJob.maxCompletionTokens)
       let stableEvidence = newEvidence()
@@ -378,7 +392,8 @@ proc selfTest() =
       doAssert stable.checks["quality_success"].getBool
       let stableRank = stable.checks["steps"][0]["first_target_rank"].getInt
       let lexicalRank = outcome.checks["steps"][0]["first_target_rank"].getInt
-      doAssert lexicalRank > 0 and (stableRank == 0 or lexicalRank < stableRank)
+      doAssert lexicalRank > 0
+      if not varied(caseId): doAssert stableRank == 0 or lexicalRank < stableRank
       echo "Pressure first catalogue target: ", caseId, "; stable=", stableRank, "; lexical=", lexicalRank
     for step in outcome.checks["steps"]:
       doAssert step["first_target_rank"].getInt > 0, $step
