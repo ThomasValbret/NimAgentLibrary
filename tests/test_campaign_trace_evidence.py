@@ -51,6 +51,19 @@ class ProofTests(unittest.TestCase):
         del event["attributes"]["denialStage"]
         self.assertIsNone(proof.safe_event(event,0,None,{}, {})["denial_stage"])
 
+    def test_reactive_feature_projection_is_numeric_and_optional(self):
+        raw = dict(kind="code", phase="after_search", mode="reactive", overlap=1,
+            query_terms=2, baseline_rank=70, mission_overlap=2, mission_terms=4,
+            search_rank=1, recently_read=True, source="PRIVATE_SENTINEL")
+        clean = proof.forecast_features(raw, "code")
+        self.assertEqual(clean["search_rank"], 1)
+        self.assertTrue(clean["recently_read"])
+        self.assertNotIn("PRIVATE_SENTINEL", json.dumps(clean))
+        raw["search_rank"] = 9
+        self.assertNotIn("search_rank", proof.forecast_features(raw,"code"))
+        raw["search_rank"] = "PRIVATE_SENTINEL"
+        self.assertNotIn("PRIVATE_SENTINEL", json.dumps(proof.forecast_features(raw,"code")))
+
     def test_family_fold_cannot_leak(self):
         p = c.build_plan("a"*40, dict(models=["gemma4:31b"],repetitions=13,corpus_profile="varied",
             catalogue_token_cap=2048,budget_usd_micros=1_000_000), {}, "b"*64)

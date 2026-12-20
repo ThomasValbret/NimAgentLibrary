@@ -65,7 +65,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
     if (not selected or len(selected) != len(set(selected)) or not set(selected) <= MODELS.keys()
             or not architectures or len(architectures) != len(set(architectures)) or not set(architectures) <= set(ARCHITECTURES)
             or type(rounds) is not int or rounds not in range(1, MAX_REPETITIONS + 1)
-            or ranking not in ("stable","lexical","paired")
+            or ranking not in ("stable","lexical","paired","reactive_paired")
             or cases is None
             or not isinstance(selected_placements, list) or len(selected_placements) < 2
             or len(selected_placements) != len(set(selected_placements))
@@ -84,9 +84,11 @@ def build_plan(revision, settings, toolchain, worker_sha):
         lanes.append(lane)
     # A paired plan has a single omit control and both rank modes at each
     # non-omit placement. Rotate the entire arm list within each frozen block.
+    paired_modes = {"paired": ("stable", "lexical"),
+                    "reactive_paired": ("lexical", "reactive")}
     arms = [(placement, mode) for placement in selected_placements
-            for mode in (("stable", "lexical") if ranking == "paired" and placement != "omit"
-                         else (("stable",) if ranking == "paired" else (ranking,)))]
+            for mode in (paired_modes[ranking] if ranking in paired_modes and placement != "omit"
+                         else (("stable",) if ranking in paired_modes else (ranking,)))]
     for repetition in range(1, rounds + 1):
         for case_index, case in enumerate(cases):
             initial_digest = corpus_digest(case, repetition)
@@ -99,14 +101,14 @@ def build_plan(revision, settings, toolchain, worker_sha):
                     order = arms[offset:] + arms[:offset]
                     for position, (arm, mode) in enumerate(order):
                         block = f"{lane['id']}-{case}-r{repetition}" + (f"-{architecture}" if len(architectures) > 1 or architecture != "react" else "")
-                        jobs.append(dict(id=f"{block}-{arm}" + (f"-{mode}" if ranking == "paired" else ""), lane_id=lane["id"],
+                        jobs.append(dict(id=f"{block}-{arm}" + (f"-{mode}" if ranking in paired_modes else ""), lane_id=lane["id"],
                             case_id=case, architecture=architecture, round=repetition, repetition=repetition,
                             placement=arm, block_id=block, position=position+1,
                             catalogue_token_cap=cap, context_limit_tokens=context_limit,
                             initial_corpus_sha256=initial_digest,
                             updated_corpus_sha256=updated_digest,
                             max_posts=posts, max_steps=steps, max_tool_calls=posts))
-                        if mode != "stable" or ranking == "paired": jobs[-1]["catalogue_ranking"] = mode
+                        if mode != "stable" or ranking in paired_modes: jobs[-1]["catalogue_ranking"] = mode
                         if case in FAMILY_CASES:
                             jobs[-1]["repetition_family"] = repetition_family(case, repetition)
     for lane in lanes:
@@ -306,11 +308,52 @@ def comparison(plan, records, attempts):
                       if p["delta_lexical_vs_stable"][metric] is not None]
             comparison["paired_deltas"][metric] = {"n": len(values), "sum": sum(values) if values else None}
         ranking_comparisons.append(comparison)
+    reactive_pairs = []
+    for candidate in cells:
+        if candidate["placement"] == "omit" or candidate["catalogue_ranking"] != "reactive":
+            continue
+        baseline = rank_index.get((candidate["block_id"], candidate["placement"], "lexical"))
+        if baseline is None:
+            continue
+        observed = all(x["status"] in ("passed", "failed") for x in (candidate, baseline))
+        strict = [x["quality_pass"] if observed else None for x in (baseline, candidate)]
+        normalized = [x["recoverable_quality_pass"] if observed else None for x in (baseline, candidate)]
+        comparable = observed and all(x is True for x in normalized) and all(
+            x["usage_complete"] for x in (candidate, baseline))
+        reactive_pairs.append({key: candidate[key] for key in
+            ("block_id","model","case_id","architecture","placement","repetition")} | {
+            "observed": observed, "lexical_strict": strict[0], "reactive_strict": strict[1],
+            "lexical_normalized": normalized[0], "reactive_normalized": normalized[1],
+            "normalized_usage_matched": comparable,
+            "delta_reactive_vs_lexical": {key: candidate[key] - baseline[key] if comparable
+                and type(candidate[key]) is int and type(baseline[key]) is int else None for key in measures}})
+    reactive_groups = {}
+    for pair in reactive_pairs:
+        key = tuple(pair[k] for k in ("model","case_id","architecture","placement"))
+        reactive_groups.setdefault(key, []).append(pair)
+    reactive_comparisons = []
+    for key, pairs in reactive_groups.items():
+        aggregate = dict(zip(("model","case_id","architecture","placement"), key),
+                         planned_pairs=len(pairs), observed_pairs=sum(p["observed"] for p in pairs))
+        for label in ("strict","normalized"):
+            aggregate[label+"_outcomes"] = dict(Counter(
+                "unobserved" if not p["observed"] else
+                "both_pass" if p["lexical_"+label] and p["reactive_"+label] else
+                "lexical_only" if p["lexical_"+label] else
+                "reactive_only" if p["reactive_"+label] else "neither_pass" for p in pairs))
+        aggregate["paired_normalized_deltas"] = {}
+        for metric in measures:
+            values = [p["delta_reactive_vs_lexical"][metric] for p in pairs
+                      if p["delta_reactive_vs_lexical"][metric] is not None]
+            aggregate["paired_normalized_deltas"][metric] = {
+                "n":len(values),"sum":sum(values) if values else None}
+        reactive_comparisons.append(aggregate)
     return {"protocol": "nimagent-catalogue-comparison/1", "plan_sha256": sha256(plan),
             "sdk_sha": plan["sdk_sha"], "campaign_id": plan["campaign_id"],
             "cells": cells, "matched_comparisons": matched,
             "configurations": configurations,
             "ranking_pairs": rank_pairs, "ranking_comparisons": ranking_comparisons,
+            "reactive_pairs": reactive_pairs, "reactive_comparisons": reactive_comparisons,
             "quality_by_rank_and_placement": [
                 {"placement": arm, "catalogue_ranking": mode,
                  "passed": sum(x["quality_pass"] for x in cells if x["placement"] == arm and x["catalogue_ranking"] == mode),
@@ -356,7 +399,7 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--architectures", nargs="+", choices=ARCHITECTURES, default=["react"])
     parser.add_argument("--repetitions", type=int, choices=range(1, MAX_REPETITIONS + 1), default=1)
     parser.add_argument("--context-limit", type=int, choices=(8192, 16384, 32768, 65536, 131072), default=CONTEXT)
-    parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired"), default="stable")
+    parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired","reactive_paired"), default="stable")
     parser.add_argument("--placements", nargs="+", choices=PLACEMENTS, default=list(PLACEMENTS))
     parser.add_argument("--corpus-profile", choices=("standard", "pressure", "varied", "long"), default="standard")
     parser.add_argument("--max-steps", type=int, choices=(4,8,16), default=4)
@@ -541,6 +584,7 @@ def main(argv=None, *, diagnostics=None):
                           "quality_by_rank_and_placement": report["quality_by_rank_and_placement"],
                           "configurations": report["configurations"],
                           "ranking_comparisons": report["ranking_comparisons"],
+                          "reactive_comparisons": report["reactive_comparisons"],
                           "physical_posts": ledger.summary()["reserved_posts"],
                           "accounted_usd_micros": ledger.summary()["accounted_usd_micros"],
                           "report": "catalogue-comparison.json"}, sort_keys=True))

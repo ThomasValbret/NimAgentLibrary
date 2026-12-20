@@ -15,15 +15,21 @@ type
     cpInitial = "initial", cpAfterSearch = "after_search",
     cpAfterRead = "after_read", cpAfterBoth = "after_read_search"
   CatalogueRankingMode* = enum
-    crmStable = "stable", crmLexical = "lexical", crmLearned = "learned"
+    crmStable = "stable", crmLexical = "lexical", crmLearned = "learned",
+    crmReactive = "reactive"
+  CatalogueEdition = tuple[fragmentId, revision, sourceUri: string]
   CatalogueQuery* = object
-    terms: HashSet[string]
+    terms, missionTerms: HashSet[string]
+    searchHits: Table[CatalogueEdition, int]
+    readEdition: CatalogueEdition
     phase*: CataloguePhase
     available*: bool
   CatalogueSourceFeatures* = object
     kind*: string
     phase*: CataloguePhase
     overlap*, queryTerms*, baselineRank*: int
+    missionOverlap*, missionTermCount*, searchRank*: int
+    recentlyRead*: bool
     available*: bool
   ForecastKey = tuple[kind: string, phase: CataloguePhase, overlap, rankBucket: int]
   ForecastRule = tuple[observations, probabilityBp: int]
@@ -66,18 +72,45 @@ proc terms(text: string): HashSet[string] =
 
 proc catalogueQuery*(text: string, phase = cpInitial): CatalogueQuery =
   result.terms = terms(text)
+  result.missionTerms = result.terms
   result.phase = phase
   result.available = result.terms.len > 0
 
+proc setCatalogueMission*(query: var CatalogueQuery, text: string) =
+  let mission = terms(text)
+  if mission.len > 0: query.missionTerms = mission
+
+proc validEdition(key: CatalogueEdition): bool =
+  key.fragmentId.len in 1..4096 and key.revision.len in 1..256 and
+    key.sourceUri.len in 1..4096
+
+proc noteCatalogueSearchHit*(query: var CatalogueQuery, fragmentId, revision,
+    sourceUri: string, rank: int) =
+  let key = (fragmentId, revision, sourceUri)
+  if validEdition(key) and rank in 1..8 and query.searchHits.len < 8 and
+      not query.searchHits.hasKey(key):
+    query.searchHits[key] = rank
+
+proc noteCatalogueRead*(query: var CatalogueQuery, fragmentId, revision, sourceUri: string) =
+  let key = (fragmentId, revision, sourceUri)
+  if validEdition(key): query.readEdition = key
+
 proc sourceFeatures*(query: CatalogueQuery, kind, visibleTerms: string,
-    baselineRank: int): CatalogueSourceFeatures =
-  ## Source-level features, independent of the order later chosen by the policy.
+    baselineRank: int, fragmentId = "", revision = "", sourceUri = ""): CatalogueSourceFeatures =
+  ## Baseline overlap stays independent of reactive feedback and policy order.
   result = CatalogueSourceFeatures(kind:kind, phase:query.phase,
-    queryTerms:query.terms.len, baselineRank:baselineRank, available:query.available)
+    queryTerms:query.terms.len, baselineRank:baselineRank, available:query.available,
+    missionTermCount:query.missionTerms.len)
   if not query.available: return
   for token in terms(visibleTerms):
     if token in query.terms: inc result.overlap
+    if token in query.missionTerms: inc result.missionOverlap
   result.overlap = min(4,result.overlap)
+  result.missionOverlap = min(4,result.missionOverlap)
+  let key = (fragmentId, revision, sourceUri)
+  if validEdition(key):
+    result.searchRank = query.searchHits.getOrDefault(key)
+    result.recentlyRead = key == query.readEdition
 
 proc rankBucket*(baselineRank: int): int =
   min(12,max(0,baselineRank-1))
@@ -88,7 +121,9 @@ proc featureKey(f: CatalogueSourceFeatures): ForecastKey =
 proc featureJson*(f: CatalogueSourceFeatures, mode: CatalogueRankingMode): JsonNode =
   if not f.available: return newJNull()
   %*{"kind":f.kind,"phase": $f.phase,"overlap":f.overlap,
-    "query_terms":f.queryTerms,"baseline_rank":f.baselineRank,"mode": $mode}
+    "query_terms":f.queryTerms,"baseline_rank":f.baselineRank,"mode": $mode,
+    "mission_overlap":f.missionOverlap,"mission_terms":f.missionTermCount,
+    "search_rank":f.searchRank,"recently_read":f.recentlyRead}
 
 proc loadCatalogueForecast*(raw, expectedProfile, expectedModel: string): CatalogueForecastPolicy =
   ## The host explicitly selects the verified training profile (including its
@@ -156,6 +191,14 @@ proc rankCatalogueSources*(features: openArray[CatalogueSourceFeatures],
         f.baselineRank < 1 or f.overlap notin 0..4: return
     if ranking.mode == crmLexical:
       scores.add(f.overlap)
+    elif ranking.mode == crmReactive:
+      if f.missionOverlap notin 0..4 or f.missionTermCount notin 0..64 or
+          f.missionOverlap > f.missionTermCount or f.searchRank notin 0..8: return
+      # Exact current-edition search hits can outrank a lexical guess. A read
+      # only breaks near-ties; it is not evidence that the source is useful.
+      let hit = if f.searchRank > 0: 12 + 9 - f.searchRank else: 0
+      let relevance = if f.missionTermCount > 0: f.missionOverlap else: f.overlap
+      scores.add(4 * relevance + hit + ord(f.recentlyRead))
     else:
       if ranking.policy == nil or activeModel != ranking.policy.model or
           not ranking.policy.rules.hasKey(f.featureKey): return

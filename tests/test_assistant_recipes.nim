@@ -24,6 +24,18 @@ method generate(p: FrontierFixture, messages: seq[Message], toolsSchema: JsonNod
   p.receivedCap = requestOptions.maxTokens.get()
   return assistantMsg("fixture reply")
 
+type FeedbackFixture = ref object of LLMProvider
+  calls: int
+method resolvedModel(p: FeedbackFixture): string = "fixture-feedback"
+method knownContextTokens(p: FeedbackFixture): int = 32768
+method generate(p: FeedbackFixture, messages: seq[Message], toolsSchema: JsonNode,
+    forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
+  inc p.calls
+  if p.calls == 1:
+    return assistantMsg("", @[ToolCall(id:"feedback-search",name:"searchDiscovery",
+      arguments: """{"mode":"symbol","query":"calibrateTurbine"}""")])
+  return assistantMsg("Done")
+
 suite "Generic assistants and role composition":
   test "built-in role YAML config uses the generic constructor, without permissions":
     let cfg = roleConfig(role = coder)
@@ -173,6 +185,34 @@ suite "Generic assistants and role composition":
       check lexical.catalogueRows[0]["forecast_features"]["overlap"].getInt == 2
       check lexical.catalogueRows[0]["forecast_features"]["mode"].getStr == "lexical"
       for row in stable.catalogueRows:
+        check row["forecast_features"]["baseline_rank"].getInt != 73
+
+  when NimAgentPlatformLinux:
+    test "real search feedback changes only the opt-in ranking at the next inference":
+      let root = createTempDir("nimagent-reactive-pressure-", "")
+      defer: removeDir(root)
+      for i in 0..<72:
+        writeFile(root / ("a" & align($i,2,'0') & ".nim"),"proc ordinaryDispatch*() = discard\n")
+      writeFile(root / "zz_turbine.nim","proc calibrateTurbine*() = discard\n")
+      proc observe(mode: CatalogueRankingMode): ContextManifest =
+        let p = FeedbackFixture(options: defaultGenerationOptions())
+        let cfg = roleConfig(RoleProfile(id:"researcher",instructions:"Inspect project."),
+          config=assistantConfig(),modules=[workspaceModule(root,
+            catalogueRanking=CatalogueRanking(mode:mode))])
+        let a = newAgent(provider=p, config=cfg)
+        let res = a.runSync("Inspect the project")
+        doAssert res.status == rsCompleted
+        doAssert p.calls == 2
+        a.lastContextManifest.get
+      let lexical = observe(crmLexical)
+      let reactive = observe(crmReactive)
+      check reactive.catalogueRows.len > 0
+      let data = reactive.catalogueRows[0]["forecast_features"]
+      check data["baseline_rank"].getInt == 73
+      check data["search_rank"].getInt == 1
+      check data["phase"].getStr == "after_search"
+      check data["mode"].getStr == "reactive"
+      for row in lexical.catalogueRows:
         check row["forecast_features"]["baseline_rank"].getInt != 73
 
 suite "Declared frontier capacity":

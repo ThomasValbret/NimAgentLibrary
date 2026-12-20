@@ -14,9 +14,9 @@ import subprocess
 import tempfile
 import threading
 
-NAMES = ("basic", "code_review", "document_meta", "terminal")
+NAMES = ("basic", "code_review", "document_meta", "terminal", "code_reactive")
 STRUCTURED = ("structured", "structured_tui_only")
-EXPECTED_CHECKS = 12
+EXPECTED_CHECKS = 13
 
 
 class Observer(BaseHTTPRequestHandler):
@@ -132,7 +132,7 @@ def exercise(binaries, evidence):
                 tools = {t["function"]["name"] for _, req in calls for t in req.get("tools", [])}
                 context = "\n".join(m["content"] for _, req in calls for m in req["messages"]
                                     if isinstance(m.get("content"), str))
-                if name == "code_review":
+                if name in ("code_review", "code_reactive"):
                     assert "scopeReadFile" in tools and "workspaceWrite" not in tools
                     assert "dispatch.nim" in context
                 if name == "document_meta":

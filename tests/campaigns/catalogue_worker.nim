@@ -422,7 +422,7 @@ proc selfTest() =
   let longNode = %*{"job_id":longId, "case_id":"catalogue-code-long", "architecture":"review",
     "provider":"ollama", "model":"offline-scripted-fixture", "base_url":"http://127.0.0.1:9/api",
     "api_key":"nimagent-local-scripted-test", "workspace":tmp / longId,
-    "placement":"before_history", "catalogue_ranking":"lexical", "catalogue_token_cap":2048,
+    "placement":"before_history", "catalogue_ranking":"reactive", "catalogue_token_cap":2048,
     "context_limit_tokens":131072, "repetition":1, "max_completion_tokens":2048,
     "max_posts":64, "max_steps":8, "max_tool_calls":64, "request_seconds":120}
   let longJob = parseJob(longNode)
@@ -432,6 +432,13 @@ proc selfTest() =
   let longEvidence = newEvidence()
   let longResult = execute(longJob,longEvidence,longProvider)
   doAssert longProvider.calls == 8
+  var reactiveObserved = false
+  for manifest in longEvidence.contextManifests:
+    for row in manifest["catalogue_rows"]:
+      if row["forecast_features"]{"mode"}.getStr == "reactive":
+        reactiveObserved = true
+        doAssert row["forecast_features"]["search_rank"].getInt == 0
+  doAssert reactiveObserved, "reactive paired arm must appear in real worker evidence"
   doAssert not longResult.checks["quality_success"].getBool
   doAssert longResult.checks["recoverable_quality_success"].getBool
   doAssert longResult.checks["steps"][0]["final_object_status"].getStr == "fosNormalized"

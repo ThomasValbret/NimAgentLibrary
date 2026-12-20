@@ -7,6 +7,7 @@ import nimagent/context/live_documentary
 import nimagent/context/evidence
 import nimagent/context/store_contract
 import nimagent/context/ocr_chain
+import nimagent/context/catalogue_forecast_binding
 
 proc writeCorpusFile(root, rel, body: string) =
   let path = root / rel
@@ -413,6 +414,40 @@ suite "Compact documentary catalogue":
     check collectReport() == report
     check page(ids[0])["content"].getStr == "Autorisation validée."
     check page(hostMeta.fragmentId)["ok"].getBool
+    # Match the real pager completion to its committed session reply at the
+    # next decision. A policy reminder must not replace the original mission.
+    let runId = a.journal.newRunId()
+    discard a.journal.emitEvent(jekRunStarted, runId=runId, message="Calendrier médical",
+      attributes= %*{"mode":"emReAct"})
+    discard a.session.appendMessage(userMsg("Calendrier médical"))
+    proc observedRead(refId: string, callId: string, save = true): JsonNode =
+      let reply = waitFor a.dispatchToolCall(ToolCall(id:callId,name:ContextPaginationToolName,
+        arguments: $(%*{"fragmentId":refId,"startLine":1,"maxLines":1})), "inspect", runId)
+      if save:
+        discard a.session.appendMessage(toolMsg(reply.rawOutput,callId,ContextPaginationToolName),
+          reply.projectedOutput,reply.artifactId,runId=runId,actionId=reply.actionId)
+      parseJson(reply.rawOutput)
+    let observed = observedRead(ids[0],"observed-doc")
+    check observed["ok"].getBool
+    discard a.session.appendMessage(userMsg("Try another evidence tool"))
+    proc recency(): CatalogueSourceFeatures =
+      sourceFeatures(currentCatalogueQuery(a),"document","Calendrier médical",1,
+        observed["fragmentId"].getStr,observed["revision"].getStr,observed["sourceUri"].getStr)
+    check recency().recentlyRead
+    check recency().missionOverlap == 2
+    check recency().overlap == 0
+    check not sourceFeatures(currentCatalogueQuery(a),"document","Calendrier médical",1,
+        observed["fragmentId"].getStr,"new-edition",observed["sourceUri"].getStr).recentlyRead
+    # Unknown reference is a structured refusal, not a successful source read.
+    check not observedRead(ids[0] & "999","refused-doc")["ok"].getBool
+    check not recency().recentlyRead
+    # A callback completion without its committed session reply is insufficient.
+    check observedRead(ids[0],"uncommitted-doc",save=false)["ok"].getBool
+    check not recency().recentlyRead
+    check observedRead(ids[0],"confirmed-again")["ok"].getBool
+    check recency().recentlyRead
+    discard a.journal.emitEvent(jekRunCompleted,runId=runId)
+    check not recency().recentlyRead
     expect ValueError: a.removeContributor("live-documentary")
     expect ValueError: a.removeContributor("live-documentary-catalogue")
     # The descriptor was collected before a possible asynchronous compaction.

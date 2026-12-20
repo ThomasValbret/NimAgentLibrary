@@ -91,7 +91,8 @@ proc generateArchitectureReport*(
     for sym in byFile[path]:
       if terms.len >= 4096: break
       terms.add(" " & sym.qualifiedName)
-    features.add(sourceFeatures(query,"code",terms,i+1))
+    let meta = byFile[path][0].meta
+    features.add(sourceFeatures(query,"code",terms,i+1, meta.fragmentId, meta.revision, meta.sourceUri))
   let order = rankCatalogueSources(features,ranking,activeModel)
   const partialMarker = "\n\n[Partial inventory]"
   let bodyBudget = opts.maxChars - partialMarker.len

@@ -688,3 +688,40 @@ configuration, 360 planned trials); later compare paired quality/cost before
 expanding placement or promoting a learned policy. Better completion may
 increase cost: the budget ledger remains authoritative and incomplete blocks
 must remain labeled as such. No paid operation is part of this source change.
+
+### C05q — ReAct feedback for catalogue ranking (proposed card 512)
+
+During 511, preserve its frozen source, plan and receipts. C05p made
+search results directly readable; C05q uses the actual completed search
+and confirmed pager result in the next catalogue projection. The new
+explicit `crmReactive` ranks already authorized sources by mission overlap,
+exact search-hit rank and a small read-recency tie-break. The observation
+uses only current-run journal and committed inline session receipts,
+bounded to 512 journal events, 128 session entries per result, 64 KiB per
+result and eight search hits. Unavailable, refused, projected,
+externalized or uncommitted results do not contribute. A stale revision
+cannot match the new live edition. No new provider calls or artifact
+reads. No default-policy change or learned promotion.
+
+The public projection adds only numeric mission overlap/count, search
+rank and a boolean read signal, never underlying words or locators.
+Existing statistical and neural v1 policies keep their feature and
+training contracts; reactive-policy data will permit a future separate
+feature version. The deterministic control finds a late file excluded by
+lexical ranking on a generic mission, observes a real search and places
+that file first at the next inference. Document controls exercise
+receipt matching, a synthetic reminder, revision mismatch, refused and
+uncommitted reads and the run boundary. These do not establish live
+quality, cost or cache improvements.
+
+Card 512 proposes `reactive_paired` with omission as baseline and
+lexical/reactive paired at `before_history`: 3 Ollama Cloud models,
+2 architectures, 2 long corpus cases, 10 repetitions per exact
+configuration (360 trials/2880 planned questions, 23,040 maximum
+physical POSTs, context 131072, catalogue cap 2048, 8 steps, 8 USD
+ceiling). The comparison includes strict/normalized pair outcomes and
+usage deltas only when both normalized answers are correct and usage is
+complete. Incomplete pairs are unobserved, not losses. Placement replay
+accepts the new arm, preserving exact harness identities and family
+folds. The formula is a provisional intervention, not an inferred
+optimal policy. Compare after 511 completes; no paid run in this lot.

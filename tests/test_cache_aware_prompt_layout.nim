@@ -396,3 +396,26 @@ suite "Anticipatory catalogue source ranking":
     let feature = featureJson(features[1],crmLearned)
     check feature["overlap"].getInt == 3
     check "auditTrail" notin $feature and "contrôle" notin $feature
+
+  test "reactive ranking preserves baseline and matches exact editions only":
+    var query = catalogueQuery("generic reminder", cpAfterBoth)
+    query.setCatalogueMission("turbine calibration")
+    query.noteCatalogueSearchHit("id", "rev", "uri", 1)
+    query.noteCatalogueRead("doc", "old", "doc-uri")
+    let features = @[sourceFeatures(query,"code","generic",1,"other","rev","other"),
+      sourceFeatures(query,"code","turbine calibration",2,"id","rev","uri"),
+      sourceFeatures(query,"code","generic",3,"id","other-rev","uri"),
+      sourceFeatures(query,"document","other",4,"doc","old","doc-uri"),
+      sourceFeatures(query,"document","other",5,"doc","new","doc-uri")]
+    check features[1].searchRank == 1
+    check features[2].searchRank == 0
+    check features[3].recentlyRead
+    check not features[4].recentlyRead
+    check features[1].missionOverlap == 2
+    check features[1].overlap == 0
+    check rankCatalogueSources(features,CatalogueRanking(mode:crmLexical)).indices[0] == 0
+    check rankCatalogueSources(features,CatalogueRanking(mode:crmReactive)).indices[0] == 1
+    check rankCatalogueSources(features,CatalogueRanking(mode:crmReactive)).indices.find(3) <
+      rankCatalogueSources(features,CatalogueRanking(mode:crmReactive)).indices.find(4)
+    check featureJson(features[1],crmReactive)["search_rank"].getInt == 1
+    check "uri" notin $featureJson(features[1],crmReactive)

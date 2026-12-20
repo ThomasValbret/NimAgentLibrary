@@ -174,3 +174,38 @@ line count. This works even when catalogue insertion is disabled; the same
 host-owned map binds the reference to a particular edition and scoped reader.
 A relative path alone is not a read reference, and a declaration range may
 not cover its implementation.
+
+### Reactive catalogue ranking (explicit experiment)
+
+The default catalogue ranking is unchanged. For opt-in, use the same
+declarative workspace or documentary module with
+`catalogueRanking = CatalogueRanking(mode: crmReactive)`. The first
+decision is still lexical when no feedback is available. During a ReAct
+run the ranker keeps the original mission wording (not a synthetic
+metacognitive reminder), up to eight hits of the last settled ranked
+search and the last confirmed paginated read. Exact current fragment ID,
+revision and source URI must match an already-authorized candidate.
+No source from a prior run, unresolved or refused action, externalized
+result or missing/overridden session receipt contributes a feedback score.
+A read is a weak tie-break, not proof of usefulness. No extra inference,
+search, file access, pins or authority are introduced. A fresh catalogue
+may change the prefix; a search hit is not a cache hit.
+
+For example, the only non-default ranker in the consumer's declaration is:
+
+```nim
+import nimagent
+
+let agent = newAgent(config = buildConfig(workspaceTools = false,
+  modules = [workspaceModule("./workspace",
+    catalogueRanking = CatalogueRanking(mode: crmReactive))]))
+```
+
+The [standalone executable example](../examples/harnesses/code_reactive.nim)
+accepts tasks via CLI or TUI without embedding a test mission.
+The documentary module accepts the same ranking option. A document has
+a revision-bound read signal, even without a ranked search tool. The
+ordinary lexical and learned policies keep their original scoring
+features. All modes can expose new bounded numeric observations to the
+host diagnostic collector; learned-policy training remains versioned and
+does not implicitly consume them.
