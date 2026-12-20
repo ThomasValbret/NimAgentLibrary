@@ -137,6 +137,11 @@ ainsi exploiter les lignes complètes effectivement renvoyées et leur révision
 sans ajouter le chemin absolu à la réponse de l’outil. Une ligne tronquée ne
 compte pas comme lue. Aucun droit de découverte ou d’écriture supplémentaire
 n’est accordé.
+Chaque résultat de `workSearch` contient aussi ce condensat de localisation.
+Le catalogue progressif explicitement activé exploite les huit premières
+sources distinctes de la dernière recherche confirmée, dans une fenêtre bornée.
+Une autre racine, une révision périmée ou une recherche vide/échouée ne
+rétablit pas un résultat antérieur.
 Les erreurs durables du backend remontent comme `StorageError` au dispatch ; elles
 ne sont pas converties en un résultat de commande réussi. Après réouverture,
 reconstruire les outils avec la même session réenregistre les références depuis

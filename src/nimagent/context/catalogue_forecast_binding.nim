@@ -30,10 +30,21 @@ proc completedInlineResult(agent: Agent, event: JournalEvent): JsonNode =
     except CatchableError: discard
     return
 
+proc boundWorkUri(node: JsonNode, root: string): string =
+  ## A relative path alone is ambiguous between independent work mandates.
+  if root.len == 0 or node == nil or node.kind != JObject or
+      node{"path"} == nil or node["path"].kind != JString: return
+  let path = node["path"].getStr
+  if path.len == 0 or path.isAbsolute or '\0' in path or '\\' in path or
+      path.split('/').anyIt(it in ["",".",".."]): return
+  let uri = root / path
+  if node{"catalogueSourceUriSha256"}.getStr == sha256Hex(uri): return uri
+
 proc currentCatalogueQuery*(agent: Agent, workspaceRoot = ""): CatalogueQuery =
   if agent == nil or agent.session == nil: return
   var read, search: bool
   var latestSearch, latestRead: JsonNode
+  var latestIsWorkSearch = false
   var pages, workPages: seq[JsonNode]
   var pageAttempts = 0
   var mission = ""
@@ -61,13 +72,17 @@ proc currentCatalogueQuery*(agent: Agent, workspaceRoot = ""): CatalogueQuery =
         if event.runId != start.runId: continue
         let tool = event.attributes{"toolName"}.getStr
         if event.kind == jekToolCompleted:
-          read = read or tool in ["scopeReadFile","read_context_fragment"]
-          search = search or tool in ["scopeDiscover","searchDiscovery","searchRelevantPassages"]
+          read = read or tool in ["scopeReadFile","read_context_fragment"] or
+            (workspaceRoot.len > 0 and tool == "workRead")
+          search = search or tool in ["scopeDiscover","searchDiscovery","searchRelevantPassages"] or
+            (workspaceRoot.len > 0 and tool == "workSearch")
         # The newest attempt owns the signal, including empty/denied/failed
         # attempts. Never fall back to earlier positive feedback after refusal.
         if event.kind notin {jekToolRequested,jekToolStarted,jekToolCompleted,jekToolDenied,jekToolFailed}: continue
-        if not seenSearch and tool in ["searchDiscovery","searchRelevantPassages"]:
+        if not seenSearch and (tool in ["searchDiscovery","searchRelevantPassages"] or
+            (workspaceRoot.len > 0 and tool == "workSearch")):
           seenSearch = true
+          latestIsWorkSearch = tool == "workSearch"
           if event.kind == jekToolCompleted: latestSearch = agent.completedInlineResult(event)
         if workspaceRoot.len > 0 and tool == "workRead" and event.kind == jekToolCompleted and pageAttempts < MaxReadPages:
           inc pageAttempts
@@ -94,13 +109,28 @@ proc currentCatalogueQuery*(agent: Agent, workspaceRoot = ""): CatalogueQuery =
   if latestSearch != nil:
     let hits = latestSearch{"hits"}
     if hits != nil and hits.kind == JArray:
-      for i in 0..<min(8,hits.len):
-        let hit = hits[i]
-        if hit.kind != JObject: continue
-        let freshness = hit{"contentFreshness"}.getStr(hit{"freshness"}.getStr)
-        if freshness != "current": continue
-        result.noteCatalogueSearchHit(hit{"fragmentId"}.getStr, hit{"revision"}.getStr,
-          hit{"sourceUri"}.getStr, i+1)
+      if latestIsWorkSearch:
+        if latestSearch{"status"}.getStr == "ok":
+          # Traverse a bounded prefix. Multiple matching lines must not crowd
+          # out other source editions; rank the first eight distinct files.
+          var seen: seq[string]
+          for i in 0..<min(128,hits.len):
+            let hit = hits[i]
+            let uri = boundWorkUri(hit,workspaceRoot)
+            if uri.len == 0 or uri in seen: continue
+            let revision = hit{"revision"}.getStr
+            if revision.len != 64 or not revision.allCharsInSet({'a'..'f','0'..'9'}): continue
+            seen.add(uri)
+            result.noteCatalogueSearchHit("source:" & uri,revision,uri,seen.len)
+            if seen.len >= 8: break
+      else:
+        for i in 0..<min(8,hits.len):
+          let hit = hits[i]
+          if hit.kind != JObject: continue
+          let freshness = hit{"contentFreshness"}.getStr(hit{"freshness"}.getStr)
+          if freshness != "current": continue
+          result.noteCatalogueSearchHit(hit{"fragmentId"}.getStr, hit{"revision"}.getStr,
+            hit{"sourceUri"}.getStr, i+1)
   if latestRead != nil and latestRead{"ok"}.getBool and
       latestRead{"startLine"}.getInt > 0 and latestRead{"endLine"}.getInt >= latestRead{"startLine"}.getInt:
     result.noteCatalogueRead(latestRead{"fragmentId"}.getStr, latestRead{"revision"}.getStr,
@@ -131,11 +161,8 @@ proc currentCatalogueQuery*(agent: Agent, workspaceRoot = ""): CatalogueQuery =
     for key in ["startLine","returnedLines","totalLines"]:
       if page{key} == nil or page[key].kind != JInt: valid = false
     if not valid: continue
-    let path = page["path"].getStr
-    if path.len == 0 or path.isAbsolute or '\0' in path or '\\' in path or
-        path.split('/').anyIt(it in ["",".",".."]): continue
-    let uri = workspaceRoot / path
-    if page{"catalogueSourceUriSha256"}.getStr != sha256Hex(uri): continue
+    let uri = boundWorkUri(page,workspaceRoot)
+    if uri.len == 0: continue
     let first = page["startLine"].getBiggestInt
     let count = page["returnedLines"].getBiggestInt
     let total = page["totalLines"].getBiggestInt

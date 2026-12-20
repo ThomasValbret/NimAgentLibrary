@@ -140,6 +140,10 @@ same workspace may use complete returned lines and the exact revision;
 the absolute locator itself is not added to the tool reply. Partial line
 previews are not counted as coverage. This does not grant discovery or
 editing rights.
+Each `workSearch` hit also includes the workspace-bound location digest.
+The explicitly progressive catalogue uses the latest settled search and its
+first eight distinct source editions in a bounded prefix. Stale revisions,
+other roots and empty/failed searches never revive an older hit.
 Durable backend errors surface as `StorageError` at dispatch; they are not
 converted into a successful command result. After reopen, reconstructing the
 tools with the same session re-registers references from the persisted complete
