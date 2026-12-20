@@ -1,7 +1,7 @@
 ## Compact document catalogue, derived locally from already-admitted passages.
 ## It is a navigation aid, not a document summary or evidence of a claim.
 import std/[algorithm, json, math, tables, unicode]
-import ./[catalogue_refs, documentary_ingestion, store_contract]
+import ./[catalogue_refs, catalogue_observations, documentary_ingestion]
 export catalogue_refs
 
 type
@@ -13,6 +13,7 @@ type
 
   DocumentaryCatalogueReport* = object
     markdown*: string
+    rows*: seq[CatalogueNavigationRow]
     documentCount*: int
     truncated*: bool
 
@@ -144,6 +145,8 @@ proc generateDocumentaryCatalogue*(catalogue: DocumentaryCatalogue,
     if catalogue.refs.issueReference(meta) != handle:
       result.truncated = true
       break
+    result.rows.add(navigationRow("document", meta.fragmentId, meta.revision,
+      handle, source.document.relativePath, 1, meta.range.totalLines, result.markdown.len))
     result.markdown.add(row)
     inc result.documentCount
   if result.truncated: result.markdown.add(marker)

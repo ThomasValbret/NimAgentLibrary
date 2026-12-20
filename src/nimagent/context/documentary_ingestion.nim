@@ -637,8 +637,13 @@ method getFragment(view: LiveDocumentaryStore, fragmentId: string, revision: str
   let scope = memoryScopeName(view.ingestion.scope)
   if not isScopeAllowed(scope, allowedScopes):
     return FragmentReadResult(status: frsForbiddenScope, denialReason: "Corpus scope not granted")
+  # Unknown IDs (including a different attachment's compact namespace)
+  # are not stale editions of a known document. The shared pager delegates
+  # only explicit not-found responses; scope and stale failures stay final.
+  if fragmentId.len == 0: return FragmentReadResult(status: frsNotFound)
   let doc = view.documentFor(fragmentId, "")
-  if doc.isNone or not view.liveMatch(doc.get):
+  if doc.isNone: return FragmentReadResult(status: frsNotFound)
+  if not view.liveMatch(doc.get):
     return FragmentReadResult(status: frsContentUnavailable, denialReason: "Corpus bytes not current")
   if revision.len > 0 and revision != doc.get.revision:
     return FragmentReadResult(status: frsRevisionMismatch, denialReason: "Corpus revision superseded")

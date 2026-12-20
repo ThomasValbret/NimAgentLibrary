@@ -69,7 +69,7 @@ proc attachLiveDocumentary*(agent: Agent, view: LiveDocumentaryStore,
           let report = navigation.generateDocumentaryCatalogue(@[view.corpusScope()],
             @["*"], catalogueOptions)
           cache.prepareCatalogueSource(view.corpusScope(),
-            PreparedSource(uri: "document-catalogue:" & id, text: report.markdown)))
+            PreparedSource(uri: "document-catalogue:" & id, text: report.markdown), report.rows))
     ))
     proc liveScopes(): seq[string] =
       if active(agent): return refs.catalogueScopes()

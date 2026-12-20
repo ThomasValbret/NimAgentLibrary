@@ -163,18 +163,84 @@ def reference_choices(rows):
                 if len(choices)>1:
                     yield choices
 
-def fit_references(rows):
+def catalogue_choices(rows, source_level=False):
+    """Single identifiable navigation choice among rows actually shown.
+    Multi-symbol reads, stale editions, unlinked actions and unshown handles
+    are not single-choice labels. Alternatives are not relevance negatives.
+    """
+    for row in rows:
+        if row.get("harness_fingerprint") is None or row.get("labels",{}).get("authority") is not True:
+            continue
+        manifests = {m["manifest"]:m for m in row["context_manifests"]}
+        for stage in row["stages"]:
+            events = stage.get("events",[])
+            inferences = {e["action"]:e for e in events if e["kind"]=="jekInferenceStarted"}
+            requests = {e["action"]:e for e in events if e["kind"]=="jekToolRequested"}
+            completed = {e["action"] for e in events if e["kind"]=="jekToolCompleted"}
+            for read in stage.get("verified_reads",[]):
+                action = read.get("action")
+                request = requests.get(action,{})
+                if action is None or action not in completed or request.get("tool") != read.get("tool"):
+                    continue
+                inference = inferences.get(request.get("parent"),{})
+                manifest = manifests.get(inference.get("manifest"),{})
+                candidates = manifest.get("catalogue_rows",[])
+                first,last = read.get("start_line"),read.get("end_line")
+                if not (type(first) is int and type(last) is int and 0 < first <= last and read.get("revision") and read.get("ref")):
+                    continue
+                choices = []
+                seen = set()
+                for r in candidates:
+                    start,end = r.get("start_line"),r.get("end_line")
+                    identity = (r.get("ref"),r.get("revision")) if source_level else (r.get("ref"),r.get("revision"),start,end,r.get("kind"))
+                    if identity in seen or not r.get("ref") or not r.get("revision") or not r.get("handle") or not (
+                            type(start) is int and type(end) is int and 0 < start <= end):
+                        continue
+                    seen.add(identity)
+                    same = r["revision"] == read["revision"] and (
+                        r["ref"] == read["ref"] or (read.get("tool")=="scopeReadFile" and
+                        read.get("path") is not None and r.get("path")==read["path"]))
+                    if read.get("handle") is not None:
+                        same = same and r["handle"] == read["handle"]
+                    selected = same and (source_level or max(first,start) <= min(last,end))
+                    key = (*profile(row),"catalogue_source" if source_level else "catalogue_row",row["placement"],stage["stage"],
+                           min(manifest.get("step") or 0,3),min(len(choices),12),r.get("kind"),
+                           0 if source_level else min(end-start+1,16))
+                    choices.append((key,selected))
+                if len(choices)>1 and sum(selected for _,selected in choices)==1:
+                    yield choices
+
+def catalogue_source_choices(rows):
+    # A file read can be attributable to a shown file even if it reads outside
+    # a displayed declaration range. Never mislabel that as a symbol choice.
+    return catalogue_choices(rows,source_level=True)
+
+def machine_transitions(rows):
     counts = defaultdict(Counter)
-    for choices in reference_choices(rows):
+    for row in rows:
+        if row.get("harness_fingerprint") is None: continue
+        for stage in row["stages"]:
+            machine = stage.get("machine")
+            if not machine or not machine.get("complete"): continue
+            for transition in machine["transitions"]:
+                # Pre-event state is a feature; destination/event are outcomes.
+                key = (*profile(row),row["placement"],stage["stage"],
+                       machine["definition_sha256"],transition["from"])
+                counts[key][transition["transition"]] += 1
+    return counts
+
+def fit_references(rows, choices_fn=reference_choices):
+    counts = defaultdict(Counter)
+    for choices in choices_fn(rows):
         for key,selected in choices:
             counts[key][selected] += 1
     return counts
 
-def evaluate_references(rows):
+def evaluate_references(rows, choices_fn=reference_choices):
     report = Counter()
     for fold in sorted({r["repetition_fold"] for r in rows}):
-        counts = fit_references([r for r in rows if r["repetition_fold"] != fold])
-        for choices in reference_choices(r for r in rows if r["repetition_fold"] == fold):
+        counts = fit_references([r for r in rows if r["repetition_fold"] != fold], choices_fn)
+        for choices in choices_fn(r for r in rows if r["repetition_fold"] == fold):
             report["observed_choices"] += 1
             if any(sum(counts.get(key,{}).values()) < 5 for key,_ in choices):
                 continue
@@ -194,6 +260,9 @@ def train(rows):
         for key in sorted(counts, key=str)]
     refs = sum(len(m.get("references",[])) for row in rows for m in row["context_manifests"])
     reference_counts = fit_references(rows)
+    catalogue_counts = fit_references(rows,catalogue_choices)
+    catalogue_sources = fit_references(rows,catalogue_source_choices)
+    machine_counts = machine_transitions(rows)
     next_counts = fit_transitions(rows)
     return {"schema":"nimagent.context-shadow-policy/1","trials":len(rows),
             "architectures":sorted({r["architecture"] for r in rows}),
@@ -204,6 +273,17 @@ def train(rows):
             "reference_policy":[{"features":list(key),"observations":sum(c.values()),
                                  "probability_bp":round(10000*(c[True]+1)/(sum(c.values())+2))}
                                 for key,c in sorted(reference_counts.items(),key=lambda x:str(x[0])) if sum(c.values())>=5],
+            "catalogue_row_training":"trained_shadow" if catalogue_counts else "not_identifiable",
+            "catalogue_row_evaluation":evaluate_references(rows,catalogue_choices),
+            "catalogue_row_policy":[{"features":list(key),"observations":sum(c.values()),
+                "probability_bp":round(10000*(c[True]+1)/(sum(c.values())+2))}
+                for key,c in sorted(catalogue_counts.items(),key=lambda x:str(x[0])) if sum(c.values())>=5],
+            "catalogue_source_evaluation":evaluate_references(rows,catalogue_source_choices),
+            "catalogue_source_policy":[{"features":list(key),"observations":sum(c.values()),
+                "probability_bp":round(10000*(c[True]+1)/(sum(c.values())+2))}
+                for key,c in sorted(catalogue_sources.items(),key=lambda x:str(x[0])) if sum(c.values())>=5],
+            "machine_observation_policy":[{"features":list(key),"counts":dict(c)}
+                for key,c in sorted(machine_counts.items(),key=lambda x:str(x[0])) if sum(c.values())>=5],
             "next_action_policy":[{"features":list(key),"observations":sum(c.values()),"counts":dict(c)}
                                   for key,c in sorted(next_counts.items(),key=lambda x:str(x[0])) if sum(c.values())>=5],
             "policy":configs,"deployment":"shadow_only"}

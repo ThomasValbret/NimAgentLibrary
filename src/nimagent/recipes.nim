@@ -47,7 +47,7 @@ proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
         # Recheck source authority at the final projection, after any compaction.
         let report = generateArchitectureReport(index, ArchitectureReportOptions(addressable: true), catalogue)
         cache.prepareCatalogueSource("workspace-architecture",
-          PreparedSource(uri: "workspace-architecture.md", text: report.markdown)))))
+          PreparedSource(uri: "workspace-architecture.md", text: report.markdown), report.rows))))
 
 proc workspaceModule*(root: string, limits = PreparationLimits(),
     admit: proc(root, relative: string, operation: FileOperation): bool {.closure.} = nil): ControlModule =

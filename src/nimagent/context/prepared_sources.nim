@@ -27,8 +27,9 @@ proc prepareSources*(cache: var PreparedSources, scope: string, sources: seq[Pre
   result.preparationUs = (getMonoTime()-start).inMicroseconds
 
 proc prepareCatalogueSource*(cache: var PreparedSources, scope: string,
-    source: PreparedSource): FragmentContribution =
+    source: PreparedSource, rows: seq[CatalogueNavigationRow] = @[]): FragmentContribution =
   ## Same live preparation snapshot, but explicit optional navigation semantics.
   ## The assembler admits a complete report or omits it; never promotes it to system.
   result = cache.prepareSources(scope, @[source])
   result.catalogue = true
+  result.catalogueRows = rows

@@ -306,10 +306,14 @@ suite "Compact documentary catalogue":
     let tiny = catalogue.generateDocumentaryCatalogue(scopes,
       opts = DocumentaryCatalogueOptions(maxBytes: 128))
     check tiny.truncated and tiny.documentCount == 0 and tiny.markdown.len <= 128
+    check tiny.rows.len == 0
     check reader.getFragment(preview, "", scopes).status == frsNotFound
     let report = catalogue.generateDocumentaryCatalogue(scopes)
     let ids = documentHandles(report.markdown)
     check report.documentCount == 2 and ids.len == 2
+    check report.rows.len == 2
+    check view.getFragment(ids[0], "", scopes).status == frsNotFound
+    check view.getFragment(ids[0], "", @["denied"]).status == frsForbiddenScope
     require ids.len == 2
     check ids[0] == preview and ids[0] != ids[1]
     check "évaluation" in report.markdown and "facturation" in report.markdown
@@ -390,6 +394,8 @@ suite "Compact documentary catalogue":
       if result.len > 0:
         doAssert outcome.manifest.catalogueLayout["effectivePlacement"].getStr == "before_decision"
         doAssert outcome.manifest.catalogueLayout["admittedReports"].getInt == 1
+        doAssert outcome.manifest.catalogueRows.len == documentHandles(result).len
+        doAssert manifestFromJson(manifestToJson(outcome.manifest)).catalogueRows == outcome.manifest.catalogueRows
         var included = false
         for msg in outcome.messages:
           if "Document catalogue" in msg.content and "untrusted_data" in msg.content:

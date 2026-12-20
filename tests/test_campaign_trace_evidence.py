@@ -22,6 +22,13 @@ class ProofTests(unittest.TestCase):
             repetitions=5,catalogue_token_cap=2048,context_limit_tokens=65536,budget_usd_micros=1000000),{},"b"*64)
         self.assertEqual(len(plan["jobs"]),100)
         self.assertEqual(plan["max_posts"],1200)
+        settings=dict(plan["settings"],max_steps=8)
+        longer=c.build_plan("a"*40,settings,{},"b"*64)
+        self.assertEqual(longer["max_posts"],2400)
+        self.assertEqual({j["max_tool_calls"] for j in longer["jobs"]},{24})
+        self.assertGreater(longer["job_seconds"],plan["job_seconds"])
+        with self.assertRaises(ValueError):
+            c.build_plan("a"*40,dict(settings,max_steps=32),{},"b"*64)
         self.assertEqual({j["context_limit_tokens"] for j in plan["jobs"]},{65536})
         report = c.comparison(plan,[],[])
         self.assertEqual(len(report["configurations"]),20)
@@ -46,7 +53,12 @@ class ProofTests(unittest.TestCase):
                       "checks":{"steps":[stage]}, "metrics":{"context_manifests":[
                         {"manifest_id":"PRIVATE_MAN","stage":"initial","included_fragments":[
                            {"fragment_id_sha256":"PRIVATE_REF","revision_sha256":"PRIVATE_REV",
-                            "signal":"observed_read","source_uri":"PRIVATE_URI"}]}]}}
+                            "signal":"observed_read","source_uri":"PRIVATE_URI"}],
+                            "catalogue_layout":{"status":"admitted"},
+                            "catalogue_rows":[{"fragment_id_sha256":"a"*64,"revision_sha256":"b"*64,
+                                "handle_sha256":"c"*64,"path_sha256":"d"*64,"kind":"document",
+                                "start_line":1,"end_line":2,"ordinal":1,"report_index":1,
+                                "source_uri":"PRIVATE_PATH"}]}]}}
             path = out/"results"/(id+".json")
             path.write_text(json.dumps(result))
             archive_path = out/"private-evidence"/(id+".zip")
@@ -72,6 +84,10 @@ class ProofTests(unittest.TestCase):
             row=json.loads(text)
             self.assertEqual(row["stages"][0]["verified_reads"][0]["ref"],row["context_manifests"][0]["references"][0]["ref"])
             self.assertEqual(row["architecture"],"react")
+            cat=row["context_manifests"][0]["catalogue_rows"][0]
+            self.assertIsInstance(cat["handle"],int)
+            self.assertNotIn("c"*64,text)
+            self.assertNotIn("d"*64,text)
             self.assertEqual(row["stages"][0]["events"][-1]["reason"],"unclassified")
             archive_path.write_bytes(b"tampered")
             with patch.dict(os.environ,OMNITEST_PROOF_DIR=str(staging),OMNITEST_PROOF_DEPTH="3"):
@@ -94,6 +110,64 @@ class ProofTests(unittest.TestCase):
         self.assertEqual(report["predicted_choices"],10)
         self.assertEqual(report["top1_correct"],10)
         self.assertEqual(report["baseline_first_correct"],0)
+
+    def test_catalogue_single_choice_requires_exact_edition_range_and_parent(self):
+        def row(rep):
+            candidates = [
+                dict(ref=1, revision=1, handle=1, path=1, start_line=1,end_line=2,kind="code"),
+                dict(ref=1, revision=1, handle=1, path=1, start_line=4,end_line=5,kind="code"),
+                dict(ref=2, revision=2, handle=2, path=2, start_line=1,end_line=3,kind="document")]
+            return dict(provider="ollama",model="model",case="code",architecture="react",
+                harness_sha="a"*40,harness_fingerprint="fixture",placement="before_decision",
+                repetition_fold=(rep-1)%5, labels={"authority":True},
+                context_manifests=[dict(manifest=1,step=1,catalogue_rows=candidates)],
+                stages=[dict(stage="initial",events=[
+                    dict(kind="jekInferenceStarted",action=1,manifest=1),
+                    dict(kind="jekToolRequested",action=2,parent=1,tool="read_context_fragment"),
+                    dict(kind="jekToolCompleted",action=2)],
+                    verified_reads=[dict(ref=1,revision=1,handle=1,path=1,action=2,
+                        tool="read_context_fragment",start_line=4,end_line=4,oracle_supports=False)])])
+        rows = [row(i) for i in range(1,11)]
+        report = learn.evaluate_references(rows,learn.catalogue_choices)
+        self.assertEqual(report["predicted_choices"],10)
+        self.assertEqual(report["top1_correct"],10)
+        self.assertEqual(report["baseline_first_correct"],0)
+        for key,value in (("handle",2),("revision",9),("start_line",1),("action",9)):
+            bad = row(1)
+            bad["stages"][0]["verified_reads"][0][key] = value
+            self.assertEqual(list(learn.catalogue_choices([bad])),[])
+        bad=row(1)
+        bad["stages"][0]["events"].pop()
+        self.assertEqual(list(learn.catalogue_choices([bad])),[])
+        bad=row(1)
+        bad["stages"][0]["events"][1]["parent"]=99
+        self.assertEqual(list(learn.catalogue_choices([bad])),[])
+        # A whole-file scoped read spanning two symbols is deliberately ambiguous.
+        direct=row(1)
+        direct["stages"][0]["events"][1]["tool"]="scopeReadFile"
+        direct["stages"][0]["verified_reads"][0].update(tool="scopeReadFile",handle=None,start_line=1,end_line=5)
+        self.assertEqual(list(learn.catalogue_choices([direct])),[])
+        self.assertEqual(len(list(learn.catalogue_source_choices([direct]))),1)
+        outside=row(1)
+        outside["stages"][0]["verified_reads"][0].update(start_line=3,end_line=3)
+        self.assertEqual(list(learn.catalogue_choices([outside])),[])
+        self.assertEqual(len(list(learn.catalogue_source_choices([outside]))),1)
+        direct["stages"][0]["verified_reads"][0].update(start_line=4,end_line=5)
+        self.assertEqual(len(list(learn.catalogue_choices([direct]))),1)
+
+    def test_machine_projection_validates_order_and_vocabulary(self):
+        events=[{"kind":"jekRunStarted"},{"kind":"jekContextBuilt"}]
+        r={"mode":"shadow_journal_replay","definition_sha256":"a"*64,"complete":True,
+           "events":2,"unhandled":0,"final":"context","transitions":[
+               dict(i=0,region="cycle",event="jekRunStarted",transition="idle.jekRunStarted.active",
+                   revision=1,**{"from":"idle","to":"active"}),
+               dict(i=1,region="cycle",event="jekContextBuilt",transition="active.jekContextBuilt.context",
+                   revision=2,**{"from":"active","to":"context"})]}
+        result=proof.machine_projection(r,events)
+        self.assertTrue(result["complete"])
+        self.assertEqual(len(result["transitions"]),2)
+        r["transitions"][1]["transition"]="PRIVATE_PAYLOAD"
+        self.assertIsNone(proof.machine_projection(r,events))
 
     def test_learning_never_crosses_architecture(self):
         rows=[]
