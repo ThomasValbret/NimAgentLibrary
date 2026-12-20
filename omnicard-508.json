@@ -1,0 +1,13 @@
+{
+  "number": 508,
+  "version": "faefba3699b055ec68de9329284d3c997d95f78c",
+  "test_dir": true,
+  "environment": "system",
+  "providers": [],
+  "commands": [
+    ["python3", "tests/harness_binary_acceptance.py", "--compile", "build/harnesses"]
+  ],
+  "timeout_seconds": 2400,
+  "stop_on_error": true,
+  "redo": false
+}
