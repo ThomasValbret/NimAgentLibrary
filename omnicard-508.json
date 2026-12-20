@@ -1,11 +1,34 @@
 {
   "number": 508,
-  "version": "faefba3699b055ec68de9329284d3c997d95f78c",
+  "version": "e66e3a9a80825fcf014638de6aa157a6260fe3ce",
   "test_dir": true,
   "environment": "system",
   "providers": [],
   "commands": [
-    ["python3", "tests/harness_binary_acceptance.py", "--compile", "build/harnesses"]
+    [
+      "nim",
+      "c",
+      "-r",
+      "--hints:off",
+      "--path:src",
+      "tests/test_normalization.nim"
+    ],
+    [
+      "nim",
+      "c",
+      "-r",
+      "--hints:off",
+      "--path:src",
+      "tests/test_agent_construction_contract.nim"
+    ],
+    [
+      "nim",
+      "c",
+      "-r",
+      "--hints:off",
+      "--path:src",
+      "tests/test_declarative_harnesses.nim"
+    ]
   ],
   "timeout_seconds": 2400,
   "stop_on_error": true,
