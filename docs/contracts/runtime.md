@@ -82,6 +82,28 @@ late catalogue generation/live checking. Provider serializers, actual
 reported cache tokens, model quality and total inference/tool/preparation
 cost remain separate qualifications.
 
+### Optional reactive catalogue ranking (C05q)
+
+The existing catalogue ranker accepts explicit `crmReactive`; stable,
+lexical and qualified learned scoring are unchanged. The feedback
+extractor works synchronously before inference using only the open run's
+journal and committed inline session replies. It scans at most 512 events
+and 128 recent entries per result; only two results (latest ranked search
+and latest paginated read) up to 65536 bytes each are considered. A
+non-completed attempt, empty result, unknown edition, externalized or
+projected payload, missing reply or mismatched run/action invalidates the
+corresponding feedback. No extra reads, pins, tools, network or authority.
+Run start mission text is used only for prompt-bearing execution modes.
+A current authorized candidate must exactly match fragment ID, revision,
+and source URI of an observed source. At most eight search-hit ordinals
+and one read edition are kept transiently. The bounded score uses mission
+overlap, search-hit rank and weak read recency; stable tie-breaks and the
+existing catalogue admission budget still apply. These signals do not
+establish source usefulness or correctness, and catalogue changes can
+alter prefix/cache behavior. Public trajectory features are numeric
+mission overlap/count, search rank and read boolean only. Legacy learned
+feature and qualification contracts do not change.
+
 ### Optional advisory cognition at construction
 
 `nimagent/cognition.cognitionModule` uses the ordinary module assembly contract.

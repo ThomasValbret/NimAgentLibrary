@@ -30,6 +30,41 @@ def plan(repetitions=1):
 
 
 class CatalogueCampaignTests(unittest.TestCase):
+    def test_reactive_paired_plan_and_unobserved_pairs(self):
+        settings = dict(plan()["settings"], models=list(c.MODELS), architectures=["review","metacognition"],
+            repetitions=10, context_limit_tokens=131072, budget_usd_micros=8000000,
+            max_steps=8, corpus_profile="long", catalogue_ranking="reactive_paired",
+            placements=["omit","before_history"])
+        p = c.build_plan("a"*40, settings, {}, "b"*64)
+        self.assertEqual(len(p["jobs"]),360)
+        self.assertEqual(p["max_posts"],23040)
+        self.assertEqual({(j["placement"],j["catalogue_ranking"]) for j in p["jobs"]},
+            {("omit","stable"),("before_history","lexical"),("before_history","reactive")})
+        self.assertEqual(set(Counter((j["lane_id"],j["case_id"],j["architecture"],j["placement"],
+            j["catalogue_ranking"]) for j in p["jobs"]).values()),{10})
+        report = c.comparison(p,[],[])
+        self.assertEqual(len(report["reactive_pairs"]),120)
+        self.assertTrue(all(not r["observed"] and r["reactive_normalized"] is None and
+            not r["normalized_usage_matched"] for r in report["reactive_pairs"]))
+        self.assertEqual(report["ranking_pairs"],[])
+        self.assertEqual(len(report["reactive_comparisons"]),12)
+        selected = next(j for j in p["jobs"] if j["catalogue_ranking"]=="reactive")
+        baseline = next(j for j in p["jobs"] if j["block_id"]==selected["block_id"]
+                        and j["catalogue_ranking"]=="lexical")
+        def receipt(j, strict):
+            return dict(job_id=j["id"], status="passed" if strict else "failed",
+                authority_pass=True, checks=dict(quality_success=strict,recoverable_quality_success=True))
+        report = c.comparison(p,[receipt(selected,True),receipt(baseline,False)],[])
+        pair = next(x for x in report["reactive_pairs"] if x["block_id"]==selected["block_id"])
+        self.assertTrue(pair["reactive_strict"])
+        self.assertFalse(pair["lexical_strict"])
+        self.assertTrue(pair["reactive_normalized"] and pair["lexical_normalized"])
+        self.assertFalse(pair["normalized_usage_matched"])
+        agg = next(x for x in report["reactive_comparisons"] if x["observed_pairs"]==1)
+        self.assertEqual(agg["strict_outcomes"],{"reactive_only":1,"unobserved":9})
+        self.assertEqual(agg["normalized_outcomes"],{"both_pass":1,"unobserved":9})
+        self.assertEqual(agg["paired_normalized_deltas"]["prompt_tokens"],{"n":0,"sum":None})
+
     def test_varied_balanced_families_and_sources(self):
         p = c.build_plan("a"*40, dict(models=list(c.MODELS), architectures=["review","metacognition"],
             repetitions=12, catalogue_token_cap=2048, context_limit_tokens=65536,

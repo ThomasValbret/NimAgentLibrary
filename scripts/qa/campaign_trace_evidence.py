@@ -123,13 +123,22 @@ def forecast_features(value, expected_kind):
     if not isinstance(value,dict) or expected_kind not in {"code","document"} or value.get("kind") != expected_kind:
         return None
     phase=allowed(value.get("phase"),{"initial","after_search","after_read","after_read_search"},None)
-    mode=allowed(value.get("mode"),{"stable","lexical","learned"},None)
+    mode=allowed(value.get("mode"),{"stable","lexical","learned","reactive"},None)
     overlap,terms,rank=(integer(value.get(k)) for k in ("overlap","query_terms","baseline_rank"))
     if (phase is None or mode is None or overlap is None or not 0<=overlap<=4 or
             terms is None or not 1<=terms<=64 or overlap>terms or rank is None or not 1<=rank<=8192):
         return None
-    return {"kind":expected_kind,"phase":phase,"mode":mode,"overlap":overlap,
-            "query_terms":terms,"baseline_rank":rank}
+    result = {"kind":expected_kind,"phase":phase,"mode":mode,"overlap":overlap,
+              "query_terms":terms,"baseline_rank":rank}
+    mission_overlap,mission_terms,search_rank=(integer(value.get(k)) for k in
+        ("mission_overlap","mission_terms","search_rank"))
+    recent=value.get("recently_read")
+    if (mission_overlap is not None and mission_terms is not None and
+            0<=mission_overlap<=min(4,mission_terms) and 0<=mission_terms<=64 and
+            search_rank is not None and 0<=search_rank<=8 and type(recent) is bool):
+        result.update(mission_overlap=mission_overlap,mission_terms=mission_terms,
+                      search_rank=search_rank,recently_read=recent)
+    return result
 
 def safe_event(ev, i, start, actions, manifests):
     kind = allowed(ev.get("kind"), EVENTS, "jekOther")
