@@ -2,6 +2,7 @@
 import std/[json, options, os, strutils, tempfiles]
 import ./self_service_common
 import ./catalogue_observation
+import ./catalogue_repair_worker
 import nimagent/memory
 import nimagent/validation/strict_json
 import nimagent/normalization/normalizer
@@ -154,6 +155,7 @@ proc writeFixture(root, caseId: string, repetition: int, updated = false) =
       writeFile(root / filename(caseId, i, repetition, noise=true), noiseBody(caseId, i, repetition))
 
 proc fixtureDigest(caseId: string, repetition: int, updated = false): string =
+  if caseId in RepairCases: return repairDigest(caseId,repetition,updated)
   var source = ""
   for i in 0..<Subjects.len:
     source.add(filename(caseId, i, repetition) & "\n" &
@@ -183,6 +185,7 @@ proc corpusDigests(): JsonNode =
         "updated_corpus_sha256": fixtureDigest(caseId, repetition, true)})
 
 proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider = nil): CaseOutcome =
+  if job.caseId in RepairCases: return runRepair(job,evidence,provider)
   result = defaultOutcome()
   result.oracleVersion = OracleVersion
   let root = job.workspace / "corpus"
@@ -388,7 +391,7 @@ proc selfTest() =
   doAssert not verdict("""{"value":"a","value":"b","source":"x","line":2}""", wanted).format
   for architecture in Architectures:
     for caseId in CatalogueCaseIds:
-      if pressure(caseId): continue
+      if pressure(caseId) or caseId in RepairCases: continue
       for placement in CataloguePlacement:
         let id = architecture & "-" & caseId & "-" & $placement
         let node = %*{"job_id":id, "case_id":caseId, "architecture":architecture, "provider":"ollama",
@@ -428,7 +431,7 @@ proc selfTest() =
           doAssert first["sectionSha256"] != changed["sectionSha256"]
   # Exercise real dispatch and session/journal verification, not just answers.
   for caseId in CatalogueCaseIds:
-    if autonomousMission(caseId): continue # separately checked below with four reads
+    if autonomousMission(caseId) or caseId in RepairCases: continue # separately checked below with four reads
     let id = "verified-reader-" & caseId
     let repetition = if varied(caseId): 4 else: 1
     let node = %*{"job_id":id, "case_id":caseId, "architecture":"react", "provider":"ollama",
@@ -547,6 +550,7 @@ proc selfTest() =
           for row in manifest["catalogue_rows"]:
             if row{"range_read"}.getBool: sawCoverage = true
         doAssert sawCoverage, "progressive coverage missing from actual subsequent context"
+  repairSelfTest(tmp)
   echo "C05g controls passed: real SDK assembly, scripted provider, zero cloud requests."
 
 proc main() =

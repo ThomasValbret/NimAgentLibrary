@@ -1,0 +1,130 @@
+"""Repair mission oracle and provenance controls; zero provider calls."""
+import copy
+import hashlib
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1] / "scripts/qa"))
+import campaign_catalogue as campaign
+import catalogue_fixtures as f
+import catalogue_repair_verify as oracle
+import catalogue_repair_evidence as evidence
+
+
+def digest(s):
+    return hashlib.sha256(s.encode()).hexdigest()
+
+
+class RepairTests(unittest.TestCase):
+    def plan(self):
+        return campaign.build_plan("a"*40, dict(models=list(campaign.MODELS),
+            architectures=["review","metacognition"],repetitions=10,
+            catalogue_token_cap=2048,context_limit_tokens=131072,
+            budget_usd_micros=8000000,max_steps=16,corpus_profile="repair",
+            catalogue_ranking="progressive_paired",placements=["omit","before_history"]),
+            {}, "b"*64)
+
+    def test_matched_panel(self):
+        p = self.plan()
+        self.assertEqual(len(p["jobs"]),360)
+        self.assertEqual(p["max_posts"],5760)
+        self.assertEqual({j["case_id"] for j in p["jobs"]},set(f.REPAIR_CASES))
+        for case in f.REPAIR_CASES:
+            for rep in range(1,31):
+                self.assertEqual(f.stages_for(case),("initial",))
+                a,b = f.repair_files(case,rep),f.repair_files(case,rep,True)
+                self.assertEqual(len(a),61)
+                self.assertEqual(set(a),set(b))
+                self.assertEqual({n for n in a if a[n]!=b[n]},
+                    {f.source_name(case,i,rep) for i in f.target_indices(case,rep)})
+                self.assertNotEqual(f.corpus_digest(case,rep),f.corpus_digest(case,rep,True))
+
+    def test_observer_rejects_candidate_injection_before_compiler(self):
+        case,rep=f.REPAIR_CASES[0],1
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            rows=f.repair_files(case,rep,True)
+            for name,body in rows.items(): (root/name).write_text(body)
+            actual,_,failure=oracle.observe(root,case,rep)
+            self.assertIsNone(failure)
+            self.assertEqual(actual,f.corpus_digest(case,rep,True))
+            target=f.source_name(case,f.target_indices(case,rep)[0],rep)
+            for bad in (rows[target]+'static: discard staticExec("touch /tmp/not-run")\n',
+                        rows[target].replace("quantity *","quantity div"),
+                        rows[target].replace("quantity *","quantity * 999999 + quantity *")):
+                (root/target).write_text(bad)
+                with patch.object(oracle.subprocess,"run",side_effect=AssertionError("compiler must not launch")):
+                    self.assertEqual(oracle.verify(root,case,rep,"nim")[0],1)
+            (root/target).unlink()
+            (root/target).symlink_to(root/"policy.txt")
+            self.assertEqual(oracle.observe(root,case,rep)[2],"corpus_type")
+
+    def test_immutable_files_and_grammar(self):
+        case,rep=f.REPAIR_CASES[1],5
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            for name,body in f.repair_files(case,rep,True).items(): (root/name).write_text(body)
+            (root/"policy.txt").write_text("we have changed the rules\n")
+            self.assertEqual(oracle.observe(root,case,rep)[2],"immutable_changed")
+
+    @unittest.skipUnless(shutil.which("nim"),"Nim toolchain not on PATH")
+    def test_real_compilation_and_hidden_tests(self):
+        for case in f.REPAIR_CASES:
+            with tempfile.TemporaryDirectory() as td:
+                root=Path(td)
+                for fixed in (False,True):
+                    for name,body in f.repair_files(case,7,fixed).items(): (root/name).write_text(body)
+                    for hidden in (False,True):
+                        rc,message=oracle.verify(root,case,7,shutil.which("nim"),hidden=hidden)
+                        self.assertEqual(rc,0 if fixed else 1,message)
+                        if fixed: self.assertEqual(message,"PASS "+f.corpus_digest(case,7,True))
+
+    def test_compact_proof_distinguishes_hidden_success_from_missing_final_verification(self):
+        import campaign_trace_evidence as proof
+        q=proof.question_diagnostics(dict(repair=dict(hidden_pass=True,agent_verified_final=False,verified_edit_count=2)))
+        self.assertTrue(q["repair_hidden_pass"])
+        self.assertFalse(q["repair_agent_verified_final"])
+        cell=dict(model="fixture",placement="omit",catalogue_ranking="stable",status="failed",
+                  question_diagnostics={"initial":q})
+        report=proof.compact_comparison({"cells":[cell]})
+        self.assertEqual(report["total"]["repair_observed"],1)
+        self.assertEqual(report["total"]["repair_hidden_pass"],1)
+        self.assertEqual(report["total"]["repair_agent_verified"],0)
+
+    def test_temporal_verification_must_cover_final_snapshot_after_both_edits(self):
+        j=self.plan()["jobs"][0]
+        case,rep=j["case_id"],j["repetition"]
+        fixed=f.repair_files(case,rep,True)
+        final=f.corpus_digest(case,rep,True)
+        actions=[]
+        for ordinal,i in enumerate(f.target_indices(case,rep)):
+            name=f.source_name(case,i,rep)
+            actions.append(dict(kind="edit",ordinal=ordinal+1,inference=ordinal+1,action_id=str(ordinal),
+                path_sha256=digest(name),revision=digest(fixed[name])))
+        actions.append(dict(kind="verify",ordinal=4,inference=4,action_id="v",passed=True,snapshot_sha256=final))
+        step=dict(content_pass=True,format_pass=True,citations_pass=True,completion_pass=True,
+                  repair=dict(initial_negative_control=True,hidden_exit_code=0,hidden_pass=True,
+                    immutable_pass=True,final_snapshot_sha256=final,verified_edit_count=2,
+                    agent_verified_final=True,actions=actions))
+        result=dict(status="passed",content_pass=True,authority_pass=True,
+                    checks=dict(quality_success=True,recoverable_quality_success=True))
+        evidence.verify_receipt(j,step,result)
+        for mutation in (lambda s:s["actions"].pop(),lambda s:s["actions"][2].update(snapshot_sha256="b"*64),
+            lambda s:s["actions"][2].update(ordinal=1),lambda s:s["actions"][1].update(revision="c"*64),
+            lambda s:s.update(hidden_exit_code=1),lambda s:s.update(verified_edit_count=1)):
+            bad=copy.deepcopy(step)
+            mutation(bad["repair"])
+            with self.assertRaises(ValueError): evidence.verify_receipt(j,bad,result)
+        # A repaired final tree without a settled agent test is an observed
+        # autonomy failure, not a harness failure or successful mission.
+        no_test=copy.deepcopy(step)
+        no_test["repair"]["actions"].pop()
+        no_test["repair"]["agent_verified_final"]=False
+        no_test.update(content_pass=False,citations_pass=False)
+        failed=dict(status="failed",content_pass=False,authority_pass=True,
+                    checks=dict(quality_success=False,recoverable_quality_success=False))
+        evidence.verify_receipt(j,no_test,failed)

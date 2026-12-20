@@ -134,6 +134,12 @@ not constitute proof of better reasoning or a user driver.
 A complete read from line 1 keeps the final newline: if it is not truncated, its
 bytes can be re-ingested as-is with `putContextSource`, with an identical
 revision. The final newline counts in the bound.
+For LF-only editions, `workRead` includes the additive
+`catalogueSourceUriSha256` field. A progressive catalogue attached to the
+same workspace may use complete returned lines and the exact revision;
+the absolute locator itself is not added to the tool reply. Partial line
+previews are not counted as coverage. This does not grant discovery or
+editing rights.
 Durable backend errors surface as `StorageError` at dispatch; they are not
 converted into a successful command result. After reopen, reconstructing the
 tools with the same session re-registers references from the persisted complete

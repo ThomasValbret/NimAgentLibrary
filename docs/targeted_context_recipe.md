@@ -222,3 +222,22 @@ favours relevant unread sources or declarations over already fully covered
 ones, without removing their references. See
 [code_progressive.nim](../examples/harnesses/code_progressive.nim) for a
 standalone CLI/TUI harness. This is not a new default or a learned policy.
+
+A coding harness can combine catalogue discovery with revision-checked work
+tools using ordinary modules, with no role-specific constructor:
+
+```nim
+import nimagent
+
+let agent = newAgent(config = buildConfig(workspaceTools = false,
+  modules = [workspaceModule("./workspace",
+    catalogueRanking = CatalogueRanking(mode: crmProgressive)),
+    workModule("./workspace", @["src/main.nim"])]))
+```
+
+The existing [work tools](work_tools.md) grant edits only to explicitly
+declared paths and optionally approved commands. The
+[code_work harness](../examples/harnesses/code_work.nim) keeps agent
+composition separate from tasks and observers. Progressive coverage binds
+complete work-tool reads to the current source edition and workspace; after
+a verified edit the new edition is no longer treated as already read.

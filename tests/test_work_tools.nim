@@ -2,6 +2,7 @@
 import std/[os, strutils, json, options, unittest, osproc, sequtils]
 import nimagent
 import nimagent/tools/work_tools
+import nimagent/context/[catalogue_forecast, catalogue_forecast_binding]
 
 type FailingArtifactStorage = ref object of MemoryStorageBackend
 method putArtifact(b: FailingArtifactStorage,
@@ -131,6 +132,38 @@ suite "Reusable working tools, public namespace and shared dispatch":
     check modelLimitOverride.errorKind == ekValidation
     check invoke(WorkReadToolName, %*{"path": "private.txt"})["status"].getStr() == "denied"
     check invoke(WorkReadToolName, %*{"path": "big.txt"})["status"].getStr() == "limit_exceeded"
+
+  test "progressive coverage binds committed complete workRead lines to exact workspace":
+    let s = newSession()
+    let a = newAgent(offline=true,session=s,tools=newWorkTools(repo,s,
+      modifiableFiles = @["sample.txt"],limits=limits),config=AgentConfig(enableTracing:false))
+    let runId = a.journal.newRunId()
+    discard a.journal.emitEvent(jekRunStarted,runId=runId,message="Inspect sample",
+      attributes= %*{"mode":"emReAct"})
+    discard s.appendMessage(userMsg("Inspect sample"))
+    proc read(id:string,start,lines,bytes:int, commit=true): JsonNode =
+      let reply = waitFor a.dispatchToolCall(ToolCall(id:id,name:WorkReadToolName,
+        arguments: $(%*{"path":"sample.txt","startLine":start,"maxLines":lines,"maxBytes":bytes})), "fixture", runId)
+      doAssert reply.state == asCompleted
+      if commit:
+        discard s.appendMessage(toolMsg(reply.rawOutput,id,WorkReadToolName),
+          reply.projectedOutput,reply.artifactId,runId=runId,actionId=reply.actionId)
+      parseJson(reply.rawOutput)
+    let partial = read("partial",1,2,12)
+    let revision = partial["revision"].getStr
+    let uri = repo / "sample.txt"
+    proc covered(first,last:int, root=repo): bool =
+      currentCatalogueQuery(a,root).rangeCovered("source:" & uri,revision,uri,first,last,3)
+    check partial["returnedLines"].getInt == 1
+    check covered(1,1)
+    check not covered(1,2)
+    discard read("uncommitted",2,2,32,commit=false)
+    check not covered(1,3)
+    discard read("rest",2,2,32)
+    check covered(1,3)
+    check not covered(1,3,root / "another")
+    discard a.journal.emitEvent(jekRunCompleted,runId=runId)
+    check not covered(1,3)
 
   test "revision-checked edit preserves a newer edit and uses the patch profile":
     let before = invoke(WorkReadToolName, %*{"path": "sample.txt"})

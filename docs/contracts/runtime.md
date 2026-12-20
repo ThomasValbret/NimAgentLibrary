@@ -122,6 +122,13 @@ union of contiguous or overlapping verified pages must cover the entire
 source or declaration range. A partially returned final line does not count
 as read. Earlier verified coverage may survive a subsequent refusal;
 recency does not. Coverage expires at run boundaries or edition changes.
+For progressive workspace recipes, `workRead` also contributes complete
+lines: a hash of the authorized source URI binds the relative path to that
+workspace. Other worktrees with the same filename or revision cannot
+supply this signal; only LF-only editions are included, and partial
+previews are excluded using returnedLines. Work reads share the same
+16-receipt bound, current run and committed-inline checks. An edit changes
+the revision and invalidates prior coverage for the new edition.
 No extra IO, pins, authority or hard exclusions. `fully_read` and
 `range_read` are bounded diagnostic booleans, not evidence of comprehension.
 The default and learned-policy feature contracts are unchanged.

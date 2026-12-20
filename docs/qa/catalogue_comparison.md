@@ -839,3 +839,69 @@ summary, including normalized outcomes and coverage observations in the
 trace projection. Full raw/normalized evidence remains available at
 maximum depth; no new Omnitest-specific runtime code. No paid calls in
 this change.
+
+### C05t — autonomous repair and revision-aware work reads (card 515)
+
+This profile reuses the ordinary `workspaceModule`, `workModule`,
+`workRead`, `workEdit`, `workCommand`, and the selected SDK cognitive
+architecture. The consumer composition is
+[code_work.nim](../../examples/harnesses/code_work.nim), with only
+`import nimagent`. The tester owns the corpus, mission, command declaration
+and independent observer; the agent has no embedded recipe or intermediate
+prompts. The local worktree is a dedicated synthetic Git checkout.
+
+Each single objective repairs two faulty dispatch routines in a 61-file
+workspace (60 code files and a policy). Across two case families, the
+routines implement an affine computation or a capped affine computation.
+The target subjects, relative paths and integer parameters rotate across
+repetitions. Only the two target files are writable. The agent chooses
+whether/how to discover, read, edit and test; successful results require
+a completed run, exact repaired corpus, unchanged non-target files, actual
+confirmed edits of both targets, and a successful approved `verify` command
+bound to the final snapshot **after** the last applied edit. A correct
+repair without an agent-initiated final verification is an observed
+autonomy failure, not a harness failure. Final prose is not a structured
+output target: normalized and strict quality are identical for this
+artifact mission; `citations_pass` records verified action completion.
+
+**Safety and scope:** the VPS may be running as root. The approved command
+calls a host-owned verifier outside the mutable checkout. It never compiles
+arbitrary candidate source, accepts no candidate argv/config/imports, checks
+the entire restricted two-line routine grammar and immutable files, then
+reconstructs the accepted arithmetic in a fresh host-owned temporary program
+with bounded integer literals. Real Nim compilation and execution evaluate
+the visible test examples; after the run the external observer independently
+tests different inputs, including saturation, and the Python campaign
+runner rechecks the final filesystem snapshot. This is equivalent for the
+accepted grammar, but is deliberately not qualification of arbitrary Nim
+projects, inter-module dependencies, or sandboxed general-purpose builds.
+The exact expression form constrains the task and is disclosed in the
+mission. No shell or general execution grant is added.
+
+The original buggy seed is compiled and tested before inference. Scripted
+controls demonstrate failing test → actual read/edit of both sources →
+successful test → independent hidden pass, plus a negative control where
+correct files and hidden pass do not excuse missing final agent verification.
+The worker and host independently reproduce all 360 initial/updated corpus
+identities (including the unchanged previous 300). The final expected digest
+is called `updated_corpus_sha256` for the existing plan envelope; the host
+does not overwrite sources during the mission.
+
+Progressive catalogue coverage now also accepts committed inline
+`workRead` receipts with a source-location digest bound to the workspace,
+exact revision and complete line range. An edited revision becomes unread
+again. The other catalogue modes retain their previous behavior.
+The depth-two report separates actual final correctness from the agent's
+own verification; the symbolic trajectory records read/edit/test ordering,
+inference index and edition aliases, without raw source, patches, or
+command output. Full private evidence is retained by the existing archive.
+These observations enable later delayed-outcome analysis, not a trained or
+causally validated policy.
+
+Card 515 selects `repair` with omit/reactive/progressive matched arms
+at before_history, review/metacognition, three Cloud models, two repair
+families, 10 repetitions per configuration, 360 missions/720 target edits,
+16 inference steps per mission, at most 5,760 physical POSTs, context
+131072 and catalogue cap 2048. Budget ceiling 8 USD, not a predicted
+charge or guarantee that all trials can complete. The previous 512–514
+cards are unchanged. No paid calls in this change.
