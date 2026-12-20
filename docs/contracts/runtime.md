@@ -84,6 +84,12 @@ cost remain separate qualifications.
 
 ### Optional reactive catalogue ranking (C05q)
 
+For code reports in the reactive arm, the mission signal also orders
+declarations within each selected file before the per-file symbol and byte
+ceilings. Stable declaration order breaks ties; the bound canonical file
+edition and authority checks are unchanged. This works even for a
+single-source inventory. Search and read feedback remain source-level.
+
 The existing catalogue ranker accepts explicit `crmReactive`; stable,
 lexical and qualified learned scoring are unchanged. The feedback
 extractor works synchronously before inference using only the open run's

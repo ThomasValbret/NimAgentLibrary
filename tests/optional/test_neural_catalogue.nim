@@ -41,3 +41,43 @@ suite "Explicit NimML shadow catalogue":
     bad["groups"][0]["candidates"][0].elems[2] = %5
     expect ValueError: discard loadNeuralCatalogueDataset($bad,id)
     expect ValueError: discard evaluateNeuralCatalogue(loadNeuralCatalogueDataset($dataset(),id),301)
+
+  test "enriched model and v1 ablation use the same held-out choices":
+    let data = dataset()
+    data["schema"] = %EnrichedNeuralDatasetSchema
+    for group in data["groups"]:
+      group["candidates"] = %*[
+        ["code","after_search",4,0,4,0,4,0,0,2,5,2],
+        ["code","after_search",0,1,4,4,4,1,0,2,5,2]]
+    let r = evaluateNeuralCatalogue(loadNeuralCatalogueDataset($data,id))
+    check r.observed == 30
+    check r.predicted == 30
+    check r.neuralCorrect == 30
+    check r.baseNeuralCorrect == 30
+    check r.reactiveCorrect == 30
+    check not r.eligibleForReview
+    check reportJson(r)["feature_count"].getInt == 16
+    check reportJson(r)["schema"].getStr == EnrichedNeuralReportSchema
+    check reportJson(r) == reportJson(evaluateNeuralCatalogue(loadNeuralCatalogueDataset($data,id)))
+    data["groups"][0]["candidates"][0].elems[8] = %1 # after_search, no read
+    expect ValueError: discard loadNeuralCatalogueDataset($data,id)
+  test "enriched inputs distinguish choices with identical v1 features":
+    let data = dataset()
+    data["schema"] = %EnrichedNeuralDatasetSchema
+    for i in 0..<data["groups"].len:
+      let group = data["groups"][i]
+      let candidates = %*[
+        ["code","after_search",0,12,4,0,4,0,0,2,5,2],
+        ["code","after_search",0,12,4,4,4,1,0,2,5,2]]
+      if i mod 2 == 0:
+        group["candidates"] = candidates
+        group["selected"] = %1
+      else:
+        group["candidates"] = %*[candidates[1],candidates[0]]
+        group["selected"] = %0
+    let r = evaluateNeuralCatalogue(loadNeuralCatalogueDataset($data,id))
+    check r.predicted == 30
+    check r.baseNeuralCorrect == 15
+    check r.neuralCorrect == 30
+    check r.reactiveCorrect == 30
+    check not r.eligibleForReview

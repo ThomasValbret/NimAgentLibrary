@@ -110,7 +110,27 @@ proc generateArchitectureReport*(
     syms.sort(proc(a, b: DiscoveryReference): int =
       cmp((a.qualifiedName, a.kind, a.meta.range.startLine, a.meta.range.endLine, a.signatureFingerprint),
           (b.qualifiedName, b.kind, b.meta.range.startLine, b.meta.range.endLine, b.signatureFingerprint)))
-    let first = syms[0]
+    let first = syms[0] # retain the canonical file edition before reordering
+    # In a busy file the per-file symbol ceiling used to hide a relevant
+    # declaration even after the file itself ranked first. In the explicit
+    # reactive arm only, prioritize whole declarations by mission overlap.
+    # Preserve stable ordering for ties and use the same authorized inventory.
+    # File-level search/read feedback cannot establish a particular symbol.
+    if order.mode == crmReactive:
+      var ranked: seq[tuple[index,score:int]]
+      for i,sym in syms:
+        let prefix = path.changeFileExt("") & "."
+        let name = if sym.qualifiedName.startsWith(prefix): sym.qualifiedName[prefix.len .. ^1]
+                   else: sym.qualifiedName
+        let f = sourceFeatures(query,"code",name,1)
+        let score = if f.missionTermCount > 0: f.missionOverlap else: f.overlap
+        ranked.add((i,score))
+      ranked.sort(proc(a,b:tuple[index,score:int]):int =
+        let order = cmp(b.score,a.score)
+        if order != 0: order else: cmp(a.index,b.index))
+      var selected: seq[DiscoveryReference]
+      for item in ranked: selected.add(syms[item.index])
+      syms = selected
     var header = "\n\n## " & path
     var handle = ""
     if opts.addressable:

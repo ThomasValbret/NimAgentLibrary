@@ -65,6 +65,24 @@ class CatalogueCampaignTests(unittest.TestCase):
         self.assertEqual(agg["normalized_outcomes"],{"both_pass":1,"unobserved":9})
         self.assertEqual(agg["paired_normalized_deltas"]["prompt_tokens"],{"n":0,"sum":None})
 
+    def test_all_rankings_plan_retains_admitted_stable_training_control(self):
+        settings = dict(plan()["settings"], models=list(c.MODELS), architectures=["review","metacognition"],
+            repetitions=10, context_limit_tokens=131072, budget_usd_micros=8000000,
+            max_steps=8, corpus_profile="long", catalogue_ranking="all_rankings",
+            placements=["omit","before_history"])
+        p = c.build_plan("a"*40, settings, {}, "b"*64)
+        self.assertEqual(len(p["jobs"]),480)
+        self.assertEqual(p["max_posts"],30720)
+        self.assertEqual({(j["placement"],j["catalogue_ranking"]) for j in p["jobs"]},
+            {("omit","stable"),("before_history","stable"),("before_history","lexical"),
+             ("before_history","reactive")})
+        self.assertEqual(set(Counter((j["lane_id"],j["case_id"],j["architecture"],j["placement"],
+            j["catalogue_ranking"]) for j in p["jobs"]).values()),{10})
+        report = c.comparison(p,[],[])
+        self.assertEqual(len(report["ranking_pairs"]),120)
+        self.assertEqual(len(report["reactive_pairs"]),120)
+        self.assertTrue(all(not r["observed"] for r in report["ranking_pairs"]+report["reactive_pairs"]))
+
     def test_varied_balanced_families_and_sources(self):
         p = c.build_plan("a"*40, dict(models=list(c.MODELS), architectures=["review","metacognition"],
             repetitions=12, catalogue_token_cap=2048, context_limit_tokens=65536,

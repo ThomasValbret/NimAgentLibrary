@@ -184,7 +184,10 @@ proc rankCatalogueSources*(features: openArray[CatalogueSourceFeatures],
     raise newException(ValueError,"Catalogue prediction exceeds candidate ceiling")
   result.mode = crmStable
   for i in 0..<features.len: result.indices.add(i)
-  if ranking.mode == crmStable or features.len < 2: return
+  # Reactive also controls symbol order within a single source. Validate
+  # its features even when there is no inter-file ordering decision.
+  if ranking.mode == crmStable or features.len == 0 or
+      (features.len == 1 and ranking.mode != crmReactive): return
   var scores: seq[int]
   for f in features:
     if not f.available or f.kind notin ["code","document"] or

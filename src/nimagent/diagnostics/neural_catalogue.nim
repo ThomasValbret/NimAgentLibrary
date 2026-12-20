@@ -9,27 +9,37 @@ import ../validation/strict_json
 const
   NeuralDatasetSchema* = "nimagent.catalogue-neural-dataset/1"
   NeuralReportSchema* = "nimagent.catalogue-neural-shadow/1"
+  EnrichedNeuralDatasetSchema* = "nimagent.catalogue-neural-dataset/2"
+  EnrichedNeuralReportSchema* = "nimagent.catalogue-neural-shadow/2"
   MaxGroups = 4096
   MaxCandidates = 65536
   FeatureCount = 8
+  EnrichedFeatureCount = 16
   HiddenCount = 8
 
 type
-  ChoiceFeature = tuple[kind: string, phase: CataloguePhase, overlap, bucket: int]
+  BaseFeature = tuple[kind: string, phase: CataloguePhase, overlap, bucket: int]
+  ChoiceFeature = object
+    base: BaseFeature
+    extra: array[8,int]
   ChoiceGroup = object
     fold, selected: int
     candidates: seq[ChoiceFeature]
   NeuralCatalogueDataset* = object
     profileId: string
+    enriched: bool
     groups: seq[ChoiceGroup]
   NeuralCatalogueReport* = object
     profileId*: string
     observed*, predicted*, neuralCorrect*, lexicalCorrect*, stableCorrect*,
       frequencyCorrect*, foldsWithPredictions*: int
+    enriched*: bool
+    baseNeuralCorrect*, reactiveCorrect*: int
     eligibleForReview*: bool
   Network = object
     hidden, output: DenseLayer
     activation: ActivationLayer
+    enriched: bool
 
 proc boundedInt(n: JsonNode, low, high: int): int =
   if n == nil or n.kind != JInt or n.getBiggestInt < low or n.getBiggestInt > high:
@@ -41,12 +51,13 @@ proc loadNeuralCatalogueDataset*(raw: string, expectedProfile: string): NeuralCa
       not expectedProfile.allCharsInSet({'a'..'f','0'..'9'}):
     raise newException(ValueError, "Invalid neural dataset identity or size")
   let node = parseStrictObject(raw)
-  if node{"schema"}.getStr != NeuralDatasetSchema or
+  if node{"schema"}.getStr notin [NeuralDatasetSchema, EnrichedNeuralDatasetSchema] or
       node{"profile_id"}.getStr != expectedProfile or
       node{"groups"} == nil or node["groups"].kind != JArray or
       node["groups"].len notin 1..MaxGroups:
     raise newException(ValueError, "Invalid neural dataset schema/profile")
   result.profileId = expectedProfile
+  result.enriched = node{"schema"}.getStr == EnrichedNeuralDatasetSchema
   var total = 0
   for row in node["groups"]:
     if row.kind != JObject or row{"candidates"} == nil or
@@ -59,23 +70,43 @@ proc loadNeuralCatalogueDataset*(raw: string, expectedProfile: string): NeuralCa
     var group = ChoiceGroup(fold: boundedInt(row{"fold"},0,4),
       selected: boundedInt(row{"selected"},0,row["candidates"].len-1))
     for f in row["candidates"]:
-      if f.kind != JArray or f.len != 4 or f[0].kind != JString or
+      if f.kind != JArray or f.len != (if result.enriched: 12 else: 4) or f[0].kind != JString or
           f[0].getStr notin ["code","document"] or f[1].kind != JString:
         raise newException(ValueError, "Malformed neural dataset feature")
-      group.candidates.add((f[0].getStr, parseEnum[CataloguePhase](f[1].getStr),
+      var choice = ChoiceFeature(base:(f[0].getStr, parseEnum[CataloguePhase](f[1].getStr),
         boundedInt(f[2],0,4), boundedInt(f[3],0,12)))
+      if result.enriched:
+        const ceilings = [64,4,64,8,1,16,10,10]
+        for j, ceiling in ceilings:
+          choice.extra[j] = boundedInt(f[j+4], (if j == 0: 1 else: 0), ceiling)
+        if choice.base.overlap > choice.extra[0] or choice.extra[1] > choice.extra[2] or
+            (choice.extra[3] > 0 and choice.base.phase notin {cpAfterSearch,cpAfterBoth}) or
+            (choice.extra[4] > 0 and choice.base.phase notin {cpAfterRead,cpAfterBoth}):
+          raise newException(ValueError,"Inconsistent enriched prefix features")
+      group.candidates.add(choice)
     result.groups.add(group)
 
-proc putFeatures(x: Tensor, row: int, f: ChoiceFeature) =
+proc putFeatures(x: Tensor, row: int, f: ChoiceFeature, enriched: bool) =
   # Explicit one-hot source kind and phase; bounded numeric prefix features.
-  x[row, (if f.kind == "code": 0 else: 1)] = 1'f32
-  x[row, 2+ord(f.phase)] = 1'f32
-  x[row, 6] = float32(f.overlap)/4'f32
-  x[row, 7] = float32(f.bucket)/12'f32
+  x[row, (if f.base.kind == "code": 0 else: 1)] = 1'f32
+  x[row, 2+ord(f.base.phase)] = 1'f32
+  x[row, 6] = float32(f.base.overlap)/4'f32
+  x[row, 7] = float32(f.base.bucket)/12'f32
 
-proc newNetwork(): Network =
-  result = Network(hidden: dense(FeatureCount, HiddenCount),
-    activation: activationLayer("tanh"), output: dense(HiddenCount, 1))
+  if enriched:
+    const ceilings = [64'f32,4,64,8,1,16,10,10]
+    for j, ceiling in ceilings:
+      # Higher signal for earlier search hits; zero means no confirmed hit.
+      x[row,8+j] = if j == 3 and f.extra[j] > 0:
+        float32(9-f.extra[j])/ceiling
+      else: float32(f.extra[j])/ceiling
+
+proc width(enriched: bool): int =
+  if enriched: EnrichedFeatureCount else: FeatureCount
+
+proc newNetwork(enriched: bool): Network =
+  result = Network(hidden: dense(width(enriched), HiddenCount),
+    activation: activationLayer("tanh"), output: dense(HiddenCount, 1), enriched:enriched)
   # Fix exported model parameters independently of the caller's RNG history.
   # dense() itself allocates using NimML's default RNG; this module is offline.
   let rng = newRng(42)
@@ -84,16 +115,16 @@ proc newNetwork(): Network =
       for j in 0..<layer.W.shape[1]:
         layer.W[i,j] = rng.nextF32()-0.5'f32
 
-proc train(groups: seq[ChoiceGroup], epochs: int): Network =
+proc train(groups: seq[ChoiceGroup], epochs: int, enriched: bool): Network =
   var size = 0
   for g in groups: size += g.candidates.len
-  let x = zeros([size,FeatureCount])
+  let x = zeros([size,width(enriched)])
   var offset = 0
   for g in groups:
     for f in g.candidates:
-      putFeatures(x,offset,f)
+      putFeatures(x,offset,f,enriched)
       inc offset
-  result = newNetwork()
+  result = newNetwork(enriched)
   for epoch in 0..<epochs:
     zeroLayerGrads(result.hidden)
     zeroLayerGrads(result.output)
@@ -126,8 +157,8 @@ proc train(groups: seq[ChoiceGroup], epochs: int): Network =
     sgdStep(result.output,0.2'f32)
 
 proc predict(network: Network, candidates: seq[ChoiceFeature]): int =
-  let x = zeros([candidates.len,FeatureCount])
-  for i,f in candidates: putFeatures(x,i,f)
+  let x = zeros([candidates.len,width(network.enriched)])
+  for i,f in candidates: putFeatures(x,i,f,network.enriched)
   # forwardCtx avoids retaining training state for the shadow evaluation.
   let h = forwardCtx(network.hidden,x).y
   let a = forwardCtx(network.activation,h).y
@@ -144,38 +175,48 @@ proc evaluateNeuralCatalogue*(dataset: NeuralCatalogueDataset, epochs = 80): Neu
     raise newException(ValueError,"Invalid neural evaluation")
   result.profileId = dataset.profileId
   result.observed = dataset.groups.len
+  result.enriched = dataset.enriched
   for fold in 0..4:
     var training, heldOut: seq[ChoiceGroup]
-    var support: Table[ChoiceFeature,tuple[n,yes:int]]
+    var support: Table[BaseFeature,tuple[n,yes:int]]
     for g in dataset.groups:
       if g.fold == fold: heldOut.add(g)
       else:
         training.add(g)
         for i,f in g.candidates:
-          var c = support.getOrDefault(f)
+          var c = support.getOrDefault(f.base)
           inc c.n
           if i == g.selected: inc c.yes
-          support[f] = c
+          support[f.base] = c
     if heldOut.len == 0 or training.len < 5: continue
     var supported: seq[ChoiceGroup]
     for g in heldOut:
       var valid = true
       for f in g.candidates:
-        if support.getOrDefault(f).n < 5: valid = false
+        if support.getOrDefault(f.base).n < 5: valid = false
       if valid: supported.add(g)
     if supported.len == 0: continue
-    let network = train(training,epochs)
+    let network = train(training,epochs,dataset.enriched)
+    var baseNetwork: Network
+    if dataset.enriched: baseNetwork = train(training,epochs,false)
     inc result.foldsWithPredictions
     for g in supported:
-      var lexical,frequency = 0
+      var lexical,frequency,reactive = 0
+      proc reactiveScore(f: ChoiceFeature): int =
+        let relevance = if f.extra[2] > 0: f.extra[1] else: f.base.overlap
+        4*relevance + (if f.extra[3] > 0: 21-f.extra[3] else: 0) + f.extra[4]
       proc score(f: ChoiceFeature): float64 =
-        let c = support[f]
+        let c = support[f.base]
         round(10000*(float64(c.yes)+1)/(float64(c.n)+2))
       for j in 1..<g.candidates.len:
-        if g.candidates[j].overlap > g.candidates[lexical].overlap: lexical = j
+        if g.candidates[j].base.overlap > g.candidates[lexical].base.overlap: lexical = j
         if score(g.candidates[j]) > score(g.candidates[frequency]): frequency = j
+        if reactiveScore(g.candidates[j]) > reactiveScore(g.candidates[reactive]): reactive = j
       inc result.predicted
       if predict(network,g.candidates) == g.selected: inc result.neuralCorrect
+      if dataset.enriched:
+        if predict(baseNetwork,g.candidates) == g.selected: inc result.baseNeuralCorrect
+        if reactive == g.selected: inc result.reactiveCorrect
       if lexical == g.selected: inc result.lexicalCorrect
       if frequency == g.selected: inc result.frequencyCorrect
       if g.selected == 0: inc result.stableCorrect
@@ -184,11 +225,20 @@ proc evaluateNeuralCatalogue*(dataset: NeuralCatalogueDataset, epochs = 80): Neu
     result.neuralCorrect > result.stableCorrect and
     result.neuralCorrect > result.lexicalCorrect and
     result.neuralCorrect > result.frequencyCorrect
+  if dataset.enriched:
+    result.eligibleForReview = result.eligibleForReview and
+      result.neuralCorrect > result.baseNeuralCorrect and result.neuralCorrect > result.reactiveCorrect
 
 proc reportJson*(r: NeuralCatalogueReport): JsonNode =
-  %*{"schema":NeuralReportSchema,"profile_id":r.profileId,"deployment":"shadow_only",
+  result = %*{"schema":(if r.enriched: EnrichedNeuralReportSchema else: NeuralReportSchema),"profile_id":r.profileId,"deployment":"shadow_only",
     "observed_choices":r.observed,"predicted_choices":r.predicted,
     "abstained":r.observed-r.predicted,"folds_with_predictions":r.foldsWithPredictions,
     "neural_top1_correct":r.neuralCorrect,"lexical_top1_correct":r.lexicalCorrect,
     "stable_top1_correct":r.stableCorrect,"frequency_top1_correct":r.frequencyCorrect,
     "eligible_for_review":r.eligibleForReview}
+
+  if r.enriched:
+    result["feature_count"] = %EnrichedFeatureCount
+    result["base_neural_top1_correct"] = %r.baseNeuralCorrect
+    result["reactive_top1_correct"] = %r.reactiveCorrect
+    result["support_basis"] = %"v1_feature_support"

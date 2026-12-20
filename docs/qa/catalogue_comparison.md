@@ -725,3 +725,64 @@ complete. Incomplete pairs are unobserved, not losses. Placement replay
 accepts the new arm, preserving exact harness identities and family
 folds. The formula is a provisional intervention, not an inferred
 optimal policy. Compare after 511 completes; no paid run in this lot.
+
+### C05r — enriched prefix learner and intra-file navigation (proposed card 513)
+
+The source ranker alone cannot expose a late declaration when a file contains
+more symbols than the reporting ceiling. The explicit reactive arm now sorts
+whole authorized declarations inside each selected file by mission-word
+overlap, with stable alphabetical/range ties. This also applies to a
+single-file inventory; the canonical source edition, locators, scope, complete
+row limits, byte ceilings and default stable/lexical/learned arms are unchanged.
+File-level feedback does not pretend to identify a specific symbol.
+
+The optional NimML shadow learner now also accepts
+`nimagent.catalogue-neural-dataset/2`: the original eight encoded inputs plus
+eight bounded inputs (16 -> 8 tanh -> 1):
+
+| Input | Meaning |
+|---|---|
+| 9 | Latest query term count / 64 |
+| 10 | Mission overlap / 4 |
+| 11 | Mission term count / 64 |
+| 12 | Confirmed hit rank, encoded as (9 - rank) / 8, zero for no hit |
+| 13 | Confirmed recent read (0/1) |
+| 14 | Inference step, capped at 16 |
+| 15 | SDK estimated prompt/context limit, quantized in tenths |
+| 16 | SDK estimated catalogue/prompt, quantized in tenths |
+
+All extra inputs are available before the attributed action. The last two
+are SDK estimates, not measured provider/cache usage. Shared step and
+occupancy features can interact with candidate features through the hidden
+layer. No query text, identifiers, answers, costs or oracle labels become
+features. Model edition, harness architecture and fingerprint, case and
+placement remain separately conditioned exact profiles; no cross-profile
+training or new dependency in the normal SDK. Missing or inconsistent v2
+features exclude the entire choice group, never just one alternative, and
+are not silently imputed. The v1 export remains unchanged.
+
+```sh
+python3 scripts/qa/catalogue_neural_dataset.py catalogue-trajectories.jsonl.gz --enriched
+python3 scripts/qa/catalogue_neural_dataset.py catalogue-trajectories.jsonl.gz --enriched   --profile PROFILE_SHA256 > enriched.json
+neural-catalogue-shadow enriched.json PROFILE_SHA256
+```
+
+On identical whole-family held-out groups and identical v1-support gate,
+compare enriched and original networks trained on the same eligible cohort,
+plus stable, lexical, frequency and reactive source-score baselines. This
+is a feature ablation, **not** a production model or a causal estimate of
+usefulness. The v2 review gate additionally requires beating the base network
+and reactive heuristic; no automatic installation or training in a harness.
+The task-success/cost objective and true semantic embeddings remain future work.
+
+Card 513 proposes `all_rankings` at before_history, with one omit control and
+stable/lexical/reactive admitted arms, 3 Cloud models, two architectures,
+2 long cases and 10 repetitions per exact configuration. 480 planned trials,
+3840 planned questions, 30,720 maximum physical POSTs and 8 USD ledger ceiling
+(context 131072, catalogue cap 2048). The admitted stable arm is essential for
+unintervened choice observations; the previous lexical/reactive panel alone
+does not supply these. Retain the frozen 511 and 512 plans. Budget exhaustion or
+incomplete arm pairs must stay unobserved, not negative labels. The crowded
+single-file symbol regression is deterministic/local; the long cloud corpus
+still tests the existing multi-file/document trajectories rather than a new
+crowded-file oracle. No paid calls in this change.
