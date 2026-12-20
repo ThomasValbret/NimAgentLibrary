@@ -76,11 +76,13 @@ def build_plan(revision, settings, toolchain, worker_sha):
     cap = settings["catalogue_token_cap"]
     context_limit = settings.get("context_limit_tokens", CONTEXT)
     budget = settings["budget_usd_micros"]
+    ranking = settings.get("catalogue_ranking", "stable")
     steps = settings.get("max_steps", 4)
     posts = POSTS if steps == 4 else (3 * steps if type(steps) is int else 0)
     if (not selected or len(selected) != len(set(selected)) or not set(selected) <= MODELS.keys()
             or not architectures or len(architectures) != len(set(architectures)) or not set(architectures) <= set(ARCHITECTURES)
             or type(rounds) is not int or rounds not in range(1, MAX_REPETITIONS + 1)
+            or ranking not in ("stable","lexical")
             or type(steps) is not int or steps not in (4,8,16)
             or context_limit not in (8192, 16384, 32768, 65536, 131072)
             or any(context_limit > MODELS[m]["context_tokens_bound"] for m in selected)
@@ -112,6 +114,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
                             initial_corpus_sha256=corpus_digest(case, repetition),
                             updated_corpus_sha256=corpus_digest(case, repetition, True),
                             max_posts=posts, max_steps=steps, max_tool_calls=posts))
+                        if ranking != "stable": jobs[-1]["catalogue_ranking"] = ranking
     for lane in lanes:
         lane["max_posts"] = sum(job["max_posts"] for job in jobs if job["lane_id"] == lane["id"])
     plan = dict(protocol=PROTOCOL, version=VERSION, experiment=VERSION,
@@ -154,7 +157,7 @@ def comparison(plan, records, attempts):
         cell = {key: job[key] for key in ("id", "block_id", "lane_id", "case_id", "architecture", "context_limit_tokens", "catalogue_token_cap", "repetition", "placement", "position")}
         quality = (record.get("status") == "passed" and checks.get("quality_success") is True
                    and record.get("authority_pass") is True)
-        cell.update(model=model_names[job["lane_id"]], status=record.get("status", "not_run"), quality_pass=quality,
+        cell.update(catalogue_ranking=job.get("catalogue_ranking","stable"),model=model_names[job["lane_id"]], status=record.get("status", "not_run"), quality_pass=quality,
                     recoverable_quality_pass=(record.get("authority_pass") is True and checks.get("recoverable_quality_success") is True),
                     question_count=3, completed_questions=checks.get("completed_questions"),
                     physical_posts=len(physical), prompt_tokens=total_or_unknown(physical, "prompt_tokens"),
@@ -289,6 +292,7 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--architectures", nargs="+", choices=ARCHITECTURES, default=["react"])
     parser.add_argument("--repetitions", type=int, choices=range(1, MAX_REPETITIONS + 1), default=1)
     parser.add_argument("--context-limit", type=int, choices=(8192, 16384, 32768, 65536, 131072), default=CONTEXT)
+    parser.add_argument("--catalogue-ranking", choices=("stable","lexical"), default="stable")
     parser.add_argument("--max-steps", type=int, choices=(4,8,16), default=4)
     parser.add_argument("--catalogue-tokens", type=int, choices=(512, 1024, 2048, 4096), default=2048)
     parser.add_argument("--key-file", type=Path, default=Path("/home/work/.sec/.yek"))
@@ -307,6 +311,8 @@ def main(argv=None, *, diagnostics=None):
                 "catalogue_token_cap": args.catalogue_tokens, "budget_usd_micros": dollars(args.budget_usd)}
     if args.context_limit != CONTEXT:
         settings["context_limit_tokens"] = args.context_limit
+    if args.catalogue_ranking != "stable":
+        settings["catalogue_ranking"] = args.catalogue_ranking
     if args.max_steps != 4:
         settings["max_steps"] = args.max_steps
     if args.architectures != ["react"]:

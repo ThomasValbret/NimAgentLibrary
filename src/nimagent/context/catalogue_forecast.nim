@@ -1,0 +1,166 @@
+## Bounded, opt-in recommendation of already authorized catalogue sources.
+## No new reads, provider calls, permissions, pins, or model-visible instructions.
+import std/[algorithm, json, sets, strutils, tables, unicode]
+import ../validation/strict_json
+
+const
+  CatalogueForecastSchema* = "nimagent.catalogue-forecast/1"
+  MaxForecastRules* = 4096
+  MaxForecastSources* = 8192
+  MaxQueryBytes = 4096
+  MaxTerms = 64
+
+type
+  CataloguePhase* = enum
+    cpInitial = "initial", cpAfterSearch = "after_search",
+    cpAfterRead = "after_read", cpAfterBoth = "after_read_search"
+  CatalogueRankingMode* = enum
+    crmStable = "stable", crmLexical = "lexical", crmLearned = "learned"
+  CatalogueQuery* = object
+    terms: HashSet[string]
+    phase*: CataloguePhase
+    available*: bool
+  CatalogueSourceFeatures* = object
+    kind*: string
+    phase*: CataloguePhase
+    overlap*, queryTerms*, baselineRank*: int
+    available*: bool
+  ForecastKey = tuple[kind: string, phase: CataloguePhase, overlap, rankBucket: int]
+  ForecastRule = tuple[observations, probabilityBp: int]
+  CatalogueForecastPolicy* = ref object
+    profileId, model: string
+    rules: Table[ForecastKey, ForecastRule]
+  CatalogueRanking* = object
+    mode*: CatalogueRankingMode
+    policy*: CatalogueForecastPolicy
+  CatalogueOrder* = object
+    indices*: seq[int]
+    mode*: CatalogueRankingMode
+
+proc terms(text: string): HashSet[string] =
+  ## Unicode words, split snake_case and camelCase; cap complete tokens.
+  ## Do not persist the query or token values outside this transient computation.
+  var word = ""
+  var tooLong = false
+  var previousLower = false
+  var consumed = 0
+  template finish() =
+    if not tooLong and word.runeLen >= 3 and result.len < MaxTerms:
+      result.incl(word)
+    word.setLen(0)
+    tooLong = false
+  for r in text.runes:
+    consumed += r.toUTF8.len
+    if consumed > MaxQueryBytes: break
+    if r.isAlpha:
+      if previousLower and r.isUpper: finish()
+      if not tooLong:
+        word.add(r.toLower.toUTF8)
+        if word.len > 64: tooLong = true
+      previousLower = r.isLower
+    else:
+      finish()
+      previousLower = false
+    if result.len >= MaxTerms: break
+  if consumed <= MaxQueryBytes: finish()
+
+proc catalogueQuery*(text: string, phase = cpInitial): CatalogueQuery =
+  result.terms = terms(text)
+  result.phase = phase
+  result.available = result.terms.len > 0
+
+proc sourceFeatures*(query: CatalogueQuery, kind, visibleTerms: string,
+    baselineRank: int): CatalogueSourceFeatures =
+  ## Source-level features, independent of the order later chosen by the policy.
+  result = CatalogueSourceFeatures(kind:kind, phase:query.phase,
+    queryTerms:query.terms.len, baselineRank:baselineRank, available:query.available)
+  if not query.available: return
+  for token in terms(visibleTerms):
+    if token in query.terms: inc result.overlap
+  result.overlap = min(4,result.overlap)
+
+proc rankBucket*(baselineRank: int): int =
+  min(12,max(0,baselineRank-1))
+
+proc featureKey(f: CatalogueSourceFeatures): ForecastKey =
+  (f.kind, f.phase, f.overlap, rankBucket(f.baselineRank))
+
+proc featureJson*(f: CatalogueSourceFeatures, mode: CatalogueRankingMode): JsonNode =
+  if not f.available: return newJNull()
+  %*{"kind":f.kind,"phase": $f.phase,"overlap":f.overlap,
+    "query_terms":f.queryTerms,"baseline_rank":f.baselineRank,"mode": $mode}
+
+proc loadCatalogueForecast*(raw, expectedProfile, expectedModel: string): CatalogueForecastPolicy =
+  ## The host explicitly selects the verified training profile (including its
+  ## model edition, harness fingerprint, placement and corpus family).
+  ## No wildcard transfer or automatic cross-harness activation.
+  if raw.len notin 1..1048576 or expectedProfile.len != 64 or
+      not expectedProfile.allCharsInSet(HexDigits) or expectedModel.len notin 1..256:
+    raise newException(ValueError,"Invalid catalogue forecast identity or size")
+  let node = parseStrictObject(raw)
+  if node{"schema"}.getStr != CatalogueForecastSchema or
+      node{"profile_id"}.getStr != expectedProfile or node{"model"}.getStr != expectedModel or
+      node{"rules"} == nil or node["rules"].kind != JArray or
+      node["rules"].len notin 1..MaxForecastRules:
+    raise newException(ValueError,"Catalogue forecast identity or schema mismatch")
+  # This is a conservative held-out promotion gate, not a signature or proof
+  # of provenance. The trusted host must verify the observation artifact.
+  let qualification = node{"qualification"}
+  if qualification == nil or qualification.kind != JObject:
+    raise newException(ValueError,"Missing held-out catalogue qualification")
+  for name in ["observed_choices","predicted_choices","learned_top1_correct",
+               "lexical_top1_correct","stable_top1_correct","folds_with_predictions"]:
+    if qualification{name} == nil or qualification[name].kind != JInt:
+      raise newException(ValueError,"Invalid held-out catalogue qualification")
+  let observed = qualification["observed_choices"].getInt
+  let predicted = qualification["predicted_choices"].getInt
+  let learned = qualification["learned_top1_correct"].getInt
+  let lexical = qualification["lexical_top1_correct"].getInt
+  let stable = qualification["stable_top1_correct"].getInt
+  if observed notin 10..1000000000 or predicted notin 10..observed or
+      int64(predicted)*5 < int64(observed)*4 or learned notin 0..predicted or lexical notin 0..predicted or
+      stable notin 0..predicted or learned <= lexical or learned <= stable or
+      qualification["folds_with_predictions"].getInt notin 3..5:
+    raise newException(ValueError,"Forecast does not outperform both held-out baselines")
+  result = CatalogueForecastPolicy(profileId:expectedProfile,model:expectedModel)
+  for row in node["rules"]:
+    let kind = row{"kind"}.getStr
+    if kind notin ["code","document"]:
+      raise newException(ValueError,"Invalid catalogue source kind")
+    let phase = parseEnum[CataloguePhase](row{"phase"}.getStr)
+    for name in ["overlap","rank_bucket","observations","probability_bp"]:
+      if row{name} == nil or row[name].kind != JInt:
+        raise newException(ValueError,"Invalid catalogue forecast rule")
+    let overlap = row["overlap"].getInt
+    let bucket = row["rank_bucket"].getInt
+    let count = row["observations"].getInt
+    let probability = row["probability_bp"].getInt
+    let key: ForecastKey = (kind,phase,overlap,bucket)
+    if overlap notin 0..4 or bucket notin 0..12 or count < 5 or
+        count > 1000000000 or probability notin 0..10000 or result.rules.hasKey(key):
+      raise newException(ValueError,"Invalid or duplicate catalogue forecast rule")
+    result.rules[key] = (count,probability)
+
+proc rankCatalogueSources*(features: openArray[CatalogueSourceFeatures],
+    ranking = CatalogueRanking(), activeModel = ""): CatalogueOrder =
+  ## Full support or stable fallback. A policy never broadens the candidate
+  ## inventory; tie breaks and fallback preserve its original deterministic order.
+  if features.len > MaxForecastSources:
+    raise newException(ValueError,"Catalogue prediction exceeds candidate ceiling")
+  result.mode = crmStable
+  for i in 0..<features.len: result.indices.add(i)
+  if ranking.mode == crmStable or features.len < 2: return
+  var scores: seq[int]
+  for f in features:
+    if not f.available or f.kind notin ["code","document"] or
+        f.baselineRank < 1 or f.overlap notin 0..4: return
+    if ranking.mode == crmLexical:
+      scores.add(f.overlap)
+    else:
+      if ranking.policy == nil or activeModel != ranking.policy.model or
+          not ranking.policy.rules.hasKey(f.featureKey): return
+      scores.add(ranking.policy.rules[f.featureKey].probabilityBp)
+  result.indices.sort(proc(a,b:int):int =
+    let order = cmp(scores[b],scores[a])
+    if order != 0: order else: cmp(a,b))
+  result.mode = ranking.mode

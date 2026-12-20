@@ -112,6 +112,34 @@ suite "Generic assistants and role composition":
       check not namedCoder.tools.hasTool("workEdit")
       check not namedCoder.tools.hasTool("scopeReadFile")
 
+  when NimAgentPlatformLinux:
+    test "lexical forecast ranks authorized files before the catalogue cap":
+      let root = createTempDir("nimagent-code-catalogue-pressure-", "")
+      defer: removeDir(root)
+      for i in 0..<72:
+        writeFile(root / ("a" & align($i,2,'0') & ".nim"),"proc ordinaryDispatch*() = discard\n")
+      writeFile(root / "zz_turbine.nim","proc calibrateTurbine*() = discard\n")
+      proc report(mode: CatalogueRankingMode): ContextManifest =
+        let cfg = roleConfig(RoleProfile(id:"researcher",instructions:"Inspect project."),
+          config=assistantConfig(),modules=[workspaceModule(root,
+            catalogueRanking=CatalogueRanking(mode:mode))])
+        let a = newOfflineAssistant(config=cfg)
+        discard a.session.appendMessage(userMsg("locate calibrateTurbine"))
+        var req = contextRequest(newAutonomousContextStore(),"locate calibrateTurbine",16384)
+        a.collectContributions(req)
+        req.conversation = BuiltContext(messages: @[userMsg("locate calibrateTurbine")])
+        let projection = prepareContext(req,session=a.session)
+        doAssert projection.ok
+        projection.manifest
+      let stable = report(crmStable)
+      let lexical = report(crmLexical)
+      check stable.catalogueRows.len > 0 and lexical.catalogueRows.len > 0
+      check lexical.catalogueRows[0]["forecast_features"]["baseline_rank"].getInt == 73
+      check lexical.catalogueRows[0]["forecast_features"]["overlap"].getInt == 2
+      check lexical.catalogueRows[0]["forecast_features"]["mode"].getStr == "lexical"
+      for row in stable.catalogueRows:
+        check row["forecast_features"]["baseline_rank"].getInt != 73
+
 suite "Declared frontier capacity":
   test "isolated model and full output reservation are used by the real run loop":
     let p = FrontierFixture(options: defaultGenerationOptions())

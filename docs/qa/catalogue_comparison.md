@@ -367,3 +367,88 @@ worker timeout and cumulative POST/tool ceilings; the explicit USD ceiling
 remains independent. The existing card generator carries this setting
 through, without any Omnitest-specific changes. Long campaigns may require
 an operator-supervised resume within the preserved ledger.
+
+## C05i — anticipatory source ranking, qualification before activation
+
+Card 505 repeats the proposed 504 panel from the exact C05h candidate. It
+has a new positive number in the project's `omnicards` branch, with a
+proposed 6 USD ceiling and mandatory Omnitest approval. Existing numbered
+recipes are immutable; the Omnitest manual forbids automatic `redo` for
+a recipe. A 6 USD ceiling can stop a 900-trial panel before completion.
+
+The catalogue now computes bounded **pre-inference** source features from
+the latest user objective, already-authorized source display names / symbol
+identifiers / documentary TF-IDF tags, and completed read/search dispatches
+in the current run. Unicode words and camel-case identifiers are split into
+bounded local tokens. Only overlap (0–4), query term count, original source
+rank, source kind and pre-inference phase are added to the manifest. No query
+tokens, raw path, names or future tool outcomes are exported. The phase
+describes completed dispatch, not verified evidence. A truncated journal
+prefix produces no feature rather than borrowing a prior turn's result.
+
+- **Stable (default):** identical report ordering and text, no change to
+  the cache layout or existing admission precedence.
+- **Lexical:** reorder the bounded already-authorized source candidates by
+  lexical overlap, with stable ties. Code groups remain intact; symbols are
+  not redefined. This mode is explicit because a changing report can reduce
+  prefix-cache reuse and change which rows fit.
+- **Learned:** choose an exact previously evaluated policy profile, scoped by
+  training provider/model/edition, corpus family, effective harness and
+  placement. On each projection it scores only known candidates using
+  pre-inference features. Unknown model, missing query or insufficient
+  support for any candidate falls back to the original stable order.
+  No provider calls, reads, new authority, context-limit expansion or
+  automatic online policy promotion result from a recommendation.
+
+At publication depth 3 the new feature fields are allowlisted. The offline
+learner uses only verified, single-source choices linked to the inference
+which actually showed the source, only from the stable ranking arm.
+It trains within exact profiles, holding out whole repetition folds. On
+identical covered choice sets it reports learned, lexical and stable top-1
+accuracy. The gate requires at least ten held-out predictions across at
+least three folds, coverage >= 80%, and strict improvement over both
+baselines. This gate is exploratory, not statistical proof of causal
+task improvement. Historical proofs with missing features abstain.
+
+```bash
+python3 scripts/qa/context_policy_learning.py catalogue-trajectories.jsonl.gz
+# Only a profile meeting the gate can be emitted:
+python3 scripts/qa/context_policy_learning.py catalogue-trajectories.jsonl.gz \
+  --forecast-profile EXACT_PROFILE_SHA256 > candidate-forecast.json
+```
+
+The host verifies the source artifact and selects the exact profile
+for its current configuration; the loader refuses mismatched model/profile,
+malformed or unsupported rules, or an unqualified held-out receipt.
+A matching model **name alone is not evidence that the underlying model
+edition or harness remained identical**. The host must revalidate those
+identities before opting in. Example using the existing constructors:
+
+```nim
+import nimagent/recipes
+
+let policy = loadCatalogueForecast(readFile("candidate-forecast.json"),
+  expectedProfile = verifiedProfileSha, expectedModel = verifiedModelName)
+let module = workspaceModule(root,
+  catalogueRanking = CatalogueRanking(mode: crmLearned, policy: policy))
+# Or use catalogueRanking = CatalogueRanking(mode: crmLexical).
+# attachLiveDocumentary(..., catalogueRanking = ...) uses the same policy.
+```
+
+This changes only catalogue source ordering, not the existing ordinary
+reference-forecast hints, mandatory context or tool permissions. It is not
+speculative content prefetch, nor is the trained model yet installed by
+default. A later real paired experiment must compare task success, physical
+posts, cost, cache use and time, including candidates the capped report did
+not show. Replay top-1 on shown choices cannot establish those effects.
+
+To collect new training-compatible traces after this lot is merged, use
+the same plan settings with the default stable ranking (omit the flag).
+For a distinct matched lexical panel add `--catalogue-ranking lexical`.
+The setting is frozen into the plan, worker ownership and proof fingerprint,
+and is passed through the generic card generator. It needs a new numbered
+recipe and approval; no learned mode is exposed to automatic cloud testing
+before a qualified real policy exists. Tests exercise a late target among
+73 code files and 64 documents within the existing report limits, and
+actual scripted ReAct read/projection cycles. These are bounded inventory
+pressure controls, **not** a qualification of 64k-token corpora.

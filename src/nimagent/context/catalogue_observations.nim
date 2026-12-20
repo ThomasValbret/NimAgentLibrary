@@ -1,12 +1,15 @@
 ## Host-only navigation observations. Never change selection, scope or model text.
 import std/json
 import ../utils/digest
+import ./catalogue_forecast
 
 type
   CatalogueNavigationRow* = object
     kind*: string
     fragmentDigest*, revisionDigest*, handleDigest*, pathDigest*: string
     startLine*, endLine*, byteOffset*: int
+    features*: CatalogueSourceFeatures
+    rankingMode*: CatalogueRankingMode
 
 proc navigationRow*(kind, fragmentId, revision, handle, relativePath: string,
     startLine, endLine, byteOffset: int): CatalogueNavigationRow =
@@ -20,4 +23,5 @@ proc rowJson*(row: CatalogueNavigationRow, reportIndex, ordinal: int): JsonNode 
     "revision_sha256":row.revisionDigest, "handle_sha256":row.handleDigest,
     "path_sha256":row.pathDigest, "start_line":row.startLine,
     "end_line":row.endLine, "byte_offset":row.byteOffset,
-    "report_index":reportIndex, "ordinal":ordinal}
+    "report_index":reportIndex, "ordinal":ordinal,
+    "forecast_features":featureJson(row.features,row.rankingMode)}

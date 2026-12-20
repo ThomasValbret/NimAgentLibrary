@@ -186,6 +186,26 @@ class CatalogueCampaignTests(unittest.TestCase):
             self.assertEqual(argv[argv.index("--budget-usd") + 1], "6")
             self.assertEqual(card["timeout_seconds"], 604800)
 
+    def test_rank_mode_frozen_and_lexical_card_generator(self):
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)
+            worker=out/"worker-bin/catalogue-worker"
+            worker.parent.mkdir()
+            worker.write_bytes(b"fixture")
+            settings=dict(plan()["settings"],catalogue_ranking="lexical")
+            p=c.build_plan("a"*40,settings,{},c.offline.file_hash(worker))
+            self.assertTrue(all(j["catalogue_ranking"]=="lexical" for j in p["jobs"]))
+            self.assertNotEqual(p["campaign_id"],plan()["campaign_id"])
+            (out/"plan.json").write_text(json.dumps(p))
+            card=make_card(out,506,sha256(p),"/private/keys")
+            argv=card["commands"][0]
+            self.assertEqual(argv[argv.index("--catalogue-ranking")+1],"lexical")
+            self.assertTrue(all(row["catalogue_ranking"]=="lexical" for row in c.comparison(p,[],[])["cells"]))
+            # A learned runtime policy must be independently approved and is
+            # deliberately not an automatic campaign setting.
+            with self.assertRaises(ValueError):
+                c.build_plan("a"*40,dict(settings,catalogue_ranking="learned"),{},"b"*64)
+
     def test_blocked_cli_reports_phase_not_exception_text(self):
         for phase in ("source", "plan", "authorization", "accounting", "availability"):
             def fail(argv, *, diagnostics):
