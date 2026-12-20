@@ -10,7 +10,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from catalogue_fixtures import repetition_family, VARIED_CASES
+from catalogue_fixtures import repetition_family, FAMILY_CASES
 from context_policy_placement import ARMS, planned_blocks, evaluate_placement
 READ = {"scopeReadFile", "read_context_fragment"}
 SEARCH = {"scopeDiscover", "searchDiscovery", "searchRelevantPassages"}
@@ -27,7 +27,7 @@ def read_rows(path, legacy_harness=None, legacy_architecture=None):
                            harness_fingerprint="legacy-unobserved", provider="ollama")
             elif row["schema"] != "nimagent.trace-observation/2":
                 raise ValueError("Unknown observation schema")
-            if row.get("case") in VARIED_CASES:
+            if row.get("case") in FAMILY_CASES:
                 repetition = row.get("repetition")
                 if type(repetition) is not int or repetition < 1:
                     raise ValueError("Invalid varied repetition")

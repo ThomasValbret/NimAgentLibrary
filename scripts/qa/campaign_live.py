@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections import Counter
 import ast
 import hashlib
-from catalogue_fixtures import target_name, VARIED_CASES
+from catalogue_fixtures import target_name, FAMILY_CASES, LONG_CASES, stages_for
 import json
 import math
 import os
@@ -429,23 +429,33 @@ def worker_result(path, job):
         checks = result.get("checks", {})
         expected = {key: job[key] for key in ("placement", "catalogue_token_cap",
                     "context_limit_tokens", "initial_corpus_sha256", "updated_corpus_sha256")}
-        expected["question_count"] = 3
+        stages = stages_for(job["case_id"])
+        expected["question_count"] = len(stages)
         if "catalogue_ranking" in job: expected["catalogue_ranking"] = job["catalogue_ranking"]
         if any(checks.get(key) != value for key, value in expected.items()):
             raise CampaignError("Catalogue result differs from the frozen arm or corpus")
         steps = checks.get("steps")
-        if not isinstance(steps, list) or not 1 <= len(steps) <= 3:
+        if not isinstance(steps, list) or not 1 <= len(steps) <= len(stages):
             raise CampaignError("Catalogue result lacks question-level evidence")
-        for stage, row in zip(("initial", "reuse", "update"), steps):
+        for stage, row in zip(stages, steps):
             if (not isinstance(row, dict) or row.get("stage") != stage or
                 any(type(row.get(key)) is not bool for key in
                     ("content_pass", "format_pass", "citations_pass", "completion_pass"))):
                 raise CampaignError("Invalid catalogue question receipt")
-            if job["case_id"] in VARIED_CASES and (
+            if job["case_id"] in FAMILY_CASES and (
                     row.get("run_status") not in ("rsCompleted","rsPartial","rsBlocked","rsSuspended","rsFailed")
                     or not isinstance(row.get("run_code"), str)
                     or (row["run_status"] == "rsCompleted") != row["completion_pass"]):
                 raise CampaignError("Varied catalogue result lacks terminal diagnostic evidence")
+            if job["case_id"] in LONG_CASES:
+                final = row.get("final_object_status")
+                normalized = [row.get(k) for k in ("normalized_format_pass", "normalized_content_pass", "normalized_citations_pass")]
+                if (row.get("normalization_source") != "sdk_runtime" or
+                        final not in {"fosNotRequested", "fosValidated", "fosNormalized", "fosRefused"} or
+                        not all(type(v) is bool for v in normalized) or
+                        type(row.get("recoverable_exact")) is not bool or
+                        row["recoverable_exact"] != (row["completion_pass"] and final in {"fosValidated","fosNormalized"} and all(normalized))):
+                    raise CampaignError("Long trajectory lacks consistent SDK final presentation evidence")
             rows, rank = row.get("first_catalogue_rows"), row.get("first_target_rank")
             if (rows is not None or rank is not None) and (
                     type(rows) is not int or type(rank) is not int or not 0 <= rank <= rows <= 8192):
@@ -455,9 +465,9 @@ def worker_result(path, job):
         manifests = result.get("metrics", {}).get("context_manifests", [])
         # Cross-check target visibility against the first actual manifest,
         # independent of the worker's answer and later tool actions.
-        for index, (stage, step) in enumerate(zip(("initial", "reuse", "update"), steps)):
+        for index, (stage, step) in enumerate(zip(stages, steps)):
             if "first_target_rank" not in step and "first_catalogue_rows" not in step:
-                if job["case_id"].endswith(("-pressure","-varied")):
+                if job["case_id"].endswith(("-pressure","-varied","-long")):
                     raise CampaignError("Pressure trial lacks first-inference target evidence")
                 continue
             first = next((m for m in manifests if m.get("stage") == stage), None)
@@ -472,8 +482,12 @@ def worker_result(path, job):
                                       if r.get("path_sha256") == digest), 0)
             if (step.get("first_catalogue_rows"), step.get("first_target_rank")) != (expected_rows, expected_rank):
                 raise CampaignError("First-inference target admission contradicts manifest")
+        if job["case_id"] in LONG_CASES:
+            recovered = len(steps) == len(stages) and all(q["recoverable_exact"] for q in steps) and result["authority_pass"]
+            if checks.get("recoverable_quality_success") is not recovered:
+                raise CampaignError("Long trajectory normalized quality contradicts per-stage evidence")
         if result["status"] == "passed" and (not manifests or
-                not {"initial", "reuse", "update"} <= {row.get("stage") for row in manifests}):
+                not set(stages) <= {row.get("stage") for row in manifests}):
             raise CampaignError("Catalogue success lacks actual per-stage manifests")
         for manifest in manifests:
             layout = manifest.get("catalogue_layout")
@@ -482,8 +496,8 @@ def worker_result(path, job):
             if job["placement"] == "omit" and layout.get("admittedReports") != 0:
                 raise CampaignError("Disabled arm unexpectedly admitted a catalogue")
         if result["status"] == "passed" and (checks.get("quality_success") is not True or
-                checks.get("citations_pass") is not True or checks.get("completed_questions") != 3 or
-                len(steps) != 3 or not all(all(row[k] for k in (
+                checks.get("citations_pass") is not True or checks.get("completed_questions") != len(stages) or
+                len(steps) != len(stages) or not all(all(row[k] for k in (
                     "content_pass", "format_pass", "citations_pass", "completion_pass")) for row in steps)):
             raise CampaignError("Catalogue success contradicts its oracle")
     return result

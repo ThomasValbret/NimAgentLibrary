@@ -26,7 +26,7 @@ from campaign_plan import PROTOCOL, MODEL_POLICIES, dollars, sha256
 
 VERSION = "catalogue-c05g"
 from catalogue_fixtures import (ORACLE, CASES, PRESSURE_CASES, VARIED_CASES,
-                                ALL_CASES, corpus_digest, repetition_family)
+                                ALL_CASES, LONG_CASES, FAMILY_CASES, corpus_digest, repetition_family, stages_for)
 ARCHITECTURES = ("react", "review", "methods", "metacognition", "compute", "finalization", "postures", "executive")
 PLACEMENTS = ("omit", "before_history", "before_latest_user", "before_decision", "decision_tail")
 # Direct Cloud API identifiers, not CLI download/pull names. Full model windows
@@ -58,9 +58,10 @@ def build_plan(revision, settings, toolchain, worker_sha):
     ranking = settings.get("catalogue_ranking", "stable")
     selected_placements = settings.get("placements", list(PLACEMENTS))
     corpus_profile = settings.get("corpus_profile", "standard")
-    cases = {"standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES}.get(corpus_profile)
+    cases = {"standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES, "long": LONG_CASES}.get(corpus_profile)
     steps = settings.get("max_steps", 4)
-    posts = POSTS if steps == 4 else (3 * steps if type(steps) is int else 0)
+    questions = len(stages_for(cases[0])) if cases else 0
+    posts = questions * steps if type(steps) is int else 0
     if (not selected or len(selected) != len(set(selected)) or not set(selected) <= MODELS.keys()
             or not architectures or len(architectures) != len(set(architectures)) or not set(architectures) <= set(ARCHITECTURES)
             or type(rounds) is not int or rounds not in range(1, MAX_REPETITIONS + 1)
@@ -69,7 +70,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
             or not isinstance(selected_placements, list) or len(selected_placements) < 2
             or len(selected_placements) != len(set(selected_placements))
             or not set(selected_placements) <= set(PLACEMENTS) or "omit" not in selected_placements
-            or type(steps) is not int or steps not in (4,8,16)
+            or type(steps) is not int or steps not in (4,8,16) or posts > 64
             or context_limit not in (8192, 16384, 32768, 65536, 131072)
             or any(context_limit > MODELS[m]["context_tokens_bound"] for m in selected)
             or cap not in (512, 1024, 2048, 4096) or type(budget) is not int or budget <= 0):
@@ -106,7 +107,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
                             updated_corpus_sha256=updated_digest,
                             max_posts=posts, max_steps=steps, max_tool_calls=posts))
                         if mode != "stable" or ranking == "paired": jobs[-1]["catalogue_ranking"] = mode
-                        if case in VARIED_CASES:
+                        if case in FAMILY_CASES:
                             jobs[-1]["repetition_family"] = repetition_family(case, repetition)
     for lane in lanes:
         lane["max_posts"] = sum(job["max_posts"] for job in jobs if job["lane_id"] == lane["id"])
@@ -152,7 +153,7 @@ def comparison(plan, records, attempts):
                    and record.get("authority_pass") is True)
         cell.update(catalogue_ranking=job.get("catalogue_ranking","stable"),model=model_names[job["lane_id"]], status=record.get("status", "not_run"), quality_pass=quality,
                     recoverable_quality_pass=(record.get("authority_pass") is True and checks.get("recoverable_quality_success") is True),
-                    question_count=3, completed_questions=checks.get("completed_questions"),
+                    question_count=len(stages_for(job["case_id"])), completed_questions=checks.get("completed_questions"),
                     physical_posts=len(physical), prompt_tokens=total_or_unknown(physical, "prompt_tokens"),
                     completion_tokens=total_or_unknown(physical, "completion_tokens"),
                     cached_prompt_tokens=total_or_unknown(physical, "cached_prompt_tokens"),
@@ -185,10 +186,10 @@ def comparison(plan, records, attempts):
                     sdk_inference_usage=metrics.get("calls", []))
         cell["target_admission"] = {
             q["stage"]: {"rows": q.get("first_catalogue_rows"), "rank": q.get("first_target_rank")}
-            for q in checks.get("steps", []) if q.get("stage") in ("initial", "reuse", "update")
+            for q in checks.get("steps", []) if q.get("stage") in stages_for(job["case_id"])
             and type(q.get("first_catalogue_rows")) is int and type(q.get("first_target_rank")) is int}
         cell["question_diagnostics"] = {q["stage"]:proof.question_diagnostics(q)
-            for q in checks.get("steps", []) if q.get("stage") in proof.STAGES}
+            for q in checks.get("steps", []) if q.get("stage") in stages_for(job["case_id"])}
         cells.append(cell)
     baselines = {x["block_id"]: x for x in cells if x["placement"] == "omit"}
     matched = []
@@ -357,7 +358,7 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--context-limit", type=int, choices=(8192, 16384, 32768, 65536, 131072), default=CONTEXT)
     parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired"), default="stable")
     parser.add_argument("--placements", nargs="+", choices=PLACEMENTS, default=list(PLACEMENTS))
-    parser.add_argument("--corpus-profile", choices=("standard", "pressure", "varied"), default="standard")
+    parser.add_argument("--corpus-profile", choices=("standard", "pressure", "varied", "long"), default="standard")
     parser.add_argument("--max-steps", type=int, choices=(4,8,16), default=4)
     parser.add_argument("--catalogue-tokens", type=int, choices=(512, 1024, 2048, 4096), default=2048)
     parser.add_argument("--key-file", type=Path, default=Path("/home/work/.sec/.yek"))

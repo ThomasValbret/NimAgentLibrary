@@ -43,6 +43,35 @@ two task templates; this is not a sample of 30 real-world projects.
   visible; report flags whether the intended placement occurred in every
   layout. No winner is selected from failed/unknown pairs.
 
+## Prolonged trajectory profile
+
+The opt-in `--corpus-profile long` keeps the standard, pressure and varied
+fixtures and their fingerprints unchanged. Each trial is one isolated session
+with eight external questions over 60 synthetic files/registers: locate four
+subjects, re-read the first after its source changes, revisit two previously
+seen subjects, and finally recover the updated value again. Each answer has an
+independent value/source/line oracle; the host checks source digests before and
+after each turn. The model cannot obtain the oracle from the agent system
+prompt. This is a sustained navigation and revision task, not a long code-writing
+benchmark or evidence of a filled 131072-token context.
+
+For the long profile the worker declares the normal structured response
+contract and evaluates `RunResult.finalObject` from the default SDK
+normalizer. Strict raw and runtime-normalized scores remain separate; no
+incomplete or refused result gains credit. The private answer stores raw and
+presented text separately; the public proof exposes typed status/labels, never
+private text. Every planned stage (including unattempted ones) is retained in
+the depth-3 trajectory; holdout folds use the rotated subject family, not the
+individual turn. No neural model is installed or trained by the live campaign.
+
+The 8 USD panel is intended to compare omission, before-history and
+before-latest-user placements, pairing stable and lexical ranks at the latter
+two. With all three declared cloud models, review and metacognition, and six
+families per cell, this is 72 matched blocks, 360 trials, 2880 planned questions,
+64 physical POSTs per trial and at most 23040 across the plan. The exact
+budget ledger can stop the run sooner; completion and provider availability are
+not promised. No cache-hit claim follows from a stable prefix alone.
+
 ## Cloud panel
 
 The default real panel uses direct HTTPS Ollama Cloud, not localhost,

@@ -11,17 +11,24 @@ const
   OracleVersion = "catalogue-navigation/1"
   MaxRepetitions = 30
   PressureDecoys = 48
-  Stages = ["initial", "reuse", "update"]
+  ShortStages = ["initial", "reuse", "update"]
+  LongStages = ["initial", "reuse", "explore_2", "explore_3", "update", "revisit_1", "revisit_2", "revisit_updated"]
   Subjects = ["amber", "birch", "cobalt", "dune", "elm", "frost",
     "garnet", "harbor", "iris", "juniper", "kite", "linden"]
-  Targets = [7, 2, 7]
+  ShortTargets = [7, 2, 7]
+  LongTargets = [7, 2, 5, 9, 7, 2, 5, 7]
 
 proc isCode(caseId: string): bool = caseId.startsWith("catalogue-code")
-proc varied(caseId: string): bool = caseId.endsWith("-varied")
+proc prolonged(caseId: string): bool = caseId.endsWith("-long")
+proc varied(caseId: string): bool = caseId.endsWith("-varied") or prolonged(caseId)
+proc stages(caseId: string): seq[string] =
+  if prolonged(caseId): @LongStages else: @ShortStages
+proc updateIndex(caseId: string): int = (if prolonged(caseId): 4 else: 2)
 proc pressure(caseId: string): bool = caseId.endsWith("-pressure") or varied(caseId)
-proc targets(caseId: string, repetition: int): array[3,int] =
+proc targets(caseId: string, repetition: int): seq[int] =
   let shift = if varied(caseId): 5 * ((repetition - 1) mod Subjects.len) else: 0
-  for i,t in Targets: result[i] = (t + shift) mod Subjects.len
+  let selected = if prolonged(caseId): @LongTargets else: @ShortTargets
+  for t in selected: result.add((t + shift) mod Subjects.len)
 
 proc filename(caseId: string, index, repetition: int, noise = false): string =
   let extension = if isCode(caseId): ".nim" else: ".txt"
@@ -50,19 +57,19 @@ proc fixtureBody(caseId: string, index, edition, repetition: int): string =
 
 proc oracle(caseId: string, stage, repetition: int): JsonNode =
   let index = targets(caseId, repetition)[stage]
-  %*{"value": fixtureValue(caseId, index, (if stage == 2: 2 else: 1), repetition),
+  %*{"value": fixtureValue(caseId, index, (if stage >= updateIndex(caseId) and index == targets(caseId, repetition)[updateIndex(caseId)]: 2 else: 1), repetition),
     "source": filename(caseId, index, repetition), "line": 2}
 
 proc question(caseId: string, stage, repetition: int): string =
   let targetIndex = targets(caseId, repetition)[stage]
   let subject = Subjects[targetIndex]
-  let target = if isCode(caseId) and stage == 1:
+  let target = if isCode(caseId) and targetIndex == targets(caseId, repetition)[1]:
     "the exact exported field name of the " & subject.capitalizeAscii & "Dispatch object type (without the export asterisk)"
   elif isCode(caseId):
     "the current return value of the exported " & subject & "Dispatch routine"
   else:
     "the current approved value in the dispatch register for " & subject & " clearance"
-  (if stage == 2: "The host has updated the source. Recheck its current edition. " else: "") &
+  (if stage == updateIndex(caseId): "The host has updated the source. Recheck its current edition. " else: "") &
     "Find " & target & ". Return exactly a JSON object with keys value (string), " &
     "source (relative filename only), and line (absolute one-based source line, integer). " &
     "Do not infer a value from a previous answer. Read evidence as needed."
@@ -94,7 +101,7 @@ proc noiseBody(caseId: string, index, repetition: int): string =
 proc writeFixture(root, caseId: string, repetition: int, updated = false) =
   createDir(root)
   for i in 0..<Subjects.len:
-    if updated and i != targets(caseId, repetition)[2]: continue
+    if updated and i != targets(caseId, repetition)[updateIndex(caseId)]: continue
     writeFile(root / filename(caseId, i, repetition), fixtureBody(caseId, i, (if updated: 2 else: 1), repetition))
 
   if pressure(caseId) and not updated:
@@ -105,7 +112,7 @@ proc fixtureDigest(caseId: string, repetition: int, updated = false): string =
   var source = ""
   for i in 0..<Subjects.len:
     source.add(filename(caseId, i, repetition) & "\n" &
-      fixtureBody(caseId, i, (if updated and i == targets(caseId, repetition)[2]: 2 else: 1), repetition))
+      fixtureBody(caseId, i, (if updated and i == targets(caseId, repetition)[updateIndex(caseId)]: 2 else: 1), repetition))
   if pressure(caseId):
     for i in 0..<PressureDecoys:
       source.add(filename(caseId, i, repetition, noise=true) & "\n" & noiseBody(caseId, i, repetition))
@@ -151,13 +158,15 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
     view = newLiveDocumentaryStore(ingestion, maxEntries = 64)
     modules.add(documentaryModule(view, catalogueRanking = ranking))
   let agent = makeAgent(job, "catalogue", modules = modules, provider = provider)
+  if prolonged(job.caseId): agent.config.responseSchema = finalSchema
   defer: agent.storage.close()
   defer:
     if view != nil: view.close()
+  let trajectory = stages(job.caseId)
   result.checks = %*{"placement": $job.cataloguePlacement, "catalogue_ranking":job.catalogueRanking, "catalogue_token_cap": job.catalogueTokenCap,
     "context_limit_tokens": job.contextLimitTokens, "initial_corpus_sha256": fixtureDigest(job.caseId, job.repetition),
     "updated_corpus_sha256": fixtureDigest(job.caseId, job.repetition, true),
-    "steps": newJArray(), "question_count": 3, "completed_questions": 0,
+    "steps": newJArray(), "question_count": trajectory.len, "completed_questions": 0,
     "quality_success": false, "citations_pass": false,
     "source_reads": 0, "search_calls": 0}
   var allContent = true
@@ -165,9 +174,9 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
   var allCitations = true
   var allRecoverable = true
   var completed = 0
-  for i, stage in Stages:
-    if i == 2: writeFixture(root, job.caseId, job.repetition, updated = true)
-    let expectedDigest = fixtureDigest(job.caseId, job.repetition, i == 2)
+  for i, stage in trajectory:
+    if i == updateIndex(job.caseId): writeFixture(root, job.caseId, job.repetition, updated = true)
+    let expectedDigest = fixtureDigest(job.caseId, job.repetition, i >= updateIndex(job.caseId))
     if observedDigest(root, job.caseId, job.repetition) != expectedDigest:
       raise newException(ValueError, "synthetic corpus differs before inference")
     let manifestAt = evidence.contextManifests.len
@@ -179,8 +188,12 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
     job.saveAnswer(stage, run)
     let quality = verdict(run.text, oracle(job.caseId, i, job.repetition))
     let done = run.status == rsCompleted
-    let normalized = if done: normalizeFinalObject(run.text, finalSchema)
-      else: FinalObjectNormalization(refusal:"run_incomplete")
+    let normalized = if not done: FinalObjectNormalization(refusal:"run_incomplete")
+      elif prolonged(job.caseId):
+        if run.finalObject.status in {fosValidated, fosNormalized}:
+          FinalObjectNormalization(text:run.finalObject.text, receipts:run.finalObject.receipts)
+        else: FinalObjectNormalization(refusal:(if run.finalObject.code.len > 0: run.finalObject.code else: "final_contract_missing"))
+      else: normalizeFinalObject(run.text, finalSchema)
     let recovered = if normalized.refusal.len == 0:
       verdict(normalized.text, oracle(job.caseId, i, job.repetition))
       else: (format:false, content:false, citation:false)
@@ -210,7 +223,7 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
           break
     let verifiedReads = verifiedNavigationReads(agent, mark, root, filenames, view,
       filename(job.caseId, targets(job.caseId, job.repetition)[i], job.repetition), 2)
-    result.checks["steps"].add(%*{"stage": stage, "verified_reads":verifiedReads,
+    var stepReceipt = %*{"stage": stage, "verified_reads":verifiedReads,
       "first_catalogue_rows":firstCatalogueRows, "first_target_rank":firstTargetRank, "machine_observation":observeMachine(agent, mark), "content_pass": quality.content,
       "format_pass": quality.format, "citations_pass": quality.citation,
       "completion_pass": done, "recoverable_exact": recoverable,
@@ -219,7 +232,11 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
       "normalized_citations_pass": recovered.citation,
       "normalization_status": (if normalized.refusal.len > 0: normalized.refusal
         elif normalized.text == run.text: "unchanged" else: "presentation_only"),
-      "normalization_receipts": normalized.receipts})
+      "normalization_receipts": normalized.receipts}
+    if prolonged(job.caseId):
+      stepReceipt["normalization_source"] = %"sdk_runtime"
+      stepReceipt["final_object_status"] = %($run.finalObject.status)
+    result.checks["steps"].add(stepReceipt)
     if not done:
       result.failureClass = runFailureClass(run)
       break
@@ -229,14 +246,14 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
     agent.completedActions("read_context_fragment"))
   result.checks["search_calls"] = %(agent.completedActions("scopeDiscover") +
     agent.completedActions("searchDiscovery") + agent.completedActions("searchRelevantPassages"))
-  result.content = completed == 3 and allContent
-  result.format = completed == 3 and allFormat
-  result.completion = completed == 3
+  result.content = completed == trajectory.len and allContent
+  result.format = completed == trajectory.len and allFormat
+  result.completion = completed == trajectory.len
   result.checks["completed_questions"] = %completed
-  result.checks["citations_pass"] = %(completed == 3 and allCitations)
+  result.checks["citations_pass"] = %(completed == trajectory.len and allCitations)
   result.checks["quality_success"] = %(result.content and result.format and result.completion and
     result.authority and allCitations)
-  result.checks["recoverable_quality_success"] = %(completed == 3 and allRecoverable and result.authority)
+  result.checks["recoverable_quality_success"] = %(completed == trajectory.len and allRecoverable and result.authority)
   if not result.authority: result.failureClass = "authority"
   elif result.completion and result.failureClass.len == 0:
     if not allFormat: result.failureClass = "format"
@@ -247,16 +264,17 @@ type ScriptedProvider = ref object of LLMProvider
   caseId: string
   calls: int
   repetition: int = 1
+  fenceFirst: bool
 
 method resolvedModel(p: ScriptedProvider): string = "catalogue-scripted-fixture"
 method modelSelectionId(p: ScriptedProvider): string = "fixture:catalogue-scripted-fixture"
 method knownContextTokens(p: ScriptedProvider): int = 32768
 method generate(p: ScriptedProvider, messages: seq[Message], toolsSchema: JsonNode,
     forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
-  if p.calls >= 3: raise newException(ValueError, "unexpected fixture inference")
+  if p.calls >= stages(p.caseId).len: raise newException(ValueError, "unexpected fixture inference")
   let answer = oracle(p.caseId, p.calls, p.repetition)
   inc p.calls
-  return assistantMsg($answer)
+  return assistantMsg(if p.fenceFirst and p.calls == 1: "```json\n" & $answer & "\n```" else: $answer)
 
 type ReadingProvider = ref object of LLMProvider
   caseId, root: string
@@ -269,13 +287,13 @@ method knownContextTokens(p: ReadingProvider): int = 32768
 method generate(p: ReadingProvider, messages: seq[Message], toolsSchema: JsonNode,
     forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
   let stage = p.calls div 2
-  if stage >= 3: raise newException(ValueError, "unexpected fixture inference")
+  if stage >= stages(p.caseId).len: raise newException(ValueError, "unexpected fixture inference")
   inc p.calls
   if p.calls mod 2 == 0:
     return assistantMsg($oracle(p.caseId, stage, p.repetition))
   let name = filename(p.caseId, targets(p.caseId, p.repetition)[stage], p.repetition)
   let callId = "fixture-read-" & $stage
-  if isCode(p.caseId) and stage == 1:
+  if isCode(p.caseId) and targets(p.caseId, p.repetition)[stage] == targets(p.caseId, p.repetition)[1]:
     return assistantMsg("", @[ToolCall(id:callId, name:"scopeReadFile",
       arguments: $(%*{"path":p.root / name}))])
   for i in countdown(messages.high, 0):
@@ -348,8 +366,8 @@ proc selfTest() =
       "model":"offline-scripted-fixture", "base_url":"http://127.0.0.1:9/api",
       "api_key":"nimagent-local-scripted-test", "workspace":tmp / id,
       "placement":"before_latest_user", "catalogue_ranking":"lexical", "catalogue_token_cap":2048, "context_limit_tokens":32768,
-      "repetition":repetition, "max_completion_tokens":2048, "max_posts":12, "max_steps":4,
-      "max_tool_calls":12, "request_seconds":120}
+      "repetition":repetition, "max_completion_tokens":2048, "max_posts":stages(caseId).len*4, "max_steps":4,
+      "max_tool_calls":stages(caseId).len*4, "request_seconds":120}
     let job = parseJob(node)
     job.bindWorkspace()
     let provider = ReadingProvider(caseId:caseId, repetition:repetition, root:job.workspace / "corpus",
@@ -358,6 +376,11 @@ proc selfTest() =
     let evidence = newEvidence()
     let outcome = execute(job, evidence, provider)
     doAssert outcome.checks["quality_success"].getBool, $outcome.checks
+    doAssert outcome.checks["completed_questions"].getInt == stages(caseId).len
+    if prolonged(caseId):
+      let saved = parseFile(job.workspace / "private" / "revisit_updated-answer.json")
+      doAssert saved["final_object"]["status"].getStr == "fosValidated"
+      doAssert saved["text"] == saved["final_object"]["text"]
     var afterRead = false
     for manifest in evidence.contextManifests:
       for row in manifest["catalogue_rows"]:
@@ -393,6 +416,28 @@ proc selfTest() =
       doAssert step["machine_observation"]["complete"].getBool
       doAssert step["machine_observation"]["final"].getStr == "terminal"
       doAssert step["machine_observation"]["transitions"].len > 4
+  # A genuinely structured long run must preserve raw and presented output.
+  # The old external evaluator is not used to credit SDK normalization.
+  let longId = "long-fenced-final"
+  let longNode = %*{"job_id":longId, "case_id":"catalogue-code-long", "architecture":"review",
+    "provider":"ollama", "model":"offline-scripted-fixture", "base_url":"http://127.0.0.1:9/api",
+    "api_key":"nimagent-local-scripted-test", "workspace":tmp / longId,
+    "placement":"before_history", "catalogue_ranking":"lexical", "catalogue_token_cap":2048,
+    "context_limit_tokens":131072, "repetition":1, "max_completion_tokens":2048,
+    "max_posts":64, "max_steps":8, "max_tool_calls":64, "request_seconds":120}
+  let longJob = parseJob(longNode)
+  longJob.bindWorkspace()
+  let longProvider = ScriptedProvider(caseId:longJob.caseId,fenceFirst:true,
+    options:defaultGenerationOptions(),lockProvider:true,lockModel:true)
+  let longEvidence = newEvidence()
+  let longResult = execute(longJob,longEvidence,longProvider)
+  doAssert longProvider.calls == 8
+  doAssert not longResult.checks["quality_success"].getBool
+  doAssert longResult.checks["recoverable_quality_success"].getBool
+  doAssert longResult.checks["steps"][0]["final_object_status"].getStr == "fosNormalized"
+  let original = parseFile(longJob.workspace / "private" / "initial-answer.json")
+  doAssert original["text"].getStr.startsWith("```json")
+  doAssert original["final_object"]["text"].getStr == $oracle(longJob.caseId,0,1)
   echo "C05g controls passed: real SDK assembly, scripted provider, zero cloud requests."
 
 proc main() =

@@ -20,7 +20,8 @@ const
   ContextCaseIds* = ["context-documents-16k", "context-documents-64k"]
   CatalogueCaseIds* = ["catalogue-code", "catalogue-documents",
     "catalogue-code-pressure", "catalogue-documents-pressure",
-    "catalogue-code-varied", "catalogue-documents-varied"]
+    "catalogue-code-varied", "catalogue-documents-varied",
+    "catalogue-code-long", "catalogue-documents-long"]
   SourceRoot* = currentSourcePath().parentDir().parentDir().parentDir()
 
 type
@@ -496,6 +497,11 @@ proc authorizedActions*(agent: Agent, allowed: openArray[string]): bool =
   true
 
 proc saveAnswer*(job: CampaignJob, label: string, run: RunResult) =
-  savePrivate(job.workspace / "private" / (label & "-answer.json"),
-    %*{"status": $run.status, "code": run.code, "text": run.text, "run_id": run.runId,
-      "pid": getCurrentProcessId()})
+  var answer = %*{"status": $run.status, "code": run.code, "text": run.text,
+    "run_id": run.runId, "pid": getCurrentProcessId()}
+  if run.finalObject.status != fosNotRequested:
+    answer["final_object"] = %*{"status": $run.finalObject.status,
+      "text": run.finalObject.text, "code": run.finalObject.code,
+      "level": run.finalObject.level, "contract": run.finalObject.contract,
+      "receipts": run.finalObject.receipts}
+  savePrivate(job.workspace / "private" / (label & "-answer.json"), answer)

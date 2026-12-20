@@ -52,6 +52,54 @@ class CatalogueCampaignTests(unittest.TestCase):
         for j in p["jobs"]:
             self.assertEqual(j["repetition_family"], fixtures.repetition_family(j["case_id"],j["repetition"]))
 
+    def test_long_trajectory_balanced_plan_and_stage_integrity(self):
+        settings = dict(models=list(c.MODELS), architectures=["review", "metacognition"],
+                        repetitions=6, catalogue_token_cap=2048, context_limit_tokens=131072,
+                        budget_usd_micros=8_000_000, max_steps=8, corpus_profile="long",
+                        catalogue_ranking="paired", placements=["omit", "before_history", "before_latest_user"])
+        p = c.build_plan("a"*40, settings, {}, "b"*64)
+        self.assertEqual(len(p["jobs"]), 360)
+        self.assertEqual(p["max_posts"], 23040)
+        self.assertEqual({j["max_posts"] for j in p["jobs"]}, {64})
+        self.assertEqual({j["case_id"] for j in p["jobs"]}, set(fixtures.LONG_CASES))
+        self.assertEqual({j["repetition_family"] for j in p["jobs"]}, set(range(6)))
+        self.assertEqual(set(Counter(j["block_id"] for j in p["jobs"]).values()), {5})
+        with self.assertRaises(ValueError):
+            c.build_plan("a"*40, dict(settings, max_steps=16), {}, "b"*64)
+        j = next(j for j in p["jobs"] if j["placement"] == "omit")
+        case, rep = j["case_id"], j["repetition"]
+        stages = fixtures.stages_for(case)
+        self.assertEqual(len(stages), 8)
+        self.assertEqual(fixtures.target_name(case,rep,0), fixtures.target_name(case,rep,4))
+        self.assertEqual(fixtures.target_name(case,rep,4), fixtures.target_name(case,rep,7))
+        self.assertNotEqual(j["initial_corpus_sha256"],j["updated_corpus_sha256"])
+        self.assertEqual({x["question_count"] for x in c.comparison(p,[],[])["cells"]},{8})
+        checks = {k:j[k] for k in ("placement","catalogue_token_cap","context_limit_tokens",
+                                    "initial_corpus_sha256","updated_corpus_sha256","catalogue_ranking")}
+        checks.update(question_count=8, completed_questions=8, quality_success=True, citations_pass=True,
+                      recoverable_quality_success=True, steps=[dict(stage=s, content_pass=True, format_pass=True,
+                        citations_pass=True, completion_pass=True, run_status="rsCompleted", run_code="",
+                        first_catalogue_rows=0, first_target_rank=0, normalization_source="sdk_runtime",
+                        final_object_status="fosValidated", recoverable_exact=True, normalized_format_pass=True,
+                        normalized_content_pass=True, normalized_citations_pass=True) for s in stages])
+        r = dict(protocol="nimagent-self-service-worker/1",job_id=j["id"],case_id=case,
+                 architecture=j["architecture"], content_pass=True,format_pass=True,authority_pass=True,
+                 completion_pass=True, configured_before=[{"model":j["architecture"]}],
+                 configured_after=[{"model":j["architecture"]}],status="passed",checks=checks,
+                 metrics={"context_manifests":[{"stage":s,"catalogue_layout":
+                    {"requestedPlacement":"omit","admittedReports":0},"catalogue_rows":[]} for s in stages]})
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td)/"result.json"
+            path.write_text(json.dumps(r))
+            self.assertEqual(live.worker_result(path,j),r)
+            for mutate in (lambda x:x["checks"]["steps"].pop(),
+                           lambda x:x["checks"]["steps"][-1].update(final_object_status="fosRefused"),
+                           lambda x:x["metrics"]["context_manifests"].pop()):
+                bad = copy.deepcopy(r)
+                mutate(bad)
+                path.write_text(json.dumps(bad))
+                with self.assertRaises(c.offline.CampaignError): live.worker_result(path,j)
+
     def test_matched_matrix_and_cloud_only(self):
         p = plan(2)
         self.assertEqual(len(p["jobs"]), 60)
