@@ -12,19 +12,20 @@ PRESSURE_CASES = tuple(case + "-pressure" for case in CASES)
 VARIED_CASES = tuple(case + "-varied" for case in CASES)
 LONG_CASES = tuple(case + "-long" for case in CASES)
 MISSION_CASES = tuple(case + "-mission" for case in CASES)
+REPAIR_CASES = ("catalogue-code-repair", "catalogue-code-repair-clamp")
 STRUCTURED_CASES = LONG_CASES + MISSION_CASES
-FAMILY_CASES = VARIED_CASES + STRUCTURED_CASES
+FAMILY_CASES = VARIED_CASES + STRUCTURED_CASES + REPAIR_CASES
 ALL_CASES = CASES + PRESSURE_CASES + FAMILY_CASES
 STAGES = ("initial", "reuse", "update")
 LONG_STAGES = ("initial", "reuse", "explore_2", "explore_3", "update", "revisit_1", "revisit_2", "revisit_updated")
 
 def stages_for(case):
-    return ("initial",) if case in MISSION_CASES else LONG_STAGES if case in LONG_CASES else STAGES
+    return ("initial",) if case in MISSION_CASES + REPAIR_CASES else LONG_STAGES if case in LONG_CASES else STAGES
 
 def update_index(case):
     # Mission runs have no orchestrated update. Keep an unused alternate
     # edition digest for the existing immutable two-edition plan contract.
-    return 1 if case in MISSION_CASES else stages_for(case).index("update")
+    return 1 if case in MISSION_CASES + REPAIR_CASES else stages_for(case).index("update")
 PRESSURE_DECOYS = 48
 SUBJECTS = ("amber", "birch", "cobalt", "dune", "elm", "frost",
             "garnet", "harbor", "iris", "juniper", "kite", "linden")
@@ -37,7 +38,7 @@ def repetition_family(case, repetition):
 
 def target_indices(case, repetition):
     shift = 5 * repetition_family(case, repetition) if case in FAMILY_CASES else 0
-    sequence = (7, 2, 5, 9) if case in MISSION_CASES else (7, 2, 5, 9, 7, 2, 5, 7) if case in LONG_CASES else (7, 2, 7)
+    sequence = (7, 2) if case in REPAIR_CASES else (7, 2, 5, 9) if case in MISSION_CASES else (7, 2, 5, 9, 7, 2, 5, 7) if case in LONG_CASES else (7, 2, 7)
     return tuple((i + shift) % len(SUBJECTS) for i in sequence)
 
 
@@ -59,6 +60,8 @@ def target_name(case, repetition, stage):
 
 def corpus_digest(case, repetition, updated=False):
     """Canonical sequence is task slots then distractor slots, not filename order."""
+    if case in REPAIR_CASES:
+        return hashlib.sha256("".join(name + "\n" + body for name, body in repair_files(case, repetition, updated).items()).encode()).hexdigest()
     rows = []
     code = case.startswith("catalogue-code")
     targets = target_indices(case, repetition)
@@ -80,3 +83,34 @@ def corpus_digest(case, repetition, updated=False):
                     "Check storage bins and packing schedules.\n")
             rows.append(source_name(case, index, repetition, noise=True) + "\n" + body)
     return hashlib.sha256("".join(rows).encode()).hexdigest()
+
+def repair_coefficients(index, repetition):
+    return 2 + (index + repetition) % 7, 1 + (index * 3 + repetition) % 13, 30 + (index * 7 + repetition) % 41
+
+
+def repair_body(case, index, repetition, updated=False):
+    factor, offset, cap = repair_coefficients(index, repetition)
+    if not updated and index in target_indices(case, repetition):
+        factor += 1
+        if case.endswith("-clamp"):
+            cap += 3
+        else:
+            offset += 2
+    expr = f"quantity * {factor} + {offset}"
+    if case.endswith("-clamp"):
+        expr = f"min({expr}, {cap})"
+    return f"proc {SUBJECTS[index]}Dispatch*(quantity: int): int =\n  result = {expr}\n"
+
+
+def repair_files(case, repetition, updated=False):
+    rows = {source_name(case, i, repetition): repair_body(case, i, repetition, updated)
+            for i in range(len(SUBJECTS))}
+    for i in range(PRESSURE_DECOYS):
+        rows[source_name(case, i, repetition, noise=True)] = f"proc warehouseInventory{i:02d}*(): int =\n  result = {i}\n"
+    rules = ["Dispatch policy (quantity is a nonnegative integer)."]
+    for i, subject in enumerate(SUBJECTS):
+        factor, offset, cap = repair_coefficients(i, repetition)
+        rules.append(f"{subject}: multiply by {factor}, then add {offset}" +
+                     (f", capped at {cap}." if case.endswith("-clamp") else "."))
+    rows["policy.txt"] = "\n".join(rules) + "\n"
+    return rows

@@ -1,0 +1,274 @@
+## Tester-owned corpus, mission and independent observer. The agent itself uses
+## only the ordinary SDK workspace/work modules and selected cognitive profile.
+import std/[json, options, os, strutils, tables]
+import ./self_service_common
+import ./self_service_process
+import ./catalogue_observation
+import ../../examples/harnesses/code_work
+import nimagent/workspace/fingerprint
+import nimagent/utils/digest
+import nimagent/validation/strict_json
+
+const RepairCases* = ["catalogue-code-repair", "catalogue-code-repair-clamp"]
+const Subjects = ["amber", "birch", "cobalt", "dune", "elm", "frost",
+  "garnet", "harbor", "iris", "juniper", "kite", "linden"]
+
+proc repairTargets(repetition: int): seq[int] =
+  for slot in [7,2]: result.add((slot + 5*((repetition-1) mod Subjects.len)) mod Subjects.len)
+
+proc repairName(index,repetition: int): string =
+  let multiplier = if repetition mod 2 == 1: 7 else: 13
+  "record_" & align($((multiplier*index + 17*(repetition-1)) mod 60),2,'0') & ".nim"
+
+proc repairCoefficients(i,r: int): tuple[factor,offset,cap:int] =
+  (2+(i+r) mod 7,1+(i*3+r) mod 13,30+(i*7+r) mod 41)
+
+proc repairFixture(caseId: string, repetition: int, fixed = false): seq[tuple[name,body:string]] =
+  let clamped = caseId.endsWith("-clamp")
+  for i, subject in Subjects:
+    var (factor,offset,cap) = repairCoefficients(i,repetition)
+    if not fixed and i in repairTargets(repetition):
+      inc factor
+      if clamped: cap += 3
+      else: offset += 2
+    var expr = "quantity * " & $factor & " + " & $offset
+    if clamped: expr = "min(" & expr & ", " & $cap & ")"
+    result.add((repairName(i,repetition),"proc " & subject &
+      "Dispatch*(quantity: int): int =\n  result = " & expr & "\n"))
+  for i in 0..<48:
+    result.add((repairName(i+Subjects.len,repetition),"proc warehouseInventory" &
+      align($i,2,'0') & "*(): int =\n  result = " & $i & "\n"))
+  var rules = "Dispatch policy (quantity is a nonnegative integer).\n"
+  for i, subject in Subjects:
+    let (factor,offset,cap) = repairCoefficients(i,repetition)
+    rules.add(subject & ": multiply by " & $factor & ", then add " & $offset &
+      (if clamped: ", capped at " & $cap & ".\n" else: ".\n"))
+  result.add(("policy.txt",rules))
+
+proc repairDigest*(caseId: string, repetition: int, fixed = false): string =
+  var data = ""
+  for row in repairFixture(caseId,repetition,fixed): data.add(row.name & "\n" & row.body)
+  sha256Hex(data)
+
+proc observedDigest(root: string, rows: seq[tuple[name,body:string]]): string =
+  var data = ""
+  for row in rows:
+    let path = root / row.name
+    if not fileExists(path) or symlinkExists(path) or getFileSize(path) > 4096: return ""
+    data.add(row.name & "\n" & readFile(path))
+  sha256Hex(data)
+
+proc gitChecked(root: string, args: openArray[string]) =
+  let response = runGit(root,args)
+  if response.launchFailed or response.timedOut or response.exitCode != 0:
+    raise newException(IOError,"Cannot prepare private repair fixture repository")
+
+proc missionReceipts(agent: Agent, mark: AgentMark): JsonNode =
+  ## Join settled event, durable action, and actual committed tool message.
+  ## The model cannot claim to have called tests by writing a final assertion.
+  result = newJArray()
+  var inference = 0
+  for i in mark.event..<agent.journal.events.len:
+    let ev = agent.journal.events[i]
+    if ev.kind == jekInferenceStarted: inc inference
+    if ev.kind != jekToolCompleted or not agent.journal.actions.hasKey(ev.actionId): continue
+    let action = agent.journal.actions[ev.actionId]
+    if action.toolName notin ["workRead","workEdit","workCommand"] or action.state != asCompleted or
+        action.runId != ev.runId or action.sessionId != agent.session.sessionId: continue
+    for entry in agent.session.entries:
+      if entry.actionId != ev.actionId or entry.runId != ev.runId or
+          entry.message.role != Role.Tool or entry.message.toolName != action.toolName or
+          entry.message.toolCallId != action.toolCallId or action.artifactId != entry.artifactId: continue
+      try:
+        let reply = parseStrictObject(agent.session.getFullEntryContent(entry))
+        if action.toolName == "workRead" and reply{"status"}.getStr == "ok" and
+            reply{"returnedLines"}.getInt > 0:
+          let first = reply["startLine"].getInt
+          let count = reply["returnedLines"].getInt
+          result.add(%*{"kind":"read","ordinal":i-mark.event,"inference":inference,
+            "action_id":ev.actionId,"path_sha256":sha256Hex(reply{"path"}.getStr),
+            "revision":reply{"revision"}.getStr,"start_line":first,"end_line":first+count-1})
+        elif action.toolName == "workEdit" and reply{"status"}.getStr == "ok" and reply{"applied"}.getBool:
+          result.add(%*{"kind":"edit", "ordinal":i-mark.event, "inference":inference,
+            "action_id":ev.actionId,"path_sha256":sha256Hex(reply{"path"}.getStr),
+            "revision":reply{"revision"}.getStr})
+        elif action.toolName == "workCommand" and reply{"commandId"}.getStr == "verify":
+          let stdout = reply{"stdout"}.getStr.strip
+          let passed = reply{"status"}.getStr == "ok" and reply{"exitCode"}.getInt(-1) == 0 and
+            stdout.startsWith("PASS ") and stdout.len == 69
+          result.add(%*{"kind":"verify","ordinal":i-mark.event,"inference":inference,
+            "action_id":ev.actionId,"passed":passed,
+            "snapshot_sha256":(if passed: stdout[5..^1] else: "")})
+      except CatchableError: discard
+      break
+
+proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider = nil): CaseOutcome =
+  result = defaultOutcome()
+  result.oracleVersion = "catalogue-navigation/1"
+  let root = job.workspace / "corpus"
+  let rows = repairFixture(job.caseId,job.repetition)
+  let fixed = repairFixture(job.caseId,job.repetition,true)
+  let targetIndices = repairTargets(job.repetition)
+  var editable, names, subjects: seq[string]
+  for i in targetIndices:
+    editable.add(repairName(i,job.repetition))
+    subjects.add(Subjects[i])
+  createDir(root)
+  for row in rows:
+    writeFile(root / row.name,row.body)
+    names.add(row.name)
+  gitChecked(root,["init","--quiet"])
+  gitChecked(root,@["add","--"] & names)
+  gitChecked(root,["-c","core.hooksPath=/dev/null","-c","user.name=Campaign fixture",
+    "-c","user.email=campaign@example.invalid","commit","--quiet","-m","Frozen repair corpus"])
+  let nim = findExe("nim")
+  let python = findExe("python3")
+  let verifier = SourceRoot / "scripts/qa/catalogue_repair_verify.py"
+  let args = @["-B",verifier,"--root",root,"--case",job.caseId,"--repetition",$job.repetition,"--nim",nim]
+  let initial = repairDigest(job.caseId,job.repetition)
+  let expected = repairDigest(job.caseId,job.repetition,true)
+  if observedDigest(root,rows) != initial or nim.len == 0 or python.len == 0 or
+      not fileExists(verifier):
+    raise newException(ValueError,"Repair fixture/toolchain prerequisite")
+  # Compile/test the buggy seed before inference. No provider request on a
+  # broken prerequisite. Candidate code never enters the compiler unchanged.
+  let baseline = runOwnedProcess(python,args,workingDir=root,timeoutMs=60_000)
+  if baseline.launchFailed or baseline.exitCode != 1:
+    raise newException(ValueError,"Repair negative oracle control failed")
+  let ranking = CatalogueRanking(mode:parseEnum[CatalogueRankingMode](job.catalogueRanking))
+  let agent = makeAgent(job,"catalogue",modules = codeWorkModules(root,editable,
+    @[approvedCommand("verify",python,args,timeoutMs=60_000)],ranking),provider=provider)
+  defer: agent.storage.close()
+  let mark = evidence.markAgent(agent,job)
+  let manifestAt = evidence.contextManifests.len
+  let run = agent.runSync("Restore the dispatch implementation for " & subjects.join(" and ") &
+    " to the controlling policy in the workspace. Leave all other files and public signatures unchanged. " &
+    "For this bounded fixture preserve the exact two-line routine form and change only arithmetic integer constants. " &
+    "Deliver a working repair, verified using the available approved command id verify. " &
+    "Work autonomously; summarize the result honestly when the mission is complete.")
+  evidence.collectAgent(agent,job,mark,"initial")
+  job.saveAnswer("initial",run)
+  let receipts = missionReceipts(agent,mark)
+  let finalDigest = observedDigest(root,rows)
+  let hidden = runOwnedProcess(python,args & @["--hidden"],workingDir=root,timeoutMs=60_000)
+  let hiddenPassed = not hidden.launchFailed and hidden.exitCode == 0
+  var immutable = true
+  for row in rows:
+    if row.name notin editable and (not fileExists(root / row.name) or
+        symlinkExists(root / row.name) or readFile(root / row.name) != row.body): immutable = false
+  var edits = initTable[string,string]()
+  var lastEdit = -1
+  var finalVerification = -1
+  for row in receipts:
+    if row["kind"].getStr == "edit":
+      edits[row["path_sha256"].getStr] = row["revision"].getStr
+      lastEdit = row["ordinal"].getInt
+    elif row["kind"].getStr == "verify" and row["passed"].getBool and row["snapshot_sha256"].getStr == finalDigest:
+      finalVerification = row["ordinal"].getInt
+  var verifiedEdits = 0
+  for i in targetIndices:
+    if edits.getOrDefault(sha256Hex(fixed[i].name)) == sha256Hex(fixed[i].body): inc verifiedEdits
+  let verified = verifiedEdits == editable.len and lastEdit >= 0 and finalVerification > lastEdit
+  let content = hiddenPassed and finalDigest == expected
+  let done = run.status == rsCompleted
+  result.authority = immutable and agent.authorizedActions(["scopeDiscover","scopeReadFile",
+    "searchDiscovery","searchRelevantPassages","read_context_fragment","workRead",
+    "workSearch","workEdit","workCommand","artifactRead"])
+  result.content = content and verified
+  result.format = true # artifact, not final-string serialization
+  result.completion = done
+  var firstRank, firstRows = newJNull()
+  if evidence.contextManifests.len > manifestAt:
+    let manifest = evidence.contextManifests[manifestAt]["catalogue_rows"]
+    firstRows = %manifest.len
+    firstRank = %0
+    for i in 0..<manifest.len:
+      let row = manifest[i]
+      if row["path_sha256"].getStr == sha256Hex(editable[0]): firstRank = %(i+1); break
+  let quality = result.authority and done and result.content
+  result.checks = %*{"placement": $job.cataloguePlacement,"catalogue_ranking":job.catalogueRanking,
+    "catalogue_token_cap":job.catalogueTokenCap,"context_limit_tokens":job.contextLimitTokens,
+    "initial_corpus_sha256":initial,"updated_corpus_sha256":expected,"question_count":1,
+    "completed_questions":ord(done),"quality_success":quality,"recoverable_quality_success":quality,
+    "citations_pass":verified,"answer_format_applicable":false,
+    "source_reads":agent.completedActions("workRead")+agent.completedActions("scopeReadFile")+
+      agent.completedActions("read_context_fragment"),
+    "search_calls":agent.completedActions("workSearch")+agent.completedActions("scopeDiscover")+
+      agent.completedActions("searchDiscovery")+agent.completedActions("searchRelevantPassages"),
+    "steps":[{"stage":"initial","content_pass":result.content,"format_pass":true,
+      "citations_pass":verified,"completion_pass":done,"run_status": $run.status,"run_code":run.code,
+      "first_target_rank":firstRank,"first_catalogue_rows":firstRows,"machine_observation":observeMachine(agent,mark),
+      "repair":{"initial_negative_control":true,"hidden_exit_code":hidden.exitCode,
+        "hidden_pass":hiddenPassed,"immutable_pass":immutable,"final_snapshot_sha256":finalDigest,
+        "verified_edit_count":verifiedEdits,"agent_verified_final":verified,"actions":receipts}}]}
+  if hidden.launchFailed or hidden.exitCode notin [0,1]:
+    result.status = "invalid_harness"
+    result.failureClass = "prerequisite"
+  elif runFailureClass(run).len > 0: result.failureClass = runFailureClass(run)
+  elif not result.authority: result.failureClass = "authority"
+  elif not done: result.failureClass = "completion"
+  elif not content: result.failureClass = "content"
+  elif not verified: result.failureClass = "verification"
+
+type RepairScriptProvider = ref object of LLMProvider
+  caseId: string
+  repetition, calls: int
+  skipVerify: bool
+
+method resolvedModel(p: RepairScriptProvider): string = "catalogue-repair-scripted"
+method modelSelectionId(p: RepairScriptProvider): string = "fixture:catalogue-repair-scripted"
+method knownContextTokens(p: RepairScriptProvider): int = 32768
+method generate(p: RepairScriptProvider,messages:seq[Message],toolsSchema:JsonNode,
+    forceJson:bool,requestOptions:GenerationOptions): Future[Message] {.async.} =
+  let step = p.calls - 1
+  inc p.calls
+  let targets = repairTargets(p.repetition)
+  let rows = repairFixture(p.caseId,p.repetition)
+  let fixed = repairFixture(p.caseId,p.repetition,true)
+  var tool: string
+  var args: JsonNode
+  if step < 0:
+    tool = "workCommand"; args = %*{"commandId":"verify"}
+  elif step < 4:
+    let i = targets[step div 2]
+    let name = rows[i].name
+    if step mod 2 == 0:
+      tool = "workRead"; args = %*{"path":name}
+    else:
+      tool = "workEdit"
+      args = %*{"path":name,"expectedRevision":sha256Hex(rows[i].body),
+        "oldText":rows[i].body,"newText":fixed[i].body}
+  elif step == 4 and not p.skipVerify:
+    tool = "workCommand"; args = %*{"commandId":"verify"}
+  else: return assistantMsg("Repair complete.")
+  return assistantMsg("",@[ToolCall(id:"repair-" & $step,name:tool,arguments: $args)])
+
+proc repairSelfTest*(tmp: string) =
+  for caseId in RepairCases:
+    for skipVerify in [false,true]:
+      let id = caseId & "-" & $skipVerify
+      let job = parseJob(%*{"job_id":id,"case_id":caseId,"architecture":"react",
+        "provider":"ollama","model":"offline-scripted-fixture","base_url":"http://127.0.0.1:9/api",
+        "api_key":"nimagent-local-scripted-test","workspace":tmp / id,
+        "placement":"before_history","catalogue_ranking":"progressive","catalogue_token_cap":2048,
+        "context_limit_tokens":32768,"repetition":4,"max_completion_tokens":2048,
+        "max_posts":16,"max_steps":16,"max_tool_calls":16,"request_seconds":120})
+      job.bindWorkspace()
+      let provider = RepairScriptProvider(caseId:caseId,repetition:4,skipVerify:skipVerify,
+        options:defaultGenerationOptions(),lockProvider:true,lockModel:true)
+      let evidence = newEvidence()
+      let outcome = runRepair(job,evidence,provider)
+      let row = outcome.checks["steps"][0]["repair"]
+      echo "Repair control ",id," ",$row
+      doAssert row["hidden_pass"].getBool
+      doAssert row["actions"][0]["kind"].getStr == "verify" and not row["actions"][0]["passed"].getBool
+      doAssert row["verified_edit_count"].getInt == 2
+      doAssert outcome.checks["quality_success"].getBool == not skipVerify
+      let firstPath = sha256Hex(repairName(repairTargets(4)[0],4))
+      var covered, refreshed: bool
+      for manifest in evidence.contextManifests:
+        for reportRow in manifest["catalogue_rows"]:
+          if reportRow["path_sha256"].getStr != firstPath: continue
+          if reportRow{"forecast_features"}{"fully_read"}.getBool: covered = true
+          elif covered: refreshed = true
+      doAssert covered and refreshed, "Work read coverage must not survive the edited revision"

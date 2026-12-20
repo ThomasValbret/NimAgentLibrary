@@ -22,7 +22,8 @@ const
     "catalogue-code-pressure", "catalogue-documents-pressure",
     "catalogue-code-varied", "catalogue-documents-varied",
     "catalogue-code-long", "catalogue-documents-long",
-    "catalogue-code-mission", "catalogue-documents-mission"]
+    "catalogue-code-mission", "catalogue-documents-mission",
+    "catalogue-code-repair", "catalogue-code-repair-clamp"]
   SourceRoot* = currentSourcePath().parentDir().parentDir().parentDir()
 
 type

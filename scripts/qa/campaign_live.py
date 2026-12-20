@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections import Counter
 import ast
 import hashlib
-from catalogue_fixtures import target_name, target_indices, source_name, FAMILY_CASES, STRUCTURED_CASES, MISSION_CASES, stages_for
+from catalogue_fixtures import target_name, target_indices, source_name, FAMILY_CASES, STRUCTURED_CASES, MISSION_CASES, REPAIR_CASES, stages_for
 import json
 import math
 import os
@@ -470,6 +470,12 @@ def worker_result(path, job):
                     or type(row.get("mission_read_count")) is not int or row["mission_read_count"] != len(covered)
                     or (row["citations_pass"] or row["normalized_citations_pass"]) and len(covered) != len(targets)):
                     raise CampaignError("Mission citation verdict contradicts distinct verified sources")
+            if job["case_id"] in REPAIR_CASES:
+                from catalogue_repair_evidence import verify_receipt
+                try:
+                    verify_receipt(job, row, result)
+                except ValueError as exc:
+                    raise CampaignError("Invalid repair receipt") from exc
             rows, rank = row.get("first_catalogue_rows"), row.get("first_target_rank")
             if (rows is not None or rank is not None) and (
                     type(rows) is not int or type(rank) is not int or not 0 <= rank <= rows <= 8192):
@@ -481,7 +487,7 @@ def worker_result(path, job):
         # independent of the worker's answer and later tool actions.
         for index, (stage, step) in enumerate(zip(stages, steps)):
             if "first_target_rank" not in step and "first_catalogue_rows" not in step:
-                if job["case_id"].endswith(("-pressure","-varied","-long","-mission")):
+                if job["case_id"] in REPAIR_CASES or job["case_id"].endswith(("-pressure","-varied","-long","-mission")):
                     raise CampaignError("Pressure trial lacks first-inference target evidence")
                 continue
             first = next((m for m in manifests if m.get("stage") == stage), None)
@@ -616,6 +622,13 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
                     interrupted_now = record["status"] == "interrupted"
                     if record["status"] == "passed":
                         parsed = worker_result(result_path, job)
+                        if job["case_id"] in REPAIR_CASES:
+                            from catalogue_repair_evidence import verify_workspace
+                            try:
+                                verify_workspace(job, parsed["checks"]["steps"][0],
+                                                 job_dir / "workspace" / "corpus")
+                            except (OSError, ValueError) as exc:
+                                raise CampaignError("Host repair snapshot verification failed") from exc
                         record.update({key: value for key, value in parsed.items()
                                        if key not in {"protocol", "job_id", "id", "plan_sha256", "pid"}})
                         record["result_sha256"] = file_hash(result_path)

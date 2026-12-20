@@ -1,6 +1,7 @@
 ## Capture bounded pre-inference features from the current ReAct cycle.
 ## No retrieval of artifacts, provider requests, new authority, or persistence.
-import std/json
+import std/[json, os, strutils, sequtils]
+import ../utils/digest
 import ../core/runtime
 import ../messages
 import ../runtime/journal
@@ -29,11 +30,11 @@ proc completedInlineResult(agent: Agent, event: JournalEvent): JsonNode =
     except CatchableError: discard
     return
 
-proc currentCatalogueQuery*(agent: Agent): CatalogueQuery =
+proc currentCatalogueQuery*(agent: Agent, workspaceRoot = ""): CatalogueQuery =
   if agent == nil or agent.session == nil: return
   var read, search: bool
   var latestSearch, latestRead: JsonNode
-  var pages: seq[JsonNode]
+  var pages, workPages: seq[JsonNode]
   var pageAttempts = 0
   var mission = ""
   if agent.journal != nil:
@@ -68,6 +69,10 @@ proc currentCatalogueQuery*(agent: Agent): CatalogueQuery =
         if not seenSearch and tool in ["searchDiscovery","searchRelevantPassages"]:
           seenSearch = true
           if event.kind == jekToolCompleted: latestSearch = agent.completedInlineResult(event)
+        if workspaceRoot.len > 0 and tool == "workRead" and event.kind == jekToolCompleted and pageAttempts < MaxReadPages:
+          inc pageAttempts
+          let page = agent.completedInlineResult(event)
+          if page != nil: workPages.add(page)
         if tool == "read_context_fragment":
           var page: JsonNode
           if event.kind == jekToolCompleted and pageAttempts < MaxReadPages:
@@ -114,3 +119,27 @@ proc currentCatalogueQuery*(agent: Agent): CatalogueQuery =
       if 1 <= first and first <= last and last <= total and total <= 1_000_000_000:
         result.noteCataloguePage(page{"fragmentId"}.getStr,page{"revision"}.getStr,
           page{"sourceUri"}.getStr,int(first),int(last)-ord(page["lastLineTruncated"].getBool),int(total))
+
+  # workRead uses a relative path, so the active workspace contributor must
+  # match a location digest emitted by the actual work tool. Another work
+  # mandate with identical relative paths/content must never bind here.
+  for page in workPages:
+    if page{"status"}.getStr != "ok": continue
+    var valid = true
+    for key in ["path","revision","content"]:
+      if page{key} == nil or page[key].kind != JString: valid = false
+    for key in ["startLine","returnedLines","totalLines"]:
+      if page{key} == nil or page[key].kind != JInt: valid = false
+    if not valid: continue
+    let path = page["path"].getStr
+    if path.len == 0 or path.isAbsolute or '\0' in path or '\\' in path or
+        path.split('/').anyIt(it in ["",".",".."]): continue
+    let uri = workspaceRoot / path
+    if page{"catalogueSourceUriSha256"}.getStr != sha256Hex(uri): continue
+    let first = page["startLine"].getBiggestInt
+    let count = page["returnedLines"].getBiggestInt
+    let total = page["totalLines"].getBiggestInt
+    if first >= 1 and count >= 1 and total <= 1_000_000_000 and
+        first <= total and count <= total-first+1:
+      result.noteCataloguePage("source:" & uri,page["revision"].getStr,uri,
+        int(first),int(first+count-1),int(total))

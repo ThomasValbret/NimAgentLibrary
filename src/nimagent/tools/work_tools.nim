@@ -289,6 +289,11 @@ proc readResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): J
     "content": content, "returnedBytes": content.len, "startLine": start,
     "returnedLines": returnedLines, "totalLines": lines.len,
     "truncated": first + returnedLines < lines.len or eofTerminatorOmitted, "artifactId": ""}
+  # Add a location binding without exposing a new absolute path. LF-only
+  # editions use the same line numbering as discovery/pager. returnedLines
+  # counts only complete lines, even when a partial preview was appended.
+  if '\r' notin text:
+    result["catalogueSourceUriSha256"] = %sha256Hex(state.mandate.worktreePath / rel)
 
   if strategy == esHashline:
     var anchors = newJArray()

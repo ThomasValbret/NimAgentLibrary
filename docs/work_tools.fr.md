@@ -131,6 +131,12 @@ pas une preuve de meilleur raisonnement ni un pilote utilisateur.
 Une lecture complète depuis la ligne 1 conserve le saut de ligne final : si elle
 n’est pas tronquée, ses octets peuvent être réingérés tels quels avec
 `putContextSource`, avec une révision identique. Le saut final compte dans la borne.
+Pour les éditions utilisant uniquement LF, `workRead` ajoute
+`catalogueSourceUriSha256`. Le catalogue progressif du même workspace peut
+ainsi exploiter les lignes complètes effectivement renvoyées et leur révision,
+sans ajouter le chemin absolu à la réponse de l’outil. Une ligne tronquée ne
+compte pas comme lue. Aucun droit de découverte ou d’écriture supplémentaire
+n’est accordé.
 Les erreurs durables du backend remontent comme `StorageError` au dispatch ; elles
 ne sont pas converties en un résultat de commande réussi. Après réouverture,
 reconstruire les outils avec la même session réenregistre les références depuis

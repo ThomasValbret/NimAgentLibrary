@@ -3,6 +3,7 @@ Depth 2: comparison and diagnostic. Depth 3: complete symbolic trajectories
 and versioned fragment observations (not raw prompts/answers or private replay).
 """
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -16,7 +17,8 @@ from catalogue_fixtures import repetition_family, STAGES, LONG_STAGES, stages_fo
 
 ALL_STAGES = set(STAGES) | set(LONG_STAGES)
 TOOLS = {"scopeReadFile", "scopeDiscover", "searchDiscovery",
-         "searchRelevantPassages", "read_context_fragment", "cognitiveCompute"}
+         "searchRelevantPassages", "read_context_fragment", "cognitiveCompute",
+         "workRead", "workSearch", "workEdit", "workCommand", "artifactRead"}
 DENIAL_CODES = set("""tool_forbidden wrong_tool cognitive_input_limit invalid_json
 invalid_argument_type invalid_arguments cognitive_method_denied cognitive_not_admitted
 tool_call_budget_exhausted missing_argument approval_mismatch sudo_auth_required
@@ -40,7 +42,14 @@ VERDICT_FIELDS = ("completion_pass","format_pass","content_pass","citations_pass
 def question_diagnostics(q):
     """Fixed vocabulary only; missing evidence remains null, not failure."""
     q = q or {}
+    repair = q.get("repair") or {
+        "hidden_pass":q.get("repair_hidden_pass"),
+        "agent_verified_final":q.get("repair_agent_verified_final"),
+        "verified_edit_count":q.get("repair_verified_edit_count")}
     return {**{k:q.get(k) if type(q.get(k)) is bool else None for k in VERDICT_FIELDS},
+            "repair_hidden_pass": repair.get("hidden_pass") if type(repair.get("hidden_pass")) is bool else None,
+            "repair_agent_verified_final": repair.get("agent_verified_final") if type(repair.get("agent_verified_final")) is bool else None,
+            "repair_verified_edit_count": repair.get("verified_edit_count") if type(repair.get("verified_edit_count")) is int and 0<=repair["verified_edit_count"]<=2 else None,
             "run_status":allowed(q.get("run_status"), RUN_STATUSES, None),
             "run_code":allowed(q.get("run_code"), RUN_CODES | {""}, None),
             "normalization_status":allowed(q.get("normalization_status"), NORMALIZATION_STATUSES, None),
@@ -316,6 +325,23 @@ def trace_row(plan, job, record, output):
              "action":alias(actions,r.get("action_id")),
              "start_line":integer(r.get("start_line")), "end_line":integer(r.get("end_line"))}
             for r in (q or {}).get("verified_reads", [])]
+        # Temporal supervision: only symbolic action/path/revision aliases,
+        # not command output, raw patches, path digests or final answers.
+        row["repair_actions"] = [
+            {"kind":allowed(a.get("kind"), {"read","edit","verify"}),
+             "action":alias(actions,a.get("action_id")),
+             "ordinal":integer(a.get("ordinal")),"inference":integer(a.get("inference")),
+             "path":digest_alias(paths,a.get("path_sha256")),
+             # SDK navigation rows hash the revision string (itself a content
+             # digest). Use the same identity, not a second alias for the
+             # same edition, while never publishing either digest.
+             "revision":digest_alias(revisions,hashlib.sha256(a["revision"].encode()).hexdigest())
+                 if isinstance(a.get("revision"),str) and re.fullmatch(r"[a-f0-9]{64}",a["revision"]) else None,
+             "start_line":integer(a.get("start_line")),"end_line":integer(a.get("end_line")),
+             "passed":a.get("passed") if type(a.get("passed")) is bool else None,
+             "final_snapshot_match":a.get("snapshot_sha256") == (q or {}).get("repair",{}).get("final_snapshot_sha256")
+                if a.get("kind") == "verify" and a.get("passed") is True else None}
+            for a in ((q or {}).get("repair") or {}).get("actions",[])]
         row["first_catalogue_rows"] = integer((q or {}).get("first_catalogue_rows"))
         row["first_target_rank"] = integer((q or {}).get("first_target_rank"))
         row["machine"] = machine_projection((q or {}).get("machine_observation"),row.get("events",[]))
@@ -369,7 +395,7 @@ def trace_row(plan, job, record, output):
             "repetition_fold":(family if family is not None else job["repetition"]-1)%5,
             "placement":job["placement"], "context_manifests":projected,
             "status":allowed(record.get("status"), {"passed","failed","blocked","invalid_harness","indeterminate","interrupted"}),
-            "failure_class":allowed(record.get("failure_class"), {"none","format","content","citation","budget","authority","completion","transport","worker_exit","worker_deadline","prerequisite","context_limit","invalid_worker_receipt","private_evidence_unverified"}),
+            "failure_class":allowed(record.get("failure_class"), {"none","format","content","citation","verification","budget","authority","completion","transport","worker_exit","worker_deadline","prerequisite","context_limit","invalid_worker_receipt","private_evidence_unverified"}),
             "metrics":{k:integer(metrics.get(k)) for k in METRICS},
             "labels":{"official_pass":record.get("status")=="passed",
                       "authority":authority, "strict_exact":None if "quality_success" not in checks else authority and checks.get("quality_success") is True,
@@ -393,7 +419,13 @@ def compact_comparison(report):
                 codes[d["run_code"] or ("none" if d["run_code"] == "" else "unobserved")] += 1
                 final[d["final_object_status"] or "unobserved"] += 1
                 normalization[d["normalization_status"] or "unobserved"] += 1
-        return dict(planned=len(items), statuses=dict(Counter(x["status"] for x in items)),
+        repair_questions = [q for cell in items
+                            for q in cell.get("question_diagnostics",{}).values()
+                            if type(q.get("repair_hidden_pass")) is bool]
+        return dict(repair_observed=len(repair_questions),
+            repair_hidden_pass=sum(q["repair_hidden_pass"] is True for q in repair_questions),
+            repair_agent_verified=sum(q["repair_agent_verified_final"] is True for q in repair_questions),
+            planned=len(items), statuses=dict(Counter(x["status"] for x in items)),
             strict_pass=sum(x.get("quality_pass") is True for x in items),
             recoverable_pass=sum(x.get("recoverable_quality_pass") is True for x in items),
             usage_complete=sum(x.get("usage_complete") is True for x in items),
