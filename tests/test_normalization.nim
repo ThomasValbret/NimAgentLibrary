@@ -12,6 +12,7 @@ type Script = ref object of LLMProvider
   turns: seq[Message]
   seen: seq[seq[Message]]
   schemas: seq[JsonNode]
+  requestedSchemas: seq[JsonNode]
 
 method generate(p: Script, messages: seq[Message], toolsSchema: JsonNode = nil,
     forceJson = false): Future[Message] {.async.} =
@@ -19,6 +20,11 @@ method generate(p: Script, messages: seq[Message], toolsSchema: JsonNode = nil,
   p.seen.add(messages)
   doAssert p.seen.len <= p.turns.len
   return p.turns[p.seen.high]
+
+method generate(p: Script, messages: seq[Message], toolsSchema: JsonNode,
+    forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
+  p.requestedSchemas.add(requestOptions.responseSchema)
+  return await p.generate(messages, toolsSchema, forceJson)
 
 static:
   # The public view cannot mutate the active inference schema or callbacks.
@@ -80,17 +86,18 @@ suite "Bounded structural normalization":
   test "ordinary run module levels, raw history and full versus metadata journal":
     let raw = """{"x":"PRIVATE-FINAL"}"""
     let framed = " \n```json\n" & raw & "\n```\n "
-    for level in FinalNormalizationLevel:
+    for level in NormalizationLevel:
       let p = Script(turns: @[assistantMsg(framed)])
-      let a = newAgent(p, config=buildConfig(workspaceTools=false,
-        modules=[finalObjectModule(shape, level=level)]))
+      let a = newAgent(p)
+      a.config.responseSchema = shape
+      a.config.normalizationLevel = level
       let r = a.runSync("External task")
       check r.status == rsCompleted
       check r.text == framed
       check r.finalObject.level == $level
       check r.finalObject.receipts.len > 0
       check "PRIVATE-FINAL" notin $r.finalObject.receipts
-      if level == fnEnvelope:
+      if level == nlEnvelope:
         check r.finalObject.status == fosNormalized
         check r.presentedText == raw
         check runResultToLegacyString(r) == raw
@@ -106,7 +113,7 @@ suite "Bounded structural normalization":
           let full = eventToDiagnosticJson(ev, demFull)
           let meta = eventToDiagnosticJson(ev, demMetadata)
           check full["attributes"]["finalObjectBefore"].getStr == framed
-          if level == fnEnvelope:
+          if level == nlEnvelope:
             check full["attributes"]["finalObjectAfter"].getStr == raw
           else:
             check full["attributes"]["finalObjectAfter"].kind == JNull
@@ -115,35 +122,38 @@ suite "Bounded structural normalization":
       check terminals == 1
       check p.seen.len == 1
     let spaced = " \t" & raw & "\n"
-    check normalizeFinalObject(spaced,shape,defaultFinalNormalization(fnValidate)).text == spaced
-    check normalizeFinalObject(spaced,shape,defaultFinalNormalization(fnWhitespace)).text == raw
+    check normalizeFinalObject(spaced,shape,defaultFinalNormalization(nlValidate)).text == spaced
+    check normalizeFinalObject(spaced,shape,defaultFinalNormalization(nlWhitespace)).text == raw
     let a = newAgent(Script(turns: @[assistantMsg(framed)]))
     let r = a.runSync("External task")
     check r.finalObject.status == fosNotRequested
     check r.presentedText == framed
 
-  test "final schema rejects unsupported constraints and final refusals are not accepted":
-    expect ValueError: discard finalObjectModule(%*{"type":"object","properties":{
-      "x":{"type":"string","pattern":"^a"}}})
-    expect ValueError: discard finalObjectModule(%*{"type":"object","properties":{"x":{}}})
+  test "final schema refuses unsupported constraints and final refusals are not accepted":
+    for schema in [%*{"type":"object","properties":{"x":{"type":"string","pattern":"^a"}}},
+                   %*{"type":"object","properties":{"x":{}}}]:
+      let a = newAgent(Script(turns: @[assistantMsg("""{"x":"a"}""")]))
+      a.config.responseSchema = schema
+      check a.runSync("External task").finalObject.code == "unsupported_final_schema"
     for invalid in ["""{"x":1}""", """{"x":"a","x":"b"}""", """{"x":"a","y":2}""",
                     """{"x":"ok"} trailing"""]:
-      let a = newAgent(Script(turns: @[assistantMsg(invalid)]),
-        config=buildConfig(workspaceTools=false,modules=[finalObjectModule(shape)]))
+      let a = newAgent(Script(turns: @[assistantMsg(invalid)]))
+      a.config.responseSchema = shape
       let r = a.runSync("External task")
       check r.status == rsCompleted and r.finalObjectRefused
       check r.text == invalid
       check r.finalObject.text.len == 0
-    let a = newAgent(Script(turns: @[assistantMsg("""{"x":"ok"}""")]),
-      config=buildConfig(workspaceTools=false,modules=[finalObjectModule(shape,maxBytes=4)]))
+    let a = newAgent(Script(turns: @[assistantMsg("""{"x":"ok"}""")]))
+    a.config.responseSchema = shape
+    a.config.normalizationMaxBytes = 4
     check a.runSync("External task").finalObject.code == "normalization_size_limit"
 
   test "final contracts do not promote partial runs or change work organization":
     let raw = """{"x":"ok"}"""
     var truncated = assistantMsg(raw)
     truncated.finishReason = "length"
-    let a = newAgent(Script(turns: @[truncated]),
-      config=buildConfig(workspaceTools=false, modules=[finalObjectModule(shape)]))
+    let a = newAgent(Script(turns: @[truncated]))
+    a.config.responseSchema = shape
     let partial = a.runSync("External task")
     check partial.status == rsPartial and partial.finalObject.status == fosNotRequested
     for mode in [emDirect, emPlanAndExecute, emReAct]:
@@ -151,8 +161,8 @@ suite "Bounded structural normalization":
       let turns = if mode == emPlanAndExecute: @[assistantMsg("plan"),assistantMsg(fenced)]
                   else: @[assistantMsg(fenced)]
       let p = Script(turns: turns)
-      let b = newAgent(p, executionMode=mode,
-        config=buildConfig(workspaceTools=false,modules=[finalObjectModule(shape)]))
+      let b = newAgent(p, executionMode=mode)
+      b.config.responseSchema = shape
       let r = b.runSync("External task")
       check r.status == rsCompleted and r.finalObject.status == fosNormalized
       check r.presentedText == raw
@@ -163,29 +173,78 @@ suite "Bounded structural normalization":
         if ev.kind == jekRunCompleted: inc terminals
       check terminals == 1
 
-  test "final object contract snapshots schema, detects restart mismatch and permits explicit opt-out":
-    let schema = shape.copy()
-    let contract = finalObjectModule(schema)
-    schema["required"] = %*["different"]
-    let root = createTempDir("final-object-restore-","")
-    defer: removeDir(root)
-    let first = newFileStorageBackend(root,"session")
-    let a = newAgent(Script(turns: @[assistantMsg("""{"x":"first"}""")]),storage=first,
-      config=buildConfig(workspaceTools=false,modules=[contract]))
-    check a.runSync("External task").finalObject.status == fosValidated
-    first.close()
-    let second = newFileStorageBackend(root,"session")
-    let p = Script(turns: @[assistantMsg("""{"x":"second"}""")])
-    let b = newAgent(p,storage=second)
-    check b.runSync("No contract").code == "final_object_reattach_required"
-    check p.seen.len == 0
-    second.close()
-    let third = newFileStorageBackend(root,"session")
-    defer: third.close()
-    let c = newAgent(p,storage=third,config=buildConfig(workspaceTools=false,modules=[contract]))
-    check c.runSync("Restored").finalObject.status == fosValidated
-    c.disableFinalObjectNormalization()
-    check c.session.getFact(FinalObjectFact) == "off"
+  test "direct config, reusable config, typed and raw boundaries use the same policy":
+    type Answer = object
+      x: string
+    let raw = """{"x":"ok"}"""
+    let framed = "```json\n" & raw & "\n```"
+    let p = Script(turns: @[assistantMsg(framed),assistantMsg(framed),assistantMsg(framed),
+                            assistantMsg(framed),assistantMsg(framed),assistantMsg("```json\n42\n```")])
+    let a = newAgent(p)
+    check a.config.normalize and a.config.normalizationLevel == nlEnvelope
+    # The typed entry point already knows the schema; no declaration in the harness.
+    check (waitFor a.runStructured(Answer,"External task")).x == "ok"
+    a.config.normalize = false
+    expect ValueError: discard waitFor a.runStructured(Answer,"External task")
+    a.config.normalize = true
+    a.config.normalizationLevel = nlWhitespace
+    expect ValueError: discard waitFor a.runStructured(Answer,"External task")
+    a.config.normalizationLevel = nlEnvelope
+    check (waitFor a.runStructured(Answer,"External task")).x == "ok"
+    # Raw API retains the exact model reply, but its full event records the corrected value.
+    check (waitFor a.runStructuredRaw("External task",shape)) == framed
+    check a.journal.events[^1].attributes["finalObjectAfter"].getStr == raw
+    check (waitFor a.runStructured(int,"External task")) == 42
+    check p.seen.len == 6
+    var cfg = buildConfig(workspaceTools=false,normalize=false)
+    let b = newAgent(Script(turns: @[assistantMsg(framed)]), config=cfg, forceJson=true)
+    check b.runSync("External task").finalObjectRefused
+    cfg.normalize = true
+    let c = newAgent(Script(turns: @[assistantMsg(framed)]),config=cfg,forceJson=true)
+    check c.runSync("External task").presentedText == raw
+    check not b.config.normalize
+
+  test "default tool normalization, lower levels and direct opt-out":
+    let raw = """{"x":"ok"}"""
+    let framed = "```json\n" & raw & "\n```"
+    for policy in [(true,nlEnvelope),(true,nlWhitespace),(true,nlValidate),(false,nlEnvelope)]:
+      let p = Script(turns: @[assistantMsg("",@[request(framed)]),assistantMsg("done")])
+      let a = newAgent(p)
+      a.config.normalize = policy[0]
+      a.config.normalizationLevel = policy[1]
+      var count = 0
+      a.tools.register Tool(name:"lookup",schema:shape,permissions:defaultSafePermissions(),
+        action:proc(args:JsonNode):Future[string] {.async.} = inc count; return args["x"].getStr)
+      discard a.runSync("External task")
+      check count == (if policy == (true,nlEnvelope): 1 else: 0)
+      if count == 1:
+        for entry in a.session.entries:
+          if entry.message.toolCalls.len > 0:
+            check entry.originalToolArguments[0].arguments == framed
+            check entry.message.toolCalls[0].arguments == raw
+
+  test "procedural structured decisions share the configured recovery threshold":
+    let procedure = newProcedure("normalization","external",@[])
+    let plain = """{"decision":"complete"}"""
+    let fenced = "```json\n" & plain & "\n```"
+    let view = TaskStateView()
+    for level in NormalizationLevel:
+      let cfg = buildConfig(normalizationLevel=level)
+      check decodeLlmDecisionPayload(procedure,view,assistantMsg(plain),"step","policy",
+        cfg.normalizationSettings).kind == lddkValid
+      let recovered = decodeLlmDecisionPayload(procedure,view,assistantMsg(fenced),"step","policy",
+        cfg.normalizationSettings)
+      check (recovered.kind == lddkValid) == (level == nlEnvelope)
+      let native = assistantMsg("",@[request("```json\n{\"x\":\"ok\"}\n```")])
+      let nativeRecovered = decodeLlmDecisionPayload(procedure,view,native,"step","policy",
+        cfg.normalizationSettings)
+      check (nativeRecovered.kind == lddkValid) == (level == nlEnvelope)
+    let off = buildConfig(normalize=false)
+    check decodeLlmDecisionPayload(procedure,view,assistantMsg(fenced),"step","policy",
+      off.normalizationSettings).kind != lddkValid
+    var truncated = assistantMsg(plain)
+    truncated.finishReason = "length"
+    check decodeLlmDecisionPayload(procedure,view,truncated,"step","policy").kind == lddkTruncatedOutput
 
   test "legacy regex envelope preserves multiline bytes and treats metacharacters literally":
     let opening = "<[.]*(>"
@@ -379,7 +438,7 @@ suite "Exact preimage and workspace publication through the normal runtime":
         expect ValueError:
           agent.configureEditing(editor,AdaptivePolicy(overrideTechnique:"hashline"),task)
         check editor.activeStrategy == esPatch
-      if enabled: agent.enableNormalization()
+      agent.config.normalize = enabled
       discard agent.runSync("Edit f")
       check readFile(root / "f") == expected
       check readFile(root / "guard") == "protected\n"

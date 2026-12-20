@@ -2,7 +2,7 @@
 import std/[json, strutils]
 import ../validation/strict_json
 import ../messages
-import ../core/runtime
+import ../core/[runtime, config]
 import ../memory/session
 import ../utils/digest
 import ../validation/json_schema
@@ -17,11 +17,7 @@ type
   NormalizationRules* = object
     ordered: seq[NormalizationRule]
     maxBytes*: int = 64 * 1024
-    preserveOuterWhitespace: bool
-  FinalNormalizationLevel* = enum
-    fnValidate ## Strict validation, preserve the complete original bytes.
-    fnWhitespace ## Remove only outer JSON whitespace.
-    fnEnvelope ## Also accept the exact fenced JSON envelopes.
+    trimOuterWhitespace: bool
   FinalObjectNormalization* = object
     text*, refusal*: string
     receipts*: seq[JsonNode]
@@ -41,11 +37,11 @@ proc defaultNormalization*(): NormalizationRules =
   result.ordered = @[envelopeRule("json.fence","1","```json\n","\n```"),
     NormalizationRule(id:"git.terminal-lf",version:"1",tool:"workEdit",kind:patchTerminator)]
 
-proc defaultFinalNormalization*(level = fnEnvelope): NormalizationRules =
+proc defaultFinalNormalization*(level = nlEnvelope): NormalizationRules =
   ## Exact presentation envelopes only; no tool-specific patch rules.
   result = NormalizationRules()
-  result.preserveOuterWhitespace = level == fnValidate
-  if level != fnEnvelope: return
+  result.trimOuterWhitespace = level != nlValidate
+  if level != nlEnvelope: return
   for tag in ["json", "JSON", ""]:
     for eol in ["\n", "\r\n"]:
       let id = "final.fence." & (if tag.len == 0: "plain" else: tag) &
@@ -73,25 +69,38 @@ proc putRule*(rules: var NormalizationRules, rule: NormalizationRule, position =
   updated.insert(rule,index)
   rules.ordered = updated
 
+proc configuredCallNormalization*(settings: NormalizationSettings): NormalizationRules =
+  result = defaultFinalNormalization(settings.level)
+  for rule in result.ordered.mitems:
+    rule.id = rule.id.replace("final.fence.", "arguments.fence.")
+  result.maxBytes = settings.maxBytes
+  if settings.level == nlEnvelope:
+    result.ordered.add(NormalizationRule(id:"git.terminal-lf",version:"1",
+      tool:"workEdit",kind:patchTerminator))
+
 proc normalizeRepresentation(rules: NormalizationRules, call: ToolCall, schema: JsonNode,
-                    supportsGuardedPatch, finalObject: bool): CallAdjustment =
+                    supportsGuardedPatch, finalObject: bool, anyFinalValue = false): CallAdjustment =
   result.arguments = call.arguments
   let limit = rules.maxBytes
   if limit notin 1..1048576: raise newException(ValueError,"Invalid normalization byte limit")
   proc receipt(id, version, format, before, after, status, validator: string): JsonNode =
     %*{"stage":"normalization","rule":id,"version":version,"sourceFormat":format,
-       "targetFormat":(if finalObject: "structured_final_object" else: "structured_arguments"),
+       "targetFormat":(if anyFinalValue and schema{"type"}.getStr != "object": "structured_final_value"
+                      elif finalObject: "structured_final_object" else: "structured_arguments"),
        "callId":call.id,"tool":call.name,
        "inputSha256":(if before.len > limit: newJNull() else: %sha256Hex(before)),
        "outputSha256":(if after.len > limit: newJNull() else: %sha256Hex(after)),
        "inputBytes":before.len,"outputBytes":after.len,"status":status,"validator":validator}
+  proc parsed(raw: string): JsonNode =
+    if anyFinalValue: parseStrictValue(raw)
+    else: parseStrictObject(raw)
   if call.arguments.len > limit:
     result.refusal = "normalization_size_limit"
   else:
-    if finalObject and not rules.preserveOuterWhitespace:
+    if rules.trimOuterWhitespace:
       let trimmed = result.arguments.strip(chars = {' ', '\t', '\r', '\n'})
       if trimmed != result.arguments:
-        result.receipts.add(receipt("final.outer_whitespace","1","whitespace",result.arguments,
+        result.receipts.add(receipt((if finalObject: "final.outer_whitespace" else: "arguments.outer_whitespace"),"1","whitespace",result.arguments,
           trimmed,"presentation_only","outer_whitespace"))
         result.arguments = trimmed
     # Representation layers have a fixed order. Host ordering applies within a layer.
@@ -110,7 +119,7 @@ proc normalizeRepresentation(rules: NormalizationRules, call: ToolCall, schema: 
           next = before[rule.opening.len ..< before.len-rule.closing.len]
           try:
             if rule.capture != nil and rule.capture(before) != next: raise newException(ValueError,"inexact_capture")
-            let obj = parseStrictObject(next)
+            let obj = parsed(next)
             if schema == nil or validateToolArguments(obj,schema).len != 0: raise newException(ValueError,"invalid_arguments")
           except CatchableError:
             result.refusal = "invalid_envelope"
@@ -136,7 +145,7 @@ proc normalizeRepresentation(rules: NormalizationRules, call: ToolCall, schema: 
         result.arguments = next
     if result.refusal.len == 0:
       try:
-        let obj = parseStrictObject(result.arguments)
+        let obj = parsed(result.arguments)
         if schema == nil or validateToolArguments(obj,schema).len > 0: result.refusal = "invalid_arguments"
       except ValueError as e:
         result.refusal = if e.msg == "duplicate_argument": "duplicate_argument" else: "invalid_json"
@@ -159,6 +168,13 @@ proc normalizeFinalObject*(raw: string, schema: JsonNode,
   FinalObjectNormalization(text:adjusted.arguments,refusal:adjusted.refusal,
     receipts:adjusted.receipts)
 
+proc normalizeFinalValue*(raw: string, schema: JsonNode,
+                         rules = defaultFinalNormalization()): FinalObjectNormalization =
+  ## Schema-bound value, including any typed non-object root, without changing bytes inside it.
+  let adjusted = normalizeRepresentation(rules,ToolCall(arguments:raw),schema,false,true,true)
+  FinalObjectNormalization(text:adjusted.arguments,refusal:adjusted.refusal,
+    receipts:adjusted.receipts)
+
 proc enableNormalization*(agent: Agent, rules = defaultNormalization()) =
   agent.requireModuleIdle()
   if rules.maxBytes notin 1..1048576: raise newException(ValueError,"Invalid normalization byte limit")
@@ -171,6 +187,8 @@ proc enableNormalization*(agent: Agent, rules = defaultNormalization()) =
   let normalizer: CallNormalizer = proc(tc: ToolCall, schema: JsonNode, patch: bool): CallAdjustment =
     normalizeCall(rules,tc,schema,patch)
   agent.attachNormalizer(normalizer,digest)
+  agent.config.normalize = true
 
 proc disableNormalization*(agent: Agent) =
   agent.attachNormalizer(nil,"off")
+  agent.config.normalize = false

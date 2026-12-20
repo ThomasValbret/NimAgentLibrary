@@ -4,6 +4,6 @@ import nimagent
 type Answer = object
   answer: string
 
-let agent = newAgent(config = buildConfig(interactive = true,
-  modules = [finalObjectModule(schemaForType[Answer]())]))
+let agent = newAgent(config = buildConfig(interactive = true))
+agent.config.responseSchema = schemaForType[Answer]()
 quit(waitFor agent.runCliMain(tui = TuiOptions(enabled: true)))

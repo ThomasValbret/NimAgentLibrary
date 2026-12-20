@@ -9,13 +9,15 @@ proc runPlanAndExecuteResult*(
   streaming: bool = false,
   onChunk: StreamCallback = nil,
   emitTerminalEvent: bool = true,
-  executionPromptExtra: string = ""
+  executionPromptExtra: string = "",
+  normalization: Option[NormalizationSettings] = none(NormalizationSettings)
 ): Future[RunResult] {.async.} =
   ## Two-phase execution with a shared `runId`. Truncated/failed planning skips ReAct.
   ## Planning stays a complete turn on the common inference path; progressive
   ## transmission applies to execution only. Final responseSchema is cleared for planning.
   ## `executionPromptExtra` (e.g. structured JSON instruction) is applied only on the
   ## execution leg — never during planning.
+  let normalizationPolicy = if normalization.isSome: normalization.get else: agent.config.normalizationSettings
   var runUsage = TokenUsage()
   let gate = behaviorGate(agent, emPlanAndExecute, streaming = streaming)
   if gate.isSome: return gate.get
@@ -44,8 +46,9 @@ proc runPlanAndExecuteResult*(
   except SessionHookError as err:
     return blockedRun(runId = "run_0", code = RunCodeSessionHookFailed, message = err.msg)
   # Clear structured final schema for every planning origin (provider defaults + overrides).
-  var planOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
-                 else: makeAgentRequestOptions(agent, clearSchema = true)
+  let execOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
+                 else: makeAgentRequestOptions(agent)
+  var planOpts = snapshotGenerationOptions(execOpts)
   planOpts.responseSchema = nil
   planOpts.schemaName = ""
   if agent.provider == nil:
@@ -248,7 +251,6 @@ proc runPlanAndExecuteResult*(
 
   # ReAct continues under the same runId; planning already consumed one provider send.
   # Progressive fragments apply only to the execution phase. Final schema restored via requestOptions.
-  var execOpts = if hasRequestOptions: requestOptions else: makeAgentRequestOptions(agent)
   return await runReActLoopResult(
     agent, guidedPrompt, images,
     streaming = streaming, onChunk = onChunk,
@@ -259,7 +261,7 @@ proc runPlanAndExecuteResult*(
     forceJsonOverride = forceJsonOverride,
     hasRequestOptions = true,
     sessionOwner = lockOwner,
-    emitTerminalEvent = emitTerminalEvent
+    emitTerminalEvent = emitTerminalEvent, normalization = some(normalizationPolicy)
   )
 
 proc runPlanAndExecute*(
@@ -434,17 +436,14 @@ proc chat*(agent: Agent, prompt: string, images: seq[string] = @[]): Future[stri
 
 # ── 4. Typed Structured Output (`runStructured[T]`) ──
 
-proc parseStructuredReply*[T](rawReply: string, targetSchema: JsonNode): T =
-  if rawReply.startsWith("Error:"):
-    raise newException(ValueError, rawReply)
-
-  let cleaned = stripJsonCodeFence(rawReply)
-  let parsed = parseJson(cleaned)
-  let schemaErrors = validateNode(parsed, targetSchema)
-  if schemaErrors.len > 0:
-    raise newException(ValueError, "Structured output failed schema validation: " & schemaErrors.join("; "))
-
-  return parsed.to(T)
+proc parseStructuredReply*[T](rawReply: string, targetSchema: JsonNode,
+                             level = nlEnvelope): T =
+  ## Standalone equivalent of the default typed response boundary.
+  let settings = NormalizationSettings(enabled: true, level: level, maxBytes: 64 * 1024)
+  let presented = finalPresentation(rawReply, targetSchema, settings)
+  if presented.status == fosRefused:
+    raise newException(ValueError, "Structured output failed validation: " & presented.code)
+  return parseStrictValue(presented.text).to(T)
 
 proc runStructuredResult(
   agent: Agent,
@@ -455,6 +454,7 @@ proc runStructuredResult(
   validate: proc(text: string) {.closure.} = nil
 ): Future[string] {.async.} =
   raiseIfUnsupportedSchema(targetSchema)
+  let normalizationPolicy = agent.config.normalizationSettings
   let runStartMs = nowUnixMs()
   let lockOwner = newProviderSendId("structured")
   if not tryAcquireSessionRun(agent.session, lockOwner):
@@ -481,7 +481,7 @@ proc runStructuredResult(
         agent, structuredPrompt, images, requestOptions = reqOpts,
         forceJsonOverride = true, hasRequestOptions = true,
         sessionOwner = lockOwner, streaming = dims.streaming, onChunk = onChunk,
-        emitTerminalEvent = false)
+        emitTerminalEvent = false, normalization = some(normalizationPolicy))
     of emPlanAndExecute:
       # Plan on the original user goal; JSON instruction + schema apply only at execution.
       structuredRes = await runPlanAndExecuteResult(
@@ -489,7 +489,7 @@ proc runStructuredResult(
         forceJsonOverride = true, hasRequestOptions = true,
         sessionOwner = lockOwner, streaming = dims.streaming, onChunk = onChunk,
         emitTerminalEvent = false,
-        executionPromptExtra = jsonInstruction)
+        executionPromptExtra = jsonInstruction, normalization = some(normalizationPolicy))
     else:
       structuredRes = await runReActLoopResult(
         agent,
@@ -501,7 +501,7 @@ proc runStructuredResult(
         forceJsonOverride = true,
         hasRequestOptions = true,
         sessionOwner = lockOwner,
-        emitTerminalEvent = false
+        emitTerminalEvent = false, normalization = some(normalizationPolicy)
       )
   except ProviderSendExhaustedError, RunCancelledError, ToolOutcomeUnknownError, ToolCallBudgetExhaustedError:
     let e = getCurrentException()
@@ -539,9 +539,12 @@ proc runStructuredResult(
       manifestId = manifestId, usage = knownUsage)
     structuredRes = finalizeRunResult(agent, exhausted, startedAt, 0, emitTerminal = false)
 
+  structuredRes.applyFinalPresentation(reqOpts.responseSchema, true, normalizationPolicy)
   if structuredRes.status == rsCompleted and validate != nil:
     try:
-      validate(structuredRes.text)
+      if structuredRes.finalObjectRefused:
+        raise newException(ValueError, "Structured output failed validation: " & structuredRes.finalObject.code)
+      validate(structuredRes.presentedText)
     except StorageError:
       raise
     except CatchableError as e:
@@ -571,8 +574,9 @@ proc runStructuredRaw*(
 ): Future[string] {.async.} =
   ## Runs the agent's configured work organization with a structured result form.
   ## Progressive transmission is optional via `onChunk`. Emits a terminal journal
-  ## event for the outcome (including success). Prefer `runStructured[T]` when a
-  ## typed value is required — that path validates before emitting success.
+  ## event for the outcome (including structural assessment) but returns the
+  ## raw received text, even when the structure was refused. Prefer
+  ## `runStructured[T]` for validated, deserialized values.
   return await runStructuredResult(agent, prompt, targetSchema, images, onChunk)
 
 proc runStructured*[T](
@@ -592,7 +596,10 @@ proc runStructured*[T](
   proc stepImpl(): Future[T] {.async.} =
     var value: T
     discard await runStructuredResult(agent, prompt, targetSchema, images, onChunk,
-      validate = proc(text: string) = value = parseStructuredReply[T](text, targetSchema))
+      validate = proc(text: string) =
+        # No second permissive fence stripper: the selected normalization level
+        # and strict parser have already accepted this exact representation.
+        value = parseStrictValue(text).to(T))
     return value
   return stepImpl()
 

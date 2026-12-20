@@ -21,7 +21,8 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
     reqAttrs["toolName"] = %meta.name
     reqAttrs["publicTool"] = %tc.name
     reqAttrs["composition"] = %true
-  if agent.normalizeArguments != nil and path.fromModel:
+  if path.fromModel and (adjustment.receipts.len > 0 or
+      (agent.config.normalize and agent.normalizeArguments != nil)):
     reqAttrs.delete("arguments")
     if adjustment.sessionMessageId.len > 0:
       reqAttrs["sessionMessageId"] = %adjustment.sessionMessageId
@@ -983,6 +984,9 @@ proc makeAgentRequestOptions*(
     result.responseSchema = copy(responseSchema)
     if schemaName.len > 0:
       result.schemaName = schemaName
+  elif agent != nil and agent.config.responseSchema != nil:
+    result.responseSchema = copy(agent.config.responseSchema)
+    result.schemaName = "structured_output"
 
 proc messageContentBytes(messages: openArray[Message]): int =
   for message in messages: result += message.content.len
@@ -1032,7 +1036,7 @@ proc emitTerminalRunEvent(
     attrs["finalObjectReceipts"] = %run.finalObject.receipts
     # Only the canonical journal and explicitly full exports contain payloads.
     attrs["finalObjectBefore"] = %run.text
-    attrs["finalObjectAfter"] = (if run.finalObjectRefused: newJNull() else: %run.finalObject.text)
+    attrs["finalObjectAfter"] = (if run.finalObject.status == fosRefused: newJNull() else: %run.finalObject.text)
     if run.finalObject.code.len > 0:
       attrs["diagnosticCode"] = %run.finalObject.code
   if run.checkpointId.len > 0:
@@ -1059,6 +1063,15 @@ proc emitTerminalRunEvent(
       attributes = attrs
     )
 
+proc applyFinalPresentation(run: var RunResult, schema: JsonNode,
+                            forceJson: bool, settings: NormalizationSettings) =
+  if run.status != rsCompleted: return
+  let expected = if schema != nil: schema
+                 elif forceJson: %*{"type":"object"}
+                 else: nil
+  if expected != nil:
+    run.finalObject = finalPresentation(run.text, expected, settings)
+
 proc latestCheckpointIdForRun(agent: Agent, runId: string): string =
   if agent.journal == nil:
     return ""
@@ -1084,8 +1097,6 @@ proc finalizeRunResult(
   if agent.config.autoSaveMemory:
     agent.memory.saveToDisk(agent.config.autoSavePath)
   if emitTerminal:
-    if run.status == rsCompleted and agent.normalizeFinalReply != nil:
-      run.finalObject = agent.normalizeFinalReply()(run.text)
     emitTerminalRunEvent(agent, run, runStartMs)
   return run
 
@@ -1134,16 +1145,14 @@ proc behaviorGate(
   let expected = agent.session.getFact("_nimagent.presentation")
   if expected.len > 0 and (agent.presentation == nil or agent.presentation.digest != expected):
     return some(suspendedRun("presentation_reattach_required", "Reattach the host presentation", runId))
-  let finalContract = agent.session.getFact(FinalObjectFact)
-  if finalContract notin ["", "off"] and
-      (agent.normalizeFinalReply == nil or agent.finalObjectDigest != finalContract):
-    return some(suspendedRun("final_object_reattach_required", "Reattach the host final object contract", runId))
-  if agent.normalizeArguments == nil and agent.session.getFact("_nimagent.normalization") notin ["","off"]:
+  if agent.config.normalize and agent.config.normalizationLevel == nlEnvelope and
+      agent.normalizeArguments == nil and agent.session.getFact("_nimagent.normalization") notin ["","off"]:
     return some(suspendedRun("normalization_reattach_required", "Reattach the host normalization registry", runId))
   if agent.presentation != nil and not presentationAllowed(org):
     return some(blockedRun(runId=runId,code="incompatible_module_mode",
       message="Presentation is not available for this work organization"))
-  if agent.normalizeArguments != nil and not normalizationAllowed(org):
+  if agent.config.normalize and agent.config.normalizationLevel == nlEnvelope and
+      agent.normalizeArguments != nil and not normalizationAllowed(org):
     return some(blockedRun(runId=runId,code="incompatible_module_mode",
       message="Normalization requires a tool-calling organization (ReAct or plan-and-execute)"))
   if agent.behavior == nil:

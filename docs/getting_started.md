@@ -206,28 +206,36 @@ Use `runSync` or `await runResult` and inspect the structured status. `nimagent/
 
 Read the [limits and execution contract](explicit_execution.md) for ceilings, observation, cancellation and recovery. Procedures, bounded delegation, editable memory, adaptation and mandates each have their own opt-in contracts in the [capability map](sdk_capabilities.md).
 
-### Optional structured final presentation
+### Automatic normalization of structured results
 
-Declare the result type in the harness, not a particular mission:
+For a general-purpose agent, no normalization module or result schema is
+necessary. The SDK recognizes structured boundaries from the request and tool
+schemas. Free-text replies remain untouched. Normalization is enabled by
+default; change the configuration directly, or reuse a configuration:
 
 ```nim
 import nimagent
 
-type Answer = object
-  answer: string
+let agent = newAgent()
+agent.config.normalize = false # No automatic representation repair.
+agent.config.normalizationLevel = nlValidate # Alternative: keep normalization enabled but validate only.
 
-let agent = newAgent(config = buildConfig(interactive = true,
-  modules = [finalObjectModule(schemaForType[Answer]())]))
-quit(waitFor agent.runCliMain(tui = TuiOptions(enabled: true)))
+var config1 = buildConfig(normalize = true, normalizationLevel = nlWhitespace)
+let agent1 = newAgent(config = config1)
 ```
 
-Compile with `-d:withCli` and supply the task through arguments or the
-terminal. The default `fnEnvelope` level accepts only exact JSON envelopes
-and outer whitespace; `fnWhitespace` and `fnValidate` are tighter choices.
-The original reply is always in `RunResult.text`; the validated representation
-and refusal are in `RunResult.finalObject`. These levels do not repair semantic
-errors or incomplete runs. See the [normalization boundary and external
-tests](qa/declarative_harnesses.md#normalization-boundaries).
+For a typed result, use the existing `runStructured(Answer, prompt)` entry
+point: its schema is generated and used automatically. No module declaration
+is required. If the application has a fixed result shape for ordinary
+argument or TUI tasks, it may set `agent.config.responseSchema =
+schemaForType[Answer]()` (or use an existing provider response schema).
+Only this application-specific contract needs declaration.
+The default `nlEnvelope` level tolerates exact JSON envelopes and outer
+whitespace; guarded tool patch terminators still require the existing effect
+validation. `nlWhitespace` and `nlValidate` are tighter choices.
+The original reply is always in `RunResult.text`; validation, accepted
+representation and refusal are in `RunResult.finalObject`.
+See [normalization boundaries and external tests](qa/declarative_harnesses.md#normalization-boundaries).
 
 ## Pinned installation and compatibility-constructor exercise
 
@@ -453,7 +461,7 @@ prompt to stderr. A completed run can still contain failed or denied tools.
 | `rsBlocked` | 3 |
 | `rsSuspended` (including exhausted session allowance) | 4 |
 | Invalid CLI configuration | 64 |
-| Completed response refused by the optional final object contract | 65 |
+| Completed response refused by a structured result contract | 65 |
 
 Help and a normally closed interactive session return 0. Interactive turns show
 their own run/tool statuses. The legacy `runCli(): Future[string]` remains

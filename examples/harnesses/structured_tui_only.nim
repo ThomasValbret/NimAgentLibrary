@@ -5,5 +5,6 @@ type Answer = object
   answer: string
 
 let agent = newAgent(config = buildConfig(interactive = true,
-  argumentsEnabled = false, modules = [finalObjectModule(schemaForType[Answer]())]))
+  argumentsEnabled = false))
+agent.config.responseSchema = schemaForType[Answer]()
 waitFor agent.runTui()

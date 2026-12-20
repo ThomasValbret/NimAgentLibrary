@@ -8,9 +8,11 @@ proc runDirectResult*(
   sessionOwner: string = "",
   streaming: bool = false,
   onChunk: StreamCallback = nil,
-  emitTerminalEvent: bool = true
+  emitTerminalEvent: bool = true,
+  normalization: Option[NormalizationSettings] = none(NormalizationSettings)
 ): Future[RunResult] {.async.} =
   ## Typed single-pass LLM inference without tool looping.
+  let normalizationPolicy = if normalization.isSome: normalization.get else: agent.config.normalizationSettings
   var runUsage = TokenUsage()
   let gate = behaviorGate(agent, emDirect, streaming = streaming)
   if gate.isSome: return gate.get
@@ -58,7 +60,7 @@ proc runDirectResult*(
       setProviderCaptureSessionId("")
   let reqOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                 else: makeAgentRequestOptions(agent)
-  let forceJson = forceJsonOverride or agent.forceJson
+  let forceJson = forceJsonOverride or agent.forceJson or reqOpts.responseSchema != nil
 
   if agent.journal != nil:
     discard agent.journal.emitEvent(
@@ -266,6 +268,7 @@ proc runDirectResult*(
     manifestId = built.manifest.manifestId,
     usage = runUsage
   )
+  if emitTerminalEvent: ok.applyFinalPresentation(reqOpts.responseSchema, forceJson, normalizationPolicy)
   return finalizeRunResult(agent, ok, runStartMs, 1, emitTerminal = emitTerminalEvent)
 
 proc runDirect*(
@@ -292,8 +295,13 @@ proc runReActLoopResult*(
   forceJsonOverride: bool = false,
   hasRequestOptions: bool = false,
   sessionOwner: string = "",
-  emitTerminalEvent: bool = true
+  emitTerminalEvent: bool = true,
+  normalization: Option[NormalizationSettings] = none(NormalizationSettings)
 ): Future[RunResult] {.async.} =
+  let normalizationPolicy = if normalization.isSome: normalization.get else: agent.config.normalizationSettings
+  let customNormalizer = if normalizationPolicy.level == nlEnvelope and normalizationPolicy.enabled:
+                           agent.normalizeArguments else: nil
+  let normalizationRules = configuredCallNormalization(normalizationPolicy)
   var runUsage = priorUsage
   let gate = behaviorGate(agent, emReAct, streaming = streaming)
   if gate.isSome: return gate.get
@@ -324,7 +332,7 @@ proc runReActLoopResult*(
     return blockedRun(runId = "run_0", code = RunCodeSessionHookFailed, message = err.msg)
   let reqOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                 else: makeAgentRequestOptions(agent)
-  let forceJson = forceJsonOverride or agent.forceJson
+  let forceJson = forceJsonOverride or agent.forceJson or reqOpts.responseSchema != nil
   if agent.provider == nil:
     return failedRun(
       RunCodeProviderMissing,
@@ -600,9 +608,9 @@ proc runReActLoopResult*(
       return finalizeRunResult(agent, failed, runStartMs, steps, emitTerminal = emitTerminalEvent)
 
     let infDur = max(0'i64, nowUnixMs() - infStartMs)
-    var traceSummary = if agent.normalizeArguments == nil: response.content else: ""
+    var traceSummary = if customNormalizer == nil: response.content else: ""
     for tc in response.toolCalls:
-      if agent.normalizeArguments != nil: break
+      if customNormalizer != nil: break
       traceSummary &= "\nTool: " & tc.name & " Args: " & tc.arguments
 
     if agent.journal != nil:
@@ -691,6 +699,7 @@ proc runReActLoopResult*(
         return finalizeRunResult(agent,stopped,runStartMs,steps,emitTerminal=emitTerminalEvent)
       # A trusted host readiness check authorized answering, not verified success.
       var answered = completedRun(finalResponse,runId,lastManifestId,runUsage)
+      if emitTerminalEvent: answered.applyFinalPresentation(reqOpts.responseSchema, forceJson, normalizationPolicy)
       return finalizeRunResult(agent,answered,runStartMs,steps,emitTerminal=emitTerminalEvent)
     if effortEnabled and response.toolCalls.len > 0:
       effortHadTools = true
@@ -712,20 +721,21 @@ proc runReActLoopResult*(
     var adjustments: seq[CallAdjustment]
     template preparedAt(i: int): CallAdjustment =
       (if adjustments.len == 0: CallAdjustment() else: adjustments[i])
-    let ordinaryGate = agent.normalizeArguments != nil or agent.presentation != nil
-    if ordinaryGate or agent.hasCognition:
+    let ordinaryGate = customNormalizer != nil or agent.presentation != nil
+    if response.toolCalls.len > 0:
       adjustments.setLen(response.toolCalls.len)
       for i, call in response.toolCalls:
         let compute = call.name == CognitiveComputeToolName and agent.hasCognition and
           agent.tools.hasTool(call.name) and agent.tools.getTool(call.name).owner == CognitiveComputeOwner
-        if not ordinaryGate and not compute: continue
         if compute:
           inc computeAttempts
           if computeAttempts > cognitiveComputeCeiling(agent.cognitivePolicySnapshot.get()):
             adjustments[i].refusal = "cognitive_not_admitted"
             continue
+        # Default normalization is not an additional authority gate: unknown tools
+        # still reach the established dispatcher; explicit presentation/custom gates do.
         adjustments[i].refusal = if compute and not ordinaryGate:
-          "cognitive_not_admitted" else: "tool_not_presented"
+          "cognitive_not_admitted" elif ordinaryGate: "tool_not_presented" else: ""
         if toolsSchema == nil: continue
         for spec in toolsSchema:
           if spec{"function","name"}.getStr == call.name:
@@ -742,11 +752,15 @@ proc runReActLoopResult*(
                     adjustments[i].refusal = "cognitive_not_admitted"
                     break
               except CatchableError: discard # Existing dispatcher diagnoses malformed JSON.
-            if agent.normalizeArguments == nil:
-              adjustments[i] = CallAdjustment()
-              break
             let guarded = agent.tools.hasTool(call.name) and agent.tools.getTool(call.name).guardedPatchAction != nil
-            let prepared = agent.normalizeArguments()(call,spec{"function","parameters"},guarded)
+            var prepared = if customNormalizer != nil:
+                             customNormalizer(call,spec{"function","parameters"},guarded)
+                           else:
+                             normalizationRules.normalizeCall(call,spec{"function","parameters"},guarded)
+            # No extra policy event for unchanged default arguments. Actual
+            # transformations/refusals and explicit registries remain auditable.
+            if customNormalizer == nil and prepared.refusal.len == 0 and prepared.arguments == call.arguments:
+              prepared.receipts.setLen(0)
             adjustments[i] = prepared
             if prepared.refusal.len == 0 and call.arguments != prepared.arguments:
               originals.add(OriginalToolArguments(callIndex: i, arguments: call.arguments))
@@ -906,6 +920,7 @@ proc runReActLoopResult*(
     manifestId = lastManifestId,
     usage = runUsage
   )
+  if emitTerminalEvent: ok.applyFinalPresentation(reqOpts.responseSchema, forceJson, normalizationPolicy)
   return finalizeRunResult(agent, ok, runStartMs, steps, emitTerminal = emitTerminalEvent)
 
 proc runReActLoop*(

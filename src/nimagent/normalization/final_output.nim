@@ -1,14 +1,11 @@
-## Declarative ordinary-run presentation; independent of tool argument repair.
+## Shared automatic schema-bound final presentation; independent of tool argument repair.
 import std/json
 import ./normalizer
-import ../core/[runtime, run_result]
-import ../controls/declarations
+import ../core/[config, run_result]
 import ../validation/json_schema
 import ../utils/digest
 
-export FinalNormalizationLevel
-
-proc requireStructuralSchema(schema: JsonNode, depth = 0) =
+proc requireStructuralSchema*(schema: JsonNode, depth = 0) =
   ## Fail closed for keywords the structural validator would otherwise ignore.
   ## This is the schemaForType subset, not a general JSON Schema implementation.
   const allowedTypes = ["object", "array", "string", "integer", "number", "boolean", "null"]
@@ -54,32 +51,25 @@ proc requireStructuralSchema(schema: JsonNode, depth = 0) =
     else:
       raise newException(ValueError, "Unsupported final object schema keyword: " & key)
 
-proc finalObjectModule*(schema: JsonNode, level = fnEnvelope,
-                        maxBytes = 64 * 1024): ControlModule =
-  ## A schema supplied by the harness author, not inferred from a user message.
-  ## All levels validate strictly, even when no presentation change is needed.
-  if schema == nil or schema.kind != JObject or schema{"type"}.getStr != "object":
-    raise newException(ValueError, "Final object normalization requires an object schema")
-  raiseIfUnsupportedSchema(schema)
-  requireStructuralSchema(schema)
-  if maxBytes notin 1..1048576:
-    raise newException(ValueError, "Invalid final object normalization byte limit")
-  let frozenSchema = schema.copy()
-  var rules = defaultFinalNormalization(level)
-  rules.maxBytes = maxBytes
-  let contract = sha256Hex($(%*["final.object.v1", $level, maxBytes, frozenSchema]))
-  operatorModule(proc(): ModuleInstance =
-    ModuleInstance(attach: proc(agent: Agent) =
-      let callback: FinalObjectNormalizer = proc(raw: string): FinalObjectPresentation =
-        let fixed = normalizeFinalObject(raw, frozenSchema, rules)
-        result = FinalObjectPresentation(level: $level, contract: contract,
-          receipts: fixed.receipts, code: fixed.refusal)
-        if fixed.refusal.len > 0:
-          result.status = fosRefused
-        else:
-          result.status = if fixed.text == raw: fosValidated else: fosNormalized
-          result.text = fixed.text
-      agent.attachFinalObjectNormalizer(callback, contract)))
-
-proc disableFinalObjectNormalization*(agent: Agent) =
-  agent.attachFinalObjectNormalizer(nil, "")
+proc finalPresentation*(raw: string, schema: JsonNode,
+                        settings: NormalizationSettings): FinalObjectPresentation =
+  if schema == nil: return
+  result.level = $settings.level
+  result.contract = sha256Hex($(%*["final.value.v2", $settings.level, settings.maxBytes, schema]))
+  try:
+    raiseIfUnsupportedSchema(schema)
+    requireStructuralSchema(schema)
+  except ValueError:
+    result.status = fosRefused
+    result.code = "unsupported_final_schema"
+    return
+  var rules = defaultFinalNormalization(settings.level)
+  rules.maxBytes = settings.maxBytes
+  let fixed = normalizeFinalValue(raw, schema, rules)
+  result.receipts = fixed.receipts
+  result.code = fixed.refusal
+  if fixed.refusal.len > 0:
+    result.status = fosRefused
+  else:
+    result.status = if fixed.text == raw: fosValidated else: fosNormalized
+    result.text = fixed.text

@@ -27,7 +27,8 @@ import ../runtime/errors
 import ../runtime/[journal, session_lifecycle]
 when not NimAgentNoNetwork:
   import ../utils/http_compat
-import ../validation/json_schema
+import ../validation/[json_schema, strict_json]
+import ../normalization/[normalizer, final_output]
 import ./config
 import ./runtime
 import ./security

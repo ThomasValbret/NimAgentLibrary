@@ -107,7 +107,6 @@ type
     receipts*: seq[JsonNode]
 
   CallNormalizer* = proc(call: ToolCall, schema: JsonNode, patch: bool): CallAdjustment {.closure.}
-  FinalObjectNormalizer* = proc(raw: string): FinalObjectPresentation {.closure.}
 
   PresentationCallbacks* = object
     allows*: proc(owner, name: string): bool {.closure.}
@@ -164,8 +163,6 @@ type
     contributors: seq[ContextContributor]
     roleHandler: proc(verb, key, value: string): string {.closure.}
     callNormalizer: CallNormalizer
-    finalObjectNormalizer: FinalObjectNormalizer
-    finalObjectContract: string
     activePresentation: PresentationBinding
     behavior*: BehaviorBinding ## Optional policy on the existing ReAct and context paths.
     name*: string
@@ -360,23 +357,6 @@ proc collectContributions*(agent: Agent, request: var DecisionContextRequest) =
 
 proc normalizeArguments*(agent: Agent): CallNormalizer = agent.callNormalizer
 proc presentation*(agent: Agent): PresentationBinding = agent.activePresentation
-
-const FinalObjectFact* = "_nimagent.final_object"
-
-proc normalizeFinalReply*(agent: Agent): FinalObjectNormalizer = agent.finalObjectNormalizer
-proc finalObjectDigest*(agent: Agent): string = agent.finalObjectContract
-
-proc attachFinalObjectNormalizer*(agent: Agent, normalizer: FinalObjectNormalizer, digest: string) =
-  agent.requireModuleIdle()
-  if normalizer != nil:
-    if digest.len == 0 or agent.finalObjectNormalizer != nil:
-      raise newException(ValueError, "A single final object contract is required")
-    let prior = agent.session.getFact(FinalObjectFact)
-    if prior notin ["", "off", digest]:
-      raise newException(ValueError, "Restore the final object contract or explicitly disable it")
-  agent.session.setFact(FinalObjectFact, (if normalizer == nil: "off" else: digest))
-  agent.finalObjectNormalizer = normalizer
-  agent.finalObjectContract = (if normalizer == nil: "" else: digest)
 
 proc attachNormalizer*(agent: Agent, normalizer: CallNormalizer, digest: string) =
   agent.requireModuleIdle()

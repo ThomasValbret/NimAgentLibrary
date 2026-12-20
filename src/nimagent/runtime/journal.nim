@@ -269,7 +269,7 @@ proc projectDiagnosticAttributes*(attrs: JsonNode): JsonNode =
       "cognitive_method_denied", "cognitive_not_admitted", "tool_call_budget_exhausted",
       "missing_argument", "approval_mismatch", "sudo_auth_required", "mandate_denied",
       "permission_denied", "normalization_size_limit", "invalid_envelope",
-      "duplicate_argument"]: code else: "other")
+      "duplicate_argument", "unsupported_final_schema"]: code else: "other")
   if attrs.hasKey("denial") and attrs["denial"].kind == JObject:
     let d = attrs["denial"]
     var safeDenial = newJObject()
