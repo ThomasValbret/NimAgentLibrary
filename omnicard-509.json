@@ -1,7 +1,7 @@
 {
   "number": 509,
   "version": "e66e3a9a80825fcf014638de6aa157a6260fe3ce",
-  "test_dir": true,
+  "test_dir": false,
   "environment": "system",
   "providers": [],
   "commands": [
