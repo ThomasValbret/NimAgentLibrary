@@ -795,7 +795,8 @@ proc cliExitCode*(status: RunStatus): int =
 proc runCliMain*(
   agent: Agent,
   args: seq[string] = commandLineParams(),
-  respectLocks: bool = true
+  respectLocks: bool = true,
+  tui = TuiOptions()
 ): Future[int] {.async.} =
   ## Recommended process entry: quit(waitFor agent.runCliMain()). No quit in
   ## the SDK engine. Answer/partial text on stdout; status/actions/diagnostics
@@ -817,7 +818,7 @@ proc runCliMain*(
         return 0
       finally:
         agent.setCliConsoleTracing(tracing)
-    let reply = await executeCli(agent, args, respectLocks, typedOutput = true)
+    let reply = await executeCli(agent, args, respectLocks, typedOutput = true, tui = tui)
     return cliExitCode(reply.status)
   except ValueError as error:
     stderr.writeLine("CLI configuration: " & error.msg)

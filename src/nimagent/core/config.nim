@@ -148,7 +148,8 @@ const GeneralistAgentPrompt* = "You are a general-purpose assistant and coding a
 
 proc buildConfig*(interfaceEnabled = true, interactive = false,
     workspaceTools = true, modules: openArray[ControlModule] = [],
-    providers: openArray[NamedProvider] = [], providerName = ""): AgentConfig =
+    providers: openArray[NamedProvider] = [], providerName = "",
+    argumentsEnabled = true): AgentConfig =
   ## Ordinary application profile. A profile is configuration, never a new Agent type.
   ## Interface authority is fixed at assembly; this does not launch a UI.
   result = defaultConfig()
@@ -160,8 +161,8 @@ proc buildConfig*(interfaceEnabled = true, interactive = false,
     policy.selections.add(entry.provider)
     policy.selectionNames.add(entry.name)
   result.providerName = providerName
-  if interfaceEnabled:
-    policy.modes.incl(cmArguments)
+  if interfaceEnabled and (argumentsEnabled or interactive):
+    if argumentsEnabled: policy.modes.incl(cmArguments)
     if interactive: policy.modes.incl(cmInteractive)
     policy.features = {cfgExecution}
     policy.allowGoals = true

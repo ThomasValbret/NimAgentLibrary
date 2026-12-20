@@ -257,6 +257,7 @@ proc jobConfig*(job: CampaignJob, modules: seq[ControlModule] = @[]): AgentConfi
     result.contextBudget.fullOutputReservation = true
     result.contextBudget.reservedOutputTokens = job.maxCompletionTokens
   if job.caseId in CatalogueCaseIds:
+    result.systemPrompt = GeneralistAgentPrompt
     result.contextBudget.cataloguePlacement = job.cataloguePlacement
     result.contextBudget.maxCatalogueTokens = job.catalogueTokenCap
   result.parallelToolCalls = false

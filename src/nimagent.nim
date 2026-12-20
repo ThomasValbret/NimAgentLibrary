@@ -100,9 +100,25 @@ when NimAgentWithSkills:
   import nimagent/skills/skill_manager
   export skill_manager
 
+# High-level opt-in declarations are available through the normal façade;
+# importing a module never activates it. Keep stripped/provider-only profiles
+# lean and preserve the independently selectable CLI/TUI compile gate.
+when not defined(nimagentMinimal) and NimAgentProfile in ["standard", "cli"]:
+  import nimagent/cognition
+  import nimagent/roles/profiles
+  export cognition, profiles
+  when NimAgentWithWorkspace:
+    import nimagent/recipes
+    import nimagent/context/documentary_module
+    export recipes, documentary_module
+
+when defined(withDiagnostics):
+  import nimagent/diagnostics
+  export diagnostics
+
 when NimAgentWithCli:
-  import nimagent/cli/agentcli
-  export agentcli
+  import "nimagent/interface/terminal"
+  export terminal
 
 # Errors
 import nimagent/runtime/errors
