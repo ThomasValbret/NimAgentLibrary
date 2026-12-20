@@ -1,0 +1,41 @@
+name: Optional NimML catalogue qualification
+on:
+  pull_request:
+    paths:
+      - 'src/nimagent/diagnostics/neural_catalogue.nim'
+      - 'scripts/qa/catalogue_neural_dataset.py'
+      - 'scripts/qa/context_policy_learning.py'
+      - 'tests/optional/test_neural_catalogue.nim'
+      - 'tests/test_campaign_neural_dataset.py'
+      - 'tools/neural_catalogue_shadow.nim'
+      - '.github/workflows/neural-catalogue.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ThomasValbret/nimML
+          ref: 78487fc4e094bfe5b796f10e952a62099a96d3a4
+          path: .deps/nimml
+          persist-credentials: false
+      - uses: jiro4989/setup-nim-action@v2
+        with:
+          nim-version: "2.4.0"
+          parent-nim-install-directory: ${{ runner.temp }}
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - run: sudo apt-get update && sudo apt-get install -y libssl-dev
+      - run: python3 -m unittest discover -s tests -p test_campaign_neural_dataset.py
+      - name: Explicit optional module
+        run: |
+          nim c -r -d:release --threads:on --mm:atomicArc --path:src --path:.deps/nimml/src -o:"$RUNNER_TEMP/neural-test" tests/optional/test_neural_catalogue.nim
+          nim c -d:release --threads:on --mm:atomicArc --path:src --path:.deps/nimml/src -o:"$RUNNER_TEMP/neural-shadow" tools/neural_catalogue_shadow.nim

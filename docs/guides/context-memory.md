@@ -507,3 +507,54 @@ base role ID/revision, action IDs of clean preceding observations,
 step and context readiness. A new run starts from its own selected
 method; a durable autonomous transition graph or role-specific capability
 reassembly is not implemented.
+
+### Optional neural catalogue diagnostics (shadow only)
+
+The normal context policy and catalogue renderer do not depend on NimML.
+Developers who want to study a neural reference-ranking policy explicitly
+import [`nimagent/diagnostics/neural_catalogue`](../../src/nimagent/diagnostics/neural_catalogue.nim).
+This module is an offline observer/trainer, deliberately not an agent module
+yet. It does not install a ranker, change prompts, select a provider, learn
+in the running agent, or persist weights for automatic deployment.
+
+```nim
+import nimagent/diagnostics/neural_catalogue
+# rawDataset and exactProfileId are supplied by the independent observer.
+let data = loadNeuralCatalogueDataset(rawDataset, exactProfileId)
+let comparison = evaluateNeuralCatalogue(data)
+```
+
+With a separately installed NimML checkout (qualified CI dependency:
+[`78487fc`](https://github.com/ThomasValbret/nimML/commit/78487fc4e094bfe5b796f10e952a62099a96d3a4)),
+Nim 2.4.0 and a caller-verified depth-3 observation artifact:
+
+```sh
+python3 scripts/qa/catalogue_neural_dataset.py observations.jsonl.gz
+python3 scripts/qa/catalogue_neural_dataset.py observations.jsonl.gz --profile "$PROFILE" > dataset.json
+nim c -d:release --threads:on --mm:atomicArc --path:src --path:"$NIMML/src" \
+  -o:neural-shadow tools/neural_catalogue_shadow.nim
+./neural-shadow dataset.json "$PROFILE"
+```
+
+`PROFILE` is one exact hash from the first command; the extractor keeps the
+same provider, model edition (or frozen plan), case, architecture, SDK/harness
+identity and placement boundaries as the existing frequency forecast.
+The artifact must be verified by the operator against the published evidence
+manifest. It contains only grouped four-part prefix features, the family fold,
+and the index of the verified observed choice. It does **not** export candidate
+identities, text, paths or query terms. Stable-ranking observations with
+unambiguous verified reads are required; a read is not proof of relevance
+or successful task completion.
+
+The MLP is 8 → 8 (tanh) → 1, trained using NimML dense layers, backpropagation
+and SGD with group-normalized softmax cross-entropy. Whole-family folds are
+held out before fitting; stable, lexical, frequency and neural top-1 scores
+use identical supported held-out choices. At least five training observations
+per candidate feature key are required. The report includes abstentions.
+Review eligibility requires at least ten scored choices, 80% coverage,
+three predicted folds and strictly better top-1 than **all three** baselines.
+The ceiling is 4096 groups, 65536 candidate rows, and 300 epochs (80 default).
+Eligibility is not deployment authorization or evidence of lower actual
+token cost. The dedicated optional CI checks only synthetic controls; actual
+cloud results are needed to assess utility and transfer. No settings,
+dependencies or changes for standard SDK consumers or existing campaigns.
