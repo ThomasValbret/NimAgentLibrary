@@ -177,6 +177,10 @@ not cover its implementation.
 
 ### Reactive catalogue ranking (explicit experiment)
 
+Within a code file, this mode also places mission-relevant symbol names
+ahead of unrelated declarations, so a late declaration can be visible despite
+the symbol limit. It does not broaden permissions or add a read.
+
 The default catalogue ranking is unchanged. For opt-in, use the same
 declarative workspace or documentary module with
 `catalogueRanking = CatalogueRanking(mode: crmReactive)`. The first

@@ -188,6 +188,38 @@ suite "Generic assistants and role composition":
         check row["forecast_features"]["baseline_rank"].getInt != 73
 
   when NimAgentPlatformLinux:
+    test "reactive catalogue prioritizes a late declaration inside a busy file":
+      let root = createTempDir("nimagent-reactive-symbols-", "")
+      defer: removeDir(root)
+      var source = ""
+      for i in 0..<32:
+        source.add("proc ordinary" & align($i,2,'0') & "*() = discard\n")
+      source.add("proc zTurbineCalibration*() = discard\n")
+      writeFile(root / "busy.nim",source)
+      proc project(mode: CatalogueRankingMode): ContextManifest =
+        let mission = "locate turbine calibration"
+        let cfg = roleConfig(RoleProfile(id:"researcher",instructions:"Inspect project."),
+          config=assistantConfig(),modules=[workspaceModule(root,
+            catalogueRanking=CatalogueRanking(mode:mode))])
+        let a = newOfflineAssistant(config=cfg)
+        discard a.session.appendMessage(userMsg(mission))
+        var req = contextRequest(newAutonomousContextStore(),mission,16384)
+        a.collectContributions(req)
+        req.conversation = BuiltContext(messages: @[userMsg(mission)])
+        let projection = prepareContext(req,session=a.session)
+        doAssert projection.ok
+        projection.manifest
+      let stable = project(crmStable)
+      let reactive = project(crmReactive)
+      check stable.catalogueRows.len > 0
+      check reactive.catalogueRows.len > 0
+      check reactive.catalogueRows[0]["start_line"].getInt == 33
+      check stable.catalogueRows[0]["start_line"].getInt == 1
+      for row in stable.catalogueRows:
+        check row["start_line"].getInt != 33
+      check reactive.catalogueRows[0]["forecast_features"]["mode"].getStr == "reactive"
+
+  when NimAgentPlatformLinux:
     test "real search feedback changes only the opt-in ranking at the next inference":
       let root = createTempDir("nimagent-reactive-pressure-", "")
       defer: removeDir(root)

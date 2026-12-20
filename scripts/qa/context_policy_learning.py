@@ -133,7 +133,29 @@ def reference_choices(rows):
                 if len(choices)>1:
                     yield choices
 
-def catalogue_choices(rows, source_level=False, forecast=False):
+def enriched_forecast_features(f, manifest):
+    """Eight *additional* prefix features; reject missing/invalid evidence.
+    Prompt occupancy and catalogue share are dimensionless SDK estimates,
+    not provider token usage. No outcome, later event, or source identity.
+    """
+    query, mission, terms, hit = (f.get(k) for k in
+        ("query_terms", "mission_overlap", "mission_terms", "search_rank"))
+    recent = f.get("recently_read")
+    step, prompt, limit, catalogue = (manifest.get(k) for k in
+        ("step", "estimated_prompt_tokens", "context_limit_tokens", "catalogue_tokens"))
+    if not (all(type(v) is int for v in (query, mission, terms, hit, step, prompt, limit, catalogue))
+            and type(recent) is bool and 1 <= query <= 64
+            and f["overlap"] <= query and 0 <= mission <= min(4, terms)
+            and 0 <= terms <= 64 and 0 <= hit <= 8
+            and 0 <= step <= 1000000 and 1 <= catalogue <= prompt <= limit <= 1000000000
+            and (hit == 0 or f["phase"] in {"after_search", "after_read_search"})
+            and (not recent or f["phase"] in {"after_read", "after_read_search"})):
+        return None
+    return (query, mission, terms, hit, int(recent), min(step, 16),
+            10 * prompt // limit, 10 * catalogue // prompt)
+
+
+def catalogue_choices(rows, source_level=False, forecast=False, enriched=False):
     """Single identifiable navigation choice among rows actually shown.
     Multi-symbol reads, stale editions, unlinked actions and unshown handles
     are not single-choice labels. Alternatives are not relevance negatives.
@@ -190,6 +212,12 @@ def catalogue_choices(rows, source_level=False, forecast=False):
                             break
                         key = (*profile(row),row["placement"],f["kind"],f["phase"],
                                f["overlap"],min(12,f["baseline_rank"]-1))
+                        if enriched:
+                            extra = enriched_forecast_features(f, manifest)
+                            if extra is None:
+                                eligible = False
+                                break
+                            key = (*key, *extra)
                     choices.append((key,selected))
                 if eligible and len(choices)>1 and sum(selected for _,selected in choices)==1:
                     yield choices
@@ -199,8 +227,8 @@ def catalogue_source_choices(rows):
     # a displayed declaration range. Never mislabel that as a symbol choice.
     return catalogue_choices(rows,source_level=True)
 
-def forecast_choices(rows):
-    return catalogue_choices(rows,source_level=True,forecast=True)
+def forecast_choices(rows, enriched=False):
+    return catalogue_choices(rows,source_level=True,forecast=True,enriched=enriched)
 
 def forecast_gate(report):
     n=report.get("predicted_choices",0)

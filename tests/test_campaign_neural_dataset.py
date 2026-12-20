@@ -1,4 +1,6 @@
 import json
+import subprocess
+import tempfile
 import sys
 import unittest
 from pathlib import Path
@@ -55,6 +57,43 @@ class DatasetTests(unittest.TestCase):
         self.assertEqual(neural.datasets([denied, missing, row(ranking="lexical")]), {})
         with self.assertRaises(ValueError):
             neural.datasets([row(fold=5)])
+
+    def test_enriched_requires_every_candidate_and_prefix_manifest(self):
+        original = row()
+        self.assertEqual(neural.datasets([original], enriched=True), {})
+        manifest = original["context_manifests"][0]
+        manifest.update(estimated_prompt_tokens=5000, context_limit_tokens=10000,
+                        catalogue_tokens=1000, step=3)
+        for i, candidate in enumerate(manifest["catalogue_rows"]):
+            candidate["forecast_features"].update(mission_overlap=i,
+                mission_terms=4, search_rank=i+1, recently_read=False)
+        result = neural.datasets([original], enriched=True)
+        data = next(iter(result.values()))
+        self.assertEqual(data["schema"], neural.ENRICHED_SCHEMA)
+        self.assertEqual(data["groups"][0]["candidates"], [
+            ["code","after_search",3,0,3,0,4,1,0,3,5,2],
+            ["code","after_search",1,1,3,1,4,2,0,3,5,2]])
+        self.assertNotIn("PRIVATE", json.dumps(result))
+        manifest["catalogue_rows"][1]["forecast_features"]["recently_read"] = True
+        self.assertEqual(neural.datasets([original], enriched=True), {})
+        self.assertTrue(neural.datasets([original])) # v1 compatibility
+        manifest["catalogue_rows"][1]["forecast_features"]["recently_read"] = False
+        manifest["catalogue_tokens"] = 6000
+        self.assertEqual(neural.datasets([original], enriched=True), {})
+
+    def test_enriched_inventory_reports_profiles_with_no_complete_features(self):
+        old = row()
+        old.update(schema="nimagent.trace-observation/2", trial_id="sample")
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "observations.jsonl"
+            file.write_text(json.dumps(old) + "\n")
+            result = json.loads(subprocess.check_output([sys.executable,
+                str(Path(neural.__file__)),str(file),"--enriched"]))
+        profile = next(iter(result.values()))
+        self.assertEqual(profile["choices"], 0)
+        self.assertEqual(profile["v1_choices"], 1)
+        self.assertEqual(profile["excluded_incomplete_v2"], 1)
+        self.assertEqual(profile["folds"], [])
 
     def test_plan_fallback_keeps_unknown_editions_separate(self):
         a,b = row(),row()

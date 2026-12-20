@@ -65,7 +65,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
     if (not selected or len(selected) != len(set(selected)) or not set(selected) <= MODELS.keys()
             or not architectures or len(architectures) != len(set(architectures)) or not set(architectures) <= set(ARCHITECTURES)
             or type(rounds) is not int or rounds not in range(1, MAX_REPETITIONS + 1)
-            or ranking not in ("stable","lexical","paired","reactive_paired")
+            or ranking not in ("stable","lexical","paired","reactive_paired","all_rankings")
             or cases is None
             or not isinstance(selected_placements, list) or len(selected_placements) < 2
             or len(selected_placements) != len(set(selected_placements))
@@ -85,7 +85,8 @@ def build_plan(revision, settings, toolchain, worker_sha):
     # A paired plan has a single omit control and both rank modes at each
     # non-omit placement. Rotate the entire arm list within each frozen block.
     paired_modes = {"paired": ("stable", "lexical"),
-                    "reactive_paired": ("lexical", "reactive")}
+                    "reactive_paired": ("lexical", "reactive"),
+                    "all_rankings": ("stable", "lexical", "reactive")}
     arms = [(placement, mode) for placement in selected_placements
             for mode in (paired_modes[ranking] if ranking in paired_modes and placement != "omit"
                          else (("stable",) if ranking in paired_modes else (ranking,)))]
@@ -399,7 +400,7 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--architectures", nargs="+", choices=ARCHITECTURES, default=["react"])
     parser.add_argument("--repetitions", type=int, choices=range(1, MAX_REPETITIONS + 1), default=1)
     parser.add_argument("--context-limit", type=int, choices=(8192, 16384, 32768, 65536, 131072), default=CONTEXT)
-    parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired","reactive_paired"), default="stable")
+    parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired","reactive_paired","all_rankings"), default="stable")
     parser.add_argument("--placements", nargs="+", choices=PLACEMENTS, default=list(PLACEMENTS))
     parser.add_argument("--corpus-profile", choices=("standard", "pressure", "varied", "long"), default="standard")
     parser.add_argument("--max-steps", type=int, choices=(4,8,16), default=4)
