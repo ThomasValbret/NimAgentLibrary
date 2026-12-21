@@ -232,7 +232,10 @@ schemaForType[Answer]()` (or use an existing provider response schema).
 Only this application-specific contract needs declaration.
 The default `nlEnvelope` level tolerates exact JSON envelopes and outer
 whitespace; guarded tool patch terminators still require the existing effect
-validation. `nlWhitespace` and `nlValidate` are tighter choices.
+validation. For explicitly declared read-only tool integer properties (such
+as the catalogue pager's line arguments), it also accepts canonical decimal
+strings without changing the value. No reference or revision is inferred.
+`nlWhitespace` and `nlValidate` are tighter choices.
 The original reply is always in `RunResult.text`; validation, accepted
 representation and refusal are in `RunResult.finalObject`.
 See [normalization boundaries and external tests](qa/declarative_harnesses.md#normalization-boundaries).

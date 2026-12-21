@@ -14,7 +14,7 @@ type
     eventIndex*: int
     trigger*: Option[MetaTrigger]
     code*: Option[MetaDiagnosticCode]
-    consecutive*: Option[int]
+    consecutive*, contractTurns*: Option[int]
     revised*, suspended*: Option[bool]
 
 proc observeMetacognitionJournal*(events: openArray[JournalEvent], firstEvent = 0,
@@ -39,6 +39,9 @@ proc observeMetacognitionJournal*(events: openArray[JournalEvent], firstEvent = 
     if a{"consecutive"} != nil and a["consecutive"].kind == JInt and
         a["consecutive"].getBiggestInt in 0..3:
       row.consecutive = some(a["consecutive"].getInt)
+    if a{"contractTurns"} != nil and a["contractTurns"].kind == JInt and
+        a["contractTurns"].getBiggestInt in 0..4:
+      row.contractTurns = some(a["contractTurns"].getInt)
     if a{"revise"} != nil and a["revise"].kind == JBool: row.revised = some(a["revise"].getBool)
     if a{"suspend"} != nil and a["suspend"].kind == JBool: row.suspended = some(a["suspend"].getBool)
     result.add(row)

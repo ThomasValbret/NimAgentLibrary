@@ -52,6 +52,7 @@ type
     name*: string
     description*: string
     schema*: JsonNode
+    integerStringFields*: seq[string] ## Opt-in exact decimal representation for explicit read-only tools.
     securityLevel*: SecurityLevel
     permissionsInferred*: bool ## Legacy llmTool default, not an assertion by the host.
     permissions*: ToolPermissions
@@ -90,6 +91,12 @@ proc newToolRegistry*(requireExplicitPermissions = false): ToolRegistry =
 
 proc register*(registry: ToolRegistry, tool: Tool) =
   var registered = tool
+  if tool.integerStringFields.len > 0:
+    if tool.effectClass != teReadOnly or tool.integerStringFields.len > 16:
+      raise newException(ValueError, "Integer representation normalization requires an explicit read-only contract")
+    for field in tool.integerStringFields:
+      if field.len == 0 or tool.schema{"properties",field,"type"}.getStr != "integer":
+        raise newException(ValueError, "Integer representation fields must be declared integer properties")
   if (tool.effectProbe != nil) != (tool.effectContractId.strip().len > 0):
     raise newException(ValueError, "Effect probe and versioned contract must be declared together")
   if tool.effectProbe != nil:

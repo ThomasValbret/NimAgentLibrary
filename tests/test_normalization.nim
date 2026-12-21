@@ -223,6 +223,150 @@ suite "Bounded structural normalization":
             check entry.originalToolArguments[0].arguments == framed
             check entry.message.toolCalls[0].arguments == raw
 
+  test "schema-derived correction hints contain no unknown keys, values or enum members":
+    let schema = %*{"type":"object","required":["fragmentId"],"additionalProperties":false,
+      "properties":{"fragmentId":{"type":"string"},"startLine":{"type":"integer","minimum":1},
+        "maxLines":{"type":"integer","maximum":120},"choice":{"type":"string","enum":["PRIVATE_ENUM"]}}}
+    let raw = """{"startLine":"PRIVATE_VALUE","maxLines":999,"choice":"PRIVATE_BAD","PRIVATE_KEY":42}"""
+    let rules = defaultNormalization()
+    for input in [raw,"```json\n" & raw & "\n```"]:
+      let refused = rules.normalizeCall(request(input),schema)
+      check refused.refusal == "invalid_arguments"
+      check refused.arguments == input
+      check "fragmentId" in refused.repairHint
+      check "startLine" in refused.repairHint and "expected integer, got string" in refused.repairHint
+      check "maxLines" in refused.repairHint and "numeric bounds" in refused.repairHint
+      check "enumerated choice" in refused.repairHint
+      check "Unexpected field" in refused.repairHint
+      check "PRIVATE_" notin refused.repairHint
+      check "999" notin refused.repairHint
+      for kind in ["required","type","range","enum","additional"]:
+        check kind in refused.contractCategories
+    let invalid = rules.normalizeCall(request("""{"startLine":1,"startLine":2}"""),schema)
+    check invalid.refusal == "duplicate_argument"
+    check "only once" in invalid.repairHint
+    let meta = projectDiagnosticAttributes(%*{"contractCategories":["type","PRIVATE_SENTINEL","type",42],
+      "repairHint":"PRIVATE_SENTINEL"})
+    check meta["contractCategories"] == %*["type"]
+    check "PRIVATE_SENTINEL" notin $meta
+
+  test "declared decimal representations are exact, all-or-nothing and never repair identities":
+    let schema = %*{"type":"object","required":["fragmentId"],"additionalProperties":false,
+      "properties":{"fragmentId":{"type":"string"},"revision":{"type":"string"},
+        "startLine":{"type":"integer","minimum":1},"maxLines":{"type":"integer","minimum":1,"maximum":120}}}
+    let fields = @["startLine","maxLines"]
+    let raw = """{"fragmentId":"0123","revision":"000","startLine":"2","maxLines":"1"}"""
+    let rules = defaultNormalization()
+    check rules.normalizeCall(request(raw),schema).refusal == "invalid_arguments"
+    for input in [raw,"```json\n" & raw & "\n```"]:
+      let fixed = rules.normalizeCall(request(input),schema,integerStringFields=fields)
+      check fixed.refusal == ""
+      check parseJson(fixed.arguments) == %*{"fragmentId":"0123","revision":"000","startLine":2,"maxLines":1}
+      check fixed.receipts[^1]["rule"].getStr == "arguments.canonical_integer"
+      check fixed.receipts[^1]["status"].getStr == "validated"
+      check rules.normalizeCall(request(fixed.arguments),schema,integerStringFields=fields).arguments == fixed.arguments
+    for invalid in [raw.replace("\"2\"","\"02\""), raw.replace("\"2\"","\"+2\""),
+                    raw.replace("\"2\"","\" 2\""), raw.replace("\"2\"","\"2.0\""),
+                    raw.replace("\"2\"","\"0\""), raw.replace("\"2\"","\"999999999999999999999\""),
+                    raw.replace("\"2\"","\"9223372036854775808\""),
+                    raw.replace("\"1\"","\"121\""), raw.replace("\"0123\"","123"),
+                    raw.replace("\"000\"","0"), raw[0..^2] & ",\"other\":1}"]:
+      let rejected = rules.normalizeCall(request(invalid),schema,integerStringFields=fields)
+      check rejected.refusal.len > 0 and rejected.arguments == invalid
+    check rules.normalizeCall(request(raw),schema,integerStringFields = @["fragmentId"]).refusal.len > 0
+    expect ValueError:
+      newToolRegistry().register(Tool(name:"effect",schema:schema,integerStringFields:fields,
+        permissions:{tpWriteOnly}))
+    expect ValueError:
+      newToolRegistry().register(Tool(name:"identity",schema:schema,integerStringFields: @["fragmentId"],
+        permissions:{tpReadOnly}))
+
+  test "real pagination preserves exact line, limits, private before/after and scopes":
+    let raw = """{"fragmentId":"fixture","startLine":"2","maxLines":"1"}"""
+    for policy in [(true,nlEnvelope),(true,nlWhitespace),(true,nlValidate),(false,nlEnvelope)]:
+      let p = Script(turns: @[assistantMsg("",@[request(raw,ContextPaginationToolName)]),assistantMsg("done")])
+      let a = newAgent(p,config=buildConfig(workspaceTools=false,interfaceEnabled=false))
+      a.config.normalize = policy[0]
+      a.config.normalizationLevel = policy[1]
+      let store = newAutonomousContextStore()
+      discard store.putContextSource("fixture.txt","first\nTARGET\nthird",fragmentId="fixture")
+      a.tools.registerContextPaginationTool(store,proc():seq[string] = @["context"])
+      check a.runSync("External task").status == rsCompleted
+      var toolOutput = ""
+      for entry in a.session.entries:
+        if entry.message.role == Role.Tool: toolOutput = entry.message.content
+        if entry.message.toolCalls.len > 0 and policy == (true,nlEnvelope):
+          check entry.originalToolArguments[0].arguments == raw
+          check parseJson(entry.message.toolCalls[0].arguments)["startLine"].getInt == 2
+      if policy == (true,nlEnvelope):
+        check "TARGET" in toolOutput
+        check "first" notin toolOutput and "third" notin toolOutput
+        var receipt = false
+        for e in a.journal.events:
+          if e.attributes{"rule"}.getStr == "arguments.canonical_integer":
+            receipt = true
+            let meta = eventToDiagnosticJson(e,demMetadata)
+            check meta["attributes"]["rule"].getStr == "arguments.canonical_integer"
+            check "inputSha256" notin $meta and "outputSha256" notin $meta
+        check receipt
+      else:
+        check "expected integer" in toolOutput
+        check "TARGET" notin toolOutput
+    for args in [raw, """{"fragmentId":"fixture","startLine":2.0,"maxLines":1.0}"""]:
+      let p = Script(turns: @[assistantMsg("",@[request(args,ContextPaginationToolName)]),assistantMsg("done")])
+      let a = newAgent(p,config=buildConfig(workspaceTools=false,interfaceEnabled=false))
+      let store = newAutonomousContextStore()
+      discard store.putContextSource("fixture.txt","first\nTARGET\nthird",fragmentId="fixture")
+      a.tools.registerContextPaginationTool(store,proc():seq[string] = @["context"])
+      check a.runSync("External task").status == rsCompleted
+      for entry in a.session.entries:
+        if entry.message.role == Role.Tool:
+          check "TARGET" in entry.message.content and "first" notin entry.message.content
+    let p = Script(turns: @[assistantMsg("",@[request(raw,ContextPaginationToolName)]),assistantMsg("done")])
+    let a = newAgent(p,config=buildConfig(workspaceTools=false,interfaceEnabled=false))
+    let store = newAutonomousContextStore()
+    discard store.putContextSource("fixture.txt","first\nPRIVATE_CONTENT\nthird",fragmentId="fixture",scope="private")
+    a.tools.registerContextPaginationTool(store,proc():seq[string] = @["context"])
+    discard a.runSync("Attempt restricted read")
+    for entry in a.session.entries:
+      if entry.message.role == Role.Tool:
+        check "PRIVATE_CONTENT" notin entry.message.content
+        check $frsForbiddenScope in entry.message.content
+
+  test "a start beyond the actual fragment never yields a clamped last line":
+    let raw = """{"fragmentId":"fixture","startLine":"99","maxLines":"1"}"""
+    let p = Script(turns: @[assistantMsg("",@[request(raw,ContextPaginationToolName)]),assistantMsg("done")])
+    let a = newAgent(p,config=buildConfig(workspaceTools=false,interfaceEnabled=false))
+    let store = newAutonomousContextStore()
+    discard store.putContextSource("fixture.txt","first\nLAST_LINE",fragmentId="fixture")
+    a.tools.registerContextPaginationTool(store,proc():seq[string] = @["context"])
+    discard a.runSync("Read line 99")
+    for entry in a.session.entries:
+      if entry.message.role == Role.Tool:
+        check "invalid_line_range" in entry.message.content
+        check "LAST_LINE" notin entry.message.content
+
+  test "corrected arguments still pass through the original authorizer":
+    let schema = %*{"type":"object","required":["n"],"properties":{"n":{"type":"integer"}}}
+    let p = Script(turns: @[assistantMsg("",@[request("""{"n":"2"}""")]),assistantMsg("done")])
+    let a = newAgent(p,config=buildConfig(workspaceTools=false,interfaceEnabled=false))
+    var authorizations, effects = 0
+    a.tools.register(Tool(name:"lookup",schema:schema,integerStringFields: @["n"],
+      permissions:{tpReadOnly,tpNoNetwork},authorizeArgs:proc(args:JsonNode):string =
+        inc authorizations
+        check args["n"].kind == JInt and args["n"].getInt == 2
+        return "host refused",
+      action:proc(args:JsonNode):Future[string] {.async.} =
+        inc effects
+        return "unexpected"))
+    discard a.runSync("External task")
+    check authorizations == 1 and effects == 0
+    var denied = false
+    for e in a.journal.events:
+      if e.kind == jekToolDenied and e.attributes{"denialStage"}.getStr == "argument_authorizer":
+        denied = true
+    check denied
+
   test "procedural structured decisions share the configured recovery threshold":
     let procedure = newProcedure("normalization","external",@[])
     let plain = """{"decision":"complete"}"""

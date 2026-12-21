@@ -1250,7 +1250,7 @@ proc registerContextPaginationTool*(
     "properties": {
       "fragmentId": {"type": "string", "description": "Exact fragment identifier or published compact readRef/ref (not filename)."},
       "revision": {"type": "string", "description": "Optional exact revision; compact references remain bound to their issued edition."},
-      "startLine": {"type": "integer", "description": "Absolute 1-based source start line.", "minimum": 1},
+      "startLine": {"type": "integer", "description": "Absolute 1-based source start line.", "minimum": 1, "maximum": 2147483647},
       "maxLines": {"type": "integer", "description": "Maximum lines to read (1..120).", "minimum": 1, "maximum": 120}
     },
     "required": ["fragmentId"],
@@ -1258,15 +1258,28 @@ proc registerContextPaginationTool*(
   }
   let pager = Tool(
     name: ContextPaginationToolName,
-    description: "Read an authorized fragment using exact fragmentId or issued ref as fragmentId. Request enough lines for needed evidence; page using nextStartLine.",
+    description: "Read an authorized fragment. Pass the exact issued readRef/ref as fragmentId (not a filename). Optional revision must be exact; omit if unknown. startLine and maxLines are JSON integers (maxLines 1..120); no other fields. Page using nextStartLine.",
     schema: schema,
+    integerStringFields: @["startLine","maxLines"],
     securityLevel: secStandard,
     permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly},
     action: proc(args: JsonNode): Future[string] {.async.} =
       let fragId = args{"fragmentId"}.getStr("")
       let rev = args{"revision"}.getStr("")
-      let sLine = max(1, args{"startLine"}.getInt(1))
-      let mLines = clamp(args{"maxLines"}.getInt(60), 1, 120)
+      # JSON Schema accepts integral JSON numbers such as 2.0. Nim getInt
+      # would silently fall back to 1/60 instead; use the exact requested line.
+      proc lineArg(name: string, fallback, ceiling: int): int =
+        let v = args{name}
+        if v == nil: return fallback
+        if v.kind notin {JInt,JFloat}: return 0
+        let n = v.getFloat
+        if n.classify in {fcNan,fcInf,fcNegInf} or n < 1 or n > float(ceiling) or n != floor(n):
+          return 0
+        int(n)
+      let sLine = lineArg("startLine",1,2147483647)
+      let mLines = lineArg("maxLines",60,120)
+      if sLine == 0 or mLines == 0:
+        return $(%*{"ok":false,"status":"invalid_line_range"})
       let scopes = if allowedScopesGetter != nil: allowedScopesGetter() else: @[]
       let forbidden = if forbiddenSubjectsGetter != nil: forbiddenSubjectsGetter() else: @[]
       let res = store.getFragment(
@@ -1284,6 +1297,11 @@ proc registerContextPaginationTool*(
           "status": $res.status,
           "error": res.denialReason
         })
+      # Stores may clamp out-of-document range requests for host callers.
+      # Never present the last line to the model as evidence for another line.
+      if (res.returnedRange.totalLines > 0 and res.returnedRange.startLine != sLine) or
+          (res.returnedRange.totalLines == 0 and sLine != 1):
+        return $(%*{"ok":false,"status":"invalid_line_range","totalLines":res.returnedRange.totalLines})
       return $(%*{
         "ok": true,
         "fragmentId": res.meta.fragmentId,

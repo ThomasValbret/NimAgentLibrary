@@ -1115,3 +1115,48 @@ diagnostic exposes accounted amount and authorized ceiling without private
 ledger contents. Settled physical ledger costs are joined by job identity
 into future trajectories; unknown costs stay unknown. Already published
 campaigns and cards are not rewritten.
+
+
+## C05w — recoverable tool contracts and exact documentary pages
+
+The verified 513 trajectories recorded 95 argument-contract denials of
+`read_context_fragment` on persistently failed questions and 96 on successful
+questions (different populations). In 110/118 failed code questions with a
+visible catalogue, the target row was already available at the first
+inference. These counts do not identify the malformed fields: the public
+proof did not contain raw arguments. They support improving feedback and
+measuring recovery, not inferring that numeric strings caused the failures.
+
+- Normalization refusal now returns bounded, schema-derived correction
+  guidance (required field, expected type, range, enumeration, length,
+  unknown fields). Never echo unrecognized keys, argument values or enum
+  members in this guidance. The same strict validator remains authoritative.
+- The ordinary default envelope level can convert canonical decimal strings
+  to integers **only** on explicitly opted-in, read-only tool properties.
+  The built-in pager opts in for `startLine` and `maxLines` alone. Full
+  corrected arguments must pass the presented schema and ordinary dispatch
+  validation, authorization and budgets. No missing value, guessed reference,
+  revision, range clipping, or alternate effect is manufactured. Whitespace,
+  validation-only, disabled normalization, and explicit custom registries
+  retain their previous transformation rules. The receipt and private session
+  preserve the original/effective arguments; public proof publishes only
+  the rule, status and fixed rejection categories. Integral JSON numbers
+  such as 2.0 are read at their actual line instead of Nim's fallback line;
+  requests outside the actual fragment return an explicit range error.
+- Metacognition distinguishes bounded private digests of changing no-effect
+  argument-contract attempts from identical repetitions. Three identical
+  failures still suspend; at most four consecutive contract-failure turns
+  with changing attempts are admitted before suspension. All other authority,
+  unknown effect, budget and read-stagnation rules are unchanged. Public
+  traces expose the bounded failure-turn count, never argument digests.
+- Scripted ordinary SDK runs exercise default and lower normalization levels,
+  exact lines, unknown/missing fields, duplicate keys, overflow, refusal
+  after correction, and three distinct failed attempts followed by a valid
+  read. These are deterministic regression tests; not evidence of live model
+  improvement. Object-wire providers may still refuse malformed JSON already
+  in their history; no fabricated valid historical call is introduced here.
+
+Pending live campaigns remain pinned to their original source commits. Their
+comparisons cannot establish the effect of this later correction; a subsequent
+matched live experiment should record contract denials, corrections leading
+to a verified observation, physical POSTs, and remaining authority denials.

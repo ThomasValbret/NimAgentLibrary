@@ -21,26 +21,32 @@ type
     previous: MetaTrigger
     signature: string
     consecutive: int
+    contractTurns: int
 
   MetaDecision* = object
     trigger*: MetaTrigger
-    consecutive*: int
+    consecutive*, contractTurns*: int
     preferred*: CognitiveMethod
     revise*, suspend*: bool
     code*, hint*: string
 
 proc observeMetacognition*(state: var MetaState, input: MetaObservation): MetaDecision =
-  ## Only consecutive equal signatures count; new observations reset the
-  ## counter. Unknown effects and authority denial take precedence over progress.
+  ## Equal signatures count toward stagnation. Changing argument-contract
+  ## attempts receive one additional turn, but even alternating failures stop.
+  ## Unknown effects and authority denial take precedence over progress.
   if input.trigger == mtNone or input.signature.len == 0:
     state = MetaState()
     return
+  let contractTurns = if input.trigger == mtContractFailure:
+      min(4,state.contractTurns+1) else: 0
   if state.previous == input.trigger and state.signature == input.signature:
     state.consecutive = min(3,state.consecutive+1)
   else:
     state = MetaState(previous:input.trigger,signature:input.signature,consecutive:1)
+  state.contractTurns = contractTurns
   result.trigger = input.trigger
   result.consecutive = state.consecutive
+  result.contractTurns = contractTurns
   case input.trigger
   of mtNone: discard
   of mtUnresolved:
@@ -53,7 +59,7 @@ proc observeMetacognition*(state: var MetaState, input: MetaObservation): MetaDe
     result.suspend = true
     result.code = "tool_call_budget_exhausted"
   of mtRepeatedRead, mtContractFailure, mtKnownFailure:
-    if state.consecutive >= 3:
+    if state.consecutive >= 3 or state.contractTurns >= 4:
       result.suspend = true
       result.code = "cognitive_stagnation"
     elif input.trigger != mtRepeatedRead or state.consecutive >= 2:
@@ -78,6 +84,6 @@ proc applyMetaDecision*(plan: var CognitivePlan, decision: MetaDecision,
 
 proc metaDecisionJson*(decision: MetaDecision): JsonNode =
   %*{"policy":"nimagent/metacognition/1","reason": $decision.trigger,
-    "consecutive":decision.consecutive,"revise":decision.revise,
+    "consecutive":decision.consecutive,"contractTurns":decision.contractTurns,"revise":decision.revise,
     "suspend":decision.suspend,"code":decision.code,
     "preferred":(if decision.revise: $decision.preferred else: "")}

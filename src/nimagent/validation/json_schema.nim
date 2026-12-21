@@ -4,7 +4,7 @@
 ## generates strict JSON Schemas at compile time from Nim object types
 ## for Structured Outputs (`runStructured[T]`).
 
-import std/[json, tables, sequtils, options]
+import std/[json, tables, sequtils, options, strutils, math]
 
 # Forward declaration for recursive validation
 proc validateNode*(value: JsonNode, schema: JsonNode, path: string = ""): seq[string]
@@ -26,7 +26,9 @@ proc matchesSingleType(value: JsonNode, expectedType: string): bool =
   if expectedType == "number" and actualType in ["integer", "number"]:
     return true
   if expectedType == "integer" and value.kind == JFloat and
-     value.getFloat() == float(int(value.getFloat())):
+     value.getFloat().classify notin {fcNan, fcInf, fcNegInf} and
+     value.getFloat() >= float(low(int)) and value.getFloat() < -float(low(int)) and
+     value.getFloat() == floor(value.getFloat()):
     return true
   return false
 
@@ -202,6 +204,97 @@ proc validateToolArguments*(args: JsonNode, schema: JsonNode): seq[string] =
   ## Validates tool arguments against the tool's JSON Schema.
   ## Returns an empty sequence if valid, or descriptive validation error strings.
   return validateNode(args, schema)
+
+type ArgumentContractFeedback* = object
+  ## Model-facing hints contain only declared schema names and fixed vocabulary.
+  ## The categories can be exported independently of the private tool message.
+  hint*: string
+  categories*: seq[string]
+
+const ArgumentContractCategories* = ["required", "type", "enum", "range",
+  "length", "additional", "nested", "schema"]
+
+proc argumentContractFeedback*(args, schema: JsonNode): ArgumentContractFeedback =
+  ## Called after rejection, never used to authorize an invocation. Bound work
+  ## and output; do not reflect unknown property names, values, or enum members.
+  var hints, categories: seq[string]
+  var visited = 0
+  proc add(kind, hint: string) =
+    if hints.len < 8:
+      hints.add(hint)
+      if kind notin categories: categories.add(kind)
+  proc label(name: string): string =
+    if name.len in 1..64 and name.allCharsInSet({'a'..'z','A'..'Z','0'..'9','_','-'}):
+      "`" & name & "`"
+    else: "a declared field"
+  proc visit(value, spec: JsonNode, path: string, depth: int) =
+    if hints.len >= 8 or visited >= 128: return
+    inc visited
+    if spec == nil or spec.kind != JObject:
+      add("schema", path & ": consult the presented schema.")
+      return
+    if spec{"enum"} != nil and spec["enum"].kind == JArray:
+      var found = false
+      for member in spec["enum"]:
+        if member == value: found = true; break
+      if not found:
+        add("enum", path & ": use an enumerated choice from the presented schema.")
+        return
+    let expected = spec{"type"}
+    var matched = ""
+    if expected != nil and expected.kind == JString and matchesSingleType(value, expected.getStr):
+      matched = expected.getStr
+    elif expected != nil and expected.kind == JArray:
+      for t in expected:
+        if t.kind == JString and matchesSingleType(value, t.getStr):
+          matched = t.getStr; break
+    if matched.len == 0:
+      if expected != nil:
+        let kind = expected.getStr
+        let want = if kind in ["string","integer","number","boolean","null","object","array"]: kind else: "a type allowed by the schema"
+        add("type", path & ": expected " & want & ", got " & jsonNodeTypeName(value) & ".")
+      return
+    case matched
+    of "object":
+      let props = spec{"properties"}
+      let required = spec{"required"}
+      if required != nil and required.kind == JArray:
+        for field in required:
+          if hints.len >= 8: break
+          if field.kind == JString and not value.hasKey(field.getStr):
+            add("required", path & ": Missing required field " & label(field.getStr) & ".")
+      if props != nil and props.kind == JObject:
+        for name, child in props.pairs:
+          if hints.len >= 8 or visited >= 128: break
+          if value.hasKey(name):
+            if depth >= 3:
+              if validateNode(value[name], child).len > 0:
+                add("nested", path & "." & label(name) & ": check the declared nested contract.")
+            else: visit(value[name], child, path & "." & label(name), depth+1)
+      if spec.hasKey("additionalProperties") and not spec["additionalProperties"].getBool:
+        for name in value.keys:
+          if props == nil or props.kind != JObject or not props.hasKey(name):
+            add("additional", path & ": Unexpected field(s); remove only fields not declared by the schema in your next call.")
+            break
+    of "array":
+      if (spec.hasKey("minItems") and value.len < spec["minItems"].getInt) or
+          (spec.hasKey("maxItems") and value.len > spec["maxItems"].getInt):
+        add("length", path & ": check array length bounds.")
+      if spec{"items"} != nil and spec["items"].kind == JObject:
+        for item in value:
+          if hints.len >= 8 or visited >= 128 or depth >= 3: break
+          visit(item, spec["items"], path & "[]", depth+1)
+    of "string":
+      if validateString(value,spec,"").len > 0:
+        add("length", path & ": check string length bounds.")
+    of "integer", "number":
+      if validateNumber(value,spec,"").len > 0:
+        add("range", path & ": check numeric bounds in the presented schema.")
+    else: discard
+  if args != nil:
+    visit(args,schema,"arguments",0)
+  if hints.len == 0: add("schema","Check the presented argument schema.")
+  result = ArgumentContractFeedback(hint:hints.join(" "), categories:categories)
 
 # =============================================================================
 # Compile-Time JSON Schema Generator for Nim Types (`runStructured[T]`)

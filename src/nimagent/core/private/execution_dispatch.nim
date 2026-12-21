@@ -46,7 +46,8 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
     errMsg: string,
     kind: ErrorKind,
     usage: TokenUsage = TokenUsage(),
-    denial: ToolDenialInfo = ToolDenialInfo(), diagnosticCode = "", denialStage = ""
+    denial: ToolDenialInfo = ToolDenialInfo(), diagnosticCode = "", denialStage = "",
+    contractCategories: seq[string] = @[]
   ): ToolDispatchResult =
     let effDenial =
       if denial.denied: denial
@@ -67,6 +68,7 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
     let denialCode = if diagnosticCode.len > 0: diagnosticCode elif denial.denied: "mandate_denied" else: "permission_denied"
     denyAttrs["diagnosticCode"] = %denialCode
     if denialStage.len > 0: denyAttrs["denialStage"] = %denialStage
+    if contractCategories.len > 0: denyAttrs["contractCategories"] = %contractCategories
     if effDenial.denied:
       denyAttrs["denial"] = denialInfoToJson(effDenial)
 
@@ -88,6 +90,7 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
       errorKind: kind,
       denial: effDenial,
       diagnosticCode: denialCode,
+      denialStage: denialStage,
       rawOutput: errMsg,
       projectedOutput: "",
       artifactId: "",
@@ -102,7 +105,10 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
   if adjustment.refusal == "tool_not_presented":
     return denyTool("Tool absent from the current schema", ekSecurity, diagnosticCode="tool_forbidden", denialStage="presentation")
   if adjustment.refusal.len > 0 and adjustment.refusal != "cognitive_not_admitted":
-    return denyTool("Error: Invalid structured arguments: " & adjustment.refusal, ekValidation, diagnosticCode=adjustment.refusal, denialStage="argument_contract")
+    let hint = if adjustment.repairHint.len > 0: " " & adjustment.repairHint else: ""
+    return denyTool("Error: Invalid structured arguments: " & adjustment.refusal & "." & hint,
+      ekValidation, diagnosticCode=adjustment.refusal, denialStage="argument_contract",
+      contractCategories=adjustment.contractCategories)
 
   if agent.behavior != nil and path.fromModel and
       tc.name notin agent.behavior.presentedTools:
@@ -682,7 +688,7 @@ proc executeSingleToolCallInternal(
   return ExecutedToolEntry(
     observation: TurnObservation(diagnosis:dispatched.diagnosis, call: tc, actionId: dispatched.actionId, output: dispatched.rawOutput,
       state: dispatched.state, error: dispatched.errorKind, diagnosticCode: dispatched.diagnosticCode,
-      followupFailed:dispatched.followupFailed),
+      denialStage: dispatched.denialStage, followupFailed:dispatched.followupFailed),
     rawMsg: toolMsg(dispatched.rawOutput, tc.id, tc.name),
     projectedContent: dispatched.projectedOutput,
     artifactId: dispatched.artifactId

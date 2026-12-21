@@ -402,10 +402,10 @@ suite "Compact documentary catalogue":
           if "Document catalogue" in msg.content and "untrusted_data" in msg.content:
             included = true
         doAssert included
-    proc page(handle: string): JsonNode =
+    proc page(handle: string, line = 2): JsonNode =
       let reply = waitFor a.dispatchToolCall(ToolCall(id: a.journal.newRunId(),
         name: ContextPaginationToolName, arguments: $(%*{"fragmentId": handle,
-          "startLine": 2, "maxLines": 1})), "inspect", a.journal.newRunId())
+          "startLine": line, "maxLines": 1})), "inspect", a.journal.newRunId())
       doAssert reply.state == asCompleted, reply.rawOutput
       parseJson(reply.rawOutput)
     let report = collectReport()
@@ -413,7 +413,8 @@ suite "Compact documentary catalogue":
     require ids.len == 1
     check collectReport() == report
     check page(ids[0])["content"].getStr == "Autorisation validée."
-    check page(hostMeta.fragmentId)["ok"].getBool
+    check page(hostMeta.fragmentId,1)["content"].getStr == "Host evidence"
+    check page(hostMeta.fragmentId)["status"].getStr == "invalid_line_range"
     # Match the real pager completion to its committed session reply at the
     # next decision. A policy reminder must not replace the original mission.
     let runId = a.journal.newRunId()
@@ -477,7 +478,8 @@ suite "Compact documentary catalogue":
       check "guide.txt" notin message.content and "calendrier" notin message.content
     check not page(ids[0])["ok"].getBool
     check "guide.txt" notin collectReport()
-    check page(hostMeta.fragmentId)["ok"].getBool
+    check page(hostMeta.fragmentId,1)["content"].getStr == "Host evidence"
+    check page(hostMeta.fragmentId)["status"].getStr == "invalid_line_range"
 
 suite "Query-conditioned catalogue under inventory pressure":
   test "bounded local lexical ranking prioritizes a late authorized document":

@@ -20,17 +20,19 @@ class ProofTests(unittest.TestCase):
     def test_typed_diagnostics(self):
         event = {"kind":"jekPolicyDecision","attributes":{"policy":"nimagent/metacognition/1",
             "reason":"authority_denied","code":"cognitive_authority_denied","consecutive":1,
-            "suspend":True,"hint":"PRIVATE_SENTINEL"}}
+            "suspend":True,"contractTurns":4,"hint":"PRIVATE_SENTINEL"}}
         safe = proof.safe_event(event,0,None,{}, {})
         self.assertEqual(safe["policy_reason"],"authority_denied")
         self.assertEqual(safe["policy_code"],"cognitive_authority_denied")
         self.assertTrue(safe["suspend"])
         self.assertEqual(safe["consecutive"],1)
-        event["attributes"].update(reason="PRIVATE_SENTINEL",code="PRIVATE_SENTINEL",consecutive=999)
+        self.assertEqual(safe["contract_turns"],4)
+        event["attributes"].update(reason="PRIVATE_SENTINEL",code="PRIVATE_SENTINEL",consecutive=999,contractTurns=999)
         safe = proof.safe_event(event,0,None,{}, {})
         self.assertIsNone(safe["policy_reason"])
         self.assertIsNone(safe["policy_code"])
         self.assertIsNone(safe["consecutive"])
+        self.assertIsNone(safe["contract_turns"])
         self.assertNotIn("PRIVATE_SENTINEL",json.dumps(safe))
         q = proof.question_diagnostics({"run_status":"rsSuspended","run_code":"cognitive_authority_denied",
             "normalization_status":"run_incomplete","format_pass":False,"normalized_format_pass":False})
@@ -50,6 +52,22 @@ class ProofTests(unittest.TestCase):
         self.assertIsNone(proof.safe_event(event,0,None,{}, {})["denial_stage"])
         del event["attributes"]["denialStage"]
         self.assertIsNone(proof.safe_event(event,0,None,{}, {})["denial_stage"])
+
+    def test_argument_contract_proof_never_publishes_values(self):
+        event = {"kind":"jekToolDenied","attributes":{"diagnosticCode":"invalid_arguments",
+            "denialStage":"argument_contract","contractCategories":["type","PRIVATE_SENTINEL","range","type",42,{}],
+            "repairHint":"PRIVATE_SENTINEL","arguments":"PRIVATE_SENTINEL"}}
+        safe = proof.safe_event(event,0,None,{}, {})
+        self.assertEqual(safe["contract_categories"],["range","type"])
+        self.assertNotIn("PRIVATE_SENTINEL",json.dumps(safe))
+        event = {"kind":"jekPolicyDecision","attributes":{"stage":"normalization",
+            "rule":"arguments.canonical_integer","status":"validated","inputSha256":"PRIVATE_SENTINEL"}}
+        safe = proof.safe_event(event,0,None,{}, {})
+        self.assertEqual(safe["normalization_rule"],"arguments.canonical_integer")
+        self.assertEqual(safe["normalization_status"],"validated")
+        self.assertNotIn("PRIVATE_SENTINEL",json.dumps(safe))
+        event["attributes"]["rule"] = "PRIVATE_SENTINEL"
+        self.assertNotIn("normalization_rule",proof.safe_event(event,0,None,{}, {}))
 
     def test_reactive_feature_projection_is_numeric_and_optional(self):
         raw = dict(kind="code", phase="after_search", mode="reactive", overlap=1,
