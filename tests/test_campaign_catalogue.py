@@ -111,6 +111,19 @@ class CatalogueCampaignTests(unittest.TestCase):
                 path.write_text(json.dumps(bad))
                 with self.assertRaises(c.offline.CampaignError): live.worker_result(path,j)
 
+    def test_navigation_panel_preserves_old_mission_plan(self):
+        settings = dict(models=list(c.MODELS),architectures=["react","review","metacognition"],
+            repetitions=10,catalogue_token_cap=2048,context_limit_tokens=131072,
+            budget_usd_micros=8000000,max_steps=16,corpus_profile="navigation",
+            catalogue_ranking="progressive_paired",placements=["omit","before_history"])
+        p=c.build_plan("a"*40,settings,{},"b"*64)
+        self.assertEqual(len(p["jobs"]),270)
+        self.assertEqual(p["max_posts"],4320)
+        self.assertEqual({j["case_id"] for j in p["jobs"]},set(fixtures.NAVIGATION_CASES))
+        self.assertEqual(len(c.comparison(p,[],[])["progressive_pairs"]),90)
+        self.assertEqual({len(fixtures.target_indices(j["case_id"],j["repetition"])) for j in p["jobs"]},{4})
+        self.assertEqual(set(fixtures.MISSION_CASES),{"catalogue-code-mission","catalogue-documents-mission"})
+
     def test_progressive_pair_is_normalized_and_usage_matched_only_when_observed(self):
         settings = dict(plan()["settings"], models=list(c.MODELS), architectures=["review","metacognition"],
             repetitions=10, context_limit_tokens=131072, budget_usd_micros=8000000,

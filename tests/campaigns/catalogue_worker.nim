@@ -204,7 +204,8 @@ proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider =
     let ingestion = openDocumentaryIngestion(root, state, memory, scope, clock,
       maxFiles = (if pressure(job.caseId): 64 else: 32), maxSourceBytes = 1024)
     view = newLiveDocumentaryStore(ingestion, maxEntries = 64)
-    modules.add(documentaryModule(view, catalogueRanking = ranking))
+    modules.add(documentaryModule(view, catalogueRanking = ranking,
+      automaticRetrieval = job.caseId != "catalogue-documents-navigation-mission"))
   let agent = makeAgent(job, "catalogue", modules = modules, provider = provider)
   if structured(job.caseId):
     agent.config.responseSchema = (if autonomousMission(job.caseId): missionSchema(job.caseId,job.repetition)
@@ -379,6 +380,41 @@ method generate(p: ReadingProvider, messages: seq[Message], toolsSchema: JsonNod
                            "maxLines":(if mission: 20 else: 1)}))])
   raise newException(ValueError, "catalogue handle missing in actual prompt")
 
+type NavigationProvider = ref object of LLMProvider
+  caseId: string
+  calls: int
+  root: string
+
+method resolvedModel(p: NavigationProvider): string = "catalogue-navigation-fixture"
+method modelSelectionId(p: NavigationProvider): string = "fixture:catalogue-navigation"
+method knownContextTokens(p: NavigationProvider): int = 32768
+method generate(p: NavigationProvider, messages: seq[Message], toolsSchema: JsonNode,
+    forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
+  let step = p.calls
+  inc p.calls
+  if step == 8: return assistantMsg($oracle(p.caseId,0,1))
+  let target = targets(p.caseId,1)[step div 2]
+  let name = filename(p.caseId,target,1)
+  # No target source contents in the first prompt or after a mere search.
+  if step <= 1:
+    for m in messages:
+      doAssert fixtureValue(p.caseId,target,1,1) notin m.content
+  if step mod 2 == 0:
+    return assistantMsg("", @[ToolCall(id:"lookup-" & $step,name:"searchRelevantPassages",
+      arguments: $(%*{"query":Subjects[target]}))])
+  for i in countdown(messages.high,0):
+    if messages[i].role != Role.Tool or messages[i].toolName != "searchRelevantPassages": continue
+    let response = parseStrictObject(messages[i].content)
+    doAssert response["status"].getStr == "ok"
+    for hit in response["hits"]:
+      doAssert hit{"content"} == nil and hit{"passage"} == nil
+      if hit["sourceUri"].getStr.endsWith(name):
+        return assistantMsg("", @[ToolCall(id:"read-" & $step,name:"read_context_fragment",
+          arguments: $(%*{"fragmentId":hit["fragmentId"],"revision":hit["revision"],
+            "startLine":1,"maxLines":3}))])
+    break
+  raise newException(ValueError,"exact source missing from live metadata search")
+
 proc selfTest() =
   let tmp = createTempDir("nimagent-c05g-", "")
   defer: removeDir(tmp)
@@ -550,6 +586,32 @@ proc selfTest() =
           for row in manifest["catalogue_rows"]:
             if row{"range_read"}.getBool: sawCoverage = true
         doAssert sawCoverage, "progressive coverage missing from actual subsequent context"
+  # Both omit and progressive must have the same direct metadata search/pager
+  # authority. The navigation-only profile cannot receive the answer prefilled.
+  for placement in ["omit","before_history"]:
+    let id = "document-navigation-" & placement
+    let caseId = "catalogue-documents-navigation-mission"
+    let job = parseJob(%*{"job_id":id,"case_id":caseId,"architecture":"review",
+      "provider":"ollama","model":"offline-scripted-fixture","base_url":"http://127.0.0.1:9/api",
+      "api_key":"nimagent-local-scripted-test","workspace":tmp / id,
+      "placement":placement,"catalogue_ranking":"progressive","catalogue_token_cap":2048,
+      "context_limit_tokens":131072,"repetition":1,"max_completion_tokens":2048,
+      "max_posts":16,"max_steps":16,"max_tool_calls":16,"request_seconds":120})
+    job.bindWorkspace()
+    let provider = NavigationProvider(caseId:caseId,root:job.workspace / "corpus",
+      options:defaultGenerationOptions(),lockProvider:true,lockModel:true)
+    let evidence = newEvidence()
+    let outcome = execute(job,evidence,provider)
+    doAssert provider.calls == 9, $outcome.checks
+    doAssert outcome.checks["quality_success"].getBool, $outcome.checks
+    doAssert outcome.checks["steps"][0]["mission_read_count"].getInt == 4
+    doAssert outcome.checks["search_calls"].getInt == 4
+    if placement != "omit":
+      var observedSearch = false
+      for manifest in evidence.contextManifests:
+        for row in manifest["catalogue_rows"]:
+          if row["forecast_features"]{"search_rank"}.getInt > 0: observedSearch = true
+      doAssert observedSearch, "committed metadata search should guide subsequent catalogue"
   repairSelfTest(tmp)
   echo "C05g controls passed: real SDK assembly, scripted provider, zero cloud requests."
 

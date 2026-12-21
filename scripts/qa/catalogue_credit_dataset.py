@@ -13,12 +13,12 @@ import json
 from pathlib import Path
 import re
 
-from catalogue_fixtures import MISSION_CASES, REPAIR_CASES, repetition_family
+from catalogue_fixtures import SINGLE_MISSION_CASES, REPAIR_CASES, repetition_family
 from catalogue_neural_dataset import profile_id
 from context_policy_learning import read_rows, profile, enriched_forecast_features
 
 SCHEMA = "nimagent.catalogue-credit-dataset/1"
-CASES = MISSION_CASES + REPAIR_CASES
+CASES = SINGLE_MISSION_CASES + REPAIR_CASES
 MODES = {"stable", "lexical", "reactive", "progressive"}
 MAX_TRIALS = 4096
 MAX_SAMPLES = 65536

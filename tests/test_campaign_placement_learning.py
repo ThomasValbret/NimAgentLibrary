@@ -1,5 +1,9 @@
 """Plan-backed paired placement regressions; no network or private artifacts."""
 import copy
+import json
+import os
+import tempfile
+from unittest.mock import patch
 import sys
 import unittest
 from pathlib import Path
@@ -182,6 +186,79 @@ class PlacementLearningTests(unittest.TestCase):
         row["labels"]["authority"]=False
         with self.assertRaises(ValueError):
             learn.train(rows,comparison)
+
+
+    def test_cost_tie_break_on_same_quality_and_held_out_blocks(self):
+        rows,report = fixture(ranking="stable",architectures=("review",),
+                               placements=("omit","decision_tail"))
+        for row in rows:
+            cell = match_cell(row,report)
+            row["status"] = cell["status"] = "passed"
+            row["labels"].update(strict_exact=True,recoverable_exact=True)
+            cell.update(quality_pass=True,recoverable_quality_pass=True,usage_complete=True,
+                        accounted_usd_micros=100 if row["placement"]=="decision_tail" else 300,
+                        cached_prompt_tokens=None)
+        blocks = paired.planned_blocks(rows,report)
+        r = paired.evaluate_tradeoffs(blocks,"recoverable_exact")
+        self.assertEqual(r["evaluated_blocks"],20)
+        self.assertEqual(r["quality_policy_successes"],20)
+        self.assertEqual(r["cost_policy_successes"],20)
+        self.assertEqual(r["quality_policy_spend_usd_micros"],6000)
+        self.assertEqual(r["cost_policy_spend_usd_micros"],2000)
+        p = r["profiles"][0]["pairs"][0]
+        self.assertEqual(p["outcomes"]["both_pass"],10)
+        self.assertEqual(p["all_attempt_delta_left_minus_right"]["accounted_usd_micros"],{"n":10,"sum":2000})
+        self.assertEqual(p["both_success_delta_left_minus_right"]["cached_prompt_tokens"],{"n":0,"sum":None})
+        # The held-out fold never contributes to its own selected policy.
+        self.assertTrue(all(f["training_blocks"]==8 and f["test_blocks"]==2
+                            for q in r["profiles"] for f in q["folds"]))
+
+    def test_never_select_cheap_failures_or_unknown_usage(self):
+        rows,report = fixture(ranking="stable",architectures=("review",),
+                               placements=("omit","decision_tail"))
+        for row in rows:
+            cell = match_cell(row,report)
+            cell.update(usage_complete=True,accounted_usd_micros=100 if row["placement"]=="omit" else 300)
+        blocks=paired.planned_blocks(rows,report)
+        r=paired.evaluate_tradeoffs(blocks,"strict_exact")
+        self.assertEqual(r["cost_policy_successes"],20)
+        self.assertEqual(r["cost_policy_spend_usd_micros"],6000)
+        p=r["profiles"][0]["pairs"][0]
+        self.assertEqual(p["outcomes"]["right_only"],10)
+        self.assertEqual(p["both_success_delta_left_minus_right"]["accounted_usd_micros"],{"n":0,"sum":None})
+        for cell in report["cells"]:
+            if cell["placement"]=="omit": cell["accounted_usd_micros"]=None
+        r=paired.evaluate_tradeoffs(paired.planned_blocks(rows,report),"strict_exact")
+        self.assertEqual(r["complete_blocks"],20)
+        self.assertEqual(r["evaluated_blocks"],0)
+        self.assertEqual(r["abstained_blocks"],20)
+        self.assertIsNone(r["cost_policy_spend_usd_micros"])
+        # Successful outcomes are necessary even with complete billed usage.
+        for row in rows:
+            cell=match_cell(row,report)
+            row["status"]=cell["status"]="failed"
+            row["labels"].update(strict_exact=False,recoverable_exact=False)
+            cell.update(quality_pass=False,recoverable_quality_pass=False,accounted_usd_micros=1)
+        r=paired.evaluate_tradeoffs(paired.planned_blocks(rows,report),"strict_exact")
+        self.assertEqual(r["cost_complete_blocks"],20)
+        self.assertEqual(r["evaluated_blocks"],0)
+
+
+    def test_depth_three_publication_automatically_includes_tradeoffs(self):
+        rows,report = fixture(ranking="stable",architectures=("review",),
+                               placements=("omit","decision_tail"))
+        indexed={match_cell(row,report)["id"]:row for row in rows}
+        plan={"jobs":[{"id":key} for key in indexed]}
+        records=[{"job_id":key} for key in indexed]
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td).resolve()
+            with patch.dict(os.environ,OMNITEST_PROOF_DIR=str(out),OMNITEST_PROOF_DEPTH="3"):
+                with patch.object(proof,"trace_row",side_effect=lambda p,j,r,o:indexed[j["id"]]):
+                    proof.publish(plan,records,out,report)
+            tradeoffs=json.loads((out/"2/catalogue-tradeoffs.json").read_text())
+            self.assertEqual(tradeoffs["status"],"observed")
+            self.assertEqual(tradeoffs["recoverable_exact"]["complete_blocks"],20)
+            self.assertTrue((out/"3/catalogue-trajectories.jsonl.gz").is_file())
 
 
 if __name__=="__main__":

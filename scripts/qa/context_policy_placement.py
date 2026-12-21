@@ -275,3 +275,106 @@ def evaluate_placement(blocks, label):
             "fixed_arms": [{**arm_definition(a), **c} for a,c in
                            sorted(fixed.items(), key=lambda p: arm_order(p[0]))],
             "matched_usage_delta_vs_omit": usage_report(usage), "profiles": profiles}
+
+
+def settled_value(block, arm, field):
+    cell = block["cells"][arm]
+    value = cell.get(field)
+    return value if cell.get("usage_complete") is True and type(value) is int and value >= 0 else None
+
+
+def cost_complete(block):
+    return all(settled_value(block, a, "accounted_usd_micros") is not None
+               for a in block["arms"])
+
+
+def pair_resources(group, left, right, label):
+    """Same planned blocks; distinguish spent resources on all resolved
+    attempts from resource differences on equally successful missions."""
+    outcomes = Counter(both_pass=0, left_only=0, right_only=0, neither_pass=0)
+    all_deltas, success_deltas = defaultdict(list), defaultdict(list)
+    for b in group:
+        a, c = (b["rows"][arm]["labels"][label] for arm in (left,right))
+        outcomes["both_pass" if a and c else "left_only" if a else "right_only" if c else "neither_pass"] += 1
+        for field in USAGE_FIELDS:
+            v,w = (settled_value(b,arm,field) for arm in (left,right))
+            if v is not None and w is not None:
+                all_deltas[field].append(v-w)
+                if a and c: success_deltas[field].append(v-w)
+    return {"left":arm_definition(left),"right":arm_definition(right),
+            "observed_blocks":len(group),"outcomes":dict(outcomes),
+            "all_attempt_delta_left_minus_right":usage_report(all_deltas),
+            "both_success_delta_left_minus_right":usage_report(success_deltas)}
+
+
+def cost_aware_choice(training, label):
+    """Never trade an observed training success for a cheaper failure.
+    Among equally successful arms on the *same* training blocks, prefer lower
+    settled total spend, including failures. Abstain if none achieved success.
+    """
+    if len(training) < MIN_BLOCKS or not all(cost_complete(b) for b in training):
+        return None
+    ranked = recommend(training,label)
+    if ranked[0]["successes"] <= 0:
+        return None
+    candidates = [(r["placement"],r["catalogue_ranking"]) for r in ranked
+                  if r["successes"] == ranked[0]["successes"]]
+    chosen = min(candidates,key=lambda arm:(
+        sum(settled_value(b,arm,"accounted_usd_micros") for b in training),arm_order(arm)))
+    return chosen, candidates[0]
+
+
+def evaluate_tradeoffs(blocks, label):
+    """Matched all-arm comparison plus whole-family held-out cost tie-break.
+    Shadow diagnostic only; no estimated prices, unobserved counterfactuals,
+    automatic activation, or quality claim from a cheaper unsuccessful run."""
+    cohorts, excluded = defaultdict(list), Counter()
+    for b in blocks:
+        reason = incomplete_reason(b,label)
+        if reason: excluded[reason] += 1
+        else: cohorts[b["profile"]].append(b)
+    reports = []
+    total = Counter(planned_blocks=len(blocks), complete_blocks=sum(map(len,cohorts.values())),
+        cost_complete_blocks=0, evaluated_blocks=0, abstained_blocks=0,
+        cost_policy_successes=0, quality_policy_successes=0,
+        cost_policy_only=0, quality_policy_only=0,
+        cost_policy_spend_usd_micros=0, quality_policy_spend_usd_micros=0)
+    for profile, group in sorted(cohorts.items()):
+        group = sorted(group,key=lambda b:b["repetition"])
+        arms = group[0]["arms"]
+        if any(b["arms"] != arms for b in group): raise ValueError("Profile changes declared arm set")
+        eligible = [b for b in group if cost_complete(b)]
+        counts = Counter(complete_blocks=len(group),cost_complete_blocks=len(eligible),
+            evaluated_blocks=0,abstained_blocks=len(group)-len(eligible),
+            cost_policy_successes=0,quality_policy_successes=0,
+            cost_policy_only=0,quality_policy_only=0,
+            cost_policy_spend_usd_micros=0,quality_policy_spend_usd_micros=0)
+        folds = []
+        for fold in sorted({b["fold"] for b in eligible}):
+            training = [b for b in eligible if b["fold"] != fold]
+            test = [b for b in eligible if b["fold"] == fold]
+            decision = cost_aware_choice(training,label)
+            if decision is None:
+                counts["abstained_blocks"] += len(test)
+                continue
+            chosen, baseline = decision
+            folds.append({"fold":fold,"training_blocks":len(training),"test_blocks":len(test),
+                          "cost_policy":arm_definition(chosen),"quality_policy":arm_definition(baseline)})
+            for b in test:
+                a,c = (b["rows"][arm]["labels"][label] for arm in (chosen,baseline))
+                counts.update(evaluated_blocks=1,cost_policy_successes=int(a),
+                    quality_policy_successes=int(c),cost_policy_only=int(a and not c),
+                    quality_policy_only=int(c and not a),
+                    cost_policy_spend_usd_micros=settled_value(b,chosen,"accounted_usd_micros"),
+                    quality_policy_spend_usd_micros=settled_value(b,baseline,"accounted_usd_micros"))
+        # No scored spend is unknown rather than a measured zero.
+        total.update({k:v for k,v in counts.items() if k != "complete_blocks"})
+        reports.append({"profile":list(profile),**dict(counts),
+            "cost_policy_spend_usd_micros":counts["cost_policy_spend_usd_micros"] if counts["evaluated_blocks"] else None,
+            "quality_policy_spend_usd_micros":counts["quality_policy_spend_usd_micros"] if counts["evaluated_blocks"] else None,
+            "folds":folds,"pairs":[pair_resources(group,a,b,label)
+                for i,a in enumerate(arms) for b in arms[i+1:]]})
+    return {**dict(total),
+        "cost_policy_spend_usd_micros":total["cost_policy_spend_usd_micros"] if total["evaluated_blocks"] else None,
+        "quality_policy_spend_usd_micros":total["quality_policy_spend_usd_micros"] if total["evaluated_blocks"] else None,
+        "incomplete_reasons":dict(excluded),"profiles":reports}

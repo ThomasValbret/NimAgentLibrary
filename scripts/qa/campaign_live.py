@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections import Counter
 import ast
 import hashlib
-from catalogue_fixtures import target_name, target_indices, source_name, FAMILY_CASES, STRUCTURED_CASES, MISSION_CASES, REPAIR_CASES, stages_for
+from catalogue_fixtures import target_name, target_indices, source_name, FAMILY_CASES, STRUCTURED_CASES, SINGLE_MISSION_CASES, REPAIR_CASES, stages_for
 import json
 import math
 import os
@@ -456,7 +456,7 @@ def worker_result(path, job):
                         type(row.get("recoverable_exact")) is not bool or
                         row["recoverable_exact"] != (row["completion_pass"] and final in {"fosValidated","fosNormalized"} and all(normalized))):
                     raise CampaignError("Structured catalogue task lacks consistent SDK final presentation evidence")
-            if job["case_id"] in MISSION_CASES:
+            if job["case_id"] in SINGLE_MISSION_CASES:
                 targets = {hashlib.sha256(source_name(job["case_id"],i,job["repetition"]).encode()).hexdigest()
                            for i in target_indices(job["case_id"],job["repetition"])}
                 verified = row.get("verified_reads")
