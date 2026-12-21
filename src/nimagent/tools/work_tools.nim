@@ -346,7 +346,8 @@ proc searchResult(state: WorkToolState, args: JsonNode): JsonNode =
         if snippet.len == 0 and line.len > 0:
           truncated = true
           break
-        hits.add(%*{"path": rel, "line": idx + 1, "revision": revision, "snippet": snippet})
+        hits.add(%*{"path": rel, "line": idx + 1, "revision": revision,
+          "snippet": snippet,"catalogueSourceUriSha256":sha256Hex(state.mandate.worktreePath / rel)})
         usedBytes += snippet.len
         if hits.len >= maxHits or usedBytes >= state.limits.maxReadBytes:
           truncated = true

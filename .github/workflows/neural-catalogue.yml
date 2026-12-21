@@ -4,6 +4,9 @@ on:
     paths:
       - 'src/nimagent/diagnostics/neural_catalogue.nim'
       - 'scripts/qa/catalogue_neural_dataset.py'
+      - 'scripts/qa/catalogue_credit_dataset.py'
+      - 'tests/test_campaign_catalogue_credit.py'
+      - 'tools/neural_catalogue_credit.nim'
       - 'scripts/qa/context_policy_learning.py'
       - 'tests/optional/test_neural_catalogue.nim'
       - 'tests/test_campaign_neural_dataset.py'
@@ -35,7 +38,9 @@ jobs:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
       - run: sudo apt-get update && sudo apt-get install -y libssl-dev
       - run: python3 -m unittest discover -s tests -p test_campaign_neural_dataset.py
+      - run: python3 -m unittest discover -s tests -p test_campaign_catalogue_credit.py
       - name: Explicit optional module
         run: |
           nim c -r -d:release --threads:on --mm:atomicArc --path:src --path:.deps/nimml/src -o:"$RUNNER_TEMP/neural-test" tests/optional/test_neural_catalogue.nim
           nim c -d:release --threads:on --mm:atomicArc --path:src --path:.deps/nimml/src -o:"$RUNNER_TEMP/neural-shadow" tools/neural_catalogue_shadow.nim
+          nim c -d:release --threads:on --mm:atomicArc --path:src --path:.deps/nimml/src -o:"$RUNNER_TEMP/neural-credit" tools/neural_catalogue_credit.nim

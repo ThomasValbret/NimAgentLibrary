@@ -81,3 +81,45 @@ suite "Explicit NimML shadow catalogue":
     check r.neuralCorrect == 30
     check r.reactiveCorrect == 30
     check not r.eligibleForReview
+
+proc creditDataset(folds = 5, unknown = false): JsonNode =
+  result = %*{"schema":CreditDatasetSchema,"profile_id":id,"trials":[]}
+  for fold in 0..<folds:
+    for i in 0..<6:
+      let success = i mod 2 == 0
+      let f = if success:
+        %*["code","initial",4,0,4,4,4,0,0,0,3,2,0,0]
+      else:
+        %*["document","initial",0,8,4,0,4,0,0,0,3,2,1,8]
+      result["trials"].add(%*{"fold":fold,"mission_success":success,"samples":[
+        {"features":f,"direct_credit":success,"remaining_inferences":(if success: 2 else: 20)}]})
+  if unknown:
+    result["trials"].add(%*{"fold":0,"mission_success":false,"samples":[
+      {"features":["code","after_read",0,0,4,0,4,0,1,2,3,2,0,0],
+       "direct_credit":false,"remaining_inferences":10}]})
+
+suite "Explicit NimML delayed mission evidence":
+  test "whole-trial held-out prediction compared to training-only priors":
+    let data = loadCreditDataset($creditDataset(unknown=true),id)
+    let r = evaluateCredit(data)
+    check r.observedTrials == 31
+    check r.scoredTrials == 30
+    check r.scoredSamples == 30
+    check r.folds == 5
+    check r.neuralError[0] < r.priorError[0]
+    check r.neuralError[1] < r.priorError[1]
+    check r.neuralError[2] < r.priorError[2]
+    check reportJson(r) == reportJson(evaluateCredit(data))
+    check not reportJson(r)["eligible_for_review"].getBool
+  test "abstention is not a zero loss":
+    let r = evaluateCredit(loadCreditDataset($creditDataset(1),id))
+    check r.scoredTrials == 0
+    check reportJson(r)["mission_success_brier"].kind == JNull
+  test "contradictions and invalid dimensions are rejected":
+    let bad = creditDataset()
+    bad["trials"][0]["mission_success"] = %false
+    expect ValueError: discard loadCreditDataset($bad,id)
+    bad["trials"][0]["mission_success"] = %true
+    bad["trials"][0]["samples"][0]["remaining_inferences"] = %32
+    expect ValueError: discard loadCreditDataset($bad,id)
+    expect ValueError: discard loadCreditDataset($creditDataset(),repeat("b",64))

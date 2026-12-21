@@ -905,3 +905,60 @@ families, 10 repetitions per configuration, 360 missions/720 target edits,
 131072 and catalogue cap 2048. Budget ceiling 8 USD, not a predicted
 charge or guarantee that all trials can complete. The previous 512–514
 cards are unchanged. No paid calls in this change.
+
+## C05u — delayed outcome supervision (offline, optional)
+
+The next-choice learner imitates an observed navigation decision. That is not
+a measure of whether a mission eventually succeeds. The existing depth-three
+projection also supports a different training target for completed, single
+objective missions (cards 514 and 515):
+
+- join the verified tool receipt to the actual parent inference and its admitted
+  catalogue manifest; use source/edition aliases (and the exact handle when
+  supplied), never a guessed filename or a later context;
+- predict the independently observed recoverable mission verdict, a direct
+  evidence-chain credit, and the number of remaining inference starts. Mission
+  credit means an oracle-supporting read on a successful documentary/code
+  answer, or a read covering the faulty line before a final applied repair,
+  with the independently passing final snapshot and agent-initiated test
+  after both edits. It is not proof of causal contribution;
+- retain explicitly observed unsuccessful, completed missions. Interrupted
+  or unverified runs, omitted catalogues, absent manifests, unknown editions
+  and unidentifiable observations do not become training negatives. The
+  unchosen alternatives are never labeled;
+- isolate provider, model edition (or frozen plan), case, architecture,
+  harness identity/configuration, **SDK revision**, placement and ranking.
+  Repetitions remain together by family. No text, source IDs, path aliases,
+  final verdict, elapsed time or later observations enter the input tensor.
+
+After obtaining the exact published digest of the depth-three
+`catalogue-trajectories.jsonl.gz` file from Omnitest's evidence manifest:
+
+```sh
+python3 scripts/qa/catalogue_credit_dataset.py catalogue-trajectories.jsonl.gz --sha256 "$PUBLISHED_SHA256"
+python3 scripts/qa/catalogue_credit_dataset.py catalogue-trajectories.jsonl.gz --sha256 "$PUBLISHED_SHA256" --profile "$PROFILE" > credit.json
+nim c -d:release --path:src --path:/path/to/nimML/src -o:neural-credit tools/neural_catalogue_credit.nim
+./neural-credit credit.json "$PROFILE"
+```
+
+The optional NimML observer reuses the established prefix encoding (16
+numeric/one-hot inputs) and adds exact-edition full-read coverage and displayed
+source ordinal (18 inputs total). A shared 8-unit hidden layer predicts three
+outputs. It uses whole-family held-out folds, weighs each mission equally
+regardless of read count, abstains on unsupported trials and compares Brier
+losses for success/credit and squared error for remaining inferences with
+training-only constant priors. Errors are null on zero scored trials. The
+report does not export live weights or authorize deployment. Residual elapsed
+milliseconds are retained in the dataset when observed, not learned from as
+an input or substituted for provider charges.
+
+For now the repair credit projection covers verified `workRead` receipts;
+other reads without a joined repair evidence chain are not assigned a credit
+label. The classification of a read as non-credited in a failed completed
+mission is not a claim that the source was irrelevant. Cross-policy causal
+effects, calibrated costs and generalization to arbitrary repositories require
+further matched live evidence. The verified 511 archive has 360 older
+multi-prompt trials and yields zero eligible missions under this schema.
+No additional paid campaign is required to produce the offline report from the
+already frozen cards 514/515; the runtime search change needs a later matched
+live campaign. The current lot makes no live calls and does not change Omnitest.

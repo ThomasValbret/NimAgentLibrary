@@ -165,6 +165,52 @@ suite "Reusable working tools, public namespace and shared dispatch":
     discard a.journal.emitEvent(jekRunCompleted,runId=runId)
     check not covered(1,3)
 
+  test "progressive search feedback uses distinct exact-edition workSearch hits":
+    let s = newSession()
+    var searchLimits = limits
+    searchLimits.maxSearchResults = 6
+    searchLimits.maxReadBytes = 256
+    let a = newAgent(offline=true,session=s,tools=newWorkTools(repo,s,
+      modifiableFiles = @["sample.txt"],readableFiles = @["readonly.txt"],
+      readablePrefixes = @[],limits=searchLimits),config=AgentConfig(enableTracing:false))
+    let runId = a.journal.newRunId()
+    discard a.journal.emitEvent(jekRunStarted,runId=runId,message="Find NEEDLE",
+      attributes= %*{"mode":"emReAct"})
+    discard s.appendMessage(userMsg("Find NEEDLE"))
+    proc search(id,query:string,commit=true): JsonNode =
+      let reply = waitFor a.dispatchToolCall(ToolCall(id:id,name:WorkSearchToolName,
+        arguments: $(%*{"query":query})), "fixture", runId)
+      doAssert reply.state == asCompleted
+      if commit:
+        discard s.appendMessage(toolMsg(reply.rawOutput,id,WorkSearchToolName),
+          reply.projectedOutput,reply.artifactId,runId=runId,actionId=reply.actionId)
+      parseJson(reply.rawOutput)
+    let hits = search("found","NEEDLE")["hits"]
+    require hits.len == 3
+    let first = hits[0]
+    let second = hits[1]
+    require second["path"] == hits[2]["path"]
+    proc rank(hit:JsonNode, root=repo, revision=""): int =
+      let uri = repo / hit["path"].getStr
+      sourceFeatures(currentCatalogueQuery(a,root),"code","NEEDLE",1,
+        "source:" & uri,(if revision.len > 0: revision else: hit["revision"].getStr),uri).searchRank
+    check rank(first) == 1
+    check rank(second) == 2
+    check rank(first,root / "another") == 0
+    check rank(first,revision=repeat("a",64)) == 0
+    check currentCatalogueQuery(a,repo).phase == cpAfterSearch
+    # The latest attempt supersedes old evidence even without a committed
+    # result or when it returns a legitimate zero-hit result.
+    discard search("uncommitted","NEEDLE",commit=false)
+    check rank(first) == 0
+    discard search("confirmed","NEEDLE")
+    check rank(first) == 1
+    discard search("empty","unmatched-pattern")
+    check rank(first) == 0
+    discard search("confirmed-again","NEEDLE")
+    discard a.journal.emitEvent(jekRunCompleted,runId=runId)
+    check rank(first) == 0
+
   test "revision-checked edit preserves a newer edit and uses the patch profile":
     let before = invoke(WorkReadToolName, %*{"path": "sample.txt"})
     writeFile(repo / "sample.txt", "newer edit\nNEEDLE_VALUE: 43\n")

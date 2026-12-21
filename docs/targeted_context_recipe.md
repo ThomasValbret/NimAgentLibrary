@@ -240,4 +240,9 @@ declared paths and optionally approved commands. The
 [code_work harness](../examples/harnesses/code_work.nim) keeps agent
 composition separate from tasks and observers. Progressive coverage binds
 complete work-tool reads to the current source edition and workspace; after
-a verified edit the new edition is no longer treated as already read.
+a verified edit the new edition is no longer treated as already read. The
+latest committed `workSearch` also supplies bounded exact-edition ranking
+feedback (first eight distinct matching files). This is local prefix feedback,
+not semantic vector search or a neural runtime policy. The optional
+[offline delayed outcome observer](qa/catalogue_comparison.md#c05u--delayed-outcome-supervision-offline-optional)
+is explicitly invoked outside the agent; NimML is not a default dependency.

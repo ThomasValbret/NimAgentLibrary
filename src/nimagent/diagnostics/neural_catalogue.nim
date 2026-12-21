@@ -46,6 +46,21 @@ proc boundedInt(n: JsonNode, low, high: int): int =
     raise newException(ValueError, "Invalid neural dataset integer")
   n.getInt
 
+proc parseChoiceFeature(f: JsonNode, enriched: bool): ChoiceFeature =
+  if f.kind != JArray or f.len != (if enriched: 12 else: 4) or f[0].kind != JString or
+      f[0].getStr notin ["code","document"] or f[1].kind != JString:
+    raise newException(ValueError, "Malformed neural dataset feature")
+  result = ChoiceFeature(base:(f[0].getStr, parseEnum[CataloguePhase](f[1].getStr),
+    boundedInt(f[2],0,4), boundedInt(f[3],0,12)))
+  if enriched:
+    const ceilings = [64,4,64,8,1,16,10,10]
+    for j, ceiling in ceilings:
+      result.extra[j] = boundedInt(f[j+4], (if j == 0: 1 else: 0), ceiling)
+    if result.base.overlap > result.extra[0] or result.extra[1] > result.extra[2] or
+        (result.extra[3] > 0 and result.base.phase notin {cpAfterSearch,cpAfterBoth}) or
+        (result.extra[4] > 0 and result.base.phase notin {cpAfterRead,cpAfterBoth}):
+      raise newException(ValueError,"Inconsistent enriched prefix features")
+
 proc loadNeuralCatalogueDataset*(raw: string, expectedProfile: string): NeuralCatalogueDataset =
   if raw.len notin 1..8_388_608 or expectedProfile.len != 64 or
       not expectedProfile.allCharsInSet({'a'..'f','0'..'9'}):
@@ -70,20 +85,7 @@ proc loadNeuralCatalogueDataset*(raw: string, expectedProfile: string): NeuralCa
     var group = ChoiceGroup(fold: boundedInt(row{"fold"},0,4),
       selected: boundedInt(row{"selected"},0,row["candidates"].len-1))
     for f in row["candidates"]:
-      if f.kind != JArray or f.len != (if result.enriched: 12 else: 4) or f[0].kind != JString or
-          f[0].getStr notin ["code","document"] or f[1].kind != JString:
-        raise newException(ValueError, "Malformed neural dataset feature")
-      var choice = ChoiceFeature(base:(f[0].getStr, parseEnum[CataloguePhase](f[1].getStr),
-        boundedInt(f[2],0,4), boundedInt(f[3],0,12)))
-      if result.enriched:
-        const ceilings = [64,4,64,8,1,16,10,10]
-        for j, ceiling in ceilings:
-          choice.extra[j] = boundedInt(f[j+4], (if j == 0: 1 else: 0), ceiling)
-        if choice.base.overlap > choice.extra[0] or choice.extra[1] > choice.extra[2] or
-            (choice.extra[3] > 0 and choice.base.phase notin {cpAfterSearch,cpAfterBoth}) or
-            (choice.extra[4] > 0 and choice.base.phase notin {cpAfterRead,cpAfterBoth}):
-          raise newException(ValueError,"Inconsistent enriched prefix features")
-      group.candidates.add(choice)
+      group.candidates.add(parseChoiceFeature(f,result.enriched))
     result.groups.add(group)
 
 proc putFeatures(x: Tensor, row: int, f: ChoiceFeature, enriched: bool) =
@@ -242,3 +244,197 @@ proc reportJson*(r: NeuralCatalogueReport): JsonNode =
     result["base_neural_top1_correct"] = %r.baseNeuralCorrect
     result["reactive_top1_correct"] = %r.reactiveCorrect
     result["support_basis"] = %"v1_feature_support"
+
+# Delayed outcomes, deliberately separate from next-choice imitation.
+const
+  CreditDatasetSchema* = "nimagent.catalogue-credit-dataset/1"
+  CreditReportSchema* = "nimagent.catalogue-credit-shadow/1"
+  CreditFeatureCount = EnrichedFeatureCount + 2
+  CreditHeads = 3
+
+type
+  CreditSample = object
+    feature: ChoiceFeature
+    covered, displayBucket: int
+    directCredit: bool
+    remaining: int
+  CreditTrial = object
+    fold: int
+    success: bool
+    samples: seq[CreditSample]
+  CreditDataset* = object
+    profileId: string
+    trials: seq[CreditTrial]
+  CreditReport* = object
+    profileId*: string
+    observedTrials*, observedSamples*, scoredTrials*, scoredSamples*, folds*: int
+    neuralError*, priorError*: array[CreditHeads,float64]
+
+proc requiredBool(n: JsonNode): bool =
+  if n == nil or n.kind != JBool:
+    raise newException(ValueError,"Invalid credit dataset boolean")
+  n.getBool
+
+proc loadCreditDataset*(raw, expectedProfile: string): CreditDataset =
+  if raw.len notin 1..8_388_608 or expectedProfile.len != 64 or
+      not expectedProfile.allCharsInSet({'a'..'f','0'..'9'}):
+    raise newException(ValueError,"Invalid credit dataset identity or size")
+  let node = parseStrictObject(raw)
+  if node{"schema"}.getStr != CreditDatasetSchema or
+      node{"profile_id"}.getStr != expectedProfile or node{"trials"} == nil or
+      node["trials"].kind != JArray or node["trials"].len notin 1..MaxGroups:
+    raise newException(ValueError,"Invalid credit dataset schema/profile")
+  result.profileId = expectedProfile
+  var total = 0
+  for row in node["trials"]:
+    if row.kind != JObject or row{"samples"} == nil or
+        row["samples"].kind != JArray or row["samples"].len notin 1..128:
+      raise newException(ValueError,"Invalid credit trial")
+    total += row["samples"].len
+    if total > MaxCandidates:
+      raise newException(ValueError,"Credit sample ceiling exceeded")
+    var trial = CreditTrial(fold:boundedInt(row{"fold"},0,4),
+      success:requiredBool(row{"mission_success"}))
+    for sample in row["samples"]:
+      if sample.kind != JObject or sample{"features"} == nil or
+          sample["features"].kind != JArray or sample["features"].len != 14:
+        raise newException(ValueError,"Invalid credit features")
+      let f = sample["features"]
+      var prefix = newJArray()
+      for i in 0..<12: prefix.add(f[i])
+      let item = CreditSample(feature:parseChoiceFeature(prefix,true),
+        covered:boundedInt(f[12],0,1), displayBucket:boundedInt(f[13],0,12),
+        directCredit:requiredBool(sample{"direct_credit"}),
+        remaining:boundedInt(sample{"remaining_inferences"},0,31))
+      if item.directCredit and not trial.success:
+        raise newException(ValueError,"Credit contradicts mission outcome")
+      trial.samples.add(item)
+    result.trials.add(trial)
+
+proc creditInput(trials: seq[CreditTrial]): Tensor =
+  var size = 0
+  for t in trials: size += t.samples.len
+  result = zeros([size,CreditFeatureCount])
+  var i = 0
+  for t in trials:
+    for s in t.samples:
+      putFeatures(result,i,s.feature,true)
+      result[i,16] = float32(s.covered)
+      result[i,17] = float32(s.displayBucket)/12'f32
+      inc i
+
+proc targets(t: CreditTrial, s: CreditSample): array[CreditHeads,float64] =
+  [float64(ord(t.success)),float64(ord(s.directCredit)),float64(s.remaining)/31.0]
+
+proc probability(x: float32): float64 =
+  if classify(x) in {fcNan,fcInf,fcNegInf}:
+    raise newException(ValueError,"Non-finite credit prediction")
+  if x >= 0: 1.0/(1.0+exp(-float64(x)))
+  else:
+    let e = exp(float64(x))
+    e/(1.0+e)
+
+proc trainCredit(trials: seq[CreditTrial], epochs: int): Network =
+  let x = creditInput(trials)
+  result = Network(hidden:dense(CreditFeatureCount,HiddenCount),
+    activation:activationLayer("tanh"),output:dense(HiddenCount,CreditHeads),enriched:true)
+  let rng = newRng(42)
+  for layer in [result.hidden,result.output]:
+    for i in 0..<layer.W.shape[0]:
+      for j in 0..<layer.W.shape[1]:
+        layer.W[i,j] = rng.nextF32()-0.5'f32
+  for epoch in 0..<epochs:
+    zeroLayerGrads(result.hidden)
+    zeroLayerGrads(result.output)
+    let h = forward(result.hidden,x)
+    let a = forward(result.activation,h)
+    let y = forward(result.output,a)
+    let grad = zeros([x.shape[0],CreditHeads])
+    var i = 0
+    for t in trials:
+      let weight = 1.0/(float64(trials.len)*float64(t.samples.len))
+      for s in t.samples:
+        let target = targets(t,s)
+        for j in 0..<CreditHeads:
+          let p = probability(y[i,j])
+          # Binary log loss on the first two outputs, bounded regression
+          # on remaining inference count. Each mission has equal weight.
+          let delta = if j < 2: p-target[j] else: 2*(p-target[j])*p*(1-p)
+          grad[i,j] = float32(delta*weight)
+        inc i
+    let da = backward(result.output,grad)
+    let dh = backward(result.activation,da)
+    discard backward(result.hidden,dh)
+    sgdStep(result.hidden,0.2'f32)
+    sgdStep(result.output,0.2'f32)
+
+proc evaluateCredit*(data: CreditDataset, epochs = 80): CreditReport =
+  ## Observational prediction only; no scores for unseen alternatives, mutations
+  ## to an Agent or recommendation of a runtime policy.
+  if data.trials.len == 0 or epochs notin 1..300:
+    raise newException(ValueError,"Invalid credit evaluation")
+  result.profileId = data.profileId
+  result.observedTrials = data.trials.len
+  for t in data.trials: result.observedSamples += t.samples.len
+  for fold in 0..4:
+    var training, heldOut: seq[CreditTrial]
+    var support: Table[BaseFeature,int]
+    var prior: array[CreditHeads,float64]
+    var successes = 0
+    for t in data.trials:
+      if t.fold == fold: heldOut.add(t)
+      else:
+        training.add(t)
+        if t.success: inc successes
+        var seen: Table[BaseFeature,bool]
+        for s in t.samples:
+          if not seen.hasKey(s.feature.base):
+            support.mgetOrPut(s.feature.base,0) += 1
+            seen[s.feature.base] = true
+          let y = targets(t,s)
+          for j in 0..<CreditHeads: prior[j] += y[j]/float64(t.samples.len)
+    if training.len < 5 or successes in [0,training.len]: continue
+    for j in 0..<CreditHeads: prior[j] /= float64(training.len)
+    var supported: seq[CreditTrial]
+    for t in heldOut:
+      var valid = true
+      for s in t.samples:
+        if support.getOrDefault(s.feature.base) < 3: valid = false
+      if valid: supported.add(t)
+    if supported.len == 0: continue
+    let network = trainCredit(training,epochs)
+    let x = creditInput(supported)
+    let h = forwardCtx(network.hidden,x).y
+    let a = forwardCtx(network.activation,h).y
+    let y = forwardCtx(network.output,a).y
+    var i = 0
+    inc result.folds
+    for t in supported:
+      inc result.scoredTrials
+      result.scoredSamples += t.samples.len
+      for s in t.samples:
+        let target = targets(t,s)
+        for j in 0..<CreditHeads:
+          let p = probability(y[i,j])
+          result.neuralError[j] += (p-target[j])^2/float64(t.samples.len)
+          result.priorError[j] += (prior[j]-target[j])^2/float64(t.samples.len)
+        inc i
+  if result.scoredTrials > 0:
+    for j in 0..<CreditHeads:
+      result.neuralError[j] /= float64(result.scoredTrials)
+      result.priorError[j] /= float64(result.scoredTrials)
+
+proc reportJson*(r: CreditReport): JsonNode =
+  result = %*{"schema":CreditReportSchema,"profile_id":r.profileId,
+    "deployment":"shadow_only","eligible_for_review":false,
+    "feature_count":CreditFeatureCount,"observed_trials":r.observedTrials,
+    "observed_samples":r.observedSamples,"scored_trials":r.scoredTrials,
+    "scored_samples":r.scoredSamples,"abstained_trials":r.observedTrials-r.scoredTrials,
+    "folds_with_predictions":r.folds,"weighting":"equal_mission",
+    "support_basis":"base_feature_distinct_training_trials",
+    "interpretation":"observed_read_outcomes_not_causal"}
+  const names = ["mission_success_brier","direct_credit_brier","remaining_inferences_mse"]
+  for j,name in names:
+    let scale = if j == 2: 31.0^2 else: 1.0
+    result[name] = if r.scoredTrials == 0: newJNull() else:
+      %*{"neural":r.neuralError[j]*scale,"training_prior":r.priorError[j]*scale}
