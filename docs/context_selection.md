@@ -35,7 +35,7 @@ associations between prepared declarations. For example, a relevant routine
 whose signature names a unique type can prioritize that type's file even
 when its name does not overlap the original request. A verification
 candidate named `checkFoo` or `testFoo` can be prioritized for `Foo`.
-These are bounded lexical associations, not compiler-resolved dependencies,
+These are bounded lexical associations across the default language families (Nim, Python, TS/JS, Go, Rust, C, SQL), not compiler-resolved dependencies,
 actual call sites or evidence of passing tests. The catalogue still shows
 versioned locators and can label the reason for a selected declaration.
 The existing document relations and ordinary document ranking are unchanged.

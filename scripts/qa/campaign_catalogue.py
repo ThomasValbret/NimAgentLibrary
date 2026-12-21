@@ -26,7 +26,7 @@ from campaign_plan import PROTOCOL, MODEL_POLICIES, dollars, sha256
 
 VERSION = "catalogue-c05g"
 from catalogue_fixtures import (ORACLE, CASES, PRESSURE_CASES, VARIED_CASES,
-                                ALL_CASES, LONG_CASES, MISSION_CASES, NAVIGATION_CASES, BASE_REPAIR_CASES, OBJECTIVE_REPAIR_CASES, FAMILY_CASES, corpus_digest, repetition_family, stages_for)
+                                ALL_CASES, LONG_CASES, MISSION_CASES, NAVIGATION_CASES, BASE_REPAIR_CASES, OBJECTIVE_REPAIR_CASES, MULTILINGUAL_REPAIR_CASES, FAMILY_CASES, corpus_digest, repetition_family, stages_for)
 ARCHITECTURES = ("react", "review", "methods", "metacognition", "compute", "finalization", "postures", "executive")
 PLACEMENTS = ("omit", "before_history", "before_latest_user", "before_decision", "decision_tail")
 # Direct Cloud API identifiers, not CLI download/pull names. Full model windows
@@ -58,7 +58,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
     ranking = settings.get("catalogue_ranking", "stable")
     selected_placements = settings.get("placements", list(PLACEMENTS))
     corpus_profile = settings.get("corpus_profile", "standard")
-    cases = {"standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES, "long": LONG_CASES, "mission": MISSION_CASES, "navigation": NAVIGATION_CASES, "repair": BASE_REPAIR_CASES, "objective-repair": OBJECTIVE_REPAIR_CASES}.get(corpus_profile)
+    cases = {"standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES, "long": LONG_CASES, "mission": MISSION_CASES, "navigation": NAVIGATION_CASES, "repair": BASE_REPAIR_CASES, "objective-repair": OBJECTIVE_REPAIR_CASES, "multilingual-repair": MULTILINGUAL_REPAIR_CASES}.get(corpus_profile)
     steps = settings.get("max_steps", 4)
     questions = len(stages_for(cases[0])) if cases else 0
     posts = questions * steps if type(steps) is int else 0
@@ -454,7 +454,7 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--context-limit", type=int, choices=(8192, 16384, 32768, 65536, 131072), default=CONTEXT)
     parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired","reactive_paired","all_rankings","progressive_paired","cycle_paired","objective_paired","relational_paired"), default="stable")
     parser.add_argument("--placements", nargs="+", choices=PLACEMENTS, default=list(PLACEMENTS))
-    parser.add_argument("--corpus-profile", choices=("standard", "pressure", "varied", "long", "mission", "navigation", "repair", "objective-repair"), default="standard")
+    parser.add_argument("--corpus-profile", choices=("standard", "pressure", "varied", "long", "mission", "navigation", "repair", "objective-repair", "multilingual-repair"), default="standard")
     parser.add_argument("--max-steps", type=int, choices=(4,8,16), default=4)
     parser.add_argument("--catalogue-tokens", type=int, choices=(512, 1024, 2048, 4096), default=2048)
     parser.add_argument("--key-file", type=Path, default=Path("/home/work/.sec/.yek"))
@@ -495,6 +495,13 @@ def main(argv=None, *, diagnostics=None):
         checkout = offline.prepare_checkout(repo, revision, output, env)
         toolchain = {name: offline.capture([name, "--version"], cwd=checkout, env=env).strip()
                      for name in ("nim", "nimble")}
+        if settings.get("corpus_profile") == "multilingual-repair":
+            for name in ("python3","node","rustc","cc"):
+                diagnostics["code"] = "toolchain_" + name
+                toolchain[name] = offline.capture([name,"--version"],cwd=checkout,env=env).strip()
+            diagnostics["code"] = "toolchain_sqlite"
+            toolchain["sqlite"] = offline.capture(["python3","-c","import sqlite3; print(sqlite3.sqlite_version)"],cwd=checkout,env=env).strip()
+            diagnostics.pop("code",None)
         binary = offline.private_subdirectory(output / "worker-bin") / "catalogue-worker"
         cache = offline.private_subdirectory(output / "compiler-cache")
         live.stage(output, "compile-catalogue-worker",
@@ -504,6 +511,12 @@ def main(argv=None, *, diagnostics=None):
             cwd=checkout, env=env, timeout=300, artifact=binary)
         live.stage(output, "catalogue-scripted-controls", [str(binary), "--self-test"],
                    cwd=checkout, env=env, timeout=300)
+        if settings.get("corpus_profile") == "multilingual-repair":
+            for case in MULTILINGUAL_REPAIR_CASES:
+                diagnostics["code"] = "control_" + case.replace("-","_")
+                live.stage(output, "multilingual-"+case, [str(binary),"--self-test-repair-case",case],
+                           cwd=checkout,env=env,timeout=180)
+            diagnostics.pop("code",None)
         observed = json.loads(offline.capture([str(binary), "--corpus-digests"], cwd=checkout, env=env))
         expected = [dict(case_id=case, repetition=rep, initial_corpus_sha256=corpus_digest(case, rep),
                          updated_corpus_sha256=corpus_digest(case, rep, True))
@@ -635,7 +648,7 @@ def main(argv=None, *, diagnostics=None):
         diagnostics["phase"] = "reporting"
         # Only typed, public-safe aggregate fields are printed. Omnitest can
         # publish this comparison without copying raw prompts, responses or the ledger.
-        if plan["repetitions"] <= 5:
+        if plan["repetitions"] <= 5 and len(plan["jobs"]) <= 150:
             print(json.dumps(report, sort_keys=True))
         print(json.dumps({"campaign_id": plan["campaign_id"], "plan_sha256": digest,
                           "complete": summary["complete"], "qualified": summary["qualified"],

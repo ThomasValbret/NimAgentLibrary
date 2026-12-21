@@ -22,7 +22,7 @@ proc recipeRoot(root: string): string =
 
 proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
     admit: proc(root, relative: string, operation: FileOperation): bool {.closure.},
-    catalogueRanking: CatalogueRanking) =
+    catalogueRanking: CatalogueRanking, symbolRegistry: SymbolAdapterRegistry) =
   let canonical = recipeRoot(root)
   let scopes = newWorkspaceScopes(ScopePolicy(mode: singleRoot,
     roots: @[FileGrant(root: canonical, operations: {discover, FileOperation.readFile})],
@@ -33,7 +33,7 @@ proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
   let active = agent
   scopes.bindSession(active.session)
   active.tools.registerAll(scopes.scopeTools())
-  let index = newDiscoveryIndex(scopes, canonical)
+  let index = newDiscoveryIndex(scopes, canonical, registry=symbolRegistry)
   let catalogue = newDiscoveryCatalogue(index)
   discard active.installDiscovery(index, limits, liveRefresh = true, eventRefresh = true, catalogue = catalogue)
   discard index.prepare("recipe-initial", limits)
@@ -55,13 +55,14 @@ proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
 
 proc workspaceModule*(root: string, limits = PreparationLimits(),
     admit: proc(root, relative: string, operation: FileOperation): bool {.closure.} = nil,
-    catalogueRanking = CatalogueRanking()): ControlModule =
+    catalogueRanking = CatalogueRanking(),
+    symbolRegistry = defaultLanguageRegistry()): ControlModule =
   ## An independent read/discover grant over an explicit directory. Does not
   ## inherit or expand Git editing rights; supply a narrower admission policy
   ## when needed. No writes, shell, automatic embeddings or instruction loading.
   operatorModule(proc(): ModuleInstance =
     result.attach = proc(agent: Agent) =
-      agent.attachWorkspace(root, limits, admit, catalogueRanking))
+      agent.attachWorkspace(root, limits, admit, catalogueRanking, symbolRegistry))
 
 proc workModule*(root: string, modifiableFiles: seq[string],
     strategy = esExact, commands: seq[ApprovedCommandSpec] = @[],

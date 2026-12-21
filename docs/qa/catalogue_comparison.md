@@ -1302,3 +1302,39 @@ diagnostics, alongside the prior objective projection counters. The
 existing neural feature schema is unchanged; counts are collected for a
 future versioned learner, not silently used as training inputs.
 No real model result or superiority is claimed until the campaign runs.
+
+
+### C06b — Multilingual repair panel (revised cards 518 and 519)
+
+Both unlaunched cards use the new `multilingual-repair` corpus; card 517
+and all old fixture IDs and digests are unchanged. The Nim SDK harnais is
+the same ordinary `codeWorkModules` composition, with language-specific
+sources and an external approved verifier; model instructions are supplied
+as the mission, not through a test-specific system prompt. Six Python
+families (affine, cap, floor, floor division, modulo, threshold) and one
+each of TypeScript, JavaScript, Rust, C and SQLite SQL are balanced within
+their exact case/model/architecture/arm blocks; Python is 6/11 of the
+missions. Each mission fixes two hidden-location routines or views among
+60 sources plus immutable policy and public sample checks, and must
+verify the final snapshot using the approved command. The source grammar
+is intentionally narrow (integer constant repair only); this is not a
+general software engineering benchmark or sandbox for arbitrary code.
+
+Card 518: five arms (omit, progressive, cycle, objective, objective-adaptive),
+five repetitions, three models, two harnais = 1,650 missions, maximum
+26,400 physical POSTs. Card 519: omit, objective-adaptive, relational,
+same five repetitions = 990 missions, maximum 15,840 POSTs. Each retains
+the $8 ledger ceiling; a budget-limited completion is not a full panel.
+Both use the exact same corpus identities and fixed before-history
+placement. Depth-2 summary additionally separates language and arm.
+
+Native verification reconstructs only the accepted integer grammar
+in a host-owned temporary directory; Python, Node (native erasable
+TypeScript support), rustc and cc, plus Python SQLite, run independent
+public/hidden samples. No candidate repository configuration, arbitrary
+candidate code or external service is executed by the verifier. Native
+preflight records toolchain versions and runs both positive and negative
+real SDK controls for each family; missing or failing toolchains block
+before cloud inference. Require Python 3, Node 24 (or a compatible
+version with native TypeScript stripping), rustc, cc and SQLite in
+addition to the existing Nim SDK toolchain. Omnitest remains unchanged.

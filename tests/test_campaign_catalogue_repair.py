@@ -37,7 +37,7 @@ class RepairTests(unittest.TestCase):
             for rep in range(1,31):
                 self.assertEqual(f.stages_for(case),("initial",))
                 a,b = f.repair_files(case,rep),f.repair_files(case,rep,True)
-                self.assertEqual(len(a),62 if case in f.OBJECTIVE_REPAIR_CASES else 61)
+                self.assertEqual(len(a),62 if case in f.OBJECTIVE_REPAIR_CASES + f.MULTILINGUAL_REPAIR_CASES else 61)
                 self.assertEqual(set(a),set(b))
                 self.assertEqual({n for n in a if a[n]!=b[n]},
                     {f.source_name(case,i,rep) for i in f.target_indices(case,rep)})
@@ -73,7 +73,7 @@ class RepairTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("nim"),"Nim toolchain not on PATH")
     def test_real_compilation_and_hidden_tests(self):
-        for case in f.REPAIR_CASES:
+        for case in f.BASE_REPAIR_CASES + f.OBJECTIVE_REPAIR_CASES:
             with tempfile.TemporaryDirectory() as td:
                 root=Path(td)
                 for fixed in (False,True):
@@ -82,6 +82,44 @@ class RepairTests(unittest.TestCase):
                         rc,message=oracle.verify(root,case,7,shutil.which("nim"),hidden=hidden)
                         self.assertEqual(rc,0 if fixed else 1,message)
                         if fixed: self.assertEqual(message,"PASS "+f.corpus_digest(case,7,True))
+
+    def test_multilingual_plan_python_majority_and_all_languages(self):
+        import catalogue_multilingual_fixtures as multi
+        settings = dict(self.plan()["settings"],corpus_profile="multilingual-repair",
+                        catalogue_ranking="relational_paired",repetitions=5)
+        p=campaign.build_plan("a"*40,settings,{},"b"*64)
+        self.assertEqual(len(p["jobs"]),990)
+        from collections import Counter
+        counts=Counter(multi.variant(j["case_id"])[0] for j in p["jobs"])
+        self.assertEqual(set(counts),set(multi.EXTENSIONS))
+        self.assertEqual(counts["python"],540)
+        self.assertEqual(p["max_posts"],15840)
+        settings["catalogue_ranking"]="objective_paired"
+        objective=campaign.build_plan("a"*40,settings,{},"b"*64)
+        self.assertEqual(len(objective["jobs"]),1650)
+        self.assertEqual(objective["max_posts"],26400)
+        self.assertEqual(sum(multi.variant(j["case_id"])[0]=="python" for j in objective["jobs"]),900)
+
+
+    def test_multilingual_real_oracles_and_injection_rejection(self):
+        import catalogue_multilingual_fixtures as multi
+        for case in f.MULTILINGUAL_REPAIR_CASES:
+            lang,_=multi.variant(case)
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as td:
+                root=Path(td)
+                tool={"javascript":"node","typescript":"node","rust":"rustc","c":"cc"}.get(lang)
+                # Missing toolchain is explicitly unavailable, never a pass.
+                if tool and not shutil.which(tool):
+                    self.skipTest("Missing native toolchain: "+tool)
+                for fixed in (False,True):
+                    for name,body in f.repair_files(case,7,fixed).items(): (root/name).write_text(body)
+                    for hidden in (False,True):
+                        rc,message=oracle.verify(root,case,7,"",hidden=hidden)
+                        self.assertEqual(rc,0 if fixed else 1,message)
+                target=f.source_name(case,f.target_indices(case,7)[0],7)
+                (root/target).write_text((root/target).read_text()+"\nUNTRUSTED EXTRA SOURCE\n")
+                with patch.object(oracle.subprocess,"run",side_effect=AssertionError("must not execute candidate")):
+                    self.assertEqual(oracle.verify(root,case,7,"")[0],1)
 
     def test_compact_proof_distinguishes_hidden_success_from_missing_final_verification(self):
         import campaign_trace_evidence as proof

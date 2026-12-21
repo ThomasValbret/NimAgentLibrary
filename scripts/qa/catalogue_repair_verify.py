@@ -14,6 +14,9 @@ import os
 from pathlib import Path
 import re
 import stat
+import sqlite3
+import sys
+import catalogue_multilingual_fixtures as multi
 import subprocess
 import tempfile
 
@@ -49,6 +52,20 @@ def observe(root, case, repetition):
                 return None, None, "immutable_changed"
             continue
         i = targets[name]
+        if case in multi.CASES:
+            lang,mode = multi.variant(case)
+            # Derive a complete anchored grammar from fixed syntax, inserting
+            # only validated bounded decimal captures at integer positions.
+            template = multi.body(lang,SUBJECTS[i]+"Dispatch",multi.expression(mode,("__A__","__B__","__C__")))
+            pattern = re.escape(template)
+            for marker in ("__A__","__B__","__C__"):
+                pattern = pattern.replace(marker,r"([1-9][0-9]?)")
+            match = re.fullmatch(pattern,body)
+            if not match:
+                return None, None, "unsupported_source"
+            values = tuple(map(int,match.groups()))
+            parsed[i] = values if len(values)==3 else (*values,repair_coefficients(i,repetition)[2])
+            continue
         expr = r"quantity \* ([1-9][0-9]?) \+ ([1-9][0-9]?)"
         if case.endswith("-clamp"):
             expr = r"min\(" + expr + r", ([1-9][0-9]?)\)"
@@ -64,6 +81,8 @@ def verify(root, case, repetition, nim, *, hidden=False):
     digest, parsed, failure = observe(root, case, repetition)
     if failure:
         return 1, "FAIL " + failure
+    if case in multi.CASES:
+        return verify_multilingual(case,repetition,digest,parsed,hidden)
     # Compile a safe reconstruction of the actual parsed routines and a
     # host-owned independent test driver, not the original candidate files.
     lines = []
@@ -105,6 +124,78 @@ def verify(root, case, repetition, nim, *, hidden=False):
             return 2, "ERROR execution"
     except (OSError, subprocess.TimeoutExpired):
         return 2, "ERROR toolchain"
+
+
+def verify_multilingual(case,repetition,digest,parsed,hidden):
+    """Run only a host-owned reconstruction in the target language.
+    Candidate source, repository configs, imports and arbitrary syntax never
+    reach a compiler/interpreter. SQLite receives only generated statements.
+    """
+    lang,mode = multi.variant(case)
+    samples = (2,4,7,11,23,49,91,107) if hidden else (0,1,3,5,9,17,80,100)
+    expected = [(i,q,multi.value(mode,q,repair_coefficients(i,repetition))) for i in parsed for q in samples]
+    if lang == "sql":
+        try:
+            with sqlite3.connect(":memory:") as db:
+                db.execute("CREATE TABLE inputs(quantity INTEGER NOT NULL)")
+                db.executemany("INSERT INTO inputs VALUES (?)",[(q,) for q in samples])
+                for i,values in parsed.items():
+                    db.execute(multi.body(lang,f"route{i}",multi.expression(mode,values)))
+                for i,q,wanted in expected:
+                    rows = db.execute(f"SELECT result FROM route{i} WHERE quantity=?", (q,)).fetchall()
+                    if rows != [(wanted,)]: return 1, "FAIL "+SUBJECTS[i]
+            return 0,"PASS "+digest
+        except sqlite3.Error:
+            return 2,"ERROR sqlite"
+    lines = [multi.body(lang,f"route{i}",multi.expression(mode,values)) for i,values in parsed.items()]
+    checks = []
+    for i,q,wanted in expected:
+        # Distinguish genuine assertion failure from toolchain/runtime failure.
+        if lang == "python": checks.append(f'if route{i}({q}) != {wanted}: print("FAIL {SUBJECTS[i]}"); sys.exit(1)')
+        elif lang in {"javascript","typescript"}: checks.append(f'if (route{i}({q}) !== {wanted}) {{ console.log("FAIL {SUBJECTS[i]}"); process.exit(1); }}')
+        elif lang == "rust": checks.append(f'if route{i}({q}) != {wanted} {{ println!("FAIL {SUBJECTS[i]}"); std::process::exit(1); }}')
+        else: checks.append(f'if (route{i}({q}) != {wanted}) {{ puts("FAIL {SUBJECTS[i]}"); return 1; }}')
+    try:
+        with tempfile.TemporaryDirectory(prefix="nimagent-multilingual-oracle-") as directory:
+            tmp=Path(directory)
+            env={"PATH":os.environ.get("PATH",os.defpath),"HOME":directory,"TMPDIR":directory,"LANG":"C"}
+            ext=multi.EXTENSIONS[lang]
+            source=tmp/("probe"+ext)
+            if lang=="python":
+                text="import sys\n"+"".join(lines)+"\n".join(checks)+'\nprint("PASS")\n'
+                command=[sys.executable,"-I","-S",str(source)]
+            elif lang in {"javascript","typescript"}:
+                text="".join(lines)+"\n".join(checks)+'\nconsole.log("PASS");\n'
+                command=["node"]+(["--experimental-strip-types"] if lang=="typescript" else [])+[str(source)]
+            elif lang=="rust":
+                text="".join(lines)+"fn main() {\n"+"\n".join(checks)+'\nprintln!("PASS");\n}\n'
+                command=[str(tmp/"probe")]
+            else:
+                text="#include <stdio.h>\n"+"".join(lines)+"int main(void) {\n"+"\n".join(checks)+'\nputs("PASS"); return 0;\n}\n'
+                command=[str(tmp/"probe")]
+            source.write_text(text,encoding="ascii")
+            if lang in {"rust","c"}:
+                if lang=="rust":
+                    # rustup shims use the host toolchain's home. Resolve the
+                    # actual compiler first from a candidate-free directory,
+                    # then compile with the private HOME like other languages.
+                    resolution = subprocess.run(["rustc","--print","sysroot"],cwd=tmp,
+                        capture_output=True,text=True,timeout=10)
+                    compiler_path = Path(resolution.stdout.strip())/"bin"/"rustc"
+                    if resolution.returncode or not compiler_path.is_absolute() or not compiler_path.is_file():
+                        return 2,"ERROR rust toolchain"
+                    compiler=[str(compiler_path),"--edition=2021",str(source),"-o",str(tmp/"probe")]
+                else:
+                    compiler=["cc","-std=c11",str(source),"-o",str(tmp/"probe")]
+                compiled=subprocess.run(compiler,cwd=tmp,env=env,capture_output=True,timeout=40)
+                if compiled.returncode: return 2,"ERROR compiler"
+            execution=subprocess.run(command,cwd=tmp,env=env,capture_output=True,text=True,timeout=5)
+            if execution.returncode==0 and execution.stdout=="PASS\n": return 0,"PASS "+digest
+            if execution.returncode==1 and execution.stdout.strip() in {"FAIL "+SUBJECTS[i] for i in parsed}:
+                return 1,execution.stdout.strip()
+            return 2,"ERROR execution"
+    except (OSError,subprocess.TimeoutExpired):
+        return 2,"ERROR toolchain"
 
 
 def main():

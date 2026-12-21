@@ -322,14 +322,93 @@ proc extractRust(relativePath, content: string): seq[DiscoveredSymbol] =
 proc rustSymbolAdapter*(): SymbolAdapter =
   SymbolAdapter(id: "rust-line-filter-v1", extension: ".rs", extract: extractRust)
 
+# --- C and SQL ---------------------------------------------------------------
+# Narrow declaration-only line filters, not parsers. Mask block comments
+# across lines and reject strings/quoted identifiers in the declaration prefix.
+proc withoutBlockComments(line:string, inside:var bool): string =
+  var i=0
+  while i<line.len:
+    if inside:
+      let stop=line.find("*/",i)
+      if stop<0: return
+      inside=false
+      result.add(' ')
+      i=stop+2
+    elif line.continuesWith("/*",i):
+      inside=true
+      i+=2
+    elif line[i] in {'"', '\''}:
+      # Preserve the remainder; the caller will refuse quoted prefixes. Do
+      # not treat apparent block-comment openers in a literal as comments.
+      result.add(line[i..^1])
+      return
+    else:
+      result.add(line[i])
+      inc i
+
+proc extractC(relativePath,content:string): seq[DiscoveredSymbol] =
+  let source=normalizeSource(content)
+  let module=moduleName(relativePath)
+  let total=totalLines(source)
+  var inside=false
+  var lineNo=0
+  for raw in source.splitLines():
+    inc lineNo
+    let line=withoutBlockComments(stripLineComment(raw,["//"]),inside).strip()
+    if raw.len==0 or raw[0] in {' ','\t'} or line.len==0 or line.startsWith("#"): continue
+    let paren=line.find('(')
+    if paren<2: continue
+    let closing=line.find(')',paren+1)
+    if closing<0 or line[closing+1..^1].strip() notin ["{",";"]: continue
+    let prefix=line[0..<paren].strip()
+    if prefix.contains('"') or prefix.contains('\'') or '=' in prefix: continue
+    let words=prefix.splitWhitespace()
+    if words.len<2 or words[0] notin ["void","char","short","int","long","float","double",
+        "signed","unsigned","struct","enum","static","extern","const","inline","_Bool"]: continue
+    let name=words[^1].strip(chars={'*'})
+    let (ident,next)=readIdent(name,0)
+    if ident.len==0 or next!=name.len or ident in ["if","for","while","switch","return"]: continue
+    result.add makeSymbol(module & "." & name,"function",line,lineNo,lineNo,total)
+
+proc cSymbolAdapter*(): SymbolAdapter =
+  SymbolAdapter(id:"c-line-filter-v1",extension:".c",extract:extractC)
+
+proc extractSql(relativePath,content:string): seq[DiscoveredSymbol] =
+  let source=normalizeSource(content)
+  let module=moduleName(relativePath)
+  let total=totalLines(source)
+  var inside=false
+  var lineNo=0
+  for raw in source.splitLines():
+    inc lineNo
+    let line=withoutBlockComments(stripLineComment(raw,["--"]),inside).strip()
+    let lower=line.toLowerAscii
+    var at=afterKeyword(lower,"create ")
+    if at<0: continue
+    if lower.continuesWith("temp ",at): at=skipWs(lower,at+5)
+    elif lower.continuesWith("temporary ",at): at=skipWs(lower,at+10)
+    if lower.continuesWith("unique ",at): at=skipWs(lower,at+7)
+    let (kind,next)=readIdent(lower,at)
+    if kind notin ["view","table","index","trigger"]: continue
+    at=skipWs(lower,next)
+    if lower.continuesWith("if not exists ",at): at=skipWs(lower,at+14)
+    let (name,stop)=readIdent(line,at)
+    if name.len==0 or (stop<line.len and line[stop] notin {' ','\t','(',';'}): continue
+    result.add makeSymbol(module & "." & name,kind,line,lineNo,lineNo,total)
+
+proc sqlSymbolAdapter*(): SymbolAdapter =
+  SymbolAdapter(id:"sql-line-filter-v1",extension:".sql",extract:extractSql)
+
 # --- Default registry -------------------------------------------------------
 
 proc defaultLanguageRegistry*(): SymbolAdapterRegistry =
   ## Nim tokenized declarations; other languages remain bounded line filters.
-  result = initSymbolAdapterRegistry("language-registry-v2")
+  result = initSymbolAdapterRegistry("language-registry-v3")
   result.register(nimSymbolAdapter())
   result.register(pythonSymbolAdapter())
   result.register(typeScriptSymbolAdapter(), [".ts", ".tsx"])
   result.register(javaScriptSymbolAdapter(), [".js", ".jsx", ".mjs", ".cjs"])
   result.register(goSymbolAdapter())
   result.register(rustSymbolAdapter())
+  result.register(cSymbolAdapter(),[".c",".h"])
+  result.register(sqlSymbolAdapter())

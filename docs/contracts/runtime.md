@@ -224,7 +224,7 @@ eight direct non-verification declaration anchors: current-edition focus,
 local declaration-name overlap, observed search hit or at least two global
 mission-name terms (when no local objective exists). Recovery disables
 relations. It then considers a single hop in either direction from those
-anchors using lexical identifier mentions in prepared Nim signatures (at
+anchors using lexical identifier mentions in prepared language-specific signatures (at
 most 2,048 complete bytes per signature), or exact check/test name
 conventions in verification paths. Documentation is excluded from signature
 scanning. The authorized snapshot is capped by the existing discovery
@@ -241,8 +241,16 @@ weight after edit or approved-command attempts. Budgeted rows may show
 `related signature` / `matching test name` hints; the existing reference
 and revision checks remain authoritative. Manifests and exported proofs
 carry only the bounded counts, not raw association text or identifier names.
-The initial implementation supports prepared Nim declarations only; the
-documentary catalogue retains its objective-adaptive behavior, and neither
+The default workspace registry supports prepared Nim, Python, TypeScript,
+JavaScript, Go, Rust, C and SQL declarations. Relations stay within a language
+family (TypeScript/JavaScript share one family); definitions only, not call,
+import or impl rows. Nim-style and SQL identifiers are normalized for their
+language; other signature identifiers retain case. Test-name conventions
+use case/underscore normalization with ambiguity suppression. Quoted
+non-Nim signatures are conservatively omitted from relation scanning.
+C/SQL adapters are bounded single-line filters, not parsers. A host may
+supply `symbolRegistry` to `workspaceModule` for alternative adapters.
+The documentary catalogue retains its objective-adaptive behavior, and neither
 existing document link traversal nor a learned policy is changed.
 
 ### Optional advisory cognition at construction

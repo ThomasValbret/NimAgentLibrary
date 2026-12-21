@@ -8,8 +8,9 @@ import nimagent/utils/provider_send_registry
 import nimagent/utils/digest
 import nimagent/controls/declarations
 import ./self_service_oracles
+import ./catalogue_multilingual_fixture
 
-export nimagent, agent_models, self_service_oracles
+export nimagent, agent_models, self_service_oracles, catalogue_multilingual_fixture
 
 const
   WorkerProtocol* = "nimagent-self-service-worker/1"
@@ -18,13 +19,13 @@ const
   CaseIds* = ["code-routing", "code-intervals", "research-sources",
     "memory-processes", "procedural-reuse", "interrupted-resume"]
   ContextCaseIds* = ["context-documents-16k", "context-documents-64k"]
-  CatalogueCaseIds* = ["catalogue-code", "catalogue-documents",
+  CatalogueCaseIds* = @["catalogue-code", "catalogue-documents",
     "catalogue-code-pressure", "catalogue-documents-pressure",
     "catalogue-code-varied", "catalogue-documents-varied",
     "catalogue-code-long", "catalogue-documents-long",
     "catalogue-code-mission", "catalogue-documents-mission", "catalogue-documents-navigation-mission",
     "catalogue-code-repair", "catalogue-code-repair-clamp",
-    "catalogue-code-repair-contract", "catalogue-code-repair-contract-clamp"]
+    "catalogue-code-repair-contract", "catalogue-code-repair-contract-clamp"] & @MultiRepairCases
   SourceRoot* = currentSourcePath().parentDir().parentDir().parentDir()
 
 type

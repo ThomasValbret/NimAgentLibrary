@@ -11,5 +11,5 @@ proc codeWorkModules*(root: string, modifiableFiles: seq[string],
 
 when isMainModule:
   let agent = newAgent(config = buildConfig(interactive = true, workspaceTools = false,
-    modules = codeWorkModules("./workspace", @["src/main.nim"])))
+    modules = codeWorkModules("./workspace", @["src/main.py"])))
   quit(waitFor agent.runCliMain(tui = TuiOptions(enabled: true)))
