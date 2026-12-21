@@ -29,6 +29,7 @@ import ./relations
 const
   ContextCatalogArtifactId* = "ctx_fragment_catalog_v1"
   ContextPaginationToolName* = "read_context_fragment"
+  RetrievalToolName* = "searchRelevantPassages"
 
 type
   FragmentReadStatus* = enum

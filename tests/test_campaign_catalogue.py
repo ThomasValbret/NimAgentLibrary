@@ -576,6 +576,7 @@ class CatalogueCampaignTests(unittest.TestCase):
                                        if line.startswith("OMNITEST_DIAGNOSTIC_V2=")))
                 self.assertEqual(state, {"code": "credential_file_unreadable", "phase": "credentials",
                     "authorization": "verified", "ledger": "verified", "reserved_posts": 0,
+                    "accounted_usd_micros": 0, "budget_usd_micros": 3000000,
                     "credentials": "rejected", "availability": "not_checked"})
                 self.assertEqual(status.inspect(output)["reserved_posts"], 0)
                 # Same plan/ledger, readable mode 0644: reach cloud metadata.
@@ -592,6 +593,7 @@ class CatalogueCampaignTests(unittest.TestCase):
                                        if line.startswith("OMNITEST_DIAGNOSTIC_V2=")))
                 self.assertEqual(state, {"code": "availability_credentials_rejected", "phase": "availability",
                     "authorization": "verified", "ledger": "verified", "reserved_posts": 0,
+                    "accounted_usd_micros": 0, "budget_usd_micros": 3000000,
                     "credentials": "configured", "availability": "rejected", "http_status": 401})
                 self.assertEqual(key.stat().st_mode & 0o777, 0o644)
                 self.assertNotIn("fixture-only", err.getvalue())
@@ -612,6 +614,8 @@ class CatalogueCampaignTests(unittest.TestCase):
                                        if line.startswith("OMNITEST_DIAGNOSTIC_V2=")))
                 self.assertEqual(state["phase"], "execution")
                 self.assertEqual(state["reserved_posts"], 1)
+                self.assertGreater(state["accounted_usd_micros"], 0)
+                self.assertEqual(state["budget_usd_micros"], 3000000)
                 self.assertNotIn("private fixture response", err.getvalue())
 
     def test_old_output_status_is_read_only_without_inference(self):

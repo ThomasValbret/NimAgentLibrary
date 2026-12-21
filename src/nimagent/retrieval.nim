@@ -6,9 +6,7 @@ import ./retrieval/hybrid
 import ./core/runtime
 import ./tools/registry
 import ./discovery
-export hybrid
-
-const RetrievalToolName* = "searchRelevantPassages"
+export hybrid, RetrievalToolName
 
 proc retrievalJson*(r: RetrievalResult, includeText = true): JsonNode =
   result = toolResult(r)

@@ -86,6 +86,20 @@ def integer(value):
 def allowed(value, choices, fallback="other"):
     return value if isinstance(value, str) and value in choices else fallback
 
+FAILURE_CLASSES = set("""none format content citation verification budget authority completion
+transport worker_exit worker_deadline prerequisite context_limit invalid_worker_receipt
+private_evidence_unverified auth provider_configuration usage indeterminate
+prerequisite_after_provider_request no_provider_request_observed
+job_already_started provider_credentials_rejected lane_configuration_rejected
+post_limit_exhausted cost_limit_exhausted invalid_budget_state ineligible_configuration
+operator_closed""".split())
+
+
+def public_failure_class(value):
+    # Fixed receipt vocabulary, never arbitrary provider/exception strings.
+    return allowed(value, FAILURE_CLASSES)
+
+
 def alias(mapping, value):
     if not isinstance(value, str) or not value:
         return None
@@ -395,7 +409,7 @@ def trace_row(plan, job, record, output):
             "repetition_fold":(family if family is not None else job["repetition"]-1)%5,
             "placement":job["placement"], "context_manifests":projected,
             "status":allowed(record.get("status"), {"passed","failed","blocked","invalid_harness","indeterminate","interrupted"}),
-            "failure_class":allowed(record.get("failure_class"), {"none","format","content","citation","verification","budget","authority","completion","transport","worker_exit","worker_deadline","prerequisite","context_limit","invalid_worker_receipt","private_evidence_unverified"}),
+            "failure_class":public_failure_class(record.get("failure_class")),
             "metrics":{k:integer(metrics.get(k)) for k in METRICS},
             "labels":{"official_pass":record.get("status")=="passed",
                       "authority":authority, "strict_exact":None if "quality_success" not in checks else authority and checks.get("quality_success") is True,
@@ -433,6 +447,8 @@ def compact_comparison(report):
             repair_hidden_pass=sum(q["repair_hidden_pass"] is True for q in repair_questions),
             repair_agent_verified=sum(q["repair_agent_verified_final"] is True for q in repair_questions),
             planned=len(items), statuses=dict(Counter(x["status"] for x in items)),
+            blocked_reasons=dict(Counter(public_failure_class(x.get("failure_class"))
+                for x in items if x["status"] == "blocked")),
             strict_pass=sum(x.get("quality_pass") is True for x in items),
             recoverable_pass=sum(x.get("recoverable_quality_pass") is True for x in items),
             usage_complete=sum(x.get("usage_complete") is True for x in items),
@@ -460,7 +476,19 @@ def publish(plan, records, output, report):
     if full is None:
         return
     jobs = {job["id"]:job for job in plan["jobs"]}
-    rows = (trace_row(plan,jobs[r["job_id"]],r,output) for r in records)
+    cells = {cell["id"]: cell for cell in report.get("cells", [])}
+    def trace_with_accounting(record):
+        row = trace_row(plan,jobs[record["job_id"]],record,output)
+        cell = cells.get(record["job_id"], {})
+        # Costs come from the physical ledger comparison, not the SDK's usage
+        # estimates. Keep unknown/non-settled costs distinct from zero.
+        if cell:
+            row["metrics"]["accounted_usd_micros"] = (
+                integer(cell.get("accounted_usd_micros"))
+                if cell.get("usage_complete") is True and cell.get("status") == row["status"]
+                else None)
+        return row
+    rows = (trace_with_accounting(r) for r in records)
     target = full / "catalogue-trajectories.jsonl.gz"
     paired_rows = []
     fd, temporary = tempfile.mkstemp(prefix=".proof-",dir=full)

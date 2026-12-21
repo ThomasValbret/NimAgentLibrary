@@ -70,12 +70,16 @@ class ProofTests(unittest.TestCase):
             accounted_usd_micros=30,physical_posts=4,question_diagnostics={"initial":
                 {"run_code":"","final_object_status":"fosNormalized","normalization_status":"presentation_only",
                  "payload":"PRIVATE_SENTINEL"}})
-        blocked=dict(cell,status="blocked",recoverable_quality_pass=False,usage_complete=False,
+        blocked=dict(cell,status="blocked",failure_class="cost_limit_exhausted",recoverable_quality_pass=False,usage_complete=False,
             accounted_usd_micros=0,physical_posts=0,question_diagnostics={})
         report=proof.compact_comparison({"cells":[cell,blocked]})
         self.assertEqual(report["total"]["strict_pass"],0)
         self.assertEqual(report["total"]["recoverable_pass"],1)
         self.assertEqual(report["total"]["statuses"],{"failed":1,"blocked":1})
+        self.assertEqual(report["total"]["blocked_reasons"],{"cost_limit_exhausted":1})
+        self.assertEqual(proof.public_failure_class("post_limit_exhausted"),"post_limit_exhausted")
+        self.assertEqual(proof.public_failure_class("provider_credentials_rejected"),"provider_credentials_rejected")
+        self.assertEqual(proof.public_failure_class("PRIVATE_SENTINEL"),"other")
         self.assertEqual(report["total"]["final_object_statuses"],{"fosNormalized":1})
         self.assertEqual(report["total"]["accounted_usd_micros"],30)
         self.assertNotIn("PRIVATE_SENTINEL",json.dumps(report))
@@ -195,6 +199,18 @@ class ProofTests(unittest.TestCase):
             self.assertNotIn("c"*64,text)
             self.assertNotIn("d"*64,text)
             self.assertEqual(row["stages"][0]["events"][-1]["reason"],"unclassified")
+            accounting = c.comparison(plan,[receipt],[])
+            cell = next(x for x in accounting["cells"] if x["id"] == id)
+            cell.update(usage_complete=True, accounted_usd_micros=45)
+            with patch.dict(os.environ,OMNITEST_PROOF_DIR=str(staging),OMNITEST_PROOF_DEPTH="3"):
+                proof.publish(plan,[receipt],out,accounting)
+            with gzip.open(staging/"3/catalogue-trajectories.jsonl.gz","rt") as stream:
+                self.assertEqual(json.loads(stream.read())["metrics"]["accounted_usd_micros"],45)
+            cell["usage_complete"] = False
+            with patch.dict(os.environ,OMNITEST_PROOF_DIR=str(staging),OMNITEST_PROOF_DEPTH="3"):
+                proof.publish(plan,[receipt],out,accounting)
+            with gzip.open(staging/"3/catalogue-trajectories.jsonl.gz","rt") as stream:
+                self.assertIsNone(json.loads(stream.read())["metrics"]["accounted_usd_micros"])
             archive_path.write_bytes(b"tampered")
             with patch.dict(os.environ,OMNITEST_PROOF_DIR=str(staging),OMNITEST_PROOF_DEPTH="3"):
                 with self.assertRaises(ValueError):

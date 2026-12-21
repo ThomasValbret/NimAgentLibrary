@@ -44,7 +44,8 @@ def fixture(ranking="paired", repetitions=10, architectures=("react", "review"),
             repetition=job["repetition"], repetition_family=family,
             repetition_fold=(family if family is not None else job["repetition"]-1)%5,
             placement=arm[0], status=status, labels=dict(authority=True,strict_exact=passed,
-                recoverable_exact=passed), stages=[dict(attempted=True)], context_manifests=[]))
+                recoverable_exact=passed), stages=[dict(attempted=True)], context_manifests=[],
+            metrics={k:None for k in proof.METRICS}))
     return rows, c.comparison(plan,records,[])
 
 

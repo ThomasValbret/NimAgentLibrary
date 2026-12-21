@@ -17,6 +17,8 @@ import tarfile
 import tempfile
 import time
 
+from consumer_isolation import assert_memory_isolated, linked_entrypoints
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -147,10 +149,13 @@ def main():
                 sdk = sorted(str(Path(item).relative_to(installed)) for item in modules if str(installed) in item)
                 assert sdk and all(name + '.nim' in sdk for name in imports), f'Public entrypoints must resolve in the isolated installed package: {imports} / {sdk}'
                 assert not any('sql_store.nim' in item or '/deep/' in item or '/lab/' in item or 'codezero/agent_app.nim' in item for item in sdk), sdk
-                for extension, namespace in [('memory', 'nimagent/memory/editable.nim'), ('mcp', 'nimagent/mcp.nim'), ('delegation', 'nimagent/delegation.nim')]:
+                if name == 'quickstart' or (name != 'composed' and not name.startswith('memory')):
+                    assert_memory_isolated(profile, sdk, binary)
+                for extension, namespace in [('mcp', 'nimagent/mcp.nim'), ('delegation', 'nimagent/delegation.nim')]:
                     if name == 'quickstart' or (name != 'composed' and not name.startswith(extension)):
                         assert namespace not in sdk, f'unused {extension}: {sdk}'
                 if name == 'memory-only':
+                    assert linked_entrypoints(binary, ['createMemory']), 'symbol inspection must see a declared memory mutation'
                     assert 'nimagent/agent.nim' not in sdk and 'nimagent/core/runtime.nim' not in sdk, sdk
                 if profile == 'offline':
                     assert not any('httpclient' in item or 'openssl' in item for item in modules), modules

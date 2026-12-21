@@ -1,5 +1,6 @@
 ## Opt-in workspace configuration modules, not role-specific agent constructors.
-## The core façade does not import POSIX workspace modules.
+## The standard facade exports these declarations; workspace authority is
+## acquired only when an explicit module is attached.
 import std/[os, strutils]
 import ./agent
 import ./workspace/scopes

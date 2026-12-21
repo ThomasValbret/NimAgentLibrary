@@ -1057,3 +1057,61 @@ four times with omitted and admitted catalogues, verify no prefilled answer,
 and require real pager and observer receipts. The campaign observer and
 mission remain distinct from the example user harness; no real calls were
 made in developing this lot.
+
+## C05v follow-up — campaign 513 (long trajectories, budget-censored)
+
+[Omnitest run 513](https://github.com/ThomasValbret/Omnitest/tree/dcbbe68f30022ab997aef9bdbf26f237082c719b/runs/run-20261220T232844-29203dd518eb1128)
+tested SDK `6e09ecd716cb7325fbbf50a6d7152a43d577041e`, plan
+`b35692ccfb64aabb4c0bca2797a3e0325b1aac1cacf9c3a0a8c4c750532b6c78`.
+The SHA-256 of both the comparison and compressed trajectories matched the
+published depth-three manifest. This older design has eight successive
+questions per trial, not the autonomous four-source mission of 514/516.
+
+| Arm | Planned | Blocked | Strict | Recoverable | Physical POSTs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Omit | 120 | 26 | 34 | 67 | 1569 |
+| Stable before history | 120 | 26 | 36 | 68 | 1396 |
+| Lexical before history | 120 | 27 | 39 | 71 | 1407 |
+| Reactive before history | 120 | 27 | 45 | 77 | 1336 |
+
+480 planned, 374 resolved (154 strict and 283 recoverable successes), 106
+blocked, of which 104 were not launched. Comparison/ledger counted 5,708
+physical POSTs and 7,979,661 accounted USD micros under the 8 USD limit.
+The last two repetitions have almost no observations (47/48 blocked in
+round 9 and all 48 in round 10). These patterns are consistent with budget
+censoring; the old public proof maps 104 prelaunch reasons to `other`, so
+their exact original reason is not independently recoverable. The symbolic
+trajectory's SDK POST metric is not the physical-ledger counter; its cost
+field was null. Use the verified comparison for accounting, not an invoice.
+
+Among the 374 resolved trials:
+- GPT-OSS 120B: 77/129 strict and recoverable.
+- DeepSeek V4.1 Flash: 77/117 strict, 78/117 recoverable.
+- Gemma 4 31B: 0/128 strict, 128/128 recoverable. The old strict label
+  therefore cannot measure the value of its context strategy without the
+  normalized outcome.
+- Review: 93/189 strict, 158/189 recoverable; metacognition: 61/185
+  strict, 125/185 recoverable. Trace comparison includes 21 cognitive
+  stagnation and 15 cognitive authority-denial suspensions at question
+  level. Do not equate every suspension with a mistaken policy action.
+
+Reactive versus lexical: among 93 observed matched pairs, 34 both strict
+pass, 11 reactive only, 5 lexical only, 43 neither (27 unobserved).
+Recoverable: 66 both, 11 reactive only, 5 lexical only, 11 neither.
+This supports testing the reactive approach further but does not establish
+a universally optimal ranker. The exact plan/case/harness family-fold
+cost-aware evaluation has 93 complete blocks, 27 unresolved. For strict
+outcomes, 49/61 for the cost tie-break versus 50/61 for the quality-only
+rule (1,672,395 versus 1,640,941 accounted micros); 32 abstentions. For
+recoverable outcomes, 82/93 versus 83/93 (1,942,158 versus 1,950,449
+micros). No evidence to promote the learned policy. Run shorter or
+budget-adjusted matched sets if more complete long trials are needed;
+do not relabel blocked jobs as model failures.
+
+Follow-up proof retains bounded receipt failure codes, including cost/post
+limit exhaustion and credential/configuration refusals, in the comparison,
+compact blocked-reason breakdown and symbolic trajectories. The error
+diagnostic exposes accounted amount and authorized ceiling without private
+ledger contents. Settled physical ledger costs are joined by job identity
+into future trajectories; unknown costs stay unknown. Already published
+campaigns and cards are not rewritten.
