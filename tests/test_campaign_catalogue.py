@@ -63,6 +63,21 @@ class CatalogueCampaignTests(unittest.TestCase):
                 ("before_history","progressive"),("before_history","cycle"),
                 ("before_history","objective"),("before_history","objective_adaptive")})
 
+    def test_relational_plan_keeps_corpus_placement_and_adaptive_baseline_fixed(self):
+        settings = dict(plan()["settings"], architectures=["review","metacognition"],
+            repetitions=10, context_limit_tokens=131072, budget_usd_micros=8000000,
+            max_steps=16, corpus_profile="objective-repair", catalogue_ranking="relational_paired",
+            placements=["omit","before_history"])
+        p = c.build_plan("a"*40, settings, {}, "b"*64)
+        self.assertEqual(len(p["jobs"]),360)
+        self.assertEqual(p["max_posts"],5760)
+        self.assertEqual(set(Counter((j["lane_id"],j["case_id"],j["architecture"],j["placement"],
+            j["catalogue_ranking"]) for j in p["jobs"]).values()),{10})
+        for block in {j["block_id"] for j in p["jobs"]}:
+            self.assertEqual({(j["placement"],j["catalogue_ranking"]) for j in p["jobs"]
+                if j["block_id"] == block}, {("omit","stable"),
+                ("before_history","objective_adaptive"),("before_history","relational")})
+
     def test_reactive_paired_plan_and_unobserved_pairs(self):
         settings = dict(plan()["settings"], models=list(c.MODELS), architectures=["review","metacognition"],
             repetitions=10, context_limit_tokens=131072, budget_usd_micros=8000000,

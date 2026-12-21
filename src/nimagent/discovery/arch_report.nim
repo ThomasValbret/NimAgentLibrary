@@ -2,6 +2,7 @@
 ## No independent inventory or source reads beyond authorizedPassages.
 import std/[algorithm, json, os, strutils, tables]
 import ./index
+import ./catalogue_relations
 import ../context/[catalogue_refs, catalogue_observations, catalogue_forecast]
 import ../memory/session
 export catalogue_refs, catalogue_forecast
@@ -85,6 +86,9 @@ proc generateArchitectureReport*(
   var paths: seq[string]
   for path in byFile.keys: paths.add(path)
   paths.sort()
+  let relations = if ranking.mode == crmRelational:
+    catalogueRelationSignals(passages.hits,query)
+  else: initTable[RelationKey,RelationSignals]()
   var features: seq[CatalogueSourceFeatures]
   for i,path in paths:
     var terms = path
@@ -98,6 +102,11 @@ proc generateArchitectureReport*(
       var inventory = @[path]
       for sym in byFile[path]: inventory.add(sym.qualifiedName)
       query.addCatalogueInventory(f,inventory)
+    if ranking.mode == crmRelational:
+      for sym in byFile[path]:
+        let relation = relations.getOrDefault(sym.relationKey)
+        f.signatureRelations = max(f.signatureRelations,relation.signature)
+        f.verificationRelations = max(f.verificationRelations,relation.verification)
     features.add(f)
   let order = rankCatalogueSources(features,ranking,activeModel)
   let projection = catalogueProjectionLimits(order.mode,query.cycleStage)
@@ -140,13 +149,19 @@ proc generateArchitectureReport*(
     if reorderSymbols:
       var scores: seq[int]
       for i,sym in syms:
-        let f = sourceFeatures(query,"code",declarationName(sym),i+1)
+        var f = sourceFeatures(query,"code",declarationName(sym),i+1)
+        if order.mode == crmRelational:
+          let relation = relations.getOrDefault(sym.relationKey)
+          f.signatureRelations = relation.signature
+          f.verificationRelations = relation.verification
+          f.resourceKind = features[index].resourceKind
         let covered = query.rangeCovered(sym.meta.fragmentId,sym.meta.revision,
           sym.meta.sourceUri,sym.meta.range.startLine,sym.meta.range.endLine,sym.meta.range.totalLines)
         symbolFeatures.add(f)
         coverage.add(covered)
         let relevance = if f.missionTermCount > 0: f.missionOverlap else: f.overlap
-        let local = if order.mode.objectiveRanking: objectiveBoost(f) else: 0
+        var local = if order.mode.objectiveRanking: objectiveBoost(f) else: 0
+        if order.mode == crmRelational: local += relationBoost(f)
         scores.add(4*relevance + local - (if order.mode.progressiveRanking: 2*ord(covered) else: 0))
       symbolOrder.sort(proc(a,b:int):int =
         let order = cmp(scores[b],scores[a])
@@ -169,7 +184,7 @@ proc generateArchitectureReport*(
           result.truncated = true
           continue
         header = "\n\n## " & $(%path) & "\nref=" & $(%handle)
-    if order.mode == crmObjectiveAdaptive and features[index].resourceKind == crkVerification and
+    if order.mode in {crmObjectiveAdaptive,crmRelational} and features[index].resourceKind == crkVerification and
         query.cycleStage in {ccsEdit,ccsCommand}:
       header.add(" [verification candidate]")
     var shown = 0
@@ -192,12 +207,18 @@ proc generateArchitectureReport*(
           " L" & $sym.meta.range.startLine & "-" & $sym.meta.range.endLine
       # The working-set projection exposes a bounded, already prepared
       # declaration signature rather than another broad list of names.
-      if order.mode == crmObjectiveAdaptive and query.cycleStage in {ccsRead,ccsEdit,ccsCommand}:
+      if order.mode in {crmObjectiveAdaptive,crmRelational} and query.cycleStage in {ccsRead,ccsEdit,ccsCommand}:
         let signature = sym.passageText.split('\n',maxsplit=1)[0].strip()
         if signature.len in 1..160:
           let detail = " signature=" & $(%signature)
           if (if shown == 0: header.len else: 0) + line.len + detail.len <= bodyBudget - result.markdown.len:
             line.add(detail)
+      if order.mode == crmRelational:
+        let relation = relations.getOrDefault(sym.relationKey)
+        let hint = (if relation.signature > 0: " [related signature]" else: "") &
+          (if relation.verification > 0: " [matching test name]" else: "")
+        if (if shown == 0: header.len else: 0) + line.len + hint.len <= bodyBudget - result.markdown.len:
+          line.add(hint)
       let extra = (if shown == 0: header else: "") & line
       if extra.len > bodyBudget - result.markdown.len:
         result.truncated = true

@@ -27,7 +27,8 @@ type
   DiscoveryReference* = object
     meta*: EvidenceFragmentMeta
     relativePath*: string
-    passageText*: string ## Authorized routine text, or a bounded matching line preview.
+    passageText*: string ## Authorized declaration text, or a bounded matching line preview.
+    signatureText*: string ## Prepared declaration without appended documentation; host-local.
     previewStartByte*: int
     previewTruncated*: bool
     qualifiedName*, kind*, signatureFingerprint*, freshness*, contentFreshness*, preparedByTaskId*: string
@@ -330,7 +331,7 @@ proc inspectFile(idx: DiscoveryIndex, rel, scope: string, info: ProjectEntryInfo
       if item.docText.len > 0:
         text.add("\n" & item.docText)
         meta.range.endLine = max(meta.range.endLine, item.docEndLine)
-    r.addHit(DiscoveryReference(meta: meta, relativePath: rel, passageText: text, qualifiedName: item.qualifiedName, kind: item.kind,
+    r.addHit(DiscoveryReference(meta: meta, relativePath: rel, passageText: text, signatureText: (if passages: item.signatureText else: ""), qualifiedName: item.qualifiedName, kind: item.kind,
       signatureFingerprint: item.signatureFingerprint, freshness: "current", contentFreshness: "current",
       preparedByTaskId: entry.taskId), limit)
   inc r.coverage.filesIndexed

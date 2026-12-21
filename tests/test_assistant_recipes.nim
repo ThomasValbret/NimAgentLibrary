@@ -5,6 +5,7 @@ import nimagent/compat/constructors
 import nimagent/recipes
 import nimagent/workspace/change_watch
 import nimagent/utils/platform
+import nimagent/utils/digest
 
 type RecipeFixture = ref object of LLMProvider
 type FrontierFixture = ref object of LLMProvider
@@ -311,6 +312,52 @@ suite "Generic assistants and role composition":
       check "CalibrateTurbine" notin $row["declaration_features"]
 
   when NimAgentPlatformLinux:
+    test "relational catalogue selects signature neighbors without extra reads or history":
+      let root = createTempDir("nimagent-relational-projection-", "")
+      defer: removeDir(root)
+      for i in 0..<24:
+        writeFile(root / ("noise" & align($i,2,'0') & ".nim"),"proc ordinary" & $i & "*() = discard\n")
+      writeFile(root / "zz_sensor.nim","type SensorReading* = object\n  value*: int\n")
+      writeFile(root / "zz_anchor.nim","import zz_sensor\nproc calibrateTurbine*(value: SensorReading): int = value.value\n")
+      writeFile(root / "zz_unrelated.nim","proc unrelated*(): int = 0\n")
+      writeFile(root / "zz_comment.nim","proc unrelatedDocument*(): int = 0\n  ## calibrateTurbine is mentioned in docs\n")
+      writeFile(root / "test_contract.nim","proc checkCalibrateTurbine*(): bool = true\nproc checkCalibrateTurbineExtra*(): bool = false\n")
+      proc project(mode: CatalogueRankingMode): ContextManifest =
+        let mission = "locate calibrate turbine"
+        let cfg = roleConfig(RoleProfile(id:"researcher",instructions:"Inspect project."),
+          config=assistantConfig(),modules=[workspaceModule(root,
+            catalogueRanking=CatalogueRanking(mode:mode))])
+        let a = newOfflineAssistant(config=cfg)
+        discard a.session.appendMessage(userMsg(mission))
+        var req = contextRequest(newAutonomousContextStore(),mission,16384)
+        a.collectContributions(req)
+        req.conversation = BuiltContext(messages: @[userMsg(mission)])
+        let projection = prepareContext(req,session=a.session)
+        doAssert projection.ok
+        projection.manifest
+      proc count(m: ContextManifest, path, key: string): int =
+        for row in m.catalogueRows:
+          if row["path_sha256"].getStr == sha256Hex(path):
+            result = max(result,row{"declaration_features"}{key}.getInt)
+      let baseline = project(crmObjectiveAdaptive)
+      let relational = project(crmRelational)
+      check count(baseline,"zz_sensor.nim","signature_relations") == 0
+      check count(relational,"zz_sensor.nim","signature_relations") == 1
+      check count(relational,"test_contract.nim","verification_relations") == 1
+      check count(relational,"zz_comment.nim","signature_relations") == 0
+      check count(relational,"zz_unrelated.nim","signature_relations") == 0
+      for row in relational.catalogueRows:
+        if row["path_sha256"].getStr == sha256Hex("test_contract.nim") and row["start_line"].getInt == 2:
+          check row["declaration_features"]["verification_relations"].getInt == 0
+      # An ambiguous type name must not create a signature edge. Rebuilding
+      # from the new authorized edition must not retain old associations.
+      writeFile(root / "zz_duplicate.nim","type SensorReading* = object\n  other*: int\n")
+      check count(project(crmRelational),"zz_sensor.nim","signature_relations") == 0
+      removeFile(root / "zz_duplicate.nim")
+      writeFile(root / "zz_anchor.nim","proc calibrateTurbine*(value: int): int = value\n")
+      check count(project(crmRelational),"zz_sensor.nim","signature_relations") == 0
+
+  when NimAgentPlatformLinux:
     test "real search feedback changes only the opt-in ranking at the next inference":
       let root = createTempDir("nimagent-reactive-pressure-", "")
       defer: removeDir(root)
@@ -379,7 +426,7 @@ suite "Generic assistants and role composition":
       writeFile(root / "zz_turbine.nim","proc calibrateTurbine*(value: int): int = value\n")
       for i in 0..<18:
         writeFile(root / ("noise" & $i & ".nim"),"proc ordinaryDispatch*() = discard\n")
-      for mode in [crmObjective,crmObjectiveAdaptive]:
+      for mode in [crmObjective,crmObjectiveAdaptive,crmRelational]:
         let p = CycleFixture(options: defaultGenerationOptions())
         var cfg = roleConfig(RoleProfile(id:"researcher",instructions:"Inspect project."),
           config=assistantConfig(),modules=[workspaceModule(root,
@@ -394,7 +441,7 @@ suite "Generic assistants and role composition":
         check p.features[1]["objective_overlap"].getInt > 0
         check p.features[2]["objective_origin"].getStr == "read"
         check p.features[2]["objective_focused"].getBool
-        if mode == crmObjectiveAdaptive:
+        if mode in {crmObjectiveAdaptive,crmRelational}:
           check "signature=" in p.sections[2]
         else:
           check "signature=" notin p.sections[2]

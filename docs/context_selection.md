@@ -29,6 +29,19 @@ These are experimental alternatives, not defaults; see
 [contract](contracts/runtime.md#optional-objective-conditioned-catalogue-projection-c05z).
 
 
+For code navigation, an explicit `CatalogueRanking(mode: crmRelational)`
+in `workspaceModule` extends the objective-adaptive arm with one-hop
+associations between prepared declarations. For example, a relevant routine
+whose signature names a unique type can prioritize that type's file even
+when its name does not overlap the original request. A verification
+candidate named `checkFoo` or `testFoo` can be prioritized for `Foo`.
+These are bounded lexical associations, not compiler-resolved dependencies,
+actual call sites or evidence of passing tests. The catalogue still shows
+versioned locators and can label the reason for a selected declaration.
+The existing document relations and ordinary document ranking are unchanged.
+See [runtime contract](contracts/runtime.md#optional-relational-code-catalogue-c06a).
+
+
 Import `nimagent/context/corpus` for corpus primitives and `nimagent/context/corpus_files` for the controlled file reader. Consumers of `deep/types`, `deep/agent_app`, the old synthesis verifier or the mission-lab driver can take the example application under `examples/deep/` with its task types. The historical experimental results below describe that application's workflow. [Independent document consumer](../examples/example_corpus_inquiry.nim) · [Example application](../examples/deep/agent_app.nim)
 
 

@@ -151,7 +151,7 @@ def forecast_features(value, expected_kind):
     if not isinstance(value,dict) or expected_kind not in {"code","document"} or value.get("kind") != expected_kind:
         return None
     phase=allowed(value.get("phase"),{"initial","after_search","after_read","after_read_search"},None)
-    mode=allowed(value.get("mode"),{"stable","lexical","learned","reactive","progressive","cycle","objective","objective_adaptive"},None)
+    mode=allowed(value.get("mode"),{"stable","lexical","learned","reactive","progressive","cycle","objective","objective_adaptive","relational"},None)
     overlap,terms,rank=(integer(value.get(k)) for k in ("overlap","query_terms","baseline_rank"))
     if (phase is None or mode is None or overlap is None or not 0<=overlap<=4 or
             terms is None or not 1<=terms<=64 or overlap>terms or rank is None or not 1<=rank<=8192):
@@ -174,11 +174,11 @@ def forecast_features(value, expected_kind):
             0 <= inventory <= min(4,terms) and inventory_mission is not None and
             0 <= inventory_mission <= min(4,result["mission_terms"])):
         result.update(inventory_overlap=inventory,inventory_mission_overlap=inventory_mission)
-    if mode in {"cycle","objective","objective_adaptive"}:
+    if mode in {"cycle","objective","objective_adaptive","relational"}:
         cycle_stage = allowed(value.get("cycle_stage"), CYCLE_STAGES, None)
         if cycle_stage is not None:
             result["cycle_stage"] = cycle_stage
-    if mode in {"objective","objective_adaptive"}:
+    if mode in {"objective","objective_adaptive","relational"}:
         origin = allowed(value.get("objective_origin"), {"none","read","search","strategy"}, None)
         resource = allowed(value.get("resource_kind"), {"source","verification"}, None)
         local_terms, local_overlap = (integer(value.get(k)) for k in ("objective_terms","objective_overlap"))
@@ -192,6 +192,11 @@ def forecast_features(value, expected_kind):
             inventory_local = integer(value.get("inventory_objective_overlap"))
             if "inventory_overlap" in result and inventory_local is not None and 0 <= inventory_local <= min(4,local_terms):
                 result["inventory_objective_overlap"] = inventory_local
+    if mode == "relational" and expected_kind == "code" and "resource_kind" in result:
+        signature, verification = (integer(value.get(k)) for k in ("signature_relations","verification_relations"))
+        if (signature is not None and 0 <= signature <= 4 and verification is not None and
+                0 <= verification <= 4 and (verification == 0 or result["resource_kind"] == "verification")):
+            result.update(signature_relations=signature,verification_relations=verification)
     return result
 
 def declaration_features(value, source):
@@ -209,6 +214,11 @@ def declaration_features(value, source):
     local, local_terms = integer(value.get("objective_overlap")), source.get("objective_terms")
     if type(local_terms) is int and local is not None and 0 <= local <= min(4,local_terms):
         result["objective_overlap"] = local
+    if source.get("mode") == "relational":
+        for key in ("signature_relations","verification_relations"):
+            count, limit = integer(value.get(key)), source.get(key)
+            if count is not None and type(limit) is int and 0 <= count <= limit <= 4:
+                result[key] = count
     return result
 
 def safe_event(ev, i, start, actions, manifests):
@@ -543,7 +553,7 @@ def count_cycle_projection(row, groups):
 
 def count_objective_projection(row, groups):
     mode = (row.get("harness_descriptor") or {}).get("catalogue_ranking")
-    if mode not in {"objective","objective_adaptive"}:
+    if mode not in {"objective","objective_adaptive","relational"}:
         return
     for manifest in row["context_manifests"]:
         features = [r.get("forecast_features") or {} for r in manifest.get("catalogue_rows",[])]
@@ -557,6 +567,10 @@ def count_objective_projection(row, groups):
         stats["rows"] += len(features)
         stats["focused_rows"] += sum(f.get("objective_focused") is True for f in features)
         stats["verification_rows"] += sum(f.get("resource_kind") == "verification" for f in features)
+        if mode == "relational":
+            for key in ("signature_relations","verification_relations"):
+                stats[key+"_observed_rows"] += sum(type(f.get(key)) is int for f in features)
+                stats[key+"_positive_rows"] += sum(type(f.get(key)) is int and f[key] > 0 for f in features)
         tokens = manifest.get("catalogue_tokens")
         if type(tokens) is int and tokens >= 0:
             stats["catalogue_tokens"] += tokens

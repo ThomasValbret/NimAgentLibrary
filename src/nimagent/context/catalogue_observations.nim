@@ -35,3 +35,6 @@ proc rowJson*(row: CatalogueNavigationRow, reportIndex, ordinal: int): JsonNode 
       "overlap":f.overlap,"mission_overlap":f.missionOverlap}
     if row.rankingMode.objectiveRanking:
       result["declaration_features"]["objective_overlap"] = %f.objectiveOverlap
+    if row.rankingMode == crmRelational:
+      result["declaration_features"]["signature_relations"] = %f.signatureRelations
+      result["declaration_features"]["verification_relations"] = %f.verificationRelations
