@@ -61,7 +61,7 @@ to repair the representation.
 |---|---|
 | `nlValidate` | None: validate strict JSON and preserve original bytes |
 | `nlWhitespace` | Trim only outer JSON whitespace |
-| `nlEnvelope` (default) | Outer whitespace, exact JSON Markdown fences, and independently guarded tool patch terminators |
+| `nlEnvelope` (default) | Outer whitespace, exact JSON Markdown fences, independently guarded tool patch terminators, and explicitly opted-in read-only integer representations |
 
 For assistant tool calls the SDK uses the currently presented schema, does
 not infer a new tool or change permissions, and retains private preimages
@@ -69,7 +69,14 @@ when arguments change. Explicit legacy custom registries are still supported
 at the envelope level (and must be reattached on recovery); the configuration
 switch disables transformations, including legacy custom rules. With
 normalization disabled, strict structural validation and the existing dispatch
-validator still apply.
+validator still apply. The ordinary envelope level accepts canonical decimal
+strings only for `Tool.integerStringFields`, declared integer properties of
+explicit read-only tools. The built-in pager opts in for line numbers, not
+identifiers. The whole effective object must pass its schema and the same
+authorization path. If recovery is refused, the model receives bounded
+schema-derived correction hints and public proof records fixed categories,
+not argument values. This has no effect on typed final results or procedural
+decision normalization.
 Custom rules keep their own declared bound; implicit rules use
 `normalizationMaxBytes` (64 KiB by default). Procedural LLM decisions also
 use the configured ceiling and level: the historical procedure-specific

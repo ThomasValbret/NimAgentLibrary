@@ -79,7 +79,8 @@ proc configuredCallNormalization*(settings: NormalizationSettings): Normalizatio
       tool:"workEdit",kind:patchTerminator))
 
 proc normalizeRepresentation(rules: NormalizationRules, call: ToolCall, schema: JsonNode,
-                    supportsGuardedPatch, finalObject: bool, anyFinalValue = false): CallAdjustment =
+                    supportsGuardedPatch, finalObject: bool, anyFinalValue = false,
+                    integerStringFields: seq[string] = @[]): CallAdjustment =
   result.arguments = call.arguments
   let limit = rules.maxBytes
   if limit notin 1..1048576: raise newException(ValueError,"Invalid normalization byte limit")
@@ -94,6 +95,30 @@ proc normalizeRepresentation(rules: NormalizationRules, call: ToolCall, schema: 
   proc parsed(raw: string): JsonNode =
     if anyFinalValue: parseStrictValue(raw)
     else: parseStrictObject(raw)
+  proc exactIntegerCandidate(obj: JsonNode): JsonNode =
+    # An explicit host contract authorizes only canonical base-10 integers.
+    # No inferred identifiers, float rounding, clipping, unknown fields or defaults.
+    if finalObject or integerStringFields.len == 0 or obj.kind != JObject: return nil
+    var candidate: JsonNode
+    for field in integerStringFields:
+      if schema{"properties",field,"type"}.getStr != "integer": continue
+      let value = obj{field}
+      if value == nil or value.kind != JString: continue
+      let raw = value.getStr
+      if raw.len notin 1..20: continue
+      try:
+        let number = parseInt(raw)
+        if $number != raw: continue
+        if candidate == nil: candidate = obj.copy()
+        candidate[field] = %number
+      except ValueError: discard
+    if candidate != nil and validateToolArguments(candidate,schema).len == 0:
+      return candidate
+  template setFeedback(obj: JsonNode) =
+    if not finalObject:
+      let feedback = argumentContractFeedback(obj,schema)
+      result.repairHint = feedback.hint
+      result.contractCategories = feedback.categories
   if call.arguments.len > limit:
     result.refusal = "normalization_size_limit"
   else:
@@ -112,6 +137,7 @@ proc normalizeRepresentation(rules: NormalizationRules, call: ToolCall, schema: 
         if rule.tool.len > 0 and rule.tool != call.name: continue
         let before = result.arguments
         var next = before
+        var pendingInteger = false
         case rule.kind
         of envelope:
           if before.len < rule.opening.len + rule.closing.len or not before.startsWith(rule.opening) or
@@ -120,7 +146,11 @@ proc normalizeRepresentation(rules: NormalizationRules, call: ToolCall, schema: 
           try:
             if rule.capture != nil and rule.capture(before) != next: raise newException(ValueError,"inexact_capture")
             let obj = parsed(next)
-            if schema == nil or validateToolArguments(obj,schema).len != 0: raise newException(ValueError,"invalid_arguments")
+            if schema == nil or validateToolArguments(obj,schema).len != 0:
+              pendingInteger = exactIntegerCandidate(obj) != nil
+              if not pendingInteger:
+                setFeedback(obj)
+                result.refusal = if finalObject: "invalid_envelope" else: "invalid_arguments"
           except CatchableError:
             result.refusal = "invalid_envelope"
         of patchTerminator:
@@ -137,7 +167,10 @@ proc normalizeRepresentation(rules: NormalizationRules, call: ToolCall, schema: 
             next = $obj
             result.guardedPatch = true
         if next.len > limit: result.refusal = "normalization_size_limit"
-        let status = if result.refusal.len > 0: "refused" elif rule.kind == patchTerminator: "pending_patch_validation" else: "validated"
+        let status = if result.refusal.len > 0: "refused"
+                     elif rule.kind == patchTerminator: "pending_patch_validation"
+                     elif pendingInteger: "pending_argument_validation"
+                     else: "validated"
         result.receipts.add(receipt(rule.id,rule.version,$rule.kind,before,
           (if result.refusal.len == 0: next else: before),status,
           (if rule.kind == patchTerminator: "json_schema+workEdit" else: "exact_capture+json_schema")))
@@ -146,7 +179,16 @@ proc normalizeRepresentation(rules: NormalizationRules, call: ToolCall, schema: 
     if result.refusal.len == 0:
       try:
         let obj = parsed(result.arguments)
-        if schema == nil or validateToolArguments(obj,schema).len > 0: result.refusal = "invalid_arguments"
+        if schema == nil or validateToolArguments(obj,schema).len > 0:
+          let candidate = exactIntegerCandidate(obj)
+          if candidate != nil and ($candidate).len <= limit:
+            let next = $candidate
+            result.receipts.add(receipt("arguments.canonical_integer","1","decimal_string",
+              result.arguments,next,"validated","declared_fields+json_schema"))
+            result.arguments = next
+          else:
+            result.refusal = "invalid_arguments"
+            setFeedback(obj)
       except ValueError as e:
         result.refusal = if e.msg == "duplicate_argument": "duplicate_argument" else: "invalid_json"
   if result.receipts.len == 0 and result.refusal.len == 0:
@@ -154,11 +196,20 @@ proc normalizeRepresentation(rules: NormalizationRules, call: ToolCall, schema: 
   if result.refusal.len > 0:
     result.arguments = call.arguments
     result.guardedPatch = false
+    if not finalObject and result.repairHint.len == 0:
+      result.repairHint = case result.refusal
+        of "invalid_json": "Send exactly one JSON object with the declared fields."
+        of "duplicate_argument": "Use each object key only once."
+        of "invalid_envelope": "Send one bare JSON object, without surrounding prose or delimiters."
+        of "normalization_size_limit": "Keep arguments within the configured byte ceiling."
+        else: "Check the presented argument schema."
     result.receipts.add(receipt("json.validate","1","json",call.arguments,call.arguments,"refused","json_schema"))
 
 proc normalizeCall*(rules: NormalizationRules, call: ToolCall, schema: JsonNode,
-                    supportsGuardedPatch = false): CallAdjustment =
-  normalizeRepresentation(rules,call,schema,supportsGuardedPatch,false)
+                    supportsGuardedPatch = false,
+                    integerStringFields: seq[string] = @[]): CallAdjustment =
+  normalizeRepresentation(rules,call,schema,supportsGuardedPatch,false,
+    integerStringFields=integerStringFields)
 
 proc normalizeFinalObject*(raw: string, schema: JsonNode,
                            rules = defaultFinalNormalization()): FinalObjectNormalization =

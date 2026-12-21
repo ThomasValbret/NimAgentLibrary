@@ -29,6 +29,7 @@ indispensable_context_exceeds_budget cognitive_authority_denied cognitive_stagna
 tool_outcome_unknown tool_call_budget_exhausted provider_missing tool_budget_exhausted
 provider_post_registry_exhausted""".split())
 RUN_STATUSES = {"rsCompleted","rsPartial","rsBlocked","rsSuspended","rsFailed"}
+CONTRACT_CATEGORIES = {"required","type","enum","range","length","additional","nested","schema"}
 META_REASONS = {"none","repeated_read","contract_failure","known_failure","authority_denied",
                 "budget_exhausted","unresolved_effect"}
 META_CODES = {"tool_outcome_unknown","cognitive_authority_denied","tool_call_budget_exhausted",
@@ -196,6 +197,11 @@ def safe_event(ev, i, start, actions, manifests):
             result["policy_code"] = allowed(attrs.get("code"), META_CODES | {""}, None)
             n = integer(attrs.get("consecutive"))
             result["consecutive"] = n if n is not None and 0 <= n <= 3 else None
+            attempts = integer(attrs.get("contractTurns"))
+            result["contract_turns"] = attempts if attempts is not None and 0 <= attempts <= 4 else None
+        if attrs.get("stage") == "normalization" and attrs.get("rule") == "arguments.canonical_integer":
+            result["normalization_rule"] = "arguments.canonical_integer"
+            result["normalization_status"] = allowed(attrs.get("status"), {"validated","refused"}, None)
         result["step"] = integer(attrs.get("step"))
         result["symbol"] += "." + policy + "." + event
         for key in ("revise","suspend","changed","initial","toolsWithheld","checkFailed"):
@@ -206,6 +212,9 @@ def safe_event(ev, i, start, actions, manifests):
         result["reason"] = reason
         result["denial_stage"] = allowed(attrs.get("denialStage"), DENIAL_STAGES, None)
         result["error_kind"] = allowed(attrs.get("errorKind"), ERROR_KINDS)
+        raw_categories = attrs.get("contractCategories")
+        result["contract_categories"] = sorted({entry for entry in raw_categories
+            if isinstance(entry, str) and entry in CONTRACT_CATEGORIES}) if isinstance(raw_categories, list) else None
         result["symbol"] += "." + reason
     return result
 

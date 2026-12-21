@@ -27,6 +27,7 @@
 import std/[tables, json, strutils, os]
 export tables
 import ../messages
+import ../validation/json_schema
 import ../utils/usage_json
 import ../utils/digest
 import ../utils/provider_send_registry
@@ -275,6 +276,21 @@ proc projectDiagnosticAttributes*(attrs: JsonNode): JsonNode =
     if stage in ["presentation", "argument_contract", "argument_authorizer",
         "technical_validator", "cognitive_supervisor", "mandate", "hook"]:
       result["denialStage"] = %stage
+  if attrs{"contractCategories"} != nil and attrs["contractCategories"].kind == JArray:
+    var categories = newJArray()
+    for entry in attrs["contractCategories"]:
+      if entry.kind == JString and entry.getStr in ArgumentContractCategories and entry notin categories:
+        categories.add(entry.copy())
+    if categories.len > 0: result["contractCategories"] = categories
+  if attrs{"contractTurns"} != nil and attrs["contractTurns"].kind == JInt and
+      attrs["contractTurns"].getBiggestInt in 0..4:
+    result["contractTurns"] = attrs["contractTurns"].copy()
+  if attrs{"stage"}.getStr == "normalization" and
+      attrs{"rule"}.getStr == "arguments.canonical_integer":
+    result["stage"] = %"normalization"
+    result["rule"] = %"arguments.canonical_integer"
+    if attrs{"status"}.getStr in ["validated","refused"]:
+      result["status"] = attrs["status"].copy()
   if attrs.hasKey("denial") and attrs["denial"].kind == JObject:
     let d = attrs["denial"]
     var safeDenial = newJObject()

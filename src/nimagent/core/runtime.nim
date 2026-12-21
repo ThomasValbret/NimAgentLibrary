@@ -100,7 +100,8 @@ type
     onCycleEnd*: proc(agent: Agent, step: int, response: string): Future[void] {.closure.}
 
   CallAdjustment* = object
-    arguments*, refusal*: string
+    arguments*, refusal*, repairHint*: string
+    contractCategories*: seq[string]
     sessionMessageId*: string
     callIndex*: int
     guardedPatch*: bool
@@ -123,7 +124,7 @@ type
   TurnObservation* = object
     diagnosis*: Diagnosis
     call*: ToolCall
-    actionId*, output*, diagnosticCode*: string
+    actionId*, output*, diagnosticCode*, denialStage*: string
     state*: ActionState
     error*: ErrorKind
     followupFailed*: bool ## A settled native action can still have a failed follow-up.

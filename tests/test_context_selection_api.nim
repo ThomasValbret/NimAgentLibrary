@@ -806,6 +806,7 @@ type MetaFixtureProvider = ref object of LLMProvider
   finishAfter: int
   captured: seq[string]
   toolName: string
+  argumentAttempts: seq[string]
 
 method generate(p: MetaFixtureProvider,messages:seq[Message],
     toolsSchema:JsonNode=nil,forceJson:bool=false):Future[Message] {.async.} =
@@ -814,7 +815,8 @@ method generate(p: MetaFixtureProvider,messages:seq[Message],
   for message in messages: sent.add(message.content & "\n")
   p.captured.add(sent)
   if p.finishAfter > 0 and p.calls >= p.finishAfter: return assistantMsg("done")
-  return assistantMsg("",@[ToolCall(id:"meta-" & $p.calls,name:p.toolName,arguments:"{}")])
+  let raw = if p.calls <= p.argumentAttempts.len: p.argumentAttempts[p.calls-1] else: "{}"
+  return assistantMsg("",@[ToolCall(id:"meta-" & $p.calls,name:p.toolName,arguments:raw)])
 
 proc metaRead(): Tool =
   Tool(name:"metaRead",description:"Read a stable fixture",schema: %*{"type":"object"},
@@ -841,6 +843,59 @@ suite "Bounded metacognition in ordinary ReAct":
     check observeMetacognition(state,failure).preferred == cgmCritique
     check not observeMetacognition(state,failure).suspend
     check observeMetacognition(state,failure).suspend
+
+  test "changed contract attempts are bounded separately from identical failures":
+    var state: MetaState
+    for i in 1..3:
+      let decision = observeMetacognition(state,MetaObservation(trigger:mtContractFailure,signature: $i))
+      check decision.revise and not decision.suspend
+      check decision.consecutive == 1 and decision.contractTurns == i
+    let stopped = observeMetacognition(state,MetaObservation(trigger:mtContractFailure,signature:"four"))
+    check stopped.suspend and stopped.contractTurns == 4
+    discard observeMetacognition(state,MetaObservation())
+    check observeMetacognition(state,MetaObservation(trigger:mtContractFailure,signature:"five")).contractTurns == 1
+
+  test "actual argument correction can succeed after three distinct no-effect refusals":
+    let p = MetaFixtureProvider(toolName:"metaRepair",finishAfter:5,
+      argumentAttempts: @["{}","""{"n":"bad"}""","""{"n":0}""","""{"n":2}"""])
+    var cfg = buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule()])
+    cfg.maxContextTokens = 8192
+    var executions = 0
+    let tool = Tool(name:"metaRepair",schema: %*{"type":"object","required":["n"],
+      "additionalProperties":false,"properties":{"n":{"type":"integer","minimum":1}}},
+      permissions:{tpReadOnly,tpNoNetwork}, action:proc(args:JsonNode):Future[string] {.async.} =
+        inc executions
+        check args["n"].getInt == 2
+        return "observed result")
+    let a = newAgent(provider=p,config=cfg,tools=[tool])
+    let r = a.runSync("Read the fixture")
+    check r.status == rsCompleted
+    check executions == 1 and p.calls == 5
+    check "Missing required field" in p.captured[1]
+    check "expected integer" in p.captured[2]
+    check "numeric bounds" in p.captured[3]
+    var decisions = 0
+    for e in a.journal.events:
+      if e.runId == r.runId and e.attributes{"policy"}.getStr == "nimagent/metacognition/1":
+        inc decisions
+        check e.attributes["contractTurns"].getInt == decisions
+    check decisions == 3
+
+  test "changing invalid calls cannot evade the hard contract-failure ceiling":
+    let p = MetaFixtureProvider(toolName:"metaRepair",
+      argumentAttempts: @["{}","""{"n":"bad"}""","""{"n":0}""","""{"n":-1}"""])
+    var cfg = buildConfig(interfaceEnabled=false,workspaceTools=false,modules=[cognitionModule()])
+    cfg.maxContextTokens = 8192
+    var executions = 0
+    let tool = Tool(name:"metaRepair",schema: %*{"type":"object","required":["n"],
+      "properties":{"n":{"type":"integer","minimum":1}}},
+      permissions:{tpReadOnly,tpNoNetwork},action:proc(args:JsonNode):Future[string] {.async.} =
+        inc executions
+        return "unexpected")
+    let a = newAgent(provider=p,config=cfg,tools=[tool])
+    let r = a.runSync("Read the fixture")
+    check r.status == rsSuspended and r.code == "cognitive_stagnation"
+    check executions == 0 and p.calls == 4
 
   test "actual repeated reads change method in the next existing inference and then stop":
     let p = MetaFixtureProvider(toolName:"metaRead")

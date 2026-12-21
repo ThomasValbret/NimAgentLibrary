@@ -753,10 +753,14 @@ proc runReActLoopResult*(
                     break
               except CatchableError: discard # Existing dispatcher diagnoses malformed JSON.
             let guarded = agent.tools.hasTool(call.name) and agent.tools.getTool(call.name).guardedPatchAction != nil
+            let integerFields = if normalizationPolicy.enabled and normalizationPolicy.level == nlEnvelope and
+                agent.tools.hasTool(call.name) and agent.tools.getTool(call.name).effectClass == teReadOnly:
+                agent.tools.getTool(call.name).integerStringFields
+              else: @[]
             var prepared = if customNormalizer != nil:
                              customNormalizer(call,spec{"function","parameters"},guarded)
                            else:
-                             normalizationRules.normalizeCall(call,spec{"function","parameters"},guarded)
+                             normalizationRules.normalizeCall(call,spec{"function","parameters"},guarded,integerFields)
             # No extra policy event for unchanged default arguments. Actual
             # transformations/refusals and explicit registries remain auditable.
             if customNormalizer == nil and prepared.refusal.len == 0 and prepared.arguments == call.arguments:

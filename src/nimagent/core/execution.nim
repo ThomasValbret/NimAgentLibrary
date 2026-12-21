@@ -95,7 +95,7 @@ type
     errorKind*: ErrorKind     ## ekNone, ekSecurity, ekValidation, ekTool, ekConfig
     denial*: ToolDenialInfo   ## Minimal structured denial metadata on security/mandate refusal
     diagnosis*: Diagnosis
-    diagnosticCode*: string
+    diagnosticCode*, denialStage*: string
     rawOutput*: string
     projectedOutput*: string
     artifactId*: string
@@ -264,14 +264,25 @@ proc metaObservation(agent: Agent, observations: seq[TurnObservation]): MetaObse
   if observations.len notin 1..128: return
   var keys: seq[string]
   var trigger = mtNone
+  # Only an entirely non-executed argument-repair batch gets an attempt
+  # identity. A successful sibling or failed effect must not buy another retry.
+  var repairOnly = true
+  for item in observations:
+    if item.state != asDenied or item.error != ekValidation or item.denialStage != "argument_contract":
+      repairOnly = false
   for item in observations:
     if item.state == asDenied and item.error == ekValidation:
       trigger = mtContractFailure
     elif item.state in {asFailed,asDenied} and trigger != mtContractFailure:
       trigger = mtKnownFailure
     if item.state in {asDenied,asFailed}:
+      # Only no-effect argument-contract denials may be distinguished by the
+      # actual correction attempt. Never expose this signature or hash private
+      # arguments into the journal; the controller also caps changing failures.
+      let attempt = if repairOnly and item.call.arguments.len <= 65536:
+          sha256Hex(item.call.arguments) else: ""
       keys.add(sha256Hex($item.call.name.len & ":" & item.call.name &
-        ":" & $item.error & ":" & item.diagnosticCode))
+        ":" & $item.error & ":" & item.diagnosticCode & ":" & item.denialStage & ":" & attempt))
   if trigger != mtNone:
     # A completed sibling does not erase a refusal, but do not claim a failed
     # effect is a safe retry. Repeated failure is a bounded stopping signal.
