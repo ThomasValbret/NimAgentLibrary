@@ -50,6 +50,8 @@ def make_card(output, number, authorization, key_file):
         command.extend(["--catalogue-ranking", settings["catalogue_ranking"]])
     if "placements" in settings:
         command.extend(["--placements", *settings["placements"]])
+    if "model_placements" in settings:
+        command.extend(["--model-placements", *(f"{m}={settings['model_placements'][m]}" for m in settings["models"])])
     if "corpus_profile" in settings:
         command.extend(["--corpus-profile", settings["corpus_profile"]])
     if "max_steps" in settings:

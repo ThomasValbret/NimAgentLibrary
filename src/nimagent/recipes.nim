@@ -32,7 +32,13 @@ proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
     raise newException(ValueError, "Workspace discovery requires a tool-capable provider")
   let active = agent
   scopes.bindSession(active.session)
-  active.tools.registerAll(scopes.scopeTools())
+  var scopeTools = scopes.scopeTools()
+  for tool in scopeTools.mitems:
+    if tool.name == "scopeDiscover":
+      tool.description.add(". For project inventory with relative paths, prefer searchDiscovery(mode=glob, query=*); never guess an absolute root.")
+    elif tool.name == "scopeReadFile":
+      tool.description.add(". For catalogue references use read_context_fragment; for relative files use declared workRead or searchDiscovery to locate a verified reference.")
+  active.tools.registerAll(scopeTools)
   let index = newDiscoveryIndex(scopes, canonical, registry=symbolRegistry)
   let catalogue = newDiscoveryCatalogue(index)
   discard active.installDiscovery(index, limits, liveRefresh = true, eventRefresh = true, catalogue = catalogue)
@@ -47,7 +53,8 @@ proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
       FragmentContribution(catalogue: true, prepareCatalogue: proc(): FragmentContribution =
         if not catalogue.boundTo(a.session): return FragmentContribution(catalogue: true)
         # Recheck source authority at the final projection, after any compaction.
-        let report = generateArchitectureReport(index, ArchitectureReportOptions(addressable: true), catalogue,
+        let report = generateArchitectureReport(index, ArchitectureReportOptions(addressable: true,
+          workNavigation: a.tools.hasTool("workRead"), verificationCommand: a.tools.hasTool("workCommand")), catalogue,
           currentCatalogueQuery(a, (if catalogueRanking.mode.progressiveRanking: canonical else: ""), catalogueRanking.mode), catalogueRanking,
           (if a.provider != nil: a.provider.resolvedModel() else: ""))
         cache.prepareCatalogueSource("workspace-architecture",

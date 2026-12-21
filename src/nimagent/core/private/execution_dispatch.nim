@@ -281,7 +281,23 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
       )
 
   if toolExists:
-    let check = agent.tools.getTool(tc.name).authorizeArgs
+    let tool = agent.tools.getTool(tc.name)
+    # A narrowly typed, no-effect locator mismatch is correctable like an
+    # invalid schema. Never apply this to writes, required confirmations,
+    # or paths rejected by the technical security policy.
+    if tool.readArgumentContract != nil and tool.effectClass == teReadOnly and
+        not tool.mandatoryConfirmation and tpRequiresConfirmation notin tool.permissions and
+        agent.tools.getToolSecurity(tc.name) != secSudo:
+      let hint = tool.readArgumentContract(argsNode)
+      if hint.len > 0:
+        when NimAgentWithSecurity:
+          if agent.getToolSecurity(tc.name) in {secStandard, secCognitif, secSudo}:
+            let techRes = agent.validator.validateToolCall(tc.name, tool.permissions, argsNode)
+            if not techRes.isValid:
+              return denyTool("[Security blocked] " & techRes.reason, ekSecurity, denialStage="technical_validator")
+        return denyTool(hint, ekValidation, diagnosticCode="invalid_arguments",
+          denialStage="argument_contract", contractCategories= @["path_representation"])
+    let check = tool.authorizeArgs
     if check != nil:
       let refusal = check(argsNode)
       if refusal.len > 0: return denyTool(refusal, ekSecurity, diagnosticCode="tool_forbidden", denialStage="argument_authorizer")

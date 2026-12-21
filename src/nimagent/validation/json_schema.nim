@@ -212,7 +212,7 @@ type ArgumentContractFeedback* = object
   categories*: seq[string]
 
 const ArgumentContractCategories* = ["required", "type", "enum", "range",
-  "length", "additional", "nested", "schema"]
+  "length", "additional", "nested", "schema", "path_representation"]
 
 proc argumentContractFeedback*(args, schema: JsonNode): ArgumentContractFeedback =
   ## Called after rejection, never used to authorize an invocation. Bound work

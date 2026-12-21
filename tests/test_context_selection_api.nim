@@ -1,10 +1,11 @@
-import std/[json, options, strutils, unittest]
+import std/[json, options, strutils, unittest, os, tempfiles]
 import nimagent
 import nimagent/context
 import nimagent/context/agent_binding
 import nimagent/context/read_recall
 import nimagent/cognition
 import nimagent/roles/profiles
+import nimagent/utils/platform
 import ./campaigns/self_service_context_fixture
 
 type CapturingContextProvider = ref object of LLMProvider
@@ -928,6 +929,32 @@ suite "Bounded metacognition in ordinary ReAct":
     check a.runSync("Read the fixture").status==rsCompleted
     check p.calls==4
     check "same read-only observation set recurred" notin p.captured[2]
+
+  when NimAgentPlatformLinux:
+    test "read locator mismatch is recoverable but real scope denial still suspends":
+      let root = createTempDir("nimagent-meta-locator-", "")
+      defer: removeDir(root)
+      writeFile(root / "module.py", "def witness(): return 42\n")
+      var cfg = buildConfig(interfaceEnabled=false,workspaceTools=false,
+        modules=[workspaceModule(root), cognitionModule()])
+      cfg.maxContextTokens = 8192
+      let p = MetaFixtureProvider(toolName:"scopeDiscover", finishAfter:3,
+        argumentAttempts: @[$(%*{"path":"."}), $(%*{"path":root})])
+      let a = newAgent(provider=p, config=cfg)
+      let r = a.runSync("List the project")
+      check r.status == rsCompleted
+      check p.calls == 3
+      check "Expected an authorized absolute filesystem path" in p.captured[1]
+      check "module.py" in p.captured[2]
+      var blockedCfg = buildConfig(interfaceEnabled=false,workspaceTools=false,
+        modules=[workspaceModule(root), cognitionModule()])
+      blockedCfg.maxContextTokens = 8192
+      let denied = MetaFixtureProvider(toolName:"scopeDiscover",
+        argumentAttempts: @[$(%*{"path":"/etc"})])
+      let b = newAgent(provider=denied, config=blockedCfg)
+      let refusal = b.runSync("List the project")
+      check refusal.status == rsSuspended and refusal.code == "cognitive_authority_denied"
+      check denied.calls == 1
 
   test "authority denial suspends instead of prompting a substitute":
     let p=MetaFixtureProvider(toolName:"metaDenied")

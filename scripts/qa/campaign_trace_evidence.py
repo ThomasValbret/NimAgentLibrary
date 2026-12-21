@@ -31,7 +31,7 @@ indispensable_context_exceeds_budget cognitive_authority_denied cognitive_stagna
 tool_outcome_unknown tool_call_budget_exhausted provider_missing tool_budget_exhausted
 provider_post_registry_exhausted""".split())
 RUN_STATUSES = {"rsCompleted","rsPartial","rsBlocked","rsSuspended","rsFailed"}
-CONTRACT_CATEGORIES = {"required","type","enum","range","length","additional","nested","schema"}
+CONTRACT_CATEGORIES = {"required","type","enum","range","length","additional","nested","schema","path_representation"}
 META_REASONS = {"none","repeated_read","contract_failure","known_failure","authority_denied",
                 "budget_exhausted","unresolved_effect"}
 META_CODES = {"tool_outcome_unknown","cognitive_authority_denied","tool_call_budget_exhausted",
@@ -601,6 +601,30 @@ def count_objective_projection(row, groups):
             stats["token_observations"] += 1
 
 
+def count_denial_diagnostics(row, groups):
+    """Count only observed typed events, never infer authority from a missing trace."""
+    key = tuple(row.get(k) for k in ("model","case","architecture","placement")) + (
+        row.get("harness_descriptor",{}).get("catalogue_ranking"),)
+    stats = groups.setdefault(key, Counter())
+    stats["trials"] += 1
+    for stage in row.get("stages",[]):
+        if "events" not in stage:
+            continue
+        stats["observed_stages"] += 1
+        denials = [e for e in stage["events"] if e.get("kind") == "jekToolDenied"]
+        for i,event in enumerate(denials):
+            if event.get("error_kind") == "ekSecurity":
+                kind = "security_denials"
+            elif event.get("denial_stage") == "argument_contract" and "path_representation" in (event.get("contract_categories") or []):
+                kind = "locator_contract_denials"
+            elif event.get("denial_stage") == "argument_contract":
+                kind = "other_contract_denials"
+            else:
+                kind = "other_denials"
+            stats[kind] += 1
+            if i == 0: stats["first_" + kind] += 1
+
+
 def publish(plan, records, output, report):
     detail = destination(2)
     if detail is None:
@@ -634,6 +658,7 @@ def publish(plan, records, output, report):
     navigation_groups = {}
     cycle_groups = {}
     objective_groups = {}
+    denial_groups = {}
     fd, temporary = tempfile.mkstemp(prefix=".proof-",dir=full)
     try:
         with os.fdopen(fd,"wb") as stream:
@@ -652,6 +677,7 @@ def publish(plan, records, output, report):
                         group[1].update(declarations)
                     count_cycle_projection(row,cycle_groups)
                     count_objective_projection(row,objective_groups)
+                    count_denial_diagnostics(row,denial_groups)
                     # Keep only the existing safe fields needed for the plan
                     # join. Do not retain potentially large trace event arrays.
                     paired_rows.append({**{k:row[k] for k in (
@@ -679,6 +705,8 @@ def publish(plan, records, output, report):
         "objective_projection":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking",
             "cycle_stage","objective_origin"),key)), **dict(stats)}
             for key,stats in sorted(objective_groups.items(),key=lambda x:str(x[0]))],
+        "denial_diagnostics":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking"),key)),
+            **dict(stats)} for key,stats in sorted(denial_groups.items(),key=lambda x:str(x[0]))],
         "deployment":"shadow_only"}))
     if report.get("protocol") == "nimagent-catalogue-comparison/1":
         from catalogue_tradeoffs import compare, SCHEMA

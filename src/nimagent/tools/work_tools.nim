@@ -74,7 +74,7 @@ proc requireIdleEditor*(agent: Agent) =
     raise newException(ValueError, "Reconcile the outstanding session action before selecting an editor")
 
 proc readDescription(strategy: EditStrategy): string =
-  result = "Read bounded UTF-8 text and its SHA-256 file revision."
+  result = "Read bounded UTF-8 text and its SHA-256 file revision. path is relative to the repository, not an absolute path or catalogue ref."
   if strategy == esHashline: result.add(" Each returned line has a numbered anchor for workEdit.")
 
 proc changeEditStrategy(editor: WorkEditor, agent: Agent, strategy: EditStrategy, pin: bool) =
@@ -812,9 +812,12 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
   let active = actionsFor(strategy)
   result = @[
     Tool(owner: "worktools", name: WorkReadToolName, pathInputs: ToolPathInputs(fields: @["path"]), description: readDescription(strategy),
-      schema: %*{"type": "object", "additionalProperties": false, "properties": {"path": pathProp,
+      schema: %*{"type": "object", "additionalProperties": false, "properties": {"path": {"type":"string","description":"Exact repository-relative filename (not ref or absolute path)"},
         "startLine": integerProp, "maxLines": integerProp, "maxBytes": integerProp}, "required": ["path"]},
-      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: active.read),
+      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: active.read,
+      readArgumentContract: proc(a: JsonNode): string =
+        if a{"path"}.getStr.compactCatalogueLocator:
+          return "Catalogue ref is not a filename. Use the repository-relative file header with workRead, or read_context_fragment if declared."),
     Tool(owner: "worktools", name: WorkSearchToolName, description: "Search authorized tracked UTF-8 files for a case-insensitive literal substring, not a semantic query. Use a distinctive word or exact text expected to occur on a line. Results include matching hits and examinedPaths (authorized files opened). Result count and content bytes are bounded by host policy.",
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"query": pathProp},
         "required": ["query"]},

@@ -78,6 +78,40 @@ class CatalogueCampaignTests(unittest.TestCase):
                 if j["block_id"] == block}, {("omit","stable"),
                 ("before_history","objective_adaptive"),("before_history","relational")})
 
+    def test_multilingual_fixed_model_placement_panel(self):
+        mapping = {"gpt-oss:120b":"before_history",
+                   "deepseek-v4.1-flash:1017":"before_history", "gemma4:31b":"before_decision"}
+        for ranking, modes in [("objective_adaptive_paired", {"progressive","objective_adaptive"}),
+                               ("relational_paired", {"objective_adaptive","relational"})]:
+            settings = dict(plan()["settings"], architectures=["review","metacognition"],
+                repetitions=3, context_limit_tokens=131072, budget_usd_micros=8000000,
+                max_steps=16, corpus_profile="multilingual-repair", catalogue_ranking=ranking,
+                placements=["omit","before_history","before_decision"], model_placements=mapping)
+            p = c.build_plan("a"*40, settings, {}, "b"*64)
+            self.assertEqual(len(p["jobs"]),594)
+            self.assertEqual(p["max_posts"],9504)
+            self.assertEqual(sum("python" in j["case_id"] for j in p["jobs"]),324)
+            lanes = {lane["id"]:lane["model"] for lane in p["lanes"]}
+            blocks = {}
+            for j in p["jobs"]:
+                blocks.setdefault(j["block_id"],[]).append(j)
+            for block in blocks.values():
+                self.assertEqual({(j["placement"],j["catalogue_ranking"]) for j in block},
+                    {("omit","stable")} | {(mapping[lanes[block[0]["lane_id"]]],m) for m in modes})
+            with tempfile.TemporaryDirectory() as td:
+                out = Path(td)
+                worker = out/"worker-bin/catalogue-worker"
+                worker.parent.mkdir()
+                worker.write_bytes(b"fixture")
+                frozen = c.build_plan("a"*40,settings,{},c.offline.file_hash(worker))
+                (out/"plan.json").write_text(json.dumps(frozen))
+                argv = make_card(out,518,sha256(frozen),"/private/keys")["commands"][0]
+                start = argv.index("--model-placements")+1
+                self.assertEqual(argv[start:start+3],[f"{m}={mapping[m]}" for m in settings["models"]])
+            for invalid in ({}, dict(mapping, unknown="before_history"), dict(mapping, **{"gemma4:31b":"omit"})):
+                with self.assertRaises(ValueError):
+                    c.build_plan("a"*40, dict(settings,model_placements=invalid), {}, "b"*64)
+
     def test_reactive_paired_plan_and_unobserved_pairs(self):
         settings = dict(plan()["settings"], models=list(c.MODELS), architectures=["review","metacognition"],
             repetitions=10, context_limit_tokens=131072, budget_usd_micros=8000000,

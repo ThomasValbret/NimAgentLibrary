@@ -57,7 +57,7 @@ proc installDiscovery*(agent: Agent, idx: DiscoveryIndex, limits = PreparationLi
       "Line previews may be clipped. Use the exact range to read the full line. " &
       "Coverage is limited to the visible inventory or supported declarations. Empty hits never prove absence outside examined coverage. " &
       "Inspect preparation, outcome, filesPending, staleFiles, traversalComplete and resultsTruncated." &
-      (if catalogue != nil: " For a verified hit with readRef, call read_context_fragment with fragmentId=readRef and startLine from range. Read beyond declaration lines for bodies. Do not guess absolute paths. If no readRef, search by symbol or contentLiteral." else: ""),
+      (if catalogue != nil: " Paths in hits are workspace-relative. To list candidates use mode=glob, query=*. For a verified hit with readRef, call read_context_fragment with fragmentId=readRef and startLine from range. Read beyond declaration lines for bodies. Do not guess absolute paths. If no readRef, search by symbol or contentLiteral." else: ""),
     schema: %*{"type": "object", "properties": {
       "mode": {"type": "string", "enum": ["path", "glob", "regex", "symbol", "contentLiteral", "contentRegex"]},
       "pathGlob": {"type":"string", "maxLength":256},
