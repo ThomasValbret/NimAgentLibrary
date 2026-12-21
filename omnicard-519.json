@@ -1,6 +1,6 @@
 {
   "number": 519,
-  "version": "3b7f164d2bfa8f81000783f0cfdaf8200009dd1a",
+  "version": "f10c60f1a0839d1479bfd26487162a9856bdbdb3",
   "recipe": {
     "runner": "scripts/qa/campaign_catalogue.py",
     "generator": "scripts/qa/catalogue_omnicard.py",
@@ -16,7 +16,7 @@
         "deepseek-v4.1-flash:1017",
         "gemma4:31b"
       ],
-      "repetitions": 10,
+      "repetitions": 5,
       "catalogue-tokens": 2048,
       "architectures": [
         "review",
@@ -29,7 +29,7 @@
         "omit",
         "before_history"
       ],
-      "corpus-profile": "objective-repair"
+      "corpus-profile": "multilingual-repair"
     }
   },
   "budget_usd": 8
