@@ -1284,3 +1284,21 @@ heuristic, not learned-policy promotion, and the fixture is not a full
 general-routine autonomy benchmark.
 
 No model calls are made in ordinary CI. The objective variants are opt-in.
+
+
+### C06a — One-hop relational projection (campaign 519)
+
+The paired `relational_paired` plan holds the same objective-repair
+case IDs, corpus digests, architectures, model editions, window, placement
+and ceilings as the objective-adaptive experiment, comparing omit,
+objective-adaptive and relational. Three models, two architectures, two
+cases and ten repetitions yield 360 missions (5,760 maximum physical
+POSTs, $8 ledger). This deliberately isolates the ranking/display change.
+The public sample-check names exercise the naming-convention arm; the
+cross-file signature association is qualified by deterministic discovery
+and prompt controls, not by a realistic compiler dependency campaign.
+Relation counts are retained at depth 3 and aggregated in navigation
+diagnostics, alongside the prior objective projection counters. The
+existing neural feature schema is unchanged; counts are collected for a
+future versioned learner, not silently used as training inputs.
+No real model result or superiority is claimed until the campaign runs.

@@ -214,6 +214,37 @@ focus booleans. Missing evidence is not retroactively reconstructed.
 The prior ranking modes and learned feature width are unchanged. The two
 new modes are candidates for live comparison, not a trained policy.
 
+### Optional relational code catalogue (C06a)
+
+`workspaceModule(root, catalogueRanking = CatalogueRanking(mode: crmRelational))`
+is an opt-in extension of objective-adaptive selection, with identical
+placement, authorization, projection ceilings and no new provider calls.
+From the exact current authorized discovery snapshot it selects at most
+eight direct non-verification declaration anchors: current-edition focus,
+local declaration-name overlap, observed search hit or at least two global
+mission-name terms (when no local objective exists). Recovery disables
+relations. It then considers a single hop in either direction from those
+anchors using lexical identifier mentions in prepared Nim signatures (at
+most 2,048 complete bytes per signature), or exact check/test name
+conventions in verification paths. Documentation is excluded from signature
+scanning. The authorized snapshot is capped by the existing discovery
+limit. Style/case-equivalent duplicate names in that snapshot are ambiguous
+and suppressed. No inference of actual call graphs, imports, resolved types
+or correctness is made; incomplete inventories can hide ambiguity.
+
+Associations cannot admit a new source, change the scope or grant a tool
+capability. They are rebuilt on every eligible projection, not cached in
+conversation or persisted between revisions. Each declaration gets two
+counts saturated at four; file scores use the maximum per declaration, not
+the number of declarations in the file. The test-name signal has greater
+weight after edit or approved-command attempts. Budgeted rows may show
+`related signature` / `matching test name` hints; the existing reference
+and revision checks remain authoritative. Manifests and exported proofs
+carry only the bounded counts, not raw association text or identifier names.
+The initial implementation supports prepared Nim declarations only; the
+documentary catalogue retains its objective-adaptive behavior, and neither
+existing document link traversal nor a learned policy is changed.
+
 ### Optional advisory cognition at construction
 
 `nimagent/cognition.cognitionModule` uses the ordinary module assembly contract.

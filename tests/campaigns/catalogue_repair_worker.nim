@@ -257,7 +257,7 @@ method generate(p: RepairScriptProvider,messages:seq[Message],toolsSchema:JsonNo
 proc repairSelfTest*(tmp: string) =
   for caseId in RepairCases:
     for skipVerify in [false,true]:
-      for rank in (if caseId in ObjectiveRepairCases: @["objective","objective_adaptive"] else: @["progressive","cycle"]):
+      for rank in (if caseId in ObjectiveRepairCases: @["objective","objective_adaptive","relational"] else: @["progressive","cycle"]):
         let id = caseId & "-" & $skipVerify & "-" & rank
         let job = parseJob(%*{"job_id":id,"case_id":caseId,"architecture":"react",
           "provider":"ollama","model":"offline-scripted-fixture","base_url":"http://127.0.0.1:9/api",
@@ -299,8 +299,8 @@ proc repairSelfTest*(tmp: string) =
               doAssert reportRow["forecast_features"]["cycle_stage"].getStr == expected[i]
               doAssert reportRow["forecast_features"]["mode"].getStr == "cycle"
 
-        if rank in ["objective","objective_adaptive"]:
-          var focused, testCandidate: bool
+        if rank in ["objective","objective_adaptive","relational"]:
+          var focused, testCandidate, relatedTest: bool
           for manifest in evidence.contextManifests:
             doAssert manifest["catalogue_layout"]["effectivePlacement"].getStr == "before_history"
             for reportRow in manifest["catalogue_rows"]:
@@ -311,6 +311,10 @@ proc repairSelfTest*(tmp: string) =
               if f["resource_kind"].getStr == "verification" and
                   f["cycle_stage"].getStr in ["after_edit","after_command"]:
                 testCandidate = true
+              if rank == "relational" and reportRow{"declaration_features"}{"verification_relations"}.getInt > 0:
+                relatedTest = true
           doAssert focused, "Completed workRead must bind the current objective edition"
-          if rank == "objective_adaptive":
+          if rank in ["objective_adaptive","relational"]:
             doAssert testCandidate, "Adaptive verification projection must show a real test resource"
+          if rank == "relational":
+            doAssert relatedTest, "Real SDK must project a test naming association"

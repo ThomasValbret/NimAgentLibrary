@@ -118,6 +118,30 @@ class ProofTests(unittest.TestCase):
         raw.update(objective_origin="search",objective_overlap=3)
         self.assertNotIn("objective_origin",proof.forecast_features(raw,"code"))
 
+    def test_relational_projection_only_exports_bounded_counts(self):
+        raw = dict(kind="code",phase="after_read",mode="relational",overlap=1,
+            query_terms=2,baseline_rank=2,cycle_stage="after_edit",
+            mission_terms=2,mission_overlap=1,search_rank=0,recently_read=False,
+            objective_origin="read",objective_terms=2,objective_overlap=1,
+            objective_focused=True,resource_kind="verification",signature_relations=2,
+            verification_relations=1,signature="PRIVATE_SENTINEL")
+        clean = proof.forecast_features(raw,"code")
+        self.assertEqual((clean["signature_relations"],clean["verification_relations"]),(2,1))
+        self.assertNotIn("PRIVATE_SENTINEL",json.dumps(clean))
+        declaration = proof.declaration_features(dict(baseline_rank=1,overlap=1,mission_overlap=1,
+            signature_relations=1,verification_relations=2),clean)
+        self.assertEqual(declaration["signature_relations"],1)
+        self.assertNotIn("verification_relations",declaration)
+        groups = {}
+        proof.count_objective_projection(dict(model="fixture",case="repair",architecture="review",
+            placement="before_history",harness_descriptor=dict(catalogue_ranking="relational"),
+            context_manifests=[dict(catalogue_rows=[dict(forecast_features=clean)])]),groups)
+        stats = next(iter(groups.values()))
+        self.assertEqual(stats["verification_relations_positive_rows"],1)
+        for bad in (5,-1,True,"1"):
+            self.assertNotIn("signature_relations",proof.forecast_features(dict(raw,signature_relations=bad),"code"))
+        self.assertNotIn("verification_relations",proof.forecast_features(dict(raw,resource_kind="source"),"code"))
+
     def test_reactive_feature_projection_is_numeric_and_optional(self):
         raw = dict(kind="code", phase="after_search", mode="reactive", overlap=1,
             query_terms=2, baseline_rank=70, mission_overlap=2, mission_terms=4,

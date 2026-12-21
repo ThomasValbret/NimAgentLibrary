@@ -23,7 +23,8 @@ type
   CatalogueRankingMode* = enum
     crmStable = "stable", crmLexical = "lexical", crmLearned = "learned",
     crmReactive = "reactive", crmProgressive = "progressive", crmCycle = "cycle",
-    crmObjective = "objective", crmObjectiveAdaptive = "objective_adaptive"
+    crmObjective = "objective", crmObjectiveAdaptive = "objective_adaptive",
+    crmRelational = "relational"
   CatalogueObjectiveOrigin* = enum
     cooNone = "none", cooRead = "read", cooSearch = "search",
     cooStrategy = "strategy"
@@ -52,6 +53,7 @@ type
     objectiveOverlap*, objectiveTermCount*, inventoryObjectiveOverlap*: int
     objectiveFocused*: bool
     resourceKind*: CatalogueResourceKind
+    signatureRelations*, verificationRelations*: int ## Bounded one-hop advisory counts.
     # Extra evidence from the same authorized bounded inventory, independent
     # of the compact display-prefix features used in earlier experiments.
     inventoryOverlap*, inventoryMissionOverlap*: int
@@ -96,16 +98,16 @@ proc terms(text: string): HashSet[string] =
   if consumed <= MaxQueryBytes: finish()
 
 proc progressiveRanking*(mode: CatalogueRankingMode): bool =
-  mode in {crmProgressive, crmCycle, crmObjective, crmObjectiveAdaptive}
+  mode in {crmProgressive, crmCycle, crmObjective, crmObjectiveAdaptive, crmRelational}
 
 proc objectiveRanking*(mode: CatalogueRankingMode): bool =
-  mode in {crmObjective, crmObjectiveAdaptive}
+  mode in {crmObjective, crmObjectiveAdaptive, crmRelational}
 
 proc feedbackRanking*(mode: CatalogueRankingMode): bool =
   mode == crmReactive or mode.progressiveRanking
 
 proc adaptiveProjection*(mode: CatalogueRankingMode): bool =
-  mode in {crmCycle, crmObjectiveAdaptive}
+  mode in {crmCycle, crmObjectiveAdaptive, crmRelational}
 
 proc cycleProjectionLimits*(stage: CatalogueCycleStage): tuple[sources, details: int] =
   ## Limits for the displayed subset, NOT the authorized ranking inventory.
@@ -123,7 +125,7 @@ proc catalogueProjectionLimits*(mode: CatalogueRankingMode,
   if mode == crmCycle: return cycleProjectionLimits(stage)
   # Objective-only is an ablation: unchanged progressive ceilings. Adaptive
   # keeps room for other outstanding targets after an edit or command.
-  if mode == crmObjectiveAdaptive:
+  if mode in {crmObjectiveAdaptive, crmRelational}:
     case stage
     of ccsRead: return (8, 4)
     of ccsEdit, ccsCommand: return (12, 4)
@@ -188,6 +190,10 @@ proc verificationBoost*(f: CatalogueSourceFeatures): int =
   if f.resourceKind == crkVerification and f.cycleStage in {ccsEdit,ccsCommand}:
     8
   else: 0
+
+proc relationBoost*(f: CatalogueSourceFeatures): int =
+  6 * f.signatureRelations + (if f.cycleStage in {ccsEdit,ccsCommand}: 10 else: 4) *
+    f.verificationRelations
 
 proc noteCatalogueSearchHit*(query: var CatalogueQuery, fragmentId, revision,
     sourceUri: string, rank: int) =
@@ -314,6 +320,9 @@ proc featureJson*(f: CatalogueSourceFeatures, mode: CatalogueRankingMode): JsonN
     result["resource_kind"] = %($f.resourceKind)
     if f.inventoryAvailable:
       result["inventory_objective_overlap"] = %f.inventoryObjectiveOverlap
+  if mode == crmRelational and f.kind == "code":
+    result["signature_relations"] = %f.signatureRelations
+    result["verification_relations"] = %f.verificationRelations
   if f.inventoryAvailable:
     result["inventory_overlap"] = %f.inventoryOverlap
     result["inventory_mission_overlap"] = %f.inventoryMissionOverlap
@@ -411,7 +420,12 @@ proc rankCatalogueSources*(features: openArray[CatalogueSourceFeatures],
             f.objectiveOverlap notin 0..min(4,f.objectiveTermCount) or
             f.inventoryObjectiveOverlap notin 0..min(4,f.objectiveTermCount): return
         local = objectiveBoost(f)
-        if ranking.mode == crmObjectiveAdaptive: local += verificationBoost(f)
+        if ranking.mode in {crmObjectiveAdaptive, crmRelational}: local += verificationBoost(f)
+        if ranking.mode == crmRelational:
+          if f.signatureRelations notin 0..4 or f.verificationRelations notin 0..4 or
+              (f.verificationRelations > 0 and f.resourceKind != crkVerification) or
+              (f.kind != "code" and (f.signatureRelations > 0 or f.verificationRelations > 0)): return
+          local += relationBoost(f)
       scores.add(4 * relevance + hit + coverage + local)
     else:
       if ranking.policy == nil or activeModel != ranking.policy.model or
