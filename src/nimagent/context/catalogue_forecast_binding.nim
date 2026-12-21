@@ -1,8 +1,10 @@
 ## Capture bounded pre-inference features from the current ReAct cycle.
 ## No retrieval of artifacts, provider requests, new authority, or persistence.
-import std/[json, os, strutils, sequtils]
+import std/[json, os, strutils, sequtils, options]
 import ../utils/digest
+import ../validation/strict_json
 import ../core/runtime
+import ../core/goal
 import ../messages
 import ../runtime/journal
 import ./catalogue_forecast
@@ -40,16 +42,102 @@ proc boundWorkUri(node: JsonNode, root: string): string =
   let uri = root / path
   if node{"catalogueSourceUriSha256"}.getStr == sha256Hex(uri): return uri
 
-proc currentCatalogueQuery*(agent: Agent, workspaceRoot = ""): CatalogueQuery =
+proc settledArguments(agent: Agent, event: JournalEvent): JsonNode =
+  ## The argument normalizer intentionally removes raw args from journal
+  ## exports. Resolve the effective call only using its bound message and hash.
+  let attrs = event.attributes
+  var raw = attrs{"arguments"}.getStr
+  if raw.len == 0:
+    let id = attrs{"sessionMessageId"}.getStr
+    let index = attrs{"callIndex"}
+    let digest = attrs{"argumentsSha256"}.getStr
+    if id.len == 0 or index == nil or index.kind != JInt or
+        index.getBiggestInt notin 0..1023 or digest.len != 64: return
+    var toolTurn = -1
+    for i in countdown(agent.session.entries.high,max(0,agent.session.entries.len-MaxFeedbackEntries)):
+      let entry = agent.session.entries[i]
+      if entry.actionId == event.actionId and entry.runId == event.runId and
+          entry.message.role == Role.Tool:
+        toolTurn = entry.turnId
+        break
+    if toolTurn < 0: return
+    for i in countdown(agent.session.entries.high,max(0,agent.session.entries.len-MaxFeedbackEntries)):
+      let entry = agent.session.entries[i]
+      if entry.messageId != id: continue
+      let msg = entry.message
+      if entry.turnId != toolTurn or msg.role != Role.Assistant or
+          entry.hasProjection or entry.artifactId.len > 0 or index.getInt >= msg.toolCalls.len: return
+      let call = msg.toolCalls[index.getInt]
+      if call.name != attrs{"toolName"}.getStr or call.id != attrs{"toolCallId"}.getStr or
+          call.arguments.len notin 1..8192 or sha256Hex(call.arguments) != digest: return
+      raw = call.arguments
+      break
+  if raw.len notin 1..8192: return
+  try: result = parseStrictObject(raw)
+  except CatchableError: discard
+
+proc applyObjectiveFeedback(agent: Agent, query: var CatalogueQuery,
+    boundary: int, runId, workspaceRoot: string) =
+  ## Latest settled decision batch ONLY. Do not recover a previous objective
+  ## after a refusal, a change of mission or an unobservable batch.
+  var batch: seq[JournalEvent]
+  for i in countdown(agent.journal.events.high,boundary+1):
+    let event = agent.journal.events[i]
+    if event.runId != runId or event.sessionId != agent.session.sessionId: continue
+    if event.kind == jekInferenceStarted and batch.len > 0: break
+    if event.kind in {jekToolDenied,jekToolFailed}: return
+    if event.kind != jekToolCompleted: continue
+    if batch.len >= 16: return # ambiguous/truncated batch
+    batch.add(event)
+  for event in batch:
+    let tool = event.attributes{"toolName"}.getStr
+    let node = agent.completedInlineResult(event)
+    if node == nil: continue
+    case tool
+    of "reviseStrategy":
+      if agent.session.advancingGoal and node{"goalId"}.getStr == agent.session.advancingGoalId and
+          node{"ok"}.getBool:
+        query.setCatalogueObjective(node{"nextAction"}.getStr,cooStrategy)
+    of "searchDiscovery","searchRelevantPassages","workSearch":
+      let hits = node{"hits"}
+      if hits == nil or hits.kind != JArray: continue
+      if tool == "workSearch":
+        if node{"status"}.getStr != "ok": continue
+        var bound = false
+        for i in 0..<min(128,hits.len):
+          if boundWorkUri(hits[i],workspaceRoot).len > 0: bound = true; break
+        if not bound: continue
+      let args = agent.settledArguments(event)
+      if args != nil:
+        query.setCatalogueObjective(args{"query"}.getStr,cooSearch)
+    of "workRead":
+      if node{"status"}.getStr != "ok" or node{"returnedLines"}.getInt <= 0: continue
+      let uri = boundWorkUri(node,workspaceRoot)
+      let rev = node{"revision"}.getStr
+      if uri.len == 0 or rev.len != 64 or not rev.allCharsInSet({'a'..'f','0'..'9'}): continue
+      query.noteCatalogueObjectiveEdition("source:" & uri,rev,uri)
+    of "read_context_fragment":
+      if not node{"ok"}.getBool or node{"startLine"}.getInt <= 0 or
+          node{"endLine"}.getInt < node{"startLine"}.getInt: continue
+      let uri = node{"sourceUri"}.getStr
+      query.noteCatalogueObjectiveEdition(node{"fragmentId"}.getStr,node{"revision"}.getStr,uri)
+    else: discard
+
+proc currentCatalogueQuery*(agent: Agent, workspaceRoot = "",
+    mode = crmStable): CatalogueQuery =
   if agent == nil or agent.session == nil: return
   var read, search: bool
   var latestSearch, latestRead: JsonNode
+  var latestSearchEvent: JournalEvent
   var latestIsWorkSearch = false
   var pages, workPages: seq[JsonNode]
   var pageAttempts = 0
   var mission = ""
   var cycleStage = ccsUnobserved
   var cycleBatchFound, cycleBatchClosed: bool
+  var objectiveBoundary = -1
+  var objectiveInferenceObserved = false
+  var objectiveRun = ""
   if agent.journal != nil:
     let first = max(0,agent.journal.events.len-512)
     # First locate the current open run. Host dispatch outside a run and
@@ -64,6 +152,8 @@ proc currentCatalogueQuery*(agent: Agent, workspaceRoot = ""): CatalogueQuery =
     if boundary >= 0 and agent.journal.events[boundary].kind == jekRunStarted:
       let start = agent.journal.events[boundary]
       if start.sessionId != agent.session.sessionId: return
+      objectiveBoundary = boundary
+      objectiveRun = start.runId
       # Only these run-start messages are the actual mission, not procedural
       # task labels or goal lifecycle events.
       if start.attributes{"mode"}.getStr in ["emReAct","emDirect","emPlanAndExecute"]:
@@ -73,6 +163,7 @@ proc currentCatalogueQuery*(agent: Agent, workspaceRoot = ""): CatalogueQuery =
       for i in countdown(agent.journal.events.high,boundary+1):
         let event = agent.journal.events[i]
         if event.runId != start.runId: continue
+        if event.kind == jekInferenceStarted: objectiveInferenceObserved = true
         let tool = event.attributes{"toolName"}.getStr
         # Latest settled navigation/work batch, not cumulative phase and not
         # inferred intent from model prose. Recovery wins over sibling results;
@@ -104,7 +195,9 @@ proc currentCatalogueQuery*(agent: Agent, workspaceRoot = ""): CatalogueQuery =
             (workspaceRoot.len > 0 and tool == "workSearch")):
           seenSearch = true
           latestIsWorkSearch = tool == "workSearch"
-          if event.kind == jekToolCompleted: latestSearch = agent.completedInlineResult(event)
+          if event.kind == jekToolCompleted:
+            latestSearch = agent.completedInlineResult(event)
+            latestSearchEvent = event
         if workspaceRoot.len > 0 and tool == "workRead" and event.kind == jekToolCompleted and pageAttempts < MaxReadPages:
           inc pageAttempts
           let page = agent.completedInlineResult(event)
@@ -128,6 +221,21 @@ proc currentCatalogueQuery*(agent: Agent, workspaceRoot = ""): CatalogueQuery =
       break
   result.cycleStage = cycleStage
   if mission.len > 0: result.setCatalogueMission(mission)
+  if mode.objectiveRanking and objectiveBoundary >= 0 and objectiveRun.len > 0:
+    if agent.session.advancingGoal:
+      # Goal advancement binds the immutable requested objective to working
+      # memory. Its decorated prompt also contains plans and observations.
+      result.setCatalogueMission(agent.session.workingMemory.goal)
+      # A previously accepted strategy may seed only the first inference.
+      # The board is an existing in-memory session fact; no storage fetch.
+      if not objectiveInferenceObserved and agent.session.getFact(GoalsFact).len in 1..65536:
+        try:
+          let active = agent.getGoal(agent.session.advancingGoalId)
+          if active.isSome and active.get.active and active.get.strategy.revision > 0 and
+              active.get.requested == agent.session.workingMemory.goal:
+            result.setCatalogueObjective(active.get.strategy.nextAction,cooStrategy)
+        except CatchableError: discard
+    agent.applyObjectiveFeedback(result,objectiveBoundary,objectiveRun,workspaceRoot)
   if latestSearch != nil:
     let hits = latestSearch{"hits"}
     if hits != nil and hits.kind == JArray:
@@ -153,6 +261,10 @@ proc currentCatalogueQuery*(agent: Agent, workspaceRoot = ""): CatalogueQuery =
           if freshness != "current": continue
           result.noteCatalogueSearchHit(hit{"fragmentId"}.getStr, hit{"revision"}.getStr,
             hit{"sourceUri"}.getStr, i+1)
+  if mode.objectiveRanking and latestSearch != nil and result.objectiveReadMatchesSearch():
+    let args = agent.settledArguments(latestSearchEvent)
+    if args != nil:
+      result.setCatalogueObjective(args{"query"}.getStr,cooRead)
   if latestRead != nil and latestRead{"ok"}.getBool and
       latestRead{"startLine"}.getInt > 0 and latestRead{"endLine"}.getInt >= latestRead{"startLine"}.getInt:
     result.noteCatalogueRead(latestRead{"fragmentId"}.getStr, latestRead{"revision"}.getStr,

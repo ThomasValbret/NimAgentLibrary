@@ -1,5 +1,5 @@
 ## Model-free constructor and scope qualification.
-import std/[unittest, os, tempfiles, json, options, strutils]
+import std/[unittest, os, tempfiles, json, options, strutils, tables]
 import nimagent
 import nimagent/compat/constructors
 import nimagent/recipes
@@ -39,6 +39,8 @@ method generate(p: FeedbackFixture, messages: seq[Message], toolsSchema: JsonNod
 type CycleFixture = ref object of LLMProvider
   calls: int
   sections: seq[string]
+  active: Agent
+  features: seq[JsonNode]
 method resolvedModel(p: CycleFixture): string = "fixture-cycle"
 method knownContextTokens(p: CycleFixture): int = 32768
 method generate(p: CycleFixture, messages: seq[Message], toolsSchema: JsonNode,
@@ -52,6 +54,9 @@ method generate(p: CycleFixture, messages: seq[Message], toolsSchema: JsonNode,
       inc count
       p.sections.add(msg.content[first..<last])
   doAssert count == 1
+  if p.active != nil:
+    let manifest = p.active.lastContextManifest.get
+    p.features.add(manifest.catalogueRows[0]["forecast_features"])
   inc p.calls
   case p.calls
   of 1:
@@ -70,6 +75,21 @@ method generate(p: CycleFixture, messages: seq[Message], toolsSchema: JsonNode,
     return assistantMsg("", @[ToolCall(id:"cycle-refusal",name:"read_context_fragment",
       arguments: """{"fragmentId":"not-used","startLine":0,"maxLines":"invalid"}""")])
   else: return assistantMsg("Done")
+
+type StrategyFixture = ref object of LLMProvider
+  active: Agent
+  goalId: string
+  features: seq[JsonNode]
+method resolvedModel(p: StrategyFixture): string = "fixture-strategy"
+method knownContextTokens(p: StrategyFixture): int = 32768
+method generate(p: StrategyFixture, messages: seq[Message], toolsSchema: JsonNode,
+    forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
+  p.features.add(p.active.lastContextManifest.get.catalogueRows[0]["forecast_features"])
+  if p.features.len == 1:
+    return assistantMsg("",@[ToolCall(id:"revise-objective",name:ReviseStrategyToolName,
+      arguments: $(%*{"goalId":p.goalId,"planSummary":"Try clamp verification",
+        "nextAction":"verifyClamp"}))])
+  return assistantMsg("Done")
 
 suite "Generic assistants and role composition":
   test "built-in role YAML config uses the generic constructor, without permissions":
@@ -350,6 +370,73 @@ suite "Generic assistants and role composition":
         check final.catalogueRows[0]["forecast_features"]["cycle_stage"].getStr == "explore"
         for entry in a.session.entries:
           check "[HOST CATALOGUE" notin entry.message.content
+
+  when NimAgentPlatformLinux:
+    test "objective projection follows completed search and read, then forgets refused and previous-run objectives":
+      let root = createTempDir("nimagent-objective-projection-", "")
+      defer: removeDir(root)
+      writeFile(root / "test_dispatch.nim","proc checkDispatch*(): bool = true\n")
+      writeFile(root / "zz_turbine.nim","proc calibrateTurbine*(value: int): int = value\n")
+      for i in 0..<18:
+        writeFile(root / ("noise" & $i & ".nim"),"proc ordinaryDispatch*() = discard\n")
+      for mode in [crmObjective,crmObjectiveAdaptive]:
+        let p = CycleFixture(options: defaultGenerationOptions())
+        var cfg = roleConfig(RoleProfile(id:"researcher",instructions:"Inspect project."),
+          config=assistantConfig(),modules=[workspaceModule(root,
+            catalogueRanking=CatalogueRanking(mode:mode))])
+        cfg.contextBudget.cataloguePlacement = catBeforeHistory
+        let a = newAgent(provider=p, config=cfg)
+        p.active = a
+        check a.runSync("Inspect dispatch system").status == rsCompleted
+        require p.sections.len == 4 and p.features.len == 4
+        check p.features[0]["objective_origin"].getStr == "none"
+        check p.features[1]["objective_origin"].getStr == "search"
+        check p.features[1]["objective_overlap"].getInt > 0
+        check p.features[2]["objective_origin"].getStr == "read"
+        check p.features[2]["objective_focused"].getBool
+        if mode == crmObjectiveAdaptive:
+          check "signature=" in p.sections[2]
+        else:
+          check "signature=" notin p.sections[2]
+        check p.features[3]["objective_origin"].getStr == "none"
+        check p.features[3]["cycle_stage"].getStr == "recovery"
+        check a.runSync("New mission: ordinary dispatch").status == rsCompleted
+        check p.features[4]["objective_origin"].getStr == "none"
+        check a.lastContextManifest.get.catalogueLayout["effectivePlacement"].getStr == "before_history"
+        for entry in a.session.entries:
+          check "[HOST CATALOGUE" notin entry.message.content
+        p.active = nil
+
+  when NimAgentPlatformLinux:
+    test "active goal strategy seeds and revises objective without changing requested mission":
+      let root = createTempDir("nimagent-objective-strategy-", "")
+      defer: removeDir(root)
+      writeFile(root / "a.nim","proc ordinaryDispatch*() = discard\n")
+      writeFile(root / "b.nim","proc calibrateTurbine*() = discard\n")
+      writeFile(root / "c.nim","proc verifyClamp*() = discard\n")
+      let p = StrategyFixture(options: defaultGenerationOptions())
+      let cfg = roleConfig(RoleProfile(id:"researcher",instructions:"Inspect project."),
+        config=assistantConfig(),modules=[workspaceModule(root,
+          catalogueRanking=CatalogueRanking(mode:crmObjective))])
+      let a = newAgent(provider=p, config=cfg)
+      installMissionModelTools(a)
+      var options = defaultGoalStartOptions()
+      options.enableModelMissionTools = true
+      let g = a.startGoal("Inspect dispatch system",options)
+      discard reviseStrategy(g,"Locate the relevant routine","calibrateTurbine")
+      var board = loadGoalBoard(a.session)
+      board.goals[g.id] = g
+      saveGoalBoard(a.session,board)
+      p.active = a
+      p.goalId = g.id
+      discard a.advanceGoalSync(g.id)
+      require p.features.len == 2
+      check p.features[0]["objective_origin"].getStr == "strategy"
+      check p.features[0]["baseline_rank"].getInt == 2
+      check p.features[1]["objective_origin"].getStr == "strategy"
+      check p.features[1]["baseline_rank"].getInt == 3
+      check a.getGoal(g.id).get.requested == "Inspect dispatch system"
+      p.active = nil
 
 suite "Declared frontier capacity":
   test "isolated model and full output reservation are used by the real run loop":

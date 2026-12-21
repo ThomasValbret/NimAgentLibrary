@@ -551,6 +551,16 @@ suite "Query-conditioned catalogue under inventory pressure":
     check advanced.markdown.len <= opts.maxBytes
     check nav.generateDocumentaryCatalogue(@["denied"],opts=opts,query=query,
       ranking=CatalogueRanking(mode:crmProgressive)).rows.len == 0
+    var local = catalogueQuery("dispatch registry")
+    local.setCatalogueObjective("turbine calibration",cooSearch)
+    let directed = nav.generateDocumentaryCatalogue(scopes,opts=opts,query=local,
+      ranking=CatalogueRanking(mode:crmObjective))
+    check directed.rows[0].features.baselineRank == 2
+    check directed.rows[0].features.inventoryObjectiveOverlap == 2
+    check "tags=[\"calibration\"]" in directed.markdown or "tags=[\"turbine\"]" in directed.markdown
+    check nav.generateDocumentaryCatalogue(@["denied"],opts=opts,query=local,
+      ranking=CatalogueRanking(mode:crmObjectiveAdaptive)).rows.len == 0
+
 
   test "cycle projection contracts document count and tags, without losing the authorized inventory":
     let corpus = createTempDir("nimagent-cycle-document-", "")

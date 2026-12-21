@@ -167,6 +167,53 @@ The host can reuse the latest prepared snapshot to avoid recomputation;
 only typed per-row stage plus existing layout receipts enter the manifest.
 No learned policy or network dependency is enabled by this mode.
 
+### Optional objective-conditioned catalogue projection (C05z)
+
+`workspaceModule(root, catalogueRanking = CatalogueRanking(mode: crmObjective))`
+and `documentaryModule(...)` expose an additional opt-in ranking. The global
+mission and its existing features remain unchanged; an independent advisory
+objective is derived only from the most recent settled decision batch of
+the current open run. The same 512-event boundary and bounded inline
+session receipts apply. A search uses the effective request's query; if
+normalization removed raw arguments from the journal, the persisted call
+must match its message ID, turn, call index, name, call ID and argument
+hash. For work search, at least one current location digest must bind to
+the contributor's root. Reads supply exact source edition membership
+(never a path or guessed revision); a previous search intent can carry
+into a read only if that exact edition occurs in its latest hit set.
+For an active advancing goal, the immutable requested objective comes
+from its bound working memory; its already accepted, bounded strategy may
+seed the first inference. A successful `reviseStrategy` receipt in that
+goal may then supply the bounded `nextAction`. A refusal or oversized/unobservable batch falls
+back to global ranking; no historical strategy or assistant prose is
+interpreted as a new directive. These local signals are observations,
+not a complete semantic plan or proof that the next action is correct.
+
+The objective-only mode keeps progressive projection ceilings. A distinct
+`crmObjectiveAdaptive` arm adds stage-dependent display and verification
+candidate ranking. It uses existing authorized declaration inventory only;
+file-name conventions identify potential test/spec resources, not actual
+executed tests. The projection preserves room for additional targets after
+an edit or command. Neither an edit nor any command completion proves that
+verification succeeded.
+
+| Observed stage | Adaptive source/detail ceiling | Display specialization |
+| --- | ---: | --- |
+| Explore or recovery | 16 / 6 | Discovery, global or local intent |
+| After search | 8 / 4 | Focused source and declaration/tag matches |
+| After read | 8 / 4 | Working set, bounded prepared signature line where it fits |
+| After edit or approved command | 12 / 4 | Verification candidates and bounded signatures where they fit |
+| Unobserved | Caller limits | No inferred stage |
+
+Existing byte/token budgets, edition checks, and scope remain controlling.
+No new reads, pins, tool requests, execution rights, provider calls or
+retained history. The logical placement does not change. Objective terms
+are transient; public proof includes only closed-vocabulary origin,
+stage and resource kind, bounded numeric overlap/counts and exact-edition
+focus booleans. Missing evidence is not retroactively reconstructed.
+The prior ranking modes and learned feature width are unchanged. The two
+new modes are candidates for live comparison, not a trained policy.
+
 ### Optional advisory cognition at construction
 
 `nimagent/cognition.cognitionModule` uses the ordinary module assembly contract.

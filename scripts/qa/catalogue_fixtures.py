@@ -14,7 +14,9 @@ LONG_CASES = tuple(case + "-long" for case in CASES)
 MISSION_CASES = tuple(case + "-mission" for case in CASES)
 NAVIGATION_CASES = ("catalogue-documents-navigation-mission",)
 SINGLE_MISSION_CASES = MISSION_CASES + NAVIGATION_CASES
-REPAIR_CASES = ("catalogue-code-repair", "catalogue-code-repair-clamp")
+BASE_REPAIR_CASES = ("catalogue-code-repair", "catalogue-code-repair-clamp")
+OBJECTIVE_REPAIR_CASES = ("catalogue-code-repair-contract", "catalogue-code-repair-contract-clamp")
+REPAIR_CASES = BASE_REPAIR_CASES + OBJECTIVE_REPAIR_CASES
 STRUCTURED_CASES = LONG_CASES + SINGLE_MISSION_CASES
 FAMILY_CASES = VARIED_CASES + STRUCTURED_CASES + REPAIR_CASES
 ALL_CASES = CASES + PRESSURE_CASES + FAMILY_CASES
@@ -115,4 +117,15 @@ def repair_files(case, repetition, updated=False):
         rules.append(f"{subject}: multiply by {factor}, then add {offset}" +
                      (f", capped at {cap}." if case.endswith("-clamp") else "."))
     rows["policy.txt"] = "\n".join(rules) + "\n"
+    if case in OBJECTIVE_REPAIR_CASES:
+        # Public, immutable sample checks for every subject. No hidden oracle
+        # input, target-specific hint or new native execution permission.
+        checks = []
+        for i, subject in enumerate(SUBJECTS):
+            factor, offset, cap = repair_coefficients(i, repetition)
+            expected = 3 * factor + offset
+            if case.endswith("-clamp"):
+                expected = min(expected, cap)
+            checks.append(f"proc check{subject.capitalize()}Dispatch*(actual: int): bool =\n  result = actual == {expected}\n")
+        rows["test_dispatch_contracts.nim"] = "".join(checks)
     return rows

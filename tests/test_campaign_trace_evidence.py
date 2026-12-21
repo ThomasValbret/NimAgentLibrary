@@ -96,6 +96,28 @@ class ProofTests(unittest.TestCase):
         proof.count_cycle_projection(d,groups)
         self.assertEqual(groups[key+("after_edit",)]["manifests"],2)
 
+    def test_objective_projection_is_closed_vocabulary_and_bounded(self):
+        raw = dict(kind="code",phase="after_read",mode="objective_adaptive",overlap=1,
+            query_terms=2,baseline_rank=2,cycle_stage="after_edit",
+            objective_origin="read",objective_terms=2,objective_overlap=1,
+            objective_focused=True,resource_kind="verification",query="PRIVATE_SENTINEL")
+        clean = proof.forecast_features(raw,"code")
+        self.assertEqual(clean["objective_overlap"],1)
+        self.assertEqual(clean["objective_origin"],"read")
+        self.assertNotIn("PRIVATE_SENTINEL",json.dumps(clean))
+        d = dict(model="fixture",case="repair",architecture="review",placement="before_history",
+            harness_descriptor=dict(catalogue_ranking="objective_adaptive"),context_manifests=[
+                dict(catalogue_rows=[dict(forecast_features=clean),dict(forecast_features=clean)],
+                     catalogue_tokens=100)])
+        groups = {}
+        proof.count_objective_projection(d,groups)
+        stats = next(iter(groups.values()))
+        self.assertEqual((stats["manifests"],stats["focused_rows"],stats["verification_rows"]),(1,2,2))
+        raw["objective_origin"] = "PRIVATE_SENTINEL"
+        self.assertNotIn("objective_origin",proof.forecast_features(raw,"code"))
+        raw.update(objective_origin="search",objective_overlap=3)
+        self.assertNotIn("objective_origin",proof.forecast_features(raw,"code"))
+
     def test_reactive_feature_projection_is_numeric_and_optional(self):
         raw = dict(kind="code", phase="after_search", mode="reactive", overlap=1,
             query_terms=2, baseline_rank=70, mission_overlap=2, mission_terms=4,

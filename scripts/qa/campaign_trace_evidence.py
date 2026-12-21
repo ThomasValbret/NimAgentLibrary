@@ -151,7 +151,7 @@ def forecast_features(value, expected_kind):
     if not isinstance(value,dict) or expected_kind not in {"code","document"} or value.get("kind") != expected_kind:
         return None
     phase=allowed(value.get("phase"),{"initial","after_search","after_read","after_read_search"},None)
-    mode=allowed(value.get("mode"),{"stable","lexical","learned","reactive","progressive","cycle"},None)
+    mode=allowed(value.get("mode"),{"stable","lexical","learned","reactive","progressive","cycle","objective","objective_adaptive"},None)
     overlap,terms,rank=(integer(value.get(k)) for k in ("overlap","query_terms","baseline_rank"))
     if (phase is None or mode is None or overlap is None or not 0<=overlap<=4 or
             terms is None or not 1<=terms<=64 or overlap>terms or rank is None or not 1<=rank<=8192):
@@ -174,10 +174,24 @@ def forecast_features(value, expected_kind):
             0 <= inventory <= min(4,terms) and inventory_mission is not None and
             0 <= inventory_mission <= min(4,result["mission_terms"])):
         result.update(inventory_overlap=inventory,inventory_mission_overlap=inventory_mission)
-    if mode == "cycle":
+    if mode in {"cycle","objective","objective_adaptive"}:
         cycle_stage = allowed(value.get("cycle_stage"), CYCLE_STAGES, None)
         if cycle_stage is not None:
             result["cycle_stage"] = cycle_stage
+    if mode in {"objective","objective_adaptive"}:
+        origin = allowed(value.get("objective_origin"), {"none","read","search","strategy"}, None)
+        resource = allowed(value.get("resource_kind"), {"source","verification"}, None)
+        local_terms, local_overlap = (integer(value.get(k)) for k in ("objective_terms","objective_overlap"))
+        focused = value.get("objective_focused")
+        if (origin is not None and resource is not None and local_terms is not None and
+                0 <= local_terms <= 64 and local_overlap is not None and
+                0 <= local_overlap <= min(4,local_terms) and type(focused) is bool and
+                (origin != "none" or (local_terms == 0 and not focused))):
+            result.update(objective_origin=origin, resource_kind=resource, objective_terms=local_terms,
+                          objective_overlap=local_overlap, objective_focused=focused)
+            inventory_local = integer(value.get("inventory_objective_overlap"))
+            if "inventory_overlap" in result and inventory_local is not None and 0 <= inventory_local <= min(4,local_terms):
+                result["inventory_objective_overlap"] = inventory_local
     return result
 
 def declaration_features(value, source):
@@ -191,7 +205,11 @@ def declaration_features(value, source):
             rank is not None and 1 <= rank <= 8192 and overlap is not None and
             0 <= overlap <= min(4,terms) and mission is not None and 0 <= mission <= min(4,mission_terms)):
         return None
-    return {"baseline_rank":rank,"overlap":overlap,"mission_overlap":mission}
+    result = {"baseline_rank":rank,"overlap":overlap,"mission_overlap":mission}
+    local, local_terms = integer(value.get("objective_overlap")), source.get("objective_terms")
+    if type(local_terms) is int and local is not None and 0 <= local <= min(4,local_terms):
+        result["objective_overlap"] = local
+    return result
 
 def safe_event(ev, i, start, actions, manifests):
     kind = allowed(ev.get("kind"), EVENTS, "jekOther")
@@ -523,6 +541,28 @@ def count_cycle_projection(row, groups):
             stats["catalogue_tokens"] += tokens
             stats["token_observations"] += 1
 
+def count_objective_projection(row, groups):
+    mode = (row.get("harness_descriptor") or {}).get("catalogue_ranking")
+    if mode not in {"objective","objective_adaptive"}:
+        return
+    for manifest in row["context_manifests"]:
+        features = [r.get("forecast_features") or {} for r in manifest.get("catalogue_rows",[])]
+        stages = {f.get("cycle_stage") for f in features}
+        origins = {f.get("objective_origin") for f in features}
+        stage = next(iter(stages)) if len(stages) == 1 and None not in stages else "unobserved"
+        origin = next(iter(origins)) if len(origins) == 1 and None not in origins else "unobserved"
+        key = tuple(row.get(k) for k in ("model","case","architecture","placement")) + (mode,stage,origin)
+        stats = groups.setdefault(key,Counter())
+        stats["manifests"] += 1
+        stats["rows"] += len(features)
+        stats["focused_rows"] += sum(f.get("objective_focused") is True for f in features)
+        stats["verification_rows"] += sum(f.get("resource_kind") == "verification" for f in features)
+        tokens = manifest.get("catalogue_tokens")
+        if type(tokens) is int and tokens >= 0:
+            stats["catalogue_tokens"] += tokens
+            stats["token_observations"] += 1
+
+
 def publish(plan, records, output, report):
     detail = destination(2)
     if detail is None:
@@ -555,6 +595,7 @@ def publish(plan, records, output, report):
     declaration_total = Counter(evaluate_declaration_choices([]))
     navigation_groups = {}
     cycle_groups = {}
+    objective_groups = {}
     fd, temporary = tempfile.mkstemp(prefix=".proof-",dir=full)
     try:
         with os.fdopen(fd,"wb") as stream:
@@ -572,6 +613,7 @@ def publish(plan, records, output, report):
                         group[0].update(inventory)
                         group[1].update(declarations)
                     count_cycle_projection(row,cycle_groups)
+                    count_objective_projection(row,objective_groups)
                     # Keep only the existing safe fields needed for the plan
                     # join. Do not retain potentially large trace event arrays.
                     paired_rows.append({**{k:row[k] for k in (
@@ -596,6 +638,9 @@ def publish(plan, records, output, report):
             for key,group in sorted(navigation_groups.items(),key=lambda x:str(x[0]))],
         "cycle_projection":[{**dict(zip(("model","case","architecture","placement","cycle_stage"),key)),
             **dict(stats)} for key,stats in sorted(cycle_groups.items(),key=lambda x:str(x[0]))],
+        "objective_projection":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking",
+            "cycle_stage","objective_origin"),key)), **dict(stats)}
+            for key,stats in sorted(objective_groups.items(),key=lambda x:str(x[0]))],
         "deployment":"shadow_only"}))
     if report.get("protocol") == "nimagent-catalogue-comparison/1":
         from catalogue_tradeoffs import compare, SCHEMA

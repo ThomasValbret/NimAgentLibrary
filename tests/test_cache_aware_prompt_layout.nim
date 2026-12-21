@@ -481,3 +481,44 @@ suite "Anticipatory catalogue source ranking":
     let f = featureJson(sourceFeatures(q,"code","calibration",1),crmCycle)
     check f["cycle_stage"].getStr == "recovery"
     check featureJson(sourceFeatures(q,"code","calibration",1),crmProgressive){"cycle_stage"} == nil
+
+
+  test "objective ranking keeps global mission and raises the locally relevant declaration":
+    var q = catalogueQuery("repair dispatch")
+    q.setCatalogueObjective("calibrate turbine",cooSearch)
+    var a = sourceFeatures(q,"code","dispatch",1)
+    var b = sourceFeatures(q,"code","record",2)
+    q.addCatalogueInventory(b,@["calibrateTurbine","turbine"])
+    check b.inventoryObjectiveOverlap == 2
+    check b.missionOverlap == 0
+    check rankCatalogueSources(@[a,b],CatalogueRanking(mode:crmProgressive)).indices == @[0,1]
+    check rankCatalogueSources(@[a,b],CatalogueRanking(mode:crmObjective)).indices == @[1,0]
+    let receipt = featureJson(b,crmObjective)
+    check receipt["objective_origin"].getStr == "search"
+    check receipt["inventory_objective_overlap"].getInt == 2
+    check "turbine" notin $receipt and "calibrate" notin $receipt
+    check featureJson(b,crmProgressive){"objective_origin"} == nil
+    q.setCatalogueObjective("verify clamp",cooStrategy)
+    check sourceFeatures(q,"code","calibrateTurbine",1).objectiveOverlap == 0
+    check sourceFeatures(q,"code","verifyClamp",1).objectiveOverlap == 2
+    check sourceFeatures(q,"code","dispatch",1).missionOverlap == 1
+
+  test "working-set focus never crosses locations or revisions and verification is advisory":
+    var q = catalogueQuery("dispatch")
+    q.noteCatalogueObjectiveEdition("source:/a/file.nim","rev1","/a/file.nim")
+    check sourceFeatures(q,"code","file",1,"source:/a/file.nim","rev1","/a/file.nim").objectiveFocused
+    check not sourceFeatures(q,"code","file",1,"source:/a/file.nim","rev2","/a/file.nim").objectiveFocused
+    check not sourceFeatures(q,"code","file",1,"source:/b/file.nim","rev1","/b/file.nim").objectiveFocused
+    q = catalogueQuery("dispatch")
+    q.cycleStage = ccsEdit
+    var a = sourceFeatures(q,"code","dispatch",1)
+    var b = sourceFeatures(q,"code","ordinary",2)
+    b.resourceKind = catalogueResourceKind("tests/test_dispatch.nim")
+    check b.resourceKind == crkVerification
+    check catalogueResourceKind("src/contest.nim") == crkSource
+    check rankCatalogueSources(@[a,b],CatalogueRanking(mode:crmObjective)).indices == @[0,1]
+    check rankCatalogueSources(@[a,b],CatalogueRanking(mode:crmObjectiveAdaptive)).indices == @[1,0]
+    check catalogueProjectionLimits(crmObjective,ccsEdit).sources == high(int)
+    check catalogueProjectionLimits(crmObjectiveAdaptive,ccsEdit).sources >
+      catalogueProjectionLimits(crmCycle,ccsEdit).sources
+    check catalogueProjectionLimits(crmObjectiveAdaptive,ccsUnobserved).sources == high(int)
