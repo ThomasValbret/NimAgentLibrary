@@ -120,6 +120,27 @@ See the [documentary contract](../contracts/documentary_ingestion.md).
 Embedding coordinates are not keywords and are not useful as model-visible
 text; keep dense vectors in retrieval storage.
 
+### On-demand documentary navigation
+
+The ordinary declarative module automatically admits ranked source passages.
+When the agent should choose its reads itself or the full prefill is too
+costly, opt in to navigation without automatic retrieval:
+
+```nim
+import nimagent
+
+let agent = newAgent(config = buildConfig(workspaceTools = false,
+  modules = [documentaryModule("./documents", "./document-state",
+    automaticRetrieval = false)]))
+```
+
+The same module exposes bounded metadata-only `searchRelevantPassages`
+and `read_context_fragment`; catalogue placement remains independently
+configurable. Search returns current exact identifiers and line hints,
+not source text. The agent must choose an actual read for the contents.
+No embeddings, network or change to default admission. See the
+[standalone CLI/TUI harness](../../examples/harnesses/document_navigation.nim).
+
 ### Dedicated catalogue placement (C05f)
 
 The SDK now distinguishes a host-declared navigation catalogue from decision

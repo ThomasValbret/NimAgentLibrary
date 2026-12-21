@@ -1,8 +1,8 @@
 ## Host fixtures are deliberately outside the four independently usable examples.
-import std/[unittest, os, tempfiles, options]
+import std/[unittest, os, tempfiles, options, strutils]
 import nimagent
 import nimagent/diagnostics
-import ../examples/harnesses/[basic, code_review, document_meta]
+import ../examples/harnesses/[basic, code_review, document_meta, document_navigation]
 
 type FixtureProvider = ref object of LLMProvider
   calls: int
@@ -77,6 +77,34 @@ suite "Consumer harnesses assembled through import nimagent":
     check observed["final"].getStr == "terminal"
     check observed["transitions"].len > 2
     expect ValueError: discard observeReactJournal(reader.journal.events, -1)
+
+  test "on-demand documentary navigation has no unsolicited source payload":
+    let dir = createTempDir("nimagent-harness-navigation-", "")
+    defer: removeDir(dir)
+    let docs = dir / "docs"
+    createDir(docs)
+    let secret = "Dispatch value: V-9876543210."
+    writeFile(docs / "protocol.txt",secret)
+    let baselineProvider = fixture()
+    let baseline = documentHarness(docs,dir / "baseline",baselineProvider)
+    check not baseline.tools.hasTool("searchRelevantPassages")
+    check baseline.runSync("Find dispatch value").status == rsCompleted
+    var admitted = false
+    for m in baselineProvider.seen:
+      if secret in m.content: admitted = true
+    check admitted
+    for withCatalogue in [true,false]:
+      let p = fixture()
+      let a = if withCatalogue: navigationHarness(docs,dir / "navigation",p)
+        else: newAgent(provider=p,config=buildConfig(workspaceTools=false,
+          modules=[documentaryModule(docs,dir / "search-only",catalogue=false,automaticRetrieval=false)]))
+      check a.tools.hasTool("searchRelevantPassages")
+      check a.tools.hasTool("read_context_fragment")
+      check not a.tools.hasTool("workspaceWrite")
+      check a.runSync("Find dispatch value").status == rsCompleted
+      for m in p.seen:
+        check secret notin m.content
+      check a.catalogueAdmitted == withCatalogue
 
   test "documentary state cannot enter the corpus or replace an existing reader":
     let dir = createTempDir("nimagent-harness-refusal-", "")

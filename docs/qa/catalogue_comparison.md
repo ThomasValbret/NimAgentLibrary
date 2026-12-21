@@ -962,3 +962,98 @@ multi-prompt trials and yields zero eligible missions under this schema.
 No additional paid campaign is required to produce the offline report from the
 already frozen cards 514/515; the runtime search change needs a later matched
 live campaign. The current lot makes no live calls and does not change Omnitest.
+
+## C05v — campaign 514 findings and explicit documentary navigation
+
+Verified [Omnitest run 514](https://github.com/ThomasValbret/Omnitest/tree/4367a011a13e5380694b9f320eb81f10a1ac18ac/runs/run-20261220T215834-791118c31e77574b):
+plan `6f43bd3ab5855bd738dd686ced5b621db68960444b44a0a9ae05c5eb20e62476`,
+SDK `93bb6bf2d8bba7fba407484e19df5d9f9d17a6c6`. Both depth-three
+trajectories and depth-two comparison were retrieved at that immutable
+publication and matched its SHA-256 manifest. All 360 trials have settled
+usage: 1,452 physical POSTs and 1,516,514 accounted USD micros (rate-based
+accounting, not a provider invoice). Strict raw answers pass 11/360; SDK
+recoverable presentation with independently verified content and citations
+passes 56/360. The favorable Omnitest process status does not mean all
+missions passed.
+
+| Arm | Strict | Recoverable | Physical POSTs | Accounted USD micros |
+| --- | ---: | ---: | ---: | ---: |
+| Omit | 6/120 | 7/120 | 694 | 603094 |
+| Reactive | 2/120 | 24/120 | 353 | 416647 |
+| Progressive | 3/120 | 25/120 | 405 | 496773 |
+
+Progressive versus reactive: 20 matched recovered successes, 5 progressive
+only, 4 reactive only, 91 neither. No clear universal progressive advantage.
+Gemma produced correct normalized content on all 60 documentary missions,
+including omit, but **zero distinct verified reads**: the first actual
+documentary context can already contain the answer through ranked passage
+admission. Four explicit reads were required by the task, hence these are
+legitimate failures of that task, not necessarily incorrect answers. Code
+missions showed a different pattern (Gemma recovered 40/60, all in catalogue
+arms). There were 93 invalid-JSON final presentations and 69 incomplete
+runs. These are separate failure categories, not evidence that a more
+aggressive normalizer should invent values or citations.
+
+The C05u offline NimML observer extracted 144 eligible completed missions with
+517 attributed source samples in 20 exact profiles. Only 20/144 missions in
+six profiles were supported by the held-out training constraints (all
+DeepSeek); some losses were worse than their training-only prior. No runtime
+promotion is justified. The still-available earlier choice learner answers a
+different question.
+
+### C05v cost-aware matched evaluation
+
+The new diagnostic reuses the established plan/trajectory identity and
+family-fold join. Report each pair of declared arms (including progressive
+versus reactive) within the exact model, harness, case and plan. Keep two
+separate resource comparisons: all resolved matched attempts and the subset
+where both succeed. Missing counters remain unknown. Costs on unsuccessful
+attempts are not free. The secondary held-out policy first maximizes
+training success, only breaking exact success-count ties by lower settled
+training spend. No training success or fewer than five training blocks
+means abstention. Compare both rules on identical held-out blocks: no
+automatic policy export or inference-time activation.
+
+```sh
+python3 scripts/qa/catalogue_tradeoffs.py catalogue-trajectories.jsonl.gz catalogue-comparison.json \
+  --observations-sha256 "$TRACE_SHA256" --comparison-sha256 "$COMPARISON_SHA256"
+```
+
+On verified 514 evidence this policy scored 26/74 vs 26/74 recoverable
+held-out missions, with 280,793 vs 280,611 accounted micros (46 abstentions);
+the cost tie-break does **not** show an improvement. Strict comparison scored
+4/42 for both rules and 176,835 micros each. The 120 complete matched blocks
+are identical, but the two verdicts have different training coverage. This is
+observational held-out selection on one frozen synthetic benchmark, not a
+generalizable causal effect.
+
+Future depth-three publications automatically include
+`2/catalogue-tradeoffs.json` alongside the existing summary and trajectories.
+The summary additionally gives case/architecture breakdowns and counts of
+zero/all explicit mission reads, including correct normalized content without
+explicit reads. It stores no raw source, prompt or answer. Omnitest's generic
+proof-depth interface is unchanged.
+
+### Navigation-only documentary arm
+
+`documentaryModule(..., automaticRetrieval = false)` preserves live refresh,
+catalogue, pager and committed-read recall while skipping the initial ranked
+full-passage admission. It exposes the existing passage-search tool name for
+a bounded local metadata-only lexical lookup (up to eight current editions).
+The returned exact fragment and revision can be read by the standard pager.
+This also gives the omit control a genuine search path instead of denying it
+access to the corpus. Default automatic retrieval stays unchanged.
+The navigation-only mission has its own case identity; 514 and 515 stay
+immutable. Successful read receipts still require four distinct actual
+target sources, regardless of final answer quality.
+
+Card 516 uses the new `navigation` profile: three cloud models, react,
+review and metacognition, ten repetitions, omit/reactive/progressive arms
+(270 missions, 1,080 target reads required on full success), context ceiling
+131072, catalogue cap 2048, at most 4,320 physical POSTs and an 8 USD
+authorization ceiling. It tests a different documentary harness and is not
+a direct causal comparison to 514. Scripted controls exercise search → read
+four times with omitted and admitted catalogues, verify no prefilled answer,
+and require real pager and observer receipts. The campaign observer and
+mission remain distinct from the example user harness; no real calls were
+made in developing this lot.

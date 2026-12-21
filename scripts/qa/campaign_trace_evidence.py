@@ -407,22 +407,29 @@ def compact_comparison(report):
     Manifest/evidence remains the detailed source of truth; labels do not change.
     """
     from collections import Counter, defaultdict
-    groups = defaultdict(list)
+    groups, configurations = defaultdict(list), defaultdict(list)
     cells = report.get("cells",[])
     for cell in cells:
         groups[(cell["model"],cell["placement"],cell["catalogue_ranking"])].append(cell)
+        if isinstance(cell.get("case_id"),str) and isinstance(cell.get("architecture"),str):
+            configurations[(cell["model"],cell["case_id"],cell["architecture"],cell["placement"],cell["catalogue_ranking"])].append(cell)
     def summarize(items):
         codes, final, normalization = Counter(), Counter(), Counter()
+        mission = Counter(observed=0,all_reads=0,zero_reads=0,normalized_content_without_reads=0)
         for cell in items:
             for q in cell.get("question_diagnostics",{}).values():
                 d = question_diagnostics(q)
                 codes[d["run_code"] or ("none" if d["run_code"] == "" else "unobserved")] += 1
                 final[d["final_object_status"] or "unobserved"] += 1
                 normalization[d["normalization_status"] or "unobserved"] += 1
+                count,target = d["mission_read_count"],d["mission_target_count"]
+                if count is not None and target is not None:
+                    mission.update(observed=1,all_reads=int(count==target),zero_reads=int(count==0),
+                        normalized_content_without_reads=int(count==0 and d["normalized_content_pass"] is True))
         repair_questions = [q for cell in items
                             for q in cell.get("question_diagnostics",{}).values()
                             if type(q.get("repair_hidden_pass")) is bool]
-        return dict(repair_observed=len(repair_questions),
+        return dict(mission_navigation=dict(mission),repair_observed=len(repair_questions),
             repair_hidden_pass=sum(q["repair_hidden_pass"] is True for q in repair_questions),
             repair_agent_verified=sum(q["repair_agent_verified_final"] is True for q in repair_questions),
             planned=len(items), statuses=dict(Counter(x["status"] for x in items)),
@@ -437,7 +444,10 @@ def compact_comparison(report):
             "plan_sha256":report.get("plan_sha256"),"sdk_sha":report.get("sdk_sha"),
             "total":summarize(cells),
             "by_model_arm":[dict(model=k[0],placement=k[1],catalogue_ranking=k[2],**summarize(v))
-                            for k,v in sorted(groups.items())]}
+                            for k,v in sorted(groups.items())],
+            "by_configuration":[dict(model=k[0],case_id=k[1],architecture=k[2],
+                    placement=k[3],catalogue_ranking=k[4],**summarize(v))
+                    for k,v in sorted(configurations.items())]}
 
 
 def publish(plan, records, output, report):
@@ -452,18 +462,36 @@ def publish(plan, records, output, report):
     jobs = {job["id"]:job for job in plan["jobs"]}
     rows = (trace_row(plan,jobs[r["job_id"]],r,output) for r in records)
     target = full / "catalogue-trajectories.jsonl.gz"
+    paired_rows = []
     fd, temporary = tempfile.mkstemp(prefix=".proof-",dir=full)
     try:
         with os.fdopen(fd,"wb") as stream:
             with gzip.GzipFile(fileobj=stream,mode="wb",mtime=0,filename="") as zipped:
                 for row in rows:
                     zipped.write(json_bytes(row)+b"\n")
+                    # Keep only the existing safe fields needed for the plan
+                    # join. Do not retain potentially large trace event arrays.
+                    paired_rows.append({**{k:row[k] for k in (
+                        "schema","plan_sha256","sdk_sha","trial_id","provider","model","model_digest",
+                        "case","architecture","harness_sha","harness_descriptor","harness_fingerprint",
+                        "repetition","repetition_family","repetition_fold","placement","status","labels")},
+                        "stages":[{"attempted":s.get("attempted")} for s in row["stages"]]})
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary,target)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
+    if report.get("protocol") == "nimagent-catalogue-comparison/1":
+        from catalogue_tradeoffs import compare, SCHEMA
+        try:
+            tradeoffs = compare(paired_rows,report)
+        except (ValueError, KeyError, TypeError):
+            # An independently published projection remains available for
+            # diagnosis; never manufacture a comparison on invalid evidence.
+            tradeoffs = {"schema":SCHEMA,"status":"unavailable","reason":"incompatible_matched_evidence",
+                         "deployment":"shadow_only","plan_sha256":report.get("plan_sha256")}
+        atomic_write(detail / "catalogue-tradeoffs.json",json_bytes(tradeoffs))
 
 def publish_diagnostic(diagnostic):
     detail = destination(2)

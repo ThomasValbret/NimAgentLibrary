@@ -62,6 +62,24 @@ existing host reader denials remain authoritative. No raw pointer is
 exposed; a former alias never retargets. This does not grant filesystem access
 outside the host-selected corpus or replace normal ranked passage admission.
 
+## Explicit on-demand navigation (C05v)
+
+The declarative `documentaryModule(..., automaticRetrieval = false)`
+opts out of automatic ranked passage admission, not ingestion or live
+refresh. The existing pager remains available, and committed source reads
+can be recalled by existing context mechanisms. A bounded lexical
+`searchRelevantPassages` tool uses the very same bound live store and emits
+at most eight exact current fragment IDs, revisions, source URIs and line
+coordinates, never passage text. It uses no vector service or LLM and
+is available regardless of catalogue placement (including omit).
+Scope, subject and live revision checks precede metadata disclosure;
+search neither grants a new scope nor constitutes a verified document read.
+An existing tool with this name or an incompatible provider is refused
+when the mode is activated. The lower-level `attachLiveDocumentary`
+accepts the same option to suppress candidate collection; a caller assembling
+its own low-level attachment supplies the appropriate search/pager tools.
+Default automatic retrieval and the existing scope authority are unchanged.
+
 ## Tracking and dependents
 
 `syncDocumentaryCorpus` detects fingerprint/revision changes and deletions.

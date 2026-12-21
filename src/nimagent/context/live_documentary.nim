@@ -12,7 +12,7 @@ proc attachLiveDocumentary*(agent: Agent, view: LiveDocumentaryStore,
     ledger: EvidenceLedger = nil, catalogue = false,
     catalogueOptions = DocumentaryCatalogueOptions(),
     forecast: proc(active: Agent): seq[ReferenceForecastHint] {.closure.} = nil,
-    catalogueRanking = CatalogueRanking()) =
+    catalogueRanking = CatalogueRanking(), automaticRetrieval = true) =
   agent.requireModuleIdle()
   if view == nil or maxCandidates <= 0 or maxAdmissionTokens <= 0:
     raise newException(ValueError, "Live corpus requires positive admission bounds")
@@ -30,6 +30,9 @@ proc attachLiveDocumentary*(agent: Agent, view: LiveDocumentaryStore,
     collect: proc(a: Agent): FragmentContribution =
       result = FragmentContribution(store: view, allowedScopes: @[view.corpusScope()],
         maxTokens: maxAdmissionTokens, preparation: (if view.complete: "ready" else: "partial"))
+      # Keep refresh, read recall and the bound catalogue. Do not select new
+      # full passages before the model makes an explicit navigation decision.
+      if not automaticRetrieval: return
       var query = ""
       for i in countdown(a.session.entries.high, 0):
         let m = a.session.entries[i].message

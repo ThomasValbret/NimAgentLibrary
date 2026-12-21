@@ -26,7 +26,7 @@ from campaign_plan import PROTOCOL, MODEL_POLICIES, dollars, sha256
 
 VERSION = "catalogue-c05g"
 from catalogue_fixtures import (ORACLE, CASES, PRESSURE_CASES, VARIED_CASES,
-                                ALL_CASES, LONG_CASES, MISSION_CASES, REPAIR_CASES, FAMILY_CASES, corpus_digest, repetition_family, stages_for)
+                                ALL_CASES, LONG_CASES, MISSION_CASES, NAVIGATION_CASES, REPAIR_CASES, FAMILY_CASES, corpus_digest, repetition_family, stages_for)
 ARCHITECTURES = ("react", "review", "methods", "metacognition", "compute", "finalization", "postures", "executive")
 PLACEMENTS = ("omit", "before_history", "before_latest_user", "before_decision", "decision_tail")
 # Direct Cloud API identifiers, not CLI download/pull names. Full model windows
@@ -58,7 +58,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
     ranking = settings.get("catalogue_ranking", "stable")
     selected_placements = settings.get("placements", list(PLACEMENTS))
     corpus_profile = settings.get("corpus_profile", "standard")
-    cases = {"standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES, "long": LONG_CASES, "mission": MISSION_CASES, "repair": REPAIR_CASES}.get(corpus_profile)
+    cases = {"standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES, "long": LONG_CASES, "mission": MISSION_CASES, "navigation": NAVIGATION_CASES, "repair": REPAIR_CASES}.get(corpus_profile)
     steps = settings.get("max_steps", 4)
     questions = len(stages_for(cases[0])) if cases else 0
     posts = questions * steps if type(steps) is int else 0
@@ -450,7 +450,7 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--context-limit", type=int, choices=(8192, 16384, 32768, 65536, 131072), default=CONTEXT)
     parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired","reactive_paired","all_rankings","progressive_paired"), default="stable")
     parser.add_argument("--placements", nargs="+", choices=PLACEMENTS, default=list(PLACEMENTS))
-    parser.add_argument("--corpus-profile", choices=("standard", "pressure", "varied", "long", "mission", "repair"), default="standard")
+    parser.add_argument("--corpus-profile", choices=("standard", "pressure", "varied", "long", "mission", "navigation", "repair"), default="standard")
     parser.add_argument("--max-steps", type=int, choices=(4,8,16), default=4)
     parser.add_argument("--catalogue-tokens", type=int, choices=(512, 1024, 2048, 4096), default=2048)
     parser.add_argument("--key-file", type=Path, default=Path("/home/work/.sec/.yek"))

@@ -12,20 +12,22 @@ PRESSURE_CASES = tuple(case + "-pressure" for case in CASES)
 VARIED_CASES = tuple(case + "-varied" for case in CASES)
 LONG_CASES = tuple(case + "-long" for case in CASES)
 MISSION_CASES = tuple(case + "-mission" for case in CASES)
+NAVIGATION_CASES = ("catalogue-documents-navigation-mission",)
+SINGLE_MISSION_CASES = MISSION_CASES + NAVIGATION_CASES
 REPAIR_CASES = ("catalogue-code-repair", "catalogue-code-repair-clamp")
-STRUCTURED_CASES = LONG_CASES + MISSION_CASES
+STRUCTURED_CASES = LONG_CASES + SINGLE_MISSION_CASES
 FAMILY_CASES = VARIED_CASES + STRUCTURED_CASES + REPAIR_CASES
 ALL_CASES = CASES + PRESSURE_CASES + FAMILY_CASES
 STAGES = ("initial", "reuse", "update")
 LONG_STAGES = ("initial", "reuse", "explore_2", "explore_3", "update", "revisit_1", "revisit_2", "revisit_updated")
 
 def stages_for(case):
-    return ("initial",) if case in MISSION_CASES + REPAIR_CASES else LONG_STAGES if case in LONG_CASES else STAGES
+    return ("initial",) if case in SINGLE_MISSION_CASES + REPAIR_CASES else LONG_STAGES if case in LONG_CASES else STAGES
 
 def update_index(case):
     # Mission runs have no orchestrated update. Keep an unused alternate
     # edition digest for the existing immutable two-edition plan contract.
-    return 1 if case in MISSION_CASES + REPAIR_CASES else stages_for(case).index("update")
+    return 1 if case in SINGLE_MISSION_CASES + REPAIR_CASES else stages_for(case).index("update")
 PRESSURE_DECOYS = 48
 SUBJECTS = ("amber", "birch", "cobalt", "dune", "elm", "frost",
             "garnet", "harbor", "iris", "juniper", "kite", "linden")
@@ -38,7 +40,7 @@ def repetition_family(case, repetition):
 
 def target_indices(case, repetition):
     shift = 5 * repetition_family(case, repetition) if case in FAMILY_CASES else 0
-    sequence = (7, 2) if case in REPAIR_CASES else (7, 2, 5, 9) if case in MISSION_CASES else (7, 2, 5, 9, 7, 2, 5, 7) if case in LONG_CASES else (7, 2, 7)
+    sequence = (7, 2) if case in REPAIR_CASES else (7, 2, 5, 9) if case in SINGLE_MISSION_CASES else (7, 2, 5, 9, 7, 2, 5, 7) if case in LONG_CASES else (7, 2, 7)
     return tuple((i + shift) % len(SUBJECTS) for i in sequence)
 
 
