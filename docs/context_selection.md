@@ -8,6 +8,14 @@ Optional citable snapshots (`import nimagent/context/citable_snapshot`) register
 
 Optional documentary ingestion (`import nimagent/context/documentary_ingestion`) admits a bounded local corpus with a replaceable text extractor (no OCR), registers pieces through editable memory with provenance and revision, extracts passages at admission into a catalogue (reading views do not re-walk), tracks modification/deletion with existing withdraw/revalidate, and persists a host-readable revalidation notice artifact. [Contract](contracts/documentary_ingestion.md), [receipt](qa/documentary_ingestion.md)
 
+For a fixed-position catalogue whose displayed content changes with the
+current ReAct cycle, select `CatalogueRanking(mode: crmCycle)` in
+`workspaceModule` or `documentaryModule`. It reuses progressive ranking and
+reduces the number of sources and details shown after observed navigation
+or work actions, reopening the view after a refusal. The full authorized
+inventory remains searchable; old projections are not added to conversation.
+Placement remains a separate host option. See [runtime contract](contracts/runtime.md#optional-cycle-conditioned-catalogue-projection-c05y).
+
 Import `nimagent/context/corpus` for corpus primitives and `nimagent/context/corpus_files` for the controlled file reader. Consumers of `deep/types`, `deep/agent_app`, the old synthesis verifier or the mission-lab driver can take the example application under `examples/deep/` with its task types. The historical experimental results below describe that application's workflow. [Independent document consumer](../examples/example_corpus_inquiry.nim) · [Example application](../examples/deep/agent_app.nim)
 
 

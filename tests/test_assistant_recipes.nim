@@ -36,6 +36,41 @@ method generate(p: FeedbackFixture, messages: seq[Message], toolsSchema: JsonNod
       arguments: """{"mode":"symbol","query":"calibrateTurbine"}""")])
   return assistantMsg("Done")
 
+type CycleFixture = ref object of LLMProvider
+  calls: int
+  sections: seq[string]
+method resolvedModel(p: CycleFixture): string = "fixture-cycle"
+method knownContextTokens(p: CycleFixture): int = 32768
+method generate(p: CycleFixture, messages: seq[Message], toolsSchema: JsonNode,
+    forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
+  var count = 0
+  for msg in messages:
+    let first = msg.content.find("[HOST CATALOGUE")
+    let last = msg.content.find("[END HOST CATALOGUE]")
+    if first >= 0:
+      doAssert last > first
+      inc count
+      p.sections.add(msg.content[first..<last])
+  doAssert count == 1
+  inc p.calls
+  case p.calls
+  of 1:
+    return assistantMsg("", @[ToolCall(id:"cycle-search",name:"searchDiscovery",
+      arguments: """{"mode":"symbol","query":"calibrateTurbine"}""")])
+  of 2:
+    var handle = ""
+    for msg in messages:
+      if msg.role == Role.Tool and msg.toolName == "searchDiscovery":
+        let hit = parseJson(msg.content)["hits"][0]
+        handle = hit["readRef"].getStr
+    doAssert handle.len > 0
+    return assistantMsg("", @[ToolCall(id:"cycle-read",name:"read_context_fragment",
+      arguments: $(%*{"fragmentId":handle,"startLine":1,"maxLines":1}))])
+  of 3:
+    return assistantMsg("", @[ToolCall(id:"cycle-refusal",name:"read_context_fragment",
+      arguments: """{"fragmentId":"not-used","startLine":0,"maxLines":"invalid"}""")])
+  else: return assistantMsg("Done")
+
 suite "Generic assistants and role composition":
   test "built-in role YAML config uses the generic constructor, without permissions":
     let cfg = roleConfig(role = coder)
@@ -282,6 +317,39 @@ suite "Generic assistants and role composition":
       check data["mode"].getStr == "reactive"
       for row in lexical.catalogueRows:
         check row["forecast_features"]["baseline_rank"].getInt != 73
+
+  when NimAgentPlatformLinux:
+    test "cycle projection adapts search, read and recovery without storing catalogue turns":
+      let root = createTempDir("nimagent-cycle-projection-", "")
+      defer: removeDir(root)
+      for i in 0..<24:
+        writeFile(root / ("a" & align($i,2,'0') & ".nim"),"proc ordinaryDispatch*() = discard\n")
+      writeFile(root / "zz_turbine.nim","proc calibrateTurbine*() = discard\n")
+      for placement in [catBeforeHistory,catBeforeLatestUser]:
+        let p = CycleFixture(options: defaultGenerationOptions())
+        var cfg = roleConfig(RoleProfile(id:"researcher",instructions:"Inspect project."),
+          config=assistantConfig(),modules=[workspaceModule(root,
+            catalogueRanking=CatalogueRanking(mode:crmCycle))])
+        cfg.contextBudget.cataloguePlacement = placement
+        let a = newAgent(provider=p, config=cfg)
+        check a.runSync("Inspect turbine calibration").status == rsCompleted
+        require p.sections.len == 4
+        proc rows(section: string): int = section.count("\n- ")
+        check rows(p.sections[0]) == 16
+        check rows(p.sections[1]) == 8
+        check rows(p.sections[2]) == 6
+        check rows(p.sections[3]) == 16
+        let mf = a.lastContextManifest.get
+        check mf.catalogueLayout["effectivePlacement"].getStr == $placement
+        check mf.catalogueRows[0]["forecast_features"]["cycle_stage"].getStr == "recovery"
+        check a.runSync("New mission: inspect turbine").status == rsCompleted
+        check p.sections.len == 5
+        check rows(p.sections[4]) == 16
+        let final = a.lastContextManifest.get
+        check final.catalogueLayout["effectivePlacement"].getStr == $placement
+        check final.catalogueRows[0]["forecast_features"]["cycle_stage"].getStr == "explore"
+        for entry in a.session.entries:
+          check "[HOST CATALOGUE" notin entry.message.content
 
 suite "Declared frontier capacity":
   test "isolated model and full output reservation are used by the real run loop":

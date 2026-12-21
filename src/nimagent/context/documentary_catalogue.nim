@@ -138,7 +138,7 @@ proc generateDocumentaryCatalogue*(catalogue: DocumentaryCatalogue,
     for i in 0 ..< min(opts.maxKeywords, ranked.len): keywords.add(ranked[i].term)
     allKeywords.add(keywords)
     var selected: seq[string]
-    if ranking.mode == crmProgressive and query.available:
+    if ranking.mode.progressiveRanking and query.available:
       # Select mission matches from the same already-authorized sparse vector,
       # then fill with the ordinary TF-IDF order. No extra tags or raw passages.
       for term in ranked:
@@ -156,11 +156,17 @@ proc generateDocumentaryCatalogue*(catalogue: DocumentaryCatalogue,
       query.addCatalogueInventory(f,inventory)
     features.add(f)
   let order = rankCatalogueSources(features,ranking,activeModel)
+  let projection = if order.mode == crmCycle: cycleProjectionLimits(query.cycleStage)
+                   else: cycleProjectionLimits(ccsUnobserved)
   for index in order.indices:
+    if result.documentCount >= projection.sources:
+      result.truncated = true
+      break
     let source = live.sources[index]
     let meta = source.meta
-    let keywords = if order.mode == crmProgressive: missionKeywords[index]
+    var keywords = if order.mode.progressiveRanking: missionKeywords[index]
                    else: allKeywords[index]
+    if keywords.len > projection.details: keywords.setLen(projection.details)
     let handle = catalogue.refs.previewReference(meta)
     if handle.len == 0:
       result.truncated = true

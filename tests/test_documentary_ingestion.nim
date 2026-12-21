@@ -551,3 +551,42 @@ suite "Query-conditioned catalogue under inventory pressure":
     check advanced.markdown.len <= opts.maxBytes
     check nav.generateDocumentaryCatalogue(@["denied"],opts=opts,query=query,
       ranking=CatalogueRanking(mode:crmProgressive)).rows.len == 0
+
+  test "cycle projection contracts document count and tags, without losing the authorized inventory":
+    let corpus = createTempDir("nimagent-cycle-document-", "")
+    let store = createTempDir("nimagent-cycle-document-store-", "")
+    defer: removeDir(corpus); removeDir(store)
+    for i in 0..<18:
+      writeCorpusFile(corpus,"a" & align($i,2,'0') & ".txt","ordinary registry indicator documentation.")
+    writeCorpusFile(corpus,"z_target.txt","turbine calibration sensor pressure temperature efficiency.")
+    let scope = projectMemoryScope("cycle-document")
+    let memory = openMemory(store,@[scope])
+    proc clock():int64 = 1700000000000'i64
+    let ing = openDocumentaryIngestion(corpus,store,memory,scope,clock,
+      maxFiles=32,maxSourceBytes=1024)
+    let view = newLiveDocumentaryStore(ing,maxEntries=64)
+    defer: view.close()
+    view.refresh()
+    let nav = newDocumentaryCatalogue(view)
+    let opts = DocumentaryCatalogueOptions(maxBytes:16384,maxDocuments:32,maxKeywords:6)
+    let scopes = @[view.corpusScope()]
+    var query = catalogueQuery("turbine calibration")
+    let ranking = CatalogueRanking(mode:crmCycle)
+    query.cycleStage = ccsExplore
+    let initial = nav.generateDocumentaryCatalogue(scopes,opts=opts,query=query,ranking=ranking)
+    check initial.documentCount == 16 and initial.truncated
+    check "z_target.txt" in initial.markdown
+    check initial.rows[0].features.baselineRank == 19
+    query.cycleStage = ccsRead
+    let read = nav.generateDocumentaryCatalogue(scopes,opts=opts,query=query,ranking=ranking)
+    check read.documentCount == 6 and read.truncated
+    check read.rows[0].handleDigest == initial.rows[0].handleDigest
+    check read.rows[0].features.cycleStage == ccsRead
+    check "tags=[\"calibration\",\"turbine\"," in read.markdown or "tags=[\"turbine\",\"calibration\"," in read.markdown
+    query.cycleStage = ccsRecovery
+    let recovered = nav.generateDocumentaryCatalogue(scopes,opts=opts,query=query,ranking=ranking)
+    check recovered.markdown == initial.markdown
+    let legacy = nav.generateDocumentaryCatalogue(scopes,opts=opts,query=query,
+      ranking=CatalogueRanking(mode:crmProgressive))
+    check legacy.documentCount == 19
+    check nav.generateDocumentaryCatalogue(@["denied"],opts=opts,query=query,ranking=ranking).rows.len == 0

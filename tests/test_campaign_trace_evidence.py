@@ -69,6 +69,33 @@ class ProofTests(unittest.TestCase):
         event["attributes"]["rule"] = "PRIVATE_SENTINEL"
         self.assertNotIn("normalization_rule",proof.safe_event(event,0,None,{}, {}))
 
+    def test_cycle_stage_is_typed_and_never_reconstructed_for_legacy_rows(self):
+        raw = dict(kind="code",phase="after_read",mode="cycle",overlap=1,
+            query_terms=2,baseline_rank=2,cycle_stage="after_edit")
+        self.assertEqual(proof.forecast_features(raw,"code")["cycle_stage"],"after_edit")
+        raw["cycle_stage"] = "PRIVATE_SENTINEL"
+        self.assertNotIn("cycle_stage",proof.forecast_features(raw,"code"))
+        raw.update(mode="progressive",cycle_stage="after_edit")
+        self.assertNotIn("cycle_stage",proof.forecast_features(raw,"code"))
+
+    def test_cycle_diagnostics_count_manifests_not_rows_and_keep_missing_stage_unknown(self):
+        def row(stage):
+            return dict(forecast_features=dict(cycle_stage=stage))
+        d = dict(model="fixture",case="repair",architecture="review",placement="before_history",
+            harness_descriptor=dict(catalogue_ranking="cycle"),context_manifests=[
+                dict(catalogue_rows=[row("after_edit"),row("after_edit")],catalogue_tokens=100),
+                dict(catalogue_rows=[row("after_edit")],catalogue_tokens=70),
+                dict(catalogue_rows=[row("PRIVATE_SENTINEL")],catalogue_tokens=None),
+                dict(catalogue_rows=[row("after_edit"),row("after_read")],catalogue_tokens=80)])
+        groups = {}
+        proof.count_cycle_projection(d,groups)
+        key = ("fixture","repair","review","before_history")
+        self.assertEqual(groups[key+("after_edit",)],dict(manifests=2,rows=3,catalogue_tokens=170,token_observations=2))
+        self.assertEqual(groups[key+("unobserved",)],dict(manifests=2,rows=3,catalogue_tokens=80,token_observations=1))
+        d["harness_descriptor"]["catalogue_ranking"] = "progressive"
+        proof.count_cycle_projection(d,groups)
+        self.assertEqual(groups[key+("after_edit",)]["manifests"],2)
+
     def test_reactive_feature_projection_is_numeric_and_optional(self):
         raw = dict(kind="code", phase="after_search", mode="reactive", overlap=1,
             query_terms=2, baseline_rank=70, mission_overlap=2, mission_terms=4,

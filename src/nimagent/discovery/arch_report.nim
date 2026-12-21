@@ -99,6 +99,10 @@ proc generateArchitectureReport*(
       query.addCatalogueInventory(f,inventory)
     features.add(f)
   let order = rankCatalogueSources(features,ranking,activeModel)
+  let projection = if order.mode == crmCycle: cycleProjectionLimits(query.cycleStage)
+                   else: cycleProjectionLimits(ccsUnobserved)
+  let maxFiles = min(opts.maxFiles, projection.sources)
+  let maxSymbols = min(opts.maxSymbolsPerFile, projection.details)
   const partialMarker = "\n\n[Partial inventory]"
   let bodyBudget = opts.maxChars - partialMarker.len
   result.markdown = "# Architecture report"
@@ -108,7 +112,7 @@ proc generateArchitectureReport*(
   result.truncated = passages.resultsTruncated or passages.state != ready
   for index in order.indices:
     let path = paths[index]
-    if result.fileCount >= opts.maxFiles:
+    if result.fileCount >= maxFiles:
       result.truncated = true
       break
     var syms = byFile[path]
@@ -127,7 +131,7 @@ proc generateArchitectureReport*(
     var symbolFeatures: seq[CatalogueSourceFeatures]
     var symbolOrder: seq[int]
     var coverage: seq[bool]
-    let reorderSymbols = order.mode in {crmReactive,crmProgressive}
+    let reorderSymbols = order.mode in {crmReactive,crmProgressive,crmCycle}
     let prefix = path.changeFileExt("") & "."
     proc declarationName(sym: DiscoveryReference): string =
       if sym.qualifiedName.startsWith(prefix): sym.qualifiedName[prefix.len .. ^1]
@@ -142,7 +146,7 @@ proc generateArchitectureReport*(
         symbolFeatures.add(f)
         coverage.add(covered)
         let relevance = if f.missionTermCount > 0: f.missionOverlap else: f.overlap
-        scores.add(4*relevance - (if order.mode == crmProgressive: 2*ord(covered) else: 0))
+        scores.add(4*relevance - (if order.mode.progressiveRanking: 2*ord(covered) else: 0))
       symbolOrder.sort(proc(a,b:int):int =
         let order = cmp(scores[b],scores[a])
         if order != 0: order else: cmp(a,b))
@@ -167,7 +171,7 @@ proc generateArchitectureReport*(
     var shown = 0
     for symbolIndex in symbolOrder:
       let sym = syms[symbolIndex]
-      if shown >= opts.maxSymbolsPerFile:
+      if shown >= maxSymbols:
         result.truncated = true
         break
       var line = "\n- `" & sym.kind & "` " & sym.qualifiedName

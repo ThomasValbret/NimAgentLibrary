@@ -133,6 +133,40 @@ No extra IO, pins, authority or hard exclusions. `fully_read` and
 `range_read` are bounded diagnostic booleans, not evidence of comprehension.
 The default and learned-policy feature contracts are unchanged.
 
+### Optional cycle-conditioned catalogue projection (C05y)
+
+Explicit `CatalogueRanking(mode: crmCycle)` uses the same progressive
+inventory, edition checks and ordering. The existing journal supplies the
+latest settled search/read/edit/approved-command batch of the current open
+run (at most 512 events). A denied or failed tool observation takes priority
+over its siblings. A completed command or edit is only an observed attempt,
+not a proof of successful verification. No stage is inferred from assistant
+prose. An unobservable run boundary falls back to the original full ceiling.
+The older cumulative `CataloguePhase` and rank modes are unchanged.
+
+The stage limits the **projection**, never discovery or authority:
+
+| Observed stage | Source ceiling | Declarations per file / tags per document |
+| --- | ---: | ---: |
+| Explore or recovery | 16 | 6 |
+| After search | 8 | 4 |
+| After read | 6 | 3 |
+| After edit or approved command | 4 | 2 |
+
+Existing caller limits and the assembler's residual token/byte ceilings
+still take precedence. No new read, call, pin, tool permission or allowed
+command is created. The stage is recomputed before each inference; an
+unobserved stage is not a failure label or a claim that the model is planning.
+A deliberately partial display is not a depleted inventory.
+
+The configured placement is independent of stage and remains fixed for the
+run, subject to the existing plain-message availability fallback. The
+catalogue is a transient projection into the outgoing request, not an
+entry added to retained conversation, summaries or cumulative history.
+The host can reuse the latest prepared snapshot to avoid recomputation;
+only typed per-row stage plus existing layout receipts enter the manifest.
+No learned policy or network dependency is enabled by this mode.
+
 ### Optional advisory cognition at construction
 
 `nimagent/cognition.cognitionModule` uses the ordinary module assembly contract.
