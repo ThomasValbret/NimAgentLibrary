@@ -93,14 +93,14 @@ proc generateArchitectureReport*(
       terms.add(" " & sym.qualifiedName)
     let meta = byFile[path][0].meta
     var f = sourceFeatures(query,"code",terms,i+1, meta.fragmentId, meta.revision, meta.sourceUri, meta.range.totalLines)
+    f.resourceKind = catalogueResourceKind(path)
     if query.available:
       var inventory = @[path]
       for sym in byFile[path]: inventory.add(sym.qualifiedName)
       query.addCatalogueInventory(f,inventory)
     features.add(f)
   let order = rankCatalogueSources(features,ranking,activeModel)
-  let projection = if order.mode == crmCycle: cycleProjectionLimits(query.cycleStage)
-                   else: cycleProjectionLimits(ccsUnobserved)
+  let projection = catalogueProjectionLimits(order.mode,query.cycleStage)
   let maxFiles = min(opts.maxFiles, projection.sources)
   let maxSymbols = min(opts.maxSymbolsPerFile, projection.details)
   const partialMarker = "\n\n[Partial inventory]"
@@ -131,7 +131,7 @@ proc generateArchitectureReport*(
     var symbolFeatures: seq[CatalogueSourceFeatures]
     var symbolOrder: seq[int]
     var coverage: seq[bool]
-    let reorderSymbols = order.mode in {crmReactive,crmProgressive,crmCycle}
+    let reorderSymbols = order.mode.feedbackRanking
     let prefix = path.changeFileExt("") & "."
     proc declarationName(sym: DiscoveryReference): string =
       if sym.qualifiedName.startsWith(prefix): sym.qualifiedName[prefix.len .. ^1]
@@ -146,7 +146,8 @@ proc generateArchitectureReport*(
         symbolFeatures.add(f)
         coverage.add(covered)
         let relevance = if f.missionTermCount > 0: f.missionOverlap else: f.overlap
-        scores.add(4*relevance - (if order.mode.progressiveRanking: 2*ord(covered) else: 0))
+        let local = if order.mode.objectiveRanking: objectiveBoost(f) else: 0
+        scores.add(4*relevance + local - (if order.mode.progressiveRanking: 2*ord(covered) else: 0))
       symbolOrder.sort(proc(a,b:int):int =
         let order = cmp(scores[b],scores[a])
         if order != 0: order else: cmp(a,b))
@@ -168,6 +169,9 @@ proc generateArchitectureReport*(
           result.truncated = true
           continue
         header = "\n\n## " & $(%path) & "\nref=" & $(%handle)
+    if order.mode == crmObjectiveAdaptive and features[index].resourceKind == crkVerification and
+        query.cycleStage in {ccsEdit,ccsCommand}:
+      header.add(" [verification candidate]")
     var shown = 0
     for symbolIndex in symbolOrder:
       let sym = syms[symbolIndex]
@@ -186,6 +190,14 @@ proc generateArchitectureReport*(
         let name = declarationName(sym)
         line = "\n- " & $(%sym.kind) & " " & $(%name) &
           " L" & $sym.meta.range.startLine & "-" & $sym.meta.range.endLine
+      # The working-set projection exposes a bounded, already prepared
+      # declaration signature rather than another broad list of names.
+      if order.mode == crmObjectiveAdaptive and query.cycleStage in {ccsRead,ccsEdit,ccsCommand}:
+        let signature = sym.passageText.split('\n',maxsplit=1)[0].strip()
+        if signature.len in 1..160:
+          let detail = " signature=" & $(%signature)
+          if (if shown == 0: header.len else: 0) + line.len + detail.len <= bodyBudget - result.markdown.len:
+            line.add(detail)
       let extra = (if shown == 0: header else: "") & line
       if extra.len > bodyBudget - result.markdown.len:
         result.truncated = true

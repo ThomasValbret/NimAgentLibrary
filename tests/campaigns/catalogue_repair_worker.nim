@@ -9,7 +9,9 @@ import nimagent/workspace/fingerprint
 import nimagent/utils/digest
 import nimagent/validation/strict_json
 
-const RepairCases* = ["catalogue-code-repair", "catalogue-code-repair-clamp"]
+const ObjectiveRepairCases = ["catalogue-code-repair-contract", "catalogue-code-repair-contract-clamp"]
+const RepairCases* = ["catalogue-code-repair", "catalogue-code-repair-clamp",
+  "catalogue-code-repair-contract", "catalogue-code-repair-contract-clamp"]
 const Subjects = ["amber", "birch", "cobalt", "dune", "elm", "frost",
   "garnet", "harbor", "iris", "juniper", "kite", "linden"]
 
@@ -44,6 +46,15 @@ proc repairFixture(caseId: string, repetition: int, fixed = false): seq[tuple[na
     rules.add(subject & ": multiply by " & $factor & ", then add " & $offset &
       (if clamped: ", capped at " & $cap & ".\n" else: ".\n"))
   result.add(("policy.txt",rules))
+  if caseId in ObjectiveRepairCases:
+    var checks = ""
+    for i, subject in Subjects:
+      let (factor,offset,cap) = repairCoefficients(i,repetition)
+      let value = 3 * factor + offset
+      let expected = if clamped: min(value,cap) else: value
+      checks.add("proc check" & subject.capitalizeAscii & "Dispatch*(actual: int): bool =\n  result = actual == " &
+        $expected & "\n")
+    result.add(("test_dispatch_contracts.nim",checks))
 
 proc repairDigest*(caseId: string, repetition: int, fixed = false): string =
   var data = ""
@@ -246,7 +257,7 @@ method generate(p: RepairScriptProvider,messages:seq[Message],toolsSchema:JsonNo
 proc repairSelfTest*(tmp: string) =
   for caseId in RepairCases:
     for skipVerify in [false,true]:
-      for rank in ["progressive","cycle"]:
+      for rank in (if caseId in ObjectiveRepairCases: @["objective","objective_adaptive"] else: @["progressive","cycle"]):
         let id = caseId & "-" & $skipVerify & "-" & rank
         let job = parseJob(%*{"job_id":id,"case_id":caseId,"architecture":"react",
           "provider":"ollama","model":"offline-scripted-fixture","base_url":"http://127.0.0.1:9/api",
@@ -287,3 +298,19 @@ proc repairSelfTest*(tmp: string) =
             for reportRow in rows:
               doAssert reportRow["forecast_features"]["cycle_stage"].getStr == expected[i]
               doAssert reportRow["forecast_features"]["mode"].getStr == "cycle"
+
+        if rank in ["objective","objective_adaptive"]:
+          var focused, testCandidate: bool
+          for manifest in evidence.contextManifests:
+            doAssert manifest["catalogue_layout"]["effectivePlacement"].getStr == "before_history"
+            for reportRow in manifest["catalogue_rows"]:
+              let f = reportRow["forecast_features"]
+              doAssert f["mode"].getStr == rank
+              if f["objective_origin"].getStr == "read" and f["objective_focused"].getBool:
+                focused = true
+              if f["resource_kind"].getStr == "verification" and
+                  f["cycle_stage"].getStr in ["after_edit","after_command"]:
+                testCandidate = true
+          doAssert focused, "Completed workRead must bind the current objective edition"
+          if rank == "objective_adaptive":
+            doAssert testCandidate, "Adaptive verification projection must show a real test resource"

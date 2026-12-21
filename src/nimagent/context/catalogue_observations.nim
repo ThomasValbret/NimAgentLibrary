@@ -33,3 +33,5 @@ proc rowJson*(row: CatalogueNavigationRow, reportIndex, ordinal: int): JsonNode 
     let f = row.declarationFeatures
     result["declaration_features"] = %*{"baseline_rank":f.baselineRank,
       "overlap":f.overlap,"mission_overlap":f.missionOverlap}
+    if row.rankingMode.objectiveRanking:
+      result["declaration_features"]["objective_overlap"] = %f.objectiveOverlap

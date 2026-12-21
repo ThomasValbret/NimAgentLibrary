@@ -71,7 +71,7 @@ proc attachLiveDocumentary*(agent: Agent, view: LiveDocumentaryStore,
           # before a possible asynchronous compaction. Scope-only ingestion
           # refuses any subject-labelled additions to this aggregate.
           let report = navigation.generateDocumentaryCatalogue(@[view.corpusScope()],
-            @["*"], catalogueOptions, currentCatalogueQuery(a), catalogueRanking,
+            @["*"], catalogueOptions, currentCatalogueQuery(a,mode=catalogueRanking.mode), catalogueRanking,
             (if a.provider != nil: a.provider.resolvedModel() else: ""))
           cache.prepareCatalogueSource(view.corpusScope(),
             PreparedSource(uri: "document-catalogue:" & id, text: report.markdown), report.rows))

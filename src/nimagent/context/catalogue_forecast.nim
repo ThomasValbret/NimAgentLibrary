@@ -22,11 +22,19 @@ type
     ccsRecovery = "recovery"
   CatalogueRankingMode* = enum
     crmStable = "stable", crmLexical = "lexical", crmLearned = "learned",
-    crmReactive = "reactive", crmProgressive = "progressive", crmCycle = "cycle"
+    crmReactive = "reactive", crmProgressive = "progressive", crmCycle = "cycle",
+    crmObjective = "objective", crmObjectiveAdaptive = "objective_adaptive"
+  CatalogueObjectiveOrigin* = enum
+    cooNone = "none", cooRead = "read", cooSearch = "search",
+    cooStrategy = "strategy"
+  CatalogueResourceKind* = enum
+    crkSource = "source", crkVerification = "verification"
   CatalogueEdition = tuple[fragmentId, revision, sourceUri: string]
   ReadPage = tuple[edition: CatalogueEdition, first,last,total: int]
   CatalogueQuery* = object
-    terms, missionTerms: HashSet[string]
+    terms, missionTerms, objectiveTerms: HashSet[string]
+    objectiveEditions: seq[CatalogueEdition]
+    objectiveOrigin*: CatalogueObjectiveOrigin
     searchHits: Table[CatalogueEdition, int]
     readEdition: CatalogueEdition
     readPages: seq[ReadPage]
@@ -40,6 +48,10 @@ type
     overlap*, queryTerms*, baselineRank*: int
     missionOverlap*, missionTermCount*, searchRank*: int
     recentlyRead*, fullyRead*: bool
+    objectiveOrigin*: CatalogueObjectiveOrigin
+    objectiveOverlap*, objectiveTermCount*, inventoryObjectiveOverlap*: int
+    objectiveFocused*: bool
+    resourceKind*: CatalogueResourceKind
     # Extra evidence from the same authorized bounded inventory, independent
     # of the compact display-prefix features used in earlier experiments.
     inventoryOverlap*, inventoryMissionOverlap*: int
@@ -84,7 +96,16 @@ proc terms(text: string): HashSet[string] =
   if consumed <= MaxQueryBytes: finish()
 
 proc progressiveRanking*(mode: CatalogueRankingMode): bool =
-  mode in {crmProgressive, crmCycle}
+  mode in {crmProgressive, crmCycle, crmObjective, crmObjectiveAdaptive}
+
+proc objectiveRanking*(mode: CatalogueRankingMode): bool =
+  mode in {crmObjective, crmObjectiveAdaptive}
+
+proc feedbackRanking*(mode: CatalogueRankingMode): bool =
+  mode == crmReactive or mode.progressiveRanking
+
+proc adaptiveProjection*(mode: CatalogueRankingMode): bool =
+  mode in {crmCycle, crmObjectiveAdaptive}
 
 proc cycleProjectionLimits*(stage: CatalogueCycleStage): tuple[sources, details: int] =
   ## Limits for the displayed subset, NOT the authorized ranking inventory.
@@ -96,6 +117,18 @@ proc cycleProjectionLimits*(stage: CatalogueCycleStage): tuple[sources, details:
   of ccsSearch: (8, 4)
   of ccsRead: (6, 3)
   of ccsEdit, ccsCommand: (4, 2)
+
+proc catalogueProjectionLimits*(mode: CatalogueRankingMode,
+    stage: CatalogueCycleStage): tuple[sources, details: int] =
+  if mode == crmCycle: return cycleProjectionLimits(stage)
+  # Objective-only is an ablation: unchanged progressive ceilings. Adaptive
+  # keeps room for other outstanding targets after an edit or command.
+  if mode == crmObjectiveAdaptive:
+    case stage
+    of ccsRead: return (8, 4)
+    of ccsEdit, ccsCommand: return (12, 4)
+    else: return cycleProjectionLimits(stage)
+  cycleProjectionLimits(ccsUnobserved)
 
 proc catalogueQuery*(text: string, phase = cpInitial): CatalogueQuery =
   result.terms = terms(text)
@@ -110,6 +143,51 @@ proc setCatalogueMission*(query: var CatalogueQuery, text: string) =
 proc validEdition(key: CatalogueEdition): bool =
   key.fragmentId.len in 1..4096 and key.revision.len in 1..256 and
     key.sourceUri.len in 1..4096
+
+proc setCatalogueObjective*(query: var CatalogueQuery, text: string,
+    origin: CatalogueObjectiveOrigin) =
+  ## Only a transient advisory query, never a new task or authorization.
+  if origin == cooNone or text.len notin 1..MaxQueryBytes: return
+  let local = terms(text)
+  if local.len == 0: return
+  if origin > query.objectiveOrigin:
+    query.objectiveTerms = local
+    query.objectiveOrigin = origin
+  elif origin == query.objectiveOrigin:
+    # Deterministic bounded union when a model asks several searches at once.
+    var ordered: seq[string]
+    for term in local: ordered.add(term)
+    ordered.sort()
+    for term in ordered:
+      if query.objectiveTerms.len >= MaxTerms: break
+      query.objectiveTerms.incl(term)
+
+proc noteCatalogueObjectiveEdition*(query: var CatalogueQuery,
+    fragmentId, revision, sourceUri: string) =
+  let key = (fragmentId,revision,sourceUri)
+  if validEdition(key) and key notin query.objectiveEditions and
+      query.objectiveEditions.len < MaxReadPages:
+    query.objectiveEditions.add(key)
+    if query.objectiveOrigin == cooNone: query.objectiveOrigin = cooRead
+
+proc catalogueResourceKind*(path: string): CatalogueResourceKind =
+  ## Conservative conventions, not a claim that the file contains or runs tests.
+  for part in path.toLowerAscii.split('/'):
+    if part in ["test","tests","spec","specs","__tests__"] or
+        part.startsWith("test_") or part.startsWith("test-") or
+        part.contains("_test.") or part.contains(".test.") or
+        part.endsWith(".spec.nim") or part.endsWith(".spec.ts"):
+      return crkVerification
+  crkSource
+
+proc objectiveBoost*(f: CatalogueSourceFeatures): int =
+  8 * max(f.objectiveOverlap, f.inventoryObjectiveOverlap) +
+    12 * ord(f.objectiveFocused)
+
+proc verificationBoost*(f: CatalogueSourceFeatures): int =
+  if f.resourceKind == crkVerification and f.cycleStage in {ccsEdit,ccsCommand}:
+    8
+  else: 0
 
 proc noteCatalogueSearchHit*(query: var CatalogueQuery, fragmentId, revision,
     sourceUri: string, rank: int) =
@@ -132,6 +210,13 @@ proc noteCataloguePage*(query: var CatalogueQuery, fragmentId, revision,
       total <= 1_000_000_000 and query.readPages.len < MaxReadPages:
     let page = (edition,first,last,total)
     if page notin query.readPages: query.readPages.add(page)
+
+proc objectiveReadMatchesSearch*(query: CatalogueQuery): bool =
+  ## Carry a search intent into a read decision only when the exact current
+  ## edition was in the latest observed hit set. Not an invented subgoal.
+  if query.objectiveOrigin != cooRead: return false
+  for edition in query.objectiveEditions:
+    if query.searchHits.hasKey(edition): return true
 
 proc rangeCovered*(query: CatalogueQuery, fragmentId,revision,sourceUri: string,
     first,last,total: int): bool =
@@ -157,17 +242,21 @@ proc sourceFeatures*(query: CatalogueQuery, kind, visibleTerms: string,
   ## Baseline overlap stays independent of reactive feedback and policy order.
   result = CatalogueSourceFeatures(kind:kind, phase:query.phase, cycleStage:query.cycleStage,
     queryTerms:query.terms.len, baselineRank:baselineRank, available:query.available,
-    missionTermCount:query.missionTerms.len)
+    missionTermCount:query.missionTerms.len,
+    objectiveOrigin:query.objectiveOrigin, objectiveTermCount:query.objectiveTerms.len)
   if not query.available: return
   for token in terms(visibleTerms):
     if token in query.terms: inc result.overlap
     if token in query.missionTerms: inc result.missionOverlap
+    if token in query.objectiveTerms: inc result.objectiveOverlap
   result.overlap = min(4,result.overlap)
   result.missionOverlap = min(4,result.missionOverlap)
+  result.objectiveOverlap = min(4,result.objectiveOverlap)
   let key = (fragmentId, revision, sourceUri)
   if validEdition(key):
     result.searchRank = query.searchHits.getOrDefault(key)
     result.recentlyRead = key == query.readEdition
+    result.objectiveFocused = key in query.objectiveEditions
     result.fullyRead = query.rangeCovered(fragmentId,revision,sourceUri,1,totalLines,totalLines)
 
 proc addCatalogueInventory*(query: CatalogueQuery, features: var CatalogueSourceFeatures,
@@ -177,16 +266,21 @@ proc addCatalogueInventory*(query: CatalogueQuery, features: var CatalogueSource
   ## one enormous concatenated string that hides later terms at its byte cap.
   ## Counts saturate just like the original prefix features.
   if not query.available or not features.available or pieces.len notin 1..8193: return
-  var hits, missionHits: HashSet[string]
+  var hits, missionHits, objectiveHits: HashSet[string]
   let queryCeiling = min(4,query.terms.len)
   let missionCeiling = min(4,query.missionTerms.len)
+  let objectiveCeiling = min(4,query.objectiveTerms.len)
   for piece in pieces:
     for token in terms(piece):
       if hits.len < queryCeiling and token in query.terms: hits.incl(token)
       if missionHits.len < missionCeiling and token in query.missionTerms: missionHits.incl(token)
-    if hits.len >= queryCeiling and missionHits.len >= missionCeiling: break
+      if objectiveHits.len < objectiveCeiling and token in query.objectiveTerms:
+        objectiveHits.incl(token)
+    if hits.len >= queryCeiling and missionHits.len >= missionCeiling and
+        objectiveHits.len >= objectiveCeiling: break
   features.inventoryOverlap = hits.len
   features.inventoryMissionOverlap = missionHits.len
+  features.inventoryObjectiveOverlap = objectiveHits.len
   features.inventoryAvailable = true
 
 proc catalogueMissionTerm*(query: CatalogueQuery, term: string): bool =
@@ -194,6 +288,9 @@ proc catalogueMissionTerm*(query: CatalogueQuery, term: string): bool =
   if not query.available: return false
   if query.missionTerms.len > 0: term in query.missionTerms
   else: term in query.terms
+
+proc catalogueObjectiveTerm*(query: CatalogueQuery, term: string): bool =
+  query.available and term in query.objectiveTerms
 
 proc rankBucket*(baselineRank: int): int =
   min(12,max(0,baselineRank-1))
@@ -207,8 +304,16 @@ proc featureJson*(f: CatalogueSourceFeatures, mode: CatalogueRankingMode): JsonN
     "query_terms":f.queryTerms,"baseline_rank":f.baselineRank,"mode": $mode,
     "mission_overlap":f.missionOverlap,"mission_terms":f.missionTermCount,
     "search_rank":f.searchRank,"recently_read":f.recentlyRead,"fully_read":f.fullyRead}
-  if mode == crmCycle:
+  if mode == crmCycle or mode.objectiveRanking:
     result["cycle_stage"] = %($f.cycleStage)
+  if mode.objectiveRanking:
+    result["objective_origin"] = %($f.objectiveOrigin)
+    result["objective_terms"] = %f.objectiveTermCount
+    result["objective_overlap"] = %f.objectiveOverlap
+    result["objective_focused"] = %f.objectiveFocused
+    result["resource_kind"] = %($f.resourceKind)
+    if f.inventoryAvailable:
+      result["inventory_objective_overlap"] = %f.inventoryObjectiveOverlap
   if f.inventoryAvailable:
     result["inventory_overlap"] = %f.inventoryOverlap
     result["inventory_mission_overlap"] = %f.inventoryMissionOverlap
@@ -275,14 +380,14 @@ proc rankCatalogueSources*(features: openArray[CatalogueSourceFeatures],
   # Reactive also controls symbol order within a single source. Validate
   # its features even when there is no inter-file ordering decision.
   if ranking.mode == crmStable or features.len == 0 or
-      (features.len == 1 and ranking.mode notin {crmReactive,crmProgressive,crmCycle}): return
+      (features.len == 1 and not ranking.mode.feedbackRanking): return
   var scores: seq[int]
   for f in features:
     if not f.available or f.kind notin ["code","document"] or
         f.baselineRank < 1 or f.overlap notin 0..4: return
     if ranking.mode == crmLexical:
       scores.add(f.overlap)
-    elif ranking.mode in {crmReactive,crmProgressive,crmCycle}:
+    elif ranking.mode.feedbackRanking:
       if f.missionOverlap notin 0..4 or f.missionTermCount notin 0..64 or
           f.missionOverlap > f.missionTermCount or f.searchRank notin 0..8: return
       # Exact current-edition search hits can outrank a lexical guess. A read
@@ -300,7 +405,14 @@ proc rankCatalogueSources*(features: openArray[CatalogueSourceFeatures],
       # Do not reward recency in this arm; it may encourage redundant reads.
       let coverage = if ranking.mode.progressiveRanking: -4*ord(f.fullyRead)
                      else: ord(f.recentlyRead)
-      scores.add(4 * relevance + hit + coverage)
+      var local = 0
+      if ranking.mode.objectiveRanking:
+        if f.objectiveTermCount notin 0..64 or
+            f.objectiveOverlap notin 0..min(4,f.objectiveTermCount) or
+            f.inventoryObjectiveOverlap notin 0..min(4,f.objectiveTermCount): return
+        local = objectiveBoost(f)
+        if ranking.mode == crmObjectiveAdaptive: local += verificationBoost(f)
+      scores.add(4 * relevance + hit + coverage + local)
     else:
       if ranking.policy == nil or activeModel != ranking.policy.model or
           not ranking.policy.rules.hasKey(f.featureKey): return

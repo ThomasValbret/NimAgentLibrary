@@ -32,12 +32,12 @@ class RepairTests(unittest.TestCase):
         p = self.plan()
         self.assertEqual(len(p["jobs"]),360)
         self.assertEqual(p["max_posts"],5760)
-        self.assertEqual({j["case_id"] for j in p["jobs"]},set(f.REPAIR_CASES))
+        self.assertEqual({j["case_id"] for j in p["jobs"]},set(f.BASE_REPAIR_CASES))
         for case in f.REPAIR_CASES:
             for rep in range(1,31):
                 self.assertEqual(f.stages_for(case),("initial",))
                 a,b = f.repair_files(case,rep),f.repair_files(case,rep,True)
-                self.assertEqual(len(a),61)
+                self.assertEqual(len(a),62 if case in f.OBJECTIVE_REPAIR_CASES else 61)
                 self.assertEqual(set(a),set(b))
                 self.assertEqual({n for n in a if a[n]!=b[n]},
                     {f.source_name(case,i,rep) for i in f.target_indices(case,rep)})

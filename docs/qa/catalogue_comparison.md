@@ -1255,3 +1255,32 @@ per admitted row and counts projection rows/tokens by stage in the
 depth-two navigation diagnostic, without declaring unknown stages observed.
 The existing neural feature width and qualification stay unchanged. No
 provider calls, training, authorization or Omnitest changes in this lot.
+
+
+## C05z — objective-conditioned catalogue and verification projection
+
+The 514 directed code-recovery results (0/60 omit, 21/60 reactive, 22/60
+progressive; Gemma 0/20 versus 20/20 for both shown arms) motivate a local
+objective hypothesis, not a claim that the same ranking improves autonomous
+repair. Campaign 516 also found the progressive arm economical for
+documentary navigation, while 515 regressed on repair. Leave 517's pinned
+cycle/placement experiment untouched.
+
+The new `objective_paired` plan separates five arms at one fixed shown
+placement: omit, progressive, cycle, objective, objective_adaptive. The
+new `objective-repair` corpus profile uses two distinct case IDs, analogous
+to the original two repair missions but with an immutable public test
+declaration file containing sample checks for every subject. The independent
+host verification grammar, hidden samples, two editable targets and
+final-snapshot receipt rules are unchanged. Original repair digests and
+the `repair` profile are unchanged. The test file is a normal navigation
+resource, not an instruction in the consumer harness, and is never executed
+as candidate code by the host oracle. Ten repetitions, three cloud models,
+two architectures and two cases produce 600 trials (9,600 physical POST
+ceiling); the 8 USD ledger may censor coverage. Separate reports count
+actual objective-origin and stage occurrences, focused rows, verification
+candidate rows and token observations. This measures a bounded advisory
+heuristic, not learned-policy promotion, and the fixture is not a full
+general-routine autonomy benchmark.
+
+No model calls are made in ordinary CI. The objective variants are opt-in.

@@ -16,6 +16,19 @@ or work actions, reopening the view after a refusal. The full authorized
 inventory remains searchable; old projections are not added to conversation.
 Placement remains a separate host option. See [runtime contract](contracts/runtime.md#optional-cycle-conditioned-catalogue-projection-c05y).
 
+For sustained autonomous missions, two opt-in alternatives use the agent's
+own observed operational intent rather than only the original mission:
+`CatalogueRanking(mode: crmObjective)` ranks the same inventory using the
+latest settled search/working-set evidence or accepted strategy revision;
+`crmObjectiveAdaptive` additionally changes the projection to include
+bounded declaration signatures after reads/edits and prioritizes existing
+verification candidates after edit or approved-command attempts. Documents
+prefer local-objective keywords from their existing sparse vectors. No
+second planner, extra model call, new authority, or stored catalogue turn.
+These are experimental alternatives, not defaults; see
+[contract](contracts/runtime.md#optional-objective-conditioned-catalogue-projection-c05z).
+
+
 Import `nimagent/context/corpus` for corpus primitives and `nimagent/context/corpus_files` for the controlled file reader. Consumers of `deep/types`, `deep/agent_app`, the old synthesis verifier or the mission-lab driver can take the example application under `examples/deep/` with its task types. The historical experimental results below describe that application's workflow. [Independent document consumer](../examples/example_corpus_inquiry.nim) · [Example application](../examples/deep/agent_app.nim)
 
 
