@@ -120,7 +120,7 @@ proc generateDocumentaryCatalogue*(catalogue: DocumentaryCatalogue,
   const hint = "\nread_context_fragment: fragmentId=ref; startLine=absolute line; maxLines=count."
   if hint.len <= bodyBudget - result.markdown.len: result.markdown.add(hint)
   result.truncated = live.partial
-  var allKeywords: seq[seq[string]]
+  var allKeywords, missionKeywords: seq[seq[string]]
   var features: seq[CatalogueSourceFeatures]
   for index, source in live.sources:
     let meta = source.meta
@@ -137,13 +137,30 @@ proc generateDocumentaryCatalogue*(catalogue: DocumentaryCatalogue,
     var keywords: seq[string]
     for i in 0 ..< min(opts.maxKeywords, ranked.len): keywords.add(ranked[i].term)
     allKeywords.add(keywords)
-    features.add(sourceFeatures(query,"document",source.document.relativePath & " " &
-      keywords.join(" "),index+1, meta.fragmentId, meta.revision, meta.sourceUri, meta.range.totalLines))
+    var selected: seq[string]
+    if ranking.mode == crmProgressive and query.available:
+      # Select mission matches from the same already-authorized sparse vector,
+      # then fill with the ordinary TF-IDF order. No extra tags or raw passages.
+      for term in ranked:
+        if selected.len >= opts.maxKeywords: break
+        if query.catalogueMissionTerm(term.term): selected.add(term.term)
+      for term in ranked:
+        if selected.len >= opts.maxKeywords: break
+        if term.term notin selected: selected.add(term.term)
+    missionKeywords.add(selected)
+    var f = sourceFeatures(query,"document",source.document.relativePath & " " &
+      keywords.join(" "),index+1, meta.fragmentId, meta.revision, meta.sourceUri, meta.range.totalLines)
+    if query.available:
+      var inventory = @[source.document.relativePath]
+      for term in catalogue.vectors[key]: inventory.add(term.term)
+      query.addCatalogueInventory(f,inventory)
+    features.add(f)
   let order = rankCatalogueSources(features,ranking,activeModel)
   for index in order.indices:
     let source = live.sources[index]
     let meta = source.meta
-    let keywords = allKeywords[index]
+    let keywords = if order.mode == crmProgressive: missionKeywords[index]
+                   else: allKeywords[index]
     let handle = catalogue.refs.previewReference(meta)
     if handle.len == 0:
       result.truncated = true

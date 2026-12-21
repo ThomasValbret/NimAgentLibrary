@@ -9,6 +9,7 @@ type
     fragmentDigest*, revisionDigest*, handleDigest*, pathDigest*: string
     startLine*, endLine*, byteOffset*: int
     features*: CatalogueSourceFeatures
+    declarationFeatures*: CatalogueSourceFeatures ## Optional, separate from file-level rank.
     rankingMode*: CatalogueRankingMode
     rangeRead*: bool
 
@@ -20,9 +21,15 @@ proc navigationRow*(kind, fragmentId, revision, handle, relativePath: string,
     byteOffset: byteOffset)
 
 proc rowJson*(row: CatalogueNavigationRow, reportIndex, ordinal: int): JsonNode =
-  %*{"kind":row.kind, "fragment_id_sha256":row.fragmentDigest,
+  result = %*{"kind":row.kind, "fragment_id_sha256":row.fragmentDigest,
     "revision_sha256":row.revisionDigest, "handle_sha256":row.handleDigest,
     "path_sha256":row.pathDigest, "start_line":row.startLine,
     "end_line":row.endLine, "byte_offset":row.byteOffset,
     "report_index":reportIndex, "ordinal":ordinal,"range_read":row.rangeRead,
     "forecast_features":featureJson(row.features,row.rankingMode)}
+  # The learner must not mistake the file's common features for a
+  # declaration's own pre-reordering lexical features.
+  if row.kind == "code" and row.declarationFeatures.available:
+    let f = row.declarationFeatures
+    result["declaration_features"] = %*{"baseline_rank":f.baselineRank,
+      "overlap":f.overlap,"mission_overlap":f.missionOverlap}

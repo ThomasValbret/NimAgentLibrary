@@ -514,3 +514,40 @@ suite "Query-conditioned catalogue under inventory pressure":
     let denied = nav.generateDocumentaryCatalogue(@["denied"],opts=opts,query=query,
       ranking=CatalogueRanking(mode:crmLexical))
     check denied.documentCount == 0 and denied.rows.len == 0
+
+  test "progressive ranking consults the full bounded vector and renders only the selected keyword":
+    let corpus = createTempDir("nimagent-doc-inventory-", "")
+    let store = createTempDir("nimagent-doc-inventory-store-", "")
+    defer: removeDir(corpus); removeDir(store)
+    writeCorpusFile(corpus,"a_generic.txt",repeat("dispatch registry ",60))
+    writeCorpusFile(corpus,"z_hidden.txt",repeat("ordinary repeated ",60) & " turbine calibration.")
+    let scope = projectMemoryScope("doc-inventory")
+    let memory = openMemory(store,@[scope])
+    proc clock():int64 = 1700000000000'i64
+    let ing = openDocumentaryIngestion(corpus,store,memory,scope,clock,
+      maxFiles=8,maxSourceBytes=4096)
+    let view = newLiveDocumentaryStore(ing,maxEntries=32)
+    defer: view.close()
+    view.refresh()
+    let nav = newDocumentaryCatalogue(view)
+    let query = catalogueQuery("turbine calibration")
+    let opts = DocumentaryCatalogueOptions(maxBytes:512,maxDocuments:8,maxKeywords:1)
+    let scopes = @[view.corpusScope()]
+    let stable = nav.generateDocumentaryCatalogue(scopes,opts=opts,query=query)
+    let reactive = nav.generateDocumentaryCatalogue(scopes,opts=opts,query=query,
+      ranking=CatalogueRanking(mode:crmReactive))
+    let advanced = nav.generateDocumentaryCatalogue(scopes,opts=opts,query=query,
+      ranking=CatalogueRanking(mode:crmProgressive))
+    require stable.rows.len == 2 and advanced.rows.len == 2 and reactive.rows.len == 2
+    check stable.rows[0].features.baselineRank == 1
+    check reactive.rows[0].features.baselineRank == 1
+    check stable.rows[1].features.missionOverlap == 0
+    check stable.rows[1].features.inventoryMissionOverlap == 2
+    check "turbine" notin stable.markdown and "calibration" notin stable.markdown
+    check advanced.rows[0].features.baselineRank == 2
+    check advanced.rows[0].features.inventoryMissionOverlap == 2
+    check advanced.markdown.find("z_hidden.txt") < advanced.markdown.find("a_generic.txt")
+    check "tags=[\"calibration\"]" in advanced.markdown or "tags=[\"turbine\"]" in advanced.markdown
+    check advanced.markdown.len <= opts.maxBytes
+    check nav.generateDocumentaryCatalogue(@["denied"],opts=opts,query=query,
+      ranking=CatalogueRanking(mode:crmProgressive)).rows.len == 0

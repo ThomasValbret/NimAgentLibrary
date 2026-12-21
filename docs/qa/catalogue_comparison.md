@@ -1160,3 +1160,58 @@ Pending live campaigns remain pinned to their original source commits. Their
 comparisons cannot establish the effect of this later correction; a subsequent
 matched live experiment should record contract denials, corrections leading
 to a verified observation, physical POSTs, and remaining authority denials.
+
+
+## C05x — inventory-aware catalogue relevance and declaration observations
+
+The 513 evidence did not establish that better file ranking alone would
+solve the failures: the target catalogue row was already shown for most
+failed code questions. This lot addresses two separate, demonstrable
+information bottlenecks in catalogue construction and measures the residual
+within-file choice, rather than treating an admitted file as an admitted
+declaration.
+
+- The existing explicitly selected `crmProgressive` ranker now uses the
+  maximum of its mission overlap from the old prefix and from the **same
+  bounded authorized inventory**. Code uses all already-admitted declaration
+  names in that file, not just the first 4 KiB/64 terms of concatenated names.
+  Documents use their existing cached bounded sparse vocabulary (up to 128
+  retained terms), not only the handful of tags shown in the compact report.
+  Distinct matches saturate at four. The existing exact-edition search and
+  coverage adjustments, ordering tie-breaks, permissions and overall byte
+  and token ceilings remain unchanged. No larger inventory, provider call,
+  source read, pin, or context ceiling is introduced. Inventory sampling
+  remains bounded and may still omit a source or a term.
+- In the progressive documentary arm alone, mission-matching terms are
+  selected from that authorized TF-IDF ordered vocabulary before filling
+  the remaining tag slots. The existing tag count and byte ceiling apply.
+  This makes some otherwise hidden ranking evidence visible to the agent
+  without sending entire documents. Stable, lexical, reactive and explicit
+  learned ranking/rendering retain their prior behavior.
+- Every admitted code row can now expose its own pre-reordering declaration
+  rank, overlap and mission overlap separately from its file-level
+  `forecast_features`. The two inventory counts are additive optional
+  fields, not a reinterpretation of older data. Stable-mode counts are
+  collected for matched observations; missing legacy values remain
+  unobserved. Private symbol names, tags, paths and queries are not included
+  in public numeric feature projections.
+- Depth-three publication also writes
+  `2/catalogue-navigation-diagnostics.json` from the already-sanitized
+  streamed trajectories. Source evaluation compares the original and wider
+  progressive scores on identical shown stable choice sets, with exactly
+  one verified chosen edition. Declaration evaluation is conditional on
+  the same chosen code edition: compare canonical order against relevance
+  and exact read-coverage discount only when a read uniquely identifies a
+  shown declaration. It abstains for missing features, invalid locators,
+  ambiguous reads or non-stable choice sets. These are observational
+  selection metrics, not task-success, causality or a promoted learned
+  model. They are also available through the existing offline shadow
+  policy report; no NimML dependency or model activation is added.
+
+Deterministic tests select a late 81st declaration beyond the old file
+feature prefix and a document whose useful terms were absent from the old
+visible tag list, exercise the unchanged comparison arms, exact authority,
+budget and sanitized proof, and reject ambiguous or missing choice evidence.
+A future pinned live comparison should include a stable shown arm as well as
+the progressive arm; otherwise these observational comparisons correctly
+return zero identifiable choices. Cards 515 and 516 remain unchanged.

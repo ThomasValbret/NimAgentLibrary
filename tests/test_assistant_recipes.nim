@@ -220,6 +220,42 @@ suite "Generic assistants and role composition":
       check reactive.catalogueRows[0]["forecast_features"]["mode"].getStr == "reactive"
 
   when NimAgentPlatformLinux:
+    test "progressive ranking finds a late symbol beyond a file's feature prefix":
+      let root = createTempDir("nimagent-inventory-symbols-", "")
+      defer: removeDir(root)
+      writeFile(root / "a_noise.nim","proc unrelated*() = discard\n")
+      var source = ""
+      for i in 0..<80:
+        source.add("proc ordinary" & align($i,2,'0') & repeat("LongDeclarationName",4) & "*() = discard\n")
+      source.add("proc zCalibrateTurbine*() = discard\n")
+      writeFile(root / "z_busy.nim",source)
+      proc project(mode: CatalogueRankingMode): ContextManifest =
+        let mission = "locate calibrate turbine"
+        let cfg = roleConfig(RoleProfile(id:"researcher",instructions:"Inspect project."),
+          config=assistantConfig(),modules=[workspaceModule(root,
+            catalogueRanking=CatalogueRanking(mode:mode))])
+        let a = newOfflineAssistant(config=cfg)
+        discard a.session.appendMessage(userMsg(mission))
+        var req = contextRequest(newAutonomousContextStore(),mission,16384)
+        a.collectContributions(req)
+        req.conversation = BuiltContext(messages: @[userMsg(mission)])
+        let projection = prepareContext(req,session=a.session)
+        doAssert projection.ok
+        projection.manifest
+      let reactive = project(crmReactive)
+      let advanced = project(crmProgressive)
+      require reactive.catalogueRows.len > 0 and advanced.catalogueRows.len > 0
+      check reactive.catalogueRows[0]["forecast_features"]["baseline_rank"].getInt == 1
+      let row = advanced.catalogueRows[0]
+      check row["forecast_features"]["baseline_rank"].getInt == 2
+      check row["forecast_features"]["mission_overlap"].getInt == 0
+      check row["forecast_features"]["inventory_mission_overlap"].getInt == 2
+      check row["start_line"].getInt == 81
+      check row["declaration_features"]["baseline_rank"].getInt == 81
+      check row["declaration_features"]["mission_overlap"].getInt == 2
+      check "CalibrateTurbine" notin $row["declaration_features"]
+
+  when NimAgentPlatformLinux:
     test "real search feedback changes only the opt-in ranking at the next inference":
       let root = createTempDir("nimagent-reactive-pressure-", "")
       defer: removeDir(root)

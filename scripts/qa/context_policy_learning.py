@@ -155,7 +155,7 @@ def enriched_forecast_features(f, manifest):
             10 * prompt // limit, 10 * catalogue // prompt)
 
 
-def catalogue_choices(rows, source_level=False, forecast=False, enriched=False):
+def catalogue_choices(rows, source_level=False, forecast=False, enriched=False, diagnostic=""):
     """Single identifiable navigation choice among rows actually shown.
     Multi-symbol reads, stale editions, unlinked actions and unshown handles
     are not single-choice labels. Alternatives are not relevance negatives.
@@ -186,8 +186,13 @@ def catalogue_choices(rows, source_level=False, forecast=False, enriched=False):
                 for r in candidates:
                     start,end = r.get("start_line"),r.get("end_line")
                     identity = (r.get("ref"),r.get("revision")) if source_level else (r.get("ref"),r.get("revision"),start,end,r.get("kind"))
-                    if identity in seen or not r.get("ref") or not r.get("revision") or not r.get("handle") or not (
+                    if not r.get("ref") or not r.get("revision") or not r.get("handle") or not (
                             type(start) is int and type(end) is int and 0 < start <= end):
+                        if diagnostic:
+                            eligible = False
+                            break
+                        continue
+                    if identity in seen:
                         continue
                     seen.add(identity)
                     same = r["revision"] == read["revision"] and (
@@ -196,6 +201,14 @@ def catalogue_choices(rows, source_level=False, forecast=False, enriched=False):
                     if read.get("handle") is not None:
                         same = same and r["handle"] == read["handle"]
                     selected = same and (source_level or max(first,start) <= min(last,end))
+                    if diagnostic == "declaration":
+                        # Conditional question: GIVEN the exact chosen file edition,
+                        # which displayed declaration did the verified read select?
+                        # The file selection is not itself predicted by this metric.
+                        if (r.get("kind") != "code" or r.get("ref") != read["ref"] or
+                                r.get("revision") != read["revision"] or
+                                (read.get("handle") is not None and r.get("handle") != read["handle"])):
+                            continue
                     key = (*profile(row),"catalogue_source" if source_level else "catalogue_row",row["placement"],stage["stage"],
                            min(manifest.get("step") or 0,3),min(len(choices),12),r.get("kind"),
                            0 if source_level else min(end-start+1,16))
@@ -218,6 +231,49 @@ def catalogue_choices(rows, source_level=False, forecast=False, enriched=False):
                                 eligible = False
                                 break
                             key = (*key, *extra)
+                    if diagnostic:
+                        f = r.get("forecast_features")
+                        # Stable displayed sets only; never use a learned or
+                        # reordered set as an unbiased baseline, or impute fields.
+                        if (not isinstance(f,dict) or f.get("mode") != "stable" or
+                                f.get("kind") != r.get("kind") or f.get("phase") not in
+                                {"initial","after_search","after_read","after_read_search"}):
+                            eligible = False
+                            break
+                        query, mission_terms = f.get("query_terms"), f.get("mission_terms")
+                        if not (type(query) is int and 1 <= query <= 64 and
+                                type(mission_terms) is int and 0 <= mission_terms <= 64):
+                            eligible = False
+                            break
+                        def valid(v, ceiling):
+                            return type(v) is int and 0 <= v <= ceiling
+                        if diagnostic == "inventory":
+                            prefix, mission, hit, inv, inv_mission = (f.get(k) for k in
+                                ("overlap","mission_overlap","search_rank","inventory_overlap","inventory_mission_overlap"))
+                            fully = f.get("fully_read")
+                            if not (valid(prefix,min(4,query)) and valid(mission,min(4,mission_terms)) and
+                                    valid(inv,min(4,query)) and valid(inv_mission,min(4,mission_terms)) and
+                                    valid(hit,8) and type(fully) is bool):
+                                eligible = False
+                                break
+                            base = mission if mission_terms else prefix
+                            extended = max(base,inv_mission if mission_terms else inv)
+                            adjustment = (21-hit if hit else 0)-4*int(fully)
+                            key = (4*base+adjustment,4*extended+adjustment)
+                        elif diagnostic == "declaration":
+                            d = r.get("declaration_features")
+                            if not isinstance(d,dict):
+                                eligible = False
+                                break
+                            rank,overlap,mission = (d.get(k) for k in ("baseline_rank","overlap","mission_overlap"))
+                            covered = r.get("range_read")
+                            if not (type(rank) is int and 1 <= rank <= 8192 and
+                                    valid(overlap,min(4,query)) and valid(mission,min(4,mission_terms)) and
+                                    type(covered) is bool):
+                                eligible = False
+                                break
+                            relevance = mission if mission_terms else overlap
+                            key = (rank,4*relevance-2*int(covered))
                     choices.append((key,selected))
                 if eligible and len(choices)>1 and sum(selected for _,selected in choices)==1:
                     yield choices
@@ -229,6 +285,29 @@ def catalogue_source_choices(rows):
 
 def forecast_choices(rows, enriched=False):
     return catalogue_choices(rows,source_level=True,forecast=True,enriched=enriched)
+
+def evaluate_inventory_choices(rows):
+    """Paired observational ranking on the same shown and verified source set."""
+    report = Counter(observed_choices=0,prefix_top1_correct=0,
+                     inventory_top1_correct=0,stable_top1_correct=0,disagreements=0)
+    for choices in catalogue_choices(rows,source_level=True,diagnostic="inventory"):
+        first = max(range(len(choices)),key=lambda i: choices[i][0][0])
+        second = max(range(len(choices)),key=lambda i: choices[i][0][1])
+        report["observed_choices"] += 1
+        report["prefix_top1_correct"] += choices[first][1]
+        report["inventory_top1_correct"] += choices[second][1]
+        report["stable_top1_correct"] += choices[0][1]
+        report["disagreements"] += first != second
+    return dict(report)
+
+def evaluate_declaration_choices(rows):
+    """Conditional, same-edition symbol choices; no ambiguous multi-row labels."""
+    report = Counter(observed_choices=0,stable_top1_correct=0,relevance_top1_correct=0)
+    for choices in catalogue_choices(rows,diagnostic="declaration"):
+        report["observed_choices"] += 1
+        report["stable_top1_correct"] += min(choices,key=lambda c:c[0][0])[1]
+        report["relevance_top1_correct"] += max(choices,key=lambda c:c[0][1])[1]
+    return dict(report)
 
 def forecast_gate(report):
     n=report.get("predicted_choices",0)
@@ -357,6 +436,8 @@ def train(rows, comparison=None):
                 "probability_bp":round(10000*(c[True]+1)/(sum(c.values())+2))}
                 for key,c in sorted(catalogue_sources.items(),key=lambda x:str(x[0])) if sum(c.values())>=5],
             "catalogue_forecast_evaluation":evaluate_forecast(rows),
+            "catalogue_inventory_evaluation":evaluate_inventory_choices(rows),
+            "catalogue_declaration_evaluation":evaluate_declaration_choices(rows),
             "catalogue_forecast_profiles":forecast_profiles(rows),
             "machine_observation_policy":[{"features":list(key),"counts":dict(c)}
                 for key,c in sorted(machine_counts.items(),key=lambda x:str(x[0])) if sum(c.values())>=5],

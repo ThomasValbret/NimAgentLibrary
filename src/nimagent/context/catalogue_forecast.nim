@@ -33,7 +33,10 @@ type
     overlap*, queryTerms*, baselineRank*: int
     missionOverlap*, missionTermCount*, searchRank*: int
     recentlyRead*, fullyRead*: bool
-    available*: bool
+    # Extra evidence from the same authorized bounded inventory, independent
+    # of the compact display-prefix features used in earlier experiments.
+    inventoryOverlap*, inventoryMissionOverlap*: int
+    inventoryAvailable*, available*: bool
   ForecastKey = tuple[kind: string, phase: CataloguePhase, overlap, rankBucket: int]
   ForecastRule = tuple[observations, probabilityBp: int]
   CatalogueForecastPolicy* = ref object
@@ -146,6 +149,31 @@ proc sourceFeatures*(query: CatalogueQuery, kind, visibleTerms: string,
     result.recentlyRead = key == query.readEdition
     result.fullyRead = query.rangeCovered(fragmentId,revision,sourceUri,1,totalLines,totalLines)
 
+proc addCatalogueInventory*(query: CatalogueQuery, features: var CatalogueSourceFeatures,
+    pieces: openArray[string]) =
+  ## The bounded inventory (e.g. all admitted symbol names or sparse vector
+  ## terms) is host-local. Deduplicate matches across pieces without building
+  ## one enormous concatenated string that hides later terms at its byte cap.
+  ## Counts saturate just like the original prefix features.
+  if not query.available or not features.available or pieces.len notin 1..8193: return
+  var hits, missionHits: HashSet[string]
+  let queryCeiling = min(4,query.terms.len)
+  let missionCeiling = min(4,query.missionTerms.len)
+  for piece in pieces:
+    for token in terms(piece):
+      if hits.len < queryCeiling and token in query.terms: hits.incl(token)
+      if missionHits.len < missionCeiling and token in query.missionTerms: missionHits.incl(token)
+    if hits.len >= queryCeiling and missionHits.len >= missionCeiling: break
+  features.inventoryOverlap = hits.len
+  features.inventoryMissionOverlap = missionHits.len
+  features.inventoryAvailable = true
+
+proc catalogueMissionTerm*(query: CatalogueQuery, term: string): bool =
+  ## Used on normalized, host-extracted sparse vocabulary terms only.
+  if not query.available: return false
+  if query.missionTerms.len > 0: term in query.missionTerms
+  else: term in query.terms
+
 proc rankBucket*(baselineRank: int): int =
   min(12,max(0,baselineRank-1))
 
@@ -154,10 +182,13 @@ proc featureKey(f: CatalogueSourceFeatures): ForecastKey =
 
 proc featureJson*(f: CatalogueSourceFeatures, mode: CatalogueRankingMode): JsonNode =
   if not f.available: return newJNull()
-  %*{"kind":f.kind,"phase": $f.phase,"overlap":f.overlap,
+  result = %*{"kind":f.kind,"phase": $f.phase,"overlap":f.overlap,
     "query_terms":f.queryTerms,"baseline_rank":f.baselineRank,"mode": $mode,
     "mission_overlap":f.missionOverlap,"mission_terms":f.missionTermCount,
     "search_rank":f.searchRank,"recently_read":f.recentlyRead,"fully_read":f.fullyRead}
+  if f.inventoryAvailable:
+    result["inventory_overlap"] = %f.inventoryOverlap
+    result["inventory_mission_overlap"] = %f.inventoryMissionOverlap
 
 proc loadCatalogueForecast*(raw, expectedProfile, expectedModel: string): CatalogueForecastPolicy =
   ## The host explicitly selects the verified training profile (including its
@@ -234,7 +265,13 @@ proc rankCatalogueSources*(features: openArray[CatalogueSourceFeatures],
       # Exact current-edition search hits can outrank a lexical guess. A read
       # only breaks near-ties; it is not evidence that the source is useful.
       let hit = if f.searchRank > 0: 12 + 9 - f.searchRank else: 0
-      let relevance = if f.missionTermCount > 0: f.missionOverlap else: f.overlap
+      var relevance = if f.missionTermCount > 0: f.missionOverlap else: f.overlap
+      if ranking.mode == crmProgressive and f.inventoryAvailable:
+        if f.inventoryOverlap notin 0..min(4,f.queryTerms) or
+            f.inventoryMissionOverlap notin 0..min(4,f.missionTermCount):
+          return
+        relevance = max(relevance, (if f.missionTermCount > 0:
+          f.inventoryMissionOverlap else: f.inventoryOverlap))
       # Progressive discounts only confirmed full-edition coverage. A
       # relevant, already read source can still outrank unrelated material.
       # Do not reward recency in this arm; it may encourage redundant reads.

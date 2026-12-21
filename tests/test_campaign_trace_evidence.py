@@ -82,6 +82,28 @@ class ProofTests(unittest.TestCase):
         raw["search_rank"] = "PRIVATE_SENTINEL"
         self.assertNotIn("PRIVATE_SENTINEL", json.dumps(proof.forecast_features(raw,"code")))
 
+    def test_inventory_and_declaration_features_are_typed_separate_and_optional(self):
+        raw = dict(kind="code",phase="initial",mode="stable",overlap=0,
+            query_terms=3,baseline_rank=2,mission_overlap=0,mission_terms=2,
+            search_rank=0,recently_read=False,fully_read=False,
+            inventory_overlap=2,inventory_mission_overlap=2,source="PRIVATE_SENTINEL")
+        clean = proof.forecast_features(raw,"code")
+        self.assertEqual(clean["inventory_overlap"],2)
+        self.assertEqual(clean["inventory_mission_overlap"],2)
+        decl = dict(baseline_rank=81,overlap=2,mission_overlap=2,symbol="PRIVATE_SENTINEL")
+        self.assertEqual(proof.declaration_features(decl,clean),
+                         {"baseline_rank":81,"overlap":2,"mission_overlap":2})
+        self.assertNotIn("PRIVATE_SENTINEL",json.dumps(clean))
+        self.assertNotIn("PRIVATE_SENTINEL",json.dumps(proof.declaration_features(decl,clean)))
+        for key,bad in (("inventory_overlap",4),("inventory_mission_overlap",3),
+                        ("inventory_overlap",True),("inventory_overlap","PRIVATE_SENTINEL")):
+            invalid = dict(raw,**{key:bad})
+            self.assertNotIn("inventory_overlap",proof.forecast_features(invalid,"code"))
+        self.assertIsNone(proof.declaration_features(dict(decl,baseline_rank=0),clean))
+        self.assertIsNone(proof.declaration_features(dict(decl,mission_overlap=3),clean))
+        self.assertIsNone(proof.declaration_features(decl,dict(clean,kind="document")))
+        self.assertIsNone(proof.declaration_features(None,clean))
+
     def test_compact_summary_preserves_strict_recoverable_and_unobserved(self):
         cell=dict(model="gemma4:31b",placement="before_history",catalogue_ranking="progressive",
             status="failed",quality_pass=False,recoverable_quality_pass=True,usage_complete=True,
@@ -183,8 +205,14 @@ class ProofTests(unittest.TestCase):
                             "signal":"observed_read","source_uri":"PRIVATE_URI"}],
                             "catalogue_layout":{"status":"admitted"},
                             "catalogue_rows":[{"fragment_id_sha256":"a"*64,"revision_sha256":"b"*64,
-                                "handle_sha256":"c"*64,"path_sha256":"d"*64,"kind":"document",
+                                "handle_sha256":"c"*64,"path_sha256":"d"*64,"kind":"code",
                                 "start_line":1,"end_line":2,"ordinal":1,"report_index":1,
+                                "forecast_features":dict(kind="code",phase="initial",mode="stable",
+                                    overlap=0,query_terms=2,baseline_rank=1,mission_overlap=0,
+                                    mission_terms=2,search_rank=0,recently_read=False,
+                                    fully_read=False,inventory_overlap=2,inventory_mission_overlap=2),
+                                "declaration_features":dict(baseline_rank=81,overlap=2,
+                                    mission_overlap=2,symbol="PRIVATE_SYMBOL"),
                                 "source_uri":"PRIVATE_PATH"}]}]}}
             path = out/"results"/(id+".json")
             path.write_text(json.dumps(result))
@@ -206,6 +234,7 @@ class ProofTests(unittest.TestCase):
                 self.assertEqual((staging/"2/catalogue-comparison.json").exists(),depth!="1")
                 self.assertEqual((staging/"2/catalogue-summary.json").exists(),depth!="1")
                 self.assertEqual((staging/"3/catalogue-trajectories.jsonl.gz").exists(),depth=="3")
+                self.assertEqual((staging/"2/catalogue-navigation-diagnostics.json").exists(),depth=="3")
             with gzip.open(staging/"3/catalogue-trajectories.jsonl.gz","rt") as stream:
                 text = stream.read()
             self.assertNotIn("PRIVATE_",text)
@@ -214,6 +243,12 @@ class ProofTests(unittest.TestCase):
             self.assertEqual(row["architecture"],"react")
             cat=row["context_manifests"][0]["catalogue_rows"][0]
             self.assertIsInstance(cat["handle"],int)
+            self.assertEqual(cat["forecast_features"]["inventory_mission_overlap"],2)
+            self.assertEqual(cat["declaration_features"],dict(baseline_rank=81,overlap=2,mission_overlap=2))
+            diagnostics=json.loads((staging/"2/catalogue-navigation-diagnostics.json").read_text())
+            self.assertEqual(diagnostics["inventory"]["observed_choices"],0)
+            self.assertEqual(diagnostics["declarations"]["observed_choices"],0)
+            self.assertNotIn("PRIVATE_",json.dumps(diagnostics))
             self.assertNotIn("c"*64,text)
             self.assertNotIn("d"*64,text)
             self.assertEqual(row["stages"][0]["events"][-1]["reason"],"unclassified")
@@ -294,6 +329,60 @@ class ProofTests(unittest.TestCase):
         self.assertEqual(len(list(learn.catalogue_source_choices([outside]))),1)
         direct["stages"][0]["verified_reads"][0].update(start_line=4,end_line=5)
         self.assertEqual(len(list(learn.catalogue_choices([direct]))),1)
+
+    def test_matched_inventory_and_conditional_declaration_diagnostics(self):
+        def fixture():
+            def candidate(ref,start,rank,prefix,inventory,decl):
+                return dict(ref=ref,revision=ref,handle=ref,path=ref,kind="code",
+                    start_line=start,end_line=start+1,range_read=False,
+                    forecast_features=dict(kind="code",mode="stable",phase="initial",query_terms=2,
+                        mission_terms=2,baseline_rank=ref,overlap=prefix,mission_overlap=prefix,
+                        search_rank=0,recently_read=False,fully_read=False,
+                        inventory_overlap=inventory,inventory_mission_overlap=inventory),
+                    declaration_features=dict(baseline_rank=rank,overlap=decl,mission_overlap=decl))
+            return dict(provider="ollama",model="model",case="code",architecture="react",
+                harness_sha="a"*40,harness_fingerprint="fixture",placement="before_decision",
+                repetition_fold=0,labels={"authority":True},
+                context_manifests=[dict(manifest=1,step=1,catalogue_rows=[
+                    candidate(1,1,1,1,1,1),candidate(2,1,1,0,2,0),candidate(2,4,2,0,2,2)])],
+                stages=[dict(stage="initial",events=[
+                    dict(kind="jekInferenceStarted",action=1,manifest=1),
+                    dict(kind="jekToolRequested",action=2,parent=1,tool="read_context_fragment"),
+                    dict(kind="jekToolCompleted",action=2)],
+                    verified_reads=[dict(ref=2,revision=2,handle=2,path=2,action=2,
+                        tool="read_context_fragment",start_line=4,end_line=4)])])
+        rows = [fixture()]
+        inv = learn.evaluate_inventory_choices(rows)
+        self.assertEqual(inv,dict(observed_choices=1,prefix_top1_correct=0,
+            inventory_top1_correct=1,stable_top1_correct=0,disagreements=1))
+        self.assertEqual(learn.evaluate_declaration_choices(rows),
+            dict(observed_choices=1,stable_top1_correct=0,relevance_top1_correct=1))
+        # Invalid/missing prefix features are abstentions, not zero or dropped alternatives.
+        bad = fixture()
+        del bad["context_manifests"][0]["catalogue_rows"][0]["forecast_features"]["inventory_overlap"]
+        self.assertEqual(learn.evaluate_inventory_choices([bad])["observed_choices"],0)
+        bad = fixture()
+        bad["context_manifests"][0]["catalogue_rows"][0]["ref"] = None
+        self.assertEqual(learn.evaluate_inventory_choices([bad])["observed_choices"],0)
+        self.assertEqual(learn.evaluate_declaration_choices([bad])["observed_choices"],0)
+        bad = fixture()
+        del bad["context_manifests"][0]["catalogue_rows"][1]["declaration_features"]
+        self.assertEqual(learn.evaluate_declaration_choices([bad])["observed_choices"],0)
+        # Multiple actually covered declarations are not a single declared choice.
+        bad = fixture()
+        bad["stages"][0]["verified_reads"][0].update(start_line=1,end_line=5)
+        self.assertEqual(learn.evaluate_declaration_choices([bad])["observed_choices"],0)
+        self.assertEqual(learn.evaluate_inventory_choices([bad])["observed_choices"],1)
+        for key,value in (("revision",999),("handle",999),("action",999)):
+            bad = fixture()
+            bad["stages"][0]["verified_reads"][0][key] = value
+            self.assertEqual(learn.evaluate_declaration_choices([bad])["observed_choices"],0)
+            self.assertEqual(learn.evaluate_inventory_choices([bad])["observed_choices"],0)
+        bad = fixture()
+        for row in bad["context_manifests"][0]["catalogue_rows"]:
+            row["forecast_features"]["mode"] = "progressive"
+        self.assertEqual(learn.evaluate_inventory_choices([bad])["observed_choices"],0)
+        self.assertEqual(learn.evaluate_declaration_choices([bad])["observed_choices"],0)
 
     def test_anticipatory_policy_matched_holdout_and_strict_promotion(self):
         def row(rep, arch="react"):
