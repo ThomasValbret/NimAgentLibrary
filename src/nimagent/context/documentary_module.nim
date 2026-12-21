@@ -6,7 +6,6 @@ import ../core/runtime
 import ../controls/declarations
 import ../memory/editable
 import ../tools/registry
-import ../retrieval
 import ../providers/base
 import ../utils/digest
 import ./[live_documentary, catalogue_forecast, store_contract]

@@ -156,6 +156,7 @@ def comparison(plan, records, attempts):
         quality = (record.get("status") == "passed" and checks.get("quality_success") is True
                    and record.get("authority_pass") is True)
         cell.update(catalogue_ranking=job.get("catalogue_ranking","stable"),model=model_names[job["lane_id"]], status=record.get("status", "not_run"), quality_pass=quality,
+                    failure_class=proof.public_failure_class(record.get("failure_class")),
                     recoverable_quality_pass=(record.get("authority_pass") is True and checks.get("recoverable_quality_success") is True),
                     question_count=len(stages_for(job["case_id"])), completed_questions=checks.get("completed_questions"),
                     physical_posts=len(physical), prompt_tokens=total_or_unknown(physical, "prompt_tokens"),
@@ -533,7 +534,10 @@ def main(argv=None, *, diagnostics=None):
             offline.atomic_json(marker, {"plan_sha256": digest})
         ledger = Ledger(db, plan, authorization)
         # Count only after ledger identity and contents have been validated.
-        diagnostics.update(ledger="verified", reserved_posts=ledger.summary()["reserved_posts"])
+        ledger_summary = ledger.summary()
+        diagnostics.update(ledger="verified", reserved_posts=ledger_summary["reserved_posts"],
+            accounted_usd_micros=ledger_summary["accounted_usd_micros"],
+            budget_usd_micros=plan["budget_usd_micros"])
         # Re-read and verify existing terminal receipts without accessing keys.
         if (output / "summary.json").is_file() and offline.read_json(output / "summary.json").get("complete"):
             diagnostics["phase"] = "evidence"
@@ -614,7 +618,10 @@ def main(argv=None, *, diagnostics=None):
                 # Still under the campaign lock. If the ledger cannot be read,
                 # leave the count unknown rather than reporting a stale zero.
                 try:
-                    diagnostics.update(ledger="verified", reserved_posts=ledger.summary()["reserved_posts"])
+                    ledger_summary = ledger.summary()
+                    diagnostics.update(ledger="verified", reserved_posts=ledger_summary["reserved_posts"],
+                        accounted_usd_micros=ledger_summary["accounted_usd_micros"],
+                        budget_usd_micros=plan["budget_usd_micros"])
                 except Exception:
                     pass
         diagnostics["phase"] = "reporting"
@@ -644,7 +651,7 @@ def main(argv=None, *, diagnostics=None):
 def emit_diagnostic(diagnostics, code):
     # Fixed scalar fields only; never export paths, secrets or exception strings.
     fields = ("phase", "authorization", "ledger", "credentials", "availability",
-              "reserved_posts", "http_status", "proof_export", "proof_receipts_verified", "proof_receipts_unavailable")
+              "reserved_posts", "accounted_usd_micros", "budget_usd_micros", "http_status", "proof_export", "proof_receipts_verified", "proof_receipts_unavailable")
     report = {key: diagnostics[key] for key in fields if key in diagnostics}
     report["code"] = code
     print("OMNITEST_DIAGNOSTIC_V2=" + json.dumps(report, sort_keys=True, separators=(",", ":")),

@@ -288,8 +288,9 @@ jobs:
           nim c -d:release -d:ssl -d:nimagentMinimal --path:src \
             -o:build/profiles/example-minimal examples/example_compiled_binary.nim
 
+  # Qualify the isolated installed consumers before merge, not only after.
   acceptance:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.pull_request.merged == true
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.action != 'closed' || github.event.pull_request.merged == true))
     name: acceptance (${{ matrix.group }})
     runs-on: ubuntu-latest
     strategy:

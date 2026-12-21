@@ -1,5 +1,6 @@
 ## Opt-in documentary ingestion chain for host composition.
-## Import `nimagent/context/documentary_ingestion`; never loaded by the facade.
+## The standard facade exposes the documentary constructor; the store is
+## opened/attached only upon explicit composition. Stripped profiles omit it.
 ## Extract at admission into a catalogue artifact; reading views never re-walk
 ## the corpus. Tracking reuses editable-memory observe / withdraw / revalidate.
 ## An explicit decoder may convert bounded binary sources before extraction.

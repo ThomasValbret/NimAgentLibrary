@@ -16,6 +16,8 @@ import tarfile
 import tempfile
 import time
 
+from consumer_isolation import assert_memory_isolated, assert_work_isolated
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -54,7 +56,9 @@ def main():
         with tarfile.open(fileobj=io.BytesIO(archive)) as stream:
             stream.extractall(unpacked, filter='data')
         nimble = temp / 'packages'
-        _, proof['package_install_seconds'] = run(['nimble', f'--nimbleDir:{nimble}', '-y', 'install'], unpacked, env)
+        nimble.mkdir()
+        (nimble / 'packages_official.json').write_text('[]\n')
+        _, proof['package_install_seconds'] = run(['nimble', '--offline', '--useSystemNim', f'--nimbleDir:{nimble}', '-y', 'install'], unpacked, env)
         installed = next((nimble / 'pkgs2').glob('nimagent-*/nimagent.nim')).parent
         unpacked.rename(temp / 'retired-source')
         retired = temp / 'retired-source'
@@ -85,9 +89,10 @@ def main():
                 assert not any('/lab/' in item or '/deep/' in item or 'sql_store.nim' in item or
                     'codezero/agent_app.nim' in item for item in sdk), sdk
                 if name != 'revision':
-                    assert all(item not in sdk for item in ['nimagent/memory/editable.nim', 'nimagent/mcp.nim', 'nimagent/delegation.nim'])
+                    assert_memory_isolated(profile, sdk, binary)
+                    assert all(item not in sdk for item in ['nimagent/mcp.nim', 'nimagent/delegation.nim'])
                 if name == 'quickstart':
-                    assert 'nimagent/tools/work_tools.nim' not in sdk
+                    assert_work_isolated(profile, sdk, binary)
                 if profile == 'offline':
                     assert not any('httpclient' in item or 'openssl' in item for item in modules)
                     assert 'nimagent/memory/vector_memory.nim' not in sdk
