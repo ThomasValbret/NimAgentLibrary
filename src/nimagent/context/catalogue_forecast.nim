@@ -15,9 +15,14 @@ type
   CataloguePhase* = enum
     cpInitial = "initial", cpAfterSearch = "after_search",
     cpAfterRead = "after_read", cpAfterBoth = "after_read_search"
+  CatalogueCycleStage* = enum
+    ccsUnobserved = "unobserved", ccsExplore = "explore",
+    ccsSearch = "after_search", ccsRead = "after_read",
+    ccsEdit = "after_edit", ccsCommand = "after_command",
+    ccsRecovery = "recovery"
   CatalogueRankingMode* = enum
     crmStable = "stable", crmLexical = "lexical", crmLearned = "learned",
-    crmReactive = "reactive", crmProgressive = "progressive"
+    crmReactive = "reactive", crmProgressive = "progressive", crmCycle = "cycle"
   CatalogueEdition = tuple[fragmentId, revision, sourceUri: string]
   ReadPage = tuple[edition: CatalogueEdition, first,last,total: int]
   CatalogueQuery* = object
@@ -26,10 +31,12 @@ type
     readEdition: CatalogueEdition
     readPages: seq[ReadPage]
     phase*: CataloguePhase
+    cycleStage*: CatalogueCycleStage
     available*: bool
   CatalogueSourceFeatures* = object
     kind*: string
     phase*: CataloguePhase
+    cycleStage*: CatalogueCycleStage
     overlap*, queryTerms*, baselineRank*: int
     missionOverlap*, missionTermCount*, searchRank*: int
     recentlyRead*, fullyRead*: bool
@@ -75,6 +82,20 @@ proc terms(text: string): HashSet[string] =
       previousLower = false
     if result.len >= MaxTerms: break
   if consumed <= MaxQueryBytes: finish()
+
+proc progressiveRanking*(mode: CatalogueRankingMode): bool =
+  mode in {crmProgressive, crmCycle}
+
+proc cycleProjectionLimits*(stage: CatalogueCycleStage): tuple[sources, details: int] =
+  ## Limits for the displayed subset, NOT the authorized ranking inventory.
+  ## Unknown stage preserves the caller's full ceiling. A refused attempt
+  ## widens the view again, without granting or retrying any action.
+  case stage
+  of ccsUnobserved: (high(int), high(int))
+  of ccsExplore, ccsRecovery: (16, 6)
+  of ccsSearch: (8, 4)
+  of ccsRead: (6, 3)
+  of ccsEdit, ccsCommand: (4, 2)
 
 proc catalogueQuery*(text: string, phase = cpInitial): CatalogueQuery =
   result.terms = terms(text)
@@ -134,7 +155,7 @@ proc sourceFeatures*(query: CatalogueQuery, kind, visibleTerms: string,
     baselineRank: int, fragmentId = "", revision = "", sourceUri = "",
     totalLines = 0): CatalogueSourceFeatures =
   ## Baseline overlap stays independent of reactive feedback and policy order.
-  result = CatalogueSourceFeatures(kind:kind, phase:query.phase,
+  result = CatalogueSourceFeatures(kind:kind, phase:query.phase, cycleStage:query.cycleStage,
     queryTerms:query.terms.len, baselineRank:baselineRank, available:query.available,
     missionTermCount:query.missionTerms.len)
   if not query.available: return
@@ -186,6 +207,8 @@ proc featureJson*(f: CatalogueSourceFeatures, mode: CatalogueRankingMode): JsonN
     "query_terms":f.queryTerms,"baseline_rank":f.baselineRank,"mode": $mode,
     "mission_overlap":f.missionOverlap,"mission_terms":f.missionTermCount,
     "search_rank":f.searchRank,"recently_read":f.recentlyRead,"fully_read":f.fullyRead}
+  if mode == crmCycle:
+    result["cycle_stage"] = %($f.cycleStage)
   if f.inventoryAvailable:
     result["inventory_overlap"] = %f.inventoryOverlap
     result["inventory_mission_overlap"] = %f.inventoryMissionOverlap
@@ -252,21 +275,21 @@ proc rankCatalogueSources*(features: openArray[CatalogueSourceFeatures],
   # Reactive also controls symbol order within a single source. Validate
   # its features even when there is no inter-file ordering decision.
   if ranking.mode == crmStable or features.len == 0 or
-      (features.len == 1 and ranking.mode notin {crmReactive,crmProgressive}): return
+      (features.len == 1 and ranking.mode notin {crmReactive,crmProgressive,crmCycle}): return
   var scores: seq[int]
   for f in features:
     if not f.available or f.kind notin ["code","document"] or
         f.baselineRank < 1 or f.overlap notin 0..4: return
     if ranking.mode == crmLexical:
       scores.add(f.overlap)
-    elif ranking.mode in {crmReactive,crmProgressive}:
+    elif ranking.mode in {crmReactive,crmProgressive,crmCycle}:
       if f.missionOverlap notin 0..4 or f.missionTermCount notin 0..64 or
           f.missionOverlap > f.missionTermCount or f.searchRank notin 0..8: return
       # Exact current-edition search hits can outrank a lexical guess. A read
       # only breaks near-ties; it is not evidence that the source is useful.
       let hit = if f.searchRank > 0: 12 + 9 - f.searchRank else: 0
       var relevance = if f.missionTermCount > 0: f.missionOverlap else: f.overlap
-      if ranking.mode == crmProgressive and f.inventoryAvailable:
+      if ranking.mode.progressiveRanking and f.inventoryAvailable:
         if f.inventoryOverlap notin 0..min(4,f.queryTerms) or
             f.inventoryMissionOverlap notin 0..min(4,f.missionTermCount):
           return
@@ -275,7 +298,7 @@ proc rankCatalogueSources*(features: openArray[CatalogueSourceFeatures],
       # Progressive discounts only confirmed full-edition coverage. A
       # relevant, already read source can still outrank unrelated material.
       # Do not reward recency in this arm; it may encourage redundant reads.
-      let coverage = if ranking.mode == crmProgressive: -4*ord(f.fullyRead)
+      let coverage = if ranking.mode.progressiveRanking: -4*ord(f.fullyRead)
                      else: ord(f.recentlyRead)
       scores.add(4 * relevance + hit + coverage)
     else:

@@ -17,6 +17,7 @@ from campaign import file_hash
 from catalogue_fixtures import repetition_family, STAGES, LONG_STAGES, stages_for
 
 ALL_STAGES = set(STAGES) | set(LONG_STAGES)
+CYCLE_STAGES = {"unobserved","explore","after_search","after_read","after_edit","after_command","recovery"}
 TOOLS = {"scopeReadFile", "scopeDiscover", "searchDiscovery",
          "searchRelevantPassages", "read_context_fragment", "cognitiveCompute",
          "workRead", "workSearch", "workEdit", "workCommand", "artifactRead"}
@@ -150,7 +151,7 @@ def forecast_features(value, expected_kind):
     if not isinstance(value,dict) or expected_kind not in {"code","document"} or value.get("kind") != expected_kind:
         return None
     phase=allowed(value.get("phase"),{"initial","after_search","after_read","after_read_search"},None)
-    mode=allowed(value.get("mode"),{"stable","lexical","learned","reactive","progressive"},None)
+    mode=allowed(value.get("mode"),{"stable","lexical","learned","reactive","progressive","cycle"},None)
     overlap,terms,rank=(integer(value.get(k)) for k in ("overlap","query_terms","baseline_rank"))
     if (phase is None or mode is None or overlap is None or not 0<=overlap<=4 or
             terms is None or not 1<=terms<=64 or overlap>terms or rank is None or not 1<=rank<=8192):
@@ -173,6 +174,10 @@ def forecast_features(value, expected_kind):
             0 <= inventory <= min(4,terms) and inventory_mission is not None and
             0 <= inventory_mission <= min(4,result["mission_terms"])):
         result.update(inventory_overlap=inventory,inventory_mission_overlap=inventory_mission)
+    if mode == "cycle":
+        cycle_stage = allowed(value.get("cycle_stage"), CYCLE_STAGES, None)
+        if cycle_stage is not None:
+            result["cycle_stage"] = cycle_stage
     return result
 
 def declaration_features(value, source):
@@ -501,6 +506,23 @@ def compact_comparison(report):
                     for k,v in sorted(configurations.items())]}
 
 
+def count_cycle_projection(row, groups):
+    """Count each sanitized manifest once; absent/mixed stages stay unknown."""
+    if (row.get("harness_descriptor") or {}).get("catalogue_ranking") != "cycle":
+        return
+    for manifest in row["context_manifests"]:
+        features = [r.get("forecast_features") or {} for r in manifest.get("catalogue_rows",[])]
+        stages = {allowed(f.get("cycle_stage"), CYCLE_STAGES, None) for f in features}
+        stage = next(iter(stages)) if len(stages) == 1 and None not in stages else "unobserved"
+        key = tuple(row.get(k) for k in ("model","case","architecture","placement")) + (stage,)
+        stats = groups.setdefault(key,Counter())
+        stats["manifests"] += 1
+        stats["rows"] += len(features)
+        tokens = manifest.get("catalogue_tokens")
+        if type(tokens) is int and tokens >= 0:
+            stats["catalogue_tokens"] += tokens
+            stats["token_observations"] += 1
+
 def publish(plan, records, output, report):
     detail = destination(2)
     if detail is None:
@@ -532,6 +554,7 @@ def publish(plan, records, output, report):
     inventory_total = Counter(evaluate_inventory_choices([]))
     declaration_total = Counter(evaluate_declaration_choices([]))
     navigation_groups = {}
+    cycle_groups = {}
     fd, temporary = tempfile.mkstemp(prefix=".proof-",dir=full)
     try:
         with os.fdopen(fd,"wb") as stream:
@@ -548,6 +571,7 @@ def publish(plan, records, output, report):
                         group = navigation_groups.setdefault(key,(Counter(),Counter()))
                         group[0].update(inventory)
                         group[1].update(declarations)
+                    count_cycle_projection(row,cycle_groups)
                     # Keep only the existing safe fields needed for the plan
                     # join. Do not retain potentially large trace event arrays.
                     paired_rows.append({**{k:row[k] for k in (
@@ -570,6 +594,8 @@ def publish(plan, records, output, report):
             "architecture","harness_fingerprint","placement"),key)),
             "inventory":dict(group[0]),"declarations":dict(group[1])}
             for key,group in sorted(navigation_groups.items(),key=lambda x:str(x[0]))],
+        "cycle_projection":[{**dict(zip(("model","case","architecture","placement","cycle_stage"),key)),
+            **dict(stats)} for key,stats in sorted(cycle_groups.items(),key=lambda x:str(x[0]))],
         "deployment":"shadow_only"}))
     if report.get("protocol") == "nimagent-catalogue-comparison/1":
         from catalogue_tradeoffs import compare, SCHEMA

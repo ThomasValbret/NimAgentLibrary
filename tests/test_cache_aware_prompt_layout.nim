@@ -465,3 +465,19 @@ suite "Anticipatory catalogue source ranking":
     q.addCatalogueInventory(extra,newSeq[string](8194))
     check not extra.inventoryAvailable
     check featureJson(extra,crmStable){"inventory_overlap"} == nil
+
+  test "cycle projection budgets do not change the progressive ordering":
+    var q = catalogueQuery("turbine calibration")
+    let features = @[sourceFeatures(q,"code","misc",1),
+      sourceFeatures(q,"code","turbine calibration",2)]
+    for stage in CatalogueCycleStage:
+      q.cycleStage = stage
+      check rankCatalogueSources(features,CatalogueRanking(mode:crmCycle)).indices ==
+        rankCatalogueSources(features,CatalogueRanking(mode:crmProgressive)).indices
+    check cycleProjectionLimits(ccsUnobserved).sources == high(int)
+    check cycleProjectionLimits(ccsExplore).sources > cycleProjectionLimits(ccsRead).sources
+    check cycleProjectionLimits(ccsRead).sources > cycleProjectionLimits(ccsEdit).sources
+    check cycleProjectionLimits(ccsRecovery) == cycleProjectionLimits(ccsExplore)
+    let f = featureJson(sourceFeatures(q,"code","calibration",1),crmCycle)
+    check f["cycle_stage"].getStr == "recovery"
+    check featureJson(sourceFeatures(q,"code","calibration",1),crmProgressive){"cycle_stage"} == nil

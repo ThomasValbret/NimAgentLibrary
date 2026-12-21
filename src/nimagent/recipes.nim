@@ -48,7 +48,7 @@ proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
         if not catalogue.boundTo(a.session): return FragmentContribution(catalogue: true)
         # Recheck source authority at the final projection, after any compaction.
         let report = generateArchitectureReport(index, ArchitectureReportOptions(addressable: true), catalogue,
-          currentCatalogueQuery(a, (if catalogueRanking.mode == crmProgressive: canonical else: "")), catalogueRanking,
+          currentCatalogueQuery(a, (if catalogueRanking.mode.progressiveRanking: canonical else: "")), catalogueRanking,
           (if a.provider != nil: a.provider.resolvedModel() else: ""))
         cache.prepareCatalogueSource("workspace-architecture",
           PreparedSource(uri: "workspace-architecture.md", text: report.markdown), report.rows))))

@@ -31,6 +31,22 @@ def plan(repetitions=1):
 
 
 class CatalogueCampaignTests(unittest.TestCase):
+    def test_cycle_is_paired_against_progressive_at_each_fixed_placement(self):
+        settings = dict(plan()["settings"], architectures=["review","metacognition"],
+            repetitions=10, context_limit_tokens=131072, budget_usd_micros=8000000,
+            max_steps=16, corpus_profile="repair", catalogue_ranking="cycle_paired",
+            placements=["omit","before_history","before_decision"])
+        p = c.build_plan("a"*40, settings, {}, "b"*64)
+        self.assertEqual(len(p["jobs"]),600)
+        self.assertEqual(p["max_posts"],9600)
+        self.assertEqual(set(Counter((j["lane_id"],j["case_id"],j["architecture"],j["placement"],
+            j["catalogue_ranking"]) for j in p["jobs"]).values()),{10})
+        for block in {j["block_id"] for j in p["jobs"]}:
+            self.assertEqual({(j["placement"],j["catalogue_ranking"]) for j in p["jobs"]
+                if j["block_id"] == block}, {("omit","stable"),
+                ("before_history","progressive"),("before_history","cycle"),
+                ("before_decision","progressive"),("before_decision","cycle")})
+
     def test_reactive_paired_plan_and_unobserved_pairs(self):
         settings = dict(plan()["settings"], models=list(c.MODELS), architectures=["review","metacognition"],
             repetitions=10, context_limit_tokens=131072, budget_usd_micros=8000000,

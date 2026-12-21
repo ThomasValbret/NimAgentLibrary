@@ -1215,3 +1215,43 @@ budget and sanitized proof, and reject ambiguous or missing choice evidence.
 A future pinned live comparison should include a stable shown arm as well as
 the progressive arm; otherwise these observational comparisons correctly
 return zero identifiable choices. Cards 515 and 516 remain unchanged.
+
+## C05y — stage-conditioned catalogue projection
+
+[Campaign 515](https://github.com/ThomasValbret/Omnitest/tree/2f63880a408bc353a1bd8104f542ee527fd09d48/runs/run-20261221T023442-767e766e4af7d0b5)
+tested `b81041ffe557683a837b29744a1b299641351faf`, not C05x. Its depth-three
+compressed trajectory and comparison checksums matched the publication
+manifest. All 360 trials settled, 3,503 physical POSTs, 3,388,266 accounted
+USD micros (not an invoice). Omit 58/120, reactive 34/120, progressive
+29/120 strict artifact successes; identical recoverable outcomes. Model
+and harness breakdowns differ: GPT-OSS 120B omit 30/40, reactive 14/40,
+progressive 11/40; DeepSeek 15/40 in every arm; Gemma 13/40, 5/40, 3/40.
+All 105 cognitive authority suspensions occurred in metacognition, 51 at
+its first step. The 239 failures also include 81 max-step, 51 tool-budget,
+and two stagnation suspensions. All shown catalogues had the first target
+file initially ranked first or second; this does not prove that the agent
+understood either target. Review alone also regressed with a shown
+catalogue. No authority rule is weakened in this experiment.
+
+The earlier question-driven and investigation tasks are not the same
+repair mission; 515 does not refute their observed context gain. The new
+explicit cycle arm changes only the display policy relative to progressive:
+same order and full authorized inventory, but stage-limited whole files,
+declarations and documentary tags; fixed configured placement, no cumulative
+catalogue history. The stage reflects the most recent settled batch of
+observed actions; it is not a semantic task plan or a claim of test success.
+Limits are initial experimental heuristics, not a learned optimal policy.
+
+The `cycle_paired` campaign plan compares progressive and cycle at each
+chosen non-omit placement, with one common omitted control. For repair,
+use the same three models, two architectures, two cases and ten repetitions
+per arm: 600 missions / 9,600 maximum physical POSTs with both before-history
+and before-decision placements. Those positions are distinct in a one-user
+mission; before-latest-user and before-history normally coincide there.
+Budget ceiling 8 USD, not a promise of complete coverage. Existing cards
+remain pinned. The generic matched tradeoff evaluator accepts the cycle
+arm; depth-three observation publishes a closed-vocabulary `cycle_stage`
+per admitted row and counts projection rows/tokens by stage in the
+depth-two navigation diagnostic, without declaring unknown stages observed.
+The existing neural feature width and qualification stay unchanged. No
+provider calls, training, authorization or Omnitest changes in this lot.

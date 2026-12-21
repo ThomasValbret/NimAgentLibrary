@@ -246,29 +246,44 @@ method generate(p: RepairScriptProvider,messages:seq[Message],toolsSchema:JsonNo
 proc repairSelfTest*(tmp: string) =
   for caseId in RepairCases:
     for skipVerify in [false,true]:
-      let id = caseId & "-" & $skipVerify
-      let job = parseJob(%*{"job_id":id,"case_id":caseId,"architecture":"react",
-        "provider":"ollama","model":"offline-scripted-fixture","base_url":"http://127.0.0.1:9/api",
-        "api_key":"nimagent-local-scripted-test","workspace":tmp / id,
-        "placement":"before_history","catalogue_ranking":"progressive","catalogue_token_cap":2048,
-        "context_limit_tokens":32768,"repetition":4,"max_completion_tokens":2048,
-        "max_posts":16,"max_steps":16,"max_tool_calls":16,"request_seconds":120})
-      job.bindWorkspace()
-      let provider = RepairScriptProvider(caseId:caseId,repetition:4,skipVerify:skipVerify,
-        options:defaultGenerationOptions(),lockProvider:true,lockModel:true)
-      let evidence = newEvidence()
-      let outcome = runRepair(job,evidence,provider)
-      let row = outcome.checks["steps"][0]["repair"]
-      echo "Repair control ",id," ",$row
-      doAssert row["hidden_pass"].getBool
-      doAssert row["actions"][0]["kind"].getStr == "verify" and not row["actions"][0]["passed"].getBool
-      doAssert row["verified_edit_count"].getInt == 2
-      doAssert outcome.checks["quality_success"].getBool == not skipVerify
-      let firstPath = sha256Hex(repairName(repairTargets(4)[0],4))
-      var covered, refreshed: bool
-      for manifest in evidence.contextManifests:
-        for reportRow in manifest["catalogue_rows"]:
-          if reportRow["path_sha256"].getStr != firstPath: continue
-          if reportRow{"forecast_features"}{"fully_read"}.getBool: covered = true
-          elif covered: refreshed = true
-      doAssert covered and refreshed, "Work read coverage must not survive the edited revision"
+      for rank in ["progressive","cycle"]:
+        let id = caseId & "-" & $skipVerify & "-" & rank
+        let job = parseJob(%*{"job_id":id,"case_id":caseId,"architecture":"react",
+          "provider":"ollama","model":"offline-scripted-fixture","base_url":"http://127.0.0.1:9/api",
+          "api_key":"nimagent-local-scripted-test","workspace":tmp / id,
+          "placement":"before_history","catalogue_ranking":rank,"catalogue_token_cap":2048,
+          "context_limit_tokens":32768,"repetition":4,"max_completion_tokens":2048,
+          "max_posts":16,"max_steps":16,"max_tool_calls":16,"request_seconds":120})
+        job.bindWorkspace()
+        let provider = RepairScriptProvider(caseId:caseId,repetition:4,skipVerify:skipVerify,
+          options:defaultGenerationOptions(),lockProvider:true,lockModel:true)
+        let evidence = newEvidence()
+        let outcome = runRepair(job,evidence,provider)
+        let row = outcome.checks["steps"][0]["repair"]
+        echo "Repair control ",id," ",$row
+        doAssert row["hidden_pass"].getBool
+        doAssert row["actions"][0]["kind"].getStr == "verify" and not row["actions"][0]["passed"].getBool
+        doAssert row["verified_edit_count"].getInt == 2
+        doAssert outcome.checks["quality_success"].getBool == not skipVerify
+        let firstPath = sha256Hex(repairName(repairTargets(4)[0],4))
+        var covered, refreshed: bool
+        for manifest in evidence.contextManifests:
+          for reportRow in manifest["catalogue_rows"]:
+            if reportRow["path_sha256"].getStr != firstPath: continue
+            if reportRow{"forecast_features"}{"fully_read"}.getBool: covered = true
+            elif covered: refreshed = true
+        doAssert covered and refreshed, "Work read coverage must not survive the edited revision"
+
+        if rank == "cycle":
+          let expected = @["explore","after_command","after_read","after_edit","after_read","after_edit"] &
+            (if skipVerify: newSeq[string]() else: @["after_command"])
+          doAssert evidence.contextManifests.len == expected.len
+          for i, manifest in evidence.contextManifests.elems:
+            doAssert manifest["catalogue_layout"]["effectivePlacement"].getStr == "before_history"
+            let rows = manifest["catalogue_rows"]
+            doAssert rows.len > 0
+            let cap = if i == 0: 16 elif expected[i] == "after_read": 6 else: 4
+            doAssert rows.len <= cap # one declaration per file in this fixture
+            for reportRow in rows:
+              doAssert reportRow["forecast_features"]["cycle_stage"].getStr == expected[i]
+              doAssert reportRow["forecast_features"]["mode"].getStr == "cycle"

@@ -48,6 +48,8 @@ proc currentCatalogueQuery*(agent: Agent, workspaceRoot = ""): CatalogueQuery =
   var pages, workPages: seq[JsonNode]
   var pageAttempts = 0
   var mission = ""
+  var cycleStage = ccsUnobserved
+  var cycleBatchFound, cycleBatchClosed: bool
   if agent.journal != nil:
     let first = max(0,agent.journal.events.len-512)
     # First locate the current open run. Host dispatch outside a run and
@@ -66,11 +68,30 @@ proc currentCatalogueQuery*(agent: Agent, workspaceRoot = ""): CatalogueQuery =
       # task labels or goal lifecycle events.
       if start.attributes{"mode"}.getStr in ["emReAct","emDirect","emPlanAndExecute"]:
         mission = start.message
+      cycleStage = ccsExplore
       var seenSearch, seenRead: bool
       for i in countdown(agent.journal.events.high,boundary+1):
         let event = agent.journal.events[i]
         if event.runId != start.runId: continue
         let tool = event.attributes{"toolName"}.getStr
+        # Latest settled navigation/work batch, not cumulative phase and not
+        # inferred intent from model prose. Recovery wins over sibling results;
+        # command/edit completion is an observation of an attempt, not proof
+        # that the command passed or that the mission is complete.
+        if not cycleBatchClosed:
+          if event.kind == jekInferenceStarted and cycleBatchFound:
+            cycleBatchClosed = true
+          elif event.kind in {jekToolCompleted,jekToolDenied,jekToolFailed}:
+            let stage =
+              if event.kind != jekToolCompleted: ccsRecovery
+              elif tool == "workCommand": ccsCommand
+              elif tool == "workEdit": ccsEdit
+              elif tool in ["scopeReadFile","read_context_fragment","workRead"]: ccsRead
+              elif tool in ["scopeDiscover","searchDiscovery","searchRelevantPassages","workSearch"]: ccsSearch
+              else: ccsUnobserved
+            if stage != ccsUnobserved:
+              cycleBatchFound = true
+              cycleStage = max(cycleStage,stage)
         if event.kind == jekToolCompleted:
           read = read or tool in ["scopeReadFile","read_context_fragment"] or
             (workspaceRoot.len > 0 and tool == "workRead")
@@ -97,7 +118,7 @@ proc currentCatalogueQuery*(agent: Agent, workspaceRoot = ""): CatalogueQuery =
           if not seenRead:
             seenRead = true
             if event.kind == jekToolCompleted: latestRead = page
-        if seenSearch and seenRead and read and search and pageAttempts >= MaxReadPages: break
+        if seenSearch and seenRead and read and search and pageAttempts >= MaxReadPages and cycleBatchClosed: break
   let phase = if read and search: cpAfterBoth elif read: cpAfterRead
               elif search: cpAfterSearch else: cpInitial
   for i in countdown(agent.session.entries.high,0):
@@ -105,6 +126,7 @@ proc currentCatalogueQuery*(agent: Agent, workspaceRoot = ""): CatalogueQuery =
     if msg.role == Role.User:
       result = catalogueQuery(msg.content,phase)
       break
+  result.cycleStage = cycleStage
   if mission.len > 0: result.setCatalogueMission(mission)
   if latestSearch != nil:
     let hits = latestSearch{"hits"}
