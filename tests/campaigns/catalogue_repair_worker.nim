@@ -1,6 +1,6 @@
 ## Tester-owned corpus, mission and independent observer. The agent itself uses
 ## only the ordinary SDK workspace/work modules and selected cognitive profile.
-import std/[json, options, os, strutils, tables]
+import std/[json, options, os, strutils, tables, tempfiles]
 import ./self_service_common
 import ./self_service_process
 import ./catalogue_observation
@@ -111,6 +111,7 @@ proc missionReceipts(agent: Agent, mark: AgentMark): JsonNode =
             stdout.startsWith("PASS ") and stdout.len == 69
           result.add(%*{"kind":"verify","ordinal":i-mark.event,"inference":inference,
             "action_id":ev.actionId,"passed":passed,
+            "exit_code":reply{"exitCode"}.getInt(-1),"command_status":reply{"status"}.getStr,
             "snapshot_sha256":(if passed: stdout[5..^1] else: "")})
       except CatchableError: discard
       break
@@ -137,12 +138,26 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
   let nim = findExe("nim")
   let python = findExe("python3")
   let verifier = SourceRoot / "scripts/qa/catalogue_repair_verify.py"
-  let args = @["-B",verifier,"--root",root,"--case",job.caseId,"--repetition",$job.repetition,"--nim",nim]
+  var args = @["-B",verifier,"--root",root,"--case",job.caseId,"--repetition",$job.repetition,"--nim",nim]
   let initial = repairDigest(job.caseId,job.repetition)
   let expected = repairDigest(job.caseId,job.repetition,true)
   if observedDigest(root,rows) != initial or nim.len == 0 or python.len == 0 or
       not fileExists(verifier):
     raise newException(ValueError,"Repair fixture/toolchain prerequisite")
+  if job.caseId == "catalogue-code-repair-rust-affine":
+    # Resolve rustup on the trusted host before workspace isolation. Pass only
+    # the absolute native compiler, never HOME or RUSTUP_HOME, to workCommand.
+    let privateDir = createTempDir("nimagent-rust-toolchain-", "")
+    defer: removeDir(privateDir)
+    let compilerFile = privateDir / "rustc-path"
+    let resolution = runOwnedProcess(python,@["-B",verifier,"--resolve-rustc-output",compilerFile],
+      workingDir=privateDir,timeoutMs=20_000)
+    if resolution.launchFailed or resolution.exitCode != 0 or not fileExists(compilerFile):
+      raise newException(ValueError,"Repair Rust toolchain resolution failed")
+    let compiler = readFile(compilerFile).strip
+    if not compiler.isAbsolute or not fileExists(compiler):
+      raise newException(ValueError,"Repair Rust compiler path invalid")
+    args.add @["--rustc",compiler]
   # Compile/test the buggy seed before inference. No provider request on a
   # broken prerequisite. Candidate code never enters the compiler unchanged.
   let baseline = runOwnedProcess(python,args,workingDir=root,timeoutMs=60_000)
@@ -214,7 +229,11 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
       "repair":{"initial_negative_control":true,"hidden_exit_code":hidden.exitCode,
         "hidden_pass":hiddenPassed,"immutable_pass":immutable,"final_snapshot_sha256":finalDigest,
         "verified_edit_count":verifiedEdits,"agent_verified_final":verified,"actions":receipts}}]}
-  if hidden.launchFailed or hidden.exitCode notin [0,1]:
+  var verifierPrerequisiteFailed = false
+  for receipt in receipts:
+    if receipt{"kind"}.getStr == "verify" and receipt{"exit_code"}.getInt(-1) == 2:
+      verifierPrerequisiteFailed = true
+  if hidden.launchFailed or hidden.exitCode notin [0,1] or verifierPrerequisiteFailed:
     result.status = "invalid_harness"
     result.failureClass = "prerequisite"
   elif runFailureClass(run).len > 0: result.failureClass = runFailureClass(run)
@@ -278,6 +297,7 @@ proc repairSelfTest*(tmp: string, multiCase = "") =
         echo "Repair control ",id," ",$row
         doAssert row["hidden_pass"].getBool
         doAssert row["actions"][0]["kind"].getStr == "verify" and not row["actions"][0]["passed"].getBool
+        doAssert row["actions"][0]["exit_code"].getInt == 1, "Agent negative control must be a real failing assertion, not an unavailable toolchain"
         doAssert row["verified_edit_count"].getInt == 2
         doAssert outcome.checks["quality_success"].getBool == not skipVerify
         let firstPath = sha256Hex(repairName(caseId,repairTargets(4)[0],4))

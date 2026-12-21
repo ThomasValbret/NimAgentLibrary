@@ -42,6 +42,21 @@ NORMALIZATION_STATUSES = {"unchanged","presentation_only","run_incomplete","norm
 VERDICT_FIELDS = ("completion_pass","format_pass","content_pass","citations_pass",
                   "normalized_format_pass","normalized_content_pass","normalized_citations_pass")
 
+def verification_process_evidence(action):
+    """Publish only typed process diagnostics, never verifier output or argv."""
+    if action.get("kind") != "verify":
+        return {}
+    result = {}
+    code = action.get("exit_code")
+    if type(code) is int and code in {-1, 0, 1, 2}:
+        result["exit_code"] = code
+    status = action.get("command_status")
+    if isinstance(status, str) and status in {"ok", "failed", "denied", "launch_failed",
+            "indeterminate", "output_limit", "timed_out"}:
+        result["command_status"] = status
+    return result
+
+
 def question_diagnostics(q):
     """Fixed vocabulary only; missing evidence remains null, not failure."""
     q = q or {}
@@ -415,6 +430,7 @@ def trace_row(plan, job, record, output):
                  if isinstance(a.get("revision"),str) and re.fullmatch(r"[a-f0-9]{64}",a["revision"]) else None,
              "start_line":integer(a.get("start_line")),"end_line":integer(a.get("end_line")),
              "passed":a.get("passed") if type(a.get("passed")) is bool else None,
+             **verification_process_evidence(a),
              "final_snapshot_match":a.get("snapshot_sha256") == (q or {}).get("repair",{}).get("final_snapshot_sha256")
                 if a.get("kind") == "verify" and a.get("passed") is True else None}
             for a in ((q or {}).get("repair") or {}).get("actions",[])]

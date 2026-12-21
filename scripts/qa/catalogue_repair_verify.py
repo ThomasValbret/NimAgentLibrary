@@ -77,12 +77,31 @@ def observe(root, case, repetition):
     return digest, parsed, None
 
 
-def verify(root, case, repetition, nim, *, hidden=False):
+def resolve_rustc():
+    """Resolve the host's compiler before entering an isolated HOME.
+
+    Call only from the trusted tester, with the original toolchain environment
+    and a candidate-free working directory. Never forward rustup credentials or
+    restore the host HOME in the approved command.
+    """
+    with tempfile.TemporaryDirectory(prefix="nimagent-rust-toolchain-") as directory:
+        resolution = subprocess.run(["rustc", "--print", "sysroot"], cwd=directory,
+                                    capture_output=True, text=True, timeout=10)
+    if resolution.returncode:
+        raise OSError("rustc sysroot unavailable")
+    sysroot = Path(resolution.stdout.strip())
+    compiler = sysroot / "bin" / "rustc"
+    if not sysroot.is_absolute() or not compiler.is_file() or not os.access(compiler, os.X_OK):
+        raise OSError("rustc compiler unavailable")
+    return str(compiler.resolve(strict=True))
+
+
+def verify(root, case, repetition, nim, *, hidden=False, rustc=None):
     digest, parsed, failure = observe(root, case, repetition)
     if failure:
         return 1, "FAIL " + failure
     if case in multi.CASES:
-        return verify_multilingual(case,repetition,digest,parsed,hidden)
+        return verify_multilingual(case,repetition,digest,parsed,hidden,rustc=rustc)
     # Compile a safe reconstruction of the actual parsed routines and a
     # host-owned independent test driver, not the original candidate files.
     lines = []
@@ -126,7 +145,7 @@ def verify(root, case, repetition, nim, *, hidden=False):
         return 2, "ERROR toolchain"
 
 
-def verify_multilingual(case,repetition,digest,parsed,hidden):
+def verify_multilingual(case,repetition,digest,parsed,hidden,*,rustc=None):
     """Run only a host-owned reconstruction in the target language.
     Candidate source, repository configs, imports and arbitrary syntax never
     reach a compiler/interpreter. SQLite receives only generated statements.
@@ -176,13 +195,10 @@ def verify_multilingual(case,repetition,digest,parsed,hidden):
             source.write_text(text,encoding="ascii")
             if lang in {"rust","c"}:
                 if lang=="rust":
-                    # rustup shims use the host toolchain's home. Resolve the
-                    # actual compiler first from a candidate-free directory,
-                    # then compile with the private HOME like other languages.
-                    resolution = subprocess.run(["rustc","--print","sysroot"],cwd=tmp,
-                        capture_output=True,text=True,timeout=10)
-                    compiler_path = Path(resolution.stdout.strip())/"bin"/"rustc"
-                    if resolution.returncode or not compiler_path.is_absolute() or not compiler_path.is_file():
+                    # A worker supplies the trusted absolute host compiler to
+                    # both verifiers. Direct host-side tests may resolve it here.
+                    compiler_path = Path(rustc if rustc is not None else resolve_rustc())
+                    if not compiler_path.is_absolute() or not compiler_path.is_file() or not os.access(compiler_path, os.X_OK):
                         return 2,"ERROR rust toolchain"
                     compiler=[str(compiler_path),"--edition=2021",str(source),"-o",str(tmp/"probe")]
                 else:
@@ -199,14 +215,23 @@ def verify_multilingual(case,repetition,digest,parsed,hidden):
 
 
 def main():
+    # Separate trusted host preflight, before any candidate or agent exists.
+    if len(sys.argv) == 3 and sys.argv[1] == "--resolve-rustc-output":
+        try:
+            Path(sys.argv[2]).write_text(resolve_rustc(), encoding="utf-8")
+            return 0
+        except (OSError, subprocess.TimeoutExpired):
+            print("ERROR rust toolchain", flush=True)
+            return 2
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--case", choices=REPAIR_CASES, required=True)
     parser.add_argument("--repetition", type=int, choices=range(1, 31), required=True)
     parser.add_argument("--nim", required=True)
     parser.add_argument("--hidden", action="store_true")
+    parser.add_argument("--rustc", help="Host-resolved absolute compiler; tester-owned, not model input")
     args = parser.parse_args()
-    rc, message = verify(args.root, args.case, args.repetition, args.nim, hidden=args.hidden)
+    rc, message = verify(args.root, args.case, args.repetition, args.nim, hidden=args.hidden, rustc=args.rustc)
     print(message, flush=True)
     return rc
 
