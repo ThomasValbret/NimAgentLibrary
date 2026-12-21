@@ -92,7 +92,12 @@ proc generateArchitectureReport*(
       if terms.len >= 4096: break
       terms.add(" " & sym.qualifiedName)
     let meta = byFile[path][0].meta
-    features.add(sourceFeatures(query,"code",terms,i+1, meta.fragmentId, meta.revision, meta.sourceUri, meta.range.totalLines))
+    var f = sourceFeatures(query,"code",terms,i+1, meta.fragmentId, meta.revision, meta.sourceUri, meta.range.totalLines)
+    if query.available:
+      var inventory = @[path]
+      for sym in byFile[path]: inventory.add(sym.qualifiedName)
+      query.addCatalogueInventory(f,inventory)
+    features.add(f)
   let order = rankCatalogueSources(features,ranking,activeModel)
   const partialMarker = "\n\n[Partial inventory]"
   let bodyBudget = opts.maxChars - partialMarker.len
@@ -116,23 +121,31 @@ proc generateArchitectureReport*(
     # reactive and progressive arms, prioritize whole declarations by mission overlap.
     # Preserve stable ordering for ties and use the same authorized inventory.
     # Only exact range coverage can discount a previously read declaration.
-    if order.mode in {crmReactive,crmProgressive}:
-      var ranked: seq[tuple[index,score:int]]
+    # Keep baseline declaration indices and features even when selected
+    # rows are reordered. The row-level observer and file-level forecast
+    # have different prediction targets.
+    var symbolFeatures: seq[CatalogueSourceFeatures]
+    var symbolOrder: seq[int]
+    var coverage: seq[bool]
+    let reorderSymbols = order.mode in {crmReactive,crmProgressive}
+    let prefix = path.changeFileExt("") & "."
+    proc declarationName(sym: DiscoveryReference): string =
+      if sym.qualifiedName.startsWith(prefix): sym.qualifiedName[prefix.len .. ^1]
+      else: sym.qualifiedName
+    for i in 0..<syms.len: symbolOrder.add(i)
+    if reorderSymbols:
+      var scores: seq[int]
       for i,sym in syms:
-        let prefix = path.changeFileExt("") & "."
-        let name = if sym.qualifiedName.startsWith(prefix): sym.qualifiedName[prefix.len .. ^1]
-                   else: sym.qualifiedName
-        let f = sourceFeatures(query,"code",name,1)
-        let score = if f.missionTermCount > 0: f.missionOverlap else: f.overlap
+        let f = sourceFeatures(query,"code",declarationName(sym),i+1)
         let covered = query.rangeCovered(sym.meta.fragmentId,sym.meta.revision,
           sym.meta.sourceUri,sym.meta.range.startLine,sym.meta.range.endLine,sym.meta.range.totalLines)
-        ranked.add((i,4*score - (if order.mode == crmProgressive: 2*ord(covered) else: 0)))
-      ranked.sort(proc(a,b:tuple[index,score:int]):int =
-        let order = cmp(b.score,a.score)
-        if order != 0: order else: cmp(a.index,b.index))
-      var selected: seq[DiscoveryReference]
-      for item in ranked: selected.add(syms[item.index])
-      syms = selected
+        symbolFeatures.add(f)
+        coverage.add(covered)
+        let relevance = if f.missionTermCount > 0: f.missionOverlap else: f.overlap
+        scores.add(4*relevance - (if order.mode == crmProgressive: 2*ord(covered) else: 0))
+      symbolOrder.sort(proc(a,b:int):int =
+        let order = cmp(scores[b],scores[a])
+        if order != 0: order else: cmp(a,b))
     var header = "\n\n## " & path
     var handle = ""
     if opts.addressable:
@@ -152,7 +165,8 @@ proc generateArchitectureReport*(
           continue
         header = "\n\n## " & $(%path) & "\nref=" & $(%handle)
     var shown = 0
-    for sym in syms:
+    for symbolIndex in symbolOrder:
+      let sym = syms[symbolIndex]
       if shown >= opts.maxSymbolsPerFile:
         result.truncated = true
         break
@@ -165,9 +179,7 @@ proc generateArchitectureReport*(
             sym.meta.range.endLine < sym.meta.range.startLine:
           result.truncated = true
           continue
-        let prefix = path.changeFileExt("") & "."
-        let name = if sym.qualifiedName.startsWith(prefix): sym.qualifiedName[prefix.len .. ^1]
-                   else: sym.qualifiedName
+        let name = declarationName(sym)
         line = "\n- " & $(%sym.kind) & " " & $(%name) &
           " L" & $sym.meta.range.startLine & "-" & $sym.meta.range.endLine
       let extra = (if shown == 0: header else: "") & line
@@ -184,9 +196,12 @@ proc generateArchitectureReport*(
           handle, path, sym.meta.range.startLine, sym.meta.range.endLine,
           result.markdown.len + (if shown == 0: header.len else: 0))
         row.features = features[index]
+        row.declarationFeatures = if reorderSymbols: symbolFeatures[symbolIndex]
+          else: sourceFeatures(query,"code",declarationName(sym),symbolIndex+1)
         row.rankingMode = order.mode
-        row.rangeRead = query.rangeCovered(sym.meta.fragmentId,sym.meta.revision,
-          sym.meta.sourceUri,sym.meta.range.startLine,sym.meta.range.endLine,sym.meta.range.totalLines)
+        row.rangeRead = if reorderSymbols: coverage[symbolIndex]
+          else: query.rangeCovered(sym.meta.fragmentId,sym.meta.revision,
+            sym.meta.sourceUri,sym.meta.range.startLine,sym.meta.range.endLine,sym.meta.range.totalLines)
         result.rows.add(row)
       result.markdown.add(extra)
       if shown == 0: inc result.fileCount

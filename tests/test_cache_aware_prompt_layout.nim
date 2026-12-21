@@ -441,3 +441,27 @@ suite "Anticipatory catalogue source ranking":
     check rankCatalogueSources(features,CatalogueRanking(mode:crmProgressive)).indices == @[1,0,2]
     check rankCatalogueSources(features,CatalogueRanking(mode:crmLexical)).indices == @[0,1,2]
     check featureJson(features[0],crmProgressive)["fully_read"].getBool
+
+  test "inventory relevance is bounded, deduplicated and progressive-only":
+    var q = catalogueQuery("inspect turbine calibration")
+    q.setCatalogueMission("turbine calibration")
+    var first = sourceFeatures(q,"code","ordinary dispatch",1)
+    var second = sourceFeatures(q,"code","ordinary registry",2)
+    q.addCatalogueInventory(first,@["ordinary","dispatch"])
+    q.addCatalogueInventory(second,@["noise","turbine","turbine","calibration"])
+    check first.inventoryAvailable and second.inventoryAvailable
+    check second.overlap == 0 and second.missionOverlap == 0
+    check second.inventoryOverlap == 2 and second.inventoryMissionOverlap == 2
+    let features = @[first,second]
+    for mode in [crmStable,crmLexical,crmReactive]:
+      check rankCatalogueSources(features,CatalogueRanking(mode:mode)).indices == @[0,1]
+    check rankCatalogueSources(features,CatalogueRanking(mode:crmProgressive)).indices == @[1,0]
+    let data = featureJson(second,crmProgressive)
+    check data["inventory_overlap"].getInt == 2 and data["inventory_mission_overlap"].getInt == 2
+    check "turbine" notin $data and "calibration" notin $data
+    second.inventoryMissionOverlap = 99
+    check rankCatalogueSources(@[first,second],CatalogueRanking(mode:crmProgressive)).mode == crmStable
+    var extra = sourceFeatures(q,"code","not matched",3)
+    q.addCatalogueInventory(extra,newSeq[string](8194))
+    check not extra.inventoryAvailable
+    check featureJson(extra,crmStable){"inventory_overlap"} == nil

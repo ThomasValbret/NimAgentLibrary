@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 import tempfile
 import zipfile
+from collections import Counter
 
 from campaign_plan import sha256
 from campaign import file_hash
@@ -166,7 +167,26 @@ def forecast_features(value, expected_kind):
                       search_rank=search_rank,recently_read=recent)
     if type(value.get("fully_read")) is bool:
         result["fully_read"] = value["fully_read"]
+    inventory, inventory_mission = (integer(value.get(k)) for k in
+        ("inventory_overlap", "inventory_mission_overlap"))
+    if ("mission_terms" in result and inventory is not None and
+            0 <= inventory <= min(4,terms) and inventory_mission is not None and
+            0 <= inventory_mission <= min(4,result["mission_terms"])):
+        result.update(inventory_overlap=inventory,inventory_mission_overlap=inventory_mission)
     return result
+
+def declaration_features(value, source):
+    """Separate pre-reordering row features; no symbol or identifier leaves the proof."""
+    if not isinstance(value,dict) or not isinstance(source,dict) or source.get("kind") != "code":
+        return None
+    rank, overlap, mission = (integer(value.get(k)) for k in
+        ("baseline_rank", "overlap", "mission_overlap"))
+    terms, mission_terms = source.get("query_terms"), source.get("mission_terms")
+    if not (type(terms) is int and type(mission_terms) is int and
+            rank is not None and 1 <= rank <= 8192 and overlap is not None and
+            0 <= overlap <= min(4,terms) and mission is not None and 0 <= mission <= min(4,mission_terms)):
+        return None
+    return {"baseline_rank":rank,"overlap":overlap,"mission_overlap":mission}
 
 def safe_event(ev, i, start, actions, manifests):
     kind = allowed(ev.get("kind"), EVENTS, "jekOther")
@@ -396,6 +416,12 @@ def trace_row(plan, job, record, output):
              "range_read":r.get("range_read") if type(r.get("range_read")) is bool else None,
              "forecast_features":forecast_features(r.get("forecast_features"),r.get("kind"))}
             for r in m.get("catalogue_rows", [])] if layout.get("layout_status") == "admitted" else []
+        # No raw row field is copied: use the already sanitized source feature
+        # and a distinct typed declaration projection. Legacy rows remain null.
+        if layout.get("layout_status") == "admitted":
+            for public, raw in zip(layout["catalogue_rows"],m.get("catalogue_rows",[])):
+                public["declaration_features"] = declaration_features(
+                    raw.get("declaration_features"),public.get("forecast_features"))
         projected.append(layout)
     lane = next(x for x in plan["lanes"] if x["id"] == job["lane_id"])
     authority = record.get("authority_pass") is True
@@ -500,12 +526,28 @@ def publish(plan, records, output, report):
     rows = (trace_with_accounting(r) for r in records)
     target = full / "catalogue-trajectories.jsonl.gz"
     paired_rows = []
+    # Aggregate only already sanitized per-trial observations as they stream;
+    # depth two alone does not invent a declaration/selection label.
+    from context_policy_learning import evaluate_inventory_choices, evaluate_declaration_choices
+    inventory_total = Counter(evaluate_inventory_choices([]))
+    declaration_total = Counter(evaluate_declaration_choices([]))
+    navigation_groups = {}
     fd, temporary = tempfile.mkstemp(prefix=".proof-",dir=full)
     try:
         with os.fdopen(fd,"wb") as stream:
             with gzip.GzipFile(fileobj=stream,mode="wb",mtime=0,filename="") as zipped:
                 for row in rows:
                     zipped.write(json_bytes(row)+b"\n")
+                    inventory = evaluate_inventory_choices([row])
+                    declarations = evaluate_declaration_choices([row])
+                    inventory_total.update(inventory)
+                    declaration_total.update(declarations)
+                    if inventory["observed_choices"] or declarations["observed_choices"]:
+                        key = tuple(row.get(k) for k in ("provider","model","model_digest","case",
+                            "architecture","harness_fingerprint","placement"))
+                        group = navigation_groups.setdefault(key,(Counter(),Counter()))
+                        group[0].update(inventory)
+                        group[1].update(declarations)
                     # Keep only the existing safe fields needed for the plan
                     # join. Do not retain potentially large trace event arrays.
                     paired_rows.append({**{k:row[k] for k in (
@@ -519,6 +561,16 @@ def publish(plan, records, output, report):
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
+    atomic_write(detail / "catalogue-navigation-diagnostics.json", json_bytes({
+        "schema":"nimagent.catalogue-navigation-diagnostics/1",
+        "plan_sha256":sha256(plan), "sdk_sha":plan.get("sdk_sha"),
+        "evaluation":"observed_stable_choice_sets_only",
+        "inventory":dict(inventory_total), "declarations":dict(declaration_total),
+        "by_configuration":[{**dict(zip(("provider","model","model_digest","case",
+            "architecture","harness_fingerprint","placement"),key)),
+            "inventory":dict(group[0]),"declarations":dict(group[1])}
+            for key,group in sorted(navigation_groups.items(),key=lambda x:str(x[0]))],
+        "deployment":"shadow_only"}))
     if report.get("protocol") == "nimagent-catalogue-comparison/1":
         from catalogue_tradeoffs import compare, SCHEMA
         try:
