@@ -1302,3 +1302,59 @@ diagnostics, alongside the prior objective projection counters. The
 existing neural feature schema is unchanged; counts are collected for a
 future versioned learner, not silently used as training inputs.
 No real model result or superiority is claimed until the campaign runs.
+
+
+### C06b — Multilingual repair panel (revised cards 518 and 519)
+
+Both unlaunched cards use the new `multilingual-repair` corpus; card 517
+and all old fixture IDs and digests are unchanged. The Nim SDK harnais is
+the same ordinary `codeWorkModules` composition, with language-specific
+sources and an external approved verifier; model instructions are supplied
+as the mission, not through a test-specific system prompt. Six Python
+families (affine, cap, floor, floor division, modulo, threshold) and one
+each of TypeScript, JavaScript, Rust, C and SQLite SQL are balanced within
+their exact case/model/architecture/arm blocks; Python is 6/11 of the
+missions. Each mission fixes two hidden-location routines or views among
+60 sources plus immutable policy and public sample checks, and must
+verify the final snapshot using the approved command. The source grammar
+is intentionally narrow (integer constant repair only); this is not a
+general software engineering benchmark or sandbox for arbitrary code.
+
+Card 518: five arms (omit, progressive, cycle, objective, objective-adaptive),
+five repetitions, three models, two harnais = 1,650 missions, maximum
+26,400 physical POSTs. Card 519: omit, objective-adaptive, relational,
+same five repetitions = 990 missions, maximum 15,840 POSTs. Each retains
+the $8 ledger ceiling; a budget-limited completion is not a full panel.
+Both use the exact same corpus identities and fixed before-history
+placement. Depth-2 summary additionally separates language and arm.
+
+Native verification reconstructs only the accepted integer grammar
+in a host-owned temporary directory; Python, Node (native erasable
+TypeScript support), rustc and cc, plus Python SQLite, run independent
+public/hidden samples. No candidate repository configuration, arbitrary
+candidate code or external service is executed by the verifier. Native
+preflight records toolchain versions and runs both positive and negative
+real SDK controls for each family; missing or failing toolchains block
+before cloud inference. Require Python 3, Node 24 (or a compatible
+version with native TypeScript stripping), rustc, cc and SQLite in
+addition to the existing Nim SDK toolchain. Omnitest remains unchanged.
+
+
+### Card 517 — completed matched cycle/placement panel (2026-12-21)
+
+[Omnitest run and proof manifest](https://github.com/ThomasValbret/Omnitest/tree/results/runs/run-20261221T124226-a5518e21dfcaa956), SDK `5fd20b7d2eac74fd77336fd94262a092ac55eb98`, plan `305c1e62e265b424634678028b07cf6d43c21629ec5deade6792d273b8587b6d`.
+All 600 planned missions have a receipt (6,179 physical POSTs, $5.699244 accounted). Omnitest's passed status means the campaign runner completed, not that every mission succeeded. 185/600 strict passes, 217 independent hidden passes, 195 agent final-verification passes. The two Nim repair families have nearly identical strict results (92/300 and 93/300).
+
+| Arm | Strict / 120 | Accounted USD |
+| --- | ---: | ---: |
+| Omit | 51 | 0.979259 |
+| Progressive before history | 37 | 1.279480 |
+| Progressive before decision | 43 | 1.315396 |
+| Cycle before history | 30 | 1.050676 |
+| Cycle before decision | 24 | 1.074433 |
+
+Important interaction: DeepSeek review, progressive before history 19/20 vs omit 13/20; Gemma review progressive before decision 15/20 vs omit 8/20, and Gemma metacognition 15/20 vs omit 8/20. GPT-OSS overall omit 21/40, better than every catalogue arm. The cycle policy is not yet a general improvement; this does not qualify the later objective/relational modes. The matched before-history progressive vs omit comparison has 14 catalogue-only passes and 28 omit-only passes (23 both, 55 neither). No single position is empirically optimal for all models/harnais.
+
+The 415 failures break down by run code: 163 step limit, 156 cognitive authority denial, 94 tool call budget and 2 stagnation. All 156 cognitive authority stops are in metacognition (57/300 strict vs review 128/300); 93 stop on the first step. Depth-3 replay shows first security denial: 97 `scopeDiscover` argument-authorizer `tool_forbidden`, 21 `scopeReadFile` technical permission denial, 17 `workRead` permission denial, 13 `scopeDiscover` technical permission denial, 5 `workEdit` permission denial, 3 `scopeReadFile` argument-authorizer refusal. These are not evidence of incorrect catalogue ranking by themselves. Absolute scoped paths and relative work paths use different contracts; traces do not retain raw arguments, so the exact invalid path cannot be inferred. First qualify path/reference guidance and bounded recovery from non-effect input mistakes; do not broaden workspace authority or suppress genuine security denials. Measure the cognitive stop policy separately from catalogue quality, especially before training a selector. Keep omitted controls and per-model/architecture matched blocks.
+
+C06b's Rust CI failure was a verifier prerequisite: host rustup could run the independent tests, while the approved command's isolated HOME could not resolve the rustup proxy. Resolve the real absolute native compiler on the trusted host before invoking the agent; pass it identically to both oracles and retain the isolated HOME. The scripted negative control now requires actual exit 1, not a toolchain failure. Verification receipts include exit code/status; exit 2 is an invalid harness, not a model failure. The original 517 artifacts and historical corpus identities are unchanged.

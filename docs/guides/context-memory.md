@@ -48,7 +48,7 @@ for frozen comparisons. TypeScript also recognizes explicit `type`, `interface`,
 `enum` and abstract/declared classes at declaration lines (`typescript-line-filter-v2`).
 These are still line filters, not parsers: class bodies, scope resolution and
 multiline TS signatures are not guaranteed. The heterogeneous registry reports
-`language-registry-v2`; other adapters are unchanged.
+`language-registry-v3`; C and SQL adapters are additionally present; the earlier adapters are unchanged.
 
 ### Compact references (C05d)
 

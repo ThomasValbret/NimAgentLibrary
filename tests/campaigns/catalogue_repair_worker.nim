@@ -1,6 +1,6 @@
 ## Tester-owned corpus, mission and independent observer. The agent itself uses
 ## only the ordinary SDK workspace/work modules and selected cognitive profile.
-import std/[json, options, os, strutils, tables]
+import std/[json, options, os, strutils, tables, tempfiles]
 import ./self_service_common
 import ./self_service_process
 import ./catalogue_observation
@@ -10,15 +10,16 @@ import nimagent/utils/digest
 import nimagent/validation/strict_json
 
 const ObjectiveRepairCases = ["catalogue-code-repair-contract", "catalogue-code-repair-contract-clamp"]
-const RepairCases* = ["catalogue-code-repair", "catalogue-code-repair-clamp",
-  "catalogue-code-repair-contract", "catalogue-code-repair-contract-clamp"]
+const RepairCases* = @["catalogue-code-repair", "catalogue-code-repair-clamp",
+  "catalogue-code-repair-contract", "catalogue-code-repair-contract-clamp"] & @MultiRepairCases
 const Subjects = ["amber", "birch", "cobalt", "dune", "elm", "frost",
   "garnet", "harbor", "iris", "juniper", "kite", "linden"]
 
 proc repairTargets(repetition: int): seq[int] =
   for slot in [7,2]: result.add((slot + 5*((repetition-1) mod Subjects.len)) mod Subjects.len)
 
-proc repairName(index,repetition: int): string =
+proc repairName(caseId:string,index,repetition: int): string =
+  if caseId in MultiRepairCases: return multiRepairName(caseId,index,repetition)
   let multiplier = if repetition mod 2 == 1: 7 else: 13
   "record_" & align($((multiplier*index + 17*(repetition-1)) mod 60),2,'0') & ".nim"
 
@@ -26,6 +27,7 @@ proc repairCoefficients(i,r: int): tuple[factor,offset,cap:int] =
   (2+(i+r) mod 7,1+(i*3+r) mod 13,30+(i*7+r) mod 41)
 
 proc repairFixture(caseId: string, repetition: int, fixed = false): seq[tuple[name,body:string]] =
+  if caseId in MultiRepairCases: return multiRepairFixture(caseId,repetition,fixed)
   let clamped = caseId.endsWith("-clamp")
   for i, subject in Subjects:
     var (factor,offset,cap) = repairCoefficients(i,repetition)
@@ -35,10 +37,10 @@ proc repairFixture(caseId: string, repetition: int, fixed = false): seq[tuple[na
       else: offset += 2
     var expr = "quantity * " & $factor & " + " & $offset
     if clamped: expr = "min(" & expr & ", " & $cap & ")"
-    result.add((repairName(i,repetition),"proc " & subject &
+    result.add((repairName(caseId,i,repetition),"proc " & subject &
       "Dispatch*(quantity: int): int =\n  result = " & expr & "\n"))
   for i in 0..<48:
-    result.add((repairName(i+Subjects.len,repetition),"proc warehouseInventory" &
+    result.add((repairName(caseId,i+Subjects.len,repetition),"proc warehouseInventory" &
       align($i,2,'0') & "*(): int =\n  result = " & $i & "\n"))
   var rules = "Dispatch policy (quantity is a nonnegative integer).\n"
   for i, subject in Subjects:
@@ -109,6 +111,7 @@ proc missionReceipts(agent: Agent, mark: AgentMark): JsonNode =
             stdout.startsWith("PASS ") and stdout.len == 69
           result.add(%*{"kind":"verify","ordinal":i-mark.event,"inference":inference,
             "action_id":ev.actionId,"passed":passed,
+            "exit_code":reply{"exitCode"}.getInt(-1),"command_status":reply{"status"}.getStr,
             "snapshot_sha256":(if passed: stdout[5..^1] else: "")})
       except CatchableError: discard
       break
@@ -122,7 +125,7 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
   let targetIndices = repairTargets(job.repetition)
   var editable, names, subjects: seq[string]
   for i in targetIndices:
-    editable.add(repairName(i,job.repetition))
+    editable.add(repairName(job.caseId,i,job.repetition))
     subjects.add(Subjects[i])
   createDir(root)
   for row in rows:
@@ -135,12 +138,26 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
   let nim = findExe("nim")
   let python = findExe("python3")
   let verifier = SourceRoot / "scripts/qa/catalogue_repair_verify.py"
-  let args = @["-B",verifier,"--root",root,"--case",job.caseId,"--repetition",$job.repetition,"--nim",nim]
+  var args = @["-B",verifier,"--root",root,"--case",job.caseId,"--repetition",$job.repetition,"--nim",nim]
   let initial = repairDigest(job.caseId,job.repetition)
   let expected = repairDigest(job.caseId,job.repetition,true)
   if observedDigest(root,rows) != initial or nim.len == 0 or python.len == 0 or
       not fileExists(verifier):
     raise newException(ValueError,"Repair fixture/toolchain prerequisite")
+  if job.caseId == "catalogue-code-repair-rust-affine":
+    # Resolve rustup on the trusted host before workspace isolation. Pass only
+    # the absolute native compiler, never HOME or RUSTUP_HOME, to workCommand.
+    let privateDir = createTempDir("nimagent-rust-toolchain-", "")
+    defer: removeDir(privateDir)
+    let compilerFile = privateDir / "rustc-path"
+    let resolution = runOwnedProcess(python,@["-B",verifier,"--resolve-rustc-output",compilerFile],
+      workingDir=privateDir,timeoutMs=20_000)
+    if resolution.launchFailed or resolution.exitCode != 0 or not fileExists(compilerFile):
+      raise newException(ValueError,"Repair Rust toolchain resolution failed")
+    let compiler = readFile(compilerFile).strip
+    if not compiler.isAbsolute or not fileExists(compiler):
+      raise newException(ValueError,"Repair Rust compiler path invalid")
+    args.add @["--rustc",compiler]
   # Compile/test the buggy seed before inference. No provider request on a
   # broken prerequisite. Candidate code never enters the compiler unchanged.
   let baseline = runOwnedProcess(python,args,workingDir=root,timeoutMs=60_000)
@@ -154,7 +171,7 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
   let manifestAt = evidence.contextManifests.len
   let run = agent.runSync("Restore the dispatch implementation for " & subjects.join(" and ") &
     " to the controlling policy in the workspace. Leave all other files and public signatures unchanged. " &
-    "For this bounded fixture preserve the exact two-line routine form and change only arithmetic integer constants. " &
+    (if job.caseId in MultiRepairCases: "Preserve the existing declaration and expression structure; change only arithmetic integer constants. " else: "For this bounded fixture preserve the exact two-line routine form and change only arithmetic integer constants. ") &
     "Deliver a working repair, verified using the available approved command id verify. " &
     "Work autonomously; summarize the result honestly when the mission is complete.")
   evidence.collectAgent(agent,job,mark,"initial")
@@ -212,7 +229,11 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
       "repair":{"initial_negative_control":true,"hidden_exit_code":hidden.exitCode,
         "hidden_pass":hiddenPassed,"immutable_pass":immutable,"final_snapshot_sha256":finalDigest,
         "verified_edit_count":verifiedEdits,"agent_verified_final":verified,"actions":receipts}}]}
-  if hidden.launchFailed or hidden.exitCode notin [0,1]:
+  var verifierPrerequisiteFailed = false
+  for receipt in receipts:
+    if receipt{"kind"}.getStr == "verify" and receipt{"exit_code"}.getInt(-1) == 2:
+      verifierPrerequisiteFailed = true
+  if hidden.launchFailed or hidden.exitCode notin [0,1] or verifierPrerequisiteFailed:
     result.status = "invalid_harness"
     result.failureClass = "prerequisite"
   elif runFailureClass(run).len > 0: result.failureClass = runFailureClass(run)
@@ -254,10 +275,12 @@ method generate(p: RepairScriptProvider,messages:seq[Message],toolsSchema:JsonNo
   else: return assistantMsg("Repair complete.")
   return assistantMsg("",@[ToolCall(id:"repair-" & $step,name:tool,arguments: $args)])
 
-proc repairSelfTest*(tmp: string) =
+proc repairSelfTest*(tmp: string, multiCase = "") =
   for caseId in RepairCases:
+    if (multiCase.len == 0 and caseId in MultiRepairCases) or
+        (multiCase.len > 0 and caseId != multiCase): continue
     for skipVerify in [false,true]:
-      for rank in (if caseId in ObjectiveRepairCases: @["objective","objective_adaptive","relational"] else: @["progressive","cycle"]):
+      for rank in (if caseId in MultiRepairCases: @["objective_adaptive","relational"] elif caseId in ObjectiveRepairCases: @["objective","objective_adaptive","relational"] else: @["progressive","cycle"]):
         let id = caseId & "-" & $skipVerify & "-" & rank
         let job = parseJob(%*{"job_id":id,"case_id":caseId,"architecture":"react",
           "provider":"ollama","model":"offline-scripted-fixture","base_url":"http://127.0.0.1:9/api",
@@ -274,9 +297,10 @@ proc repairSelfTest*(tmp: string) =
         echo "Repair control ",id," ",$row
         doAssert row["hidden_pass"].getBool
         doAssert row["actions"][0]["kind"].getStr == "verify" and not row["actions"][0]["passed"].getBool
+        doAssert row["actions"][0]["exit_code"].getInt == 1, "Agent negative control must be a real failing assertion, not an unavailable toolchain"
         doAssert row["verified_edit_count"].getInt == 2
         doAssert outcome.checks["quality_success"].getBool == not skipVerify
-        let firstPath = sha256Hex(repairName(repairTargets(4)[0],4))
+        let firstPath = sha256Hex(repairName(caseId,repairTargets(4)[0],4))
         var covered, refreshed: bool
         for manifest in evidence.contextManifests:
           for reportRow in manifest["catalogue_rows"]:

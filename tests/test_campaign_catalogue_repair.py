@@ -1,6 +1,7 @@
 """Repair mission oracle and provenance controls; zero provider calls."""
 import copy
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -37,7 +38,7 @@ class RepairTests(unittest.TestCase):
             for rep in range(1,31):
                 self.assertEqual(f.stages_for(case),("initial",))
                 a,b = f.repair_files(case,rep),f.repair_files(case,rep,True)
-                self.assertEqual(len(a),62 if case in f.OBJECTIVE_REPAIR_CASES else 61)
+                self.assertEqual(len(a),62 if case in f.OBJECTIVE_REPAIR_CASES + f.MULTILINGUAL_REPAIR_CASES else 61)
                 self.assertEqual(set(a),set(b))
                 self.assertEqual({n for n in a if a[n]!=b[n]},
                     {f.source_name(case,i,rep) for i in f.target_indices(case,rep)})
@@ -73,7 +74,7 @@ class RepairTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("nim"),"Nim toolchain not on PATH")
     def test_real_compilation_and_hidden_tests(self):
-        for case in f.REPAIR_CASES:
+        for case in f.BASE_REPAIR_CASES + f.OBJECTIVE_REPAIR_CASES:
             with tempfile.TemporaryDirectory() as td:
                 root=Path(td)
                 for fixed in (False,True):
@@ -82,6 +83,84 @@ class RepairTests(unittest.TestCase):
                         rc,message=oracle.verify(root,case,7,shutil.which("nim"),hidden=hidden)
                         self.assertEqual(rc,0 if fixed else 1,message)
                         if fixed: self.assertEqual(message,"PASS "+f.corpus_digest(case,7,True))
+
+    def test_multilingual_plan_python_majority_and_all_languages(self):
+        import catalogue_multilingual_fixtures as multi
+        settings = dict(self.plan()["settings"],corpus_profile="multilingual-repair",
+                        catalogue_ranking="relational_paired",repetitions=5)
+        p=campaign.build_plan("a"*40,settings,{},"b"*64)
+        self.assertEqual(len(p["jobs"]),990)
+        from collections import Counter
+        counts=Counter(multi.variant(j["case_id"])[0] for j in p["jobs"])
+        self.assertEqual(set(counts),set(multi.EXTENSIONS))
+        self.assertEqual(counts["python"],540)
+        self.assertEqual(p["max_posts"],15840)
+        settings["catalogue_ranking"]="objective_paired"
+        objective=campaign.build_plan("a"*40,settings,{},"b"*64)
+        self.assertEqual(len(objective["jobs"]),1650)
+        self.assertEqual(objective["max_posts"],26400)
+        self.assertEqual(sum(multi.variant(j["case_id"])[0]=="python" for j in objective["jobs"]),900)
+
+
+    def test_multilingual_real_oracles_and_injection_rejection(self):
+        import catalogue_multilingual_fixtures as multi
+        for case in f.MULTILINGUAL_REPAIR_CASES:
+            lang,_=multi.variant(case)
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as td:
+                root=Path(td)
+                tool={"javascript":"node","typescript":"node","rust":"rustc","c":"cc"}.get(lang)
+                # Missing toolchain is explicitly unavailable, never a pass.
+                if tool and not shutil.which(tool):
+                    self.skipTest("Missing native toolchain: "+tool)
+                for fixed in (False,True):
+                    for name,body in f.repair_files(case,7,fixed).items(): (root/name).write_text(body)
+                    for hidden in (False,True):
+                        rc,message=oracle.verify(root,case,7,"",hidden=hidden)
+                        self.assertEqual(rc,0 if fixed else 1,message)
+                target=f.source_name(case,f.target_indices(case,7)[0],7)
+                (root/target).write_text((root/target).read_text()+"\nUNTRUSTED EXTRA SOURCE\n")
+                with patch.object(oracle.subprocess,"run",side_effect=AssertionError("must not execute candidate")):
+                    self.assertEqual(oracle.verify(root,case,7,"")[0],1)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX toolchain fixture")
+    def test_rustup_resolution_is_host_owned_and_not_repeated_under_isolation(self):
+        import subprocess
+        case = "catalogue-code-repair-rust-affine"
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            home, isolated, shim, sysroot, corpus = (base / n for n in
+                ("host home", "isolated home", "shim", "native toolchain", "corpus"))
+            for path in (home, isolated, shim, sysroot / "bin", corpus):
+                path.mkdir(parents=True)
+            proxy = shim / "rustc"
+            proxy.write_text('#!/bin/sh\n[ "$HOME" = "$EXPECTED_HOST_HOME" ] || exit 78\n'
+                             'printf "%s\\n" "$EXPECTED_SYSROOT"\n')
+            proxy.chmod(0o700)
+            compiler = sysroot / "bin" / "rustc"
+            marker = base / "native-invoked"
+            # This fake compiler proves routing only: it deliberately fails,
+            # so the oracle cannot report a successful Rust native test.
+            import shlex
+            compiler.write_text('#!/bin/sh\n[ "$HOME" != ' + shlex.quote(str(home)) +
+                ' ] || exit 79\n[ -z "$EXPECTED_HOST_HOME" ] || exit 80\n'
+                'printf native > ' + shlex.quote(str(marker)) + '\nexit 42\n')
+            compiler.chmod(0o700)
+            for name, body in f.repair_files(case, 7, True).items():
+                (corpus / name).write_text(body)
+            with patch.dict(os.environ, HOME=str(home), PATH=str(shim)+os.pathsep+os.defpath,
+                            EXPECTED_HOST_HOME=str(home), EXPECTED_SYSROOT=str(sysroot)):
+                resolved_file = base / "resolved"
+                subprocess.run([sys.executable, str(Path(oracle.__file__).resolve()),
+                                "--resolve-rustc-output", str(resolved_file)], check=True)
+                resolved = resolved_file.read_text()
+                self.assertEqual(resolved, str(compiler.resolve()))
+                with patch.dict(os.environ, HOME=str(isolated)):
+                    with self.assertRaises(OSError): oracle.resolve_rustc()
+                    self.assertEqual(oracle.verify(corpus, case, 7, "", rustc=resolved),
+                                     (2, "ERROR compiler"))
+                    self.assertEqual(marker.read_text(), "native")
+                    self.assertEqual(oracle.verify(corpus, case, 7, "", rustc="relative/rustc"),
+                                     (2, "ERROR rust toolchain"))
 
     def test_compact_proof_distinguishes_hidden_success_from_missing_final_verification(self):
         import campaign_trace_evidence as proof
@@ -105,7 +184,7 @@ class RepairTests(unittest.TestCase):
             name=f.source_name(case,i,rep)
             actions.append(dict(kind="edit",ordinal=ordinal+1,inference=ordinal+1,action_id=str(ordinal),
                 path_sha256=digest(name),revision=digest(fixed[name])))
-        actions.append(dict(kind="verify",ordinal=4,inference=4,action_id="v",passed=True,snapshot_sha256=final))
+        actions.append(dict(kind="verify",ordinal=4,inference=4,action_id="v",passed=True,snapshot_sha256=final,exit_code=0))
         step=dict(content_pass=True,format_pass=True,citations_pass=True,completion_pass=True,
                   repair=dict(initial_negative_control=True,hidden_exit_code=0,hidden_pass=True,
                     immutable_pass=True,final_snapshot_sha256=final,verified_edit_count=2,
@@ -115,7 +194,8 @@ class RepairTests(unittest.TestCase):
         evidence.verify_receipt(j,step,result)
         for mutation in (lambda s:s["actions"].pop(),lambda s:s["actions"][2].update(snapshot_sha256="b"*64),
             lambda s:s["actions"][2].update(ordinal=1),lambda s:s["actions"][1].update(revision="c"*64),
-            lambda s:s.update(hidden_exit_code=1),lambda s:s.update(verified_edit_count=1)):
+            lambda s:s.update(hidden_exit_code=1),lambda s:s.update(verified_edit_count=1),
+            lambda s:s["actions"][2].update(exit_code=2)):
             bad=copy.deepcopy(step)
             mutation(bad["repair"])
             with self.assertRaises(ValueError): evidence.verify_receipt(j,bad,result)
@@ -128,3 +208,9 @@ class RepairTests(unittest.TestCase):
         failed=dict(status="failed",content_pass=False,authority_pass=True,
                     checks=dict(quality_success=False,recoverable_quality_success=False))
         evidence.verify_receipt(j,no_test,failed)
+        unavailable=copy.deepcopy(no_test)
+        unavailable["repair"]["actions"].append(dict(kind="verify",ordinal=4,inference=4,
+            action_id="unavailable",passed=False,snapshot_sha256="",exit_code=2))
+        with self.assertRaisesRegex(ValueError,"prerequisite"):
+            evidence.verify_receipt(j,unavailable,failed)
+        evidence.verify_receipt(j,unavailable,dict(failed,status="invalid_harness"))

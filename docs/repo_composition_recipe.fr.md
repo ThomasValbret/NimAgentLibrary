@@ -40,13 +40,14 @@ assemblage, le `ContextManifest` produit par le compositeur.
 ```nim
 let idx = newDiscoveryIndex(auth, repoRoot)  # defaultLanguageRegistry()
 let prep = idx.prepare("compose-repo")
-# prep.state ∈ {ready, partial} ; coverage.adapter == "language-registry-v2"
+# prep.state ∈ {ready, partial} ; coverage.adapter == "language-registry-v3"
 ```
 
 - Nim: `nim-declarations-v3` (routines colonne 1 et sections de types globales ;
   plages des déclarations explicites, notamment champs d'objets et membres d'enums).
   `nimSymbolAdapter(false)` reproduit la projection v2 limitée aux routines.
-- Python / TS / JS / Go / Rust: filtres ligne bornés (defs, imports, appels locaux).
+- Python / TS / JS / Go / Rust : filtres ligne bornés (defs, imports, appels locaux).
+- C et SQL : déclarations simples sur une ligne (fonctions/prototypes C, CREATE VIEW/TABLE/INDEX/TRIGGER SQL).
   TS v2 reconnaît aussi les alias, interfaces, enums et classes abstraites/déclarées explicites.
 - Le compositeur consomme des `DiscoveredSymbol` / passages **sans champ langue**.
 
@@ -192,7 +193,7 @@ Exemple fourni dans le dépôt:
 (six fichiers sample.{nim,py,ts,js,go,rs}). Exécution consignable:
 
 1. Copier les fixtures dans une racine temporaire (ou pointer l’index dessus).
-2. `newDiscoveryIndex` + `prepare` → couverture `language-registry-v2`.
+2. `newDiscoveryIndex` + `prepare` → couverture `language-registry-v3`.
 3. `search(symbol, "sample.")` → hits multi-langues.
 4. Épingler au moins un symbole Nim et un symbole Python via `exactPin`.
 5. `contextRequest` + `prepareContext` → `ok`, fragments inclus avec plages de

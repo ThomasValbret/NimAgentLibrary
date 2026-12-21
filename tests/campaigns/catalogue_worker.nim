@@ -622,6 +622,14 @@ proc main() =
   if paramCount() == 1 and paramStr(1) == "--self-test":
     selfTest()
     return
+  if paramCount() == 2 and paramStr(1) == "--self-test-repair-case":
+    let caseId = paramStr(2)
+    if caseId notin MultiRepairCases: quit("invalid multilingual control case",64)
+    let tmp = createTempDir("nimagent-multilingual-controls-","")
+    defer: removeDir(tmp)
+    repairSelfTest(tmp,caseId)
+    echo "Multilingual case controls passed"
+    return
   if paramCount() != 4 or paramStr(1) != "--job" or paramStr(3) != "--output":
     quit("catalogue-worker --self-test | --job PRIVATE_JSON --output RECEIPT_JSON", 64)
   let output = absolutePath(paramStr(4))

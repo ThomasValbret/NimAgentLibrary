@@ -59,7 +59,11 @@ def inspect_locked(output, key_file=None):
     report = {"plan_sha256": digest, "sdk_sha": plan["sdk_sha"],
               "stages": {}, "authorization": "absent", "ledger": "absent",
               "reserved_posts": None, "availability": {}, "credentials_now": "not_checked"}
-    for stage in STAGES:
+    stages = STAGES
+    if plan["settings"].get("corpus_profile") == "multilingual-repair":
+        from catalogue_multilingual_fixtures import CASES
+        stages += tuple("multilingual-"+case for case in CASES)
+    for stage in stages:
         receipt = read_optional(output, "stages/" + stage + ".json")
         status = receipt.get("status") if receipt else "absent"
         report["stages"][stage] = status if status in STATES | {"absent"} else "unverified"

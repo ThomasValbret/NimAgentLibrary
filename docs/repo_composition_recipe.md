@@ -41,13 +41,14 @@ assembly, the `ContextManifest` produced by the composer.
 ```nim
 let idx = newDiscoveryIndex(auth, repoRoot)  # defaultLanguageRegistry()
 let prep = idx.prepare("compose-repo")
-# prep.state ∈ {ready, partial} ; coverage.adapter == "language-registry-v2"
+# prep.state ∈ {ready, partial} ; coverage.adapter == "language-registry-v3"
 ```
 
 - Nim: `nim-declarations-v3` (column-one routines and top-level type sections;
   explicit declaration ranges, including object fields and enum members).
   Use `nimSymbolAdapter(false)` only to reproduce the routine-only v2 projection.
 - Python / TS / JS / Go / Rust: bounded line filters (defs, imports, local calls).
+- C and SQL: simple single-line declarations (C functions/prototypes and SQL CREATE VIEW/TABLE/INDEX/TRIGGER).
   TS v2 also recognizes explicit aliases, interfaces, enums and abstract/declared classes.
 - The composer consumes `DiscoveredSymbol` / passages **without a language field**.
 
@@ -190,7 +191,7 @@ Example provided in the repository:
 (six sample.{nim,py,ts,js,go,rs} files). Recordable execution:
 
 1. Copy the fixtures into a temporary root (or point the index at them).
-2. `newDiscoveryIndex` + `prepare` → `language-registry-v2` coverage.
+2. `newDiscoveryIndex` + `prepare` → `language-registry-v3` coverage.
 3. `search(symbol, "sample.")` → multi-language hits.
 4. Pin at least one Nim symbol and one Python symbol via `exactPin`.
 5. `contextRequest` + `prepareContext` → `ok`, included fragments with signature

@@ -41,6 +41,10 @@ proc testExtractors() =
   doAssert rs.anyIt(it.kind == "impl" and it.qualifiedName == "sample.Box")
   doAssert rs.anyIt(it.kind == "call" and it.qualifiedName == "sample.hello")
 
+  let c = cSymbolAdapter().extract("sample.c","/*\nint ghost(int q) {\n*/\nint route(int q) {\n  return q;\n}\n")
+  doAssert c.names == ["sample.route"].toHashSet
+  let sql = sqlSymbolAdapter().extract("sample.sql","-- CREATE VIEW ghost AS\nCREATE VIEW route AS\nSELECT 1;\nCREATE TABLE IF NOT EXISTS inputs(q INTEGER);\n")
+  doAssert sql.names == ["sample.route","sample.inputs"].toHashSet
   let nim = nimSymbolAdapter().extract("sample.nim", readFile(root / "sample.nim"))
   doAssert nimSymbolAdapter().id == "nim-declarations-v3"
   doAssert "sample.greet" in nim.names and "sample.run" in nim.names
@@ -124,13 +128,15 @@ proc testMixedRepoIndex() =
   defer: removeDir(root)
   for name in ["sample.py", "sample.ts", "sample.js", "sample.go", "sample.rs", "sample.nim"]:
     copyFile(src / name, root / name)
+  writeFile(root / "sample.c","int route(int q) {\n  return q;\n}\n")
+  writeFile(root / "sample.sql","CREATE VIEW route AS\nSELECT 1;\n")
   let auth = newWorkspaceScopes(ScopePolicy(mode: singleRoot,
     roots: @[FileGrant(root: root, operations: {discover, FileOperation.readFile})]))
   let agent = newAgent(offline = true, config = AgentConfig(enableTracing: false))
   auth.bindSession(agent.session)
   let idx = newDiscoveryIndex(auth, root)
   let prep = idx.prepare("c1-language-registry")
-  doAssert prep.state == ready and prep.extracted >= 6
+  doAssert prep.state == ready and prep.extracted >= 8
   let hits = idx.search(symbol, "sample.", maxResults = 64)
   doAssert hits.outcome == found
   var seenLangs = initHashSet[string]()
@@ -141,21 +147,25 @@ proc testMixedRepoIndex() =
     elif hit.relativePath.endsWith(".go"): seenLangs.incl("go")
     elif hit.relativePath.endsWith(".rs"): seenLangs.incl("rs")
     elif hit.relativePath.endsWith(".nim"): seenLangs.incl("nim")
-  doAssert seenLangs == ["py", "ts", "js", "go", "rs", "nim"].toHashSet
+    elif hit.relativePath.endsWith(".c"): seenLangs.incl("c")
+    elif hit.relativePath.endsWith(".sql"): seenLangs.incl("sql")
+  doAssert seenLangs == ["py", "ts", "js", "go", "rs", "nim", "c", "sql"].toHashSet
   # Context composer consumes passages without a language field.
   let passages = idx.authorizedPassages()
   doAssert passages.state == ready and passages.hits.len > 0
   for hit in passages.hits:
     doAssert hit.qualifiedName.len > 0
     doAssert hit.kind.len > 0
-  doAssert hits.coverage.adapter == "language-registry-v2"
+  doAssert hits.coverage.adapter == "language-registry-v3"
 
 proc testRegistrySelection() =
   let reg = defaultLanguageRegistry()
-  doAssert reg.coverageId == "language-registry-v2"
+  doAssert reg.coverageId == "language-registry-v3"
   doAssert get(reg.adapterFor("a.py")).id == "python-line-filter-v1"
   doAssert get(reg.adapterFor("a.tsx")).id == "typescript-line-filter-v2"
   doAssert get(reg.adapterFor("a.mjs")).id == "javascript-line-filter-v1"
+  doAssert get(reg.adapterFor("a.c")).id == "c-line-filter-v1"
+  doAssert get(reg.adapterFor("a.sql")).id == "sql-line-filter-v1"
   doAssert get(reg.adapterFor("a.nim")).id == "nim-declarations-v3"
   let alone = registryFromAdapter(nimSymbolAdapter())
   doAssert alone.coverageId == "nim-declarations-v3"

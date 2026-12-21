@@ -41,6 +41,14 @@ class ProofTests(unittest.TestCase):
         self.assertIsNone(q["content_pass"])
         self.assertIsNone(proof.question_diagnostics({"run_code":"PRIVATE_SENTINEL"})["run_code"])
 
+    def test_verifier_process_diagnostics_are_closed_and_legacy_optional(self):
+        self.assertEqual(proof.verification_process_evidence(dict(kind="verify",exit_code=2,
+            command_status="failed",stdout="PRIVATE_SENTINEL")),dict(exit_code=2,command_status="failed"))
+        self.assertEqual(proof.verification_process_evidence(dict(kind="verify")),{})
+        self.assertEqual(proof.verification_process_evidence(dict(kind="verify",exit_code=True,
+            command_status="PRIVATE_SENTINEL")),{})
+        self.assertEqual(proof.verification_process_evidence(dict(kind="read",exit_code=0)),{})
+
     def test_denial_stage_is_typed_and_optional(self):
         event = {"kind":"jekToolDenied","attributes":{"diagnosticCode":"permission_denied",
             "denialStage":"technical_validator","errorKind":"ekSecurity","reason":"PRIVATE_SENTINEL"}}

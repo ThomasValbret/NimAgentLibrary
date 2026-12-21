@@ -91,6 +91,17 @@ def commands(paths):
                       "campaign_catalogue.py", "test_campaign_catalogue.py"} for p in paths):
         yield nim("tests/campaigns/catalogue_worker.nim", "catalogue-worker", ["-d:ssl"], run=False)
         yield ["build/push/catalogue-worker", "--self-test"]
+    if any(p.name in {"catalogue_multilingual_fixtures.py","catalogue_multilingual_fixture.nim",
+                      "catalogue_repair_verify.py","catalogue_relations.nim",
+                      "language_adapters.nim"} for p in paths):
+        # The complete native multilingual gate is explicit, never a skip
+        # pretending to qualify a missing interpreter/compiler.
+        from catalogue_multilingual_fixtures import CASES
+        if not any(p.name in {"catalogue_worker.nim", "self_service_common.nim",
+                              "campaign_catalogue.py", "test_campaign_catalogue.py"} for p in paths):
+            yield nim("tests/campaigns/catalogue_worker.nim", "catalogue-worker", ["-d:ssl"], run=False)
+        for case in CASES:
+            yield ["build/push/catalogue-worker","--self-test-repair-case",case]
     if any(p.as_posix().startswith("examples/comparison/") or
            p.as_posix() in ("src/nimagent/lab/agent_models.nim","src/nimagent/lab/comparison.nim")
            for p in paths):

@@ -65,6 +65,15 @@ def verify_receipt(job, step, result):
             passed, snapshot = action.get("passed"), action.get("snapshot_sha256")
             if type(passed) is not bool or (passed and not digest(snapshot)) or (not passed and snapshot != ""):
                 raise ValueError("Invalid test receipt")
+            # Older frozen campaigns did not record the verifier exit code.
+            # When present, a toolchain failure must never be scored as an
+            # ordinary model failure, nor a nonzero exit as a successful test.
+            if "exit_code" in action:
+                code = action["exit_code"]
+                if type(code) is not int or (passed and code != 0):
+                    raise ValueError("Verification process exit contradicts receipt")
+                if code == 2 and result["status"] != "invalid_harness":
+                    raise ValueError("Agent verifier prerequisite was scored")
             if passed and snapshot == final:
                 last_verify = ordinal
         else:

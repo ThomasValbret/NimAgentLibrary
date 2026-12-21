@@ -42,6 +42,21 @@ NORMALIZATION_STATUSES = {"unchanged","presentation_only","run_incomplete","norm
 VERDICT_FIELDS = ("completion_pass","format_pass","content_pass","citations_pass",
                   "normalized_format_pass","normalized_content_pass","normalized_citations_pass")
 
+def verification_process_evidence(action):
+    """Publish only typed process diagnostics, never verifier output or argv."""
+    if action.get("kind") != "verify":
+        return {}
+    result = {}
+    code = action.get("exit_code")
+    if type(code) is int and code in {-1, 0, 1, 2}:
+        result["exit_code"] = code
+    status = action.get("command_status")
+    if isinstance(status, str) and status in {"ok", "failed", "denied", "launch_failed",
+            "indeterminate", "output_limit", "timed_out"}:
+        result["command_status"] = status
+    return result
+
+
 def question_diagnostics(q):
     """Fixed vocabulary only; missing evidence remains null, not failure."""
     q = q or {}
@@ -415,6 +430,7 @@ def trace_row(plan, job, record, output):
                  if isinstance(a.get("revision"),str) and re.fullmatch(r"[a-f0-9]{64}",a["revision"]) else None,
              "start_line":integer(a.get("start_line")),"end_line":integer(a.get("end_line")),
              "passed":a.get("passed") if type(a.get("passed")) is bool else None,
+             **verification_process_evidence(a),
              "final_snapshot_match":a.get("snapshot_sha256") == (q or {}).get("repair",{}).get("final_snapshot_sha256")
                 if a.get("kind") == "verify" and a.get("passed") is True else None}
             for a in ((q or {}).get("repair") or {}).get("actions",[])]
@@ -489,10 +505,13 @@ def compact_comparison(report):
     Manifest/evidence remains the detailed source of truth; labels do not change.
     """
     from collections import Counter, defaultdict
-    groups, configurations = defaultdict(list), defaultdict(list)
+    groups, configurations, languages = defaultdict(list), defaultdict(list), defaultdict(list)
+    from catalogue_multilingual_fixtures import CASES, variant
     cells = report.get("cells",[])
     for cell in cells:
         groups[(cell["model"],cell["placement"],cell["catalogue_ranking"])].append(cell)
+        if cell.get("case_id") in CASES:
+            languages[(variant(cell["case_id"])[0],cell["model"],cell["placement"],cell["catalogue_ranking"])].append(cell)
         if isinstance(cell.get("case_id"),str) and isinstance(cell.get("architecture"),str):
             configurations[(cell["model"],cell["case_id"],cell["architecture"],cell["placement"],cell["catalogue_ranking"])].append(cell)
     def summarize(items):
@@ -524,7 +543,7 @@ def compact_comparison(report):
                                      if type(x.get("accounted_usd_micros")) is int),
             physical_posts=sum(x["physical_posts"] for x in items if type(x.get("physical_posts")) is int),
             run_codes=dict(codes),final_object_statuses=dict(final),normalization_statuses=dict(normalization))
-    return {"schema":"nimagent.catalogue-compact-summary/1",
+    result = {"schema":"nimagent.catalogue-compact-summary/1",
             "plan_sha256":report.get("plan_sha256"),"sdk_sha":report.get("sdk_sha"),
             "total":summarize(cells),
             "by_model_arm":[dict(model=k[0],placement=k[1],catalogue_ranking=k[2],**summarize(v))
@@ -532,6 +551,11 @@ def compact_comparison(report):
             "by_configuration":[dict(model=k[0],case_id=k[1],architecture=k[2],
                     placement=k[3],catalogue_ranking=k[4],**summarize(v))
                     for k,v in sorted(configurations.items())]}
+
+    if languages:
+        result["by_language_arm"] = [dict(language=k[0],model=k[1],placement=k[2],
+            catalogue_ranking=k[3],**summarize(v)) for k,v in sorted(languages.items())]
+    return result
 
 
 def count_cycle_projection(row, groups):
