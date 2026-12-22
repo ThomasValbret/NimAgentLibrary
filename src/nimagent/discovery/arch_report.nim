@@ -12,6 +12,8 @@ type
     maxChars*: int = 4000 ## UTF-8 bytes, including complete rows and coverage marker.
     maxSymbolsPerFile*: int = 24
     maxFiles*: int = 64
+    workNavigation*: bool = false ## Only when workRead is actually registered.
+    verificationCommand*: bool = false ## Only when workCommand is registered.
     addressable*: bool = false ## Include exact source identity, edition and line ranges.
 
   ArchitectureReport* = object
@@ -116,8 +118,16 @@ proc generateArchitectureReport*(
   let bodyBudget = opts.maxChars - partialMarker.len
   result.markdown = "# Architecture report"
   if catalogue != nil:
-    const hint = "\nread_context_fragment: fragmentId=ref; startLine=L; maxLines=20. Page for bodies."
+    const hint = "\nFile headers are relative paths; read_context_fragment: fragmentId=ref; startLine=L; maxLines=20. Page for bodies."
     if hint.len <= bodyBudget - result.markdown.len: result.markdown.add(hint)
+    if opts.workNavigation and ranking.mode in {crmObjectiveAdaptive, crmRelational}:
+      let stageHint = case query.cycleStage
+        of ccsRead: "\nFor edits, get the exact file revision from workRead(path=relative header)."
+        of ccsEdit, ccsCommand:
+          if opts.verificationCommand: "\nVerify the actual change with the host-approved workCommand, and inspect its outcome."
+          else: "\nVerify actual changed content before concluding."
+        else: "\nLocate candidates via searchDiscovery; workRead uses the relative header, not ref."
+      if stageHint.len <= bodyBudget - result.markdown.len: result.markdown.add(stageHint)
   result.truncated = passages.resultsTruncated or passages.state != ready
   for index in order.indices:
     let path = paths[index]

@@ -63,10 +63,10 @@ class ProofTests(unittest.TestCase):
 
     def test_argument_contract_proof_never_publishes_values(self):
         event = {"kind":"jekToolDenied","attributes":{"diagnosticCode":"invalid_arguments",
-            "denialStage":"argument_contract","contractCategories":["type","PRIVATE_SENTINEL","range","type",42,{}],
+            "denialStage":"argument_contract","contractCategories":["type","PRIVATE_SENTINEL","range","path_representation","type",42,{}],
             "repairHint":"PRIVATE_SENTINEL","arguments":"PRIVATE_SENTINEL"}}
         safe = proof.safe_event(event,0,None,{}, {})
-        self.assertEqual(safe["contract_categories"],["range","type"])
+        self.assertEqual(safe["contract_categories"],["path_representation","range","type"])
         self.assertNotIn("PRIVATE_SENTINEL",json.dumps(safe))
         event = {"kind":"jekPolicyDecision","attributes":{"stage":"normalization",
             "rule":"arguments.canonical_integer","status":"validated","inputSha256":"PRIVATE_SENTINEL"}}
@@ -103,6 +103,23 @@ class ProofTests(unittest.TestCase):
         d["harness_descriptor"]["catalogue_ranking"] = "progressive"
         proof.count_cycle_projection(d,groups)
         self.assertEqual(groups[key+("after_edit",)]["manifests"],2)
+
+    def test_denial_counts_distinguish_repairable_locator_and_authority(self):
+        def event(error,stage,categories=None):
+            return dict(kind="jekToolDenied",error_kind=error,denial_stage=stage,
+                        contract_categories=categories)
+        row = dict(model="fixture",case="repair",architecture="review",placement="omit",
+            harness_descriptor=dict(catalogue_ranking="stable"),stages=[
+                dict(events=[event("ekValidation","argument_contract",["path_representation"]),
+                             event("ekSecurity","technical_validator"),
+                             event("ekValidation","argument_contract",["type"])]),
+                dict(events=[event("ekSecurity","argument_authorizer")]),
+                dict(attempted=True)])
+        groups = {}
+        proof.count_denial_diagnostics(row,groups)
+        self.assertEqual(next(iter(groups.values())),dict(trials=1,observed_stages=2,
+            locator_contract_denials=1,first_locator_contract_denials=1,security_denials=2,
+            first_security_denials=1,other_contract_denials=1))
 
     def test_objective_projection_is_closed_vocabulary_and_bounded(self):
         raw = dict(kind="code",phase="after_read",mode="objective_adaptive",overlap=1,

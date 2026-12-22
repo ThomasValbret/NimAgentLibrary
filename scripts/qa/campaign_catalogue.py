@@ -57,6 +57,12 @@ def build_plan(revision, settings, toolchain, worker_sha):
     budget = settings["budget_usd_micros"]
     ranking = settings.get("catalogue_ranking", "stable")
     selected_placements = settings.get("placements", list(PLACEMENTS))
+    model_placements = settings.get("model_placements")
+    if model_placements is not None and (
+            not isinstance(model_placements, dict) or set(model_placements) != set(selected)
+            or any(not isinstance(value, str) or value == "omit" or value not in selected_placements
+                   for value in model_placements.values())):
+        raise ValueError("Model placements must assign each selected model one non-omit selected placement")
     corpus_profile = settings.get("corpus_profile", "standard")
     cases = {"standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES, "long": LONG_CASES, "mission": MISSION_CASES, "navigation": NAVIGATION_CASES, "repair": BASE_REPAIR_CASES, "objective-repair": OBJECTIVE_REPAIR_CASES, "multilingual-repair": MULTILINGUAL_REPAIR_CASES}.get(corpus_profile)
     steps = settings.get("max_steps", 4)
@@ -65,7 +71,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
     if (not selected or len(selected) != len(set(selected)) or not set(selected) <= MODELS.keys()
             or not architectures or len(architectures) != len(set(architectures)) or not set(architectures) <= set(ARCHITECTURES)
             or type(rounds) is not int or rounds not in range(1, MAX_REPETITIONS + 1)
-            or ranking not in ("stable","lexical","paired","reactive_paired","all_rankings","progressive_paired","cycle_paired","objective_paired","relational_paired")
+            or ranking not in ("stable","lexical","paired","reactive_paired","all_rankings","progressive_paired","cycle_paired","objective_paired","objective_adaptive_paired","relational_paired")
             or cases is None
             or not isinstance(selected_placements, list) or len(selected_placements) < 2
             or len(selected_placements) != len(set(selected_placements))
@@ -90,6 +96,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
                     "progressive_paired": ("reactive", "progressive"),
                     "cycle_paired": ("progressive", "cycle"),
                     "objective_paired": ("progressive", "cycle", "objective", "objective_adaptive"),
+                    "objective_adaptive_paired": ("progressive", "objective_adaptive"),
                     "relational_paired": ("objective_adaptive", "relational")}
     arms = [(placement, mode) for placement in selected_placements
             for mode in (paired_modes[ranking] if ranking in paired_modes and placement != "omit"
@@ -101,9 +108,11 @@ def build_plan(revision, settings, toolchain, worker_sha):
             for model_index, lane in enumerate(lanes):
                 arch_offset = (repetition - 1 + model_index + case_index) % len(architectures)
                 arch_order = architectures[arch_offset:] + architectures[:arch_offset]
+                model_arms = arms if model_placements is None else [
+                    a for a in arms if a[0] in ("omit", model_placements[lane["model"]])]
                 for arch_index, architecture in enumerate(arch_order):
-                    offset = (repetition - 1 + model_index + case_index + arch_index) % len(arms)
-                    order = arms[offset:] + arms[:offset]
+                    offset = (repetition - 1 + model_index + case_index + arch_index) % len(model_arms)
+                    order = model_arms[offset:] + model_arms[:offset]
                     for position, (arm, mode) in enumerate(order):
                         block = f"{lane['id']}-{case}-r{repetition}" + (f"-{architecture}" if len(architectures) > 1 or architecture != "react" else "")
                         jobs.append(dict(id=f"{block}-{arm}" + (f"-{mode}" if ranking in paired_modes else ""), lane_id=lane["id"],
@@ -452,8 +461,10 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--architectures", nargs="+", choices=ARCHITECTURES, default=["react"])
     parser.add_argument("--repetitions", type=int, choices=range(1, MAX_REPETITIONS + 1), default=1)
     parser.add_argument("--context-limit", type=int, choices=(8192, 16384, 32768, 65536, 131072), default=CONTEXT)
-    parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired","reactive_paired","all_rankings","progressive_paired","cycle_paired","objective_paired","relational_paired"), default="stable")
+    parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired","reactive_paired","all_rankings","progressive_paired","cycle_paired","objective_paired","objective_adaptive_paired","relational_paired"), default="stable")
     parser.add_argument("--placements", nargs="+", choices=PLACEMENTS, default=list(PLACEMENTS))
+    parser.add_argument("--model-placements", nargs="+", metavar="MODEL=PLACEMENT",
+                        help="Fix non-omit placement per selected model; omit remains paired")
     parser.add_argument("--corpus-profile", choices=("standard", "pressure", "varied", "long", "mission", "navigation", "repair", "objective-repair", "multilingual-repair"), default="standard")
     parser.add_argument("--max-steps", type=int, choices=(4,8,16), default=4)
     parser.add_argument("--catalogue-tokens", type=int, choices=(512, 1024, 2048, 4096), default=2048)
@@ -477,6 +488,14 @@ def main(argv=None, *, diagnostics=None):
         settings["catalogue_ranking"] = args.catalogue_ranking
     if args.placements != list(PLACEMENTS):
         settings["placements"] = args.placements
+    if args.model_placements is not None:
+        assignments = {}
+        for entry in args.model_placements:
+            model, sep, placement = entry.partition("=")
+            if not sep or model in assignments:
+                raise ValueError("Expected unique MODEL=PLACEMENT entries")
+            assignments[model] = placement
+        settings["model_placements"] = assignments
     if args.corpus_profile != "standard":
         settings["corpus_profile"] = args.corpus_profile
     if args.max_steps != 4:

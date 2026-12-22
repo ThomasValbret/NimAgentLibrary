@@ -276,7 +276,7 @@ proc scopeTools*(s: WorkspaceScopes): seq[Tool] =
   for item in s.grants: enabled = enabled + item.grant.operations
   if s.policy.mode == extensibleRoots: enabled = enabled + s.policy.extensionCeiling
   proc build(op: FileOperation): Tool =
-    var props = %*{"path": {"type": "string"}}
+    var props = %*{"path": {"type": "string", "description": "Normalized authorized absolute filesystem path, not a relative path or catalogue reference."}}
     var required = @["path"]
     for key in ["content", "revision", "destination"]:
       if (key == "content" and op in {createFile, editFile}) or (key == "revision" and op in {editFile, moveFile,
@@ -417,6 +417,25 @@ proc scopeTools*(s: WorkspaceScopes): seq[Tool] =
       permissions: (if op in {discover, readFile}: {tpReadOnly} else: {tpWriteOnly}), requiresResolvedActions: op notin
           {discover, readFile},
       mandatoryConfirmation: op in s.policy.confirmations, authorizeArgs: authorize, action: action)
+    if op in {discover, readFile}:
+      result.readArgumentContract = proc(a: JsonNode): string =
+        let path = a{"path"}.getStr
+        if path.compactCatalogueLocator:
+          return "This is a catalogue locator, not a filesystem path. Use read_context_fragment if declared."
+        # Only a single-root, already admitted relative locator is a
+        # representation mismatch. Do not repair traversal, hidden paths,
+        # out-of-scope targets or ambiguous roots.
+        if s.policy.mode != singleRoot or s.grants.len != 1 or path.isAbsolute or
+            path.len == 0 or ':' in path or '%' in path or path.containsPathTraversal:
+          return ""
+        try:
+          if path != ".": checkProjectPath(path, s.policy.hidden)
+          elif op != discover: return ""
+          let candidate = if path == ".": s.grants[0].grant.root else: s.grants[0].grant.root / path
+          let b = s.choose(candidate, op)
+          if identity(b.grant.root) != b.identity: return ""
+          return "Expected an authorized absolute filesystem path. Do not guess its root; use declared index or workspace tools for relative paths."
+        except CatchableError: return ""
     if op notin {discover,readFile}:
       result.effectContractId = "scoped-file-v1:" & $op
       result.effectPrepare = prepare

@@ -1358,3 +1358,48 @@ Important interaction: DeepSeek review, progressive before history 19/20 vs omit
 The 415 failures break down by run code: 163 step limit, 156 cognitive authority denial, 94 tool call budget and 2 stagnation. All 156 cognitive authority stops are in metacognition (57/300 strict vs review 128/300); 93 stop on the first step. Depth-3 replay shows first security denial: 97 `scopeDiscover` argument-authorizer `tool_forbidden`, 21 `scopeReadFile` technical permission denial, 17 `workRead` permission denial, 13 `scopeDiscover` technical permission denial, 5 `workEdit` permission denial, 3 `scopeReadFile` argument-authorizer refusal. These are not evidence of incorrect catalogue ranking by themselves. Absolute scoped paths and relative work paths use different contracts; traces do not retain raw arguments, so the exact invalid path cannot be inferred. First qualify path/reference guidance and bounded recovery from non-effect input mistakes; do not broaden workspace authority or suppress genuine security denials. Measure the cognitive stop policy separately from catalogue quality, especially before training a selector. Keep omitted controls and per-model/architecture matched blocks.
 
 C06b's Rust CI failure was a verifier prerequisite: host rustup could run the independent tests, while the approved command's isolated HOME could not resolve the rustup proxy. Resolve the real absolute native compiler on the trusted host before invoking the agent; pass it identically to both oracles and retain the isolated HOME. The scripted negative control now requires actual exit 1, not a toolchain failure. Verification receipts include exit code/status; exit 2 is an invalid harness, not a model failure. The original 517 artifacts and historical corpus identities are unchanged.
+
+### C06c — Typed locator contract and matched multilingual campaigns
+
+The 517 observations above motivate separating three wire forms: normalized absolute
+scope paths, repository-relative work paths and edition-bound catalogue locators.
+Read-only scope tools recognize a relative locator only within an explicitly bound,
+single, still-admitted root, or recognize the compact catalogue locator shape. Work
+read recognizes the latter shape. No path is rewritten, resolved from a catalogue
+reference or executed on a refusal. A genuine forbidden path, traversal, missing
+grant or write authorization refusal remains a security refusal. The technical
+validator still has precedence over a locator hint. The existing bounded
+metacognitive contract-revision policy handles the no-effect error; no independent
+retry loop or provider call is added. An already authorized discovery index can
+enumerate relative paths, including when guessing an absolute path would be wrong.
+The host's technical security policy is unchanged. The exact arguments in 517 are
+not known and it is not established that these changes address all security stops.
+
+The adaptive and relational catalogue reports use the same fixed position throughout
+a run, with brief navigation guidance for the current phase only when the relevant
+work tools are registered. For edits, the source of a revision is workRead; after an
+edit or command the guidance favors verification instead of more inventory. The
+existing admission byte ceiling and original ranking controls remain in effect.
+Depth-three traces export only the typed `path_representation` category, not values;
+depth-two navigation diagnostics group observed locator, security and other denials
+by model/case/architecture/placement/ranking, including the first denial per stage
+and the number of stages with evidence. Missing traces are not zero denials.
+
+Cards 518 and 519 use a common multilingual panel of 11 families (six Python,
+one each TypeScript, JavaScript, Rust, C, SQL), three repetitions, three cloud
+models and two harnais (review, metacognition). Each block has exactly three arms:
+omit, progressive, objective_adaptive (518); omit, objective_adaptive, relational
+(519). Gemma uses before_decision; DeepSeek and GPT-OSS before_history. This
+fixes placement within each model and block, not across models. Omit stays present
+even for GPT-OSS; its historical result does not justify removing the test.
+The per-model placement is a hypothesis from 517, not a learned optimum.
+Each card has 594 missions, 324 Python and 54 per other language, 9,504 maximum
+physical POSTs, 16 steps per mission, 131,072 context tokens and a hard USD 8 ceiling.
+At 517's mean cost this would be about USD 5.64 each; completion within budget is
+not guaranteed. The smaller panel drops the four-mode intermediate ablation in
+518 to leave headroom and improve matching between campaigns. Three repetitions
+per case/configuration are descriptive, not sufficient for narrow per-language
+significance. Existing plans without the explicit model-placement option retain
+their original arm construction. No Omnitest change is necessary: recipe parameters
+are ordinary public string lists. Do not mix the unstarted old 518/519 pins with
+the new source or reuse an authorization from a different plan.

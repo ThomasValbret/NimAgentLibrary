@@ -166,8 +166,23 @@ suite "Generic assistants and role composition":
         name: "scopeReadFile", arguments: $(%*{"path":"module.nim"})),
         "inspect", a.journal.newRunId())
       check relative.state == asDenied
-      check a.journal.events[^1].attributes["denialStage"].getStr == "argument_authorizer"
-      check projectDiagnosticAttributes(a.journal.events[^1].attributes)["denialStage"].getStr == "argument_authorizer"
+      check relative.errorKind == ekValidation and not relative.denial.denied
+      check a.journal.events[^1].attributes["denialStage"].getStr == "argument_contract"
+      check projectDiagnosticAttributes(a.journal.events[^1].attributes)["contractCategories"] == %*["path_representation"]
+      let wrongRef = waitFor a.dispatchToolCall(ToolCall(id: "ref-not-path",
+        name: "scopeReadFile", arguments: $(%*{"path":searchHandle})),
+        "inspect", a.journal.newRunId())
+      check wrongRef.state == asDenied and wrongRef.errorKind == ekValidation
+      for bad in ["../module.nim", ".git/config", "/etc/passwd"]:
+        let denied = waitFor a.dispatchToolCall(ToolCall(id: a.journal.newRunId(),
+          name: "scopeReadFile", arguments: $(%*{"path":bad})), "inspect", a.journal.newRunId())
+        check denied.state == asDenied and denied.errorKind == ekSecurity
+        check denied.denial.denied
+      let proper = waitFor a.dispatchToolCall(ToolCall(id: "absolute",
+        name: "scopeReadFile", arguments: $(%*{"path":root / "module.nim"})),
+        "inspect", a.journal.newRunId())
+      check proper.state == asCompleted
+      check "proc hello" in proper.rawOutput
       check not projectDiagnosticAttributes(%*{"denialStage": "private text"}).hasKey("denialStage")
       let pathHit = waitFor a.dispatchToolCall(ToolCall(id: "path-only",
         name: "searchDiscovery", arguments: $(%*{"mode":"path","query":"module.nim"})),

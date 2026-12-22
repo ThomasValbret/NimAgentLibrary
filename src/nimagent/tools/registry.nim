@@ -56,6 +56,7 @@ type
     securityLevel*: SecurityLevel
     permissionsInferred*: bool ## Legacy llmTool default, not an assertion by the host.
     permissions*: ToolPermissions
+    readArgumentContract*: proc(args: JsonNode): string {.closure.} ## Optional fixed no-effect locator hint; read-only dispatch only.
     authorizeArgs*: proc(args: JsonNode): string {.closure.} ## Empty permits; checked before any confirmation.
     mandatoryConfirmation*: bool ## Refuse dispatch if the host-required confirmation path is disabled.
     requiresResolvedActions*: bool ## Refuse new effects while a prior session action is indeterminate.
@@ -72,6 +73,17 @@ type
     tools*: Table[string, Tool]
     security*: bool
     toolSecurity*: Table[string, SecurityLevel]
+
+proc compactCatalogueLocator*(value: string): bool =
+  ## Recognize the wire shape only. Never resolve a reference or grant access.
+  if value.len notin 30..34 or not value.startsWith("cat:") or value[28] != ':':
+    return false
+  for c in value[4..<28]:
+    if c notin {'0'..'9','a'..'f'}: return false
+  if value[29] notin {'1'..'9'}: return false
+  for c in value[29..^1]:
+    if c notin {'0'..'9'}: return false
+  true
 
 proc effectClass*(tool: Tool): ToolEffectClass =
   ## Conservative classification. Inferred permissions are not a read-only proof.

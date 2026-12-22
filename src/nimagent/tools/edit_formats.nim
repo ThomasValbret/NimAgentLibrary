@@ -9,15 +9,16 @@ type
     line*: int
 
 proc editDescription*(strategy: EditStrategy): string =
-  case strategy
+  result = "Use an exact repository-relative path, not a catalogue ref or absolute path. "
+  result.add(case strategy
   of esExact: "Replace exactly one occurrence in a tracked modifiable file using the revision from workRead."
   of esPatch: "Apply one Git unified diff to path at expectedRevision. Include diff --git, --- a/path, +++ b/path and contextual @@ hunks."
-  of esHashline: "Use anchors returned by workRead at expectedRevision. Supply ordered nonoverlapping edits. Replace is inclusive. Before/after insert at one anchor (first=last). text includes literal line endings; empty text deletes."
+  of esHashline: "Use anchors returned by workRead at expectedRevision. Supply ordered nonoverlapping edits. Replace is inclusive. Before/after insert at one anchor (first=last). text includes literal line endings; empty text deletes.")
 
 proc editSchema*(strategy: EditStrategy): JsonNode =
   let str = %*{"type":"string"}
   result = %*{"type":"object", "additionalProperties":false,
-    "properties":{"path":str,"expectedRevision":str}, "required":["path","expectedRevision"]}
+    "properties":{"path":{"type":"string","description":"Exact repository-relative filename"},"expectedRevision":{"type":"string","description":"Exact revision returned by workRead"}}, "required":["path","expectedRevision"]}
   proc field(schema: JsonNode, name: string, prop: JsonNode) =
     schema["properties"][name] = prop
     schema["required"].add(%name)

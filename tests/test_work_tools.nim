@@ -133,6 +133,15 @@ suite "Reusable working tools, public namespace and shared dispatch":
     check invoke(WorkReadToolName, %*{"path": "private.txt"})["status"].getStr() == "denied"
     check invoke(WorkReadToolName, %*{"path": "big.txt"})["status"].getStr() == "limit_exceeded"
 
+  test "catalogue locator is not a filesystem path or a write capability":
+    let refId = "cat:0123456789abcdef01234567:1"
+    let rejected = waitFor agent.dispatchToolCall(ToolCall(id:"locator-as-path",
+      name:WorkReadToolName,arguments: $(%*{"path":refId})), "fixture", "F1-run")
+    check rejected.state == asDenied and rejected.errorKind == ekValidation
+    check rejected.denialStage == "argument_contract" and not rejected.denial.denied
+    check "repository-relative" in rejected.rawOutput
+    check invoke(WorkReadToolName, %*{"path":"sample.txt"})["status"].getStr == "ok"
+
   test "progressive coverage binds committed complete workRead lines to exact workspace":
     let s = newSession()
     let a = newAgent(offline=true,session=s,tools=newWorkTools(repo,s,
