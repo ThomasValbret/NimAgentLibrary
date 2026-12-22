@@ -60,16 +60,42 @@ jobs:
           umask 077
           python3 examples/comparison/verify.py --preflight --gateway "$NIMAGENT_CAMPAIGN_CI/confine" --receipts "$NIMAGENT_CAMPAIGN_CI/oracle-receipts"
 
+  # Only skip macOS for proven host-side QA-only PRs. Unknown changes,
+  # native changes, main pushes and manual qualifications keep the full matrix.
+  platform-scope:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify platform scope policy
+        run: python3 -m unittest discover -s tests -p test_ci_platform_scope.py
+      - name: Plan required platforms
+        id: plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python3 scripts/qa/ci_platform_scope.py --event "$EVENT_NAME" \
+            --base "$BASE_SHA" --head "$HEAD_SHA" \
+            --output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+
   # Compile-time platform matrix: façade offline check + portable unit subset.
   # Full POSIX qualification (sudo, web transport, confinement, MCP stdio) stays on Linux acceptance.
   compile-platforms:
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
+    needs: platform-scope
     name: compile-platforms (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.os == 'macos-latest' && 30 || 360 }}
     strategy:
       fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+      matrix: ${{ fromJSON(needs.platform-scope.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -155,12 +181,67 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Nimble failed to start' }
           Remove-Item -LiteralPath $archive -Force
 
+      - name: Identify macOS toolchain cache
+        if: runner.os == 'macOS'
+        id: mac-toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          os_major="$(sw_vers -productVersion | cut -d. -f1)"
+          clang_id="$(clang --version | shasum -a 256 | cut -c1-16)"
+          echo "key=nim-2.4.0-macos-${{ runner.arch }}-$os_major-$clang_id-ffdfa74-v1" >> "$GITHUB_OUTPUT"
+
+      # Only the compiler installation is cached; test binaries and results
+      # are always rebuilt. No fallback key across architectures/toolchains.
+      - name: Restore pinned macOS Nim toolchain
+        if: runner.os == 'macOS'
+        id: mac-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/.nim_runtime
+          key: ${{ steps.mac-toolchain.outputs.key }}
+
       - uses: jiro4989/setup-nim-action@v2
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         with:
           nim-version: "2.4.0"
           parent-nim-install-directory: ${{ runner.temp }}
           repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build pinned macOS Nim on cache miss
+        if: runner.os == 'macOS' && steps.mac-cache.outputs.cache-hit != 'true'
+        uses: jiro4989/setup-nim-action@ffdfa74c59695df1548c2048caf44dc1c60220a3
+        timeout-minutes: 15
+        with:
+          nim-version: "2.4.0"
+          parent-nim-install-directory: ${{ runner.temp }}
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify and expose macOS Nim toolchain
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/.nim_runtime/bin"
+          test -x "$bin/nim"
+          test -x "$bin/nimble"
+          version="$("$bin/nim" --version)"
+          echo "$version"
+          grep -Eq 'Nim Compiler Version 2\.4\.0 \[MacOSX:' <<< "$version"
+          file "$bin/nim" | grep -F "$(uname -m)"
+          "$bin/nimble" --version
+          test -f "$RUNNER_TEMP/.nim_runtime/lib/system.nim"
+          mkdir -p "$HOME/.nimble/bin"
+          printf '%s\n' "$HOME/.nimble/bin" "$bin" >> "$GITHUB_PATH"
+
+      # Warm the shared exact-key cache only on main. PRs cannot publish a
+      # toolchain to main; a failed/empty installation is never stored.
+      - name: Save pinned macOS Nim toolchain
+        if: runner.os == 'macOS' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.mac-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/.nim_runtime
+          key: ${{ steps.mac-toolchain.outputs.key }}
 
       - name: Record runner architecture
         shell: bash
