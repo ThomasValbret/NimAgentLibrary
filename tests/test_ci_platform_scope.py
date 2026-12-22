@@ -1,0 +1,82 @@
+"""Test the fail-closed platform planner without an Actions runner."""
+import importlib.util
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("ci_platform_scope", ROOT / "scripts/qa/ci_platform_scope.py")
+scope = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(scope)
+WORKFLOW = (ROOT / scope.WORKFLOW).read_text(encoding="utf-8")
+BASE = "a" * 40
+HEAD = "b" * 40
+
+
+class PlatformScopeTests(unittest.TestCase):
+    def test_pure_campaign_oracle_and_docs_are_pr_only(self):
+        paths = ["scripts/qa/catalogue_repair_verify.py", "scripts/qa/campaign_catalogue.py",
+                 "tests/test_campaign_catalogue_repair.py", "docs/qa/catalogue_comparison.md"]
+        self.assertEqual(scope.decide("pull_request", paths)[0], scope.PR_QA)
+        self.assertEqual(scope.decide("push", paths)[0], scope.FULL)
+        self.assertEqual(scope.decide("workflow_dispatch", paths)[0], scope.FULL)
+
+    def test_native_unknown_and_other_python_are_never_skipped(self):
+        for path in ["src/nimagent.nim", "tests/test_config.nim", "tests/secure_terminal_acceptance.py",
+                     "tests/test_confinement_campaign.py", "scripts/qa/confinement_campaign.py",
+                     "examples/comparison/verify.py", "nimagent.nimble", ".github/actions/tool/action.yml",
+                     "config.nims", "new-file.txt"]:
+            with self.subTest(path=path):
+                self.assertEqual(scope.decide("pull_request", ["docs/qa/a.md", path])[0], scope.FULL)
+
+    def test_ci_routing_only_preserves_native_assertion_block(self):
+        modified = WORKFLOW.replace("name: CI", "name: CI revised", 1)
+        self.assertEqual(scope.decide("pull_request", [scope.WORKFLOW], WORKFLOW, modified)[0], scope.PR_QA)
+        changed = WORKFLOW.replace("test_messages test_config", "test_messages", 1)
+        self.assertNotEqual(scope.portable_contract(WORKFLOW), scope.portable_contract(changed))
+        self.assertEqual(scope.decide("pull_request", [scope.WORKFLOW], WORKFLOW, changed)[0], scope.FULL)
+        self.assertEqual(scope.decide("pull_request", [scope.WORKFLOW], WORKFLOW, "")[0], scope.FULL)
+
+    def test_empty_invalid_or_failing_diff_is_full(self):
+        self.assertEqual(scope.decide("pull_request", [])[0], scope.FULL)
+        self.assertEqual(scope.plan("pull_request", "unknown", HEAD)[0], scope.FULL)
+        with patch.object(scope, "run_git", side_effect=subprocess.CalledProcessError(1, ["git"])):
+            self.assertEqual(scope.plan("pull_request", BASE, HEAD)[0], scope.FULL)
+
+    def test_renamed_native_file_is_not_ignored(self):
+        # --no-renames returns the old path as well as the new QA path.
+        with patch.object(scope, "run_git", return_value=b"src/old.nim\0scripts/qa/catalogue_new.py\0") as git:
+            self.assertEqual(scope.plan("pull_request", BASE, HEAD)[0], scope.FULL)
+            self.assertIn("--no-renames", git.call_args.args)
+            self.assertIn("-z", git.call_args.args)
+
+    def test_actual_git_diff_includes_native_deletion(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            def git(*args):
+                return subprocess.check_output(["git", "-C", directory, *args])
+            git("init", "-q")
+            git("config", "user.name", "Platform scope test")
+            git("config", "user.email", "test@example.invalid")
+            (root / "scripts/qa").mkdir(parents=True)
+            (root / "src").mkdir()
+            (root / "src/native.nim").write_text("discard\n")
+            git("add", ".")
+            git("commit", "-qm", "base")
+            base = git("rev-parse", "HEAD").decode().strip()
+            (root / "scripts/qa/catalogue_probe.py").write_text("# QA\n")
+            git("add", ".")
+            git("commit", "-qm", "QA")
+            qa = git("rev-parse", "HEAD").decode().strip()
+            with patch.object(scope, "run_git", side_effect=git):
+                self.assertEqual(scope.plan("pull_request", base, qa)[0], scope.PR_QA)
+                git("rm", "-q", "src/native.nim")
+                git("commit", "-qm", "delete native")
+                head = git("rev-parse", "HEAD").decode().strip()
+                self.assertEqual(scope.plan("pull_request", base, head)[0], scope.FULL)
+
+
+if __name__ == "__main__":
+    unittest.main()
