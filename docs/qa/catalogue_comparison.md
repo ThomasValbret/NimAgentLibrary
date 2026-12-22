@@ -1428,3 +1428,36 @@ Use the same 518 and 519 numbers only for the unsubmitted preparation attempts,
 pinning a corrected source revision and preserving failed output directories.
 The original corpus, ranks, placement assignments, 594 missions per card and
 USD 8 ceilings are unchanged. No cloud requests are required for qualification.
+
+### C06d — bounded concurrent campaign execution
+
+Omnitest controls local execution capacity across ordinary commands and
+recipes. Do not edit or resume cards 518 and 519 under this new configuration:
+their already submitted plans retain the old sequential worker and queue.
+
+After those campaigns finish and both changes are installed:
+
+    omnitest set max_parallelism 10
+    omnitest config nimagent parallelism 10
+
+For a new recipe, the explicitly reviewed parameter `"parallelism": 10`
+is passed as `--parallelism 10` in prepare and live. The settings and plan hash
+freeze this maximum (omitting it retains the existing serial behavior/hash).
+The frozen limit must fit Omnitest's actual `OMNITEST_PARALLELISM` grant before
+any paid operation. A locally invoked direct CLI can authorize its own width
+but does not share the Omnitest slot pool.
+
+The catalogue coordinator uses bounded waves, one private workspace, one
+gateway and one durable receipt per mission. Ledger reservations remain atomic
+before each physical POST. Only the coordinator writes campaign summaries,
+ordered by the original plan. A physical 429 reduces later wave width, never
+retries a POST or repeats an existing mission. A fatal harness error stops
+admission of later waves; already-started work is cancelled/settled without
+refunding unknown reservations. The comparison records the actual wave width
+per observed mission, not a guarantee of simultaneous provider requests.
+All other campaign families default to serial behavior.
+
+Omnitest's same-project FIFO and distinct plan budgets remain in force:
+one active recipe may now use all ten granted slots. Different hosts/state
+directories and native adapter campaigns do not share the ordinary slot pool.
+Do not compare latency from sequential and parallel runs as if controlled.

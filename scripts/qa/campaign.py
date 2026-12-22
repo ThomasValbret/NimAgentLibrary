@@ -127,7 +127,7 @@ def stop_group(process):
     process.wait()
 
 
-def run_process(argv, *, cwd, env, log, timeout, started=None):
+def run_process(argv, *, cwd, env, log, timeout, started=None, cancel_event=None):
     before = time.monotonic()
     code = None
     state = "launch_error"
@@ -136,14 +136,20 @@ def run_process(argv, *, cwd, env, log, timeout, started=None):
     try:
         # Exclusive creation preserves the original log on accidental replay.
         with log.open("xb") as stream:
+            if cancel_event is not None and cancel_event.is_set():
+                stream.flush()
+                os.fsync(stream.fileno())
+                return {"status": "interrupted", "returncode": None, "elapsed_seconds": 0,
+                        "log_sha256": file_hash(log)}
             if started:
                 gate_read, gate_write = os.pipe()
                 launch = [sys.executable, "-c", START_GATE, str(gate_read), *argv]
             else:
                 launch = argv
-            from campaign_processes import inherited_lock_fd
+            from campaign_processes import inherited_lock_fd, inherited_capacity_fds
             lifetime_fd = inherited_lock_fd()
-            inherited = tuple(fd for fd in (gate_read, lifetime_fd) if fd is not None)
+            inherited = tuple(sorted(set(fd for fd in (gate_read, lifetime_fd, *inherited_capacity_fds())
+                                         if fd is not None)))
             process = subprocess.Popen(launch, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                        stdout=stream, stderr=subprocess.STDOUT,
                                        start_new_session=True,
@@ -158,8 +164,23 @@ def run_process(argv, *, cwd, env, log, timeout, started=None):
                     os.write(gate_write, b"1")
                     os.close(gate_write)
                     gate_write = None
-                code = process.wait(timeout=timeout)
-                state = "passed" if code == 0 else "failed"
+                if cancel_event is None:
+                    code = process.wait(timeout=timeout)
+                    state = "passed" if code == 0 else "failed"
+                else:
+                    deadline = time.monotonic() + timeout
+                    while not cancel_event.is_set():
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            raise subprocess.TimeoutExpired(argv, timeout)
+                        try:
+                            code = process.wait(timeout=min(.2, remaining))
+                            state = "passed" if code == 0 else "failed"
+                            break
+                        except subprocess.TimeoutExpired:
+                            continue
+                    else:
+                        state = "interrupted"
             except subprocess.TimeoutExpired:
                 state = "timeout"
             except KeyboardInterrupt:

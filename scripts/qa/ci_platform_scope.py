@@ -13,6 +13,9 @@ FULL = ["ubuntu-latest", "windows-latest", "macos-latest"]
 PR_QA = FULL[:2]
 WORKFLOW = ".github/workflows/ci.yml"
 POLICY_FILES = {"scripts/qa/ci_platform_scope.py", "tests/test_ci_platform_scope.py"}
+# The host-side campaign entry point has no underscore suffix. Keep the
+# exception exact; arbitrary scripts/qa files are not admitted.
+QA_ENTRYPOINTS = {"scripts/qa/campaign.py"}
 QA_FILE = re.compile(r"(?:scripts/qa/(?:campaign|catalogue)_[^/]+\.py|tests/test_campaign_[^/]+\.py|docs/qa/[^/]+\.md)")
 
 
@@ -43,7 +46,7 @@ def decide(event, paths, before_workflow=None, after_workflow=None):
             after = portable_contract(after_workflow or "")
             if before is None or before != after:
                 return FULL, "portable test contract changed or unverified"
-        elif path not in POLICY_FILES and not QA_FILE.fullmatch(path):
+        elif path not in POLICY_FILES and path not in QA_ENTRYPOINTS and not QA_FILE.fullmatch(path):
             return FULL, "native or unclassified change"
     return PR_QA, "host-side campaign QA / CI routing only; macOS qualified on main"
 

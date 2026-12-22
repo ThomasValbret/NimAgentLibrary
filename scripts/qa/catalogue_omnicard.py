@@ -56,6 +56,8 @@ def make_card(output, number, authorization, key_file):
         command.extend(["--corpus-profile", settings["corpus_profile"]])
     if "max_steps" in settings:
         command.extend(["--max-steps", str(settings["max_steps"])])
+    if "parallelism" in settings:
+        command.extend(["--parallelism", str(settings["parallelism"])])
     if "architectures" in settings:
         command.extend(["--architectures", *settings["architectures"]])
     return {"number": number, "version": plan["sdk_sha"], "test_dir": True,
