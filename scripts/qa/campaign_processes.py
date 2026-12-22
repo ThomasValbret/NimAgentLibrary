@@ -27,6 +27,22 @@ def inherited_lock_fd():
     return fd
 
 
+def inherited_capacity_fds():
+    """Forward only open Omnitest lease descriptors to owned subprocesses."""
+    raw = os.environ.get("OMNITEST_CAPACITY_FDS", "")
+    if not raw:
+        return ()
+    parts = raw.split(",")
+    if len(parts) > 64 or any(not part.isascii() or not part.isdecimal() for part in parts):
+        raise ValueError("Invalid execution capacity descriptor grant")
+    descriptors = tuple(int(part) for part in parts)
+    if len(set(descriptors)) != len(descriptors) or any(fd < 3 for fd in descriptors):
+        raise ValueError("Invalid execution capacity descriptor grant")
+    for fd in descriptors:
+        os.fstat(fd)
+    return descriptors
+
+
 def identity(pid):
     if type(pid) is not int or pid <= 1:
         return None

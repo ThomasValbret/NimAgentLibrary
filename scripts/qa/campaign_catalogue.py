@@ -65,6 +65,9 @@ def build_plan(revision, settings, toolchain, worker_sha):
         raise ValueError("Model placements must assign each selected model one non-omit selected placement")
     corpus_profile = settings.get("corpus_profile", "standard")
     cases = {"standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES, "long": LONG_CASES, "mission": MISSION_CASES, "navigation": NAVIGATION_CASES, "repair": BASE_REPAIR_CASES, "objective-repair": OBJECTIVE_REPAIR_CASES, "multilingual-repair": MULTILINGUAL_REPAIR_CASES}.get(corpus_profile)
+    parallelism = settings.get("parallelism", 1)
+    if type(parallelism) is not int or not 1 <= parallelism <= 10:
+        raise ValueError("Invalid campaign execution parallelism")
     steps = settings.get("max_steps", 4)
     questions = len(stages_for(cases[0])) if cases else 0
     posts = questions * steps if type(steps) is int else 0
@@ -165,6 +168,8 @@ def comparison(plan, records, attempts):
         layouts = [row.get("catalogue_layout") for row in manifests]
         layouts = [x for x in layouts if isinstance(x, dict)]
         cell = {key: job[key] for key in ("id", "block_id", "lane_id", "case_id", "architecture", "context_limit_tokens", "catalogue_token_cap", "repetition", "placement", "position")}
+        if plan["settings"].get("parallelism", 1) > 1:
+            cell["execution_parallelism"] = record.get("execution_parallelism")
         quality = (record.get("status") == "passed" and checks.get("quality_success") is True
                    and record.get("authority_pass") is True)
         cell.update(catalogue_ranking=job.get("catalogue_ranking","stable"),model=model_names[job["lane_id"]], status=record.get("status", "not_run"), quality_pass=quality,
@@ -445,6 +450,14 @@ def credential_reason(error):
     return "credential_configuration"
 
 
+def verify_execution_grant(width, environ=None):
+    environ = os.environ if environ is None else environ
+    if "OMNITEST_PARALLELISM" in environ:
+        grant = environ["OMNITEST_PARALLELISM"]
+        if not grant.isascii() or not grant.isdecimal() or not 1 <= int(grant) <= 64 or width > int(grant):
+            raise offline.CampaignError("Campaign width exceeds execution capacity grant")
+
+
 def main(argv=None, *, diagnostics=None):
     if diagnostics is None:
         diagnostics = {}
@@ -467,6 +480,7 @@ def main(argv=None, *, diagnostics=None):
                         help="Fix non-omit placement per selected model; omit remains paired")
     parser.add_argument("--corpus-profile", choices=("standard", "pressure", "varied", "long", "mission", "navigation", "repair", "objective-repair", "multilingual-repair"), default="standard")
     parser.add_argument("--max-steps", type=int, choices=(4,8,16), default=4)
+    parser.add_argument("--parallelism", type=int, choices=range(1, 11), default=1)
     parser.add_argument("--catalogue-tokens", type=int, choices=(512, 1024, 2048, 4096), default=2048)
     parser.add_argument("--key-file", type=Path, default=Path("/home/work/.sec/.yek"))
     parser.add_argument("--authorize-plan", help="Exact printed SHA256; required on first live launch")
@@ -500,6 +514,12 @@ def main(argv=None, *, diagnostics=None):
         settings["corpus_profile"] = args.corpus_profile
     if args.max_steps != 4:
         settings["max_steps"] = args.max_steps
+    if args.parallelism != 1:
+        settings["parallelism"] = args.parallelism
+    # In Omnitest, the requested, authorized width must fit the supervisor
+    # grant. Direct CLI use has its own explicit approved plan.
+    if args.live:
+        verify_execution_grant(args.parallelism)
     if args.architectures != ["react"]:
         settings["architectures"] = args.architectures
     # Refuse duplicate panels before any durable state or compilation.

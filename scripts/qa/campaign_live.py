@@ -556,7 +556,9 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
         raise CampaignError("Unexpected receipt outside the frozen job catalogue")
     records = []
     write_summary(plan, output, records, ledger.summary())
-    for job in plan["jobs"]:
+    def execute_one(job, cancel_event=None, batch_width=1):
+        if cancel_event is not None and cancel_event.is_set():
+            return None, True
         interrupted_now = False
         path, log = receipts / (job["id"] + ".json"), logs / (job["id"] + ".log")
         if path.exists():
@@ -570,6 +572,8 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
                       "case_id": job["case_id"], "architecture": job["architecture"],
                       "repetition": job["repetition"], "round": job.get("round", 1),
                       "status": "running", "pid": None}
+            if plan.get("settings", {}).get("parallelism", 1) > 1:
+                record["execution_parallelism"] = batch_width
             for key in ("composition_policy", "pair_id", "pair_position", "corpus_target_tokens"):
                 if key in job:
                     record[key] = job[key]
@@ -585,10 +589,7 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
                     stream.write("Blocked by the frozen eligibility/budget/credential policy before worker launch.\n")
                 record["log_sha256"] = file_hash(log)
                 atomic_json(path, record)
-                records.append(record)
-                write_summary(plan, output, records, ledger.summary())
-                print(f"[{len(records)}/{len(plan['jobs'])}] {job['id']} blocked: {record['failure_class']}", flush=True)
-                continue
+                return record, False
             job_dir = private_dir(scratch / job["id"])
             result_path = results / (job["id"] + ".json")
             gateway = None
@@ -618,7 +619,8 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
 
                     record.update(offline.run_process([str(worker), "--job", str(job_file),
                                   "--output", str(result_path)], cwd=checkout, env=env, log=log,
-                                  timeout=plan["job_seconds"], started=started))
+                                  timeout=plan["job_seconds"], started=started,
+                                  **({"cancel_event": cancel_event} if cancel_event is not None else {})))
                     interrupted_now = record["status"] == "interrupted"
                     if record["status"] == "passed":
                         parsed = worker_result(result_path, job)
@@ -668,12 +670,73 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
                 log.write_text("Worker launch refused before execution.\n")
             record["log_sha256"] = file_hash(log)
             atomic_json(path, record)
+        return record, interrupted_now
+
+    def commit(record, job):
         records.append(record)
         print(f"[{len(records)}/{len(plan['jobs'])}] {job['lane_id']} {job['case_id']} "
               f"{job.get('composition_policy', job['architecture'])} round {job.get('round', 1)}: {record['status']}", flush=True)
         write_summary(plan, output, records, ledger.summary())
-        if interrupted_now or record["status"] in {"interrupted", "invalid_harness"}:
-            break
+    width = plan.get("settings", {}).get("parallelism", 1)
+    if type(width) is not int or not 1 <= width <= 10:
+        raise CampaignError("Invalid frozen execution parallelism")
+    if width == 1:
+        for job in plan["jobs"]:
+            record, interrupted = execute_one(job)
+            commit(record, job)
+            if interrupted or record["status"] in {"interrupted", "invalid_harness"}:
+                break
+    else:
+        # Fixed bounded waves preserve the frozen order and limit the number
+        # of in-flight missions if a fatal harness error occurs. Only this
+        # coordinator commits shared summaries, never a worker thread.
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        import signal
+        import threading
+        cancel = threading.Event()
+        previous_handlers = {}
+        def terminated(signum, frame):
+            cancel.set()
+            raise KeyboardInterrupt
+        if threading.current_thread() is threading.main_thread():
+            for sig in (signal.SIGTERM, signal.SIGINT):
+                previous_handlers[sig] = signal.signal(sig, terminated)
+        try:
+            with ThreadPoolExecutor(max_workers=width) as pool:
+                cursor = 0
+                while cursor < len(plan["jobs"]):
+                    batch = plan["jobs"][cursor:cursor + width]
+                    futures = {pool.submit(execute_one, job, cancel, len(batch)): job for job in batch}
+                    completed = {}
+                    fatal = False
+                    try:
+                        for future in as_completed(futures):
+                            job = futures[future]
+                            record, interrupted = future.result()
+                            if record is not None:
+                                completed[job["id"]] = record
+                            if interrupted or (record is not None and record["status"] in
+                                               {"interrupted", "invalid_harness"}):
+                                fatal = True
+                                cancel.set()
+                    except BaseException:
+                        cancel.set()
+                        raise
+                    for job in batch:
+                        if job["id"] in completed:
+                            commit(completed[job["id"]], job)
+                    if fatal:
+                        break
+                    cursor += len(batch)
+                    # A provider throttling response reduces later wave width.
+                    # Never retry a physical request or a finished mission.
+                    batch_ids = {job["id"] for job in batch}
+                    if any(row.get("http_status") == 429 and row.get("job_id") in batch_ids
+                           for row in ledger.attempts()):
+                        width = max(1, width // 2)
+        finally:
+            for sig, previous in previous_handlers.items():
+                signal.signal(sig, previous)
     clean = offline.clean_revision(checkout, env) == plan["sdk_sha"]
     summary = write_summary(plan, output, records, ledger.summary(), source_clean=clean)
     return records, summary
