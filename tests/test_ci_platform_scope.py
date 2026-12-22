@@ -23,6 +23,20 @@ class PlatformScopeTests(unittest.TestCase):
         self.assertEqual(scope.decide("push", paths)[0], scope.FULL)
         self.assertEqual(scope.decide("workflow_dispatch", paths)[0], scope.FULL)
 
+    def test_parallel_campaign_entrypoint_is_qa_only(self):
+        # The complete C06d change set plus its platform-policy regression.
+        paths = ["scripts/qa/campaign.py", "scripts/qa/campaign_processes.py",
+                 "scripts/qa/campaign_live.py", "scripts/qa/campaign_catalogue.py",
+                 "scripts/qa/catalogue_omnicard.py", "docs/qa/catalogue_comparison.md",
+                 "tests/test_campaign_parallelism.py", "scripts/qa/ci_platform_scope.py",
+                 "tests/test_ci_platform_scope.py", "docs/qa/ci_platform_scope.md"]
+        self.assertEqual(scope.decide("pull_request", paths)[0], scope.PR_QA)
+        self.assertEqual(scope.decide("push", paths)[0], scope.FULL)
+        self.assertEqual(scope.decide("workflow_dispatch", paths)[0], scope.FULL)
+        for unknown in ("scripts/qa/campaign_extra.nim", "scripts/qa/campaign-helper.py",
+                        "scripts/qa/campaign/sub.py", "src/nimagent.nim"):
+            self.assertEqual(scope.decide("pull_request", paths + [unknown])[0], scope.FULL)
+
     def test_native_unknown_and_other_python_are_never_skipped(self):
         for path in ["src/nimagent.nim", "tests/test_config.nim", "tests/secure_terminal_acceptance.py",
                      "tests/test_confinement_campaign.py", "scripts/qa/confinement_campaign.py",

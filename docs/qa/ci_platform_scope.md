@@ -8,6 +8,9 @@ portable tests, inaccessible base trees, and empty diffs retain the full
 matrix. The qualification summary records the reason and explicitly says when
 macOS was not requested; it is not a new successful native run.
 Every push to main and explicit CI workflow dispatch runs all three platforms.
+The exact host-side entry point `scripts/qa/campaign.py` is included even
+though it lacks the underscore suffix used by other campaign modules. This
+does not opt unrelated Python scripts or native sources out of qualification.
 
 ## Evidence for the change (2026-12-22)
 
