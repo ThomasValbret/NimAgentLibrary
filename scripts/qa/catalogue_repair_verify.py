@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import stat
 import sqlite3
+import shutil
 import sys
 import catalogue_multilingual_fixtures as multi
 import subprocess
@@ -145,6 +146,71 @@ def verify(root, case, repetition, nim, *, hidden=False, rustc=None):
         return 2, "ERROR toolchain"
 
 
+# The host fixture contains only ordinary erasable TypeScript types. Node
+# builds differ in strip-types support, even at the same major version.
+# Choose by running a separate, fixed witness, never by retrying an agent result.
+TS_WITNESS = (
+    "export function witness(n: number): number { return n + 1; }\n"
+    "console.log(witness(1));\n"
+)
+TS_BACKENDS = ("node-module", "node-strip-types", "tsc")
+
+
+def typescript_command(source, backend, env, *, compile_timeout=20):
+    """Return a runtime command for host-generated TypeScript only.
+
+    The native path uses explicit ESM (.mts), not ambiguous .ts detection.
+    The alternative is a genuine installed TypeScript compiler, not a regex
+    transpiler or a JavaScript substitution. No download/config from the repo.
+    """
+    if backend == "node-module":
+        return ["node", str(source)]
+    if backend == "node-strip-types":
+        return ["node", "--experimental-strip-types", str(source)]
+    if backend != "tsc":
+        raise ValueError("Unknown TypeScript backend")
+    compiler = shutil.which("tsc", path=env["PATH"])
+    if compiler is None:
+        return None
+    target = source.parent / "compiled"
+    target.mkdir(mode=0o700, exist_ok=True)
+    types = source.parent / "empty-types"
+    types.mkdir(mode=0o700, exist_ok=True)
+    # Explicit file input prevents loading a tsconfig. No external @types.
+    compiled = subprocess.run([compiler, "--pretty", "false", "--strict",
+        "--noEmitOnError", "--skipLibCheck", "--target", "ES2020",
+        "--module", "commonjs", "--typeRoots", str(types),
+        "--outDir", str(target), str(source)], cwd=source.parent, env=env,
+        capture_output=True, timeout=compile_timeout)
+    executable = target / (source.stem + ".js")
+    if compiled.returncode != 0 or not executable.is_file():
+        return None
+    (target / "package.json").write_text('{"type":"commonjs"}', encoding="ascii")
+    return ["node", str(executable)]
+
+
+def resolve_typescript_backend():
+    """Test tool capabilities in an isolated, candidate-free directory."""
+    with tempfile.TemporaryDirectory(prefix="nimagent-ts-toolchain-") as directory:
+        root = Path(directory)
+        env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": directory,
+               "TMPDIR": directory, "LANG": "C"}
+        for backend in TS_BACKENDS:
+            source = root / ("witness.ts" if backend == "tsc" else "witness.mts")
+            source.write_text(TS_WITNESS, encoding="ascii")
+            try:
+                command = typescript_command(source, backend, env, compile_timeout=12)
+                if command is None:
+                    continue
+                witness = subprocess.run(command, cwd=root, env=env,
+                    capture_output=True, text=True, timeout=5)
+                if witness.returncode == 0 and witness.stdout == "2\n":
+                    return backend
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+    return None
+
+
 def verify_multilingual(case,repetition,digest,parsed,hidden,*,rustc=None):
     """Run only a host-owned reconstruction in the target language.
     Candidate source, repository configs, imports and arbitrary syntax never
@@ -178,14 +244,22 @@ def verify_multilingual(case,repetition,digest,parsed,hidden,*,rustc=None):
         with tempfile.TemporaryDirectory(prefix="nimagent-multilingual-oracle-") as directory:
             tmp=Path(directory)
             env={"PATH":os.environ.get("PATH",os.defpath),"HOME":directory,"TMPDIR":directory,"LANG":"C"}
-            ext=multi.EXTENSIONS[lang]
+            backend = resolve_typescript_backend() if lang == "typescript" else None
+            if lang == "typescript" and backend is None:
+                return 2,"ERROR typescript toolchain (Node TypeScript or installed tsc required)"
+            ext = (".mts" if backend in ("node-module", "node-strip-types")
+                   else multi.EXTENSIONS[lang])
             source=tmp/("probe"+ext)
             if lang=="python":
                 text="import sys\n"+"".join(lines)+"\n".join(checks)+'\nprint("PASS")\n'
                 command=[sys.executable,"-I","-S",str(source)]
             elif lang in {"javascript","typescript"}:
                 text="".join(lines)+"\n".join(checks)+'\nconsole.log("PASS");\n'
-                command=["node"]+(["--experimental-strip-types"] if lang=="typescript" else [])+[str(source)]
+                if lang == "typescript" and backend == "tsc":
+                    # No @types/node package: the host-owned driver declares
+                    # precisely the process.exit contract it uses.
+                    text = "declare const process: { exit(code: number): never };\n" + text
+                command=["node",str(source)]
             elif lang=="rust":
                 text="".join(lines)+"fn main() {\n"+"\n".join(checks)+'\nprintln!("PASS");\n}\n'
                 command=[str(tmp/"probe")]
@@ -193,6 +267,10 @@ def verify_multilingual(case,repetition,digest,parsed,hidden,*,rustc=None):
                 text="#include <stdio.h>\n"+"".join(lines)+"int main(void) {\n"+"\n".join(checks)+'\nputs("PASS"); return 0;\n}\n'
                 command=[str(tmp/"probe")]
             source.write_text(text,encoding="ascii")
+            if lang == "typescript":
+                command = typescript_command(source, backend, env)
+                if command is None:
+                    return 2,"ERROR typescript compiler"
             if lang in {"rust","c"}:
                 if lang=="rust":
                     # A worker supplies the trusted absolute host compiler to
@@ -209,6 +287,8 @@ def verify_multilingual(case,repetition,digest,parsed,hidden,*,rustc=None):
             if execution.returncode==0 and execution.stdout=="PASS\n": return 0,"PASS "+digest
             if execution.returncode==1 and execution.stdout.strip() in {"FAIL "+SUBJECTS[i] for i in parsed}:
                 return 1,execution.stdout.strip()
+            if lang == "typescript":
+                return 2, f"ERROR typescript execution (backend={backend}, exit={execution.returncode})"
             return 2,"ERROR execution"
     except (OSError,subprocess.TimeoutExpired):
         return 2,"ERROR toolchain"
@@ -216,6 +296,13 @@ def verify_multilingual(case,repetition,digest,parsed,hidden,*,rustc=None):
 
 def main():
     # Separate trusted host preflight, before any candidate or agent exists.
+    if sys.argv[1:] == ["--probe-typescript-backend"]:
+        backend = resolve_typescript_backend()
+        if backend is None:
+            print("ERROR typescript toolchain (Node TypeScript or installed tsc required)", flush=True)
+            return 2
+        print(backend, flush=True)
+        return 0
     if len(sys.argv) == 3 and sys.argv[1] == "--resolve-rustc-output":
         try:
             Path(sys.argv[2]).write_text(resolve_rustc(), encoding="utf-8")

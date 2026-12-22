@@ -122,6 +122,102 @@ class RepairTests(unittest.TestCase):
                 with patch.object(oracle.subprocess,"run",side_effect=AssertionError("must not execute candidate")):
                     self.assertEqual(oracle.verify(root,case,7,"")[0],1)
 
+    @unittest.skipUnless(os.name == "posix" and shutil.which("node"), "Native Node unavailable")
+    def test_typescript_native_without_legacy_flag(self):
+        import shlex
+        if oracle.resolve_typescript_backend() != "node-module":
+            self.skipTest("Direct native TypeScript not supported on this Node")
+        case="catalogue-code-repair-typescript-affine"
+        with tempfile.TemporaryDirectory() as td:
+            base=Path(td)
+            root, shim=base/"corpus", base/"bin"
+            root.mkdir()
+            shim.mkdir()
+            wrapper=shim/"node"
+            wrapper.write_text('#!/bin/sh\nif [ "$1" = "--experimental-strip-types" ]; then exit 9; fi\n'
+                               'exec '+shlex.quote(shutil.which("node"))+' "$@"\n')
+            wrapper.chmod(0o700)
+            with patch.dict(os.environ,PATH=str(shim)+os.pathsep+os.environ.get("PATH",os.defpath)):
+                self.assertEqual(oracle.resolve_typescript_backend(),"node-module")
+                for fixed in (False,True):
+                    for name,body in f.repair_files(case,7,fixed).items(): (root/name).write_text(body)
+                    for hidden in (False,True):
+                        rc,message=oracle.verify(root,case,7,"",hidden=hidden)
+                        self.assertEqual(rc,0 if fixed else 1,message)
+
+    def test_typescript_backend_probes_explicit_module_before_legacy_flag(self):
+        import subprocess
+        observed = []
+        def run(argv, **kwargs):
+            observed.append(argv)
+            self.assertTrue(argv[-1].endswith(".mts"))
+            self.assertIn("export function witness", Path(argv[-1]).read_text())
+            self.assertEqual(kwargs["cwd"], Path(kwargs["env"]["HOME"]))
+            self.assertNotIn("OLLAMA_API_KEY", kwargs["env"])
+            return subprocess.CompletedProcess(argv, 0 if "--experimental-strip-types" in argv else 1,
+                                               "2\n" if "--experimental-strip-types" in argv else "", "")
+        with patch.object(oracle.subprocess,"run",side_effect=run):
+            self.assertEqual(oracle.resolve_typescript_backend(),"node-strip-types")
+        self.assertEqual(len(observed),2)
+
+    def test_typescript_compiler_fallback_requires_real_compilation_and_runtime_witness(self):
+        import subprocess
+        commands = []
+        def run(argv, **kwargs):
+            commands.append(argv)
+            if argv[0].endswith("/tsc"):
+                self.assertIn("--strict",argv)
+                self.assertIn("--noEmitOnError",argv)
+                self.assertIn("--typeRoots",argv)
+                self.assertTrue(argv[-1].endswith("witness.ts"))
+                self.assertIn("n: number",Path(argv[-1]).read_text())
+                directory=Path(argv[argv.index("--outDir")+1])
+                (directory/"witness.js").write_text("fixture-only routing witness")
+                return subprocess.CompletedProcess(argv,0,b"",b"")
+            if argv[-1].endswith("witness.js"):
+                return subprocess.CompletedProcess(argv,0,"2\n","")
+            return subprocess.CompletedProcess(argv,1,"","TypeScript unavailable")
+        # Scripted routing only: this does not claim a native tsc qualification.
+        with patch.object(oracle.shutil,"which",return_value="/trusted/tsc"), \
+                patch.object(oracle.subprocess,"run",side_effect=run):
+            self.assertEqual(oracle.resolve_typescript_backend(),"tsc")
+        self.assertEqual(len(commands),4)
+        with patch.object(oracle.shutil,"which",return_value=None), \
+                patch.object(oracle.subprocess,"run",
+                    return_value=subprocess.CompletedProcess([],1,"","unavailable")):
+            self.assertIsNone(oracle.resolve_typescript_backend())
+
+    def test_typescript_runtime_failure_is_not_retried_or_credited(self):
+        import subprocess
+        case="catalogue-code-repair-typescript-affine"
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            for name,body in f.repair_files(case,7).items(): (root/name).write_text(body)
+            with patch.object(oracle,"resolve_typescript_backend",return_value="node-module"), \
+                    patch.object(oracle.subprocess,"run",
+                        return_value=subprocess.CompletedProcess([],1,"","runtime error")) as execute:
+                self.assertEqual(oracle.verify(root,case,7,""),
+                                 (2,"ERROR typescript execution (backend=node-module, exit=1)"))
+                self.assertEqual(execute.call_count,1)
+                self.assertTrue(execute.call_args.args[0][-1].endswith(".mts"))
+            with patch.object(oracle,"resolve_typescript_backend",return_value=None), \
+                    patch.object(oracle.subprocess,"run",side_effect=AssertionError("must not execute")):
+                rc,message=oracle.verify(root,case,7,"")
+                self.assertEqual(rc,2)
+                self.assertIn("ERROR typescript toolchain",message)
+
+    @unittest.skipUnless(shutil.which("node") and shutil.which("tsc"),"Native tsc not installed")
+    def test_typescript_real_tsc_oracle(self):
+        case="catalogue-code-repair-typescript-affine"
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            for fixed in (False,True):
+                for name,body in f.repair_files(case,7,fixed).items(): (root/name).write_text(body)
+                with patch.object(oracle,"resolve_typescript_backend",return_value="tsc"):
+                    for hidden in (False,True):
+                        rc,message=oracle.verify(root,case,7,"",hidden=hidden)
+                        self.assertEqual(rc,0 if fixed else 1,message)
+
     @unittest.skipUnless(os.name == "posix", "POSIX toolchain fixture")
     def test_rustup_resolution_is_host_owned_and_not_repeated_under_isolation(self):
         import subprocess

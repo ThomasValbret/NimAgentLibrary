@@ -518,6 +518,12 @@ def main(argv=None, *, diagnostics=None):
             for name in ("python3","node","rustc","cc"):
                 diagnostics["code"] = "toolchain_" + name
                 toolchain[name] = offline.capture([name,"--version"],cwd=checkout,env=env).strip()
+            diagnostics["code"] = "toolchain_typescript"
+            toolchain["typescript_backend"] = offline.capture(
+                ["python3", str(checkout / "scripts/qa/catalogue_repair_verify.py"),
+                 "--probe-typescript-backend"], cwd=checkout, env=env).strip()
+            if toolchain["typescript_backend"] == "tsc":
+                toolchain["tsc"] = offline.capture(["tsc", "--version"], cwd=checkout, env=env).strip()
             diagnostics["code"] = "toolchain_sqlite"
             toolchain["sqlite"] = offline.capture(["python3","-c","import sqlite3; print(sqlite3.sqlite_version)"],cwd=checkout,env=env).strip()
             diagnostics.pop("code",None)

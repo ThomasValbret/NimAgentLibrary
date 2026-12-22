@@ -1403,3 +1403,28 @@ significance. Existing plans without the explicit model-placement option retain
 their original arm construction. No Omnitest change is necessary: recipe parameters
 are ordinary public string lists. Do not mix the unstarted old 518/519 pins with
 the new source or reuse an authorization from a different plan.
+
+### C06c preparation repair — TypeScript toolchain portability
+
+518 and 519 stopped before a plan or provider authorization existed. Their
+compilation, scripted controls and six Python controls passed on the operator's
+Nim 2.4.2 / Python 3.14.10 / Node 24.22.2 host. Both stopped at the TypeScript
+negative oracle with `ERROR execution`; the other language controls were not
+reached. Do not treat this as model failure or discard the TypeScript cases.
+
+Use an explicit TypeScript ESM file (`.mts`) for host-generated native Node
+tests. Select a backend using a separate fixed TypeScript witness, first direct
+Node, then its explicit strip-types flag, then an already installed `tsc`
+compiler with strict checking and isolated CommonJS output. The latter is not
+a JavaScript substitution, network install or execution of candidate source.
+If no backend works, fail the toolchain preflight before compiling the worker.
+Freeze the selected backend in the toolchain section of the plan; when using
+`tsc`, record its version as well. Each verifier independently checks the
+available toolchain in its isolated environment. Never retry a failed actual
+assertion using another backend. The existing negative control still requires
+exit 1 and positive controls require the independently verified results.
+
+Use the same 518 and 519 numbers only for the unsubmitted preparation attempts,
+pinning a corrected source revision and preserving failed output directories.
+The original corpus, ranks, placement assignments, 594 missions per card and
+USD 8 ceilings are unchanged. No cloud requests are required for qualification.
