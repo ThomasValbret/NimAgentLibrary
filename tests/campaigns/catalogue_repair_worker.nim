@@ -280,7 +280,7 @@ proc repairSelfTest*(tmp: string, multiCase = "") =
     if (multiCase.len == 0 and caseId in MultiRepairCases) or
         (multiCase.len > 0 and caseId != multiCase): continue
     for skipVerify in [false,true]:
-      for rank in (if caseId in MultiRepairCases: @["objective_adaptive","relational"] elif caseId in ObjectiveRepairCases: @["objective","objective_adaptive","relational"] else: @["progressive","cycle"]):
+      for rank in (if caseId in MultiRepairCases: @["objective_adaptive","relational","coverage"] elif caseId in ObjectiveRepairCases: @["objective","objective_adaptive","relational","coverage"] else: @["progressive","cycle"]):
         let id = caseId & "-" & $skipVerify & "-" & rank
         let job = parseJob(%*{"job_id":id,"case_id":caseId,"architecture":"react",
           "provider":"ollama","model":"offline-scripted-fixture","base_url":"http://127.0.0.1:9/api",
@@ -323,13 +323,17 @@ proc repairSelfTest*(tmp: string, multiCase = "") =
               doAssert reportRow["forecast_features"]["cycle_stage"].getStr == expected[i]
               doAssert reportRow["forecast_features"]["mode"].getStr == "cycle"
 
-        if rank in ["objective","objective_adaptive","relational"]:
+        if rank in ["objective","objective_adaptive","relational","coverage"]:
           var focused, testCandidate, relatedTest: bool
           for manifest in evidence.contextManifests:
             doAssert manifest["catalogue_layout"]["effectivePlacement"].getStr == "before_history"
             for reportRow in manifest["catalogue_rows"]:
               let f = reportRow["forecast_features"]
               doAssert f["mode"].getStr == rank
+              if rank == "coverage":
+                doAssert f["coverage_mission_terms"].kind == JInt and f["coverage_objective_terms"].kind == JInt
+                doAssert f["coverage_mission_terms"].getInt in 0..f["mission_terms"].getInt
+                doAssert f["coverage_objective_terms"].getInt in 0..f["objective_terms"].getInt
               if f["objective_origin"].getStr == "read" and f["objective_focused"].getBool:
                 focused = true
               if f["resource_kind"].getStr == "verification" and
@@ -338,7 +342,7 @@ proc repairSelfTest*(tmp: string, multiCase = "") =
               if rank == "relational" and reportRow{"declaration_features"}{"verification_relations"}.getInt > 0:
                 relatedTest = true
           doAssert focused, "Completed workRead must bind the current objective edition"
-          if rank in ["objective_adaptive","relational"]:
+          if rank in ["objective_adaptive","relational","coverage"]:
             doAssert testCandidate, "Adaptive verification projection must show a real test resource"
           if rank == "relational":
             doAssert relatedTest, "Real SDK must project a test naming association"

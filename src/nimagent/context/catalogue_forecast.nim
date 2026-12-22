@@ -1,6 +1,6 @@
 ## Bounded, opt-in recommendation of already authorized catalogue sources.
 ## No new reads, provider calls, permissions, pins, or model-visible instructions.
-import std/[algorithm, json, sets, strutils, tables, unicode]
+import std/[algorithm, bitops, json, sets, strutils, tables, unicode]
 import ../validation/strict_json
 
 const
@@ -24,7 +24,7 @@ type
     crmStable = "stable", crmLexical = "lexical", crmLearned = "learned",
     crmReactive = "reactive", crmProgressive = "progressive", crmCycle = "cycle",
     crmObjective = "objective", crmObjectiveAdaptive = "objective_adaptive",
-    crmRelational = "relational"
+    crmRelational = "relational", crmCoverage = "coverage"
   CatalogueObjectiveOrigin* = enum
     cooNone = "none", cooRead = "read", cooSearch = "search",
     cooStrategy = "strategy"
@@ -34,6 +34,9 @@ type
   ReadPage = tuple[edition: CatalogueEdition, first,last,total: int]
   CatalogueQuery* = object
     terms, missionTerms, objectiveTerms: HashSet[string]
+    # Run-local, deterministic positions for at most 64 distinct terms.
+    # Neither tokens nor masks leave the ranker.
+    missionBits, objectiveBits: Table[string,uint64]
     objectiveEditions: seq[CatalogueEdition]
     objectiveOrigin*: CatalogueObjectiveOrigin
     searchHits: Table[CatalogueEdition, int]
@@ -58,6 +61,8 @@ type
     # of the compact display-prefix features used in earlier experiments.
     inventoryOverlap*, inventoryMissionOverlap*: int
     inventoryAvailable*, available*: bool
+    coverageAvailable: bool
+    missionMask, objectiveMask: uint64
   ForecastKey = tuple[kind: string, phase: CataloguePhase, overlap, rankBucket: int]
   ForecastRule = tuple[observations, probabilityBp: int]
   CatalogueForecastPolicy* = ref object
@@ -98,16 +103,16 @@ proc terms(text: string): HashSet[string] =
   if consumed <= MaxQueryBytes: finish()
 
 proc progressiveRanking*(mode: CatalogueRankingMode): bool =
-  mode in {crmProgressive, crmCycle, crmObjective, crmObjectiveAdaptive, crmRelational}
+  mode in {crmProgressive, crmCycle, crmObjective, crmObjectiveAdaptive, crmRelational, crmCoverage}
 
 proc objectiveRanking*(mode: CatalogueRankingMode): bool =
-  mode in {crmObjective, crmObjectiveAdaptive, crmRelational}
+  mode in {crmObjective, crmObjectiveAdaptive, crmRelational, crmCoverage}
 
 proc feedbackRanking*(mode: CatalogueRankingMode): bool =
   mode == crmReactive or mode.progressiveRanking
 
 proc adaptiveProjection*(mode: CatalogueRankingMode): bool =
-  mode in {crmCycle, crmObjectiveAdaptive, crmRelational}
+  mode in {crmCycle, crmObjectiveAdaptive, crmRelational, crmCoverage}
 
 proc cycleProjectionLimits*(stage: CatalogueCycleStage): tuple[sources, details: int] =
   ## Limits for the displayed subset, NOT the authorized ranking inventory.
@@ -125,22 +130,32 @@ proc catalogueProjectionLimits*(mode: CatalogueRankingMode,
   if mode == crmCycle: return cycleProjectionLimits(stage)
   # Objective-only is an ablation: unchanged progressive ceilings. Adaptive
   # keeps room for other outstanding targets after an edit or command.
-  if mode in {crmObjectiveAdaptive, crmRelational}:
+  if mode in {crmObjectiveAdaptive, crmRelational, crmCoverage}:
     case stage
     of ccsRead: return (8, 4)
     of ccsEdit, ccsCommand: return (12, 4)
     else: return cycleProjectionLimits(stage)
   cycleProjectionLimits(ccsUnobserved)
 
+proc termBits(tokens: HashSet[string]): Table[string,uint64] =
+  var ordered: seq[string]
+  for token in tokens: ordered.add(token)
+  ordered.sort()
+  for i,token in ordered:
+    result[token] = 1'u64 shl i
+
 proc catalogueQuery*(text: string, phase = cpInitial): CatalogueQuery =
   result.terms = terms(text)
   result.missionTerms = result.terms
+  result.missionBits = termBits(result.missionTerms)
   result.phase = phase
   result.available = result.terms.len > 0
 
 proc setCatalogueMission*(query: var CatalogueQuery, text: string) =
   let mission = terms(text)
-  if mission.len > 0: query.missionTerms = mission
+  if mission.len > 0:
+    query.missionTerms = mission
+    query.missionBits = termBits(mission)
 
 proc validEdition(key: CatalogueEdition): bool =
   key.fragmentId.len in 1..4096 and key.revision.len in 1..256 and
@@ -163,6 +178,7 @@ proc setCatalogueObjective*(query: var CatalogueQuery, text: string,
     for term in ordered:
       if query.objectiveTerms.len >= MaxTerms: break
       query.objectiveTerms.incl(term)
+  query.objectiveBits = termBits(query.objectiveTerms)
 
 proc noteCatalogueObjectiveEdition*(query: var CatalogueQuery,
     fragmentId, revision, sourceUri: string) =
@@ -244,14 +260,18 @@ proc rangeCovered*(query: CatalogueQuery, fragmentId,revision,sourceUri: string,
 
 proc sourceFeatures*(query: CatalogueQuery, kind, visibleTerms: string,
     baselineRank: int, fragmentId = "", revision = "", sourceUri = "",
-    totalLines = 0): CatalogueSourceFeatures =
+    totalLines = 0, withCoverage = false): CatalogueSourceFeatures =
   ## Baseline overlap stays independent of reactive feedback and policy order.
   result = CatalogueSourceFeatures(kind:kind, phase:query.phase, cycleStage:query.cycleStage,
     queryTerms:query.terms.len, baselineRank:baselineRank, available:query.available,
     missionTermCount:query.missionTerms.len,
     objectiveOrigin:query.objectiveOrigin, objectiveTermCount:query.objectiveTerms.len)
   if not query.available: return
+  result.coverageAvailable = withCoverage
   for token in terms(visibleTerms):
+    if withCoverage:
+      result.missionMask = result.missionMask or query.missionBits.getOrDefault(token)
+      result.objectiveMask = result.objectiveMask or query.objectiveBits.getOrDefault(token)
     if token in query.terms: inc result.overlap
     if token in query.missionTerms: inc result.missionOverlap
     if token in query.objectiveTerms: inc result.objectiveOverlap
@@ -278,12 +298,17 @@ proc addCatalogueInventory*(query: CatalogueQuery, features: var CatalogueSource
   let objectiveCeiling = min(4,query.objectiveTerms.len)
   for piece in pieces:
     for token in terms(piece):
+      if features.coverageAvailable:
+        features.missionMask = features.missionMask or query.missionBits.getOrDefault(token)
+        features.objectiveMask = features.objectiveMask or query.objectiveBits.getOrDefault(token)
       if hits.len < queryCeiling and token in query.terms: hits.incl(token)
       if missionHits.len < missionCeiling and token in query.missionTerms: missionHits.incl(token)
       if objectiveHits.len < objectiveCeiling and token in query.objectiveTerms:
         objectiveHits.incl(token)
     if hits.len >= queryCeiling and missionHits.len >= missionCeiling and
-        objectiveHits.len >= objectiveCeiling: break
+        objectiveHits.len >= objectiveCeiling and (not features.coverageAvailable or
+          (countSetBits(features.missionMask) == query.missionTerms.len and
+           countSetBits(features.objectiveMask) == query.objectiveTerms.len)): break
   features.inventoryOverlap = hits.len
   features.inventoryMissionOverlap = missionHits.len
   features.inventoryObjectiveOverlap = objectiveHits.len
@@ -320,6 +345,9 @@ proc featureJson*(f: CatalogueSourceFeatures, mode: CatalogueRankingMode): JsonN
     result["resource_kind"] = %($f.resourceKind)
     if f.inventoryAvailable:
       result["inventory_objective_overlap"] = %f.inventoryObjectiveOverlap
+  if mode == crmCoverage and f.coverageAvailable:
+    result["coverage_mission_terms"] = %countSetBits(f.missionMask)
+    result["coverage_objective_terms"] = %countSetBits(f.objectiveMask)
   if mode == crmRelational and f.kind == "code":
     result["signature_relations"] = %f.signatureRelations
     result["verification_relations"] = %f.verificationRelations
@@ -378,6 +406,54 @@ proc loadCatalogueForecast*(raw, expectedProfile, expectedModel: string): Catalo
       raise newException(ValueError,"Invalid or duplicate catalogue forecast rule")
     result.rules[key] = (count,probability)
 
+proc diversifyCoverage(features: openArray[CatalogueSourceFeatures],
+    scores: openArray[int], indices: var seq[int], limit: int) =
+  ## Greedy bounded coverage of distinct mission and local-objective terms.
+  ## Candidate frequency is computed ONLY over the already-authorized candidate inventory.
+  ## Repeated terms receive no novelty bonus after a selected row covers them.
+  ## Two rarity bands add weight to uncommon terms. Cap the extra score so
+  ## a lexically unrelated row cannot dominate strongly grounded relevance.
+  var missionFreq, objectiveFreq: array[64,int]
+  for f in features:
+    for bit in 0..<64:
+      let mask = 1'u64 shl bit
+      if (f.missionMask and mask) != 0: inc missionFreq[bit]
+      if (f.objectiveMask and mask) != 0: inc objectiveFreq[bit]
+  var missionRare, missionVeryRare, objectiveRare, objectiveVeryRare: uint64
+  for bit in 0..<64:
+    let mask = 1'u64 shl bit
+    if missionFreq[bit]*2 <= features.len: missionRare = missionRare or mask
+    if missionFreq[bit]*4 <= features.len: missionVeryRare = missionVeryRare or mask
+    if objectiveFreq[bit]*2 <= features.len: objectiveRare = objectiveRare or mask
+    if objectiveFreq[bit]*4 <= features.len: objectiveVeryRare = objectiveVeryRare or mask
+  proc weighted(mask, rare, veryRare: uint64): int =
+    countSetBits(mask) + countSetBits(mask and rare) + countSetBits(mask and veryRare)
+  var coveredMission, coveredObjective: uint64
+  var selected = newSeq[bool](features.len)
+  var ordered: seq[int]
+  for _ in 0..<min(min(limit,16),indices.len):
+    var best = -1
+    var bestScore = low(int)
+    for i in indices:
+      if selected[i]: continue
+      let freshMission = features[i].missionMask and not coveredMission
+      let freshObjective = features[i].objectiveMask and not coveredObjective
+      let bonus = min(16, 2*weighted(freshMission,missionRare,missionVeryRare) +
+        3*weighted(freshObjective,objectiveRare,objectiveVeryRare))
+      let score = scores[i] + bonus
+      # Traverse in the original scored order, retaining ties deterministically.
+      if score > bestScore:
+        best = i
+        bestScore = score
+    if best < 0: break
+    selected[best] = true
+    ordered.add(best)
+    coveredMission = coveredMission or features[best].missionMask
+    coveredObjective = coveredObjective or features[best].objectiveMask
+  for i in indices:
+    if not selected[i]: ordered.add(i)
+  indices = ordered
+
 proc rankCatalogueSources*(features: openArray[CatalogueSourceFeatures],
     ranking = CatalogueRanking(), activeModel = ""): CatalogueOrder =
   ## Full support or stable fallback. A policy never broadens the candidate
@@ -397,6 +473,7 @@ proc rankCatalogueSources*(features: openArray[CatalogueSourceFeatures],
     if ranking.mode == crmLexical:
       scores.add(f.overlap)
     elif ranking.mode.feedbackRanking:
+      if ranking.mode == crmCoverage and not f.coverageAvailable: return
       if f.missionOverlap notin 0..4 or f.missionTermCount notin 0..64 or
           f.missionOverlap > f.missionTermCount or f.searchRank notin 0..8: return
       # Exact current-edition search hits can outrank a lexical guess. A read
@@ -420,7 +497,7 @@ proc rankCatalogueSources*(features: openArray[CatalogueSourceFeatures],
             f.objectiveOverlap notin 0..min(4,f.objectiveTermCount) or
             f.inventoryObjectiveOverlap notin 0..min(4,f.objectiveTermCount): return
         local = objectiveBoost(f)
-        if ranking.mode in {crmObjectiveAdaptive, crmRelational}: local += verificationBoost(f)
+        if ranking.mode in {crmObjectiveAdaptive, crmRelational, crmCoverage}: local += verificationBoost(f)
         if ranking.mode == crmRelational:
           if f.signatureRelations notin 0..4 or f.verificationRelations notin 0..4 or
               (f.verificationRelations > 0 and f.resourceKind != crkVerification) or
@@ -434,4 +511,7 @@ proc rankCatalogueSources*(features: openArray[CatalogueSourceFeatures],
   result.indices.sort(proc(a,b:int):int =
     let order = cmp(scores[b],scores[a])
     if order != 0: order else: cmp(a,b))
+  if ranking.mode == crmCoverage:
+    diversifyCoverage(features,scores,result.indices,
+      catalogueProjectionLimits(ranking.mode,features[0].cycleStage).sources)
   result.mode = ranking.mode

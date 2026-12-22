@@ -562,6 +562,38 @@ suite "Query-conditioned catalogue under inventory pressure":
       ranking=CatalogueRanking(mode:crmObjectiveAdaptive)).rows.len == 0
 
 
+  test "coverage selects distinct documentary resources without expanding admitted scope":
+    let corpus = createTempDir("nimagent-coverage-document-", "")
+    let store = createTempDir("nimagent-coverage-document-store-", "")
+    defer: removeDir(corpus); removeDir(store)
+    writeCorpusFile(corpus,"a.txt","calibrate calibrate.")
+    writeCorpusFile(corpus,"b.txt","calibrate calibrate.")
+    writeCorpusFile(corpus,"z.txt","turbine turbine.")
+    let scope = projectMemoryScope("coverage-document")
+    let memory = openMemory(store,@[scope])
+    proc clock():int64 = 1700000000000'i64
+    let ing = openDocumentaryIngestion(corpus,store,memory,scope,clock,
+      maxFiles=8,maxSourceBytes=1024)
+    let view = newLiveDocumentaryStore(ing,maxEntries=32)
+    defer: view.close()
+    view.refresh()
+    let nav = newDocumentaryCatalogue(view)
+    let opts = DocumentaryCatalogueOptions(maxBytes:2048,maxDocuments:8,maxKeywords:2)
+    let scopes = @[view.corpusScope()]
+    let query = catalogueQuery("calibrate turbine")
+    let baseline = nav.generateDocumentaryCatalogue(scopes,opts=opts,query=query,
+      ranking=CatalogueRanking(mode:crmObjectiveAdaptive))
+    let covered = nav.generateDocumentaryCatalogue(scopes,opts=opts,query=query,
+      ranking=CatalogueRanking(mode:crmCoverage))
+    require covered.rows.len == 3 and baseline.rows.len == 3
+    check baseline.markdown.find("a.txt") < baseline.markdown.find("z.txt")
+    check covered.markdown.find("z.txt") < covered.markdown.find("b.txt")
+    check covered.rows[0].rankingMode == crmCoverage
+    check covered.rows[0].features.featureJson(crmCoverage)["coverage_mission_terms"].getInt == 1
+    check covered.markdown.len <= opts.maxBytes
+    check nav.generateDocumentaryCatalogue(@["denied"],opts=opts,query=query,
+      ranking=CatalogueRanking(mode:crmCoverage)).rows.len == 0
+
   test "cycle projection contracts document count and tags, without losing the authorized inventory":
     let corpus = createTempDir("nimagent-cycle-document-", "")
     let store = createTempDir("nimagent-cycle-document-store-", "")

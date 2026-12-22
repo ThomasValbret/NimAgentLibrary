@@ -146,7 +146,7 @@ proc parseJob*(node: JsonNode): CampaignJob =
 
   if result.caseId in CatalogueCaseIds:
     result.catalogueRanking = node{"catalogue_ranking"}.getStr("stable")
-    if result.catalogueRanking notin ["stable","lexical","reactive","progressive","cycle","objective","objective_adaptive","relational"]: raise newException(ValueError,"invalid catalogue ranking")
+    if result.catalogueRanking notin ["stable","lexical","reactive","progressive","cycle","objective","objective_adaptive","relational","coverage"]: raise newException(ValueError,"invalid catalogue ranking")
     result.cataloguePlacement = parseEnum[CataloguePlacement](node{"placement"}.getStr())
     result.catalogueTokenCap = requireInt(node, "catalogue_token_cap", 512, 4096)
     result.contextLimitTokens = requireInt(node, "context_limit_tokens", 8192, 131072)
