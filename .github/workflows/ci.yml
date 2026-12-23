@@ -202,26 +202,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Nimble failed to start' }
           Remove-Item -LiteralPath $archive -Force
 
-      - name: Identify macOS toolchain cache
-        if: runner.os == 'macOS'
-        id: mac-toolchain
-        shell: bash
-        run: |
-          set -euo pipefail
-          os_major="$(sw_vers -productVersion | cut -d. -f1)"
-          clang_id="$(clang --version | shasum -a 256 | cut -c1-16)"
-          echo "key=nim-2.4.0-macos-${{ runner.arch }}-$os_major-$clang_id-ffdfa74-v1" >> "$GITHUB_OUTPUT"
-
-      # Only the compiler installation is cached; test binaries and results
-      # are always rebuilt. No fallback key across architectures/toolchains.
-      - name: Restore pinned macOS Nim toolchain
-        if: runner.os == 'macOS'
-        id: mac-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/.nim_runtime
-          key: ${{ steps.mac-toolchain.outputs.key }}
-
       - uses: jiro4989/setup-nim-action@v2
         if: runner.os == 'Linux'
         with:
@@ -229,14 +209,35 @@ jobs:
           parent-nim-install-directory: ${{ runner.temp }}
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build pinned macOS Nim on cache miss
-        if: runner.os == 'macOS' && steps.mac-cache.outputs.cache-hit != 'true'
-        uses: jiro4989/setup-nim-action@ffdfa74c59695df1548c2048caf44dc1c60220a3
-        timeout-minutes: 15
-        with:
-          nim-version: "2.4.0"
-          parent-nim-install-directory: ${{ runner.temp }}
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      # Nim's official 2.4.0 download page links these exact release artifacts.
+      # Verify the pinned release digests before extraction. No source bootstrap,
+      # mutable version selection, shared compiler cache or skipped SDK tests.
+      - name: Download pinned macOS Nim 2.4.0
+        if: runner.os == 'macOS'
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            x86_64)
+              asset=nim-2.4.0-macosx_x64.tar.xz
+              digest=7ab9569dbeecf8701910f94159fe0e24fc5ef52d47399137fa5dc5af67b33b4d
+              ;;
+            arm64)
+              asset=nim-2.4.0-macosx_arm64.tar.xz
+              digest=93a1e638289077b972b684e6e71cb11b2029602ccac4f8fd8dfa70f193fac7df
+              ;;
+            *) echo "Unsupported macOS architecture" >&2; exit 1 ;;
+          esac
+          archive="$RUNNER_TEMP/$asset"
+          root="$RUNNER_TEMP/.nim_runtime"
+          curl --fail --location --retry 3 --connect-timeout 10 --max-time 120 \
+            --output "$archive" \
+            "https://github.com/nim-lang/nightlies/releases/download/2026-10-28-version-2-4-14991af742d0833503741fd9a0918133d1bcf8a4/$asset"
+          printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 --check
+          mkdir -p "$root"
+          tar xf "$archive" -C "$root" --strip-components=1
+          rm -f "$archive"
 
       - name: Verify and expose macOS Nim toolchain
         if: runner.os == 'macOS'
@@ -254,15 +255,6 @@ jobs:
           test -f "$RUNNER_TEMP/.nim_runtime/lib/system.nim"
           mkdir -p "$HOME/.nimble/bin"
           printf '%s\n' "$HOME/.nimble/bin" "$bin" >> "$GITHUB_PATH"
-
-      # Warm the shared exact-key cache only on main. PRs cannot publish a
-      # toolchain to main; a failed/empty installation is never stored.
-      - name: Save pinned macOS Nim toolchain
-        if: runner.os == 'macOS' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.mac-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ runner.temp }}/.nim_runtime
-          key: ${{ steps.mac-toolchain.outputs.key }}
 
       - name: Record runner architecture
         shell: bash

@@ -469,7 +469,7 @@ suite "Generic assistants and role composition":
       writeFile(root / "zz_turbine.nim","proc calibrateTurbine*(value: int): int = value\n")
       for i in 0..<18:
         writeFile(root / ("noise" & $i & ".nim"),"proc ordinaryDispatch*() = discard\n")
-      for mode in [crmObjective,crmObjectiveAdaptive,crmRelational,crmCoverage]:
+      for mode in [crmObjective,crmObjectiveAdaptive,crmRelational,crmCoverage,crmHandoff]:
         let p = CycleFixture(options: defaultGenerationOptions())
         var cfg = roleConfig(RoleProfile(id:"researcher",instructions:"Inspect project."),
           config=assistantConfig(),modules=[workspaceModule(root,
@@ -484,10 +484,13 @@ suite "Generic assistants and role composition":
         check p.features[1]["objective_overlap"].getInt > 0
         check p.features[2]["objective_origin"].getStr == "read"
         check p.features[2]["objective_focused"].getBool
-        if mode in {crmObjectiveAdaptive,crmRelational,crmCoverage}:
+        if mode in {crmObjectiveAdaptive,crmRelational,crmCoverage,crmHandoff}:
           check "signature=" in p.sections[2]
         else:
           check "signature=" notin p.sections[2]
+        if mode == crmHandoff:
+          check p.sections[2].count("\n- ") <= 3
+          check p.sections[3].count("\n- ") > p.sections[2].count("\n- ")
         check p.features[3]["objective_origin"].getStr == "none"
         check p.features[3]["cycle_stage"].getStr == "recovery"
         check a.runSync("New mission: ordinary dispatch").status == rsCompleted

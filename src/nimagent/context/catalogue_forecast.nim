@@ -24,7 +24,8 @@ type
     crmStable = "stable", crmLexical = "lexical", crmLearned = "learned",
     crmReactive = "reactive", crmProgressive = "progressive", crmCycle = "cycle",
     crmObjective = "objective", crmObjectiveAdaptive = "objective_adaptive",
-    crmRelational = "relational", crmCoverage = "coverage"
+    crmRelational = "relational", crmCoverage = "coverage",
+    crmHandoff = "handoff"
   CatalogueObjectiveOrigin* = enum
     cooNone = "none", cooRead = "read", cooSearch = "search",
     cooStrategy = "strategy"
@@ -103,16 +104,16 @@ proc terms(text: string): HashSet[string] =
   if consumed <= MaxQueryBytes: finish()
 
 proc progressiveRanking*(mode: CatalogueRankingMode): bool =
-  mode in {crmProgressive, crmCycle, crmObjective, crmObjectiveAdaptive, crmRelational, crmCoverage}
+  mode in {crmProgressive, crmCycle, crmObjective, crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff}
 
 proc objectiveRanking*(mode: CatalogueRankingMode): bool =
-  mode in {crmObjective, crmObjectiveAdaptive, crmRelational, crmCoverage}
+  mode in {crmObjective, crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff}
 
 proc feedbackRanking*(mode: CatalogueRankingMode): bool =
   mode == crmReactive or mode.progressiveRanking
 
 proc adaptiveProjection*(mode: CatalogueRankingMode): bool =
-  mode in {crmCycle, crmObjectiveAdaptive, crmRelational, crmCoverage}
+  mode in {crmCycle, crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff}
 
 proc cycleProjectionLimits*(stage: CatalogueCycleStage): tuple[sources, details: int] =
   ## Limits for the displayed subset, NOT the authorized ranking inventory.
@@ -130,12 +131,27 @@ proc catalogueProjectionLimits*(mode: CatalogueRankingMode,
   if mode == crmCycle: return cycleProjectionLimits(stage)
   # Objective-only is an ablation: unchanged progressive ceilings. Adaptive
   # keeps room for other outstanding targets after an edit or command.
-  if mode in {crmObjectiveAdaptive, crmRelational, crmCoverage}:
+  if mode in {crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff}:
     case stage
     of ccsRead: return (8, 4)
     of ccsEdit, ccsCommand: return (12, 4)
     else: return cycleProjectionLimits(stage)
   cycleProjectionLimits(ccsUnobserved)
+
+proc catalogueProjectionLimits*(mode: CatalogueRankingMode,
+    query: CatalogueQuery, features: openArray[CatalogueSourceFeatures]): tuple[sources, details: int] =
+  ## The handoff arm changes only the visible working set. A read without
+  ## an exact-edition objective retains the adaptive view. Recovery and
+  ## unknown stages retain the original ceilings.
+  if mode == crmHandoff and query.available:
+    case query.cycleStage
+    of ccsRead:
+      if query.objectiveOrigin == cooRead:
+        for f in features:
+          if f.available and f.objectiveFocused: return (3, 1)
+    of ccsEdit, ccsCommand: return (4, 1)
+    else: discard
+  catalogueProjectionLimits(mode,query.cycleStage)
 
 proc termBits(tokens: HashSet[string]): Table[string,uint64] =
   var ordered: seq[string]
@@ -497,7 +513,7 @@ proc rankCatalogueSources*(features: openArray[CatalogueSourceFeatures],
             f.objectiveOverlap notin 0..min(4,f.objectiveTermCount) or
             f.inventoryObjectiveOverlap notin 0..min(4,f.objectiveTermCount): return
         local = objectiveBoost(f)
-        if ranking.mode in {crmObjectiveAdaptive, crmRelational, crmCoverage}: local += verificationBoost(f)
+        if ranking.mode in {crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff}: local += verificationBoost(f)
         if ranking.mode == crmRelational:
           if f.signatureRelations notin 0..4 or f.verificationRelations notin 0..4 or
               (f.verificationRelations > 0 and f.resourceKind != crkVerification) or
