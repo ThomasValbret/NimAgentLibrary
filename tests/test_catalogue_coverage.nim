@@ -51,3 +51,57 @@ suite "bounded coverage ranking":
       check catalogueProjectionLimits(crmCoverage,stage) ==
         catalogueProjectionLimits(crmObjectiveAdaptive,stage)
     check CatalogueRanking().mode == crmStable
+
+suite "action handoff working set":
+  test "rank remains identical to objective adaptive including verification":
+    for stage in CatalogueCycleStage:
+      var q = catalogueQuery("repair calibration")
+      q.setCatalogueObjective("calibration",cooRead)
+      q.noteCatalogueObjectiveEdition("fragment","rev","source")
+      q.cycleStage = stage
+      var candidates: seq[CatalogueSourceFeatures]
+      for i, words in ["repair", "calibration", "other", "test calibration"]:
+        var f = sourceFeatures(q,"code",words,i+1)
+        if i == 3: f.resourceKind = crkVerification
+        candidates.add(f)
+      let baseline = rankCatalogueSources(candidates,CatalogueRanking(mode:crmObjectiveAdaptive))
+      let handoff = rankCatalogueSources(candidates,CatalogueRanking(mode:crmHandoff))
+      check handoff.mode == crmHandoff
+      check handoff.indices == baseline.indices
+      check featureJson(candidates[0],crmHandoff)["cycle_stage"].getStr == $stage
+      check not featureJson(candidates[0],crmHandoff).hasKey("coverage_mission_terms")
+
+  test "a bound read narrows visible details, recovery widens again":
+    var q = catalogueQuery("repair calibration")
+    q.cycleStage = ccsRead
+    check catalogueProjectionLimits(crmHandoff,q,[]) == (8,4)
+    q.setCatalogueObjective("calibration",cooRead)
+    check catalogueProjectionLimits(crmHandoff,q,[]) == (8,4)
+    q.noteCatalogueObjectiveEdition("fragment","rev","source")
+    let stale = sourceFeatures(q,"code","calibration",1,"fragment","stale","source")
+    let current = sourceFeatures(q,"code","calibration",1,"fragment","rev","source")
+    check not stale.objectiveFocused
+    check current.objectiveFocused
+    check catalogueProjectionLimits(crmHandoff,q,[stale]) == (8,4)
+    check catalogueProjectionLimits(crmHandoff,q,[current]) == (3,1)
+    q.cycleStage = ccsEdit
+    check catalogueProjectionLimits(crmHandoff,q,[]) == (4,1)
+    q.cycleStage = ccsCommand
+    check catalogueProjectionLimits(crmHandoff,q,[]) == (4,1)
+    q.cycleStage = ccsRecovery
+    check catalogueProjectionLimits(crmHandoff,q,[]) == (16,6)
+    q.cycleStage = ccsExplore
+    check catalogueProjectionLimits(crmHandoff,q,[]) == (16,6)
+    q.cycleStage = ccsSearch
+    check catalogueProjectionLimits(crmHandoff,q,[]) == (8,4)
+    q.cycleStage = ccsUnobserved
+    check catalogueProjectionLimits(crmHandoff,q,[]) == (high(int),high(int))
+    check catalogueProjectionLimits(crmObjectiveAdaptive,q,[]) == (high(int),high(int))
+    check CatalogueRanking().mode == crmStable
+
+  test "unknown features retain the ordinary stable fallback":
+    var q = catalogueQuery("")
+    q.cycleStage = ccsRead
+    check catalogueProjectionLimits(crmHandoff,q,[]) == (8,4)
+    let f = sourceFeatures(q,"document","unrelated",1)
+    check rankCatalogueSources([f],CatalogueRanking(mode:crmHandoff)).mode == crmStable

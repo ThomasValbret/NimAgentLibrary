@@ -161,7 +161,7 @@ proc generateDocumentaryCatalogue*(catalogue: DocumentaryCatalogue,
       query.addCatalogueInventory(f,inventory)
     features.add(f)
   let order = rankCatalogueSources(features,ranking,activeModel)
-  let projection = catalogueProjectionLimits(order.mode,query.cycleStage)
+  let projection = catalogueProjectionLimits(order.mode,query,features)
   for index in order.indices:
     if result.documentCount >= projection.sources:
       result.truncated = true

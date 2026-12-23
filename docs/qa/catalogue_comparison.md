@@ -1504,3 +1504,53 @@ actual widths and throttling separately. Parallel latency cannot be
 compared as a controlled effect with old serial campaigns. This proposal
 does not establish observed live improvement and must not automatically
 launch before 518/519 complete and their results are examined.
+
+### C06f — Action handoff (campaign 522 follow-up)
+
+[Campaign 522 published evidence](https://github.com/ThomasValbret/Omnitest/tree/results/runs/run-20261223T015800-80db6ffe33712287),
+source `4c7ca7b`, relational panel: 396 scheduled trials,
+394 determinate, 132 strict passes, 262 failures and two indeterminate
+Gemma responses. Accounted expense USD 5.261267, 4,747 physical POST
+reservations. Strict success is not merely the hidden oracle: it also
+requires the expected agent-side completion evidence.
+
+| Model | Omit | Objective adaptive | Relational |
+|---|---:|---:|---:|
+| GPT-OSS 120B | 26/44 | 8/44 | 3/44 |
+| DeepSeek V4.1 Flash | 28/44 | 29/44 | 29/44 |
+| Gemma 4 31B (determinate) | 4/43 | 1/43 | 4/44 |
+
+In 130 fully determinate matched blocks, omit/adaptive/relational achieved
+58/38/36 strict passes. Across GPT-OSS's 44 trials per arm, average observed
+read actions increased from 1.82 to 5.84 and 7.25; exact repeated ranges
+averaged 0.02/0.36/0.50. Mean first-edit inference among trials with edits
+moved from 7.79 to 8.88/8.73. The relation arm does not improve the initial
+target rank over adaptive. This suggests excessive continued inspection,
+not proof that additional reads causally reduce success. 206 of the 262
+failures exhausted the step or tool budget. DeepSeek, conversely, maintained
+29/44 with adaptive at lower accounted cost (USD 0.700385 vs 0.908522 omit).
+Two repetitions per exact case do not justify autonomous policy promotion.
+
+Card 523 freezes the coverage ablation on main `4c7ca7b`: omit/adaptive/
+coverage, 396 trials, USD 8 ceiling, 10 granted parallel slots required.
+Do not update its recipe or pinned revision after launch.
+
+The next explicit rank setting `crmHandoff` keeps adaptive ordering
+(including verification scoring) and changes only the display policy:
+after an edition-bound read with an exact focus still in the authorized
+inventory, 3 sources / 1 detail; after edit or command, 4 / 1.
+An absent focus, unknown state, exploration, search and recovery retain
+adaptive limits. Code signatures and documentary tags use the same
+authorized metadata and byte/token budgets; placement does not move.
+The host navigation hint refers to the previous result and existing
+revision, then verification if authorized. It is advisory, never a new
+execution requirement. Test harnesses still use SDK modules only.
+
+The new `handoff_paired` plan compares omit / objective_adaptive / handoff
+within frozen matched blocks. In addition to strict pass, cost and
+provider uncertainty, inspect time to first edit, valid edits, read counts,
+repeated ranges, actual completed verification, step/tool budget and
+stage-specific projection sizes. Do not treat fewer reads alone as a
+success or assume the 3/1 and 4/1 ceilings are optimal. Retain the same
+neural input shape and expose handoff's ordinary objective/stage evidence
+without relation or coverage-only features.

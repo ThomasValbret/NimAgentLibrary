@@ -190,6 +190,25 @@ class ProofTests(unittest.TestCase):
         self.assertNotIn("coverage_mission_terms",proof.forecast_features(
             dict(raw,mode="objective_adaptive"),"document"))
 
+    def test_handoff_projection_keeps_objective_evidence_only(self):
+        raw = dict(kind="code", phase="after_read", mode="handoff", overlap=1,
+            query_terms=2, baseline_rank=3, cycle_stage="after_read",
+            objective_origin="read", objective_terms=2, objective_overlap=1,
+            objective_focused=True, resource_kind="source",
+            coverage_objective_terms=2, signature_relations=1, terms=["PRIVATE_SENTINEL"])
+        clean = proof.forecast_features(raw, "code")
+        self.assertEqual(clean["mode"], "handoff")
+        self.assertEqual(clean["cycle_stage"], "after_read")
+        self.assertTrue(clean["objective_focused"])
+        self.assertNotIn("coverage_objective_terms", clean)
+        self.assertNotIn("signature_relations", clean)
+        self.assertNotIn("PRIVATE_SENTINEL", json.dumps(clean))
+        groups = {}
+        proof.count_objective_projection(dict(model="fixture",case="repair",architecture="review",
+            placement="before_history",harness_descriptor=dict(catalogue_ranking="handoff"),
+            context_manifests=[dict(catalogue_rows=[dict(forecast_features=clean)])]),groups)
+        self.assertEqual(next(iter(groups.values()))["focused_rows"],1)
+
     def test_reactive_feature_projection_is_numeric_and_optional(self):
         raw = dict(kind="code", phase="after_search", mode="reactive", overlap=1,
             query_terms=2, baseline_rank=70, mission_overlap=2, mission_terms=4,

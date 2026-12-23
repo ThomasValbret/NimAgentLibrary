@@ -632,3 +632,26 @@ suite "Query-conditioned catalogue under inventory pressure":
       ranking=CatalogueRanking(mode:crmProgressive))
     check legacy.documentCount == 19
     check nav.generateDocumentaryCatalogue(@["denied"],opts=opts,query=query,ranking=ranking).rows.len == 0
+
+    # The optional handoff uses the same admitted inventory and exact-edition
+    # binding, not a document path or the mere fact that a read was attempted.
+    let handoff = CatalogueRanking(mode:crmHandoff)
+    query.cycleStage = ccsRead
+    let unbound = nav.generateDocumentaryCatalogue(scopes,opts=opts,query=query,ranking=handoff)
+    check unbound.documentCount == 8
+    for source in view.liveCatalogueSources(scopes).sources:
+      if source.document.relativePath == "z_target.txt":
+        let meta = source.meta
+        query.setCatalogueObjective("turbine calibration",cooRead)
+        query.noteCatalogueObjectiveEdition(meta.fragmentId,meta.revision,meta.sourceUri)
+    let focused = nav.generateDocumentaryCatalogue(scopes,opts=opts,query=query,ranking=handoff)
+    require focused.documentCount == 3 and focused.rows.len == 3
+    check focused.rows[0].features.objectiveFocused
+    check focused.rows[0].handleDigest == initial.rows[0].handleDigest
+    check focused.markdown.len <= opts.maxBytes
+    for line in focused.markdown.splitLines:
+      if line.startsWith("- "):
+        check line.split(" tags=")[1].parseJson.len == 1
+    query.cycleStage = ccsRecovery
+    check nav.generateDocumentaryCatalogue(scopes,opts=opts,query=query,ranking=handoff).documentCount == 16
+    check nav.generateDocumentaryCatalogue(@["denied"],opts=opts,query=query,ranking=handoff).rows.len == 0

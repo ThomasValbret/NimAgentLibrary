@@ -83,7 +83,8 @@ class CatalogueCampaignTests(unittest.TestCase):
                    "deepseek-v4.1-flash:1017":"before_history", "gemma4:31b":"before_decision"}
         for ranking, modes in [("objective_adaptive_paired", {"progressive","objective_adaptive"}),
                                ("relational_paired", {"objective_adaptive","relational"}),
-                               ("coverage_paired", {"objective_adaptive","coverage"})]:
+                               ("coverage_paired", {"objective_adaptive","coverage"}),
+                               ("handoff_paired", {"objective_adaptive","handoff"})]:
             settings = dict(plan()["settings"], architectures=["review","metacognition"],
                 repetitions=3, context_limit_tokens=131072, budget_usd_micros=8000000,
                 max_steps=16, corpus_profile="multilingual-repair", catalogue_ranking=ranking,

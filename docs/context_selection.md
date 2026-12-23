@@ -52,6 +52,21 @@ search, automatic learning, an authority grant or evidence of task success.
 The exact term identities and masks stay transient; depth-three observations
 export only per-source counts. The default ranking is unchanged.
 
+For the transition from inspection to action, opt into
+`CatalogueRanking(mode: crmHandoff)` in the same ordinary module.
+It keeps the objective-adaptive ranking and fixed catalogue position.
+After a completed read whose objective binds a current admitted edition,
+only the first three sources with one declaration or keyword each are
+projected. After an edit or command the ceiling is four sources and one
+detail; search, exploration, recovery and an unobserved stage keep the
+adaptive limits. A read without a matching current edition also keeps
+the adaptive view. Code navigation advises using the existing read
+result/revision and verifying the actual change when authorized, not
+forcing an edit. It introduces no tool, permission, retry, extra
+inference or persistent history entry. These limits are experimental,
+not a new default or a learned policy.
+
+
 
 
 Import `nimagent/context/corpus` for corpus primitives and `nimagent/context/corpus_files` for the controlled file reader. Consumers of `deep/types`, `deep/agent_app`, the old synthesis verifier or the mission-lab driver can take the example application under `examples/deep/` with its task types. The historical experimental results below describe that application's workflow. [Independent document consumer](../examples/example_corpus_inquiry.nim) · [Example application](../examples/deep/agent_app.nim)
