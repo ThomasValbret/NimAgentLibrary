@@ -56,3 +56,20 @@ PRs cannot populate the main cache. This is an attempt at alternative
 capacity, not a claim that the Intel queue will be faster or proof of
 ARM64 compatibility on a PR. Standard public repository runner labels:
 https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+
+## Intel macOS execution timeout (2026-12-23)
+
+[PR #246, CI run 51206207565, macOS job 158161336638](https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/51206207565/job/158161336638)
+did acquire an Intel runner. Homebrew found OpenSSL 3.6.3 already installed
+but rebuilt the formula from source (9m19s); Nim's cold cache build then took
+14m17s. The façade and completed portable assertions passed; the job was
+cancelled during compilation after the 30-minute limit. This was not a
+reported Nim assertion failure.
+
+Reuse the runner's installed OpenSSL 3 when its executable, header and two
+versioned libraries exist. Only attempt installation when these are missing,
+without formula auto-update or an incidental upgrade; validate the result
+and fail on an incompatible version. The native assertions, matrix and
+timeout are unchanged. A simulated Homebrew test covers reuse, installation,
+incompatible version and failure; the real time saving must be measured on
+the next native runner.

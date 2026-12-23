@@ -1,8 +1,10 @@
 """Test the fail-closed platform planner without an Actions runner."""
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import patch
 
@@ -50,6 +52,61 @@ class PlatformScopeTests(unittest.TestCase):
         self.assertEqual([row["runner"] for row in qa["include"]],scope.PR_QA)
         self.assertIn("runs-on: ${{ matrix.runner }}",WORKFLOW)
         self.assertIn("name: compile-platforms (${{ matrix.os }})",WORKFLOW)
+
+    def test_macos_openssl_setup_reuses_existing_install_and_validates_fallback(self):
+        # Execute the actual workflow shell block against a fake Homebrew
+        # prefix. No package install, network, or native macOS claim.
+        block = WORKFLOW.split("      - name: Provide OpenSSL (macOS)\n", 1)[1]
+        run = block.split("        run: |\n", 1)[1].split("\n\n", 1)[0]
+        script = textwrap.dedent(run)
+        for scenario in ("present", "missing", "invalid-version", "failed-install"):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                prefix = root / "OpenSSL prefix"
+                fake_bin = root / "commands"
+                fake_bin.mkdir()
+                brew = fake_bin / "brew"
+                brew.write_text(textwrap.dedent("""\
+                    #!/bin/bash
+                    set -eu
+                    if [ "$1" = "--prefix" ]; then
+                      printf '%s\\n' "$FAKE_PREFIX"
+                    elif [ "$1" = "install" ]; then
+                      printf '%s\\n' "$HOMEBREW_NO_AUTO_UPDATE:$HOMEBREW_NO_INSTALL_UPGRADE" >> "$FAKE_LOG"
+                      if [ "$FAKE_SCENARIO" = failed-install ]; then exit 1; fi
+                      mkdir -p "$FAKE_PREFIX/bin" "$FAKE_PREFIX/lib" "$FAKE_PREFIX/include/openssl"
+                      printf '#!/bin/sh\\necho OpenSSL 3.6.3\\n' > "$FAKE_PREFIX/bin/openssl"
+                      chmod +x "$FAKE_PREFIX/bin/openssl"
+                      touch "$FAKE_PREFIX/lib/libssl.3.dylib" "$FAKE_PREFIX/lib/libcrypto.3.dylib" "$FAKE_PREFIX/include/openssl/ssl.h"
+                    else
+                      exit 2
+                    fi
+                    """))
+                brew.chmod(0o755)
+                if scenario in ("present", "invalid-version"):
+                    for leaf in ("bin/openssl", "lib/libssl.3.dylib", "lib/libcrypto.3.dylib", "include/openssl/ssl.h"):
+                        path = prefix / leaf
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.touch()
+                    executable = prefix / "bin/openssl"
+                    executable.write_text("#!/bin/sh\necho " + ("OpenSSL 3.6.3" if scenario == "present" else "LibreSSL 3.3.6") + "\n")
+                    executable.chmod(0o755)
+                log = root / "brew.log"
+                github_path = root / "path"
+                env = dict(os.environ, PATH=str(fake_bin) + os.pathsep + os.environ["PATH"],
+                           FAKE_PREFIX=str(prefix), FAKE_LOG=str(log), FAKE_SCENARIO=scenario,
+                           GITHUB_PATH=str(github_path))
+                completed = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+                if scenario in ("present", "missing"):
+                    self.assertEqual(completed.returncode, 0, completed.stderr)
+                    self.assertEqual(github_path.read_text(), str(prefix / "bin") + "\n")
+                else:
+                    self.assertNotEqual(completed.returncode, 0)
+                    self.assertFalse(github_path.exists())
+                if scenario in ("missing", "failed-install"):
+                    self.assertEqual(log.read_text(), "1:1\n")
+                else:
+                    self.assertFalse(log.exists(), "must not upgrade an installed formula")
 
     def test_native_unknown_and_other_python_are_never_skipped(self):
         for path in ["src/nimagent.nim", "tests/test_config.nim", "tests/secure_terminal_acceptance.py",
