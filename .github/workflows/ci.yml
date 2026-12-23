@@ -91,7 +91,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
     needs: platform-scope
     name: compile-platforms (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    # Keep the logical check name and timeout stable; use the explicit pool
+    # selected by platform-scope, separately from the OS label.
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.os == 'macos-latest' && 30 || 360 }}
     strategy:
       fail-fast: false

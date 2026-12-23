@@ -35,3 +35,24 @@ native provisioning must still be exercised on a Mac runner; no cache-hit
 speedup is claimed until measured. Resource queue times remain outside
 repository control. A manual CI dispatch requests full qualification if a
 reviewer wants native evidence on a QA-only PR before merging.
+
+
+## macOS queue routing (2026-12-23)
+
+[PR #246, CI run 51193905161](https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/51193905161)
+had two macOS cancellations (jobs 158126836666 and 158143935918) after
+26m55s and 15m01s. Both raw Actions job records have an empty runner name,
+runner ID zero and zero executed steps; all executed jobs passed. There
+was no macOS test failure to repair and no new native result.
+
+For PRs requiring macOS, use the standard pinned `macos-15-intel` runner
+instead of the contended default ARM64 `macos-latest` pool. The logical
+check name and timeout remain unchanged, and the platform summary records
+the physical pool. No test is skipped because of the change. Main and
+manual qualification still use the ARM64 default. The existing cache
+keys include the actual architecture, so an Intel compiler cannot be
+restored onto ARM64. Intel PRs may incur a cold compiler build because
+PRs cannot populate the main cache. This is an attempt at alternative
+capacity, not a claim that the Intel queue will be faster or proof of
+ARM64 compatibility on a PR. Standard public repository runner labels:
+https://docs.github.com/en/actions/reference/runners/github-hosted-runners

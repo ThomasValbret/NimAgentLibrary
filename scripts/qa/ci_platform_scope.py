@@ -51,6 +51,19 @@ def decide(event, paths, before_workflow=None, after_workflow=None):
     return PR_QA, "host-side campaign QA / CI routing only; macOS qualified on main"
 
 
+def runner_matrix(platforms, event):
+    """Stable logical check names, explicit physical runner pool.
+
+    PR macOS uses the standard Intel pool; main and manual qualifications
+    keep the default ARM64 pool. This is placement, not a skipped assertion.
+    """
+    return {"include": [
+        {"os": platform, "runner": "macos-15-intel"
+         if event == "pull_request" and platform == "macos-latest" else platform}
+        for platform in platforms
+    ]}
+
+
 def run_git(*args):
     return subprocess.check_output(["git", *args], stderr=subprocess.PIPE)
 
@@ -83,12 +96,16 @@ def main():
     parser.add_argument("--summary", required=True)
     args = parser.parse_args()
     platforms, reason = plan(args.event, args.base, args.head)
+    matrix = runner_matrix(platforms,args.event)
     with open(args.output, "a", encoding="utf-8") as output:
-        print("matrix=" + json.dumps({"os": platforms}, separators=(",", ":")), file=output)
+        print("matrix=" + json.dumps(matrix, separators=(",", ":")), file=output)
     with open(args.summary, "a", encoding="utf-8") as summary:
         print("### Platform qualification", file=summary)
         print(f"- Requested: {', '.join(platforms)}", file=summary)
         print(f"- Scope: {reason}", file=summary)
+        print("- Physical runners: " + ", ".join(row["runner"] for row in matrix["include"]), file=summary)
+        if args.event == "pull_request" and "macos-latest" in platforms:
+            print("- macOS: Intel on this PR; ARM64 remains required on main/manual qualification.", file=summary)
         if "macos-latest" not in platforms:
             print("- macOS: not requested for this PR; no new native result is claimed.", file=summary)
     print(reason)

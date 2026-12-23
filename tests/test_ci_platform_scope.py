@@ -37,6 +37,20 @@ class PlatformScopeTests(unittest.TestCase):
                         "scripts/qa/campaign/sub.py", "src/nimagent.nim"):
             self.assertEqual(scope.decide("pull_request", paths + [unknown])[0], scope.FULL)
 
+    def test_pr_mac_uses_intel_but_full_main_and_manual_use_arm(self):
+        for event, expected in (("pull_request", "macos-15-intel"),
+                                ("push", "macos-latest"),
+                                ("workflow_dispatch", "macos-latest")):
+            with self.subTest(event=event):
+                matrix = scope.runner_matrix(scope.FULL,event)
+                self.assertEqual([row["os"] for row in matrix["include"]], scope.FULL)
+                self.assertEqual([row["runner"] for row in matrix["include"]],
+                                 scope.PR_QA + [expected])
+        qa = scope.runner_matrix(scope.PR_QA,"pull_request")
+        self.assertEqual([row["runner"] for row in qa["include"]],scope.PR_QA)
+        self.assertIn("runs-on: ${{ matrix.runner }}",WORKFLOW)
+        self.assertIn("name: compile-platforms (${{ matrix.os }})",WORKFLOW)
+
     def test_native_unknown_and_other_python_are_never_skipped(self):
         for path in ["src/nimagent.nim", "tests/test_config.nim", "tests/secure_terminal_acceptance.py",
                      "tests/test_confinement_campaign.py", "scripts/qa/confinement_campaign.py",
