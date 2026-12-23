@@ -1,3 +1,4 @@
+import nimagent/tools/result_observation
 import std/[json, strutils, unittest]
 import nimagent/context/catalogue_forecast
 
@@ -124,3 +125,37 @@ suite "stage-selective catalogue presence":
     q = catalogueQuery("")
     q.cycleStage = ccsRead
     check not catalogueSuppressed(CatalogueRanking(mode:crmActionSilent),q)
+
+
+suite "search-gated catalogue and logical outcome receipts":
+  test "search gate changes only initial exposure compared to action silence":
+    var q = catalogueQuery("inspect calibration")
+    for stage in CatalogueCycleStage:
+      q.cycleStage = stage
+      let ranking = CatalogueRanking(mode:crmSearchGated)
+      check catalogueSuppressed(ranking,q) == (stage in SearchGatedStages)
+      if stage != ccsExplore:
+        check catalogueSuppressed(ranking,q) == catalogueSuppressed(CatalogueRanking(mode:crmActionSilent),q)
+      let f = @[sourceFeatures(q,"code","calibration",1),sourceFeatures(q,"code","unrelated",2)]
+      check rankCatalogueSources(f,ranking).indices ==
+        rankCatalogueSources(f,CatalogueRanking(mode:crmObjectiveAdaptive)).indices
+      check catalogueProjectionLimits(crmSearchGated,q,f) == catalogueProjectionLimits(crmObjectiveAdaptive,q,f)
+    q = catalogueQuery("")
+    q.cycleStage = ccsExplore
+    check not catalogueSuppressed(CatalogueRanking(mode:crmSearchGated),q)
+
+  test "command completion is not logical success and nested text is ignored":
+    check observeToolResult("workCommand", """{"status":"ok","exitCode":0,"stdout":"failed"}""") == troSucceeded
+    check observeToolResult("workCommand", """{"status":"failed","exitCode":1,"stdout":"ok"}""") == troFailed
+    check observeToolResult("workCommand", """{"status":"ok","exitCode":1}""") == troFailed
+    check observeToolResult("workCommand", """{"status":"timed_out","exitCode":0}""") == troFailed
+    check observeToolResult("workCommand", """{"status":"ok","exitCode":"0"}""") == troUnobserved
+    check observeToolResult("workCommand", """{"status":"ok","status":"failed","exitCode":0}""") == troUnobserved
+    check observeToolResult("workCommand", """{"stdout":{"status":"ok","exitCode":0}}""") == troUnobserved
+    check observeToolResult("workEdit", """{"status":"stale_revision","applied":false}""") == troFailed
+    check observeToolResult("workEdit", """{"status":"ok","applied":false}""") == troSucceeded
+    check observeToolResult("read_context_fragment", """{"ok":false,"status":"frsNotFound"}""") == troFailed
+    check observeToolResult("searchDiscovery", """{"hits":[]}""") == troSucceeded
+    check observeToolResult("scopeReadFile", """{"status":"unknown"}""") == troUnobserved
+    check observeToolResult("unknownTool", """{"status":"failed"}""") == troUnobserved
+    check observeToolResult("workRead", repeat(" ",65537)) == troUnobserved

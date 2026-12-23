@@ -265,3 +265,24 @@ masked, plus closed-vocabulary `suppressedStages` and
 with an admitted report. A disabled budget or missing authorized source is
 not counted as stage suppression. These are diagnostic fields, not model
 input or training labels.
+
+### Search-gated catalogue
+
+`crmSearchGated` uses the same ranker, projection and fixed placement as
+`crmActionSilent`, with one extra silent stage: initial exploration.
+The first decision therefore has no optional catalogue text and can choose
+its normal tools. After an observed search the catalogue is available;
+after read/edit/command it is hidden again. Unknown observations and recovery
+are deliberately visible, and a query without usable terms also fails open.
+The equivalent explicit mask is `SearchGatedStages`. This is opt-in on both
+workspace and documentary modules; no model-specific default is promoted.
+
+Dispatch records a bounded, typed `toolResultObservation` for standard
+navigation/work tool results before artifact projection. This separates
+logical failure (e.g. a command's nonzero exit) from successful transport
+and normal completion of the dispatch. Recovery wins over sibling results;
+unobserved bounded receipts are not treated as an action stage. No output
+body, arguments, or exit value is added to the metadata receipt; no new
+authority or artifact reads are needed. An old journal without this
+attribute retains the earlier terminal-event classification. A logical
+success remains an observation of the tool response, not mission success.

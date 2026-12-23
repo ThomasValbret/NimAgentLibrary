@@ -22,7 +22,7 @@ import ../memory/basic_memory
 import ../context/compaction
 import ../context/builder
 import ../context/task_assembler
-import ../tools/[registry, composition_contract]
+import ../tools/[registry, composition_contract, result_observation]
 import ../runtime/errors
 import ../runtime/[journal, session_lifecycle]
 when not NimAgentNoNetwork:

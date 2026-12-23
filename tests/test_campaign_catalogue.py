@@ -123,8 +123,9 @@ class CatalogueCampaignTests(unittest.TestCase):
             placements=["omit","before_history","before_decision"], model_placements=mapping,
             parallelism=10)
         panel = {"stable","lexical","reactive","progressive","cycle","objective",
-                 "objective_adaptive","relational","coverage","handoff","action_silent"}
+                 "objective_adaptive","relational","coverage","handoff","action_silent","search_gated"}
         for label, modes in [("action_silent_paired",{"objective_adaptive","coverage","handoff","action_silent"}),
+                             ("search_gated_paired",{"objective_adaptive","action_silent","search_gated"}),
                              ("catalogue_panel",panel)]:
             p = c.build_plan("a"*40,dict(matrix,catalogue_ranking=label),{},"b"*64)
             self.assertEqual(len(p["jobs"]),132*(len(modes)+1))

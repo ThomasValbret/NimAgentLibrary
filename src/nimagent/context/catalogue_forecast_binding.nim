@@ -7,6 +7,7 @@ import ../core/runtime
 import ../core/goal
 import ../messages
 import ../runtime/journal
+import ../tools/result_observation
 import ./catalogue_forecast
 
 const MaxFeedbackBytes = 65536
@@ -87,6 +88,7 @@ proc applyObjectiveFeedback(agent: Agent, query: var CatalogueQuery,
     if event.kind == jekInferenceStarted and batch.len > 0: break
     if event.kind in {jekToolDenied,jekToolFailed}: return
     if event.kind != jekToolCompleted: continue
+    if event.attributes{"toolResultObservation"}.getStr == "failed": return
     if batch.len >= 16: return # ambiguous/truncated batch
     batch.add(event)
   for event in batch:
@@ -134,7 +136,7 @@ proc currentCatalogueQuery*(agent: Agent, workspaceRoot = "",
   var pageAttempts = 0
   var mission = ""
   var cycleStage = ccsUnobserved
-  var cycleBatchFound, cycleBatchClosed: bool
+  var cycleBatchFound, cycleBatchClosed, cycleBatchUncertain: bool
   var objectiveBoundary = -1
   var objectiveInferenceObserved = false
   var objectiveRun = ""
@@ -167,14 +169,17 @@ proc currentCatalogueQuery*(agent: Agent, workspaceRoot = "",
         let tool = event.attributes{"toolName"}.getStr
         # Latest settled navigation/work batch, not cumulative phase and not
         # inferred intent from model prose. Recovery wins over sibling results;
-        # command/edit completion is an observation of an attempt, not proof
-        # that the command passed or that the mission is complete.
+        # a logical failure receipt also triggers recovery, even when the
+        # dispatcher completed normally. Unknown observed outcomes fail open.
         if not cycleBatchClosed:
           if event.kind == jekInferenceStarted and cycleBatchFound:
             cycleBatchClosed = true
           elif event.kind in {jekToolCompleted,jekToolDenied,jekToolFailed}:
+            let receipt = event.attributes{"toolResultObservation"}.getStr
+            if event.kind == jekToolCompleted and observesToolResult(tool) and receipt == "unobserved":
+              cycleBatchUncertain = true
             let stage =
-              if event.kind != jekToolCompleted: ccsRecovery
+              if event.kind != jekToolCompleted or receipt == "failed": ccsRecovery
               elif tool == "workCommand": ccsCommand
               elif tool == "workEdit": ccsEdit
               elif tool in ["scopeReadFile","read_context_fragment","workRead"]: ccsRead
@@ -220,7 +225,7 @@ proc currentCatalogueQuery*(agent: Agent, workspaceRoot = "",
     if msg.role == Role.User:
       result = catalogueQuery(msg.content,phase)
       break
-  result.cycleStage = cycleStage
+  result.cycleStage = if cycleBatchUncertain and cycleStage != ccsRecovery: ccsUnobserved else: cycleStage
   if mission.len > 0: result.setCatalogueMission(mission)
   if mode.objectiveRanking and objectiveBoundary >= 0 and objectiveRun.len > 0:
     if agent.session.advancingGoal:
