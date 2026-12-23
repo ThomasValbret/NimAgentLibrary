@@ -259,6 +259,34 @@ suite "Generic assistants and role composition":
         check row["forecast_features"]["baseline_rank"].getInt != 73
 
   when NimAgentPlatformLinux:
+    test "coverage ranks distinct code targets through the ordinary workspace module":
+      let root = createTempDir("nimagent-code-catalogue-coverage-", "")
+      defer: removeDir(root)
+      writeFile(root / "a.nim","proc calibrate*() = discard\n")
+      writeFile(root / "b.nim","proc calibrate*() = discard\n")
+      writeFile(root / "z.nim","proc turbine*() = discard\n")
+      proc project(mode: CatalogueRankingMode): ContextManifest =
+        let mission = "calibrate turbine"
+        let cfg = roleConfig(RoleProfile(id:"researcher",instructions:"Inspect project."),
+          config=assistantConfig(),modules=[workspaceModule(root,
+            catalogueRanking=CatalogueRanking(mode:mode))])
+        let a = newOfflineAssistant(config=cfg)
+        discard a.session.appendMessage(userMsg(mission))
+        var req = contextRequest(newAutonomousContextStore(),mission,16384)
+        a.collectContributions(req)
+        req.conversation = BuiltContext(messages: @[userMsg(mission)])
+        let projection = prepareContext(req,session=a.session)
+        doAssert projection.ok
+        projection.manifest
+      let baseline = project(crmObjectiveAdaptive)
+      let covered = project(crmCoverage)
+      require baseline.catalogueRows.len == 3 and covered.catalogueRows.len == 3
+      check baseline.catalogueRows[0]["path_sha256"].getStr == sha256Hex("a.nim")
+      check covered.catalogueRows[0]["path_sha256"].getStr == sha256Hex("z.nim")
+      check covered.catalogueRows[1]["path_sha256"].getStr == sha256Hex("a.nim")
+      check covered.catalogueRows[0]["forecast_features"]["coverage_mission_terms"].getInt == 1
+
+  when NimAgentPlatformLinux:
     test "reactive catalogue prioritizes a late declaration inside a busy file":
       let root = createTempDir("nimagent-reactive-symbols-", "")
       defer: removeDir(root)
@@ -441,7 +469,7 @@ suite "Generic assistants and role composition":
       writeFile(root / "zz_turbine.nim","proc calibrateTurbine*(value: int): int = value\n")
       for i in 0..<18:
         writeFile(root / ("noise" & $i & ".nim"),"proc ordinaryDispatch*() = discard\n")
-      for mode in [crmObjective,crmObjectiveAdaptive,crmRelational]:
+      for mode in [crmObjective,crmObjectiveAdaptive,crmRelational,crmCoverage]:
         let p = CycleFixture(options: defaultGenerationOptions())
         var cfg = roleConfig(RoleProfile(id:"researcher",instructions:"Inspect project."),
           config=assistantConfig(),modules=[workspaceModule(root,
@@ -456,7 +484,7 @@ suite "Generic assistants and role composition":
         check p.features[1]["objective_overlap"].getInt > 0
         check p.features[2]["objective_origin"].getStr == "read"
         check p.features[2]["objective_focused"].getBool
-        if mode in {crmObjectiveAdaptive,crmRelational}:
+        if mode in {crmObjectiveAdaptive,crmRelational,crmCoverage}:
           check "signature=" in p.sections[2]
         else:
           check "signature=" notin p.sections[2]

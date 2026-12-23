@@ -82,7 +82,8 @@ class CatalogueCampaignTests(unittest.TestCase):
         mapping = {"gpt-oss:120b":"before_history",
                    "deepseek-v4.1-flash:1017":"before_history", "gemma4:31b":"before_decision"}
         for ranking, modes in [("objective_adaptive_paired", {"progressive","objective_adaptive"}),
-                               ("relational_paired", {"objective_adaptive","relational"})]:
+                               ("relational_paired", {"objective_adaptive","relational"}),
+                               ("coverage_paired", {"objective_adaptive","coverage"})]:
             settings = dict(plan()["settings"], architectures=["review","metacognition"],
                 repetitions=3, context_limit_tokens=131072, budget_usd_micros=8000000,
                 max_steps=16, corpus_profile="multilingual-repair", catalogue_ranking=ranking,
@@ -111,6 +112,28 @@ class CatalogueCampaignTests(unittest.TestCase):
             for invalid in ({}, dict(mapping, unknown="before_history"), dict(mapping, **{"gemma4:31b":"omit"})):
                 with self.assertRaises(ValueError):
                     c.build_plan("a"*40, dict(settings,model_placements=invalid), {}, "b"*64)
+
+    def test_coverage_parallel_card_has_matched_frozen_arms(self):
+        mapping = {"gpt-oss:120b":"before_history",
+                   "deepseek-v4.1-flash:1017":"before_history", "gemma4:31b":"before_decision"}
+        settings = dict(plan()["settings"], architectures=["review","metacognition"],
+            repetitions=3, context_limit_tokens=131072, budget_usd_micros=8000000,
+            max_steps=16, corpus_profile="multilingual-repair", catalogue_ranking="coverage_paired",
+            placements=["omit","before_history","before_decision"], model_placements=mapping,
+            parallelism=10)
+        p = c.build_plan("a"*40, settings, {}, "b"*64)
+        self.assertEqual(len(p["jobs"]),594)
+        self.assertEqual(p["max_posts"],9504)
+        self.assertEqual(p["settings"]["parallelism"],10)
+        blocks = {}
+        for j in p["jobs"]:
+            blocks.setdefault(j["block_id"], []).append(j)
+        self.assertEqual(len(blocks),198)
+        for block in blocks.values():
+            self.assertEqual({j["catalogue_ranking"] for j in block},
+                             {"stable","objective_adaptive","coverage"})
+            self.assertEqual(len({j["initial_corpus_sha256"] for j in block}),1)
+        self.assertNotEqual(sha256(p),sha256(c.build_plan("a"*40,dict(settings,parallelism=1),{},"b"*64)))
 
     def test_reactive_paired_plan_and_unobserved_pairs(self):
         settings = dict(plan()["settings"], models=list(c.MODELS), architectures=["review","metacognition"],

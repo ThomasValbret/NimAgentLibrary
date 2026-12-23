@@ -167,6 +167,29 @@ class ProofTests(unittest.TestCase):
             self.assertNotIn("signature_relations",proof.forecast_features(dict(raw,signature_relations=bad),"code"))
         self.assertNotIn("verification_relations",proof.forecast_features(dict(raw,resource_kind="source"),"code"))
 
+    def test_coverage_projection_exports_counts_not_term_masks(self):
+        raw = dict(kind="document",phase="after_read",mode="coverage",overlap=2,
+            query_terms=4,baseline_rank=2,cycle_stage="after_edit",mission_terms=5,
+            mission_overlap=2,search_rank=0,recently_read=False,
+            objective_origin="search",objective_terms=3,objective_overlap=1,
+            objective_focused=False,resource_kind="source",coverage_mission_terms=5,
+            coverage_objective_terms=2,mission_mask="PRIVATE_SENTINEL",terms=["PRIVATE_SENTINEL"])
+        clean = proof.forecast_features(raw,"document")
+        self.assertEqual((clean["coverage_mission_terms"],clean["coverage_objective_terms"]),(5,2))
+        self.assertNotIn("PRIVATE_SENTINEL",json.dumps(clean))
+        groups = {}
+        proof.count_objective_projection(dict(model="fixture",case="doc",architecture="review",
+            placement="before_history",harness_descriptor=dict(catalogue_ranking="coverage"),
+            context_manifests=[dict(catalogue_rows=[dict(forecast_features=clean)])]),groups)
+        stats = next(iter(groups.values()))
+        self.assertEqual(stats["coverage_mission_terms_observed_rows"],1)
+        self.assertEqual(stats["coverage_mission_terms_sum"],5)
+        for bad in (6,-1,True,"1"):
+            self.assertNotIn("coverage_mission_terms",proof.forecast_features(
+                dict(raw,coverage_mission_terms=bad),"document"))
+        self.assertNotIn("coverage_mission_terms",proof.forecast_features(
+            dict(raw,mode="objective_adaptive"),"document"))
+
     def test_reactive_feature_projection_is_numeric_and_optional(self):
         raw = dict(kind="code", phase="after_search", mode="reactive", overlap=1,
             query_terms=2, baseline_rank=70, mission_overlap=2, mission_terms=4,

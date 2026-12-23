@@ -91,7 +91,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
     needs: platform-scope
     name: compile-platforms (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    # Keep the logical check name and timeout stable; use the explicit pool
+    # selected by platform-scope, separately from the OS label.
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.os == 'macos-latest' && 30 || 360 }}
     strategy:
       fail-fast: false
@@ -103,9 +105,28 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libssl-dev
 
-      - name: Install OpenSSL (macOS)
+      # The hosted image already ships OpenSSL 3. On Intel, an unconditional
+      # brew install can upgrade/rebuild the existing formula from source.
+      - name: Provide OpenSSL (macOS)
         if: runner.os == 'macOS'
-        run: brew install openssl@3
+        shell: bash
+        run: |
+          set -euo pipefail
+          has_openssl() {
+            [ -n "$1" ] && [ -x "$1/bin/openssl" ] && \
+              [ -f "$1/lib/libssl.3.dylib" ] && [ -f "$1/lib/libcrypto.3.dylib" ] && \
+              [ -f "$1/include/openssl/ssl.h" ]
+          }
+          prefix="$(brew --prefix openssl@3 2>/dev/null || true)"
+          if ! has_openssl "$prefix"; then
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_UPGRADE=1 brew install openssl@3
+            prefix="$(brew --prefix openssl@3)"
+          fi
+          has_openssl "$prefix"
+          version="$("$prefix/bin/openssl" version)"
+          echo "$version"
+          [[ "$version" == OpenSSL\ 3.* ]]
+          printf '%s\n' "$prefix/bin" >> "$GITHUB_PATH"
 
       # Never use `choco install openssl` here: it downloads from slproweb and has
       # hung until the default 2700s timeout on windows-latest (C1 PR #74, twice).

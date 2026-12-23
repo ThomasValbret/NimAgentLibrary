@@ -1461,3 +1461,46 @@ Omnitest's same-project FIFO and distinct plan budgets remain in force:
 one active recipe may now use all ten granted slots. Different hosts/state
 directories and native adapter campaigns do not share the ordinary slot pool.
 Do not compare latency from sequential and parallel runs as if controlled.
+
+
+### C06e — Coverage-aware catalogue projection (future card 520)
+
+Do not reinterpret 518 or 519 while they are still executing. The hypothesis
+is that an autonomous multi-target repair can lose a second useful source
+when several files share the same high-scoring vocabulary. Add an explicit
+`crmCoverage` arm derived from objective-adaptive, for both code and documents.
+On the same authorized inventory, count distinct mission and local-objective
+terms (up to 64 each) from visible features and the complete bounded
+declaration/sparse-vector inventory. Assign deterministic transient bit
+positions; no term text, masks or new permissions enter the proof or session.
+The normal objective-adaptive score is retained. Greedily re-rank at most
+16 of the first displayed candidates, preferring new term coverage and
+modestly weighting matches in at most half/quarter of candidates. Bonus
+capped at 16, objective novelty weighted slightly more than mission novelty.
+Already selected terms gain no further novelty bonus; original scores and
+stable ties control the rest. No new index, model call, extra context budget,
+relation inference or neural-model upgrade. Unknown features fall back
+stably; a source can still contain matches not rendered in the prompt.
+Code declaration ordering, signatures, test guidance and fixed per-model
+placement remain those of objective-adaptive. Documentary tags still use
+the same objective-first sparse-vector selector.
+
+Depth-three evidence exports bounded per-source counts of covered mission
+and objective terms, NOT which terms, masks, union-of-terms across rows,
+nor proof of relevance. Depth-two totals aggregate observed row counts
+and sums (multiple declarations of a source may contribute repeatedly).
+The current neural tensor shape remains unchanged; a future versioned
+learner may evaluate these new observations independently.
+
+The new `coverage_paired` plan compares omit / objective_adaptive / coverage
+at the same model-specific placement, exact corpus edition, harnais and
+budget. Proposed card 520: 11 multilingual repair cases, 3 repetitions,
+3 models, review and metacognition, 198 matched blocks, 594 trials (324
+Python, 54 each TS/JS/Rust/C/SQL), 9,504 maximum physical POSTs, context
+131,072, 16 steps, USD 8 ceiling. Explicit parallelism 10 requires
+Omnitest's grant of 10; the grant cannot affect older pinned cards.
+Compare quality and cost within matched blocks; report censored trials,
+actual widths and throttling separately. Parallel latency cannot be
+compared as a controlled effect with old serial campaigns. This proposal
+does not establish observed live improvement and must not automatically
+launch before 518/519 complete and their results are examined.

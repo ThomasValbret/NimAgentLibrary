@@ -153,7 +153,8 @@ proc generateDocumentaryCatalogue*(catalogue: DocumentaryCatalogue,
         if term.term notin selected: selected.add(term.term)
     missionKeywords.add(selected)
     var f = sourceFeatures(query,"document",source.document.relativePath & " " &
-      keywords.join(" "),index+1, meta.fragmentId, meta.revision, meta.sourceUri, meta.range.totalLines)
+      keywords.join(" "),index+1, meta.fragmentId, meta.revision, meta.sourceUri, meta.range.totalLines,
+      withCoverage = ranking.mode == crmCoverage)
     if query.available:
       var inventory = @[source.document.relativePath]
       for term in catalogue.vectors[key]: inventory.add(term.term)

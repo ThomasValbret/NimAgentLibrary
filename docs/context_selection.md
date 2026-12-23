@@ -41,6 +41,18 @@ versioned locators and can label the reason for a selected declaration.
 The existing document relations and ordinary document ranking are unchanged.
 See [runtime contract](contracts/runtime.md#optional-relational-code-catalogue-c06a).
 
+For multi-part missions, opt into `CatalogueRanking(mode: crmCoverage)` in
+the same ordinary code or documentary module. It retains objective-adaptive
+projection, placement and ceilings, but reorders a bounded prefix by the
+novel distinct mission/local-objective terms of each authorized source.
+Uncommon matches receive modest extra weight; repeated matches receive no
+further novelty bonus. This is a deterministic advisory heuristic using the
+existing symbol/sparse keyword inventory, not semantic equivalence, a new
+search, automatic learning, an authority grant or evidence of task success.
+The exact term identities and masks stay transient; depth-three observations
+export only per-source counts. The default ranking is unchanged.
+
+
 
 Import `nimagent/context/corpus` for corpus primitives and `nimagent/context/corpus_files` for the controlled file reader. Consumers of `deep/types`, `deep/agent_app`, the old synthesis verifier or the mission-lab driver can take the example application under `examples/deep/` with its task types. The historical experimental results below describe that application's workflow. [Independent document consumer](../examples/example_corpus_inquiry.nim) · [Example application](../examples/deep/agent_app.nim)
 
