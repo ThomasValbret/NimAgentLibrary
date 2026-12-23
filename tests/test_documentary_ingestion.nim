@@ -361,6 +361,72 @@ suite "Compact documentary catalogue":
     check reader.getFragment(newIds[0], "", scopes).status != frsOk
     check "a.txt" notin catalogue.generateDocumentaryCatalogue(scopes).markdown
 
+  test "live documentary catalogue suppresses only its optional projection":
+    let corpus = createTempDir("nimagent-doc-silent-", "")
+    let store = createTempDir("nimagent-doc-silent-store-", "")
+    defer: removeDir(corpus); removeDir(store)
+    let scope = projectMemoryScope("doc-silent")
+    let memory = openMemory(store, @[scope])
+    proc clock(): int64 = 1700000000000'i64
+    writeCorpusFile(corpus, "guide.txt", "Calendrier médical.\nAutorisation validée.")
+    let ing = openDocumentaryIngestion(corpus, store, memory, scope, clock,
+      maxSourceBytes = 1024)
+    let view = newLiveDocumentaryStore(ing)
+    defer: view.close()
+    let a = newAgent(offline = true, config = AgentConfig(enableTracing:false))
+    let host = newAutonomousContextStore()
+    a.attachLiveDocumentary(view, catalogue=true,
+      catalogueRanking=CatalogueRanking(mode:crmActionSilent))
+    let runId = a.journal.newRunId()
+    discard a.journal.emitEvent(jekRunStarted, runId=runId, message="Calendrier médical",
+      attributes= %*{"mode":"emReAct"})
+    discard a.session.appendMessage(userMsg("Calendrier médical"))
+    proc project(): auto =
+      var req = contextRequest(host, "host", 8192, allowedScopes = @["host"])
+      a.collectContributions(req)
+      prepareContext(req, session=a.session)
+    let initial = project()
+    require initial.ok and initial.manifest.catalogueRows.len == 1
+    var handle = ""
+    for msg in initial.messages:
+      let ids = documentHandles(msg.content)
+      if ids.len > 0: handle = ids[0]
+    require handle.len > 0
+    let reply = waitFor a.dispatchToolCall(ToolCall(id:"silent-read",
+      name:ContextPaginationToolName,arguments: $(%*{"fragmentId":handle,
+        "startLine":1,"maxLines":1})), "inspect",runId)
+    require reply.state == asCompleted
+    require parseJson(reply.rawOutput)["ok"].getBool
+    discard a.session.appendMessage(toolMsg(reply.rawOutput,"silent-read",ContextPaginationToolName),
+      reply.projectedOutput,reply.artifactId,runId=runId,actionId=reply.actionId)
+    let hidden = project()
+    check hidden.ok
+    check hidden.manifest.catalogueRows.len == 0
+    check hidden.manifest.catalogueLayout["status"].getStr == "stage_suppressed"
+    check hidden.manifest.catalogueLayout["suppressedStages"][0].getStr == "after_read"
+    for msg in hidden.messages:
+      check "[HOST CATALOGUE" notin msg.content
+    # The previously issued locator remains authorized even when the report
+    # is not present. Suppression neither changes the grant nor rewrites it.
+    let again = waitFor a.dispatchToolCall(ToolCall(id:"silent-read-again",
+      name:ContextPaginationToolName,arguments: $(%*{"fragmentId":handle,
+        "startLine":2,"maxLines":1})), "inspect",runId)
+    check again.state == asCompleted
+    check parseJson(again.rawOutput)["ok"].getBool
+    # A subsequent unfamiliar settled batch must not inherit the previous
+    # read's stage. Use journal-only fixtures for the stage classifier.
+    discard a.journal.emitEvent(jekInferenceStarted, runId=runId)
+    discard a.journal.emitEvent(jekToolCompleted, runId=runId,
+      attributes= %*{"toolName":"otherTool"})
+    check currentCatalogueQuery(a).cycleStage == ccsUnobserved
+    let restored = project()
+    check restored.ok and restored.manifest.catalogueRows.len == 1
+    discard a.journal.emitEvent(jekInferenceStarted, runId=runId)
+    discard a.journal.emitEvent(jekToolDenied, runId=runId,
+      attributes= %*{"toolName":"otherTool"})
+    check currentCatalogueQuery(a).cycleStage == ccsRecovery
+    check project().manifest.catalogueRows.len == 1
+
   test "automatic attachment contributes data, composes pager, prevents detached guards":
     let corpus = createTempDir("nimagent-doc-cat-agent-", "")
     let store = createTempDir("nimagent-doc-cat-agent-store-", "")

@@ -63,6 +63,7 @@ type
     forecasted*: bool ## Host marked a bounded advisory reorder before admission.
 
   FragmentContribution* = object
+    catalogueSuppressedStage*: string ## Host-only closed-vocabulary reason for an entirely absent report.
     catalogueRows*: seq[CatalogueNavigationRow] ## Trusted host metadata; never rendered.
     catalogue*: bool ## Host-declared optional navigation report, one exact current whole-source pin.
     prepareCatalogue*: proc(): FragmentContribution {.closure.}
@@ -220,6 +221,10 @@ proc validateCatalogueContribution*(source: FragmentContribution, allowDeferred 
   if not source.catalogue or source.requireComplete or source.candidates.len > 0 or
       source.pins.len > 1 or source.maxTokens < 0 or source.catalogueRows.len > 8192:
     raise newException(ValueError, "Invalid optional catalogue contributor")
+  if source.catalogueSuppressedStage.len > 0:
+    if source.catalogueSuppressedStage notin ["explore", "after_search", "after_read", "after_edit", "after_command"] or
+        source.prepareCatalogue != nil or source.pins.len > 0 or source.store != nil or source.catalogueRows.len > 0:
+      raise newException(ValueError, "Invalid stage-suppressed catalogue")
   if source.prepareCatalogue != nil:
     if not allowDeferred or source.pins.len > 0 or source.store != nil or source.catalogueRows.len > 0:
       raise newException(ValueError, "Catalogue preparation must return one materialized report")

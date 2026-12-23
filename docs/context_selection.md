@@ -225,3 +225,43 @@ No production selection, budget or policy was changed.
 See [recovery report and code diff](qa/recovery_20261117.md),
 [public capability/import map](sdk_capabilities.md) and
 [next parallel missions](parallel_development.md).
+
+### Optional stage-selective catalogue presence
+
+The catalogue is optional navigation, not a permission or a durable message.
+In addition to ranking and fixed placement, a workspace or documentary
+contributor can explicitly choose when it renders a report:
+
+```nim
+import nimagent
+
+let agent = newAgent(config = buildConfig(modules = [
+  workspaceModule("project", catalogueRanking = CatalogueRanking(
+    mode: crmCoverage, silentStages: ActionSilentStages))
+]))
+```
+
+`ActionSilentStages` denotes `ccsRead`, `ccsEdit`, and `ccsCommand`.
+The corresponding experimental preset `crmActionSilent` uses the ordinary
+objective-adaptive ranking and removes the entire optional report at those
+stages. The explicit mask works independently of the ranking mode and can
+also include `ccsExplore` or `ccsSearch`. For documents, use the same
+`catalogueRanking` argument on `documentaryModule` or
+`attachLiveDocumentary`. No masking is enabled by default.
+
+These stages are host-observed settled tool batches, not predictions of
+hidden model reasoning. An unclassified recent batch no longer inherits an
+older navigation stage. Unknown observations, a query without usable terms,
+and recovery after a journalled failure/denial keep navigation available.
+A completed command/edit denotes a settled attempt, **not** an oracle of
+success. No new read authority, tool availability, previously issued locator,
+message history, or mandatory evidence is changed by suppressing a report.
+The next admitted report uses the same configured placement.
+
+A withheld report is not generated; no replacement text is injected. The
+host manifest records `stage_suppressed` when every optional report was
+masked, plus closed-vocabulary `suppressedStages` and
+`suppressedReportCount`; a partially suppressed contribution can coexist
+with an admitted report. A disabled budget or missing authorized source is
+not counted as stage suppression. These are diagnostic fields, not model
+input or training labels.

@@ -121,7 +121,7 @@ proc generateArchitectureReport*(
   if catalogue != nil:
     const hint = "\nFile headers are relative paths; read_context_fragment: fragmentId=ref; startLine=L; maxLines=20. Page for bodies."
     if hint.len <= bodyBudget - result.markdown.len: result.markdown.add(hint)
-    if opts.workNavigation and ranking.mode in {crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff}:
+    if opts.workNavigation and ranking.mode in {crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff, crmActionSilent}:
       let stageHint = case query.cycleStage
         of ccsRead:
           if order.mode == crmHandoff and projection.sources == 3:
@@ -200,7 +200,7 @@ proc generateArchitectureReport*(
           result.truncated = true
           continue
         header = "\n\n## " & $(%path) & "\nref=" & $(%handle)
-    if order.mode in {crmObjectiveAdaptive,crmRelational,crmCoverage,crmHandoff} and features[index].resourceKind == crkVerification and
+    if order.mode in {crmObjectiveAdaptive,crmRelational,crmCoverage,crmHandoff,crmActionSilent} and features[index].resourceKind == crkVerification and
         query.cycleStage in {ccsEdit,ccsCommand}:
       header.add(" [verification candidate]")
     var shown = 0
@@ -223,7 +223,7 @@ proc generateArchitectureReport*(
           " L" & $sym.meta.range.startLine & "-" & $sym.meta.range.endLine
       # The working-set projection exposes a bounded, already prepared
       # declaration signature rather than another broad list of names.
-      if order.mode in {crmObjectiveAdaptive,crmRelational,crmCoverage,crmHandoff} and query.cycleStage in {ccsRead,ccsEdit,ccsCommand}:
+      if order.mode in {crmObjectiveAdaptive,crmRelational,crmCoverage,crmHandoff,crmActionSilent} and query.cycleStage in {ccsRead,ccsEdit,ccsCommand}:
         let signature = sym.passageText.split('\n',maxsplit=1)[0].strip()
         if signature.len in 1..160:
           let detail = " signature=" & $(%signature)

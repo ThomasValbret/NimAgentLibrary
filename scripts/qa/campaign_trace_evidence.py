@@ -91,7 +91,7 @@ TOOL_EVENTS = {"jekToolRequested", "jekToolStarted", "jekToolCompleted", "jekToo
                "jekToolFailed", "jekToolEffectRecorded", "jekToolEffectConfirmed",
                "jekToolEffectProbed"}
 PLACEMENTS = {"omit","before_history","before_latest_user","before_decision","decision_tail"}
-LAYOUT_STATUSES = {"admitted","disabled","omitted","not_admitted","budget_exceeded","empty","unavailable","not_sent","indispensable_overflow"}
+LAYOUT_STATUSES = {"admitted","disabled","omitted","not_admitted","stage_suppressed","budget_exceeded","empty","unavailable","not_sent","indispensable_overflow"}
 DENIAL_STAGES = {"presentation", "argument_contract", "argument_authorizer",
                  "technical_validator", "cognitive_supervisor", "mandate", "hook"}
 ERROR_KINDS = {"ekNone","ekSecurity","ekValidation","ekConfig","ekTool","ekProvider","ekTimeout"}
@@ -166,7 +166,7 @@ def forecast_features(value, expected_kind):
     if not isinstance(value,dict) or expected_kind not in {"code","document"} or value.get("kind") != expected_kind:
         return None
     phase=allowed(value.get("phase"),{"initial","after_search","after_read","after_read_search"},None)
-    mode=allowed(value.get("mode"),{"stable","lexical","learned","reactive","progressive","cycle","objective","objective_adaptive","relational","coverage","handoff"},None)
+    mode=allowed(value.get("mode"),{"stable","lexical","learned","reactive","progressive","cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent"},None)
     overlap,terms,rank=(integer(value.get(k)) for k in ("overlap","query_terms","baseline_rank"))
     if (phase is None or mode is None or overlap is None or not 0<=overlap<=4 or
             terms is None or not 1<=terms<=64 or overlap>terms or rank is None or not 1<=rank<=8192):
@@ -189,11 +189,11 @@ def forecast_features(value, expected_kind):
             0 <= inventory <= min(4,terms) and inventory_mission is not None and
             0 <= inventory_mission <= min(4,result["mission_terms"])):
         result.update(inventory_overlap=inventory,inventory_mission_overlap=inventory_mission)
-    if mode in {"cycle","objective","objective_adaptive","relational","coverage","handoff"}:
+    if mode in {"cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent"}:
         cycle_stage = allowed(value.get("cycle_stage"), CYCLE_STAGES, None)
         if cycle_stage is not None:
             result["cycle_stage"] = cycle_stage
-    if mode in {"objective","objective_adaptive","relational","coverage","handoff"}:
+    if mode in {"objective","objective_adaptive","relational","coverage","handoff","action_silent"}:
         origin = allowed(value.get("objective_origin"), {"none","read","search","strategy"}, None)
         resource = allowed(value.get("resource_kind"), {"source","verification"}, None)
         local_terms, local_overlap = (integer(value.get(k)) for k in ("objective_terms","objective_overlap"))
@@ -294,7 +294,11 @@ def safe_event(ev, i, start, actions, manifests):
 
 def layout_row(row, manifests):
     layout = row.get("catalogue_layout") or {}
-    return {"manifest":alias(manifests,row.get("manifest_id")),
+    raw_stages = layout.get("suppressedStages")
+    stages = ([stage for stage in raw_stages if isinstance(stage, str)
+               and stage in CYCLE_STAGES - {"unobserved", "recovery"}]
+              if isinstance(raw_stages, list) and len(raw_stages) <= 8192 else [])
+    result = {"manifest":alias(manifests,row.get("manifest_id")),
             "stage":allowed(row.get("stage"),ALL_STAGES),
             "placement":allowed(layout.get("effectivePlacement"),PLACEMENTS|{"none"}),
             "layout_status":allowed(layout.get("status"),LAYOUT_STATUSES),
@@ -304,6 +308,14 @@ def layout_row(row, manifests):
             "tool_schema_tokens":integer(row.get("tool_schema_tokens")),
             "source_tokens":integer(row.get("source_tokens")),
             "preparation_us":integer(row.get("catalogue_preparation_us"))}
+    if stages and len(stages) == len(raw_stages) == integer(layout.get("suppressedReportCount")):
+        result["suppressed_stages"] = sorted(set(stages))
+        result["suppressed_report_count"] = len(stages)
+    if result["layout_status"] == "stage_suppressed" and (
+            "suppressed_stages" not in result or result["catalogue_tokens"] != 0
+            or result["placement"] != "none"):
+        result["layout_status"] = None
+    return result
 
 
 def destination(level):
@@ -583,18 +595,24 @@ def count_cycle_projection(row, groups):
 
 def count_objective_projection(row, groups):
     mode = (row.get("harness_descriptor") or {}).get("catalogue_ranking")
-    if mode not in {"objective","objective_adaptive","relational","coverage","handoff"}:
+    if mode not in {"objective","objective_adaptive","relational","coverage","handoff","action_silent"}:
         return
     for manifest in row["context_manifests"]:
         features = [r.get("forecast_features") or {} for r in manifest.get("catalogue_rows",[])]
         stages = {f.get("cycle_stage") for f in features}
         origins = {f.get("objective_origin") for f in features}
+        suppressed = manifest.get("layout_status") == "stage_suppressed" and not features
+        if suppressed:
+            stages = {stage for stage in manifest.get("suppressed_stages", [])
+                      if isinstance(stage, str) and stage in CYCLE_STAGES - {"unobserved", "recovery"}}
         stage = next(iter(stages)) if len(stages) == 1 and None not in stages else "unobserved"
         origin = next(iter(origins)) if len(origins) == 1 and None not in origins else "unobserved"
         key = tuple(row.get(k) for k in ("model","case","architecture","placement")) + (mode,stage,origin)
         stats = groups.setdefault(key,Counter())
         stats["manifests"] += 1
         stats["rows"] += len(features)
+        if suppressed:
+            stats["stage_suppressed_manifests"] += 1
         stats["focused_rows"] += sum(f.get("objective_focused") is True for f in features)
         stats["verification_rows"] += sum(f.get("resource_kind") == "verification" for f in features)
         if mode == "relational":

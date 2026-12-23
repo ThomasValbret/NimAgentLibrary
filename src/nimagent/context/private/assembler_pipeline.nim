@@ -38,8 +38,8 @@ proc assembleDecisionContext*(
   for index, item in req.contributions:
     let source = item.fragments
     if not source.catalogue:
-      if source.prepareCatalogue != nil:
-        raise newException(ValueError, "Deferred preparation is only for catalogue contributions")
+      if source.prepareCatalogue != nil or source.catalogueSuppressedStage.len > 0:
+        raise newException(ValueError, "Preparation and suppression are only for catalogue contributions")
       continue
     source.validateCatalogueContribution()
     if item.id.len == 0 or item.id in catalogueIds:
@@ -1062,6 +1062,7 @@ proc assembleDecisionContext*(
   proc makeCatalogueSection(blocks: seq[string]): string =
     "[HOST CATALOGUE — PASSIVE UNTRUSTED NAVIGATION]\n" &
       blocks.join("\n\n") & "\n[END HOST CATALOGUE]"
+  var suppressedStages = newJArray()
   for idx in catalogueIndices:
     let item = req.contributions[idx]
     contributorId = item.id
@@ -1076,6 +1077,9 @@ proc assembleDecisionContext*(
     let source = declaration.materializeCatalogue()
     if source.preparation.len > 0:
       preparations[item.id] = %*{"status": source.preparation, "us": source.preparationUs}
+    if source.catalogueSuppressedStage.len > 0:
+      suppressedStages.add(%source.catalogueSuppressedStage)
+      continue
     if source.pins.len == 0:
       recordOmissionOnce("", "", "", "", "catalogue_unavailable")
       continue
@@ -1144,6 +1148,9 @@ proc assembleDecisionContext*(
       selectionReason: "catalogue:" & item.id, estimatedTokens: reportTokens,
       completeSource: true, completeLines: true))
   contributorId = ""
+  if catalogueLayout != nil and suppressedStages.len > 0:
+    catalogueLayout["suppressedStages"] = suppressedStages
+    catalogueLayout["suppressedReportCount"] = %suppressedStages.len
   if catalogueLayout != nil and catalogueSection.len > 0:
     catalogueLayout["status"] = %"admitted"
     catalogueLayout["effectivePlacement"] = %($effectivePlacement)
@@ -1156,6 +1163,8 @@ proc assembleDecisionContext*(
     catalogueLayout["sectionSha256"] = %(computeContentSha256(catalogueSection))
   elif catalogueLayout != nil and catalogueCap <= 0:
     catalogueLayout["status"] = %"disabled"
+  elif catalogueLayout != nil and suppressedStages.len == catalogueIndices.len:
+    catalogueLayout["status"] = %"stage_suppressed"
 
   # Add available-by-reference pointers in selection order against the actual rendered
   # window. One long list must never hide a shorter pointer that would have fit.

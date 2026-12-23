@@ -105,3 +105,22 @@ suite "action handoff working set":
     check catalogueProjectionLimits(crmHandoff,q,[]) == (8,4)
     let f = sourceFeatures(q,"document","unrelated",1)
     check rankCatalogueSources([f],CatalogueRanking(mode:crmHandoff)).mode == crmStable
+
+suite "stage-selective catalogue presence":
+  test "opt-in mask is independent of rank and never hides unknown or recovery":
+    var q = catalogueQuery("repair calibration")
+    for stage in CatalogueCycleStage:
+      q.cycleStage = stage
+      check not catalogueSuppressed(CatalogueRanking(),q)
+      check catalogueSuppressed(CatalogueRanking(mode:crmActionSilent),q) == (stage in ActionSilentStages)
+      check catalogueSuppressed(CatalogueRanking(mode:crmCoverage,
+        silentStages:{ccsSearch,ccsRead}),q) == (stage in {ccsSearch,ccsRead})
+      check catalogueSuppressed(CatalogueRanking(mode:crmStable,
+        silentStages:{ccsUnobserved,ccsRecovery}),q) == false
+      let f = @[sourceFeatures(q,"code","calibration",1),sourceFeatures(q,"code","unrelated",2)]
+      check rankCatalogueSources(f,CatalogueRanking(mode:crmActionSilent)).indices ==
+        rankCatalogueSources(f,CatalogueRanking(mode:crmObjectiveAdaptive)).indices
+      check catalogueProjectionLimits(crmActionSilent,q,f) == catalogueProjectionLimits(crmObjectiveAdaptive,q,f)
+    q = catalogueQuery("")
+    q.cycleStage = ccsRead
+    check not catalogueSuppressed(CatalogueRanking(mode:crmActionSilent),q)

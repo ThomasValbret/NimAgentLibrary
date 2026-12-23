@@ -180,9 +180,10 @@ proc currentCatalogueQuery*(agent: Agent, workspaceRoot = "",
               elif tool in ["scopeReadFile","read_context_fragment","workRead"]: ccsRead
               elif tool in ["scopeDiscover","searchDiscovery","searchRelevantPassages","workSearch"]: ccsSearch
               else: ccsUnobserved
-            if stage != ccsUnobserved:
+            if not cycleBatchFound:
               cycleBatchFound = true
-              cycleStage = max(cycleStage,stage)
+              cycleStage = ccsUnobserved
+            cycleStage = max(cycleStage,stage)
         if event.kind == jekToolCompleted:
           read = read or tool in ["scopeReadFile","read_context_fragment"] or
             (workspaceRoot.len > 0 and tool == "workRead")

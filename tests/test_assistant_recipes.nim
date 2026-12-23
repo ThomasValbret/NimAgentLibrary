@@ -42,6 +42,7 @@ type CycleFixture = ref object of LLMProvider
   sections: seq[string]
   active: Agent
   features: seq[JsonNode]
+  silenceRead: bool
 method resolvedModel(p: CycleFixture): string = "fixture-cycle"
 method knownContextTokens(p: CycleFixture): int = 32768
 method generate(p: CycleFixture, messages: seq[Message], toolsSchema: JsonNode,
@@ -54,10 +55,25 @@ method generate(p: CycleFixture, messages: seq[Message], toolsSchema: JsonNode,
       doAssert last > first
       inc count
       p.sections.add(msg.content[first..<last])
-  doAssert count == 1
-  if p.active != nil:
+  if p.silenceRead and p.calls == 2:
+    doAssert count == 0
+    p.sections.add("")
     let manifest = p.active.lastContextManifest.get
-    p.features.add(manifest.catalogueRows[0]["forecast_features"])
+    doAssert manifest.catalogueRows.len == 0
+    doAssert manifest.catalogueLayout["status"].getStr == "stage_suppressed"
+    doAssert manifest.catalogueLayout["suppressedStages"][0].getStr == "after_read"
+    doAssert manifest.catalogueLayout["sectionEstimatedTokens"].getInt == 0
+    var readSeen = false
+    for msg in messages:
+      if msg.role == Role.Tool and msg.toolName == "read_context_fragment":
+        readSeen = true
+    doAssert readSeen
+    p.features.add(newJNull())
+  else:
+    doAssert count == 1
+    if p.active != nil:
+      let manifest = p.active.lastContextManifest.get
+      p.features.add(manifest.catalogueRows[0]["forecast_features"])
   inc p.calls
   case p.calls
   of 1:
@@ -499,6 +515,35 @@ suite "Generic assistants and role composition":
         for entry in a.session.entries:
           check "[HOST CATALOGUE" notin entry.message.content
         p.active = nil
+
+  when NimAgentPlatformLinux:
+    test "stage-silent catalogue is truly absent after a read and resumes at fixed placement":
+      let root = createTempDir("nimagent-stage-silent-", "")
+      defer: removeDir(root)
+      writeFile(root / "zz_turbine.nim","proc calibrateTurbine*(value: int): int = value\n")
+      for i in 0..<18:
+        writeFile(root / ("noise" & $i & ".nim"),"proc ordinaryDispatch*() = discard\n")
+      for ranking in [CatalogueRanking(mode:crmActionSilent),
+                      CatalogueRanking(mode:crmCoverage, silentStages:ActionSilentStages)]:
+        for placement in [catBeforeHistory,catBeforeLatestUser]:
+          let p = CycleFixture(options: defaultGenerationOptions(), silenceRead:true)
+          var cfg = roleConfig(RoleProfile(id:"researcher",instructions:"Inspect project."),
+            config=assistantConfig(),modules=[workspaceModule(root,catalogueRanking=ranking)])
+          cfg.contextBudget.cataloguePlacement = placement
+          let a = newAgent(provider=p, config=cfg)
+          p.active = a
+          check a.runSync("Inspect turbine calibration").status == rsCompleted
+          require p.sections.len == 4 and p.features.len == 4
+          check p.sections[2].len == 0
+          check p.features[2].kind == JNull
+          check p.features[3]["cycle_stage"].getStr == "recovery"
+          check a.lastContextManifest.get.catalogueLayout["effectivePlacement"].getStr == $placement
+          check a.runSync("New mission: ordinary dispatch").status == rsCompleted
+          check p.features[4]["cycle_stage"].getStr == "explore"
+          check a.lastContextManifest.get.catalogueLayout["effectivePlacement"].getStr == $placement
+          for entry in a.session.entries:
+            check "[HOST CATALOGUE" notin entry.message.content
+          p.active = nil
 
   when NimAgentPlatformLinux:
     test "active goal strategy seeds and revises objective without changing requested mission":
