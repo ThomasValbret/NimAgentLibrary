@@ -209,6 +209,28 @@ class ProofTests(unittest.TestCase):
             context_manifests=[dict(catalogue_rows=[dict(forecast_features=clean)])]),groups)
         self.assertEqual(next(iter(groups.values()))["focused_rows"],1)
 
+    def test_action_silent_proof_distinguishes_zero_rows_from_unknown(self):
+        raw = dict(catalogue_layout=dict(status="stage_suppressed",
+            effectivePlacement="none",sectionEstimatedTokens=0,
+            suppressedStages=["after_read"],suppressedReportCount=1))
+        clean = proof.layout_row(raw,{})
+        self.assertEqual(clean["layout_status"],"stage_suppressed")
+        self.assertEqual(clean["suppressed_stages"],["after_read"])
+        self.assertEqual(clean["suppressed_report_count"],1)
+        self.assertEqual(clean["catalogue_tokens"],0)
+        clean["catalogue_rows"] = []
+        groups = {}
+        proof.count_objective_projection(dict(model="fixture",case="repair",architecture="review",
+            placement="before_history",harness_descriptor=dict(catalogue_ranking="action_silent"),
+            context_manifests=[clean]),groups)
+        self.assertEqual(next(iter(groups))[-2:],("after_read","unobserved"))
+        self.assertEqual(next(iter(groups.values()))["stage_suppressed_manifests"],1)
+        for bad in (["PRIVATE_SENTINEL"],["recovery"],["after_read","PRIVATE_SENTINEL"],[{}]):
+            raw["catalogue_layout"]["suppressedStages"] = bad
+            invalid = proof.layout_row(raw,{})
+            self.assertNotIn("suppressed_stages",invalid)
+            self.assertNotIn("PRIVATE_SENTINEL",json.dumps(invalid))
+
     def test_reactive_feature_projection_is_numeric_and_optional(self):
         raw = dict(kind="code", phase="after_search", mode="reactive", overlap=1,
             query_terms=2, baseline_rank=70, mission_overlap=2, mission_terms=4,

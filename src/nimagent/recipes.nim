@@ -53,9 +53,13 @@ proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
       FragmentContribution(catalogue: true, prepareCatalogue: proc(): FragmentContribution =
         if not catalogue.boundTo(a.session): return FragmentContribution(catalogue: true)
         # Recheck source authority at the final projection, after any compaction.
+        let query = currentCatalogueQuery(a, (if catalogueRanking.mode.progressiveRanking: canonical else: ""), catalogueRanking.mode)
+        if catalogueRanking.catalogueSuppressed(query):
+          return FragmentContribution(catalogue: true, catalogueSuppressedStage: $query.cycleStage,
+            preparation: "stage_suppressed")
         let report = generateArchitectureReport(index, ArchitectureReportOptions(addressable: true,
           workNavigation: a.tools.hasTool("workRead"), verificationCommand: a.tools.hasTool("workCommand")), catalogue,
-          currentCatalogueQuery(a, (if catalogueRanking.mode.progressiveRanking: canonical else: ""), catalogueRanking.mode), catalogueRanking,
+          query, catalogueRanking,
           (if a.provider != nil: a.provider.resolvedModel() else: ""))
         cache.prepareCatalogueSource("workspace-architecture",
           PreparedSource(uri: "workspace-architecture.md", text: report.markdown), report.rows))))

@@ -1554,3 +1554,30 @@ stage-specific projection sizes. Do not treat fewer reads alone as a
 success or assume the 3/1 and 4/1 ceilings are optimal. Retain the same
 neural input shape and expose handoff's ordinary objective/stage evidence
 without relation or coverage-only features.
+
+### C06g — stage-selective presence and matched panels
+
+The 524 card remains frozen on the merged handoff lot (omit, adaptive,
+handoff). This lot introduces an explicit orthogonal stage mask and
+`action_silent`, with exactly zero report text and zero catalogue rows in
+hidden decisions. The new mode uses objective-adaptive ordering and limits
+where visible, not the handoff's shortened report. Unknown/recovery stay
+visible; the current stage derives from the most recent settled tool batch,
+including unclassified batches, rather than a stale earlier read.
+
+The plan generator supports two additional choices:
+- `action_silent_paired`: omit, objective_adaptive, coverage, handoff,
+  action_silent in each matched model/case/repetition/architecture block.
+- `catalogue_panel`: omit plus all eleven deterministic ranking/presence
+  modes (stable, lexical, reactive, progressive, cycle, objective,
+  objective_adaptive, relational, coverage, handoff, action_silent). It
+  excludes trained policies because no universally verified learned profile
+  exists. Each non-omit selected position is crossed with every mode; a
+  fixed model-to-placement mapping remains available.
+
+Neither choice silently raises the ledger budget or runs a model. A full
+panel requires proportionally more trials; incomplete blocks must be
+reported as censored, not treated as failures. Public trajectory evidence
+records stage-suppressed manifests explicitly with zero catalogue tokens;
+source-choice credit still requires admitted rows, not invented negatives.
+The same generic SDK harness and existing Omnitest parallel grants apply.

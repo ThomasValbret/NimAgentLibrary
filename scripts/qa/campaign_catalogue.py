@@ -74,7 +74,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
     if (not selected or len(selected) != len(set(selected)) or not set(selected) <= MODELS.keys()
             or not architectures or len(architectures) != len(set(architectures)) or not set(architectures) <= set(ARCHITECTURES)
             or type(rounds) is not int or rounds not in range(1, MAX_REPETITIONS + 1)
-            or ranking not in ("stable","lexical","paired","reactive_paired","all_rankings","progressive_paired","cycle_paired","objective_paired","objective_adaptive_paired","relational_paired","coverage_paired","handoff_paired")
+            or ranking not in ("stable","lexical","paired","reactive_paired","all_rankings","progressive_paired","cycle_paired","objective_paired","objective_adaptive_paired","relational_paired","coverage_paired","handoff_paired","action_silent_paired","catalogue_panel")
             or cases is None
             or not isinstance(selected_placements, list) or len(selected_placements) < 2
             or len(selected_placements) != len(set(selected_placements))
@@ -102,7 +102,10 @@ def build_plan(revision, settings, toolchain, worker_sha):
                     "objective_adaptive_paired": ("progressive", "objective_adaptive"),
                     "relational_paired": ("objective_adaptive", "relational"),
                     "coverage_paired": ("objective_adaptive", "coverage"),
-                    "handoff_paired": ("objective_adaptive", "handoff")}
+                    "handoff_paired": ("objective_adaptive", "handoff"),
+                    "action_silent_paired": ("objective_adaptive", "coverage", "handoff", "action_silent"),
+                    "catalogue_panel": ("stable", "lexical", "reactive", "progressive", "cycle",
+                        "objective", "objective_adaptive", "relational", "coverage", "handoff", "action_silent")}
     arms = [(placement, mode) for placement in selected_placements
             for mode in (paired_modes[ranking] if ranking in paired_modes and placement != "omit"
                          else (("stable",) if ranking in paired_modes else (ranking,)))]
@@ -476,7 +479,7 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--architectures", nargs="+", choices=ARCHITECTURES, default=["react"])
     parser.add_argument("--repetitions", type=int, choices=range(1, MAX_REPETITIONS + 1), default=1)
     parser.add_argument("--context-limit", type=int, choices=(8192, 16384, 32768, 65536, 131072), default=CONTEXT)
-    parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired","reactive_paired","all_rankings","progressive_paired","cycle_paired","objective_paired","objective_adaptive_paired","relational_paired","coverage_paired","handoff_paired"), default="stable")
+    parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired","reactive_paired","all_rankings","progressive_paired","cycle_paired","objective_paired","objective_adaptive_paired","relational_paired","coverage_paired","handoff_paired","action_silent_paired","catalogue_panel"), default="stable")
     parser.add_argument("--placements", nargs="+", choices=PLACEMENTS, default=list(PLACEMENTS))
     parser.add_argument("--model-placements", nargs="+", metavar="MODEL=PLACEMENT",
                         help="Fix non-omit placement per selected model; omit remains paired")
