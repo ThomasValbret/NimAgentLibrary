@@ -432,6 +432,7 @@ def worker_result(path, job):
         stages = stages_for(job["case_id"])
         expected["question_count"] = len(stages)
         if "catalogue_ranking" in job: expected["catalogue_ranking"] = job["catalogue_ranking"]
+        if "editor_mode" in job: expected["editor_mode"] = job["editor_mode"]
         if any(checks.get(key) != value for key, value in expected.items()):
             raise CampaignError("Catalogue result differs from the frozen arm or corpus")
         steps = checks.get("steps")
@@ -585,7 +586,7 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
                 record["execution_parallelism"] = admission_width
                 record["execution_admission_index"] = admission_index
                 record["execution_lane_parallelism"] = lane_width
-            for key in ("composition_policy", "pair_id", "pair_position", "corpus_target_tokens"):
+            for key in ("composition_policy", "pair_id", "pair_position", "corpus_target_tokens", "editor_mode"):
                 if key in job:
                     record[key] = job[key]
             atomic_json(path, record)

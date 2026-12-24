@@ -14,6 +14,7 @@ type
     maxFiles*: int = 64
     workNavigation*: bool = false ## Only when workRead is actually registered.
     verificationCommand*: bool = false ## Only when workCommand is registered.
+    editAnchors*: bool = false ## Edition-bound declaration boundaries; opt-in.
     addressable*: bool = false ## Include exact source identity, edition and line ranges.
 
   ArchitectureReport* = object
@@ -80,7 +81,8 @@ proc generateArchitectureReport*(
   if catalogue != nil and (catalogue.index != idx or not opts.addressable):
     raise newException(ValueError, "Compact report requires its bound index and addressable view")
   let limit = min(8192, min(opts.maxFiles, 8192) * min(opts.maxSymbolsPerFile, 8192))
-  let passages = idx.authorizedPassages(limit = limit)
+  let includeAnchors = opts.editAnchors and opts.addressable and opts.workNavigation
+  let passages = idx.authorizedPassages(limit = limit, withEditAnchors=includeAnchors)
   var byFile: OrderedTable[string, seq[DiscoveryReference]]
   for hit in passages.hits:
     if hit.relativePath.len == 0: continue
@@ -200,6 +202,7 @@ proc generateArchitectureReport*(
           result.truncated = true
           continue
         header = "\n\n## " & $(%path) & "\nref=" & $(%handle)
+        if includeAnchors: header.add(" rev=" & $(%first.meta.revision))
     if order.mode in {crmObjectiveAdaptive,crmRelational,crmCoverage,crmHandoff,crmActionSilent, crmSearchGated, crmRecoveryOnly} and features[index].resourceKind == crkVerification and
         query.cycleStage in {ccsEdit,ccsCommand}:
       header.add(" [verification candidate]")
@@ -209,6 +212,7 @@ proc generateArchitectureReport*(
       if shown >= maxSymbols:
         result.truncated = true
         break
+      var anchorsShown = 0
       var line = "\n- `" & sym.kind & "` " & sym.qualifiedName
       if opts.addressable:
         if sym.meta.fragmentId != first.meta.fragmentId or sym.meta.revision != first.meta.revision or
@@ -221,6 +225,11 @@ proc generateArchitectureReport*(
         let name = declarationName(sym)
         line = "\n- " & $(%sym.kind) & " " & $(%name) &
           " L" & $sym.meta.range.startLine & "-" & $sym.meta.range.endLine
+        if includeAnchors and sym.firstEditAnchor.len > 0 and sym.lastEditAnchor.len > 0:
+          let detail = " anchors=" & $(%[sym.firstEditAnchor,sym.lastEditAnchor])
+          if (if shown == 0: header.len else: 0) + line.len + detail.len <= bodyBudget - result.markdown.len:
+            line.add(detail)
+            anchorsShown = 2
       # The working-set projection exposes a bounded, already prepared
       # declaration signature rather than another broad list of names.
       if order.mode in {crmObjectiveAdaptive,crmRelational,crmCoverage,crmHandoff,crmActionSilent, crmSearchGated, crmRecoveryOnly} and query.cycleStage in {ccsRead,ccsEdit,ccsCommand}:
@@ -248,6 +257,7 @@ proc generateArchitectureReport*(
         var row = navigationRow("code", first.meta.fragmentId, first.meta.revision,
           handle, path, sym.meta.range.startLine, sym.meta.range.endLine,
           result.markdown.len + (if shown == 0: header.len else: 0))
+        row.editAnchorCount = anchorsShown
         row.features = features[index]
         row.declarationFeatures = if reorderSymbols: symbolFeatures[symbolIndex]
           else: sourceFeatures(query,"code",declarationName(sym),symbolIndex+1)

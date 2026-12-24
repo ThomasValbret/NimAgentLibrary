@@ -2031,3 +2031,28 @@ inform an explicit operator decision, but removing configurations changes
 coverage, so the resulting report may not be a complete matched qualification.
 Do not use the exclusion command on 527: its pinned coordinator lacks the
 capability marker. The separate observer remains safe on that campaign.
+
+### C06n — editor/catalogue panel
+
+The optional `--editor-modes exact hashline patch declared` dimension is
+repair-only. A matched block fixes model, fixture edition, cognition,
+repetition and editor; catalogue alternatives are rotated within it, always
+including its own omit baseline. Editor selection is part of the frozen
+job identity and exact-configuration statistics. The declared editor exposes
+one tool with a per-call strategy, not an extra selection inference.
+All four editors automatically receive anchored work reads and, in the
+catalogue arms, verified declaration anchors in catalogue projection.
+The comparisons concern whole harness configurations, not an isolated
+causal effect of hashing. Record successes, independent verifier evidence,
+read counts, concrete edit methods, inference usage, latency and budget.
+Missing, excluded or exhausted trials are not treated as model failures.
+
+A major panel may authorize up to USD 20. The Beam lane is not selected
+for this panel; use a separate plan for any future slow-model study. The
+new MiMo V2.6 Pro Cloud model is opt-in, with a conservative 1M-token
+reservation bound and published input/output pricing. Use separate
+immutable model cohorts and a host capacity of at most ten slots; never
+raise the operator's slot grant from a project card. Separate Omnitest
+plans must not be interpreted as concurrent if the project queue serializes
+them. No credentials or paid requests are necessary for the scripted editor
+controls.

@@ -38,7 +38,7 @@ class CatalogueCampaignTests(unittest.TestCase):
                  "catalogue-code-repair-typescript-affine"]
         arms = ["omit=stable", "before_history=progressive", "before_decision=progressive",
                 "before_history=handoff", "before_history=recovery_only"]
-        settings = dict(plan()["settings"], models=list(c.MODELS),
+        settings = dict(plan()["settings"], models=["gpt-oss:120b","deepseek-v4.1-flash:1017","gemma4:31b","glm-5.3-flash","beam"],
             cases=cases, arms=arms, architectures=["react","review","metacognition"],
             repetitions=2, max_steps=16, trajectory_max_steps=8,
             context_limit_tokens=131072, budget_usd_micros=15000000, parallelism=10)
@@ -72,7 +72,7 @@ class CatalogueCampaignTests(unittest.TestCase):
             self.assertEqual(len({j["initial_corpus_sha256"] for j in group}),1)
         self.assertNotEqual(p["jobs"][0]["case_id"],next(j["case_id"] for j in p["jobs"] if j["repetition"]==2))
         self.assertEqual(len({j["lane_id"] for j in p["jobs"]}),5)
-        for bad in ({"budget_usd_micros":15_000_001}, {"cases":cases+[cases[0]]}, {"cases":["not-a-fixture"]},
+        for bad in ({"budget_usd_micros":20_000_001}, {"cases":cases+[cases[0]]}, {"cases":["not-a-fixture"]},
                     {"cases":[]}, {"arms":arms+[arms[0]]}, {"arms":arms[1:]},
                     {"arms":["omit=progressive",arms[1]]}, {"arms":[arms[0],"before_history=learned"]},
                     {"corpus_profile":"long"}, {"placements":["omit","before_history"]},
@@ -93,6 +93,44 @@ class CatalogueCampaignTests(unittest.TestCase):
             self.assertEqual(argv[argv.index("--trajectory-max-steps")+1],"8")
             self.assertEqual(argv[argv.index("--budget-usd")+1],"15")
             self.assertEqual(argv[argv.index("--authorize-plan")+1],sha256(frozen))
+
+    def test_editor_panel_frozen_matched_design_and_card(self):
+        cases = ["catalogue-code-repair-python-affine", "catalogue-code-repair-typescript-affine"]
+        modes = list(c.EDITOR_MODES)
+        arms = ["omit=stable", "before_history=progressive", "before_history=handoff"]
+        settings = dict(plan()["settings"], models=["gpt-oss:120b", "mimo-v2.6-pro"],
+            cases=cases, editor_modes=modes, arms=arms, architectures=["react","review","metacognition"],
+            repetitions=2, max_steps=16, budget_usd_micros=20_000_000, parallelism=8)
+        p = c.build_plan("a"*40, settings, {}, "b"*64)
+        self.assertEqual(len(p["jobs"]), 288)
+        by_block = {}
+        for job in p["jobs"]:
+            by_block.setdefault(job["block_id"], []).append(job)
+        self.assertEqual(len(by_block), 96)
+        self.assertEqual(len({j["id"] for j in p["jobs"]}),288)
+        for group in by_block.values():
+            self.assertEqual(len(group),3)
+            self.assertEqual(len({j["editor_mode"] for j in group}),1)
+            self.assertEqual(len({j["initial_corpus_sha256"] for j in group}),1)
+            self.assertEqual({(j["placement"],j["catalogue_ranking"]) for j in group},
+                {tuple(a.split("=")) for a in arms})
+        report = c.comparison(p, [], [])
+        self.assertEqual({row["editor_mode"] for row in report["configurations"]},set(modes))
+        self.assertEqual(len(report["configurations"]),144)
+        for bad in ({"editor_modes":[]},{"editor_modes":["exact","exact"]},
+                    {"editor_modes":["other"]},{"cases":["catalogue-documents-long"]}):
+            with self.assertRaises(ValueError):
+                c.build_plan("a"*40,dict(settings,**bad),{},"b"*64)
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td).resolve()
+            worker=out/"worker-bin/catalogue-worker"
+            worker.parent.mkdir()
+            worker.write_bytes(b"fixture")
+            frozen=c.build_plan("a"*40,settings,{},c.offline.file_hash(worker))
+            (out/"plan.json").write_text(json.dumps(frozen))
+            argv=make_card(out,528,sha256(frozen),"/private/keys")["commands"][0]
+            self.assertEqual(argv[argv.index("--editor-modes")+1:argv.index("--editor-modes")+5],modes)
+            self.assertEqual(argv[argv.index("--budget-usd")+1],"20")
 
     def test_mixed_plan_status_checks_only_selected_multilingual_controls(self):
         settings = dict(plan()["settings"], models=["beam"], cases=["catalogue-documents-long",

@@ -60,6 +60,7 @@ def inspect_locked(output, key_file=None):
               "stages": {}, "authorization": "absent", "ledger": "absent",
               "reserved_posts": None, "availability": {}, "credentials_now": "not_checked"}
     stages = STAGES + tuple("multilingual-"+case for case in multilingual_controls(plan["settings"]))
+    stages += tuple("editor-" + mode for mode in plan["settings"].get("editor_modes", []))
     for stage in stages:
         receipt = read_optional(output, "stages/" + stage + ".json")
         status = receipt.get("status") if receipt else "absent"

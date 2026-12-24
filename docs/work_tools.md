@@ -84,6 +84,26 @@ isolation or a full container: the host approves the program and its arguments.
 Separate bounded capture fails explicitly on a non-POSIX system; it does not
 claim to provide guarantees absent from that platform.
 
+## Declared editing and anchored reads
+
+Harnesses may choose `esExact`, `esPatch`, `esHashline` or `esDeclared`.
+Declared exposes one `workEdit` call with a mandatory per-call
+`strategy: "exact" | "patch" | "hashline"` and only the fields belonging to
+that concrete format. Mixed fields are refused before mutation. No
+intermediate selector call is required.
+
+`workRead` automatically returns numbered anchors for complete returned
+lines, irrespective of the selected editor. No additional argument or tool
+call is required. Each anchor is the line number and the first
+eight hex characters of SHA-256 of the line bytes excluding LF. Every edit
+still requires the full current file SHA-256 as `expectedRevision`.
+
+With `workspaceModule(..., catalogueEditAnchors=true)`, a work harness can expose the two verified declaration-range anchors and full file
+revision in its addressable catalogue. These are not necessarily full
+function-body boundaries. Catalogue anchors are omitted for non-LF
+editions, under budget pressure, or absent authorization. They never grant
+write permission; read the passage when its content is not sufficiently known.
+
 ## Bounds and artifacts
 
 `defaultWorkToolLimits()` sets:
@@ -171,6 +191,7 @@ The change happens between two runs. The model always receives a single
 | `esExact` | `oldText`, `newText` | One unique occurrence, possibly multiline |
 | `esPatch` | `patch` | One unified Git diff, with headers and hunks, for the single declared path |
 | `esHashline` | `edits` | 1 to 128 ordered operations on the read revision |
+| `esDeclared` | `strategy` and fields of the chosen format | One concrete edit per call |
 
 In Hashline, `workRead.anchors` contains one anchor per fully rendered line, in
 content order. An anchor associates the line number (1-based) with the first

@@ -1,10 +1,12 @@
 ## Translation of host-selected edit formats. No authority to write a workspace.
 import std/[json, strutils]
-import ../core/procedure
+import ../utils/digest
+import ../validation/json_schema
+export lineAnchor
 
 type
   EditStrategy* = enum
-    esExact, esPatch, esHashline
+    esExact, esPatch, esHashline, esDeclared
   InvalidEdit* = object of ValueError
     line*: int
 
@@ -13,7 +15,8 @@ proc editDescription*(strategy: EditStrategy): string =
   result.add(case strategy
   of esExact: "Replace exactly one occurrence in a tracked modifiable file using the revision from workRead."
   of esPatch: "Apply one Git unified diff to path at expectedRevision. Include diff --git, --- a/path, +++ b/path and contextual @@ hunks."
-  of esHashline: "Use anchors returned by workRead at expectedRevision. Supply ordered nonoverlapping edits. Replace is inclusive. Before/after insert at one anchor (first=last). text includes literal line endings; empty text deletes.")
+  of esHashline: "Use anchors returned by workRead or current edition-bound catalogue rows at expectedRevision. Supply ordered nonoverlapping edits. Replace is inclusive. Before/after insert at one anchor (first=last). text includes literal line endings; empty text deletes."
+  of esDeclared: "Choose strategy in this call: exact (oldText,newText, one unique occurrence), patch (one Git unified diff in patch), or hashline (ordered nonoverlapping edits using numbered anchors from workRead or current edition-bound catalogue rows; inclusive replace; before/after use one anchor; literal line endings). Supply only the fields of the chosen strategy. No separate selector is needed.")
 
 proc editSchema*(strategy: EditStrategy): JsonNode =
   let str = %*{"type":"string"}
@@ -22,6 +25,8 @@ proc editSchema*(strategy: EditStrategy): JsonNode =
   proc field(schema: JsonNode, name: string, prop: JsonNode) =
     schema["properties"][name] = prop
     schema["required"].add(%name)
+  if strategy in {esHashline,esDeclared}:
+    result["properties"]["expectedRevision"]["description"] = %"Exact full file revision from workRead or its current edition-bound catalogue row"
   case strategy
   of esExact:
     result.field("oldText", str)
@@ -33,8 +38,26 @@ proc editSchema*(strategy: EditStrategy): JsonNode =
       "properties":{"op":{"type":"string","enum":["replace","before","after"]},
         "first":str,"last":str,"text":str},"required":["op","first","last","text"]}})
 
-proc lineAnchor*(number: int, line: string): string =
-  $number & ":" & sha256Hex(line)[0..<8]
+  of esDeclared:
+    result.field("strategy", %*{"type":"string","enum":["exact","patch","hashline"]})
+    # Flat schema for tool providers that do not support conditional JSON schema.
+    # The chosen concrete schema is validated again before any effect.
+    for concrete in [esExact, esPatch, esHashline]:
+      let fields = editSchema(concrete)["properties"]
+      for key, value in fields:
+        if key notin ["path","expectedRevision"]:
+          result["properties"][key] = value
+
+proc declaredEditStrategy*(args: JsonNode): EditStrategy =
+  case args{"strategy"}.getStr
+  of "exact": result = esExact
+  of "patch": result = esPatch
+  of "hashline": result = esHashline
+  else: raise newException(InvalidEdit, "Declare exact, patch or hashline")
+  var concrete = args.copy
+  concrete.delete("strategy")
+  if validateToolArguments(concrete, editSchema(result)).len > 0:
+    raise newException(InvalidEdit, "Supply exactly the fields of the declared strategy")
 
 proc hashlineText*(text: string, edits: JsonNode, limit: int): string =
   var starts = @[0]

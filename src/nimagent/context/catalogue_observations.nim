@@ -12,6 +12,7 @@ type
     declarationFeatures*: CatalogueSourceFeatures ## Optional, separate from file-level rank.
     rankingMode*: CatalogueRankingMode
     rangeRead*: bool
+    editAnchorCount*: int ## Count actually present in this admitted declaration row.
 
 proc navigationRow*(kind, fragmentId, revision, handle, relativePath: string,
     startLine, endLine, byteOffset: int): CatalogueNavigationRow =
@@ -27,6 +28,7 @@ proc rowJson*(row: CatalogueNavigationRow, reportIndex, ordinal: int): JsonNode 
     "end_line":row.endLine, "byte_offset":row.byteOffset,
     "report_index":reportIndex, "ordinal":ordinal,"range_read":row.rangeRead,
     "forecast_features":featureJson(row.features,row.rankingMode)}
+  if row.editAnchorCount > 0: result["edit_anchor_count"] = %row.editAnchorCount
   # The learner must not mistake the file's common features for a
   # declaration's own pre-reordering lexical features.
   if row.kind == "code" and row.declarationFeatures.available:

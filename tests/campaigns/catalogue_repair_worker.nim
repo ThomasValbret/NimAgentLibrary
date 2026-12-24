@@ -76,7 +76,7 @@ proc gitChecked(root: string, args: openArray[string]) =
   if response.launchFailed or response.timedOut or response.exitCode != 0:
     raise newException(IOError,"Cannot prepare private repair fixture repository")
 
-proc missionReceipts(agent: Agent, mark: AgentMark): JsonNode =
+proc missionReceipts(agent: Agent, mark: AgentMark, editorMode = ""): JsonNode =
   ## Join settled event, durable action, and actual committed tool message.
   ## The model cannot claim to have called tests by writing a final assertion.
   result = newJArray()
@@ -101,10 +101,14 @@ proc missionReceipts(agent: Agent, mark: AgentMark): JsonNode =
           result.add(%*{"kind":"read","ordinal":i-mark.event,"inference":inference,
             "action_id":ev.actionId,"path_sha256":sha256Hex(reply{"path"}.getStr),
             "revision":reply{"revision"}.getStr,"start_line":first,"end_line":first+count-1})
+          if editorMode.len > 0:
+            result[result.len-1]["anchor_count"] = %(if reply.hasKey("anchors"): reply["anchors"].len else: 0)
         elif action.toolName == "workEdit" and reply{"status"}.getStr == "ok" and reply{"applied"}.getBool:
           result.add(%*{"kind":"edit", "ordinal":i-mark.event, "inference":inference,
             "action_id":ev.actionId,"path_sha256":sha256Hex(reply{"path"}.getStr),
             "revision":reply{"revision"}.getStr})
+          if editorMode.len > 0:
+            result[result.len-1]["strategy"] = %reply{"strategy"}.getStr(editorMode)
         elif action.toolName == "workCommand" and reply{"commandId"}.getStr == "verify":
           let stdout = reply{"stdout"}.getStr.strip
           let passed = reply{"status"}.getStr == "ok" and reply{"exitCode"}.getInt(-1) == 0 and
@@ -164,8 +168,17 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
   if baseline.launchFailed or baseline.exitCode != 1:
     raise newException(ValueError,"Repair negative oracle control failed")
   let ranking = CatalogueRanking(mode:parseEnum[CatalogueRankingMode](job.catalogueRanking))
+  let strategy = if job.editorMode.len == 0: esExact else: parseEnum[EditStrategy]("es" & job.editorMode.capitalizeAscii)
   let agent = makeAgent(job,"catalogue",modules = codeWorkModules(root,editable,
-    @[approvedCommand("verify",python,args,timeoutMs=60_000)],ranking),provider=provider)
+    @[approvedCommand("verify",python,args,timeoutMs=60_000)],ranking,strategy,
+    catalogueEditAnchors = job.editorMode.len > 0),provider=provider)
+  let editProperties = agent.tools.getTool("workEdit").schema["properties"]
+  let actualMode = if editProperties.hasKey("strategy"): "declared"
+    elif editProperties.hasKey("edits"): "hashline"
+    elif editProperties.hasKey("patch"): "patch"
+    elif editProperties.hasKey("oldText"): "exact" else: "unknown"
+  if job.editorMode.len > 0 and actualMode != job.editorMode:
+    raise newException(ValueError,"Editor panel effective strategy mismatch")
   defer: agent.storage.close()
   let mark = evidence.markAgent(agent,job)
   let manifestAt = evidence.contextManifests.len
@@ -176,7 +189,7 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
     "Work autonomously; summarize the result honestly when the mission is complete.")
   evidence.collectAgent(agent,job,mark,"initial")
   job.saveAnswer("initial",run)
-  let receipts = missionReceipts(agent,mark)
+  let receipts = missionReceipts(agent,mark,job.editorMode)
   let finalDigest = observedDigest(root,rows)
   let hidden = runOwnedProcess(python,args & @["--hidden"],workingDir=root,timeoutMs=60_000)
   let hiddenPassed = not hidden.launchFailed and hidden.exitCode == 0
@@ -229,6 +242,7 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
       "repair":{"initial_negative_control":true,"hidden_exit_code":hidden.exitCode,
         "hidden_pass":hiddenPassed,"immutable_pass":immutable,"final_snapshot_sha256":finalDigest,
         "verified_edit_count":verifiedEdits,"agent_verified_final":verified,"actions":receipts}}]}
+  if job.editorMode.len > 0: result.checks["editor_mode"] = %actualMode
   var verifierPrerequisiteFailed = false
   for receipt in receipts:
     if receipt{"kind"}.getStr == "verify" and receipt{"exit_code"}.getInt(-1) == 2:
@@ -243,7 +257,7 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
   elif not verified: result.failureClass = "verification"
 
 type RepairScriptProvider = ref object of LLMProvider
-  caseId: string
+  caseId, editorMode: string
   repetition, calls: int
   skipVerify: bool
 
@@ -268,8 +282,39 @@ method generate(p: RepairScriptProvider,messages:seq[Message],toolsSchema:JsonNo
       tool = "workRead"; args = %*{"path":name}
     else:
       tool = "workEdit"
-      args = %*{"path":name,"expectedRevision":sha256Hex(rows[i].body),
-        "oldText":rows[i].body,"newText":fixed[i].body}
+      args = %*{"path":name,"expectedRevision":sha256Hex(rows[i].body)}
+      let mode = if p.editorMode == "declared": (if step == 1: "hashline" else: "patch")
+        elif p.editorMode.len == 0: "exact" else: p.editorMode
+      if p.editorMode == "declared": args["strategy"] = %mode
+      case mode
+      of "hashline":
+        var view: JsonNode
+        for n in countdown(messages.high,0):
+          let message = messages[n]
+          if message.role == Role.Tool and message.toolName == "workRead":
+            let candidate = parseStrictObject(message.content)
+            if candidate{"path"}.getStr == name:
+              view = candidate
+              break
+        if view == nil or not view.hasKey("anchors") or view["anchors"].len == 0:
+          raise newException(ValueError,"Scripted hashline control did not receive workRead anchors")
+        let anchors = view["anchors"]
+        args["edits"] = %*[{"op":"replace","first":anchors[0],"last":anchors[anchors.len-1],"text":fixed[i].body}]
+      of "patch":
+        proc lines(body:string): seq[string] =
+          doAssert body.endsWith("\n")
+          result = body.split('\n')
+          result.setLen(result.len-1)
+        let before = lines(rows[i].body)
+        let after = lines(fixed[i].body)
+        var patch = "diff --git a/" & name & " b/" & name & "\n--- a/" & name &
+          "\n+++ b/" & name & "\n@@ -1," & $before.len & " +1," & $after.len & " @@\n"
+        for line in before: patch.add("-" & line & "\n")
+        for line in after: patch.add("+" & line & "\n")
+        args["patch"] = %patch
+      else:
+        args["oldText"] = %rows[i].body
+        args["newText"] = %fixed[i].body
   elif step == 4 and not p.skipVerify:
     tool = "workCommand"; args = %*{"commandId":"verify"}
   else: return assistantMsg("Repair complete.")
@@ -349,3 +394,21 @@ proc repairSelfTest*(tmp: string, multiCase = "") =
             doAssert testCandidate, "Adaptive verification projection must show a real test resource"
           if rank == "relational":
             doAssert relatedTest, "Real SDK must project a test naming association"
+
+
+proc editorPanelSelfTest*(tmp, mode: string) =
+  let caseId = "catalogue-code-repair-python-affine"
+  let job = parseJob(%*{"job_id":"editor-" & mode,"case_id":caseId,"architecture":"react",
+    "provider":"ollama","model":"offline-scripted-fixture","base_url":"http://127.0.0.1:9/api",
+    "api_key":"nimagent-local-scripted-test","workspace":tmp / mode,"editor_mode":mode,
+    "placement":"before_history","catalogue_ranking":"progressive","catalogue_token_cap":2048,
+    "context_limit_tokens":32768,"repetition":4,"max_completion_tokens":2048,
+    "max_posts":16,"max_steps":16,"max_tool_calls":16,"request_seconds":120})
+  job.bindWorkspace()
+  let provider = RepairScriptProvider(caseId:caseId,repetition:4,editorMode:mode,
+    options:defaultGenerationOptions(),lockProvider:true,lockModel:true)
+  let outcome = runRepair(job,newEvidence(),provider)
+  doAssert outcome.checks["editor_mode"].getStr == mode
+  if not outcome.checks["quality_success"].getBool: raise newException(ValueError,$outcome.checks)
+  doAssert outcome.checks["steps"][0]["repair"]["verified_edit_count"].getInt == 2
+  echo "PASS declared editor panel ",mode

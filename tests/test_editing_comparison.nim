@@ -142,7 +142,7 @@ proc test(root: string): JsonNode =
     writeFile(repo / target, seed)
     if scenario == "multi": doAssert patch.count("\n@@ ") == 2
     let comparison = newComparison(repo, scenario, @[file])
-    for strategy in EditStrategy:
+    for strategy in [esExact,esPatch,esHashline]:
       let trial = comparison.prepareTrial(strategy, root)
       try:
         let read = trial.agent.call(WorkReadToolName, %*{"path":target})
@@ -170,6 +170,7 @@ proc test(root: string): JsonNode =
           of "outside": edit(0,after)
           else: edit(1,"next\n")
           proposal["edits"] = edits
+        of esDeclared: doAssert false
         var expectedStatus = "ok"
         var expectedFile = desired
         var initial = original
@@ -185,6 +186,7 @@ proc test(root: string): JsonNode =
             proposal["edits"].add(%*{"first":"5:00000000","last":"5:00000000","op":"replace","text":"x"})
           of esPatch: proposal["patch"] = %(patch & "@@ -99 +99 @@\n-missing\n+x\n")
           of esExact: proposal["oldText"] = %"absent"
+          of esDeclared: doAssert false
           expectedStatus = "invalid_edit"
         elif scenario == "concurrent": expectedStatus = "denied"
         if expectedStatus != "ok": expectedFile = initial

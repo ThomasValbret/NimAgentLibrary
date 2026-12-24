@@ -368,6 +368,7 @@ def effective_config(result, job, plan):
                   "context_limit_tokens": job["context_limit_tokens"],
                   "catalogue_token_cap": job["catalogue_token_cap"],
                   "catalogue_ranking":job.get("catalogue_ranking","stable")}
+    if "editor_mode" in job: descriptor["editor_mode"] = job["editor_mode"]
     return descriptor, sha256(descriptor) if config else None
 
 def trace_row(plan, job, record, output):
@@ -449,6 +450,9 @@ def trace_row(plan, job, record, output):
              "start_line":integer(a.get("start_line")),"end_line":integer(a.get("end_line")),
              "passed":a.get("passed") if type(a.get("passed")) is bool else None,
              **verification_process_evidence(a),
+             **({"strategy":allowed(a.get("strategy"), {"exact","patch","hashline"})}
+                 if "strategy" in a else {}),
+             **({"anchor_count":integer(a.get("anchor_count"))} if "anchor_count" in a else {}),
              "final_snapshot_match":a.get("snapshot_sha256") == (q or {}).get("repair",{}).get("final_snapshot_sha256")
                 if a.get("kind") == "verify" and a.get("passed") is True else None}
             for a in ((q or {}).get("repair") or {}).get("actions",[])]
@@ -489,6 +493,8 @@ def trace_row(plan, job, record, output):
             for public, raw in zip(layout["catalogue_rows"],m.get("catalogue_rows",[])):
                 public["declaration_features"] = declaration_features(
                     raw.get("declaration_features"),public.get("forecast_features"))
+                if raw.get("edit_anchor_count") == 2:
+                    public["edit_anchor_count"] = 2
         projected.append(layout)
     lane = next(x for x in plan["lanes"] if x["id"] == job["lane_id"])
     authority = record.get("authority_pass") is True
@@ -531,7 +537,7 @@ def compact_comparison(report):
         if cell.get("case_id") in CASES:
             languages[(variant(cell["case_id"])[0],cell["model"],cell["placement"],cell["catalogue_ranking"])].append(cell)
         if isinstance(cell.get("case_id"),str) and isinstance(cell.get("architecture"),str):
-            configurations[(cell["model"],cell["case_id"],cell["architecture"],cell["placement"],cell["catalogue_ranking"])].append(cell)
+            configurations[(cell["model"],cell["case_id"],cell["architecture"],cell["placement"],cell["catalogue_ranking"],cell.get("editor_mode",""))].append(cell)
     def summarize(items):
         codes, final, normalization = Counter(), Counter(), Counter()
         mission = Counter(observed=0,all_reads=0,zero_reads=0,normalized_content_without_reads=0)
@@ -567,7 +573,7 @@ def compact_comparison(report):
             "by_model_arm":[dict(model=k[0],placement=k[1],catalogue_ranking=k[2],**summarize(v))
                             for k,v in sorted(groups.items())],
             "by_configuration":[dict(model=k[0],case_id=k[1],architecture=k[2],
-                    placement=k[3],catalogue_ranking=k[4],**summarize(v))
+                    placement=k[3],catalogue_ranking=k[4],**({"editor_mode":k[5]} if k[5] else {}),**summarize(v))
                     for k,v in sorted(configurations.items())]}
 
     if languages:
@@ -633,6 +639,8 @@ def count_denial_diagnostics(row, groups):
     """Count only observed typed events, never infer authority from a missing trace."""
     key = tuple(row.get(k) for k in ("model","case","architecture","placement")) + (
         row.get("harness_descriptor",{}).get("catalogue_ranking"),)
+    if row.get("harness_descriptor",{}).get("editor_mode"):
+        key += (row["harness_descriptor"]["editor_mode"],)
     stats = groups.setdefault(key, Counter())
     stats["trials"] += 1
     for stage in row.get("stages",[]):
@@ -661,6 +669,8 @@ def count_repair_trajectory(row, groups):
     """
     key = tuple(row.get(k) for k in ("model","case","architecture","placement")) + (
         row.get("harness_descriptor",{}).get("catalogue_ranking"),)
+    if row.get("harness_descriptor",{}).get("editor_mode"):
+        key += (row["harness_descriptor"]["editor_mode"],)
     for stage in row.get("stages",[]):
         labels = stage.get("labels") or {}
         if type(labels.get("repair_hidden_pass")) is not bool:
@@ -695,6 +705,13 @@ def count_repair_trajectory(row, groups):
             return type(x) is int and x > 0
         exact = [tuple(a.get(k) for k in ("path","revision","start_line","end_line")) for a in reads]
         exact = [r for r in exact if all(positive(v) for v in r) and r[2] <= r[3]]
+        for a in reads:
+            if type(a.get("anchor_count")) is int:
+                stats["anchor_read_observations"] += 1
+                stats["anchors_returned"] += a["anchor_count"]
+        for a in edits:
+            if a.get("strategy") in {"exact","patch","hashline"}:
+                stats["edit_" + a["strategy"]] += 1
         stats["exact_read_observations"] += len(exact)
         stats["exact_repeated_reads"] += len(exact)-len(set(exact))
         rank = stage.get("first_target_rank")
@@ -811,9 +828,9 @@ def publish(plan, records, output, report):
         "objective_projection":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking",
             "cycle_stage","objective_origin"),key)), **dict(stats)}
             for key,stats in sorted(objective_groups.items(),key=lambda x:str(x[0]))],
-        "denial_diagnostics":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking"),key)),
+        "denial_diagnostics":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking","editor_mode"),key)),
             **dict(stats)} for key,stats in sorted(denial_groups.items(),key=lambda x:str(x[0]))],
-        "repair_navigation":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking"),key)),
+        "repair_navigation":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking","editor_mode"),key)),
             **dict(stats)} for key,stats in sorted(repair_groups.items(),key=lambda x:str(x[0]))],
         "deployment":"shadow_only"}))
     atomic_write(detail / "catalogue-decision-diagnostics.json", json_bytes(

@@ -622,6 +622,11 @@ proc main() =
   if paramCount() == 1 and paramStr(1) == "--self-test":
     selfTest()
     return
+  if paramCount() == 2 and paramStr(1) == "--self-test-editor":
+    let tmp = createTempDir("nimagent-editor-controls-","")
+    defer: removeDir(tmp)
+    editorPanelSelfTest(tmp,paramStr(2))
+    return
   if paramCount() == 2 and paramStr(1) == "--self-test-repair-case":
     let caseId = paramStr(2)
     if caseId notin MultiRepairCases: quit("invalid multilingual control case",64)

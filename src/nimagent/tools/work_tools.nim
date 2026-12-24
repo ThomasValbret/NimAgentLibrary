@@ -73,9 +73,8 @@ proc requireIdleEditor*(agent: Agent) =
   if agent.journal != nil and agent.journal.indeterminateActions.len > 0:
     raise newException(ValueError, "Reconcile the outstanding session action before selecting an editor")
 
-proc readDescription(strategy: EditStrategy): string =
-  result = "Read bounded UTF-8 text and its SHA-256 file revision. path is relative to the repository, not an absolute path or catalogue ref."
-  if strategy == esHashline: result.add(" Each returned line has a numbered anchor for workEdit.")
+proc readDescription(): string =
+  "Read bounded UTF-8 text, numbered anchors for complete returned lines, and the full SHA-256 file revision. path is relative to the repository, not an absolute path or catalogue ref."
 
 proc changeEditStrategy(editor: WorkEditor, agent: Agent, strategy: EditStrategy, pin: bool) =
   agent.requireIdleEditor()
@@ -94,7 +93,7 @@ proc changeEditStrategy(editor: WorkEditor, agent: Agent, strategy: EditStrategy
     raise newException(ValueError, "Registered tools belong to another binding")
   let actions = editor.actionsFor(strategy)
   read.action = actions.read
-  read.description = readDescription(strategy)
+  read.description = readDescription()
   edit.guardedPatchAction = actions.guardedPatch
   edit.action = actions.edit
   edit.effectPrepare = actions.prepare
@@ -235,7 +234,7 @@ proc editFeedback(before, after: string, strategy: EditStrategy, limit: int): Js
       truncated = true
       return
     let oldView = excerpt(old,lo,oldEnd,false)
-    let newView = excerpt(fresh,lo,newEnd,strategy == esHashline)
+    let newView = excerpt(fresh,lo,newEnd,strategy in {esHashline,esDeclared})
     regions.add(%*{"beforeRange":[lo,oldEnd],"afterRange":[lo,newEnd],
       "before":oldView,"after":newView})
   var i = 0
@@ -255,7 +254,7 @@ proc editFeedback(before, after: string, strategy: EditStrategy, limit: int): Js
     region(i,old.len-tail,fresh.len-tail)
   %*{"regions":regions,"truncated":truncated,"outcome":"confirmed"}
 
-proc readResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): JsonNode =
+proc readResult(state: WorkToolState, args: JsonNode): JsonNode =
   state.verifyActive()
   let rel = state.readablePath(args["path"].getStr())
   let text = state.boundedFile(rel)
@@ -295,11 +294,10 @@ proc readResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy): J
   if '\r' notin text:
     result["catalogueSourceUriSha256"] = %sha256Hex(state.mandate.worktreePath / rel)
 
-  if strategy == esHashline:
-    var anchors = newJArray()
-    for idx in first ..< first + returnedLines: anchors.add(%lineAnchor(idx+1, lines[idx]))
-    if text.len == 0 and start == 1: anchors.add(%lineAnchor(1, ""))
-    result["anchors"] = anchors
+  var anchors = newJArray()
+  for idx in first ..< first + returnedLines: anchors.add(%lineAnchor(idx+1, lines[idx]))
+  if text.len == 0 and start == 1: anchors.add(%lineAnchor(1, ""))
+  result["anchors"] = anchors
 
 proc searchResult(state: WorkToolState, args: JsonNode): JsonNode =
   state.verifyActive()
@@ -414,9 +412,18 @@ proc exactHunkPostimage(text, patch: string): Option[string] =
     return none(string)
   some(text[0..<offset] & newBytes & text[offset+oldBytes.len..^1])
 
-proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy, repaired = false, prepareOnly = false): JsonNode =
+proc editResult(state: WorkToolState, args: JsonNode, mode: EditStrategy, repaired = false, prepareOnly = false): JsonNode =
+  var strategy = mode
+  if mode == esDeclared:
+    try: strategy = declaredEditStrategy(args)
+    except InvalidEdit as e:
+      return failure("invalid_strategy_fields",e.msg,"invalid_edit")
+  if repaired and strategy != esPatch:
+    return failure("invalid_strategy_fields","Guarded patch repair requires patch strategy","invalid_edit")
   var formatValid, applicable: JsonNode
   defer:
+    if mode == esDeclared and result != nil and result.kind == JObject:
+      result["strategy"] = %($strategy)[2..^1].toLowerAscii
     if repaired and result != nil and result.kind == JObject:
       result["formatValid"] = if formatValid == nil: newJNull() else: formatValid
       result["applicable"] = if applicable == nil: newJNull() else: applicable
@@ -459,6 +466,7 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy, re
       patch = args["patch"].getStr
       if patch.len.int64 > state.limits.maxFileBytes.int64 * 6 + 4096:
         return failure("edit_limit", "Patch exceeds proposal budget", "limit_exceeded")
+    of esDeclared: raise newException(InvalidEdit,"Expected a concrete edit strategy")
     if strategy != esPatch:
       if next == text: return %*{"status":"ok","applied":false,"revision":actual,"artifactId":""}
       patch = wholeFilePatch(rel, text, next)
@@ -562,7 +570,8 @@ proc editResult(state: WorkToolState, args: JsonNode, strategy: EditStrategy, re
         let observed = state.boundedFile(rel)
         if observed != next:
           raise newException(ToolOutcomeUnknownError, "Feedback readback drift after intent " & intentId)
-        result["feedback"] = editFeedback(text, observed, strategy, state.limits.maxInlineOutputBytes)
+        result["feedback"] = editFeedback(text, observed, (if mode == esDeclared: mode else: strategy), state.limits.maxInlineOutputBytes)
+      if mode == esDeclared: result["strategy"] = %($strategy)[2..^1].toLowerAscii
       let completionId = state.storeArtifact(WorkEditToolName, $result, "ok")
       result["artifactId"] = %completionId
     except StorageError, ToolOutcomeUnknownError: raise
@@ -798,9 +807,9 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
           response["formatValid"] = newJNull()
           response["applicable"] = newJNull()
         return EffectPreparation(skip: true, output: $response)
-    result.read = guarded(proc(args: JsonNode): JsonNode = state.readResult(args, strategy))
+    result.read = guarded(proc(args: JsonNode): JsonNode = state.readResult(args))
     result.edit = guarded(proc(args: JsonNode): JsonNode = state.editResult(args, strategy), exclusive = true)
-    if strategy == esPatch:
+    if strategy in {esPatch,esDeclared}:
       result.guardedPatch = guarded(proc(args: JsonNode): JsonNode = state.editResult(args, strategy, true), exclusive = true)
 
   let strategy = if editor == nil: esExact else: editor.strategy
@@ -811,7 +820,7 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
     editor.pinned = some(strategy)
   let active = actionsFor(strategy)
   result = @[
-    Tool(owner: "worktools", name: WorkReadToolName, pathInputs: ToolPathInputs(fields: @["path"]), description: readDescription(strategy),
+    Tool(owner: "worktools", name: WorkReadToolName, pathInputs: ToolPathInputs(fields: @["path"]), description: readDescription(),
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"path": {"type":"string","description":"Exact repository-relative filename (not ref or absolute path)"},
         "startLine": integerProp, "maxLines": integerProp, "maxBytes": integerProp}, "required": ["path"]},
       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: active.read,

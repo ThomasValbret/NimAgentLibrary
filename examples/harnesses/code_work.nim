@@ -5,11 +5,12 @@ import nimagent
 
 proc codeWorkModules*(root: string, modifiableFiles: seq[string],
     commands: seq[ApprovedCommandSpec] = @[],
-    ranking = CatalogueRanking(mode: crmProgressive)): seq[ControlModule] =
-  @[workspaceModule(root, catalogueRanking = ranking),
-    workModule(root, modifiableFiles, commands = commands)]
+    ranking = CatalogueRanking(mode: crmProgressive),
+    strategy = esExact, catalogueEditAnchors = false): seq[ControlModule] =
+  @[workspaceModule(root, catalogueRanking = ranking, catalogueEditAnchors = catalogueEditAnchors),
+    workModule(root, modifiableFiles, strategy = strategy, commands = commands)]
 
 when isMainModule:
   let agent = newAgent(config = buildConfig(interactive = true, workspaceTools = false,
-    modules = codeWorkModules("./workspace", @["src/main.py"])))
+    modules = codeWorkModules("./workspace", @["src/main.py"], catalogueEditAnchors = true)))
   quit(waitFor agent.runCliMain(tui = TuiOptions(enabled: true)))

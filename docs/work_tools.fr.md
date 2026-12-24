@@ -81,6 +81,31 @@ ou un conteneur complet : l’hôte approuve le programme et ses arguments. La c
 séparée et bornée échoue explicitement sur un système non POSIX ; elle ne prétend
 pas fournir des garanties absentes de cette plateforme.
 
+## Édition déclarative et lecture avec ancres
+
+Les quatre configurations du harnais sont `esExact`, `esPatch`,
+`esHashline` et `esDeclared`. Dans le dernier cas, une seule invocation de
+`workEdit` choisit `strategy: "exact" | "patch" | "hashline"` et fournit
+uniquement les champs du format correspondant. Aucun appel de sélection
+intermédiaire n'est requis. Une combinaison de champs incompatible est refusée
+avant mutation.
+
+`workRead(path, startLine, maxLines, maxBytes)` expose automatiquement
+les ancres numérotées des seules lignes complètes retournées, quel que soit
+le format d'édition. Aucun argument ni appel supplémentaire.
+Chaque ancre est le numéro de ligne et les huit premiers caractères du
+SHA-256 de son contenu (hors LF final). Une édition conserve l'obligation
+d'indiquer le SHA-256 complet du fichier courant dans `expectedRevision`.
+
+Avec `workspaceModule(..., catalogueEditAnchors=true)`, un catalogue
+adressable peut exposer, pour les harnais de travail, les deux
+ancres de la plage de déclaration déjà vérifiée et la révision du fichier.
+Ce ne sont pas nécessairement les bornes du corps complet de la fonction.
+Les éditions non-LF n'affichent pas ces ancres de catalogue ; la vérification
+de lecture, les limites de budget et les autorisations restent inchangées.
+L'option ne confère aucun droit d'écriture. Lire le passage si son contenu
+n'est pas suffisamment connu pour une modification sûre.
+
 ## Bornes et artefacts
 
 `defaultWorkToolLimits()` fixe :
@@ -169,6 +194,7 @@ fonction `workEdit`. Le constructeur historique `newWorkTools` accepte aussi
 | `esExact` | `oldText`, `newText` | Une occurrence unique, éventuellement multiligne |
 | `esPatch` | `patch` | Un diff Git unifié, avec en-têtes et hunks, pour le seul chemin déclaré |
 | `esHashline` | `edits` | 1 à 128 opérations ordonnées sur la révision lue |
+| `esDeclared` | `strategy` et champs du format retenu | Une édition concrète par appel |
 
 En Hashline, `workRead.anchors` contient une ancre par ligne entièrement rendue,
 dans l’ordre du contenu. Une ancre associe le numéro de ligne (base 1) aux huit

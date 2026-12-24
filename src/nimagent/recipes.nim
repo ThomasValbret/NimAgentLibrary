@@ -22,7 +22,8 @@ proc recipeRoot(root: string): string =
 
 proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
     admit: proc(root, relative: string, operation: FileOperation): bool {.closure.},
-    catalogueRanking: CatalogueRanking, symbolRegistry: SymbolAdapterRegistry) =
+    catalogueRanking: CatalogueRanking, symbolRegistry: SymbolAdapterRegistry,
+    catalogueEditAnchors: bool) =
   let canonical = recipeRoot(root)
   let scopes = newWorkspaceScopes(ScopePolicy(mode: singleRoot,
     roots: @[FileGrant(root: canonical, operations: {discover, FileOperation.readFile})],
@@ -58,7 +59,8 @@ proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
           return FragmentContribution(catalogue: true, catalogueSuppressedStage: $query.cycleStage,
             preparation: "stage_suppressed")
         let report = generateArchitectureReport(index, ArchitectureReportOptions(addressable: true,
-          workNavigation: a.tools.hasTool("workRead"), verificationCommand: a.tools.hasTool("workCommand")), catalogue,
+          workNavigation: a.tools.hasTool("workRead"), verificationCommand: a.tools.hasTool("workCommand"),
+          editAnchors: catalogueEditAnchors), catalogue,
           query, catalogueRanking,
           (if a.provider != nil: a.provider.resolvedModel() else: ""))
         cache.prepareCatalogueSource("workspace-architecture",
@@ -67,13 +69,13 @@ proc attachWorkspace(agent: Agent, root: string, limits: PreparationLimits,
 proc workspaceModule*(root: string, limits = PreparationLimits(),
     admit: proc(root, relative: string, operation: FileOperation): bool {.closure.} = nil,
     catalogueRanking = CatalogueRanking(),
-    symbolRegistry = defaultLanguageRegistry()): ControlModule =
+    symbolRegistry = defaultLanguageRegistry(), catalogueEditAnchors = false): ControlModule =
   ## An independent read/discover grant over an explicit directory. Does not
   ## inherit or expand Git editing rights; supply a narrower admission policy
   ## when needed. No writes, shell, automatic embeddings or instruction loading.
   operatorModule(proc(): ModuleInstance =
     result.attach = proc(agent: Agent) =
-      agent.attachWorkspace(root, limits, admit, catalogueRanking, symbolRegistry))
+      agent.attachWorkspace(root, limits, admit, catalogueRanking, symbolRegistry, catalogueEditAnchors))
 
 proc workModule*(root: string, modifiableFiles: seq[string],
     strategy = esExact, commands: seq[ApprovedCommandSpec] = @[],
