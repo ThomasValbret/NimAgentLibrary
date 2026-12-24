@@ -18,7 +18,7 @@ sys.dont_write_bytecode = True
 
 import campaign as offline
 from campaign_budget import PROTOCOL as LEDGER_PROTOCOL, validate_plan
-from campaign_catalogue import VERSION, build_plan, credential_reason
+from campaign_catalogue import VERSION, build_plan, credential_reason, multilingual_controls
 from campaign_credentials import CredentialError, load_credentials
 from campaign_plan import sha256
 
@@ -59,10 +59,7 @@ def inspect_locked(output, key_file=None):
     report = {"plan_sha256": digest, "sdk_sha": plan["sdk_sha"],
               "stages": {}, "authorization": "absent", "ledger": "absent",
               "reserved_posts": None, "availability": {}, "credentials_now": "not_checked"}
-    stages = STAGES
-    if plan["settings"].get("corpus_profile") == "multilingual-repair":
-        from catalogue_multilingual_fixtures import CASES
-        stages += tuple("multilingual-"+case for case in CASES)
+    stages = STAGES + tuple("multilingual-"+case for case in multilingual_controls(plan["settings"]))
     for stage in stages:
         receipt = read_optional(output, "stages/" + stage + ".json")
         status = receipt.get("status") if receipt else "absent"

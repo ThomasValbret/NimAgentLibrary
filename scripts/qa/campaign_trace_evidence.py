@@ -785,7 +785,9 @@ def publish(plan, records, output, report):
                         "schema","plan_sha256","sdk_sha","trial_id","provider","model","model_digest",
                         "case","architecture","harness_sha","harness_descriptor","harness_fingerprint",
                         "repetition","repetition_family","repetition_fold","placement","status","labels")},
-                        "stages":[{"attempted":s.get("attempted")} for s in row["stages"]]})
+                        "stages":[{"stage":s.get("stage"), "attempted":s.get("attempted"),
+                            "labels":{k:s.get("labels",{}).get(k) for k in ("strict_exact","recoverable_exact")}}
+                            for s in row["stages"]]})
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary,target)
@@ -835,6 +837,14 @@ def publish(plan, records, output, report):
                 "reason":"incompatible_matched_evidence","deployment":"shadow_only",
                 "plan_sha256":report.get("plan_sha256"),"tradeoffs_sha256":transfer_sha}
         atomic_write(detail / "catalogue-family-transfer.json",json_bytes(family_transfer))
+        from catalogue_trajectory_contrasts import compare as compare_trajectories, SCHEMA as TRAJECTORY_SCHEMA
+        try:
+            trajectories = compare_trajectories(paired_rows,report)
+        except (ValueError, KeyError, TypeError):
+            trajectories = {"schema":TRAJECTORY_SCHEMA,"status":"unavailable",
+                "reason":"incompatible_matched_evidence","deployment":"shadow_only",
+                "plan_sha256":report.get("plan_sha256")}
+        atomic_write(detail / "catalogue-trajectory-contrasts.json",json_bytes(trajectories))
 
 def publish_diagnostic(diagnostic):
     detail = destination(2)

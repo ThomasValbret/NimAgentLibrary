@@ -1841,3 +1841,119 @@ an individual catalogue exposure. Do not deploy the chosen policy or
 use this as a neural improvement claim. Validate independently on a
 later frozen campaign; future neural learners can use the same
 case-family split and compare against this simple baseline.
+
+### C06k — one matched panel across task regimes, placements and harnesses
+
+The 501–526 history shows that directed retrieval, autonomous navigation and
+code repair are different regimes. Gemma's 517 Nim repair improvement at
+`progressive/before_decision` (30/40 strict versus 16/40 omit) must not be
+silently dropped because its later multilingual performance was poor. The 526
+results motivate `handoff` and `recovery_only`, not a model default. Testing
+only a different predicted winner per model would confound model and arm.
+
+The native worker already implements the required cases and modes. No new
+harness, tool, permission, default catalogue projection, model-specific SDK
+policy or NimML dependency is introduced. C06k generalizes the experiment
+planner without duplicating that runtime:
+
+- `--cases CASE ...` selects unique existing frozen fixture IDs instead of a
+  whole corpus profile; known source digests and native/host oracles remain.
+- `--arms PLACEMENT=RANK ...` declares the exact common matrix with one
+  `omit=stable` control. It cannot be combined with legacy placement/ranking
+  expansion or per-model placement. No `learned` mode is admitted here.
+- `--trajectory-max-steps N` optionally limits each externally directed
+  request separately from `--max-steps` for single-request autonomous work.
+  The physical POST and tool ceilings are computed **per case**, with at most
+  64 physical POST reservations per trial. Explicit panels rotate cases,
+  lanes, architectures and arms. Old settings regenerate identical plan hashes.
+- Only selected multilingual verifier controls and their actual toolchains are
+  required for the mixed preflight. Existing full-corpus preparation remains
+  unchanged. The recipe generator and read-only status reader use the same
+  frozen settings and selected controls.
+- Major-value catalogue campaigns can receive at most USD 15 (15,000,000
+  micros); smaller budgets remain explicit and are not raised automatically.
+  All five lanes share one provider/global ledger ceiling; concurrent physical
+  requests reserve before sending. This is a conservative accounted estimate,
+  not an invoice limit on an external account. No new allowance is inherited.
+
+Two new, opt-in Ollama Cloud lanes use direct API names and published uncached
+text rates (checked 2026-12-24; USD per million input/output tokens):
+
+| Direct API model | Documented context | Input | Output | Source |
+|---|---:|---:|---:|---|
+| `glm-5.3-flash` | 1M | 0.15 | 0.50 | [Ollama model card](https://ollama.com/library/glm-5.3-flash) |
+| `beam` | 1M | 0.125 | 0.40 | [Ollama model card](https://ollama.com/library/beam) |
+
+Provider-window reservation bounds are conservative; SDK context remains the
+same 131,072 tokens for all models, not a claim that the actual context is
+filled or that each provider exposes its maximum. The three historical default
+models and their original plan metadata are preserved. No cache discount is
+assumed. Actual authorized-account availability still must be checked on the
+operator host; absent or ambiguous exact identities block the plan rather
+than substitute a model. No local Ollama server is used.
+
+#### First external request versus complete trajectory
+
+`catalogue-trajectory-contrasts.json` is automatically published at depth 2
+when depth 3 provides the verified symbolic trajectories. It joins them to
+all scheduled cells and reuses the all-arm verified harness/model/plan
+contract. Strict and recoverable verdicts are separate. It records planned
+blocks and exclusion reasons per exact cohort; every pair is evaluated on
+the same all-arm complete block set. For directed multi-request tasks, the
+first-request contrasts and full-trajectory contrasts use the **same** subset
+where the first verdict is known for *every* arm and trajectory-wide authority
+is valid. It also reports initial-to-whole transitions. A missing, conflicting
+or unknown first label is unobserved, not a failed answer. An autonomous
+single-request mission is deliberately not labelled as one inference or one
+ReAct step: only its full-mission contrast is applicable. All profiles retain
+model, edition or frozen plan fallback, exact neutral harness, case, and arm
+identity. This is observational task-level evidence, not step-level causal
+credit or a deployable learned policy.
+
+Offline replay with both manifest-verified hashes:
+
+```sh
+python3 scripts/qa/catalogue_trajectory_contrasts.py \
+  catalogue-trajectories.jsonl.gz catalogue-comparison.json \
+  --observations-sha256 <trajectory-sha256> \
+  --comparison-sha256 <comparison-sha256>
+```
+
+#### Campaign 527 — high-value screening and historical replication
+
+Five models (GPT-OSS 120B, DeepSeek V4.1 Flash 1017, Gemma 4 31B,
+GLM-5.3-Flash, Beam), three native SDK constructions (`react`, `review`,
+`metacognition`), five arms, eight exercise IDs, two distinct repetitions:
+240 matched blocks, 1,200 trials, 28,800 maximum physical POST reservations,
+10 simultaneous agents, USD 15 maximum shared. Each model/harness/arm has 16
+scheduled observations across eight cases, but only two per exact case; this
+is a broad screening/replication panel, not definitive per-case inference.
+
+| Regime | Exact fixture IDs | External requests / max SDK steps per request |
+|---|---|---:|
+| Directed code/document | `catalogue-code-varied`, `catalogue-documents-varied` | 3 / 8 |
+| Longer directed document | `catalogue-documents-long` | 8 / 8 |
+| Autonomous document navigation | `catalogue-documents-navigation-mission` | 1 / 16 |
+| Historical autonomous Nim repair | `catalogue-code-repair` | 1 / 16 |
+| Autonomous Python repairs | `catalogue-code-repair-python-affine`, `catalogue-code-repair-python-clamp` | 1 / 16 |
+| Autonomous TypeScript repair | `catalogue-code-repair-typescript-affine` | 1 / 16 |
+
+Common arms: `omit=stable`, `before_history=progressive`,
+`before_decision=progressive`, `before_history=handoff`,
+`before_history=recovery_only`. Progressive position can be contrasted with
+ranking held fixed; the other two modes can be contrasted against it at
+before_history. They are whole runtime policies; this alone does not isolate
+the causal contribution of each individual phase or ranking feature. The
+first directed request is not a dedicated single-inference fixture.
+
+Budget planning estimate: about USD 10.39 from observed settled token means on
+these same cases in published 505–526 trajectories (results commit
+`34c7bcd0ba93779cc9cdf5862faa1e14239f880c`), priced without cache discounts.
+For the two new models, the mean token usage of the three historical models
+on each case is only a proxy, not a measurement. The USD 15 ceiling leaves
+about USD 4.61 margin; completion is not guaranteed. Budget/availability or
+invalid-harness outcomes are censored rather than counted as model failures.
+The selection is synthetic and narrow: the richer real project/dependency
+missions, standalone one-inference exercises and remaining languages require
+later independent panels. No C06k live run is claimed until the operator
+approves the exact plan. Earlier cards are not modified.
