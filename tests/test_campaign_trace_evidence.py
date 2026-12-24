@@ -269,6 +269,17 @@ class ProofTests(unittest.TestCase):
             context_manifests=[clean]),groups)
         self.assertEqual(next(iter(groups))[-2:],("after_read","unobserved"))
         self.assertEqual(next(iter(groups.values()))["stage_suppressed_manifests"],1)
+        raw["catalogue_layout"]["suppressedStages"] = ["after_search"]
+        clean = proof.layout_row(raw,{})
+        clean["catalogue_rows"] = []
+        groups = {}
+        proof.count_objective_projection(dict(model="fixture",case="repair",architecture="review",
+            placement="before_history",harness_descriptor=dict(catalogue_ranking="recovery_only"),
+            context_manifests=[clean]),groups)
+        self.assertEqual(next(iter(groups))[-2:],("after_search","unobserved"))
+        self.assertEqual(next(iter(groups.values()))["stage_suppressed_manifests"],1)
+        self.assertEqual(proof.forecast_features(dict(kind="code",phase="after_search",
+            mode="recovery_only",cycle_stage="recovery",overlap=1,query_terms=2,baseline_rank=1),"code")["mode"],"recovery_only")
         for bad in (["PRIVATE_SENTINEL"],["recovery"],["after_read","PRIVATE_SENTINEL"],[{}]):
             raw["catalogue_layout"]["suppressedStages"] = bad
             invalid = proof.layout_row(raw,{})

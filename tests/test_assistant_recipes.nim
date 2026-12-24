@@ -1,5 +1,5 @@
 ## Model-free constructor and scope qualification.
-import std/[unittest, os, tempfiles, json, options, strutils, tables]
+import std/[unittest, os, tempfiles, json, options, strutils, tables, sequtils]
 import nimagent
 import nimagent/compat/constructors
 import nimagent/recipes
@@ -42,7 +42,7 @@ type CycleFixture = ref object of LLMProvider
   sections: seq[string]
   active: Agent
   features: seq[JsonNode]
-  silenceRead, silenceInitial: bool
+  silenceRead, silenceInitial, silenceSearch: bool
 method resolvedModel(p: CycleFixture): string = "fixture-cycle"
 method knownContextTokens(p: CycleFixture): int = 32768
 method generate(p: CycleFixture, messages: seq[Message], toolsSchema: JsonNode,
@@ -56,20 +56,23 @@ method generate(p: CycleFixture, messages: seq[Message], toolsSchema: JsonNode,
       inc count
       p.sections.add(msg.content[first..<last])
   let initialSilent = p.silenceInitial and p.calls in [0,4]
-  if initialSilent or (p.silenceRead and p.calls == 2):
+  let searchSilent = p.silenceSearch and p.calls == 1
+  if initialSilent or searchSilent or (p.silenceRead and p.calls == 2):
     doAssert count == 0
     p.sections.add("")
     let manifest = p.active.lastContextManifest.get
     doAssert manifest.catalogueRows.len == 0
     doAssert manifest.catalogueLayout["status"].getStr == "stage_suppressed"
     doAssert manifest.catalogueLayout["suppressedStages"][0].getStr ==
-      (if initialSilent: "explore" else: "after_read")
+      (if initialSilent: "explore" elif searchSilent: "after_search" else: "after_read")
     doAssert manifest.catalogueLayout["sectionEstimatedTokens"].getInt == 0
     var readSeen = false
     for msg in messages:
       if msg.role == Role.Tool and msg.toolName == "read_context_fragment":
         readSeen = true
-    if not initialSilent: doAssert readSeen
+    if not initialSilent and not searchSilent: doAssert readSeen
+    if searchSilent:
+      doAssert messages.anyIt(it.role == Role.Tool and it.toolName == "searchDiscovery")
     p.features.add(newJNull())
   else:
     doAssert count == 1
@@ -526,10 +529,12 @@ suite "Generic assistants and role composition":
       for i in 0..<18:
         writeFile(root / ("noise" & $i & ".nim"),"proc ordinaryDispatch*() = discard\n")
       for ranking in [CatalogueRanking(mode:crmActionSilent), CatalogueRanking(mode:crmSearchGated),
+                      CatalogueRanking(mode:crmRecoveryOnly),
                       CatalogueRanking(mode:crmCoverage, silentStages:ActionSilentStages)]:
         for placement in [catBeforeHistory,catBeforeLatestUser]:
           let p = CycleFixture(options: defaultGenerationOptions(), silenceRead:true,
-            silenceInitial:ranking.mode == crmSearchGated)
+            silenceInitial:ranking.mode in {crmSearchGated,crmRecoveryOnly},
+            silenceSearch:ranking.mode == crmRecoveryOnly)
           var cfg = roleConfig(RoleProfile(id:"researcher",instructions:"Inspect project."),
             config=assistantConfig(),modules=[workspaceModule(root,catalogueRanking=ranking)])
           cfg.contextBudget.cataloguePlacement = placement
@@ -540,7 +545,11 @@ suite "Generic assistants and role composition":
           if p.silenceInitial:
             check p.sections[0].len == 0
             check p.features[0].kind == JNull
-            check p.features[1]["cycle_stage"].getStr == "after_search"
+            if p.silenceSearch:
+              check p.sections[1].len == 0
+              check p.features[1].kind == JNull
+            else:
+              check p.features[1]["cycle_stage"].getStr == "after_search"
           check p.sections[2].len == 0
           check p.features[2].kind == JNull
           check p.features[3]["cycle_stage"].getStr == "recovery"

@@ -1635,7 +1635,7 @@ from existing sanitized trajectories and no path or result text is exported.
 
 ### C06i — decision-level catalogue exposure and observed continuation
 
-Do not deploy a new ranker or retrain automatically while 525 is unobserved.
+Use observed 525 evidence to select a targeted presence ablation; do not promote a default ranker or retrain automatically.
 Instead, make the next test able to distinguish the catalogue seen during a
 decision from the action taken afterwards. At proof depth 3 the same
 verified symbolic trajectories now generate an additional depth-2
@@ -1664,8 +1664,9 @@ exact hash-verified harness descriptor identity, context/catalogue/step/tool
 ceilings, planned arm and effective placement. No raw action, path,
 prompt, command or source text is exported; no final success duplicated as a
 label for each step or causal credit assigned to observed outcomes.
-The application sees the same catalogue and tools; no NimML import, runtime
-policy, authority, paid call or Omnitest change in this lot.
+The decision diagnostic itself changes neither the catalogue nor the tools.
+The optional presence ablation below adds no NimML import, authority, paid
+call or Omnitest change.
 
 Retrospective replay of the published 524 gzip SHA-256
 `8e7fa204c7fea60904b0bfc318e22ad166373e4b33b074e9af5dff0f445fb8c0`
@@ -1693,12 +1694,59 @@ python3 scripts/qa/catalogue_decision_diagnostics.py catalogue-trajectories.json
   --observations-sha256 <verified-evidence-sha256>
 ```
 
-Card 526 uses the merged C06h behaviour with the C06i proof and
-`search_gated_paired`: omit / objective_adaptive / action_silent /
-search_gated; 11 multilingual repair cases, three models, two architectures,
-two repetitions, 132 matched blocks, 528 trials, 8,448 maximum physical
-POST reservations, ten granted parallel slots, 131,072 context tokens and
-USD 8 ceiling. The per-model placement remains the same as 525. Run it
-only after reviewing 525 and integrating the C06i revision; the 525 card
-is unchanged. Costs may censor blocks; never infer a failed mission from
-an unrun cell. No new live result is claimed.
+
+#### 525 outcome and targeted 526
+
+Published 525 evidence: [Omnitest run](https://github.com/ThomasValbret/Omnitest/tree/adac901a914b42a9e51624583c52a7b2f05c4a77)
+`run-20261224T102615-38da6e7d46be101e`, source
+`3adfe5b1eaa604a257377894392d052ad960f998`, plan
+`895d0ecf0b1f8949f02c54f06a9e7a28f07a1c63978be9a35cca601bf499138e`.
+Verified summary SHA-256
+`99ba147297e2f35b3f34964a306c798c36861e3995bb38ac86fbb1ff695b7f69`
+and full trajectory gzip SHA-256
+`62cc7f5a98108b3ef5392b1db9cb7b46fd570e40b7ad73f4ab92121f96f4550a`.
+660 planned trials: 183 strict passes, 424 failed, 47 blocked and six
+indeterminate; USD 7.541104 accounted, 7,389 physical POST reservations.
+Report planned-cell strict passes separately from paired determinate cells:
+
+| Model (44 planned per arm) | Omit | Adaptive | Coverage | Handoff | Action silent |
+|---|---:|---:|---:|---:|---:|
+| GPT-OSS | 33 | 10 | 3 | 2 | 5 |
+| DeepSeek | 17 | 22 | 25 | 29 | 20 |
+| Gemma | 2 | 5 | 4 | 4 | 2 |
+
+On matched determinate cells GPT-OSS omit vs adaptive is 33/44 vs
+10/44 (26 vs 3 discordant); omit vs action silent 33/44 vs 5/44
+(30 vs 2). DeepSeek omit vs handoff is 13/29 vs 27/29 (2 vs 16);
+handoff vs action silent 27/29 vs 16/29 (12 vs 1). In the 27 DeepSeek
+blocks with all five determinate, strict passes are 13/18/17/25/15
+in table order. Do not equate blocked/indeterminate to failure.
+No model digest was observed.
+
+Decision replay verifies 660 rows and 640 attempted stages: 7,416
+manifests, 7,382 exact inference-start joins, 34 unjoined manifests,
+six missing stage traces, 1,821 groups. After an observed read batch,
+GPT-OSS action-silent suppressed decisions first requested searchDiscovery
+156/212 and workEdit 18/212; omitted decisions 19/142 and 31/142,
+respectively. This is a conditional, trajectory-selected observation,
+not independent paired evidence or a causal credit assignment.
+Initial and post-search catalogue exposure may still shape repeated
+navigation even when later action stages are silent.
+
+Introduce opt-in `crmRecoveryOnly`: the same adaptive ranker and
+projection as search-gated, now also silent after search, always
+fail-open for recovery, unobserved stages or unavailable query.
+No change to the default or to placement. Compare against handoff
+(the DeepSeek lead), action silence, search gate and omit.
+
+Revised card 526 uses `recovery_probe_paired`: omit / handoff /
+action_silent / search_gated / recovery_only. Focus on the two models
+with opposed responses (GPT-OSS and DeepSeek); defer Gemma, not a
+model ban. Eleven multilingual repair cases, two architectures,
+two repetitions, 88 matched blocks, 440 trials, 7,040 maximum
+physical POST reservations, ten granted parallel slots, 131,072 context
+tokens and USD 8 ceiling. Both non-omit model placements remain
+before_history; catalogue cap 2,048 and 16 steps. The smaller panel
+reduces budget censoring risk but cannot guarantee completion.
+Run on the integrated exact C06i revision; card 525 is unchanged.
+No new live result or causal improvement is claimed.
