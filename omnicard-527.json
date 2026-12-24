@@ -1,0 +1,53 @@
+{
+  "number": 527,
+  "version": "cc44d6f1169b30db5abfa83022c5102aec389082",
+  "recipe": {
+    "runner": "scripts/qa/campaign_catalogue.py",
+    "generator": "scripts/qa/catalogue_omnicard.py",
+    "budget_required": true,
+    "resumable": true,
+    "providers": [
+      "ollama"
+    ],
+    "key_file": true,
+    "parameters": {
+      "models": [
+        "gpt-oss:120b",
+        "deepseek-v4.1-flash:1017",
+        "gemma4:31b",
+        "glm-5.3-flash",
+        "beam"
+      ],
+      "repetitions": 2,
+      "catalogue-tokens": 2048,
+      "architectures": [
+        "react",
+        "review",
+        "metacognition"
+      ],
+      "context-limit": 131072,
+      "max-steps": 16,
+      "trajectory-max-steps": 8,
+      "cases": [
+        "catalogue-code-varied",
+        "catalogue-documents-varied",
+        "catalogue-documents-long",
+        "catalogue-documents-navigation-mission",
+        "catalogue-code-repair",
+        "catalogue-code-repair-python-affine",
+        "catalogue-code-repair-python-clamp",
+        "catalogue-code-repair-typescript-affine"
+      ],
+      "arms": [
+        "omit=stable",
+        "before_history=progressive",
+        "before_decision=progressive",
+        "before_history=handoff",
+        "before_history=recovery_only"
+      ],
+      "parallelism": 10
+    },
+    "required_parallelism": 10
+  },
+  "budget_usd": 15
+}
