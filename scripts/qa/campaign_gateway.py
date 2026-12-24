@@ -5,6 +5,7 @@ exists for zero-cost tests; it is not read from plans, environment or CLI flags.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import http.client
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -12,6 +13,7 @@ import json
 import math
 import queue
 import re
+import select
 import secrets
 import socket
 import ssl
@@ -292,6 +294,8 @@ class Gateway:
         self.endpoint = None
         self.last_failure = None
         self.operator_guard = None
+        self.inference_pool = None
+        self.cancelled = threading.Event()
         self.performance = {key: [] for key in ("ledger_reserve_ms", "provider_ms", "ledger_finish_ms")}
         self._ordinal = 0
         self._server = self._thread = None
@@ -308,6 +312,24 @@ class Gateway:
             return operation(*args, **kwargs)
         finally:
             self.performance[name].append((time.monotonic_ns() - started) / 1_000_000)
+
+    @contextmanager
+    def inference_lease(self, client_closed):
+        if self.inference_pool is None:
+            yield lambda: None
+            return
+        def cancelled():
+            return (self.cancelled.is_set() or client_closed() or
+                    (self.operator_guard is not None and self.operator_guard()))
+        began = time.monotonic_ns()
+        try:
+            lease = self.inference_pool.acquire(cancelled)
+        finally:
+            self.performance.setdefault("inference_queue_ms", []).append((time.monotonic_ns()-began)/1_000_000)
+        try:
+            yield lease.release
+        finally:
+            lease.release()
 
     def __enter__(self):
         if self.receipts or self._server is not None:
@@ -367,6 +389,38 @@ class Gateway:
                     owner.last_failure = "operator_excluded"
                     self._error(409, "operator_excluded")
                     return
+                # Keep the standalone historical metadata adapter importable
+                # without the newer on-demand lease helper.
+                if owner.inference_pool is None:
+                    self._forward(body, lambda: None)
+                    return
+                from campaign_resources import ResourceUnavailable
+                def client_closed():
+                    # Detect a caller that abandoned its local non-streaming
+                    # request while waiting for a shared lease. Never consume
+                    # more request bytes or send a delayed paid request.
+                    try:
+                        return bool(select.select([self.connection],[],[],0)[0] and
+                                    self.connection.recv(1,socket.MSG_PEEK | socket.MSG_DONTWAIT) == b"")
+                    except BlockingIOError:
+                        return False
+                    except OSError:
+                        return True
+                try:
+                    with owner.inference_lease(client_closed) as release:
+                        if owner.operator_guard is not None and owner.operator_guard():
+                            owner.last_failure = "operator_excluded"
+                            self._error(409,"operator_excluded")
+                            return
+                        if owner.inference_pool is not None and (client_closed() or owner.cancelled.is_set()):
+                            return
+                        self._forward(body,release)
+                except ResourceUnavailable:
+                    owner.last_failure = ("operator_excluded" if owner.operator_guard is not None and owner.operator_guard()
+                                          else "inference_resource_wait")
+                    self._error(503,"inference_resource_wait")
+
+            def _forward(self, body, release):
                 try:
                     next_ordinal = owner._ordinal + 1
                     reservation = owner.timed("ledger_reserve_ms", owner.ledger.reserve,
@@ -390,6 +444,7 @@ class Gateway:
                     suffix = "/chat/completions" if owner.lane["protocol"] == "openai_chat" else "/chat"
                     status, response_bytes = owner.timed("provider_ms", _request, "POST", owner.lane["base_url"] + suffix, body,
                         owner._api_key, owner._timeout_seconds, owner._transport)
+                    release()
                     if not 200 <= status < 300:
                         reason = "http_error"
                         diagnostic = _provider_error(response_bytes, owner._api_key)
@@ -416,6 +471,7 @@ class Gateway:
                     # The complete provider receipt, if available, is already durable.
                     return
                 except Exception:
+                    release()
                     owner.last_failure = "transport" if reason == "transport_unknown" else "invalid_response"
                     try:
                         if next(row for row in owner.receipts if row["attempt_id"] == attempt_id)["status"] == "reserved":
@@ -431,6 +487,7 @@ class Gateway:
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
+        self.cancelled.set()
         if self._server is not None:
             self._server.shutdown()
             self._server.server_close()

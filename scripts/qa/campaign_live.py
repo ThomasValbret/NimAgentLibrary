@@ -536,7 +536,7 @@ def classify_transport(record, attempts, last_failure):
         category = "usage" if reasons & {"invalid_usage", "duplicate_response_id"} else "transport"
         record.update(status="indeterminate", failure_class=category)
     elif last_failure:
-        if last_failure in {"auth", "budget", "operator_excluded"}:
+        if last_failure in {"auth", "budget", "operator_excluded", "inference_resource_wait"}:
             record.update(status="blocked", failure_class=last_failure)
         else:
             record.update(status="invalid_harness", failure_class=last_failure)
@@ -547,6 +547,15 @@ def classify_transport(record, attempts, last_failure):
 
 
 def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gateway_factory):
+    settings = plan.get("settings", {})
+    inference_pool = None
+    if "inference_pool" in settings:
+        from campaign_resources import ResourcePool, ResourceUnavailable
+        try:
+            inference_pool = ResourcePool(settings["inference_pool"], settings["inference_wait_seconds"])
+            inference_pool.check()
+        except ResourceUnavailable:
+            raise CampaignError("Named inference resource unavailable; no inference") from None
     receipts = private_dir(output / "receipts")
     logs = private_dir(output / "logs")
     results = private_dir(output / "results")
@@ -610,6 +619,8 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
             try:
                 with gateway_factory(ledger, lane, job["id"], keys[lane["provider"].upper() + "_API_KEY"],
                                      timeout_seconds=plan["request_seconds"]) as gateway:
+                    if inference_pool is not None:
+                        gateway.inference_pool = inference_pool
                     if control is not None:
                         gateway.operator_guard = lambda: control.excluded(job["id"])
                     config = dict(job, job_id=job["id"], provider=lane["provider"], model=lane["model"],
@@ -618,7 +629,7 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
                                   use_max_completion_tokens=lane.get("use_max_completion_tokens", False),
                                   reasoning_effort=lane.get("reasoning_effort", ""),
                                   standard_service_tier=lane["provider"] == "openai",
-                                  request_seconds=plan["request_seconds"],
+                                  request_seconds=plan["request_seconds"] + (inference_pool.seconds + 5 if inference_pool is not None else 0),
                                   workspace=str(job_dir / "workspace"),
                                   oracle_gateway=str(oracle) if oracle else "",
                                   verifier_script=str(checkout / "examples/comparison/verify.py"))
@@ -661,7 +672,7 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
                     failure = getattr(gateway, "last_failure", None)
                     if failure:
                         record["failure_class"] = str(failure)
-                        if "auth" in str(failure) or "budget" in str(failure) or failure == "operator_excluded":
+                        if "auth" in str(failure) or "budget" in str(failure) or failure in {"operator_excluded", "inference_resource_wait"}:
                             record["status"] = "blocked"
                         elif "transport" in str(failure) or "usage" in str(failure):
                             record["status"] = "indeterminate"
@@ -697,7 +708,7 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
         if summarize:
             write_summary(plan, output, records, ledger.summary())
     width = plan.get("settings", {}).get("parallelism", 1)
-    if type(width) is not int or not 1 <= width <= 10:
+    if type(width) is not int or not 1 <= width <= (64 if inference_pool is not None else 10):
         raise CampaignError("Invalid frozen execution parallelism")
     if width == 1:
         for job in plan["jobs"]:

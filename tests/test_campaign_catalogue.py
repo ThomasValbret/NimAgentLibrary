@@ -31,6 +31,34 @@ def plan(repetitions=1):
 
 
 class CatalogueCampaignTests(unittest.TestCase):
+    def test_independent_execution_and_inference_capacity(self):
+        old = plan()
+        settings = dict(old["settings"], parallelism=20)
+        with self.assertRaises(ValueError):
+            c.build_plan("a"*40, settings, {}, "b"*64)
+        settings.update(inference_pool="inference-ollama", inference_wait_seconds=30)
+        pooled = c.build_plan("a"*40, settings, {}, "b"*64)
+        self.assertEqual(pooled["settings"]["parallelism"], 20)
+        self.assertEqual(pooled["request_seconds"], old["request_seconds"])
+        self.assertGreaterEqual(pooled["job_seconds"], old["job_seconds"])
+        self.assertEqual(pooled["max_posts"], old["max_posts"])
+        self.assertEqual(pooled["budget_usd_micros"], old["budget_usd_micros"])
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            worker = out / "worker-bin/catalogue-worker"
+            worker.parent.mkdir()
+            worker.write_bytes(b"fixture")
+            frozen = c.build_plan("a"*40, settings, {}, c.offline.file_hash(worker))
+            (out / "plan.json").write_text(json.dumps(frozen))
+            argv = make_card(out, 530, sha256(frozen), "/private/keys")["commands"][0]
+            self.assertEqual(argv[argv.index("--parallelism")+1], "20")
+            self.assertEqual(argv[argv.index("--inference-pool")+1], "inference-ollama")
+            self.assertEqual(argv[argv.index("--inference-wait-seconds")+1], "30")
+        for bad in (dict(inference_pool="../bad"), dict(inference_wait_seconds=0),
+                    dict(inference_wait_seconds=True), dict(parallelism=65)):
+            with self.assertRaises(ValueError):
+                c.build_plan("a"*40, dict(settings, **bad), {}, "b"*64)
+
     def test_explicit_mixed_matrix_527_roundtrip_and_budget(self):
         cases = ["catalogue-code-varied", "catalogue-documents-varied", "catalogue-documents-long",
                  "catalogue-documents-navigation-mission", "catalogue-code-repair",
