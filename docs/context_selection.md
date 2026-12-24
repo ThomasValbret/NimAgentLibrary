@@ -286,3 +286,15 @@ body, arguments, or exit value is added to the metadata receipt; no new
 authority or artifact reads are needed. An old journal without this
 attribute retains the earlier terminal-event classification. A logical
 success remains an observation of the tool response, not mission success.
+
+### Recovery-only catalogue
+
+`crmRecoveryOnly` is an explicit experiment which differs from
+`crmSearchGated` only after a settled search: it also hides the optional
+catalogue at that stage. With a usable query all five normal stages
+(explore, search, read, edit and command) are silent. Recovery and
+unobserved stages keep the report available; an unavailable query fails
+open as before. The equivalent explicit mask is
+`SuppressibleCatalogueStages`. Ranking, projection, fixed placement,
+tool receipts, permissions and mandatory evidence are unchanged. The
+preset is available for code and documentary modules; no default changes.

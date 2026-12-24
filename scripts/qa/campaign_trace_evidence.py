@@ -15,12 +15,10 @@ from collections import Counter
 from campaign_plan import sha256
 from campaign import file_hash
 from catalogue_fixtures import repetition_family, STAGES, LONG_STAGES, stages_for
+from catalogue_decision_diagnostics import (CYCLE_STAGES, TOOLS, LAYOUT_STATUSES, PLACEMENTS,
+    count_row as count_decision_row, report as decision_report)
 
 ALL_STAGES = set(STAGES) | set(LONG_STAGES)
-CYCLE_STAGES = {"unobserved","explore","after_search","after_read","after_edit","after_command","recovery"}
-TOOLS = {"scopeReadFile", "scopeDiscover", "searchDiscovery",
-         "searchRelevantPassages", "read_context_fragment", "cognitiveCompute",
-         "workRead", "workSearch", "workEdit", "workCommand", "artifactRead"}
 DENIAL_CODES = set("""tool_forbidden wrong_tool cognitive_input_limit invalid_json
 invalid_argument_type invalid_arguments cognitive_method_denied cognitive_not_admitted
 tool_call_budget_exhausted missing_argument approval_mismatch sudo_auth_required
@@ -90,8 +88,6 @@ jekToolEffectConfirmed jekToolEffectProbed""".split())
 TOOL_EVENTS = {"jekToolRequested", "jekToolStarted", "jekToolCompleted", "jekToolDenied",
                "jekToolFailed", "jekToolEffectRecorded", "jekToolEffectConfirmed",
                "jekToolEffectProbed"}
-PLACEMENTS = {"omit","before_history","before_latest_user","before_decision","decision_tail"}
-LAYOUT_STATUSES = {"admitted","disabled","omitted","not_admitted","stage_suppressed","budget_exceeded","empty","unavailable","not_sent","indispensable_overflow"}
 DENIAL_STAGES = {"presentation", "argument_contract", "argument_authorizer",
                  "technical_validator", "cognitive_supervisor", "mandate", "hook"}
 ERROR_KINDS = {"ekNone","ekSecurity","ekValidation","ekConfig","ekTool","ekProvider","ekTimeout"}
@@ -166,7 +162,7 @@ def forecast_features(value, expected_kind):
     if not isinstance(value,dict) or expected_kind not in {"code","document"} or value.get("kind") != expected_kind:
         return None
     phase=allowed(value.get("phase"),{"initial","after_search","after_read","after_read_search"},None)
-    mode=allowed(value.get("mode"),{"stable","lexical","learned","reactive","progressive","cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated"},None)
+    mode=allowed(value.get("mode"),{"stable","lexical","learned","reactive","progressive","cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only"},None)
     overlap,terms,rank=(integer(value.get(k)) for k in ("overlap","query_terms","baseline_rank"))
     if (phase is None or mode is None or overlap is None or not 0<=overlap<=4 or
             terms is None or not 1<=terms<=64 or overlap>terms or rank is None or not 1<=rank<=8192):
@@ -189,11 +185,11 @@ def forecast_features(value, expected_kind):
             0 <= inventory <= min(4,terms) and inventory_mission is not None and
             0 <= inventory_mission <= min(4,result["mission_terms"])):
         result.update(inventory_overlap=inventory,inventory_mission_overlap=inventory_mission)
-    if mode in {"cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated"}:
+    if mode in {"cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only"}:
         cycle_stage = allowed(value.get("cycle_stage"), CYCLE_STAGES, None)
         if cycle_stage is not None:
             result["cycle_stage"] = cycle_stage
-    if mode in {"objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated"}:
+    if mode in {"objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only"}:
         origin = allowed(value.get("objective_origin"), {"none","read","search","strategy"}, None)
         resource = allowed(value.get("resource_kind"), {"source","verification"}, None)
         local_terms, local_overlap = (integer(value.get(k)) for k in ("objective_terms","objective_overlap"))
@@ -599,7 +595,7 @@ def count_cycle_projection(row, groups):
 
 def count_objective_projection(row, groups):
     mode = (row.get("harness_descriptor") or {}).get("catalogue_ranking")
-    if mode not in {"objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated"}:
+    if mode not in {"objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only"}:
         return
     for manifest in row["context_manifests"]:
         features = [r.get("forecast_features") or {} for r in manifest.get("catalogue_rows",[])]
@@ -761,6 +757,7 @@ def publish(plan, records, output, report):
     objective_groups = {}
     denial_groups = {}
     repair_groups = {}
+    decision_groups, decision_coverage = {}, Counter()
     fd, temporary = tempfile.mkstemp(prefix=".proof-",dir=full)
     try:
         with os.fdopen(fd,"wb") as stream:
@@ -781,6 +778,7 @@ def publish(plan, records, output, report):
                     count_objective_projection(row,objective_groups)
                     count_denial_diagnostics(row,denial_groups)
                     count_repair_trajectory(row,repair_groups)
+                    count_decision_row(row, decision_groups, decision_coverage)
                     # Keep only the existing safe fields needed for the plan
                     # join. Do not retain potentially large trace event arrays.
                     paired_rows.append({**{k:row[k] for k in (
@@ -813,6 +811,8 @@ def publish(plan, records, output, report):
         "repair_navigation":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking"),key)),
             **dict(stats)} for key,stats in sorted(repair_groups.items(),key=lambda x:str(x[0]))],
         "deployment":"shadow_only"}))
+    atomic_write(detail / "catalogue-decision-diagnostics.json", json_bytes(
+        decision_report(sha256(plan), plan.get("sdk_sha"), decision_groups, decision_coverage)))
     if report.get("protocol") == "nimagent-catalogue-comparison/1":
         from catalogue_tradeoffs import compare, SCHEMA
         try:

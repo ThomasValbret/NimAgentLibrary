@@ -269,6 +269,17 @@ class ProofTests(unittest.TestCase):
             context_manifests=[clean]),groups)
         self.assertEqual(next(iter(groups))[-2:],("after_read","unobserved"))
         self.assertEqual(next(iter(groups.values()))["stage_suppressed_manifests"],1)
+        raw["catalogue_layout"]["suppressedStages"] = ["after_search"]
+        clean = proof.layout_row(raw,{})
+        clean["catalogue_rows"] = []
+        groups = {}
+        proof.count_objective_projection(dict(model="fixture",case="repair",architecture="review",
+            placement="before_history",harness_descriptor=dict(catalogue_ranking="recovery_only"),
+            context_manifests=[clean]),groups)
+        self.assertEqual(next(iter(groups))[-2:],("after_search","unobserved"))
+        self.assertEqual(next(iter(groups.values()))["stage_suppressed_manifests"],1)
+        self.assertEqual(proof.forecast_features(dict(kind="code",phase="after_search",
+            mode="recovery_only",cycle_stage="recovery",overlap=1,query_terms=2,baseline_rank=1),"code")["mode"],"recovery_only")
         for bad in (["PRIVATE_SENTINEL"],["recovery"],["after_read","PRIVATE_SENTINEL"],[{}]):
             raw["catalogue_layout"]["suppressedStages"] = bad
             invalid = proof.layout_row(raw,{})
@@ -441,6 +452,7 @@ class ProofTests(unittest.TestCase):
                 self.assertEqual((staging/"2/catalogue-summary.json").exists(),depth!="1")
                 self.assertEqual((staging/"3/catalogue-trajectories.jsonl.gz").exists(),depth=="3")
                 self.assertEqual((staging/"2/catalogue-navigation-diagnostics.json").exists(),depth=="3")
+                self.assertEqual((staging/"2/catalogue-decision-diagnostics.json").exists(),depth=="3")
             with gzip.open(staging/"3/catalogue-trajectories.jsonl.gz","rt") as stream:
                 text = stream.read()
             self.assertNotIn("PRIVATE_",text)
@@ -455,6 +467,12 @@ class ProofTests(unittest.TestCase):
             self.assertEqual(diagnostics["inventory"]["observed_choices"],0)
             self.assertEqual(diagnostics["declarations"]["observed_choices"],0)
             self.assertNotIn("PRIVATE_",json.dumps(diagnostics))
+            decisions=json.loads((staging/"2/catalogue-decision-diagnostics.json").read_text())
+            self.assertEqual(decisions["schema"],"nimagent.catalogue-decision-diagnostics/1")
+            self.assertEqual(decisions["coverage"]["joined_inferences"],1)
+            self.assertEqual(decisions["coverage"]["inference_terminal_unresolved"],1)
+            self.assertEqual(decisions["by_configuration"][0]["inference_unobserved"],1)
+            self.assertNotIn("PRIVATE_",json.dumps(decisions))
             self.assertNotIn("c"*64,text)
             self.assertNotIn("d"*64,text)
             self.assertEqual(row["stages"][0]["events"][-1]["reason"],"unclassified")

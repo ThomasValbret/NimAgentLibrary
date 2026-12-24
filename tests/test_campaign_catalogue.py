@@ -123,9 +123,10 @@ class CatalogueCampaignTests(unittest.TestCase):
             placements=["omit","before_history","before_decision"], model_placements=mapping,
             parallelism=10)
         panel = {"stable","lexical","reactive","progressive","cycle","objective",
-                 "objective_adaptive","relational","coverage","handoff","action_silent","search_gated"}
+                 "objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only"}
         for label, modes in [("action_silent_paired",{"objective_adaptive","coverage","handoff","action_silent"}),
                              ("search_gated_paired",{"objective_adaptive","action_silent","search_gated"}),
+                             ("recovery_probe_paired",{"handoff","action_silent","search_gated","recovery_only"}),
                              ("catalogue_panel",panel)]:
             p = c.build_plan("a"*40,dict(matrix,catalogue_ranking=label),{},"b"*64)
             self.assertEqual(len(p["jobs"]),132*(len(modes)+1))
@@ -141,6 +142,28 @@ class CatalogueCampaignTests(unittest.TestCase):
                     {("omit","stable")} | {(mapping[lanes[block[0]["lane_id"]]],m) for m in modes})
                 self.assertEqual(len({j["initial_corpus_sha256"] for j in block}),1)
                 self.assertEqual(len({j["updated_corpus_sha256"] for j in block}),1)
+
+    def test_recovery_probe_526_retains_handoff_and_is_budget_bounded(self):
+        models=["gpt-oss:120b","deepseek-v4.1-flash:1017"]
+        settings=dict(plan()["settings"], models=models, architectures=["review","metacognition"],
+            repetitions=2,context_limit_tokens=131072,budget_usd_micros=8000000,
+            max_steps=16,corpus_profile="multilingual-repair",catalogue_ranking="recovery_probe_paired",
+            placements=["omit","before_history"],model_placements={m:"before_history" for m in models},
+            parallelism=10)
+        p=c.build_plan("a"*40,settings,{},"b"*64)
+        self.assertEqual(len(p["jobs"]),440)
+        self.assertEqual(p["max_posts"],7040)
+        blocks={}
+        for job in p["jobs"]:
+            blocks.setdefault(job["block_id"],[]).append(job)
+        self.assertEqual(len(blocks),88)
+        for block in blocks.values():
+            self.assertEqual(len(block),5)
+            self.assertEqual({(j["placement"],j["catalogue_ranking"]) for j in block},
+                {("omit","stable")} | {("before_history",m) for m in
+                    ("handoff","action_silent","search_gated","recovery_only")})
+            self.assertEqual(len({j["initial_corpus_sha256"] for j in block}),1)
+            self.assertEqual(len({j["updated_corpus_sha256"] for j in block}),1)
 
     def test_coverage_parallel_card_has_matched_frozen_arms(self):
         mapping = {"gpt-oss:120b":"before_history",

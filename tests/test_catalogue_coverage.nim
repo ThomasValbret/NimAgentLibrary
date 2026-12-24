@@ -144,6 +144,23 @@ suite "search-gated catalogue and logical outcome receipts":
     q.cycleStage = ccsExplore
     check not catalogueSuppressed(CatalogueRanking(mode:crmSearchGated),q)
 
+  test "recovery-only hides all settled non-recovery stages without changing ranking":
+    var q = catalogueQuery("inspect calibration")
+    for stage in CatalogueCycleStage:
+      q.cycleStage = stage
+      let ranking = CatalogueRanking(mode:crmRecoveryOnly)
+      check catalogueSuppressed(ranking,q) == (stage in SuppressibleCatalogueStages)
+      if stage != ccsSearch:
+        check catalogueSuppressed(ranking,q) == catalogueSuppressed(CatalogueRanking(mode:crmSearchGated),q)
+      for kind in ["code","document"]:
+        let f = @[sourceFeatures(q,kind,"calibration",1),sourceFeatures(q,kind,"unrelated",2)]
+        check rankCatalogueSources(f,ranking).indices ==
+          rankCatalogueSources(f,CatalogueRanking(mode:crmObjectiveAdaptive)).indices
+        check catalogueProjectionLimits(crmRecoveryOnly,q,f) == catalogueProjectionLimits(crmObjectiveAdaptive,q,f)
+    q = catalogueQuery("")
+    q.cycleStage = ccsSearch
+    check not catalogueSuppressed(CatalogueRanking(mode:crmRecoveryOnly),q)
+
   test "command completion is not logical success and nested text is ignored":
     check observeToolResult("workCommand", """{"status":"ok","exitCode":0,"stdout":"failed"}""") == troSucceeded
     check observeToolResult("workCommand", """{"status":"failed","exitCode":1,"stdout":"ok"}""") == troFailed
