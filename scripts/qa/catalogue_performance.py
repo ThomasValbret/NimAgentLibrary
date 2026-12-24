@@ -120,7 +120,7 @@ def observe(output: Path, *, journals=False, plan=None, records=None):
         targets = [group(("model", lanes[job["lane_id"]])),
                    group(("configuration", lanes[job["lane_id"]], label(job.get("architecture")),
                           label(job.get("case_id")), label(job.get("catalogue_ranking", "stable")),
-                          label(job.get("placement"))))]
+                          label(job.get("placement")), label(job.get("editor_mode", "exact"))))]
         receipt = output / "receipts" / (jid + ".json")
         record = {}
         stamp = None
@@ -200,7 +200,7 @@ def observe(output: Path, *, journals=False, plan=None, records=None):
             "request_timeout_seconds": plan.get("request_seconds"),
             "ledger": ledger_status, "unavailable_evidence": unavailable,
             "by_model": [{"model": key[1], **project(g)} for key,g in sorted(groups.items()) if key[0]=="model"],
-            "by_configuration": [dict(zip(("model","architecture","case","ranking","placement"),key[1:]), **project(g))
+            "by_configuration": [dict(zip(("model","architecture","case","ranking","placement","editor_mode"),key[1:]), **project(g))
                                  for key,g in sorted(groups.items()) if key[0]=="configuration"]}
 
 

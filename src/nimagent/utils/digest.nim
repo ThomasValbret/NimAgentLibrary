@@ -76,3 +76,7 @@ proc sha256Hex*(data: string): string =
   result = newStringOfCap(64)
   for word in [h0, h1, h2, h3, h4, h5, h6, h7]:
     result.add(toHex(BiggestInt(word), 8).toLowerAscii())
+
+proc lineAnchor*(number: int, line: string): string =
+  ## Edition-bound line locator; the complete file revision remains mandatory.
+  $number & ":" & sha256Hex(line)[0..<8]

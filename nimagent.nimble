@@ -265,7 +265,7 @@ task examples, "Compile all example binaries":
       qaExec "nim c -d:release -d:ssl --path:src -o:build/examples/" & exFile & " examples/" & exFile & ".nim"
 
   # Each user harness compiles as its own executable; tasks and oracles are external.
-  for i, harness in ["basic", "code_review", "document_meta", "document_navigation", "terminal", "tui_only", "structured", "structured_tui_only", "code_reactive", "code_progressive", "code_work"]:
+  for i, harness in ["basic", "code_review", "document_meta", "document_navigation", "terminal", "tui_only", "structured", "structured_tui_only", "code_reactive", "code_progressive", "code_work", "code_hashline", "code_patch", "code_declared"]:
     if i mod shard.count == shard.index:
       qaExec "nim c -d:release -d:ssl -d:withCli --path:src -o:build/examples/harness_" & harness & " examples/harnesses/" & harness & ".nim"
 

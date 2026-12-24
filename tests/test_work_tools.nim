@@ -1,7 +1,8 @@
 ## Acceptance of reusable work tools through the shared dispatch, without Code Zero apps.
-import std/[os, strutils, json, options, unittest, osproc, sequtils]
+import std/[os, strutils, json, options, unittest, osproc, sequtils, tempfiles, tables]
 import nimagent
 import nimagent/tools/work_tools
+import nimagent/utils/digest
 import nimagent/context/[catalogue_forecast, catalogue_forecast_binding]
 
 type FailingArtifactStorage = ref object of MemoryStorageBackend
@@ -222,6 +223,8 @@ suite "Reusable working tools, public namespace and shared dispatch":
 
   test "revision-checked edit preserves a newer edit and uses the patch profile":
     let before = invoke(WorkReadToolName, %*{"path": "sample.txt"})
+    check before["anchors"].len == before["returnedLines"].getInt
+    check before["anchors"][0].getStr == lineAnchor(1, readFile(repo / "sample.txt").splitLines[0])
     writeFile(repo / "sample.txt", "newer edit\nNEEDLE_VALUE: 43\n")
     let stale = invoke(WorkEditToolName, %*{"path": "sample.txt", "expectedRevision": before["revision"],
       "oldText": "42", "newText": "44"})
@@ -380,7 +383,7 @@ suite "Host editing strategy selection":
     let first = waitFor a.dispatchToolCall(request, "", "first")
     let other = waitFor b.dispatchToolCall(request, "", "other")
     check parseJson(first.rawOutput).hasKey("anchors")
-    check not parseJson(other.rawOutput).hasKey("anchors")
+    check parseJson(other.rawOutput)["anchors"] == parseJson(first.rawOutput)["anchors"]
     check b.tools.getTool(WorkEditToolName).schema["properties"].hasKey("oldText")
 
   test "unresolved work prohibits a switch and reattachment after reopening":
@@ -455,7 +458,7 @@ method generate(p: EditingConversation, messages: seq[Message], toolsSchema: Jso
       let anchor = read["anchors"][0]
       edit["edits"] = %*[{"op":"replace","first":anchor,"last":anchor,"text":"third\n"}]
     else:
-      doAssert not read.hasKey("anchors")
+      doAssert read["anchors"].len == read["returnedLines"].getInt
       edit["oldText"] = %"first"
       edit["newText"] = %"second"
     inc p.writes
@@ -495,3 +498,112 @@ suite "Conversation with multiple editor contracts":
       arguments: $(%*{"path":"sample.txt","expectedRevision":sha256Hex("third\n"),
         "oldText":"third","newText":"wrong"})), "", "reopened")
     check rejected.state == asDenied and readFile(repo / "sample.txt") == "third\n"
+
+
+suite "One workEdit contract declares the concrete format per call":
+  test "exact, hashline and patch without a selector; mixed fields and stale anchors refuse":
+    let target = repo / "sample.txt"
+    writeFile(target, "one\ntwo\nthree\n")
+    let a = newAgent(offline=true, config=AgentConfig(enableTracing:false))
+    let editor = a.bindWorkTools(repo, @["sample.txt"], esDeclared)
+    let schema = a.tools.getTool(WorkEditToolName).schema
+    check schema["properties"]["strategy"]["enum"] == %*["exact","patch","hashline"]
+    check not a.tools.hasTool("selectEditStrategy")
+    var ordinal = 0
+    proc call(name: string, args: JsonNode): JsonNode =
+      inc ordinal
+      let dispatched = waitFor a.dispatchToolCall(ToolCall(id:"declared-" & $ordinal,
+        name:name,arguments: $args), "declared", a.journal.newRunId())
+      doAssert dispatched.state == asCompleted, dispatched.rawOutput
+      parseJson(dispatched.rawOutput)
+    let read = call(WorkReadToolName,%*{"path":"sample.txt"})
+    let bounded = call(WorkReadToolName,%*{"path":"sample.txt","maxBytes":5})
+    check bounded["anchors"].len == 1
+    check bounded["anchors"][0].getStr == lineAnchor(1,"one")
+    let exact = %*{"strategy":"exact","path":"sample.txt","expectedRevision":read["revision"],
+      "oldText":"one","newText":"first"}
+    var mixed = exact.copy()
+    mixed["patch"] = %"wrong strategy"
+    check call(WorkEditToolName,mixed)["code"].getStr == "invalid_strategy_fields"
+    check readFile(target) == "one\ntwo\nthree\n"
+    check call(WorkEditToolName,exact)["strategy"].getStr == "exact"
+    let revised = call(WorkReadToolName,%*{"path":"sample.txt"})
+    let hashed = %*{"strategy":"hashline","path":"sample.txt","expectedRevision":revised["revision"],
+      "edits":[{"op":"replace","first":revised["anchors"][1],"last":revised["anchors"][1],"text":"second\n"}]}
+    check call(WorkEditToolName,hashed)["strategy"].getStr == "hashline"
+    check call(WorkEditToolName,hashed)["status"].getStr == "stale_revision"
+    let patch = %*{"strategy":"patch","path":"sample.txt","expectedRevision":sha256Hex(readFile(target)),
+      "patch":"diff --git a/sample.txt b/sample.txt\n--- a/sample.txt\n+++ b/sample.txt\n@@ -1,3 +1,3 @@\n first\n second\n-three\n+third\n"}
+    check call(WorkEditToolName,patch)["strategy"].getStr == "patch"
+    check readFile(target) == "first\nsecond\nthird\n"
+    check editor.activeStrategy == esDeclared
+    check a.journal.indeterminateActions.len == 0
+
+type CatalogueEditProvider = ref object of LLMProvider
+  strategy: EditStrategy
+  calls, catalogueViews: int
+
+method generate(p: CatalogueEditProvider, messages:seq[Message], toolsSchema:JsonNode,
+    forceJson:bool, requestOptions:GenerationOptions): Future[Message] {.async.} =
+  inc p.calls
+  if p.calls > 1: return assistantMsg("Done")
+  # Strictly consume the delivered model context, never a private index or
+  # precomputed revision. No workRead request in this scripted interaction.
+  var revision = ""
+  var anchors: JsonNode
+  for message in messages:
+    for row in message.content.splitLines:
+      if row.startsWith("ref=") and " rev=" in row:
+        let start = row.find(" rev=") + 5
+        revision = parseJson(row[start..<start+66]).getStr
+      if "dispatch" in row and " anchors=" in row:
+        let start = row.find(" anchors=")+9
+        let stop = row.find(']',start)
+        if stop >= start: anchors = parseJson(row[start..stop])
+  if revision.len != 64 or anchors == nil or anchors.len != 2:
+    raise newException(ValueError,"No edition-bound catalogue anchors delivered to first inference")
+  inc p.catalogueViews
+  var args = %*{"path":"dispatch.py","expectedRevision":revision}
+  case p.strategy
+  of esExact:
+    args["oldText"] = %"quantity + 1"
+    args["newText"] = %"quantity + 2"
+  of esPatch:
+    args["patch"] = %"diff --git a/dispatch.py b/dispatch.py\n--- a/dispatch.py\n+++ b/dispatch.py\n@@ -1 +1 @@\n-def dispatch(quantity): return quantity + 1\n+def dispatch(quantity): return quantity + 2\n"
+  of esHashline,esDeclared:
+    if p.strategy == esDeclared: args["strategy"] = %"hashline"
+    args["edits"] = %*[{ "op":"replace","first":anchors[0],"last":anchors[1],
+      "text":"def dispatch(quantity): return quantity + 2\n"}]
+  return assistantMsg("",@[ToolCall(id:"catalogue-edit",name:"workEdit",arguments: $args)])
+
+suite "Automatically admitted catalogue anchors":
+  test "all editor contracts see catalogue before first inference and edit without workRead":
+    for strategy in [esExact,esPatch,esHashline,esDeclared]:
+      let checkout = createTempDir("nimagent-anchored-catalogue-", "")
+      defer: removeDir(checkout)
+      let path = checkout / "dispatch.py"
+      writeFile(path,"def dispatch(quantity): return quantity + 1\n")
+      for command in ["init -q", "add dispatch.py",
+          "-c user.name=Fixture -c user.email=fixture@example.invalid commit -qm fixture"]:
+        let r = execCmdEx("git -C " & quoteShell(checkout) & " " & command)
+        require r.exitCode == 0
+      let p = CatalogueEditProvider(strategy:strategy,options:defaultGenerationOptions())
+      let agent = newAgent(provider=p,config=buildConfig(workspaceTools=false,
+        modules = @[workspaceModule(checkout,catalogueEditAnchors=true),
+          workModule(checkout,@["dispatch.py"],strategy=strategy)]))
+      let outcome = agent.runSync("In dispatch.py replace quantity + 1 with quantity + 2; retain the inline function.")
+      check outcome.status == rsCompleted
+      check p.catalogueViews == 1
+      check readFile(path) == "def dispatch(quantity): return quantity + 2\n"
+      var edits, reads = 0
+      for _,action in agent.journal.actions:
+        if action.toolName == "workEdit" and action.state == asCompleted: inc edits
+        if action.toolName == "workRead": inc reads
+      check edits == 1
+      check reads == 0
+      var admittedAnchorRows = 0
+      for record in agent.storage.listRecords({srkContextManifest}):
+        for row in record.payload{"catalogueRows"}:
+          if row{"edit_anchor_count"}.getInt == 2: inc admittedAnchorRows
+      check admittedAnchorRows > 0
+      agent.storage.close()

@@ -8,6 +8,7 @@ export preparation
 import ../storage/backend
 import ../memory/session
 import ../utils/provider_send_registry
+import ../utils/digest
 import ./[symbols, content, language_adapters]
 export ContentSearchLimits
 import ../utils/platform
@@ -31,6 +32,7 @@ type
     signatureText*: string ## Prepared declaration without appended documentation; host-local.
     previewStartByte*: int
     previewTruncated*: bool
+    firstEditAnchor*, lastEditAnchor*: string ## Optional exact boundary anchors of the verified LF edition.
     qualifiedName*, kind*, signatureFingerprint*, freshness*, contentFreshness*, preparedByTaskId*: string
   SearchResult* = object of RootObj
     state*: PreparationState
@@ -279,7 +281,8 @@ proc contentFreshness(idx: DiscoveryIndex, rel, scope: string, info: ProjectEntr
 
 proc inspectFile(idx: DiscoveryIndex, rel, scope: string, info: ProjectEntryInfo, mode: SearchMode,
                  pattern: string, limit: int, verifyBytes: var int, passages: bool,
-                 matchesPath: proc(rel: string): bool {.closure.}, r: var SearchResult) =
+                 matchesPath: proc(rel: string): bool {.closure.}, r: var SearchResult,
+                 withEditAnchors = false) =
   let entry = idx.files.getOrDefault(rel)
   let uri = idx.root / rel
   var meta = EvidenceFragmentMeta(fragmentId: "source:" & uri, sourceUri: uri, scope: scope, sourceKind: eskFile)
@@ -304,6 +307,7 @@ proc inspectFile(idx: DiscoveryIndex, rel, scope: string, info: ProjectEntryInfo
     inc r.coverage.filesPending
     return
   var verified = false
+  var anchorLines: seq[string]
   for item in entry.symbols:
     if pattern notin item.qualifiedName: continue
     if not verified:
@@ -320,6 +324,9 @@ proc inspectFile(idx: DiscoveryIndex, rel, scope: string, info: ProjectEntryInfo
         inc r.coverage.staleFiles
         inc r.coverage.filesPending
         return
+      if withEditAnchors and '\r' notin content:
+        anchorLines = content.split('\n')
+        if content.endsWith("\n"): anchorLines.setLen(anchorLines.len-1)
       verified = true
       meta.revision = entry.revision
       meta.contentSha256 = entry.revision
@@ -331,7 +338,13 @@ proc inspectFile(idx: DiscoveryIndex, rel, scope: string, info: ProjectEntryInfo
       if item.docText.len > 0:
         text.add("\n" & item.docText)
         meta.range.endLine = max(meta.range.endLine, item.docEndLine)
-    r.addHit(DiscoveryReference(meta: meta, relativePath: rel, passageText: text, signatureText: (if passages: item.signatureText else: ""), qualifiedName: item.qualifiedName, kind: item.kind,
+    var firstAnchor, lastAnchor: string
+    if withEditAnchors and meta.range.startLine >= 1 and
+        meta.range.endLine >= meta.range.startLine and meta.range.endLine <= anchorLines.len:
+      firstAnchor = lineAnchor(meta.range.startLine, anchorLines[meta.range.startLine-1])
+      lastAnchor = lineAnchor(meta.range.endLine, anchorLines[meta.range.endLine-1])
+    r.addHit(DiscoveryReference(meta: meta, relativePath: rel, passageText: text,
+      firstEditAnchor:firstAnchor,lastEditAnchor:lastAnchor, signatureText: (if passages: item.signatureText else: ""), qualifiedName: item.qualifiedName, kind: item.kind,
       signatureFingerprint: item.signatureFingerprint, freshness: "current", contentFreshness: "current",
       preparedByTaskId: entry.taskId), limit)
   inc r.coverage.filesIndexed
@@ -433,7 +446,7 @@ proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool
              maxVerifyBytes = 4 * 1024 * 1024, pathGlob = "",
              contentLimits = ContentSearchLimits(), matchBasename = false,
              rootBoundaries: ptr HashSet[string] = nil, prefixes: seq[string] = @[],
-             work: ptr ScanWork = nil): SearchResult =
+             work: ptr ScanWork = nil, withEditAnchors = false): SearchResult =
   result = SearchResult(state: unavailable, outcome: impossible,
     coverage: Coverage(generation: idx.generation, adapter: idx.registry.coverageId, indexId: idx.id))
   let searchContent = mode in {contentLiteral, contentRegex}
@@ -500,7 +513,7 @@ proc scan(idx: DiscoveryIndex, mode: SearchMode, pattern: string, passages: bool
               verifyBytes, deadline, locate, result)
           continue
         inspectFile(idx, rel, current.scope, current.info, mode, pattern, maxResults,
-          verifyBytes, passages, matchesPath, result)
+          verifyBytes, passages, matchesPath, result, withEditAnchors)
       except CatchableError:
         if rel.len == 0: inc result.coverage.rootsIgnored
         else: inc result.coverage.directoriesPending
@@ -592,11 +605,11 @@ proc searchWorkspace*(indexes: openArray[DiscoveryIndex], mode: SearchMode, patt
                    else: impossible
   result.boundOutput(contentLimits.maxOutputBytes)
 
-proc authorizedPassages*(idx: DiscoveryIndex, limit = 2048): SearchResult =
+proc authorizedPassages*(idx: DiscoveryIndex, limit = 2048, withEditAnchors = false): SearchResult =
   ## Both rankers see the same bounded inventory. All names and text in this
   ## snapshot are content-derived and must be reauthorized before admission.
   idx.refreshOnRead()
-  result = idx.scan(symbol, "", true, maxResults = limit)
+  result = idx.scan(symbol, "", true, maxResults = limit, withEditAnchors=withEditAnchors)
   if result.resultsTruncated: result.state = partial
 
 proc exactPin*(reference: DiscoveryReference): PinnedFragmentRequest =

@@ -8,6 +8,7 @@ import nimagent/context/project_guidance
 import nimagent/controls/declarations
 import nimagent/runtime/hooks
 import nimagent/workspace/scopes
+import nimagent/utils/digest
 
 proc lookupProcedure(query: string): Procedure =
   newProcedure("inventory", "Verify a declaration", @[
@@ -219,6 +220,12 @@ proc compactCatalogue() =
   doAssert tiny.truncated and tiny.fileCount == 0
   doAssert reader.getFragment(preview, "", @[root]).status == frsNotFound
   let compact = generateArchitectureReport(idx, opts, catalogue)
+  let anchorOpts = ArchitectureReportOptions(addressable:true, workNavigation:true,
+    editAnchors:true,maxChars:2000)
+  let anchored = generateArchitectureReport(idx, anchorOpts, catalogue)
+  let alphaAnchor = lineAnchor(1,"proc alpha*() = discard")
+  doAssert alphaAnchor in anchored.markdown and hit.meta.revision in anchored.markdown
+  doAssert alphaAnchor notin compact.markdown
   proc handles(report: ArchitectureReport): seq[string] =
     for row in report.markdown.splitLines:
       if row.startsWith("ref="): result.add(parseJson(row[4 .. ^1]).getStr)
@@ -267,12 +274,17 @@ proc compactCatalogue() =
   doAssert not page(ids[0] & "999")["ok"].getBool
   readable = false
   let denied = generateArchitectureReport(idx, opts, catalogue)
+  let deniedAnchors = generateArchitectureReport(idx, anchorOpts, catalogue)
+  doAssert ids[0] notin deniedAnchors.markdown
   doAssert ids[0] notin denied.markdown and not page(ids[0])["ok"].getBool
   doAssert page(ids[1])["ok"].getBool
   readable = true
   writeFile(root / "a.nim", original.replace("alpha", "gamma"))
   discard idx.prepare("catalogue-edit")
   let edited = generateArchitectureReport(idx, opts, catalogue)
+  let editedAnchors = generateArchitectureReport(idx, anchorOpts, catalogue)
+  doAssert lineAnchor(1,"proc gamma*() = discard") in editedAnchors.markdown
+  doAssert sha256Hex(original.replace("alpha","gamma")) in editedAnchors.markdown
   let revised = edited.handles
   doAssert revised.len == 2 and revised[0] != ids[0] and revised[1] == ids[1]
   doAssert not page(ids[0])["ok"].getBool and page(revised[0])["ok"].getBool

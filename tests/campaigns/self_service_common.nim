@@ -37,7 +37,7 @@ type
     contextLimitTokens*, corpusTargetTokens*, scenarioSeed*, composerDocumentLimit*: int
     cataloguePlacement*: CataloguePlacement
     catalogueTokenCap*: int
-    catalogueRanking*: string
+    catalogueRanking*, editorMode*: string
     repetition*, maxCompletionTokens*, maxPosts*, maxSteps*, maxToolCalls*, requestSeconds*: int
     useMaxCompletionTokens*, standardServiceTier*: bool
   CaseOutcome* = object
@@ -146,6 +146,10 @@ proc parseJob*(node: JsonNode): CampaignJob =
 
   if result.caseId in CatalogueCaseIds:
     result.catalogueRanking = node{"catalogue_ranking"}.getStr("stable")
+    if node.hasKey("editor_mode"):
+      result.editorMode = node{"editor_mode"}.getStr
+      if not result.caseId.startsWith("catalogue-code-repair") or result.editorMode notin ["exact","hashline","patch","declared"]:
+        raise newException(ValueError,"invalid editor panel")
     if result.catalogueRanking notin ["stable","lexical","reactive","progressive","cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only"]: raise newException(ValueError,"invalid catalogue ranking")
     result.cataloguePlacement = parseEnum[CataloguePlacement](node{"placement"}.getStr())
     result.catalogueTokenCap = requireInt(node, "catalogue_token_cap", 512, 4096)
@@ -193,6 +197,7 @@ proc bindWorkspace*(job: CampaignJob) =
   if job.caseId in CatalogueCaseIds:
     expected["placement"] = %($job.cataloguePlacement)
     if job.catalogueRanking != "stable": expected["catalogue_ranking"] = %job.catalogueRanking
+    if job.editorMode.len > 0: expected["editor_mode"] = %job.editorMode
     expected["catalogue_token_cap"] = %job.catalogueTokenCap
     expected["context_limit_tokens"] = %job.contextLimitTokens
   if fileExists(marker):

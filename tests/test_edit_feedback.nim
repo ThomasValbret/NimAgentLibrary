@@ -14,7 +14,7 @@ const original = "one\ntwo\nthree\n"
 writeFile(root / path,original)
 git(["add",path])
 git(["-c","user.email=test@invalid","-c","user.name=fixture","commit","-qm","base"])
-for strategy in EditStrategy:
+for strategy in [esExact,esPatch,esHashline]:
   for enriched in [false,true]:
     writeFile(root / path,original)
     let agent = newAgent(offline = true)
@@ -50,6 +50,7 @@ for strategy in EditStrategy:
           doAssert denied["code"].getStr == "invalid_anchor"
           if enriched: doAssert denied["diagnostic"]["candidates"].len == 3
           doAssert readFile(root / path) == original
+      of esDeclared: doAssert false
       let output = call(WorkEditToolName,proposal)
       doAssert output{"applied"}.getBool,$output
       rev = output["revision"]
