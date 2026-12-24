@@ -1,8 +1,9 @@
-"""Limit PR platform jobs for proven host-side QA-only changes.
+"""Plan platform qualification from a verified PR diff.
 
-An unknown/missing diff never reduces the matrix. Main and explicit dispatch
-always run every platform; skipping a redundant PR macOS runner isn't a pass
-of a native test. Keep this policy separate from the SDK and the campaign.
+Unknown/missing diffs, target-branch pushes and explicit dispatch run every
+native assertion on every platform. Only host QA and an exact list of
+platform-neutral ranking files qualify for the shorter PR route. Omitted
+platforms/assertions are not evidence of success.
 """
 import argparse
 import json
@@ -17,6 +18,21 @@ POLICY_FILES = {"scripts/qa/ci_platform_scope.py", "tests/test_ci_platform_scope
 # exception exact; arbitrary scripts/qa files are not admitted.
 QA_ENTRYPOINTS = {"scripts/qa/campaign.py"}
 QA_FILE = re.compile(r"(?:scripts/qa/(?:campaign|catalogue)_[^/]+\.py|tests/test_campaign_[^/]+\.py|docs/qa/[^/]+\.md)")
+# Narrow, reviewed scope: the pure lexical/feature ranker and its controls.
+# Binding, discovery, filesystem ingestion, dispatch, journal, public SDK,
+# platform adapters, dependencies, and arbitrary new files remain full scope.
+RANKING_FILES = {
+    "src/nimagent/context/catalogue_forecast.nim",
+    "tests/test_catalogue_coverage.nim",
+    "tests/campaigns/catalogue_worker.nim",
+    "tests/campaigns/catalogue_repair_worker.nim",
+    "tests/campaigns/self_service_common.nim",
+    "scripts/qa/context_policy_placement.py",
+    "docs/context_selection.md",
+}
+FULL_DEPTH = "full"
+FAST_DEPTH = "fast"
+
 
 
 def portable_contract(workflow):
@@ -37,29 +53,37 @@ def portable_contract(workflow):
 
 def decide(event, paths, before_workflow=None, after_workflow=None):
     if event != "pull_request":
-        return FULL, "full qualification on push/manual dispatch"
+        return FULL, "full qualification on push/manual dispatch", FULL_DEPTH
     if not paths:
-        return FULL, "missing or empty diff; retain native qualification"
+        return FULL, "missing or empty diff; retain native qualification", FULL_DEPTH
+    ranking = False
     for path in paths:
         if path == WORKFLOW:
             before = portable_contract(before_workflow or "")
             after = portable_contract(after_workflow or "")
             if before is None or before != after:
-                return FULL, "portable test contract changed or unverified"
+                return FULL, "portable test contract changed or unverified", FULL_DEPTH
+        elif path in RANKING_FILES:
+            ranking = True
         elif path not in POLICY_FILES and path not in QA_ENTRYPOINTS and not QA_FILE.fullmatch(path):
-            return FULL, "native or unclassified change"
-    return PR_QA, "host-side campaign QA / CI routing only; macOS qualified on main"
+            return FULL, "native or unclassified change", FULL_DEPTH
+    kind = "pure catalogue ranking / its controls" if ranking else "host-side campaign QA / CI routing"
+    return PR_QA, kind + " only; full native qualification on target push", FAST_DEPTH
 
 
-def runner_matrix(platforms, event):
-    """Stable logical check names, explicit physical runner pool.
+def runner_matrix(platforms, event, depth=FULL_DEPTH):
+    """Stable check names, explicit physical pools and qualification depth.
 
-    PR macOS uses the standard Intel pool; main and manual qualifications
-    keep the default ARM64 pool. This is placement, not a skipped assertion.
+    Reduced scope is possible only for a PR with a verified fast decision.
+    Linux never drops assertions; Windows retains a representative native
+    smoke set. Full macOS is deferred to target-branch/manual qualification.
     """
     return {"include": [
         {"os": platform, "runner": "macos-15-intel"
-         if event == "pull_request" and platform == "macos-latest" else platform}
+         if event == "pull_request" and platform == "macos-latest" else platform,
+         "qualification": "smoke"
+         if event == "pull_request" and depth == FAST_DEPTH and platform == "windows-latest"
+         else "full"}
         for platform in platforms
     ]}
 
@@ -73,7 +97,7 @@ def plan(event, base, head):
         return decide(event, [])
     # HEAD is the tested merge tree, not the PR branch's last commit.
     if not all(re.fullmatch(r"[a-f0-9]{40}", value or "") for value in (base, head)):
-        return FULL, "invalid source revision; retain native qualification"
+        return FULL, "invalid source revision; retain native qualification", FULL_DEPTH
     try:
         # --no-renames includes both sides of any rename. NUL separates paths.
         raw = run_git("diff", "--name-only", "--no-renames", "-z", base, head, "--")
@@ -84,7 +108,7 @@ def plan(event, base, head):
             return decide(event, paths, before, after)
         return decide(event, paths)
     except (OSError, UnicodeError, subprocess.CalledProcessError):
-        return FULL, "could not verify changed paths; retain native qualification"
+        return FULL, "could not verify changed paths; retain native qualification", FULL_DEPTH
 
 
 def main():
@@ -95,19 +119,21 @@ def main():
     parser.add_argument("--output", required=True)
     parser.add_argument("--summary", required=True)
     args = parser.parse_args()
-    platforms, reason = plan(args.event, args.base, args.head)
-    matrix = runner_matrix(platforms,args.event)
+    platforms, reason, depth = plan(args.event, args.base, args.head)
+    matrix = runner_matrix(platforms,args.event,depth)
     with open(args.output, "a", encoding="utf-8") as output:
         print("matrix=" + json.dumps(matrix, separators=(",", ":")), file=output)
     with open(args.summary, "a", encoding="utf-8") as summary:
         print("### Platform qualification", file=summary)
         print(f"- Requested: {', '.join(platforms)}", file=summary)
         print(f"- Scope: {reason}", file=summary)
-        print("- Physical runners: " + ", ".join(row["runner"] for row in matrix["include"]), file=summary)
+        print("- Physical runners and depth: " + ", ".join(f'{row["runner"]} ({row["qualification"]})' for row in matrix["include"]), file=summary)
         if args.event == "pull_request" and "macos-latest" in platforms:
             print("- macOS: Intel on this PR; ARM64 remains required on main/manual qualification.", file=summary)
         if "macos-latest" not in platforms:
             print("- macOS: not requested for this PR; no new native result is claimed.", file=summary)
+        if depth == FAST_DEPTH:
+            print("- Windows: native smoke only; all portable assertions remain mandatory on target pushes/manual runs.", file=summary)
     print(reason)
 
 
