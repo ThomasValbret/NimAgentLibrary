@@ -453,6 +453,7 @@ class ProofTests(unittest.TestCase):
                 self.assertEqual((staging/"3/catalogue-trajectories.jsonl.gz").exists(),depth=="3")
                 self.assertEqual((staging/"2/catalogue-navigation-diagnostics.json").exists(),depth=="3")
                 self.assertEqual((staging/"2/catalogue-decision-diagnostics.json").exists(),depth=="3")
+                self.assertFalse((staging/"2/catalogue-family-transfer.json").exists())
             with gzip.open(staging/"3/catalogue-trajectories.jsonl.gz","rt") as stream:
                 text = stream.read()
             self.assertNotIn("PRIVATE_",text)
@@ -483,6 +484,14 @@ class ProofTests(unittest.TestCase):
                 proof.publish(plan,[receipt],out,accounting)
             with gzip.open(staging/"3/catalogue-trajectories.jsonl.gz","rt") as stream:
                 self.assertEqual(json.loads(stream.read())["metrics"]["accounted_usd_micros"],45)
+            transfer_path = staging/"2/catalogue-family-transfer.json"
+            transfer = json.loads(transfer_path.read_text())
+            self.assertEqual(transfer["schema"], "nimagent.catalogue-family-transfer/1")
+            self.assertEqual(transfer["tradeoffs_sha256"],
+                             file_hash(staging/"2/catalogue-tradeoffs.json"))
+            self.assertEqual(transfer["status"], json.loads(
+                (staging/"2/catalogue-tradeoffs.json").read_text())["status"])
+            self.assertNotIn("PRIVATE_",transfer_path.read_text())
             cell["usage_complete"] = False
             with patch.dict(os.environ,OMNITEST_PROOF_DIR=str(staging),OMNITEST_PROOF_DEPTH="3"):
                 proof.publish(plan,[receipt],out,accounting)

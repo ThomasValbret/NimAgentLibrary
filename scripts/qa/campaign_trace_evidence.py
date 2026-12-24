@@ -822,7 +822,19 @@ def publish(plan, records, output, report):
             # diagnosis; never manufacture a comparison on invalid evidence.
             tradeoffs = {"schema":SCHEMA,"status":"unavailable","reason":"incompatible_matched_evidence",
                          "deployment":"shadow_only","plan_sha256":report.get("plan_sha256")}
-        atomic_write(detail / "catalogue-tradeoffs.json",json_bytes(tradeoffs))
+        tradeoff_bytes = json_bytes(tradeoffs)
+        atomic_write(detail / "catalogue-tradeoffs.json",tradeoff_bytes)
+        # Reuse the already verified matched aggregates. No additional trace
+        # retention or provider calls, and a failure never hides the source.
+        from catalogue_family_transfer import transfer, SCHEMA as TRANSFER_SCHEMA
+        transfer_sha = hashlib.sha256(tradeoff_bytes).hexdigest()
+        try:
+            family_transfer = transfer(tradeoffs, transfer_sha)
+        except (ValueError, KeyError, TypeError):
+            family_transfer = {"schema":TRANSFER_SCHEMA,"status":"unavailable",
+                "reason":"incompatible_matched_evidence","deployment":"shadow_only",
+                "plan_sha256":report.get("plan_sha256"),"tradeoffs_sha256":transfer_sha}
+        atomic_write(detail / "catalogue-family-transfer.json",json_bytes(family_transfer))
 
 def publish_diagnostic(diagnostic):
     detail = destination(2)

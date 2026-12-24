@@ -1750,3 +1750,94 @@ before_history; catalogue cap 2,048 and 16 steps. The smaller panel
 reduces budget censoring risk but cannot guarantee completion.
 Run on the integrated exact C06i revision; card 525 is unchanged.
 No new live result or causal improvement is claimed.
+
+### C06j — cross-family catalogue selection, without further inference
+
+The existing exact-case placement/ranking learner cannot score 525:
+there are only two repetitions per case and it needs at least five
+complete training blocks. The published `catalogue-tradeoffs.json`
+nevertheless contains verified all-arm matched counts for each exact
+case/architecture/model. C06j adds a separate **shadow** evaluation of
+whether that policy choice transfers to another repair family. It does
+not train a source ranker, change an agent configuration, prescribe a
+model default or treat its observations as step-level causal credit.
+
+The six multilingual semantic families (affine, clamp, floor, divide,
+modulo, threshold) form the holdouts. All languages and repetitions
+of the held-out family are excluded from training; e.g., no Python
+affine result trains a choice tested on Rust affine. Training requires
+at least two distinct remaining families and five complete matched
+blocks, with at least one successful observed arm. Average each arm's
+within-family success fraction with equal family weight, preventing
+the six affine language variants from counting as six task families.
+Use exact rational comparisons; omit wins ties. The test only scores
+the chosen arm and omit on the same held-out blocks. Unmatched,
+unresolved or incompatible cells remain censored under the original
+matched tradeoff contract, not labelled failures.
+
+The cohort changes only the case dimension of the verified tradeoff
+profile: exact provider/model, architecture, neutral harness
+descriptor, harness revision, model edition (or single frozen plan
+when unknown), plan/lane and candidate matrix remain separate.
+Unknown/non-multilingual cases are not assigned invented families.
+Pair cardinality, all-arm coverage and arm marginal consistency are
+checked before transfer. Report discordances, full training family
+support, the selected and tested held-out cells, and directionally
+correct observed resource deltas (all resolved attempts and both-pass
+attempts separately). Missing resource values are not interpreted as
+zero; a self-comparison with omit contributes no measured resource
+contrast. Strict and recoverable oracle labels remain separate.
+
+Existing campaigns require no new execution or full comparison download:
+
+```sh
+python3 scripts/qa/catalogue_family_transfer.py catalogue-tradeoffs.json \
+  --tradeoffs-sha256 <verified-evidence-sha256>
+```
+
+With proof depth 3 on future revisions, `catalogue-family-transfer.json`
+is automatically published at depth 2 from the same matched aggregate
+and carries its exact byte SHA-256. Incompatible evidence records
+unavailable, not an invented result. The currently running 526 remains
+frozen; its existing tradeoff artifact can be replayed after publication.
+
+#### Retrospective 525 (same published run, no paid requests)
+
+Source `catalogue-tradeoffs.json` SHA-256
+`5c8f65c158f97591a6e127dd8384f52b3d251668e623ee62c34ffeeea9b293f4`,
+verified against the Omnitest evidence manifest at results commit
+`adac901a914b42a9e51624583c52a7b2f05c4a77`.
+The original exact-case evaluator had zero scored blocks; 109/132
+all-arm blocks were complete. This replay scores all 109 in 36
+family holdouts (23 remain incomplete). Strict outcome:
+
+| Model | Architecture | Held-out matched blocks | Selected successes | Omit successes |
+|---|---|---:|---:|---:|
+| DeepSeek | Metacognition | 14 | 13 | 7 |
+| DeepSeek | Review | 13 | 12 | 6 |
+| GPT-OSS | Metacognition | 22 | 19 | 19 |
+| GPT-OSS | Review | 21 | 14 | 14 |
+| Gemma | Metacognition | 21 | 0 | 2 |
+| Gemma | Review | 18 | 3 | 0 |
+| Total | | 109 | 61 | 48 |
+
+17 selected-only successes, 4 omit-only; recoverable is identical on
+these matched observations. DeepSeek selects handoff in all 12
+architecture/family folds and GPT-OSS selects omit in all 12. Gemma
+remains weak and differs by architecture. Across 62 non-self
+comparisons with settled usage, selected minus omit consumes 1,306,916
+fewer prompt tokens and 104 fewer physical POST reservations, and
+218,395 fewer accounted USD micros; completion tokens increase by
+8,322. The 11 both-pass non-self comparisons account for 38,852 fewer
+USD micros. These are matched resource deltas, not the cost of
+retrospective training or a promise of future savings.
+
+Interpretation: this is retrospective cross-validation on a small,
+related synthetic fixture corpus, with selection and model aliases
+limited to the original frozen plan. It does not measure transfer to
+a new repository, model edition, unseen harness, documentary task or
+long autonomous mission, and cannot determine the causal effect of
+an individual catalogue exposure. Do not deploy the chosen policy or
+use this as a neural improvement claim. Validate independently on a
+later frozen campaign; future neural learners can use the same
+case-family split and compare against this simple baseline.
