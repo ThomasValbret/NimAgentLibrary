@@ -1,6 +1,6 @@
 {
   "number": 526,
-  "version": "905b5fdd8704fc0fd07cd9cb94c3ec2f75aa499c",
+  "version": "756f3796cf2bb6ae48436ea52a4c5b28a78dcb08",
   "recipe": {
     "runner": "scripts/qa/campaign_catalogue.py",
     "generator": "scripts/qa/catalogue_omnicard.py",
@@ -13,8 +13,7 @@
     "parameters": {
       "models": [
         "gpt-oss:120b",
-        "deepseek-v4.1-flash:1017",
-        "gemma4:31b"
+        "deepseek-v4.1-flash:1017"
       ],
       "repetitions": 2,
       "catalogue-tokens": 2048,
@@ -24,17 +23,15 @@
       ],
       "context-limit": 131072,
       "max-steps": 16,
-      "catalogue-ranking": "search_gated_paired",
+      "catalogue-ranking": "recovery_probe_paired",
       "placements": [
         "omit",
-        "before_history",
-        "before_decision"
+        "before_history"
       ],
       "corpus-profile": "multilingual-repair",
       "model-placements": [
         "gpt-oss:120b=before_history",
-        "deepseek-v4.1-flash:1017=before_history",
-        "gemma4:31b=before_decision"
+        "deepseek-v4.1-flash:1017=before_history"
       ],
       "parallelism": 10
     },
