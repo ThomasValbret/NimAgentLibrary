@@ -1,6 +1,6 @@
 {
   "number": 527,
-  "version": "cc44d6f1169b30db5abfa83022c5102aec389082",
+  "version": "45ce709c06af08674d689c4c8e5876169864bafc",
   "recipe": {
     "runner": "scripts/qa/campaign_catalogue.py",
     "generator": "scripts/qa/catalogue_omnicard.py",
