@@ -249,8 +249,13 @@ class PlacementLearningTests(unittest.TestCase):
         rows,report = fixture(ranking="stable",architectures=("review",),
                                placements=("omit","decision_tail"))
         indexed={match_cell(row,report)["id"]:row for row in rows}
-        plan={"jobs":[{"id":key} for key in indexed]}
-        records=[{"job_id":key} for key in indexed]
+        plan = c.build_plan("a"*40, dict(models=["gemma4:31b"],architectures=["review"],
+            repetitions=10, corpus_profile="pressure", catalogue_ranking="stable",
+            placements=["omit","decision_tail"], catalogue_token_cap=2048,
+            budget_usd_micros=1000000), {}, "b"*64)
+        self.assertEqual(set(indexed),{job["id"] for job in plan["jobs"]})
+        records=[{"job_id":key,"plan_sha256":sha256(plan),"status":row["status"]}
+                 for key,row in indexed.items()]
         with tempfile.TemporaryDirectory() as td:
             out=Path(td).resolve()
             with patch.dict(os.environ,OMNITEST_PROOF_DIR=str(out),OMNITEST_PROOF_DEPTH="3"):
@@ -260,6 +265,8 @@ class PlacementLearningTests(unittest.TestCase):
             self.assertEqual(tradeoffs["status"],"observed")
             self.assertEqual(tradeoffs["recoverable_exact"]["complete_blocks"],20)
             self.assertTrue((out/"3/catalogue-trajectories.jsonl.gz").is_file())
+            perf=json.loads((out/"2/catalogue-performance.json").read_text())
+            self.assertEqual(perf["by_model"][0]["states"],{"passed":20,"failed":20})
 
 
 if __name__=="__main__":
