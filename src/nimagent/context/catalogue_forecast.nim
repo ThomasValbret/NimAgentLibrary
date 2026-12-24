@@ -25,7 +25,8 @@ type
     crmReactive = "reactive", crmProgressive = "progressive", crmCycle = "cycle",
     crmObjective = "objective", crmObjectiveAdaptive = "objective_adaptive",
     crmRelational = "relational", crmCoverage = "coverage",
-    crmHandoff = "handoff", crmActionSilent = "action_silent"
+    crmHandoff = "handoff", crmActionSilent = "action_silent",
+    crmSearchGated = "search_gated"
   CatalogueObjectiveOrigin* = enum
     cooNone = "none", cooRead = "read", cooSearch = "search",
     cooStrategy = "strategy"
@@ -105,25 +106,29 @@ proc terms(text: string): HashSet[string] =
   if consumed <= MaxQueryBytes: finish()
 
 proc progressiveRanking*(mode: CatalogueRankingMode): bool =
-  mode in {crmProgressive, crmCycle, crmObjective, crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff, crmActionSilent}
+  mode in {crmProgressive, crmCycle, crmObjective, crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff, crmActionSilent, crmSearchGated}
 
 proc objectiveRanking*(mode: CatalogueRankingMode): bool =
-  mode in {crmObjective, crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff, crmActionSilent}
+  mode in {crmObjective, crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff, crmActionSilent, crmSearchGated}
 
 proc feedbackRanking*(mode: CatalogueRankingMode): bool =
   mode == crmReactive or mode.progressiveRanking
 
 proc adaptiveProjection*(mode: CatalogueRankingMode): bool =
-  mode in {crmCycle, crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff, crmActionSilent}
+  mode in {crmCycle, crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff, crmActionSilent, crmSearchGated}
 
 const SuppressibleCatalogueStages* = {ccsExplore, ccsSearch, ccsRead, ccsEdit, ccsCommand}
 const ActionSilentStages* = {ccsRead, ccsEdit, ccsCommand}
+const SearchGatedStages* = ActionSilentStages + {ccsExplore}
 
 proc catalogueSuppressed*(ranking: CatalogueRanking, query: CatalogueQuery): bool =
   ## Presence is independent of ranking, budget, position, and authority.
   ## Unobserved and recovery stages always fail open to navigation.
   let mask = ranking.silentStages +
-    (if ranking.mode == crmActionSilent: ActionSilentStages else: {})
+    (case ranking.mode
+     of crmActionSilent: ActionSilentStages
+     of crmSearchGated: SearchGatedStages
+     else: {})
   query.available and query.cycleStage in (mask * SuppressibleCatalogueStages)
 
 proc cycleProjectionLimits*(stage: CatalogueCycleStage): tuple[sources, details: int] =
@@ -142,7 +147,7 @@ proc catalogueProjectionLimits*(mode: CatalogueRankingMode,
   if mode == crmCycle: return cycleProjectionLimits(stage)
   # Objective-only is an ablation: unchanged progressive ceilings. Adaptive
   # keeps room for other outstanding targets after an edit or command.
-  if mode in {crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff, crmActionSilent}:
+  if mode in {crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff, crmActionSilent, crmSearchGated}:
     case stage
     of ccsRead: return (8, 4)
     of ccsEdit, ccsCommand: return (12, 4)
@@ -524,7 +529,7 @@ proc rankCatalogueSources*(features: openArray[CatalogueSourceFeatures],
             f.objectiveOverlap notin 0..min(4,f.objectiveTermCount) or
             f.inventoryObjectiveOverlap notin 0..min(4,f.objectiveTermCount): return
         local = objectiveBoost(f)
-        if ranking.mode in {crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff, crmActionSilent}: local += verificationBoost(f)
+        if ranking.mode in {crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff, crmActionSilent, crmSearchGated}: local += verificationBoost(f)
         if ranking.mode == crmRelational:
           if f.signatureRelations notin 0..4 or f.verificationRelations notin 0..4 or
               (f.verificationRelations > 0 and f.resourceKind != crkVerification) or

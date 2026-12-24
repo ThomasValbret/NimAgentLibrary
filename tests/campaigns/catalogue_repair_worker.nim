@@ -310,14 +310,17 @@ proc repairSelfTest*(tmp: string, multiCase = "") =
         doAssert covered and refreshed, "Work read coverage must not survive the edited revision"
 
         if rank == "cycle":
-          let expected = @["explore","after_command","after_read","after_edit","after_read","after_edit"] &
+          # The first verification is a *real* failing command (asserted above).
+          # Its structured failure receipt must widen navigation in recovery;
+          # the successful final verification still narrows it to after_command.
+          let expected = @["explore","recovery","after_read","after_edit","after_read","after_edit"] &
             (if skipVerify: newSeq[string]() else: @["after_command"])
           doAssert evidence.contextManifests.len == expected.len
           for i, manifest in evidence.contextManifests.elems:
             doAssert manifest["catalogue_layout"]["effectivePlacement"].getStr == "before_history"
             let rows = manifest["catalogue_rows"]
             doAssert rows.len > 0
-            let cap = if i == 0: 16 elif expected[i] == "after_read": 6 else: 4
+            let cap = if expected[i] in ["explore","recovery"]: 16 elif expected[i] == "after_read": 6 else: 4
             doAssert rows.len <= cap # one declaration per file in this fixture
             for reportRow in rows:
               doAssert reportRow["forecast_features"]["cycle_stage"].getStr == expected[i]

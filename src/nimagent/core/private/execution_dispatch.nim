@@ -602,6 +602,8 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
         let value = response{key}
         receipt[key] = if value == nil: newJNull() else: value
       completionAttrs["normalizedPatch"] = receipt
+    if observesToolResult(tc.name):
+      completionAttrs["toolResultObservation"] = %($observeToolResult(tc.name, resultStr))
     completionAttrs["rawResultBytes"] = %resultStr.len
     completionAttrs["projectedResultBytes"] = %(if artId.len > 0: projStr.len else: resultStr.len)
     discard agent.journal.emitEvent(

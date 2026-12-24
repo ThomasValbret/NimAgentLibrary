@@ -263,6 +263,8 @@ proc projectDiagnosticAttributes*(attrs: JsonNode): JsonNode =
     let v = attrs[key]
     if v.kind in {JString, JInt, JFloat, JBool, JNull}:
       result[key] = copy(v)
+  if attrs{"toolResultObservation"}.getStr in ["unobserved", "succeeded", "failed"]:
+    result["toolResultObservation"] = attrs["toolResultObservation"].copy()
   if attrs.hasKey("diagnosticCode"):
     let code = attrs["diagnosticCode"].getStr()
     result["diagnosticCode"] = %(if code in ["tool_forbidden", "wrong_tool",

@@ -166,7 +166,7 @@ def forecast_features(value, expected_kind):
     if not isinstance(value,dict) or expected_kind not in {"code","document"} or value.get("kind") != expected_kind:
         return None
     phase=allowed(value.get("phase"),{"initial","after_search","after_read","after_read_search"},None)
-    mode=allowed(value.get("mode"),{"stable","lexical","learned","reactive","progressive","cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent"},None)
+    mode=allowed(value.get("mode"),{"stable","lexical","learned","reactive","progressive","cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated"},None)
     overlap,terms,rank=(integer(value.get(k)) for k in ("overlap","query_terms","baseline_rank"))
     if (phase is None or mode is None or overlap is None or not 0<=overlap<=4 or
             terms is None or not 1<=terms<=64 or overlap>terms or rank is None or not 1<=rank<=8192):
@@ -189,11 +189,11 @@ def forecast_features(value, expected_kind):
             0 <= inventory <= min(4,terms) and inventory_mission is not None and
             0 <= inventory_mission <= min(4,result["mission_terms"])):
         result.update(inventory_overlap=inventory,inventory_mission_overlap=inventory_mission)
-    if mode in {"cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent"}:
+    if mode in {"cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated"}:
         cycle_stage = allowed(value.get("cycle_stage"), CYCLE_STAGES, None)
         if cycle_stage is not None:
             result["cycle_stage"] = cycle_stage
-    if mode in {"objective","objective_adaptive","relational","coverage","handoff","action_silent"}:
+    if mode in {"objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated"}:
         origin = allowed(value.get("objective_origin"), {"none","read","search","strategy"}, None)
         resource = allowed(value.get("resource_kind"), {"source","verification"}, None)
         local_terms, local_overlap = (integer(value.get(k)) for k in ("objective_terms","objective_overlap"))
@@ -257,6 +257,10 @@ def safe_event(ev, i, start, actions, manifests):
         tool = allowed(attrs.get("toolName"), TOOLS, "other_tool")
         result["tool"] = tool
         result["symbol"] += "." + tool
+    if kind == "jekToolCompleted":
+        observation = allowed(attrs.get("toolResultObservation"), {"unobserved","succeeded","failed"}, None)
+        if observation is not None:
+            result["tool_result_observation"] = observation
     if kind in {"jekPolicyDecision","jekPolicyFallback","jekStepVerified"}:
         policy = allowed(attrs.get("policy"), {"nimagent/finalization/1","nimagent/effort/1",
             "nimagent/metacognition/1","nimagent/posture/1","read_observation_stagnation_v1"})
@@ -595,7 +599,7 @@ def count_cycle_projection(row, groups):
 
 def count_objective_projection(row, groups):
     mode = (row.get("harness_descriptor") or {}).get("catalogue_ranking")
-    if mode not in {"objective","objective_adaptive","relational","coverage","handoff","action_silent"}:
+    if mode not in {"objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated"}:
         return
     for manifest in row["context_manifests"]:
         features = [r.get("forecast_features") or {} for r in manifest.get("catalogue_rows",[])]
@@ -653,6 +657,75 @@ def count_denial_diagnostics(row, groups):
             if i == 0: stats["first_" + kind] += 1
 
 
+def count_repair_trajectory(row, groups):
+    """Observed repair navigation, not causal credit or a substitute oracle.
+    Target path aliases are usable only when the verified first catalogue
+    rank identifies a row in that same manifest; omit/hidden arms have no
+    such target label. Missing trace or alias never means a failed action.
+    """
+    key = tuple(row.get(k) for k in ("model","case","architecture","placement")) + (
+        row.get("harness_descriptor",{}).get("catalogue_ranking"),)
+    for stage in row.get("stages",[]):
+        labels = stage.get("labels") or {}
+        if type(labels.get("repair_hidden_pass")) is not bool:
+            continue
+        stats = groups.setdefault(key,Counter())
+        stats["repair_outcomes_observed"] += 1
+        stats["hidden_pass"] += int(labels["repair_hidden_pass"])
+        stats["strict_pass"] += int(labels.get("strict_exact") is True)
+        stats["verified_final"] += int(labels.get("repair_agent_verified_final") is True)
+        events = stage.get("events")
+        if not isinstance(events,list) or not events:
+            continue
+        stats["trace_observed"] += 1
+        requested = [e for e in events if e.get("kind") == "jekToolRequested"]
+        first = allowed(requested[0].get("tool"), TOOLS, "other_tool") if requested else "none"
+        stats["first_tool_"+first] += 1
+        stats["logical_result_observed"] += sum(e.get("tool_result_observation") in {"failed","succeeded"}
+            for e in events if e.get("kind") == "jekToolCompleted")
+        stats["logical_failures"] += sum(e.get("tool_result_observation") == "failed"
+            for e in events if e.get("kind") == "jekToolCompleted")
+        actions = stage.get("repair_actions")
+        if not isinstance(actions,list):
+            continue
+        stats["action_receipts_observed"] += 1
+        reads = [a for a in actions if a.get("kind") == "read"]
+        edits = [a for a in actions if a.get("kind") == "edit"]
+        stats["reads"] += len(reads)
+        stats["edits"] += len(edits)
+        stats["with_edit"] += int(bool(edits))
+        stats["with_passing_verify"] += int(any(a.get("kind") == "verify" and a.get("passed") is True for a in actions))
+        def positive(x):
+            return type(x) is int and x > 0
+        exact = [tuple(a.get(k) for k in ("path","revision","start_line","end_line")) for a in reads]
+        exact = [r for r in exact if all(positive(v) for v in r) and r[2] <= r[3]]
+        stats["exact_read_observations"] += len(exact)
+        stats["exact_repeated_reads"] += len(exact)-len(set(exact))
+        rank = stage.get("first_target_rank")
+        manifest = next((m for m in row.get("context_manifests",[]) if m.get("stage") == stage.get("stage")),None)
+        if not manifest or manifest.get("layout_status") != "admitted":
+            continue
+        rows = manifest.get("catalogue_rows",[])
+        if not positive(rank) or rank > len(rows) or stage.get("first_catalogue_rows") != len(rows):
+            continue
+        target = rows[rank-1].get("path")
+        if not positive(target):
+            continue
+        stats["initial_target_observed"] += 1
+        stats["initial_target_rank_sum"] += rank
+        if reads and positive(reads[0].get("path")):
+            stats["first_read_target_comparable"] += 1
+            stats["first_read_target"] += int(reads[0]["path"] == target)
+        if any(a.get("path") == target for a in reads):
+            stats["target_read_comparable"] += 1
+            stats["target_read_any"] += 1
+        elif all(positive(a.get("path")) for a in reads):
+            stats["target_read_comparable"] += 1
+        if edits and positive(edits[0].get("path")):
+            stats["first_edit_target_comparable"] += 1
+            stats["first_edit_target"] += int(edits[0]["path"] == target)
+
+
 def publish(plan, records, output, report):
     detail = destination(2)
     if detail is None:
@@ -687,6 +760,7 @@ def publish(plan, records, output, report):
     cycle_groups = {}
     objective_groups = {}
     denial_groups = {}
+    repair_groups = {}
     fd, temporary = tempfile.mkstemp(prefix=".proof-",dir=full)
     try:
         with os.fdopen(fd,"wb") as stream:
@@ -706,6 +780,7 @@ def publish(plan, records, output, report):
                     count_cycle_projection(row,cycle_groups)
                     count_objective_projection(row,objective_groups)
                     count_denial_diagnostics(row,denial_groups)
+                    count_repair_trajectory(row,repair_groups)
                     # Keep only the existing safe fields needed for the plan
                     # join. Do not retain potentially large trace event arrays.
                     paired_rows.append({**{k:row[k] for k in (
@@ -735,6 +810,8 @@ def publish(plan, records, output, report):
             for key,stats in sorted(objective_groups.items(),key=lambda x:str(x[0]))],
         "denial_diagnostics":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking"),key)),
             **dict(stats)} for key,stats in sorted(denial_groups.items(),key=lambda x:str(x[0]))],
+        "repair_navigation":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking"),key)),
+            **dict(stats)} for key,stats in sorted(repair_groups.items(),key=lambda x:str(x[0]))],
         "deployment":"shadow_only"}))
     if report.get("protocol") == "nimagent-catalogue-comparison/1":
         from catalogue_tradeoffs import compare, SCHEMA

@@ -2,9 +2,11 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # Full qualification on the actual resulting target-branch commit.
+    # Do not duplicate it on pull_request.closed.
+    branches: [main, feat/sdk-simple-api, feat/sdk-tool-async-meta]
   pull_request:
-    types: [opened, synchronize, reopened, closed]
+    types: [opened, synchronize, reopened]
     branches: [main, feat/sdk-simple-api, feat/sdk-tool-async-meta]
   workflow_dispatch:
 
@@ -15,7 +17,7 @@ concurrency:
 
 jobs:
   push-checks:
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -60,10 +62,11 @@ jobs:
           umask 077
           python3 examples/comparison/verify.py --preflight --gateway "$NIMAGENT_CAMPAIGN_CI/confine" --receipts "$NIMAGENT_CAMPAIGN_CI/oracle-receipts"
 
-  # Only skip macOS for proven host-side QA-only PRs. Unknown changes,
-  # native changes, main pushes and manual qualifications keep the full matrix.
+  # Only reduce native qualification for explicitly recognized host QA or
+  # pure ranking changes. Unknown, OS-sensitive, target pushes and manual
+  # qualifications retain the full matrix.
   platform-scope:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -88,13 +91,13 @@ jobs:
   # Compile-time platform matrix: façade offline check + portable unit subset.
   # Full POSIX qualification (sudo, web transport, confinement, MCP stdio) stays on Linux acceptance.
   compile-platforms:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request'
     needs: platform-scope
     name: compile-platforms (${{ matrix.os }})
-    # Keep the logical check name and timeout stable; use the explicit pool
-    # selected by platform-scope, separately from the OS label.
+    # Keep the logical check name; the actual runner and qualification depth
+    # are explicit in the planner summary. Never mark omitted tests as passed.
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.os == 'macos-latest' && 30 || 360 }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.platform-scope.outputs.matrix) }}
@@ -268,7 +271,22 @@ jobs:
         shell: bash
         run: nim check --path:src -d:nimagentProfile=offline src/nimagent.nim
 
+      # Only selected for a verified fast-scope PR. Linux still executes the
+      # full portable subset; target-branch and manual runs never use this path.
+      - name: Native smoke (reduced PR scope)
+        if: matrix.qualification == 'smoke'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/compile-platforms
+          for t in test_messages test_config test_documentary_workspace; do
+            nim c --path:src -d:ssl -o:"build/compile-platforms/$t" -r "tests/$t.nim"
+          done
+          nim c --path:src -o:build/compile-platforms/test_agent_construction_contract -r tests/test_agent_construction_contract.nim
+          nim c --path:src -d:nimagentProfile=offline -o:build/compile-platforms/test_secret_crypto -r tests/test_secret_crypto.nim
+
       - name: Portable unit subset
+        if: matrix.qualification != 'smoke'
         shell: bash
         run: |
           set -euo pipefail
@@ -322,7 +340,7 @@ jobs:
           nim c --path:src -d:ssl -o:build/compile-platforms/test_durable_scheduler -r tests/test_durable_scheduler.nim
 
   compile:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.pull_request.merged == true
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     name: ${{ matrix.kind }} (${{ matrix.index }}/${{ matrix.count }})
     runs-on: ubuntu-latest
     strategy:
@@ -340,7 +358,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          ref: ${{ github.sha }}
 
       - name: Install OpenSSL dev libraries
         run: sudo apt-get update && sudo apt-get install -y libssl-dev
@@ -387,7 +405,7 @@ jobs:
 
   # Qualify the isolated installed consumers before merge, not only after.
   acceptance:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.action != 'closed' || github.event.pull_request.merged == true))
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request'
     name: acceptance (${{ matrix.group }})
     runs-on: ubuntu-latest
     strategy:
@@ -399,7 +417,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          ref: ${{ github.sha }}
 
       - name: Install OpenSSL dev libraries
         run: sudo apt-get update && sudo apt-get install -y libssl-dev
@@ -469,7 +487,7 @@ jobs:
   # Preserve the old status-check name; a skipped/cancelled shard cannot turn it green.
   test:
     name: test (2.4.0)
-    if: always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.pull_request.merged == true)
+    if: always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     needs: [compile, acceptance]
     runs-on: ubuntu-latest
     steps:

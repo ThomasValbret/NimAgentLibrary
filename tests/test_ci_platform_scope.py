@@ -39,6 +39,60 @@ class PlatformScopeTests(unittest.TestCase):
                         "scripts/qa/campaign/sub.py", "src/nimagent.nim"):
             self.assertEqual(scope.decide("pull_request", paths + [unknown])[0], scope.FULL)
 
+    def test_pure_ranker_uses_linux_full_and_windows_smoke(self):
+        paths = ["src/nimagent/context/catalogue_forecast.nim",
+                 "tests/test_catalogue_coverage.nim",
+                 "tests/campaigns/catalogue_repair_worker.nim",
+                 "scripts/qa/context_policy_placement.py", "docs/context_selection.md"]
+        platforms, reason, depth = scope.decide("pull_request", paths)
+        self.assertEqual(platforms, scope.PR_QA)
+        self.assertEqual(depth, scope.FAST_DEPTH)
+        self.assertIn("pure catalogue ranking", reason)
+        rows = scope.runner_matrix(platforms, "pull_request", depth)["include"]
+        self.assertEqual([(row["os"], row["qualification"]) for row in rows],
+                         [("ubuntu-latest", "full"), ("windows-latest", "smoke")])
+        # Do not infer platform neutrality from a directory or broad file prefix.
+        for path in ["src/nimagent/context/catalogue_forecast_binding.nim",
+                     "src/nimagent/context/documentary_catalogue.nim",
+                     "src/nimagent/core/private/execution_dispatch.nim",
+                     "src/nimagent/runtime/journal.nim",
+                     "src/nimagent/tools/result_observation.nim",
+                     "src/nimagent/context/catalogue_new.nim",
+                     "tests/test_windows_process.nim", "nimagent.nimble"]:
+            with self.subTest(path=path):
+                platforms, _, depth = scope.decide("pull_request", paths + [path])
+                self.assertEqual((platforms, depth), (scope.FULL, scope.FULL_DEPTH))
+        for event in ("push", "workflow_dispatch"):
+            platforms, _, depth = scope.decide(event, paths)
+            self.assertEqual((platforms, depth), (scope.FULL, scope.FULL_DEPTH))
+            rows = scope.runner_matrix(platforms, event, depth)["include"]
+            self.assertEqual([row["qualification"] for row in rows], ["full"] * 3)
+            # Even a malformed caller-supplied fast depth cannot reduce a push.
+            rows = scope.runner_matrix(platforms, event, scope.FAST_DEPTH)["include"]
+            self.assertEqual([row["qualification"] for row in rows], ["full"] * 3)
+
+    def test_native_smoke_is_exclusive_and_full_is_default(self):
+        self.assertIn("if: matrix.qualification == 'smoke'", WORKFLOW)
+        self.assertIn("if: matrix.qualification != 'smoke'", WORKFLOW)
+        # Both routes share an unconditional facade check. A missing/unknown
+        # qualification value cannot make both native suites skip.
+        self.assertIn("run: nim check --path:src -d:nimagentProfile=offline src/nimagent.nim", WORKFLOW)
+        self.assertEqual(scope.runner_matrix(scope.FULL, "pull_request", "unknown")["include"][1]["qualification"], "full")
+        self.assertEqual(scope.decide("pull_request", [scope.WORKFLOW], WORKFLOW,
+                         WORKFLOW.replace("test_documentary_workspace; do", "test_config; do", 1))[2],
+                         scope.FULL_DEPTH)
+
+    def test_target_push_is_the_only_post_merge_qualification_trigger(self):
+        header = WORKFLOW.split("\njobs:", 1)[0]
+        self.assertNotIn("reopened, closed", header)
+        self.assertIn("types: [opened, synchronize, reopened]", header)
+        self.assertEqual(header.count("branches: [main, feat/sdk-simple-api, feat/sdk-tool-async-meta]"), 2)
+        self.assertNotIn("github.event.pull_request.merged", WORKFLOW)
+        self.assertNotIn("github.event.pull_request.merge_commit_sha", WORKFLOW)
+        # Direct push and manual full qualification are both preserved.
+        compile_job = WORKFLOW.split("\n  compile:\n", 1)[1].split("\n  acceptance:\n", 1)[0]
+        self.assertIn("if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'", compile_job)
+
     def test_pr_mac_uses_intel_but_full_main_and_manual_use_arm(self):
         for event, expected in (("pull_request", "macos-15-intel"),
                                 ("push", "macos-latest"),

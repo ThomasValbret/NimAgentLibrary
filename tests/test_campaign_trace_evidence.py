@@ -209,6 +209,50 @@ class ProofTests(unittest.TestCase):
             context_manifests=[dict(catalogue_rows=[dict(forecast_features=clean)])]),groups)
         self.assertEqual(next(iter(groups.values()))["focused_rows"],1)
 
+    def test_repair_trajectory_compares_target_only_with_verified_initial_rows(self):
+        row = dict(model="fixture",case="repair",architecture="review",placement="before_history",
+            harness_descriptor=dict(catalogue_ranking="search_gated"),
+            context_manifests=[dict(stage="initial",layout_status="admitted",
+                catalogue_rows=[dict(path=1),dict(path=2)])],
+            stages=[dict(stage="initial",first_target_rank=2,first_catalogue_rows=2,
+                labels=dict(repair_hidden_pass=True,strict_exact=False,repair_agent_verified_final=False),
+                events=[dict(kind="jekToolRequested",tool="workRead"),
+                        dict(kind="jekToolCompleted",tool_result_observation="failed")],
+                repair_actions=[dict(kind="read",path=1,revision=1,start_line=1,end_line=2),
+                    dict(kind="read",path=1,revision=1,start_line=1,end_line=2),
+                    dict(kind="read",path=2,revision=1,start_line=1,end_line=2),
+                    dict(kind="edit",path=2)])])
+        groups = {}
+        proof.count_repair_trajectory(row,groups)
+        stats = next(iter(groups.values()))
+        self.assertEqual(stats["first_tool_workRead"],1)
+        self.assertEqual(stats["exact_repeated_reads"],1)
+        self.assertEqual(stats["first_read_target"],0)
+        self.assertEqual(stats["target_read_any"],1)
+        self.assertEqual(stats["first_edit_target"],1)
+        self.assertEqual(stats["logical_failures"],1)
+        row["context_manifests"][0]["layout_status"] = "stage_suppressed"
+        groups = {}
+        proof.count_repair_trajectory(row,groups)
+        self.assertNotIn("initial_target_observed",next(iter(groups.values())))
+        row["stages"][0].pop("events")
+        groups = {}
+        proof.count_repair_trajectory(row,groups)
+        self.assertNotIn("trace_observed",next(iter(groups.values())))
+
+    def test_logical_result_receipt_is_closed_and_does_not_change_event_kind(self):
+        raw = dict(kind="jekToolCompleted",attributes=dict(toolName="workCommand",
+            toolResultObservation="failed",rawResult="PRIVATE_SENTINEL"))
+        safe = proof.safe_event(raw,0,None,{}, {})
+        self.assertEqual(safe["kind"],"jekToolCompleted")
+        self.assertEqual(safe["tool_result_observation"],"failed")
+        self.assertNotIn("PRIVATE_SENTINEL",json.dumps(safe))
+        raw["attributes"]["toolResultObservation"] = "PRIVATE_SENTINEL"
+        self.assertNotIn("tool_result_observation",proof.safe_event(raw,0,None,{}, {}))
+        raw["kind"] = "jekToolRequested"
+        raw["attributes"]["toolResultObservation"] = "succeeded"
+        self.assertNotIn("tool_result_observation",proof.safe_event(raw,0,None,{}, {}))
+
     def test_action_silent_proof_distinguishes_zero_rows_from_unknown(self):
         raw = dict(catalogue_layout=dict(status="stage_suppressed",
             effectivePlacement="none",sectionEstimatedTokens=0,

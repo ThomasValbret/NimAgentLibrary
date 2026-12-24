@@ -1581,3 +1581,54 @@ reported as censored, not treated as failures. Public trajectory evidence
 records stage-suppressed manifests explicitly with zero catalogue tokens;
 source-choice credit still requires admitted rows, not invented negatives.
 The same generic SDK harness and existing Omnitest parallel grants apply.
+
+### C06h — campaign 524: search-first versus catalogue-first
+
+Verified depth-3 report:
+https://github.com/ThomasValbret/Omnitest/tree/results/runs/run-20261223T051038-199b33b92c106e09
+Plan a5d31afd7546921ca3e8fe22048d42575c908cef16f7329b22ded0d38e9edf09,
+SDK 96545dc314ca129a91ff6deb3d2dbba1844aceb4.
+396 trials, 138 strict, 249 failed, 9 indeterminate (Gemma omit; transport);
+4570 physical reservations, USD 5.122773 accounted against USD 8 ceiling.
+No model digest was observed.
+
+| Model | Omit | Objective adaptive | Handoff |
+|---|---:|---:|---:|
+| DeepSeek | 21/44 | 32/44 | 32/44 |
+| GPT-OSS | 43/44 | 3/44 | 1/44 |
+| Gemma | 0/44 | 2/44 | 4/44 |
+
+DeepSeek handoff retains strict quality while reducing accounted cost
+(0.643765 vs 0.676984 USD). The 9 opposing matched outcomes each way do
+not establish superiority over adaptive. Review/metacognition split was
+20/22 vs 12/22 for handoff, and 19/22 vs 13/22 for adaptive. The effect
+is architecture- and model-dependent, and these are finite fixture panels.
+
+GPT-OSS first requested searchDiscovery in 41/44 omit missions versus
+10/44 adaptive and 8/44 handoff; first requested workRead in 0/44 versus
+34/44 and 36/44. Observed workRead receipts averaged 2.57 / 6.57 / 6.34.
+The first visible oracle-target row ranked 7 or 8, yet both catalogue arms
+eventually read the target in all 44 missions (verified same-trial alias
+join); hidden repair oracle passed 44 / 5 / 4. Thus mere target discovery
+does not explain the collapse. Neither these trajectories nor a changed
+first action prove a causal mechanism. A search-gated ablation tests whether
+normal first decisions preserve the useful autonomous strategy.
+
+Card 525 is frozen on merged C06g (660 planned trials, 132 matched blocks,
+five arms, two repetitions, ten granted parallel slots, USD 8 ceiling).
+It is not edited by this lot. Given the 524 cost, it can be budget-censored.
+
+The next plan choice `search_gated_paired` compares omit / adaptive /
+action_silent / search_gated in otherwise identical blocks. The last two
+differ only in initial exploration presence, including restoration after
+recovery. The full deterministic panel now supports twelve non-omit modes.
+All arms in the next revision share improved logical outcome observation
+from dispatch; the 525 predecessor is immutable. No provider calls occur
+during preparation of this lot.
+
+Depth-2 navigation diagnostics at proof depth 3 additionally summarize first
+requested tools, exact repeated reads, edits, verified repairs, hidden
+oracle outcomes, and first-target reads only when the verified first
+manifest identifies that target. Missing receipts and invisible targets
+remain unobserved, not negative labels. These diagnostics are aggregated
+from existing sanitized trajectories and no path or result text is exported.

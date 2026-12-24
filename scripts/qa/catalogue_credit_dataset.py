@@ -19,7 +19,7 @@ from context_policy_learning import read_rows, profile, enriched_forecast_featur
 
 SCHEMA = "nimagent.catalogue-credit-dataset/1"
 CASES = SINGLE_MISSION_CASES + REPAIR_CASES
-MODES = {"stable", "lexical", "reactive", "progressive", "cycle", "objective", "objective_adaptive","relational","coverage","handoff","action_silent"}
+MODES = {"stable", "lexical", "reactive", "progressive", "cycle", "objective", "objective_adaptive","relational","coverage","handoff","action_silent","search_gated"}
 MAX_TRIALS = 4096
 MAX_SAMPLES = 65536
 MAX_TRACE_BYTES = 128 * 1024 * 1024

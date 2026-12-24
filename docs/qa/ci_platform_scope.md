@@ -2,12 +2,12 @@
 
 The PR platform matrix remains Linux/Windows/macOS by default. Only a
 verified diff limited to host-side campaign/catalogue Python QA, QA markdown,
-or the CI planner/provisioning changes with identical native assertion block
-can omit macOS. Unknown paths, renames/deletions involving native code, changed
-portable tests, inaccessible base trees, and empty diffs retain the full
-matrix. The qualification summary records the reason and explicitly says when
-macOS was not requested; it is not a new successful native run.
-Every push to main and explicit CI workflow dispatch runs all three platforms.
+or the CI planner/provisioning changes with identical native assertion block,
+or the exact pure-ranking scope listed below, can omit macOS. Unknown paths,
+OS-sensitive changes, changed portable tests, inaccessible base trees, and
+empty diffs retain the full matrix. The qualification summary records the
+reason and depth, including omitted native assertions.
+Every target-branch push and explicit CI dispatch runs all three platforms in full.
 The exact host-side entry point `scripts/qa/campaign.py` is included even
 though it lacks the underscore suffix used by other campaign modules. This
 does not opt unrelated Python scripts or native sources out of qualification.
@@ -73,3 +73,44 @@ and fail on an incompatible version. The native assertions, matrix and
 timeout are unchanged. A simulated Homebrew test covers reuse, installation,
 incompatible version and failure; the real time saving must be measured on
 the next native runner.
+
+## Fast PR qualification and removal of duplicate runs (2026-12-24)
+
+The workflow used to qualify the same integrated revision twice: on
+`pull_request.closed` and on `push` to main. The former duplicated six full
+test/example shards, seven acceptance groups and their aggregate gate.
+For example, the C06g merge produced runs
+[51255077399](https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/51255077399)
+and [51255076627](https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/51255076627)
+(25 and 22 minutes respectively). Now only target-branch pushes trigger
+automatic full post-merge qualification. The two existing staging target
+branches retain full push qualification as well. A manual dispatch remains full.
+
+On [PR #249, run 51260019220](https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/51260019220),
+the native macOS and Windows portable subsets took 459 and 608 seconds
+respectively (Nim setup: 6 and 12 seconds); all three platforms passed.
+A previous PR run 51193905161 took 54 minutes, including 39 minutes before
+the workflow started. Neither an execution timeout nor a compiler optimization
+can guarantee shorter hosted-runner queues.
+
+The guarded fast route retains the complete Linux portable suite, changed-domain
+tests, campaign controls and all seven installed Linux acceptance groups. On
+Windows it runs the offline facade check plus five existing native smoke
+consumers (messages, configuration, documentary workspace, construction
+contract, and offline credential crypto). macOS is not requested for this route.
+Eligible diffs are the existing host QA scope and the exact pure ranker
+`src/nimagent/context/catalogue_forecast.nim` plus named test/QA/docs files in
+`RANKING_FILES`. Path-dependent catalogue binding, ingestion, journal,
+execution dispatch, tool receipts, native platform adapters, SDK API and
+unclassified paths keep all native assertions before merge. Changes to the
+portable assertion block also force full qualification. No reduced native
+qualification is reported as a successful full-platform test. In all cases,
+the full tests run on the next target push/manual dispatch (subject to normal
+cancellation of superseded runs).
+
+Native execution is capped at 30 minutes per job on every OS, instead of six
+hours on Linux/Windows. This bounds a hung execution, not waiting for a runner.
+The prebuilt, digest-validated macOS compiler introduced in C06g replaced
+the historical cache/bootstrap approach above. No new cache or external
+provider inference is introduced. Actual post-change timings must be measured
+on Actions.

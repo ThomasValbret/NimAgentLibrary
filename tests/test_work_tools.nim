@@ -259,6 +259,40 @@ suite "Reusable working tools, public namespace and shared dispatch":
     check invoke(WorkCommandToolName, %*{"commandId": "missing"})["status"].getStr() == "launch_failed"
     check invoke(WorkCommandToolName, %*{"commandId": "unapproved"})["status"].getStr() == "denied"
 
+  test "catalogue recovery recognizes a failed command without reading an artifact":
+    let s = newSession()
+    let a = newAgent(offline=true,session=s,tools=newWorkTools(repo,s,
+      modifiableFiles = @["sample.txt"],limits=limits,
+      commands = @[approvedCommand("fail", "python3", @["emit.py","fail"]),
+                   approvedCommand("ok", "python3", @["emit.py","ok"])]),
+      config=AgentConfig(enableTracing:false))
+    let runId = a.journal.newRunId()
+    discard a.journal.emitEvent(jekRunStarted, runId=runId,message="Verify sample",
+      attributes= %*{"mode":"emReAct"})
+    discard s.appendMessage(userMsg("Verify sample"))
+    proc command(id:string): string =
+      discard a.journal.emitEvent(jekInferenceStarted,runId=runId)
+      let reply = waitFor a.dispatchToolCall(ToolCall(id:id,name:WorkCommandToolName,
+        arguments: $(%*{"commandId":id})), "fixture",runId)
+      doAssert reply.state == asCompleted
+      let raw = parseJson(reply.rawOutput)
+      doAssert raw["artifactId"].getStr.len > 0
+      for ev in a.journal.events:
+        if ev.kind == jekToolCompleted and ev.actionId == reply.actionId:
+          result = ev.attributes{"toolResultObservation"}.getStr
+          doAssert projectDiagnosticAttributes(ev.attributes)["toolResultObservation"].getStr == result
+      # No result is appended and no artifact is loaded by the query observer.
+    let ranking = CatalogueRanking(mode:crmSearchGated)
+    check command("fail") == "failed"
+    let failure = currentCatalogueQuery(a,repo,mode=ranking.mode)
+    check failure.cycleStage == ccsRecovery
+    check not catalogueSuppressed(ranking,failure)
+    check command("ok") == "succeeded"
+    let success = currentCatalogueQuery(a,repo,mode=ranking.mode)
+    check success.cycleStage == ccsCommand
+    check catalogueSuppressed(ranking,success)
+    check not projectDiagnosticAttributes(%*{"toolResultObservation":"PRIVATE_SENTINEL"}).hasKey("toolResultObservation")
+
   test "large structured output is inspectable by the standard session artifact reader":
     let large = invoke(WorkCommandToolName, %*{"commandId": "large"})
     check large["stdout"].getStr().len + large["stderr"].getStr().len <= limits.maxInlineOutputBytes

@@ -413,6 +413,22 @@ suite "Compact documentary catalogue":
         "startLine":2,"maxLines":1})), "inspect",runId)
     check again.state == asCompleted
     check parseJson(again.rawOutput)["ok"].getBool
+    # A structured read refusal may be a completed dispatch. It must still
+    # restore optional navigation, rather than looking like a successful read.
+    discard a.journal.emitEvent(jekInferenceStarted, runId=runId)
+    let refused = waitFor a.dispatchToolCall(ToolCall(id:"silent-refused-read",
+      name:ContextPaginationToolName,arguments: $(%*{"fragmentId":handle & "999",
+        "startLine":1,"maxLines":1})), "inspect",runId)
+    require refused.state == asCompleted
+    check not parseJson(refused.rawOutput)["ok"].getBool
+    var logicalFailure = false
+    for event in a.journal.events:
+      if event.kind == jekToolCompleted and event.actionId == refused.actionId:
+        logicalFailure = event.attributes{"toolResultObservation"}.getStr == "failed"
+    check logicalFailure
+    check currentCatalogueQuery(a).cycleStage == ccsRecovery
+    check project().manifest.catalogueRows.len == 1
+
     # A subsequent unfamiliar settled batch must not inherit the previous
     # read's stage. Use journal-only fixtures for the stage classifier.
     discard a.journal.emitEvent(jekInferenceStarted, runId=runId)
