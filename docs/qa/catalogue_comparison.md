@@ -1632,3 +1632,73 @@ oracle outcomes, and first-target reads only when the verified first
 manifest identifies that target. Missing receipts and invisible targets
 remain unobserved, not negative labels. These diagnostics are aggregated
 from existing sanitized trajectories and no path or result text is exported.
+
+### C06i — decision-level catalogue exposure and observed continuation
+
+Do not deploy a new ranker or retrain automatically while 525 is unobserved.
+Instead, make the next test able to distinguish the catalogue seen during a
+decision from the action taken afterwards. At proof depth 3 the same
+verified symbolic trajectories now generate an additional depth-2
+`catalogue-decision-diagnostics.json` (schema /1).
+
+A sample joins a unique inference-start action to the exact manifest alias
+in the same question stage; a manifest built but not joined to an inference
+is explicitly counted, not a model exposure. The earlier batch is
+reconstructed only from linked requested tools and terminal events before
+the next inference boundary. It is an observed batch **not** an estimate of
+the SDK cycle stage. Thus the omit arm can be compared after an observed
+search/read/edit/command even where the SDK stage is unobserved. The actual
+SDK cycle stage comes only from unanimous admitted row metadata or valid
+suppression metadata. Missing/mixed stages stay unobserved. Configured and
+effective placement, layout, estimated catalogue/prompt/tool/source tokens
+and row counts remain separate; no unobserved count is imputed to zero.
+
+Only linked requests and unique matching terminal receipts produce outcome
+counts. Dispatch completion without a logical receipt is `dispatch_only`,
+not successful work; a completed inference with no linked dispatch is
+`none_observed`, not a correct final answer. Exact repair receipts count
+verified edits and passed/failed verification separately. Duplicate,
+foreign, contradictory or missing joins are censored with coverage counters.
+Every group retains provider/model/digest (if observed), case, architecture,
+exact hash-verified harness descriptor identity, context/catalogue/step/tool
+ceilings, planned arm and effective placement. No raw action, path,
+prompt, command or source text is exported; no final success duplicated as a
+label for each step or causal credit assigned to observed outcomes.
+The application sees the same catalogue and tools; no NimML import, runtime
+policy, authority, paid call or Omnitest change in this lot.
+
+Retrospective replay of the published 524 gzip SHA-256
+`8e7fa204c7fea60904b0bfc318e22ad166373e4b33b074e9af5dff0f445fb8c0`
+verified the source/plan and all 396 trial identities: 4,570 manifests,
+4,549 inference starts joined to their exact manifests, 21 unjoined
+manifests, nine missing stage traces, 1,108 aggregate groups. For GPT-OSS,
+first requested workEdit after an observed read batch:
+
+| 524 arm | After-read decisions | First requested workEdit | First requested workRead |
+|---|---:|---:|---:|
+| Omit | 113 | 40 (35.4%) | 41 (36.3%) |
+| Adaptive | 302 | 37 (12.3%) | 165 (54.6%) |
+| Handoff | 280 | 32 (11.4%) | 133 (47.5%) |
+
+These are decision counts, not independent trials or matched counterfactual
+states: differing previous trajectories select different populations.
+They corroborate a navigation-to-action bottleneck but do not establish that
+suppression causes better repair. Evaluate a future learned presence policy
+on held-out matched missions and report strict success and cost, not just
+this conditional action frequency. The standalone reader can retrospectively
+reaggregate one published gzip with the SHA-256 from the Omnitest manifest:
+
+```sh
+python3 scripts/qa/catalogue_decision_diagnostics.py catalogue-trajectories.jsonl.gz \
+  --observations-sha256 <verified-evidence-sha256>
+```
+
+Card 526 uses the merged C06h behaviour with the C06i proof and
+`search_gated_paired`: omit / objective_adaptive / action_silent /
+search_gated; 11 multilingual repair cases, three models, two architectures,
+two repetitions, 132 matched blocks, 528 trials, 8,448 maximum physical
+POST reservations, ten granted parallel slots, 131,072 context tokens and
+USD 8 ceiling. The per-model placement remains the same as 525. Run it
+only after reviewing 525 and integrating the C06i revision; the 525 card
+is unchanged. Costs may censor blocks; never infer a failed mission from
+an unrun cell. No new live result is claimed.

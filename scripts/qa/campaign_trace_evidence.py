@@ -15,12 +15,10 @@ from collections import Counter
 from campaign_plan import sha256
 from campaign import file_hash
 from catalogue_fixtures import repetition_family, STAGES, LONG_STAGES, stages_for
+from catalogue_decision_diagnostics import (CYCLE_STAGES, TOOLS, LAYOUT_STATUSES, PLACEMENTS,
+    count_row as count_decision_row, report as decision_report)
 
 ALL_STAGES = set(STAGES) | set(LONG_STAGES)
-CYCLE_STAGES = {"unobserved","explore","after_search","after_read","after_edit","after_command","recovery"}
-TOOLS = {"scopeReadFile", "scopeDiscover", "searchDiscovery",
-         "searchRelevantPassages", "read_context_fragment", "cognitiveCompute",
-         "workRead", "workSearch", "workEdit", "workCommand", "artifactRead"}
 DENIAL_CODES = set("""tool_forbidden wrong_tool cognitive_input_limit invalid_json
 invalid_argument_type invalid_arguments cognitive_method_denied cognitive_not_admitted
 tool_call_budget_exhausted missing_argument approval_mismatch sudo_auth_required
@@ -90,8 +88,6 @@ jekToolEffectConfirmed jekToolEffectProbed""".split())
 TOOL_EVENTS = {"jekToolRequested", "jekToolStarted", "jekToolCompleted", "jekToolDenied",
                "jekToolFailed", "jekToolEffectRecorded", "jekToolEffectConfirmed",
                "jekToolEffectProbed"}
-PLACEMENTS = {"omit","before_history","before_latest_user","before_decision","decision_tail"}
-LAYOUT_STATUSES = {"admitted","disabled","omitted","not_admitted","stage_suppressed","budget_exceeded","empty","unavailable","not_sent","indispensable_overflow"}
 DENIAL_STAGES = {"presentation", "argument_contract", "argument_authorizer",
                  "technical_validator", "cognitive_supervisor", "mandate", "hook"}
 ERROR_KINDS = {"ekNone","ekSecurity","ekValidation","ekConfig","ekTool","ekProvider","ekTimeout"}
@@ -761,6 +757,7 @@ def publish(plan, records, output, report):
     objective_groups = {}
     denial_groups = {}
     repair_groups = {}
+    decision_groups, decision_coverage = {}, Counter()
     fd, temporary = tempfile.mkstemp(prefix=".proof-",dir=full)
     try:
         with os.fdopen(fd,"wb") as stream:
@@ -781,6 +778,7 @@ def publish(plan, records, output, report):
                     count_objective_projection(row,objective_groups)
                     count_denial_diagnostics(row,denial_groups)
                     count_repair_trajectory(row,repair_groups)
+                    count_decision_row(row, decision_groups, decision_coverage)
                     # Keep only the existing safe fields needed for the plan
                     # join. Do not retain potentially large trace event arrays.
                     paired_rows.append({**{k:row[k] for k in (
@@ -813,6 +811,8 @@ def publish(plan, records, output, report):
         "repair_navigation":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking"),key)),
             **dict(stats)} for key,stats in sorted(repair_groups.items(),key=lambda x:str(x[0]))],
         "deployment":"shadow_only"}))
+    atomic_write(detail / "catalogue-decision-diagnostics.json", json_bytes(
+        decision_report(sha256(plan), plan.get("sdk_sha"), decision_groups, decision_coverage)))
     if report.get("protocol") == "nimagent-catalogue-comparison/1":
         from catalogue_tradeoffs import compare, SCHEMA
         try:
