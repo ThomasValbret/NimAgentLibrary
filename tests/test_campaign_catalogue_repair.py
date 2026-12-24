@@ -22,7 +22,9 @@ def digest(s):
 
 class RepairTests(unittest.TestCase):
     def plan(self):
-        return campaign.build_plan("a"*40, dict(models=list(campaign.MODELS),
+        # Preserve the three-model historical panel independently of the
+        # expanding registry of explicitly selectable cloud models.
+        return campaign.build_plan("a"*40, dict(models=list(campaign.DEFAULT_CATALOGUE_MODELS),
             architectures=["review","metacognition"],repetitions=10,
             catalogue_token_cap=2048,context_limit_tokens=131072,
             budget_usd_micros=8000000,max_steps=16,corpus_profile="repair",
