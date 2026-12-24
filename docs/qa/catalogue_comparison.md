@@ -2065,7 +2065,13 @@ the operator can configure the host-wide shared capacity independently:
 each participating campaign with `--inference-pool inference-ollama
 --inference-wait-seconds 30` (card recipe parameters `inference-pool` and
 `inference-wait-seconds`). The existing `--parallelism` is the maximum
-concurrent test workers, bounded by the independent Omnitest execution grant.
+concurrent test workers, bounded by the independent Omnitest model-worker grant (`model_parallelism` /
+`max_model_parallelism` in Omnitest 0.7.1, exposed through the compatible
+`OMNITEST_PARALLELISM` environment variable). Ordinary Omnitest test slots
+remain separate. To run 20 test agents with at most 10 physical calls, grant
+20 model workers and configure the shared named resource to 10. The two
+limits can be changed independently; the host resource bound can be lowered
+without revoking an in-flight call.
 An explicitly pooled plan may request up to 64 workers; historical plans
 without the pool retain their existing maximum of 10.
 
